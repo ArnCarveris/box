@@ -5,11 +5,15 @@
 
 #include <box.h>
 #include <bake_test.h>
+#include "render.h"
 
 void Blocking_stops_pass_through(void) {
     // input_fixes/ui_blocks_input
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
 
     test_assert(ecs_script(world, { .code =
         "using flecs.script\n"
@@ -157,6 +161,9 @@ void Blocking_press_stays_on_panel(void) {
     // input_fixes/ui_blocks_input
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
 
     test_assert(ecs_script(world, { .code =
         "using flecs.script\n"
@@ -248,6 +255,9 @@ void Blocking_mouse_binding(void) {
     // input_fixes/ui_blocks_input
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
 
     test_assert(ecs_script(world, { .code =
         "using box.transform\n"
@@ -354,6 +364,9 @@ void Blocking_camera_look_and_zoom(void) {
     // input_fixes/ui_blocks_input
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
 
     test_assert(ecs_script(world, { .code =
         "using box.transform\n"
@@ -439,6 +452,9 @@ void Blocking_hover_and_wheel(void) {
     // input_fixes/ui_blocks_input
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
 
     test_assert(ecs_script(world, { .code =
         "using flecs.script\n"
@@ -544,6 +560,9 @@ void Blocking_render_to_texture(void) {
     // input_fixes/ui_blocks_input
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
 
     test_assert(ecs_script(world, { .code =
         "using flecs.script\n"

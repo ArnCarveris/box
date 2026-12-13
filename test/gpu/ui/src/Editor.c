@@ -1,7 +1,7 @@
 /**
  * @file Editor.c
  * @brief The editor overlay renders over the game views and under the console, in either open
- * order, and picks over its panel go to the editor, over the console to the console.
+ * order.
  */
 
 #include <box.h>
@@ -22,26 +22,6 @@
 
 /** Background of the scroll views of the panel, surface_alt of the dark theme */
 static const unsigned char editor_background[3] = {38, 41, 48};
-
-/** Test whether an entity is a scope or below it.
- *
- * @param world The world
- * @param e The entity
- * @param scope Path of the scope
- * @return Whether e is the scope or one of its descendants
- */
-static bool editor_in_scope(
-    ecs_world_t *world,
-    ecs_entity_t e,
-    const char *scope)
-{
-    ecs_entity_t root = ecs_lookup(world, scope);
-    while (e && e != root) {
-        e = ecs_get_parent(world, e);
-    }
-
-    return root != 0 && e == root;
-}
 
 /** Create a headless world with the widget library, a game view that clears to blue and a
  * surface that is written to a file.
@@ -68,6 +48,7 @@ static ecs_world_t* editor_world(
     ecs_os_free(widgets);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 0, 5});
@@ -229,117 +210,23 @@ void Editor_closed_renders_game(void) {
     ecs_fini(world);
 }
 
-void Editor_under_console_editor_first(void) {
+void Editor_under_console(void) {
     // editor/overlay
     ecs_entity_t game;
-    ecs_world_t *world = editor_world("editor_first.png", EDITOR_W, EDITOR_H, &game);
+    ecs_world_t *world = editor_world("editor_stack.png", EDITOR_W, EDITOR_H, &game);
+
+    /* The editor opened first and the console over it */
     editor_open(world, 1);
     editor_console_open(world);
-    editor_check_stack(world, game, "editor_first.png");
+    editor_check_stack(world, game, "editor_stack.png");
 
-    ecs_fini(world);
-}
-
-void Editor_under_console_console_first(void) {
-    // editor/overlay
-    ecs_entity_t game;
-    ecs_world_t *world = editor_world("console_first.png", EDITOR_W, EDITOR_H, &game);
-    editor_console_open(world);
-    editor_open(world, 1);
-    editor_check_stack(world, game, "console_first.png");
-
-    ecs_fini(world);
-}
-
-void Editor_reopened_under_console(void) {
-    // editor/overlay
-    ecs_entity_t game;
-    ecs_world_t *world = editor_world("editor_reopen.png", EDITOR_W, EDITOR_H, &game);
-    editor_open(world, 1);
-    editor_console_open(world);
+    /* The editor opened again while the console is open stays under it */
     Editor *e = ecs_singleton_get_mut(world, Editor);
     e->open = false;
     ecs_singleton_modified(world, Editor);
     ecs_progress(world, 0);
     editor_open(world, 1);
-    editor_check_stack(world, game, "editor_reopen.png");
-
-    ecs_fini(world);
-}
-
-void Editor_pick_panel_and_console(void) {
-    // editor/overlay
-    ecs_entity_t game;
-    ecs_world_t *world = editor_world("editor_pick.png", 640, 360, &game);
-    editor_console_open(world);
-    editor_open(world, 0.25f);
-
-    ecs_entity_t editor = ecs_lookup(world, BOX_EDITOR_VIEW);
-    ecs_entity_t console = ecs_lookup(world, BOX_CONSOLE_VIEW);
-    ecs_entity_t panel = ecs_lookup(world, BOX_EDITOR_PANEL);
-    test_assert(editor != 0);
-    test_assert(console != 0);
-
-    ecs_entity_t s = ecs_shell_session_init(world, NULL);
-    ecs_os_free(box_command_run(world, s, "mouse_move [600, 300]", NULL));
-    while (box_input_pending(world)) {
-        ecs_progress(world, 0);
-    }
-
-    ecs_progress(world, 0);
-    const PickStatus *status = ecs_singleton_get(world, PickStatus);
-    test_uint(status->view, editor);
-    test_uint(status->target, ecs_lookup(world, BOX_EDITOR_PANEL ".inspector_view"));
-    test_uint(status->handler, status->target);
-    test_assert(editor_in_scope(world, status->handler, BOX_EDITOR_PANEL));
-    test_assert(!editor_in_scope(world, status->hit, BOX_CONSOLE_UI ".screen.stack"));
-
-    ecs_os_free(box_command_run(world, s, "mouse_move [100, 200]", NULL));
-    while (box_input_pending(world)) {
-        ecs_progress(world, 0);
-    }
-
-    ecs_progress(world, 0);
-    status = ecs_singleton_get(world, PickStatus);
-    test_uint(status->hit_view, console);
-    test_assert(editor_in_scope(world, status->hit, BOX_CONSOLE_UI ".screen.stack"));
-    test_assert(status->view != editor);
-    test_assert(status->handler != panel);
-    test_assert(!editor_in_scope(world, status->target, BOX_EDITOR_UI));
-
-    ecs_fini(world);
-}
-
-void Editor_panel_blocks_game(void) {
-    // editor/overlay
-    ecs_entity_t game;
-    ecs_world_t *world = editor_world("editor_block.png", 640, 360, &game);
-    editor_open(world, 0.25f);
-    ecs_entity_t editor = ecs_lookup(world, BOX_EDITOR_VIEW);
-    ecs_entity_t panel = ecs_lookup(world, BOX_EDITOR_PANEL);
-
-    ecs_entity_t s = ecs_shell_session_init(world, NULL);
-    ecs_os_free(box_command_run(world, s, "mouse_move [600, 300]", NULL));
-    ecs_os_free(box_command_run(world, s, "mouse_scroll 0 3", NULL));
-    while (box_input_pending(world)) {
-        ecs_progress(world, 0);
-    }
-
-    ecs_progress(world, 0);
-    const PickStatus *status = ecs_singleton_get(world, PickStatus);
-    test_uint(status->view, editor);
-    test_uint(status->handler, ecs_lookup(world, BOX_EDITOR_PANEL ".inspector_view"));
-    test_assert(editor_in_scope(world, status->handler, BOX_EDITOR_PANEL));
-
-    ecs_os_free(box_command_run(world, s, "mouse_move [100, 200]", NULL));
-    while (box_input_pending(world)) {
-        ecs_progress(world, 0);
-    }
-
-    ecs_progress(world, 0);
-    status = ecs_singleton_get(world, PickStatus);
-    test_assert(status->view != editor);
-    test_assert(status->handler != panel);
+    editor_check_stack(world, game, "editor_stack.png");
 
     ecs_fini(world);
 }

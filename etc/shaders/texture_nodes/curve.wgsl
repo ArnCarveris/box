@@ -1,6 +1,6 @@
 // The TexCurve node: box_curve_value of the curve at the input, the input without
 // keys; the elements are (time, value, control1, control2) of the span from each key, the
-// cubic the twin of curve_cubic in etc/shaders/include/curve.wgsl
+// cubic the twin of box_curve_cubic in src/curve/curve.c
 
 fn box_tex_curve_mix(a: f32, b: f32, t: f32) -> f32 {
     return a * (1.0 - t) + b * t;

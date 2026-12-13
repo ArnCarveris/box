@@ -1130,9 +1130,8 @@ void LayoutFloat_hide_clipped_not_drawn(void) {
         ecs_progress(world, 0);
     }
 
-    ecs_entity_t system = ecs_lookup(world, "box.render.extract.Draws");
-    test_assert(system != 0);
-    box_render_draws_t *d = ecs_system_get(world, system)->ctx;
+    box_render_draws_t *d = box_draws_state(world);
+    test_assert(d != NULL);
     ecs_entity_t list = ecs_lookup(world, "scroll.anchor.list");
     ecs_entity_t item = ecs_lookup(world, "scroll.anchor.list.item");
     test_assert(list != 0 && item != 0);

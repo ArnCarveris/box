@@ -94,11 +94,8 @@ fn box_tex_noise_fractal(p: array<vec4u, 4>, seed: u32, coords: vec4f, evolve: f
         var period = vec2i(0);
         var shift = vec2i(0);
         if (plane) {
-            let px = select(clamp(i32(floor(f + 0.5)), 1, 4096), 0, f <= 0.0);
-            let py = select(clamp(i32(floor(f32(px) * size.y / size.x + 0.5)), 1, 4096), 0,
-                px == 0);
-            period = vec2i(px, py);
-            q = coords.xyz * vec3f(f32(px), f32(py), f32(px));
+            period = box_texgraph_plane_period(f, size);
+            q = coords.xyz * vec3f(vec2f(period), f32(period.x));
         } else if (world) {
             let w = box_texgraph_params[window + u32(o)];
             shift = bitcast<vec2i>(w.xy);

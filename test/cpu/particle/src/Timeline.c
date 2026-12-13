@@ -798,7 +798,7 @@ static double rate_at(
     const ParticleTimeline *timeline,
     uint64_t time)
 {
-    return box_particle_timeline_seconds(timeline, time - 500, time + 500, 0.001) / 0.001;
+    return box_particle_timeline_seconds(timeline, true, time - 500, time + 500, 0.001) / 0.001;
 }
 
 /* The value and the slopes meet at the wrap, for the speed and for the rate. */
@@ -818,7 +818,7 @@ void Timeline_catmull_rom_loop_wrap(void) {
     for (i = 0; i < 5; i ++) {
         uint64_t time = 996000 + (uint64_t)i * 2000;
         float t = (float)((double)(time % 1000000) / 1e6);
-        speed[i] = box_particle_timeline_speed(&timeline, time);
+        speed[i] = box_particle_timeline_speed(&timeline, true, time);
         rate[i] = rate_at(&timeline, time);
         test_assert(fabsf(speed[i] - box_curve_loop_value(&view, 1.0f, t, 1.0f)) < 1e-5f);
         if (i != 2) {
@@ -849,17 +849,17 @@ void Timeline_catmull_rom_loop_count(void) {
         .period = 1, .loop = true, .rate = { CurveCatmullRom, WRAP_KEYS }
     };
     Curve view = { .kind = CurveCatmullRom, .keys = timeline.rate.keys };
-    double across = box_particle_timeline_seconds(&timeline, 900000, 1100000, 0.2);
+    double across = box_particle_timeline_seconds(&timeline, true, 900000, 1100000, 0.2);
     double expected = (double)box_curve_loop_area(&view, 1.0f, 0.9f, 1.0f, 1.0f) +
         (double)box_curve_loop_area(&view, 1.0f, 0.0f, 0.1f, 1.0f);
     test_assert(fabs(across - expected) < 1e-5);
     test_assert(fabs(across -
-        box_particle_timeline_seconds(&timeline, 900000, 1000000, 0.1) -
-        box_particle_timeline_seconds(&timeline, 1000000, 1100000, 0.1)) < 1e-6);
+        box_particle_timeline_seconds(&timeline, true, 900000, 1000000, 0.1) -
+        box_particle_timeline_seconds(&timeline, true, 1000000, 1100000, 0.1)) < 1e-6);
 
     double full = (double)box_curve_loop_area(&view, 1.0f, 0.0f, 1.0f, 1.0f);
     double plain = (double)box_curve_area(&view, 0.0f, 1.0f, 1.0f);
-    test_assert(fabs(box_particle_timeline_seconds(&timeline, 0, 3000000, 3.0) - 3.0 * full) <
+    test_assert(fabs(box_particle_timeline_seconds(&timeline, true, 0, 3000000, 3.0) - 3.0 * full) <
         1e-5);
 
     box_render_null_t *null;
@@ -880,14 +880,14 @@ void Timeline_catmull_rom_once_unchanged(void) {
         .speed = { CurveCatmullRom, WRAP_KEYS }
     };
     Curve view = { .kind = CurveCatmullRom, .keys = timeline.rate.keys };
-    test_assert(fabs(box_particle_timeline_seconds(&timeline, 200000, 700000, 0.5) -
+    test_assert(fabs(box_particle_timeline_seconds(&timeline, true, 200000, 700000, 0.5) -
         (double)box_curve_area(&view, 0.2f, 0.7f, 1.0f)) < 1e-5);
-    test_assert(fabs(box_particle_timeline_seconds(&timeline, 900000, 1100000, 0.2) -
+    test_assert(fabs(box_particle_timeline_seconds(&timeline, true, 900000, 1100000, 0.2) -
         (double)box_curve_area(&view, 0.9f, 1.0f, 1.0f) - 0.1 * 0.4) < 1e-5);
     int32_t i;
     for (i = 0; i <= 10; i ++) {
         float t = (float)i / 10.0f;
-        test_assert(fabsf(box_particle_timeline_speed(&timeline, (uint64_t)i * 100000) -
+        test_assert(fabsf(box_particle_timeline_speed(&timeline, true, (uint64_t)i * 100000) -
             box_curve_value(&view, t, 1.0f)) < 1e-5f);
     }
 }
@@ -910,11 +910,11 @@ void Timeline_loop_linear_bezier_unchanged(void) {
         Curve view = { .kind = curves[c].kind, .keys = curves[c].keys };
         double expected = (double)box_curve_area(&view, 0.9f, 1.0f, 1.0f) +
             (double)box_curve_area(&view, 0.0f, 0.1f, 1.0f);
-        test_assert(fabs(box_particle_timeline_seconds(&timeline, 900000, 1100000, 0.2) -
+        test_assert(fabs(box_particle_timeline_seconds(&timeline, true, 900000, 1100000, 0.2) -
             expected) < 1e-5);
         for (i = 0; i < 20; i ++) {
             float t = (float)(i % 10) / 10.0f + 0.05f;
-            test_assert(fabsf(box_particle_timeline_speed(&timeline,
+            test_assert(fabsf(box_particle_timeline_speed(&timeline, true,
                 (uint64_t)i * 100000 + 50000) - box_curve_value(&view, t, 1.0f)) < 1e-5f);
         }
     }

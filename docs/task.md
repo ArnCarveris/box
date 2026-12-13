@@ -45,7 +45,7 @@ Reports are made on the main thread and do nothing without box.task.
 
 | Function | Use |
 |----------|-----|
-| `box_task_report(world, name, blocking, done, total)` | Write the entry of a task when it changed (name kept, a literal; `total` 0 = unknown, `BOX_TASK_END` = finished or dropped) |
+| `box_task_report(world, name, blocking, done, total)` | Write the entry of a task when it changed (name copied; `total` 0 = unknown, `BOX_TASK_END` = finished or dropped) |
 | `box_task_find(tasks, name)` | Entry of `InProgressTask` by name, NULL if none |
 
 The job groups of box.jobs ([jobs.md](jobs.md)) with a task report their jobs in flight: `total`

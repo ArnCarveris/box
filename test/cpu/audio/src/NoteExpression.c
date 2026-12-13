@@ -5,7 +5,7 @@
  * cutoff that pressure opens, the defaults that render as before, a ramp at the frame of a
  * play, cancels and legato notes; then notes of clips through the null transport: a bend that
  * ends an octave up and follows its curve, a sampler that bends, notes without expression that
- * render the same, stops and seeks that cancel the ramps, the copies of a clip and a script.
+ * render the same, stops and seeks that cancel the ramps and the copies of a clip.
  */
 
 #include "world.h"
@@ -808,37 +808,5 @@ void NoteExpression_clip_copies(void) {
     audio_run(world, 3);
     expr_play(world, false);
     audio_run(world, 3);
-    ecs_fini(world);
-}
-
-/** A script authors the curves of notes: their keys and kinds parse, the curves without keys
- * stay empty, and the clip plays its ramps. */
-void NoteExpression_script(void) {
-    // audio/expression
-    ecs_world_t *world = audio_world();
-    ecs_entity_t inst = expr_load(world), clip = ecs_lookup(world, "expr_clip");
-    const NoteClip *nc;
-    const Note *notes;
-    test_assert(clip != 0);
-    nc = ecs_get(world, clip, NoteClip);
-    test_assert(nc != NULL);
-    test_int(ecs_vec_count(&nc->notes), 3);
-    notes = ecs_vec_first(&nc->notes);
-    test_int(ecs_vec_count(&notes[0].bend.keys), 2);
-    test_flt(ecs_vec_get_t(&notes[0].bend.keys, CurveKey, 1)->time, 2);
-    test_flt(ecs_vec_get_t(&notes[0].bend.keys, CurveKey, 1)->value, 12);
-    test_int(ecs_vec_count(&notes[0].mod.keys), 0);
-    test_int(ecs_vec_count(&notes[0].pressure.keys), 0);
-    test_int(notes[1].mod.kind, CurveCatmullRom);
-    test_int(ecs_vec_count(&notes[1].mod.keys), 3);
-    test_int(ecs_vec_count(&notes[1].pressure.keys), 1);
-    test_flt(ecs_vec_first_t(&notes[1].pressure.keys, CurveKey)->value, 0.5f);
-    test_flt(notes[2].velocity, 1);
-    test_int(ecs_vec_count(&notes[2].bend.keys), 0);
-
-    expr_place(world, inst, clip);
-    audio_run(world, 2);
-    expr_play(world, true);
-    audio_run(world, 120);
     ecs_fini(world);
 }

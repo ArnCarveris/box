@@ -17,13 +17,13 @@ box_gpu_t* box_gpu_inspect(
     ecs_world_t *world,
     const char *fn)
 {
-    box_render_gpu_stats_t stats;
+    box_render_gpu_device_t device;
     box_gpu_t *result = NULL;
-    if (!box_render_gpu_stats(world, &stats) || !stats.ready) {
+    if (!box_render_gpu_device(world, &device) || !device.ready) {
         goto done;
     }
 
-    result = box_render_get_backend(world)->ctx;
+    result = box_render_gpu(world);
     bool renders = ecs_os_thread_self() == result->thread;
     ecs_assert(renders, ECS_INVALID_OPERATION,
         "%s needs RenderSettings.main_thread and box_render_sync", fn);
@@ -165,17 +165,10 @@ static void box_gpu_inspect_depth(
     };
     WGPUShaderModule module = wgpuDeviceCreateShaderModule(gpu->device,
         &(WGPUShaderModuleDescriptor){ .nextInChain = &wgsl.chain });
+    WGPUBindGroupLayoutEntry entry = box_gpu_entry_readonly(0, WGPUShaderStage_Fragment, 0);
     WGPUBindGroupLayout layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
-        &(WGPUBindGroupLayoutDescriptor){
-            .entryCount = 1,
-            .entries = &(WGPUBindGroupLayoutEntry){
-                .binding = 0,
-                .visibility = WGPUShaderStage_Fragment,
-                .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-            }
-        });
-    WGPUPipelineLayout pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){ .bindGroupLayoutCount = 1, .bindGroupLayouts = &layout });
+        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 1, .entries = &entry });
+    WGPUPipelineLayout pipeline_layout = box_gpu_pipeline_layout1(gpu, layout);
     WGPUConstantEntry constant = {
         .key = { .data = "width", .length = WGPU_STRLEN },
         .value = (double)width
@@ -390,16 +383,8 @@ bool box_render_gpu_terrain_compute(
         .label = { .data = path, .length = WGPU_STRLEN }
     });
     WGPUBindGroupLayoutEntry entries[2] = {
-        {
-            .binding = 0,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-        },
-        {
-            .binding = 1,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_Storage }
-        }
+        box_gpu_entry_readonly(0, WGPUShaderStage_Compute, 0),
+        box_gpu_entry_storage(1, WGPUShaderStage_Compute)
     };
     layout = wgpuDeviceCreateBindGroupLayout(gpu->device, &(WGPUBindGroupLayoutDescriptor){
         .entryCount = 2,

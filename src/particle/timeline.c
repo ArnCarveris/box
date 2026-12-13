@@ -111,6 +111,7 @@ done:
 
 double box_particle_timeline_seconds(
     const ParticleTimeline *timeline,
+    bool valid,
     uint64_t t0,
     uint64_t t1,
     double delta)
@@ -118,9 +119,7 @@ double box_particle_timeline_seconds(
     uint64_t period = timeline ? box_particle_us(timeline->period) : 0;
     double result = delta, seconds;
     Curve view;
-    if (!period || !ecs_vec_count(&timeline->rate.keys) ||
-        !box_particle_clock_curve_valid(&timeline->rate))
-    {
+    if (!period || !valid || !ecs_vec_count(&timeline->rate.keys)) {
         goto done;
     }
 
@@ -155,12 +154,13 @@ done:
 
 float box_particle_timeline_speed(
     const ParticleTimeline *timeline,
+    bool valid,
     uint64_t time)
 {
     uint64_t period = timeline ? box_particle_us(timeline->period) : 0;
     float result = 1.0f;
     if (period) {
-        result = box_particle_clock_curve(&timeline->speed, timeline->loop,
+        result = box_particle_clock_curve(&timeline->speed, valid, timeline->loop,
             box_particle_clock_t(timeline->loop, period, time));
     }
 

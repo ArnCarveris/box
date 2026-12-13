@@ -81,7 +81,6 @@ typedef struct box_audio_placement_t {
 /** A note that the sequencer scheduled and that has not ended */
 typedef struct box_audio_sounding_t {
     uint32_t handle;        /**< Voice handle */
-    uint32_t serial;        /**< Serial of the output it plays on */
     uint64_t start;         /**< Frame it starts at */
     uint64_t release;       /**< Frame of the RELEASE sent, 0 while none was sent */
     double end;             /**< Beat at which its release starts */
@@ -95,7 +94,6 @@ typedef struct box_audio_sounding_t {
  * beat at which it starts falls in a window */
 typedef struct box_audio_seq_ramp_t {
     uint32_t handle;        /**< Voice handle of the note */
-    uint32_t serial;        /**< Serial of the output it plays on */
     uint32_t param;         /**< BOX_AUDIO_PARAM_BEND, _MOD or _PRESSURE */
     float value;            /**< Value at its end */
     double beat;            /**< Beat of the timeline at which it starts */
@@ -109,7 +107,6 @@ typedef struct box_audio_seq_ramp_t {
  * end of its placement cancels in the core */
 typedef struct box_audio_seq_expressed_t {
     uint32_t handle;        /**< Voice handle of the note */
-    uint32_t serial;        /**< Serial of the output it plays on */
     uint64_t last;          /**< Frame of the last ramp sent */
     ecs_entity_t track;     /**< The track */
     ecs_entity_t placement; /**< The placement */
@@ -118,7 +115,6 @@ typedef struct box_audio_seq_expressed_t {
 /** A voice of an audio clip that the sequencer scheduled and that has not stopped */
 typedef struct box_audio_clip_voice_t {
     uint32_t handle;        /**< Voice handle */
-    uint32_t serial;        /**< Serial of the output it plays on */
     uint64_t start;         /**< Frame it starts at */
     uint64_t sound_end;     /**< Frame at which its sound ends */
     uint64_t stop;          /**< Frame of the STOP sent, 0 while none was sent */

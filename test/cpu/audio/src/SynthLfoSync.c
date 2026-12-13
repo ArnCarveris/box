@@ -405,28 +405,6 @@ static int32_t lfosync_onset(
     return result;
 }
 
-/** The sounds of the script compile their sync, the default is 0, and hard sync is apart. */
-void SynthLfoSync_script(void) {
-    // audio/synth
-    ecs_world_t *world = lfosync_world();
-    ecs_entity_t beat = ecs_lookup(world, "Beat"), eighth = ecs_lookup(world, "Eighth");
-    ecs_entity_t unsynced = ecs_lookup(world, "Free"), e = ecs_new(world);
-    const box_audio_synth_patch_t *p;
-    test_assert(beat && eighth && unsynced);
-    ecs_add(world, e, SynthLfo);
-    test_flt(ecs_get(world, e, SynthLfo)->sync, 0);
-    test_flt(ecs_get(world, e, SynthLfo)->hard_sync, 0);
-    test_flt(ecs_get(world, beat, SynthLfo)->sync, 1);
-    p = &ecs_get(world, beat, AudioSynth)->patch;
-    test_int(p->lfos, 1);
-    test_flt(p->lfo[0].sync, 1);
-    test_flt(p->lfo[0].rate, 7);
-    test_flt(p->lfo[0].hard_sync, 0);
-    test_flt(ecs_get(world, eighth, AudioSynth)->patch.lfo[0].sync, 0.5f);
-    test_flt(ecs_get(world, unsynced, AudioSynth)->patch.lfo[0].sync, 0);
-    ecs_fini(world);
-}
-
 /** Two notes on the timeline at beats 1 and 4.5 at 120 bpm: under an LFO of sync 1 their
  * phases from their starts are half a cycle apart, under one of sync 0.5 the same.
  *

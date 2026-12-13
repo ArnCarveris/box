@@ -344,7 +344,8 @@ typedef struct box_draw_material_t {
     float caustics_frame[2];    /**< Offset of the water frame of the caustics in cells, wrapped
                                  *   (box_draws_water_caustics_frame), 0 for still water */
     const WindSway *sway;       /**< Wind sway of a 3D shape, ignored by 2D shapes */
-    box_render_wind_t wind;     /**< Wind of the frame the sway is packed with, read with sway */
+    double wind_clock;          /**< Wind clock the phases of the sway are packed for, read
+                                 *   with sway */
     const VertexReveal *reveal; /**< Hides the parts of a 3D mesh by its per vertex data, ignored
                                  *   by 2D shapes */
     const VertexOcclusion *occlusion; /**< Occludes the indirect light of a 3D mesh by its per
@@ -425,7 +426,7 @@ typedef struct box_draw_transition_material_t {
     VertexOcclusion occlusion; /**< VertexOcclusion, which has no transition: the record keeps
                              *   it */
     bool occluded;          /**< The material has a VertexOcclusion */
-    box_render_wind_t wind; /**< Wind of the frame the sway was packed with */
+    double wind_clock;      /**< Wind clock the phases of the sway were packed for */
     Opacity opacity;        /**< Opacity of the shape itself */
     Tint tint;              /**< Tint of the shape itself */
     box_draw_tint_t inherited; /**< Tints of the ancestors, when tinted */
@@ -637,20 +638,20 @@ typedef struct box_draw_batch_t {
                              *   slot i of a 2D batch starts at i * sizeof(box_render_shading_t) */
     ecs_vec_t entities;     /**< ecs_entity_t per slot */
     ecs_vec_t glyphs;       /**< int32_t per slot of a glyph batch, the glyph of its Text */
-    ecs_vec_t transforms;   /**< box_render_transform_t per slot */
-    ecs_vec_t shadings;     /**< box_render_shading_t per slot of a 2D batch */
-    ecs_vec_t mesh_shadings; /**< box_render_mesh_shading_t per slot of a mesh batch */
-    ecs_vec_t surfaces;     /**< box_render_surface_t per slot of a mesh batch with a parametric
-                             *   surface, empty for any other batch */
-    ecs_vec_t frames;       /**< box_render_transform_t per slot of a frame batch, its transform
-                             *   relative to its texture frame (box_draws_frame_of_shape), empty
-                             *   for any other batch */
+    ecs_vec_t streams[BOX_DRAWS_STREAMS]; /**< The instance data of each stream of the layout of
+                             *   its store, an element of the stride of the stream per slot, empty
+                             *   for a stream the layout does not have: BOX_RENDER_STREAM_TRANSFORM
+                             *   box_render_transform_t, relative to the mover of a mover batch;
+                             *   BOX_RENDER_STREAM_SHADING box_render_shading_t of a 2D batch or
+                             *   box_render_mesh_shading_t of a mesh batch;
+                             *   BOX_RENDER_STREAM_SURFACE box_render_surface_t;
+                             *   BOX_RENDER_STREAM_FRAME box_render_transform_t relative to the
+                             *   texture frame (box_draws_frame_of_shape);
+                             *   BOX_RENDER_STREAM_MOVER uint32_t, the record of the mover */
     ecs_vec_t frame_srcs;   /**< box_draw_frame_src_t per slot of a frame batch, the texture frame
                              *   its frame record was written from */
     int32_t live_frames;    /**< Slots of a mover frame batch whose frame record is written every
                              *   frame (box_draw_frame_src_t.live) */
-    ecs_vec_t movers;       /**< uint32_t per slot of a mover batch, its record of the mover
-                             *   stream; its transform in transforms is relative to the mover */
     ecs_vec_t groups;       /**< box_draw_group_t, the bounds of the slots of a mover batch in
                              *   the frame of each of its movers */
     bool groups_dirty;      /**< A slot, its transform or its surface changed since the groups
@@ -911,7 +912,6 @@ typedef struct box_render_draws_t {
                                  *   transform, which alpha tested casters read, changed in this
                                  *   extract while recording */
     bool shadow_record;         /**< Record shadow_regions, while a scene keeps shadow tiles */
-    box_render_wind_t wind;     /**< Wind of this extract */
     bool wind_blew;             /**< The wind blew in the last extract, so the swaying casters
                                  *   render their shadows once more where they came to rest */
     uint32_t sways;             /**< Changes of a WindSway since the start, which date the
@@ -943,7 +943,6 @@ typedef struct box_render_draws_t {
     ecs_map_t impostors;        /**< Entity with Impostor to the prefab and range of its cards */
     ecs_map_t card_sources;     /**< Prefab of the cards of an impostor to the impostor */
     ecs_vec_t cards_dirty;      /**< ecs_entity_t, instances whose card may have changed */
-    int32_t refs;               /**< Observers and systems that use the state */
 } box_render_draws_t;
 
 /** Get the state of the draw extract of a world.
@@ -1157,11 +1156,13 @@ void box_draws_shadow_movers(
  *
  * @param world The world
  * @param d The state
+ * @param p The packet, whose wind the batches sway in
  * @param cache The mesh cache
  */
 void box_draws_wind(
     const ecs_world_t *world,
     box_render_draws_t *d,
+    const box_render_packet_t *p,
     box_mesh_cache_t *cache);
 
 /** Get the transform of a slot.
@@ -1323,8 +1324,9 @@ const box_draw_frame_pose_t* box_draws_frame_pose(
     box_render_draws_t *d,
     ecs_entity_t frame);
 
-/** Write the frame record of a shape from its texture frame: box_draws_frame_scaled for a
- * MappingObject material, else box_draws_frame.
+/** Write the frame record of a shape from its texture frame: for a MappingObject material the
+ * model record with the scale of the frame divided out, else the model record relative to the
+ * frame, or the model record itself when the frame has no world transform that inverts.
  *
  * @param world The world
  * @param d The state
@@ -1370,11 +1372,9 @@ void box_draws_frame_write(
  * a dynamic ManualTransform entity, and the movers that come and go.
  *
  * @param world The world
- * @param d The state
  */
 void box_draws_mover_observers(
-    ecs_world_t *world,
-    box_render_draws_t *d);
+    ecs_world_t *world);
 
 /** Write the frame records of the slots of the mover batches that are written every frame:
  * MappingFrame shapes whose texture frame does not move with their mover.
@@ -1578,11 +1578,11 @@ void box_draws_skin(
 /** Write the surface parameters of a shape, zero for a plain mesh.
  *
  * @param out The surface
- * @param shape Mesh and surface of the entity
+ * @param shape Surface of the entity, NULL for none
  */
 void box_draws_surface(
     box_render_surface_t *out,
-    const ShapeMesh *shape);
+    const ShapeSurface *shape);
 
 /** Write the material of a 2D shape or glyph into its instance data.
  *
@@ -2663,17 +2663,16 @@ box_draw_page_t* box_draws_store_page(
     box_draw_store_t *s,
     int32_t page);
 
-/** Register an observer of the instanced batches, which holds a reference to the state.
+/** Register an observer of the instanced batches, which runs with the state as it->ctx while
+ * the world has it.
  *
  * @param world The world
- * @param d The state
  * @param name Name of the observer
  * @param desc Terms and events of the observer
  * @param callback What the observer does
  */
 void box_draws_observer(
     ecs_world_t *world,
-    box_render_draws_t *d,
     const char *name,
     ecs_observer_desc_t desc,
     ecs_iter_action_t callback);
@@ -2708,11 +2707,9 @@ void box_draws_materials_reset(
  * MaterialId or is deleted, a shared slot with its last owner.
  *
  * @param world The world
- * @param d The state
  */
 void box_draws_materials_observers(
-    ecs_world_t *world,
-    box_render_draws_t *d);
+    ecs_world_t *world);
 
 /** Get the slot of the material table an entity renders with.
  *
@@ -2931,7 +2928,8 @@ void box_draws_order_position(
     box_render_draws_t *d,
     ecs_entity_t e);
 
-/** Add the 2D draws of every view in draw order, as runs of consecutive slots.
+/** Add the runs of the draw order to the packet, pointing at the ordered records of their
+ * batches.
  *
  * @param p The packet
  * @param d The state
@@ -2954,6 +2952,7 @@ void box_draws_send_ordered(
  * @param d The state
  * @param e The entity
  * @param shape Its mesh
+ * @param surface Its surface, NULL for none
  * @param material Its material (box_draws_shape_material), whose alpha, 2D shape, alpha test,
  *   vertex reveal and transmission the key follows
  * @param key Receives the key
@@ -2963,6 +2962,7 @@ void box_draws_key(
     box_render_draws_t *d,
     ecs_entity_t e,
     const ShapeMesh *shape,
+    const ShapeSurface *surface,
     const box_draw_material_t *material,
     box_draw_key_t *key);
 

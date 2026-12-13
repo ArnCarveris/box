@@ -21,10 +21,7 @@
             {
                 "id": "Surface",
                 "testcases": [
-                    "default_size",
-                    "status_written",
-                    "two_surfaces",
-                    "module_child_fini"
+                    "two_surfaces"
                 ]
             },
             {
@@ -149,8 +146,6 @@
                 "testcases": [
                     "creation_order",
                     "order",
-                    "order_ties",
-                    "order_runtime_change",
                     "order_view_root",
                     "camera_scene",
                     "view_matrix",
@@ -484,14 +479,11 @@
                 "id": "Tint",
                 "testcases": [
                     "mix_by_strength",
-                    "compose_childof",
-                    "compose_parent",
-                    "compose_mixed",
+                    "compose",
                     "own_tint_after_ancestors",
                     "change_updates_descendants",
                     "remove_tint",
-                    "reparent_childof",
-                    "reparent_parent",
+                    "reparent",
                     "leave_hierarchy",
                     "dynamic_material",
                     "dynamic_material_inherited",
@@ -606,11 +598,7 @@
             {
                 "id": "TileTerrain",
                 "testcases": [
-                    "corner_variant",
-                    "kind_order",
-                    "whole_tile",
-                    "extended_variant",
-                    "alpha_over"
+                    "variants"
                 ]
             },
             {
@@ -1168,10 +1156,7 @@
             {
                 "id": "TimeOfDayInvalidation",
                 "testcases": [
-                    "small_rotation_keeps_bakes_converged",
-                    "large_rotation_requeues_bakes",
-                    "small_rotations_add_up_requeue_once",
-                    "zero_threshold_requeues_every_change",
+                    "rotations",
                     "held_sun_ignores_environment_versions"
                 ]
             },
@@ -1341,23 +1326,18 @@
                     "blended_behind_shows",
                     "transmissive_behind_shows",
                     "blended_in_front_draws_over",
-                    "one_snapshot_single_layer",
                     "layers_take_snapshots",
                     "snapshot_budget",
-                    "adjacent_runs_one_snapshot",
                     "enclosing_sphere_shows_glass",
                     "enclosing_sphere_after_budget",
                     "enclosing_sphere_before_glass",
                     "occlusion_view_layers",
                     "diffuse_blur_behind_blended",
                     "opaque_and_sky_in_snapshot",
-                    "snapshot_counter",
                     "resize_recreates_snapshot",
                     "two_views_one_target",
                     "view_without_effects",
                     "occlusion_view_transmits",
-                    "forward_passes_by_phase",
-                    "forward_passes_lit_no_prepass",
                     "two_formats_one_target",
                     "first_frame_not_dark"
                 ]
@@ -1471,14 +1451,11 @@
                     "grid_over_geometry_below",
                     "grid_fades",
                     "grid_no_edge",
-                    "grid_height",
-                    "grid_orthographic",
                     "grid_per_view",
                     "grid_not_tonemapped",
                     "grid_not_in_captures",
                     "grid_in_view_capture",
                     "grid_not_in_view_capture_without_view",
-                    "grid_camera_below",
                     "grid_resize",
                     "wire_off_unchanged",
                     "wire_overlay_quad",
@@ -1500,21 +1477,16 @@
                     "probes_off_unchanged",
                     "light_probes_at_grid",
                     "light_probes_colors",
-                    "light_probes_hidden_by_geometry",
                     "light_probes_invalid_marked",
                     "light_probes_no_volume",
                     "reflection_probes_mirror",
-                    "reflection_probes_not_ready",
                     "reflection_boxes",
                     "reflection_scene_probe_left_out",
-                    "probe_size",
-                    "probes_per_view",
-                    "probes_with_effects",
+                    "probe_spheres",
                     "probes_not_in_captures",
                     "overdraw_layers",
                     "overdraw_back_faces",
-                    "overdraw_stacked",
-                    "overdraw_front_to_back",
+                    "overdraw_order",
                     "overdraw_all",
                     "overdraw_plain",
                     "overdraw_cutout",

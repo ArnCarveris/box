@@ -72,11 +72,8 @@ fn box_tex_erosion(p: array<vec4u, 4>, i: array<vec4f, 4>, coords: vec4f, window
         var period = vec2i(0);
         var shift = vec2i(0);
         if (plane) {
-            let px = select(clamp(i32(floor(f + 0.5)), 1, 4096), 0, f <= 0.0);
-            let py = select(clamp(i32(floor(f32(px) * size.y / size.x + 0.5)), 1, 4096), 0,
-                px == 0);
-            period = vec2i(px, py);
-            q = i[0].xy * vec2f(f32(px), f32(py));
+            period = box_texgraph_plane_period(f, size);
+            q = i[0].xy * vec2f(period);
         } else if (world) {
             let w = box_texgraph_params[window + u32(o)];
             shift = bitcast<vec2i>(w.xy);

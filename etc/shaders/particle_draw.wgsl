@@ -3,13 +3,13 @@
 // of a pool that the chunk buffer names. A circle or sprite faces the camera; a card is a quad
 // in world space that tumbles around its axis and lies flat once it rests on the ground plane.
 #include "include/lights.wgsl"
+#include "include/attenuation.wgsl"
 #include "include/shadow.wgsl"
 #include "include/cookie.wgsl"
 #include "include/particle.wgsl"
 #include "include/particle_draw.wgsl"
 #include "include/fog_blend.wgsl"
-
-const PI: f32 = 3.141592653589793;
+#include "include/math.wgsl"
 
 @group(0) @binding(0) var<uniform> view: View;
 @group(0) @binding(9) var aerial_volume: texture_3d<f32>;
@@ -203,15 +203,6 @@ fn ambient(dir: vec3f) -> vec3f {
     return mix(view.ambient_ground.rgb, view.ambient_sky.rgb, dir.y * 0.5 + 0.5);
 }
 
-// Radiance of a point or spot light at a distance, as attenuation in include/attenuation.wgsl.
-fn attenuation(light: Light, l: vec3f, dist: f32, nearest: f32) -> f32 {
-    let ratio = dist / max(light.range, 1e-4);
-    let window = clamp(1.0 - ratio * ratio * ratio * ratio, 0.0, 1.0);
-    let cone = clamp(dot(-l, light.direction) * light.spot_scale + light.spot_offset, 0.0, 1.0);
-    let near_ = max(dist, nearest);
-    return window * window / (near_ * near_) * cone * cone;
-}
-
 // Diffuse term of a light from direction l, wrapped around a flat particle, which stands for a
 // volume.
 fn diffuse(n: vec3f, l: vec3f) -> f32 {
@@ -244,7 +235,7 @@ fn particle_light(world: vec3f, n: vec3f, nearest: f32) -> vec3f {
             let delta = light.position - world;
             let dist = length(delta);
             let l = delta / max(dist, 1e-4);
-            sum += light.color * (attenuation(light, l, dist, nearest) * diffuse(n, l) / PI);
+            sum += light.color * (attenuation_near(light, l, dist, nearest) * diffuse(n, l) / PI);
         }
     }
 

@@ -1302,8 +1302,10 @@ static int box_mesh_jitter_eval(
     int32_t i;
     (void)counts;
     (void)error;
-    box_mg_value_copy(out, inputs[0]);
+    box_mg_value_share(out, inputs[0]);
     box_mg_points_t *p = &out->points;
+    p->rotations = box_mg_column_unique(p->rotations);
+    p->scales = box_mg_column_unique(p->scales);
     box_mg_rand_seed(&rand, n->seed, 0);
     for (i = 0; i < p->count; i ++) {
         float spin = box_mg_rand_signed(&rand) * n->spin;

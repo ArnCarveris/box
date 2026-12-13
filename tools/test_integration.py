@@ -2,15 +2,13 @@
 """Unit tests for the bake3 environment lookup and the scene frames of integration.py. Run with:
 python3 tools/test_integration.py [--json report.json]"""
 import argparse
-import datetime as dt
-import json
 import os
 import sys
 import tempfile
-import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import boxtools.report
 import integration
 
 ROOT = integration.ROOT
@@ -169,53 +167,5 @@ class SceneFramesTests(unittest.TestCase):
                          integration.DEFAULT_FRAMES)
 
 
-class JsonResult(unittest.TextTestResult):
-    def record(self, test, status):
-        if not hasattr(self, "records"):
-            self.records = []
-        self.records.append({"suite": type(test).__name__, "case": test._testMethodName,
-                             "status": status})
-
-    def addSuccess(self, test):
-        super().addSuccess(test)
-        self.record(test, "pass")
-
-    def addFailure(self, test, err):
-        super().addFailure(test, err)
-        self.record(test, "fail")
-
-    def addError(self, test, err):
-        super().addError(test, err)
-        self.record(test, "fail")
-
-
-def main():
-    json_path = None
-    argv = list(sys.argv)
-    if "--json" in argv:
-        i = argv.index("--json")
-        json_path = argv[i + 1]
-        del argv[i:i + 2]
-    start = time.monotonic()
-    runner = unittest.TextTestRunner(resultclass=JsonResult, verbosity=2)
-    suite = unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromTestCase(case)
-                               for case in (BakeSettingsTests, SceneFramesTests))
-    result = runner.run(suite)
-    if json_path:
-        records = sorted(getattr(result, "records", []), key=lambda r: r["case"])
-        report = {
-            "project": "integration",
-            "timestamp": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "pass": sum(r["status"] == "pass" for r in records),
-            "fail": sum(r["status"] == "fail" for r in records),
-            "empty": 0,
-            "elapsed": time.monotonic() - start,
-            "tests": records,
-        }
-        with open(json_path, "w") as f:
-            json.dump(report, f, indent=2)
-    sys.exit(0 if result.wasSuccessful() else 1)
-
-
 if __name__ == "__main__":
-    main()
+    boxtools.report.main("integration", [BakeSettingsTests, SceneFramesTests])

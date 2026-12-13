@@ -74,7 +74,7 @@ static void box_audio_bus_params(
     AudioBusState *s,
     bool disabled)
 {
-    bool all = s->serial != state->serial, mute = bus->mute || disabled ||
+    bool all = !s->sent, mute = bus->mute || disabled ||
         !(state->audible & ((uint64_t)1 << s->index)) ||
         (state->song.silenced & ((uint64_t)1 << s->index));
     const AudioSend *sends = ecs_vec_first(&bus->sends);
@@ -108,7 +108,7 @@ static void box_audio_bus_params(
         s->send_level[j] = level;
     }
 
-    s->serial = state->serial;
+    s->sent = true;
     s->volume = bus->volume;
     s->pan = bus->pan;
     s->width = bus->width;
@@ -180,7 +180,7 @@ void box_audio_buses(
 
             if (!s[i].index || state->bus_entity[s[i].index] != it.entities[i]) {
                 s[i].index = box_audio_bus_alloc(world, state, it.entities[i]);
-                s[i].serial = 0;
+                s[i].sent = false;
                 state->order_dirty = true;
                 if (!s[i].index) {
                     continue;

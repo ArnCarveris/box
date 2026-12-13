@@ -163,32 +163,27 @@ static void tr_shadow_shading_near(
     test_uint(a->ids[1], b->ids[1]);
 }
 
-/** Render a world with a shadowed rect set up without a transition and read its shadow.
+/** Read the shadow of a rect a case set up without a transition next to the one it animates,
+ * with the clip and rank of the animated one, as the rank of each shape differs.
  *
- * @param shadow The shadow
- * @param position Position of the rect
- * @param opacity Opacity of the rect, negative for none
+ * @param world The world
+ * @param null The backend
+ * @param e The static rect
+ * @param like Shading whose clip and rank the reference takes
  * @param transform Receives the transform of the shadow
  * @param shading Receives the shading of the shadow
  */
 static void tr_shadow_reference(
-    const BoxShadow *shadow,
-    Position position,
-    float opacity,
+    ecs_world_t *world,
+    const box_render_null_t *null,
+    ecs_entity_t e,
+    const box_render_shading_t *like,
     box_render_transform_t *transform,
     box_render_shading_t *shading)
 {
-    box_render_null_t *null;
-    ecs_world_t *world = tr_scene(&null);
-    ecs_entity_t e = tr_shadow_rect(world, shadow);
-    ecs_set_ptr(world, e, Position, &position);
-    if (opacity >= 0) {
-        ecs_set(world, e, Opacity, {opacity});
-    }
-
-    tr_frames(world, 2);
     tr_shadow_rendered(world, null, e, transform, shading);
-    tr_fini(world, null);
+    shading->ids[0] = like->ids[0];
+    shading->ids[1] = like->ids[1];
 }
 
 void TransitionBoxShadow_values(void) {
@@ -264,17 +259,17 @@ void TransitionBoxShadow_mid_matches_static(void) {
     box_render_shading_t shading, expected_shading;
     ecs_world_t *world = tr_scene(&null);
     ecs_entity_t e = tr_shadow_rect(world, &tr_shadow_from);
+    ecs_entity_t reference = tr_shadow_rect(world, &tr_shadow_mid);
     tr_shadow_transition(world, e, ecs_id(BoxShadow));
     tr_frame(world);
     ecs_set_ptr(world, e, BoxShadow, &tr_shadow_to);
     tr_frames(world, TR_SHADOW_MID);
     tr_shadow_rendered(world, null, e, &transform, &shading);
-    tr_fini(world, null);
-
-    tr_shadow_reference(&tr_shadow_mid, (Position){0, 0, 0}, -1, &expected_transform,
+    tr_shadow_reference(world, null, reference, &shading, &expected_transform,
         &expected_shading);
     tr_shadow_transform_near(&transform, &expected_transform);
     tr_shadow_shading_near(&shading, &expected_shading);
+    tr_fini(world, null);
 }
 
 void TransitionBoxShadow_end_matches_static(void) {
@@ -284,17 +279,17 @@ void TransitionBoxShadow_end_matches_static(void) {
     box_render_shading_t shading, expected_shading;
     ecs_world_t *world = tr_scene(&null);
     ecs_entity_t e = tr_shadow_rect(world, &tr_shadow_from);
+    ecs_entity_t reference = tr_shadow_rect(world, &tr_shadow_to);
     tr_shadow_transition(world, e, ecs_id(BoxShadow));
     tr_frame(world);
     ecs_set_ptr(world, e, BoxShadow, &tr_shadow_to);
     tr_frames(world, TR_SHADOW_END);
     tr_shadow_rendered(world, null, e, &transform, &shading);
-    tr_fini(world, null);
-
-    tr_shadow_reference(&tr_shadow_to, (Position){0, 0, 0}, -1, &expected_transform,
+    tr_shadow_reference(world, null, reference, &shading, &expected_transform,
         &expected_shading);
     test_assert(!ecs_os_memcmp_t(&transform, &expected_transform, box_render_transform_t));
     test_assert(!ecs_os_memcmp_t(&shading, &expected_shading, box_render_shading_t));
+    tr_fini(world, null);
 }
 
 void TransitionBoxShadow_with_opacity(void) {
@@ -304,6 +299,8 @@ void TransitionBoxShadow_with_opacity(void) {
     box_render_shading_t shading, expected_shading;
     ecs_world_t *world = tr_scene(&null);
     ecs_entity_t e = tr_shadow_rect(world, &tr_shadow_from);
+    ecs_entity_t reference = tr_shadow_rect(world, &tr_shadow_mid);
+    ecs_set(world, reference, Opacity, {0.75f});
     ecs_set(world, e, Opacity, {1.0f});
     tr_shadow_transition(world, e, ecs_id(BoxShadow));
     tr_shadow_transition(world, e, ecs_id(Opacity));
@@ -314,12 +311,11 @@ void TransitionBoxShadow_with_opacity(void) {
     test_int(tr_records(null, BOX_RENDER_TRANSITION_SHADOW_BOX), 1);
     test_int(tr_records(null, BOX_RENDER_TRANSITION_FADE), 1);
     tr_shadow_rendered(world, null, e, &transform, &shading);
-    tr_fini(world, null);
-
-    tr_shadow_reference(&tr_shadow_mid, (Position){0, 0, 0}, 0.75f, &expected_transform,
+    tr_shadow_reference(world, null, reference, &shading, &expected_transform,
         &expected_shading);
     tr_shadow_transform_near(&transform, &expected_transform);
     tr_shadow_shading_near(&shading, &expected_shading);
+    tr_fini(world, null);
 }
 
 void TransitionBoxShadow_with_position(void) {
@@ -329,6 +325,7 @@ void TransitionBoxShadow_with_position(void) {
     box_render_shading_t shading, expected_shading;
     ecs_world_t *world = tr_scene(&null);
     ecs_entity_t e = tr_shadow_rect(world, &tr_shadow_from);
+    ecs_entity_t reference = tr_shadow_rect(world, &tr_shadow_mid);
     ecs_set(world, e, Position, {-4, 2, 0});
     tr_shadow_transition(world, e, ecs_id(BoxShadow));
     tr_shadow_transition(world, e, ecs_id(Position));
@@ -339,12 +336,11 @@ void TransitionBoxShadow_with_position(void) {
     test_int(tr_records(null, BOX_RENDER_TRANSITION_SHADOW_BOX), 1);
     test_int(tr_records(null, BOX_RENDER_TRANSITION_POSE), 1);
     tr_shadow_rendered(world, null, e, &transform, &shading);
-    tr_fini(world, null);
-
-    tr_shadow_reference(&tr_shadow_mid, (Position){0, 0, 0}, -1, &expected_transform,
+    tr_shadow_reference(world, null, reference, &shading, &expected_transform,
         &expected_shading);
     tr_shadow_transform_near(&transform, &expected_transform);
     tr_shadow_shading_near(&shading, &expected_shading);
+    tr_fini(world, null);
 }
 
 void TransitionBoxShadow_removed_mid_transition(void) {
@@ -354,6 +350,8 @@ void TransitionBoxShadow_removed_mid_transition(void) {
     ecs_entity_t a = tr_shadow_rect(world, &tr_shadow_from);
     ecs_entity_t b = tr_shadow_rect(world, &tr_shadow_from);
     ecs_set(world, b, Position, {12, 0, 0});
+    ecs_entity_t reference = tr_shadow_rect(world, &tr_shadow_mid);
+    ecs_set(world, reference, Position, {12, 0, 0});
     tr_shadow_transition(world, a, ecs_id(BoxShadow));
     tr_shadow_transition(world, b, ecs_id(BoxShadow));
     tr_frame(world);
@@ -375,12 +373,11 @@ void TransitionBoxShadow_removed_mid_transition(void) {
     tr_frames(world, TR_SHADOW_END - TR_SHADOW_MID);
     test_int(tr_ops(world, null, BOX_RENDER_TRANSITION_SHADOW_BOX), 0);
     test_assert(!ecs_has_id(world, b, TransitionBoxShadow));
-    tr_fini(world, null);
-
-    tr_shadow_reference(&tr_shadow_mid, (Position){12, 0, 0}, -1, &expected_transform,
+    tr_shadow_reference(world, null, reference, &shading, &expected_transform,
         &expected_shading);
     tr_shadow_transform_near(&transform, &expected_transform);
     tr_shadow_shading_near(&shading, &expected_shading);
+    tr_fini(world, null);
 }
 
 void TransitionBoxShadow_no_area(void) {
@@ -394,6 +391,7 @@ void TransitionBoxShadow_no_area(void) {
     half.spread = -2;
     ecs_world_t *world = tr_scene(&null);
     ecs_entity_t e = tr_shadow_rect(world, &none);
+    ecs_entity_t reference = tr_shadow_rect(world, &half);
     tr_shadow_transition(world, e, ecs_id(BoxShadow));
     tr_frame(world);
     test_int(ecs_get(world, e, BoxShadowSlot)->batch, -1);
@@ -409,7 +407,7 @@ void TransitionBoxShadow_no_area(void) {
 
     tr_frames(world, TR_SHADOW_MID - 1);
     tr_shadow_rendered(world, null, e, &transform, &shading);
-    tr_shadow_reference(&half, (Position){0, 0, 0}, -1, &expected_transform,
+    tr_shadow_reference(world, null, reference, &shading, &expected_transform,
         &expected_shading);
     tr_shadow_transform_near(&transform, &expected_transform);
     tr_shadow_shading_near(&shading, &expected_shading);
@@ -441,6 +439,7 @@ void TransitionBoxShadow_no_transition_snaps(void) {
     box_render_shading_t shading, expected_shading;
     ecs_world_t *world = tr_scene(&null);
     ecs_entity_t e = tr_shadow_rect(world, &tr_shadow_from);
+    ecs_entity_t reference = tr_shadow_rect(world, &tr_shadow_to);
     tr_shadow_transition(world, e, ecs_id(Position));
     tr_frame(world);
     ecs_set_ptr(world, e, BoxShadow, &tr_shadow_to);
@@ -449,12 +448,11 @@ void TransitionBoxShadow_no_transition_snaps(void) {
     test_int(tr_ops(world, null, BOX_RENDER_TRANSITION_SHADOW_BOX), 0);
     test_assert(!tr_shadow_batch(world, e)->key.dynamic_material);
     tr_shadow_rendered(world, null, e, &transform, &shading);
-    tr_fini(world, null);
-
-    tr_shadow_reference(&tr_shadow_to, (Position){0, 0, 0}, -1, &expected_transform,
+    tr_shadow_reference(world, null, reference, &shading, &expected_transform,
         &expected_shading);
     test_assert(!ecs_os_memcmp_t(&transform, &expected_transform, box_render_transform_t));
     test_assert(!ecs_os_memcmp_t(&shading, &expected_shading, box_render_shading_t));
+    tr_fini(world, null);
 }
 
 /** Create two IsA instances of a prefab of a shadowed rect, side by side.
@@ -492,9 +490,11 @@ void TransitionBoxShadow_prefab_instance(void) {
     box_render_null_t *null;
     box_render_transform_t transform, expected_transform;
     box_render_shading_t shading, expected_shading;
-    ecs_entity_t e[2];
+    ecs_entity_t e[2], reference[2];
     ecs_world_t *world = tr_scene(&null);
     tr_shadow_instances(world, true, e);
+    tr_shadow_instances(world, false, reference);
+    ecs_set_ptr(world, reference[0], BoxShadow, &tr_shadow_mid);
     tr_frame(world);
     test_assert(ecs_owns(world, e[0], BoxShadow));
     ecs_set_ptr(world, e[0], BoxShadow, &tr_shadow_to);
@@ -508,16 +508,11 @@ void TransitionBoxShadow_prefab_instance(void) {
     tr_frames(world, TR_SHADOW_END - TR_SHADOW_MID);
     test_int(tr_ops(world, null, BOX_RENDER_TRANSITION_SHADOW_BOX), 0);
     test_assert(!ecs_has_id(world, e[0], TransitionBoxShadow));
-    tr_fini(world, null);
-
-    world = tr_scene(&null);
-    tr_shadow_instances(world, false, e);
-    ecs_set_ptr(world, e[0], BoxShadow, &tr_shadow_mid);
-    tr_frames(world, 2);
-    tr_shadow_rendered(world, null, e[0], &expected_transform, &expected_shading);
-    tr_fini(world, null);
+    tr_shadow_reference(world, null, reference[0], &shading, &expected_transform,
+        &expected_shading);
     tr_shadow_transform_near(&transform, &expected_transform);
     tr_shadow_shading_near(&shading, &expected_shading);
+    tr_fini(world, null);
 }
 
 void TransitionBoxShadow_layout(void) {

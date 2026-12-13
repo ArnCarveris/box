@@ -49,11 +49,15 @@ typedef struct box_app_clock_t {
     ecs_entity_t scene;         /**< Script entity of App.scene, 0 when none was loaded */
 } box_app_clock_t;
 
+/** Singleton that owns the state of the frame loop clock */
+typedef struct AppClock {
+    box_app_clock_t *state; /**< The state */
+} AppClock;
+
+static ECS_COMPONENT_DECLARE(AppClock);
+
 _Static_assert(sizeof(((FrameSamples*)0)->interval) == BOX_FRAME_WINDOW * sizeof(double),
     "FrameSamples.interval holds BOX_FRAME_WINDOW samples");
-
-/** Name of the system whose context is the clock of the frame loop */
-#define BOX_APP_TIMING_SYSTEM "box.app.FrameTimingUpdate"
 
 /** Create the clock of the frame system.
  *
@@ -859,10 +863,7 @@ double box_frame_sample(
 static box_app_clock_t* box_app_clock(
     const ecs_world_t *world)
 {
-    ecs_entity_t e = ecs_lookup(world, BOX_APP_TIMING_SYSTEM);
-    const ecs_system_t *system = e ? ecs_system_get(world, e) : NULL;
-
-    return system ? system->ctx : NULL;
+    return box_state(world, AppClock);
 }
 
 /** Record the timing of the frame that starts: its delta, the wall time since the previous one
@@ -974,7 +975,8 @@ char* box_app_locate(
  * The audio output opens here and nowhere else, so a world that imports box opens no device.
  *
  * @param world The world
- * @return 0 when the world may run, nonzero when it may not
+ * @return 0 when the world may run, BOX_APP_REFUSED when the load guard refused it, another
+ *         nonzero value when it may not run
  */
 static int box_app_start(
     ecs_world_t *world)
@@ -998,6 +1000,7 @@ static int box_app_start(
     }
 
     if (app->headless && !app->unguarded && box_app_guard(app->cpu_budget)) {
+        result = BOX_APP_REFUSED;
         goto done;
     }
 
@@ -1123,7 +1126,14 @@ int box_app_run(
     ecs_world_t *world)
 {
     AppStatus *status;
-    int result = box_app_start(world);
+    const App *app = ecs_singleton_get(world, App);
+    int result;
+    if (app && app->shaders) {
+        result = box_shader_write(world, app->shaders);
+        goto done;
+    }
+
+    result = box_app_start(world);
     if (result) {
         goto done;
     }
@@ -1162,7 +1172,7 @@ void BoxAppImport(
     ECS_META_COMPONENT(world, FrameSamples);
     ecs_set_hooks(world, FrameSamples, { .ctor = flecs_default_ctor });
     box_owned_hooks(world, App, BOX_OWNED_STR(App, scene), BOX_OWNED_STR(App, camera),
-        BOX_OWNED_STR(App, camera_at), BOX_OWNED_STR(App, out));
+        BOX_OWNED_STR(App, camera_at), BOX_OWNED_STR(App, out), BOX_OWNED_STR(App, shaders));
     box_owned_hooks(world, AppStatus, BOX_OWNED_STR(AppStatus, tmp_dir));
     ECS_META_COMPONENT(world, FileWatch);
     ECS_META_COMPONENT(world, FileWatchStatus);
@@ -1231,9 +1241,11 @@ void BoxAppImport(
         .phase = EcsPreFrame,
         .run = BoxAppTiming,
         .ctx = clock,
-        .ctx_free = box_app_clock_free,
         .immediate = true
     });
+    ECS_COMPONENT_DEFINE(world, AppClock);
+    box_state_hooks(world, AppClock, box_app_clock_free);
+    ecs_singleton_set(world, AppClock, { clock });
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "SetAtUpdate" }),

@@ -77,7 +77,7 @@ typedef struct box_spatial_mover_t {
     int32_t live;        /**< Members that did not leave */
     vec3 min;            /**< Minimum corner of the bounds of the members in the frame */
     vec3 max;            /**< Maximum corner of the bounds of the members in the frame */
-    mat4 pose;           /**< World transform of frame the leaf was placed with */
+    WorldTransform pose; /**< World transform of frame the leaf was placed with */
     box_bvh_t tree;      /**< Members by index over their bounds in the frame, when built */
     bool built;          /**< The tree holds the members as of the last refit */
     bool dirty;          /**< The members or their place in the frame changed */
@@ -125,14 +125,13 @@ typedef struct box_spatial_t {
     uint32_t frame;            /**< Updates so far, which tell the frames between bounds */
     bool stale;                /**< Leaves may lag behind the entities since the last update */
     bool queried;              /**< The index was queried since the last update */
-    int32_t refs;              /**< Observers and systems that use the state */
     uint64_t revision;         /**< Above the revision every dropped scene had, the revision
                                 *   of a scene without an index */
 } box_spatial_t;
 
 /** Singleton through which the queries find the index of a world */
 typedef struct SpatialIndex {
-    box_spatial_t *index; /**< The index, owned by the observers and systems */
+    box_spatial_t *index; /**< The index */
 } SpatialIndex;
 
 /** Component id of SpatialIndex */

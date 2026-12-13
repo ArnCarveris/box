@@ -20,11 +20,9 @@ void box_draws_box_shadow_init(
  * frees its slot, also on a deleted or disabled entity.
  *
  * @param world The world
- * @param d The state
  */
 void box_draws_box_shadow_observers(
-    ecs_world_t *world,
-    box_render_draws_t *d);
+    ecs_world_t *world);
 
 /** Bring the shadow of a changed entity into the batch of its shape and write its instance, or
  * free its slot when it draws no shadow: without a BoxShadow, without a drawn Rect or Circle, or

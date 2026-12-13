@@ -47,8 +47,8 @@ typedef struct layout_node_t {
     int arrange_state;             /**< 0 unsolved, 1 solving, 2 solved */
     int intrinsic_state;           /**< 0 unsolved, 1 solving, 2 solved */
     int basis_state;               /**< 0 unsolved, 1 solving, 2 solved */
-    mat4 pose;                     /**< Solved world transform */
-    mat4 basis;                    /**< Solved world orientation and scale, no translation */
+    WorldTransform pose;           /**< Solved world transform */
+    mat3 basis;                    /**< Solved world orientation and scale */
     vec3 min;                      /**< Minimum of the resolved bounds */
     vec3 max;                      /**< Maximum of the resolved bounds */
     vec3 intrinsic_min;            /**< Minimum of the bounds before fitting */
@@ -93,7 +93,6 @@ typedef struct layout_ctx_t {
     int32_t synced;         /**< Arrays synced in the last pass */
     bool arrays_dirty;      /**< An Array or ArrayInstance changed since the last pass */
     bool writing;           /**< The layout is publishing its results */
-    int refs;               /**< Observers and systems that share the context */
     bool ok;                /**< The last pass solved every requested node without error */
 } layout_ctx_t;
 
@@ -204,7 +203,7 @@ void box_spatial_layout_arrays(
  * scale.
  *
  * @param mesh The unit mesh, NULL when the shape has none
- * @param shape The shape
+ * @param surface The surface of the shape, NULL for none
  * @param scale The scale, the scale of the shape or the one a layout fitted
  * @param min Receives the minimum corner
  * @param max Receives the maximum corner
@@ -212,7 +211,7 @@ void box_spatial_layout_arrays(
  */
 bool box_spatial_shape_local(
     const box_mesh_t *mesh,
-    const ShapeMesh *shape,
+    const ShapeSurface *surface,
     const vec3 scale,
     vec3 min,
     vec3 max);

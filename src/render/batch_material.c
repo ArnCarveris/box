@@ -756,7 +756,7 @@ static void box_draws_material_pack_wind(
     box_render_material_t *out,
     const box_draw_material_t *material)
 {
-    box_render_wind_pack(out, material->sway, &material->wind);
+    box_render_wind_pack(out, material->sway, material->wind_clock, material->origin[1]);
     box_draws_reveal_pack(out, material->shape2d ? NULL : material->reveal);
     box_draws_occlusion_pack(out, material->shape2d ? NULL : material->occlusion);
 }
@@ -924,7 +924,9 @@ box_render_transform_t* box_draws_slot_frame(
     box_draw_batch_t *b,
     int32_t slot)
 {
-    return b->key.frame ? ecs_vec_get_t(&b->frames, box_render_transform_t, slot) : NULL;
+    return b->key.frame
+        ? ecs_vec_get_t(&b->streams[BOX_RENDER_STREAM_FRAME], box_render_transform_t, slot)
+        : NULL;
 }
 
 ecs_entity_t box_render_texture_frame(
@@ -1068,11 +1070,15 @@ box_draw_frame_src_t* box_draws_slot_frame_src(
 
 void box_draws_surface(
     box_render_surface_t *out,
-    const ShapeMesh *shape)
+    const ShapeSurface *shape)
 {
-    ecs_os_memcpy(out->p, shape->surface.p, ECS_SIZEOF(out->p));
-    out->p[19][0] = shape->render_mesh != 0;
-    if (shape->surface.p[0][0]) {
+    if (!shape) {
+        ecs_os_memset(out->p, 0, ECS_SIZEOF(out->p));
+    } else {
+        ecs_os_memcpy(out->p, shape->surface.p, ECS_SIZEOF(out->p));
+    }
+
+    if (shape && shape->surface.p[0][0]) {
         for (int j = 0; j < 3; j ++) {
             out->p[22][j] = (shape->min[j] + shape->max[j]) * 0.5f;
             out->p[23][j] = (shape->max[j] - shape->min[j]) * 0.5f;

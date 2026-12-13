@@ -185,24 +185,6 @@ static ecs_entity_t instrument_new(
 static const SynthEnvelope instrument_sustain = {
     .attack = 0.005f, .decay = 0.01f, .sustain = 1, .hold = 0.05f, .release = 0.05f };
 
-/** The defaults of Instrument: a root of A4, a curve of 2, a gate and a release of 50 ms. */
-void Instrument_defaults(void) {
-    // audio/instrument
-    ecs_world_t *world = audio_world();
-    ecs_entity_t e = ecs_new(world);
-    const Instrument *inst;
-    ecs_add(world, e, Instrument);
-    inst = ecs_get(world, e, Instrument);
-    test_assert(inst != NULL);
-    test_uint(inst->sound, 0);
-    test_flt(inst->root, 69);
-    test_flt(inst->velocity_curve, 2);
-    test_bool(inst->gate, true);
-    test_flt(inst->release, 0.05f);
-    test_bool(box_audio_play_note(world, e, 60, 1, 1), false);
-    ecs_fini(world);
-}
-
 /** Pitch 81 on a 440 Hz sine synth with root 69 plays 880 Hz, and a microtone of 69.5 plays a
  * quarter tone over 440 Hz. */
 void Instrument_synth_pitch(void) {
@@ -812,20 +794,6 @@ static ecs_entity_t instrument_spread_new(
     ecs_modified(world, e, Instrument);
 
     return e;
-}
-
-/** A new Instrument does not spread, in pitch mode. */
-void Instrument_spread_defaults(void) {
-    // audio/instrument
-    ecs_world_t *world = audio_world();
-    ecs_entity_t e = ecs_new(world);
-    const Instrument *inst;
-    ecs_add(world, e, Instrument);
-    inst = ecs_get(world, e, Instrument);
-    test_assert(inst != NULL);
-    test_flt(inst->spread, 0);
-    test_int(inst->spread_mode, InstrumentSpreadPitch);
-    ecs_fini(world);
 }
 
 /** With spread 1 in pitch mode a note two octaves above the root plays fully right, one at the

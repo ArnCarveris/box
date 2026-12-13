@@ -1,9 +1,10 @@
 /**
  * @file render/gpu_shadow_capture.c
- * @brief Fit of the cascade of the shadow map of the probe captures of the webgpu backend.
+ * @brief The shadow map of the probe captures of the webgpu backend, one cascade fit to the
+ * bounds of the capture.
  */
 
-#include "gpu.h"
+#include "gpu_shadow.h"
 #include <math.h>
 
 #ifdef BOX_RENDER_WGPU
@@ -55,6 +56,77 @@ void box_gpu_shadow_capture_fit(
     out->matrix[3][3] = 1.0f;
     out->texel = 2.0f * extent / res;
     out->depth_range = range;
+}
+
+/** Create the shadow map of the probe captures, its uniform buffer and bind group.
+ *
+ * @param gpu The backend
+ */
+static void box_gpu_shadow_capture_ensure(
+    box_gpu_t *gpu)
+{
+    if (gpu->capture_shadow.texture) {
+        goto done;
+    }
+
+    box_gpu_shadow_map_ensure(gpu, &gpu->capture_shadow, BOX_GPU_CAPTURE_SHADOW_RESOLUTION, 1);
+    gpu->capture_shadow_buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
+        .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
+        .size = BOX_GPU_CASCADE_STRIDE
+    });
+    WGPUBindGroupEntry entry = {
+        .binding = 0, .buffer = gpu->capture_shadow_buffer, .size = BOX_GPU_SHADOW_UNIFORM_SIZE
+    };
+    gpu->capture_shadow_group = wgpuDeviceCreateBindGroup(gpu->device,
+        &(WGPUBindGroupDescriptor){
+            .layout = gpu->shadow_layout,
+            .entryCount = 1,
+            .entries = &entry
+        });
+done:
+    return;
+}
+
+WGPUTextureView box_gpu_shadow_capture(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder,
+    const box_render_packet_t *packet,
+    int32_t slot,
+    const box_render_cascade_t *cascade)
+{
+    WGPURenderPipeline pipeline = box_gpu_shadow_pipeline(gpu);
+    const box_gpu_cull_view_t *cv = box_gpu_cull_view(gpu, slot, 0);
+    WGPUTextureView result = gpu->shadow_empty_view;
+    uint32_t offset = 0;
+    if (!pipeline) {
+        goto done;
+    }
+
+    box_gpu_shadow_capture_ensure(gpu);
+    uint8_t block[BOX_GPU_SHADOW_UNIFORM_SIZE] = {0};
+    ecs_os_memcpy(block, cascade->matrix, sizeof(mat4));
+    box_gpu_shadow_origin(packet->origin, block);
+    wgpuQueueWriteBuffer(gpu->queue, gpu->capture_shadow_buffer, 0, block, sizeof(block));
+    WGPURenderPassDepthStencilAttachment depth = {
+        .view = gpu->capture_shadow.layers[0],
+        .depthLoadOp = WGPULoadOp_Clear,
+        .depthStoreOp = WGPUStoreOp_Store,
+        .depthClearValue = 0.0f
+    };
+    WGPURenderPassDescriptor desc = { .depthStencilAttachment = &depth };
+    WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, encoder, &desc,
+        "shadow cascades");
+    wgpuRenderPassEncoderSetBindGroup(pass, 0, gpu->capture_shadow_group, 1, &offset);
+    if (cv) {
+        box_gpu_shadow_draw(gpu, pass, packet, cv, gpu->shadow, gpu->shadow_cutout, false,
+            false);
+    }
+
+    wgpuRenderPassEncoderEnd(pass);
+    wgpuRenderPassEncoderRelease(pass);
+    result = gpu->capture_shadow.array;
+done:
+    return result;
 }
 
 #endif

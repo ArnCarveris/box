@@ -60,7 +60,6 @@ typedef struct box_audio_song_t {
                                  *   the unloaded song held that the sync did not free yet */
     ecs_vec_t held_sounds;      /**< uint32_t sound ids the unloaded song held whose free the
                                  *   core did not report yet */
-    uint32_t held_serial;       /**< Serial of the output the held slots belong to */
     char *held_file;            /**< File of the song whose slots are held, for the error */
     ecs_vec_t foreign;          /**< ecs_entity_t, entities the song changed that it did not
                                  *   create, collected during its load */

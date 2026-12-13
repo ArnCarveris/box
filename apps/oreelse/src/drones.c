@@ -51,14 +51,6 @@ typedef struct ore_drone_ctx_t {
     float bob_rate;        /**< cfg.droneBobRate */
 } ore_drone_ctx_t;
 
-/** Rotors of a drone, the size of ore_drone_rotors */
-#define ORE_DRONE_ROTORS (4)
-
-/** Names of the rotors of a drone (RepairDrone); the odd ones spin the other way */
-static const char *ore_drone_rotors[ORE_DRONE_ROTORS] = {
-    "rotor_a", "rotor_b", "rotor_c", "rotor_d"
-};
-
 /** Get the dock of a bay, relative to the pad's center.
  *
  * @param bay The drones of the pad
@@ -512,143 +504,60 @@ static void OreDrones(
     }
 }
 
-/** Check whether an entity is an instance of a part of a prefab: one of its IsA targets (it may
- * have more than one) has the name.
+/** Spin the rotors of the drones: the speed of a rotor's spinner moves toward cfg.droneRotor
+ * times its dir away from the dock and toward 0 docked, by cfg.droneSpinUp times cfg.droneRotor
+ * a second.
  *
- * @param world The world
- * @param e The entity
- * @param name Name of the part
- * @return Whether it is an instance of it
+ * @param it Iterator over the rotors, with their drone, while playing
  */
-static bool ore_drone_is_part(
-    const ecs_world_t *world,
-    ecs_entity_t e,
-    const char *name)
-{
-    ecs_entity_t base = ecs_get_target(world, e, EcsIsA, 0);
-    const char *base_name;
-    bool result = false;
-    int32_t n = 0;
-    while (base && !result) {
-        base_name = ecs_get_name(world, base);
-        result = base_name && !ecs_os_strcmp(base_name, name);
-        base = ecs_get_target(world, e, EcsIsA, ++ n);
-    }
-
-    return result;
-}
-
-/** Find a part of a drone, the original's oreChild: the parts of an instance are unnamed, so it
- * is the child that is an instance of the prefab's part of the name.
- *
- * @param world The world
- * @param drone The drone
- * @param name Name of the part in RepairDrone
- * @return The part, 0 for none
- */
-static ecs_entity_t ore_drone_part(
-    const ecs_world_t *world,
-    ecs_entity_t drone,
-    const char *name)
-{
-    ecs_iter_t it = ecs_children(world, drone);
-    ecs_entity_t result = 0;
-    int32_t i;
-    while (!result && ecs_children_next(&it)) {
-        for (i = 0; i < it.count && !result; i ++) {
-            if (ore_drone_is_part(world, it.entities[i], name)) {
-                result = it.entities[i];
-            }
-        }
-    }
-
-    if (result) {
-        ecs_iter_fini(&it);
-    }
-
-    return result;
-}
-
-/** Spin the rotors of a drone a frame: their spin, the speed of the first rotor's spinner, moves
- * toward cfg.droneRotor away from the dock and toward 0 docked, by cfg.droneSpinUp times
- * cfg.droneRotor a second, and the odd rotors spin the other way.
- *
- * A spinner is written only when its speed changes; nothing else keeps the spin.
- *
- * @param it The iterator of the system
- * @param e The drone
- * @param docked Whether it is docked
- * @param rotor Spin of the rotors in flight, cfg.droneRotor
- * @param step Change of the spin this frame
- */
-static void ore_drone_spin(
-    ecs_iter_t *it,
-    ecs_entity_t e,
-    bool docked,
-    float rotor,
-    float step)
-{
-    ecs_entity_t parts[ORE_DRONE_ROTORS];
-    const OreSpinner *spinner;
-    OreSpinner next;
-    float spin = 0, want = docked ? 0 : rotor, speed;
-    int32_t r;
-    for (r = 0; r < ORE_DRONE_ROTORS; r ++) {
-        parts[r] = ore_drone_part(it->world, e, ore_drone_rotors[r]);
-    }
-
-    spinner = parts[0] ? ecs_get(it->world, parts[0], OreSpinner) : NULL;
-    spin = spinner ? fabsf(spinner->speed) : 0;
-    if (spin < want) {
-        spin = glm_min(spin + step, want);
-    } else if (spin > want) {
-        spin = glm_max(spin - step, want);
-    }
-
-    for (r = 0; r < ORE_DRONE_ROTORS; r ++) {
-        spinner = parts[r] ? ecs_get(it->world, parts[r], OreSpinner) : NULL;
-        speed = (r & 1) ? -spin : spin;
-        if (spinner && spinner->speed != speed) {
-            next = *spinner;
-            next.speed = speed;
-            ecs_set_ptr(it->stage, parts[r], OreSpinner, &next);
-        }
-    }
-}
-
-/** Animate the drones: spin their rotors up in flight and down docked (ore_drone_spin) and
- * play the weld's WeldSparks, whose ParticleLight lights its light, while they repair.
- *
- * @param it Iterator over the drones, while playing
- */
-static void OreDroneFx(
+static void OreDroneRotors(
     ecs_iter_t *it)
 {
-    const OreDrone *drone = ecs_field(it, OreDrone, 0);
-    float rotor = ORE_CFG(it->world, "droneRotor");
-    float step = ORE_CFG(it->world, "droneSpinUp") * rotor * it->delta_time;
-    bool welding;
+    OreSpinner *spinner = ecs_field(it, OreSpinner, 0);
+    const OreDroneRotor *rotor = ecs_field(it, OreDroneRotor, 1);
+    const OreDrone *drone = ecs_field(it, OreDrone, 2);
+    float full = ORE_CFG(it->world, "droneRotor");
+    float step = ORE_CFG(it->world, "droneSpinUp") * full * it->delta_time;
+    float want = drone->state == OreDroneStateDocked ? 0 : full, spin;
     int32_t i;
     for (i = 0; i < it->count; i ++) {
-        ore_drone_spin(it, it->entities[i], drone[i].state == OreDroneStateDocked, rotor, step);
-        welding = drone[i].state == OreDroneStateRepairing;
-        ore_playback_set(it->world, it->stage,
-            ore_drone_part(it->world, it->entities[i], "weld"),
-            welding ? ParticlePlaying : ParticleStopped, false);
+        spin = fabsf(spinner[i].speed);
+        if (spin < want) {
+            spin = glm_min(spin + step, want);
+        } else if (spin > want) {
+            spin = glm_max(spin - step, want);
+        }
+
+        spinner[i].speed = rotor[i].dir < 0 ? -spin : spin;
+    }
+}
+
+/** Play the WeldSparks of the welds, whose ParticleLight lights their light, while their drone
+ * repairs, and stop them otherwise.
+ *
+ * @param it Iterator over the welds, with their drone, while playing
+ */
+static void OreDroneWelds(
+    ecs_iter_t *it)
+{
+    const OreDrone *drone = ecs_field(it, OreDrone, 1);
+    int32_t i;
+    for (i = 0; i < it->count; i ++) {
+        ore_playback_set(it->world, it->stage, it->entities[i],
+            drone->state == OreDroneStateRepairing ? ParticlePlaying : ParticleStopped, false);
     }
 }
 
 /** Outside play the welds that spark pause, and play on when the game resumes.
  *
- * @param it Iterator over the drones, while not playing
+ * @param it Iterator over the welds of the drones, while not playing
  */
-static void OreDroneFxHold(
+static void OreDroneWeldsHold(
     ecs_iter_t *it)
 {
     int32_t i;
     for (i = 0; i < it->count; i ++) {
-        ore_playback_set(it->world, it->stage,
-            ore_drone_part(it->world, it->entities[i], "weld"), ParticlePaused, true);
+        ore_playback_set(it->world, it->stage, it->entities[i], ParticlePaused, true);
     }
 }
 
@@ -716,22 +625,37 @@ void ore_drones_import(
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreDroneFx" }),
+        .entity = ecs_entity(world, { .name = "OreDroneRotors" }),
         .phase = EcsOnUpdate,
         .query.terms = {
-            { .id = ecs_id(OreDrone), .src.id = EcsSelf, .inout = EcsIn },
+            { .id = ecs_id(OreSpinner), .src.id = EcsSelf, .inout = EcsInOut },
+            { .id = ecs_id(OreDroneRotor), .src.id = EcsSelf, .inout = EcsIn },
+            { .id = ecs_id(OreDrone), .src.id = EcsUp, .trav = EcsChildOf, .inout = EcsIn },
             { .id = playing, .src.id = state }
         },
-        .callback = OreDroneFx
+        .callback = OreDroneRotors
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreDroneFxHold" }),
+        .entity = ecs_entity(world, { .name = "OreDroneWelds" }),
         .phase = EcsOnUpdate,
         .query.terms = {
-            { .id = ecs_id(OreDrone), .src.id = EcsSelf, .inout = EcsInOutNone },
+            { .id = OreDroneWeld, .src.id = EcsSelf },
+            { .id = ecs_id(OreDrone), .src.id = EcsUp, .trav = EcsChildOf, .inout = EcsIn },
+            { .id = playing, .src.id = state }
+        },
+        .callback = OreDroneWelds
+    });
+
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "OreDroneWeldsHold" }),
+        .phase = EcsOnUpdate,
+        .query.terms = {
+            { .id = OreDroneWeld, .src.id = EcsSelf },
+            { .id = ecs_id(OreDrone), .src.id = EcsUp, .trav = EcsChildOf,
+              .inout = EcsInOutNone },
             { .id = playing, .src.id = state, .oper = EcsNot }
         },
-        .callback = OreDroneFxHold
+        .callback = OreDroneWeldsHold
     });
 }

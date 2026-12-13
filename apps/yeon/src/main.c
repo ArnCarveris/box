@@ -27,5 +27,5 @@ int main(
 
     ecs_fini(world);
 
-    return result ? 1 : 0;
+    return result == BOX_APP_REFUSED ? BOX_APP_REFUSED : (result ? 1 : 0);
 }

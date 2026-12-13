@@ -20,10 +20,7 @@ ECS_COMPONENT_DECLARE(ConsoleHost);
 static box_console_t* box_console_get(
     const ecs_world_t *world)
 {
-    const ConsoleHost *host = ecs_id(ConsoleHost) ?
-        ecs_singleton_get(world, ConsoleHost) : NULL;
-
-    return host ? host->con : NULL;
+    return box_state(world, ConsoleHost);
 }
 
 /** Input was written: while the console is open, take the typed and pasted text, the key presses,
@@ -369,17 +366,14 @@ ecs_entity_t box_console_scope(
     return con->scope;
 }
 
-/** Free the console state when the world is deleted.
+/** Free the console state.
  *
- * @param world The world
  * @param ctx The console state
  */
 static void box_console_free(
-    ecs_world_t *world,
     void *ctx)
 {
     box_console_t *con = ctx;
-    (void)world;
     box_console_edit_fini(con);
     ecs_os_free(con);
 }
@@ -478,7 +472,7 @@ void BoxConsoleImport(
     ecs_set_name_prefix(world, "Console");
     ECS_COMPONENT_DEFINE(world, ConsoleHost);
     ecs_set_name_prefix(world, NULL);
-    ecs_set_hooks(world, ConsoleHost, { .ctor = flecs_default_ctor });
+    box_state_hooks(world, ConsoleHost, box_console_free);
 
     box_console_t *con = ecs_os_calloc_t(box_console_t);
     con->module = ecs_id(BoxConsole);
@@ -493,7 +487,6 @@ void BoxConsoleImport(
     ecs_vec_init_t(NULL, &con->complete.candidates, box_console_candidate_t, 0);
     con->complete.active = -1;
     ecs_singleton_set(world, ConsoleHost, { con });
-    ecs_atfini(world, box_console_free, con);
     box_console_action(world, con);
     con->overlay = ecs_entity(world, { .name = "overlay" });
     ecs_set(world, con->overlay, Overlay, {
@@ -510,20 +503,18 @@ void BoxConsoleImport(
         .cache_kind = EcsQueryCacheAuto
     });
 
-    ecs_observer(world, {
+    box_state_observer(world, ConsoleHost, {
         .entity = ecs_entity(world, { .name = "Capture" }),
         .query.terms = {{ .id = ecs_id(Input), .inout = EcsInOut }},
         .events = { EcsOnSet },
-        .callback = box_console_capture,
-        .ctx = con
+        .callback = box_console_capture
     });
 
-    ecs_observer(world, {
+    box_state_observer(world, ConsoleHost, {
         .entity = ecs_entity(world, { .name = "OnSet" }),
         .query.terms = {{ .id = ecs_id(Console), .inout = EcsIn }},
         .events = { EcsOnSet },
-        .callback = box_console_on_set,
-        .ctx = con
+        .callback = box_console_on_set
     });
 
     ecs_system(world, {

@@ -125,7 +125,13 @@ typedef struct box_terrain_ctx_t {
     ecs_entity_t texture_observer; /**< The TextureStatus observer, made with the first terrain */
 } box_terrain_ctx_t;
 
+/** Singleton that owns the state of box.terrain */
+typedef struct TerrainState {
+    box_terrain_ctx_t *state; /**< The state */
+} TerrainState;
+
 ECS_COMPONENT_DECLARE(TerrainTiles);
+static ECS_COMPONENT_DECLARE(TerrainState);
 
 /** Apply the defaults and limits of a Terrain.
  *
@@ -1279,12 +1285,11 @@ static box_terrain_tiles_t* box_terrain_tiles_of(
         result->style = true;
         result->active = true;
         if (!ctx->texture_observer) {
-            ctx->texture_observer = ecs_observer(world, {
+            ctx->texture_observer = box_state_observer(world, TerrainState, {
                 .entity = ecs_entity(world, { .name = "OnTextureStatus", .parent = ctx->module }),
                 .query.terms = {{ .id = ecs_id(TextureStatus), .src.id = EcsSelf }},
                 .events = { EcsOnSet },
-                .callback = BoxTerrainOnTextureStatus,
-                .ctx = ctx
+                .callback = BoxTerrainOnTextureStatus
             });
         }
     }
@@ -1793,6 +1798,10 @@ void box_terrain_tiles_import(
     ecs_vec_init_t(NULL, &ctx->free_slots, int32_t, 0);
     ecs_vec_init_t(NULL, &ctx->frames, box_terrain_frame_t, 0);
 
+    ECS_COMPONENT_DEFINE(world, TerrainState);
+    box_state_hooks(world, TerrainState, box_terrain_ctx_free);
+    ecs_singleton_set(world, TerrainState, { .state = ctx });
+
     ECS_COMPONENT_DEFINE(world, TerrainTile);
     ecs_add_pair(world, ecs_id(TerrainTile), EcsOnInstantiate, EcsDontInherit);
     ECS_COMPONENT_DEFINE(world, TerrainTiles);
@@ -1813,7 +1822,6 @@ void box_terrain_tiles_import(
         .query.terms = {{ .id = ecs_id(Terrain), .src.id = EcsSelf }},
         .run = BoxTerrainUpdate,
         .ctx = ctx,
-        .ctx_free = box_terrain_ctx_free,
         .immediate = true
     });
 

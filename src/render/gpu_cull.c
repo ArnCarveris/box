@@ -54,63 +54,15 @@ void box_gpu_cull_init(
 {
     box_gpu_cull_t *c = &gpu->cull;
     WGPUBindGroupLayoutEntry entries[9] = {
-        {
-            .binding = 0,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = {
-                .type = WGPUBufferBindingType_Uniform,
-                .hasDynamicOffset = true,
-                .minBindingSize = sizeof(box_gpu_cull_uniforms_t)
-            }
-        },
-        {
-            .binding = 1,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-        },
-        {
-            .binding = 2,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_Storage }
-        },
-        {
-            .binding = 3,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_Storage }
-        },
-        {
-            .binding = 4,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_Storage }
-        },
-        {
-            .binding = 5,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-        },
-        {
-            .binding = 6,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_Storage }
-        },
-        {
-            .binding = 7,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = {
-                .type = WGPUBufferBindingType_Uniform,
-                .hasDynamicOffset = true,
-                .minBindingSize = BOX_GPU_CULL_FRUSTUMS_SIZE
-            }
-        },
-        {
-            .binding = 14,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = {
-                .type = WGPUBufferBindingType_Uniform,
-                .hasDynamicOffset = true,
-                .minBindingSize = BOX_GPU_CULL_PORTALS_SIZE
-            }
-        }
+        box_gpu_entry_dynamic(0, WGPUShaderStage_Compute, sizeof(box_gpu_cull_uniforms_t)),
+        box_gpu_entry_readonly(1, WGPUShaderStage_Compute, 0),
+        box_gpu_entry_storage(2, WGPUShaderStage_Compute),
+        box_gpu_entry_storage(3, WGPUShaderStage_Compute),
+        box_gpu_entry_storage(4, WGPUShaderStage_Compute),
+        box_gpu_entry_readonly(5, WGPUShaderStage_Compute, 0),
+        box_gpu_entry_storage(6, WGPUShaderStage_Compute),
+        box_gpu_entry_dynamic(7, WGPUShaderStage_Compute, BOX_GPU_CULL_FRUSTUMS_SIZE),
+        box_gpu_entry_dynamic(14, WGPUShaderStage_Compute, BOX_GPU_CULL_PORTALS_SIZE)
     };
     int32_t i;
     box_gpu_instance_layouts_init(gpu);
@@ -174,7 +126,6 @@ void box_gpu_cull_init(
         });
     }
 
-    c->window = BOX_GPU_CULL_WINDOW;
     ecs_vec_init_t(NULL, &c->arg_data, uint32_t, 0);
     ecs_vec_init_t(NULL, &c->order, uint64_t, 0);
 }
@@ -444,7 +395,7 @@ static void box_gpu_cull_publish(
 
 /** Map the counter copies that were submitted and publish the ones that arrived.
  *
- * Mapped copies publish in slot order, or as box_render_gpu_readback_delivery asks.
+ * Mapped copies publish in slot order, or as box_render_gpu_options_t.readback_delivery asks.
  *
  * @param gpu The backend
  */
@@ -454,9 +405,7 @@ static void box_gpu_cull_readback_poll(
     box_gpu_cull_t *c = &gpu->cull;
     box_gpu_cull_readback_t *mapped[BOX_GPU_CULL_READBACKS];
     int32_t i, j, count = 0;
-    ecs_os_mutex_lock(gpu->lock);
-    box_render_readback_delivery_t delivery = gpu->readbacks;
-    ecs_os_mutex_unlock(gpu->lock);
+    box_render_readback_delivery_t delivery = gpu->options.readback_delivery;
 #ifndef __EMSCRIPTEN__
     for (i = 0; i < BOX_GPU_CULL_READBACKS; i ++) {
         if (c->readbacks[i].state == BOX_GPU_READBACK_MAPPING) {
@@ -509,11 +458,6 @@ void box_gpu_cull_begin(
     c->frame = packet->frame;
     c->stamp ++;
     c->stamp_count = 0;
-    ecs_os_mutex_lock(gpu->lock);
-    c->window = gpu->cull_window;
-    c->copies = gpu->cull_copies;
-    c->detail = gpu->stats_detail;
-    ecs_os_mutex_unlock(gpu->lock);
     box_gpu_cull_readback_poll(gpu);
     if (!(c->stamp % BOX_GPU_CULL_PURGE)) {
         box_gpu_hiz_purge(gpu);
@@ -962,7 +906,7 @@ static bool box_gpu_cull_run(
         box_gpu_cull_page_t, (int32_t)page)->group, 3, offsets);
     if (instances != *bound) {
         wgpuComputePassEncoderSetBindGroup(pass, 1, instances, 0, NULL);
-        box_gpu_count(gpu, BOX_GPU_STAT_INSTANCE_BIND);
+        gpu->pending.instance_binds ++;
         *bound = instances;
     }
 
@@ -1077,7 +1021,7 @@ static void box_gpu_cull_dispatches(
                 dp->buffer, false, dp->history ? dp->history : g->history, groups,
                 &instances) && views)
             {
-                box_gpu_count(gpu, BOX_GPU_STAT_CULL_DISPATCH);
+                gpu->pending.cull_dispatches ++;
             }
         }
     }
@@ -1101,8 +1045,8 @@ static void box_gpu_cull_dispatches(
         if (box_gpu_cull_run(gpu, pass, r->page, r->uniform, g->frustums, g->portals,
             r->buffer, false, r->history, groups, &instances) && views)
         {
-            box_gpu_count(gpu, BOX_GPU_STAT_CULL_DISPATCH);
-            box_gpu_count(gpu, BOX_GPU_STAT_CULL_INSTANCES);
+            gpu->pending.cull_dispatches ++;
+            gpu->pending.cull_instance_dispatches ++;
         }
     }
 
@@ -1127,7 +1071,7 @@ static void box_gpu_cull_dispatches(
             if (box_gpu_cull_run(gpu, pass, t->page, t->uniform, g->frustums, g->portals,
                 t->buffer, true, g->history, groups, &instances) && views)
             {
-                box_gpu_count(gpu, BOX_GPU_STAT_CULL_DISPATCH);
+                gpu->pending.cull_dispatches ++;
             }
         }
     }
@@ -1150,7 +1094,7 @@ static void box_gpu_cull_dispatches(
         if (box_gpu_cull_run(gpu, pass, l->page, l->uniform, g->frustums, g->portals,
             l->buffer, false, g->history, groups, &instances) && views)
         {
-            box_gpu_count(gpu, BOX_GPU_STAT_CULL_DISPATCH);
+            gpu->pending.cull_dispatches ++;
         }
     }
 
@@ -1415,7 +1359,7 @@ void box_gpu_cull_finish(
     uint64_t stamp_offset = (size + 7) & ~(uint64_t)7;
     uint64_t args_offset = stamp_offset + c->stamp_count * sizeof(uint64_t);
     bool glass = box_gpu_cull_glass_list(c, packet, NULL) != 0;
-    uint32_t args_words = (c->detail || glass) && c->args
+    uint32_t args_words = (gpu->options.stats_detail || glass) && c->args
         ? (uint32_t)ecs_vec_count(&c->arg_data) : 0;
     r = box_gpu_cull_readback(gpu, args_offset + args_words * sizeof(uint32_t));
     if (!r) {
@@ -1426,7 +1370,7 @@ void box_gpu_cull_finish(
     ecs_vec_clear(&r->view_args);
     ecs_vec_clear(&r->shadow_args);
     r->args_words = 0;
-    if (args_words && c->detail) {
+    if (args_words && gpu->options.stats_detail) {
         box_gpu_cull_args_list(c, r);
     }
 
@@ -1547,7 +1491,7 @@ static bool box_gpu_cull_draw_mesh(
 
     if (instances != *bound) {
         wgpuRenderPassEncoderSetBindGroup(pass, group, instances, 0, NULL);
-        box_gpu_count(gpu, BOX_GPU_STAT_INSTANCE_BIND);
+        gpu->pending.instance_binds ++;
         *bound = instances;
     }
 
@@ -1559,7 +1503,7 @@ static bool box_gpu_cull_draw_mesh(
 
     if (m->data_size && (c->mesh_data != m->buffer || c->mesh_data_offset != m->data_offset)) {
         wgpuRenderPassEncoderSetVertexBuffer(pass, 2, m->buffer, m->data_offset, m->data_size);
-        box_gpu_count(gpu, BOX_GPU_STAT_DATA_BIND);
+        gpu->pending.data_binds ++;
         c->mesh_data = m->buffer;
         c->mesh_data_offset = m->data_offset;
     }
@@ -1652,7 +1596,7 @@ bool box_gpu_cull_draw_wire(
         ECS_INTERNAL_ERROR, "a wire draw needs firstIndex and baseVertex 0");
     if (instances != *bound) {
         wgpuRenderPassEncoderSetBindGroup(pass, group, instances, 0, NULL);
-        box_gpu_count(gpu, BOX_GPU_STAT_INSTANCE_BIND);
+        gpu->pending.instance_binds ++;
         *bound = instances;
     }
 
@@ -1783,14 +1727,13 @@ bool box_render_gpu_cull_status(
     ecs_world_t *world,
     ecs_vec_t *out)
 {
-    box_render_gpu_stats_t stats;
-    bool result = box_render_gpu_stats(world, &stats);
+    box_gpu_t *gpu = box_render_gpu(world);
+    bool result = gpu != NULL;
     ecs_vec_clear(out);
     if (!result) {
         goto done;
     }
 
-    box_gpu_t *gpu = box_render_get_backend(world)->ctx;
     ecs_os_mutex_lock(gpu->lock);
     int32_t count = ecs_vec_count(&gpu->cull.status);
     if (count) {

@@ -22,11 +22,12 @@ ECS_COMPONENT_DECLARE(TexturePixels);
 
 /** Free a registry and the images it still holds.
  *
- * @param t The registry
+ * @param ptr The registry
  */
 static void box_textures_free(
-    box_textures_t *t)
+    void *ptr)
 {
+    box_textures_t *t = ptr;
     ecs_map_iter_t it = ecs_map_iter(&t->textures);
     while (ecs_map_next(&it)) {
         box_texture_t *tex = ecs_map_ptr(&it);
@@ -50,44 +51,6 @@ static void box_textures_free(
     ecs_vec_fini_t(NULL, &t->readback_dirty, ecs_entity_t);
     ecs_map_fini(&t->handles);
     ecs_os_free(t);
-}
-
-/** Free the registry of a TextureRegistry singleton.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_texture_registry_dtor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    TextureRegistry *r = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        if (r[i].textures) {
-            box_textures_free(r[i].textures);
-        }
-    }
-}
-
-/** Move a TextureRegistry singleton.
- *
- * @param dst The destination components
- * @param src The source components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_texture_registry_move(
-    void *dst,
-    void *src,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    ecs_os_memcpy(dst, src, ti->size * count);
-    ecs_os_memset(src, 0, ti->size * count);
 }
 
 box_textures_t* box_textures_get(
@@ -1337,11 +1300,7 @@ void BoxTextureImport(
         .copy = box_texture_pixels_copy,
         .move = box_texture_pixels_move
     });
-    ecs_set_hooks(world, TextureRegistry, {
-        .ctor = flecs_default_ctor,
-        .dtor = box_texture_registry_dtor,
-        .move = box_texture_registry_move
-    });
+    box_state_hooks(world, TextureRegistry, box_textures_free);
 
     box_texture_decode_init();
     box_textures_t *t = ecs_os_calloc_t(box_textures_t);

@@ -91,6 +91,10 @@ ECS_STRUCT(AudioBus, {
                             *   in the order they run, 0 for an empty slot */
 });
 
+/** Trait of the effect components, such as Reverb: an entity with one is an effect, which an
+ * insert slot of an AudioBus can name */
+extern ECS_TAG_DECLARE(AudioEffect);
+
 /** A reverb, an effect: it runs in the insert slot of an AudioBus that names its entity in
  * effects, usually on a return bus that sources reach through a send:
  * hall { Bus: {effects: [hall]}; Reverb: {decay: 2} }.

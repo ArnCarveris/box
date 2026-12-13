@@ -703,7 +703,8 @@ void SynthBowed_others_identical(void) {
             }
 
             sb_render(&p, SB_SECOND / 10);
-            plain = audio_hash(audio_l, SB_SECOND / 10) ^ (audio_hash(audio_r, SB_SECOND / 10) * 31);
+            plain = audio_hash(audio_l, SB_SECOND / 10) ^
+                (audio_hash(audio_r, SB_SECOND / 10) * 31);
             p.layer[0].bow_pressure = 0.7f;
             p.layer[0].bow_speed = 0.4f;
             p.layer[0].bow_position = 0.3f;
@@ -717,7 +718,8 @@ void SynthBowed_others_identical(void) {
             p.route[3] = (box_audio_synth_route_t){ .source = BOX_AUDIO_SYNTH_FROM_LFO1,
                 .target = BOX_AUDIO_SYNTH_TO_BOW_POSITION, .amount = 0.2f };
             sb_render(&p, SB_SECOND / 10);
-            bowed = audio_hash(audio_l, SB_SECOND / 10) ^ (audio_hash(audio_r, SB_SECOND / 10) * 31);
+            bowed = audio_hash(audio_l, SB_SECOND / 10) ^
+                (audio_hash(audio_r, SB_SECOND / 10) * 31);
             test_assert(plain == bowed);
         }
     }

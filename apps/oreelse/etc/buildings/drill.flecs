@@ -335,6 +335,6 @@ prefab Drill {
   dust {
     Position: {0, 0.45, 0}
     DrillDust: {}
-    OreWorkEmitter: {}
+    OreWorkEmitter
   }
 }

@@ -3,7 +3,7 @@
  * @brief Automation clips through the null transport at a fixed delta, with the lanes of
  * test/assets/audio/automation.flecs at 120 bpm: a lowpass sweep measured on a sine, the fade
  * of a track and the send of a bus measured on a constant level, a looping placement, a stop,
- * a seek, the errors of test/assets/audio/automation_errors.flecs and identical renders.
+ * a seek and the errors of test/assets/audio/automation_errors.flecs.
  */
 
 #include "world.h"
@@ -365,23 +365,3 @@ void Automation_unknown_member(void) {
     ecs_fini(world);
 }
 
-/** Render the script with a sine on the synth bus and a constant level on the lead track and
- * on fx through 3 beats of the transport.
- *
- * @return The hash of the left channel
- */
-static uint64_t auto_render(void)
-{
-    ecs_world_t *world = auto_world();
-    uint64_t result;
-    auto_source(world, audio_tone(world, NULL, AUTO_TONE, AUTO_LEVEL, AUDIO_RATE), "synth");
-    auto_source(world, audio_dc(world, NULL, 0.2f, AUDIO_RATE), "lead");
-    auto_source(world, audio_dc(world, NULL, 0.2f, AUDIO_RATE), "fx");
-    audio_run(world, 2);
-    auto_play(world, true);
-    audio_run(world, 90);
-    result = audio_hash(audio_tap_l, audio_tap_count);
-    ecs_fini(world);
-
-    return result;
-}

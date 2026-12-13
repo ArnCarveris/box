@@ -7,26 +7,18 @@ increases to the right within a slice, green downward and blue from slice to sli
 are sRGB encoded, as the LUT is sampled on the encoded color.
 """
 import os
-import struct
-import zlib
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "tools"))
+
+import boxtools.png  # noqa: E402
 
 
 def write_png(name, width, height, pixels):
-    """Write RGBA8 pixels as a PNG without any image library."""
-    raw = b"".join(b"\x00" + bytes(pixels[y * width * 4:(y + 1) * width * 4])
-                   for y in range(height))
-
-    def chunk(tag, data):
-        body = tag + data
-        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
-
-    header = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
-    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
-    png += chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
-    with open(os.path.join(HERE, name), "wb") as f:
-        f.write(png)
+    """Write RGBA8 pixels, row after row, as a PNG next to this script."""
+    rows = [pixels[y * width * 4:(y + 1) * width * 4] for y in range(height)]
+    boxtools.png.write(os.path.join(HERE, name), width, height, rows, channels=4)
 
 
 def identity(r, g, b):

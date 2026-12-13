@@ -480,19 +480,6 @@ bool box_surface_evaluate(
     float v,
     box_surface_sample_t *sample);
 
-/** Fill the parametric surface and the local bounds of a shape value.
- *
- * @param value The shape component value
- * @param data The surface parameters to fill
- * @param min The minimum corner of the bounds to fill
- * @param max The maximum corner of the bounds to fill
- */
-typedef void (*box_shape_surface_fn)(
-    const void *value,
-    box_surface_data_t *data,
-    vec3 min,
-    vec3 max);
-
 /** Filled rectangle in the XY plane, centered on the origin and facing +Z.
  *
  * The 2D shapes (Rect, Circle, Line, Polygon2D) are quads shaded with an analytic signed
@@ -738,141 +725,75 @@ typedef struct box_shape_key_t {
 /** Largest key size a shape can register */
 #define BOX_SHAPE_KEY_SIZE_MAX (512)
 
-/** Compute the mesh key of a shape value; the key is zeroed over its size before the call.
+/** What a callback of a registered shape is called for */
+typedef struct box_shape_input_t {
+    const ecs_world_t *world;          /**< The world */
+    const void *value;                 /**< The shape component value; for generate the first
+                                        *   value that produced the key */
+    int32_t level;                     /**< Level of detail, 0 for the mesh of the value */
+    const box_surface_data_t *surface; /**< Surface of the value at the level, NULL for a
+                                        *   shape without surface and for scale */
+    void *ctx;                         /**< Context of the registration */
+} box_shape_input_t;
+
+/** Compute the mesh key of a shape value at a level of detail; the key is zeroed over its size
+ * before the call.
  *
- * @param value The shape component value
+ * Each level of a shape with levels of detail halves the segment counts of the level before it
+ * down to the minimum of the shape; a value without detail to drop fills the key of the level
+ * before.
+ *
+ * @param in The shape value, level, surface and context
  * @param key The key to fill
  */
 typedef void (*box_shape_key_fn)(
-    const void *value,
+    const box_shape_input_t *in,
     box_shape_key_t *key);
 
 /** Generate the unit mesh of a key with box_mesh_vertex and box_mesh_triangle.
  *
- * @param value The first shape value that produced the key
+ * @param in The first shape value that produced the key, its level, surface and context
  * @param key The key
  * @param mesh The empty mesh to fill
  */
 typedef void (*box_shape_generate_fn)(
-    const void *value,
+    const box_shape_input_t *in,
     const box_shape_key_t *key,
     box_mesh_t *mesh);
 
 /** Compute the instance scale that turns the unit mesh into the shape value.
  *
- * @param value The shape component value
+ * @param in The shape value and context
  * @param scale The scale to fill
  */
 typedef void (*box_shape_scale_fn)(
-    const void *value,
+    const box_shape_input_t *in,
     vec3 scale);
 
-/** Compute the mesh key of a shape value that references other entities.
+/** Fill the parametric surface and the local bounds of a shape value at a level of detail.
+ * Called before the key, which reads the surface.
  *
- * @param world The world
- * @param value The shape component value
- * @param key The key to fill
- */
-typedef void (*box_shape_key_world_fn)(
-    const ecs_world_t *world,
-    const void *value,
-    box_shape_key_t *key);
-
-/** Generate the unit mesh of a shape value that references other entities.
- *
- * @param world The world
- * @param value The first shape value that produced the key
- * @param key The key
- * @param mesh The empty mesh to fill
- */
-typedef void (*box_shape_generate_world_fn)(
-    const ecs_world_t *world,
-    const void *value,
-    const box_shape_key_t *key,
-    box_mesh_t *mesh);
-
-/** Fill the parametric surface and local bounds of a shape value that references other entities.
- *
- * @param world The world
- * @param value The shape component value
+ * @param in The shape value, level and context
  * @param data The surface parameters to fill
  * @param min The minimum corner of the bounds to fill
  * @param max The maximum corner of the bounds to fill
  */
-typedef void (*box_shape_surface_world_fn)(
-    const ecs_world_t *world,
-    const void *value,
+typedef void (*box_shape_surface_fn)(
+    const box_shape_input_t *in,
     box_surface_data_t *data,
     vec3 min,
     vec3 max);
 
-/** Compute the mesh key of a level of detail of a shape value; the key is zeroed before the
- * call. The key is generated with the generate function of the shape.
- *
- * Each level halves the segment counts of the level before it down to the minimum of the shape;
- * a value without detail to drop fills the key of the level before.
- *
- * @param value The shape component value
- * @param level The level, 1 to BOX_LOD_LEVELS_MAX - 1
- * @param key The key to fill
- */
-typedef void (*box_shape_lod_fn)(
-    const void *value,
-    int32_t level,
-    box_shape_key_t *key);
-
-/** Compute the mesh key of a level of detail of a shape value that references other entities.
- *
- * @param world The world
- * @param value The shape component value
- * @param level The level, 1 to BOX_LOD_LEVELS_MAX - 1
- * @param key The key to fill
- */
-typedef void (*box_shape_lod_world_fn)(
-    const ecs_world_t *world,
-    const void *value,
-    int32_t level,
-    box_shape_key_t *key);
-
-/** Fill the parametric surface of the mesh of a key of a shape value that references other
- * entities, for a shape whose surface depends on the segment counts of the key, such as the
- * resolved profile of a Sweep.
- *
- * @param world The world
- * @param value The shape component value
- * @param key The key of the mesh, of a level of detail of the value
- * @param data The surface parameters to fill
- * @param min The minimum corner of the bounds to fill
- * @param max The maximum corner of the bounds to fill
- */
-typedef void (*box_shape_surface_key_world_fn)(
-    const ecs_world_t *world,
-    const void *value,
-    const box_shape_key_t *key,
-    box_surface_data_t *data,
-    vec3 min,
-    vec3 max);
-
-/** Registration of a shape component, with key or key_world and generate or generate_world */
+/** Registration of a shape component */
 typedef struct box_shape_desc_t {
     ecs_entity_t component;         /**< The shape component */
-    box_shape_key_fn key;           /**< Key function */
+    box_shape_key_fn key;           /**< Key function, NULL when every value shares one mesh */
     box_shape_generate_fn generate; /**< Mesh generator */
     box_shape_scale_fn scale;       /**< Scale function, NULL for a scale of one */
-    box_shape_key_world_fn key_world;           /**< Key function that reads other entities,
-                                                 *   used instead of key */
-    box_shape_generate_world_fn generate_world; /**< Mesh generator that reads other entities,
-                                                 *   used instead of generate */
-    box_shape_surface_world_fn surface_world;   /**< Surface function that reads other
-                                                 *   entities, NULL for none */
     box_shape_surface_fn surface;   /**< Parametric surface function, NULL for none */
-    box_shape_lod_fn lod;           /**< Key function of the levels of detail, NULL for a shape
-                                     *   without levels of detail */
-    box_shape_lod_world_fn lod_world; /**< Key function of the levels of detail that reads
-                                       *   other entities, used instead of lod */
-    box_shape_surface_key_world_fn surface_key_world; /**< Surface of the mesh of a level's
-                                                       *   key, NULL when every level has the
-                                                       *   surface of the value */
+    void *ctx;                      /**< Context passed to the callbacks */
+    bool lod;                       /**< Whether the key function computes levels of detail,
+                                     *   else every level draws the mesh of the value */
     ecs_size_t key_size;            /**< Size of the key, a struct that starts with a
                                      *   box_shape_key_t, at most BOX_SHAPE_KEY_SIZE_MAX;
                                      *   0 for a box_shape_key_t */

@@ -231,13 +231,14 @@ void PlanetAtmosphere_invalid_values_set_error(void) {
     PlanetAtmosphere *p;
     p = ecs_get_mut(world, planets[0], PlanetAtmosphere); p->radius = 0;
     p = ecs_get_mut(world, planets[1], PlanetAtmosphere); p->radius = -1;
-    p = ecs_get_mut(world, planets[2], PlanetAtmosphere); p->planet_radius = 0;
-    p = ecs_get_mut(world, planets[3], PlanetAtmosphere); p->thickness = 0;
-    p = ecs_get_mut(world, planets[4], PlanetAtmosphere); p->thickness = -10;
-    p = ecs_get_mut(world, planets[5], PlanetAtmosphere); p->rayleigh.scale_height = 0;
-    p = ecs_get_mut(world, planets[6], PlanetAtmosphere); p->mie.scale_height = -1;
-    p = ecs_get_mut(world, planets[7], PlanetAtmosphere); p->rayleigh.scattering_scale = -1;
-    p = ecs_get_mut(world, planets[8], PlanetAtmosphere); p->mie.anisotropy = 1;
+    p = ecs_get_mut(world, planets[2], PlanetAtmosphere); p->medium.planet_radius = 0;
+    p = ecs_get_mut(world, planets[3], PlanetAtmosphere); p->medium.thickness = 0;
+    p = ecs_get_mut(world, planets[4], PlanetAtmosphere); p->medium.thickness = -10;
+    p = ecs_get_mut(world, planets[5], PlanetAtmosphere); p->medium.rayleigh.scale_height = 0;
+    p = ecs_get_mut(world, planets[6], PlanetAtmosphere); p->medium.mie.scale_height = -1;
+    p = ecs_get_mut(world, planets[7], PlanetAtmosphere);
+    p->medium.rayleigh.scattering_scale = -1;
+    p = ecs_get_mut(world, planets[8], PlanetAtmosphere); p->medium.mie.anisotropy = 1;
     p = ecs_get_mut(world, planets[9], PlanetAtmosphere); p->radius = NAN;
     p = ecs_get_mut(world, planets[10], PlanetAtmosphere); p->sun_radius = -0.1f;
     for (i = 0; i < 11; i ++) {
@@ -279,13 +280,13 @@ void PlanetAtmosphere_error_clears_when_valid(void) {
     ecs_world_t *world = world_new(&null);
     ecs_entity_t scene = scene_new(world);
     ecs_entity_t planet = planet_new(world, scene, 0);
-    ecs_get_mut(world, planet, PlanetAtmosphere)->thickness = 0;
+    ecs_get_mut(world, planet, PlanetAtmosphere)->medium.thickness = 0;
     ecs_modified(world, planet, PlanetAtmosphere);
     const PlanetAtmosphereStatus *status = frame_status(world, planet);
     test_assert(status->error != NULL);
     test_int(status->lut_version, 0);
 
-    ecs_get_mut(world, planet, PlanetAtmosphere)->thickness = 60;
+    ecs_get_mut(world, planet, PlanetAtmosphere)->medium.thickness = 60;
     ecs_modified(world, planet, PlanetAtmosphere);
     status = frame_status(world, planet);
     test_assert(status->error == NULL);
@@ -353,12 +354,14 @@ void PlanetAtmosphere_next_to_atmosphere(void) {
     ecs_entity_t planet = planet_new(world, scene, 0);
     ecs_set(world, planet, PlanetAtmosphere, {
         .radius = 1,
-        .planet_radius = 3000,
-        .thickness = 80,
-        .rayleigh = {8, 1},
-        .mie = {1.2f, 0.8f, 1, {255, 128, 64}},
-        .ozone_scale = 1,
-        .ground_albedo = {77, 77, 77},
+        .medium = {
+            .planet_radius = 3000,
+            .thickness = 80,
+            .rayleigh = {8, 1},
+            .mie = {1.2f, 0.8f, 1, {255, 128, 64}},
+            .ozone_scale = 1,
+            .ground_albedo = {77, 77, 77}
+        },
         .intensity = 1
     });
     view_new(world, scene, 10);
@@ -414,7 +417,7 @@ void PlanetAtmosphere_lut_version_follows_medium(void) {
     ecs_modified(world, planet, PlanetAtmosphere);
     test_int(frame_status(world, planet)->lut_version, 1);
 
-    ecs_get_mut(world, planet, PlanetAtmosphere)->mie.anisotropy = 0.5f;
+    ecs_get_mut(world, planet, PlanetAtmosphere)->medium.mie.anisotropy = 0.5f;
     ecs_modified(world, planet, PlanetAtmosphere);
     test_int(frame_status(world, planet)->lut_version, 1);
 
@@ -426,20 +429,20 @@ void PlanetAtmosphere_lut_version_follows_medium(void) {
     ecs_set(world, sun, Rotation, {glm_rad(10.0f), 0, 0});
     test_int(frame_status(world, planet)->lut_version, 1);
 
-    ecs_get_mut(world, planet, PlanetAtmosphere)->rayleigh.scattering_scale = 2;
+    ecs_get_mut(world, planet, PlanetAtmosphere)->medium.rayleigh.scattering_scale = 2;
     ecs_modified(world, planet, PlanetAtmosphere);
     test_int(frame_status(world, planet)->lut_version, 2);
     test_int(frame_status(world, planet)->lut_version, 2);
 
-    ecs_get_mut(world, planet, PlanetAtmosphere)->thickness = 60;
+    ecs_get_mut(world, planet, PlanetAtmosphere)->medium.thickness = 60;
     ecs_modified(world, planet, PlanetAtmosphere);
     test_int(frame_status(world, planet)->lut_version, 3);
 
-    ecs_get_mut(world, planet, PlanetAtmosphere)->ground_albedo = (rgb){200, 100, 50};
+    ecs_get_mut(world, planet, PlanetAtmosphere)->medium.ground_albedo = (rgb){200, 100, 50};
     ecs_modified(world, planet, PlanetAtmosphere);
     test_int(frame_status(world, planet)->lut_version, 4);
 
-    ecs_get_mut(world, planet, PlanetAtmosphere)->mie.tint = (rgb){255, 100, 50};
+    ecs_get_mut(world, planet, PlanetAtmosphere)->medium.mie.tint = (rgb){255, 100, 50};
     ecs_modified(world, planet, PlanetAtmosphere);
     test_int(frame_status(world, planet)->lut_version, 5);
     ecs_fini(world);
@@ -457,12 +460,14 @@ void PlanetAtmosphere_view_gets_shell(void) {
     ecs_set(world, planet, PlanetAtmosphere, {
         .sun = sun,
         .radius = 2,
-        .planet_radius = 6000,
-        .thickness = 60,
-        .rayleigh = {8, 1},
-        .mie = {1.2f, 0.7f, 1, {255, 255, 255}},
-        .ozone_scale = 0,
-        .ground_albedo = {77, 77, 77},
+        .medium = {
+            .planet_radius = 6000,
+            .thickness = 60,
+            .rayleigh = {8, 1},
+            .mie = {1.2f, 0.7f, 1, {255, 255, 255}},
+            .ozone_scale = 0,
+            .ground_albedo = {77, 77, 77}
+        },
         .intensity = 3
     });
     ecs_set(world, planet, Position, {0.5f, 0, 0});
@@ -690,12 +695,14 @@ void PlanetAtmosphere_scaled_parent_scales_shell(void) {
     ecs_entity_t planet = planet_new(world, parent, 0.25f);
     ecs_set(world, planet, PlanetAtmosphere, {
         .radius = 2,
-        .planet_radius = 6000,
-        .thickness = 60,
-        .rayleigh = {8, 1},
-        .mie = {1.2f, 0.8f, 1, {255, 255, 255}},
-        .ozone_scale = 1,
-        .ground_albedo = {77, 77, 77},
+        .medium = {
+            .planet_radius = 6000,
+            .thickness = 60,
+            .rayleigh = {8, 1},
+            .mie = {1.2f, 0.8f, 1, {255, 255, 255}},
+            .ozone_scale = 1,
+            .ground_albedo = {77, 77, 77}
+        },
         .intensity = 1
     });
     view_new(world, scene, 10);

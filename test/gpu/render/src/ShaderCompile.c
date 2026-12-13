@@ -3,8 +3,8 @@
  * @brief Tests for the outcome of a GPU compile: a module that fails keeps the previous one.
  *
  * The first case renders an unlit red cube. The others delay compile outcomes as the browser
- * does (box_render_gpu_compile_delivery) and swap the blit, which scales the half resolution
- * scene of a 16x16 surface into its capture, for one that fills it with a color.
+ * does (box_render_gpu_options_t.compile_delivery) and swap the blit, which scales the half
+ * resolution scene of a 16x16 surface into its capture, for one that fills it with a color.
  */
 
 #include <box.h>
@@ -55,6 +55,7 @@ void ShaderCompile_failed_recompile_keeps_module(void) {
     ecs_singleton_set(world, FileWatch, {.interval = -1});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -131,11 +132,13 @@ void ShaderCompile_failed_recompile_keeps_module(void) {
 
 void ShaderCompile_recompile_in_flight_keeps_old_module(void) {
     // render_fixes/shader_compile_web
+    box_render_gpu_options_t options;
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     ecs_singleton_set(world, FileWatch, {.interval = -1});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
@@ -155,7 +158,9 @@ void ShaderCompile_recompile_in_flight_keeps_old_module(void) {
     box_render_sync(world);
     ecs_entity_t blit = ecs_lookup(world, "box.shader.builtin.blit");
     test_assert(blit != 0);
-    test_bool(box_render_gpu_compile_delivery(world, BOX_RENDER_COMPILE_NEXT_PACKET), true);
+    test_bool(box_render_gpu_get_options(world, &options), true);
+    options.compile_delivery = BOX_RENDER_COMPILE_NEXT_PACKET;
+    test_bool(box_render_gpu_set_options(world, &options), true);
 
     ecs_set(world, blit, Shader, {.path = magenta});
     ecs_progress(world, 1.0f / 60);
@@ -187,11 +192,13 @@ void ShaderCompile_recompile_in_flight_keeps_old_module(void) {
 
 void ShaderCompile_broken_recompile_in_flight_reports_error(void) {
     // render_fixes/shader_compile_web
+    box_render_gpu_options_t options;
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     ecs_singleton_set(world, FileWatch, {.interval = -1});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
@@ -217,7 +224,9 @@ void ShaderCompile_broken_recompile_in_flight_reports_error(void) {
     ecs_set(world, blit, Shader, {.path = magenta});
     ecs_progress(world, 1.0f / 60);
     box_render_sync(world);
-    box_render_gpu_compile_delivery(world, BOX_RENDER_COMPILE_NEXT_PACKET);
+    box_render_gpu_get_options(world, &options);
+    options.compile_delivery = BOX_RENDER_COMPILE_NEXT_PACKET;
+    box_render_gpu_set_options(world, &options);
 
     ecs_set(world, blit, Shader, {.path = broken});
     ecs_log_set_level(-4);
@@ -250,11 +259,13 @@ void ShaderCompile_broken_recompile_in_flight_reports_error(void) {
 
 void ShaderCompile_error_stays_until_outcome(void) {
     // render_fixes/shader_compile_web
+    box_render_gpu_options_t options;
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     ecs_singleton_set(world, FileWatch, {.interval = -1});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
@@ -285,7 +296,9 @@ void ShaderCompile_error_stays_until_outcome(void) {
     ecs_progress(world, 1.0f / 60);
     box_render_sync(world);
     test_bool(ecs_get(world, blit, ShaderStatus)->ok, false);
-    box_render_gpu_compile_delivery(world, BOX_RENDER_COMPILE_HOLD);
+    box_render_gpu_get_options(world, &options);
+    options.compile_delivery = BOX_RENDER_COMPILE_HOLD;
+    box_render_gpu_set_options(world, &options);
 
     ecs_set(world, blit, Shader, {.path = magenta});
     ecs_progress(world, 1.0f / 60);
@@ -297,7 +310,9 @@ void ShaderCompile_error_stays_until_outcome(void) {
     test_assert(st->error != NULL);
     test_assert(strstr(st->error, "broken.wgsl:2: ") != NULL);
 
-    box_render_gpu_compile_delivery(world, BOX_RENDER_COMPILE_NEXT_PACKET);
+    box_render_gpu_get_options(world, &options);
+    options.compile_delivery = BOX_RENDER_COMPILE_NEXT_PACKET;
+    box_render_gpu_set_options(world, &options);
     ecs_progress(world, 1.0f / 60);
     box_render_sync(world);
     ecs_progress(world, 1.0f / 60);
@@ -320,11 +335,13 @@ void ShaderCompile_error_stays_until_outcome(void) {
 
 void ShaderCompile_two_recompiles_in_flight_end_with_newest(void) {
     // render_fixes/shader_compile_web
+    box_render_gpu_options_t options;
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     ecs_singleton_set(world, FileWatch, {.interval = -1});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
@@ -347,7 +364,9 @@ void ShaderCompile_two_recompiles_in_flight_end_with_newest(void) {
     ecs_progress(world, 1.0f / 60);
     box_render_sync(world);
     ecs_entity_t blit = ecs_lookup(world, "box.shader.builtin.blit");
-    box_render_gpu_compile_delivery(world, BOX_RENDER_COMPILE_HOLD);
+    box_render_gpu_get_options(world, &options);
+    options.compile_delivery = BOX_RENDER_COMPILE_HOLD;
+    box_render_gpu_set_options(world, &options);
 
     ecs_set(world, blit, Shader, {.path = magenta});
     ecs_progress(world, 1.0f / 60);
@@ -361,7 +380,9 @@ void ShaderCompile_two_recompiles_in_flight_end_with_newest(void) {
     test_assert(px[(8 * 16 + 8) * 4 + 1] > 230);
     stbi_image_free(px);
 
-    box_render_gpu_compile_delivery(world, BOX_RENDER_COMPILE_NEXT_PACKET);
+    box_render_gpu_get_options(world, &options);
+    options.compile_delivery = BOX_RENDER_COMPILE_NEXT_PACKET;
+    box_render_gpu_set_options(world, &options);
     ecs_progress(world, 1.0f / 60);
     box_render_sync(world);
     ecs_progress(world, 1.0f / 60);
@@ -382,11 +403,13 @@ void ShaderCompile_two_recompiles_in_flight_end_with_newest(void) {
 
 void ShaderCompile_late_older_outcome_is_ignored(void) {
     // render_fixes/shader_compile_web
+    box_render_gpu_options_t options;
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     ecs_singleton_set(world, FileWatch, {.interval = -1});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
@@ -409,7 +432,9 @@ void ShaderCompile_late_older_outcome_is_ignored(void) {
     ecs_progress(world, 1.0f / 60);
     box_render_sync(world);
     ecs_entity_t blit = ecs_lookup(world, "box.shader.builtin.blit");
-    box_render_gpu_compile_delivery(world, BOX_RENDER_COMPILE_HOLD);
+    box_render_gpu_get_options(world, &options);
+    options.compile_delivery = BOX_RENDER_COMPILE_HOLD;
+    box_render_gpu_set_options(world, &options);
 
     ecs_set(world, blit, Shader, {.path = magenta});
     ecs_progress(world, 1.0f / 60);
@@ -418,7 +443,9 @@ void ShaderCompile_late_older_outcome_is_ignored(void) {
     ecs_progress(world, 1.0f / 60);
     box_render_sync(world);
 
-    box_render_gpu_compile_delivery(world, BOX_RENDER_COMPILE_NEWEST_FIRST);
+    box_render_gpu_get_options(world, &options);
+    options.compile_delivery = BOX_RENDER_COMPILE_NEWEST_FIRST;
+    box_render_gpu_set_options(world, &options);
     ecs_progress(world, 1.0f / 60);
     box_render_sync(world);
     ecs_progress(world, 1.0f / 60);
@@ -440,11 +467,13 @@ void ShaderCompile_late_older_outcome_is_ignored(void) {
 
 void ShaderCompile_new_shader_before_first_outcome(void) {
     // render_fixes/shader_compile_web
+    box_render_gpu_options_t options;
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     ecs_singleton_set(world, FileWatch, {.interval = -1});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
@@ -462,7 +491,9 @@ void ShaderCompile_new_shader_before_first_outcome(void) {
     fclose(f);
     ecs_progress(world, 1.0f / 60);
     box_render_sync(world);
-    box_render_gpu_compile_delivery(world, BOX_RENDER_COMPILE_HOLD);
+    box_render_gpu_get_options(world, &options);
+    options.compile_delivery = BOX_RENDER_COMPILE_HOLD;
+    box_render_gpu_set_options(world, &options);
 
     ecs_entity_t shader = ecs_new(world);
     ecs_set(world, shader, Shader, {.path = broken});
@@ -480,7 +511,9 @@ void ShaderCompile_new_shader_before_first_outcome(void) {
     test_assert(px[(8 * 16 + 8) * 4 + 1] > 230);
     stbi_image_free(px);
 
-    box_render_gpu_compile_delivery(world, BOX_RENDER_COMPILE_NEXT_PACKET);
+    box_render_gpu_get_options(world, &options);
+    options.compile_delivery = BOX_RENDER_COMPILE_NEXT_PACKET;
+    box_render_gpu_set_options(world, &options);
     ecs_log_set_level(-4);
     ecs_progress(world, 1.0f / 60);
     box_render_sync(world);
@@ -499,11 +532,13 @@ void ShaderCompile_new_shader_before_first_outcome(void) {
 
 void ShaderCompile_delete_shader_mid_compile(void) {
     // render_fixes/shader_compile_web
+    box_render_gpu_options_t options;
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     ecs_singleton_set(world, FileWatch, {.interval = -1});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
@@ -521,7 +556,9 @@ void ShaderCompile_delete_shader_mid_compile(void) {
     fclose(f);
     ecs_progress(world, 1.0f / 60);
     box_render_sync(world);
-    box_render_gpu_compile_delivery(world, BOX_RENDER_COMPILE_HOLD);
+    box_render_gpu_get_options(world, &options);
+    options.compile_delivery = BOX_RENDER_COMPILE_HOLD;
+    box_render_gpu_set_options(world, &options);
 
     ecs_entity_t shader = ecs_new(world);
     ecs_set(world, shader, Shader, {.path = magenta});
@@ -530,7 +567,9 @@ void ShaderCompile_delete_shader_mid_compile(void) {
     ecs_delete(world, shader);
     ecs_progress(world, 1.0f / 60);
     box_render_sync(world);
-    box_render_gpu_compile_delivery(world, BOX_RENDER_COMPILE_NEXT_PACKET);
+    box_render_gpu_get_options(world, &options);
+    options.compile_delivery = BOX_RENDER_COMPILE_NEXT_PACKET;
+    box_render_gpu_set_options(world, &options);
     ecs_progress(world, 1.0f / 60);
     box_render_sync(world);
     ecs_progress(world, 1.0f / 60);
@@ -551,11 +590,13 @@ void ShaderCompile_delete_shader_mid_compile(void) {
 
 void ShaderCompile_fini_mid_compile(void) {
     // render_fixes/shader_compile_web
+    box_render_gpu_options_t options;
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     ecs_singleton_set(world, FileWatch, {.interval = -1});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
@@ -571,7 +612,9 @@ void ShaderCompile_fini_mid_compile(void) {
     fclose(f);
     ecs_progress(world, 1.0f / 60);
     box_render_sync(world);
-    box_render_gpu_compile_delivery(world, BOX_RENDER_COMPILE_HOLD);
+    box_render_gpu_get_options(world, &options);
+    options.compile_delivery = BOX_RENDER_COMPILE_HOLD;
+    box_render_gpu_set_options(world, &options);
 
     ecs_entity_t blit = ecs_lookup(world, "box.shader.builtin.blit");
     ecs_set(world, blit, Shader, {.path = magenta});

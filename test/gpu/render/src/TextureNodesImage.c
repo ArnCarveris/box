@@ -878,11 +878,14 @@ void TextureNodesImage_cycle_fails(void) {
  * ready with the image of the source once it has one. */
 void TextureNodesImage_loading_holds(void) {
     // textures/graph
+    box_render_gpu_options_t options;
     ecs_world_t *world = tg_world();
     const float value[4] = {0.25f, 0.5f, 0.75f, 1};
     int32_t i;
     tg_frames(world, 1);
-    test_bool(box_render_gpu_compile_delivery(world, BOX_RENDER_COMPILE_HOLD), true);
+    test_bool(box_render_gpu_get_options(world, &options), true);
+    options.compile_delivery = BOX_RENDER_COMPILE_HOLD;
+    test_bool(box_render_gpu_set_options(world, &options), true);
     ecs_entity_t source = ti_constant(world, value, NULL);
     ecs_entity_t tex = ti_graph(world, source, 0, AddressWrap, true, 8, 8, DomainPlane,
         GraphHdr, NULL);
@@ -897,7 +900,9 @@ void TextureNodesImage_loading_holds(void) {
         test_bool(box_render_texture_graph_read(world, tex, 0, tg_ticket ++), false);
     }
 
-    test_bool(box_render_gpu_compile_delivery(world, BOX_RENDER_COMPILE_AT_ONCE), true);
+    test_bool(box_render_gpu_get_options(world, &options), true);
+    options.compile_delivery = BOX_RENDER_COMPILE_AT_ONCE;
+    test_bool(box_render_gpu_set_options(world, &options), true);
     tg_ready(world, source, 1);
     tg_ready(world, tex, 1);
 

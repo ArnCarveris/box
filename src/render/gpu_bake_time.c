@@ -353,14 +353,13 @@ static bool box_gpu_bake_take(
     int32_t kind,
     ecs_vec_t *out)
 {
-    box_render_gpu_stats_t stats;
-    bool result = box_render_gpu_stats(world, &stats);
+    box_gpu_t *gpu = box_render_gpu(world);
+    bool result = gpu != NULL;
     ecs_vec_clear(out);
     if (!result) {
         goto done;
     }
 
-    box_gpu_t *gpu = box_render_get_backend(world)->ctx;
     ecs_os_mutex_lock(gpu->lock);
     ecs_vec_t *captured = gpu->bake ? &gpu->bake->captured[kind] : NULL;
     int32_t count = captured ? ecs_vec_count(captured) : 0;
@@ -388,14 +387,13 @@ static bool box_gpu_bake_time(
     int32_t kind,
     box_render_bake_timing_t *out)
 {
-    box_render_gpu_stats_t stats;
-    bool result = box_render_gpu_stats(world, &stats);
+    box_gpu_t *gpu = box_render_gpu(world);
+    bool result = gpu != NULL;
     ecs_os_memset_t(out, 0, box_render_bake_timing_t);
     if (!result) {
         goto done;
     }
 
-    box_gpu_t *gpu = box_render_get_backend(world)->ctx;
     ecs_os_mutex_lock(gpu->lock);
     out->measured = gpu->timestamps;
     if (gpu->bake) {

@@ -296,7 +296,7 @@ void AtmosphereIbl_noon_sphere_bluish_brighter_on_top(void) {
         .shader_features.Extended.diffuse_transmission = true});
     ecs_entity_t sun;
     ecs_entity_t sky = sky_new(world, 60, 30, &sun);
-    ecs_get_mut(world, sky, Atmosphere)->ground_albedo = (rgb){40, 40, 40};
+    ecs_get_mut(world, sky, Atmosphere)->medium.ground_albedo = (rgb){40, 40, 40};
     ecs_modified(world, sky, Atmosphere);
     sphere_new(world, sky, "noon.png");
     test_assert(ibl_wait(world, sky));

@@ -712,9 +712,9 @@ void box_console_out_run(
 void box_console_clear(
     box_console_t *con);
 
-/** Private singleton that points to the console state of a world */
+/** Private singleton that owns the console state of a world */
 typedef struct ConsoleHost {
-    box_console_t *con; /**< The state, freed when the world is deleted */
+    box_console_t *con; /**< The state */
 } ConsoleHost;
 
 extern ECS_COMPONENT_DECLARE(ConsoleHost);

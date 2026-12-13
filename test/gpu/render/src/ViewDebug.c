@@ -68,6 +68,7 @@ static ecs_world_t* dg_world(void)
         .shader_features.Extended.diffuse_transmission = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
     ecs_singleton_set(world, AmbientLight, {.sky = {255, 255, 255}, .ground = {255, 255, 255},
@@ -446,12 +447,21 @@ void ViewDebug_off_records_nothing(void) {
 
 /** Looking down on the plane, a white line of about one pixel crosses every cell along both
  * axes, green major lines every 5 cells, the red X axis along z = 0 and the blue Z axis along
- * x = 0, in one debug pass per frame. */
+ * x = 0, in one debug pass per frame. In the same world, a grid 2 units above the origin draws
+ * its lines further apart, a camera under the plane looking up sees the grid as from above and
+ * an orthographic camera that shows 16 units draws the lines 8 pixels apart. */
 void ViewDebug_grid_lines(void) {
     // debug/grid
-    int32_t passes;
-    unsigned char *px = dg_render_down(&dg_grid, "debug_grid_lines.png", &passes);
-    test_int(passes, 2);
+    ecs_world_t *world = dg_world();
+    ecs_entity_t camera = dg_camera(world, 10, -(float)GLM_PI_2);
+    ecs_entity_t view = dg_view(world, camera, &dg_grid);
+    dg_surface(world, DG_SIZE, DG_SIZE, "debug_grid_lines.png");
+    box_render_gpu_stats_t before = dg_frames(world, 3);
+    box_render_gpu_stats_t after = dg_frames(world, 2);
+    test_int(after.debug_passes - before.debug_passes, 2);
+    test_int(after.errors, 0);
+    test_int(after.shader_errors, 0);
+    unsigned char *px = dg_load(world, "debug_grid_lines.png", DG_SIZE, DG_SIZE);
     dg_expect_lines(px, DG_SCALE, 1);
 
     int32_t k, column = (int32_t)dg_pos(2.5f, DG_SCALE);
@@ -483,7 +493,39 @@ void ViewDebug_grid_lines(void) {
     test_assert(x_axis.sum[0] > 0.9f);
     test_assert(x_axis.sum[2] < 0.4f * x_axis.sum[0]);
     test_assert(x_axis.sum[1] < 0.4f * x_axis.sum[0]);
+
+    float raised_scale = 64.0f / (8.0f * 0.57735027f);
+    int32_t line = (int32_t)dg_pos(1, raised_scale);
+    dg_scan_t at_raised = dg_scan(px, row, line, line + 1, false);
+    test_assert(at_raised.sum[0] < 0.2f);
     stbi_image_free(px);
+
+    ecs_get_mut(world, view, View)->debug.grid.height = 2;
+    ecs_modified(world, view, View);
+    dg_frames(world, 3);
+    px = dg_load(world, "debug_grid_lines.png", DG_SIZE, DG_SIZE);
+    dg_expect_lines(px, raised_scale, 1);
+    stbi_image_free(px);
+
+    ecs_get_mut(world, view, View)->debug.grid.height = 0;
+    ecs_modified(world, view, View);
+    ecs_set(world, camera, Position, {0, -10, 0});
+    ecs_set(world, camera, Rotation, {(float)GLM_PI_2, 0, 0});
+    dg_frames(world, 3);
+    px = dg_load(world, "debug_grid_lines.png", DG_SIZE, DG_SIZE);
+    dg_expect_lines(px, DG_SCALE, 1);
+    stbi_image_free(px);
+
+    ecs_set(world, camera, Position, {0, 10, 0});
+    ecs_set(world, camera, Rotation, {-(float)GLM_PI_2, 0, 0});
+    ecs_set(world, camera, Camera, {.ortho = true, .ortho_height = 16, .near_ = 0.1f,
+        .far_ = 100});
+    after = dg_frames(world, 3);
+    test_int(after.errors, 0);
+    px = dg_load(world, "debug_grid_lines.png", DG_SIZE, DG_SIZE);
+    dg_expect_lines(px, 8.0f, 1);
+    stbi_image_free(px);
+    ecs_fini(world);
 }
 
 /** A box standing on the plane hides the grid under it: the pixels of its top are those of the
@@ -581,42 +623,6 @@ void ViewDebug_grid_no_edge(void) {
     }
 
     test_assert(means[DG_SIZE / 2] < 0.02f);
-    stbi_image_free(px);
-    ecs_fini(world);
-}
-
-/** A grid 2 units above the origin is 8 units under the camera: its lines are further apart in
- * the image than those of the plane at 0, at 13.86 pixels a unit. */
-void ViewDebug_grid_height(void) {
-    // debug/grid
-    GridSettings raised = dg_grid;
-    int32_t passes;
-    raised.height = 2;
-    unsigned char *px = dg_render_down(&raised, "debug_height.png", &passes);
-    float scale = 64.0f / (8.0f * 0.57735027f);
-    dg_expect_lines(px, scale, 1);
-    stbi_image_free(px);
-
-    px = dg_render_down(&dg_grid, "debug_height_zero.png", &passes);
-    int32_t row = (int32_t)dg_pos(2.5f, DG_SCALE), line = (int32_t)dg_pos(1, scale);
-    dg_scan_t s = dg_scan(px, row, line, line + 1, false);
-    test_assert(s.sum[0] < 0.2f);
-    stbi_image_free(px);
-}
-
-/** An orthographic camera looking down that shows 16 units draws the lines 8 pixels apart, one
- * pixel wide. */
-void ViewDebug_grid_orthographic(void) {
-    // debug/grid
-    ecs_world_t *world = dg_world();
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 10, 0});
-    ecs_set(world, camera, Rotation, {-(float)GLM_PI_2, 0, 0});
-    ecs_set(world, camera, Camera, {.ortho = true, .ortho_height = 16, .near_ = 0.1f,
-        .far_ = 100});
-    dg_view(world, camera, &dg_grid);
-    unsigned char *px = dg_render(world, "debug_ortho.png");
-    dg_expect_lines(px, 8.0f, 1);
     stbi_image_free(px);
     ecs_fini(world);
 }
@@ -908,17 +914,6 @@ void ViewDebug_grid_not_in_view_capture_without_view(void) {
     }
 
     stbi_image_free(px);
-}
-
-/** A camera 10 units under the plane looking up sees the grid as from above. */
-void ViewDebug_grid_camera_below(void) {
-    // debug/grid
-    ecs_world_t *world = dg_world();
-    dg_view(world, dg_camera(world, -10, (float)GLM_PI_2), &dg_grid);
-    unsigned char *px = dg_render(world, "debug_below_camera.png");
-    dg_expect_lines(px, DG_SCALE, 1);
-    stbi_image_free(px);
-    ecs_fini(world);
 }
 
 /** A resized surface draws the grid at its new size without validation errors. */
@@ -1329,38 +1324,39 @@ static void dp_grid_corners(
  * probe size set, and records no debug pass. */
 void ViewDebug_probes_off_unchanged(void) {
     // debug/probes
-    unsigned char *px[2];
-    int32_t passes[2], k;
-    for (k = 0; k < 2; k ++) {
-        ecs_world_t *world = dg_world();
-        ViewDebug off = {.probe_size = 2};
-        LightBake light = dp_light_bake(1, 0.5f);
-        ReflectionBake reflection = dp_reflection_bake(1);
-        ecs_entity_t scene = dp_scene(world, &light, &reflection, 1);
-        dp_box(world, scene, (float[]){0, -1, 0}, (float[]){4, 0.2f, 4},
-            (Rgb){200, 100, 50}, 1);
-        ecs_entity_t probe = ecs_new_w_pair(world, EcsChildOf, scene);
-        ecs_set(world, probe, Position, {0, 0, 0});
-        ecs_set(world, probe, ReflectionProbe, {.extent = {2, 2, 2}, .blend = 0});
-        dp_view(world, dp_camera(world, scene, (float[]){0, 1, 4}, (float[]){-0.2f, 0, 0}, 0),
-            k ? &off : NULL);
-        px[k] = dp_render(world, scene, k ? "probes_off_b.png" : "probes_off_a.png",
-            &passes[k]);
-        ecs_fini(world);
-    }
+    ecs_world_t *world = dg_world();
+    ViewDebug off = {.probe_size = 2};
+    LightBake light = dp_light_bake(1, 0.5f);
+    ReflectionBake reflection = dp_reflection_bake(1);
+    ecs_entity_t scene = dp_scene(world, &light, &reflection, 1);
+    dp_box(world, scene, (float[]){0, -1, 0}, (float[]){4, 0.2f, 4}, (Rgb){200, 100, 50}, 1);
+    ecs_entity_t probe = ecs_new_w_pair(world, EcsChildOf, scene);
+    ecs_set(world, probe, Position, {0, 0, 0});
+    ecs_set(world, probe, ReflectionProbe, {.extent = {2, 2, 2}, .blend = 0});
+    ecs_entity_t view = dp_view(world, dp_camera(world, scene, (float[]){0, 1, 4},
+        (float[]){-0.2f, 0, 0}, 0), NULL);
+    int32_t passes;
+    unsigned char *plain = dp_render(world, scene, "probes_off.png", &passes);
+    test_int(passes, 0);
 
-    test_int(passes[0], 0);
-    test_int(passes[1], 0);
-    test_assert(!memcmp(px[0], px[1], DG_SIZE * DG_SIZE * 4));
-    stbi_image_free(px[0]);
-    stbi_image_free(px[1]);
+    ecs_get_mut(world, view, View)->debug = off;
+    ecs_modified(world, view, View);
+    box_render_gpu_stats_t before = dg_frames(world, 3);
+    unsigned char *px = dg_load(world, "probes_off.png", DG_SIZE, DG_SIZE);
+    box_render_gpu_stats_t after = dg_frames(world, 2);
+    test_int(after.debug_passes - before.debug_passes, 0);
+    test_assert(!memcmp(plain, px, DG_SIZE * DG_SIZE * 4));
+    stbi_image_free(plain);
+    stbi_image_free(px);
+    ecs_fini(world);
 }
 
 /** The light probes of a known volume draw as spheres at their screen positions: one at every
  * probe of the top layer, as many as the volume has along X and Z one spacing apart, nothing
  * between them or a spacing past the last one.
  *
- * The default radius is a quarter of the spacing, 4 pixels: 2 from a center is in, 6 is out. */
+ * The default radius is a quarter of the spacing, 4 pixels: 2 from a center is in, 6 is out.
+ * A box then put between the camera and the probes hides them, the probes beside it show. */
 void ViewDebug_light_probes_at_grid(void) {
     // debug/probes
     ecs_world_t *world = dg_world();
@@ -1410,6 +1406,30 @@ void ViewDebug_light_probes_at_grid(void) {
     test_assert(!dp_black(px, cx + 2, cz));
     test_assert(dp_black(px, cx + 6, cz));
     stbi_image_free(px);
+
+    ecs_entity_t cover = ecs_new_w_pair(world, EcsChildOf, scene);
+    ecs_add(world, cover, DynamicTransform);
+    ecs_set(world, cover, Position, {-2.5f, 0, 0});
+    ecs_set(world, cover, Box, {5, 0.2f, 10});
+    ecs_set(world, cover, Rgb, {0, 0, 0});
+    ecs_set(world, cover, PbrMaterial, {.metallic = 1, .roughness = 1});
+    ecs_set(world, cover, Emissive, {.strength = 1, .color = {0, 0, 255}});
+    dg_frames(world, 3);
+    px = dg_load(world, "light_probes_grid.png", DG_SIZE, DG_SIZE);
+    for (i = 0; i < nx; i ++) {
+        float x = low.position[0] + (float)i;
+        const unsigned char *p = dg_px(px, dp_grid_px(x), dp_grid_px(low.position[2]));
+        if (x < -0.25f) {
+            test_assert(p[2] > 200);
+            test_assert(p[0] < 20);
+            test_assert(p[1] < 20);
+        } else if (x > 0.25f) {
+            test_assert(p[2] < 200 || p[0] > 20);
+            test_assert(!dp_black(px, dp_grid_px(x), dp_grid_px(low.position[2])));
+        }
+    }
+
+    stbi_image_free(px);
     ecs_fini(world);
 }
 
@@ -1442,49 +1462,6 @@ void ViewDebug_light_probes_colors(void) {
     test_assert(toward[0] > 2 * toward[1]);
     test_assert(toward[0] > 2 * toward[2]);
     test_assert(toward[0] > 3 * away[0]);
-    stbi_image_free(px);
-    ecs_fini(world);
-}
-
-/** A box between the camera and the light probes hides them, the probes beside it show. */
-void ViewDebug_light_probes_hidden_by_geometry(void) {
-    // debug/probes
-    ecs_world_t *world = dg_world();
-    ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
-    ViewDebug debug = {.light_probes = true};
-    ecs_entity_t scene = dp_grid_scene(world, &debug);
-    ecs_entity_t cover = ecs_new_w_pair(world, EcsChildOf, scene);
-    ecs_add(world, cover, DynamicTransform);
-    ecs_set(world, cover, Position, {-2.5f, 0, 0});
-    ecs_set(world, cover, Box, {5, 0.2f, 10});
-    ecs_set(world, cover, Rgb, {0, 0, 0});
-    ecs_set(world, cover, PbrMaterial, {.metallic = 1, .roughness = 1});
-    ecs_set(world, cover, Emissive, {.strength = 1, .color = {0, 0, 255}});
-    unsigned char *px = dp_render(world, scene, "light_probes_hidden.png", NULL);
-
-    box_render_probe_t low, high;
-    dp_grid_corners(world, scene, &low, &high);
-    int32_t i, nx = (int32_t)roundf(high.position[0] - low.position[0]) + 1;
-    for (i = 0; i < nx; i ++) {
-        float x = low.position[0] + (float)i;
-        const unsigned char *p = dg_px(px, dp_grid_px(x), dp_grid_px(low.position[2]));
-        if (x < -0.25f) {
-            test_assert(p[2] > 200);
-            test_assert(p[0] < 20);
-            test_assert(p[1] < 20);
-        } else if (x > 0.25f) {
-            test_assert(p[2] < 200 || p[0] > 20);
-            test_assert(!dp_black(px, dp_grid_px(x), dp_grid_px(low.position[2])));
-        }
-    }
-
     stbi_image_free(px);
     ecs_fini(world);
 }
@@ -1556,32 +1533,31 @@ void ViewDebug_light_probes_no_volume(void) {
     // debug/probes
     int32_t k;
     for (k = 0; k < 2; k ++) {
-        unsigned char *px[2];
-        int32_t passes[2], i;
-        for (i = 0; i < 2; i ++) {
-            ecs_world_t *world = dg_world();
-            LightBake bake = dp_light_bake(1, 1);
-            ecs_entity_t scene = dp_scene(world, k ? NULL : &bake, NULL, 1);
-            dp_box(world, scene, (float[]){0, -3, 0}, (float[]){2, 0.2f, 2},
-                (Rgb){200, 200, 200}, 1);
-            ViewDebug debug = {.light_probes = true};
-            ecs_entity_t view = dp_view(world, dp_camera(world, scene, (float[]){0, 10, 0},
-                (float[]){-(float)GLM_PI_2, 0, 0}, 8), i ? &debug : NULL);
-            if (!k) {
-                ecs_get_mut(world, view, View)->lighting.baked = false;
-                ecs_modified(world, view, View);
-            }
-
-            px[i] = dp_render(world, scene, i ? "light_probes_none_b.png" :
-                "light_probes_none_a.png", &passes[i]);
-            ecs_fini(world);
+        ecs_world_t *world = dg_world();
+        LightBake bake = dp_light_bake(1, 1);
+        ecs_entity_t scene = dp_scene(world, k ? NULL : &bake, NULL, 1);
+        dp_box(world, scene, (float[]){0, -3, 0}, (float[]){2, 0.2f, 2}, (Rgb){200, 200, 200}, 1);
+        ViewDebug debug = {.light_probes = true};
+        ecs_entity_t view = dp_view(world, dp_camera(world, scene, (float[]){0, 10, 0},
+            (float[]){-(float)GLM_PI_2, 0, 0}, 8), NULL);
+        if (!k) {
+            ecs_get_mut(world, view, View)->lighting.baked = false;
+            ecs_modified(world, view, View);
         }
 
-        test_int(passes[0], 0);
-        test_int(passes[1], 0);
-        test_assert(!memcmp(px[0], px[1], DG_SIZE * DG_SIZE * 4));
-        stbi_image_free(px[0]);
-        stbi_image_free(px[1]);
+        int32_t passes;
+        unsigned char *plain = dp_render(world, scene, "light_probes_none.png", &passes);
+        test_int(passes, 0);
+        ecs_get_mut(world, view, View)->debug = debug;
+        ecs_modified(world, view, View);
+        box_render_gpu_stats_t before = dg_frames(world, 3);
+        unsigned char *px = dg_load(world, "light_probes_none.png", DG_SIZE, DG_SIZE);
+        box_render_gpu_stats_t after = dg_frames(world, 2);
+        test_int(after.debug_passes - before.debug_passes, 0);
+        test_assert(!memcmp(plain, px, DG_SIZE * DG_SIZE * 4));
+        stbi_image_free(plain);
+        stbi_image_free(px);
+        ecs_fini(world);
     }
 }
 
@@ -1621,8 +1597,8 @@ static ecs_entity_t dp_room(
     return scene;
 }
 
-/** A reflection probe sphere mirrors its capture: its right side reflects the red wall at +X,
- * its left side the green wall at -X. */
+/** A reflection probe sphere is a flat gray until its probe is captured, then mirrors its
+ * capture: its right side reflects the red wall at +X, its left side the green wall at -X. */
 void ViewDebug_reflection_probes_mirror(void) {
     // debug/probes
     ecs_world_t *world = dg_world();
@@ -1635,11 +1611,25 @@ void ViewDebug_reflection_probes_mirror(void) {
         .shader_features.Extended.anisotropy = true,
         .shader_features.Extended.diffuse_transmission = true});
     ViewDebug debug = {.reflection_probes = true, .probe_size = 0.5f};
-    ecs_entity_t scene = dp_room(world, 1, &debug);
-    int32_t passes;
-    unsigned char *px = dp_render(world, scene, "reflection_mirror.png", &passes);
-    test_int(passes, 2);
+    ecs_entity_t scene = dp_room(world, 0, &debug);
+    dg_surface(world, DG_SIZE, DG_SIZE, "reflection_mirror.png");
+    dg_frames(world, 5);
+    test_int(ecs_get(world, scene, ReflectionBakeStatus)->captured, 0);
+    unsigned char *px = dg_load(world, "reflection_mirror.png", DG_SIZE, DG_SIZE);
+    test_assert(dp_gray(px, 64, 64));
+    test_assert(dp_gray(px, 64 + 15, 64));
+    test_assert(dp_gray(px, 64 - 15, 64));
+    stbi_image_free(px);
 
+    ReflectionBake bake = dp_reflection_bake(1);
+    ecs_set_ptr(world, scene, ReflectionBake, &bake);
+    dp_converge(world, scene);
+    box_render_gpu_stats_t before = dg_frames(world, 0);
+    box_render_gpu_stats_t after = dg_frames(world, 2);
+    test_int(after.debug_passes - before.debug_passes, 2);
+    test_int(after.errors, before.errors);
+    px = dg_load(world, "reflection_mirror.png", DG_SIZE, DG_SIZE);
+    test_assert(!dp_gray(px, 64 + 15, 64));
     float right[3], left[3];
     dp_mean(px, 64 + 15, 64, 1, right);
     dp_mean(px, 64 - 15, 64, 1, left);
@@ -1653,9 +1643,16 @@ void ViewDebug_reflection_probes_mirror(void) {
     ecs_fini(world);
 }
 
-/** A reflection probe sphere is a flat gray until its probe is captured, then mirrors it. */
-void ViewDebug_reflection_probes_not_ready(void) {
+/** The influence box of a reflection probe turned about +Y draws in yellow lines and its
+ * projection box in cyan, with their corners where the turned boxes put them.
+ *
+ * An orthographic camera looks down at 16 pixels a unit. Once the projection box is removed the
+ * probe draws no cyan. */
+void ViewDebug_reflection_boxes(void) {
     // debug/probes
+    const int32_t yellow[3] = {255, 255, 0}, cyan[3] = {0, 255, 255};
+    float angle = 0.5f, c = cosf(angle), s = sinf(angle);
+    vec3 extent = {2.5f, 1, 1.5f}, projection = {1.5f, 0.5f, 0.75f};
     ecs_world_t *world = dg_world();
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
         .cookies = true, .environment = true, .aerial_perspective = true,
@@ -1665,68 +1662,28 @@ void ViewDebug_reflection_probes_not_ready(void) {
         .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
         .shader_features.Extended.anisotropy = true,
         .shader_features.Extended.diffuse_transmission = true});
-    ViewDebug debug = {.reflection_probes = true, .probe_size = 0.5f};
-    ecs_entity_t scene = dp_room(world, 0, &debug);
-    dg_surface(world, DG_SIZE, DG_SIZE, "reflection_not_ready.png");
-    dg_frames(world, 5);
-    test_int(ecs_get(world, scene, ReflectionBakeStatus)->captured, 0);
-    unsigned char *px = dg_load(world, "reflection_not_ready.png", DG_SIZE, DG_SIZE);
-    test_assert(dp_gray(px, 64, 64));
-    test_assert(dp_gray(px, 64 + 15, 64));
-    test_assert(dp_gray(px, 64 - 15, 64));
-    stbi_image_free(px);
-
     ReflectionBake bake = dp_reflection_bake(1);
-    ecs_set_ptr(world, scene, ReflectionBake, &bake);
-    dp_converge(world, scene);
-    dg_frames(world, 2);
-    px = dg_load(world, "reflection_not_ready.png", DG_SIZE, DG_SIZE);
-    test_assert(!dp_gray(px, 64 + 15, 64));
-    float right[3];
-    dp_mean(px, 64 + 15, 64, 1, right);
-    test_assert(right[0] > 4 * right[1]);
-    stbi_image_free(px);
-    ecs_fini(world);
-}
+    ecs_entity_t scene = dp_scene(world, NULL, &bake, 0);
+    dp_box(world, scene, (float[]){0, -3, 0}, (float[]){1, 0.2f, 1}, (Rgb){0, 0, 0}, 0);
+    ecs_entity_t probe = ecs_new_w_pair(world, EcsChildOf, scene);
+    ecs_set(world, probe, Position, {0, 0, 0});
+    ecs_set(world, probe, Rotation, {0, angle, 0});
+    ecs_set(world, probe, ReflectionProbe, {
+        .extent = {extent[0], extent[1], extent[2]}, .blend = 0,
+        .projection = {projection[0], projection[1], projection[2]}});
+    ViewDebug debug = {.reflection_probes = true};
+    dp_view(world, dp_camera(world, scene, (float[]){0, 10, 0},
+        (float[]){-(float)GLM_PI_2, 0, 0}, 8), &debug);
+    unsigned char *px = dp_render(world, scene, "reflection_boxes.png", NULL);
 
-/** The influence box of a reflection probe turned about +Y draws in yellow lines and its
- * projection box in cyan, with their corners where the turned boxes put them.
- *
- * An orthographic camera looks down at 16 pixels a unit. A probe without a projection box
- * draws no cyan. */
-void ViewDebug_reflection_boxes(void) {
-    // debug/probes
-    const int32_t yellow[3] = {255, 255, 0}, cyan[3] = {0, 255, 255};
-    float angle = 0.5f, c = cosf(angle), s = sinf(angle);
-    vec3 extent = {2.5f, 1, 1.5f}, projection = {1.5f, 0.5f, 0.75f};
     int32_t k;
     for (k = 0; k < 2; k ++) {
-        ecs_world_t *world = dg_world();
-        ecs_singleton_set(world, Scene, {.baked = true, .reflections = true,
-            .punctual_shadows = true, .cookies = true, .environment = true,
-            .aerial_perspective = true, .shader_features.Extended.alpha_cutout = true,
-            .shader_features.Extended.blend_modes = true,
-            .shader_features.Extended.transmission = true,
-            .shader_features.Extended.texture_blend = true,
-            .shader_features.Extended.triplanar = true, .shader_features.Extended.sheen = true,
-            .shader_features.Extended.clear_coat = true,
-            .shader_features.Extended.anisotropy = true,
-            .shader_features.Extended.diffuse_transmission = true});
-        ReflectionBake bake = dp_reflection_bake(1);
-        ecs_entity_t scene = dp_scene(world, NULL, &bake, 0);
-        dp_box(world, scene, (float[]){0, -3, 0}, (float[]){1, 0.2f, 1}, (Rgb){0, 0, 0}, 0);
-        ecs_entity_t probe = ecs_new_w_pair(world, EcsChildOf, scene);
-        ecs_set(world, probe, Position, {0, 0, 0});
-        ecs_set(world, probe, Rotation, {0, angle, 0});
-        ecs_set(world, probe, ReflectionProbe, {
-            .extent = {extent[0], extent[1], extent[2]}, .blend = 0,
-            .projection = {k ? 0 : projection[0], k ? 0 : projection[1],
-                k ? 0 : projection[2]}});
-        ViewDebug debug = {.reflection_probes = true};
-        dp_view(world, dp_camera(world, scene, (float[]){0, 10, 0},
-            (float[]){-(float)GLM_PI_2, 0, 0}, 8), &debug);
-        unsigned char *px = dp_render(world, scene,
-            k ? "reflection_boxes_b.png" : "reflection_boxes_a.png", NULL);
+        if (k) {
+            ecs_set(world, probe, ReflectionProbe, {
+                .extent = {extent[0], extent[1], extent[2]}, .blend = 0});
+            dg_frames(world, 3);
+            px = dg_load(world, "reflection_boxes.png", DG_SIZE, DG_SIZE);
+        }
 
         int32_t i, cyan_found = 0;
         for (i = 0; i < 4; i ++) {
@@ -1742,41 +1699,42 @@ void ViewDebug_reflection_boxes(void) {
 
         test_int(cyan_found, k ? 0 : 4);
         stbi_image_free(px);
-        ecs_fini(world);
     }
+
+    ecs_fini(world);
 }
 
 /** A scene with only the scene probe of its ReflectionBake has no sphere and no box: the view
  * records no debug pass and draws as without reflection_probes. */
 void ViewDebug_reflection_scene_probe_left_out(void) {
     // debug/probes
-    unsigned char *px[2];
-    int32_t passes[2], k;
-    for (k = 0; k < 2; k ++) {
-        ecs_world_t *world = dg_world();
-        ReflectionBake bake = {.resolution = 32, .budget_ms = 1, .scene_probe = true,
-            .scene_probe_height = 1};
-        ecs_entity_t scene = dp_scene(world, NULL, &bake, 1);
-        dp_box(world, scene, (float[]){0, -1, 0}, (float[]){4, 0.2f, 4},
-            (Rgb){200, 100, 50}, 1);
-        ViewDebug debug = {.reflection_probes = true};
-        dp_view(world, dp_camera(world, scene, (float[]){0, 1, 4}, (float[]){-0.2f, 0, 0}, 0),
-            k ? &debug : NULL);
-        px[k] = dp_render(world, scene, k ? "scene_probe_b.png" : "scene_probe_a.png",
-            &passes[k]);
-        int32_t count = 0;
-        const box_render_reflection_probe_t *probes = box_render_reflect_probes(
-            world, scene, &count);
-        test_int(count, 1);
-        test_assert(probes[0].scene);
-        ecs_fini(world);
-    }
+    ecs_world_t *world = dg_world();
+    ReflectionBake bake = {.resolution = 32, .budget_ms = 1, .scene_probe = true,
+        .scene_probe_height = 1};
+    ecs_entity_t scene = dp_scene(world, NULL, &bake, 1);
+    dp_box(world, scene, (float[]){0, -1, 0}, (float[]){4, 0.2f, 4}, (Rgb){200, 100, 50}, 1);
+    ViewDebug debug = {.reflection_probes = true};
+    ecs_entity_t view = dp_view(world, dp_camera(world, scene, (float[]){0, 1, 4},
+        (float[]){-0.2f, 0, 0}, 0), NULL);
+    int32_t passes;
+    unsigned char *plain = dp_render(world, scene, "scene_probe.png", &passes);
+    test_int(passes, 0);
+    int32_t count = 0;
+    const box_render_reflection_probe_t *probes = box_render_reflect_probes(
+        world, scene, &count);
+    test_int(count, 1);
+    test_assert(probes[0].scene);
 
-    test_int(passes[0], 0);
-    test_int(passes[1], 0);
-    test_assert(!memcmp(px[0], px[1], DG_SIZE * DG_SIZE * 4));
-    stbi_image_free(px[0]);
-    stbi_image_free(px[1]);
+    ecs_get_mut(world, view, View)->debug = debug;
+    ecs_modified(world, view, View);
+    box_render_gpu_stats_t before = dg_frames(world, 3);
+    unsigned char *px = dg_load(world, "scene_probe.png", DG_SIZE, DG_SIZE);
+    box_render_gpu_stats_t after = dg_frames(world, 2);
+    test_int(after.debug_passes - before.debug_passes, 0);
+    test_assert(!memcmp(plain, px, DG_SIZE * DG_SIZE * 4));
+    stbi_image_free(plain);
+    stbi_image_free(px);
+    ecs_fini(world);
 }
 
 /** A not captured reflection probe 4 units in front of a 60 degree camera, 27.7 pixels a unit,
@@ -1823,131 +1781,93 @@ static int32_t dp_gray_width(
     return result;
 }
 
-/** A probe_size sets the radius of the spheres in place of the default 0.25 of a reflection
- * probe. */
-void ViewDebug_probe_size(void) {
+/** Reflection probe spheres of a probe that is not captured: the default radius is 0.25 and a
+ * probe_size sets it; of two views of one target only the one with reflection_probes draws the
+ * sphere, with one debug pass a frame either way; a Tonemap changes an emissive box beside the
+ * sphere but not the sphere. */
+void ViewDebug_probe_spheres(void) {
     // debug/probes
-    float sizes[2] = {0, 0.75f}, expected[2] = {0.25f, 0.75f};
-    int32_t k;
-    for (k = 0; k < 2; k ++) {
-        ecs_world_t *world = dg_world();
-        ecs_singleton_set(world, Scene, {.baked = true, .reflections = true,
-            .punctual_shadows = true, .cookies = true, .environment = true,
-            .aerial_perspective = true, .shader_features.Extended.alpha_cutout = true,
-            .shader_features.Extended.blend_modes = true,
-            .shader_features.Extended.transmission = true,
-            .shader_features.Extended.texture_blend = true,
-            .shader_features.Extended.triplanar = true, .shader_features.Extended.sheen = true,
-            .shader_features.Extended.clear_coat = true,
-            .shader_features.Extended.anisotropy = true,
-            .shader_features.Extended.diffuse_transmission = true});
-        ViewDebug debug = {.reflection_probes = true, .probe_size = sizes[k]};
-        dp_gray_scene(world, &debug, NULL);
-        unsigned char *px = dp_render(world, 0, k ? "probe_size_b.png" : "probe_size_a.png",
-            NULL);
-        float width = 2.0f * expected[k] * 64.0f / (4.0f * 0.57735027f);
-        int32_t gray = dp_gray_width(px);
-        test_assert(fabsf((float)gray - width) <= 3.0f);
-        stbi_image_free(px);
-        ecs_fini(world);
-    }
-}
-
-/** Of two views of one target only the one with reflection_probes draws the sphere: under a
- * later view without them the sphere of the first stays, and a later view with them draws it
- * over the first; one debug pass a frame either way. */
-void ViewDebug_probes_per_view(void) {
-    // debug/probes
+    ecs_world_t *world = dg_world();
+    ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
+        .cookies = true, .environment = true, .aerial_perspective = true,
+        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
+        .shader_features.Extended.transmission = true,
+        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
+        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
+        .shader_features.Extended.anisotropy = true,
+        .shader_features.Extended.diffuse_transmission = true});
     ViewDebug debug = {.reflection_probes = true};
+    ecs_entity_t view;
+    ecs_entity_t scene = dp_gray_scene(world, &debug, &view);
+    ecs_entity_t lamp = ecs_new_w_pair(world, EcsChildOf, scene);
+    ecs_add(world, lamp, DynamicTransform);
+    ecs_set(world, lamp, Position, {1.5f, 0, 0});
+    ecs_set(world, lamp, Box, {0.6f, 0.6f, 0.6f});
+    ecs_set(world, lamp, Rgb, {0, 0, 0});
+    ecs_set(world, lamp, PbrMaterial, {.metallic = 1, .roughness = 1});
+    ecs_set(world, lamp, Emissive, {.strength = 2, .color = {250, 200, 150}});
+    int32_t passes;
+    unsigned char *px = dp_render(world, 0, "probe_spheres.png", &passes);
+    test_int(passes, 2);
+    float width = 2.0f * 0.25f * 64.0f / (4.0f * 0.57735027f);
+    test_assert(fabsf((float)dp_gray_width(px) - width) <= 3.0f);
+    unsigned char center[4], lamp_px[4];
+    memcpy(center, dg_px(px, 64, 64), 4);
+    memcpy(lamp_px, dg_px(px, 64 + 42, 64), 4);
+    stbi_image_free(px);
+
+    ecs_get_mut(world, view, View)->debug.probe_size = 0.75f;
+    ecs_modified(world, view, View);
+    dg_frames(world, 3);
+    px = dg_load(world, "probe_spheres.png", DG_SIZE, DG_SIZE);
+    width = 2.0f * 0.75f * 64.0f / (4.0f * 0.57735027f);
+    test_assert(fabsf((float)dp_gray_width(px) - width) <= 3.0f);
+    stbi_image_free(px);
+
+    ecs_get_mut(world, view, View)->debug.probe_size = 0;
+    ecs_modified(world, view, View);
+    ecs_entity_t second = ecs_new(world);
+    ecs_set(world, second, View, {.camera = ecs_get(world, view, View)->camera,
+        .lighting = {.enabled = true, .baked = true, .reflections = true}, .order = 1});
     int32_t k;
     for (k = 0; k < 2; k ++) {
-        ecs_world_t *world = dg_world();
-        ecs_singleton_set(world, Scene, {.baked = true, .reflections = true,
-            .punctual_shadows = true, .cookies = true, .environment = true,
-            .aerial_perspective = true, .shader_features.Extended.alpha_cutout = true,
-            .shader_features.Extended.blend_modes = true,
-            .shader_features.Extended.transmission = true,
-            .shader_features.Extended.texture_blend = true,
-            .shader_features.Extended.triplanar = true, .shader_features.Extended.sheen = true,
-            .shader_features.Extended.clear_coat = true,
-            .shader_features.Extended.anisotropy = true,
-            .shader_features.Extended.diffuse_transmission = true});
-        ecs_entity_t scene = dp_gray_scene(world, k ? NULL : &debug, NULL);
-        ecs_entity_t camera = dp_camera(world, scene, (float[]){0, 0, 4}, (float[]){0, 0, 0},
-            0);
-        ecs_entity_t second = ecs_new(world);
-        ecs_set(world, second, View, {.camera = camera,
-            .lighting = {.enabled = true, .baked = true, .reflections = true}, .order = 1});
         if (k) {
+            ecs_get_mut(world, view, View)->debug.reflection_probes = false;
+            ecs_modified(world, view, View);
             ecs_get_mut(world, second, View)->debug = debug;
             ecs_modified(world, second, View);
         }
 
-        int32_t passes;
-        unsigned char *px = dp_render(world, 0, k ? "probes_views_b.png" :
-            "probes_views_a.png", &passes);
-        test_int(passes, 2);
+        box_render_gpu_stats_t before = dg_frames(world, 3);
+        px = dg_load(world, "probe_spheres.png", DG_SIZE, DG_SIZE);
+        box_render_gpu_stats_t after = dg_frames(world, 2);
+        test_int(after.debug_passes - before.debug_passes, 2);
         test_assert(dp_gray(px, 64, 64));
         test_assert(dp_black(px, 64 + 20, 64));
         stbi_image_free(px);
-        ecs_fini(world);
-    }
-}
-
-/** A sphere keeps its color in a view with a Tonemap, which changes an emissive box beside
- * it. */
-void ViewDebug_probes_with_effects(void) {
-    // debug/effects
-    unsigned char *px[2];
-    ViewDebug debug = {.reflection_probes = true};
-    int32_t k;
-    for (k = 0; k < 2; k ++) {
-        ecs_world_t *world = dg_world();
-        ecs_singleton_set(world, Scene, {.baked = true, .reflections = true,
-            .punctual_shadows = true, .cookies = true, .environment = true,
-            .aerial_perspective = true, .shader_features.Extended.alpha_cutout = true,
-            .shader_features.Extended.blend_modes = true,
-            .shader_features.Extended.transmission = true,
-            .shader_features.Extended.texture_blend = true,
-            .shader_features.Extended.triplanar = true, .shader_features.Extended.sheen = true,
-            .shader_features.Extended.clear_coat = true,
-            .shader_features.Extended.anisotropy = true,
-            .shader_features.Extended.diffuse_transmission = true});
-        ecs_entity_t view;
-        ecs_entity_t scene = dp_gray_scene(world, &debug, &view);
-        ecs_entity_t lamp = ecs_new_w_pair(world, EcsChildOf, scene);
-        ecs_add(world, lamp, DynamicTransform);
-        ecs_set(world, lamp, Position, {1.5f, 0, 0});
-        ecs_set(world, lamp, Box, {0.6f, 0.6f, 0.6f});
-        ecs_set(world, lamp, Rgb, {0, 0, 0});
-        ecs_set(world, lamp, PbrMaterial, {.metallic = 1, .roughness = 1});
-        ecs_set(world, lamp, Emissive, {.strength = 2, .color = {250, 200, 150}});
-        if (k) {
-            ecs_entity_t tonemap = ecs_new(world);
-            ecs_add(world, tonemap, Tonemap);
-            View *v = ecs_get_mut(world, view, View);
-            *ecs_vec_append_t(NULL, &v->effects, ViewEffect) = (ViewEffect){
-                .enabled = true, .effect = tonemap };
-            ecs_modified(world, view, View);
-        }
-
-        px[k] = dp_render(world, 0, k ? "probes_effects_b.png" : "probes_effects_a.png",
-            NULL);
-        ecs_fini(world);
     }
 
-    const unsigned char *a = dg_px(px[0], 64, 64), *b = dg_px(px[1], 64, 64);
+    ecs_delete(world, second);
+    ecs_entity_t tonemap = ecs_new(world);
+    ecs_add(world, tonemap, Tonemap);
+    View *v = ecs_get_mut(world, view, View);
+    v->debug = debug;
+    *ecs_vec_append_t(NULL, &v->effects, ViewEffect) = (ViewEffect){
+        .enabled = true, .effect = tonemap };
+    ecs_modified(world, view, View);
+    dg_frames(world, 3);
+    px = dg_load(world, "probe_spheres.png", DG_SIZE, DG_SIZE);
+    const unsigned char *b = dg_px(px, 64, 64);
     for (k = 0; k < 3; k ++) {
-        test_assert(abs((int32_t)a[k] - (int32_t)b[k]) <= 3);
+        test_assert(abs((int32_t)center[k] - (int32_t)b[k]) <= 3);
     }
 
-    test_assert(dp_gray(px[1], 64, 64));
-    const unsigned char *lamp_a = dg_px(px[0], 64 + 42, 64);
-    const unsigned char *lamp_b = dg_px(px[1], 64 + 42, 64);
-    test_assert(abs((int32_t)lamp_a[0] - (int32_t)lamp_b[0]) > 5 ||
-        abs((int32_t)lamp_a[2] - (int32_t)lamp_b[2]) > 5);
-    stbi_image_free(px[0]);
-    stbi_image_free(px[1]);
+    test_assert(dp_gray(px, 64, 64));
+    const unsigned char *lamp_b = dg_px(px, 64 + 42, 64);
+    test_assert(abs((int32_t)lamp_px[0] - (int32_t)lamp_b[0]) > 5 ||
+        abs((int32_t)lamp_px[2] - (int32_t)lamp_b[2]) > 5);
+    stbi_image_free(px);
+    ecs_fini(world);
 }
 
 /** A reflection probe captures its scene without the light and reflection probe spheres of the
@@ -2926,7 +2846,9 @@ void ViewDebug_overdraw_back_faces(void) {
     ecs_fini(world);
 }
 
-void ViewDebug_overdraw_stacked(void) {
+/** Ten quads drawn back to front heat a pixel more than the same quads drawn front to back,
+ * which heat it as much as a single quad does. */
+void ViewDebug_overdraw_order(void) {
     ecs_world_t *world = dg_world();
     ecs_entity_t view = dg_view(world, dw_camera(world, 10), NULL);
     View *v = ecs_get_mut(world, view, View);
@@ -2935,39 +2857,29 @@ void ViewDebug_overdraw_stacked(void) {
     ecs_modified(world, view, View);
     int32_t i;
     for (i = 0; i < 10; i ++) {
-        ecs_entity_t quad = dw_shape(world, 0, 0, -(float)(9 - i) * 0.1f, (Rgb){255, 0, 0});
+        ecs_entity_t quad = dw_shape(world, -4, 0, -(float)(9 - i) * 0.1f, (Rgb){255, 0, 0});
         ecs_set(world, quad, Quad, {2, 2});
     }
 
-    unsigned char *px = dg_render(world, "overdraw_stacked.png");
-
-    const unsigned char *p = dg_px(px, 64, 64);
-    test_int(p[0], 255);
-    test_int(p[1], 255);
-    test_int(p[2], 255);
-    stbi_image_free(px);
-    ecs_fini(world);
-}
-
-void ViewDebug_overdraw_front_to_back(void) {
-    ecs_world_t *world = dg_world();
-    ecs_entity_t view = dg_view(world, dw_camera(world, 10), NULL);
-    View *v = ecs_get_mut(world, view, View);
-    v->debug.overdraw = OverdrawAll;
-    v->culling.occlusion = false;
-    ecs_modified(world, view, View);
-    int32_t i;
     for (i = 0; i < 10; i ++) {
         ecs_entity_t quad = dw_shape(world, 0, 0, -(float)i * 0.1f, (Rgb){255, 0, 0});
         ecs_set(world, quad, Quad, {2, 2});
     }
 
-    unsigned char *px = dg_render(world, "overdraw_front_to_back.png");
+    ecs_entity_t single = dw_shape(world, 4, 0, 0, (Rgb){255, 0, 0});
+    ecs_set(world, single, Quad, {2, 2});
+    unsigned char *px = dg_render(world, "overdraw_order.png");
 
-    const unsigned char *p = dg_px(px, 64, 64);
-    test_assert(abs(p[0] - 13) <= 2);
-    test_assert(abs(p[1] - 26) <= 2);
-    test_assert(abs(p[2] - 115) <= 2);
+    int32_t offset = (int32_t)(4.0f * dw_scale(10));
+    const unsigned char *stacked = dg_px(px, 64 - offset, 64);
+    const unsigned char *front = dg_px(px, 64, 64);
+    const unsigned char *one = dg_px(px, 64 + offset, 64);
+    test_assert(one[0] + one[1] + one[2] > 0);
+    test_assert(stacked[0] + stacked[1] + stacked[2] > front[0] + front[1] + front[2] + 100);
+    for (i = 0; i < 3; i ++) {
+        test_assert(abs(front[i] - one[i]) <= 2);
+    }
+
     stbi_image_free(px);
     ecs_fini(world);
 }

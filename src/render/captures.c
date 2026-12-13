@@ -33,63 +33,24 @@ typedef struct RenderCaptures {
 
 ECS_COMPONENT_DECLARE(RenderCaptures);
 
-/** Free the capture queues of the singletons.
+/** Free a capture queue.
  *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
+ * @param ptr The queue
  */
-static void box_render_captures_dtor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
+static void box_render_captures_free(
+    void *ptr)
 {
-    RenderCaptures *c = ptr;
-    int32_t i, j;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        box_render_captures_t *q = c[i].captures;
-        if (!q) {
-            continue;
-        }
-
-        for (j = 0; j < ecs_vec_count(&q->pending); j ++) {
-            box_render_capture_desc_t *d = ecs_vec_get_t(
-                &q->pending, box_render_capture_desc_t, j);
-            ecs_os_free(ECS_CONST_CAST(char*, d->path));
-        }
-
-        ecs_vec_fini_t(NULL, &q->pending, box_render_capture_desc_t);
-        ecs_vec_fini_t(NULL, &q->sent, uint32_t);
-        ecs_os_free(q);
-        c[i].captures = NULL;
+    box_render_captures_t *q = ptr;
+    int32_t j;
+    for (j = 0; j < ecs_vec_count(&q->pending); j ++) {
+        box_render_capture_desc_t *d = ecs_vec_get_t(
+            &q->pending, box_render_capture_desc_t, j);
+        ecs_os_free(ECS_CONST_CAST(char*, d->path));
     }
-}
 
-/** Move capture queues to other singletons.
- *
- * @param dst The destination components
- * @param src The source components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_render_captures_move(
-    void *dst,
-    void *src,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    RenderCaptures *d = dst;
-    RenderCaptures *s = src;
-    int32_t i;
-    for (i = 0; i < count; i ++) {
-        if (d[i].captures != s[i].captures) {
-            box_render_captures_dtor(&d[i], 1, ti);
-        }
-
-        d[i].captures = s[i].captures;
-        s[i].captures = NULL;
-    }
+    ecs_vec_fini_t(NULL, &q->pending, box_render_capture_desc_t);
+    ecs_vec_fini_t(NULL, &q->sent, uint32_t);
+    ecs_os_free(q);
 }
 
 /** Get the capture queue of a world.
@@ -252,6 +213,7 @@ static void box_render_capture_send(
     view.target = handle;
     box_render_view_t *v = box_render_packet_view(p);
     *v = view;
+    box_render_packet_view_use(p, v);
 
     box_render_target_t *target = box_render_packet_target(p, handle, d->path);
     target->exclusive = true;
@@ -341,11 +303,7 @@ void box_render_captures_init(
     ecs_set_name_prefix(world, "Render");
     ECS_COMPONENT_DEFINE(world, RenderCaptures);
     ecs_set_name_prefix(world, NULL);
-    ecs_set_hooks(world, RenderCaptures, {
-        .ctor = flecs_default_ctor,
-        .dtor = box_render_captures_dtor,
-        .move = box_render_captures_move
-    });
+    box_state_hooks(world, RenderCaptures, box_render_captures_free);
 
     box_render_captures_t *q = ecs_os_calloc_t(box_render_captures_t);
     ecs_vec_init_t(NULL, &q->pending, box_render_capture_desc_t, 0);

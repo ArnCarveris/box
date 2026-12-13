@@ -8,37 +8,20 @@ image_8x4.png  8 x 4, opaque, every texel another color: the texel of column x a
                (16 + 32 x, 32 + 64 y, 255 - 24 (x + y), 255), which the tests compute too
 """
 import os
-import struct
-import zlib
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "..", "tools"))
 
-
-def chunk(kind, data):
-    """Make a PNG chunk with its length and CRC."""
-    return struct.pack(">I", len(data)) + kind + data + struct.pack(
-        ">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
-
-
-def write_rgba_png(path, width, height, pixel):
-    """Write an 8 bit RGBA PNG whose texel (x, y) is pixel(x, y), without filters."""
-    raw = bytearray()
-    for y in range(height):
-        raw.append(0)
-        for x in range(width):
-            raw.extend(pixel(x, y))
-    data = b"\x89PNG\r\n\x1a\n"
-    data += chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
-    data += chunk(b"IDAT", zlib.compress(bytes(raw), 9))
-    data += chunk(b"IEND", b"")
-    with open(path, "wb") as f:
-        f.write(data)
+import boxtools.png  # noqa: E402
 
 
 def main():
     path = os.path.join(HERE, "image_8x4.png")
-    write_rgba_png(path, 8, 4,
-                   lambda x, y: (16 + 32 * x, 32 + 64 * y, 255 - 24 * (x + y), 255))
+    rows = [bytes(c for x in range(8)
+                  for c in (16 + 32 * x, 32 + 64 * y, 255 - 24 * (x + y), 255))
+            for y in range(4)]
+    boxtools.png.write(path, 8, 4, rows, channels=4)
     print("%s %d bytes" % (os.path.basename(path), os.path.getsize(path)))
 
 

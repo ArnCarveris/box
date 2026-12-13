@@ -297,18 +297,16 @@ static const WorldTransform* box_spatial_mover_pose(
  *
  * @param world The world
  * @param frame The frame of the mover
- * @param pose The world transform of the frame
- * @param inv The inverse of the world transform of the frame relative to its position
+ * @param inv The inverse of the world transform of the frame
  * @param e The shape
  * @param out Receives the transform
  */
 static void box_spatial_member_frame(
     const ecs_world_t *world,
     ecs_entity_t frame,
-    const WorldTransform *pose,
-    const mat4 inv,
+    const WorldTransform *inv,
     ecs_entity_t e,
-    mat4 out)
+    WorldTransform *out)
 {
     WorldTransform acc = { .basis = GLM_MAT3_IDENTITY_INIT };
     ecs_entity_t a = e;
@@ -327,11 +325,9 @@ static void box_spatial_member_frame(
     WorldTransform t_buf;
     const WorldTransform *t = manual || a != frame ? box_transform_world(world, e, &t_buf) : NULL;
     if (t) {
-        mat4 world_rel;
-        box_transform_mat4(t, pose->position, world_rel);
-        glm_mat4_mul(ECS_CONST_CAST(vec4*, inv), world_rel, out);
+        box_transform_mul(inv, t, out);
     } else {
-        box_transform_mat4(&acc, NULL, out);
+        *out = acc;
     }
 }
 
@@ -423,7 +419,7 @@ static bool box_spatial_mover_leaf(
 {
     vec3 min, max;
     bool result = true;
-    box_transform_bounds_mat4(m->pose, m->min, m->max, min, max);
+    box_transform_bounds(&m->pose, m->min, m->max, min, max);
     if (m->item >= 0 && scene != m->scene) {
         box_spatial_scene_t *old = box_spatial_scene(index, m->scene);
         if (old) {
@@ -449,24 +445,22 @@ static bool box_spatial_mover_leaf(
  *
  * @param world The world
  * @param m The mover
- * @param pose The world transform of the frame
- * @param inv The inverse of the world transform of the frame relative to its position
+ * @param inv The inverse of the world transform of the frame
  * @param member The index of the member
  * @param changed Members that changed in this refit so far, counted here
  */
 static void box_spatial_member_bound(
     const ecs_world_t *world,
     box_spatial_mover_t *m,
-    const WorldTransform *pose,
-    const mat4 inv,
+    const WorldTransform *inv,
     int32_t member,
     int32_t *changed)
 {
     const box_spatial_member_t *mb = ecs_vec_get_t(&m->members, box_spatial_member_t, member);
-    mat4 rel;
+    WorldTransform rel;
     vec3 min, max;
-    box_spatial_member_frame(world, m->frame, pose, inv, mb->entity, rel);
-    box_transform_bounds_mat4(rel, mb->shape_min, mb->shape_max, min, max);
+    box_spatial_member_frame(world, m->frame, inv, mb->entity, &rel);
+    box_transform_bounds(&rel, mb->shape_min, mb->shape_max, min, max);
     box_spatial_member_fit(m, member, min, max, changed);
 }
 
@@ -476,8 +470,7 @@ static void box_spatial_member_bound(
  * @param index The index, its walk stack empty
  * @param m The mover
  * @param mover The slot of the mover
- * @param pose The world transform of the frame
- * @param inv The inverse of the world transform of the frame relative to its position
+ * @param inv The inverse of the world transform of the frame
  * @param changed Members that changed in this refit so far, counted here
  */
 static void box_spatial_mover_touched(
@@ -485,8 +478,7 @@ static void box_spatial_mover_touched(
     box_spatial_t *index,
     box_spatial_mover_t *m,
     int32_t mover,
-    const WorldTransform *pose,
-    const mat4 inv,
+    const WorldTransform *inv,
     int32_t *changed)
 {
     int32_t i;
@@ -503,7 +495,7 @@ static void box_spatial_mover_touched(
             if (p && p->mover == mover && p->member >= 0 && p->member < m->live &&
                 ecs_vec_get_t(&m->members, box_spatial_member_t, p->member)->entity == e)
             {
-                box_spatial_member_bound(world, m, pose, inv, p->member, changed);
+                box_spatial_member_bound(world, m, inv, p->member, changed);
             }
 
             ecs_iter_t it = ecs_children(world, e);
@@ -531,7 +523,7 @@ static void box_spatial_mover_refit(
 {
     box_spatial_mover_t *m = box_spatial_mover(index, mover);
     int32_t i, enabled = 0, changed = 0;
-    mat4 inv;
+    WorldTransform inv;
     m->dirty = false;
     if (!m->entity) {
         goto done;
@@ -561,16 +553,14 @@ static void box_spatial_mover_refit(
 
     WorldTransform buf;
     const WorldTransform *pose = box_spatial_mover_pose(world, m, &buf);
-    mat4 pose_rel;
-    box_transform_mat4(pose, NULL, m->pose);
-    box_transform_mat4(pose, pose->position, pose_rel);
-    glm_mat4_inv(pose_rel, inv);
+    m->pose = *pose;
+    box_transform_inverse(pose, &inv);
     if (m->full) {
         for (i = 0; i < m->live; i ++) {
-            box_spatial_member_bound(world, m, pose, inv, i, &changed);
+            box_spatial_member_bound(world, m, &inv, i, &changed);
         }
     } else {
-        box_spatial_mover_touched(world, index, m, mover, pose, inv, &changed);
+        box_spatial_mover_touched(world, index, m, mover, &inv, &changed);
     }
 
     m->full = false;
@@ -612,13 +602,8 @@ int32_t box_spatial_movers_place(
         WorldTransform buf;
         const WorldTransform *t = m->entity && m->item >= 0 ?
             box_spatial_mover_pose(world, m, &buf) : NULL;
-        mat4 pose;
-        if (t) {
-            box_transform_mat4(t, NULL, pose);
-        }
-
-        if (t && ecs_os_memcmp(m->pose, pose, sizeof(mat4))) {
-            ecs_os_memcpy(m->pose, pose, sizeof(mat4));
+        if (t && !box_transform_equal(&m->pose, t)) {
+            m->pose = *t;
             index->stats.moved += box_spatial_mover_leaf(index, m, i, m->scene);
             result ++;
         }
@@ -666,12 +651,8 @@ void box_spatial_member_bounds(
     vec3 min,
     vec3 max)
 {
-    mat4 pose = GLM_MAT4_IDENTITY_INIT;
+    static const WorldTransform identity = { .basis = GLM_MAT3_IDENTITY_INIT };
     WorldTransform t_buf;
     const WorldTransform *t = box_transform_world(world, m->entity, &t_buf);
-    if (t) {
-        box_transform_mat4(t, NULL, pose);
-    }
-
-    box_transform_bounds_mat4(pose, m->shape_min, m->shape_max, min, max);
+    box_transform_bounds(t ? t : &identity, m->shape_min, m->shape_max, min, max);
 }

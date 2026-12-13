@@ -23,13 +23,7 @@ void box_gpu_tg_keyframes_free(
     int32_t i;
     for (i = 0; i < 2; i ++) {
         box_gpu_tg_pooled_t *p = &graph->keys[i];
-        if (p->texture) {
-            wgpuTextureViewRelease(p->view);
-            wgpuTextureRelease(p->texture);
-            gpu->texture_graph_key_bytes -= (uint64_t)p->width * p->height *
-                box_gpu_tg_texel_size(p->format);
-        }
-
+        gpu->texture_graph_key_bytes -= box_gpu_tg_pooled_fini(p);
         ecs_os_memset_t(p, 0, box_gpu_tg_pooled_t);
         BOX_GPU_RELEASE(graph->key_uniforms[i], wgpuBufferRelease);
     }
@@ -61,27 +55,8 @@ box_gpu_tg_pooled_t* box_gpu_tg_keyframe(
         goto done;
     }
 
-    if (result->texture) {
-        wgpuTextureViewRelease(result->view);
-        wgpuTextureRelease(result->texture);
-        gpu->texture_graph_key_bytes -= (uint64_t)result->width * result->height *
-            box_gpu_tg_texel_size(result->format);
-    }
-
-    result->width = w;
-    result->height = h;
-    result->format = format;
-    result->texture = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
-        .usage = WGPUTextureUsage_StorageBinding | WGPUTextureUsage_TextureBinding |
-            WGPUTextureUsage_CopySrc,
-        .dimension = WGPUTextureDimension_2D,
-        .size = { w, h, 1 },
-        .format = format,
-        .mipLevelCount = 1,
-        .sampleCount = 1
-    });
-    result->view = wgpuTextureCreateView(result->texture, NULL);
-    gpu->texture_graph_key_bytes += (uint64_t)w * h * box_gpu_tg_texel_size(format);
+    gpu->texture_graph_key_bytes -= box_gpu_tg_pooled_fini(result);
+    gpu->texture_graph_key_bytes += box_gpu_tg_pooled_init(gpu, result, w, h, format);
 done:
     return result;
 }

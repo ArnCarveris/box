@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
 """Unit tests for noise_texture.py. Run with: python3 tools/test_noise_texture.py [--json report.json]"""
-import datetime as dt
-import json
 import os
 import sys
 import tempfile
-import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import boxtools.png
+import boxtools.report
 import noise_texture
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = boxtools.ROOT
 TEST_TEXTURE = os.path.join(ROOT, "test", "assets", "textures", "cloud_noise_256.png")
+
+
+def read_gray(path):
+    """The rows of a grayscale PNG."""
+    return boxtools.png.read(path)[3]
 
 
 def max_step(a, b):
@@ -26,7 +30,7 @@ class NoiseTextureTests(unittest.TestCase):
         cls.dir = tempfile.TemporaryDirectory()
         cls.path = os.path.join(cls.dir.name, "noise.png")
         noise_texture.generate(cls.path, size=128, frequency=4, octaves=5, seed=7)
-        cls.rows = noise_texture.read_png(cls.path)
+        cls.rows = read_gray(cls.path)
 
     @classmethod
     def tearDownClass(cls):
@@ -69,7 +73,7 @@ class NoiseTextureTests(unittest.TestCase):
     def test_seed_changes_output(self):
         other = os.path.join(self.dir.name, "other.png")
         noise_texture.generate(other, size=128, frequency=4, octaves=5, seed=8)
-        self.assertNotEqual(noise_texture.read_png(other), self.rows)
+        self.assertNotEqual(read_gray(other), self.rows)
 
     def test_histogram_centered(self):
         texels = sorted(b for row in self.rows for b in row)
@@ -103,24 +107,24 @@ class NoiseTextureTests(unittest.TestCase):
     def test_png_roundtrip(self):
         rows = [bytes((x * 7 + y * 13) & 0xFF for x in range(9)) for y in range(5)]
         path = os.path.join(self.dir.name, "roundtrip.png")
-        noise_texture.write_png(path, rows)
-        self.assertEqual(noise_texture.read_png(path), rows)
+        boxtools.png.write(path, 9, 5, rows, channels=1, sub=True)
+        self.assertEqual(read_gray(path), rows)
 
     def test_main_writes_file(self):
         path = os.path.join(self.dir.name, "main.png")
         noise_texture.main([path, "--size", "32", "--frequency", "2", "--octaves", "3",
                             "--seed", "3"])
-        rows = noise_texture.read_png(path)
+        rows = read_gray(path)
         self.assertEqual((len(rows), len(rows[0])), (32, 32))
 
     def test_test_asset_matches_tool(self):
         """test/assets/textures/cloud_noise_256.png is what the command in the header writes."""
         path = os.path.join(self.dir.name, "cloud_noise_256.png")
         noise_texture.generate(path, size=256)
-        self.assertEqual(noise_texture.read_png(path), noise_texture.read_png(TEST_TEXTURE))
+        self.assertEqual(read_gray(path), read_gray(TEST_TEXTURE))
 
     def test_test_asset_wraps(self):
-        rows = noise_texture.read_png(TEST_TEXTURE)
+        rows = read_gray(TEST_TEXTURE)
         self.assertEqual((len(rows), len(rows[0])), (256, 256))
         inside = max(max_step(rows[y], rows[y + 1]) for y in range(len(rows) - 1))
         self.assertLessEqual(max_step(rows[-1], rows[0]), inside)
@@ -129,52 +133,5 @@ class NoiseTextureTests(unittest.TestCase):
         self.assertLessEqual(max_step(columns[-1], columns[0]), inside)
 
 
-class JsonResult(unittest.TextTestResult):
-    def record(self, test, status):
-        if not hasattr(self, "records"):
-            self.records = []
-        self.records.append({"suite": type(test).__name__, "case": test._testMethodName,
-                             "status": status})
-
-    def addSuccess(self, test):
-        super().addSuccess(test)
-        self.record(test, "pass")
-
-    def addFailure(self, test, err):
-        super().addFailure(test, err)
-        self.record(test, "fail")
-
-    def addError(self, test, err):
-        super().addError(test, err)
-        self.record(test, "fail")
-
-
-def main():
-    json_path = None
-    argv = list(sys.argv)
-    if "--json" in argv:
-        i = argv.index("--json")
-        json_path = argv[i + 1]
-        del argv[i:i + 2]
-    start = time.monotonic()
-    runner = unittest.TextTestRunner(resultclass=JsonResult, verbosity=2)
-    suite = unittest.defaultTestLoader.loadTestsFromTestCase(NoiseTextureTests)
-    result = runner.run(suite)
-    if json_path:
-        records = sorted(getattr(result, "records", []), key=lambda r: r["case"])
-        report = {
-            "project": "noise_texture",
-            "timestamp": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "pass": sum(r["status"] == "pass" for r in records),
-            "fail": sum(r["status"] == "fail" for r in records),
-            "empty": 0,
-            "elapsed": time.monotonic() - start,
-            "tests": records,
-        }
-        with open(json_path, "w") as f:
-            json.dump(report, f, indent=2)
-    sys.exit(0 if result.wasSuccessful() else 1)
-
-
 if __name__ == "__main__":
-    main()
+    boxtools.report.main("noise_texture", [NoiseTextureTests])

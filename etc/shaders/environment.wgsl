@@ -3,8 +3,7 @@
 
 #include "include/cube.wgsl"
 #include "include/lights.wgsl"
-
-const PI: f32 = 3.141592653589793;
+#include "include/math.wgsl"
 
 struct Params {
     // x: face edge of the cubemap in texels

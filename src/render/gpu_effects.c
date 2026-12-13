@@ -177,78 +177,39 @@ void box_gpu_effects_init(
     box_gpu_effects_t *fx = ecs_os_calloc_t(box_gpu_effects_t);
     WGPUShaderStage frag = WGPUShaderStage_Fragment;
     WGPUBindGroupLayoutEntry entries[8] = {
-        { .binding = 0, .visibility = frag, .texture = {
-            .sampleType = WGPUTextureSampleType_Float,
-            .viewDimension = WGPUTextureViewDimension_2D } },
-        { .binding = 1, .visibility = frag, .sampler = {
-            .type = WGPUSamplerBindingType_Filtering } },
-        { .binding = 2, .visibility = frag, .buffer = {
-            .type = WGPUBufferBindingType_Uniform } },
-        { .binding = 3, .visibility = frag, .texture = {
-            .sampleType = WGPUTextureSampleType_Depth,
-            .viewDimension = WGPUTextureViewDimension_2D } },
-        { .binding = 4, .visibility = frag, .texture = {
-            .sampleType = WGPUTextureSampleType_Float,
-            .viewDimension = WGPUTextureViewDimension_2D } },
-        { .binding = 5, .visibility = frag, .buffer = {
-            .type = WGPUBufferBindingType_ReadOnlyStorage } },
-        { .binding = 6, .visibility = frag, .texture = {
-            .sampleType = WGPUTextureSampleType_Float,
-            .viewDimension = WGPUTextureViewDimension_3D } },
-        { .binding = 7, .visibility = frag, .buffer = {
-            .type = WGPUBufferBindingType_Uniform,
-            .minBindingSize = sizeof(box_gpu_view_uniforms_t) } }
+        box_gpu_entry_texture(0, frag, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
+        box_gpu_entry_sampler(1, frag, WGPUSamplerBindingType_Filtering),
+        box_gpu_entry_uniform(2, frag, 0),
+        box_gpu_entry_texture(3, frag, WGPUTextureSampleType_Depth, WGPUTextureViewDimension_2D),
+        box_gpu_entry_texture(4, frag, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
+        box_gpu_entry_readonly(5, frag, 0),
+        box_gpu_entry_texture(6, frag, WGPUTextureSampleType_Float, WGPUTextureViewDimension_3D),
+        box_gpu_entry_uniform(7, frag, sizeof(box_gpu_view_uniforms_t))
     };
     WGPUBindGroupLayoutEntry smaa[BOX_GPU_SMAA_BINDINGS] = {
-        { .binding = 0, .visibility = frag, .texture = {
-            .sampleType = WGPUTextureSampleType_Float,
-            .viewDimension = WGPUTextureViewDimension_2D } },
-        { .binding = 1, .visibility = frag, .sampler = {
-            .type = WGPUSamplerBindingType_Filtering } },
-        { .binding = 2, .visibility = frag | WGPUShaderStage_Vertex, .buffer = {
-            .type = WGPUBufferBindingType_Uniform } },
-        { .binding = 3, .visibility = frag, .texture = {
-            .sampleType = WGPUTextureSampleType_Float,
-            .viewDimension = WGPUTextureViewDimension_2D } },
-        { .binding = 4, .visibility = frag, .texture = {
-            .sampleType = WGPUTextureSampleType_Float,
-            .viewDimension = WGPUTextureViewDimension_2D } },
-        { .binding = 5, .visibility = frag, .texture = {
-            .sampleType = WGPUTextureSampleType_Float,
-            .viewDimension = WGPUTextureViewDimension_2D } },
-        { .binding = 6, .visibility = frag, .texture = {
-            .sampleType = WGPUTextureSampleType_Float,
-            .viewDimension = WGPUTextureViewDimension_2D } }
+        box_gpu_entry_texture(0, frag, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
+        box_gpu_entry_sampler(1, frag, WGPUSamplerBindingType_Filtering),
+        box_gpu_entry_uniform(2, frag | WGPUShaderStage_Vertex, 0),
+        box_gpu_entry_texture(3, frag, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
+        box_gpu_entry_texture(4, frag, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
+        box_gpu_entry_texture(5, frag, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
+        box_gpu_entry_texture(6, frag, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D)
     };
     WGPUShaderStage comp = WGPUShaderStage_Compute;
     WGPUBindGroupLayoutEntry measure[4] = {
-        { .binding = 0, .visibility = comp, .texture = {
-            .sampleType = WGPUTextureSampleType_Float,
-            .viewDimension = WGPUTextureViewDimension_2D } },
-        { .binding = 1, .visibility = comp, .buffer = {
-            .type = WGPUBufferBindingType_Storage } },
-        { .binding = 2, .visibility = comp, .buffer = {
-            .type = WGPUBufferBindingType_Storage } },
-        { .binding = 3, .visibility = comp, .buffer = {
-            .type = WGPUBufferBindingType_Uniform } }
+        box_gpu_entry_texture(0, comp, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
+        box_gpu_entry_storage(1, comp),
+        box_gpu_entry_storage(2, comp),
+        box_gpu_entry_uniform(3, comp, 0)
     };
     WGPUBindGroupLayoutEntry bloom[6] = {
-        { .binding = 0, .visibility = comp, .texture = {
-            .sampleType = WGPUTextureSampleType_Float,
-            .viewDimension = WGPUTextureViewDimension_2D } },
-        { .binding = 1, .visibility = comp, .sampler = {
-            .type = WGPUSamplerBindingType_Filtering } },
-        { .binding = 2, .visibility = comp, .buffer = {
-            .type = WGPUBufferBindingType_Uniform } },
-        { .binding = 4, .visibility = comp, .texture = {
-            .sampleType = WGPUTextureSampleType_Float,
-            .viewDimension = WGPUTextureViewDimension_2D } },
-        { .binding = 5, .visibility = comp, .storageTexture = {
-            .access = WGPUStorageTextureAccess_WriteOnly,
-            .format = BOX_GPU_HDR_FORMAT,
-            .viewDimension = WGPUTextureViewDimension_2D } },
-        { .binding = 6, .visibility = comp, .buffer = {
-            .type = WGPUBufferBindingType_Uniform } }
+        box_gpu_entry_texture(0, comp, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
+        box_gpu_entry_sampler(1, comp, WGPUSamplerBindingType_Filtering),
+        box_gpu_entry_uniform(2, comp, 0),
+        box_gpu_entry_texture(4, comp, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
+        box_gpu_entry_storage_texture(5, comp, WGPUStorageTextureAccess_WriteOnly,
+            BOX_GPU_HDR_FORMAT, WGPUTextureViewDimension_2D),
+        box_gpu_entry_uniform(6, comp, 0)
     };
     WGPUSamplerDescriptor sampler = {
         .addressModeU = WGPUAddressMode_ClampToEdge,
@@ -263,25 +224,17 @@ void box_gpu_effects_init(
     float unit[4] = { 0.0f, 1.0f, 0.0f, 0.0f };
     fx->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 8, .entries = entries });
-    fx->pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){ .bindGroupLayoutCount = 1,
-            .bindGroupLayouts = &fx->layout });
+    fx->pipeline_layout = box_gpu_pipeline_layout1(gpu, fx->layout);
     fx->smaa_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = BOX_GPU_SMAA_BINDINGS,
             .entries = smaa });
-    fx->smaa_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){ .bindGroupLayoutCount = 1,
-            .bindGroupLayouts = &fx->smaa_layout });
+    fx->smaa_pipeline_layout = box_gpu_pipeline_layout1(gpu, fx->smaa_layout);
     fx->measure_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 4, .entries = measure });
-    fx->measure_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){ .bindGroupLayoutCount = 1,
-            .bindGroupLayouts = &fx->measure_layout });
+    fx->measure_pipeline_layout = box_gpu_pipeline_layout1(gpu, fx->measure_layout);
     fx->bloom_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 6, .entries = bloom });
-    fx->bloom_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){ .bindGroupLayoutCount = 1,
-            .bindGroupLayouts = &fx->bloom_layout });
+    fx->bloom_pipeline_layout = box_gpu_pipeline_layout1(gpu, fx->bloom_layout);
     fx->sampler = box_gpu_sampler(gpu, &sampler);
     fx->placeholder_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
         .format = BOX_GPU_HDR_FORMAT

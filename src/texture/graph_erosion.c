@@ -5,7 +5,6 @@
  */
 
 #include "texture.h"
-#include <math.h>
 
 /** Most octaves of a TexErosion node, the vec4 elements its window function writes */
 #define BOX_TEX_EROSION_OCTAVES (8)
@@ -24,29 +23,8 @@ static void box_texture_erosion_window(
 {
     const TexErosion *erosion = node;
     int32_t octaves = erosion->octaves < 1 ? 1 : erosion->octaves > BOX_TEX_EROSION_OCTAVES
-        ? BOX_TEX_EROSION_OCTAVES : erosion->octaves, o, k;
-    float f = erosion->frequency;
-    for (o = 0; o < octaves; o ++) {
-        for (k = 0; k < 2; k ++) {
-            double at = origin[k] * (double)f;
-            double cell = floor(at);
-            float frac = (float)(at - cell);
-            if (!(frac < 1.0f)) {
-                frac = 0;
-                cell += 1;
-            }
-
-            if (!isfinite(cell) || f <= 0) {
-                cell = 0;
-                frac = 0;
-            }
-
-            out[o * 4 + k] = (uint32_t)(int64_t)fmod(cell, 4294967296.0);
-            ecs_os_memcpy(&out[o * 4 + 2 + k], &frac, ECS_SIZEOF(float));
-        }
-
-        f *= erosion->lacunarity;
-    }
+        ? BOX_TEX_EROSION_OCTAVES : erosion->octaves;
+    box_texture_window_lattice(origin, erosion->frequency, erosion->lacunarity, octaves, out);
 }
 
 void box_texture_erosion_register(

@@ -28,7 +28,7 @@ _Static_assert(sizeof(box_render_shading_t) == 80, "Shape2DShading of shape2d.wg
 _Static_assert(sizeof(box_render_mesh_shading_t) == 16, "MeshShading of instance.wgsl");
 _Static_assert(BOX_DRAWS_PAGE_BYTES / sizeof(box_render_transform_t) <= (1u << 22),
     "A visible slot keeps the bits above RANGE_SLOT_BITS of draw_range.wgsl for its dither code");
-_Static_assert(sizeof(box_render_material_t) == 336, "Material of material.wgsl");
+_Static_assert(sizeof(box_render_material_t) == 304, "Material of material.wgsl");
 _Static_assert(sizeof(box_render_material_clock_t) == 64, "motion of material.wgsl");
 _Static_assert(BOX_RENDER_MATERIALS_MAX <= BOX_RENDER_MESH_MATERIAL_MASK,
     "the material slots fit below the planet light slot of a mesh shading");
@@ -47,21 +47,22 @@ box_render_transform_t* box_draws_slot_transform(
     box_draw_batch_t *b,
     int32_t slot)
 {
-    return ecs_vec_get_t(&b->transforms, box_render_transform_t, slot);
+    return ecs_vec_get_t(&b->streams[BOX_RENDER_STREAM_TRANSFORM], box_render_transform_t, slot);
 }
 
 box_render_shading_t* box_draws_slot_shading(
     box_draw_batch_t *b,
     int32_t slot)
 {
-    return ecs_vec_get_t(&b->shadings, box_render_shading_t, slot);
+    return ecs_vec_get_t(&b->streams[BOX_RENDER_STREAM_SHADING], box_render_shading_t, slot);
 }
 
 box_render_mesh_shading_t* box_draws_slot_mesh_shading(
     box_draw_batch_t *b,
     int32_t slot)
 {
-    return ecs_vec_get_t(&b->mesh_shadings, box_render_mesh_shading_t, slot);
+    return ecs_vec_get_t(
+        &b->streams[BOX_RENDER_STREAM_SHADING], box_render_mesh_shading_t, slot);
 }
 
 /** Check whether a batch is drawn by the 2D shape pipeline, whose pages hold the whole shading.
@@ -133,34 +134,10 @@ box_render_surface_t* box_draws_slot_surface(
     int32_t slot)
 {
     return box_draws_has_surface(b)
-        ? ecs_vec_get_t(&b->surfaces, box_render_surface_t, slot)
+        ? ecs_vec_get_t(&b->streams[BOX_RENDER_STREAM_SURFACE], box_render_surface_t, slot)
         : NULL;
 }
 
-
-/** Get the instance data of a stream of a batch.
- *
- * @param b The batch
- * @param stream The stream, one of the layout of the store of the batch
- * @return The vector of the stream, one element per slot
- */
-static ecs_vec_t* box_draws_stream(
-    box_draw_batch_t *b,
-    int32_t stream)
-{
-    ecs_vec_t *result = &b->surfaces;
-    if (stream == BOX_RENDER_STREAM_FRAME) {
-        result = &b->frames;
-    } else if (stream == BOX_RENDER_STREAM_MOVER) {
-        result = &b->movers;
-    } else if (stream == BOX_RENDER_STREAM_TRANSFORM) {
-        result = &b->transforms;
-    } else if (stream == BOX_RENDER_STREAM_SHADING) {
-        result = box_draws_is_2d(b) ? &b->shadings : &b->mesh_shadings;
-    }
-
-    return result;
-}
 
 /** Add bytes uploaded into a stream to the counters.
  *
@@ -228,6 +205,31 @@ uint32_t box_draws_key_limit(
     return box_draws_limit(box_draws_key_store(d, key));
 }
 
+/** Give the stream vectors of a batch the strides of the layout of its new store, keeping the
+ * vectors whose stride stays.
+ *
+ * @param b The batch
+ * @param from Layout of the store of its last key, all strides 0 for a new batch
+ * @param to Layout of the store of its new key
+ */
+static void box_draws_batch_streams(
+    box_draw_batch_t *b,
+    const box_draw_layout_t *from,
+    const box_draw_layout_t *to)
+{
+    int32_t s;
+    for (s = 0; s < BOX_DRAWS_STREAMS; s ++) {
+        if (from->stride[s] == to->stride[s]) {
+            continue;
+        }
+
+        ecs_vec_fini(NULL, &b->streams[s], (ecs_size_t)from->stride[s]);
+        if (to->stride[s]) {
+            ecs_vec_init(NULL, &b->streams[s], (ecs_size_t)to->stride[s], 0);
+        }
+    }
+}
+
 int32_t box_draws_batch_ensure(
     box_render_draws_t *d,
     const box_draw_key_t *key)
@@ -236,6 +238,8 @@ int32_t box_draws_batch_ensure(
     uint64_t *head = ecs_map_get(&d->lookup, hash);
     int32_t result = head ? (int32_t)*head - 1 : -1;
     uint32_t limit = box_draws_key_limit(d, key);
+    const box_draw_layout_t none = {0};
+    const box_draw_layout_t *from = &none;
     box_draw_batch_t *b;
     while (result != -1) {
         b = box_draws_batch(d, result);
@@ -252,19 +256,14 @@ int32_t box_draws_batch_ensure(
         result = *ecs_vec_last_t(&d->free_batches, int32_t);
         ecs_vec_remove_last(&d->free_batches);
         b = box_draws_batch(d, result);
+        from = &box_draws_batch_store(d, b)->layout;
     } else {
         result = ecs_vec_count(&d->batches);
         b = ecs_vec_append_t(NULL, &d->batches, box_draw_batch_t);
         ecs_os_memset_t(b, 0, box_draw_batch_t);
         ecs_vec_init_t(NULL, &b->entities, ecs_entity_t, 0);
         ecs_vec_init_t(NULL, &b->glyphs, int32_t, 0);
-        ecs_vec_init_t(NULL, &b->transforms, box_render_transform_t, 0);
-        ecs_vec_init_t(NULL, &b->shadings, box_render_shading_t, 0);
-        ecs_vec_init_t(NULL, &b->mesh_shadings, box_render_mesh_shading_t, 0);
-        ecs_vec_init_t(NULL, &b->surfaces, box_render_surface_t, 0);
-        ecs_vec_init_t(NULL, &b->frames, box_render_transform_t, 0);
         ecs_vec_init_t(NULL, &b->frame_srcs, box_draw_frame_src_t, 0);
-        ecs_vec_init_t(NULL, &b->movers, uint32_t, 0);
         ecs_vec_init_t(NULL, &b->groups, box_draw_group_t, 0);
         ecs_vec_init_t(NULL, &b->nearest, uint32_t, 0);
         for (int32_t s = 0; s < BOX_DRAWS_STREAMS; s ++) {
@@ -272,6 +271,7 @@ int32_t box_draws_batch_ensure(
         }
     }
 
+    box_draws_batch_streams(b, from, &box_draws_key_store(d, key)->layout);
     b->key = *key;
     b->alive = true;
     b->page = -1;
@@ -318,7 +318,7 @@ static void box_draws_batch_free(
     box_draw_batch_t *b = box_draws_batch(d, index);
     uint64_t hash = box_hash_bytes(BOX_HASH_SEED, &b->key, ECS_SIZEOF(box_draw_key_t));
     uint64_t *head = ecs_map_get(&d->lookup, hash);
-    int32_t prev = -1, cur = head ? (int32_t)*head - 1 : -1;
+    int32_t s, prev = -1, cur = head ? (int32_t)*head - 1 : -1;
     while (cur != -1 && cur != index) {
         prev = cur;
         cur = box_draws_batch(d, cur)->next;
@@ -338,14 +338,12 @@ static void box_draws_batch_free(
 
     ecs_vec_clear(&b->entities);
     ecs_vec_clear(&b->glyphs);
-    ecs_vec_clear(&b->transforms);
-    ecs_vec_clear(&b->shadings);
-    ecs_vec_clear(&b->mesh_shadings);
-    ecs_vec_clear(&b->surfaces);
-    ecs_vec_clear(&b->frames);
     ecs_vec_clear(&b->frame_srcs);
-    ecs_vec_clear(&b->movers);
     ecs_vec_clear(&b->groups);
+    for (s = 0; s < BOX_DRAWS_STREAMS; s ++) {
+        ecs_vec_clear(&b->streams[s]);
+    }
+
     b->live_frames = 0;
     box_draws_changed_clear(b);
     b->alive = false;
@@ -400,35 +398,25 @@ int32_t box_draws_slot_add(
     ecs_entity_t e)
 {
     box_draw_batch_t *b = box_draws_batch(d, index);
-    int32_t result = ecs_vec_count(&b->entities);
+    const box_draw_layout_t *layout = &box_draws_batch_store(d, b)->layout;
+    int32_t s, result = ecs_vec_count(&b->entities);
     if (box_draws_is_2d(b)) {
         box_draws_order_slot(d, e);
-        ecs_os_memset_t(ecs_vec_append_t(NULL, &b->shadings, box_render_shading_t), 0,
-            box_render_shading_t);
-    } else {
-        ecs_os_memset_t(ecs_vec_append_t(NULL, &b->mesh_shadings, box_render_mesh_shading_t),
-            0, box_render_mesh_shading_t);
     }
 
-    if (box_draws_has_surface(b)) {
-        ecs_os_memset_t(ecs_vec_append_t(NULL, &b->surfaces, box_render_surface_t), 0,
-            box_render_surface_t);
+    for (s = 0; s < layout->streams; s ++) {
+        ecs_size_t stride = (ecs_size_t)layout->stride[s];
+        if (stride) {
+            ecs_os_memset(ecs_vec_append(NULL, &b->streams[s], stride), 0, stride);
+        }
     }
 
     if (b->key.frame) {
-        ecs_os_memset_t(ecs_vec_append_t(NULL, &b->frames, box_render_transform_t), 0,
-            box_render_transform_t);
         ecs_os_memset_t(ecs_vec_append_t(NULL, &b->frame_srcs, box_draw_frame_src_t), 0,
             box_draw_frame_src_t);
     }
 
-    if (b->key.mover) {
-        *ecs_vec_append_t(NULL, &b->movers, uint32_t) = 0;
-    }
-
     *ecs_vec_append_t(NULL, &b->entities, ecs_entity_t) = e;
-    ecs_os_memset_t(ecs_vec_append_t(NULL, &b->transforms, box_render_transform_t), 0,
-        box_render_transform_t);
     b->world_dirty = true;
     b->groups_dirty = true;
     b->reach_dirty = true;
@@ -594,7 +582,8 @@ void box_draws_slot_remove(
     int32_t slot)
 {
     box_draw_batch_t *b = box_draws_batch(d, index);
-    int32_t last = ecs_vec_count(&b->entities) - 1;
+    const box_draw_layout_t *layout = &box_draws_batch_store(d, b)->layout;
+    int32_t st, last = ecs_vec_count(&b->entities) - 1;
     bool flat = box_draws_is_2d(b);
     box_draws_shadow_slot(world, d, b, slot);
     if (b->key.mover) {
@@ -619,24 +608,16 @@ void box_draws_slot_remove(
         }
 
         *ecs_vec_get_t(&b->entities, ecs_entity_t, slot) = moved;
-        *box_draws_slot_transform(b, slot) = *box_draws_slot_transform(b, last);
-        if (flat) {
-            *box_draws_slot_shading(b, slot) = *box_draws_slot_shading(b, last);
-        } else {
-            *box_draws_slot_mesh_shading(b, slot) = *box_draws_slot_mesh_shading(b, last);
-        }
-
-        if (box_draws_has_surface(b)) {
-            *box_draws_slot_surface(b, slot) = *box_draws_slot_surface(b, last);
+        for (st = 0; st < layout->streams; st ++) {
+            ecs_size_t stride = (ecs_size_t)layout->stride[st];
+            if (stride) {
+                ecs_os_memcpy(ecs_vec_get(&b->streams[st], stride, slot),
+                    ecs_vec_get(&b->streams[st], stride, last), stride);
+            }
         }
 
         if (b->key.frame) {
-            *box_draws_slot_frame(b, slot) = *box_draws_slot_frame(b, last);
             *box_draws_slot_frame_src(b, slot) = *box_draws_slot_frame_src(b, last);
-        }
-
-        if (b->key.mover) {
-            *box_draws_slot_mover(b, slot) = *box_draws_slot_mover(b, last);
         }
 
         if (s) {
@@ -656,19 +637,14 @@ void box_draws_slot_remove(
     b->wind_box_dirty = true;
     b->nearest_dirty = true;
     ecs_vec_remove_last(&b->entities);
-    ecs_vec_remove_last(&b->transforms);
-    ecs_vec_remove_last(flat ? &b->shadings : &b->mesh_shadings);
-    if (box_draws_has_surface(b)) {
-        ecs_vec_remove_last(&b->surfaces);
+    for (st = 0; st < layout->streams; st ++) {
+        if (layout->stride[st]) {
+            ecs_vec_remove_last(&b->streams[st]);
+        }
     }
 
     if (b->key.frame) {
-        ecs_vec_remove_last(&b->frames);
         ecs_vec_remove_last(&b->frame_srcs);
-    }
-
-    if (b->key.mover) {
-        ecs_vec_remove_last(&b->movers);
     }
 
     if (b->key.atlas) {
@@ -822,7 +798,7 @@ static void box_draws_upload_from(
     uint32_t from)
 {
     box_draw_store_t *store = box_draws_batch_store(d, b);
-    ecs_vec_t *data = box_draws_stream(b, stream);
+    ecs_vec_t *data = &b->streams[stream];
     uint32_t stride = store->layout.stride[stream];
     uint32_t count = (uint32_t)ecs_vec_count(data);
     uint32_t size = from < count ? (count - from) * stride : 0;
@@ -1143,7 +1119,8 @@ done:
     return;
 }
 
-/** Upload the instances of a batch it needs this frame and add its draw.
+/** Upload the instances of a batch it needs this frame and add the record of an opaque or 2D
+ * batch, the 2D one ordered: the runs of the draw order draw it (box_draws_send_ordered).
  *
  * A stream the batch uploads every frame, or every instance of, uploads its run. Any other
  * stream of a batch that moved to a new run copies the instances of its old run on the GPU
@@ -1202,7 +1179,8 @@ static void box_draws_send_batch(
     b->from_count = 0;
     b->sent = count;
     b->ready = true;
-    if (b->key.blend != Opaque || b->key.pipeline == BOX_RENDER_SHADER_SHAPE2D) {
+    bool shape2d = b->key.pipeline == BOX_RENDER_SHADER_SHAPE2D;
+    if (b->key.blend != Opaque && !shape2d) {
         goto done;
     }
 
@@ -1211,9 +1189,19 @@ static void box_draws_send_batch(
     b->record = ecs_vec_count(&p->batches) - 1;
     box_draws_batch_record(d, b, out);
     out->carried = b->key.carried;
+    if (shape2d) {
+        box_render_packet_batch_use(p, out);
+        out->ordered = true;
+        out->instances = box_draws_store_handle(store, b->page, BOX_RENDER_STREAM_TRANSFORM);
+        out->first_instance = b->first;
+        out->instance_count = count;
+        goto done;
+    }
+
     out->impostor = b->key.impostor != 0;
     ecs_os_memcpy_n(out->lods, b->lods, uint32_t, BOX_LOD_LEVELS_MAX);
     box_draws_batch_blend(p, d, b, out);
+    box_render_packet_batch_use(p, out);
     box_draws_batch_page(d, b, out);
     out->instance_count = count;
     box_draws_send_nearest(p, d, b, out);
@@ -1265,8 +1253,9 @@ static void box_draws_collect(
     for (i = 0; i < ecs_vec_count(&d->blended); i ++) {
         int32_t index = *ecs_vec_get_t(&d->blended, int32_t, i);
         box_draw_batch_t *b = box_draws_batch(d, index);
-        int32_t count = ecs_vec_count(&b->transforms);
-        const box_render_transform_t *t = ecs_vec_first(&b->transforms);
+        const ecs_vec_t *transforms = &b->streams[BOX_RENDER_STREAM_TRANSFORM];
+        int32_t count = ecs_vec_count(transforms);
+        const box_render_transform_t *t = ecs_vec_first(transforms);
         if (b->key.scene != v->scene) {
             continue;
         }
@@ -1347,6 +1336,7 @@ static void box_draws_send_blended(
             box_draws_batch_record(d, b, out);
             out->atmosphere = sorted[i].atmosphere;
             box_draws_batch_blend(p, d, b, out);
+            box_render_packet_batch_use(p, out);
             box_draws_batch_page(d, b, out);
             out->first_instance = 0;
             out->listed = true;
@@ -1376,7 +1366,7 @@ static void box_draws_scatter(
     box_draw_store_t *store = box_draws_batch_store(d, b);
     box_draw_page_t *pg = box_draws_store_page(store, b->page);
     const ecs_vec_t *changed = &b->changed[stream];
-    const uint8_t *src = ecs_vec_first(box_draws_stream(b, stream));
+    const uint8_t *src = ecs_vec_first(&b->streams[stream]);
     uint32_t stride = store->layout.stride[stream];
     uint32_t size = box_draws_entry_size(store, stream);
     uint8_t *entry = data + pg->offset[stream] + BOX_DRAWS_HEADER + pg->written[stream] * size;
@@ -1639,7 +1629,7 @@ static void box_draws_fill_transform(
         }
 
         box_draw_batch_t *b = box_draws_batch(d, slots[i].batch);
-        if (!b->key.dynamic_transform || slots[i].slot >= ecs_vec_count(&b->transforms)) {
+        if (!b->key.dynamic_transform || slots[i].slot >= ecs_vec_count(&b->entities)) {
             continue;
         }
 
@@ -1789,7 +1779,7 @@ void box_draws_send(
 
     box_draws_pages(p, d);
     box_draws_shadow_movers(world, d);
-    box_draws_wind(world, d, cache);
+    box_draws_wind(world, d, p, cache);
     for (i = 0; i < count; i ++) {
         box_draw_batch_t *b = box_draws_batch(d, i);
         if (b->ready && b->bounds_dirty) {
@@ -1846,21 +1836,17 @@ done:
 void box_draws_batches_fini(
     box_render_draws_t *d)
 {
-    int32_t i;
+    int32_t i, s;
     for (i = 0; i < ecs_vec_count(&d->batches); i ++) {
         box_draw_batch_t *b = box_draws_batch(d, i);
+        const box_draw_layout_t *layout = &box_draws_batch_store(d, b)->layout;
         ecs_vec_fini_t(NULL, &b->entities, ecs_entity_t);
         ecs_vec_fini_t(NULL, &b->glyphs, int32_t);
-        ecs_vec_fini_t(NULL, &b->transforms, box_render_transform_t);
-        ecs_vec_fini_t(NULL, &b->shadings, box_render_shading_t);
-        ecs_vec_fini_t(NULL, &b->mesh_shadings, box_render_mesh_shading_t);
-        ecs_vec_fini_t(NULL, &b->surfaces, box_render_surface_t);
-        ecs_vec_fini_t(NULL, &b->frames, box_render_transform_t);
         ecs_vec_fini_t(NULL, &b->frame_srcs, box_draw_frame_src_t);
-        ecs_vec_fini_t(NULL, &b->movers, uint32_t);
         ecs_vec_fini_t(NULL, &b->groups, box_draw_group_t);
         ecs_vec_fini_t(NULL, &b->nearest, uint32_t);
-        for (int32_t s = 0; s < BOX_DRAWS_STREAMS; s ++) {
+        for (s = 0; s < BOX_DRAWS_STREAMS; s ++) {
+            ecs_vec_fini(NULL, &b->streams[s], (ecs_size_t)layout->stride[s]);
             ecs_vec_fini_t(NULL, &b->changed[s], int32_t);
         }
     }

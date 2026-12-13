@@ -15,7 +15,7 @@ static ecs_world_t *surface_world(void) {
 static bool enclosed(ecs_world_t *world, ecs_entity_t e, vec3 point) {
     const ShapeMesh *shape = ecs_get(world, e, ShapeMesh);
     const box_mesh_t *mesh = box_mesh_cache_get(box_mesh_cache_of(world), shape->mesh);
-    return box_surface_enclosed(shape, mesh, point);
+    return box_surface_enclosed(ecs_get(world, e, ShapeSurface), mesh, point);
 }
 
 void Parametric_sweep_shared_topology(void) {
@@ -29,8 +29,14 @@ void Parametric_sweep_shared_topology(void) {
     ecs_set_ptr(world, a, Sweep, &first);
     ecs_set_ptr(world, b, Sweep, &second);
     const ShapeMesh *sa = ecs_get(world, a, ShapeMesh), *sb = ecs_get(world, b, ShapeMesh);
-    test_uint(sa->mesh, sb->mesh);
-    test_assert(memcmp(&sa->surface, &sb->surface, sizeof(sa->surface)) != 0);
+    /* The meshes are baked from the surface of each, from grids of the same key */
+    box_mesh_cache_t *cache = box_mesh_cache_of(world);
+    ecs_size_t size = box_mesh_cache_shape(cache, ecs_id(Sweep))->desc.key_size;
+    test_assert(sa->mesh != sb->mesh);
+    test_assert(!memcmp(box_mesh_cache_key(cache, sa->mesh), box_mesh_cache_key(cache, sb->mesh),
+        (size_t)size));
+    test_assert(memcmp(&ecs_get(world, a, ShapeSurface)->surface,
+        &ecs_get(world, b, ShapeSurface)->surface, sizeof(box_surface_data_t)) != 0);
     test_flt(sa->scale[0], 1);
     ecs_fini(world);
 }
@@ -228,15 +234,15 @@ void Parametric_profile_shared_depth(void) {
     ecs_set(world, a, ProfileExtrusion, {.profile = asset, .depth = 1});
     ecs_set(world, b, ProfileExtrusion, {.profile = asset, .depth = 4});
     test_uint(ecs_get(world, a, ShapeMesh)->mesh, ecs_get(world, b, ShapeMesh)->mesh);
-    test_flt(ecs_get(world, a, ShapeMesh)->max[1], 0.5f);
-    test_flt(ecs_get(world, b, ShapeMesh)->max[1], 2);
+    test_flt(ecs_get(world, a, ShapeSurface)->max[1], 0.5f);
+    test_flt(ecs_get(world, b, ShapeSurface)->max[1], 2);
     Profile2D *profile = ecs_get_mut(world, asset, Profile2D);
     Path2D *path = ecs_get_mut(world, profile->outer, Path2D);
     PathSegment2D *segments = ecs_vec_first(&path->segments);
     segments[0].end[0] = 3;
     ecs_modified(world, profile->outer, Path2D);
-    test_flt(ecs_get(world, a, ShapeMesh)->max[0], 3);
-    test_flt(ecs_get(world, b, ShapeMesh)->max[0], 3);
+    test_flt(ecs_get(world, a, ShapeSurface)->max[0], 3);
+    test_flt(ecs_get(world, b, ShapeSurface)->max[0], 3);
     test_uint(ecs_get(world, a, ShapeMesh)->mesh, ecs_get(world, b, ShapeMesh)->mesh);
     ecs_remove(world, asset, Profile2D);
     test_uint(ecs_get(world, a, ShapeMesh)->mesh, 0);
@@ -302,13 +308,13 @@ void Parametric_regions(void) {
     materials->outer.color = (rgba){255, 0, 0, 255};
     ecs_modified(world, e, SurfaceMaterials);
     uint32_t color;
-    memcpy(&color, &ecs_get(world, e, ShapeMesh)->surface.p[20][0], sizeof(color));
+    memcpy(&color, &ecs_get(world, e, ShapeSurface)->surface.p[20][0], sizeof(color));
     test_uint(color, 0xff0000ffu);
     uint32_t parameters;
-    memcpy(&parameters, &ecs_get(world, e, ShapeMesh)->surface.p[21][1], sizeof(parameters));
+    memcpy(&parameters, &ecs_get(world, e, ShapeSurface)->surface.p[21][1], sizeof(parameters));
     test_uint(parameters, 0x8000ffffu);
     ecs_remove(world, e, SurfaceMaterials);
-    test_flt(ecs_get(world, e, ShapeMesh)->surface.p[20][0], 0);
+    test_flt(ecs_get(world, e, ShapeSurface)->surface.p[20][0], 0);
     ecs_fini(world);
 }
 
@@ -342,10 +348,9 @@ void Parametric_inherited_edit(void) {
     Sweep sweep = test_sweep(world);
     ecs_set_ptr(world, prefab, Sweep, &sweep);
     ecs_entity_t instance = ecs_new_w_pair(world, EcsIsA, prefab);
-    uint32_t mesh = ecs_get(world, instance, ShapeMesh)->mesh;
     sweep.scale[0] = sweep.scale[1] = 2;
     ecs_set_ptr(world, prefab, Sweep, &sweep);
-    test_uint(ecs_get(world, instance, ShapeMesh)->mesh, mesh);
+    test_uint(ecs_get(world, instance, ShapeMesh)->mesh, ecs_get(world, prefab, ShapeMesh)->mesh);
     box_surface_sample_t sample;
     test_bool(box_surface_evaluate(world, instance, SurfaceOuter, 0, 0.5f, &sample), true);
     test_flt(hypotf(sample.position[0], sample.position[2]), 2);
@@ -368,9 +373,9 @@ void Parametric_script_authoring(void) {
     test_not_null(sweep);
     test_flt(sweep->taper, 1);
     test_flt(sweep->scale[0], 1);
-    test_uint(ecs_get(world, ecs_lookup(world, "body"), ShapeMesh)->surface.p[0][0], 2);
-    test_uint(ecs_get(world, ecs_lookup(world, "cup"), ShapeMesh)->surface.p[0][0], 3);
-    test_uint(ecs_get(world, ecs_lookup(world, "frame"), ShapeMesh)->surface.p[0][0], 7);
+    test_uint(ecs_get(world, ecs_lookup(world, "body"), ShapeSurface)->surface.p[0][0], 2);
+    test_uint(ecs_get(world, ecs_lookup(world, "cup"), ShapeSurface)->surface.p[0][0], 3);
+    test_uint(ecs_get(world, ecs_lookup(world, "frame"), ShapeSurface)->surface.p[0][0], 7);
     ecs_fini(world);
 }
 
@@ -439,9 +444,9 @@ void Parametric_loft_segments(void) {
     const ShapeMesh *fine = ecs_get(world, ecs_lookup(world, "fine"), ShapeMesh);
     const ShapeMesh *coarse = ecs_get(world, ecs_lookup(world, "coarse"), ShapeMesh);
     const ShapeMesh *chord = ecs_get(world, ecs_lookup(world, "chord"), ShapeMesh);
-    test_int(fine->surface.p[5][1], 64);
-    test_int(coarse->surface.p[5][1], 16);
-    test_int(chord->surface.p[5][1], 4);
+    test_int(ecs_get(world, ecs_lookup(world, "fine"), ShapeSurface)->surface.p[5][1], 64);
+    test_int(ecs_get(world, ecs_lookup(world, "coarse"), ShapeSurface)->surface.p[5][1], 16);
+    test_int(ecs_get(world, ecs_lookup(world, "chord"), ShapeSurface)->surface.p[5][1], 4);
     const box_mesh_cache_t *cache = box_mesh_cache_of(world);
     const box_mesh_t *fine_mesh = box_mesh_cache_get(cache, fine->mesh);
     const box_mesh_t *coarse_mesh = box_mesh_cache_get(cache, coarse->mesh);
@@ -470,8 +475,8 @@ void Parametric_sweep_segments(void) {
         "coarse { Sweep: {path: route, profile: profile, segments: 6}}\n", NULL), 0);
     const ShapeMesh *fine = ecs_get(world, ecs_lookup(world, "fine"), ShapeMesh);
     const ShapeMesh *coarse = ecs_get(world, ecs_lookup(world, "coarse"), ShapeMesh);
-    test_int(fine->surface.p[5][1], 64);
-    test_int(coarse->surface.p[5][1], 24);
+    test_int(ecs_get(world, ecs_lookup(world, "fine"), ShapeSurface)->surface.p[5][1], 64);
+    test_int(ecs_get(world, ecs_lookup(world, "coarse"), ShapeSurface)->surface.p[5][1], 24);
     test_assert(fine->mesh != coarse->mesh);
     ecs_fini(world);
 }
@@ -487,7 +492,7 @@ void Parametric_segments_clamped(void) {
         "{kind: CubicBezier, end: {1,0}, control1: {0.5523,-1}, control2: {1,-0.5523}}], closed: true}}\n"
         "profile { Profile2D: {outer: ring}}\n"
         "body { Loft: {sections: [{profile: profile}, {profile: profile, offset: {0,2,0}}], segments: 1000}}\n", NULL), 0);
-    test_int(ecs_get(world, ecs_lookup(world, "body"), ShapeMesh)->surface.p[5][1], 256);
+    test_int(ecs_get(world, ecs_lookup(world, "body"), ShapeSurface)->surface.p[5][1], 256);
     ecs_fini(world);
 }
 
@@ -637,28 +642,24 @@ void Parametric_lod_surface_assets(void) {
     const char *names[3] = {"curve", "body", "cup"};
     for (int32_t i = 0; i < 3; i ++) {
         ecs_entity_t e = ecs_lookup(world, names[i]);
-        const ShapeMesh *shape = ecs_get(world, e, ShapeMesh);
+        const ShapeSurface *shape = ecs_get(world, e, ShapeSurface);
         for (int32_t level = 1; level < BOX_LOD_LEVELS_MAX; level ++) {
             /* Get the base after the variant, generating a variant can move the cache entries */
             const box_mesh_t *variant = box_mesh_cache_get(cache, lod_mesh(world, e, level));
             const box_mesh_t *base = box_mesh_cache_get(cache, lod_mesh(world, e, 0));
             test_assert(base->surface_assets != NULL);
             test_assert(variant != base);
+            /* Each level is baked from its own grid, with the material region of each vertex */
             test_assert(variant->surface_assets != NULL);
             test_assert(variant->surface_assets != base->surface_assets);
-            test_assert(variant->surface_asset_count > 0);
-            /* The profile of a Sweep and a Loft has fewer points, a Lathe keeps its profile */
-            if (i < 2) {
-                test_assert(variant->surface_asset_count < base->surface_asset_count);
-            } else {
-                test_int(variant->surface_asset_count, base->surface_asset_count);
-            }
+            test_int(variant->surface_asset_count, (variant->vertex_count + 3) / 4);
+            test_assert(variant->vertex_count < base->vertex_count);
         }
 
         /* The shape keeps the level 0 mesh and its surface */
         test_uint(ecs_get(world, e, ShapeMesh)->mesh, lod_mesh(world, e, 0));
-        const box_mesh_t *base = box_mesh_cache_get(cache, lod_mesh(world, e, 0));
-        test_assert(shape->surface.assets == base->surface_assets);
+        test_assert(shape->surface.assets != NULL);
+        test_assert(shape->surface.asset_count > 0);
     }
 
     ecs_fini(world);

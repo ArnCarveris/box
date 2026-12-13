@@ -944,4 +944,3 @@ void Render_http_resource(void) {
     ecs_rest_server_fini(srv);
     ecs_fini(world);
 }
-

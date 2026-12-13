@@ -95,6 +95,7 @@ static unsigned char* mapping_world_render(
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     const char *tmp = ecs_singleton_get(world, AppStatus)->tmp_dir;
 

@@ -154,8 +154,8 @@ static void ps_no_scattering(
     ecs_entity_t planet)
 {
     PlanetAtmosphere *a = ecs_get_mut(world, planet, PlanetAtmosphere);
-    a->rayleigh.scattering_scale = 0;
-    a->mie.scattering_scale = 0;
+    a->medium.rayleigh.scattering_scale = 0;
+    a->medium.mie.scattering_scale = 0;
     ecs_modified(world, planet, PlanetAtmosphere);
 }
 

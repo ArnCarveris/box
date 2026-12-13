@@ -1,7 +1,8 @@
 /**
  * @file render/gpu_texture_blend.h
  * @brief Internals of the texture arrays and bind groups of the TextureBlend and TextureLayers
- * batches of the webgpu backend, shared by gpu_texture.c and gpu_texture_layers.c.
+ * batches of the webgpu backend, shared by gpu_texture.c, gpu_material_group.c and
+ * gpu_blend_array.c.
  */
 
 #ifndef BOX_RENDER_GPU_TEXTURE_BLEND_H
@@ -10,6 +11,9 @@
 #include "gpu.h"
 
 #ifdef BOX_RENDER_WGPU
+
+/** Layers below this one sample color: albedo and emissive, decoded from sRGB */
+#define BOX_GPU_COLOR_LAYERS (2)
 
 /** Bindings of the blend group (blend_layout), fs_blend of mesh.wgsl: the emissive layer and the
  * sampler at the bindings of the plain group, then the arrays, the mask, the uniforms and the
@@ -68,6 +72,72 @@ typedef struct box_gpu_blend_uniforms_t {
                          *   terrain (box_render_grass_far_of), written every packet, all zero
                          *   without one */
 } box_gpu_blend_uniforms_t;
+
+/** Binding of the texture array of the layer maps in the layers group of the plain variant
+ * (layer_maps of mesh_layers.wgsl); the blend variant binds them in the heights after the
+ * heights of its layers */
+#define BOX_GPU_LAYER_MAPS_BINDING (13)
+
+/** Binding of the uniform buffer of the first layer, the others follow */
+#define BOX_GPU_LAYER_UNIFORMS_BINDING (14)
+
+/** Entries of the material group that box_gpu_texture_init makes material_layout of: the
+ * texture slots, the sampler, the draw kind and the foam */
+#define BOX_GPU_MATERIAL_ENTRIES (BOX_RENDER_TEXTURE_SLOTS + 3)
+
+/** Entries of the layers group of the plain variant: the material group, the array and the four
+ * layer buffers */
+#define BOX_GPU_LAYER_ENTRIES (BOX_GPU_MATERIAL_ENTRIES + 1 + BOX_RENDER_LAYERS)
+
+/** Entries of the layers group of the blend variant: the blend group and the four layer
+ * buffers */
+#define BOX_GPU_BLEND_LAYER_ENTRIES (BOX_GPU_BLEND_ENTRIES + BOX_RENDER_LAYERS)
+
+/** Describe the bindings of the material group.
+ *
+ * @param out Receives BOX_GPU_MATERIAL_ENTRIES entries
+ * @return The number of entries
+ */
+int32_t box_gpu_material_layout_entries(
+    WGPUBindGroupLayoutEntry *out);
+
+/** Describe the bindings of the blend group.
+ *
+ * @param out Receives BOX_GPU_BLEND_ENTRIES entries
+ * @return The number of entries
+ */
+int32_t box_gpu_blend_layout_entries(
+    WGPUBindGroupLayoutEntry *out);
+
+/** Write the entries of a material group of textures, queueing the mips of its color layers.
+ *
+ * @param gpu The backend
+ * @param textures Texture handles of the slots and the foam, 0 for the default
+ * @param wrap TextureWrap of the sampler
+ * @param anisotropy Anisotropic samples of the sampler
+ * @param out Receives BOX_GPU_MATERIAL_ENTRIES entries
+ * @return The number of entries
+ */
+int32_t box_gpu_material_entries(
+    box_gpu_t *gpu,
+    const uint32_t *textures,
+    uint32_t wrap,
+    uint32_t anisotropy,
+    WGPUBindGroupEntry *out);
+
+/** Write the entries of the group of a blend.
+ *
+ * @param gpu The backend
+ * @param g The blend group, with its arrays and uniforms
+ * @param heights View bound at BOX_GPU_BLEND_HEIGHTS
+ * @param out Receives BOX_GPU_BLEND_ENTRIES entries
+ * @return The number of entries
+ */
+int32_t box_gpu_blend_entries(
+    box_gpu_t *gpu,
+    const box_gpu_blend_group_t *g,
+    WGPUTextureView heights,
+    WGPUBindGroupEntry *out);
 
 /** Queue the textures a new bind group binds in a color layer whose levels average stored values.
  *
@@ -196,6 +266,73 @@ void box_gpu_layers_sweep(
  */
 void box_gpu_layers_clear(
     box_gpu_t *gpu);
+
+/** Count the mip levels of a full chain.
+ *
+ * @param width Width of the first level
+ * @param height Height of the first level
+ * @return The number of levels down to one pixel
+ */
+uint32_t box_gpu_mip_count(
+    uint32_t width,
+    uint32_t height);
+
+/** Record a pass that renders a view into another through the blit pipeline: a full screen
+ * triangle that samples the source with the linear sampler of the blit.
+ *
+ * @param gpu The backend
+ * @param encoder The encoder the pass is recorded in
+ * @param pipeline The blit pipeline of the format of the destination
+ * @param src The view sampled
+ * @param dst The view rendered into, one level of one layer
+ */
+void box_gpu_texture_blit(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder,
+    WGPURenderPipeline pipeline,
+    WGPUTextureView src,
+    WGPUTextureView dst);
+
+/** Test whether a texture can be sampled with filtering, which a float32 texture of a texture
+ * graph (GraphFloat, GraphFloat4) can not on the web.
+ *
+ * @param tex The texture
+ * @return True when it is filterable
+ */
+bool box_gpu_texture_filterable(
+    const box_gpu_texture_t *tex);
+
+/** Make the bind groups and texture arrays of the TextureBlend batches of a packet, after the
+ * mip chains of the frame, and release those no batch of the packet draws with.
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ */
+void box_gpu_blends_prepare(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet);
+
+/** Release the texture of a blend array.
+ *
+ * @param gpu The backend
+ * @param a The array
+ */
+void box_gpu_blend_array_release(
+    box_gpu_t *gpu,
+    box_gpu_blend_array_t *a);
+
+/** Get the array of one map of the layers of a blend, created on first use and built again
+ * when an image of one of its sources changed.
+ *
+ * @param gpu The backend
+ * @param r The blend
+ * @param map BOX_RENDER_BLEND_ALBEDO, _ORM, _NORMAL or _HEIGHT
+ * @return The array
+ */
+box_gpu_blend_array_t* box_gpu_blend_array(
+    box_gpu_t *gpu,
+    const box_render_texture_blend_t *r,
+    uint32_t map);
 
 #endif
 

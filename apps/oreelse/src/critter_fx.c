@@ -16,12 +16,6 @@
 #include "game.h"
 #include <math.h>
 
-/** A corpse and its age, for picking the oldest above the cap */
-typedef struct ore_corpse_age_t {
-    ecs_entity_t corpse; /**< The corpse */
-    float age;           /**< Its OreCorpse.age */
-} ore_corpse_age_t;
-
 /** Convert a rotation from the original's Euler order to box's: the angles about x, y and z
  * composed Rx * Ry * Rz (flecs-engine, glm_euler_xyz) to the same orientation composed
  * Ry * Rx * Rz (box, glm_euler_yxz).
@@ -111,35 +105,64 @@ static void OreCorpseChar(
     }
 }
 
-/** Delete the oldest corpses of a list until it holds at most a number of them.
+/** Whether a corpse sank below its depth and is deleted this frame.
  *
- * @param stage The stage of the system
- * @param list The corpses and their ages, the deleted ones are removed
- * @param cap Corpses kept at most, no limit for 0 or less
+ * @param corpse The corpse
+ * @param p Its position
+ * @return Whether it is gone
+ */
+static bool ore_corpse_sunk(
+    const OreCorpse *corpse,
+    const Position *p)
+{
+    return p->y < -corpse->depth;
+}
+
+/** Delete the oldest corpse that is younger than the one deleted before it: ordered by age,
+ * then by entity, so each call of a run deletes another one.
+ *
+ * @param it The iterator of OreCorpses
+ * @param age Age of the corpse deleted before, receives the age of this one
+ * @param last The corpse deleted before, receives this one
  */
 static void ore_corpse_cull(
-    ecs_world_t *stage,
-    ecs_vec_t *list,
-    int32_t cap)
+    ecs_iter_t *it,
+    float *age,
+    ecs_entity_t *last)
 {
-    ore_corpse_age_t *a;
-    int32_t i, oldest, count;
-    while (cap > 0 && ecs_vec_count(list) > cap) {
-        a = ecs_vec_first_t(list, ore_corpse_age_t);
-        count = ecs_vec_count(list);
-        oldest = 0;
-        for (i = 1; i < count; i ++) {
-            oldest = a[i].age > a[oldest].age ? i : oldest;
+    const ecs_system_t *sys = ecs_system_get(ecs_get_world(it->world), it->system);
+    ecs_iter_t q = ecs_query_iter(it->world, sys->query);
+    ecs_entity_t best = 0;
+    float best_age = 0;
+    int32_t i;
+    while (ecs_query_next(&q)) {
+        const OreCorpse *corpse = ecs_field(&q, OreCorpse, 0);
+        const Position *p = ecs_field(&q, Position, 1);
+        for (i = 0; i < q.count; i ++) {
+            ecs_entity_t e = q.entities[i];
+            float a = corpse[i].age;
+            bool before = a < *age || (a == *age && e < *last);
+            if (!ore_corpse_sunk(&corpse[i], &p[i]) && before &&
+                (!best || a > best_age || (a == best_age && e > best)))
+            {
+                best = e;
+                best_age = a;
+            }
         }
-
-        ecs_delete(stage, a[oldest].corpse);
-        ecs_vec_remove_t(list, ore_corpse_age_t, oldest);
     }
+
+    if (best) {
+        ecs_delete(it->stage, best);
+    }
+
+    *age = best_age;
+    *last = best;
 }
 
 /** Age the corpses: one lies cfg.corpseTime seconds of play, then sinks at cfg.corpseSink units
  * a second and is deleted below its OreCorpse.depth. Above cfg.corpseCap corpses the oldest are
- * deleted, so a corpse laid this frame takes the place of the oldest the next.
+ * deleted, so a corpse laid this frame takes the place of the oldest the next; below the cap
+ * this costs nothing.
  *
  * @param it Iterator over the corpses with their positions, while playing
  */
@@ -149,11 +172,11 @@ static void OreCorpses(
     float life = ORE_CFG(it->world, "corpseTime");
     float sink = ORE_CFG(it->world, "corpseSink");
     int32_t cap = ORE_CFG_I32(it->world, "corpseCap");
-    ecs_vec_t list = {0};
-    ore_corpse_age_t *slot;
+    ecs_entity_t last = 0;
+    float age = INFINITY;
     OreCorpse *corpse;
     Position *p;
-    int32_t i;
+    int32_t i, kept = 0;
     while (ecs_iter_next(it)) {
         corpse = ecs_field(it, OreCorpse, 0);
         p = ecs_field(it, Position, 1);
@@ -163,18 +186,17 @@ static void OreCorpses(
                 p[i].y -= sink * it->delta_time;
             }
 
-            if (p[i].y < -corpse[i].depth) {
+            if (ore_corpse_sunk(&corpse[i], &p[i])) {
                 ecs_delete(it->stage, it->entities[i]);
             } else {
-                slot = ecs_vec_append_t(NULL, &list, ore_corpse_age_t);
-                slot->corpse = it->entities[i];
-                slot->age = corpse[i].age;
+                kept ++;
             }
         }
     }
 
-    ore_corpse_cull(it->stage, &list, cap);
-    ecs_vec_fini_t(NULL, &list, ore_corpse_age_t);
+    for (; cap > 0 && kept > cap; kept --) {
+        ore_corpse_cull(it, &age, &last);
+    }
 }
 
 ecs_entity_t ore_corpse_spawn(

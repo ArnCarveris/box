@@ -31,6 +31,7 @@ typedef struct box_triangle_shape_t {
     const box_mesh_t *mesh;         /**< The unit mesh */
     const box_bvh_t *tree;          /**< Its triangle hierarchy */
     mat4 pose;                      /**< Unit mesh space to world space, scale included */
+    WorldTransform place;           /**< pose as the placed tree queries take it */
 } box_triangle_shape_t;
 
 /** An overlap query over the triangles of a shape */
@@ -226,6 +227,10 @@ static bool box_triangle_shape(
 
     glm_vec3_copy(ECS_CONST_CAST(float*, shape->scale), scale);
     glm_scale(out->pose, scale);
+    for (int32_t i = 0; i < 3; i ++) {
+        glm_vec3_copy(out->pose[i], out->place.basis[i]);
+        out->place.position[i] = out->pose[3][i];
+    }
 
 done:
     return result;
@@ -333,7 +338,7 @@ int32_t box_collider_triangles(
     box_triangle_shape_t shape;
     box_triangle_overlap_t q = { .shape = &shape, .out = out };
     if (box_triangle_shape(world, e, origin, &shape)) {
-        box_bvh_overlap_placed(shape.tree, (const float*)shape.pose, min, max,
+        box_bvh_overlap_placed(shape.tree, &shape.place, min, max,
             box_triangle_overlap_visit, &q);
     }
 
@@ -369,7 +374,7 @@ bool box_collider_cast(
     q.scale = glm_vec3_norm(ECS_CONST_CAST(float*, dir));
     q.t = max;
     q.reach = max < FLT_MAX / q.scale ? max * q.scale : FLT_MAX;
-    box_bvh_ray_placed(shape.tree, (const float*)shape.pose, &ray, &q.reach,
+    box_bvh_ray_placed(shape.tree, &shape.place, &ray, &q.reach,
         box_triangle_cast_visit, &q);
     if (q.hit) {
         *t = q.t;

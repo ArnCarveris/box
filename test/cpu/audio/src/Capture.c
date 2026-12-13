@@ -5,6 +5,7 @@
  */
 
 #include "world.h"
+#include "../../../../src/posix.h"
 #include <stdio.h>
 
 /** Read a whole file.
@@ -88,7 +89,8 @@ static void capture_scene(
 
 void Capture_valid_wav(void) {
     // audio/capture
-    const char *path = "audio_capture_valid.wav";
+    ecs_os_set_api_defaults();
+    char *path = flecs_asprintf("/tmp/box_audio_%d_capture_valid.wav", (int)getpid());
     ecs_world_t *world = audio_world();
     ecs_entity_t dc = audio_dc(world, "dc", 0.5f, AUDIO_RATE);
     audio_source(world, dc, 1.0f, true, 0);
@@ -124,11 +126,14 @@ void Capture_valid_wav(void) {
     test_int(right, 16384);
     ecs_os_free(wav);
     remove(path);
+    ecs_os_free(path);
 }
 
 void Capture_two_runs_identical(void) {
     // audio/capture
-    const char *a = "audio_capture_run_a.wav", *b = "audio_capture_run_b.wav";
+    ecs_os_set_api_defaults();
+    char *a = flecs_asprintf("/tmp/box_audio_%d_capture_run_a.wav", (int)getpid());
+    char *b = flecs_asprintf("/tmp/box_audio_%d_capture_run_b.wav", (int)getpid());
     capture_scene(a);
     capture_scene(b);
 
@@ -152,6 +157,8 @@ void Capture_two_runs_identical(void) {
     ecs_os_free(wav_b);
     remove(a);
     remove(b);
+    ecs_os_free(a);
+    ecs_os_free(b);
 }
 
 void Capture_no_output(void) {

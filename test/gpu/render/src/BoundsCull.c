@@ -339,6 +339,7 @@ void BoundsCull_camera_moves_to_skipped(void) {
  * browser holds them it still draws in the frame it enters the view. */
 void BoundsCull_skipped_keeps_pipelines(void) {
     // culling/bounds
+    box_render_gpu_options_t options;
     ecs_world_t *world = bounds_world();
     ecs_entity_t camera = 0;
     ecs_entity_t view = bounds_ortho_view(world, &camera, true, false);
@@ -355,7 +356,9 @@ void BoundsCull_skipped_keeps_pipelines(void) {
     test_bool(box_render_gpu_cull_stats(world, view, &stats), true);
     test_int(stats.skipped, 1);
 
-    test_bool(box_render_gpu_compile_delivery(world, BOX_RENDER_COMPILE_HOLD), true);
+    test_bool(box_render_gpu_get_options(world, &options), true);
+    options.compile_delivery = BOX_RENDER_COMPILE_HOLD;
+    test_bool(box_render_gpu_set_options(world, &options), true);
     ecs_set(world, camera, Position, {30, 0, 10});
     ecs_progress(world, 0);
     box_render_sync(world);
@@ -366,7 +369,9 @@ void BoundsCull_skipped_keeps_pipelines(void) {
     unsigned char *px = bounds_load(world, "pipelines.png");
     test_assert(px[(32 * 64 + 32) * 4] > 200);
     stbi_image_free(px);
-    box_render_gpu_compile_delivery(world, BOX_RENDER_COMPILE_AT_ONCE);
+    box_render_gpu_get_options(world, &options);
+    options.compile_delivery = BOX_RENDER_COMPILE_AT_ONCE;
+    box_render_gpu_set_options(world, &options);
     ecs_fini(world);
 }
 

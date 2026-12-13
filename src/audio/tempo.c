@@ -257,7 +257,7 @@ static void box_audio_beat_send(
     bool cancel)
 {
     box_audio_timeline_t *tl = &state->timeline;
-    if (!state->serial || tl->beat_serial != state->serial) {
+    if (!tl->beat_sent) {
         goto done;
     }
 
@@ -515,17 +515,15 @@ static uint32_t box_audio_click(
         .layer = {{ .wave = BOX_AUDIO_SYNTH_SINE, .frequency = 1600.0f, .level = 1.0f }}
     };
     uint32_t id;
-    if (tl->click && tl->click_serial == state->serial) {
+    if (tl->click) {
         goto done;
     }
 
-    tl->click = 0;
     id = box_audio_sound_id(state);
     if (id && box_audio_reserve(state)) {
         box_audio_write_synth(&state->writer, id, &patch);
         state->sound_used[id] = 1;
         tl->click = id;
-        tl->click_serial = state->serial;
     }
 
 done:
@@ -571,7 +569,7 @@ static void box_audio_metronome(
     }
 }
 
-/** Follow a start, a stop, a seek and a new output.
+/** Follow a start, a stop and a seek.
  *
  * @param world The world
  * @param state The state
@@ -588,18 +586,6 @@ static bool box_audio_timeline_follow(
     box_audio_timeline_t *tl = &state->timeline;
     double position = box_audio_beat_finite(tr->position);
     bool seek = position != tl->written || position != tr->position, result = false;
-    if (tl->serial != state->serial) {
-        tl->serial = state->serial;
-        if (tl->playing) {
-            box_audio_timeline_cancel(world, state, BOX_AUDIO_TIMELINE_OUTPUT, clock);
-            box_audio_anchor_reset(state, clock, seek ? position : tl->written);
-            seek = false;
-            result = true;
-        } else {
-            ecs_vec_clear(&tl->scheduled);
-        }
-    }
-
     if (tr->playing && !tl->playing) {
         box_audio_anchor_reset(state, clock, position);
         tl->playing = true;
@@ -641,15 +627,15 @@ static void box_audio_beat_clock(
     const box_audio_anchor_t *anchors = ecs_vec_first(&tl->anchors), *a;
     int32_t i, count = ecs_vec_count(&tl->anchors);
     if (!tl->beat_wanted || !state->serial) {
-        tl->beat_serial = 0;
+        tl->beat_sent = false;
         goto done;
     }
 
-    if (tl->beat_serial == state->serial) {
+    if (tl->beat_sent) {
         goto done;
     }
 
-    tl->beat_serial = state->serial;
+    tl->beat_sent = true;
     a = tl->playing ? box_audio_anchor_at(tl, clock) : NULL;
     if (a) {
         box_audio_beat_send(state, clock, box_audio_anchor_beat(a, clock),
@@ -666,6 +652,18 @@ static void box_audio_beat_clock(
 
 done:
     return;
+}
+
+void box_audio_timeline_forget(
+    ecs_world_t *world,
+    box_audio_module_t *state)
+{
+    box_audio_timeline_t *tl = &state->timeline;
+    box_audio_timeline_cancel(world, state, BOX_AUDIO_TIMELINE_OUTPUT, tl->clock);
+    ecs_vec_clear(&tl->anchors);
+    tl->playing = false;
+    tl->click = 0;
+    tl->beat_sent = false;
 }
 
 void box_audio_timeline_update(

@@ -115,7 +115,3 @@ void Skin_clip_moves_vertices_and_shadow(void) {
     test_assert(abs(blue_count[1] - blue_count[0]) < blue_count[0] / 3);
     test_assert(abs(red_count[1] - red_count[0]) < red_count[0] / 5);
 }
-
-void Skin_plays_without_uploads(void) {
-}
-

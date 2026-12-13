@@ -398,7 +398,7 @@ static void box_gpu_target_configure(
     t->depth_view = box_gpu_depth_sample_view(t->depth);
     t->depth_attachment = wgpuTextureCreateView(t->depth, NULL);
 
-    box_gpu_count(gpu, BOX_GPU_STAT_CONFIGURED);
+    gpu->pending.configured ++;
     ecs_os_mutex_lock(gpu->lock);
     gpu->stats.width = d->width;
     gpu->stats.height = d->height;
@@ -521,7 +521,8 @@ static void box_gpu_target_free(
     }
 
     ecs_os_free(t);
-    box_gpu_count(gpu, BOX_GPU_STAT_DESTROYED);
+    gpu->pending.destroyed ++;
+    gpu->pending.targets --;
 }
 
 /** Create a target from its description.
@@ -545,7 +546,8 @@ static void box_gpu_target_create(
     }
 
     ecs_map_insert_ptr(&gpu->targets, handle, t);
-    box_gpu_count(gpu, BOX_GPU_STAT_CREATED);
+    gpu->pending.created ++;
+    gpu->pending.targets ++;
     box_gpu_target_configure(gpu, t);
 }
 
@@ -807,7 +809,7 @@ void box_gpu_target_render(
         box_gpu_capture_write(gpu, t, box_render_packet_data(packet, frame->capture));
     }
 
-    box_gpu_count(gpu, BOX_GPU_STAT_FRAMES);
+    gpu->pending.frames ++;
 done:
     gpu->rendering = 0;
 }

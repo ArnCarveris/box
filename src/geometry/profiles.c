@@ -104,288 +104,88 @@ static void box_path2_corners(
     }
 }
 
-static bool box_profile_resolve(const ecs_world_t *world, ecs_entity_t entity,
-    ecs_entity_t contour, int steps, ecs_vec_t *data, int *outer, ecs_vec_t *corners)
+/** Reason a resolve fails when a surface asset is not finite or the asset buffer is full */
+#define BOX_ASSET_FAILED "surface assets are not finite or exceed capacity"
+
+/** Sample the outer path and holes of a Profile2D, or an open contour Path2D, into profile
+ * points: x and y, the ring (0 for the outer path) and the index of the next point. The outer
+ * path runs counter-clockwise and the holes clockwise.
+ *
+ * @param world The world
+ * @param entity The Profile2D entity, 0 for a contour
+ * @param contour The contour Path2D entity, 0 for a profile
+ * @param steps Steps of each curve segment, 0 for the default
+ * @param data Receives the profile points
+ * @param outer Receives the number of points of the outer path
+ * @param corners Receives the corner flag of each point, NULL to skip
+ * @return NULL when the profile resolves, otherwise the reason it does not
+ */
+static const char* box_profile_resolve(
+    const ecs_world_t *world,
+    ecs_entity_t entity,
+    ecs_entity_t contour,
+    int steps,
+    ecs_vec_t *data,
+    int *outer,
+    ecs_vec_t *corners)
 {
+    const char *reason = NULL;
+    ecs_vec_t samples = {0};
+    int *flags = NULL;
     steps = box_path_steps(steps);
     const Profile2D *profile = entity && ecs_is_alive(world, entity) ?
         ecs_get(world, entity, Profile2D) : NULL;
-    if ((!profile && !contour) || (entity && contour)) {
-        return false;
+    if (entity && contour) {
+        reason = "set exactly one of profile or contour";
+        goto done;
     }
+
+    if (!profile && !contour) {
+        reason = "missing Profile2D with a closed outer Path2D";
+        goto done;
+    }
+
     int holes = profile ? ecs_vec_count(&profile->holes) : 0;
     const ecs_entity_t *hole = profile ? ecs_vec_first(&profile->holes) : NULL;
-    if (holes < 0 || (holes && !hole)) {
-        return false;
-    }
-    for (int ring = 0; ring <= holes; ring ++) {
+    for (int ring = 0; !reason && ring <= holes; ring ++) {
         ecs_entity_t path_entity = ring ? hole[ring - 1] : (profile ? profile->outer : contour);
-        const Path2D *path = path_entity && ecs_is_alive(world, path_entity) ?
-            ecs_get(world, path_entity, Path2D) : NULL;
-        if (!path || path->closed != (profile != NULL)) {
-            return false;
+        ecs_vec_clear(&samples);
+        reason = box_path_check(world, path_entity, false, profile != NULL, steps, &samples);
+        if (reason) {
+            goto done;
         }
-        ecs_vec_t samples = {0};
-        if (!box_path2_sample_steps(world, path_entity, steps, &samples)) {
-            ecs_vec_fini_t(NULL, &samples, vec2);
-            return false;
-        }
+
         int count = ecs_vec_count(&samples), first = ecs_vec_count(data);
         const vec2 *points = ecs_vec_first(&samples);
-        if (count < (profile ? 3 : 2)) {
-            ecs_vec_fini_t(NULL, &samples, vec2);
-            return false;
-        }
         double area = box_path_signed_area((const float*)points, count);
-        if (profile && fabs(area) < 1e-8) {
-            ecs_vec_fini_t(NULL, &samples, vec2);
-            return false;
-        }
         bool reverse = profile && ((area > 0) != (ring == 0));
-        int *flags = NULL;
         if (corners) {
+            ecs_os_free(flags);
             flags = ecs_os_calloc_n(int, count);
-            if (!flags) {
-                ecs_vec_fini_t(NULL, &samples, vec2);
-                return false;
-            }
             if (profile) {
-                box_path2_corners(path, steps, count, flags);
+                box_path2_corners(ecs_get(world, path_entity, Path2D), steps, count, flags);
             }
         }
-        for (int i = 0; i < count; i ++) {
+
+        for (int i = 0; !reason && i < count; i ++) {
             int index = reverse ? count - 1 - i : i;
             int next = i + 1 == count ? (profile ? first : first + i) : first + i + 1;
             if (!box_asset_append(data, (vec4){points[index][0], points[index][1], ring, next})) {
-                ecs_os_free(flags);
-                ecs_vec_fini_t(NULL, &samples, vec2);
-                return false;
-            }
-            if (corners) {
+                reason = BOX_ASSET_FAILED;
+            } else if (corners) {
                 *ecs_vec_append_t(NULL, corners, int) = flags[index];
             }
         }
-        ecs_os_free(flags);
+
         if (!ring) {
             *outer = count;
         }
-        ecs_vec_fini_t(NULL, &samples, vec2);
     }
-    return true;
-}
-
-/** Compute the 2D cross product of (b - a) and (c - a) in double precision.
- *
- * @param a The origin point
- * @param b The first point
- * @param c The second point
- * @return The signed cross product, positive if a, b, c turn counterclockwise
- */
-static double box_cross2(
-    const float *a,
-    const float *b,
-    const float *c)
-{
-    return ((double)b[0] - a[0]) * ((double)c[1] - a[1]) -
-        ((double)b[1] - a[1]) * ((double)c[0] - a[0]);
-}
-
-/** Test whether two 2D points are exactly equal.
- *
- * @param a The first point
- * @param b The second point
- * @return True if both coordinates are equal
- */
-static bool box_equal2(
-    const float *a,
-    const float *b)
-{
-    return a[0] == b[0] && a[1] == b[1];
-}
-
-/** Test whether segments ab and cd intersect, ignoring segments that share an endpoint.
- *
- * @param a Start of the first segment
- * @param b End of the first segment
- * @param c Start of the second segment
- * @param d End of the second segment
- * @return True if the segments intersect and share no endpoint
- */
-static bool box_intersects(
-    const float *a,
-    const float *b,
-    const float *c,
-    const float *d)
-{
-    return !(box_equal2(a, c) || box_equal2(a, d) || box_equal2(b, c) || box_equal2(b, d)) &&
-        box_cross2(a, b, c) * box_cross2(a, b, d) <= 0 &&
-        box_cross2(c, d, a) * box_cross2(c, d, b) <= 0;
-}
-
-/** Even-odd point in polygon test over profile points linked by their next index (w).
- *
- * @param points The profile points
- * @param count Number of points
- * @param x The x coordinate of the test point
- * @param z The z coordinate of the test point
- * @return True if the point is inside
- */
-static bool box_polygon_contains(
-    const vec4 *points,
-    int count,
-    float x,
-    float z)
-{
-    bool inside = false;
-    for (int i = 0; i < count; i ++) {
-        const float *a = points[i], *b = points[(int)points[i][3]];
-        if ((a[1] > z) != (b[1] > z) &&
-            x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0])
-        {
-            inside = !inside;
-        }
-    }
-
-    return inside;
-}
-
-/** Triangulate a profile by bridging holes into the outer ring and ear clipping.
- *
- * @param points The profile points, outer ring first followed by hole rings
- * @param count Number of points
- * @param outer Number of points in the outer ring
- * @param triangles Output vector of int triangle indices, cleared on failure
- * @return True if triangulation succeeded
- */
-static bool box_triangulate(
-    const vec4 *points,
-    int count,
-    int outer,
-    ecs_vec_t *triangles)
-{
-    bool success = false;
-    if (count > INT_MAX / (int)(sizeof(int) * 9)) {
-        ecs_err("profile triangulation capacity exceeded");
-        goto error;
-    }
-
-    int capacity = count * 3;
-    int *polygon = ecs_os_malloc_n(int, capacity);
-    int *merged = ecs_os_malloc_n(int, capacity);
-    if (!polygon || !merged) {
-        ecs_os_free(polygon);
-        ecs_os_free(merged);
-        goto error;
-    }
-
-    int length = outer;
-    for (int i = 0; i < outer; i ++) {
-        polygon[i] = i;
-    }
-
-    for (int first = outer; first < count;) {
-        int end = first + 1;
-        while (end < count && points[end][2] == points[first][2]) {
-            end ++;
-        }
-
-        int n = end - first, best_i = -1, best_j = -1;
-        double best = INFINITY;
-        for (int i = 0; i < length; i ++) {
-            for (int j = first; j < end; j ++) {
-                const float *a = points[polygon[i]], *b = points[j];
-                bool valid = box_polygon_contains(points, count,
-                    (a[0] + b[0]) * 0.5f, (a[1] + b[1]) * 0.5f);
-                for (int k = 0; valid && k < count; k ++) {
-                    valid = !box_intersects(a, b, points[k], points[(int)points[k][3]]);
-                }
-
-                for (int k = 0; valid && k < length; k ++) {
-                    valid = !box_intersects(a, b, points[polygon[k]],
-                        points[polygon[(k + 1) % length]]);
-                }
-
-                double dx = (double)a[0] - b[0], dy = (double)a[1] - b[1];
-                double distance = dx * dx + dy * dy;
-                if (valid && distance < best) {
-                    best = distance;
-                    best_i = i;
-                    best_j = j - first;
-                }
-            }
-        }
-
-        if (best_i < 0 || length + n + 2 > capacity) {
-            goto done;
-        }
-
-        int next = 0;
-        for (int i = 0; i < length; i ++) {
-            merged[next ++] = polygon[i];
-            if (i == best_i) {
-                for (int j = 0; j <= n; j ++) {
-                    merged[next ++] = first + (best_j + j) % n;
-                }
-
-                merged[next ++] = polygon[i];
-            }
-        }
-
-        int *swap = polygon;
-        polygon = merged;
-        merged = swap;
-        length = next;
-        first = end;
-    }
-    while (length > 2) {
-        bool found = false;
-        for (int i = 0; i < length; i ++) {
-            int ia = polygon[(i + length - 1) % length], ib = polygon[i];
-            int ic = polygon[(i + 1) % length];
-            const float *a = points[ia], *b = points[ib], *c = points[ic];
-            bool ear = box_cross2(a, b, c) > 1e-8;
-            for (int j = 0; ear && j < length; j ++) {
-                const float *p = points[polygon[j]];
-                if (box_equal2(p, a) || box_equal2(p, b) || box_equal2(p, c)) {
-                    continue;
-                }
-
-                if (box_cross2(a, b, p) >= -1e-8 && box_cross2(b, c, p) >= -1e-8 &&
-                    box_cross2(c, a, p) >= -1e-8)
-                {
-                    ear = false;
-                }
-            }
-
-            if (ear) {
-                *ecs_vec_append_t(NULL, triangles, int) = ia;
-                *ecs_vec_append_t(NULL, triangles, int) = ib;
-                *ecs_vec_append_t(NULL, triangles, int) = ic;
-                for (int j = i; j + 1 < length; j ++) {
-                    polygon[j] = polygon[j + 1];
-                }
-
-                length --;
-                found = true;
-                break;
-            }
-        }
-
-        if (!found) {
-            goto done;
-        }
-    }
-
-    success = true;
 done:
-    ecs_os_free(polygon);
-    ecs_os_free(merged);
-    if (!success) {
-        ecs_vec_clear(triangles);
-        ecs_err("profile triangulation failed");
-    }
-error:
-    return success;
+    ecs_os_free(flags);
+    ecs_vec_fini_t(NULL, &samples, vec2);
+
+    return reason;
 }
 
 /** Normal of the side wall over the profile edge from a to b, in the XZ plane.
@@ -469,239 +269,425 @@ static bool box_profile_normals(
     return result;
 }
 
-static bool box_path_pack(const ecs_world_t *world, ecs_entity_t entity, bool three,
-    ecs_vec_t *data, int *offset, int *count)
+/** Pack the cubic segments of a path into a surface asset buffer, four points per segment.
+ *
+ * @param world The world
+ * @param entity The path entity
+ * @param three True for a Path3D, false for a Path2D
+ * @param data The asset buffer
+ * @param offset Receives the index of the first packed vector in the surface
+ * @param count Receives the number of segments
+ * @return NULL when the path is packed, otherwise the reason it is not
+ */
+static const char* box_path_pack(
+    const ecs_world_t *world,
+    ecs_entity_t entity,
+    bool three,
+    ecs_vec_t *data,
+    int *offset,
+    int *count)
 {
-    if (!entity || !ecs_is_alive(world, entity)) {
-        return false;
+    const char *reason = box_path_check(world, entity, three, -1, 0, NULL);
+    if (reason) {
+        goto done;
     }
+
     const Path2D *p2 = three ? NULL : ecs_get(world, entity, Path2D);
     const Path3D *p3 = three ? ecs_get(world, entity, Path3D) : NULL;
-    vec3 test;
-    if (three ? !box_path3_evaluate(p3, 0, test) : !box_path2_evaluate(p2, 0, test)) {
-        return false;
-    }
     *offset = 24 + ecs_vec_count(data);
     *count = three ? box_path3_count(p3) : box_path2_count(p2);
-    for (int i = 0; i < *count; i ++) {
+    for (int i = 0; !reason && i < *count; i ++) {
         vec3 cubic[4];
         if (three) {
             box_path3_cubic(p3, i, cubic);
         } else {
             box_path2_cubic(p2, i, cubic);
         }
-        for (int k = 0; k < 4; k ++) {
+
+        for (int k = 0; !reason && k < 4; k ++) {
             if (!box_asset_append(data, (vec4){cubic[k][0], cubic[k][1], cubic[k][2], 0})) {
-                return false;
+                reason = BOX_ASSET_FAILED;
             }
         }
     }
-    return true;
+done:
+    return reason;
 }
 
-static bool box_resolve(const ecs_world_t *world, const void *value, int kind,
-    box_surface_data_t *d, vec3 min, vec3 max)
+/** Pack the profile path and the inner path of a Lathe and compute its bounds.
+ *
+ * @param world The world
+ * @param s The Lathe
+ * @param data The asset buffer
+ * @param d The surface to fill
+ * @param min The minimum corner of the bounds to fill
+ * @param max The maximum corner of the bounds to fill
+ * @return NULL when the paths resolve, otherwise the reason they do not
+ */
+static const char* box_resolve_lathe(
+    const ecs_world_t *world,
+    const Lathe *s,
+    ecs_vec_t *data,
+    box_surface_data_t *d,
+    vec3 min,
+    vec3 max)
+{
+    int offset = 0, segments = 0;
+    const char *reason = box_path_pack(world, s->profile, false, data, &offset, &segments);
+    if (reason) {
+        goto done;
+    }
+
+    d->p[4][0] = offset;
+    d->p[4][1] = segments;
+    if (s->inner) {
+        reason = box_path_pack(world, s->inner, false, data, &offset, &segments);
+        if (reason) {
+            goto done;
+        }
+
+        d->p[4][2] = offset;
+        d->p[4][3] = segments;
+        d->p[1][0] = 1;
+    }
+
+    const vec4 *points = ecs_vec_first(data);
+    for (int i = 0; i < ecs_vec_count(data); i ++) {
+        float r = fabsf(points[i][0]);
+        min[0] = min[2] = fminf(min[0], -r);
+        max[0] = max[2] = fmaxf(max[0], r);
+        min[1] = fminf(min[1], points[i][1]);
+        max[1] = fmaxf(max[1], points[i][1]);
+    }
+done:
+    return reason;
+}
+
+/** Pack the path of a Sweep with its frames and length table.
+ *
+ * @param world The world
+ * @param s The Sweep
+ * @param data The asset buffer
+ * @param d The surface to fill
+ * @return NULL when the path resolves, otherwise the reason it does not
+ */
+static const char* box_resolve_sweep(
+    const ecs_world_t *world,
+    const Sweep *s,
+    ecs_vec_t *data,
+    box_surface_data_t *d)
+{
+    const char *reason = NULL;
+    vec4 *frames = NULL;
+    int offset = 0, segments = 0;
+    if (!s->profile == !s->contour) {
+        reason = "set exactly one of profile or contour";
+        goto done;
+    }
+
+    if (!box_path_finite(s->scale, 2) || !isfinite(s->taper) || !isfinite(s->roll)) {
+        reason = "scale, taper, and roll must be finite";
+        goto done;
+    }
+
+    reason = box_path_pack(world, s->path, true, data, &offset, &segments);
+    if (reason) {
+        goto done;
+    }
+
+    d->p[4][0] = offset;
+    d->p[4][1] = segments;
+    d->p[1][1] = s->taper;
+    d->p[1][2] = s->roll;
+    d->p[2][0] = s->scale[0];
+    d->p[2][1] = s->scale[1];
+    d->p[4][3] = s->contour ? 0 : 1;
+    int64_t steps = (int64_t)segments * 32;
+    if (steps + 1 <= (1 << 24) - 24 - ecs_vec_count(data) &&
+        steps + 1 <= INT_MAX / (int)sizeof(vec4))
+    {
+        frames = ecs_os_malloc_n(vec4, steps + 1);
+    }
+
+    if (!frames) {
+        reason = BOX_ASSET_FAILED;
+        goto done;
+    }
+
+    d->assets = ecs_vec_first(data);
+    box_surface_build_frames(d, frames, (int)steps);
+    box_surface_build_lengths(d, frames, (int)steps, &d->p[9][2]);
+    d->assets = NULL;
+    d->p[8][0] = 24 + ecs_vec_count(data);
+    d->p[8][1] = (float)steps;
+    for (int i = 0; !reason && i <= steps; i ++) {
+        if (!box_asset_append(data, frames[i])) {
+            reason = BOX_ASSET_FAILED;
+        }
+    }
+done:
+    ecs_os_free(frames);
+
+    return reason;
+}
+
+/** Place the profile of each section of a Loft and compute its bounds.
+ *
+ * @param world The world
+ * @param loft The Loft
+ * @param steps Steps of each curve segment of the profiles
+ * @param profile The resolved profile of the first section
+ * @param outer Number of points of the outer path of the first section
+ * @param data The asset buffer
+ * @param d The surface to fill
+ * @param min The minimum corner of the bounds to fill
+ * @param max The maximum corner of the bounds to fill
+ * @return NULL when the sections resolve, otherwise the reason they do not
+ */
+static const char* box_resolve_loft(
+    const ecs_world_t *world,
+    const Loft *loft,
+    int steps,
+    const ecs_vec_t *profile,
+    int outer,
+    ecs_vec_t *data,
+    box_surface_data_t *d,
+    vec3 min,
+    vec3 max)
+{
+    const char *reason = NULL;
+    const LoftSection *sections = ecs_vec_first(&loft->sections);
+    const vec4 *points = ecs_vec_first(profile);
+    int count = ecs_vec_count(profile);
+    ecs_vec_t next = {0};
+    d->p[4][0] = 24 + ecs_vec_count(data);
+    for (int section = 0; !reason && section < ecs_vec_count(&loft->sections); section ++) {
+        int next_outer = 0;
+        const LoftSection *s = &sections[section];
+        ecs_vec_clear(&next);
+        if (!box_path_finite(s->offset, 3) || !box_path_finite(s->rotation, 3)) {
+            reason = "section offsets and rotations must be finite";
+            goto done;
+        }
+
+        if (!box_path_finite(s->scale, 2)) {
+            reason = "section scale must be finite";
+            goto done;
+        }
+
+        if (section) {
+            reason = box_profile_resolve(world, s->profile, 0, steps, &next, &next_outer, NULL);
+            if (reason) {
+                goto done;
+            }
+        }
+
+        const vec4 *samples = section ? ecs_vec_first(&next) : points;
+        bool match = !section || (ecs_vec_count(&next) == count && next_outer == outer);
+        for (int i = 0; match && i < count; i ++) {
+            match = samples[i][2] == points[i][2] && samples[i][3] == points[i][3];
+        }
+
+        if (!match) {
+            reason = "section profiles must have the same holes and point counts";
+            goto done;
+        }
+
+        mat4 rotation;
+        glm_euler_yxz(ECS_CONST_CAST(float*, s->rotation), rotation);
+        for (int i = 0; !reason && i < count; i ++) {
+            vec3 p = {samples[i][0] * s->scale[0], 0, samples[i][1] * s->scale[1]};
+            glm_mat4_mulv3(rotation, p, 1, p);
+            glm_vec3_add(p, ECS_CONST_CAST(float*, s->offset), p);
+            if (!box_asset_append(data, (vec4){p[0], p[1], p[2], 0})) {
+                reason = BOX_ASSET_FAILED;
+            }
+
+            glm_vec3_minv(min, p, min);
+            glm_vec3_maxv(max, p, max);
+        }
+    }
+done:
+    ecs_vec_fini_t(NULL, &next, vec4);
+
+    return reason;
+}
+
+/** Triangulate the caps of a profile and append the triangles.
+ *
+ * @param profile The resolved profile
+ * @param outer Number of points of the outer path
+ * @param data The asset buffer
+ * @param d The surface to fill
+ * @return NULL when the profile triangulates, otherwise the reason it does not
+ */
+static const char* box_resolve_caps(
+    const ecs_vec_t *profile,
+    int outer,
+    ecs_vec_t *data,
+    box_surface_data_t *d)
+{
+    const char *reason = NULL;
+    ecs_vec_t triangles = {0};
+    if (!box_triangulate(ecs_vec_first(profile), ecs_vec_count(profile), outer, &triangles)) {
+        reason = "profile does not triangulate; keep holes inside the outer path and apart";
+        goto done;
+    }
+
+    d->p[7][0] = 24 + ecs_vec_count(data);
+    d->p[7][1] = ecs_vec_count(&triangles) / 3;
+    const int *indices = ecs_vec_first(&triangles);
+    for (int i = 0; !reason && i < ecs_vec_count(&triangles); i += 3) {
+        if (!box_asset_append(data, (vec4){indices[i], indices[i + 1], indices[i + 2], 0})) {
+            reason = BOX_ASSET_FAILED;
+        }
+    }
+done:
+    ecs_vec_fini_t(NULL, &triangles, int);
+
+    return reason;
+}
+
+/** Resolve a Sweep, Loft, Lathe or ProfileExtrusion to its surface: pack its paths, sample its
+ * profiles, build the frames of a Sweep, triangulate the caps and compute the bounds.
+ *
+ * A beveled ProfileExtrusion also gets the side normals of its profile, with its corners kept,
+ * at the index in p[8][2]; they are the smooth normals of p[8][0] when the extrusion is smooth.
+ *
+ * @param world The world
+ * @param value The value
+ * @param kind The kind of the shape: 1 Sweep, 2 Loft, 3 Lathe, 7 ProfileExtrusion
+ * @param rims Whether the value is a beveled ProfileExtrusion
+ * @param d The surface to fill, zeroed when the value does not resolve
+ * @param min The minimum corner of the bounds to fill
+ * @param max The maximum corner of the bounds to fill
+ * @return NULL when the value resolves, otherwise the reason it does not
+ */
+static const char* box_resolve(
+    const ecs_world_t *world,
+    const void *value,
+    int kind,
+    bool rims,
+    box_surface_data_t *d,
+    vec3 min,
+    vec3 max)
 {
     ecs_vec_t data = {0}, profile = {0}, corners = {0};
-    int outer = 0, count = 0, offset = 0, segments = 0;
-    bool start = false, end = false, ok = false;
+    int outer = 0, count = 0;
+    bool start = false, end = false;
+    const char *reason = NULL;
+    ecs_entity_t entity = 0, contour = 0;
+    int steps = BOX_PATH_STEPS;
     glm_vec3_broadcast(INFINITY, min);
     glm_vec3_broadcast(-INFINITY, max);
     if (kind == 3) {
         const Lathe *s = value;
-        if (!box_path_pack(world, s->profile, false, &data, &offset, &segments)) {
-            goto done;
+        reason = box_resolve_lathe(world, s, &data, d, min, max);
+        start = s->cap_start;
+        end = s->cap_end;
+    } else if (kind == 1) {
+        const Sweep *s = value;
+        entity = s->profile;
+        contour = s->contour;
+        steps = s->segments;
+        start = s->cap_start && !contour;
+        end = s->cap_end && !contour;
+        reason = box_resolve_sweep(world, s, &data, d);
+    } else if (kind == 2) {
+        const Loft *s = value;
+        if (ecs_vec_count(&s->sections) < 2) {
+            reason = "at least two sections are required";
+        } else {
+            entity = ((const LoftSection*)ecs_vec_first(&s->sections))->profile;
+            d->p[0][2] = ecs_vec_count(&s->sections);
         }
-        d->p[4][0] = offset;
-        d->p[4][1] = segments;
-        if (s->inner) {
-            if (!box_path_pack(world, s->inner, false, &data, &offset, &segments)) {
-                goto done;
-            }
-            d->p[4][2] = offset;
-            d->p[4][3] = segments;
-            d->p[1][0] = 1;
-        }
-        const vec4 *points = ecs_vec_first(&data);
-        for (int i = 0; i < ecs_vec_count(&data); i ++) {
-            float r = fabsf(points[i][0]);
-            min[0] = min[2] = fminf(min[0], -r);
-            max[0] = max[2] = fmaxf(max[0], r);
-            min[1] = fminf(min[1], points[i][1]);
-            max[1] = fmaxf(max[1], points[i][1]);
-        }
+
+        steps = s->segments;
         start = s->cap_start;
         end = s->cap_end;
     } else {
-        ecs_entity_t entity = 0, contour = 0;
-        int steps = BOX_PATH_STEPS;
-        const Loft *loft = kind == 2 ? value : NULL;
-        const LoftSection *sections = loft ? ecs_vec_first(&loft->sections) : NULL;
-        int section_count = loft ? ecs_vec_count(&loft->sections) : 0;
-        if (kind == 1) {
-            const Sweep *s = value;
-            entity = s->profile;
-            contour = s->contour;
-            steps = s->segments;
-            if (!box_path_finite(s->scale, 2) || !isfinite(s->taper) || !isfinite(s->roll) ||
-                !box_path_pack(world, s->path, true, &data, &offset, &segments))
-            {
-                goto done;
-            }
-            d->p[4][0] = offset;
-            d->p[4][1] = segments;
-            d->p[1][1] = s->taper;
-            d->p[1][2] = s->roll;
-            d->p[2][0] = s->scale[0];
-            d->p[2][1] = s->scale[1];
-            start = s->cap_start && !contour;
-            end = s->cap_end && !contour;
-            d->p[4][3] = contour ? 0 : 1;
-            int64_t steps = (int64_t)segments * 32;
-            if (steps + 1 > (1 << 24) - 24 - ecs_vec_count(&data) ||
-                steps + 1 > INT_MAX / (int)sizeof(vec4))
-            {
-                goto done;
-            }
-            vec4 *frames = ecs_os_malloc_n(vec4, steps + 1);
-            if (!frames) {
-                goto done;
-            }
-            d->assets = ecs_vec_first(&data);
-            box_surface_build_frames(d, frames, (int)steps);
-            box_surface_build_lengths(d, frames, (int)steps, &d->p[9][2]);
-            d->assets = NULL;
-            d->p[8][0] = 24 + ecs_vec_count(&data);
-            d->p[8][1] = (float)steps;
-            for (int i = 0; i <= steps; i ++) {
-                if (!box_asset_append(&data, frames[i])) {
-                    ecs_os_free(frames);
-                    goto done;
-                }
-            }
-            ecs_os_free(frames);
-        } else if (kind == 2) {
-            if (section_count < 2 || !sections) {
-                goto done;
-            }
-            entity = sections[0].profile;
-            steps = loft->segments;
-            start = loft->cap_start;
-            end = loft->cap_end;
-            d->p[0][2] = section_count;
-        } else {
-            const ProfileExtrusion *s = value;
-            entity = s->profile;
-            if (!isfinite(s->depth)) {
-                goto done;
-            }
-            d->p[1][1] = fabsf(s->depth);
-            start = s->cap_start;
-            end = s->cap_end;
+        const ProfileExtrusion *s = value;
+        entity = s->profile;
+        if (!isfinite(s->depth)) {
+            reason = "depth must be finite";
         }
-        if (!box_profile_resolve(world, entity, contour, steps, &profile, &outer, &corners)) {
-            goto done;
-        }
-        count = ecs_vec_count(&profile);
-        d->p[5][0] = 24 + ecs_vec_count(&data);
-        d->p[5][1] = count;
-        d->p[5][2] = outer;
-        d->p[1][0] = count > outer;
-        const vec4 *points = ecs_vec_first(&profile);
-        d->p[6][0] = d->p[6][2] = INFINITY;
-        d->p[6][1] = d->p[6][3] = -INFINITY;
-        for (int i = 0; i < count; i ++) {
-            if (!box_asset_append(&data, points[i])) {
-                goto done;
-            }
-            d->p[6][0] = fminf(d->p[6][0], points[i][0]);
-            d->p[6][1] = fmaxf(d->p[6][1], points[i][0]);
-            d->p[6][2] = fminf(d->p[6][2], points[i][1]);
-            d->p[6][3] = fmaxf(d->p[6][3], points[i][1]);
-        }
-        if (kind == 1) {
-            float radius = hypotf(fmaxf(fabsf(d->p[6][0]), fabsf(d->p[6][1])) * d->p[2][0],
-                fmaxf(fabsf(d->p[6][2]), fabsf(d->p[6][3])) * d->p[2][1]);
-            radius *= fmaxf(1, fabsf(d->p[1][1]));
-            const vec4 *path = ecs_vec_first(&data);
-            for (int i = 0; i < segments * 4; i ++) {
-                for (int j = 0; j < 3; j ++) {
-                    min[j] = fminf(min[j], path[i][j] - radius);
-                    max[j] = fmaxf(max[j], path[i][j] + radius);
-                }
-            }
-        } else if (kind == 2) {
-            d->p[4][0] = 24 + ecs_vec_count(&data);
-            for (int section = 0; section < section_count; section ++) {
-                ecs_vec_t next = {0};
-                int next_outer = 0;
-                const LoftSection *s = &sections[section];
-                if (!box_path_finite(s->offset, 3) || !box_path_finite(s->rotation, 3) ||
-                    !box_path_finite(s->scale, 2) ||
-                    !box_profile_resolve(world, s->profile, 0, steps, &next, &next_outer, NULL))
-                {
-                    ecs_vec_fini_t(NULL, &next, vec4);
-                    goto done;
-                }
-                const vec4 *samples = ecs_vec_first(&next);
-                bool match = ecs_vec_count(&next) == count && next_outer == outer;
-                for (int i = 0; match && i < count; i ++) {
-                    match = samples[i][2] == points[i][2] && samples[i][3] == points[i][3];
-                }
-                if (!match) {
-                    ecs_vec_fini_t(NULL, &next, vec4);
-                    goto done;
-                }
-                mat4 rotation;
-                glm_euler_yxz(ECS_CONST_CAST(float*, s->rotation), rotation);
-                for (int i = 0; i < count; i ++) {
-                    vec3 p = {samples[i][0] * s->scale[0], 0, samples[i][1] * s->scale[1]};
-                    glm_mat4_mulv3(rotation, p, 1, p);
-                    glm_vec3_add(p, ECS_CONST_CAST(float*, s->offset), p);
-                    if (!box_path_finite(p, 3) ||
-                        !box_asset_append(&data, (vec4){p[0], p[1], p[2], 0}))
-                    {
-                        ecs_vec_fini_t(NULL, &next, vec4);
-                        goto done;
-                    }
-                    glm_vec3_minv(min, p, min);
-                    glm_vec3_maxv(max, p, max);
-                }
-                ecs_vec_fini_t(NULL, &next, vec4);
-            }
-        } else {
-            min[0] = d->p[6][0]; max[0] = d->p[6][1];
-            min[2] = d->p[6][2]; max[2] = d->p[6][3];
-            min[1] = -d->p[1][1] * 0.5f; max[1] = -min[1];
-            if (((const ProfileExtrusion*)value)->smooth) {
-                d->p[8][0] = 24 + ecs_vec_count(&data);
-                if (!box_profile_normals(points, ecs_vec_first(&corners), count, &data))
-                {
-                    goto done;
-                }
-            }
-        }
+
+        d->p[1][1] = fabsf(s->depth);
+        start = s->cap_start;
+        end = s->cap_end;
     }
-    if (kind != 3 && (start || end)) {
-        ecs_vec_t triangles = {0};
-        if (!box_triangulate(ecs_vec_first(&profile), count, outer, &triangles)) {
-            ecs_vec_fini_t(NULL, &triangles, int);
-            goto done;
-        }
-        d->p[7][0] = 24 + ecs_vec_count(&data);
-        d->p[7][1] = ecs_vec_count(&triangles) / 3;
-        const int *indices = ecs_vec_first(&triangles);
-        for (int i = 0; i < ecs_vec_count(&triangles); i += 3) {
-            if (!box_asset_append(&data, (vec4){indices[i], indices[i + 1], indices[i + 2], 0})) {
-                ecs_vec_fini_t(NULL, &triangles, int);
-                goto done;
-            }
-        }
-        ecs_vec_fini_t(NULL, &triangles, int);
+
+    if (reason || kind == 3) {
+        goto caps;
     }
-    if (!box_path_finite(min, 3) || !box_path_finite(max, 3)) {
+
+    reason = box_profile_resolve(world, entity, contour, steps, &profile, &outer, &corners);
+    if (reason) {
         goto done;
     }
+
+    count = ecs_vec_count(&profile);
+    d->p[5][0] = 24 + ecs_vec_count(&data);
+    d->p[5][1] = count;
+    d->p[5][2] = outer;
+    d->p[1][0] = count > outer;
+    const vec4 *points = ecs_vec_first(&profile);
+    d->p[6][0] = d->p[6][2] = INFINITY;
+    d->p[6][1] = d->p[6][3] = -INFINITY;
+    for (int i = 0; !reason && i < count; i ++) {
+        if (!box_asset_append(&data, points[i])) {
+            reason = BOX_ASSET_FAILED;
+        }
+
+        d->p[6][0] = fminf(d->p[6][0], points[i][0]);
+        d->p[6][1] = fmaxf(d->p[6][1], points[i][0]);
+        d->p[6][2] = fminf(d->p[6][2], points[i][1]);
+        d->p[6][3] = fmaxf(d->p[6][3], points[i][1]);
+    }
+
+    if (reason) {
+        goto done;
+    }
+
+    if (kind == 1) {
+        float radius = hypotf(fmaxf(fabsf(d->p[6][0]), fabsf(d->p[6][1])) * d->p[2][0],
+            fmaxf(fabsf(d->p[6][2]), fabsf(d->p[6][3])) * d->p[2][1]);
+        radius *= fmaxf(1, fabsf(d->p[1][1]));
+        const vec4 *path = ecs_vec_first(&data);
+        for (int i = 0; i < (int)d->p[4][1] * 4; i ++) {
+            for (int j = 0; j < 3; j ++) {
+                min[j] = fminf(min[j], path[i][j] - radius);
+                max[j] = fmaxf(max[j], path[i][j] + radius);
+            }
+        }
+    } else if (kind == 2) {
+        reason = box_resolve_loft(world, value, steps, &profile, outer, &data, d, min, max);
+    } else {
+        min[0] = d->p[6][0]; max[0] = d->p[6][1];
+        min[2] = d->p[6][2]; max[2] = d->p[6][3];
+        min[1] = -d->p[1][1] * 0.5f; max[1] = -min[1];
+        bool smooth = ((const ProfileExtrusion*)value)->smooth;
+        if (smooth || rims) {
+            d->p[8][0] = smooth ? 24 + ecs_vec_count(&data) : 0;
+            d->p[8][2] = 24 + ecs_vec_count(&data);
+            if (!box_profile_normals(points, ecs_vec_first(&corners), count, &data)) {
+                reason = BOX_ASSET_FAILED;
+            }
+        }
+    }
+caps:
+    if (!reason && kind != 3 && (start || end)) {
+        reason = box_resolve_caps(&profile, outer, &data, d);
+    }
+
+    if (!reason && (!box_path_finite(min, 3) || !box_path_finite(max, 3))) {
+        reason = "bounds must be finite";
+    }
+
+    if (reason) {
+        goto done;
+    }
+
     d->p[0][0] = kind;
     d->p[3][3] = 1 | (d->p[1][0] > 0 ? 2 : 0) | (start ? 4 : 0) | (end ? 8 : 0);
     d->asset_count = ecs_vec_count(&data);
@@ -710,18 +696,41 @@ static bool box_resolve(const ecs_world_t *world, const void *value, int kind,
         d->p[9][0] = box_surface_profile_length(d, 0);
         d->p[9][1] = count > outer ? box_surface_profile_length(d, 1) : 0;
     }
+
     data = (ecs_vec_t){0};
-    ok = true;
 done:
     ecs_vec_fini_t(NULL, &data, vec4);
     ecs_vec_fini_t(NULL, &profile, vec4);
     ecs_vec_fini_t(NULL, &corners, int);
-    if (!ok) {
+    if (reason) {
         *d = (box_surface_data_t){0};
         glm_vec3_zero(min);
         glm_vec3_zero(max);
     }
-    return ok;
+
+    return reason;
+}
+
+const char* box_asset_shape_error(
+    const ecs_world_t *world,
+    ecs_entity_t component,
+    const void *value)
+{
+    int kind = 7;
+    if (component == ecs_id(Sweep)) {
+        kind = 1;
+    } else if (component == ecs_id(Loft)) {
+        kind = 2;
+    } else if (component == ecs_id(Lathe)) {
+        kind = 3;
+    }
+
+    box_surface_data_t d = {0};
+    vec3 min, max;
+    const char *reason = box_resolve(world, value, kind, false, &d, min, max);
+    ecs_os_free(d.assets);
+
+    return reason;
 }
 
 /** Rims of a beveled ProfileExtrusion, quantized */
@@ -739,15 +748,24 @@ typedef struct box_asset_key_t {
     float rims[4];        /**< Rims, steps per rim and depth of a beveled ProfileExtrusion */
 } box_asset_key_t;
 
-static void box_asset_key(const ecs_world_t *world, const void *value, int kind,
+/** Key of a Sweep, Loft, Lathe or ProfileExtrusion: the steps and rings, the regions and kind of
+ * its resolved surface and a hash of the assets of the surface. A value that did not resolve
+ * has a zero key.
+ *
+ * @param value The value
+ * @param kind The kind of the shape
+ * @param surface The resolved surface of the value
+ * @param bevel The rims of a beveled ProfileExtrusion, NULL for none
+ * @param key The key, a box_asset_key_t
+ */
+static void box_asset_key(const void *value, int kind, const box_surface_data_t *surface,
     const box_profile_bevel_t *bevel, box_shape_key_t *key)
 {
     box_asset_key_t *k = (box_asset_key_t*)key;
-    box_surface_data_t d = {0};
-    vec3 min, max;
-    if (!box_resolve(world, value, kind, &d, min, max)) {
+    if (!surface || surface->p[0][0] == 0) {
         return;
     }
+    const box_surface_data_t d = *surface;
     int segments = 0, rings = 0;
     if (kind == 1) {
         segments = ((const Sweep*)value)->segments; rings = ((const Sweep*)value)->rings;
@@ -779,29 +797,23 @@ static void box_asset_key(const ecs_world_t *world, const void *value, int kind,
     }
     key->f[2] = d.p[4][1];
     key->f[3] = d.p[4][3];
-    ecs_os_free(d.assets);
 }
 
-static void box_asset_generate(const ecs_world_t *world, const void *value, int kind,
+/** Generate the mesh of a key of a Sweep, Loft, Lathe or ProfileExtrusion from its resolved
+ * surface, resolved with the steps of the key; the mesh keeps a copy of the surface assets.
+ *
+ * @param surface The resolved surface
+ * @param kind The kind of the shape
+ * @param key The key
+ * @param mesh The mesh
+ */
+static void box_asset_generate(const box_surface_data_t *surface, int kind,
     const box_shape_key_t *key, box_mesh_t *mesh)
 {
-    box_surface_data_t d = {0};
-    vec3 min, max;
-    Sweep sweep;
-    Loft loft;
-    /* The profile of a level of detail has the steps of its key */
-    if (kind == 1) {
-        sweep = *(const Sweep*)value;
-        sweep.segments = key->i[0];
-        value = &sweep;
-    } else if (kind == 2) {
-        loft = *(const Loft*)value;
-        loft.segments = key->i[0];
-        value = &loft;
-    }
-    if (!key->i[2] || !box_resolve(world, value, kind, &d, min, max)) {
+    if (!key->i[2] || !surface || surface->p[0][0] == 0) {
         return;
     }
+    const box_surface_data_t d = *surface;
     int count = (int)d.p[5][1], outer = (int)d.p[5][2];
     int rows = kind == 7 ? 1 : key->i[1];
     /* A Sweep puts a ring on each corner of its path, the other rings at even lengths between */
@@ -849,7 +861,6 @@ static void box_asset_generate(const ecs_world_t *world, const void *value, int 
     {
         ecs_err("surface mesh capacity exceeded");
         ecs_os_free(row_v);
-        ecs_os_free(d.assets);
         return;
     }
     uint64_t total_size = (uint64_t)vertices * sizeof(box_vertex_t) +
@@ -857,7 +868,6 @@ static void box_asset_generate(const ecs_world_t *world, const void *value, int 
     if (total_size > INT_MAX) {
         ecs_err("surface mesh allocation exceeds capacity");
         ecs_os_free(row_v);
-        ecs_os_free(d.assets);
         return;
     }
     mesh->vertices = ecs_os_malloc_n(box_vertex_t, vertices);
@@ -865,7 +875,6 @@ static void box_asset_generate(const ecs_world_t *world, const void *value, int 
     if (!mesh->vertices || !mesh->indices) {
         ecs_err("surface mesh allocation failed");
         ecs_os_free(row_v);
-        ecs_os_free(d.assets);
         box_mesh_fini(mesh);
         return;
     }
@@ -963,129 +972,102 @@ static void box_asset_generate(const ecs_world_t *world, const void *value, int 
         }
     }
     ecs_os_free(row_v);
-    mesh->surface_assets = d.assets;
+    mesh->surface_assets = ecs_os_memdup_n(d.assets, vec4, d.asset_count);
     mesh->surface_asset_count = d.asset_count;
 }
 
-#define BOX_ASSET_SHAPE(NAME, KIND) \
-static void box_##NAME##_key(const ecs_world_t *world, const void *value, box_shape_key_t *key) \
-{ \
-    box_asset_key(world, value, KIND, NULL, key); \
-} \
-static void box_##NAME##_generate(const ecs_world_t *world, const void *value, \
-    const box_shape_key_t *key, box_mesh_t *mesh) \
-{ \
-    box_asset_generate(world, value, KIND, key, mesh); \
-} \
-static void box_##NAME##_surface(const ecs_world_t *world, const void *value, \
-    box_surface_data_t *d, vec3 min, vec3 max) \
-{ \
-    box_resolve(world, value, KIND, d, min, max); \
+/** Value of a Sweep, Loft or Lathe at a level of detail */
+typedef union box_asset_value_t {
+    Sweep sweep; /**< Sweep */
+    Loft loft;   /**< Loft */
+    Lathe lathe; /**< Lathe */
+} box_asset_value_t;
+
+/** Get the value of a Sweep, Loft, Lathe or ProfileExtrusion at a level of detail. Per level the
+ * steps of the curved profile segments of a Sweep and a Loft halve down to 1, those around the
+ * axis of a Lathe down to 3, and the rings down to 3.
+ *
+ * @param in The value, the level, and the kind of the shape as context
+ * @param buf Storage for the value of a level
+ * @return The value of the level
+ */
+static const void* box_asset_level(
+    const box_shape_input_t *in,
+    box_asset_value_t *buf)
+{
+    int kind = (int)(intptr_t)in->ctx;
+    const void *result = in->value;
+    if (in->level > 0 && kind == 1) {
+        buf->sweep = *(const Sweep*)in->value;
+        buf->sweep.segments = box_shape_lod_count(
+            box_path_steps(buf->sweep.segments), 1, in->level);
+        buf->sweep.rings = box_shape_lod_count(
+            box_shape_steps(buf->sweep.rings, 24), 3, in->level);
+        result = &buf->sweep;
+    } else if (in->level > 0 && kind == 2) {
+        buf->loft = *(const Loft*)in->value;
+        buf->loft.segments = box_shape_lod_count(
+            box_path_steps(buf->loft.segments), 1, in->level);
+        buf->loft.rings = box_shape_lod_count(
+            box_shape_steps(buf->loft.rings, 24), 3, in->level);
+        result = &buf->loft;
+    } else if (in->level > 0 && kind == 3) {
+        buf->lathe = *(const Lathe*)in->value;
+        buf->lathe.segments = box_shape_lod_count(
+            box_shape_steps(buf->lathe.segments, 32), 3, in->level);
+        buf->lathe.rings = box_shape_lod_count(
+            box_shape_steps(buf->lathe.rings, 24), 3, in->level);
+        result = &buf->lathe;
+    }
+
+    return result;
 }
 
-BOX_ASSET_SHAPE(sweep, 1)
-BOX_ASSET_SHAPE(loft, 2)
-BOX_ASSET_SHAPE(lathe, 3)
-BOX_ASSET_SHAPE(profile, 7)
-
-/** Surface of the mesh of a key of a Sweep or a Loft: its profile resolved with the steps of
- * the key, as box_asset_generate resolves it.
+/** Key of a level of a Sweep, Loft, Lathe or ProfileExtrusion.
  *
- * @param world The world
- * @param value The Sweep or Loft
- * @param kind 1 for a Sweep, 2 for a Loft
- * @param key The key of the mesh
+ * @param in The value, the level, and the kind of the shape as context
+ * @param key The key
+ */
+static void box_asset_shape_key(
+    const box_shape_input_t *in,
+    box_shape_key_t *key)
+{
+    box_asset_value_t buf;
+    box_asset_key(box_asset_level(in, &buf), (int)(intptr_t)in->ctx, in->surface, NULL, key);
+}
+
+/** Generate the mesh of a key of a Sweep, Loft, Lathe or ProfileExtrusion.
+ *
+ * @param in The resolved surface of the level of the key, and the kind of the shape as
+ * context
+ * @param key The key
+ * @param mesh The mesh
+ */
+static void box_asset_shape_generate(
+    const box_shape_input_t *in,
+    const box_shape_key_t *key,
+    box_mesh_t *mesh)
+{
+    box_asset_generate(in->surface, (int)(intptr_t)in->ctx, key, mesh);
+}
+
+/** Surface of a level of a Sweep, Loft, Lathe or ProfileExtrusion: its profile resolved with
+ * the steps of the level, as box_asset_generate resolves it.
+ *
+ * @param in The value, the level, and the kind of the shape as context
  * @param d The surface to fill
  * @param min The minimum corner of the bounds to fill
  * @param max The maximum corner of the bounds to fill
  */
-static void box_asset_surface_key(const ecs_world_t *world, const void *value, int kind,
-    const box_shape_key_t *key, box_surface_data_t *d, vec3 min, vec3 max)
+static void box_asset_shape_surface(
+    const box_shape_input_t *in,
+    box_surface_data_t *d,
+    vec3 min,
+    vec3 max)
 {
-    Sweep sweep;
-    Loft loft;
-    if (kind == 1) {
-        sweep = *(const Sweep*)value;
-        sweep.segments = key->i[0];
-        value = &sweep;
-    } else {
-        loft = *(const Loft*)value;
-        loft.segments = key->i[0];
-        value = &loft;
-    }
-    box_resolve(world, value, kind, d, min, max);
-}
-
-static void box_sweep_surface_key(const ecs_world_t *world, const void *value,
-    const box_shape_key_t *key, box_surface_data_t *d, vec3 min, vec3 max)
-{
-    box_asset_surface_key(world, value, 1, key, d, min, max);
-}
-
-static void box_loft_surface_key(const ecs_world_t *world, const void *value,
-    const box_shape_key_t *key, box_surface_data_t *d, vec3 min, vec3 max)
-{
-    box_asset_surface_key(world, value, 2, key, d, min, max);
-}
-
-/** Key of a level of detail of a Sweep: the steps of the curved profile segments, at least 1,
- * and the rings along the path, at least 3, halved per level.
- *
- * @param world The world
- * @param value The Sweep
- * @param level The level
- * @param key The key
- */
-static void box_sweep_lod(
-    const ecs_world_t *world,
-    const void *value,
-    int32_t level,
-    box_shape_key_t *key)
-{
-    Sweep v = *(const Sweep*)value;
-    v.segments = box_shape_lod_count(box_path_steps(v.segments), 1, level);
-    v.rings = box_shape_lod_count(box_shape_steps(v.rings, 24), 3, level);
-    box_asset_key(world, &v, 1, NULL, key);
-}
-
-/** Key of a level of detail of a Loft: the steps of the curved profile segments, at least 1,
- * and the rings between the sections, at least 3, halved per level.
- *
- * @param world The world
- * @param value The Loft
- * @param level The level
- * @param key The key
- */
-static void box_loft_lod(
-    const ecs_world_t *world,
-    const void *value,
-    int32_t level,
-    box_shape_key_t *key)
-{
-    Loft v = *(const Loft*)value;
-    v.segments = box_shape_lod_count(box_path_steps(v.segments), 1, level);
-    v.rings = box_shape_lod_count(box_shape_steps(v.rings, 24), 3, level);
-    box_asset_key(world, &v, 2, NULL, key);
-}
-
-/** Key of a level of detail of a Lathe: the steps around the axis and along the profile, at
- * least 3, halved per level.
- *
- * @param world The world
- * @param value The Lathe
- * @param level The level
- * @param key The key
- */
-static void box_lathe_lod(
-    const ecs_world_t *world,
-    const void *value,
-    int32_t level,
-    box_shape_key_t *key)
-{
-    Lathe v = *(const Lathe*)value;
-    v.segments = box_shape_lod_count(box_shape_steps(v.segments, 32), 3, level);
-    v.rings = box_shape_lod_count(box_shape_steps(v.rings, 24), 3, level);
-    box_asset_key(world, &v, 3, NULL, key);
+    box_asset_value_t buf;
+    box_resolve(in->world, box_asset_level(in, &buf), (int)(intptr_t)in->ctx, false, d, min,
+        max);
 }
 
 /** Copy a Loft kept to generate its levels of detail from, with its own sections.
@@ -1137,62 +1119,45 @@ static void box_profile_bevel_of(
     out->steps = box_bevel_segments(bevel);
 }
 
-/** Key of a beveled ProfileExtrusion: the key of the extrusion with its rims and
- * the steps per rim in i[0], which the generator reads.
+/** Key of a level of a beveled ProfileExtrusion: the key of the extrusion with its rims and
+ * the steps per rim in i[0], which the generator reads, at least 2 and halved per level.
  *
- * @param world The world
- * @param value The ProfileExtrusion and the Bevel
+ * @param in The ProfileExtrusion and the Bevel, and the level
  * @param key The key
  */
 static void box_profile_bevel_key(
-    const ecs_world_t *world,
-    const void *value,
+    const box_shape_input_t *in,
     box_shape_key_t *key)
 {
+    box_bevel_extrusion_t v = *(const box_bevel_extrusion_t*)in->value;
     box_profile_bevel_t bevel;
-    box_profile_bevel_of(value, &bevel);
-    box_asset_key(world, value, 7, &bevel, key);
+    if (in->level > 0) {
+        v.bevel.segments = box_shape_lod_count(box_bevel_segments(&v.bevel), 2, in->level);
+    }
+
+    box_profile_bevel_of(&v, &bevel);
+    box_asset_key(&v, 7, in->surface, &bevel, key);
     key->i[0] = bevel.steps;
 }
 
-/** Key of a level of detail of a beveled ProfileExtrusion: the steps per rim, at least 2,
- * halved per level.
- *
- * @param world The world
- * @param value The ProfileExtrusion and the Bevel
- * @param level The level
- * @param key The key
- */
-static void box_profile_bevel_lod(
-    const ecs_world_t *world,
-    const void *value,
-    int32_t level,
-    box_shape_key_t *key)
-{
-    box_bevel_extrusion_t v = *(const box_bevel_extrusion_t*)value;
-    v.bevel.segments = box_shape_lod_count(box_bevel_segments(&v.bevel), 2, level);
-    box_profile_bevel_key(world, &v, key);
-}
-
 /** Surface of a beveled ProfileExtrusion: the surface of the extrusion without the bevel, with
- * the rim radii in p[2] so that picking hits the rounded caps through their triangles.
+ * the side normals of its profile that the generator insets the rims along, and the rim radii
+ * in p[2] so that picking hits the rounded caps through their triangles.
  *
- * @param world The world
- * @param value The ProfileExtrusion and the Bevel
+ * @param in The ProfileExtrusion and the Bevel
  * @param d The surface parameters to fill
  * @param min The minimum corner of the bounds to fill
  * @param max The maximum corner of the bounds to fill
  */
 static void box_profile_bevel_surface(
-    const ecs_world_t *world,
-    const void *value,
+    const box_shape_input_t *in,
     box_surface_data_t *d,
     vec3 min,
     vec3 max)
 {
-    if (box_resolve(world, value, 7, d, min, max)) {
+    if (!box_resolve(in->world, in->value, 7, true, d, min, max)) {
         box_profile_bevel_t bevel;
-        box_profile_bevel_of(value, &bevel);
+        box_profile_bevel_of(in->value, &bevel);
         d->p[2][0] = bevel.bottom;
         d->p[2][1] = bevel.top;
     }
@@ -1201,12 +1166,15 @@ static void box_profile_bevel_surface(
 /** Check whether the Bevel of a ProfileExtrusion rounds no cap edge.
  *
  * @param value The ProfileExtrusion and the Bevel
+ * @param ctx Unused
  * @return True when the extrusion resolves as a plain extrusion
  */
 static bool box_profile_bevel_flat(
-    const void *value)
+    const void *value,
+    void *ctx)
 {
     const box_bevel_extrusion_t *v = value;
+    (void)ctx;
     box_profile_bevel_t bevel;
     box_profile_bevel_of(v, &bevel);
 
@@ -1390,45 +1358,35 @@ static void box_profile_bevel_cap(
  * The rims belong to the wall of their contour. Their normals blend from the wall normal to the
  * cap normal and keep a small horizontal part at the cap, which only caps lack.
  *
- * @param world The world
- * @param value The ProfileExtrusion and the Bevel
+ * @param in The ProfileExtrusion and the Bevel
  * @param key The key
  * @param mesh The mesh
  */
 static void box_profile_bevel_generate(
-    const ecs_world_t *world,
-    const void *value,
+    const box_shape_input_t *in,
     const box_shape_key_t *key,
     box_mesh_t *mesh)
 {
-    const box_bevel_extrusion_t *v = value;
+    const box_bevel_extrusion_t *v = in->value;
     box_profile_bevel_t bevel;
-    box_surface_data_t d = {0};
-    ecs_vec_t profile = {0}, corners = {0}, normals = {0};
     vec2 *offsets = NULL;
     vec4 *rings = NULL;
-    int outer = 0;
-    vec3 min, max;
     box_profile_bevel_of(v, &bevel);
-    if (!key->i[2] || !box_resolve(world, value, 7, &d, min, max)) {
-        goto done;
-    }
-
-    int count = (int)d.p[5][1];
-    const vec4 *points = d.assets + (int)d.p[5][0] - 24;
-    const vec4 *smooth = d.p[8][0] > 0 ? d.assets + (int)d.p[8][0] - 24 : NULL;
-    float depth = d.p[1][1];
-    int regions = (int)d.p[3][3];
-    int steps = key->i[0];
-    if (!box_profile_resolve(world, v->host.profile, 0, BOX_PATH_STEPS, &profile, &outer,
-        &corners) ||
-        ecs_vec_count(&profile) != count || outer != (int)d.p[5][2] ||
-        !box_profile_normals(ecs_vec_first(&profile), ecs_vec_first(&corners), count, &normals))
+    if (!key->i[2] || !in->surface || in->surface->p[0][0] == 0 ||
+        in->surface->p[8][2] <= 0)
     {
         goto done;
     }
 
-    const vec4 *n = ecs_vec_first(&normals);
+    const box_surface_data_t d = *in->surface;
+
+    int count = (int)d.p[5][1], outer = (int)d.p[5][2];
+    const vec4 *points = d.assets + (int)d.p[5][0] - 24;
+    const vec4 *smooth = d.p[8][0] > 0 ? d.assets + (int)d.p[8][0] - 24 : NULL;
+    const vec4 *n = d.assets + (int)d.p[8][2] - 24;
+    float depth = d.p[1][1];
+    int regions = (int)d.p[3][3];
+    int steps = key->i[0];
     offsets = ecs_os_malloc_n(vec2, count);
     rings = ecs_os_malloc_n(vec4, (size_t)count * (size_t)(2 * (steps + 1) + 1));
     float limit = INFINITY;
@@ -1550,16 +1508,11 @@ static void box_profile_bevel_generate(
         }
     }
 
-    mesh->surface_assets = d.assets;
+    mesh->surface_assets = ecs_os_memdup_n(d.assets, vec4, d.asset_count);
     mesh->surface_asset_count = d.asset_count;
-    d.assets = NULL;
 done:
-    ecs_os_free(d.assets);
     ecs_os_free(offsets);
     ecs_os_free(rings);
-    ecs_vec_fini_t(NULL, &profile, vec4);
-    ecs_vec_fini_t(NULL, &corners, int);
-    ecs_vec_fini_t(NULL, &normals, vec4);
 }
 
 int32_t box_profile_region(
@@ -1738,8 +1691,10 @@ static void box_asset_consumer_set(
 }
 
 /** Observer that resolves the surfaces whose asset is deleted again once it is gone: deleting
- * an asset removes the GeometryUses pairs of its surfaces before its components. A pair that a
- * surface drops because it no longer uses the asset leaves the surface alone.
+ * an asset removes the GeometryUses pairs of its surfaces before its components.
+ *
+ * A pair that a surface drops because it no longer uses the asset leaves the surface alone, and
+ * so does a world that quits, which deletes the surfaces too.
  *
  * @param it The observer iterator
  */
@@ -1748,7 +1703,7 @@ static void box_asset_user_removed(
 {
     ecs_entity_t components[] = {
         ecs_id(Sweep), ecs_id(Loft), ecs_id(Lathe), ecs_id(ProfileExtrusion)};
-    int32_t count = it->other_table ? it->count : 0;
+    int32_t count = it->other_table && !ecs_should_quit(it->world) ? it->count : 0;
     ecs_vec_t uses;
     ecs_vec_init_t(NULL, &uses, ecs_entity_t, 0);
     for (int32_t i = 0; i < count; i ++) {
@@ -1777,7 +1732,8 @@ static void box_asset_user_removed(
 }
 
 /** Observer that marks the surfaces that use a changed or removed path or profile modified,
- * which resolves them again once the change is done.
+ * which resolves them again once the change is done. A world that quits, which deletes the
+ * surfaces too, leaves them alone.
  *
  * @param it The observer iterator
  */
@@ -1786,7 +1742,8 @@ static void box_asset_changed(
 {
     ecs_entity_t components[] = {
         ecs_id(Sweep), ecs_id(Loft), ecs_id(Lathe), ecs_id(ProfileExtrusion)};
-    for (int32_t j = 0; j < it->count; j ++) {
+    int32_t count = ecs_should_quit(it->world) ? 0 : it->count;
+    for (int32_t j = 0; j < count; j ++) {
         ecs_iter_t users = ecs_each_id(it->world, ecs_pair(GeometryUses, it->entities[j]));
         while (ecs_each_next(&users)) {
             for (int32_t i = 0; i < users.count; i ++) {
@@ -1809,18 +1766,19 @@ void box_geometry_profiles_init(
     box_owned_hooks(world, Loft, BOX_OWNED_VEC(Loft, sections, LoftSection));
     box_owned_hooks(world, Profile2D, BOX_OWNED_VEC(Profile2D, holes, ecs_entity_t));
     ecs_add_pair(world, ecs_id(Profile2D), EcsOnInstantiate, EcsInherit);
-    box_shape_register(world, &(box_shape_desc_t){.component = ecs_id(Sweep),
-        .key_world = box_sweep_key, .generate_world = box_sweep_generate,
-        .surface_world = box_sweep_surface, .lod_world = box_sweep_lod,
-        .surface_key_world = box_sweep_surface_key, .key_size = ECS_SIZEOF(box_asset_key_t)});
-    box_shape_register(world, &(box_shape_desc_t){.component = ecs_id(Loft),
-        .key_world = box_loft_key, .generate_world = box_loft_generate,
-        .surface_world = box_loft_surface, .lod_world = box_loft_lod,
-        .surface_key_world = box_loft_surface_key, .key_size = ECS_SIZEOF(box_asset_key_t)});
-    box_shape_register(world, &(box_shape_desc_t){.component = ecs_id(Lathe),
-        .key_world = box_lathe_key, .generate_world = box_lathe_generate,
-        .surface_world = box_lathe_surface, .lod_world = box_lathe_lod,
-        .key_size = ECS_SIZEOF(box_asset_key_t)});
+    const struct {
+        ecs_entity_t component;
+        int kind;
+    } shapes[] = {
+        { ecs_id(Sweep), 1 }, { ecs_id(Loft), 2 }, { ecs_id(Lathe), 3 },
+        { ecs_id(ProfileExtrusion), 7 }
+    };
+    for (int i = 0; i < 4; i ++) {
+        box_shape_register(world, &(box_shape_desc_t){.component = shapes[i].component,
+            .key = box_asset_shape_key, .generate = box_asset_shape_generate,
+            .surface = box_asset_shape_surface, .ctx = (void*)(intptr_t)shapes[i].kind,
+            .lod = shapes[i].kind != 7, .key_size = ECS_SIZEOF(box_asset_key_t)});
+    }
 
     box_shape_t *loft = box_mesh_cache_shape(box_mesh_cache_of(world), ecs_id(Loft));
     if (loft) {
@@ -1828,13 +1786,9 @@ void box_geometry_profiles_init(
         loft->value_fini = box_loft_value_fini;
     }
 
-    box_shape_register(world, &(box_shape_desc_t){.component = ecs_id(ProfileExtrusion),
-        .key_world = box_profile_key, .generate_world = box_profile_generate,
-        .surface_world = box_profile_surface,
-        .key_size = ECS_SIZEOF(box_asset_key_t)});
-    box_geometry_bevel_host(world, &(box_shape_desc_t){.key_world = box_profile_bevel_key,
-        .generate_world = box_profile_bevel_generate, .surface_world = box_profile_bevel_surface,
-        .lod_world = box_profile_bevel_lod, .key_size = ECS_SIZEOF(box_asset_key_t)},
+    box_geometry_bevel_host(world, &(box_shape_desc_t){.key = box_profile_bevel_key,
+        .generate = box_profile_bevel_generate, .surface = box_profile_bevel_surface,
+        .lod = true, .key_size = ECS_SIZEOF(box_asset_key_t)},
         ecs_id(ProfileExtrusion), ECS_SIZEOF(ProfileExtrusion),
         (ecs_size_t)offsetof(box_bevel_extrusion_t, bevel), ECS_SIZEOF(box_bevel_extrusion_t),
         box_profile_bevel_flat);

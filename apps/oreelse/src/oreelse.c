@@ -7,7 +7,8 @@
  * weapons, buildings, their animation and lights, drones, flora, placement, its preview, rocket.
  *
  * Gameplay systems match (OreGameState, Playing), the only pause. The look applies the render
- * quality tier in every state, in EcsPreStore; the particles play the effects of etc/particles.
+ * quality tier when it, a surface or the world view is set; the particles play the effects of
+ * etc/particles.
  * The stress test builds its base in EcsOnLoad, after the purge of the tile grid.
  */
 
@@ -16,6 +17,11 @@
 
 ECS_TAG_DECLARE(OreRunScript);
 ECS_TAG_DECLARE(OreGhost);
+ECS_TAG_DECLARE(OreWorkEmitter);
+ECS_TAG_DECLARE(OreDroneWeld);
+ECS_TAG_DECLARE(OreTurretHead);
+ECS_TAG_DECLARE(OreTurretFx);
+ECS_TAG_DECLARE(OreTurretHitFx);
 ECS_TAG_DECLARE(OreHoming);
 ECS_TAG_DECLARE(OreBarOf);
 
@@ -36,6 +42,7 @@ void OreelseImport(
     ECS_META_COMPONENT(world, OreView);
     ECS_META_COMPONENT(world, OreActions);
     ECS_META_COMPONENT(world, OrePlayer);
+    ECS_META_COMPONENT(world, OrePlayerRef);
     ECS_META_COMPONENT(world, OreLimb);
     ECS_META_COMPONENT(world, OrePlayerGait);
     ECS_META_COMPONENT(world, OreEffects);
@@ -71,13 +78,13 @@ void OreelseImport(
     ECS_META_COMPONENT(world, OreDroneBay);
     ECS_META_COMPONENT(world, OreDroneState);
     ECS_META_COMPONENT(world, OreDrone);
+    ECS_META_COMPONENT(world, OreDroneRotor);
     ECS_META_COMPONENT(world, OreStatusLamp);
-    ECS_META_COMPONENT(world, OreLamps);
+    ECS_META_COMPONENT(world, OreWorkRate);
     ECS_META_COMPONENT(world, OreSpinner);
     ECS_META_COMPONENT(world, OrePiston);
     ECS_META_COMPONENT(world, OreShake);
     ECS_META_COMPONENT(world, OreVent);
-    ECS_META_COMPONENT(world, OreWorkEmitter);
     ECS_META_COMPONENT(world, OreWorkLight);
     ECS_META_COMPONENT(world, OreBuilding);
     ECS_META_COMPONENT(world, OreModelBox);
@@ -138,6 +145,11 @@ void OreelseImport(
     ECS_META_COMPONENT(world, OreStressKit);
     ECS_TAG_DEFINE(world, OreRunScript);
     ECS_TAG_DEFINE(world, OreGhost);
+    ECS_TAG_DEFINE(world, OreWorkEmitter);
+    ECS_TAG_DEFINE(world, OreDroneWeld);
+    ECS_TAG_DEFINE(world, OreTurretHead);
+    ECS_TAG_DEFINE(world, OreTurretFx);
+    ECS_TAG_DEFINE(world, OreTurretHitFx);
     ECS_TAG_DEFINE(world, OreHoming);
     ECS_TAG_DEFINE(world, OreBarOf);
 

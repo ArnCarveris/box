@@ -14,12 +14,19 @@ DEFAULT_SITE = os.path.normpath(os.path.join(ROOT, "..", "..", "SanderMertens.gi
 ENGINE_APP = "apps/boxweb"
 ENGINE_NAME = "boxweb"
 ENGINE_DIR = "box"
-EMBEDDED = ("etc/shaders/", "etc/fonts/", "etc/luts/", "etc/environments/",
-            "etc/assets/", "etc/fps/", "etc/startup/", "etc/editor/")
 SKIP_EXT = (".py", ".pyc")
 
 INCLUDE_RE = re.compile(r"^\s*include\s+([\w./-]+)", re.M)
 PATH_RE = re.compile(r"\"(etc/[^\"]+)\"")
+
+
+def embedded():
+    """The folders the Emscripten build of the engine app embeds, from its project.json."""
+    app = os.path.join(ROOT, ENGINE_APP)
+    with open(os.path.join(app, "project.json")) as f:
+        embed = json.load(f)["lang.c"]["${os Emscripten}"]["embed"]
+    return tuple(rel(os.path.join(app, path)) + "/" for path in embed)
+
 
 
 def fail(msg):
@@ -55,6 +62,7 @@ def add_scene(files, scene):
 
 
 def collect(scene):
+    skip = embedded()
     files = set()
     add_scene(files, scene)
     missing = set()
@@ -80,7 +88,7 @@ def collect(scene):
                 else:
                     missing.add("%s (include in %s)" % (target, f))
             for path in PATH_RE.findall(text):
-                if path.startswith(EMBEDDED) or path in files:
+                if path.startswith(skip) or path in files:
                     continue
                 if os.path.isfile(os.path.join(ROOT, path)):
                     files.add(path)

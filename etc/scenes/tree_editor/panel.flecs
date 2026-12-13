@@ -143,8 +143,8 @@ hud {
     // graph took, the level the view shows marked
     stats {
       const shown = lod_shown(lod, dist, props.height)
-      const loading = bark_status.state == Loading || foliage_status.state == Loading
-      const failed = bark_status.state == Failed || foliage_status.state == Failed
+      const loading = bark_status.load.state == LoadPending || foliage_status.load.state == LoadPending
+      const failed = bark_status.load.state == LoadFailed || foliage_status.load.state == LoadFailed
       const ms = max(bark_status.time, foliage_status.time) * 1000
 
       InputBlocker
@@ -162,7 +162,7 @@ hud {
 
       state {
         Text: {
-          value: loading ? "Growing..." : failed ? "Failed: {bark_status.error}{foliage_status.error}" :
+          value: loading ? "Growing..." : failed ? "Failed: {bark_status.load.error}{foliage_status.load.error}" :
             ms > 0 ? "Generated in {ms:.0} ms" : "Generated from the cache",
           size: 13
         }

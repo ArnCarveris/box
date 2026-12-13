@@ -26,28 +26,23 @@ typedef struct {
     ecs_vec_t moved;     /**< ecs_entity_t, entities that moved this run */
     ecs_vec_t listeners; /**< TransformStaticListener, receive the moved entities */
     ecs_vec_t dynamic;   /**< TransformDynamicListener, receive DynamicTransform changes */
-    int32_t refs;        /**< Observers and systems that use the state */
 } transform_static_t;
 
-/** Singleton through which box_transform_on_moved finds the state of a world */
+/** Singleton that owns the state of the static transform */
 typedef struct {
-    transform_static_t *state; /**< The state, owned by the observers and the system */
+    transform_static_t *state; /**< The state */
 } TransformStaticState;
 
 ECS_COMPONENT_DECLARE(TransformStaticState);
 
-/** Drop a reference to the state, freeing it and the listener contexts with the last one.
+/** Free the state and the listener contexts.
  *
  * @param ctx The state
  */
-static void transformStaticRelease(
+static void transformStaticFree(
     void *ctx)
 {
     transform_static_t *state = ctx;
-    if (-- state->refs) {
-        goto done;
-    }
-
     int32_t i, count = ecs_vec_count(&state->listeners);
     TransformStaticListener *listeners = ecs_vec_first(&state->listeners);
     for (i = 0; i < count; i ++) {
@@ -70,8 +65,6 @@ static void transformStaticRelease(
     ecs_vec_fini_t(NULL, &state->listeners, TransformStaticListener);
     ecs_vec_fini_t(NULL, &state->dynamic, TransformDynamicListener);
     ecs_os_free(state);
-done:
-    return;
 }
 
 /** Add the entities of an observer event to a list of the state.
@@ -430,21 +423,16 @@ void box_transform_on_dynamic(
         (TransformDynamicListener){ .callback = callback, .ctx = ctx, .ctx_free = ctx_free };
 }
 
-/** Register an observer that uses the state, counting the reference it holds.
+/** Register an observer that runs with the state as it->ctx while the world has it.
  *
  * @param world The world
- * @param state The state
  * @param desc The observer without context
  */
 static void transformStaticObserver(
     ecs_world_t *world,
-    transform_static_t *state,
     ecs_observer_desc_t desc)
 {
-    desc.ctx = state;
-    desc.ctx_free = transformStaticRelease;
-    state->refs ++;
-    ecs_observer_init(world, &desc);
+    box_types_state_observer(world, ecs_id(TransformStaticState), &desc);
 }
 
 void TransformStaticImport(
@@ -460,41 +448,41 @@ void TransformStaticImport(
     ecs_set_name_prefix(world, "Transform");
     ECS_COMPONENT_DEFINE(world, TransformStaticState);
     ecs_set_name_prefix(world, NULL);
-    ecs_set_hooks(world, TransformStaticState, { .ctor = flecs_default_ctor });
+    box_state_hooks(world, TransformStaticState, transformStaticFree);
     ecs_singleton_set(world, TransformStaticState, { .state = state });
 
     ecs_entity_t scope = transformScopePush(world, "static");
     ecs_entity_t ns = ecs_get_scope(world);
 
-    transformStaticObserver(world, state, (ecs_observer_desc_t){
+    transformStaticObserver(world, (ecs_observer_desc_t){
         .entity = ecs_entity(world, { .name = "OnPosition" }),
         .query.terms = {{ .id = ecs_id(Position), .src.id = EcsSelf }},
         .events = { EcsOnSet, EcsOnRemove },
         .callback = TransformStatic_OnInput
     });
 
-    transformStaticObserver(world, state, (ecs_observer_desc_t){
+    transformStaticObserver(world, (ecs_observer_desc_t){
         .entity = ecs_entity(world, { .name = "OnRotation" }),
         .query.terms = {{ .id = ecs_id(Rotation), .src.id = EcsSelf }},
         .events = { EcsOnSet, EcsOnRemove },
         .callback = TransformStatic_OnInput
     });
 
-    transformStaticObserver(world, state, (ecs_observer_desc_t){
+    transformStaticObserver(world, (ecs_observer_desc_t){
         .entity = ecs_entity(world, { .name = "OnScale" }),
         .query.terms = {{ .id = ecs_id(Scale), .src.id = EcsSelf }},
         .events = { EcsOnSet, EcsOnRemove },
         .callback = TransformStatic_OnInput
     });
 
-    transformStaticObserver(world, state, (ecs_observer_desc_t){
+    transformStaticObserver(world, (ecs_observer_desc_t){
         .entity = ecs_entity(world, { .name = "OnManualTransform" }),
         .query.terms = {{ .id = ManualTransform, .src.id = EcsSelf }},
         .events = { EcsOnAdd, EcsOnRemove },
         .callback = TransformStatic_OnChange
     });
 
-    transformStaticObserver(world, state, (ecs_observer_desc_t){
+    transformStaticObserver(world, (ecs_observer_desc_t){
         .entity = ecs_entity(world, { .name = "OnManual" }),
         .query.terms = {
             { .id = ecs_id(WorldTransform), .src.id = EcsSelf },
@@ -506,7 +494,7 @@ void TransformStaticImport(
 
     ecs_set_scope(world, scope);
 
-    transformStaticObserver(world, state, (ecs_observer_desc_t){
+    transformStaticObserver(world, (ecs_observer_desc_t){
         .entity = ecs_entity(world, { .name = "OnDynamic" }),
         .query.terms = {{ .id = DynamicTransform }},
         .events = { EcsOnAdd, EcsOnRemove },
@@ -522,21 +510,21 @@ void TransformStaticImport(
 
     ecs_set_scope(world, ns);
 
-    transformStaticObserver(world, state, (ecs_observer_desc_t){
+    transformStaticObserver(world, (ecs_observer_desc_t){
         .entity = ecs_entity(world, { .name = "OnChildOf" }),
         .query.terms = {{ .id = ecs_pair(EcsChildOf, EcsWildcard), .src.id = EcsSelf }},
         .events = { EcsOnAdd, EcsOnRemove },
         .callback = TransformStatic_OnInput
     });
 
-    transformStaticObserver(world, state, (ecs_observer_desc_t){
+    transformStaticObserver(world, (ecs_observer_desc_t){
         .entity = ecs_entity(world, { .name = "OnParent" }),
         .query.terms = {{ .id = ecs_id(EcsParent), .src.id = EcsSelf }},
         .events = { EcsOnSet, EcsOnRemove },
         .callback = TransformStatic_OnInput
     });
 
-    transformStaticObserver(world, state, (ecs_observer_desc_t){
+    transformStaticObserver(world, (ecs_observer_desc_t){
         .entity = ecs_entity(world, { .name = "OnEnable" }),
         .query.terms = {
             { .id = EcsDisabled, .src.id = EcsSelf },
@@ -547,15 +535,13 @@ void TransformStaticImport(
         .callback = TransformStatic_OnChange
     });
 
-    state->refs ++;
     ecs_system(world, {
         .entity = ecs_entity(world, {
             .name = "Update",
         }),
         .phase = EcsPreStore,
         .run = TransformStatic,
-        .ctx = state,
-        .ctx_free = transformStaticRelease
+        .ctx = state
     });
 
     ecs_set_scope(world, scope);

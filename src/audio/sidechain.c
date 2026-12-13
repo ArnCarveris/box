@@ -72,17 +72,42 @@ done:
     return result;
 }
 
+/** Mark the sidechains dirty.
+ *
+ * @param it The iterator of the observer
+ */
+static void BoxAudioSidechainChange(
+    ecs_iter_t *it)
+{
+    box_audio_module_t *state = it->ctx;
+    state->sidechains_dirty = true;
+}
+
+void box_audio_sidechains_init(
+    ecs_world_t *world)
+{
+    ecs_entity_t ids[] = { ecs_id(Compressor), ecs_id(Vocoder), ecs_id(AudioBus) };
+    int32_t i;
+    for (i = 0; i < 3; i ++) {
+        box_state_observer(world, AudioModuleState, {
+            .query.flags = EcsQueryMatchDisabled,
+            .query.terms = {{ .id = ids[i], .src.id = EcsSelf }},
+            .events = { EcsOnAdd, EcsOnSet, EcsOnRemove },
+            .callback = BoxAudioSidechainChange
+        });
+    }
+}
+
 void box_audio_sidechains_check(
     ecs_world_t *world,
     box_audio_module_t *state)
 {
     int32_t i, j;
-    if (state->order_dirty || (!state->sidechain_count &&
-        !ecs_count_id(world, ecs_id(Compressor)) && !ecs_count_id(world, ecs_id(Vocoder))))
-    {
+    if (state->order_dirty || !state->sidechains_dirty) {
         goto done;
     }
 
+    state->sidechains_dirty = false;
     for (i = 0; i < BOX_AUDIO_BUS_MAX && !state->order_dirty; i ++) {
         for (j = 0; j < BOX_AUDIO_EFFECT_SLOTS; j ++) {
             if (box_audio_sidechain_of(world, state, i, j, NULL) != state->sidechains[i][j]) {

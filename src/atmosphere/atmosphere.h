@@ -40,23 +40,13 @@ const char* box_atmos_error(
 const char* box_atmos_planet_error(
     const PlanetAtmosphere *a);
 
-/** Write the atmosphere of a planet as an Atmosphere with the same medium: its planet_radius,
- * thickness, rayleigh, mie, ozone_scale and ground_albedo, the defaults for the rest.
- *
- * @param a The atmosphere of the planet
- * @param out Receives the atmosphere
- */
-void box_atmos_planet_medium(
-    const PlanetAtmosphere *a,
-    Atmosphere *out);
-
 /** Compute the medium of an atmosphere, as the shaders get it.
  *
- * @param a The atmosphere, valid by box_atmos_error
+ * @param a The medium of an atmosphere, valid by box_atmos_error or box_atmos_planet_error
  * @param out Receives the medium
  */
 void box_atmos_medium(
-    const Atmosphere *a,
+    const AtmosphereMedium *a,
     box_atmos_medium_t *out);
 
 /** Extinction of the medium at an altitude: Rayleigh, Mie and the ozone tent.

@@ -879,13 +879,3 @@ void Instancing_mover_children_follow(void) {
     ecs_os_free(path);
     ecs_fini(world);
 }
-
-void Instancing_unchanged_uploads_nothing(void) {
-}
-
-void Instancing_dynamic_tag_toggles_uploads(void) {
-}
-
-void Instancing_no_alloc_steady_state(void) {
-}
-

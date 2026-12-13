@@ -135,6 +135,25 @@ static char* box_audio_bus_member(
     return result;
 }
 
+/** Make the reason a target cannot be resolved, with the path of an entity.
+ *
+ * @param world The world
+ * @param fmt The format, with one %s for the path
+ * @param e The entity
+ * @return The reason, to free with ecs_os_free
+ */
+static char* box_audio_target_error(
+    const ecs_world_t *world,
+    const char *fmt,
+    ecs_entity_t e)
+{
+    char *path = ecs_get_path(world, e);
+    char *result = flecs_asprintf(fmt, path);
+    ecs_os_free(path);
+
+    return result;
+}
+
 char* box_audio_target_resolve(
     ecs_world_t *world,
     box_audio_module_t *state,
@@ -163,18 +182,10 @@ char* box_audio_target_resolve(
     {
         result = flecs_asprintf("the component #%u is not a component with data",
             (uint32_t)component_id);
-    }
-
-    if (result) {
-        goto done;
-    }
-
-    name = ecs_get_path(world, target);
-    component = ecs_get_path(world, component_id);
-    if (component_id == ecs_id(AudioMacro)) {
+    } else if (component_id == ecs_id(AudioMacro)) {
         out->kind = BOX_AUDIO_TARGET_MACRO;
         if (!ecs_has(world, target, AudioMacro)) {
-            result = flecs_asprintf("the target '%s' has no Macro", name);
+            result = box_audio_target_error(world, "the target '%s' has no Macro", target);
         } else if (!member || strcmp(member, "value")) {
             result = flecs_asprintf("member '%s' of Macro does not move, only value does",
                 member ? member : "");
@@ -182,7 +193,7 @@ char* box_audio_target_resolve(
     } else if (component_id == ecs_id(AudioBus)) {
         out->kind = BOX_AUDIO_TARGET_BUS;
         if (target != state->master && !ecs_has(world, target, AudioBus)) {
-            result = flecs_asprintf("the target '%s' has no Bus", name);
+            result = box_audio_target_error(world, "the target '%s' has no Bus", target);
         } else {
             result = box_audio_bus_member(member, &out->param, &out->send);
         }
@@ -193,12 +204,15 @@ char* box_audio_target_resolve(
     } else if (box_audio_module_effect_params(world, component_id, NULL, NULL) ==
         BOX_AUDIO_EFFECT_NONE)
     {
-        result = flecs_asprintf("the component '%s' is neither Bus nor an effect",
-            component);
+        result = box_audio_target_error(world,
+            "the component '%s' is neither Bus nor an effect", component_id);
     } else if (!(ptr = ecs_get_id(world, target, component_id))) {
+        name = ecs_get_path(world, target);
+        component = ecs_get_path(world, component_id);
         result = flecs_asprintf("the target '%s' has no %s", name, component);
     } else if (c->size > BOX_AUDIO_AUTOMATION_COMPONENT) {
-        result = flecs_asprintf("the component '%s' is too large", component);
+        result = box_audio_target_error(world, "the component '%s' is too large",
+            component_id);
     } else {
         out->kind = BOX_AUDIO_TARGET_EFFECT;
         ecs_os_memcpy(copy, ptr, c->size);
@@ -208,11 +222,69 @@ char* box_audio_target_resolve(
         }
     }
 
-done:
     ecs_os_free(name);
     ecs_os_free(component);
 
     return result;
+}
+
+int32_t box_audio_target_index(
+    const ecs_world_t *world,
+    const box_audio_module_t *state,
+    box_audio_target_kind_t kind,
+    ecs_entity_t target,
+    ecs_entity_t component,
+    int32_t *bus)
+{
+    const AudioEffectState *es;
+    int32_t result = -1;
+    *bus = -1;
+    if (!ecs_is_alive(world, target)) {
+        goto done;
+    }
+
+    if (kind == BOX_AUDIO_TARGET_MACRO) {
+        result = box_audio_macro_slot(world, target);
+    } else if (ecs_has_id(world, target, EcsDisabled)) {
+        goto done;
+    } else if (kind == BOX_AUDIO_TARGET_BUS) {
+        result = box_audio_target_bus(world, state, target);
+        *bus = result;
+    } else {
+        es = ecs_get(world, target, AudioEffectState);
+        if (es && es->slot && es->component == component &&
+            state->effects[es->slot - 1].entity == target)
+        {
+            result = es->slot - 1;
+            *bus = es->bus;
+        }
+    }
+
+done:
+    return result;
+}
+
+void box_audio_target_observers(
+    ecs_world_t *world,
+    ecs_iter_action_t callback,
+    bool structure)
+{
+    const ecs_entity_t targets[] = { ecs_id(AudioBus), ecs_id(AudioMacro) };
+    int32_t i, count;
+    const box_audio_effect_desc_t *effects = box_audio_effect_descs(&count);
+    for (i = 0; i < 2 + count; i ++) {
+        box_state_observer(world, AudioModuleState, {
+            .query.flags = EcsQueryMatchDisabled,
+            .query.terms = {{ .id = i < 2 ? targets[i] : *effects[i - 2].component,
+                .src.id = EcsSelf }},
+            .events = {
+                structure ? EcsOnAdd : EcsOnSet,
+                structure ? EcsOnRemove : 0,
+                structure && i >= 2 ? EcsOnSet : 0
+            },
+            .callback = callback
+        });
+    }
 }
 
 /** Resolve the target of an automation clip.
@@ -619,7 +691,7 @@ static void box_audio_target_send(
         covered = true;
     }
 
-    if ((!covered && t->held && t->serial == state->serial) || !box_audio_reserve(state)) {
+    if ((!covered && t->held) || !box_audio_reserve(state)) {
         goto done;
     }
 
@@ -638,7 +710,6 @@ static void box_audio_target_send(
 
     a->stats.restores += !covered;
     t->effect = kind;
-    t->serial = state->serial;
     t->held = !covered;
     t->ahead = when > t->ahead ? when : t->ahead;
 
@@ -656,9 +727,7 @@ static void box_audio_target_cancel(
     box_audio_module_t *state,
     box_audio_target_t *t)
 {
-    if (t->serial == state->serial && state->serial && t->ahead &&
-        t->ahead >= state->timeline.clock)
-    {
+    if (t->ahead && t->ahead >= state->timeline.clock) {
         if (box_audio_reserve(state)) {
             box_audio_write_cancel(&state->writer, t->kind == BOX_AUDIO_TARGET_BUS ?
                 BOX_AUDIO_CMD_BUS_SET : (t->kind == BOX_AUDIO_TARGET_MACRO ?
@@ -1037,7 +1106,6 @@ static void box_audio_automation_reset(
     ecs_vec_clear(&a->past);
     for (i = 0; i < ecs_vec_count(&a->targets); i ++) {
         if (why == BOX_AUDIO_TIMELINE_OUTPUT) {
-            t[i].serial = 0;
             t[i].ahead = 0;
             t[i].held = true;
             continue;
@@ -1111,9 +1179,6 @@ void box_audio_automation_init(
         .window = box_audio_automation_window,
         .reset = box_audio_automation_reset
     };
-    ecs_entity_t components[BOX_AUDIO_EFFECT_COMPONENTS + 2] = { ecs_id(AudioBus),
-        ecs_id(AudioMacro) };
-    int32_t i, count = 2 + box_audio_module_effect_components(components + 2);
     ecs_vec_init_t(NULL, &a->lanes, box_audio_lane_t, 0);
     ecs_vec_init_t(NULL, &a->targets, box_audio_target_t, 0);
     ecs_vec_init_t(NULL, &a->past, box_audio_segment_t, 0);
@@ -1123,24 +1188,15 @@ void box_audio_automation_init(
     a->expect = NAN;
     box_audio_timeline_hook(state, &hook);
 
-    ecs_observer(world, {
+    box_state_observer(world, AudioModuleState, {
         .entity = ecs_entity(world, { .name = "AutomationClipChange" }),
         .query.flags = EcsQueryMatchDisabled | EcsQueryMatchPrefab,
         .query.terms = {{ .id = ecs_id(AutomationClip), .src.id = EcsSelf }},
         .events = { EcsOnSet, EcsOnRemove },
-        .callback = BoxAudioAutomationChange,
-        .ctx = state
+        .callback = BoxAudioAutomationChange
     });
 
-    for (i = 0; i < count; i ++) {
-        ecs_observer(world, {
-            .query.flags = EcsQueryMatchDisabled,
-            .query.terms = {{ .id = components[i], .src.id = EcsSelf }},
-            .events = { EcsOnSet },
-            .callback = BoxAudioAutomationTarget,
-            .ctx = state
-        });
-    }
+    box_audio_target_observers(world, BoxAudioAutomationTarget, false);
 }
 
 void box_audio_automation_fini(

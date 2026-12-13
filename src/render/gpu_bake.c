@@ -247,89 +247,26 @@ static box_gpu_bake_t* box_gpu_bake_state_new(
 {
     box_gpu_bake_t *b = ecs_os_calloc_t(box_gpu_bake_t);
     WGPUBindGroupLayoutEntry entries[6] = {
-        {
-            .binding = 0,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = {
-                .type = WGPUBufferBindingType_Uniform,
-                .minBindingSize = sizeof(box_gpu_bake_params_t)
-            }
-        },
-        {
-            .binding = 1,
-            .visibility = WGPUShaderStage_Compute,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_UnfilterableFloat,
-                .viewDimension = WGPUTextureViewDimension_2D
-            }
-        },
-        {
-            .binding = 2,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_Storage }
-        },
-        {
-            .binding = 3,
-            .visibility = WGPUShaderStage_Compute,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_Depth,
-                .viewDimension = WGPUTextureViewDimension_2D
-            }
-        },
-        {
-            .binding = 4,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-        },
-        {
-            .binding = 9,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_Storage }
-        }
+        box_gpu_entry_uniform(0, WGPUShaderStage_Compute, sizeof(box_gpu_bake_params_t)),
+        box_gpu_entry_texture(1, WGPUShaderStage_Compute, WGPUTextureSampleType_UnfilterableFloat,
+            WGPUTextureViewDimension_2D),
+        box_gpu_entry_storage(2, WGPUShaderStage_Compute),
+        box_gpu_entry_texture(3, WGPUShaderStage_Compute, WGPUTextureSampleType_Depth,
+            WGPUTextureViewDimension_2D),
+        box_gpu_entry_readonly(4, WGPUShaderStage_Compute, 0),
+        box_gpu_entry_storage(9, WGPUShaderStage_Compute)
     };
     b->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 6, .entries = entries });
-    b->pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 1,
-            .bindGroupLayouts = &b->layout
-        });
+    b->pipeline_layout = box_gpu_pipeline_layout1(gpu, b->layout);
     WGPUBindGroupLayoutEntry cull[7] = {
         entries[0],
-        {
-            .binding = 5,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = {
-                .type = WGPUBufferBindingType_Uniform,
-                .hasDynamicOffset = true,
-                .minBindingSize = sizeof(box_gpu_bake_run_uniforms_t)
-            }
-        },
-        {
-            .binding = 6,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_Storage }
-        },
-        {
-            .binding = 7,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_Storage }
-        },
-        {
-            .binding = 8,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-        },
-        {
-            .binding = 18,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-        },
-        {
-            .binding = 21,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-        }
+        box_gpu_entry_dynamic(5, WGPUShaderStage_Compute, sizeof(box_gpu_bake_run_uniforms_t)),
+        box_gpu_entry_storage(6, WGPUShaderStage_Compute),
+        box_gpu_entry_storage(7, WGPUShaderStage_Compute),
+        box_gpu_entry_readonly(8, WGPUShaderStage_Compute, 0),
+        box_gpu_entry_readonly(18, WGPUShaderStage_Compute, 0),
+        box_gpu_entry_readonly(21, WGPUShaderStage_Compute, 0)
     };
     b->cull_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 7, .entries = cull });
@@ -337,16 +274,8 @@ static box_gpu_bake_t* box_gpu_bake_state_new(
         cull[1],
         cull[4],
         cull[5],
-        {
-            .binding = 19,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-        },
-        {
-            .binding = 20,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_Storage }
-        }
+        box_gpu_entry_readonly(19, WGPUShaderStage_Compute, 0),
+        box_gpu_entry_storage(20, WGPUShaderStage_Compute)
     };
     b->bounds_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 5, .entries = bounds });
@@ -735,7 +664,7 @@ static bool box_gpu_bake_cull(
         uint32_t offset = (uint32_t)(r * BOX_GPU_BAKE_RUN_STRIDE);
         wgpuComputePassEncoderSetBindGroup(pass, 0, b->cull_group, 1, &offset);
         wgpuComputePassEncoderSetBindGroup(pass, 1, run->page, 0, NULL);
-        box_gpu_count(gpu, BOX_GPU_STAT_INSTANCE_BIND);
+        gpu->pending.instance_binds ++;
         wgpuComputePassEncoderDispatchWorkgroups(pass, (uint32_t)count, run->count, 1);
     }
 
@@ -987,7 +916,7 @@ static WGPURenderBundle box_gpu_bake_bundle(
 
         if (draw->instances != instances) {
             wgpuRenderBundleEncoderSetBindGroup(e, 2, draw->instances, 0, NULL);
-            box_gpu_count(gpu, BOX_GPU_STAT_INSTANCE_BIND);
+            gpu->pending.instance_binds ++;
             instances = draw->instances;
         }
 
@@ -996,7 +925,7 @@ static WGPURenderBundle box_gpu_bake_bundle(
         if (draw->data_size) {
             wgpuRenderBundleEncoderSetVertexBuffer(
                 e, 2, draw->buffer, draw->data_offset, draw->data_size);
-            box_gpu_count(gpu, BOX_GPU_STAT_DATA_BIND);
+            gpu->pending.data_binds ++;
         }
 
         wgpuRenderBundleEncoderSetVertexBuffer(e, 1, b->slots, first * sizeof(uint32_t),
@@ -1133,7 +1062,7 @@ static void box_gpu_bake_faces_render(
         wgpuRenderPassEncoderSetScissorRect(pass, x, y, size, size);
         wgpuRenderPassEncoderExecuteBundles(pass, 1, &s->bundles[i]);
         for (d = 0; d < draws; d ++) {
-            box_gpu_count(gpu, BOX_GPU_STAT_DRAW);
+            gpu->pending.draws ++;
         }
     }
 
@@ -1775,8 +1704,8 @@ static void box_gpu_bake_batch(
     int32_t first, chunk = box_gpu_bake_chunk(packet, pass->scene, pass->carried, pass->size,
         pass->count);
     if (pass->cube) {
-        int32_t layers = gpu->stats.texture_layers > 0
-            ? gpu->stats.texture_layers
+        int32_t layers = gpu->device_info.texture_layers > 0
+            ? gpu->device_info.texture_layers
             : BOX_RENDER_REFLECT_LAYERS;
         chunk = glm_imin(chunk, glm_imax(layers / 6, 1));
     }

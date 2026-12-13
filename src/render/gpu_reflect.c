@@ -150,70 +150,37 @@ static void box_gpu_reflect_carry(
 void box_gpu_reflect_init(
     box_gpu_t *gpu)
 {
-    WGPUBindGroupLayoutEntry params = {
-        .binding = 0,
-        .visibility = WGPUShaderStage_Compute,
-        .buffer = { .type = WGPUBufferBindingType_Uniform }
-    };
-    WGPUStorageTextureBindingLayout storage = {
-        .access = WGPUStorageTextureAccess_WriteOnly,
-        .format = BOX_GPU_REFLECT_FORMAT,
-        .viewDimension = WGPUTextureViewDimension_2DArray
-    };
+    WGPUBindGroupLayoutEntry params = box_gpu_entry_uniform(0, WGPUShaderStage_Compute, 0);
     WGPUBindGroupLayoutEntry store[6] = {
         params,
-        {
-            .binding = 1,
-            .visibility = WGPUShaderStage_Compute,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_UnfilterableFloat,
-                .viewDimension = WGPUTextureViewDimension_2D
-            }
-        },
-        { .binding = 10, .visibility = WGPUShaderStage_Compute, .storageTexture = storage },
-        { .binding = 13, .visibility = WGPUShaderStage_Compute, .storageTexture = storage },
-        {
-            .binding = 15,
-            .visibility = WGPUShaderStage_Compute,
-            .sampler = { .type = WGPUSamplerBindingType_Filtering }
-        },
-        {
-            .binding = 17,
-            .visibility = WGPUShaderStage_Compute,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_Float,
-                .viewDimension = WGPUTextureViewDimension_Cube
-            }
-        }
+        box_gpu_entry_texture(1, WGPUShaderStage_Compute, WGPUTextureSampleType_UnfilterableFloat,
+            WGPUTextureViewDimension_2D),
+        box_gpu_entry_storage_texture(10, WGPUShaderStage_Compute,
+            WGPUStorageTextureAccess_WriteOnly, BOX_GPU_REFLECT_FORMAT,
+            WGPUTextureViewDimension_2DArray),
+        box_gpu_entry_storage_texture(13, WGPUShaderStage_Compute,
+            WGPUStorageTextureAccess_WriteOnly, BOX_GPU_REFLECT_FORMAT,
+            WGPUTextureViewDimension_2DArray),
+        box_gpu_entry_sampler(15, WGPUShaderStage_Compute, WGPUSamplerBindingType_Filtering),
+        box_gpu_entry_texture(17, WGPUShaderStage_Compute, WGPUTextureSampleType_Float,
+            WGPUTextureViewDimension_Cube)
     };
     WGPUBindGroupLayoutEntry mip[3] = {
         params,
-        {
-            .binding = 11,
-            .visibility = WGPUShaderStage_Compute,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_UnfilterableFloat,
-                .viewDimension = WGPUTextureViewDimension_2DArray
-            }
-        },
-        { .binding = 12, .visibility = WGPUShaderStage_Compute, .storageTexture = storage }
+        box_gpu_entry_texture(11, WGPUShaderStage_Compute, WGPUTextureSampleType_UnfilterableFloat,
+            WGPUTextureViewDimension_2DArray),
+        box_gpu_entry_storage_texture(12, WGPUShaderStage_Compute,
+            WGPUStorageTextureAccess_WriteOnly, BOX_GPU_REFLECT_FORMAT,
+            WGPUTextureViewDimension_2DArray)
     };
     WGPUBindGroupLayoutEntry prefilter[4] = {
         params,
-        {
-            .binding = 14,
-            .visibility = WGPUShaderStage_Compute,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_Float,
-                .viewDimension = WGPUTextureViewDimension_CubeArray
-            }
-        },
-        {
-            .binding = 15,
-            .visibility = WGPUShaderStage_Compute,
-            .sampler = { .type = WGPUSamplerBindingType_Filtering }
-        },
-        { .binding = 16, .visibility = WGPUShaderStage_Compute, .storageTexture = storage }
+        box_gpu_entry_texture(14, WGPUShaderStage_Compute, WGPUTextureSampleType_Float,
+            WGPUTextureViewDimension_CubeArray),
+        box_gpu_entry_sampler(15, WGPUShaderStage_Compute, WGPUSamplerBindingType_Filtering),
+        box_gpu_entry_storage_texture(16, WGPUShaderStage_Compute,
+            WGPUStorageTextureAccess_WriteOnly, BOX_GPU_REFLECT_FORMAT,
+            WGPUTextureViewDimension_2DArray)
     };
     ecs_map_init(&gpu->reflections, NULL);
     gpu->reflect_store_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
@@ -222,21 +189,10 @@ void box_gpu_reflect_init(
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 3, .entries = mip });
     gpu->reflect_prefilter_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 4, .entries = prefilter });
-    gpu->reflect_store_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 1,
-            .bindGroupLayouts = &gpu->reflect_store_layout
-        });
-    gpu->reflect_mip_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 1,
-            .bindGroupLayouts = &gpu->reflect_mip_layout
-        });
-    gpu->reflect_prefilter_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 1,
-            .bindGroupLayouts = &gpu->reflect_prefilter_layout
-        });
+    gpu->reflect_store_pipeline_layout = box_gpu_pipeline_layout1(gpu, gpu->reflect_store_layout);
+    gpu->reflect_mip_pipeline_layout = box_gpu_pipeline_layout1(gpu, gpu->reflect_mip_layout);
+    gpu->reflect_prefilter_pipeline_layout = box_gpu_pipeline_layout1(gpu,
+        gpu->reflect_prefilter_layout);
     gpu->reflect_sampler = box_gpu_sampler(gpu, &(WGPUSamplerDescriptor){
         .addressModeU = WGPUAddressMode_ClampToEdge,
         .addressModeV = WGPUAddressMode_ClampToEdge,

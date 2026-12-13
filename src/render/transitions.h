@@ -134,17 +134,18 @@ typedef struct box_transition_table_t {
 
 /** Main thread state of the transition extract */
 struct box_render_transitions_t {
-    ecs_query_t *query;             /**< Transition(self|up IsA), prefabs included, whose
-                                     *   entities the first extract visits */
+    ecs_query_t *query;             /**< Transition(self|up IsA), each transitioned
+                                     *   component and TransitionNode, prefabs and disabled
+                                     *   entities included, whose changed tables the extract
+                                     *   visits */
     const ecs_world_t *world;       /**< The world, read for the TransitionNode of an entity */
-    int32_t refs;                   /**< The system and the observers that use the state */
-    bool rescan;                    /**< The next extract visits every entity of the query */
     int32_t node_count;             /**< Nodes that belong to an entity */
-    ecs_vec_t dirty;                /**< ecs_entity_t whose Transition, transitioned components
-                                     *   or Disabled changed since the last extract, owned or
-                                     *   inherited */
+    ecs_vec_t dirty;                /**< ecs_entity_t of the entities that lost Transition
+                                     *   since the last extract */
     ecs_vec_t gone;                 /**< uint32_t ids of the nodes whose entity lost
                                      *   TransitionNode, as a deleted entity does */
+    ecs_vec_t created;              /**< uint32_t ids of the nodes made by the visits whose
+                                     *   entity does not have their TransitionNode yet */
     ecs_vec_t active;               /**< uint32_t ids of the nodes in which a transition runs
                                      *   or a slot leaves, kept across extracts: a visit adds
                                      *   and removes them, the extract ends their leaving slots
@@ -243,46 +244,59 @@ bool box_transitions_opts(
     const TransitionSpec *spec,
     bool remove);
 
-/** Whether the instances of a table take part in a walk of IsA instances.
+/** Whether the instances of a table take part in a walk of IsA instances. It is called for
+ * the table of the entity the walk starts at and before the entities of each table of
+ * instances, so it may resolve what the entities of the table read into the context.
  *
  * @param world The world
  * @param s The state of the extract
  * @param table A table of IsA instances
+ * @param ctx The context of the walk
  * @return Whether the walk visits its entities
  */
 typedef bool (*box_transitions_table_filter_t)(
     const ecs_world_t *world,
     const box_render_transitions_t *s,
-    const ecs_table_t *table);
+    const ecs_table_t *table,
+    void *ctx);
 
 /** What a walk of IsA instances does with each entity it visits.
  *
  * @param world The world
  * @param s The state of the extract
  * @param e The entity
+ * @param row Row of the entity in the table the filter saw last, -1 for the entity the walk
+ *            starts at
  * @param ctx The context of the walk
  */
 typedef void (*box_transitions_instance_action_t)(
     ecs_world_t *world,
     box_render_transitions_t *s,
     ecs_entity_t e,
+    int32_t row,
     void *ctx);
 
-/** Visit an entity and its IsA instances, down every level. The instances of a table the filter
- * rejects are visited only when they are IsA bases themselves, so the walk reaches their
- * instances.
+/** Visit an entity and its IsA instances, down every level. The entity is visited whatever the
+ * filter returns; the instances of a table the filter rejects are not visited, but the walk
+ * passes through the ones that are IsA bases themselves to reach their instances.
+ *
+ * The tables of the instances of an entity are listed before they are visited, so an action may
+ * move an entity to another table.
  *
  * @param world The world
- * @param s The state of the extract, whose instances vector holds the walk
+ * @param s The state of the extract, whose instances and instance_tables vectors hold the walk
  * @param e The entity
+ * @param visited Entities to skip, which receives the visited ones, NULL to visit an entity that
+ *                two bases reach twice
  * @param filter The tables whose instances are visited, NULL for every table
  * @param action What to do with each visited entity
- * @param ctx The context of the action
+ * @param ctx The context of the filter and the action
  */
 void box_transitions_each_instance(
     ecs_world_t *world,
     box_render_transitions_t *s,
     ecs_entity_t e,
+    ecs_map_t *visited,
     box_transitions_table_filter_t filter,
     box_transitions_instance_action_t action,
     void *ctx);
@@ -426,13 +440,14 @@ bool box_transitions_runs(
 void box_transitions_node_define(
     ecs_world_t *world);
 
-/** Register the observers that collect the entities whose Transition, transitioned components
- * or Disabled changed, owned or inherited over IsA, and the nodes of deleted entities.
+/** Create the query whose changed tables hold the entities whose Transition, transitioned
+ * components or Disabled changed, owned or inherited over IsA, and the observers of the
+ * entities that lose Transition and of the nodes of deleted entities.
  *
  * @param world The world
  * @param s The state of the extract
  */
-void box_transitions_observers(
+void box_transitions_tracking(
     ecs_world_t *world,
     box_render_transitions_t *s);
 
@@ -447,13 +462,6 @@ void box_transitions_observers(
 box_render_packet_t* box_transitions_changes(
     ecs_world_t *world,
     box_render_transitions_t *s);
-
-/** Release a reference to the state of the extract, freeing it with the last one.
- *
- * @param ctx The state
- */
-void box_transitions_release(
-    void *ctx);
 
 /** End the leaving slots of a node that no change visits in this extract once their
  * transition no longer runs, and count the slots that still leave.

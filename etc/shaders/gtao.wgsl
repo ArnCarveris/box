@@ -2,6 +2,7 @@
 // from the reversed Z depth of the depth prepass before the forward pass, which multiplies the
 // indirect light by it (mesh.wgsl).
 #include "include/fullscreen.wgsl"
+#include "include/math.wgsl"
 
 struct Gtao {
     // working width, height and their inverse
@@ -33,7 +34,6 @@ struct Gtao {
 @group(0) @binding(12) var source_edges: texture_2d<f32>;
 @group(0) @binding(13) var out_ao: texture_storage_2d<r32float, write>;
 
-const PI: f32 = 3.141592653589793;
 const PI_HALF: f32 = 1.5707963267948966;
 const DEPTH_MIP_LEVELS: f32 = 5.0;
 const OCCLUSION_TERM_SCALE: f32 = 1.5;

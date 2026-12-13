@@ -175,79 +175,6 @@ void box_gpu_tg_read_fail(
     ecs_vec_remove_ordered_t(&tg->reads, box_gpu_tg_read_t*, index);
 }
 
-box_gpu_tg_pooled_t* box_gpu_tg_pool_take(
-    box_gpu_t *gpu,
-    box_gpu_texgraphs_t *tg,
-    uint32_t width,
-    uint32_t height,
-    WGPUTextureFormat format)
-{
-    box_gpu_tg_pooled_t *result = NULL;
-    int32_t i;
-    for (i = 0; i < ecs_vec_count(&tg->pool) && !result; i ++) {
-        box_gpu_tg_pooled_t *p = *ecs_vec_get_t(&tg->pool, box_gpu_tg_pooled_t*, i);
-        if (!p->used && p->width == width && p->height == height && p->format == format) {
-            result = p;
-        }
-    }
-
-    if (!result) {
-        result = ecs_os_calloc_t(box_gpu_tg_pooled_t);
-        result->width = width;
-        result->height = height;
-        result->format = format;
-        result->texture = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
-            .usage = WGPUTextureUsage_StorageBinding | WGPUTextureUsage_TextureBinding |
-                WGPUTextureUsage_CopySrc,
-            .dimension = WGPUTextureDimension_2D,
-            .size = { width, height, 1 },
-            .format = format,
-            .mipLevelCount = 1,
-            .sampleCount = 1
-        });
-        result->view = wgpuTextureCreateView(result->texture, NULL);
-        *ecs_vec_append_t(NULL, &tg->pool, box_gpu_tg_pooled_t*) = result;
-        gpu->texture_graph_pool_bytes += (uint64_t)width * height *
-            box_gpu_tg_texel_size(format);
-    }
-
-    result->used = true;
-    result->last = tg->frame;
-
-    return result;
-}
-
-void box_gpu_tg_pool_put(
-    box_gpu_tg_pooled_t *p)
-{
-    if (p) {
-        p->used = false;
-    }
-}
-
-void box_gpu_tg_pool_sweep(
-    box_gpu_t *gpu,
-    box_gpu_texgraphs_t *tg,
-    bool all)
-{
-    int32_t i, kept = 0, count = ecs_vec_count(&tg->pool);
-    for (i = 0; i < count; i ++) {
-        box_gpu_tg_pooled_t *p = *ecs_vec_get_t(&tg->pool, box_gpu_tg_pooled_t*, i);
-        if (!p->used && (all || tg->frame - p->last > BOX_GPU_TG_POOL_KEEP)) {
-            gpu->texture_graph_pool_bytes -= (uint64_t)p->width * p->height *
-                box_gpu_tg_texel_size(p->format);
-            wgpuTextureViewRelease(p->view);
-            wgpuTextureRelease(p->texture);
-            ecs_os_free(p);
-            continue;
-        }
-
-        *ecs_vec_get_t(&tg->pool, box_gpu_tg_pooled_t*, kept ++) = p;
-    }
-
-    ecs_vec_set_count_t(NULL, &tg->pool, box_gpu_tg_pooled_t*, kept);
-}
-
 void box_gpu_tg_poll(
     box_gpu_t *gpu,
     box_gpu_texgraphs_t *tg)
@@ -272,9 +199,7 @@ void box_gpu_tg_poll(
     (void)mapping;
 #endif
 
-    ecs_os_mutex_lock(gpu->lock);
-    delivery = gpu->readbacks;
-    ecs_os_mutex_unlock(gpu->lock);
+    delivery = gpu->options.readback_delivery;
     for (i = 0; i < ecs_vec_count(&tg->reads); i ++) {
         box_gpu_tg_read_t *r = *ecs_vec_get_t(&tg->reads, box_gpu_tg_read_t*, i);
         if (r->state == BOX_GPU_TG_READ_FAILED) {
@@ -434,8 +359,7 @@ void box_gpu_tg_copies(
             continue;
         }
 
-        tex = ev || graph->written
-            ? ecs_map_get_deref(&gpu->textures, box_gpu_texture_t, graph->handle) : NULL;
+        tex = ev || graph->written ? box_gpu_texture_get(gpu, graph->handle) : NULL;
         if (tex) {
             box_gpu_tg_copy(gpu, encoder, r, tex->texture,
                 box_gpu_tg_image_format(graph->desc.format), 0,
@@ -541,12 +465,9 @@ bool box_render_gpu_texture_graph_results(
     ecs_world_t *world,
     ecs_vec_t *out)
 {
-    box_render_gpu_stats_t stats;
-    const box_render_backend_t *backend = box_render_get_backend(world);
-    bool result = box_render_gpu_stats(world, &stats);
+    box_gpu_t *gpu = box_render_gpu(world);
     int32_t i;
-    if (result) {
-        box_gpu_t *gpu = backend->ctx;
+    if (gpu) {
         ecs_os_mutex_lock(gpu->lock);
         for (i = 0; i < ecs_vec_count(&gpu->graph_results); i ++) {
             *ecs_vec_append_t(NULL, out, box_render_texture_graph_result_t) =
@@ -557,7 +478,7 @@ bool box_render_gpu_texture_graph_results(
         ecs_os_mutex_unlock(gpu->lock);
     }
 
-    return result;
+    return gpu != NULL;
 }
 
 bool box_render_gpu_texture_graph_read(
@@ -566,11 +487,8 @@ bool box_render_gpu_texture_graph_read(
     int32_t node,
     uint32_t ticket)
 {
-    box_render_gpu_stats_t stats;
-    const box_render_backend_t *backend = box_render_get_backend(world);
-    bool result = box_render_gpu_stats(world, &stats);
-    if (result) {
-        box_gpu_t *gpu = backend->ctx;
+    box_gpu_t *gpu = box_render_gpu(world);
+    if (gpu) {
         ecs_os_mutex_lock(gpu->lock);
         *ecs_vec_append_t(NULL, &gpu->graph_requests, box_render_texture_read_t) =
             (box_render_texture_read_t){
@@ -581,19 +499,16 @@ bool box_render_gpu_texture_graph_read(
         ecs_os_mutex_unlock(gpu->lock);
     }
 
-    return result;
+    return gpu != NULL;
 }
 
 bool box_render_gpu_texture_graph_reads(
     ecs_world_t *world,
     ecs_vec_t *out)
 {
-    box_render_gpu_stats_t stats;
-    const box_render_backend_t *backend = box_render_get_backend(world);
-    bool result = box_render_gpu_stats(world, &stats);
+    box_gpu_t *gpu = box_render_gpu(world);
     int32_t i;
-    if (result) {
-        box_gpu_t *gpu = backend->ctx;
+    if (gpu) {
         ecs_os_mutex_lock(gpu->lock);
         for (i = 0; i < ecs_vec_count(&gpu->graph_reads); i ++) {
             *ecs_vec_append_t(NULL, out, box_render_texture_read_t) =
@@ -604,7 +519,7 @@ bool box_render_gpu_texture_graph_reads(
         ecs_os_mutex_unlock(gpu->lock);
     }
 
-    return result;
+    return gpu != NULL;
 }
 
 #else

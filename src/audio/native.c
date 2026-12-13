@@ -1,13 +1,13 @@
 /**
  * @file audio/native.c
- * @brief The native output: the core on the audio thread of a miniaudio device.
+ * @brief The core transport: the core on the audio thread of a miniaudio device, or on the
+ * main thread without a device (the null transport, a lost device).
  *
- * Only the device API of miniaudio is used (miniaudio_config.h); its decoders serve decode.c
- * and its resampling for playback is not called. The main thread and the device callback talk
- * over two lock-free rings (ring.h), commands and sounds one way, events the other.
+ * The main thread and the side that renders talk over two lock-free rings (ring.h), commands
+ * and sounds one way, events the other. Without a device the main thread is both sides.
  *
- * The web does not compile this file's device part; see docs/audio.md for the link flags of
- * notarized macOS builds.
+ * Only the device API of miniaudio is used (miniaudio_config.h), which the web does not
+ * compile; see docs/audio.md for the link flags of notarized macOS builds.
  */
 
 #include "host.h"
@@ -21,6 +21,22 @@
 
 /** Seconds between two attempts to reopen a lost device */
 #define BOX_AUDIO_NATIVE_RETRY 2.0f
+
+/** The output device of a core transport */
+typedef struct box_audio_device_t {
+    ma_context context;             /**< The miniaudio context */
+    ma_device device;               /**< The output device, while open */
+    bool context_open;              /**< Whether context is initialized */
+    bool open;                      /**< Whether device is initialized */
+    float retry;                    /**< Seconds until the next attempt to reopen */
+    bool warned;                    /**< Whether the loss of the device was logged */
+} box_audio_device_t;
+
+#else
+
+typedef struct box_audio_device_t box_audio_device_t;
+
+#endif
 
 /** Kinds of the messages of the command ring */
 typedef enum box_audio_msg_kind_t {
@@ -85,14 +101,14 @@ typedef struct box_audio_msg_effect_t {
     int32_t floats;      /**< Floats of the memory */
 } box_audio_msg_effect_t;
 
-/** The native transport */
+/** The core transport */
 typedef struct box_audio_native_t {
     box_audio_transport_t base;     /**< The interface, first */
-    box_audio_host_t host;          /**< Sounds and events, main thread */
-    ma_context context;             /**< The miniaudio context */
-    ma_device device;               /**< The output device, while device_open */
-    bool device_open;               /**< Whether device is initialized */
+    box_audio_host_t host;          /**< Sounds, chunks and effect memory, main thread */
+    box_audio_device_t *device;     /**< The device, NULL for none */
     box_audio_core_t *core;         /**< The core, used by the audio thread while it runs */
+    box_audio_output_t output;      /**< Receives the rendered frames, may be NULL */
+    void *ctx;                      /**< Context of output */
     box_audio_ring_t commands;      /**< Messages to the audio thread */
     box_audio_ring_t events;        /**< Events from the audio thread */
     uint8_t *pending;               /**< Messages the command ring had no room for, main thread */
@@ -100,9 +116,7 @@ typedef struct box_audio_native_t {
     int32_t pending_capacity;       /**< Bytes pending holds */
     atomic_int lost;                /**< Set when the device stopped without being asked */
     atomic_int stopping;            /**< Set while the main thread stops the device */
-    box_audio_state_t state;        /**< RUNNING or LOST */
-    float retry;                    /**< Seconds until the next attempt to reopen */
-    bool warned;                    /**< Whether the loss of the device was logged */
+    box_audio_state_t state;        /**< RUNNING, LOST or NO_DEVICE */
     box_audio_capture_t capture;    /**< The capture the audio thread records into */
     float *capture_data;            /**< Frames of the capture that records, main thread */
     int32_t capture_frames;         /**< Frames of that capture, main thread */
@@ -264,8 +278,32 @@ static void box_audio_native_publish(
     }
 }
 
+/** Publish the voices, the clock and the status of the streams of the core. Does not
+ * allocate, lock, log or wait.
+ *
+ * @param n The transport
+ */
+static void box_audio_native_report(
+    box_audio_native_t *n)
+{
+    uint32_t i;
+    atomic_store(&n->voices, box_audio_core_voice_count(n->core));
+    atomic_store(&n->clock, box_audio_core_clock(n->core));
+    for (i = 0; i < BOX_AUDIO_STREAM_MAX; i ++) {
+        box_audio_stream_status_t status;
+        box_audio_native_stream_t *ns = &n->streams[i];
+        box_audio_core_stream_status(n->core, i, &status);
+        atomic_store(&ns->at, status.at);
+        atomic_store(&ns->underruns, status.underruns);
+        atomic_store(&ns->starved, status.starved);
+        atomic_store(&ns->head, ((uint64_t)status.voice << 32) |
+            ((uint64_t)(status.open ? 1 : 0) << 31) | ((uint64_t)(status.ended ? 1 : 0) << 30) |
+            (uint64_t)(status.consumed & 0x3FFFFFFFu));
+    }
+}
+
 /** Apply the commands, render frames and send the events: the work of the device callback,
- * and of the main thread while the device is lost. Does not allocate, lock, log or wait.
+ * and of the main thread without a device. Does not allocate, lock, log or wait.
  *
  * @param n The transport
  * @param out Receives interleaved stereo frames, NULL to drop them
@@ -287,6 +325,10 @@ static void box_audio_native_process(
         }
 
         box_audio_core_render(n->core, n->left, n->right, (int32_t)block);
+        if (n->output) {
+            n->output(n->left, n->right, (int32_t)block, n->ctx);
+        }
+
         if (out) {
             float *at = out + (size_t)done * 2;
             for (i = 0; i < block; i ++) {
@@ -311,20 +353,10 @@ static void box_audio_native_process(
     atomic_fetch_add(&n->busy, (uint_least64_t)(took * 1e9));
     memcpy(&bits, &n->load_audio, sizeof(bits));
     atomic_store(&n->load, bits);
-    atomic_store(&n->voices, box_audio_core_voice_count(n->core));
-    atomic_store(&n->clock, box_audio_core_clock(n->core));
-    for (i = 0; i < BOX_AUDIO_STREAM_MAX; i ++) {
-        box_audio_stream_status_t status;
-        box_audio_native_stream_t *ns = &n->streams[i];
-        box_audio_core_stream_status(n->core, i, &status);
-        atomic_store(&ns->at, status.at);
-        atomic_store(&ns->underruns, status.underruns);
-        atomic_store(&ns->starved, status.starved);
-        atomic_store(&ns->head, ((uint64_t)status.voice << 32) |
-            ((uint64_t)(status.open ? 1 : 0) << 31) | ((uint64_t)(status.ended ? 1 : 0) << 30) |
-            (uint64_t)(status.consumed & 0x3FFFFFFFu));
-    }
+    box_audio_native_report(n);
 }
+
+#ifndef __EMSCRIPTEN__
 
 /** The device callback, on the audio thread.
  *
@@ -371,6 +403,7 @@ static int box_audio_native_open(
     ma_uint32 sample_rate,
     ma_result *why)
 {
+    box_audio_device_t *d = n->device;
     ma_device_config config = ma_device_config_init(ma_device_type_playback);
     ma_result r;
     int result = -1;
@@ -385,16 +418,16 @@ static int box_audio_native_open(
     config.noFixedSizedCallback = MA_TRUE;
     config.performanceProfile = ma_performance_profile_low_latency;
 
-    r = ma_device_init(&n->context, &config, &n->device);
+    r = ma_device_init(&d->context, &config, &d->device);
     if (r != MA_SUCCESS) {
         *why = r;
         goto done;
     }
 
-    n->device_open = true;
+    d->open = true;
     if (!n->core) {
         n->core = box_audio_core_new(&(box_audio_core_desc_t){
-            .sample_rate = (float)n->device.sampleRate });
+            .sample_rate = (float)d->device.sampleRate });
         if (!n->core) {
             *why = MA_OUT_OF_MEMORY;
             goto done;
@@ -403,20 +436,20 @@ static int box_audio_native_open(
 
     atomic_store(&n->lost, 0);
     atomic_store(&n->stopping, 0);
-    r = ma_device_start(&n->device);
+    r = ma_device_start(&d->device);
     if (r != MA_SUCCESS) {
         *why = r;
         goto done;
     }
 
-    ecs_trace("opened audio device '%s' (%u Hz)", n->device.playback.name,
-        n->device.sampleRate);
+    ecs_trace("opened audio device '%s' (%u Hz)", d->device.playback.name,
+        d->device.sampleRate);
     result = 0;
 done:
-    if (result && n->device_open) {
+    if (result && d->open) {
         atomic_store(&n->stopping, 1);
-        ma_device_uninit(&n->device);
-        n->device_open = false;
+        ma_device_uninit(&d->device);
+        d->open = false;
     }
 
     return result;
@@ -429,12 +462,117 @@ done:
 static void box_audio_native_close(
     box_audio_native_t *n)
 {
-    if (n->device_open) {
+    box_audio_device_t *d = n->device;
+    if (d && d->open) {
         atomic_store(&n->stopping, 1);
-        ma_device_uninit(&n->device);
-        n->device_open = false;
+        ma_device_uninit(&d->device);
+        d->open = false;
     }
 }
+
+/** Notice a device that stopped without being asked: close it, which joins its thread, so the
+ * main thread renders from then on.
+ *
+ * @param n The transport
+ */
+static void box_audio_native_check(
+    box_audio_native_t *n)
+{
+    if (n->state == BOX_AUDIO_STATE_RUNNING && atomic_load(&n->lost)) {
+        box_audio_native_close(n);
+        n->state = BOX_AUDIO_STATE_LOST;
+        n->device->retry = BOX_AUDIO_NATIVE_RETRY;
+        n->host.clock = 0;
+        n->host.rendered = 0;
+        if (!n->device->warned) {
+            ecs_warn("box.audio: the audio device stopped, the app runs without sound until "
+                "the default device reopens");
+            n->device->warned = true;
+        }
+    }
+}
+
+/** Try to reopen the default device of a lost one every few seconds.
+ *
+ * @param n The transport
+ * @param delta Seconds of the frame
+ */
+static void box_audio_native_retry(
+    box_audio_native_t *n,
+    float delta)
+{
+    box_audio_device_t *d = n->device;
+    ma_result why = MA_SUCCESS;
+    if (n->state != BOX_AUDIO_STATE_LOST) {
+        goto done;
+    }
+
+    d->retry -= delta > 0 ? delta : 0;
+    if (d->retry <= 0) {
+        d->retry = BOX_AUDIO_NATIVE_RETRY;
+        if (!box_audio_native_open(n, (ma_uint32)n->base.sample_rate, &why)) {
+            n->state = BOX_AUDIO_STATE_RUNNING;
+        }
+    }
+
+done:
+    return;
+}
+
+/** Close the device and free it.
+ *
+ * @param n The transport
+ */
+static void box_audio_native_device_free(
+    box_audio_native_t *n)
+{
+    if (n->device) {
+        box_audio_native_close(n);
+        if (n->device->context_open) {
+            ma_context_uninit(&n->device->context);
+        }
+
+        ecs_os_free(n->device);
+        n->device = NULL;
+    }
+}
+
+#else
+
+/** Without devices nothing stops.
+ *
+ * @param n The transport
+ */
+static void box_audio_native_check(
+    box_audio_native_t *n)
+{
+    (void)n;
+}
+
+/** Without devices nothing reopens.
+ *
+ * @param n The transport
+ * @param delta Seconds of the frame
+ */
+static void box_audio_native_retry(
+    box_audio_native_t *n,
+    float delta)
+{
+    (void)n;
+    (void)delta;
+}
+
+/** Without devices there is none to free.
+ *
+ * @param n The transport
+ */
+static void box_audio_native_device_free(
+    box_audio_native_t *n)
+{
+    (void)n;
+}
+
+#endif
 
 /** Append a message to the messages that wait on the main thread.
  *
@@ -504,21 +642,40 @@ static void box_audio_native_flush(
     }
 }
 
-/** Take the events of the event ring.
+/** Apply the waiting messages on the main thread, which is the only consumer of the command
+ * ring without a device: write what fits, apply it, and again while that makes room.
  *
  * @param n The transport
  */
-static void box_audio_native_collect(
+static void box_audio_native_drain(
     box_audio_native_t *n)
 {
-    box_audio_event_t event;
-    while (box_audio_ring_read(&n->events, &event, (int32_t)sizeof(event))) {
-        box_audio_host_event(&n->host, &event);
+    int32_t left;
+    do {
+        left = n->pending_size;
+        box_audio_native_flush(n);
+        box_audio_native_receive(n);
+    } while (n->pending_size && n->pending_size < left);
+}
+
+/** Hand the waiting messages over: into the command ring while a device renders, else apply
+ * them at once on the main thread and publish what the core reports.
+ *
+ * @param n The transport
+ */
+static void box_audio_native_send(
+    box_audio_native_t *n)
+{
+    if (n->state == BOX_AUDIO_STATE_RUNNING) {
+        box_audio_native_flush(n);
+    } else {
+        box_audio_native_drain(n);
+        box_audio_native_report(n);
     }
 }
 
 /** Queue a batch, split at command boundaries into chunks the audio thread copies at once,
- * and write what fits into the command ring.
+ * and hand them over.
  *
  * @param t The transport
  * @param data The bytes
@@ -561,7 +718,7 @@ static bool box_audio_native_commands(
         at = end;
     }
 
-    box_audio_native_flush(n);
+    box_audio_native_send(n);
 
     return result;
 }
@@ -598,7 +755,7 @@ static bool box_audio_native_sound(
         goto done;
     }
 
-    box_audio_native_flush(n);
+    box_audio_native_send(n);
 done:
     return result;
 }
@@ -637,7 +794,7 @@ static bool box_audio_native_stream_chunk(
         goto done;
     }
 
-    box_audio_native_flush(n);
+    box_audio_native_send(n);
 done:
     return result;
 }
@@ -670,7 +827,7 @@ static bool box_audio_native_effect_memory(
         goto done;
     }
 
-    box_audio_native_flush(n);
+    box_audio_native_send(n);
 done:
     return result;
 }
@@ -709,7 +866,8 @@ done:
     return;
 }
 
-/** Take the events of the audio thread.
+/** Take the events of the core out of the event ring. A SOUND_FREE and a refusal release the
+ * frames of their sound; a refusal is not reported.
  *
  * @param t The transport
  * @param events Receives the events
@@ -722,9 +880,21 @@ static int32_t box_audio_native_read_events(
     int32_t max)
 {
     box_audio_native_t *n = (box_audio_native_t*)t;
-    box_audio_native_collect(n);
+    box_audio_event_t event;
+    int32_t result = 0;
+    while (result < max && box_audio_ring_read(&n->events, &event, (int32_t)sizeof(event))) {
+        if (event.type == BOX_AUDIO_EVENT_SOUND_FREE ||
+            event.type == BOX_AUDIO_EVENT_SOUND_REFUSED)
+        {
+            box_audio_host_sound_free(&n->host, event.id);
+        }
 
-    return box_audio_host_read(&n->host, events, max);
+        if (event.type != BOX_AUDIO_EVENT_SOUND_REFUSED) {
+            events[result ++] = event;
+        }
+    }
+
+    return result;
 }
 
 /** Take the meters the audio thread published since the last call, a swap of each word
@@ -766,7 +936,7 @@ static void box_audio_native_meters(
     }
 }
 
-/** Report RUNNING, or LOST from the moment the device stopped.
+/** Report RUNNING, or LOST from the moment the device stopped, or NO_DEVICE.
  *
  * @param t The transport
  * @return The state
@@ -783,11 +953,13 @@ static box_audio_state_t box_audio_native_state(
     return result;
 }
 
-/** Flush the commands and collect the events, once per frame.
+/** Flush the commands, once per frame.
  *
- * A lost device is closed, which joins its thread, so from then on the main thread is the only
- * consumer of the command ring: it renders the frames of the delta, so voices end and sounds are
- * freed as with a device, and tries to reopen the default device every few seconds.
+ * Without a device, or once a lost device is closed, which joins its thread, the main thread
+ * is the only consumer of the command ring and renders floor(time x rate) frames in total.
+ *
+ * Voices end and sounds are freed as with a device, fixed deltas give bit identical output,
+ * and a lost device is reopened every few seconds.
  *
  * @param t The transport
  * @param delta Seconds of the frame
@@ -797,38 +969,20 @@ static void box_audio_native_update(
     float delta)
 {
     box_audio_native_t *n = (box_audio_native_t*)t;
-    ma_result why = MA_SUCCESS;
     int32_t frames;
-
-    if (n->state == BOX_AUDIO_STATE_RUNNING && atomic_load(&n->lost)) {
-        box_audio_native_close(n);
-        n->state = BOX_AUDIO_STATE_LOST;
-        n->retry = BOX_AUDIO_NATIVE_RETRY;
-        n->host.clock = 0;
-        n->host.rendered = 0;
-        if (!n->warned) {
-            ecs_warn("box.audio: the audio device stopped, the app runs without sound until "
-                "the default device reopens");
-            n->warned = true;
-        }
-    }
-
-    box_audio_native_flush(n);
-    if (n->state == BOX_AUDIO_STATE_LOST) {
-        frames = box_audio_host_frames(&n->host, delta, t->sample_rate);
-        box_audio_native_process(n, NULL, (uint32_t)frames);
-        n->retry -= delta > 0 ? delta : 0;
-        if (n->retry <= 0) {
-            n->retry = BOX_AUDIO_NATIVE_RETRY;
-            if (!box_audio_native_open(n, (ma_uint32)t->sample_rate, &why)) {
-                n->state = BOX_AUDIO_STATE_RUNNING;
-            }
-        }
-
+    box_audio_native_check(n);
+    if (n->state == BOX_AUDIO_STATE_RUNNING) {
         box_audio_native_flush(n);
+        goto done;
     }
 
-    box_audio_native_collect(n);
+    box_audio_native_drain(n);
+    frames = box_audio_host_frames(&n->host, delta, t->sample_rate);
+    box_audio_native_process(n, NULL, (uint32_t)frames);
+    box_audio_native_retry(n, delta);
+    box_audio_native_flush(n);
+done:
+    return;
 }
 
 /** Report the voices and the load the audio thread measured last.
@@ -890,7 +1044,7 @@ static bool box_audio_native_capture(
 
     n->capture_data = capture.data;
     n->capture_frames = frames;
-    box_audio_native_flush(n);
+    box_audio_native_send(n);
     result = true;
 done:
     return result;
@@ -927,87 +1081,81 @@ static void box_audio_native_free(
     box_audio_transport_t *t)
 {
     box_audio_native_t *n = (box_audio_native_t*)t;
-    box_audio_native_close(n);
-    ecs_os_free(n->capture_data);
-    ma_context_uninit(&n->context);
-    box_audio_core_free(n->core);
-    box_audio_host_fini(&n->host);
-    box_audio_ring_fini(&n->commands);
-    box_audio_ring_fini(&n->events);
-    ecs_os_free(n->pending);
-    ecs_os_free(n);
+    if (n) {
+        box_audio_native_device_free(n);
+        ecs_os_free(n->capture_data);
+        box_audio_core_free(n->core);
+        box_audio_host_fini(&n->host);
+        box_audio_ring_fini(&n->commands);
+        box_audio_ring_fini(&n->events);
+        ecs_os_free(n->pending);
+        ecs_os_free(n);
+    }
 }
 
-box_audio_transport_t* box_audio_transport_native_new(
-    const box_audio_native_desc_t *desc)
+/** Allocate a core transport without its core and its device.
+ *
+ * @return The transport, NULL when the allocation failed
+ */
+static box_audio_native_t* box_audio_native_alloc(void)
 {
-    box_audio_native_t *n = ecs_os_calloc_t(box_audio_native_t);
-    box_audio_transport_t *result = NULL;
-    ma_context_config config = ma_context_config_init();
-    ma_backend unavailable[] = {
-#ifdef __APPLE__
-        ma_backend_alsa
-#else
-        ma_backend_coreaudio
-#endif
-    };
-    bool context = false;
-    ma_result why = MA_OUT_OF_MEMORY;
-    if (!n) {
+    box_audio_native_t *result = ecs_os_calloc_t(box_audio_native_t);
+    int32_t i;
+    if (!result) {
         goto done;
     }
 
-    atomic_init(&n->lost, 0);
-    atomic_init(&n->stopping, 0);
-    atomic_init(&n->captured, 0);
-    atomic_init(&n->voices, 0);
-    atomic_init(&n->load, 0);
-    atomic_init(&n->busy, 0);
-    atomic_init(&n->clock, 0);
-    for (int32_t i = 0; i < BOX_AUDIO_STREAM_MAX; i ++) {
-        atomic_init(&n->streams[i].head, 0);
-        atomic_init(&n->streams[i].at, 0);
-        atomic_init(&n->streams[i].underruns, 0);
-        atomic_init(&n->streams[i].starved, 0);
+    atomic_init(&result->lost, 0);
+    atomic_init(&result->stopping, 0);
+    atomic_init(&result->captured, 0);
+    atomic_init(&result->voices, 0);
+    atomic_init(&result->load, 0);
+    atomic_init(&result->busy, 0);
+    atomic_init(&result->clock, 0);
+    for (i = 0; i < BOX_AUDIO_STREAM_MAX; i ++) {
+        atomic_init(&result->streams[i].head, 0);
+        atomic_init(&result->streams[i].at, 0);
+        atomic_init(&result->streams[i].underruns, 0);
+        atomic_init(&result->streams[i].starved, 0);
     }
 
-    for (int32_t i = 0; i < BOX_AUDIO_BUS_MAX; i ++) {
-        atomic_init(&n->meters[i].peak_left, 0u);
-        atomic_init(&n->meters[i].peak_right, 0u);
-        atomic_init(&n->meters[i].square_left, (uint_least64_t)0);
-        atomic_init(&n->meters[i].square_right, (uint_least64_t)0);
-        atomic_init(&n->meters[i].frames, 0u);
-        atomic_init(&n->meters[i].loudness, (uint_least64_t)0);
+    for (i = 0; i < BOX_AUDIO_BUS_MAX; i ++) {
+        atomic_init(&result->meters[i].peak_left, 0u);
+        atomic_init(&result->meters[i].peak_right, 0u);
+        atomic_init(&result->meters[i].square_left, (uint_least64_t)0);
+        atomic_init(&result->meters[i].square_right, (uint_least64_t)0);
+        atomic_init(&result->meters[i].frames, 0u);
+        atomic_init(&result->meters[i].loudness, (uint_least64_t)0);
     }
 
-    for (int32_t i = 0; i < BOX_AUDIO_EFFECT_MAX; i ++) {
-        atomic_init(&n->reduction[i], 0u);
+    for (i = 0; i < BOX_AUDIO_EFFECT_MAX; i ++) {
+        atomic_init(&result->reduction[i], 0u);
     }
 
-    if (box_audio_host_init(&n->host) ||
-        box_audio_ring_init(&n->commands, BOX_AUDIO_TRANSPORT_COMMAND_RING) ||
-        box_audio_ring_init(&n->events,
+    if (box_audio_ring_init(&result->commands, BOX_AUDIO_TRANSPORT_COMMAND_RING) ||
+        box_audio_ring_init(&result->events,
             BOX_AUDIO_TRANSPORT_EVENT_RING * (int32_t)sizeof(box_audio_event_t)))
     {
-        goto done;
+        box_audio_native_free(&result->base);
+        result = NULL;
     }
 
-    config.threadPriority = ma_thread_priority_realtime;
-    why = desc && desc->backend == BOX_AUDIO_BACKEND_UNAVAILABLE ?
-        ma_context_init(unavailable, 1, &config, &n->context) :
-        ma_context_init(NULL, 0, &config, &n->context);
-    if (why != MA_SUCCESS) {
-        goto done;
-    }
+done:
+    return result;
+}
 
-    context = true;
-    if (box_audio_native_open(n, 0, &why)) {
-        goto done;
-    }
-
-    n->state = BOX_AUDIO_STATE_RUNNING;
+/** Fill in the interface of a core transport whose core exists.
+ *
+ * @param n The transport
+ * @param kind BOX_AUDIO_TRANSPORT_NATIVE with a device, BOX_AUDIO_TRANSPORT_NULL without
+ * @return The interface
+ */
+static box_audio_transport_t* box_audio_native_interface(
+    box_audio_native_t *n,
+    box_audio_transport_kind_t kind)
+{
     n->base = (box_audio_transport_t){
-        .kind = BOX_AUDIO_TRANSPORT_NATIVE,
+        .kind = kind,
         .sample_rate = box_audio_core_sample_rate(n->core),
         .commands = box_audio_native_commands,
         .sound = box_audio_native_sound,
@@ -1024,21 +1172,75 @@ box_audio_transport_t* box_audio_transport_native_new(
         .capture = box_audio_native_capture,
         .capture_take = box_audio_native_capture_take
     };
-    result = &n->base;
+
+    return &n->base;
+}
+
+box_audio_transport_t* box_audio_transport_null_new(
+    const box_audio_null_desc_t *desc)
+{
+    box_audio_native_t *n = box_audio_native_alloc();
+    box_audio_transport_t *result = NULL;
+    float rate = desc && desc->sample_rate > 0 ? desc->sample_rate : 48000.0f;
+    if (!n) {
+        goto done;
+    }
+
+    n->core = box_audio_core_new(&(box_audio_core_desc_t){ .sample_rate = rate });
+    if (!n->core) {
+        box_audio_native_free(&n->base);
+        goto done;
+    }
+
+    n->output = desc ? desc->output : NULL;
+    n->ctx = desc ? desc->ctx : NULL;
+    n->state = BOX_AUDIO_STATE_NO_DEVICE;
+    result = box_audio_native_interface(n, BOX_AUDIO_TRANSPORT_NULL);
+done:
+    return result;
+}
+
+#ifndef __EMSCRIPTEN__
+
+box_audio_transport_t* box_audio_transport_native_new(
+    const box_audio_native_desc_t *desc)
+{
+    box_audio_native_t *n = box_audio_native_alloc();
+    box_audio_transport_t *result = NULL;
+    ma_context_config config = ma_context_config_init();
+    ma_backend unavailable[] = {
+#ifdef __APPLE__
+        ma_backend_alsa
+#else
+        ma_backend_coreaudio
+#endif
+    };
+    ma_result why = MA_OUT_OF_MEMORY;
+    if (!n || !(n->device = ecs_os_calloc_t(box_audio_device_t))) {
+        goto done;
+    }
+
+    config.threadPriority = ma_thread_priority_realtime;
+    why = desc && desc->backend == BOX_AUDIO_BACKEND_UNAVAILABLE ?
+        ma_context_init(unavailable, 1, &config, &n->device->context) :
+        ma_context_init(NULL, 0, &config, &n->device->context);
+    if (why != MA_SUCCESS) {
+        goto done;
+    }
+
+    n->device->context_open = true;
+    if (box_audio_native_open(n, 0, &why)) {
+        goto done;
+    }
+
+    n->state = BOX_AUDIO_STATE_RUNNING;
+    result = box_audio_native_interface(n, BOX_AUDIO_TRANSPORT_NATIVE);
 done:
     if (!result) {
         ecs_warn("box.audio: no audio device (%s), the app runs without sound",
             ma_result_description(why));
         if (n) {
-            if (context) {
-                ma_context_uninit(&n->context);
-            }
-
-            box_audio_core_free(n->core);
-            box_audio_host_fini(&n->host);
-            box_audio_ring_fini(&n->commands);
-            box_audio_ring_fini(&n->events);
-            ecs_os_free(n);
+            box_audio_native_free(&n->base);
         }
     }
 

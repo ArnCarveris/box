@@ -20,14 +20,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+ECS_COMPONENT_DECLARE(RenderBake);
+
 /** Probes of a volume at most; a larger grid is spaced wider until it fits */
 #define BOX_BAKE_PROBES_MAX (1 << 18)
 
 /** Fraction of the spacing an extent may exceed a whole number of spacings by, float noise */
 #define BOX_BAKE_EPSILON (1e-4)
-
-/** GPU milliseconds per probe assumed until the backend measured one, or when it cannot */
-#define BOX_BAKE_PROBE_MS (1.0f)
 
 /** Probes captured per scene and frame at most outside a headless run */
 #define BOX_BAKE_FRAME_MAX (256)
@@ -302,7 +301,8 @@ static bool box_bake_inside(
         glm_mat4_mulv(inv, local, local);
     }
 
-    if (shape->surface.p[0][0]) {
+    const ShapeSurface *surface = ecs_get(world, e, ShapeSurface);
+    if (surface && surface->surface.p[0][0]) {
         vec3 point;
         for (int j = 0; j < 3; j ++) {
             if (!shape->scale[j]) {
@@ -312,7 +312,7 @@ static bool box_bake_inside(
             point[j] = local[j] / shape->scale[j];
         }
 
-        result = box_surface_enclosed(shape, mesh, point);
+        result = box_surface_enclosed(surface, mesh, point);
         goto done;
     }
 
@@ -620,25 +620,6 @@ done:
     return;
 }
 
-/** Get a volume handle.
- *
- * @param b The state
- * @return The handle
- */
-static uint32_t box_bake_handle_new(
-    box_render_bake_t *b)
-{
-    uint32_t result;
-    if (ecs_vec_count(&b->free_handles)) {
-        result = *ecs_vec_last_t(&b->free_handles, uint32_t);
-        ecs_vec_remove_last(&b->free_handles);
-    } else {
-        result = b->next_handle ++;
-    }
-
-    return result;
-}
-
 /** Release the handle of a volume, destroying the volume on the backend.
  *
  * @param b The state
@@ -652,7 +633,7 @@ static void box_bake_handle_free(
 {
     if (v->handle) {
         box_render_packet_resource(p, BOX_RENDER_VOLUME, BOX_RENDER_DESTROY, v->handle, 0);
-        *ecs_vec_append_t(NULL, &b->free_handles, uint32_t) = v->handle;
+        box_render_handles_release(&b->handles, v->handle);
         v->handle = 0;
     }
 
@@ -1106,7 +1087,7 @@ void box_bake_regrid(
     if (probes) {
         box_bake_validate(world, b, v);
         if (!v->handle) {
-            v->handle = box_bake_handle_new(b);
+            v->handle = box_render_handles_take(&b->handles);
         }
     } else {
         box_bake_handle_free(b, p, v);
@@ -1301,7 +1282,7 @@ static int32_t box_bake_budget(
     const box_render_bake_t *b,
     box_bake_volume_t *v)
 {
-    float probes = v->credit + v->budget_ms / b->probe_ms;
+    float probes = v->credit + v->budget_ms / b->time.ms;
     int32_t result = BOX_BAKE_FRAME_MAX;
     if (probes < (float)BOX_BAKE_FRAME_MAX) {
         result = probes < 1.0f ? 1 : (int32_t)probes;
@@ -1348,6 +1329,7 @@ static void box_bake_batch(
     int32_t pass = v->submitted;
     box_render_bake_batch_t *batch = ecs_vec_append_t(NULL, &p->bakes, box_render_bake_batch_t);
     ecs_os_memset_t(batch, 0, box_render_bake_batch_t);
+    box_render_packet_use(p, BOX_RENDER_SHADER_BAKE);
     batch->volume = v->handle;
     batch->generation = v->generation;
     batch->pass = pass;
@@ -1570,16 +1552,23 @@ static void box_bake_timing(
     box_render_bake_t *b)
 {
     box_render_bake_timing_t timing;
-    if (!box_render_gpu_bake_timing(world, &timing) || timing.probes <= 0) {
+    if (box_render_gpu_bake_timing(world, &timing)) {
+        box_render_probe_time_measure(&b->time, &timing);
+    }
+}
+
+void box_render_probe_time_measure(
+    box_render_probe_time_t *t,
+    const box_render_bake_timing_t *timing)
+{
+    if (timing->probes <= 0) {
         goto done;
     }
 
-    float per = (float)(timing.ms / (double)timing.probes);
-    b->probe_ms = b->measured
-        ? b->probe_ms + (per - b->probe_ms) * BOX_BAKE_SMOOTHING
-        : per;
-    b->probe_ms = glm_max(b->probe_ms, 1e-3f);
-    b->measured = true;
+    float per = (float)(timing->ms / (double)timing->probes);
+    t->ms = t->measured ? t->ms + (per - t->ms) * BOX_RENDER_PROBE_SMOOTHING : per;
+    t->ms = glm_max(t->ms, 1e-3f);
+    t->measured = true;
 done:
     return;
 }
@@ -1595,10 +1584,10 @@ static void box_bake_progress(
     box_render_bake_t *b,
     box_render_packet_t *p)
 {
-    box_render_gpu_stats_t stats;
+    box_render_gpu_device_t device;
     const App *app = ecs_singleton_get(it->world, App);
     const RenderStatus *status = ecs_singleton_get(it->world, RenderStatus);
-    bool gpu = box_render_gpu_stats(it->world, &stats) && !stats.failed;
+    bool gpu = box_render_gpu_device(it->world, &device) && !device.failed;
     int32_t i, packet = (status ? status->submitted : 0) + 1;
     int32_t rendered = status ? status->rendered : 0;
     box_bake_timing(it->world, b);
@@ -1780,7 +1769,7 @@ static void BoxRenderExtractBake(
         }
     }
 
-    if (!ecs_vec_count(&b->volumes) && b->next_handle == 1 && !b->task) {
+    if (!ecs_vec_count(&b->volumes) && b->handles.next == 1 && !b->task) {
         box_bake_changes(world, b);
         goto done;
     }
@@ -1833,7 +1822,7 @@ static void box_bake_free(
     ecs_vec_fini_t(NULL, &b->layered, ecs_entity_t);
     ecs_vec_fini_t(NULL, &b->regions, box_bake_region_t);
     ecs_map_fini(&b->light_map);
-    ecs_vec_fini_t(NULL, &b->free_handles, uint32_t);
+    box_render_handles_fini(&b->handles);
     ecs_vec_fini_t(NULL, &b->hits, ecs_entity_t);
     ecs_os_free(b);
 }
@@ -1842,17 +1831,16 @@ void box_render_bake_init(
     ecs_world_t *world)
 {
     box_render_bake_t *b = ecs_os_calloc_t(box_render_bake_t);
-    b->probe_ms = BOX_BAKE_PROBE_MS;
+    b->time.ms = BOX_RENDER_PROBE_MS;
     ecs_vec_init_t(NULL, &b->picks, box_bake_pick_t, 0);
     ecs_vec_init_t(NULL, &b->captured, box_render_bake_result_t, 0);
     ecs_vec_init_t(NULL, &b->volumes, box_bake_volume_t, 0);
-    ecs_vec_init_t(NULL, &b->free_handles, uint32_t, 0);
+    box_render_handles_init(&b->handles, 1);
     ecs_vec_init_t(NULL, &b->hits, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &b->changes, box_bake_change_t, 0);
     ecs_vec_init_t(NULL, &b->layered, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &b->regions, box_bake_region_t, 0);
     ecs_map_init(&b->light_map, NULL);
-    b->next_handle = 1;
     b->bakes = ecs_query(world, {
         .entity = ecs_entity(world, { .name = "Bakes" }),
         .terms = {
@@ -1872,19 +1860,18 @@ void box_render_bake_init(
         .entity = ecs_entity(world, { .name = "extract.Bake" }),
         .phase = RenderExtract,
         .run = BoxRenderExtractBake,
-        .ctx = b,
-        .ctx_free = box_bake_free
+        .ctx = b
     });
+    ECS_COMPONENT_DEFINE(world, RenderBake);
+    box_state_hooks(world, RenderBake, box_bake_free);
+    ecs_singleton_set(world, RenderBake, { b });
     box_bake_observers(world, b);
 }
 
 box_render_bake_t* box_bake_state(
     const ecs_world_t *world)
 {
-    ecs_entity_t system = ecs_lookup(world, "box.render.extract.Bake");
-    const ecs_system_t *s = system ? ecs_system_get(world, system) : NULL;
-
-    return s ? s->ctx : NULL;
+    return box_state(world, RenderBake);
 }
 
 bool box_render_bake_probe(

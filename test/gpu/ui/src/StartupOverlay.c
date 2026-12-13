@@ -37,6 +37,7 @@ static ecs_world_t* startup_world(
     box_startup_script(world, "test/assets/startup/startup.flecs");
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     StartupOverlay *o = ecs_singleton_get_mut(world, StartupOverlay);
     o->enabled = true;

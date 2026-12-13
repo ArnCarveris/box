@@ -816,6 +816,3 @@ void TextureBlur_sphere_poles(void) {
     ecs_os_free(input);
     ecs_fini(world);
 }
-
-void TextureBlur_radius_edit_no_recompile(void) {
-}

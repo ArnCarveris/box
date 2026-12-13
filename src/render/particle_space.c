@@ -52,3 +52,34 @@ void box_render_particles_ride(
 done:
     return;
 }
+
+bool box_render_particles_respace(
+    box_render_particle_space_t *space,
+    ecs_entity_t *mover,
+    box_render_particle_space_t now,
+    ecs_entity_t now_mover)
+{
+    bool result = *space != now || *mover != now_mover;
+    *space = now;
+    *mover = now_mover;
+
+    return result;
+}
+
+void box_render_particles_carry(
+    const ecs_world_t *world,
+    box_render_particle_space_t space,
+    ecs_entity_t mover,
+    const double *origin,
+    box_render_particle_block_t *out)
+{
+    WorldTransform buf;
+    const WorldTransform *m = NULL;
+    if (space == BOX_RENDER_PARTICLE_MOVER && ecs_is_alive(world, mover)) {
+        m = box_transform_world(world, mover, &buf);
+    }
+
+    if (m) {
+        box_transform_mat4(m, origin, out->model);
+    }
+}

@@ -56,11 +56,7 @@ void box_gpu_compose_init(
 
     gpu->compose_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 6, .entries = entries });
-    gpu->compose_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 1,
-            .bindGroupLayouts = &gpu->compose_layout
-        });
+    gpu->compose_pipeline_layout = box_gpu_pipeline_layout1(gpu, gpu->compose_layout);
     gpu->compose_sink = box_gpu_compose_buffer(gpu, sizeof(box_render_transform_t));
 }
 
@@ -154,7 +150,7 @@ static void box_gpu_compose_one(
         ((kind & BOX_RENDER_PAGE_FRAME) && !frames) || groups > BOX_GPU_COMPOSE_GROUPS_MAX)
     {
         ecs_err("compose of %u slots of page %u is invalid", c->count, c->page);
-        box_gpu_count(gpu, BOX_GPU_STAT_ERRORS);
+        gpu->pending.errors ++;
         goto done;
     }
 

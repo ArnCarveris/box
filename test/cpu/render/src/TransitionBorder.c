@@ -161,21 +161,28 @@ static void tr_border_expected(
     box_draws_material(out, &m);
 }
 
-/** Render a world with a bordered rectangle set up without a transition and read its shading.
+/** Render a bordered rectangle set up without a transition next to the shapes of a world and
+ * read its shading, then delete it.
  *
+ * @param world The world
+ * @param null The backend
  * @param border The border
+ * @param like Shading whose clip and rank the reference takes, as its own rank differs
  * @param out Receives the shading
  */
 static void tr_border_reference(
+    ecs_world_t *world,
+    const box_render_null_t *null,
     const Border *border,
+    const box_render_shading_t *like,
     box_render_shading_t *out)
 {
-    box_render_null_t *null;
-    ecs_world_t *world = tr_scene(&null);
     ecs_entity_t e = tr_border_rect(world, 0, border);
     tr_frames(world, 2);
     tr_border_rendered(world, null, e, out);
-    tr_fini(world, null);
+    out->ids[0] = like->ids[0];
+    out->ids[1] = like->ids[1];
+    ecs_delete(world, e);
 }
 
 /** Change the Border of an entity and check every frame of the transition: the shading of its
@@ -285,13 +292,13 @@ void TransitionBorder_color(void) {
     tr_frames(world, 2);
     tr_border_run(world, null, e, &to, &mid);
     tr_border_rendered(world, null, e, &end);
-    tr_fini(world, null);
 
-    tr_border_reference(&half, &expected);
+    tr_border_reference(world, null, &half, &mid, &expected);
     test_assert(!ecs_os_memcmp(&mid.material[2], &expected.material[2], 2 * ECS_SIZEOF(float)));
     test_assert(!ecs_os_memcmp(&mid.material[0], &expected.material[0], 2 * ECS_SIZEOF(float)));
-    tr_border_reference(&to, &expected);
+    tr_border_reference(world, null, &to, &end, &expected);
     test_assert(!ecs_os_memcmp_t(&end, &expected, box_render_shading_t));
+    tr_fini(world, null);
 }
 
 void TransitionBorder_width_radius(void) {
@@ -307,16 +314,16 @@ void TransitionBorder_width_radius(void) {
     tr_frames(world, 2);
     tr_border_run(world, null, e, &to, &mid);
     tr_border_rendered(world, null, e, &end);
-    tr_fini(world, null);
 
     test_flt(mid.material[0], 0.4f);
     test_flt(mid.material[1], 0.2f);
-    tr_border_reference(&half, &expected);
+    tr_border_reference(world, null, &half, &mid, &expected);
     test_assert(!ecs_os_memcmp(mid.material, expected.material, 4 * ECS_SIZEOF(float)));
-    tr_border_reference(&to, &expected);
+    tr_border_reference(world, null, &to, &end, &expected);
     test_flt(end.material[0], 0.8f);
     test_flt(end.material[1], 0.3f);
     test_assert(!ecs_os_memcmp_t(&end, &expected, box_render_shading_t));
+    tr_fini(world, null);
 }
 
 void TransitionBorder_appear(void) {
@@ -333,11 +340,11 @@ void TransitionBorder_appear(void) {
     test_flt(end.material[1], 0);
     tr_border_run(world, null, e, &to, &mid);
     tr_border_rendered(world, null, e, &end);
-    tr_fini(world, null);
 
     test_flt(mid.material[1], 0.1f);
-    tr_border_reference(&to, &expected);
+    tr_border_reference(world, null, &to, &end, &expected);
     test_assert(!ecs_os_memcmp_t(&end, &expected, box_render_shading_t));
+    tr_fini(world, null);
 }
 
 /** A curve whose output overshoots past 1 takes the width of a shrinking border below 0, which
@@ -415,14 +422,15 @@ void TransitionBorder_polygon(void) {
     tr_border_rendered(world, null, e, &end);
     test_flt(mid.material[1], 2);
     test_flt(end.material[1], 3);
-    tr_fini(world, null);
 
-    world = tr_scene(&null);
-    e = tr_border_polygon(world, &to);
+    ecs_entity_t reference = tr_border_polygon(world, &to);
     tr_frames(world, 2);
-    tr_border_rendered(world, null, e, &expected);
-    tr_fini(world, null);
+    tr_border_rendered(world, null, reference, &expected);
+    expected.emissive[3] = end.emissive[3];
+    expected.ids[0] = end.ids[0];
+    expected.ids[1] = end.ids[1];
     test_assert(!ecs_os_memcmp_t(&end, &expected, box_render_shading_t));
+    tr_fini(world, null);
 }
 
 /** A Border transition of a shape with a Tint transition of its parent and an Opacity
@@ -454,16 +462,14 @@ void TransitionBorder_with_tint_opacity(void) {
     test_assert(tr_records(null, BOX_RENDER_TRANSITION_FADE) >= 1);
     test_assert(tr_batch(world, e)->key.dynamic_material);
     tr_border_rendered(world, null, e, &rendered);
-    tr_fini(world, null);
 
-    world = tr_scene(&null);
-    parent = ecs_new(world);
-    ecs_set(world, parent, Position, {0, 0, 0});
-    ecs_set(world, parent, Tint, {100, 50, 20, 100});
-    e = tr_border_rect(world, parent, &half);
-    ecs_set(world, e, Opacity, {0.75f});
+    ecs_entity_t reference = ecs_new(world);
+    ecs_set(world, reference, Position, {0, 0, 0});
+    ecs_set(world, reference, Tint, {100, 50, 20, 100});
+    ecs_entity_t shape = tr_border_rect(world, reference, &half);
+    ecs_set(world, shape, Opacity, {0.75f});
     tr_frames(world, 2);
-    tr_border_rendered(world, null, e, &expected);
+    tr_border_rendered(world, null, shape, &expected);
     tr_fini(world, null);
 
     test_assert(!ecs_os_memcmp(rendered.material, expected.material, 2 * ECS_SIZEOF(float)));
@@ -516,25 +522,31 @@ static void tr_border_shadow_rendered(
 static const BoxShadow tr_border_shadow = {
     .offset_x = 2, .offset_y = -3, .blur = 4, .spread = 1, .color = {0, 0, 0, 160}};
 
-/** Render a world with a bordered and shadowed rectangle set up without a transition and read
- * its shadow.
+/** Render a bordered and shadowed rectangle set up without a transition next to the shapes of
+ * a world and read its shadow, then delete it.
  *
+ * @param world The world
+ * @param null The backend
  * @param border The border
+ * @param like Shading whose clip and rank the reference shadow takes, as its own rank differs
  * @param transform Receives the transform of the shadow
  * @param shading Receives the shading of the shadow
  */
 static void tr_border_shadow_reference(
+    ecs_world_t *world,
+    const box_render_null_t *null,
     const Border *border,
+    const box_render_shading_t *like,
     box_render_transform_t *transform,
     box_render_shading_t *shading)
 {
-    box_render_null_t *null;
-    ecs_world_t *world = tr_scene(&null);
     ecs_entity_t e = tr_border_rect(world, 0, border);
     ecs_set_ptr(world, e, BoxShadow, &tr_border_shadow);
     tr_frames(world, 2);
     tr_border_shadow_rendered(world, null, e, transform, shading);
-    tr_fini(world, null);
+    shading->ids[0] = like->ids[0];
+    shading->ids[1] = like->ids[1];
+    ecs_delete(world, e);
 }
 
 /** Run a Border transition of a shadowed rectangle and check its shadow half way against a
@@ -571,9 +583,9 @@ static void tr_border_test_shadow(
     test_assert(!ecs_has_id(world, e, TransitionBoxShadow));
     test_int(tr_ops(world, null, BOX_RENDER_TRANSITION_SHADOW_BOX), 0);
     tr_border_shadow_rendered(world, null, e, &end_transform, &end_shading);
-    tr_fini(world, null);
 
-    tr_border_shadow_reference(half, &expected_transform, &expected_shading);
+    tr_border_shadow_reference(world, null, half, &shading, &expected_transform,
+        &expected_shading);
     for (i = 0; i < 4; i ++) {
         test_assert(fabsf(shading.material[i] - expected_shading.material[i]) <= TR_BORDER_EPS);
         test_assert(fabsf(shading.uv[i] - expected_shading.uv[i]) <= TR_BORDER_EPS);
@@ -586,9 +598,11 @@ static void tr_border_test_shadow(
         test_assert(fabsf(ca[i] - cb[i]) <= TR_BORDER_SHADOW_COLOR_EPS);
     }
 
-    tr_border_shadow_reference(to, &expected_transform, &expected_shading);
+    tr_border_shadow_reference(world, null, to, &end_shading, &expected_transform,
+        &expected_shading);
     test_assert(!ecs_os_memcmp_t(&end_transform, &expected_transform, box_render_transform_t));
     test_assert(!ecs_os_memcmp_t(&end_shading, &expected_shading, box_render_shading_t));
+    tr_fini(world, null);
 }
 
 void TransitionBorder_box_shadow_radius(void) {

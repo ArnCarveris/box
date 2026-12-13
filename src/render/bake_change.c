@@ -199,8 +199,10 @@ static bool box_bake_shape_bounds(
         goto done;
     }
 
-    const float *local_min = shape->surface.p[0][0] ? shape->min : mesh->min;
-    const float *local_max = shape->surface.p[0][0] ? shape->max : mesh->max;
+    const ShapeSurface *surface = ecs_get(world, e, ShapeSurface);
+    bool bounded = surface && surface->surface.p[0][0];
+    const float *local_min = bounded ? surface->min : mesh->min;
+    const float *local_max = bounded ? surface->max : mesh->max;
     mat4 m;
     if (t) {
         box_transform_mat4(t, NULL, m);
@@ -359,6 +361,20 @@ static void BakeOnChange(
 
 done:
     return;
+}
+
+/** Count the entities that gain or lose DynamicTransform as changed while the world has the
+ * state.
+ *
+ * @param it The iterator of the box.transform observer
+ */
+static void BakeOnDynamic(
+    ecs_iter_t *it)
+{
+    it->ctx = box_bake_state(it->world);
+    if (it->ctx) {
+        BakeOnChange(it);
+    }
 }
 
 /** Order entities by id.
@@ -1027,59 +1043,53 @@ void box_bake_observers(
     ecs_entity_t flags[2] = { ManualTransform, NoBake };
     int32_t i;
     for (i = 0; i < 16; i ++) {
-        ecs_observer(world, {
+        box_state_observer(world, RenderBake, {
             .query.terms = {{ .id = looks[i] }},
             .events = { EcsOnSet, EcsOnRemove },
-            .callback = BakeOnChange,
-            .ctx = b
+            .callback = BakeOnChange
         });
     }
 
-    ecs_observer(world, {
+    box_state_observer(world, RenderBake, {
         .query.terms = {{ .id = ecs_id(Opacity) }},
         .events = { EcsOnSet, EcsOnRemove },
-        .callback = BakeOnTree,
-        .ctx = b
+        .callback = BakeOnTree
     });
 
     for (i = 0; i < 4; i ++) {
-        ecs_observer(world, {
+        box_state_observer(world, RenderBake, {
             .query.terms = {{ .id = added[i] }},
             .events = { EcsOnAdd, EcsOnSet, EcsOnRemove },
-            .callback = BakeOnChange,
-            .ctx = b
+            .callback = BakeOnChange
         });
     }
 
-    box_transform_on_dynamic(world, BakeOnChange, b, NULL);
+    box_transform_on_dynamic(world, BakeOnDynamic, NULL, NULL);
     for (i = 0; i < 2; i ++) {
-        ecs_observer(world, {
+        box_state_observer(world, RenderBake, {
             .query.terms = {{ .id = flags[i] }},
             .events = { EcsOnAdd, EcsOnRemove },
-            .callback = BakeOnChange,
-            .ctx = b
+            .callback = BakeOnChange
         });
     }
 
-    ecs_observer(world, {
+    box_state_observer(world, RenderBake, {
         .query.terms = {{
             .id = ecs_id(PbrTextures),
             .src.id = EcsSelf | EcsUp,
             .trav = EcsIsA
         }},
         .events = { EcsOnSet, EcsOnRemove },
-        .callback = BakeOnChange,
-        .ctx = b
+        .callback = BakeOnChange
     });
-    ecs_observer(world, {
+    box_state_observer(world, RenderBake, {
         .query.terms = {{
             .id = ecs_id(TextureBlend),
             .src.id = EcsSelf | EcsUp,
             .trav = EcsIsA
         }},
         .events = { EcsOnSet, EcsOnRemove },
-        .callback = BakeOnChange,
-        .ctx = b
+        .callback = BakeOnChange
     });
 
     b->blends = ecs_query(world, {
@@ -1096,11 +1106,10 @@ void box_bake_observers(
     });
     ecs_entity_t layers[2] = { ecs_id(PbrTextures), ecs_id(TextureTransform) };
     for (i = 0; i < 2; i ++) {
-        ecs_observer(world, {
+        box_state_observer(world, RenderBake, {
             .query.terms = {{ .id = layers[i] }},
             .events = { EcsOnSet, EcsOnRemove },
-            .callback = BakeOnLayer,
-            .ctx = b
+            .callback = BakeOnLayer
         });
     }
 

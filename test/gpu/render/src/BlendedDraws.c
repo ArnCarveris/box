@@ -155,10 +155,3 @@ void BlendedDraws_long_run_blends_back_to_front(void) {
     ecs_os_free(path);
     ecs_fini(world);
 }
-
-void BlendedDraws_one_batch_is_few_draws(void) {
-}
-
-void BlendedDraws_interleaved_batches_one_draw_per_run(void) {
-}
-

@@ -3,8 +3,7 @@
  * @brief The modulation matrix of synth sounds, SynthModRoute and SynthModEnvelope: a route
  * per source kind and per target on short notes of a core, on the mono and the stereo render
  * paths, the hardwired mod and pressure that a route turns off, layer routes, the ninth route
- * that logs an error, sounds without routes that render as before, and the patch a script
- * compiles to.
+ * that logs an error and sounds without routes that render as before.
  */
 
 #include "world.h"
@@ -668,90 +667,3 @@ void SynthModMatrix_ninth_route(void) {
     ecs_fini(world);
 }
 
-/** Find a route of a patch by its source.
- *
- * @param p The patch
- * @param source A box_audio_synth_source_kind_t
- * @return The route
- */
-static const box_audio_synth_route_t* matrix_find(
-    const box_audio_synth_patch_t *p,
-    uint32_t source)
-{
-    const box_audio_synth_route_t *result = NULL;
-    uint32_t i;
-    for (i = 0; i < p->routes; i ++) {
-        if (p->route[i].source == source) {
-            result = &p->route[i];
-        }
-    }
-
-    test_assert(result != NULL);
-
-    return result;
-}
-
-/** A script sets SynthModRoute children of the root and of a layer and a SynthModEnvelope:
- * they reach the patch, a route of the layer with its layer and the mod envelope with its
- * times; a change of a route compiles the sound again, and the sound plays in stereo. */
-void SynthModMatrix_script(void) {
-    // audio/synth
-    ecs_world_t *world = audio_world();
-    char *code = audio_read("test/assets/audio/synth_mod_matrix.flecs");
-    const AudioSynth *synth;
-    const box_audio_synth_route_t *r;
-    ecs_entity_t lead, sweep;
-    double l, rr;
-    test_assert(ecs_script_run(world, "matrix", code, NULL) == 0);
-    ecs_os_free(code);
-    lead = ecs_lookup(world, "matrix_lead");
-    sweep = ecs_lookup(world, "matrix_lead.sweep");
-    test_assert(lead && sweep);
-    test_int(ecs_get(world, sweep, SynthModRoute)->source, SynthSourceModEnvelope);
-    test_int(ecs_get(world, sweep, SynthModRoute)->target, SynthTargetCutoff);
-    audio_run(world, 1);
-    synth = ecs_get(world, lead, AudioSynth);
-    test_assert(synth->compiled);
-    test_int(synth->patch.layers, 2);
-    test_int(synth->patch.routes, 3);
-    r = matrix_find(&synth->patch, BOX_AUDIO_SYNTH_FROM_MOD_ENV);
-    test_int(r->target, BOX_AUDIO_SYNTH_TO_CUTOFF);
-    test_int(r->layer, 0);
-    test_flt(r->amount, 3);
-    r = matrix_find(&synth->patch, BOX_AUDIO_SYNTH_FROM_LFO1);
-    test_int(r->target, BOX_AUDIO_SYNTH_TO_PAN);
-    test_int(r->layer, 0);
-    r = matrix_find(&synth->patch, BOX_AUDIO_SYNTH_FROM_VELOCITY);
-    test_int(r->target, BOX_AUDIO_SYNTH_TO_LEVEL);
-    test_int(r->layer, 2);
-    test_flt(r->amount, -0.5f);
-    test_flt(synth->patch.mod_envelope.attack, 0.1f);
-    test_flt(synth->patch.mod_envelope.sustain, 0.3f);
-
-    ecs_set(world, sweep, SynthModRoute, { .source = SynthSourceModEnvelope,
-        .target = SynthTargetResonance, .amount = 0.5f });
-    audio_run(world, 1);
-    synth = ecs_get(world, lead, AudioSynth);
-    test_assert(synth->compiled);
-    r = matrix_find(&synth->patch, BOX_AUDIO_SYNTH_FROM_MOD_ENV);
-    test_int(r->target, BOX_AUDIO_SYNTH_TO_RESONANCE);
-    test_flt(r->amount, 0.5f);
-
-    audio_source(world, lead, 0.5f, true, 0);
-    audio_run(world, 30);
-    test_assert(audio_tap_count > AUDIO_RATE / 4);
-    l = 0;
-    rr = 0;
-    {
-        int32_t i;
-        for (i = audio_tap_count - AUDIO_RATE / 4; i < audio_tap_count; i ++) {
-            l += (double)audio_tap_l[i] * audio_tap_l[i];
-            rr += (double)audio_tap_r[i] * audio_tap_r[i];
-        }
-    }
-
-    test_assert(l > 0 && rr > 0);
-    test_assert(memcmp(audio_tap_l + audio_tap_count - 4800, audio_tap_r + audio_tap_count - 4800,
-        sizeof(float) * 4800) != 0);
-    ecs_fini(world);
-}

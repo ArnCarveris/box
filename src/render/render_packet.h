@@ -13,121 +13,146 @@
 /** Byte alignment of every block in the data of a packet */
 #define BOX_RENDER_DATA_ALIGN (16)
 
-/** Shader handle of the engine shader that scales a scene texture to the presented image */
-#define BOX_RENDER_SHADER_BLIT (1)
+/** The engine shaders: X(id, name, file, defines) for each, the shader BOX_RENDER_SHADER_id
+ * named name under the builtin scope of box.shader, preprocessed from etc/shaders/file.wgsl with
+ * the macros defines (NULL for none). Their handles follow the order of the rows from 1; the
+ * blit shader is sent right away, the others once a packet uses them (box_render_packet_use).
+ */
+#define BOX_RENDER_SHADERS(X) \
+    /** The engine shader that scales a scene texture to the presented image */ \
+    X(BLIT, "blit", "blit", NULL) \
+    /** The engine shader of the forward pass that draws the opaque meshes without \
+     * the material features of BOX_RENDER_SHADER_MESH_EXTENDED */ \
+    X(MESH, "mesh", "mesh", NULL) \
+    /** The engine shader of the forward pass that draws the meshes with a feature \
+     * the mesh shader lacks. \
+     * \
+     * Those are Transmission, a triplanar TextureMapping, Sheen, ClearCoat, SpecularAnisotropy, \
+     * DiffuseTransmission or Fresnel. */ \
+    X(MESH_EXTENDED, "mesh_extended", "mesh_extended", NULL) \
+    /** The mesh shader compiled with BOX_TEXTURE_LAYERS: the layers entry points \
+     * the batches with TextureLayers draw with (box_render_mesh_layers). A module apart, so the \
+     * module of the other batches is unchanged. */ \
+    X(MESH_LAYERS, "mesh_layers", "mesh", "BOX_TEXTURE_LAYERS") \
+    /** The extended mesh shader compiled with BOX_TEXTURE_LAYERS */ \
+    X(MESH_EXTENDED_LAYERS, "mesh_extended_layers", "mesh_extended", "BOX_TEXTURE_LAYERS") \
+    /** The engine shader of the forward pass and the depth prepass that draws the \
+     * tiles of a Terrain (etc/shaders/terrain.wgsl), with the Terrain shader features of their \
+     * scene; the tiles always draw with it */ \
+    X(TERRAIN, "terrain", "terrain", NULL) \
+    /** The terrain shader compiled with BOX_TEXTURE_LAYERS */ \
+    X(TERRAIN_LAYERS, "terrain_layers", "terrain", "BOX_TEXTURE_LAYERS") \
+    /** The engine compute shader that scatters changed instances into slots */ \
+    X(SCATTER, "scatter", "scatter", NULL) \
+    /** The engine compute shader that places the instances of the mover pages in \
+     * the world from their transforms relative to their movers */ \
+    X(COMPOSE, "compose", "compose", NULL) \
+    /** The engine compute shader that assigns the lights of a view to clusters */ \
+    X(CLUSTER, "cluster", "cluster", NULL) \
+    /** The engine shader that draws the casters into the cascades of a view */ \
+    X(SHADOW, "shadow", "shadow", NULL) \
+    /** The variant of the shadow shader that clips the octants of the point light \
+     * tiles with clip distances, compiled only by a device with that feature */ \
+    X(SHADOW_CLIP, "shadow_clip", "shadow", "BOX_SHADOW_CLIP_DISTANCES") \
+    /** The engine compute shader that culls the instances of a view */ \
+    X(CULL, "cull", "cull", NULL) \
+    /** The engine shader of the forward pass that draws the 2D shapes */ \
+    X(SHAPE2D, "shape2d", "shape2d", NULL) \
+    /** The engine shader of the tone map and exposure passes and the effect output */ \
+    X(TONEMAP, "tonemap", "tonemap", NULL) \
+    /** The engine compute shader that measures and adapts the exposure */ \
+    X(EXPOSURE, "exposure", "exposure", NULL) \
+    /** The engine shader of the bloom passes */ \
+    X(BLOOM, "bloom", "bloom", NULL) \
+    /** The engine shader of the SMAA passes */ \
+    X(SMAA, "smaa", "smaa", NULL) \
+    /** The engine shader of the FXAA pass */ \
+    X(FXAA, "fxaa", "fxaa", NULL) \
+    /** The engine shader of the color grading pass */ \
+    X(GRADING, "grading", "grading", NULL) \
+    /** The engine shader of the vignette pass */ \
+    X(VIGNETTE, "vignette", "vignette", NULL) \
+    /** The engine shader of the chromatic aberration pass */ \
+    X(CHROMATIC_ABERRATION, "chromatic_aberration", "chromatic_aberration", NULL) \
+    /** The engine shader of the depth of field passes */ \
+    X(DEPTH_OF_FIELD, "depth_of_field", "depth_of_field", NULL) \
+    /** The engine shader of the ambient occlusion (Gtao) passes */ \
+    X(GTAO, "gtao", "gtao", NULL) \
+    /** The engine shader of the height fog pass */ \
+    X(FOG, "fog", "fog", NULL) \
+    /** The engine compute shader that projects probe captures onto SH */ \
+    X(BAKE, "bake_sh", "bake_sh", NULL) \
+    /** The engine compute shader of the atmosphere lookup tables */ \
+    X(ATMOSPHERE, "atmosphere", "atmosphere", NULL) \
+    /** The engine compute shader that turns environment images into cubemaps */ \
+    X(ENVIRONMENT, "environment", "environment", NULL) \
+    /** The engine compute shader that ages, moves and spawns particles */ \
+    X(PARTICLE_SIM, "particle_sim", "particle_sim", NULL) \
+    /** The engine shader that draws particles */ \
+    X(PARTICLE_DRAW, "particle_draw", "particle_draw", NULL) \
+    /** The engine compute shader that culls the particles of a view */ \
+    X(PARTICLE_CULL, "particle_cull", "particle_cull", NULL) \
+    /** The engine compute shader that places the grass blades of a view */ \
+    X(GRASS_PLACE, "grass_place", "grass_place", NULL) \
+    /** The engine shader that draws the grass blades */ \
+    X(GRASS, "grass", "grass", NULL) \
+    /** The engine shader that blurs the opaque snapshot of transmission */ \
+    X(TRANSMISSION, "transmission", "transmission", NULL) \
+    /** The engine shader that builds the mip pyramid of the planar reflections */ \
+    X(PLANAR, "planar", "planar", NULL) \
+    /** The engine compute shader that steps the fields of WaterRipples */ \
+    X(WATER_RIPPLES, "water_ripples", "water_ripples", NULL) \
+    /** The engine compute shader that generates, evolves and inverse FFTs the \
+     * spectra of WaterSpectrum */ \
+    X(WATER_SPECTRUM, "water_spectrum", "water_spectrum", NULL) \
+    /** The engine shader that copies an impostor frame into its atlas, dilating \
+     * the colors of the covered texels into the empty ones */ \
+    X(IMPOSTOR, "impostor", "impostor", NULL) \
+    /** The engine shader that lights the froxel grid of the fog volumes of a view, \
+     * integrates it and applies it */ \
+    X(FOG_VOLUME, "fog_volume", "fog_volume", NULL) \
+    /** The engine shader that raymarches the atmosphere shells of the planets of a \
+     * view */ \
+    X(PLANET_ATMOSPHERE, "planet_atmosphere", "planet_atmosphere", NULL) \
+    /** The engine shader that draws the stars of the StarFields of a view */ \
+    X(STAR_FIELD, "star_field", "star_field", NULL) \
+    /** The engine shader that draws the infinite grid of the debug pass of a view */ \
+    X(DEBUG_GRID, "debug_grid", "debug_grid", NULL) \
+    /** The engine shader that draws the wireframe of the debug pass of a view */ \
+    X(DEBUG_WIRE, "debug_wire", "debug_wire", NULL) \
+    /** The engine shader that draws the light and reflection probes of the debug \
+     * pass of a view */ \
+    X(DEBUG_PROBES, "debug_probes", "debug_probes", NULL) \
+    /** The engine shader that draws the overdraw heat map of the debug pass of a \
+     * view */ \
+    X(DEBUG_OVERDRAW, "debug_overdraw", "debug_overdraw", NULL) \
+    /** The engine shader that draws the boxes of the spatial index trees of the \
+     * debug pass of a view */ \
+    X(DEBUG_BVH, "debug_bvh", "debug_bvh", NULL) \
+    /** The engine shader that draws the frozen camera of the debug pass of a view */ \
+    X(DEBUG_FRUSTUM, "debug_frustum", "debug_frustum", NULL) \
+    /** The engine shader that draws the cascades of the debug pass of a view */ \
+    X(DEBUG_CASCADES, "debug_cascades", "debug_cascades", NULL) \
+    /** The shared code of the texture graph stages, which the GPU backend puts in \
+     * front of the stages it generates instead of compiling it alone */ \
+    X(TEXTURE_GRAPH, "texture_graph", "texture_graph", NULL)
 
-/** Shader handle of the engine shader of the forward pass that draws the opaque meshes without
- * the material features of BOX_RENDER_SHADER_MESH_EXTENDED */
-#define BOX_RENDER_SHADER_MESH (2)
+/** Declare the handle of an engine shader of BOX_RENDER_SHADERS */
+#define BOX_RENDER_SHADER_HANDLE(id, name, file, defines) BOX_RENDER_SHADER_##id,
 
-/** Shader handle of the engine compute shader that scatters changed instances into slots */
-#define BOX_RENDER_SHADER_SCATTER (3)
+/** Handles of the engine shaders, BOX_RENDER_SHADER_FIRST and up are application shaders */
+typedef enum box_render_shader_handle_t {
+    BOX_RENDER_SHADER_NONE,         /**< No shader */
+    BOX_RENDER_SHADERS(BOX_RENDER_SHADER_HANDLE) /**< The engine shaders */
+    BOX_RENDER_SHADER_BUILTIN_END,  /**< One past the last engine shader */
+    BOX_RENDER_SHADER_WORDS = (BOX_RENDER_SHADER_BUILTIN_END + 63) / 64 /**< 64 bit words of a
+                                     *   mask with a bit per engine shader */
+} box_render_shader_handle_t;
 
-/** Shader handle of the engine compute shader that assigns the lights of a view to clusters */
-#define BOX_RENDER_SHADER_CLUSTER (4)
-
-/** Shader handle of the engine shader that draws the casters into the cascades of a view */
-#define BOX_RENDER_SHADER_SHADOW (5)
-
-/** Shader handle of the engine compute shader that culls the instances of a view */
-#define BOX_RENDER_SHADER_CULL (6)
-
-/** Shader handle of the engine compute shader that places the instances of the mover pages in
- * the world from their transforms relative to their movers */
-#define BOX_RENDER_SHADER_COMPOSE (12)
+#undef BOX_RENDER_SHADER_HANDLE
 
 /** Projected size in pixels below which a capture of a camera without a view culls */
 #define BOX_RENDER_CULL_MIN_DIMENSION (1.0f)
-
-/** Shader handle of the engine shader of the tone map and exposure passes and the effect output */
-#define BOX_RENDER_SHADER_TONEMAP (40)
-
-/** Shader handle of the engine compute shader that measures and adapts the exposure */
-#define BOX_RENDER_SHADER_EXPOSURE (41)
-
-/** Shader handle of the engine shader of the bloom passes */
-#define BOX_RENDER_SHADER_BLOOM (42)
-
-/** Shader handle of the engine shader of the ambient occlusion (Gtao) passes */
-#define BOX_RENDER_SHADER_GTAO (43)
-
-/** Shader handle of the engine shader of the height fog pass */
-#define BOX_RENDER_SHADER_FOG (44)
-
-/** Shader handle of the engine compute shader of the atmosphere lookup tables */
-#define BOX_RENDER_SHADER_ATMOSPHERE (45)
-
-/** Shader handle of the engine compute shader that turns environment images into cubemaps */
-#define BOX_RENDER_SHADER_ENVIRONMENT (46)
-/** Shader handle of the engine compute shader that ages, moves and spawns particles */
-#define BOX_RENDER_SHADER_PARTICLE_SIM (47)
-
-/** Shader handle of the engine shader that draws particles */
-#define BOX_RENDER_SHADER_PARTICLE_DRAW (48)
-
-/** Shader handle of the engine compute shader that culls the particles of a view */
-#define BOX_RENDER_SHADER_PARTICLE_CULL (24)
-
-/** Shader handle of the engine shader of the SMAA passes */
-#define BOX_RENDER_SHADER_SMAA (49)
-
-/** Shader handle of the engine shader of the FXAA pass */
-#define BOX_RENDER_SHADER_FXAA (22)
-
-/** Shader handle of the engine shader that blurs the opaque snapshot of transmission */
-#define BOX_RENDER_SHADER_TRANSMISSION (50)
-
-/** Shader handle of the engine shader that builds the mip pyramid of the planar reflections */
-#define BOX_RENDER_SHADER_PLANAR (60)
-
-/** Shader handle of the engine shader that lights the froxel grid of the fog volumes of a view,
- * integrates it and applies it */
-#define BOX_RENDER_SHADER_FOG_VOLUME (51)
-
-/** Shader handle of the engine shader that raymarches the atmosphere shells of the planets of a
- * view */
-#define BOX_RENDER_SHADER_PLANET_ATMOSPHERE (61)
-
-/** Shader handle of the engine shader that draws the stars of the StarFields of a view */
-#define BOX_RENDER_SHADER_STAR_FIELD (11)
-
-/** Shader handle of the engine shader that draws the infinite grid of the debug pass of a view */
-#define BOX_RENDER_SHADER_DEBUG_GRID (52)
-
-/** Shader handle of the engine shader that draws the wireframe of the debug pass of a view */
-#define BOX_RENDER_SHADER_DEBUG_WIRE (54)
-/** Shader handle of the engine shader that draws the light and reflection probes of the debug
- * pass of a view */
-#define BOX_RENDER_SHADER_DEBUG_PROBES (53)
-
-/** Shader handle of the engine shader that draws the overdraw heat map of the debug pass of a
- * view */
-#define BOX_RENDER_SHADER_DEBUG_OVERDRAW (55)
-
-/** Shader handle of the engine shader that draws the boxes of the spatial index trees of the
- * debug pass of a view */
-#define BOX_RENDER_SHADER_DEBUG_BVH (63)
-
-/** Shader handle of the engine shader that draws the frozen camera of the debug pass of a view */
-#define BOX_RENDER_SHADER_DEBUG_FRUSTUM (23)
-
-#define BOX_RENDER_SHADER_DEBUG_CASCADES (25)
-
-/** Shader handle of the engine shader of the color grading pass */
-#define BOX_RENDER_SHADER_GRADING (56)
-
-/** Shader handle of the engine shader of the vignette pass */
-#define BOX_RENDER_SHADER_VIGNETTE (57)
-
-/** Shader handle of the engine shader of the chromatic aberration pass */
-#define BOX_RENDER_SHADER_CHROMATIC_ABERRATION (58)
-
-/** Shader handle of the engine shader of the depth of field passes */
-#define BOX_RENDER_SHADER_DEPTH_OF_FIELD (59)
-
-/** Shader handle of the shared code of the texture graph stages, which the GPU backend puts in
- * front of the stages it generates instead of compiling it alone */
-#define BOX_RENDER_SHADER_TEXTURE_GRAPH (62)
 
 /** Probes of a kind (light or reflection) the debug pass of a view draws at most; the bake
  * warns once about a volume with more for the first view that shows it */
@@ -167,56 +192,6 @@
 /** Smallest near plane of a spot light tile */
 #define BOX_RENDER_SHADOW_NEAR_MIN (0.001f)
 
-
-/** Shader handle of the engine shader that copies an impostor frame into its atlas, dilating
- * the colors of the covered texels into the empty ones */
-#define BOX_RENDER_SHADER_IMPOSTOR (16)
-
-/** Shader handle of the engine compute shader that generates, evolves and inverse FFTs the
- * spectra of WaterSpectrum */
-#define BOX_RENDER_SHADER_WATER_SPECTRUM (17)
-
-/** Shader handle of the engine compute shader that places the grass blades of a view */
-#define BOX_RENDER_SHADER_GRASS_PLACE (18)
-
-/** Shader handle of the engine shader that draws the grass blades */
-#define BOX_RENDER_SHADER_GRASS (19)
-
-/** Shader handle of the engine compute shader that steps the fields of WaterRipples */
-#define BOX_RENDER_SHADER_WATER_RIPPLES (15)
-
-/** Shader handle of the engine shader of the forward pass that draws the 2D shapes */
-#define BOX_RENDER_SHADER_SHAPE2D (7)
-
-/** Shader handle of the engine compute shader that projects probe captures onto SH */
-#define BOX_RENDER_SHADER_BAKE (8)
-
-/** Shader handle of the variant of the shadow shader that clips the octants of the point light
- * tiles with clip distances, compiled only by a device with that feature */
-#define BOX_RENDER_SHADER_SHADOW_CLIP (9)
-
-/** Shader handle of the engine shader of the forward pass that draws the meshes with a feature
- * the mesh shader lacks.
- *
- * Those are Transmission, a triplanar TextureMapping, Sheen, ClearCoat, SpecularAnisotropy,
- * DiffuseTransmission or Fresnel. */
-#define BOX_RENDER_SHADER_MESH_EXTENDED (10)
-
-/** Shader handle of the mesh shader compiled with BOX_TEXTURE_LAYERS: the layers entry points
- * the batches with TextureLayers draw with (box_render_mesh_layers). A module apart, so the
- * module of the other batches is unchanged. */
-#define BOX_RENDER_SHADER_MESH_LAYERS (13)
-
-/** Shader handle of the extended mesh shader compiled with BOX_TEXTURE_LAYERS */
-#define BOX_RENDER_SHADER_MESH_EXTENDED_LAYERS (14)
-
-/** Shader handle of the engine shader of the forward pass and the depth prepass that draws the
- * tiles of a Terrain (etc/shaders/terrain.wgsl), with the Terrain shader features of their
- * scene; the tiles always draw with it */
-#define BOX_RENDER_SHADER_TERRAIN (20)
-
-/** Shader handle of the terrain shader compiled with BOX_TEXTURE_LAYERS */
-#define BOX_RENDER_SHADER_TERRAIN_LAYERS (21)
 
 /** Check whether a shader handle is one of the mesh shaders: the mesh shader, the extended mesh
  * shader or the terrain shader.
@@ -1344,11 +1319,13 @@ typedef struct box_render_view_t {
     int32_t planet_count;       /**< Planet atmospheres the view draws, back to front, filled
                                  *   by the atmosphere extract for a lit view with a depth */
     int32_t star_first;         /**< Index of the first star field of the view in the packet */
-    int32_t star_count;         /**< Star fields the view draws, filled by the light extract
-                                 *   for a lit view with a perspective camera with a depth */
+    int32_t star_count;         /**< Star fields the view draws, filled by the star field
+                                 *   extract for a lit view with a perspective camera with a
+                                 *   depth */
     int32_t fog_first;          /**< Index of the first fog volume of the view in the packet */
     int32_t fog_count;          /**< Fog volumes the view draws, back to front, filled by the
-                                 *   light extract for a lit view with LightSettings.fog_volumes */
+                                 *   fog volume extract for a lit view with
+                                 *   LightSettings.fog_volumes */
     float fog_distance;         /**< LightSettings.fog_distance of the view, filled with its
                                  *   fog volumes, resolved by box_render_fog_distance */
     ViewDebug debug;            /**< View.debug, copied by a capture of the camera of a view;
@@ -1803,8 +1780,8 @@ typedef struct box_render_planet_atmos_t {
     ecs_entity_t entity;    /**< Entity with the PlanetAtmosphere */
 } box_render_planet_atmos_t;
 
-/** The stars of a StarField a view draws, resolved by the light extract (stars.c): its values
- * clamped to their ranges and the rotation of its entity. */
+/** The stars of a StarField a view draws, resolved by the star field extract (stars.c): its
+ * values clamped to their ranges and the rotation of its entity. */
 typedef struct box_render_star_field_t {
     float rotation[3][4];   /**< Unit X, Y and Z axes of the world rotation of the entity, w
                              *   unused; the band is the plane of X and Z */
@@ -2162,13 +2139,6 @@ typedef struct box_render_material_t {
                                      *   flow, 0 without */
         };
     };
-    float wind_direction[2]; /**< Normalized world X and Z the Wind blows toward, of a record
-                             *   with a WindSway (Scene.wind), 0 without one */
-    float wind_offset[2];   /**< Wrapped world X and Z offset of the gust field, 0 without one */
-    float wind_speed;       /**< Wind.speed, 0 without a WindSway or when calm */
-    float wind_gust;        /**< Wind.gust clamped to 0..1, 0 without a WindSway */
-    float wind_frequency;   /**< 1 over Wind.gust_scale, 0 without a WindSway */
-    float wind_sway;        /**< Phase of the sway of the Wind, 0..1, 0 without a WindSway */
     float wind_bend;        /**< WindSway.bend, 0 without one or when not finite */
     float wind_height;      /**< WindSway.height, at least BOX_RENDER_WIND_MIN, 0 without one */
     float wind_base;        /**< WindSway.base relative to the render origin, or as it is
@@ -2548,7 +2518,7 @@ typedef struct box_render_mesh_shading_t {
 } box_render_mesh_shading_t;
 
 /** Surface parameters of an instance, the stream of an instance page that changes with its
- * ShapeMesh: the parametric surface the vertex shaders evaluate (surface.wgsl).
+ * ShapeSurface: the parametric surface the vertex shaders read (surface.wgsl).
  *
  * Only the batches of shapes with a parametric surface (box_draw_key_t.surface) have the stream,
  * in the pages from BOX_RENDER_BUFFER_FIRST_SURFACE; a plain mesh has no record, and the vertex
@@ -2720,17 +2690,6 @@ typedef struct box_render_grass_t {
     float variation;        /**< How much color and height vary over the world */
     float lod[3];           /**< Distances where levels 0 and 1 end and the blades end */
     uint32_t seed;          /**< Seed of the hash of the cells */
-    float wind_direction[2]; /**< Normalized world X and Z the Wind blows toward, {1, 0}
-                             *   without one */
-    float wind_offset[2];   /**< Wrapped local X and Z offset of the gust field of the Wind
-                             *   (box_render_wind_frame), 0 without one */
-    float wind_speed;       /**< Wind.speed, 0 when calm or without a Wind */
-    float wind_gust;        /**< Wind.gust clamped to 0..1, 0 without a Wind */
-    float wind_frequency;   /**< 1 over Wind.gust_scale */
-    float wind_sway;        /**< Phase of the sway of the Wind, 0..1, made local */
-    float wind_phase;       /**< WindStatus.clock times BOX_RENDER_GRASS_WIND_RATE wrapped to
-                             *   0..1, the phase of the swing and the flutter of the blades, 0
-                             *   without a Wind */
     float shadow;           /**< Distance from the camera within which the blades cast shadows,
                              *   0 for none */
     bool shadow_lights;     /**< The blades cast into the spot and point light tiles too */
@@ -2891,10 +2850,13 @@ typedef struct box_render_texture_layers_t {
  *
  * Opaque batches come first in a packet; the blended instances follow as draws of one view,
  * sorted back to front, so they draw after the opaque ones in the order of the packet. Alpha
- * tested opaque batches (cutout) are opaque batches.
+ * tested opaque batches (cutout) are opaque batches. The batches of 2D shapes and glyphs are
+ * ordered: the views of their scene draw them as the runs of the packet (box_render_run_t).
  */
 typedef struct box_render_batch_t {
     int32_t view;               /**< Index of the view that draws it, -1 for every view */
+    bool ordered;               /**< The instances are 2D shapes or glyphs, drawn only as the
+                                 *   runs of the packet that point at the batch, in their order */
     ecs_entity_t scene;         /**< Scene root of the instances, 0 for the default scene */
     uint32_t pipeline;          /**< Shader handle of the pipeline */
     uint32_t blend;             /**< BlendMode of the pipeline, Opaque writes depth */
@@ -3000,6 +2962,16 @@ typedef struct box_render_batch_t {
                                  *   view space x and y over -z for a perspective camera, of view
                                  *   space x and y for an orthographic one */
 } box_render_batch_t;
+
+/** Consecutive slots of an ordered batch (box_render_batch_t.ordered) that draw one after
+ * another. The runs of a packet are the draw order of the 2D shapes and glyphs of each scene,
+ * the runs of one scene consecutive, which every view of the scene draws after its opaque
+ * batches and before its blended draws. */
+typedef struct box_render_run_t {
+    int32_t batch;              /**< Index of the ordered batch in the packet */
+    uint32_t first;             /**< First slot in the instance page of the batch */
+    uint32_t count;             /**< Slots of the run */
+} box_render_run_t;
 
 /** Check whether the instances of a batch have a DrawRange: a near or a far distance.
  *
@@ -3161,8 +3133,20 @@ typedef struct box_render_transition_record_t {
                                      *   padding zeroed */
 } box_render_transition_record_t;
 
+/** The Wind of a frame as the WindSway records pack it (box_render_wind_frame) */
+typedef struct box_render_wind_t {
+    float direction[2];     /**< Normalized world X and Z the wind blows toward */
+    float offset[2];        /**< Wrapped world X and Z offset of the gust field */
+    float speed;            /**< World units per second, 0 when calm or without a Wind */
+    float gust;             /**< Gust, clamped to 0..1 */
+    float frequency;        /**< 1 over the gust scale, gust patches per world unit */
+    float sway;             /**< Phase of the sway, 0..1 */
+    double time;            /**< Seconds the wind was advanced */
+    double clock;           /**< WindStatus.clock, the clock of the flutter and branches */
+} box_render_wind_t;
+
 /** Vectors of a packet, box_render_packet_t.vecs */
-#define BOX_RENDER_PACKET_VECS (43)
+#define BOX_RENDER_PACKET_VECS (44)
 
 /** Everything the renderer needs of one frame, filled on the main thread.
  *
@@ -3175,6 +3159,8 @@ typedef struct box_render_packet_t {
     double time;            /**< World time at the end of the frame, in seconds */
     double origin[3];       /**< Render origin of the
                              *   frame, which the world space patterns of the shaders add */
+    box_render_wind_t wind; /**< Wind of the frame, set by the first system of RenderExtract
+                             *   once the Wind advanced */
     float delta;            /**< Seconds the frame advanced the world */
     float fps;              /**< Frame rate cap of the frame, box_app_fps, 0 uncapped */
     bool headless;          /**< App.headless: the frame waits for the pipelines it draws
@@ -3199,6 +3185,8 @@ typedef struct box_render_packet_t {
                                      *   the uploads */
             ecs_vec_t views;        /**< box_render_view_t in render order */
             ecs_vec_t batches;      /**< box_render_batch_t */
+            ecs_vec_t runs;         /**< box_render_run_t, the runs of the ordered batches in
+                                     *   draw order, grouped by scene */
             ecs_vec_t targets;      /**< box_render_target_t in the order they render */
             ecs_vec_t effects;      /**< box_render_effect_t, the effect passes of the views */
             ecs_vec_t bakes;        /**< box_render_bake_batch_t, the probe captures of the frame */
@@ -3267,7 +3255,38 @@ typedef struct box_render_packet_t {
     int32_t data_idle;      /**< Resets in a row whose frame used little of a data block above
                              *   BOX_RENDER_DATA_KEEP, see BOX_RENDER_DATA_TRIM_RESETS */
     int32_t data_peak;      /**< Largest data of those frames, the size the block shrinks to */
+    uint64_t shaders[BOX_RENDER_SHADER_WORDS]; /**< Bit h: the content of the packet runs the
+                             *   engine shader of handle h, set as the content is appended */
 } box_render_packet_t;
+
+/** Record that the content of a packet runs an engine shader, which box.shader sends to the
+ * backend once a packet uses it.
+ *
+ * @param p The packet
+ * @param handle Handle of the shader, ignored when it is not an engine shader
+ */
+static inline void box_render_packet_use(
+    box_render_packet_t *p,
+    uint32_t handle)
+{
+    if (handle < BOX_RENDER_SHADER_BUILTIN_END) {
+        p->shaders[handle / 64] |= 1ull << (handle % 64);
+    }
+}
+
+/** Check whether the content of a packet runs an engine shader.
+ *
+ * @param p The packet
+ * @param handle Handle of the shader
+ * @return Whether box_render_packet_use recorded it
+ */
+static inline bool box_render_packet_uses(
+    const box_render_packet_t *p,
+    uint32_t handle)
+{
+    return handle < BOX_RENDER_SHADER_BUILTIN_END &&
+        ((p->shaders[handle / 64] >> (handle % 64)) & 1);
+}
 
 /** A renderer: the only code that receives packets, always called from one thread.
  *

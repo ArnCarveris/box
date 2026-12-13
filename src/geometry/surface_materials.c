@@ -1,6 +1,6 @@
 /**
  * @file geometry/surface_materials.c
- * @brief Packs SurfaceMaterials components into the surface parameters of a ShapeMesh.
+ * @brief Packs SurfaceMaterials components into the surface parameters of a ShapeSurface.
  */
 
 #include "mesh_cache.h"
@@ -8,7 +8,7 @@
 void box_surface_materials_apply(
     const ecs_world_t *world,
     ecs_entity_t e,
-    ShapeMesh *shape)
+    ShapeSurface *shape)
 {
     if (!shape->surface.p[0][0]) {
         goto done;
@@ -47,14 +47,15 @@ static void box_surface_materials_changed(
 {
     for (int i = 0; i < it->count; i ++) {
         ecs_entity_t e = it->entities[i];
-        ShapeMesh *shape = ecs_get_mut(it->world, e, ShapeMesh);
-        if (shape && shape->surface.p[0][0]) {
+        ShapeSurface *shape = ecs_get_mut(it->world, e, ShapeSurface);
+        if (shape && shape->surface.p[0][0] && ecs_has(it->world, e, ShapeMesh)) {
             if (it->event == EcsOnRemove) {
                 ecs_os_memset(shape->surface.p[20], 0, sizeof(vec4) * 2);
             } else {
                 box_surface_materials_apply(it->world, e, shape);
             }
 
+            ecs_modified(it->world, e, ShapeSurface);
             ecs_modified(it->world, e, ShapeMesh);
         }
     }

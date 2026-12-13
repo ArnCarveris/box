@@ -132,36 +132,15 @@ box_gpu_tg_layout_t* box_gpu_tg_layout(
     }
 
     ecs_os_memset(entries, 0, ECS_SIZEOF(entries));
-    entries[0] = (WGPUBindGroupLayoutEntry){
-        .binding = 0,
-        .visibility = WGPUShaderStage_Compute,
-        .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-    };
-    entries[1] = (WGPUBindGroupLayoutEntry){
-        .binding = 1,
-        .visibility = WGPUShaderStage_Compute,
-        .buffer = { .type = WGPUBufferBindingType_Uniform }
-    };
-    entries[2] = (WGPUBindGroupLayoutEntry){
-        .binding = 2,
-        .visibility = WGPUShaderStage_Compute,
-        .storageTexture = {
-            .access = WGPUStorageTextureAccess_WriteOnly,
-            .format = format,
-            .viewDimension = WGPUTextureViewDimension_2D
-        }
-    };
+    entries[0] = box_gpu_entry_readonly(0, WGPUShaderStage_Compute, 0);
+    entries[1] = box_gpu_entry_uniform(1, WGPUShaderStage_Compute, 0);
+    entries[2] = box_gpu_entry_storage_texture(2, WGPUShaderStage_Compute,
+        WGPUStorageTextureAccess_WriteOnly, format, WGPUTextureViewDimension_2D);
     for (i = 3; i < count; i ++) {
         int32_t binding = i < BOX_GPU_TG_FIRST_INPUT + inputs ? i
             : BOX_GPU_TG_FIRST_TEXTURE + i - BOX_GPU_TG_FIRST_INPUT - inputs;
-        entries[i] = (WGPUBindGroupLayoutEntry){
-            .binding = (uint32_t)binding,
-            .visibility = WGPUShaderStage_Compute,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_UnfilterableFloat,
-                .viewDimension = WGPUTextureViewDimension_2D
-            }
-        };
+        entries[i] = box_gpu_entry_texture((uint32_t)binding, WGPUShaderStage_Compute,
+            WGPUTextureSampleType_UnfilterableFloat, WGPUTextureViewDimension_2D);
     }
 
     result = ecs_os_calloc_t(box_gpu_tg_layout_t);
@@ -173,11 +152,7 @@ box_gpu_tg_layout_t* box_gpu_tg_layout(
             .entryCount = (size_t)count,
             .entries = entries
         });
-    result->pipeline = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 1,
-            .bindGroupLayouts = &result->group
-        });
+    result->pipeline = box_gpu_pipeline_layout1(gpu, result->group);
     *ecs_vec_append_t(NULL, &tg->layouts, box_gpu_tg_layout_t*) = result;
 done:
     return result;
@@ -299,216 +274,6 @@ static void box_gpu_tg_hashes(
     }
 
     graph->is_animated = n > 0 && graph->animated[n - 1];
-}
-
-/** Take an entry out of the LRU list of the cache.
- *
- * @param tg The graph state
- * @param e The entry, in the list
- */
-static void box_gpu_tg_lru_remove(
-    box_gpu_texgraphs_t *tg,
-    box_gpu_tg_entry_t *e)
-{
-    if (e->prev) {
-        e->prev->next = e->next;
-    } else {
-        tg->lru_first = e->next;
-    }
-
-    if (e->next) {
-        e->next->prev = e->prev;
-    } else {
-        tg->lru_last = e->prev;
-    }
-
-    e->prev = NULL;
-    e->next = NULL;
-    e->listed = false;
-}
-
-/** Take a reference to the cached value of a node of a graph: the entry the graph held for the
- * node, else the entry of its content hash, else a new entry whose stage the caller dispatches.
- *
- * A value that depends on a sampled image which only this graph holds moves to the new hash in
- * place when that image changed, so a sampled animated graph does not make a value per update.
- *
- * @param gpu The backend
- * @param tg The graph state
- * @param graph The graph
- * @param node The node, a materialized static node that is not the output
- * @param format Format of its stage
- * @param computed Receives whether the entry has the value, so its stage is not dispatched
- * @return The entry with a reference for the caller
- */
-static box_gpu_tg_entry_t* box_gpu_tg_cache_take(
-    box_gpu_t *gpu,
-    box_gpu_texgraphs_t *tg,
-    const box_gpu_tg_graph_t *graph,
-    int32_t node,
-    WGPUTextureFormat format,
-    bool *computed)
-{
-    uint64_t hash = graph->hashes[node];
-    uint32_t w, h;
-    box_gpu_tg_entry_t *held = node < graph->entry_count ? graph->entries[node] : NULL;
-    box_gpu_tg_entry_t *result = held;
-    box_gpu_tg_grid(&graph->desc, &w, &h);
-    *computed = true;
-    if (result && result->hash == hash) {
-        goto done;
-    }
-
-    result = ecs_map_get_deref(&tg->cache, box_gpu_tg_entry_t, hash);
-    if (result) {
-        gpu->pending.texture_graph_hits ++;
-        goto done;
-    }
-
-    if (held && held->sampling && graph->sampling[node] && held->refs == 1 &&
-        held->value.width == w && held->value.height == h && held->value.format == format)
-    {
-        ecs_map_remove(&tg->cache, held->hash);
-        held->hash = hash;
-        ecs_map_insert_ptr(&tg->cache, hash, held);
-        gpu->pending.texture_graph_misses ++;
-        *computed = false;
-        result = held;
-        goto done;
-    }
-
-    result = ecs_os_calloc_t(box_gpu_tg_entry_t);
-    result->hash = hash;
-    result->sampling = graph->sampling[node];
-    result->value.width = w;
-    result->value.height = h;
-    result->value.format = format;
-    result->value.texture = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
-        .usage = WGPUTextureUsage_StorageBinding | WGPUTextureUsage_TextureBinding |
-            WGPUTextureUsage_CopySrc,
-        .dimension = WGPUTextureDimension_2D,
-        .size = { w, h, 1 },
-        .format = format,
-        .mipLevelCount = 1,
-        .sampleCount = 1
-    });
-    result->value.view = wgpuTextureCreateView(result->value.texture, NULL);
-    result->bytes = (uint64_t)w * h * box_gpu_tg_texel_size(format);
-    ecs_map_insert_ptr(&tg->cache, hash, result);
-    gpu->texture_graph_cached_bytes += result->bytes;
-    gpu->texture_graph_cached ++;
-    gpu->pending.texture_graph_misses ++;
-    *computed = false;
-done:
-    if (result->listed) {
-        box_gpu_tg_lru_remove(tg, result);
-    }
-
-    result->refs ++;
-
-    return result;
-}
-
-static void box_gpu_tg_entry_free(
-    box_gpu_t *gpu,
-    box_gpu_texgraphs_t *tg,
-    box_gpu_tg_entry_t *e);
-
-/** Drop a reference to a cached value; the last one puts it at the end of the LRU list, or
- * frees a value that depends on a sampled image, which a later image makes stale.
- *
- * @param gpu The backend
- * @param tg The graph state
- * @param e The entry, may be NULL
- */
-static void box_gpu_tg_cache_release(
-    box_gpu_t *gpu,
-    box_gpu_texgraphs_t *tg,
-    box_gpu_tg_entry_t *e)
-{
-    if (!e || -- e->refs > 0) {
-        goto done;
-    }
-
-    if (e->sampling) {
-        box_gpu_tg_entry_free(gpu, tg, e);
-        goto done;
-    }
-
-    e->prev = tg->lru_last;
-    e->next = NULL;
-    if (tg->lru_last) {
-        tg->lru_last->next = e;
-    } else {
-        tg->lru_first = e;
-    }
-
-    tg->lru_last = e;
-    e->listed = true;
-done:
-    return;
-}
-
-/** Release the texture of a cached value and free it, removing it from the cache.
- *
- * @param gpu The backend
- * @param tg The graph state
- * @param e The entry, out of the LRU list
- */
-static void box_gpu_tg_entry_free(
-    box_gpu_t *gpu,
-    box_gpu_texgraphs_t *tg,
-    box_gpu_tg_entry_t *e)
-{
-    ecs_map_remove(&tg->cache, e->hash);
-    wgpuTextureViewRelease(e->value.view);
-    wgpuTextureRelease(e->value.texture);
-    gpu->texture_graph_cached_bytes -= e->bytes;
-    gpu->texture_graph_cached --;
-    ecs_os_free(e);
-}
-
-/** Evict the least recently used values no graph holds while the cache holds more than its
- * budget; the values the graphs hold stay, even over it.
- *
- * @param gpu The backend
- * @param tg The graph state
- */
-static void box_gpu_tg_cache_evict(
-    box_gpu_t *gpu,
-    box_gpu_texgraphs_t *tg)
-{
-    while (tg->lru_first && gpu->texture_graph_cached_bytes > tg->budget) {
-        box_gpu_tg_entry_t *e = tg->lru_first;
-        box_gpu_tg_lru_remove(tg, e);
-        box_gpu_tg_entry_free(gpu, tg, e);
-        gpu->pending.texture_graph_evictions ++;
-    }
-}
-
-/** Make the entries of an evaluation the ones a graph holds, releasing those it held.
- *
- * @param gpu The backend
- * @param tg The graph state
- * @param graph The graph
- * @param entries The entries by node, taken, may be NULL
- * @param count Nodes in entries
- */
-static void box_gpu_tg_cache_hold(
-    box_gpu_t *gpu,
-    box_gpu_texgraphs_t *tg,
-    box_gpu_tg_graph_t *graph,
-    box_gpu_tg_entry_t **entries,
-    int32_t count)
-{
-    int32_t i;
-    for (i = 0; i < graph->entry_count; i ++) {
-        box_gpu_tg_cache_release(gpu, tg, graph->entries[i]);
-    }
-
-    ecs_os_free(graph->entries);
-    graph->entries = entries;
-    graph->entry_count = entries ? count : 0;
 }
 
 /** Check whether a graph whose image was written lets go of the cached values of its nodes: it

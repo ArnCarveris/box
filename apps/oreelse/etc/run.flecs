@@ -42,6 +42,7 @@ critters {}
 projectiles {}
 
 $ {
+  OrePlayerRef: {entity: astronaut}
   OreRandom: {state: oreelse.seed(0)}
   OreClock: {elapsed: 0}
   OreBlink: {fast: false, slow: false, lamp: true}

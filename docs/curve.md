@@ -1,7 +1,7 @@
 # Curve
 
 `box.curve` (`include/box/curve.h`) defines `Curve`, scalar keyed values over time, and one cubic
-evaluator (C, and WGSL twin in `etc/shaders/include/curve.wgsl`) shared by particles, lights,
+evaluator (C, and WGSL twin in `etc/shaders/texture_nodes/curve.wgsl`) shared by particles, lights,
 emission, keyframe animation, audio notes/automation and texture graphs.
 Working recipes: `test/assets/curves/` (checked by `CurveRecipes` in `test/cpu/particle`);
 broken examples: `test/assets/curves/mistakes/`.

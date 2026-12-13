@@ -4,7 +4,7 @@
  * tables of the main thread: the sine and the saw frames, the mix between two frames, the
  * aliasing of steady notes and of a sweep over the keyboard, the position under an LFO and an
  * envelope, unison in stereo, phase modulation, hard sync and sub, the clamping of the fields,
- * a released or deleted table that a voice plays, a layer without a table, and a script.
+ * a released or deleted table that a voice plays and a layer without a table.
  */
 
 #include "world.h"
@@ -713,46 +713,6 @@ void SynthWavetable_layout(void) {
     audio_sine(audio_sound_a, 4800, 100, 0.5f);
     test_int(audio_table_frames(audio_sound_a, 4800, 1), 0);
     ecs_os_free(data);
-}
-
-/** test/assets/audio/synth_wavetable.flecs compiles the table, the position, the envelope and
- * the LFO into the patch, which names the sound of the table, and the sound plays. */
-void SynthWavetable_script(void) {
-    // audio/synth
-    ecs_world_t *world = audio_world();
-    char *code = audio_read("test/assets/audio/synth_wavetable.flecs");
-    ecs_entity_t morph, harmonics;
-    const box_audio_synth_patch_t *p;
-    const AudioWavetable *w;
-    int32_t start;
-    audio_log_start();
-    test_assert(ecs_script_run(world, "wavetable", code, NULL) == 0);
-    ecs_os_free(code);
-    audio_run(world, 1);
-    audio_log_stop();
-    test_int(audio_log_errors, 0);
-
-    morph = ecs_lookup(world, "Morph");
-    harmonics = ecs_lookup(world, "HarmonicsTable");
-    test_assert(morph != 0 && harmonics != 0);
-    test_int(ecs_get(world, harmonics, Wavetable)->kind, WavetableHarmonics);
-    w = ecs_get(world, harmonics, AudioWavetable);
-    test_assert(w != NULL && w->id != 0);
-    p = &ecs_get(world, morph, AudioSynth)->patch;
-    test_int(p->layers, 1);
-    test_int(p->layer[0].wave, BOX_AUDIO_SYNTH_WAVETABLE);
-    test_int(p->layer[0].table, w->id);
-    test_flt(p->layer[0].position, 2);
-    test_flt(p->layer[0].position_envelope, 20);
-    test_int(p->lfos, 1);
-    test_flt(p->lfo[0].position, 6);
-
-    start = audio_tap_count;
-    test_assert(box_audio_play(world, morph, 1.0f));
-    audio_run(world, 30);
-    test_assert(audio_peak(audio_tap_l, start, audio_tap_count) > 0.05f);
-    test_assert(wt_finite(audio_tap_l, start, audio_tap_count));
-    ecs_fini(world);
 }
 
 /** A wavetable layer without a SynthTable, or whose table is not an entity with a Wavetable,

@@ -254,11 +254,11 @@ bool box_render_gpu_view_history(
     ecs_entity_t view,
     box_render_history_t *out)
 {
-    box_render_gpu_stats_t stats;
+    box_render_gpu_device_t device;
     const box_render_history_t *h = NULL;
     ecs_os_memset_t(out, 0, box_render_history_t);
-    if (box_render_gpu_stats(world, &stats) && stats.ready) {
-        box_gpu_t *gpu = box_render_get_backend(world)->ctx;
+    if (box_render_gpu_device(world, &device) && device.ready) {
+        box_gpu_t *gpu = box_render_gpu(world);
         h = box_render_history_find(&gpu->histories, 0, view);
     }
 
@@ -274,11 +274,11 @@ int32_t box_render_gpu_history_pairs(
     box_render_gpu_history_pair_t *out,
     int32_t capacity)
 {
-    box_render_gpu_stats_t stats;
+    box_render_gpu_device_t device;
     int32_t i, result = 0;
     box_gpu_t *gpu = NULL;
-    if (box_render_gpu_stats(world, &stats) && stats.ready) {
-        gpu = box_render_get_backend(world)->ctx;
+    if (box_render_gpu_device(world, &device) && device.ready) {
+        gpu = box_render_gpu(world);
         result = ecs_vec_count(&gpu->history_pairs);
     }
 

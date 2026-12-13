@@ -126,8 +126,7 @@ static const char* box_cmd_audio_effect_state(
     } else if (slot < 0) {
         result = "does not run: no slot yet";
     } else if (box_audio_effect_floats(kind, state->rate) > 0 &&
-        (state->effects[slot].memory != state->serial ||
-            state->effects[slot].floats < box_audio_effect_floats(kind, state->rate)))
+        state->effects[slot].floats < box_audio_effect_floats(kind, state->rate))
     {
         result = "does not run: waits for its memory";
     }

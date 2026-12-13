@@ -14,40 +14,28 @@ ECS_TAG_DECLARE(Focused);
 ECS_TAG_DECLARE(FocusScope);
 ECS_TAG_DECLARE(KeyCapture);
 
-/** Release the state of the module with the futures still waiting for an event.
+/** Free the state of the module with the futures still waiting for an event.
  *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
+ * @param ptr The state
  */
-static void box_ui_state_dtor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
+static void box_ui_state_free(
+    void *ptr)
 {
-    UiState *us = ptr;
-    int32_t i, w;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        box_ui_state_t *st = us[i].state;
-        if (!st) {
-            continue;
-        }
-
-        for (w = 0; w < ecs_vec_count(&st->timers); w ++) {
-            ecs_script_future_release(ecs_vec_get_t(&st->timers, box_ui_timer_t, w)->future);
-        }
-
-        box_waiters_fini(&st->waiters);
-        ecs_vec_fini_t(NULL, &st->timers, box_ui_timer_t);
-        ecs_vec_fini_t(NULL, &st->text, char);
-        ecs_vec_fini_t(NULL, &st->paste, char);
-        ecs_vec_fini_t(NULL, &st->edit_list, ecs_entity_t);
-        ecs_vec_fini_t(NULL, &st->edit_dirty, ecs_entity_t);
-        ecs_vec_fini_t(NULL, &st->overlay_reloads, ecs_entity_t);
-        ecs_vec_fini_t(NULL, &st->overlay_list, ecs_entity_t);
-        ecs_os_free(st);
+    box_ui_state_t *st = ptr;
+    int32_t w;
+    for (w = 0; w < ecs_vec_count(&st->timers); w ++) {
+        ecs_script_future_release(ecs_vec_get_t(&st->timers, box_ui_timer_t, w)->future);
     }
+
+    box_waiters_fini(&st->waiters);
+    ecs_vec_fini_t(NULL, &st->timers, box_ui_timer_t);
+    ecs_vec_fini_t(NULL, &st->text, char);
+    ecs_vec_fini_t(NULL, &st->paste, char);
+    ecs_vec_fini_t(NULL, &st->edit_list, ecs_entity_t);
+    ecs_vec_fini_t(NULL, &st->edit_dirty, ecs_entity_t);
+    ecs_vec_fini_t(NULL, &st->overlay_reloads, ecs_entity_t);
+    ecs_vec_fini_t(NULL, &st->overlay_list, ecs_entity_t);
+    ecs_os_free(st);
 }
 
 box_ui_state_t* box_ui_state(
@@ -120,11 +108,7 @@ void BoxUiImport(
     ecs_set_hooks(world, UiChangeEvent, { .ctor = flecs_default_ctor });
     ecs_set_name_prefix(world, "Ui");
     ECS_COMPONENT_DEFINE(world, UiState);
-    ecs_set_hooks(world, UiState, {
-        .ctor = flecs_default_ctor,
-        .dtor = box_ui_state_dtor,
-        .flags = ECS_TYPE_HOOK_COPY_ILLEGAL | ECS_TYPE_HOOK_MOVE_ILLEGAL
-    });
+    box_state_hooks(world, UiState, box_ui_state_free);
     ecs_set_name_prefix(world, NULL);
 
     box_ui_state_t *st = ecs_os_calloc_t(box_ui_state_t);

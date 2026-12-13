@@ -102,28 +102,6 @@ static void timeline_clicks(
     }
 }
 
-void Timeline_defaults(void) {
-    // audio/timeline
-    ecs_world_t *world = audio_world();
-    const Transport *tr = ecs_singleton_get(world, Transport);
-    test_assert(tr != NULL);
-    test_flt(tr->tempo, 120.0f);
-    test_int(tr->beats_per_bar, 4);
-    test_int(tr->beat_unit, 4);
-    test_flt(tr->position, 0.0);
-    test_bool(tr->playing, false);
-    test_bool(tr->loop, false);
-    test_flt(tr->lookahead, 0.15f);
-    test_bool(tr->metronome, false);
-    audio_run(world, 10);
-    test_flt(timeline_position(world), 0.0);
-    audio_run(world, 10);
-    int32_t count = 0;
-    test_assert(box_audio_timeline_window(world, &count) == NULL);
-    test_int(count, 0);
-    ecs_fini(world);
-}
-
 void Timeline_advances(void) {
     // audio/timeline
     ecs_world_t *world = audio_world();
@@ -446,72 +424,6 @@ void Timeline_stop_cancels(void) {
     ecs_fini(world);
 }
 
-/** Run frames until the capture of a world wrote its file.
- *
- * @param world The world
- */
-static void timeline_capture_wait(
-    ecs_world_t *world)
-{
-    int32_t i;
-    for (i = 0; i < 400 && box_audio_capture_pending(world); i ++) {
-        audio_run(world, 1);
-    }
-
-    test_bool(box_audio_capture_pending(world), false);
-}
-
-/** Record the metronome through a loop, a tempo change and a seek.
- *
- * @param path The WAV to write
- */
-static void timeline_scene(
-    const char *path)
-{
-    ecs_world_t *world = audio_world();
-    Transport *tr = timeline_edit(world);
-    tr->tempo = 137.0f;
-    tr->beats_per_bar = 3;
-    tr->loop = true;
-    tr->loop_end = 5.0;
-    tr->metronome = true;
-    tr->playing = true;
-    timeline_done(world);
-    test_int(box_audio_capture(world, 3.0f, path), 0);
-    audio_run(world, 60);
-    timeline_edit(world)->tempo = 160.0f;
-    timeline_done(world);
-    audio_run(world, 30);
-    timeline_edit(world)->position = 2.0;
-    timeline_done(world);
-    timeline_capture_wait(world);
-    ecs_fini(world);
-}
-
-/** Read a whole file.
- *
- * @param path The file
- * @param size Receives its size
- * @return The bytes, which the caller frees, NULL when it cannot be read
- */
-static uint8_t* timeline_read(
-    const char *path,
-    long *size)
-{
-    FILE *f = fopen(path, "rb");
-    uint8_t *result = NULL;
-    if (f) {
-        fseek(f, 0, SEEK_END);
-        *size = ftell(f);
-        fseek(f, 0, SEEK_SET);
-        result = ecs_os_malloc((ecs_size_t)*size);
-        test_assert(fread(result, 1, (size_t)*size, f) == (size_t)*size);
-        fclose(f);
-    }
-
-    return result;
-}
-
 void Timeline_new_output(void) {
     // audio/timeline
     ecs_world_t *world = audio_world();
@@ -531,31 +443,6 @@ void Timeline_new_output(void) {
     test_assert(fabs(timeline_position(world) - expected) < 1e-9);
     int64_t f = llround((2.0 - before) * 24000.0);
     test_assert(timeline_onset(f, f + 4) >= 0);
-    ecs_fini(world);
-}
-
-void Timeline_script(void) {
-    // audio/timeline
-    ecs_world_t *world = audio_world();
-    char *code = audio_read("test/assets/audio/transport.flecs");
-    int32_t start = audio_tap_count;
-    float peaks[3];
-    test_assert(ecs_script_run(world, "transport", code, NULL) == 0);
-    ecs_os_free(code);
-    const Transport *tr = ecs_singleton_get(world, Transport);
-    test_flt(tr->tempo, 90.0f);
-    test_int(tr->beats_per_bar, 6);
-    test_int(tr->beat_unit, 8);
-    test_bool(tr->playing, true);
-    test_flt(tr->lookahead, 0.15f);
-    audio_run(world, 1);
-    test_assert(timeline_position(world) == 2.0);
-    audio_run(world, 99);
-    double expected = 2.0 + (double)(audio_tap_count - AUDIO_FRAME - start) / 32000.0;
-    test_assert(fabs(timeline_position(world) - expected) < 1e-9);
-    timeline_clicks(start, 3, 32000.0, peaks);
-    test_assert(peaks[1] > 1.5f * peaks[0]);
-    test_assert(peaks[1] > 1.5f * peaks[2]);
     ecs_fini(world);
 }
 

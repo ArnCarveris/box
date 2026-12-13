@@ -504,6 +504,38 @@ static void box_texture_node_kind_reflect(
     ecs_set_ptr(world, kind->component, TextureNodeKind, &value);
 }
 
+void box_texture_window_lattice(
+    const double origin[2],
+    float frequency,
+    float lacunarity,
+    int32_t octaves,
+    uint32_t *out)
+{
+    float f = frequency;
+    int32_t o, k;
+    for (o = 0; o < octaves; o ++) {
+        for (k = 0; k < 2; k ++) {
+            double at = origin[k] * (double)f;
+            double cell = floor(at);
+            float frac = (float)(at - cell);
+            if (!(frac < 1.0f)) {
+                frac = 0;
+                cell += 1;
+            }
+
+            if (!isfinite(cell) || f <= 0) {
+                cell = 0;
+                frac = 0;
+            }
+
+            out[o * 4 + k] = (uint32_t)(int64_t)fmod(cell, 4294967296.0);
+            ecs_os_memcpy(&out[o * 4 + 2 + k], &frac, ECS_SIZEOF(float));
+        }
+
+        f *= lacunarity;
+    }
+}
+
 int32_t box_texture_node_register(
     ecs_world_t *world,
     const box_texture_node_desc_t *desc)
@@ -1431,9 +1463,9 @@ static bool box_texture_graph_same(
 static bool box_texture_graph_deferred(
     ecs_world_t *world)
 {
-    box_render_gpu_stats_t stats;
+    box_render_gpu_device_t device;
 
-    return box_render_gpu_stats(world, &stats) && !stats.failed;
+    return box_render_gpu_device(world, &device) && !device.failed;
 }
 
 /** Take a compiled graph into the entry of its texture and queue it for the backend, unless

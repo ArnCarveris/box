@@ -1,6 +1,7 @@
 /**
  * @file audio/host.h
- * @brief The main thread side of a transport: the frames of sounds and the events it keeps.
+ * @brief The main thread side of a transport: the frames of sounds, the chunks of streams and
+ * the memory of effects it keeps for a core.
  */
 
 #ifndef BOX_AUDIO_HOST_H
@@ -31,9 +32,6 @@ typedef struct box_audio_host_t {
     float **retired;                     /**< Memory of effect slots that got larger memory,
                                           *   which the core may still use; freed at the end */
     int32_t retired_count;               /**< Memories in retired */
-    box_audio_event_t *events;           /**< Events not read yet, a ring */
-    int32_t event_first;                 /**< Oldest event */
-    int32_t event_count;                 /**< Events kept */
     double clock;                        /**< Seconds of the frame deltas so far */
     int64_t rendered;                    /**< Frames the main thread rendered for the deltas */
 } box_audio_host_t;
@@ -76,15 +74,7 @@ float box_audio_load_update(
     int32_t frames,
     float sample_rate);
 
-/** Allocate the event queue of a host.
- *
- * @param host The host, zeroed
- * @return 0 on success, nonzero when the allocation failed
- */
-int box_audio_host_init(
-    box_audio_host_t *host);
-
-/** Free the sounds, the effect memory and the events of a host, once no core uses them.
+/** Free the sounds, the chunks and the effect memory of a host, once no core uses them.
  *
  * @param host The host
  */
@@ -177,28 +167,6 @@ void box_audio_host_stream_sync(
     box_audio_host_t *host,
     uint32_t stream,
     const box_audio_stream_status_t *status);
-
-/** Take an event of the core: free the frames a SOUND_FREE or a refusal names and keep the
- * events the transport reports.
- *
- * @param host The host
- * @param event The event
- */
-void box_audio_host_event(
-    box_audio_host_t *host,
-    const box_audio_event_t *event);
-
-/** Take the kept events, oldest first.
- *
- * @param host The host
- * @param events Receives the events
- * @param max Room in events
- * @return Number of events written
- */
-int32_t box_audio_host_read(
-    box_audio_host_t *host,
-    box_audio_event_t *events,
-    int32_t max);
 
 /** Advance the clock of the host by a frame delta.
  *

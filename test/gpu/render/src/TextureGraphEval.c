@@ -857,11 +857,14 @@ void TextureGraphEval_compile_failure_reports_node(void) {
  * revision 1 and its size; a parameter edit loads again and makes revision 2. */
 void TextureGraphEval_status_transitions(void) {
     // textures/graph
+    box_render_gpu_options_t options;
     ecs_world_t *world = tg_world();
     const float value[4] = {0.25f, 0.5f, 0.75f, 1.0f};
     int32_t i;
     tg_frames(world, 1);
-    test_bool(box_render_gpu_compile_delivery(world, BOX_RENDER_COMPILE_HOLD), true);
+    test_bool(box_render_gpu_get_options(world, &options), true);
+    options.compile_delivery = BOX_RENDER_COMPILE_HOLD;
+    test_bool(box_render_gpu_set_options(world, &options), true);
     ecs_entity_t tex = tg_constant(world, value, 16, 8, DomainPlane, GraphLinear);
     for (i = 0; i < 4; i ++) {
         tg_frames(world, 1);
@@ -872,7 +875,9 @@ void TextureGraphEval_status_transitions(void) {
         test_assert(ecs_get(world, tex, Texture) == NULL);
     }
 
-    test_bool(box_render_gpu_compile_delivery(world, BOX_RENDER_COMPILE_AT_ONCE), true);
+    test_bool(box_render_gpu_get_options(world, &options), true);
+    options.compile_delivery = BOX_RENDER_COMPILE_AT_ONCE;
+    test_bool(box_render_gpu_set_options(world, &options), true);
     const TextureStatus *status = tg_wait(world, tex, 1);
     test_int(status->state, LoadReady);
     test_int(status->revision, 1);

@@ -126,7 +126,7 @@ static void box_gpu_mesh_free(
     }
 
     ecs_os_free(m);
-    box_gpu_count(gpu, BOX_GPU_STAT_MESH_DESTROYED);
+    gpu->pending.meshes --;
 }
 
 void box_gpu_instance_layouts_init(
@@ -143,31 +143,14 @@ void box_gpu_instance_layouts_init(
         .diffuse_transmission = 0u,
         .thickness = 0.0f
     };
-    WGPUBindGroupLayoutEntry entries[6] = {{
-        .binding = 0,
-        .visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Compute,
-        .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-    }, {
-        .binding = 1,
-        .visibility = WGPUShaderStage_Vertex,
-        .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-    }, {
-        .binding = 3,
-        .visibility = WGPUShaderStage_Vertex,
-        .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-    }, {
-        .binding = 2,
-        .visibility = WGPUShaderStage_Vertex,
-        .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-    }, {
-        .binding = 4,
-        .visibility = WGPUShaderStage_Vertex,
-        .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-    }, {
-        .binding = 5,
-        .visibility = WGPUShaderStage_Vertex,
-        .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-    }};
+    WGPUBindGroupLayoutEntry entries[6] = {
+        box_gpu_entry_readonly(0, WGPUShaderStage_Vertex | WGPUShaderStage_Compute, 0),
+        box_gpu_entry_readonly(1, WGPUShaderStage_Vertex, 0),
+        box_gpu_entry_readonly(3, WGPUShaderStage_Vertex, 0),
+        box_gpu_entry_readonly(2, WGPUShaderStage_Vertex, 0),
+        box_gpu_entry_readonly(4, WGPUShaderStage_Vertex, 0),
+        box_gpu_entry_readonly(5, WGPUShaderStage_Vertex, 0)
+    };
     gpu->instance_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 6, .entries = entries });
     gpu->transform_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
@@ -453,7 +436,7 @@ static void box_gpu_buffer_free(
     ecs_os_free(b->mirror);
     ecs_os_free(b->mirror_known);
     ecs_os_free(b);
-    box_gpu_count(gpu, BOX_GPU_STAT_BUFFER_DESTROYED);
+    gpu->pending.buffers --;
 }
 
 /** Release the forward pipelines of a map and empty it.
@@ -642,7 +625,7 @@ void box_gpu_mesh_apply(
     box_gpu_debug_mesh_adjacency(gpu, m, (const box_vertex_t*)vertices, desc->vertex_count,
         (const uint32_t*)(vertices + vertex_size));
     ecs_map_insert_ptr(&gpu->meshes, handle, m);
-    box_gpu_count(gpu, BOX_GPU_STAT_MESH_CREATED);
+    gpu->pending.meshes ++;
 done:
     return;
 }
@@ -675,7 +658,7 @@ static void box_gpu_buffer_keep(
     if (!box_gpu_buffer_copyable(from)) {
         ecs_err("buffer of %llu bytes cannot be kept, it was not created as a copy source",
             (unsigned long long)from->size);
-        box_gpu_count(gpu, BOX_GPU_STAT_ERRORS);
+        gpu->pending.errors ++;
         goto done;
     }
 
@@ -731,7 +714,7 @@ void box_gpu_buffer_apply(
     }
 
     ecs_map_insert_ptr(&gpu->buffers, handle, created);
-    box_gpu_count(gpu, BOX_GPU_STAT_BUFFER_CREATED);
+    gpu->pending.buffers ++;
 done:
     if (b) {
         box_gpu_buffer_free(gpu, b);
@@ -798,7 +781,7 @@ void box_gpu_upload(
         if (!b || (uint64_t)u->offset + u->size > b->size || (u->offset | u->size) & 3) {
             ecs_err("upload of %u bytes at %u does not fit buffer %u",
                 u->size, u->offset, u->buffer);
-            box_gpu_count(gpu, BOX_GPU_STAT_ERRORS);
+            gpu->pending.errors ++;
             continue;
         }
 
@@ -1098,7 +1081,7 @@ static WGPURenderPassEncoder box_gpu_view_pass_continue(
         .depthStencilAttachment = &depth
     };
 
-    box_gpu_count(gpu, BOX_GPU_STAT_FORWARD_PASS);
+    gpu->pending.forward_passes ++;
 
     return box_gpu_render_pass(gpu, vp->encoder, &desc, "forward");
 }
@@ -1171,7 +1154,7 @@ static void box_gpu_draw_glass(
         }
 
         if (box_gpu_cull_draw(gpu, pass, packet, d, 2, false, true, &instances)) {
-            box_gpu_count(gpu, BOX_GPU_STAT_DRAW);
+            gpu->pending.draws ++;
         }
     }
 
@@ -1415,7 +1398,7 @@ static void box_gpu_draw_levels(
             }
 
             if (box_gpu_cull_draw(gpu, pass, packet, d, 2, false, true, &instances)) {
-                box_gpu_count(gpu, BOX_GPU_STAT_DRAW);
+                gpu->pending.draws ++;
             }
         }
 
@@ -1589,7 +1572,7 @@ static void box_gpu_draw_batches(
         if (box_gpu_cull_draw(gpu, vp->pass, packet, d, 2, phase == 2 && mesh, true,
             &instances))
         {
-            box_gpu_count(gpu, BOX_GPU_STAT_DRAW);
+            gpu->pending.draws ++;
         }
     }
 
@@ -1702,7 +1685,7 @@ static void box_gpu_draw_pass(
     uint32_t offset = (uint32_t)(slot * BOX_GPU_VIEW_STRIDE);
     WGPUTextureFormat format = hdr ? BOX_GPU_HDR_FORMAT : t->format;
     vp.pass = box_gpu_render_pass(gpu, encoder, &desc, "forward");
-    box_gpu_count(gpu, BOX_GPU_STAT_FORWARD_PASS);
+    gpu->pending.forward_passes ++;
     if (phase == 3) {
         int32_t region = -1;
         while (box_gpu_portal_stencil_next(vp.pass, v, &region)) {
@@ -1805,7 +1788,7 @@ void box_gpu_draw_views(
 
         wgpuBindGroupRelease(group);
 
-        box_gpu_count(gpu, BOX_GPU_STAT_PASS);
+        gpu->pending.passes ++;
         slot ++;
     }
 

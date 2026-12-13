@@ -33,7 +33,7 @@ blue {
   Position: {-4, 1.6, 0}
   Sphere: {segments: 64, smooth: true, radius: 1}
   Rgb: {70, 100, 140}
-  PlanetAtmosphere: {sun: sun, radius: 1, planet_radius: 1000, thickness: 100}
+  PlanetAtmosphere: {sun: sun, radius: 1, medium: {planet_radius: 1000, thickness: 100}}
 }
 
 dusty {
@@ -41,9 +41,12 @@ dusty {
   Sphere: {segments: 64, smooth: true, radius: 1}
   Rgb: {170, 120, 80}
   PlanetAtmosphere: {
-    sun: sun, radius: 1, planet_radius: 1000, thickness: 100,
-    rayleigh: {scale_height: 8, scattering_scale: 0.3},
-    mie: {scale_height: 6, anisotropy: 0.5, scattering_scale: 3, tint: {255, 170, 90}}
+    sun: sun, radius: 1,
+    medium: {
+      planet_radius: 1000, thickness: 100,
+      rayleigh: {scale_height: 8, scattering_scale: 0.3},
+      mie: {scale_height: 6, anisotropy: 0.5, scattering_scale: 3, tint: {255, 170, 90}}
+    }
   }
 }
 
@@ -52,10 +55,13 @@ red {
   Sphere: {segments: 64, smooth: true, radius: 1}
   Rgb: {150, 70, 50}
   PlanetAtmosphere: {
-    sun: sun, radius: 1, planet_radius: 1000, thickness: 100,
-    rayleigh: {scale_height: 8, scattering_scale: 0.1},
-    mie: {scale_height: 8, anisotropy: 0.3, scattering_scale: 4, tint: {255, 80, 50}},
-    ozone_scale: 0
+    sun: sun, radius: 1,
+    medium: {
+      planet_radius: 1000, thickness: 100,
+      rayleigh: {scale_height: 8, scattering_scale: 0.1},
+      mie: {scale_height: 8, anisotropy: 0.3, scattering_scale: 4, tint: {255, 80, 50}},
+      ozone_scale: 0
+    }
   }
 }
 
@@ -64,9 +70,12 @@ thick {
   Sphere: {segments: 64, smooth: true, radius: 1}
   Rgb: {120, 120, 110}
   PlanetAtmosphere: {
-    sun: sun, radius: 1, planet_radius: 1000, thickness: 150,
-    rayleigh: {scale_height: 20, scattering_scale: 2},
-    mie: {scale_height: 10, anisotropy: 0.6, scattering_scale: 1, tint: {230, 230, 200}}
+    sun: sun, radius: 1,
+    medium: {
+      planet_radius: 1000, thickness: 150,
+      rayleigh: {scale_height: 20, scattering_scale: 2},
+      mie: {scale_height: 10, anisotropy: 0.6, scattering_scale: 1, tint: {230, 230, 200}}
+    }
   }
 }
 
@@ -76,9 +85,12 @@ giant {
   Sphere: {segments: 64, smooth: true, radius: 1}
   Rgb: {200, 170, 120}
   PlanetAtmosphere: {
-    sun: sun, radius: 1, planet_radius: 6000, thickness: 400,
-    rayleigh: {scale_height: 40, scattering_scale: 0.5},
-    mie: {scale_height: 30, anisotropy: 0.7, scattering_scale: 0.5, tint: {255, 220, 170}}
+    sun: sun, radius: 1,
+    medium: {
+      planet_radius: 6000, thickness: 400,
+      rayleigh: {scale_height: 40, scattering_scale: 0.5},
+      mie: {scale_height: 30, anisotropy: 0.7, scattering_scale: 0.5, tint: {255, 220, 170}}
+    }
   }
 
   ring {

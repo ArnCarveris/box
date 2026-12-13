@@ -395,6 +395,8 @@ static void tr_check_record_target(
 /** Add or remove a material component of a mesh with on_add or on_remove: the record of its
  * slot of the material table at every frame of the transition and at the end.
  *
+ * @param world The world, which renders into a null backend with fresnel and distortion
+ * @param null The backend
  * @param c The component
  * @param value The value added, or removed
  * @param remove Whether the case removes the component, else adds it
@@ -402,17 +404,15 @@ static void tr_check_record_target(
  *        its MaterialId
  */
 static void tr_test_mesh(
+    ecs_world_t *world,
+    box_render_null_t *null,
     box_render_transition_component_t c,
     const void *value,
     bool remove,
     bool bare)
 {
-    box_render_null_t *null;
-    ecs_world_t *world = tr_scene(&null);
     ecs_entity_t id = tr_id(c);
     ecs_size_t size = box_render_transition_layout(c)->size;
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.fresnel = true,
-        .shader_features.Extended.distortion = true});
     ecs_entity_t e = ecs_new(world);
     float target[BOX_RENDER_TRANSITION_VALUE / 4], neutral[BOX_RENDER_TRANSITION_VALUE / 4];
     float mid[BOX_RENDER_TRANSITION_VALUE / 4];
@@ -420,7 +420,7 @@ static void tr_test_mesh(
     ecs_set(world, e, Position, {0, 0, 0});
     ecs_set(world, e, Box, {1, 2, 3});
     if (!bare) {
-        ecs_set(world, e, Rgb, {200, 100, 50});
+        ecs_set(world, e, Rgb, {200, 100, (uint8_t)(50 + c)});
     }
 
     box_transition_set(world, e, id, remove ? &tr_remove : &tr_add);
@@ -456,23 +456,24 @@ static void tr_test_mesh(
     tr_frame(world);
     test_int(tr_ops(world, null, BOX_RENDER_TRANSITION_MATERIAL), 0);
     tr_check_record_target(world, null, e);
-    tr_fini(world, null);
 }
 
 /** Add or remove a material component of a 2D rect with on_add or on_remove: its shading at
  * every frame of the transition and at the end.
  *
+ * @param world The world, which renders into a null backend
+ * @param null The backend
  * @param c The component
  * @param value The value added, or removed
  * @param remove Whether the case removes the component, else adds it
  */
 static void tr_test_shape(
+    ecs_world_t *world,
+    box_render_null_t *null,
     box_render_transition_component_t c,
     const void *value,
     bool remove)
 {
-    box_render_null_t *null;
-    ecs_world_t *world = tr_scene(&null);
     ecs_entity_t id = tr_id(c);
     ecs_size_t size = box_render_transition_layout(c)->size;
     ecs_entity_t e = tr_rect(world, 0);
@@ -508,7 +509,6 @@ static void tr_test_shape(
     tr_frame(world);
     test_int(tr_ops(world, null, BOX_RENDER_TRANSITION_SHADING), 0);
     tr_check_shape_target(world, null, e);
-    tr_fini(world, null);
 }
 
 /** The Emissive the cases add and remove */
@@ -625,31 +625,6 @@ void TransitionAddRemove_tint_remove_snaps(void) {
     test_int(tr_ops(world, null, BOX_RENDER_TRANSITION_SHADING), 0);
     tr_check_shape_target(world, null, e);
     tr_fini(world, null);
-}
-
-void TransitionAddRemove_emissive_add_2d(void) {
-    // engine_core/transition
-    tr_test_shape(BOX_RENDER_TRANSITION_EMISSIVE, &tr_emissive, false);
-}
-
-void TransitionAddRemove_emissive_remove_2d(void) {
-    // engine_core/transition
-    tr_test_shape(BOX_RENDER_TRANSITION_EMISSIVE, &tr_emissive, true);
-}
-
-void TransitionAddRemove_emissive_add_mesh(void) {
-    // engine_core/transition
-    tr_test_mesh(BOX_RENDER_TRANSITION_EMISSIVE, &tr_emissive, false, false);
-}
-
-void TransitionAddRemove_emissive_remove_mesh(void) {
-    // engine_core/transition
-    tr_test_mesh(BOX_RENDER_TRANSITION_EMISSIVE, &tr_emissive, true, false);
-}
-
-void TransitionAddRemove_emissive_add_mesh_new_material(void) {
-    // engine_core/transition
-    tr_test_mesh(BOX_RENDER_TRANSITION_EMISSIVE, &tr_emissive, false, true);
 }
 
 void TransitionAddRemove_opacity_add_mesh(void) {
@@ -773,49 +748,9 @@ void TransitionAddRemove_scale_remove_child(void) {
     tr_fini(world, null);
 }
 
-void TransitionAddRemove_clear_coat_add(void) {
-    // engine_core/transition
-    const ClearCoat value = { .strength = 1, .roughness = 0.5f };
-    tr_test_mesh(BOX_RENDER_TRANSITION_CLEAR_COAT, &value, false, false);
-}
-
-void TransitionAddRemove_sheen_remove(void) {
-    // engine_core/transition
-    const Sheen value = { .color = {200, 100, 40}, .roughness = 1 };
-    tr_test_mesh(BOX_RENDER_TRANSITION_SHEEN, &value, true, false);
-}
-
-void TransitionAddRemove_anisotropy_add(void) {
-    // engine_core/transition
-    const SpecularAnisotropy value = { .strength = 1, .rotation = 1 };
-    tr_test_mesh(BOX_RENDER_TRANSITION_ANISOTROPY, &value, false, false);
-}
-
-void TransitionAddRemove_diffuse_transmission_remove(void) {
-    // engine_core/transition
-    const DiffuseTransmission value = {
-        .factor = 1, .color = {200, 100, 40}, .thickness = 2, .blur = 0.5f };
-    tr_test_mesh(BOX_RENDER_TRANSITION_DIFFUSE_TRANSMISSION, &value, true, false);
-}
-
 /** The Fresnel the cases add and remove */
 static const Fresnel tr_fresnel = {
     .color = {200, 100, 40}, .strength = 4, .power = 3, .bias = 0.25f, .opacity = 0.8f };
-
-void TransitionAddRemove_fresnel_add(void) {
-    // engine_core/transition
-    tr_test_mesh(BOX_RENDER_TRANSITION_FRESNEL, &tr_fresnel, false, false);
-}
-
-void TransitionAddRemove_fresnel_add_new_material(void) {
-    // engine_core/transition
-    tr_test_mesh(BOX_RENDER_TRANSITION_FRESNEL, &tr_fresnel, false, true);
-}
-
-void TransitionAddRemove_fresnel_remove(void) {
-    // engine_core/transition
-    tr_test_mesh(BOX_RENDER_TRANSITION_FRESNEL, &tr_fresnel, true, false);
-}
 
 /** A remove of a Fresnel three frames into its add starts from what the add renders at that
  * time, 3/4 of the way, and fades to strength and opacity 0 without changing batch: with
@@ -896,16 +831,6 @@ void TransitionAddRemove_fresnel_remove_transition(void) {
 /** The Distortion the cases add and remove, without speed so the phase stays 0 */
 static const Distortion tr_distortion = { .strength = 0.01f, .scale = 2, .speed = 0 };
 
-void TransitionAddRemove_distortion_add(void) {
-    // engine_core/transition
-    tr_test_mesh(BOX_RENDER_TRANSITION_DISTORTION, &tr_distortion, false, false);
-}
-
-void TransitionAddRemove_distortion_remove(void) {
-    // engine_core/transition
-    tr_test_mesh(BOX_RENDER_TRANSITION_DISTORTION, &tr_distortion, true, false);
-}
-
 /** The neutral value of a Distortion is a strength of 0 with the target scale and speed. */
 void TransitionAddRemove_distortion_neutral(void) {
     // engine_core/transition
@@ -960,18 +885,6 @@ void TransitionAddRemove_distortion_remove_keeps_transmissive(void) {
     tr_fini(world, null);
 }
 
-void TransitionAddRemove_pbr_add(void) {
-    // engine_core/transition
-    const PbrMaterial value = { .metallic = 1, .roughness = 0 };
-    tr_test_mesh(BOX_RENDER_TRANSITION_PBR_MATERIAL, &value, false, false);
-}
-
-void TransitionAddRemove_uv_remove(void) {
-    // engine_core/transition
-    const TextureTransform value = {2, 3, 1, -1};
-    tr_test_mesh(BOX_RENDER_TRANSITION_TEXTURE_TRANSFORM, &value, true, false);
-}
-
 /** Get the batch of the shadow of an entity.
  *
  * @param world The world
@@ -1017,24 +930,27 @@ static void tr_shadow_rendered(
         (uint32_t)sizeof(box_render_shading_t), shading);
 }
 
-/** Render a world with a shadowed rect set up without a transition and read its shadow.
+/** Read the shadow of a rect a case set up without a transition next to the one it animates,
+ * with the clip and rank of the animated one, as the rank of each shape differs.
  *
- * @param shadow The shadow
+ * @param world The world
+ * @param null The backend
+ * @param e The static rect
+ * @param like Shading whose clip and rank the reference takes
  * @param transform Receives the transform of the shadow
  * @param shading Receives the shading of the shadow
  */
 static void tr_shadow_reference(
-    const BoxShadow *shadow,
+    ecs_world_t *world,
+    const box_render_null_t *null,
+    ecs_entity_t e,
+    const box_render_shading_t *like,
     box_render_transform_t *transform,
     box_render_shading_t *shading)
 {
-    box_render_null_t *null;
-    ecs_world_t *world = tr_scene(&null);
-    ecs_entity_t e = tr_rect(world, 0);
-    ecs_set_ptr(world, e, BoxShadow, shadow);
-    tr_frames(world, 2);
     tr_shadow_rendered(world, null, e, transform, shading);
-    tr_fini(world, null);
+    shading->ids[0] = like->ids[0];
+    shading->ids[1] = like->ids[1];
 }
 
 void TransitionAddRemove_box_shadow_add(void) {
@@ -1048,8 +964,12 @@ void TransitionAddRemove_box_shadow_add(void) {
     box_render_null_t *null;
     ecs_world_t *world = tr_scene(&null);
     ecs_entity_t e = tr_rect(world, 0);
+    ecs_entity_t mid_reference = tr_rect(world, 0);
+    ecs_entity_t to_reference = tr_rect(world, 0);
     float color[4];
     int32_t i, r, c;
+    ecs_set_ptr(world, mid_reference, BoxShadow, &mid);
+    ecs_set_ptr(world, to_reference, BoxShadow, &to);
     box_transition_set(world, e, ecs_id(BoxShadow), &tr_add);
     tr_frames(world, 2);
 
@@ -1063,9 +983,8 @@ void TransitionAddRemove_box_shadow_add(void) {
 
     tr_frames(world, 2);
     tr_shadow_rendered(world, null, e, &transform, &shading);
-    tr_fini(world, null);
-
-    tr_shadow_reference(&mid, &expected_transform, &expected_shading);
+    tr_shadow_reference(world, null, mid_reference, &shading, &expected_transform,
+        &expected_shading);
     for (r = 0; r < 3; r ++) {
         for (c = 0; c < 4; c ++) {
             test_assert(fabsf(transform.rows[r][c] - expected_transform.rows[r][c]) <
@@ -1082,19 +1001,14 @@ void TransitionAddRemove_box_shadow_add(void) {
             TR_TRANSFORM_EPS);
     }
 
-    world = tr_scene(&null);
-    e = tr_rect(world, 0);
-    box_transition_set(world, e, ecs_id(BoxShadow), &tr_add);
     tr_frames(world, 2);
-    ecs_set_ptr(world, e, BoxShadow, &to);
-    tr_frames(world, 5);
     test_assert(!ecs_has_id(world, e, TransitionBoxShadow));
     tr_shadow_rendered(world, null, e, &transform, &shading);
-    tr_fini(world, null);
-
-    tr_shadow_reference(&to, &expected_transform, &expected_shading);
+    tr_shadow_reference(world, null, to_reference, &shading, &expected_transform,
+        &expected_shading);
     test_assert(!ecs_os_memcmp_t(&transform, &expected_transform, box_render_transform_t));
     test_assert(!ecs_os_memcmp_t(&shading, &expected_shading, box_render_shading_t));
+    tr_fini(world, null);
 }
 
 void TransitionAddRemove_not_add_spawn(void) {
@@ -1469,4 +1383,63 @@ void TransitionAddRemove_neutral_values(void) {
     test_assert(!box_render_transition_neutral(BOX_RENDER_TRANSITION_TRANSMISSION, value, out));
 
     ecs_fini(world);
+}
+
+void TransitionAddRemove_add_kinds(void) {
+    // engine_core/transition
+    box_render_null_t *null;
+    ecs_world_t *world = tr_scene(&null);
+    ecs_singleton_set(world, Scene, {.shader_features.Extended.fresnel = true,
+        .shader_features.Extended.distortion = true});
+    struct {
+        box_render_transition_component_t c;
+        const void *value;
+        bool bare;
+    } kinds[] = {
+        { BOX_RENDER_TRANSITION_EMISSIVE, &tr_emissive, false },
+        { BOX_RENDER_TRANSITION_EMISSIVE, &tr_emissive, true },
+        { BOX_RENDER_TRANSITION_CLEAR_COAT, &(ClearCoat){ .strength = 1, .roughness = 0.5f },
+            false },
+        { BOX_RENDER_TRANSITION_ANISOTROPY,
+            &(SpecularAnisotropy){ .strength = 1, .rotation = 1 }, false },
+        { BOX_RENDER_TRANSITION_FRESNEL, &tr_fresnel, false },
+        { BOX_RENDER_TRANSITION_FRESNEL, &tr_fresnel, true },
+        { BOX_RENDER_TRANSITION_DISTORTION, &tr_distortion, false },
+        { BOX_RENDER_TRANSITION_PBR_MATERIAL, &(PbrMaterial){ .metallic = 1, .roughness = 0 },
+            false }
+    };
+    int32_t i;
+    for (i = 0; i < (int32_t)(sizeof(kinds) / sizeof(kinds[0])); i ++) {
+        tr_test_mesh(world, null, kinds[i].c, kinds[i].value, false, kinds[i].bare);
+    }
+
+    tr_test_shape(world, null, BOX_RENDER_TRANSITION_EMISSIVE, &tr_emissive, false);
+    tr_fini(world, null);
+}
+
+void TransitionAddRemove_remove_kinds(void) {
+    // engine_core/transition
+    box_render_null_t *null;
+    ecs_world_t *world = tr_scene(&null);
+    ecs_singleton_set(world, Scene, {.shader_features.Extended.fresnel = true,
+        .shader_features.Extended.distortion = true});
+    struct {
+        box_render_transition_component_t c;
+        const void *value;
+    } kinds[] = {
+        { BOX_RENDER_TRANSITION_EMISSIVE, &tr_emissive },
+        { BOX_RENDER_TRANSITION_SHEEN, &(Sheen){ .color = {200, 100, 40}, .roughness = 1 } },
+        { BOX_RENDER_TRANSITION_DIFFUSE_TRANSMISSION, &(DiffuseTransmission){
+            .factor = 1, .color = {200, 100, 40}, .thickness = 2, .blur = 0.5f } },
+        { BOX_RENDER_TRANSITION_FRESNEL, &tr_fresnel },
+        { BOX_RENDER_TRANSITION_DISTORTION, &tr_distortion },
+        { BOX_RENDER_TRANSITION_TEXTURE_TRANSFORM, &(TextureTransform){2, 3, 1, -1} }
+    };
+    int32_t i;
+    for (i = 0; i < (int32_t)(sizeof(kinds) / sizeof(kinds[0])); i ++) {
+        tr_test_mesh(world, null, kinds[i].c, kinds[i].value, true, false);
+    }
+
+    tr_test_shape(world, null, BOX_RENDER_TRANSITION_EMISSIVE, &tr_emissive, true);
+    tr_fini(world, null);
 }

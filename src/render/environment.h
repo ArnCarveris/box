@@ -132,22 +132,6 @@ void box_render_environment_error(
     ecs_entity_t e,
     const char *error);
 
-/** Check whether a packet runs the environment shader.
- *
- * @param p The packet
- * @return Whether it carries an environment image or a view draws its environment background
- */
-bool box_render_environment_use(
-    const box_render_packet_t *p);
-
-/** Check whether a packet may process environments, so it needs the bake shader.
- *
- * @param p The packet
- * @return Whether it creates or updates a cubemap or carries an environment image
- */
-bool box_render_environment_processes(
-    const box_render_packet_t *p);
-
 /** Register the EnvironmentImage source: its loads on the job system and the system that sends
  * a loaded image into its cubemap once per version.
  *

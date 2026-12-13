@@ -209,17 +209,11 @@ done:
 }
 
 void box_audio_meter_job_sync(
-    box_audio_module_t *state,
-    uint32_t serial)
+    box_audio_module_t *state)
 {
     box_audio_meter_job_t *job = &state->meter_job;
     uint64_t wanted = 0;
     int32_t i, k;
-    if (job->loudness_serial != serial) {
-        job->loudness = 0;
-        job->loudness_serial = serial;
-    }
-
     for (i = 0; job->running && i < job->count; i ++) {
         if (job->channels[i] == state->master) {
             wanted |= 1;
@@ -268,7 +262,6 @@ int box_audio_meter_job_start(
     box_audio_transport_t *t = box_audio_output_transport(world);
     box_audio_meter_job_t *job;
     uint64_t loudness;
-    uint32_t serial;
     double rate;
     int32_t i, k;
     int result = -1;
@@ -290,11 +283,9 @@ int box_audio_meter_job_start(
 
     job = &state->meter_job;
     loudness = job->loudness;
-    serial = job->loudness_serial;
     box_audio_meter_job_fini(state);
     ecs_os_memset_t(job, 0, box_audio_meter_job_t);
     job->loudness = loudness;
-    job->loudness_serial = serial;
     rate = t->sample_rate > 0 ? (double)t->sample_rate : 48000.0;
     for (i = 0; i < count && job->count < BOX_AUDIO_METER_JOB_MAX - 1; i ++) {
         if (channels[i] == state->master) {

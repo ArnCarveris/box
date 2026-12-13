@@ -18,10 +18,12 @@ typedef struct box_mesh_cache_t box_mesh_cache_t;
 /** Check whether the Bevel of the value of a Bevel variant rounds no edge of its host.
  *
  * @param value The host value followed by the Bevel
+ * @param ctx The context of the registration of the variant
  * @return True when the host resolves as a plain host
  */
 typedef bool (*box_bevel_flat_fn)(
-    const void *value);
+    const void *value,
+    void *ctx);
 
 /** Copy a shape value into memory of the size of the shape, deep copying what it owns.
  *
@@ -41,7 +43,7 @@ typedef void (*box_shape_value_fini_fn)(
 
 /** Registered shape */
 typedef struct box_shape_t {
-    const ecs_world_t *world; /**< World passed to the world-aware shape callbacks */
+    const ecs_world_t *world; /**< World passed to the shape callbacks */
     box_shape_desc_t desc;   /**< Registration */
     ecs_size_t size;         /**< Size of the shape component */
     box_mesh_cache_t *cache; /**< Cache the shape resolves through */
@@ -56,24 +58,33 @@ typedef struct box_shape_t {
     box_shape_value_fini_fn value_fini; /**< Frees a value copied with value_copy */
 } box_shape_t;
 
-/** Storage for a key of any registered size */
+/** Storage for a key of any registered size, with the surface of a baked mesh after it */
 typedef union box_shape_key_buf_t {
     box_shape_key_t key;                 /**< The key */
-    char bytes[BOX_SHAPE_KEY_SIZE_MAX];  /**< Room for the largest key */
+    char bytes[BOX_SHAPE_KEY_SIZE_MAX + 20 * ECS_SIZEOF(vec4)]; /**< Room for the largest key and
+                                          *   the surface vectors of a baked mesh */
 } box_shape_key_buf_t;
 
 /** Mesh and instance scale an entity's shape resolved to; holds a reference to the mesh */
 typedef struct ShapeMesh {
     uint32_t mesh; /**< Mesh handle, 0 for none */
-    uint32_t render_mesh; /**< Mesh with surface positions resolved on the CPU, 0 for none */
     vec3 scale;    /**< Instance scale applied to the unit mesh */
-    box_surface_data_t surface; /**< Parameters of a parametric surface, p[0][0] is 0 for none */
-    vec3 min;      /**< Minimum of the local bounds of a parametric surface */
-    vec3 max;      /**< Maximum of the local bounds of a parametric surface */
 } ShapeMesh;
 
 /** Component id of ShapeMesh */
 extern ECS_COMPONENT_DECLARE(ShapeMesh);
+
+/** Surface an entity's shape resolved to, added with the shapes that have one (Sweep, Terrain
+ * tiles, Skin): written before ShapeMesh, which is modified whenever the surface changes. The
+ * assets of the surface belong to the mesh of the ShapeMesh of the entity. */
+typedef struct ShapeSurface {
+    box_surface_data_t surface; /**< Parameters of the surface, p[0][0] is 0 for none */
+    vec3 min;      /**< Minimum of the local bounds of the surface */
+    vec3 max;      /**< Maximum of the local bounds of the surface */
+} ShapeSurface;
+
+/** Component id of ShapeSurface */
+extern ECS_COMPONENT_DECLARE(ShapeSurface);
 
 /** Value of the Bevel variant of a Box: the Box and the Bevel of an entity */
 typedef struct box_bevel_value_t {
@@ -146,6 +157,30 @@ uint32_t box_mesh_cache_acquire(
     const box_shape_t *shape,
     const void *value);
 
+/** Look up or generate the mesh of a shape value with its surface and take a reference to it.
+ *
+ * The grid of a Sweep, Loft, Lathe, EllipsoidShell, TorusShell or BeveledPrism is sampled on its
+ * surface when the mesh is generated, keyed by the key of the shape and the surface: the mesh has
+ * the positions and normals of the surface and the material region of each vertex in its
+ * surface_assets. The surface assets of the grid stay with the mesh for the CPU.
+ *
+ * @param cache The cache
+ * @param shape The shape
+ * @param value The shape component value
+ * @param surface Receives the surface of the value, its assets borrowed from the mesh; may be
+ * NULL
+ * @param min Receives the minimum of the local bounds of the surface; may be NULL
+ * @param max Receives the maximum of the local bounds of the surface; may be NULL
+ * @return The mesh handle
+ */
+uint32_t box_mesh_cache_acquire_surface(
+    box_mesh_cache_t *cache,
+    const box_shape_t *shape,
+    const void *value,
+    box_surface_data_t *surface,
+    vec3 min,
+    vec3 max);
+
 /** Take another reference to a mesh.
  *
  * @param cache The cache
@@ -199,12 +234,12 @@ int32_t box_mesh_cache_users(
 /** Get the mesh of a level of detail of a mesh, generating it on the first request.
  *
  * Level 0 is the mesh itself. Each level halves the segment counts of the level before it
- * (box_shape_desc_t.lod); a level whose key does not change is the mesh of the level before,
+ * (box_shape_desc_t.key); a level whose key does not change is the mesh of the level before,
  * and equal keys share one mesh.
  *
- * A mesh resolved against a surface (box_mesh_cache_resolve) has the levels of its source, each
- * resolved against the surface. The mesh holds a reference to each of its levels, which are
- * released with its last reference; the caller takes none.
+ * A mesh baked from a surface has levels baked from the surface of each level. The mesh holds a
+ * reference to each of its levels, which are released with its last reference; the caller takes
+ * none.
  *
  * @param cache The cache
  * @param handle The mesh handle, of level 0
@@ -451,7 +486,6 @@ void box_geometry_shapes_init(
 void box_geometry_star_init(
     ecs_world_t *world);
 
-uint32_t box_mesh_cache_resolve(box_mesh_cache_t *cache, const ShapeMesh *shape);
 void box_shape_mesh_release(box_mesh_cache_t *cache, const ShapeMesh *shape);
 void box_geometry_surfaces_init(ecs_world_t *world);
 void box_surface_build_frames(const box_surface_data_t *data, vec4 *frames, int steps);
@@ -515,8 +549,8 @@ float box_surface_profile_length(const box_surface_data_t *data, int inner);
 float box_surface_profile_parameter(const box_surface_data_t *data, float s, int inner);
 void box_surface_sample(const box_surface_data_t *data, int region,
     float u, float v, box_surface_sample_t *sample);
-void box_surface_vertex(const ShapeMesh *shape, const box_vertex_t *vertex, vec3 position);
-void box_surface_materials_apply(const ecs_world_t *world, ecs_entity_t e, ShapeMesh *shape);
+void box_surface_vertex(const ShapeSurface *shape, const box_vertex_t *vertex, vec3 position);
+void box_surface_materials_apply(const ecs_world_t *world, ecs_entity_t e, ShapeSurface *shape);
 void box_surface_materials_init(ecs_world_t *world);
 void box_geometry_profiles_init(ecs_world_t *world);
 
@@ -549,7 +583,7 @@ void box_geometry_uses(
     const ecs_vec_t *uses);
 void box_geometry_attachments_init(ecs_world_t *world);
 bool box_profile_contains(const box_surface_data_t *d, float x, float z);
-bool box_surface_enclosed(const ShapeMesh *shape, const box_mesh_t *mesh, const vec3 point);
+bool box_surface_enclosed(const ShapeSurface *shape, const box_mesh_t *mesh, const vec3 point);
 
 #ifdef __cplusplus
 }

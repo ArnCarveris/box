@@ -21,29 +21,6 @@
 #include <math.h>
 #include <stdlib.h>
 
-/** Singleton with the system of the extract, so its state is found without a lookup */
-typedef struct RenderParticlesSystem {
-    ecs_entity_t system;        /**< The system, whose context is the state */
-} RenderParticlesSystem;
-
-static ECS_COMPONENT_DECLARE(RenderParticlesSystem);
-
-/** Get the system of the particle extract of a world.
- *
- * @param world The world
- * @return The system, NULL before box.render was imported or after the system was deleted
- */
-static const ecs_system_t* box_particles_system_ctx(
-    const ecs_world_t *world)
-{
-    ecs_entity_t id = ecs_id(RenderParticlesSystem);
-    const RenderParticlesSystem *c = id && ecs_is_alive(world, id)
-        ? ecs_get_id(world, id, id) : NULL;
-
-    return c && c->system && ecs_is_alive(world, c->system)
-        ? ecs_system_get(world, c->system) : NULL;
-}
-
 /** Slots of the smallest pool */
 #define BOX_PARTICLE_CLASS_MIN (1024u)
 
@@ -90,6 +67,11 @@ typedef struct box_particle_pool_t {
     bool stopped;           /**< ParticleStopped since the last frame it played */
     bool curved;            /**< The emitter had ParticleCurves or ParticleMotion in the last
                              *   frame; else the extract reads neither curves nor motion */
+    bool clocks_stale;      /**< ParticleTimeline or ParticleLight was set since rate_valid,
+                             *   speed_valid and light_valid were checked */
+    bool rate_valid;        /**< The rate curve of its ParticleTimeline is valid */
+    bool speed_valid;       /**< The speed curve of its ParticleTimeline is valid */
+    bool light_valid;       /**< The curve of its ParticleLight is valid */
     uint32_t next;          /**< Spawn index of the next particle */
     int32_t live;           /**< Particles alive */
     uint32_t used;          /**< Slots from the start that were handed out */
@@ -150,7 +132,7 @@ typedef struct box_particle_frame_t {
     float delta;            /**< Seconds of the frame */
     uint32_t delta_us;      /**< Microseconds of the frame */
     const ParticleForces *forces; /**< The ParticleForces singleton, NULL for none */
-    box_render_wind_t wind; /**< The Wind of the frame (box_render_wind_frame) */
+    box_render_wind_t wind; /**< The Wind of the frame, box_render_packet_t.wind */
 } box_particle_frame_t;
 
 /** Main thread state of the particle extract */
@@ -172,6 +154,13 @@ typedef struct box_render_particles_t {
     int32_t generation;         /**< Generation of the packets the state was sent with */
     box_particle_rows_t curves; /**< The curve table */
 } box_render_particles_t;
+
+/** Singleton that owns the state of the particle extract */
+typedef struct RenderParticles {
+    box_render_particles_t *state; /**< The state */
+} RenderParticles;
+
+static ECS_COMPONENT_DECLARE(RenderParticles);
 
 /** Check whether a death comes before another, by clock and then by slot.
  *
@@ -498,6 +487,7 @@ static box_particle_pool_t* box_particles_pool_new(
     result->max = max;
     result->capacity = box_particles_class(max);
     result->card = card;
+    result->clocks_stale = true;
     ecs_vec_init_t(NULL, &result->deaths, box_particle_death_t, 0);
     ecs_vec_init_t(NULL, &result->free_slots, uint32_t, 0);
     box_particles_range_alloc(s, p, result);
@@ -580,7 +570,7 @@ static void box_particles_table_update(
         ? ecs_get(world, source, ShapeMesh)
         : NULL;
     box_mesh_cache_t *cache = box_mesh_cache_of(world);
-    uint32_t mesh = shape ? (shape->render_mesh ? shape->render_mesh : shape->mesh) : 0;
+    uint32_t mesh = shape ? shape->mesh : 0;
     vec3 scale = {0, 0, 0};
     if (shape) {
         glm_vec3_copy(ECS_CONST_CAST(float*, shape->scale), scale);
@@ -1256,9 +1246,30 @@ static uint32_t box_particles_texture(
     return result;
 }
 
+/** Check the curves of the ParticleTimeline and of the ParticleLight of an emitter, when either
+ * was set since they were checked.
+ *
+ * @param pool The pool of the emitter
+ * @param timeline Its ParticleTimeline, NULL for none
+ * @param light Its ParticleLight, NULL for none
+ */
+static void box_particles_clocks(
+    box_particle_pool_t *pool,
+    const ParticleTimeline *timeline,
+    const ParticleLight *light)
+{
+    if (pool->clocks_stale) {
+        pool->rate_valid = timeline && box_particle_clock_curve_valid(&timeline->rate);
+        pool->speed_valid = timeline && box_particle_clock_curve_valid(&timeline->speed);
+        pool->light_valid = light && box_particle_clock_curve_valid(&light->curve);
+        pool->clocks_stale = false;
+    }
+}
+
 /** Get the intensity a ParticleLight gives its light.
  *
  * @param light The ParticleLight
+ * @param valid Whether its curve is valid
  * @param time Microseconds of the playback clock
  * @param stopped Whether the emitter stopped since it last played
  * @param faded Microseconds of stopped frames since it stopped
@@ -1266,6 +1277,7 @@ static uint32_t box_particles_texture(
  */
 static float box_particles_light_value(
     const ParticleLight *light,
+    bool valid,
     uint64_t time,
     bool stopped,
     uint64_t faded)
@@ -1275,7 +1287,7 @@ static float box_particles_light_value(
     float result = light->intensity, t;
     if (period) {
         t = box_particle_clock_t(light->loop, period, time);
-        result *= box_particle_clock_curve(&light->curve, light->loop, t);
+        result *= box_particle_clock_curve(&light->curve, valid, light->loop, t);
     }
 
     if (stopped) {
@@ -1310,6 +1322,23 @@ static void box_particles_light_write(
     if (lights->spot) {
         lights->spot->intensity = intensity;
     }
+}
+
+/** Append a pool to the particle pools of a packet, which then runs the particle shaders.
+ *
+ * @param p The packet
+ * @return The pool, not initialized
+ */
+static box_render_particle_pool_t* box_particles_packet_pool(
+    box_render_packet_t *p)
+{
+    box_render_particle_pool_t *result = ecs_vec_append_t(
+        NULL, &p->particles, box_render_particle_pool_t);
+    box_render_packet_use(p, BOX_RENDER_SHADER_PARTICLE_SIM);
+    box_render_packet_use(p, BOX_RENDER_SHADER_PARTICLE_CULL);
+    box_render_packet_use(p, BOX_RENDER_SHADER_PARTICLE_DRAW);
+
+    return result;
 }
 
 /** Account the frame of one emitter and add its pool to the packet when it has particles.
@@ -1375,12 +1404,17 @@ static void box_particles_emitter(
     vec3 velocity;
     ecs_entity_t mover;
     box_render_particle_space_t space = box_render_particles_space(world, e, emitter, &mover);
+    if (pool) {
+        box_particles_clocks(pool, timeline, lights->light);
+    }
+
     if (max <= 0) {
         goto done;
     }
 
     if (!pool) {
         pool = box_particles_pool_new(s, p, e, max, card);
+        box_particles_clocks(pool, timeline, lights->light);
     } else if (pool->max != max || pool->card != card) {
         box_particles_range_free(s, p, pool);
         box_particles_empty(pool);
@@ -1401,11 +1435,9 @@ static void box_particles_emitter(
         pool->faded = 0;
     }
 
-    if (pool->space != space || pool->mover != mover) {
+    if (box_render_particles_respace(&pool->space, &pool->mover, space, mover)) {
         box_particles_empty(pool);
         pool->fresh = true;
-        pool->space = space;
-        pool->mover = mover;
     }
 
     pool->seen = true;
@@ -1446,7 +1478,8 @@ static void box_particles_emitter(
         uint64_t t0 = pool->time;
         pool->time += delta_us;
         count = box_particles_owed(pool, emitter,
-            box_particle_timeline_seconds(timeline, t0, pool->time, f->delta),
+            box_particle_timeline_seconds(timeline, pool->rate_valid, t0, pool->time,
+                f->delta),
             box_particles_bursts_owed(s, e, t0, pool->time, !pool->started));
         pool->started = true;
     }
@@ -1465,8 +1498,7 @@ static void box_particles_emitter(
         goto done;
     }
 
-    box_render_particle_pool_t *entry = ecs_vec_append_t(
-        NULL, &p->particles, box_render_particle_pool_t);
+    box_render_particle_pool_t *entry = box_particles_packet_pool(p);
     ecs_os_memset_t(entry, 0, box_render_particle_pool_t);
     entry->entity = e;
     entry->scene = scene;
@@ -1489,7 +1521,7 @@ static void box_particles_emitter(
         box_render_particles_collision(world, collision, transform, &ground), velocity,
         age_us ? f->delta : 0.0f, scale, &entry->block);
     if (timeline) {
-        float speed = box_particle_timeline_speed(timeline, pool->time);
+        float speed = box_particle_timeline_speed(timeline, pool->speed_valid, pool->time);
         entry->block.speed[0] *= speed;
         entry->block.speed[1] *= speed;
     }
@@ -1548,8 +1580,10 @@ done:
     }
 
     if (lights->light) {
+        bool valid = pool
+            ? pool->light_valid : box_particle_clock_curve_valid(&lights->light->curve);
         box_particles_light_write(lights,
-            box_particles_light_value(lights->light, time, stopped, faded));
+            box_particles_light_value(lights->light, valid, time, stopped, faded));
     }
 }
 
@@ -1581,16 +1615,8 @@ static bool box_particles_linger(
     }
 
     box_render_packet_reserve(p, 0, &slots);
-    if (pool->space == BOX_RENDER_PARTICLE_MOVER && ecs_is_alive(world, pool->mover)) {
-        WorldTransform buf;
-        const WorldTransform *m = box_transform_world(world, pool->mover, &buf);
-        if (m) {
-            box_transform_mat4(m, f->origin, pool->entry.block.model);
-        }
-    }
-
-    box_render_particle_pool_t *entry = ecs_vec_append_t(
-        NULL, &p->particles, box_render_particle_pool_t);
+    box_render_particles_carry(world, pool->space, pool->mover, f->origin, &pool->entry.block);
+    box_render_particle_pool_t *entry = box_particles_packet_pool(p);
     *entry = pool->entry;
     box_particles_block_shift(pool, f->origin, &entry->block);
     entry->clear = false;
@@ -1654,7 +1680,7 @@ static void BoxRenderExtractParticles(
 
     p = box_render_packet(world);
     box_render_origin(world, frame.origin);
-    box_render_wind_frame(world, &frame.wind);
+    frame.wind = p->wind;
     frame.delta = p->delta;
     frame.delta_us = box_particle_us(p->delta);
     frame.forces = ecs_get(world, ecs_id(ParticleForces), ParticleForces);
@@ -1797,9 +1823,7 @@ static void box_particles_free(
 static box_render_particles_t* box_particles_state(
     const ecs_world_t *world)
 {
-    const ecs_system_t *sys = box_particles_system_ctx(world);
-
-    return sys ? sys->ctx : NULL;
+    return box_state(world, RenderParticles);
 }
 
 void box_render_particles_init(
@@ -1814,17 +1838,34 @@ void box_render_particles_init(
     ecs_vec_init_t(NULL, &s->bursts, box_particle_burst_t, 0);
     box_particle_rows_init(&s->curves);
 
-    ecs_set_name_prefix(world, "Render");
-    ECS_COMPONENT_DEFINE(world, RenderParticlesSystem);
-    ecs_set_name_prefix(world, NULL);
-    ecs_entity_t extract = ecs_system(world, {
+    ECS_COMPONENT_DEFINE(world, RenderParticles);
+    ecs_system(world, {
         .entity = ecs_entity(world, { .name = "extract.Particles" }),
         .phase = RenderExtract,
         .run = BoxRenderExtractParticles,
-        .ctx = s,
-        .ctx_free = box_particles_free
+        .ctx = s
     });
-    ecs_singleton_set(world, RenderParticlesSystem, { extract });
+    box_state_hooks(world, RenderParticles, box_particles_free);
+    ecs_singleton_set(world, RenderParticles, { s });
+}
+
+/** Observer of a set ParticleTimeline or ParticleLight: the pool of the emitter checks its clock
+ * curves again.
+ *
+ * @param it The iterator
+ */
+static void box_particles_clocks_set(
+    ecs_iter_t *it)
+{
+    box_render_particles_t *s = box_particles_state(it->world);
+    int32_t i;
+    for (i = 0; s && i < it->count; i ++) {
+        box_particle_pool_t *pool = ecs_map_get_deref(
+            &s->by_entity, box_particle_pool_t, it->entities[i]);
+        if (pool) {
+            pool->clocks_stale = true;
+        }
+    }
 }
 
 void box_render_particles_import(
@@ -1832,6 +1873,17 @@ void box_render_particles_import(
 {
     box_render_particles_t *s = box_particles_state(world);
     if (s && !s->emitters) {
+        const ecs_entity_t clocks[] = { ecs_id(ParticleTimeline), ecs_id(ParticleLight) };
+        int32_t i;
+        for (i = 0; i < 2; i ++) {
+            ecs_observer(world, {
+                .query.terms = {{ .id = clocks[i] }},
+                .events = { EcsOnSet },
+                .callback = box_particles_clocks_set
+            });
+        }
+
+
         s->emitters = ecs_query(world, {
             .entity = ecs_entity(world, { .name = "ParticleEmitters" }),
             .terms = {
@@ -1905,20 +1957,6 @@ int32_t box_render_particles_live(
         : NULL;
 
     return pool && !pool->kept ? pool->live : 0;
-}
-
-bool box_render_particles_use(
-    const box_render_packet_t *p,
-    uint32_t handle)
-{
-    bool result = false;
-    if (handle == BOX_RENDER_SHADER_PARTICLE_SIM ||
-        handle == BOX_RENDER_SHADER_PARTICLE_CULL || handle == BOX_RENDER_SHADER_PARTICLE_DRAW)
-    {
-        result = ecs_vec_count(&p->particles) != 0;
-    }
-
-    return result;
 }
 
 void box_render_particles_curve_stats(

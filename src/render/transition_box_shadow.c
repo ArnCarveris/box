@@ -90,7 +90,7 @@ box_draw_batch_t* box_transitions_transform_data(
         ? box_draws_batch(d, batch) : NULL;
     if (!result || !result->alive || !result->key.dynamic_transform ||
         result->transform_frame != p->frame || slot < 0 ||
-        slot >= ecs_vec_count(&result->transforms))
+        slot >= ecs_vec_count(&result->entities))
     {
         result = NULL;
     } else {

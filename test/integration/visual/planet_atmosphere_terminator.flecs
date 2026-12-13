@@ -37,7 +37,7 @@ planet {
   Sphere: {segments: 128, smooth: true, radius: 1}
   Rgb: {200, 200, 200}
   PbrMaterial: {roughness: 0.9}
-  PlanetAtmosphere: {sun: sun, radius: 1, planet_radius: 6360, thickness: 100}
+  PlanetAtmosphere: {sun: sun, radius: 1, medium: {planet_radius: 6360, thickness: 100}}
 
   clouds {
     Position: {0, 0, 0}

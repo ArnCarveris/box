@@ -346,9 +346,9 @@ void Wind_flutter_phase_wraps(void) {
     int32_t f;
     for (f = 0; f < 600; f ++) {
         wind.clock = 4.0 * 3600.0 + (double)f / 60.0;
-        box_render_wind_pack(&a, &sway, &wind);
+        box_render_wind_pack(&a, &sway, wind.clock, 0);
         wind.clock += 1.0 / 60.0;
-        box_render_wind_pack(&b, &sway, &wind);
+        box_render_wind_pack(&b, &sway, wind.clock, 0);
         test_assert(a.wind_flutter_phase >= 0.0f && a.wind_flutter_phase < 1.0f);
         test_assert(fabs(wind_step(a.wind_flutter_phase, b.wind_flutter_phase, 1.0) -
             (double)2.3f / 60.0) < 1e-5);
@@ -387,13 +387,13 @@ void Wind_clock_rate(void) {
     box_render_wind_t frame = { .direction = {1, 0}, .speed = 2, .frequency = 0.05f,
         .time = s.time, .clock = s.clock };
     box_render_material_t a, b;
-    box_render_wind_pack(&a, &sway, &frame);
+    box_render_wind_pack(&a, &sway, frame.clock, 0);
     wind.speed = 12;
     box_render_wind_advance(&wind, dt, &s);
     frame.speed = 12;
     frame.time = s.time;
     frame.clock = s.clock;
-    box_render_wind_pack(&b, &sway, &frame);
+    box_render_wind_pack(&b, &sway, frame.clock, 0);
     test_assert(fabs(wind_step(a.wind_flutter_phase, b.wind_flutter_phase, 1.0) -
         2.5 * dt) < 1e-5);
     test_assert(fabs(wind_step(a.wind_branch_phase, b.wind_branch_phase, 1.0) -
@@ -409,7 +409,7 @@ void Wind_clock_rate(void) {
     box_render_wind_advance(&wind, dt, &s);
     frame.speed = 2;
     frame.clock = s.clock;
-    box_render_wind_pack(&b, &sway, &frame);
+    box_render_wind_pack(&b, &sway, frame.clock, 0);
     double rate = box_render_wind_clock_rate(&wind);
     test_assert(fabs(wind_step(a.wind_flutter_phase, b.wind_flutter_phase, 1.0) -
         2.5 * rate * dt) < 1e-5);
@@ -452,20 +452,16 @@ void Wind_reach(void) {
 void Wind_pack_local_base(void) {
     // materials/wind_sway
     box_render_material_t record;
-    box_render_wind_t wind = {
-        .direction = {1, 0}, .speed = 6, .frequency = 0.05f, .sway = 0.25f, .clock = 10,
-        .origin_y = 100
-    };
     WindSway sway = { .bend = 0.05f, .height = 4, .base = -1, .flutter_frequency = 2,
         .flutter_reach = 0.3f };
     ecs_os_memset_t(&record, 0x55, box_render_material_t);
-    box_render_wind_pack(&record, &sway, &wind);
+    box_render_wind_pack(&record, &sway, 10, 100);
     test_uint(record.flags, BOX_RENDER_WIND_PRESENT);
     test_flt(record.wind_base, -101);
     box_render_material_t world_base = record;
 
     sway.local_base = true;
-    box_render_wind_pack(&record, &sway, &wind);
+    box_render_wind_pack(&record, &sway, 10, 100);
     test_uint(record.flags, BOX_RENDER_WIND_PRESENT | BOX_RENDER_WIND_LOCAL);
     test_flt(record.wind_base, -1);
 
@@ -477,14 +473,14 @@ void Wind_pack_local_base(void) {
     /* With pivots and foliage the flags add up */
     sway.pivots = true;
     sway.foliage = true;
-    box_render_wind_pack(&record, &sway, &wind);
+    box_render_wind_pack(&record, &sway, 10, 100);
     test_uint(record.flags, BOX_RENDER_WIND_PRESENT | BOX_RENDER_WIND_PIVOTS |
         BOX_RENDER_WIND_FOLIAGE | BOX_RENDER_WIND_LOCAL);
     test_flt(record.wind_base, -1);
 
     /* A broken base is 0 above the origin of the shape */
     sway.base = NAN;
-    box_render_wind_pack(&record, &sway, &wind);
+    box_render_wind_pack(&record, &sway, 10, 100);
     test_flt(record.wind_base, 0);
 
     /* The flag does not collide with the other bits of the record */
@@ -495,7 +491,7 @@ void Wind_pack_local_base(void) {
         (0xFFFFu << BOX_RENDER_REVEAL_SOFTNESS_SHIFT)), 0);
 
     /* Without a sway the flag is cleared */
-    box_render_wind_pack(&record, NULL, &wind);
+    box_render_wind_pack(&record, NULL, 10, 100);
     test_uint(record.flags, 0);
     test_flt(record.wind_base, 0);
 }
@@ -700,13 +696,12 @@ void Wind_batches(void) {
     /* The record of the swaying shape holds the wind, that of the plain one none */
     const box_render_material_t *r = wind_record(world, tree);
     test_uint(r->flags, BOX_RENDER_WIND_PRESENT);
-    test_flt(r->wind_speed, 8);
     test_flt(r->wind_bend, 0.05f);
     const MaterialId *id = ecs_get(world, plain, MaterialId);
     if (id && id->value != UINT32_MAX) {
         r = wind_record(world, plain);
         test_uint(r->flags, 0);
-        test_flt(r->wind_speed, 0);
+        test_flt(r->wind_bend, 0);
     }
 
     /* The plain box has the bounds it has without the wind (in a world of its own, as without
@@ -738,7 +733,7 @@ void Wind_batches(void) {
     test_flt(td->wind_reach, 0);
     r = wind_record(world, tree);
     test_uint(r->flags, 0);
-    test_flt(r->wind_speed, 0);
+    test_flt(r->wind_bend, 0);
     test_assert(td->max[0] < 3.5f + 0.01f);
 
     ecs_fini(world);
@@ -764,7 +759,6 @@ void Wind_calm_and_removed(void) {
     test_bool(td->wind, true);
     test_flt(td->wind_reach, 0);
     test_assert(td->max[0] < 3.5f + 0.01f);
-    test_flt(wind_record(world, tree)->wind_speed, 0);
 
     ecs_remove(world, tree, WindSway);
     wind_frame(world, null);

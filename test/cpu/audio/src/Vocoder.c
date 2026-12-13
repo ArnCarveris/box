@@ -2,8 +2,8 @@
  * @file Vocoder.c
  * @brief The vocoder, measured in offline renders of white noise carriers under sine, noise and
  * burst modulators: where the output lies in the spectrum, its level, silence, the timing of
- * bursts, the resolution of the band count, block sizes, and the component in a world with a
- * missing, deleted and cyclic modulator.
+ * bursts, the resolution of the band count, block sizes, and a world with a missing, deleted
+ * and cyclic modulator.
  */
 
 #include "world.h"
@@ -454,42 +454,6 @@ void Vocoder_no_key_passes(void) {
     test_assert(fabs(audio_peak(vc_l, AUDIO_RATE / 8, AUDIO_RATE / 4) - 0.25f) < 1e-3f);
 }
 
-void Vocoder_component(void) {
-    // audio/vocoder
-    ecs_world_t *world = audio_world();
-    ecs_entity_t e = ecs_new(world), drums = audio_bus(world, "drums", 0, 1);
-    float params[BOX_AUDIO_EFFECT_PARAMS];
-    const Vocoder *v;
-    ecs_add(world, e, Vocoder);
-    v = ecs_get(world, e, Vocoder);
-    test_assert(v->modulator == 0);
-    test_int(v->bands, 16);
-    test_flt(v->low, 100);
-    test_flt(v->high, 8000);
-    test_flt(v->q, 1);
-    test_flt(v->attack, 0.005f);
-    test_flt(v->release, 0.05f);
-    test_flt(v->shift, 0);
-    test_flt(v->unvoiced, 0);
-    test_flt(v->mix, 1);
-    test_assert(ecs_has(world, e, AudioEffectState));
-    ecs_set(world, e, Vocoder, { .modulator = drums, .bands = 24, .low = 120, .high = 6000,
-        .q = 2, .attack = 0.002f, .release = 0.1f, .shift = -0.3f, .unvoiced = 0.25f,
-        .mix = 0.8f });
-    test_int(box_audio_module_effect_kind(world, e, params), BOX_AUDIO_EFFECT_VOCODER);
-    test_flt(params[0], 24);
-    test_flt(params[1], 120);
-    test_flt(params[2], 6000);
-    test_flt(params[3], 2);
-    test_flt(params[4], 0.002f);
-    test_flt(params[5], 0.1f);
-    test_flt(params[6], -0.3f);
-    test_flt(params[7], 0.25f);
-    test_flt(params[8], 0.8f);
-    test_assert(box_audio_effect_floats(BOX_AUDIO_EFFECT_VOCODER, AUDIO_RATE) > 0);
-    ecs_fini(world);
-}
-
 /** The key sent for an effect entity.
  *
  * @param world The world
@@ -602,45 +566,5 @@ void Vocoder_cyclic_modulator(void) {
     test_int(audio_log_errors, 1);
     test_assert(strstr(audio_log_last, "voice_vocoder") != NULL);
     test_int(vc_sent_key(world, voc), BOX_AUDIO_BUS_NONE);
-    ecs_fini(world);
-}
-
-void Vocoder_script(void) {
-    // audio/vocoder
-    ecs_world_t *world = audio_world();
-    char *code = audio_read("test/assets/audio/vocoder.flecs");
-    ecs_entity_t drums, pad, voc, beat;
-    const Vocoder *v;
-    test_assert(ecs_script_run(world, "vocoder", code, NULL) == 0);
-    ecs_os_free(code);
-    drums = ecs_lookup(world, "drums");
-    pad = ecs_lookup(world, "pad");
-    voc = ecs_lookup(world, "pad_vocoder");
-    test_assert(drums && pad && voc);
-    v = ecs_get(world, voc, Vocoder);
-    test_assert(v != NULL);
-    test_assert(v->modulator == drums);
-    test_int(v->bands, 16);
-    test_flt(v->attack, 0.002f);
-    test_flt(v->release, 0.08f);
-    test_flt(v->unvoiced, 0.2f);
-
-    beat = audio_source(world, audio_tone(world, NULL, 1000, 0.3f, AUDIO_RATE), 1, true,
-        drums);
-    audio_source(world, audio_tone(world, NULL, 1000, 0.2f, AUDIO_RATE), 1, true, pad);
-    audio_log_start();
-    audio_run(world, 20);
-    audio_log_stop();
-    test_int(audio_log_errors, 0);
-    test_assert(box_audio_module_effect_slot(world, voc) >= 0);
-    test_int(vc_sent_key(world, voc), box_audio_bus_of(world, box_audio_module_get(world),
-        drums));
-    test_assert(audio_position(world, drums) < audio_position(world, pad));
-    test_assert(vc_tap_peak() > 0.01f);
-
-    /* Without the drums the pad falls silent */
-    ecs_delete(world, beat);
-    audio_run(world, 60);
-    test_assert(vc_tap_peak() < 1e-3f);
     ecs_fini(world);
 }

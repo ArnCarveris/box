@@ -8,6 +8,13 @@
 #include "paths.h"
 
 ECS_COMPONENT_DECLARE(ShapeMesh);
+ECS_COMPONENT_DECLARE(ShapeSurface);
+
+/** Mesh and surface a shape value resolved to */
+typedef struct box_shape_resolved_t {
+    ShapeMesh mesh;       /**< The mesh and instance scale, holding a reference to the mesh */
+    ShapeSurface surface; /**< The surface, p[0][0] is 0 for none */
+} box_shape_resolved_t;
 
 /** Construct ShapeMesh values without a mesh.
  *
@@ -62,7 +69,6 @@ static void box_shape_mesh_copy(
     const ShapeMesh *src = src_ptr;
     for (int32_t i = 0; i < count; i ++) {
         box_mesh_cache_keep(ti->hooks.ctx, src[i].mesh);
-        box_mesh_cache_keep(ti->hooks.ctx, src[i].render_mesh);
         box_shape_mesh_release(ti->hooks.ctx, &dst[i]);
         dst[i] = src[i];
     }
@@ -88,59 +94,51 @@ static void box_shape_mesh_move(
             box_shape_mesh_release(ti->hooks.ctx, &dst[i]);
             dst[i] = src[i];
             src[i].mesh = 0;
-            src[i].render_mesh = 0;
         }
     }
 }
 
+/** Whether a shape resolves to a surface, which its entities hold in ShapeSurface.
+ *
+ * @param shape The shape
+ * @return True when the shape has a surface callback
+ */
+static bool box_shape_has_surface(
+    const box_shape_t *shape)
+{
+    return shape->desc.surface != NULL;
+}
+
 /** Resolve one shape value to a mesh and an instance scale, taking a reference to the mesh.
  *
- * @param world The world
+ * A value whose mesh has no triangles resolves to no mesh.
+ *
  * @param shape The shape
  * @param value The shape value
  * @param resolved The resolved value
  */
 static void box_shape_resolve_value(
-    const ecs_world_t *world,
     const box_shape_t *shape,
     const void *value,
-    ShapeMesh *resolved)
+    box_shape_resolved_t *resolved)
 {
-    *resolved = (ShapeMesh){0};
-    resolved->mesh = box_mesh_cache_acquire(shape->cache, shape, value);
-    glm_vec3_one(resolved->scale);
-    if (shape->desc.surface_world) {
-        shape->desc.surface_world(world, value, &resolved->surface,
-            resolved->min, resolved->max);
-    }
-
-    if (shape->desc.surface) {
-        shape->desc.surface(value, &resolved->surface, resolved->min, resolved->max);
-        const box_shape_key_t *key = box_mesh_cache_key(shape->cache, resolved->mesh);
-        resolved->surface.p[3][3] = (float)key->i[2];
-    }
-
-    if (resolved->surface.assets) {
-        ecs_os_free(resolved->surface.assets);
-        const box_mesh_t *mesh = box_mesh_cache_get(shape->cache, resolved->mesh);
-        resolved->surface.assets = mesh->surface_assets;
-        resolved->surface.asset_count = mesh->surface_asset_count;
-    }
-
-    if (shape->desc.surface_world) {
-        const box_mesh_t *mesh = box_mesh_cache_get(shape->cache, resolved->mesh);
-        if (!mesh || !mesh->vertex_count || !mesh->index_count) {
-            box_shape_mesh_release(shape->cache, resolved);
-            *resolved = (ShapeMesh){0};
-            glm_vec3_one(resolved->scale);
-        }
+    *resolved = (box_shape_resolved_t){0};
+    ShapeSurface *surface = &resolved->surface;
+    resolved->mesh.mesh = box_mesh_cache_acquire_surface(shape->cache, shape, value,
+        &surface->surface, surface->min, surface->max);
+    glm_vec3_one(resolved->mesh.scale);
+    const box_mesh_t *mesh = box_mesh_cache_get(shape->cache, resolved->mesh.mesh);
+    if (!mesh || !mesh->vertex_count || !mesh->index_count) {
+        box_shape_mesh_release(shape->cache, &resolved->mesh);
+        *resolved = (box_shape_resolved_t){0};
+        glm_vec3_one(resolved->mesh.scale);
     }
 
     if (shape->desc.scale) {
-        shape->desc.scale(value, resolved->scale);
+        shape->desc.scale(&(box_shape_input_t){
+            .world = shape->world, .value = value, .ctx = shape->desc.ctx
+        }, resolved->mesh.scale);
     }
-
-    resolved->render_mesh = box_mesh_cache_resolve(shape->cache, resolved);
 }
 
 /** Resolve the shape values of an event to meshes, taking a reference to each.
@@ -156,32 +154,81 @@ static void box_shape_resolve_value(
 static void box_shape_resolve(
     ecs_iter_t *it,
     const box_shape_t *shape,
-    ShapeMesh *resolved)
+    box_shape_resolved_t *resolved)
 {
     const void *values = ecs_field_w_size(it, (size_t)shape->size, 0);
     bool self = ecs_field_is_self(it, 0);
     const ShapeMesh *shared = NULL;
+    const ShapeSurface *shared_surface = NULL;
     if (!self) {
         shared = ecs_get(it->world, ecs_field_src(it, 0), ShapeMesh);
+        shared_surface = ecs_get(it->world, ecs_field_src(it, 0), ShapeSurface);
     }
 
     for (int32_t i = 0; i < it->count; i ++) {
         if (shared && shared->mesh) {
             box_mesh_cache_keep(shape->cache, shared->mesh);
-            box_mesh_cache_keep(shape->cache, shared->render_mesh);
-            resolved[i] = *shared;
+            resolved[i] = (box_shape_resolved_t){.mesh = *shared};
+            if (shared_surface) {
+                resolved[i].surface = *shared_surface;
+            }
         } else {
             const void *value = ECS_ELEM(values, shape->size, self ? i : 0);
-            box_shape_resolve_value(it->world, shape, value, &resolved[i]);
+            box_shape_resolve_value(shape, value, &resolved[i]);
         }
     }
 }
 
-/** Write a resolved shape to the ShapeMesh of an entity, which takes over its reference.
+/** Write the surface of a resolved shape to the ShapeSurface of an entity.
+ *
+ * ShapeSurface comes with the shapes that have a surface through the With trait, so it is
+ * written in place. An entity whose shape has no surface loses ShapeSurface, except a prefab,
+ * which keeps it zeroed as it keeps ShapeMesh (box_shape_drop).
+ *
+ * @param world The world
+ * @param stage The stage for structural changes
+ * @param shape The shape
+ * @param e The entity
+ * @param resolved The resolved surface
+ * @return True when the ShapeSurface of the entity changed
+ */
+static bool box_shape_write_surface(
+    ecs_world_t *world,
+    ecs_world_t *stage,
+    const box_shape_t *shape,
+    ecs_entity_t e,
+    const ShapeSurface *resolved)
+{
+    bool result = false;
+    bool has = box_shape_has_surface(shape);
+    ShapeSurface *dst = ecs_get_mut(world, e, ShapeSurface);
+    if (dst && (has || ecs_has_id(world, e, EcsPrefab))) {
+        result = !glm_vec3_eqv(dst->min, resolved->min) ||
+            !glm_vec3_eqv(dst->max, resolved->max) ||
+            ecs_os_memcmp_t(&dst->surface, &resolved->surface, box_surface_data_t);
+        if (result) {
+            *dst = *resolved;
+            ecs_modified(stage, e, ShapeSurface);
+        }
+    } else if (dst) {
+        ecs_remove(stage, e, ShapeSurface);
+        result = true;
+    } else if (has) {
+        ecs_set_ptr(stage, e, ShapeSurface, resolved);
+        result = true;
+    }
+
+    return result;
+}
+
+/** Write a resolved shape to the ShapeMesh and ShapeSurface of an entity, whose ShapeMesh takes
+ * over the reference of the resolved mesh.
  *
  * ShapeMesh comes with the shape through the With trait, so the value is written in place
  * without moving the entity, which also holds while the entity is being instantiated. A
- * value that resolves to the ShapeMesh the entity already has is left alone.
+ * value that resolves to the mesh and surface the entity already has is left alone.
+ *
+ * A change of the surface alone also modifies ShapeMesh, which the readers of both observe.
  *
  * @param world The world
  * @param stage The stage for structural changes
@@ -194,24 +241,22 @@ static void box_shape_write(
     ecs_world_t *stage,
     const box_shape_t *shape,
     ecs_entity_t e,
-    ShapeMesh *resolved)
+    box_shape_resolved_t *resolved)
 {
-    box_surface_materials_apply(world, e, resolved);
+    box_surface_materials_apply(world, e, &resolved->surface);
+    bool surface = box_shape_write_surface(world, stage, shape, e, &resolved->surface);
     ShapeMesh *dst = ecs_get_mut(world, e, ShapeMesh);
-    bool same = dst && dst->mesh == resolved->mesh &&
-        dst->render_mesh == resolved->render_mesh &&
-        glm_vec3_eqv(dst->scale, resolved->scale) &&
-        glm_vec3_eqv(dst->min, resolved->min) && glm_vec3_eqv(dst->max, resolved->max) &&
-        !ecs_os_memcmp_t(&dst->surface, &resolved->surface, box_surface_data_t);
+    bool same = !surface && dst && dst->mesh == resolved->mesh.mesh &&
+        glm_vec3_eqv(dst->scale, resolved->mesh.scale);
     if (same) {
-        box_shape_mesh_release(shape->cache, resolved);
+        box_shape_mesh_release(shape->cache, &resolved->mesh);
     } else if (dst) {
         box_shape_mesh_release(shape->cache, dst);
-        *dst = *resolved;
+        *dst = resolved->mesh;
         ecs_modified(stage, e, ShapeMesh);
     } else {
-        ecs_set_ptr(stage, e, ShapeMesh, resolved);
-        box_shape_mesh_release(shape->cache, resolved);
+        ecs_set_ptr(stage, e, ShapeMesh, &resolved->mesh);
+        box_shape_mesh_release(shape->cache, &resolved->mesh);
     }
 }
 
@@ -222,8 +267,8 @@ void box_shape_apply(
     ecs_entity_t e,
     const void *value)
 {
-    ShapeMesh resolved;
-    box_shape_resolve_value(world, shape, value, &resolved);
+    box_shape_resolved_t resolved;
+    box_shape_resolve_value(shape, value, &resolved);
     box_shape_write(world, stage, shape, e, &resolved);
 }
 
@@ -244,7 +289,7 @@ static void box_bevel_resolve(
     ecs_entity_t e,
     const void *value)
 {
-    if (bevel->flat(value)) {
+    if (bevel->flat(value, bevel->desc.ctx)) {
         const box_shape_t *host = box_mesh_cache_shape(bevel->cache, bevel->host);
         box_shape_apply(world, stage, host, e, value);
     } else {
@@ -389,7 +434,7 @@ static void box_shape_on_set(
         box_bevel_resolve_all(it, shape->bevel, ecs_field_w_size(it, (size_t)shape->size, 0),
             self, NULL, false);
     } else {
-        ShapeMesh *resolved = ecs_os_malloc_n(ShapeMesh, count);
+        box_shape_resolved_t *resolved = ecs_os_malloc_n(box_shape_resolved_t, count);
         ecs_entity_t *entities = ecs_os_memdup_n(it->entities, ecs_entity_t, count);
         box_shape_resolve(it, shape, resolved);
         for (int32_t i = 0; i < count; i ++) {
@@ -401,10 +446,11 @@ static void box_shape_on_set(
     }
 }
 
-/** Drop the resolved mesh of an entity.
+/** Drop the resolved mesh and surface of an entity.
  *
  * Flecs forbids adding or removing a copied component such as ShapeMesh on a prefab once it has
- * instances, so a prefab keeps ShapeMesh without a mesh; other entities lose ShapeMesh.
+ * instances, so a prefab keeps ShapeMesh without a mesh and a zero ShapeSurface; other entities
+ * lose both.
  *
  * @param world The world
  * @param stage The stage for structural changes
@@ -420,16 +466,22 @@ static void box_shape_drop(
     ecs_entity_t e)
 {
     ShapeMesh *dst = NULL;
+    ShapeSurface *surface = NULL;
     if (ecs_table_has_id(world, table, EcsPrefab)) {
         dst = ecs_get_mut(world, e, ShapeMesh);
+        surface = ecs_get_mut(world, e, ShapeSurface);
     } else {
         ecs_remove(stage, e, ShapeMesh);
+        ecs_remove(stage, e, ShapeSurface);
+    }
+
+    if (surface) {
+        *surface = (ShapeSurface){0};
     }
 
     if (dst) {
         box_shape_mesh_release(shape->cache, dst);
         dst->mesh = 0;
-        dst->render_mesh = 0;
         glm_vec3_one(dst->scale);
     }
 }
@@ -505,8 +557,7 @@ int box_shape_register(
     box_mesh_cache_t *cache = box_mesh_cache_of(world);
     const ecs_type_info_t *ti = NULL;
     box_shape_t *shape = NULL;
-    if (!cache || !desc || !desc->component || (!desc->key && !desc->key_world) ||
-        (!desc->generate && !desc->generate_world) || desc->key_size < 0 ||
+    if (!cache || !desc || !desc->component || !desc->generate || desc->key_size < 0 ||
         (desc->key_size && desc->key_size < ECS_SIZEOF(box_shape_key_t)) ||
         desc->key_size > BOX_SHAPE_KEY_SIZE_MAX)
     {
@@ -534,6 +585,10 @@ int box_shape_register(
     shape->size = ti->size;
     shape->world = world;
     ecs_add_pair(world, desc->component, EcsWith, ecs_id(ShapeMesh));
+    if (box_shape_has_surface(shape)) {
+        ecs_add_pair(world, desc->component, EcsWith, ecs_id(ShapeSurface));
+    }
+
     ecs_observer(world, {
         .query.terms = {{ .id = desc->component }},
         .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
@@ -665,6 +720,7 @@ void BoxGeometryImport(
         .ctx = box_mesh_cache_new(),
         .ctx_free = box_mesh_cache_free
     });
+    ECS_COMPONENT_DEFINE(world, ShapeSurface);
 
     ecs_observer(world, {
         .query.terms = {{ .id = ecs_id(Bevel) }},

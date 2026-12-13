@@ -7,8 +7,9 @@
  * bake, texture graph miss, terrain tile, impostor bake, capture or resize. Such work during the
  * measurement throws the frames away, so the benchmark settles and measures again.
  *
- * The GPU timing of the backend (box_render_gpu_timing) is on from the first frame, so the
- * timestamps cost the same while settling, and reports the GPU time of the measured frames.
+ * The GPU timing of the backend (box_render_gpu_options_t.timing) is on from the first frame,
+ * so the timestamps cost the same while settling, and reports the GPU time of the measured
+ * frames.
  */
 
 #include "app.h"
@@ -115,6 +116,13 @@ typedef struct box_benchmark_t {
     int64_t gpu_seen;               /**< Frame of the newest GPU timing, -1 for none */
     int32_t drained;                /**< Frames waited for the GPU timings */
 } box_benchmark_t;
+
+/** Singleton that owns the state of the benchmark */
+typedef struct AppBenchmark {
+    box_benchmark_t *state; /**< The state */
+} AppBenchmark;
+
+static ECS_COMPONENT_DECLARE(AppBenchmark);
 
 /** Totals of a pass label over the GPU timings of the measured frames */
 typedef struct box_benchmark_label_t {
@@ -390,7 +398,16 @@ static void box_benchmark_gpu(
         goto done;
     }
 
-    b->timing = b->timing || box_render_gpu_timing(world, true);
+    if (!b->timing) {
+        box_render_gpu_options_t options;
+        box_render_gpu_device_t device;
+        if (box_render_gpu_get_options(world, &options) && !options.timing) {
+            options.timing = true;
+            box_render_gpu_set_options(world, &options);
+        }
+
+        b->timing = box_render_gpu_device(world, &device) && device.timestamps;
+    }
     while (count == BOX_BENCHMARK_TIMINGS) {
         count = box_render_gpu_timings(world, timings, BOX_BENCHMARK_TIMINGS);
         for (i = 0; i < count; i ++) {
@@ -768,9 +785,7 @@ int box_app_benchmark_end(
     ecs_world_t *world)
 {
     const App *app = ecs_singleton_get(world, App);
-    ecs_entity_t e = ecs_lookup(world, "box.app.Benchmark");
-    const ecs_system_t *system = e ? ecs_system_get(world, e) : NULL;
-    const box_benchmark_t *b = system ? system->ctx : NULL;
+    const box_benchmark_t *b = box_state(world, AppBenchmark);
     int result = 0;
     if (!app || !app->benchmark || !b || b->phase == BoxBenchmarkDone) {
         goto done;
@@ -796,7 +811,9 @@ void box_app_benchmark_init(
         .phase = EcsOnLoad,
         .run = BoxAppBenchmark,
         .ctx = b,
-        .ctx_free = box_benchmark_free,
         .immediate = true
     });
+    ECS_COMPONENT_DEFINE(world, AppBenchmark);
+    box_state_hooks(world, AppBenchmark, box_benchmark_free);
+    ecs_singleton_set(world, AppBenchmark, { b });
 }

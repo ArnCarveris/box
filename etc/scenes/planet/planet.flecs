@@ -1383,15 +1383,17 @@ planets {
         PlanetAtmosphere: {
           sun: sun
           radius: radius
-          thickness: max(air.rayleigh_height, air.mie_height) * 6
-          rayleigh: {
-            scale_height: air.rayleigh_height, scattering_scale: air.rayleigh * air.density
+          medium: {
+            thickness: max(air.rayleigh_height, air.mie_height) * 6
+            rayleigh: {
+              scale_height: air.rayleigh_height, scattering_scale: air.rayleigh * air.density
+            }
+            mie: {
+              scale_height: air.mie_height, anisotropy: air.anisotropy,
+              scattering_scale: air.mie * air.density, tint: {tint.r, tint.g, tint.b}
+            }
+            ozone_scale: 0
           }
-          mie: {
-            scale_height: air.mie_height, anisotropy: air.anisotropy,
-            scattering_scale: air.mie * air.density, tint: {tint.r, tint.g, tint.b}
-          }
-          ozone_scale: 0
         }
       }
 

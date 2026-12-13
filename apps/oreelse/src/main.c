@@ -87,7 +87,7 @@ static int ore_stresstest_parse(
  *
  * @param argc Argument count
  * @param argv Argument array
- * @return 0 when the run completed, nonzero when it was refused or failed
+ * @return 0 when the run completed, BOX_APP_REFUSED when the load guard refused it, else 1
  */
 int main(
     int argc,
@@ -138,5 +138,5 @@ int main(
 
     ecs_fini(world);
 
-    return result ? 1 : 0;
+    return result == BOX_APP_REFUSED ? BOX_APP_REFUSED : (result ? 1 : 0);
 }

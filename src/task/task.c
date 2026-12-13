@@ -37,6 +37,7 @@ static void box_task_remove(
     int32_t index)
 {
     tasks->blocking -= tasks->tasks[index].blocking;
+    ecs_os_free(tasks->tasks[index].name);
     tasks->count --;
     ecs_os_memmove_n(&tasks->tasks[index], &tasks->tasks[index + 1], InProgressTaskItem,
         tasks->count - index);
@@ -47,7 +48,7 @@ static void box_task_remove(
  * first.
  *
  * @param tasks The tasks, with fewer than BOX_TASK_MAX entries
- * @param name What the task is
+ * @param name What the task is, copied
  * @param blocking The task blocks the scene
  * @return The entry
  */
@@ -60,7 +61,7 @@ static InProgressTaskItem* box_task_insert(
     ecs_os_memmove_n(&tasks->tasks[index + 1], &tasks->tasks[index], InProgressTaskItem,
         tasks->count - index);
     tasks->tasks[index] = (InProgressTaskItem){
-        .name = ECS_CONST_CAST(char*, name),
+        .name = ecs_os_strdup(name),
         .blocking = blocking
     };
     tasks->count ++;
@@ -131,6 +132,27 @@ const InProgressTaskItem* box_task_find(
     return index >= 0 ? &tasks->tasks[index] : NULL;
 }
 
+/** Install the owned hooks of InProgressTask, listing the name of every entry so the hooks
+ * follow the shape of the struct.
+ *
+ * @param world The world
+ */
+static void box_task_hooks(
+    ecs_world_t *world)
+{
+    const InProgressTask *tasks = NULL;
+    int32_t count = (int32_t)(sizeof(tasks->tasks) / sizeof(tasks->tasks[0]));
+    box_owned_t owned[BOX_TASK_MAX];
+    int32_t i;
+    ecs_assert(count == BOX_TASK_MAX, ECS_INTERNAL_ERROR, NULL);
+    for (i = 0; i < count; i ++) {
+        owned[i] = (box_owned_t){ (ecs_size_t)offsetof(InProgressTask, tasks) +
+            ECS_SIZEOF(InProgressTaskItem) * i + (ecs_size_t)offsetof(InProgressTaskItem, name) };
+    }
+
+    box_types_owned_hooks(world, ecs_id(InProgressTask), owned, count);
+}
+
 void BoxTaskImport(
     ecs_world_t *world)
 {
@@ -138,6 +160,8 @@ void BoxTaskImport(
     ECS_IMPORT(world, BoxTypes);
 
     ECS_META_COMPONENT(world, InProgressTaskItem);
+    box_owned_hooks(world, InProgressTaskItem, BOX_OWNED_STR(InProgressTaskItem, name));
     ECS_META_COMPONENT(world, InProgressTask);
+    box_task_hooks(world);
     ecs_singleton_set(world, InProgressTask, {0});
 }

@@ -162,14 +162,8 @@ void box_gpu_debug_init(
     box_gpu_t *gpu)
 {
     box_gpu_debug_t *d = ecs_os_calloc_t(box_gpu_debug_t);
-    WGPUBindGroupLayoutEntry entry = {
-        .binding = 0,
-        .visibility = WGPUShaderStage_Fragment,
-        .buffer = {
-            .type = WGPUBufferBindingType_Uniform,
-            .minBindingSize = sizeof(box_gpu_grid_uniforms_t)
-        }
-    };
+    WGPUBindGroupLayoutEntry entry = box_gpu_entry_uniform(0, WGPUShaderStage_Fragment,
+        sizeof(box_gpu_grid_uniforms_t));
     d->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 1, .entries = &entry });
     WGPUBindGroupLayout groups[2] = { gpu->view_layout, d->layout };
@@ -178,31 +172,17 @@ void box_gpu_debug_init(
             .bindGroupLayoutCount = 2,
             .bindGroupLayouts = groups
         });
-    WGPUBindGroupLayoutEntry mesh_entries[3] = {{
-        .binding = 0,
-        .visibility = WGPUShaderStage_Vertex,
-        .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-    }, {
-        .binding = 1,
-        .visibility = WGPUShaderStage_Vertex,
-        .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-    }, {
-        .binding = 2,
-        .visibility = WGPUShaderStage_Vertex,
-        .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-    }};
+    WGPUBindGroupLayoutEntry mesh_entries[3] = {
+        box_gpu_entry_readonly(0, WGPUShaderStage_Vertex, 0),
+        box_gpu_entry_readonly(1, WGPUShaderStage_Vertex, 0),
+        box_gpu_entry_readonly(2, WGPUShaderStage_Vertex, 0)
+    };
     d->wire_mesh_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 2, .entries = mesh_entries });
     d->wire_data_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 3, .entries = mesh_entries });
-    WGPUBindGroupLayoutEntry wire_entry = {
-        .binding = 0,
-        .visibility = WGPUShaderStage_Fragment,
-        .buffer = {
-            .type = WGPUBufferBindingType_Uniform,
-            .minBindingSize = sizeof(box_gpu_wire_uniforms_t)
-        }
-    };
+    WGPUBindGroupLayoutEntry wire_entry = box_gpu_entry_uniform(0, WGPUShaderStage_Fragment,
+        sizeof(box_gpu_wire_uniforms_t));
     d->wire_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 1, .entries = &wire_entry });
     WGPUBindGroupLayout wire_groups[4] = {
@@ -213,9 +193,8 @@ void box_gpu_debug_init(
             .bindGroupLayoutCount = 4,
             .bindGroupLayouts = wire_groups
         });
-    WGPUBindGroupLayoutEntry wire_view = { .binding = 0, .visibility = WGPUShaderStage_Vertex,
-        .buffer = { .type = WGPUBufferBindingType_Uniform, .hasDynamicOffset = true,
-            .minBindingSize = sizeof(box_gpu_view_uniforms_t) } };
+    WGPUBindGroupLayoutEntry wire_view = box_gpu_entry_dynamic(0, WGPUShaderStage_Vertex,
+        sizeof(box_gpu_view_uniforms_t));
     d->wire_view_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 1, .entries = &wire_view });
     wire_groups[0] = d->wire_view_layout;
@@ -233,15 +212,8 @@ void box_gpu_debug_init(
         });
     ecs_map_init(&d->pipelines, NULL);
 
-    WGPUBindGroupLayoutEntry probe = {
-        .binding = 0,
-        .visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
-        .buffer = {
-            .type = WGPUBufferBindingType_Uniform,
-            .hasDynamicOffset = true,
-            .minBindingSize = sizeof(box_gpu_probe_uniforms_t)
-        }
-    };
+    WGPUBindGroupLayoutEntry probe = box_gpu_entry_dynamic(0,
+        WGPUShaderStage_Vertex | WGPUShaderStage_Fragment, sizeof(box_gpu_probe_uniforms_t));
     d->probe_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 1, .entries = &probe });
     WGPUBindGroupLayout probe_groups[4] = {
@@ -254,14 +226,8 @@ void box_gpu_debug_init(
         });
     ecs_map_init(&d->probe_pipelines, NULL);
 
-    WGPUBindGroupLayoutEntry map_entry = {
-        .binding = 3,
-        .visibility = WGPUShaderStage_Fragment,
-        .texture = {
-            .sampleType = WGPUTextureSampleType_UnfilterableFloat,
-            .viewDimension = WGPUTextureViewDimension_2D
-        }
-    };
+    WGPUBindGroupLayoutEntry map_entry = box_gpu_entry_texture(3, WGPUShaderStage_Fragment,
+        WGPUTextureSampleType_UnfilterableFloat, WGPUTextureViewDimension_2D);
     d->overdraw_map_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 1, .entries = &map_entry });
     WGPUBindGroupLayout map_groups[2] = { gpu->view_layout, d->overdraw_map_layout };
@@ -271,15 +237,10 @@ void box_gpu_debug_init(
             .bindGroupLayouts = map_groups
         });
 
-    WGPUBindGroupLayoutEntry bvh_entries[2] = {{
-        .binding = 0,
-        .visibility = WGPUShaderStage_Vertex,
-        .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-    }, {
-        .binding = 1,
-        .visibility = WGPUShaderStage_Vertex,
-        .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-    }};
+    WGPUBindGroupLayoutEntry bvh_entries[2] = {
+        box_gpu_entry_readonly(0, WGPUShaderStage_Vertex, 0),
+        box_gpu_entry_readonly(1, WGPUShaderStage_Vertex, 0)
+    };
     d->bvh_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 2, .entries = bvh_entries });
     WGPUBindGroupLayout bvh_groups[2] = { gpu->view_layout, d->bvh_layout };
@@ -1459,7 +1420,7 @@ static void box_gpu_debug_wire_draws(
         if (box_gpu_cull_draw_wire(gpu, pass, packet, d, 2, false, gpu->debug->sequence,
             b->wind, &instances))
         {
-            box_gpu_count(gpu, BOX_GPU_STAT_DRAW);
+            gpu->pending.draws ++;
         }
     }
 
@@ -1673,7 +1634,7 @@ void box_gpu_debug_record(
         wgpuRenderPassEncoderSetPipeline(pass, overdraw);
         wgpuRenderPassEncoderSetBindGroup(pass, 1, gpu->debug->overdraw_group, 0, NULL);
         wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
-        box_gpu_count(gpu, BOX_GPU_STAT_DRAW);
+        gpu->pending.draws ++;
     }
 
     if (tint) {
@@ -1684,7 +1645,7 @@ void box_gpu_debug_record(
         wgpuRenderPassEncoderSetPipeline(pass, grid);
         wgpuRenderPassEncoderSetBindGroup(pass, 1, grid_group, 0, NULL);
         wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
-        box_gpu_count(gpu, BOX_GPU_STAT_DRAW);
+        gpu->pending.draws ++;
     }
 
     if (wire) {
@@ -1700,16 +1661,16 @@ void box_gpu_debug_record(
     if (lights) {
         wgpuRenderPassEncoderSetPipeline(pass, probes->light);
         wgpuRenderPassEncoderDraw(pass, BOX_GPU_DEBUG_SPHERE_VERTICES, lights, 0, 0);
-        box_gpu_count(gpu, BOX_GPU_STAT_DRAW);
+        gpu->pending.draws ++;
     }
 
     if (reflections) {
         wgpuRenderPassEncoderSetPipeline(pass, probes->reflection);
         wgpuRenderPassEncoderDraw(pass, BOX_GPU_DEBUG_SPHERE_VERTICES, reflections, 0, 0);
-        box_gpu_count(gpu, BOX_GPU_STAT_DRAW);
+        gpu->pending.draws ++;
         wgpuRenderPassEncoderSetPipeline(pass, probes->box);
         wgpuRenderPassEncoderDraw(pass, BOX_GPU_DEBUG_BOX_VERTICES, reflections * 2u, 0, 0);
-        box_gpu_count(gpu, BOX_GPU_STAT_DRAW);
+        gpu->pending.draws ++;
     }
 
     if (bvh_group) {
@@ -1717,7 +1678,7 @@ void box_gpu_debug_record(
         wgpuRenderPassEncoderSetBindGroup(pass, 1, bvh_group, 0, NULL);
         wgpuRenderPassEncoderDraw(pass, BOX_GPU_DEBUG_BOX_VERTICES,
             (uint32_t)v->debug_box_count, 0, 0);
-        box_gpu_count(gpu, BOX_GPU_STAT_DRAW);
+        gpu->pending.draws ++;
     }
 
     if (boxes) {
@@ -1733,7 +1694,7 @@ void box_gpu_debug_record(
     BOX_GPU_RELEASE(grid_group, wgpuBindGroupRelease);
     BOX_GPU_RELEASE(bvh_group, wgpuBindGroupRelease);
 
-    box_gpu_count(gpu, BOX_GPU_STAT_DEBUG_PASS);
+    gpu->pending.debug_passes ++;
 done:
     return;
 }

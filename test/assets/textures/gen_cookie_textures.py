@@ -21,7 +21,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "tools"))
 
-from noise_texture import write_png  # noqa: E402
+import boxtools.png  # noqa: E402
 
 
 def main():
@@ -36,7 +36,8 @@ def main():
         "cloud_white.png": [bytes([255] * 8) for _ in range(8)],
     }
     for name, rows in images.items():
-        write_png(os.path.join(HERE, name), rows)
+        boxtools.png.write(os.path.join(HERE, name), len(rows[0]), len(rows), rows, channels=1,
+                           sub=True)
         print("%s %d bytes" % (name, os.path.getsize(os.path.join(HERE, name))))
 
 

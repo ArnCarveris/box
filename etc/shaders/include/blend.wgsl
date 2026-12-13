@@ -1,6 +1,6 @@
 // The layers of a TextureBlend (box_render_texture_blend_t) as the blend group of a batch binds
-// them (gpu_texture.c): the albedo, ORM and normal of each layer as a slice of an array, the
-// mask as stored, the BlendUniforms and the height of each layer in the red of a slice of a
+// them (gpu_material_group.c): the albedo, ORM and normal of each layer as a slice of an array,
+// the mask as stored, the BlendUniforms and the height of each layer in the red of a slice of a
 // fourth array. mesh.wgsl blends every map of the layers, the alpha tested depth prepass and
 // shadow.wgsl blend the albedo alpha alone (blend_alpha), with the same height shaped weights.
 //

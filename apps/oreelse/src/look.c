@@ -73,50 +73,135 @@ static bool ore_look_effect(
     return result;
 }
 
-/** Apply the tier of OreQuality: the resolution scale of every surface that does not render
- * into a texture, the shadow map resolution and distance of the world view and whether its Gtao
- * and Bloom run.
+/** Get the tier of OreQuality and the settings of the tiers.
  *
- * It runs every frame in every state, the pause screen included, and writes only what differs
- * from the tier, so it also covers surfaces and views set after a change.
+ * @param world The world
+ * @param tiers Receives the settings of the tiers, cfg.quality
+ * @return The tier, -1 without OreQuality
+ */
+static int32_t ore_quality_tier(
+    const ecs_world_t *world,
+    OreQualityTiers *tiers)
+{
+    const OreQuality *quality = ecs_singleton_get(world, OreQuality);
+    int32_t result = quality ? (int32_t)quality->tier : -1;
+    *tiers = ecs_const_var_get_t(world, "cfg.quality", OreQualityTiers);
+    if (quality) {
+        result = result < 0 ? 0 : result;
+        result = result >= ORE_QUALITY_TIERS ? ORE_QUALITY_TIERS - 1 : result;
+    }
+
+    return result;
+}
+
+/** Apply a tier to a surface that does not render into a texture: its resolution scale.
  *
- * @param it Iterator with the OreQuality and OreLook singletons
+ * @param world The world
+ * @param e The surface
+ * @param s Its Surface
+ * @param tiers The settings of the tiers
+ * @param tier The tier
+ */
+static void ore_quality_surface(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    Surface *s,
+    const OreQualityTiers *tiers,
+    int32_t tier)
+{
+    if (!s->texture && ore_look_float(&s->resolution_scale, tiers->resolution_scale[tier])) {
+        ecs_modified(world, e, Surface);
+    }
+}
+
+/** Apply a tier to the world view of OreLook: its shadow map resolution and distance and
+ * whether its Gtao and Bloom run.
+ *
+ * @param world The world
+ * @param tiers The settings of the tiers
+ * @param tier The tier
+ */
+static void ore_quality_view(
+    ecs_world_t *world,
+    const OreQualityTiers *tiers,
+    int32_t tier)
+{
+    const OreLook *look = ecs_singleton_get(world, OreLook);
+    View *view = look && look->view && ecs_is_alive(world, look->view) ?
+        ecs_get_mut(world, look->view, View) : NULL;
+    bool changed = false;
+    if (view) {
+        changed |= ore_look_i32(&view->shadows.resolution, tiers->shadow_resolution[tier]);
+        changed |= ore_look_float(&view->shadows.max_distance, tiers->shadow_distance[tier]);
+        changed |= ore_look_effect(view, look->gtao, tiers->gtao[tier]);
+        changed |= ore_look_effect(view, look->bloom, tiers->bloom[tier]);
+        if (changed) {
+            ecs_modified(world, look->view, View);
+        }
+    }
+}
+
+/** Apply the tier of OreQuality when it or OreLook is set: the resolution scale of every
+ * surface that does not render into a texture and the settings of the world view.
+ *
+ * @param it Iterator with the OreQuality or OreLook singleton
  */
 static void OreQualityApply(
     ecs_iter_t *it)
 {
-    const OreQuality *quality = ecs_field(it, OreQuality, 0);
-    const OreLook *look = ecs_field(it, OreLook, 1);
-    OreQualityTiers tiers = ecs_const_var_get_t(it->world, "cfg.quality", OreQualityTiers);
-    int32_t i, tier = (int32_t)quality->tier;
-    View *view = NULL;
-    bool changed = false;
-    ecs_iter_t surfaces = ecs_each_id(it->world, ecs_id(Surface));
-    tier = tier < 0 ? 0 : tier;
-    tier = tier >= ORE_QUALITY_TIERS ? ORE_QUALITY_TIERS - 1 : tier;
+    OreQualityTiers tiers;
+    int32_t i, tier = ore_quality_tier(it->world, &tiers);
+    ecs_iter_t surfaces;
+    if (tier < 0) {
+        goto done;
+    }
 
+    surfaces = ecs_each_id(it->world, ecs_id(Surface));
     while (ecs_each_next(&surfaces)) {
         Surface *s = ecs_field(&surfaces, Surface, 0);
         for (i = 0; i < surfaces.count; i ++) {
-            if (!s[i].texture &&
-                ore_look_float(&s[i].resolution_scale, tiers.resolution_scale[tier]))
-            {
-                ecs_modified(it->stage, surfaces.entities[i], Surface);
-            }
+            ore_quality_surface(it->world, surfaces.entities[i], &s[i], &tiers, tier);
         }
     }
 
-    if (look->view && ecs_is_alive(it->world, look->view)) {
-        view = ecs_get_mut(it->world, look->view, View);
-    }
+    ore_quality_view(it->world, &tiers, tier);
+done:
+    return;
+}
 
-    if (view) {
-        changed |= ore_look_i32(&view->shadows.resolution, tiers.shadow_resolution[tier]);
-        changed |= ore_look_float(&view->shadows.max_distance, tiers.shadow_distance[tier]);
-        changed |= ore_look_effect(view, look->gtao, tiers.gtao[tier]);
-        changed |= ore_look_effect(view, look->bloom, tiers.bloom[tier]);
-        if (changed) {
-            ecs_modified(it->stage, look->view, View);
+/** Apply the tier of OreQuality to the surfaces that are set, so a surface created or reset
+ * after the tier changed gets it.
+ *
+ * @param it Iterator over the surfaces
+ */
+static void OreQualitySurface(
+    ecs_iter_t *it)
+{
+    Surface *s = ecs_field(it, Surface, 0);
+    OreQualityTiers tiers;
+    int32_t i, tier = ore_quality_tier(it->world, &tiers);
+    for (i = 0; tier >= 0 && i < it->count; i ++) {
+        ore_quality_surface(it->world, it->entities[i], &s[i], &tiers, tier);
+    }
+}
+
+/** Apply the tier of OreQuality to the world view of OreLook when a view is set, so the view
+ * keeps the tier when it is set after the tier changed.
+ *
+ * @param it Iterator over the views
+ */
+static void OreQualityView(
+    ecs_iter_t *it)
+{
+    const OreLook *look = ecs_singleton_get(it->world, OreLook);
+    OreQualityTiers tiers;
+    int32_t i, tier;
+    for (i = 0; look && i < it->count; i ++) {
+        if (it->entities[i] == look->view) {
+            tier = ore_quality_tier(it->world, &tiers);
+            if (tier >= 0) {
+                ore_quality_view(it->world, &tiers, tier);
+            }
         }
     }
 }
@@ -219,14 +304,32 @@ void ore_look_import(
 {
     ecs_entity_t module = ecs_get_scope(world);
 
-    ecs_system(world, {
+    ecs_observer(world, {
         .entity = ecs_entity(world, { .name = "OreQualityApply" }),
-        .phase = EcsPreStore,
-        .query.terms = {
-            { .id = ecs_id(OreQuality), .src.id = ecs_id(OreQuality), .inout = EcsIn },
-            { .id = ecs_id(OreLook), .src.id = ecs_id(OreLook), .inout = EcsIn }
-        },
+        .query.terms = {{ .id = ecs_id(OreQuality), .src.id = EcsSelf, .inout = EcsIn }},
+        .events = { EcsOnSet },
         .callback = OreQualityApply
+    });
+
+    ecs_observer(world, {
+        .entity = ecs_entity(world, { .name = "OreQualityLook" }),
+        .query.terms = {{ .id = ecs_id(OreLook), .src.id = EcsSelf, .inout = EcsIn }},
+        .events = { EcsOnSet },
+        .callback = OreQualityApply
+    });
+
+    ecs_observer(world, {
+        .entity = ecs_entity(world, { .name = "OreQualitySurface" }),
+        .query.terms = {{ .id = ecs_id(Surface), .src.id = EcsSelf, .inout = EcsInOut }},
+        .events = { EcsOnSet },
+        .callback = OreQualitySurface
+    });
+
+    ecs_observer(world, {
+        .entity = ecs_entity(world, { .name = "OreQualityView" }),
+        .query.terms = {{ .id = ecs_id(View), .src.id = EcsSelf, .inout = EcsIn }},
+        .events = { EcsOnSet },
+        .callback = OreQualityView
     });
 
     ecs_system(world, {

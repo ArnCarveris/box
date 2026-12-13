@@ -36,9 +36,12 @@ Usage: noise_texture.py output.png [--size 1024] [--frequency 8] [--octaves 5] [
 import argparse
 import math
 import random
-import struct
+import os
 import sys
-import zlib
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import boxtools.png  # noqa: E402
 
 
 def fade(t):
@@ -115,83 +118,11 @@ def quantize(values):
     return rows
 
 
-def chunk(kind, data):
-    """A PNG chunk with its length and CRC."""
-    return (struct.pack(">I", len(data)) + kind + data
-            + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF))
-
-
-def write_png(path, rows):
-    """Write rows of bytes as an 8 bit grayscale PNG, every row with the Sub filter."""
-    height = len(rows)
-    width = len(rows[0])
-    raw = bytearray()
-    for row in rows:
-        raw.append(1)
-        prev = 0
-        for b in row:
-            raw.append((b - prev) & 0xFF)
-            prev = b
-    data = b"\x89PNG\r\n\x1a\n"
-    data += chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0))
-    data += chunk(b"IDAT", zlib.compress(bytes(raw), 9))
-    data += chunk(b"IEND", b"")
-    with open(path, "wb") as f:
-        f.write(data)
-
-
-def read_png(path):
-    """Read an 8 bit grayscale PNG as rows of bytes. Supports all filter types, no interlacing."""
-    with open(path, "rb") as f:
-        data = f.read()
-    if data[:8] != b"\x89PNG\r\n\x1a\n":
-        raise ValueError("%s is not a PNG" % path)
-    pos = 8
-    idat = bytearray()
-    width = height = 0
-    while pos < len(data):
-        length, = struct.unpack(">I", data[pos:pos + 4])
-        kind = data[pos + 4:pos + 8]
-        body = data[pos + 8:pos + 8 + length]
-        pos += 12 + length
-        if kind == b"IHDR":
-            width, height, depth, color, _, _, interlace = struct.unpack(">IIBBBBB", body)
-            if depth != 8 or color != 0 or interlace != 0:
-                raise ValueError("%s is not an 8 bit grayscale PNG" % path)
-        elif kind == b"IDAT":
-            idat += body
-        elif kind == b"IEND":
-            break
-    raw = zlib.decompress(bytes(idat))
-    rows = []
-    prev = bytearray(width)
-    for y in range(height):
-        start = y * (width + 1)
-        kind = raw[start]
-        line = bytearray(raw[start + 1:start + 1 + width])
-        for x in range(width):
-            a = line[x - 1] if x > 0 else 0
-            b = prev[x]
-            c = prev[x - 1] if x > 0 else 0
-            if kind == 1:
-                line[x] = (line[x] + a) & 0xFF
-            elif kind == 2:
-                line[x] = (line[x] + b) & 0xFF
-            elif kind == 3:
-                line[x] = (line[x] + (a + b) // 2) & 0xFF
-            elif kind == 4:
-                p = a + b - c
-                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
-                pred = a if pa <= pb and pa <= pc else (b if pb <= pc else c)
-                line[x] = (line[x] + pred) & 0xFF
-        rows.append(bytes(line))
-        prev = line
-    return rows
-
-
 def generate(path, size=1024, frequency=8, octaves=5, lacunarity=2.0, gain=0.5, seed=1):
     """Write the noise texture of the options to path."""
-    write_png(path, quantize(fbm(size, frequency, octaves, lacunarity, gain, seed)))
+    boxtools.png.write(path, size, size,
+                       quantize(fbm(size, frequency, octaves, lacunarity, gain, seed)), channels=1,
+                       sub=True)
 
 
 def main(argv=None):

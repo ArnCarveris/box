@@ -307,34 +307,24 @@ static void OrePistol(
     }
 }
 
-/** Find a part of a building, the original's oreChild: the child of that name, or, as the parts
- * of a placed building are unnamed, the child whose IsA base has that name.
+/** Find the child of an entity that is marked as a part.
  *
  * @param world The world
- * @param parent The building or a part of it
- * @param name The name of the part in the prefab
+ * @param parent The turret or its head
+ * @param mark The tag of the part: OreTurretHead, OreTurretFx or OreTurretHitFx
  * @return The part, 0 for none
  */
-static ecs_entity_t ore_child(
+static ecs_entity_t ore_turret_part(
     const ecs_world_t *world,
     ecs_entity_t parent,
-    const char *name)
+    ecs_entity_t mark)
 {
-    ecs_entity_t result = parent ? ecs_lookup_child(world, parent, name) : 0;
-    ecs_entity_t base;
-    const char *base_name;
-    ecs_iter_t it;
+    ecs_iter_t it = ecs_children(world, parent);
+    ecs_entity_t result = 0;
     int32_t i;
-    if (!parent || result) {
-        goto done;
-    }
-
-    it = ecs_children(world, parent);
     while (!result && ecs_children_next(&it)) {
         for (i = 0; !result && i < it.count; i ++) {
-            base = ecs_get_target(world, it.entities[i], EcsIsA, 0);
-            base_name = base ? ecs_get_name(world, base) : NULL;
-            result = base_name && !ecs_os_strcmp(base_name, name) ? it.entities[i] : 0;
+            result = ecs_has_id(world, it.entities[i], mark) ? it.entities[i] : 0;
         }
     }
 
@@ -342,13 +332,13 @@ static ecs_entity_t ore_child(
         ecs_iter_fini(&it);
     }
 
-done:
     return result;
 }
 
-/** Find the parts of a turret, its head, the head's fx and its hit_fx, and give a laser turret
- * its beam: an instance of the beam prefab under the turret, hidden, with SpatialIgnore. The
- * head gets DynamicTransform, as it turns, and so does hit_fx, which moves to where it hits.
+/** Find the parts of a turret, its OreTurretHead, the head's OreTurretFx and its
+ * OreTurretHitFx, and give a laser turret its beam: an instance of the beam prefab under the
+ * turret, hidden, with SpatialIgnore. The head gets DynamicTransform, as it turns, and so does
+ * hit_fx, which moves to where it hits.
  *
  * @param ctx The context of the system run
  * @param turret The turret's state, receives the head and the beam
@@ -363,13 +353,13 @@ static void ore_turret_parts(
 {
     ecs_entity_t b;
     if (!turret->head) {
-        turret->head = ore_child(ctx->world, e, "head");
+        turret->head = ore_turret_part(ctx->world, e, OreTurretHead);
         if (turret->head) {
             ecs_add_id(ctx->stage, turret->head, DynamicTransform);
-            turret->fx = ore_child(ctx->world, turret->head, "fx");
+            turret->fx = ore_turret_part(ctx->world, turret->head, OreTurretFx);
         }
 
-        turret->hit_fx = ore_child(ctx->world, e, "hit_fx");
+        turret->hit_fx = ore_turret_part(ctx->world, e, OreTurretHitFx);
         if (turret->hit_fx) {
             ecs_add_id(ctx->stage, turret->hit_fx, DynamicTransform);
         }
@@ -541,32 +531,6 @@ static void ore_turret_aim(
     if (turret->head && (!r || r->x != 0 || r->y != aim || r->z != 0)) {
         ecs_set(ctx->stage, turret->head, Rotation, { 0, aim, 0 });
     }
-}
-
-/** Get the multiplier of the category of the turret of a row, its level times step.
- *
- * @param it The iterator of OreTurrets
- * @param alloc The allocation
- * @param step cfg.powerStep
- * @param row Row of the turret
- * @return The multiplier, 1 without a category
- */
-static float ore_turret_mul(
-    ecs_iter_t *it,
-    const OrePowerAlloc *alloc,
-    float step,
-    int32_t row)
-{
-    const OrePowerCategory *cat = ecs_field(it, OrePowerCategory, 13);
-    int32_t kind;
-    float result = 1.0f;
-    cat = cat && ecs_field_is_self(it, 13) ? &cat[row] : cat;
-    kind = cat ? (int32_t)cat->kind : -1;
-    if (kind >= 0 && kind < ORE_POWER_KINDS) {
-        result = (float)alloc->level[kind] * step;
-    }
-
-    return result;
 }
 
 /** Read the effects of combat and their constants, once per system run.
@@ -834,7 +798,7 @@ static void OreTurrets(
     vec3 from, to;
     for (i = 0; i < it->count; i ++) {
         ore_turret_parts(&ctx, &turret[i], it->entities[i], beam ? &beam[i] : NULL);
-        mul = ore_turret_mul(it, alloc, step, i);
+        mul = ore_power_kind_mul(alloc, ore_power_field_category(it, 13, i), step);
         tp = (consumer && power->blackout) || mul <= 0 ? NULL :
             ore_turret_target(&ctx, &target[i], &p[i], range[i].value);
         if (!tp) {

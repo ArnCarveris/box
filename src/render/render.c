@@ -30,50 +30,12 @@ ECS_DECLARE(RenderSubmit);
 
 /** Stop the render thread and free the ring.
  *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
+ * @param ptr The ring
  */
-static void box_render_ring_dtor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
+static void box_render_ring_release(
+    void *ptr)
 {
-    RenderRing *rings = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        if (rings[i].ring) {
-            box_render_ring_free(rings[i].ring);
-        }
-    }
-}
-
-/** Move the ring to another component.
- *
- * @param dst The destination components
- * @param src The source components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_render_ring_move(
-    void *dst,
-    void *src,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    RenderRing *d = dst;
-    RenderRing *s = src;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        if (d[i].ring && d[i].ring != s[i].ring) {
-            box_render_ring_free(d[i].ring);
-        }
-
-        d[i].ring = s[i].ring;
-        s[i].ring = NULL;
-    }
+    box_render_ring_free(ptr);
 }
 
 /** Get the packet ring of a world.
@@ -342,6 +304,41 @@ static uint32_t box_render_view_features(
     return result;
 }
 
+void box_render_handles_init(
+    box_render_handles_t *h,
+    uint32_t first)
+{
+    ecs_vec_init_t(NULL, &h->free, uint32_t, 0);
+    h->next = first;
+}
+
+void box_render_handles_fini(
+    box_render_handles_t *h)
+{
+    ecs_vec_fini_t(NULL, &h->free, uint32_t);
+}
+
+uint32_t box_render_handles_take(
+    box_render_handles_t *h)
+{
+    uint32_t result;
+    if (ecs_vec_count(&h->free)) {
+        result = *ecs_vec_last_t(&h->free, uint32_t);
+        ecs_vec_remove_last(&h->free);
+    } else {
+        result = h->next ++;
+    }
+
+    return result;
+}
+
+void box_render_handles_release(
+    box_render_handles_t *h,
+    uint32_t handle)
+{
+    *ecs_vec_append_t(NULL, &h->free, uint32_t) = handle;
+}
+
 void box_render_view_init(
     const ecs_world_t *world,
     box_render_view_t *v,
@@ -531,6 +528,7 @@ static void box_render_extract_view(
     glm_mat4_inv(v->camera_transform, v->view_matrix);
     box_render_extract_freeze(world, p, v, transform);
     box_render_view_frustum(v);
+    box_render_packet_view_use(p, v);
 done:
     return;
 }
@@ -587,6 +585,17 @@ static void BoxRenderExtractViews(
 
     box_render_portals(it->world, it->stage, p);
     box_render_debug_bvh(it->world, p);
+}
+
+/** Take the Wind of the frame into the packet, before the extracts that read it: a packet
+ * acquired earlier in the frame was acquired before the Wind advanced.
+ *
+ * @param it The iterator of the system
+ */
+static void BoxRenderExtractWind(
+    ecs_iter_t *it)
+{
+    box_render_wind_frame(it->world, &box_render_packet(it->world)->wind);
 }
 
 /** Hand the packet of the frame to the renderer and publish the ring counters.
@@ -681,11 +690,7 @@ void BoxRenderImport(
     ECS_META_COMPONENT(world, ImpostorBudget);
     ECS_META_COMPONENT(world, ImpostorChannel);
 
-    ecs_set_hooks(world, RenderRing, {
-        .ctor = flecs_default_ctor,
-        .dtor = box_render_ring_dtor,
-        .move = box_render_ring_move
-    });
+    box_state_hooks(world, RenderRing, box_render_ring_release);
 
     RenderExtract = ecs_entity(world, { .name = "Extract" });
     ecs_add_id(world, RenderExtract, EcsPhase);
@@ -715,6 +720,12 @@ void BoxRenderImport(
     });
 
     ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "extract.Wind" }),
+        .phase = RenderExtract,
+        .callback = BoxRenderExtractWind
+    });
+
+    ecs_system(world, {
         .entity = ecs_entity(world, { .name = "extract.Views" }),
         .phase = RenderExtract,
         .query.terms = {{ .id = ecs_id(View), .inout = EcsIn }},
@@ -732,6 +743,8 @@ void BoxRenderImport(
     box_render_atmosphere_init(world);
     box_render_particles_init(world);
     box_render_lights_init(world);
+    box_render_fog_init(world);
+    box_render_stars_init(world);
     box_render_planar_init(world);
     box_render_water_ripples_init(world);
     box_render_water_spectrum_init(world);

@@ -189,8 +189,8 @@ async {
       while growing {
         const bark = tree.lookup("bark")
         const foliage = tree.lookup("foliage")
-        const bark_busy = bark.has(Status) && bark[Status].state == Loading
-        const foliage_busy = foliage.has(Status) && foliage[Status].state == Loading
+        const bark_busy = bark.has(Status) && bark[Status].load.state == LoadPending
+        const foliage_busy = foliage.has(Status) && foliage[Status].load.state == LoadPending
         growing = (bark_busy || foliage_busy) && box.app.Status[box.app.Status].elapsed - started < 1
 
         if growing {
@@ -226,7 +226,7 @@ async {
     if bark.has(Status) {
       const s = bark[Status]
 
-      if s.revision != bark_status.revision || s.state != bark_status.state {
+      if s.load.revision != bark_status.load.revision || s.load.state != bark_status.load.state {
         bark_status = s
       }
     }
@@ -234,7 +234,7 @@ async {
     if foliage.has(Status) {
       const s = foliage[Status]
 
-      if s.revision != foliage_status.revision || s.state != foliage_status.state {
+      if s.load.revision != foliage_status.load.revision || s.load.state != foliage_status.load.state {
         foliage_status = s
       }
     }

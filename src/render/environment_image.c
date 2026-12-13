@@ -31,6 +31,13 @@ typedef struct box_env_images_t {
     box_job_group_t loads;  /**< Job group of the loads */
 } box_env_images_t;
 
+/** Singleton that owns the state of the environment images */
+typedef struct RenderEnvironmentImages {
+    box_env_images_t *state; /**< The state */
+} RenderEnvironmentImages;
+
+static ECS_COMPONENT_DECLARE(RenderEnvironmentImages);
+
 /** A decode that runs on a worker: what to load and what came out */
 typedef struct box_env_image_job_t {
     ecs_entity_t entity;    /**< Entity with the EnvironmentImage */
@@ -50,10 +57,7 @@ typedef struct box_env_image_job_t {
 static box_env_images_t* box_env_images_state(
     const ecs_world_t *world)
 {
-    ecs_entity_t system = ecs_lookup(world, "box.render.extract.EnvironmentImage");
-    const ecs_system_t *s = system ? ecs_system_get(world, system) : NULL;
-
-    return s ? s->ctx : NULL;
+    return box_state(world, RenderEnvironmentImages);
 }
 
 /** Convert a float to the bits of the nearest half float, finite values clamped to the
@@ -349,9 +353,11 @@ void box_render_environment_image_init(
         .entity = ecs_entity(world, { .name = "extract.EnvironmentImage" }),
         .phase = RenderExtract,
         .run = BoxRenderExtractEnvironmentImage,
-        .ctx = state,
-        .ctx_free = box_env_images_free
+        .ctx = state
     });
+    ECS_COMPONENT_DEFINE(world, RenderEnvironmentImages);
+    box_state_hooks(world, RenderEnvironmentImages, box_env_images_free);
+    ecs_singleton_set(world, RenderEnvironmentImages, { state });
 
     ecs_observer(world, {
         .entity = ecs_entity(world, { .name = "EnvironmentImageOnSet" }),

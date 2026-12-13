@@ -69,6 +69,13 @@ typedef struct box_fps_t {
     int32_t settle;             /**< Frames the update still runs after the last change */
 } box_fps_t;
 
+/** Singleton that owns the panel state of a world */
+typedef struct FpsState {
+    box_fps_t *state;           /**< The state */
+} FpsState;
+
+static ECS_COMPONENT_DECLARE(FpsState);
+
 /** Paths of the parents of the bars of the load panel, in the order of LoadSamples */
 static const char *box_load_bars[BOX_LOAD_ROWS] = {
     BOX_LOAD_MAIN ".chart.bars",
@@ -812,16 +819,13 @@ done:
     return;
 }
 
-/** Free the panel state when the world is deleted.
+/** Free the panel state.
  *
- * @param world The world
  * @param ctx The panel state
  */
 static void box_fps_free(
-    ecs_world_t *world,
     void *ctx)
 {
-    (void)world;
     ecs_os_free(ctx);
 }
 
@@ -921,6 +925,9 @@ void BoxFpsImport(
     box_fps_export_ms(world, module, "fast_ms", BOX_FPS_FAST_MS);
     box_fps_export_ms(world, module, "slow_ms", BOX_FPS_SLOW_MS);
 
+    ECS_COMPONENT_DEFINE(world, FpsState);
+    box_state_hooks(world, FpsState, box_fps_free);
+
     box_fps_t *fps = ecs_os_calloc_t(box_fps_t);
     int32_t i;
     fps->fps.name = "panel";
@@ -951,14 +958,14 @@ void BoxFpsImport(
         .pass_through = true
     });
 
-    ecs_atfini(world, box_fps_free, fps);
+    ecs_singleton_set(world, FpsState, { fps });
     ecs_singleton_add(world, FpsPanel);
     ecs_singleton_set(world, FpsSummary, {0});
     ecs_singleton_add(world, LoadPanel);
     ecs_singleton_add(world, LoadSamples);
     ecs_singleton_set(world, LoadSummary, {0});
     fps->dirty = true;
-    ecs_observer(world, {
+    box_state_observer(world, FpsState, {
         .entity = ecs_entity(world, { .name = "OverlayOnSet" }),
         .query.terms = {{
             .id = ecs_id(OverlayStatus),
@@ -966,11 +973,10 @@ void BoxFpsImport(
             .inout = EcsInOutNone
         }},
         .events = { EcsOnSet },
-        .callback = box_fps_overlay_on_set,
-        .ctx = fps
+        .callback = box_fps_overlay_on_set
     });
 
-    ecs_observer(world, {
+    box_state_observer(world, FpsState, {
         .entity = ecs_entity(world, { .name = "PanelOnSet" }),
         .query.terms = {{
             .id = ecs_id(FpsPanel),
@@ -978,11 +984,10 @@ void BoxFpsImport(
             .inout = EcsInOutNone
         }},
         .events = { EcsOnSet, EcsOnRemove },
-        .callback = box_fps_panel_on_set,
-        .ctx = fps
+        .callback = box_fps_panel_on_set
     });
 
-    ecs_observer(world, {
+    box_state_observer(world, FpsState, {
         .entity = ecs_entity(world, { .name = "LoadPanelOnSet" }),
         .query.terms = {{
             .id = ecs_id(LoadPanel),
@@ -990,11 +995,10 @@ void BoxFpsImport(
             .inout = EcsInOutNone
         }},
         .events = { EcsOnSet, EcsOnRemove },
-        .callback = box_fps_panel_on_set,
-        .ctx = fps
+        .callback = box_fps_panel_on_set
     });
 
-    ecs_observer(world, {
+    box_state_observer(world, FpsState, {
         .entity = ecs_entity(world, { .name = "GpuPanelOnSet" }),
         .query.terms = {{
             .id = ecs_id(GpuPanel),
@@ -1002,11 +1006,10 @@ void BoxFpsImport(
             .inout = EcsInOutNone
         }},
         .events = { EcsOnSet, EcsOnRemove },
-        .callback = box_fps_panel_on_set,
-        .ctx = fps
+        .callback = box_fps_panel_on_set
     });
 
-    ecs_observer(world, {
+    box_state_observer(world, FpsState, {
         .entity = ecs_entity(world, { .name = "SamplesOnSet" }),
         .query.terms = {{
             .id = ecs_id(FrameSamples),
@@ -1014,11 +1017,10 @@ void BoxFpsImport(
             .inout = EcsInOutNone
         }},
         .events = { EcsOnSet },
-        .callback = box_fps_samples_on_set,
-        .ctx = fps
+        .callback = box_fps_samples_on_set
     });
 
-    ecs_observer(world, {
+    box_state_observer(world, FpsState, {
         .entity = ecs_entity(world, { .name = "LoadSamplesOnSet" }),
         .query.terms = {{
             .id = ecs_id(LoadSamples),
@@ -1026,8 +1028,7 @@ void BoxFpsImport(
             .inout = EcsInOutNone
         }},
         .events = { EcsOnSet },
-        .callback = box_fps_load_on_set,
-        .ctx = fps
+        .callback = box_fps_load_on_set
     });
 
     box_fps_load_init(world);

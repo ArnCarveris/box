@@ -122,29 +122,6 @@ static const char* box_cmd_geometry_arg(
     return result ? result : "";
 }
 
-/** Get the mesh of a shape with its positions, the one resolved on the CPU for a parametric
- * surface.
- *
- * @param cache The mesh cache
- * @param shape The shape
- * @return The mesh, NULL for none
- */
-static const box_mesh_t* box_cmd_geometry_mesh(
-    const box_mesh_cache_t *cache,
-    const ShapeMesh *shape)
-{
-    const box_mesh_t *result = NULL;
-    if (shape->render_mesh) {
-        result = box_mesh_cache_get(cache, shape->render_mesh);
-    }
-
-    if (!result && shape->mesh) {
-        result = box_mesh_cache_get(cache, shape->mesh);
-    }
-
-    return result;
-}
-
 /** Add a shape and its world space triangles to a check. The normals point out of the shape,
  * also under a mirroring transform. A shape without a WorldTransform is not drawn, so it is
  * only counted.
@@ -162,7 +139,7 @@ static void box_cmd_geometry_add_shape(
     const ShapeMesh *shape,
     const WorldTransform *transform)
 {
-    const box_mesh_t *mesh = box_cmd_geometry_mesh(cache, shape);
+    const box_mesh_t *mesh = shape->mesh ? box_mesh_cache_get(cache, shape->mesh) : NULL;
     box_cmd_geometry_shape_t *s;
     mat4 m;
     mat3 m3;
@@ -1019,7 +996,8 @@ static void box_cmd_geometry_status(
         }
 
         for (i = 0; i < it.count; i ++) {
-            const box_mesh_t *mesh = cache ? box_cmd_geometry_mesh(cache, &s[i]) : NULL;
+            const box_mesh_t *mesh = cache && s[i].mesh
+                ? box_mesh_cache_get(cache, s[i].mesh) : NULL;
             shapes ++;
             tris += mesh ? mesh->index_count / 3 : 0;
         }

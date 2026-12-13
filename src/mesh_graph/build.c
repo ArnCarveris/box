@@ -363,7 +363,7 @@ static void box_mesh_graph_complete(
             failed = node->value ? NULL : node;
         }
 
-        box_mg_record_t *r = ecs_map_get_deref(&g->records, box_mg_record_t, t->entity);
+        box_mg_record_t *r = box_mesh_graph_record(world, t->entity);
         if (r && r->flight == plan && r->flight_target == i) {
             r->flight = NULL;
             if (r->dirty) {
@@ -530,19 +530,19 @@ done:
 
 /** Forget the plan in flight of the records of a component of a plan that was not submitted.
  *
- * @param g The state
+ * @param world The world or a stage
  * @param plan The plan
  * @param component The component
  */
 static void box_mesh_graph_unsubmit(
-    box_mesh_graphs_t *g,
+    const ecs_world_t *world,
     box_mg_plan_t *plan,
     int32_t component)
 {
     int32_t i, count = ecs_vec_count(&plan->targets);
     for (i = 0; i < count; i ++) {
         const box_mg_target_t *t = ecs_vec_get_t(&plan->targets, box_mg_target_t, i);
-        box_mg_record_t *r = ecs_map_get_deref(&g->records, box_mg_record_t, t->entity);
+        box_mg_record_t *r = box_mesh_graph_record(world, t->entity);
         if (t->component == component && r && r->flight == plan) {
             r->flight = NULL;
         }
@@ -579,7 +579,7 @@ static void box_mesh_graph_submit(
             .ctx = job,
             .group = g->jobs
         })) {
-            box_mesh_graph_unsubmit(g, plan, c);
+            box_mesh_graph_unsubmit(world, plan, c);
             box_mesh_graph_free(job);
         }
     }
@@ -602,7 +602,7 @@ void box_mesh_graphs_build(
     box_mg_plan_init(plan);
     for (i = 0; i < count; i ++) {
         ecs_entity_t e = *ecs_vec_get_t(&build, ecs_entity_t, i);
-        box_mg_record_t *r = ecs_map_get_deref(&g->records, box_mg_record_t, e);
+        box_mg_record_t *r = box_mesh_graph_record(world, e);
         if (!r) {
             continue;
         }

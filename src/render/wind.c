@@ -106,7 +106,6 @@ void box_render_wind_frame(
 
     double origin[3];
     box_render_origin(world, origin);
-    out->origin_y = origin[1];
 
     const WindStatus *s = ecs_get(world, ecs_id(Wind), WindStatus);
     double period = BOX_WIND_GUST_PERIOD * (double)w.gust_scale;
@@ -133,17 +132,10 @@ done:
 void box_render_wind_pack(
     box_render_material_t *out,
     const WindSway *sway,
-    const box_render_wind_t *wind)
+    double clock,
+    double origin_y)
 {
     if (!sway) {
-        out->wind_direction[0] = 0.0f;
-        out->wind_direction[1] = 0.0f;
-        out->wind_offset[0] = 0.0f;
-        out->wind_offset[1] = 0.0f;
-        out->wind_speed = 0.0f;
-        out->wind_gust = 0.0f;
-        out->wind_frequency = 0.0f;
-        out->wind_sway = 0.0f;
         out->wind_bend = 0.0f;
         out->wind_height = 0.0f;
         out->wind_base = 0.0f;
@@ -162,14 +154,6 @@ void box_render_wind_pack(
     }
 
     double frequency = isfinite(sway->flutter_frequency) ? (double)sway->flutter_frequency : 0.0;
-    out->wind_direction[0] = wind->direction[0];
-    out->wind_direction[1] = wind->direction[1];
-    out->wind_offset[0] = wind->offset[0];
-    out->wind_offset[1] = wind->offset[1];
-    out->wind_speed = wind->speed;
-    out->wind_gust = wind->gust;
-    out->wind_frequency = wind->frequency;
-    out->wind_sway = wind->sway;
     out->wind_bend = isfinite(sway->bend) ? sway->bend : 0.0f;
     out->wind_height = isfinite(sway->height)
         ? glm_max(sway->height, BOX_RENDER_WIND_MIN) : BOX_MATERIAL_SWAY_HEIGHT;
@@ -177,13 +161,13 @@ void box_render_wind_pack(
         out->wind_base = isfinite(sway->base) ? sway->base : 0.0f;
     } else {
         out->wind_base = isfinite(sway->base)
-            ? (float)((double)sway->base - wind->origin_y) : (float)(0.0 - wind->origin_y);
+            ? (float)((double)sway->base - origin_y) : (float)(0.0 - origin_y);
     }
 
     out->wind_flutter = isfinite(sway->flutter) && sway->flutter > 0.0f ? sway->flutter : 0.0f;
     out->wind_reach = isfinite(sway->flutter_reach)
         ? glm_max(sway->flutter_reach, BOX_RENDER_WIND_MIN) : BOX_MATERIAL_SWAY_FLUTTER_REACH;
-    out->wind_flutter_phase = box_wrapf(frequency * wind->clock, 1.0);
+    out->wind_flutter_phase = box_wrapf(frequency * clock, 1.0);
     out->flags = BOX_RENDER_WIND_PRESENT;
     if (sway->local_base) {
         out->flags |= BOX_RENDER_WIND_LOCAL;
@@ -205,7 +189,7 @@ void box_render_wind_pack(
         }
 
         out->wind_branch = isfinite(sway->branch) ? sway->branch : 0.0f;
-        out->wind_branch_phase = box_wrapf(branch * wind->clock, 1.0);
+        out->wind_branch_phase = box_wrapf(branch * clock, 1.0);
         out->motion_branch = (float)branch;
     }
 done:

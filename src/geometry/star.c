@@ -8,30 +8,30 @@
 
 /** Key of a Star: the number of points and the inner radius.
  *
- * @param value The Star
+ * @param in The Star
  * @param key The key
  */
 static void box_star_key(
-    const void *value,
+    const box_shape_input_t *in,
     box_shape_key_t *key)
 {
-    const Star *star = value;
+    const Star *star = in->value;
     key->i[0] = star->points < 3 ? 3 : (star->points > 256 ? 256 : star->points);
     key->f[0] = box_shape_quantize(glm_clamp(star->inner, 0.0f, 1.0f));
 }
 
 /** Generate a star with unit outer radius in the XY plane facing +Z.
  *
- * @param value The Star
+ * @param in The Star
  * @param key The key
  * @param mesh The mesh
  */
 static void box_star_generate(
-    const void *value,
+    const box_shape_input_t *in,
     const box_shape_key_t *key,
     box_mesh_t *mesh)
 {
-    (void)value;
+    (void)in;
     int32_t rim = key->i[0] * 2;
     vec3 normal = { 0.0f, 0.0f, 1.0f };
     int32_t center = box_mesh_vertex(mesh, (vec3){0}, normal, 0.5f, 0.5f);
@@ -49,14 +49,14 @@ static void box_star_generate(
 
 /** Scale of a Star: the outer radius in X and Y.
  *
- * @param value The Star
+ * @param in The Star
  * @param scale The scale
  */
 static void box_star_scale(
-    const void *value,
+    const box_shape_input_t *in,
     vec3 scale)
 {
-    const Star *star = value;
+    const Star *star = in->value;
     scale[0] = star->radius;
     scale[1] = star->radius;
     scale[2] = 1.0f;

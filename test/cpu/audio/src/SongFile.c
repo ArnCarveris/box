@@ -6,6 +6,7 @@
  */
 
 #include "world.h"
+#include "../../../../src/posix.h"
 #include <stdio.h>
 
 /** Frames a load, a swap or an unload gets at most */
@@ -229,7 +230,7 @@ void SongFile_load(void) {
     test_assert(box_audio_module_bus_index(world, group) > 0);
     test_assert(box_audio_module_bus_index(world, room) > 0);
     test_assert(box_audio_module_effect_slot(world, room) >= 0);
-    test_assert(box_audio_sound_of(world, box_audio_module_get(world), tone) != 0);
+    test_assert(box_audio_sound_of(world, tone) != 0);
 
     songfile_counts_t loaded = songfile_counts(world);
     test_int(loaded.buses, base.buses + 3);
@@ -438,7 +439,7 @@ void SongFile_swap_effects_sounds(void) {
         snprintf(name, sizeof(name), "fx_b_sound_%d", b);
         ecs_entity_t e = ecs_lookup(world, name);
         test_assert(e != 0);
-        test_assert(box_audio_sound_of(world, box_audio_module_get(world), e) != 0);
+        test_assert(box_audio_sound_of(world, e) != 0);
     }
 
     ecs_fini(world);
@@ -634,7 +635,7 @@ void SongFile_sound_files_wait(void) {
     test_assert(sample != 0 && kick != 0);
     test_int(ecs_get(world, sample, SoundStatus)->load.state, LoadReady);
     test_int(ecs_get(world, kick, SoundStatus)->load.state, LoadReady);
-    test_assert(box_audio_sound_of(world, state, sample) != 0);
+    test_assert(box_audio_sound_of(world, sample) != 0);
     test_bool(ecs_singleton_get(world, Transport)->playing, true);
 
     audio_run(world, 10);
@@ -755,11 +756,11 @@ static void songfile_write(
 
 void SongFile_hot_reload(void) {
     // audio/song
-    const char *path = "songfile_hot_reload.flecs";
+    ecs_os_set_api_defaults();
+    char *path = flecs_asprintf("/tmp/box_audio_%d_hot_reload.flecs", (int)getpid());
+    char *name = flecs_asprintf("box.audio.songs.box_audio_%d_hot_reload", (int)getpid());
     ecs_world_t *world = audio_world();
     ECS_IMPORT(world, BoxMaterial);
-    int32_t i;
-    ecs_singleton_set(world, FileWatch, { .interval = 0 });
     songfile_counts_t base = songfile_counts(world);
     songfile_write(path, "hot_first");
     box_audio_song_load(world, path);
@@ -767,11 +768,15 @@ void SongFile_hot_reload(void) {
     test_int(songfile_state(world), SongReady);
     test_assert(ecs_lookup(world, "hot_first") != 0);
 
-    songfile_write(path, "hot_second_edit");
-    for (i = 0; i < SONGFILE_FRAMES && !ecs_lookup(world, "hot_second_edit"); i ++) {
-        audio_run(world, 1);
-    }
-
+    ecs_entity_t script = ecs_lookup(world, name);
+    test_assert(script != 0);
+    test_int(ecs_script_update(world, script, 0,
+        "using box.audio\n"
+        "using box.material\n"
+        "box { audio { Song { Rgb: {10, 20, 30} } } }\n"
+        "hot_second_edit { Bus: {}; Meter: {} }\n"
+        "$ { Song: {title: \"hot_second_edit\", tempo: 100, beats: 8, "
+            "lanes: [{name: \"Main\", bus: hot_second_edit}]} }\n"), 0);
     songfile_settle(world);
     test_int(songfile_state(world), SongReady);
     test_assert(ecs_lookup(world, "hot_first") == 0);
@@ -791,6 +796,8 @@ void SongFile_hot_reload(void) {
     test_int(box_audio_module_buses(world), base.buses);
     songfile_song_default(world);
     remove(path);
+    ecs_os_free(path);
+    ecs_os_free(name);
     ecs_fini(world);
 }
 

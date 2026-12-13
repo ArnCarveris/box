@@ -336,10 +336,7 @@ void box_draws_material_epoch(
 {
     material->time = m->epoch;
     if (material->sway) {
-        material->wind.offset[0] = 0.0f;
-        material->wind.offset[1] = 0.0f;
-        material->wind.sway = 0.0f;
-        material->wind.clock = m->clock_epoch;
+        material->wind_clock = m->clock_epoch;
     }
 }
 
@@ -1127,8 +1124,7 @@ done:
 }
 
 void box_draws_materials_observers(
-    ecs_world_t *world,
-    box_render_draws_t *d)
+    ecs_world_t *world)
 {
     ecs_entity_t components[23] = {
         ecs_id(Rgb), ecs_id(PbrMaterial), ecs_id(Emissive), ecs_id(TextureTransform),
@@ -1148,24 +1144,24 @@ void box_draws_materials_observers(
         "DrawsOnWaterSpectrum", "DrawsOnVertexOcclusion"
     };
     int32_t i;
-    box_draws_observer(world, d, "MaterialsOnPrefab", (ecs_observer_desc_t){
+    box_draws_observer(world, "MaterialsOnPrefab", (ecs_observer_desc_t){
         .query.terms = {
             { .id = ecs_id(MaterialId), .src.id = EcsSelf },
             { .id = EcsPrefab, .src.id = EcsSelf }
         },
         .events = { EcsOnAdd },
         .yield_existing = true }, BoxMaterialsOnPrefab);
-    box_draws_observer(world, d, "MaterialsOnOwn", (ecs_observer_desc_t){
+    box_draws_observer(world, "MaterialsOnOwn", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(MaterialId), .src.id = EcsSelf }},
         .events = { EcsOnAdd } }, BoxMaterialsOnOwn);
-    box_draws_observer(world, d, "MaterialsOnRemove", (ecs_observer_desc_t){
+    box_draws_observer(world, "MaterialsOnRemove", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(MaterialId), .src.id = EcsSelf }},
         .query.flags = EcsQueryMatchPrefab,
         .events = { EcsOnRemove } }, BoxMaterialsOnRemove);
-    box_draws_observer(world, d, "MaterialsOnInherited", (ecs_observer_desc_t){
+    box_draws_observer(world, "MaterialsOnInherited", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(MaterialId), .src.id = EcsUp, .trav = EcsIsA }},
         .events = { EcsOnAdd, EcsOnRemove, EcsOnSet } }, BoxMaterialsOnInherited);
-    box_draws_observer(world, d, "MaterialsOnIsA", (ecs_observer_desc_t){
+    box_draws_observer(world, "MaterialsOnIsA", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_pair(EcsIsA, EcsWildcard) }},
         .query.flags = EcsQueryMatchPrefab,
         .events = { EcsOnAdd, EcsOnRemove } }, BoxMaterialsOnIsA);
@@ -1174,7 +1170,7 @@ void box_draws_materials_observers(
         bool keyed = box_materials_keyed(components[i]) || box_materials_slotted(components[i]) ||
             components[i] == ecs_id(WaterSpectrum);
         bool owned = components[i] == ecs_id(PlanarReflection);
-        box_draws_observer(world, d, names[i], (ecs_observer_desc_t){
+        box_draws_observer(world, names[i], (ecs_observer_desc_t){
             .query.terms = {{
                 .id = components[i],
                 .src.id = owned ? EcsSelf : EcsSelf | EcsUp,
@@ -1248,10 +1244,6 @@ void box_draws_material_of(
         uint32_t features = box_materials_features(world, owner);
         out->scroll = features & BOX_RENDER_FEATURE_TEXTURE_SCROLL ? out->scroll : NULL;
         out->sway = features & BOX_RENDER_FEATURE_WIND ? out->sway : NULL;
-        if (out->sway) {
-            box_render_wind_frame(world, &out->wind);
-        }
-
         out->water = features & BOX_RENDER_FEATURE_WATER ? out->water : NULL;
         out->waves = out->water ? out->waves : NULL;
         out->flow = out->water ? out->flow : NULL;
@@ -1361,15 +1353,14 @@ static void box_materials_clock(
     box_render_material_clock_t *clock)
 {
     box_draw_materials_t *m = &d->materials;
-    box_render_wind_t wind;
-    box_render_wind_frame(world, &wind);
+    const box_render_wind_t *wind = &p->wind;
     double time = isfinite(p->time) ? p->time : 0.0;
-    double since = time - m->epoch, ticks = wind.clock - m->clock_epoch;
+    double since = time - m->epoch, ticks = wind->clock - m->clock_epoch;
     if (!m->epoch_valid || !(since >= 0.0 && since < BOX_RENDER_MATERIAL_EPOCH) ||
         !(ticks >= 0.0 && ticks < BOX_RENDER_MATERIAL_EPOCH))
     {
         m->epoch = time;
-        m->clock_epoch = wind.clock;
+        m->clock_epoch = wind->clock;
         m->epoch_valid = true;
         since = 0.0;
         ticks = 0.0;
@@ -1380,14 +1371,14 @@ static void box_materials_clock(
     ecs_os_memset_t(clock, 0, box_render_material_clock_t);
     clock->time = (float)since;
     clock->clock = (float)ticks;
-    clock->wind_offset[0] = wind.offset[0];
-    clock->wind_offset[1] = wind.offset[1];
-    clock->wind_direction[0] = wind.direction[0];
-    clock->wind_direction[1] = wind.direction[1];
-    clock->wind_speed = wind.speed;
-    clock->wind_gust = wind.gust;
-    clock->wind_frequency = wind.frequency;
-    clock->wind_sway = wind.sway;
+    clock->wind_offset[0] = wind->offset[0];
+    clock->wind_offset[1] = wind->offset[1];
+    clock->wind_direction[0] = wind->direction[0];
+    clock->wind_direction[1] = wind->direction[1];
+    clock->wind_speed = wind->speed;
+    clock->wind_gust = wind->gust;
+    clock->wind_frequency = wind->frequency;
+    clock->wind_sway = wind->sway;
     box_render_skin_clock(time, clock->skin_clock);
 }
 

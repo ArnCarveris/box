@@ -65,25 +65,13 @@ void box_gpu_transmission_init(
 {
     box_gpu_transmission_t *tr = ecs_os_calloc_t(box_gpu_transmission_t);
     WGPUBindGroupLayoutEntry entries[2] = {
-        {
-            .binding = 0,
-            .visibility = WGPUShaderStage_Fragment,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_Float,
-                .viewDimension = WGPUTextureViewDimension_2D
-            }
-        },
-        {
-            .binding = 1,
-            .visibility = WGPUShaderStage_Fragment,
-            .sampler = { .type = WGPUSamplerBindingType_Filtering }
-        }
+        box_gpu_entry_texture(0, WGPUShaderStage_Fragment, WGPUTextureSampleType_Float,
+            WGPUTextureViewDimension_2D),
+        box_gpu_entry_sampler(1, WGPUShaderStage_Fragment, WGPUSamplerBindingType_Filtering)
     };
     tr->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 2, .entries = entries });
-    tr->pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){ .bindGroupLayoutCount = 1,
-            .bindGroupLayouts = &tr->layout });
+    tr->pipeline_layout = box_gpu_pipeline_layout1(gpu, tr->layout);
     tr->sampler = box_gpu_sampler(gpu, &(WGPUSamplerDescriptor){
         .addressModeU = WGPUAddressMode_ClampToEdge,
         .addressModeV = WGPUAddressMode_ClampToEdge,
@@ -247,7 +235,7 @@ static box_gpu_snapshot_t* box_gpu_snapshot_new(
         .sampleCount = 1
     });
     result->depth_view = box_gpu_depth_sample_view(result->depth);
-    box_gpu_count(gpu, BOX_GPU_STAT_TRANSMISSION_TEXTURE);
+    gpu->pending.transmission_textures ++;
     for (i = 0; i < result->mip_count; i ++) {
         result->mips[i] = wgpuTextureCreateView(result->texture, &(WGPUTextureViewDescriptor){
             .format = format,
@@ -491,7 +479,7 @@ void box_gpu_transmission_record(
         wgpuRenderPassEncoderRelease(pass);
     }
 
-    box_gpu_count(gpu, BOX_GPU_STAT_TRANSMISSION_SNAPSHOT);
+    gpu->pending.transmission_snapshots ++;
 }
 
 /** Rectangles of the draws since the last snapshot box_gpu_transmission_plan tests a

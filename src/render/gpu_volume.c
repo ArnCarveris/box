@@ -544,32 +544,12 @@ void box_gpu_volume_init(
     box_gpu_volume_uniforms_t none = { .size = { 1, 1, 1, 0 } };
     uint32_t i;
     for (i = 0; i < 8; i += 4) {
-        entries[i] = (WGPUBindGroupLayoutEntry){
-            .binding = i,
-            .visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
-            .buffer = {
-                .type = WGPUBufferBindingType_Uniform,
-                .minBindingSize = sizeof(box_gpu_volume_uniforms_t)
-            }
-        };
-        entries[i + 1] = (WGPUBindGroupLayoutEntry){
-            .binding = i + 1,
-            .visibility = WGPUShaderStage_Fragment,
-            .buffer = {
-                .type = WGPUBufferBindingType_ReadOnlyStorage,
-                .minBindingSize = BOX_GPU_VOLUME_PROBE_SIZE
-            }
-        };
-        entries[i + 2] = (WGPUBindGroupLayoutEntry){
-            .binding = i + 2,
-            .visibility = WGPUShaderStage_Fragment,
-            .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-        };
-        entries[i + 3] = (WGPUBindGroupLayoutEntry){
-            .binding = i + 3,
-            .visibility = WGPUShaderStage_Fragment,
-            .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-        };
+        entries[i] = box_gpu_entry_uniform(i, WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
+            sizeof(box_gpu_volume_uniforms_t));
+        entries[i + 1] = box_gpu_entry_readonly(i + 1, WGPUShaderStage_Fragment,
+            BOX_GPU_VOLUME_PROBE_SIZE);
+        entries[i + 2] = box_gpu_entry_readonly(i + 2, WGPUShaderStage_Fragment, 0);
+        entries[i + 3] = box_gpu_entry_readonly(i + 3, WGPUShaderStage_Fragment, 0);
     }
 
     gpu->volume_layout = wgpuDeviceCreateBindGroupLayout(gpu->device, &layout);
@@ -646,7 +626,7 @@ void box_gpu_volume_apply(
 
     if (!valid) {
         ecs_err("probe volume %u has an invalid description", handle);
-        box_gpu_count(gpu, BOX_GPU_STAT_ERRORS);
+        gpu->pending.errors ++;
         goto done;
     }
 

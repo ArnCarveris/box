@@ -281,7 +281,7 @@ ECS_STRUCT(LoadSummary, {
 /** The GPU stats panel singleton: whether it is shown and how often its stats update.
  *
  * A change applies in the next frame. While it is open box.fps writes GpuStats and the GPU
- * backend reads back the triangles its indirect draws drew (box_render_gpu_stats_detail).
+ * backend reads back the triangles its indirect draws drew (box_render_gpu_options_t.stats_detail).
  */
 ECS_STRUCT(GpuPanel, {
     bool open;          /**< Shown, the gpu_stats command flips it */

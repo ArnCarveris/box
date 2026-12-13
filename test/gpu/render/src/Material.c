@@ -1723,13 +1723,3 @@ void Material_table_growth_keeps_instances(void) {
     stbi_image_free(px);
     ecs_fini(world);
 }
-
-void Material_pbr_material_defaults(void) {
-}
-
-void Material_change_uploads_only_changed(void) {
-}
-
-void Material_blended_no_alloc_steady_state(void) {
-}
-

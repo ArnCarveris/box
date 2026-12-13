@@ -54,30 +54,13 @@ static box_gpu_impostor_t* box_gpu_impostor_get(
     result = gpu->impostor = ecs_os_calloc_t(box_gpu_impostor_t);
     ecs_vec_init_t(NULL, &result->frames, box_gpu_impostor_frame_t, 0);
     WGPUBindGroupLayoutEntry entries[2] = {
-        {
-            .binding = 0,
-            .visibility = WGPUShaderStage_Fragment,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_Float,
-                .viewDimension = WGPUTextureViewDimension_2D
-            }
-        },
-        {
-            .binding = 1,
-            .visibility = WGPUShaderStage_Fragment,
-            .buffer = {
-                .type = WGPUBufferBindingType_Uniform,
-                .minBindingSize = sizeof(box_gpu_impostor_params_t)
-            }
-        }
+        box_gpu_entry_texture(0, WGPUShaderStage_Fragment, WGPUTextureSampleType_Float,
+            WGPUTextureViewDimension_2D),
+        box_gpu_entry_uniform(1, WGPUShaderStage_Fragment, sizeof(box_gpu_impostor_params_t))
     };
     result->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 2, .entries = entries });
-    result->pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 1,
-            .bindGroupLayouts = &result->layout
-        });
+    result->pipeline_layout = box_gpu_pipeline_layout1(gpu, result->layout);
 done:
     return result;
 }
@@ -318,12 +301,12 @@ void box_gpu_impostor_render(
     for (i = 0; i < reads; i ++) {
         const box_render_impostor_read_t *r = ecs_vec_get_t(
             &packet->impostor_reads, box_render_impostor_read_t, i);
-        box_gpu_texture_t *tex = ecs_map_get_deref(&gpu->textures, box_gpu_texture_t, r->atlas);
+        box_gpu_texture_t *tex = box_gpu_texture_get(gpu, r->atlas);
         if (tex) {
             captures[i] = box_gpu_capture_texture(gpu, encoder, tex->texture);
         } else {
             ecs_err("impostor atlas %u has no image to write", r->atlas);
-            box_gpu_count(gpu, BOX_GPU_STAT_ERRORS);
+            gpu->pending.errors ++;
         }
     }
 

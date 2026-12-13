@@ -132,41 +132,6 @@ static WGPUTextureView box_gpu_spectrum_view(
     return wgpuTextureCreateView(texture, &desc);
 }
 
-/** Get the layout entry of a written mip of a compute pass.
- *
- * @param binding The binding
- * @return The entry
- */
-static WGPUBindGroupLayoutEntry box_gpu_spectrum_storage(
-    uint32_t binding)
-{
-    return (WGPUBindGroupLayoutEntry){
-        .binding = binding,
-        .visibility = WGPUShaderStage_Compute,
-        .storageTexture = {
-            .access = WGPUStorageTextureAccess_WriteOnly,
-            .format = BOX_GPU_SPECTRUM_FORMAT,
-            .viewDimension = WGPUTextureViewDimension_2DArray
-        }
-    };
-}
-
-/** Create a pipeline layout of one bind group layout.
- *
- * @param gpu The backend
- * @param layout The bind group layout
- * @return The pipeline layout
- */
-static WGPUPipelineLayout box_gpu_spectrum_pipeline_layout(
-    box_gpu_t *gpu,
-    WGPUBindGroupLayout layout)
-{
-    return wgpuDeviceCreatePipelineLayout(gpu->device, &(WGPUPipelineLayoutDescriptor){
-        .bindGroupLayoutCount = 1,
-        .bindGroupLayouts = &layout
-    });
-}
-
 /** Release the buffers, textures and groups of a spectrum.
  *
  * @param f The spectrum
@@ -204,44 +169,27 @@ void box_gpu_spectra_init(
 {
     box_gpu_spectra_t *s = ecs_os_calloc_t(box_gpu_spectra_t);
     WGPUBindGroupLayoutEntry entries[4] = {
-        {
-            .binding = 0,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = {
-                .type = WGPUBufferBindingType_Uniform,
-                .minBindingSize = sizeof(box_gpu_spectrum_params_t)
-            }
-        },
-        {
-            .binding = 1,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_Storage }
-        },
-        {
-            .binding = 2,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_Storage }
-        },
-        box_gpu_spectrum_storage(3)
+        box_gpu_entry_uniform(0, WGPUShaderStage_Compute, sizeof(box_gpu_spectrum_params_t)),
+        box_gpu_entry_storage(1, WGPUShaderStage_Compute),
+        box_gpu_entry_storage(2, WGPUShaderStage_Compute),
+        box_gpu_entry_storage_texture(3, WGPUShaderStage_Compute,
+            WGPUStorageTextureAccess_WriteOnly, BOX_GPU_SPECTRUM_FORMAT,
+            WGPUTextureViewDimension_2DArray)
     };
     s->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 4, .entries = entries });
-    s->pipeline_layout = box_gpu_spectrum_pipeline_layout(gpu, s->layout);
+    s->pipeline_layout = box_gpu_pipeline_layout1(gpu, s->layout);
 
     WGPUBindGroupLayoutEntry mip_entries[2] = {
-        {
-            .binding = 4,
-            .visibility = WGPUShaderStage_Compute,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_UnfilterableFloat,
-                .viewDimension = WGPUTextureViewDimension_2DArray
-            }
-        },
-        box_gpu_spectrum_storage(5)
+        box_gpu_entry_texture(4, WGPUShaderStage_Compute, WGPUTextureSampleType_UnfilterableFloat,
+            WGPUTextureViewDimension_2DArray),
+        box_gpu_entry_storage_texture(5, WGPUShaderStage_Compute,
+            WGPUStorageTextureAccess_WriteOnly, BOX_GPU_SPECTRUM_FORMAT,
+            WGPUTextureViewDimension_2DArray)
     };
     s->mip_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 2, .entries = mip_entries });
-    s->mip_pipeline_layout = box_gpu_spectrum_pipeline_layout(gpu, s->mip_layout);
+    s->mip_pipeline_layout = box_gpu_pipeline_layout1(gpu, s->mip_layout);
 
     s->none_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
         .format = BOX_GPU_SPECTRUM_FORMAT,
@@ -602,14 +550,8 @@ static const box_gpu_spectrum_t* box_gpu_spectra_of_view(
 void box_gpu_spectra_layout(
     WGPUBindGroupLayoutEntry *entries)
 {
-    entries[BOX_GPU_SPECTRUM_BINDING] = (WGPUBindGroupLayoutEntry){
-        .binding = BOX_GPU_SPECTRUM_BINDING,
-        .visibility = WGPUShaderStage_Fragment,
-        .texture = {
-            .sampleType = WGPUTextureSampleType_Float,
-            .viewDimension = WGPUTextureViewDimension_2DArray
-        }
-    };
+    entries[BOX_GPU_SPECTRUM_BINDING] = box_gpu_entry_texture(BOX_GPU_SPECTRUM_BINDING,
+        WGPUShaderStage_Fragment, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2DArray);
 }
 
 void box_gpu_spectra_bindings(

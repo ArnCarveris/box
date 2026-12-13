@@ -40,11 +40,17 @@ typedef struct box_env_t {
 typedef struct box_render_env_t {
     ecs_query_t *environments;  /**< Environment and EnvironmentStatus */
     ecs_map_t sources;          /**< Entity to box_env_t* */
-    ecs_vec_t free_handles;     /**< uint32_t, handles to reuse */
+    box_render_handles_t handles; /**< Cubemap handles */
     ecs_vec_t gone;             /**< ecs_entity_t, records of this frame without Environment */
-    uint32_t next_handle;       /**< Next handle */
     int32_t generation;         /**< Generation of the packets the state was sent with */
 } box_render_env_t;
+
+/** Singleton that owns the state of the environment extract */
+typedef struct RenderEnvironments {
+    box_render_env_t *state; /**< The state */
+} RenderEnvironments;
+
+static ECS_COMPONENT_DECLARE(RenderEnvironments);
 
 /** Get the state of the environment extract of a world.
  *
@@ -54,10 +60,7 @@ typedef struct box_render_env_t {
 static box_render_env_t* box_env_state(
     const ecs_world_t *world)
 {
-    ecs_entity_t system = ecs_lookup(world, "box.render.extract.Environment");
-    const ecs_system_t *s = system ? ecs_system_get(world, system) : NULL;
-
-    return s ? s->ctx : NULL;
+    return box_state(world, RenderEnvironments);
 }
 
 /** Find the record of a source.
@@ -149,7 +152,7 @@ static void box_env_release(
     }
 
     if (env->handle) {
-        *ecs_vec_append_t(NULL, &state->free_handles, uint32_t) = env->handle;
+        box_render_handles_release(&state->handles, env->handle);
     }
 
     env->handle = 0;
@@ -217,10 +220,12 @@ static void box_env_collect(
 /** Give a view of the packet the environment of its LightSettings, when it is lit.
  *
  * @param world The world
+ * @param p The packet, records that it runs the environment shader for a background
  * @param v The view
  */
 static void box_env_view(
     ecs_world_t *world,
+    box_render_packet_t *p,
     box_render_view_t *v)
 {
     const EnvironmentSettings *settings = &v->light_settings.environment;
@@ -236,7 +241,9 @@ static void box_env_view(
         v->environment.intensity = settings->intensity;
         v->environment.yaw = settings->yaw;
         v->environment.background = settings->background && box_render_portal_outdoors(v);
-
+        if (settings->background) {
+            box_render_packet_use(p, BOX_RENDER_SHADER_ENVIRONMENT);
+        }
     }
 
 done:
@@ -279,7 +286,7 @@ static void BoxRenderExtractEnvironment(
     }
 
     for (i = 0; i < ecs_vec_count(&p->views); i ++) {
-        box_env_view(world, ecs_vec_get_t(&p->views, box_render_view_t, i));
+        box_env_view(world, p, ecs_vec_get_t(&p->views, box_render_view_t, i));
     }
 }
 
@@ -299,7 +306,7 @@ static void box_env_free(
     }
 
     ecs_map_fini(&state->sources);
-    ecs_vec_fini_t(NULL, &state->free_handles, uint32_t);
+    box_render_handles_fini(&state->handles);
     ecs_vec_fini_t(NULL, &state->gone, ecs_entity_t);
     ecs_os_free(state);
 }
@@ -309,9 +316,8 @@ void box_render_environment_init(
 {
     box_render_env_t *state = ecs_os_calloc_t(box_render_env_t);
     ecs_map_init(&state->sources, NULL);
-    ecs_vec_init_t(NULL, &state->free_handles, uint32_t, 0);
+    box_render_handles_init(&state->handles, BOX_ENV_HANDLE_FIRST);
     ecs_vec_init_t(NULL, &state->gone, ecs_entity_t, 0);
-    state->next_handle = BOX_ENV_HANDLE_FIRST;
     state->environments = ecs_query(world, {
         .entity = ecs_entity(world, { .name = "Environments" }),
         .terms = {
@@ -325,9 +331,11 @@ void box_render_environment_init(
         .entity = ecs_entity(world, { .name = "extract.Environment" }),
         .phase = RenderExtract,
         .run = BoxRenderExtractEnvironment,
-        .ctx = state,
-        .ctx_free = box_env_free
+        .ctx = state
     });
+    ECS_COMPONENT_DEFINE(world, RenderEnvironments);
+    box_state_hooks(world, RenderEnvironments, box_env_free);
+    ecs_singleton_set(world, RenderEnvironments, { state });
 }
 
 uint32_t box_render_environment_handle(
@@ -347,12 +355,7 @@ uint32_t box_render_environment_handle(
     box_env_t *env = box_env_ensure(state, e);
     env->seen = true;
     if (!env->handle) {
-        if (ecs_vec_count(&state->free_handles)) {
-            env->handle = *ecs_vec_last_t(&state->free_handles, uint32_t);
-            ecs_vec_remove_last(&state->free_handles);
-        } else {
-            env->handle = state->next_handle ++;
-        }
+        env->handle = box_render_handles_take(&state->handles);
     }
 
     bool create = !env->created || env->resolution != value->resolution;
@@ -473,39 +476,4 @@ void box_render_environment_error(
 
 done:
     return;
-}
-
-bool box_render_environment_use(
-    const box_render_packet_t *p)
-{
-    bool result = false;
-    int32_t i;
-    for (i = 0; !result && i < ecs_vec_count(&p->resources); i ++) {
-        const box_render_resource_t *r = ecs_vec_get_t(
-            &p->resources, box_render_resource_t, i);
-        result = r->kind == BOX_RENDER_ENVIRONMENT_IMAGE;
-    }
-
-    for (i = 0; !result && i < ecs_vec_count(&p->views); i ++) {
-        const box_render_view_t *v = ecs_vec_get_t(&p->views, box_render_view_t, i);
-        result = v->environment.handle && v->environment.background;
-    }
-
-    return result;
-}
-
-bool box_render_environment_processes(
-    const box_render_packet_t *p)
-{
-    bool result = false;
-    int32_t i;
-    for (i = 0; !result && i < ecs_vec_count(&p->resources); i ++) {
-        const box_render_resource_t *r = ecs_vec_get_t(
-            &p->resources, box_render_resource_t, i);
-        result = r->kind == BOX_RENDER_ENVIRONMENT_IMAGE ||
-            r->kind == BOX_RENDER_ATMOSPHERE_ENVIRONMENT ||
-            (r->kind == BOX_RENDER_ENVIRONMENT && r->op != BOX_RENDER_DESTROY);
-    }
-
-    return result;
 }

@@ -18,9 +18,10 @@ void box_draws_bounds(
     box_draw_batch_t *b,
     box_mesh_cache_t *cache)
 {
-    const box_render_surface_t *surfaces = ecs_vec_first(&b->surfaces);
+    const ecs_vec_t *stream = &b->streams[BOX_RENDER_STREAM_SURFACE];
+    const box_render_surface_t *surfaces = ecs_vec_first(stream);
     const box_mesh_t *mesh = NULL;
-    int32_t i, count = ecs_vec_count(&b->surfaces);
+    int32_t i, count = ecs_vec_count(stream);
     vec3 lo = { FLT_MAX, FLT_MAX, FLT_MAX }, hi = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
     bool plain = false;
     b->bounds_dirty = false;
@@ -149,9 +150,9 @@ static void box_draws_groups(
     box_draw_batch_t *b,
     box_mesh_cache_t *cache)
 {
-    const box_render_transform_t *t = ecs_vec_first(&b->transforms);
-    const uint32_t *movers = ecs_vec_first(&b->movers);
-    int32_t i, r, count = ecs_vec_count(&b->movers);
+    const box_render_transform_t *t = ecs_vec_first(&b->streams[BOX_RENDER_STREAM_TRANSFORM]);
+    const uint32_t *movers = ecs_vec_first(&b->streams[BOX_RENDER_STREAM_MOVER]);
+    int32_t i, r, count = ecs_vec_count(&b->streams[BOX_RENDER_STREAM_MOVER]);
     float local[6];
     if (!b->groups_dirty) {
         goto done;
@@ -340,10 +341,10 @@ static void box_draws_wind_box(
     box_draw_batch_t *b,
     box_mesh_cache_t *cache)
 {
-    const box_render_transform_t *t = ecs_vec_first(&b->transforms);
+    const box_render_transform_t *t = ecs_vec_first(&b->streams[BOX_RENDER_STREAM_TRANSFORM]);
     vec3 lo = { FLT_MAX, FLT_MAX, FLT_MAX }, hi = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
     float local[6], center[3], extent[3];
-    int32_t i, r, count = ecs_vec_count(&b->transforms);
+    int32_t i, r, count = ecs_vec_count(&b->entities);
     bool any = false;
     if (b->key.mover) {
         box_draws_groups(d, b, cache);
@@ -468,11 +469,12 @@ static float box_draws_wind_reach(
 void box_draws_wind(
     const ecs_world_t *world,
     box_render_draws_t *d,
+    const box_render_packet_t *p,
     box_mesh_cache_t *cache)
 {
     int32_t i, k, count = ecs_vec_count(&d->batches);
-    box_render_wind_frame(world, &d->wind);
-    bool blowing = d->wind.speed > 0.0f;
+    const box_render_wind_t *wind = &p->wind;
+    bool blowing = wind->speed > 0.0f;
     bool moved = blowing || d->wind_blew;
     d->wind_blew = blowing;
     ecs_vec_clear(&d->swaying);
@@ -488,15 +490,15 @@ void box_draws_wind(
         if (!blowing) {
             b->wind_reach = 0.0f;
             b->reach_valid = false;
-        } else if (b->reach_dirty || !b->reach_valid || b->reach_speed != d->wind.speed ||
-            b->reach_gust != d->wind.gust || b->reach_size != size ||
+        } else if (b->reach_dirty || !b->reach_valid || b->reach_speed != wind->speed ||
+            b->reach_gust != wind->gust || b->reach_size != size ||
             b->reach_sways != d->sways)
         {
-            b->wind_reach = box_draws_wind_reach(world, b, &d->wind, size);
+            b->wind_reach = box_draws_wind_reach(world, b, wind, size);
             b->reach_dirty = false;
             b->reach_valid = true;
-            b->reach_speed = d->wind.speed;
-            b->reach_gust = d->wind.gust;
+            b->reach_speed = wind->speed;
+            b->reach_gust = wind->gust;
             b->reach_size = size;
             b->reach_sways = d->sways;
         }
@@ -540,8 +542,8 @@ void box_draws_world_bounds(
     box_mesh_cache_t *cache,
     bool wanted)
 {
-    const box_render_transform_t *t = ecs_vec_first(&b->transforms);
-    int32_t i, r, count = ecs_vec_count(&b->transforms);
+    const box_render_transform_t *t = ecs_vec_first(&b->streams[BOX_RENDER_STREAM_TRANSFORM]);
+    int32_t i, r, count = ecs_vec_count(&b->entities);
     const float *local = b->local;
     float radius = 0.0f;
     vec3 lo = { FLT_MAX, FLT_MAX, FLT_MAX }, hi = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
@@ -667,7 +669,7 @@ bool box_draws_layer_of(
         t = box_transform_world(d->world, b->key.atmosphere, &buf);
     }
 
-    if (!a || !t || !(a->radius > 0.0f) || !(a->planet_radius > 0.0f) || !b->local_valid) {
+    if (!a || !t || !(a->radius > 0.0f) || !(a->medium.planet_radius > 0.0f) || !b->local_valid) {
         goto done;
     }
 
@@ -678,7 +680,7 @@ bool box_draws_layer_of(
     out->center[1] = (float)t->position[1];
     out->center[2] = (float)t->position[2];
     out->ground = a->radius;
-    out->top = a->radius * (1.0f + glm_max(a->thickness, 0.0f) / a->planet_radius);
+    out->top = a->radius * (1.0f + glm_max(a->medium.thickness, 0.0f) / a->medium.planet_radius);
     result = true;
 done:
     return result;

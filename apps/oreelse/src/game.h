@@ -162,6 +162,11 @@ ECS_STRUCT(OrePlayer, {
     bool airborne; /**< hover is above cfg.airborne, the jetpack fires */
 });
 
+/** The astronaut of the run, a singleton run.flecs sets with the astronaut it creates */
+ECS_STRUCT(OrePlayerRef, {
+    ecs_entity_t entity; /**< The astronaut */
+});
+
 /** A limb pivot of a model; its Rotation.x swings with the walk (OreLimbs for the astronaut,
  * OreCritterLimbs for a critter's legs)
  */
@@ -469,6 +474,18 @@ ECS_STRUCT(OreDrone, {
     float phase;         /**< Phase of the bob of the weld in radians */
 });
 
+/** A rotor of a drone, on its part in RepairDrone: OreDroneRotors moves the speed of its
+ * OreSpinner toward cfg.droneRotor times dir in flight and toward 0 docked
+ */
+ECS_STRUCT(OreDroneRotor, {
+    float dir; /**< 1 for a rotor that spins one way, -1 for one that spins the other way */
+});
+
+/** Marks the weld of a drone, its part in RepairDrone where the WeldSparks play while the drone
+ * repairs
+ */
+extern ECS_TAG_DECLARE(OreDroneWeld);
+
 /** The bulb of a status lamp, which the Light template (etc/props/light.flecs) sets with the
  * colors of its props: OrePower colors it by the power of the building it is part of.
  */
@@ -479,17 +496,18 @@ ECS_STRUCT(OreStatusLamp, {
     Rgb ok;              /**< Color at level 2 */
     float strength;      /**< Emissive strength while lit */
     float light;         /**< Intensity of the bulb's point light while lit */
-    ecs_entity_t owner;  /**< The building, found by OrePower, 0 until then */
-    bool consumer;       /**< The building draws power, so a blackout kills the lamp */
 });
 
-/** The status lamps to update, a singleton: observers count version up when the power state,
- * the allocation, the blink signals, a building or a lamp change, and OreStatusLamps updates
- * every lamp while applied lags behind.
+/** The work of a placed building, added with OreBuilding, which its animated parts, work lights
+ * and status lamps read: OreWorkRates computes it while playing and marks it changed only when
+ * it changes.
  */
-ECS_STRUCT(OreLamps, {
-    int32_t version; /**< Changes counted */
-    int32_t applied; /**< The version the lamps show */
+ECS_STRUCT(OreWorkRate, {
+    float value;   /**< The original's oreWorkRate: 0 for a starved consumer, a drill that does
+                    *   not mine and an idle crafter, else the multiplier of its category, 1
+                    *   without one */
+    int32_t level; /**< Level of its category, -1 without one */
+    bool starved;  /**< It draws power in a blackout */
 });
 
 /** A part of a building that spins about its y while the building works, the original's Spinner
@@ -498,7 +516,6 @@ ECS_STRUCT(OreLamps, {
  */
 ECS_STRUCT(OreSpinner, {
     float speed;        /**< Radians a second at work rate 1 */
-    ecs_entity_t owner; /**< The building, found by OreSpinners, 0 until then */
 });
 
 /** A part of a building that strokes while the building works, the original's Piston (the
@@ -517,7 +534,6 @@ ECS_STRUCT(OrePiston, {
     float impact;       /**< Height of the plays at the bottom of the stroke above the part */
     ecs_entity_t burst; /**< One shot effect played at the bottom of the stroke, 0 for none */
     ecs_entity_t spark; /**< Second one shot effect played with it, 0 for none */
-    ecs_entity_t owner; /**< The building, found by OrePistons, 0 until then */
     bool slide;         /**< The part moves along z instead of y */
 });
 
@@ -530,7 +546,6 @@ ECS_STRUCT(OreShake, {
     float frequency;    /**< Shakes a second at work rate 1 */
     float phase;        /**< Phase of the shake in radians */
     float rest;         /**< Position.y of the part at rest, taken when it first runs */
-    ecs_entity_t owner; /**< The building, found by OreShakes, 0 until then */
     bool ready;         /**< rest was taken */
 });
 
@@ -542,16 +557,13 @@ ECS_STRUCT(OreVent, {
     float interval;     /**< Seconds between two puffs at work rate 1, 0.5 for 0 or less */
     float timer;        /**< Seconds to the next puff at work rate 1 */
     ecs_entity_t burst; /**< The one shot effect, SmokePuff */
-    ecs_entity_t owner; /**< The building, found by OreVents, 0 until then */
 });
 
 /** An emitter of a building that plays while the building works, the original's WorkEmitter
  * (the factory's vent steam, the drill's dust): OreWorkEmitters plays its ParticlePlayback while
  * the work rate is above 0 and stops it otherwise.
  */
-ECS_STRUCT(OreWorkEmitter, {
-    ecs_entity_t owner; /**< The building, found by OreWorkEmitters, 0 until then */
-});
+extern ECS_TAG_DECLARE(OreWorkEmitter);
 
 /** An emissive part of a building that glows while the building works, the original's
  * WorkLight (the factory's hot plate and work glow, the bulbs of the work lamps).
@@ -572,7 +584,6 @@ ECS_STRUCT(OreWorkLight, {
     float hold;          /**< Seconds it stays lit after the work stops */
     float hot;           /**< Seconds of hold left */
     float level;         /**< How lit it is, 0 to 1 */
-    ecs_entity_t owner;  /**< The building, found by OreWorkLights, 0 until then */
     ecs_entity_t piston; /**< The piston of the building the pulse follows, 0 until found */
     bool power;          /**< It lights while the building has power, working or not */
 });
@@ -598,6 +609,7 @@ ECS_STRUCT(OreModelBox, {
  * (OreBarOf, owner) */
 ECS_STRUCT(OreHealthBar, {
     ecs_entity_t bar; /**< The bar, 0 for none */
+    float frac;       /**< Fraction of the health the bar shows */
 });
 
 /** The health bars' UI scene, between the world view and the HUD, shown while playing */
@@ -646,13 +658,17 @@ ECS_STRUCT(OrePlacement, {
     int32_t anchor_col;    /**< Column of the tile the drag was pressed on */
 });
 
-/** The preview of placement, a singleton oreelse.flecs sets: the markers and the ghosts of the
- * cells the selected building would go on are pooled children of root.
+/** The preview of placement, a singleton oreelse.flecs sets: the good markers, the bad markers
+ * and the ghosts of the cells the selected building would go on are pooled children of their
+ * roots.
  */
 ECS_STRUCT(OrePreview, {
-    ecs_entity_t root; /**< Parent of the markers and ghosts of the preview */
-    ecs_entity_t good; /**< Marker prefab of a tile of a cell that can be placed, TileMarker */
-    ecs_entity_t bad;  /**< Marker prefab of a tile of a cell that cannot, TileMarkerBad */
+    ecs_entity_t good_root;  /**< Parent of the markers of the tiles of good cells */
+    ecs_entity_t bad_root;   /**< Parent of the markers of the tiles of bad cells */
+    ecs_entity_t ghost_root; /**< Parent of the ghosts */
+    ecs_entity_t good;       /**< Marker prefab of a tile of a cell that can be placed,
+                              *   TileMarker */
+    ecs_entity_t bad;        /**< Marker prefab of a tile of a cell that cannot, TileMarkerBad */
 });
 
 /** Selects a building for placement, on the actions of the digit keys (input.flecs) */
@@ -973,7 +989,7 @@ ECS_STRUCT(OreHurt, {
 
 /** The critter spatial index, a singleton: the critters with hit points left in a uniform grid of
  * cells of cfg.crowdCell over the map. OreCrowd rebuilds it every frame of play after the
- * separation, so the systems after it find critters near a point (ore_critter_nearest).
+ * separation, so the systems after it find critters near a point (ore_critter_each).
  */
 ECS_STRUCT(OreCritterIndex, {
     int32_t count;          /**< Critters indexed */
@@ -1052,13 +1068,22 @@ ECS_STRUCT(OreLaunchFx, {
     ecs_entity_t burst; /**< The effect template, MissileLaunch, authored along -Z */
 });
 
+/** Marks the head of a turret, its part in the prefab that turns about Y to aim */
+extern ECS_TAG_DECLARE(OreTurretHead);
+
+/** Marks the muzzle of a turret, the part of its head where the shots and the beam start */
+extern ECS_TAG_DECLARE(OreTurretFx);
+
+/** Marks the part of a laser turret that moves to where its beam hits */
+extern ECS_TAG_DECLARE(OreTurretHitFx);
+
 /** The state of a turret, on a turret prefab (copied). Its OreTarget comes with it. */
 ECS_STRUCT(OreTurret, {
-    ecs_entity_t head;   /**< The instance's part the head, found when it first plays, 0 before */
-    ecs_entity_t fx;     /**< The head's part fx, found with the head: the muzzle, with the
+    ecs_entity_t head;   /**< The instance's OreTurretHead, found when it first plays, 0 before */
+    ecs_entity_t fx;     /**< The head's OreTurretFx, found with the head: the muzzle, with the
                           *   MuzzleFlash of a gun or missile turret and the BeamGlow of a laser */
-    ecs_entity_t hit_fx; /**< The instance's part hit_fx of a laser turret, found with the head:
-                          *   it moves to where the beam hits, with the BeamSparks */
+    ecs_entity_t hit_fx; /**< The instance's OreTurretHitFx of a laser turret, found with the
+                          *   head: it moves to where the beam hits, with the BeamSparks */
     ecs_entity_t beam;   /**< The instance of OreBeam.prefab under the turret that the turret
                           *   moves, shows and hides, created when it first plays, 0 before */
     float aim;           /**< Angle of the head about Y in radians, atan2(dx, dz) of the aim */
@@ -1659,20 +1684,6 @@ ecs_entity_t ore_corpse_spawn(
     float z,
     float yaw);
 
-/** Find the nearest critter of the spatial index within a range of a point on the ground.
- *
- * @param index The index, OreCrowd rebuilt it this frame
- * @param x X of the point
- * @param z Z of the point
- * @param range Largest distance on XZ
- * @return The critter, 0 for none
- */
-ecs_entity_t ore_critter_nearest(
-    const OreCritterIndex *index,
-    float x,
-    float z,
-    float range);
-
 /** Visit a critter of the spatial index, see ore_critter_each.
  *
  * @param ctx The context of the caller
@@ -1750,6 +1761,14 @@ void ore_flow_import(
  */
 void ore_map_import(
     ecs_world_t *world);
+
+/** Get the astronaut of the run, OrePlayerRef.
+ *
+ * @param world The world or a stage
+ * @return The astronaut, 0 when there is none or it is gone
+ */
+ecs_entity_t ore_player(
+    const ecs_world_t *world);
 
 /** Register the player: walking, the camera that follows the astronaut and the astronaut's
  * animation (its walk cycle, bob, foot dust, jet plume and limbs).
@@ -1891,26 +1910,40 @@ void ore_inventory_screen_import(
 void ore_rocket_import(
     ecs_world_t *world);
 
-/** Get the level of the power category of a building.
+/** Get the level of a power category.
  *
- * @param world The world or a stage
- * @param building The building or its prefab
- * @return The level of its category in OrePowerAlloc, -1 without a category
+ * @param alloc The allocation, NULL for none
+ * @param cat The category of a building, NULL for none
+ * @return The level, -1 without a category or allocation
  */
-int32_t ore_power_level(
-    const ecs_world_t *world,
-    ecs_entity_t building);
+int32_t ore_power_kind_level(
+    const OrePowerAlloc *alloc,
+    const OrePowerCategory *cat);
 
-/** Get the power multiplier of a building: the level of its category times cfg.powerStep. For
- * one building; a system over many reads OrePowerAlloc and cfg.powerStep once.
+/** Get the multiplier of a power category: its level times step. A system over many
+ * buildings reads OrePowerAlloc and cfg.powerStep once.
  *
- * @param world The world or a stage
- * @param building The building or its prefab
- * @return The multiplier, 1 without a category, 0 at level 0
+ * @param alloc The allocation, NULL for none
+ * @param cat The category of a building, NULL for none
+ * @param step Multiplier of a level, cfg.powerStep
+ * @return The level times step, 1 without a category, 0 at level 0
  */
-float ore_power_mul(
-    const ecs_world_t *world,
-    ecs_entity_t building);
+float ore_power_kind_mul(
+    const OrePowerAlloc *alloc,
+    const OrePowerCategory *cat,
+    float step);
+
+/** Get the category of the entity of a row of a field matched on the entity or its prefab.
+ *
+ * @param it The iterator
+ * @param index Index of the optional OrePowerCategory field
+ * @param row Row of the entity
+ * @return The category, NULL for none
+ */
+const OrePowerCategory* ore_power_field_category(
+    ecs_iter_t *it,
+    int8_t index,
+    int32_t row);
 
 /** Click bar level of the column of a category: the topmost lit bar steps the category down
  * one level, any other sets it to level, an increase capped by the free bars. When nothing can

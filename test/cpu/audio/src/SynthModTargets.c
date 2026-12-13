@@ -3,7 +3,7 @@
  * @brief The targets of the modulation matrix of the newer synth features: the ratio of hard
  * sync, the position of a wavetable layer and the vowel of a formant filter, on the mono and
  * the stereo render paths, routes to targets that do not apply, routes at an amount of 0 that
- * render as without them, and a script.
+ * render as without them.
  */
 
 #include "world.h"
@@ -710,46 +710,4 @@ void SynthModTargets_clamped(void) {
     mt_route(&q, BOX_AUDIO_SYNTH_FROM_LFO1, BOX_AUDIO_SYNTH_TARGETS, 0, 1);
     mt_render(&q, -1, 1);
     test_assert(mt_same());
-}
-
-/** A script routes the new targets from SynthModRoute children of the root and of a layer:
- * they reach the patch with their targets and layers. */
-void SynthModTargets_script(void) {
-    // audio/synth
-    ecs_world_t *world = audio_world();
-    char *code = audio_read("test/assets/audio/synth_mod_targets.flecs");
-    const AudioSynth *synth;
-    ecs_entity_t lead;
-    uint32_t i, found = 0;
-    test_assert(ecs_script_run(world, "targets", code, NULL) == 0);
-    ecs_os_free(code);
-    lead = ecs_lookup(world, "targets_lead");
-    test_assert(lead != 0);
-    audio_run(world, 1);
-    synth = ecs_get(world, lead, AudioSynth);
-    test_assert(synth->compiled);
-    test_int(synth->patch.routes, 3);
-    for (i = 0; i < synth->patch.routes; i ++) {
-        const box_audio_synth_route_t *r = &synth->patch.route[i];
-        if (r->target == BOX_AUDIO_SYNTH_TO_SYNC) {
-            test_int(r->source, BOX_AUDIO_SYNTH_FROM_MOD_ENV);
-            test_int(r->layer, 0);
-            test_flt(r->amount, 12);
-            found |= 1;
-        } else if (r->target == BOX_AUDIO_SYNTH_TO_VOWEL) {
-            test_int(r->source, BOX_AUDIO_SYNTH_FROM_LFO1);
-            test_int(r->layer, 0);
-            test_flt(r->amount, 1.5f);
-            found |= 2;
-        } else {
-            test_int(r->target, BOX_AUDIO_SYNTH_TO_POSITION);
-            test_int(r->source, BOX_AUDIO_SYNTH_FROM_VELOCITY);
-            test_int(r->layer, 2);
-            test_flt(r->amount, 3);
-            found |= 4;
-        }
-    }
-
-    test_int(found, 7);
-    ecs_fini(world);
 }

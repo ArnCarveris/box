@@ -2,16 +2,23 @@
 
 // The graph view: a node per node entity with its kind, a thumbnail and its input ports, the
 // edges of the inputs and the output of the graph as a sink node. Zoom, drag, marquee selection
-// and auto arrange follow tools/daw/graph.js; ports connect by dragging.
+// and auto arrange come from tools/common/graphview.js; ports connect by dragging.
 
 const G = window.G = {
-  zoom: parseFloat(localStorage.getItem("texgraph.zoom") || "1"),
   edgeEls: [],
   picked: new Set(),
   selEdge: null
 };
 
 const GPAD = 24, GCOLW = 230, GNODEW = 176, GGAP = 18, GHEAD = 32, GROW = 18, GTHUMB = 120;
+
+BoxGraph(G, {
+  app: TG, zoomKey: "texgraph.zoom", minZoom: 0.25, nodeW: GNODEW, pad: GPAD, minW: 400, minH: 300,
+  nodeSel: ".tnode", dragIgnore: ".port, input, select, button", marqueeIgnore: ".tnode, .gedge",
+  pickable: (n) => !n.sink,
+  render: () => G.renderAll(),
+  onZoom: () => G.schedulePreviews()
+});
 
 const SINK = "@output";
 
@@ -177,13 +184,6 @@ G.layout = (m) => {
 
 G.posKey = () => "texgraph.pos:" + (TG.host || "") + ":" + (TG.tex || "");
 
-G.loadPos = () => JSON.parse(localStorage.getItem(G.posKey()) || "{}");
-
-G.savePos = (pos) => {
-  if (Object.keys(pos).length) localStorage.setItem(G.posKey(), JSON.stringify(pos));
-  else localStorage.removeItem(G.posKey());
-};
-
 G.portXY = (n, side, index) => side === "out"
   ? { x: n.x + GNODEW, y: n.y + GHEAD / 2 }
   : { x: n.x, y: n.y + GHEAD + n.thumb + index * GROW + GROW / 2 };
@@ -200,162 +200,12 @@ G.drawEdges = () => {
   }
 };
 
-G.bounds = () => {
-  let w = 0, h = 0;
-  for (const n of G.cur.nodes.values()) {
-    w = Math.max(w, n.x + GNODEW + GPAD);
-    h = Math.max(h, n.y + n.h + GPAD);
-  }
-  return { w: Math.max(w, 400), h: Math.max(h, 300) };
-};
-
-G.resize = () => {
-  G.size = G.bounds();
-  const canvas = document.querySelector(".graph-canvas");
-  const svg = document.querySelector(".gedges");
-  if (!canvas || !svg) return;
-  canvas.style.width = G.size.w + "px";
-  canvas.style.height = G.size.h + "px";
-  svg.setAttribute("width", G.size.w);
-  svg.setAttribute("height", G.size.h);
-  G.setZoom(G.zoom);
-};
-
-G.autoArrange = () => {
-  G.savePos({});
-  G.renderAll();
-};
-
-G.setZoom = (z, keep) => {
-  const scroller = document.querySelector(".graph");
-  const old = G.zoom;
-  G.zoom = Math.max(0.25, Math.min(2, z));
-  localStorage.setItem("texgraph.zoom", G.zoom);
-  const sizer = document.querySelector(".graph-sizer");
-  const canvas = document.querySelector(".graph-canvas");
-  if (!sizer || !canvas) return;
-  sizer.style.width = G.size.w * G.zoom + "px";
-  sizer.style.height = G.size.h * G.zoom + "px";
-  canvas.style.transform = `scale(${G.zoom})`;
-  if (keep && scroller) {
-    const k = G.zoom / old;
-    scroller.scrollLeft = (scroller.scrollLeft + keep.x) * k - keep.x;
-    scroller.scrollTop = (scroller.scrollTop + keep.y) * k - keep.y;
-  }
-  G.schedulePreviews();
-};
-
-G.fit = () => {
-  const scroller = document.querySelector(".graph");
-  if (!scroller || !G.size || !G.cur.nodes.size) return;
-  const list = [...G.cur.nodes.values()];
-  const x0 = Math.min(...list.map((n) => n.x)) - GPAD, y0 = Math.min(...list.map((n) => n.y)) - GPAD;
-  const x1 = Math.max(...list.map((n) => n.x + GNODEW)) + GPAD, y1 = Math.max(...list.map((n) => n.y + n.h)) + GPAD;
-  G.setZoom(Math.min(1, (scroller.clientWidth - 10) / (x1 - x0), (scroller.clientHeight - 10) / (y1 - y0)));
-  scroller.scrollLeft = x0 * G.zoom;
-  scroller.scrollTop = y0 * G.zoom;
-};
-
-G.applyPicked = () => {
-  for (const id of [...G.picked]) if (!G.cur.nodes.has(id)) G.picked.delete(id);
-  document.querySelectorAll(".tnode").forEach((el) => el.classList.toggle("picked", G.picked.has(el.dataset.id)));
-};
-
 G.hot = (id) => {
   for (const p of G.edgeEls) {
     const on = id && (p.e.from === id || p.e.to === id);
     p.el.classList.toggle("hot", !!on);
     p.el.classList.toggle("dim", !!id && !on);
   }
-};
-
-G.drag = (n, el, ev) => {
-  if (ev.button !== 0 || ev.target.closest(".port, input, select, button")) return;
-  const sx = ev.clientX, sy = ev.clientY;
-  const group = (G.picked.has(n.id) ? [...G.picked] : [n.id]).map((id) => G.cur.nodes.get(id))
-    .map((g) => ({ n: g, el: document.querySelector(`.tnode[data-id="${CSS.escape(g.id)}"]`), x: g.x, y: g.y }))
-    .filter((g) => g.el);
-  const minDx = -Math.min(...group.map((g) => g.x)), minDy = -Math.min(...group.map((g) => g.y));
-  let moving = false;
-  const move = (e) => {
-    const dx = (e.clientX - sx) / G.zoom, dy = (e.clientY - sy) / G.zoom;
-    if (!moving) {
-      if (Math.abs(dx) + Math.abs(dy) < 4) return;
-      moving = true;
-      TG.dragging++;
-      el.setPointerCapture(e.pointerId);
-      for (const g of group) g.el.classList.add("dragging");
-    }
-    const ox = Math.round(Math.max(minDx, dx)), oy = Math.round(Math.max(minDy, dy));
-    for (const g of group) {
-      g.n.x = g.x + ox;
-      g.n.y = g.y + oy;
-      g.el.style.left = g.n.x + "px";
-      g.el.style.top = g.n.y + "px";
-    }
-    G.drawEdges();
-    G.resize();
-  };
-  const up = () => {
-    el.removeEventListener("pointermove", move);
-    el.removeEventListener("pointerup", up);
-    el.removeEventListener("pointercancel", up);
-    if (!moving) return;
-    for (const g of group) g.el.classList.remove("dragging");
-    TG.dragging--;
-    G.justDragged = true;
-    setTimeout(() => { G.justDragged = false; }, 0);
-    const pos = G.loadPos();
-    for (const g of group) pos[g.n.id] = [g.n.x, g.n.y];
-    G.savePos(pos);
-  };
-  el.addEventListener("pointermove", move);
-  el.addEventListener("pointerup", up);
-  el.addEventListener("pointercancel", up);
-};
-
-G.marquee = (scroller, canvas, ev) => {
-  if (ev.button !== 0 || ev.target.closest(".tnode") || ev.target.closest(".gedge")) return;
-  const sr = scroller.getBoundingClientRect();
-  if (ev.clientX - sr.left >= scroller.clientWidth || ev.clientY - sr.top >= scroller.clientHeight) return;
-  const toCanvas = (e) => {
-    const r = canvas.getBoundingClientRect();
-    return { x: (e.clientX - r.left) / G.zoom, y: (e.clientY - r.top) / G.zoom };
-  };
-  const a = toCanvas(ev);
-  const base = ev.shiftKey || ev.metaKey || ev.ctrlKey ? new Set(G.picked) : new Set();
-  let box = null;
-  const move = (e) => {
-    if (!box) {
-      if (Math.abs(e.clientX - ev.clientX) + Math.abs(e.clientY - ev.clientY) < 4) return;
-      box = G.el("div", { class: "gmarquee" });
-      canvas.appendChild(box);
-      scroller.setPointerCapture(e.pointerId);
-      TG.dragging++;
-    }
-    const b = toCanvas(e);
-    const x0 = Math.min(a.x, b.x), y0 = Math.min(a.y, b.y), x1 = Math.max(a.x, b.x), y1 = Math.max(a.y, b.y);
-    Object.assign(box.style, { left: x0 + "px", top: y0 + "px", width: x1 - x0 + "px", height: y1 - y0 + "px" });
-    G.picked = new Set(base);
-    for (const n of G.cur.nodes.values()) {
-      if (n.sink) continue;
-      if (n.x < x1 && n.x + GNODEW > x0 && n.y < y1 && n.y + n.h > y0) G.picked.add(n.id);
-    }
-    G.applyPicked();
-  };
-  const up = () => {
-    scroller.removeEventListener("pointermove", move);
-    scroller.removeEventListener("pointerup", up);
-    scroller.removeEventListener("pointercancel", up);
-    if (!box) return;
-    box.remove();
-    TG.dragging--;
-    G.justDragged = true;
-    setTimeout(() => { G.justDragged = false; }, 0);
-  };
-  scroller.addEventListener("pointermove", move);
-  scroller.addEventListener("pointerup", up);
-  scroller.addEventListener("pointercancel", up);
 };
 
 // Drag a wire from a port. From an output it connects to the input it is dropped on; from a

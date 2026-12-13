@@ -44,5 +44,5 @@ planet {
   PbrMaterial: {roughness: 0.9}
   PbrTextures: {normal: bumps}
   texture.Transform: {scale_x: 32, scale_y: 16}
-  PlanetAtmosphere: {sun: sun, radius: 1, planet_radius: 6360, thickness: 100}
+  PlanetAtmosphere: {sun: sun, radius: 1, medium: {planet_radius: 6360, thickness: 100}}
 }

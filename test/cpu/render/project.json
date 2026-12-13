@@ -855,29 +855,13 @@
                     "tint_remove",
                     "tint_add_snaps",
                     "tint_remove_snaps",
-                    "emissive_add_2d",
-                    "emissive_remove_2d",
-                    "emissive_add_mesh",
-                    "emissive_remove_mesh",
-                    "emissive_add_mesh_new_material",
                     "opacity_add_mesh",
                     "opacity_remove_mesh",
                     "scale_remove_child",
-                    "clear_coat_add",
-                    "sheen_remove",
-                    "anisotropy_add",
-                    "diffuse_transmission_remove",
-                    "fresnel_add",
-                    "fresnel_add_new_material",
-                    "fresnel_remove",
                     "fresnel_remove_during_add",
                     "fresnel_remove_transition",
-                    "distortion_add",
-                    "distortion_remove",
                     "distortion_neutral",
                     "distortion_remove_keeps_transmissive",
-                    "pbr_add",
-                    "uv_remove",
                     "box_shadow_add",
                     "not_add_spawn",
                     "not_add_transition_added",
@@ -889,7 +873,9 @@
                     "add_during_remove",
                     "delete_during_remove",
                     "no_neutral_logs",
-                    "neutral_values"
+                    "neutral_values",
+                    "add_kinds",
+                    "remove_kinds"
                 ]
             },
             {
@@ -1304,6 +1290,7 @@
                     "missing_file_appears",
                     "remove_removes_status",
                     "engine_shaders_are_components",
+                    "write_records",
                     "copy_owns_strings",
                     "directive_errors"
                 ]
@@ -1338,6 +1325,14 @@
                     "cascade_snapped_to_texels",
                     "cascade_reversed_z",
                     "default_settings"
+                ]
+            },
+            {
+                "id": "SurfaceStatus",
+                "testcases": [
+                    "default_size",
+                    "status_written",
+                    "module_child_fini"
                 ]
             }
         ]

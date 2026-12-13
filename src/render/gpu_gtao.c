@@ -129,23 +129,24 @@ static WGPUBindGroupLayoutEntry box_gpu_gtao_entry(
     WGPUShaderStage stage,
     box_gpu_gtao_binding_t kind)
 {
-    WGPUBindGroupLayoutEntry result = { .binding = binding, .visibility = stage };
+    WGPUBindGroupLayoutEntry result;
     switch (kind) {
     case BOX_GPU_GTAO_UNIFORMS:
-        result.buffer.type = WGPUBufferBindingType_Uniform;
+        result = box_gpu_entry_uniform(binding, stage, 0);
         break;
     case BOX_GPU_GTAO_DEPTH:
-        result.texture.sampleType = WGPUTextureSampleType_Depth;
-        result.texture.viewDimension = WGPUTextureViewDimension_2D;
+        result = box_gpu_entry_texture(binding, stage, WGPUTextureSampleType_Depth,
+            WGPUTextureViewDimension_2D);
         break;
     case BOX_GPU_GTAO_READ:
-        result.texture.sampleType = WGPUTextureSampleType_UnfilterableFloat;
-        result.texture.viewDimension = WGPUTextureViewDimension_2D;
+        result = box_gpu_entry_texture(binding, stage, WGPUTextureSampleType_UnfilterableFloat,
+            WGPUTextureViewDimension_2D);
         break;
     case BOX_GPU_GTAO_WRITE:
-        result.storageTexture.access = WGPUStorageTextureAccess_WriteOnly;
-        result.storageTexture.format = BOX_GPU_GTAO_FORMAT;
-        result.storageTexture.viewDimension = WGPUTextureViewDimension_2D;
+    default:
+        result = box_gpu_entry_storage_texture(binding, stage,
+            WGPUStorageTextureAccess_WriteOnly, BOX_GPU_GTAO_FORMAT,
+            WGPUTextureViewDimension_2D);
         break;
     }
 
@@ -168,9 +169,7 @@ static WGPUBindGroupLayout box_gpu_gtao_layout(
 {
     WGPUBindGroupLayout result = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = count, .entries = entries });
-    *pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){ .bindGroupLayoutCount = 1,
-            .bindGroupLayouts = &result });
+    *pipeline_layout = box_gpu_pipeline_layout1(gpu, result);
 
     return result;
 }

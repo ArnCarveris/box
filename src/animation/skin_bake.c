@@ -419,7 +419,7 @@ static void box_skin_shape(
     const skin_node_t *n)
 {
     const ShapeMesh *sm = ecs_get(world, n->entity, ShapeMesh);
-    uint32_t handle = sm ? (sm->render_mesh ? sm->render_mesh : sm->mesh) : 0;
+    uint32_t handle = sm ? sm->mesh : 0;
     box_mesh_cache_t *cache = box_mesh_cache_of(world);
     uint32_t level = handle && rig->level ? box_mesh_cache_lod(cache, handle, rig->level) : 0;
     const box_mesh_t *reduced = level ? box_mesh_cache_get(cache, level) : NULL;

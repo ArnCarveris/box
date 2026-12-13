@@ -783,60 +783,32 @@ void box_layout_update(
     }
 }
 
-/** Free the states of LayoutRegistry values.
+/** Free the state of the module.
  *
  * The world destroys components after the OnRemove observers of its last entities ran, so the
  * observers of the module never see a freed state.
  *
- * @param ptr The values
- * @param count Number of values
- * @param ti Type info
+ * @param ptr The state
  */
-static void box_layout_registry_dtor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
+static void box_layout_state_free(
+    void *ptr)
 {
-    LayoutRegistry *r = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        box_layout_state_t *state = r[i].state;
-        if (state) {
-            ecs_vec_fini_t(NULL, &state->marks, ecs_entity_t);
-            ecs_vec_fini_t(NULL, &state->roots, ecs_entity_t);
-            ecs_vec_fini_t(NULL, &state->nodes, box_layout_node_t);
-            ecs_vec_fini_t(NULL, &state->untagged, ecs_entity_t);
-            ecs_vec_fini_t(NULL, &state->floating, box_layout_node_t);
-            ecs_vec_fini_t(NULL, &state->scrolls, ecs_entity_t);
-            ecs_vec_fini_t(NULL, &state->shifts, ecs_entity_t);
-            ecs_vec_fini_t(NULL, &state->ordered, ecs_entity_t);
-            ecs_vec_fini_t(NULL, &state->placing, box_layout_placing_t);
-            ecs_map_fini(&state->parents);
-            ecs_map_fini(&state->warned);
-            ecs_map_fini(&state->scrolled);
-            ecs_map_fini(&state->anchor_sizes);
-            ecs_map_fini(&state->floats_loose);
-            ecs_os_free(state);
-        }
-    }
-}
-
-/** Move LayoutRegistry values, the source no longer owns its state.
- *
- * @param dst The destination values
- * @param src The source values
- * @param count Number of values
- * @param ti Type info
- */
-static void box_layout_registry_move(
-    void *dst,
-    void *src,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    ecs_os_memcpy(dst, src, ti->size * count);
-    ecs_os_memset(src, 0, ti->size * count);
+    box_layout_state_t *state = ptr;
+    ecs_vec_fini_t(NULL, &state->marks, ecs_entity_t);
+    ecs_vec_fini_t(NULL, &state->roots, ecs_entity_t);
+    ecs_vec_fini_t(NULL, &state->nodes, box_layout_node_t);
+    ecs_vec_fini_t(NULL, &state->untagged, ecs_entity_t);
+    ecs_vec_fini_t(NULL, &state->floating, box_layout_node_t);
+    ecs_vec_fini_t(NULL, &state->scrolls, ecs_entity_t);
+    ecs_vec_fini_t(NULL, &state->shifts, ecs_entity_t);
+    ecs_vec_fini_t(NULL, &state->ordered, ecs_entity_t);
+    ecs_vec_fini_t(NULL, &state->placing, box_layout_placing_t);
+    ecs_map_fini(&state->parents);
+    ecs_map_fini(&state->warned);
+    ecs_map_fini(&state->scrolled);
+    ecs_map_fini(&state->anchor_sizes);
+    ecs_map_fini(&state->floats_loose);
+    ecs_os_free(state);
 }
 
 void BoxLayoutImport(
@@ -872,11 +844,7 @@ void BoxLayoutImport(
     ecs_add_pair(world, ecs_id(LayoutScroll), EcsWith, ecs_id(LayoutContent));
 
     ECS_COMPONENT_DEFINE(world, LayoutRegistry);
-    ecs_set_hooks(world, LayoutRegistry, {
-        .ctor = flecs_default_ctor,
-        .dtor = box_layout_registry_dtor,
-        .move = box_layout_registry_move
-    });
+    box_state_hooks(world, LayoutRegistry, box_layout_state_free);
 
     box_layout_state_t *state = ecs_os_calloc_t(box_layout_state_t);
     ecs_vec_init_t(NULL, &state->marks, ecs_entity_t, 0);

@@ -65,8 +65,8 @@ void TerrainDraw_tiles_one_batch(void) {
     // Every slot is a tile that draws: its heights slot and its size
     tiles = box_terrain_tiles(world, terrain, &count);
     for (i = 0; i < ecs_vec_count(&b->entities); i ++) {
-        const box_render_surface_t *surface = ecs_vec_get_t(&b->surfaces,
-            box_render_surface_t, i);
+        const box_render_surface_t *surface = ecs_vec_get_t(
+            &b->streams[BOX_RENDER_STREAM_SURFACE], box_render_surface_t, i);
         test_flt(surface->p[0][0], BOX_TERRAIN_SURFACE);
         int32_t found = -1;
         for (j = 0; j < count; j ++) {
@@ -138,8 +138,8 @@ void TerrainDraw_key_and_material_of_terrain(void) {
     const MaterialId *id = ecs_get(world, terrain, MaterialId);
     test_assert(id != NULL);
     for (i = 0; i < ecs_vec_count(&b->entities); i ++) {
-        const box_render_mesh_shading_t *shading = ecs_vec_get_t(&b->mesh_shadings,
-            box_render_mesh_shading_t, i);
+        const box_render_mesh_shading_t *shading = ecs_vec_get_t(
+            &b->streams[BOX_RENDER_STREAM_SHADING], box_render_mesh_shading_t, i);
         test_uint(shading->material, id->value);
     }
 
@@ -263,10 +263,10 @@ void TerrainDraw_instances_follow_tiles(void) {
         // Every instance stands at the center of a tile that draws, scaled to its size
         tiles = box_terrain_tiles(world, terrain, &count);
         for (i = 0; i < ecs_vec_count(&b->entities); i ++) {
-            const box_render_transform_t *t = ecs_vec_get_t(&b->transforms,
-                box_render_transform_t, i);
-            const box_render_surface_t *surface = ecs_vec_get_t(&b->surfaces,
-                box_render_surface_t, i);
+            const box_render_transform_t *t = ecs_vec_get_t(
+                &b->streams[BOX_RENDER_STREAM_TRANSFORM], box_render_transform_t, i);
+            const box_render_surface_t *surface = ecs_vec_get_t(
+                &b->streams[BOX_RENDER_STREAM_SURFACE], box_render_surface_t, i);
             dvec3 position;
             box_render_transform_position(t, position);
             int32_t found = -1;

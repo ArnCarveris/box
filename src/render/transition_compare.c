@@ -120,27 +120,60 @@ void box_transitions_each_instance(
     ecs_world_t *world,
     box_render_transitions_t *s,
     ecs_entity_t e,
+    ecs_map_t *visited,
     box_transitions_table_filter_t filter,
     box_transitions_instance_action_t action,
     void *ctx)
 {
-    int32_t i;
+    int32_t i, row;
     ecs_vec_clear(&s->instances);
-    *ecs_vec_append_t(NULL, &s->instances, ecs_entity_t) = e;
+    if (!visited || !ecs_map_get(visited, e)) {
+        if (visited) {
+            ecs_map_insert(visited, e, 1);
+        }
+
+        if (filter) {
+            filter(world, s, ecs_get_table(world, e), ctx);
+        }
+
+        action(world, s, e, -1, ctx);
+        *ecs_vec_append_t(NULL, &s->instances, ecs_entity_t) = e;
+    }
+
     while (ecs_vec_count(&s->instances)) {
         ecs_entity_t cur = *ecs_vec_last_t(&s->instances, ecs_entity_t);
         ecs_vec_remove_last(&s->instances);
-        action(world, s, cur, ctx);
+        ecs_vec_clear(&s->instance_tables);
         ecs_iter_t it = ecs_each_id(world, ecs_pair(EcsIsA, cur));
         while (ecs_each_next(&it)) {
-            bool reads = !filter || filter(world, s, it.table);
-            if (!reads && !ecs_table_has_flags(it.table, EcsTableHasTraversable)) {
+            *ecs_vec_append_t(NULL, &s->instance_tables, ecs_table_t*) = it.table;
+        }
+
+        for (i = 0; i < ecs_vec_count(&s->instance_tables); i ++) {
+            ecs_table_t *table = *ecs_vec_get_t(&s->instance_tables, ecs_table_t*, i);
+            bool bases = ecs_table_has_flags(table, EcsTableHasTraversable);
+            bool reads = !filter || filter(world, s, table, ctx);
+            if (!reads && !bases) {
                 continue;
             }
 
-            for (i = 0; i < it.count; i ++) {
-                ecs_entity_t inst = it.entities[i];
-                if (reads || ecs_id_in_use(world, ecs_pair(EcsIsA, inst))) {
+            const ecs_entity_t *entities = ecs_table_entities(table);
+            for (row = 0; row < ecs_table_count(table); row ++) {
+                ecs_entity_t inst = entities[row];
+                bool base = bases && ecs_id_in_use(world, ecs_pair(EcsIsA, inst));
+                if ((!reads && !base) || (visited && ecs_map_get(visited, inst))) {
+                    continue;
+                }
+
+                if (visited) {
+                    ecs_map_insert(visited, inst, 1);
+                }
+
+                if (reads) {
+                    action(world, s, inst, row, ctx);
+                }
+
+                if (base) {
                     *ecs_vec_append_t(NULL, &s->instances, ecs_entity_t) = inst;
                 }
             }
@@ -153,14 +186,17 @@ void box_transitions_each_instance(
  * @param world The world
  * @param s The state of the extract
  * @param e The entity
+ * @param row Unused
  * @param ctx Unused
  */
 static void box_transition_lobe_mark(
     ecs_world_t *world,
     box_render_transitions_t *s,
     ecs_entity_t e,
+    int32_t row,
     void *ctx)
 {
+    (void)row;
     (void)ctx;
     box_draws_mark(world, s->draws, e, BOX_DRAW_ALL | BOX_DRAW_KEY);
 }
@@ -178,7 +214,7 @@ static void box_transition_lobe_left(
     ecs_entity_t e)
 {
     if (s->draws && ecs_is_alive(world, e)) {
-        box_transitions_each_instance(world, s, e, NULL, box_transition_lobe_mark, NULL);
+        box_transitions_each_instance(world, s, e, NULL, NULL, box_transition_lobe_mark, NULL);
     }
 }
 

@@ -648,7 +648,7 @@ static int box_mesh_branches_eval(
         }
     }
 
-    box_mg_value_copy(out, inputs[0]);
+    box_mg_value_share(out, inputs[0]);
     box_mg_branch_attrs_add(c);
     box_mg_curves_resize(c, in->curve_count + children,
         in->point_count + children * (b.segments + 1));
@@ -1107,7 +1107,8 @@ static int box_mesh_pipe_model_eval(
     box_mg_curves_t *c = &out->curves;
     (void)counts;
     (void)error;
-    box_mg_value_copy(out, inputs[0]);
+    box_mg_value_share(out, inputs[0]);
+    c->radii = box_mg_column_unique(c->radii);
     int32_t count = c->curve_count, i, j;
     const float *pt = box_mg_attr_find(c->attrs, c->attr_count, "parent_t");
     float exponent = n->exponent > 0.0f ? n->exponent : 2.0f, tip = glm_max(n->tip_length, 0.0f);

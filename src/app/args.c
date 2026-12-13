@@ -337,6 +337,9 @@ static const box_app_option_t box_app_options[] = {
         "(default 0), such as town.church,40,90, not with --design" },
     { "out", "<file>", BoxAppOptionString, offsetof(App, out), 0, 0, false, 0, NULL,
         "image file the surface is written to, such as /tmp/frame.png" },
+    { "shaders", "<file>", BoxAppOptionString, offsetof(App, shaders), 0, 0, false, 0, NULL,
+        "write the preprocessed shaders to file and exit without running,\n"
+        "for tools/wgsl_check.mjs" },
     { "gpu", "<value>", BoxAppOptionCustom, 0, 0, 0, false, 0, box_app_ignore_parse,
         "accepted and ignored by the app" }
 };

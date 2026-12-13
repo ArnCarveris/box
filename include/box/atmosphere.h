@@ -38,6 +38,21 @@ ECS_STRUCT(AtmosphereMie, {
                              *   {255, 255, 255} */
 });
 
+/** Medium of an atmosphere: the planet, the height of the air and what scatters and absorbs
+ * light in it. Atmosphere and PlanetAtmosphere build their lookup tables from it.
+ */
+ECS_STRUCT(AtmosphereMedium, {
+    float planet_radius;    /**< Radius of the planet in km, default 6360 */
+    float thickness;        /**< Height of the atmosphere above the ground in km, default 100 */
+    AtmosphereRayleigh rayleigh; /**< Air molecules, default {8, 1} */
+    AtmosphereMie mie;      /**< Aerosols, default {1.2, 0.8, 1, {255, 255, 255}}; the tint
+                             *   colors the haze */
+    float ozone_scale;      /**< Scale of the absorption of the ozone layer, a tent around 25
+                             *   km, default 1, 0 for no ozone */
+    rgb ground_albedo;      /**< Display encoded albedo of the planet, which the multi
+                             *   scattering LUT bounces, default {77, 77, 77} */
+});
+
 /** Atmosphere of a scene, placed on an entity of the scene: the Scene root, an entity under it,
  * or an entity outside any Scene for the default scene. Adding it adds AtmosphereStatus,
  * removing it removes it.
@@ -53,16 +68,13 @@ ECS_STRUCT(Atmosphere, {
     ecs_entity_t sun;       /**< DirectionalLight that is the sun, default 0 for no sun */
     ecs_entity_t moon;      /**< DirectionalLight that is the moon, default 0 for no moon; its
                              *   light is scaled by AtmosphereStatus.moon_illumination */
-    float planet_radius;    /**< Radius of the planet in km, default 6360 */
-    float thickness;        /**< Height of the atmosphere above the ground in km, default 100 */
-    float ground_altitude;  /**< Altitude in km at sea_level, 0 to thickness, default 0.5 */
+    AtmosphereMedium medium; /**< The planet and the air, default
+                             *   {6360, 100, {8, 1}, {1.2, 0.8, 1, {255, 255, 255}}, 1,
+                             *   {77, 77, 77}} */
+    float ground_altitude;  /**< Altitude in km at sea_level, 0 to medium.thickness, default
+                             *   0.5 */
     float sea_level;        /**< World Y of the ground_altitude, default 0 */
     float units_per_km;     /**< World units in a km, default 1000 */
-    AtmosphereRayleigh rayleigh; /**< Air molecules, default {8, 1} */
-    AtmosphereMie mie;      /**< Aerosols, default {1.2, 0.8, 1, {255, 255, 255}} */
-    float ozone_scale;      /**< Scale of the absorption of the ozone layer, a tent around 25
-                             *   km, default 1, 0 for no ozone */
-    rgb ground_albedo;      /**< Display encoded albedo of the planet, default {77, 77, 77} */
     rgb night_tint;         /**< Display encoded color of the night sky, default
                              *   {70, 110, 230} */
     float night_intensity;  /**< Scale of the night sky color, default 0.003 */
@@ -147,15 +159,9 @@ ECS_STRUCT(PlanetAtmosphere, {
                              *   entity, default 1; it is multiplied by the uniform world
                              *   scale of the entity, the geometric mean of the axis scales
                              *   (non-uniform scale is not supported) */
-    float planet_radius;    /**< The same radius in km, default 6360; with the scaled radius
-                             *   it sets the km in a world unit */
-    float thickness;        /**< Height of the atmosphere above the ground in km, default 100 */
-    AtmosphereRayleigh rayleigh; /**< Air molecules, default {8, 1} */
-    AtmosphereMie mie;      /**< Aerosols, default {1.2, 0.8, 1, {255, 255, 255}}; the tint
-                             *   colors the haze */
-    float ozone_scale;      /**< Scale of the absorption of the ozone layer, default 1 */
-    rgb ground_albedo;      /**< Display encoded albedo of the planet, which the multi
-                             *   scattering LUT bounces, default {77, 77, 77} */
+    AtmosphereMedium medium; /**< The planet and the air, default as Atmosphere.medium; its
+                             *   planet_radius is the same radius in km, which with the scaled
+                             *   radius sets the km in a world unit */
     float intensity;        /**< Scale of the drawn in scattered light and of the sky light
                              *   of its meshes, default 1 */
     float sun_radius;       /**< Angular radius of the sun disk in degrees as seen from the

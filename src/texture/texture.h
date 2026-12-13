@@ -520,6 +520,24 @@ void box_texture_graphs_init(
     ecs_world_t *world,
     box_textures_t *t);
 
+/** Write the window elements of a lattice: per octave the cell of the origin of the window as
+ * two i32 and its fraction as two f32, (x, z) at the frequency the shader steps through in
+ * single precision, multiplied in double precision. An octave whose frequency is not positive
+ * writes zeros.
+ *
+ * @param origin World x and z of the origin of the window
+ * @param frequency Frequency of the first octave
+ * @param lacunarity Factor from the frequency of one octave to the next
+ * @param octaves Octaves to write
+ * @param out Receives one vec4 per octave
+ */
+void box_texture_window_lattice(
+    const double origin[2],
+    float frequency,
+    float lacunarity,
+    int32_t octaves,
+    uint32_t *out);
+
 /** Register the math node kinds, one per operation: TexAdd, TexMultiply, TexRemap, ...
  *
  * @param world The world

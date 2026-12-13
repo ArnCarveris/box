@@ -19,6 +19,7 @@ void Views_creation_order(void) {
     ECS_TAG(world, Moved);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -127,17 +128,20 @@ static ecs_entity_t views_clear(
     return result;
 }
 
+/** Views render in ascending order, views of the same order in entity id order, and a changed
+ * order applies in the next frame. */
 void Views_order(void) {
     // renderer/views
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    views_clear(world, camera, 2, 255, 0, 0);
+    ecs_entity_t red = views_clear(world, camera, 2, 255, 0, 0);
     views_clear(world, camera, 0, 0, 255, 0);
     views_clear(world, camera, 1, 0, 0, 255);
     ecs_entity_t surface = ecs_new(world);
@@ -147,56 +151,17 @@ void Views_order(void) {
     box_render_sync(world);
     test_int(views_wrong(world, "view_order.png", 255, 0, 0), 0);
 
-    ecs_fini(world);
-}
-
-void Views_order_ties(void) {
-    // renderer/views
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    ecs_singleton_modified(world, App);
-
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    views_clear(world, camera, 1, 255, 0, 0);
-    views_clear(world, camera, 1, 0, 255, 0);
-    views_clear(world, camera, 0, 0, 0, 255);
-    ecs_entity_t surface = ecs_new(world);
-    ecs_set(world, surface, Surface, {.width = 8, .height = 8, .write_to_file = "view_ties.png",
-        .resolution_scale = 1});
+    ecs_get_mut(world, red, View)->order = 1;
+    ecs_modified(world, red, View);
     ecs_progress(world, 0);
     box_render_sync(world);
-    test_int(views_wrong(world, "view_ties.png", 0, 255, 0), 0);
+    test_int(views_wrong(world, "view_order.png", 0, 0, 255), 0);
 
-    ecs_fini(world);
-}
-
-void Views_order_runtime_change(void) {
-    // renderer/views
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    ecs_singleton_modified(world, App);
-
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t a = views_clear(world, camera, 0, 255, 0, 0);
-    views_clear(world, camera, 0, 0, 255, 0);
-    ecs_entity_t surface = ecs_new(world);
-    ecs_set(world, surface, Surface, {.width = 8, .height = 8,
-        .write_to_file = "view_runtime.png", .resolution_scale = 1});
+    ecs_get_mut(world, red, View)->order = 3;
+    ecs_modified(world, red, View);
     ecs_progress(world, 0);
     box_render_sync(world);
-    test_int(views_wrong(world, "view_runtime.png", 0, 255, 0), 0);
-
-    ecs_get_mut(world, a, View)->order = 1;
-    ecs_modified(world, a, View);
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    test_int(views_wrong(world, "view_runtime.png", 255, 0, 0), 0);
+    test_int(views_wrong(world, "view_order.png", 255, 0, 0), 0);
 
     ecs_fini(world);
 }
@@ -207,6 +172,7 @@ void Views_order_view_root(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -241,6 +207,7 @@ void Views_camera_scene(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t outer = ecs_new(world);
@@ -310,6 +277,7 @@ void Views_view_matrix(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -362,6 +330,7 @@ void Views_no_camera_skipped(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);

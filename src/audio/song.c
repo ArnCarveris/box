@@ -263,7 +263,7 @@ static uint64_t box_audio_song_slots(
         it = ecs_query_iter(world, queries[q]);
         while (ecs_query_next(&it)) {
             for (i = 0; i < it.count; i ++) {
-                uint32_t id = box_audio_sound_of(world, state, it.entities[i]);
+                uint32_t id = box_audio_sound_of(world, it.entities[i]);
                 if (id && box_audio_song_owns(world, song, it.entities[i])) {
                     ecs_vec_append_t(NULL, sounds, uint32_t)[0] = id;
                 }
@@ -372,13 +372,6 @@ static void box_audio_song_drop(
     ecs_delete_with(world, ecs_pair(EcsChildOf, song->root));
     song->dropping = false;
 
-    if (song->held_serial != state->serial) {
-        song->held_buses = 0;
-        ecs_os_memset_n(song->held_effects, 0, ecs_entity_t, BOX_AUDIO_EFFECT_MAX);
-        ecs_vec_clear(&song->held_sounds);
-    }
-
-    song->held_serial = state->serial;
     song->held_buses |= state->bus_freed & ~freed;
     for (i = 0; i < BOX_AUDIO_EFFECT_MAX; i ++) {
         ecs_entity_t e = state->effects[i].entity;
@@ -417,7 +410,7 @@ static int32_t box_audio_song_drain(
 {
     box_audio_song_t *song = &state->song;
     int32_t i, result = 0;
-    if (song->held_serial != state->serial || !state->serial) {
+    if (!state->serial) {
         song->held_buses = 0;
         ecs_os_memset_n(song->held_effects, 0, ecs_entity_t, BOX_AUDIO_EFFECT_MAX);
         ecs_vec_clear(&song->held_sounds);
@@ -534,14 +527,14 @@ static char* box_audio_song_fits(
     while (ecs_query_next(&it)) {
         for (i = 0; i < it.count; i ++) {
             sounds += box_audio_song_owns(world, song, it.entities[i]) &&
-                !box_audio_sound_of(world, state, it.entities[i]);
+                !box_audio_sound_of(world, it.entities[i]);
         }
     }
 
     it = ecs_query_iter(world, state->synths);
     while (ecs_query_next(&it)) {
         for (i = 0; i < it.count; i ++) {
-            bool given = box_audio_sound_of(world, state, it.entities[i]) != 0;
+            bool given = box_audio_sound_of(world, it.entities[i]) != 0;
             if (box_audio_song_owns(world, song, it.entities[i])) {
                 synths += !given;
             } else {
@@ -572,7 +565,7 @@ static char* box_audio_song_fits(
             box_audio_sample_t *sample = s[i].sample;
             box_audio_sample_t **seen = ecs_vec_first(&samples);
             bool known = false;
-            if (!sample || (sample->id && sample->serial == state->serial) ||
+            if (!sample || sample->id ||
                 !box_audio_song_owns(world, song, it.entities[i]))
             {
                 continue;
@@ -668,7 +661,7 @@ static char* box_audio_song_allocated(
         for (i = 0; i < it.count; i ++) {
             if (box_audio_song_owns(world, song, it.entities[i])) {
                 sounds ++;
-                missing_sounds += !box_audio_sound_of(world, state, it.entities[i]);
+                missing_sounds += !box_audio_sound_of(world, it.entities[i]);
             }
         }
     }
@@ -678,7 +671,7 @@ static char* box_audio_song_allocated(
         for (i = 0; i < it.count; i ++) {
             if (box_audio_song_owns(world, song, it.entities[i])) {
                 sounds ++;
-                missing_sounds += !box_audio_sound_of(world, state, it.entities[i]);
+                missing_sounds += !box_audio_sound_of(world, it.entities[i]);
             }
         }
     }
@@ -691,7 +684,7 @@ static char* box_audio_song_allocated(
                 box_audio_song_owns(world, song, it.entities[i]))
             {
                 sounds ++;
-                missing_sounds += !box_audio_sound_of(world, state, it.entities[i]);
+                missing_sounds += !box_audio_sound_of(world, it.entities[i]);
             }
         }
     }
@@ -1036,12 +1029,11 @@ static void box_audio_song_load_script(
     e = ecs_entity(world, { .parent = song->root, .name = name, .sep = "/" });
     song->script = e;
     ecs_os_strset(&song->file, song->target);
-    song->observer = ecs_observer(world, {
+    song->observer = box_state_observer(world, AudioModuleState, {
         .query.terms = {{ .id = EcsWildcard, .src.id = EcsSelf }},
         .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
         .events = { EcsOnAdd, EcsOnSet },
-        .callback = BoxAudioSongChange,
-        .ctx = state
+        .callback = BoxAudioSongChange
     });
     song->loading = true;
     if (song->next_code) {
@@ -1341,13 +1333,12 @@ void box_audio_song_init(
     ecs_add_pair(world, ecs_id(Song), ecs_id(EcsScript), song->root);
     ecs_singleton_set(world, AudioSongStatus, { .state = SongNone });
 
-    ecs_observer(world, {
+    box_state_observer(world, AudioModuleState, {
         .entity = ecs_entity(world, { .name = "SongOwner" }),
         .query.terms = {{ .id = ecs_pair(ecs_id(EcsScript), EcsWildcard), .src.id = EcsSelf }},
         .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
         .events = { EcsOnAdd, EcsOnRemove },
-        .callback = BoxAudioSongOwner,
-        .ctx = state
+        .callback = BoxAudioSongOwner
     });
 
     ecs_system(world, {

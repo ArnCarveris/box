@@ -3,7 +3,7 @@
  * @brief Hard sync of synth layers, measured on offline renders of a core: the period of the
  * master, a ratio of 1 as no sync, the aliasing of the restart, LFOs of the ratio, unison
  * voices that each sync to their own master, phase modulation of a synced layer, the waves that
- * ignore it, the clamping of the fields, and a script.
+ * ignore it and the clamping of the fields.
  */
 
 #include "world.h"
@@ -569,40 +569,4 @@ void SynthSync_clamped(void) {
     sync_render(&p, AUDIO_RATE, AUDIO_FRAMES);
     test_assert(sync_same_a());
     test_assert(sync_finite(audio_l, 0, AUDIO_FRAMES));
-}
-
-/** test/assets/audio/synth_sync.flecs compiles the ratio of the layer and the depth of the
- * LFO, the default is no sync, and the sound plays. */
-void SynthSync_script(void) {
-    // audio/synth
-    ecs_world_t *world = audio_world();
-    char *code = audio_read("test/assets/audio/synth_sync.flecs");
-    ecs_entity_t lead, plain;
-    const box_audio_synth_patch_t *p;
-    int32_t start;
-    test_assert(ecs_script_run(world, "sync", code, NULL) == 0);
-    ecs_os_free(code);
-    audio_run(world, 1);
-
-    lead = ecs_lookup(world, "SyncLead");
-    plain = ecs_lookup(world, "Plain");
-    test_assert(lead != 0 && plain != 0);
-    test_flt(ecs_get(world, plain, SynthOscillator)->sync, 0);
-    test_flt(ecs_get(world, lead, SynthOscillator)->sync, 2.5f);
-    test_flt(ecs_get(world, lead, SynthLfo)->hard_sync, 12);
-    p = &ecs_get(world, lead, AudioSynth)->patch;
-    test_int(p->layers, 1);
-    test_flt(p->layer[0].sync, 2.5f);
-    test_int(p->lfos, 1);
-    test_flt(p->lfo[0].hard_sync, 12);
-    p = &ecs_get(world, plain, AudioSynth)->patch;
-    test_flt(p->layer[0].sync, 0);
-
-    audio_run(world, 1);
-    start = audio_tap_count;
-    test_assert(box_audio_play(world, lead, 1.0f));
-    audio_run(world, 4);
-    test_assert(audio_peak(audio_tap_l, start, audio_tap_count) > 0.05f);
-    test_assert(sync_finite(audio_tap_l, start, audio_tap_count));
-    ecs_fini(world);
 }

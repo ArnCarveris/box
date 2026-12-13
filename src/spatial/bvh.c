@@ -1161,9 +1161,9 @@ int32_t box_bvh_walk(
     return result;
 }
 
-/** Test whether a box of a hierarchy, placed by a matrix, overlaps a box.
+/** Test whether a box of a hierarchy, placed by a transform, overlaps a box.
  *
- * @param pose The 16 floats of the matrix, NULL for none
+ * @param pose The transform, NULL for none
  * @param min Minimum corner of the box of the hierarchy
  * @param max Maximum corner of the box of the hierarchy
  * @param q_min Minimum corner of the other box
@@ -1171,7 +1171,7 @@ int32_t box_bvh_walk(
  * @return true when they overlap
  */
 static bool box_bvh_box_box_at(
-    const float *pose,
+    const WorldTransform *pose,
     const vec3 min,
     const vec3 max,
     const vec3 q_min,
@@ -1180,7 +1180,7 @@ static bool box_bvh_box_box_at(
     vec3 lo, hi;
     bool result;
     if (pose) {
-        box_transform_bounds_mat4((const vec4*)pose, min, max, lo, hi);
+        box_transform_bounds(pose, min, max, lo, hi);
         result = box_bvh_box_box(lo, hi, q_min, q_max);
     } else {
         result = box_bvh_box_box(min, max, q_min, q_max);
@@ -1189,10 +1189,10 @@ static bool box_bvh_box_box_at(
     return result;
 }
 
-/** Intersect a ray with a box of a hierarchy placed by a matrix.
+/** Intersect a ray with a box of a hierarchy placed by a transform.
  *
  * @param ray The ray
- * @param pose The 16 floats of the matrix, NULL for none
+ * @param pose The transform, NULL for none
  * @param min Minimum corner of the box of the hierarchy
  * @param max Maximum corner of the box of the hierarchy
  * @param reach Longest distance that counts
@@ -1201,7 +1201,7 @@ static bool box_bvh_box_box_at(
  */
 static bool box_bvh_ray_box_at(
     const box_bvh_ray_t *ray,
-    const float *pose,
+    const WorldTransform *pose,
     const vec3 min,
     const vec3 max,
     float reach,
@@ -1210,7 +1210,7 @@ static bool box_bvh_ray_box_at(
     vec3 lo, hi;
     bool result;
     if (pose) {
-        box_transform_bounds_mat4((const vec4*)pose, min, max, lo, hi);
+        box_transform_bounds(pose, min, max, lo, hi);
         result = box_bvh_ray_box(ray, lo, hi, reach, t);
     } else {
         result = box_bvh_ray_box(ray, min, max, reach, t);
@@ -1221,7 +1221,7 @@ static bool box_bvh_ray_box_at(
 
 bool box_bvh_overlap_placed(
     const box_bvh_t *tree,
-    const float *pose,
+    const WorldTransform *pose,
     const vec3 min,
     const vec3 max,
     box_bvh_visit_t visit,
@@ -1306,14 +1306,14 @@ bool box_bvh_sphere(
  *
  * @param n The node
  * @param ray The ray
- * @param pose The 16 floats of the matrix that places the boxes, NULL for none
+ * @param pose The transform that places the boxes, NULL for none
  * @param reach Current reach of the ray
  * @param s The stack
  */
 static void box_bvh_ray_children(
     const box_bvh_node_t *n,
     const box_bvh_ray_t *ray,
-    const float *pose,
+    const WorldTransform *pose,
     float reach,
     box_bvh_stack_t *s)
 {
@@ -1337,7 +1337,7 @@ static void box_bvh_ray_children(
 
 bool box_bvh_ray_placed(
     const box_bvh_t *tree,
-    const float *pose,
+    const WorldTransform *pose,
     const box_bvh_ray_t *ray,
     const float *reach,
     box_bvh_visit_t visit,

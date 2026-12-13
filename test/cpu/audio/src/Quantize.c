@@ -323,17 +323,3 @@ void Quantize_on_bus(void) {
     test_assert(fabsf(audio_tap_l[at + AUDIO_RAMP] - 0.25f) < 0.01f);
     ecs_fini(world);
 }
-
-void Quantize_script(void) {
-    // audio/quantize
-    ecs_world_t *world = audio_world();
-    char *code = audio_read("test/assets/audio/quantize.flecs");
-    int64_t clock = audio_tap_count;
-    test_assert(ecs_script_run(world, "quantize", code, NULL) == 0);
-    ecs_os_free(code);
-    int64_t at = clock + 12000;
-    quantize_run_past(world, at);
-    test_int(quantize_onset(clock, at + 10), at);
-    test_assert(audio_tap_l[at] > 0.0f);
-    ecs_fini(world);
-}

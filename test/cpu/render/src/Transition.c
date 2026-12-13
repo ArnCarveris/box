@@ -1347,7 +1347,7 @@ void Transition_transform_child_surface(void) {
     ecs_set(world, child, Rgb, {20, 100, 200});
     box_transition_set(world, parent, ecs_id(Position), &(TransitionSpec){ .duration = 1.0f });
     tr_frame(world);
-    test_assert(ecs_get(world, child, ShapeMesh)->surface.p[0][0] != 0.0f);
+    test_assert(ecs_get(world, child, ShapeSurface)->surface.p[0][0] != 0.0f);
 
     ecs_set(world, parent, Position, {4, 0, 0});
     int32_t i;
@@ -1358,7 +1358,7 @@ void Transition_transform_child_surface(void) {
         test_assert(ecs_has_id(world, child, TransitionTransform));
         box_draw_batch_t *b = tr_batch(world, child);
         test_assert(b->key.dynamic_transform);
-        box_draws_surface(&surface, ecs_get(world, child, ShapeMesh));
+        box_draws_surface(&surface, ecs_get(world, child, ShapeSurface));
         test_assert(surface.p[0][0] != 0.0f);
         test_assert(!ecs_os_memcmp_t(box_draws_slot_surface(b,
             ecs_get(world, child, DrawSlot)->slot), &surface, box_render_surface_t));

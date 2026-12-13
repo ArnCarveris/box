@@ -12,9 +12,9 @@ ECS_TAG_DECLARE(TextureFrame);
 ECS_TAG_DECLARE(NoShadow);
 ECS_TAG_DECLARE(LightFixture);
 
-/** Singleton through which box_material_ripple_at finds the queue of a world */
+/** Singleton that owns the queue box_material_ripple_at adds to */
 typedef struct MaterialRippleQueue {
-    ecs_vec_t *ripples;     /**< box_material_ripple_t, freed with the world */
+    ecs_vec_t *ripples;     /**< box_material_ripple_t */
 } MaterialRippleQueue;
 
 static ECS_COMPONENT_DECLARE(MaterialRippleQueue);
@@ -22,11 +22,7 @@ static ECS_COMPONENT_DECLARE(MaterialRippleQueue);
 ecs_vec_t* box_material_ripples_queue(
     const ecs_world_t *world)
 {
-    const ecs_world_t *real = ecs_get_world(world);
-    const MaterialRippleQueue *q = ecs_id(MaterialRippleQueue)
-        ? ecs_singleton_get(real, MaterialRippleQueue) : NULL;
-
-    return q ? q->ripples : NULL;
+    return box_state(ecs_get_world(world), MaterialRippleQueue);
 }
 
 /** Queue a disturbance of the field of a Water after checking its arguments.
@@ -160,15 +156,12 @@ static void box_material_foam_at_function(
 
 /** Free the ripple queue of a world.
  *
- * @param world The world
  * @param ctx The queue
  */
 static void box_material_ripples_free(
-    ecs_world_t *world,
     void *ctx)
 {
     ecs_vec_t *queue = ctx;
-    (void)world;
     ecs_vec_fini_t(NULL, queue, box_material_ripple_t);
     ecs_os_free(queue);
 }
@@ -491,8 +484,8 @@ void BoxMaterialImport(
     ecs_vec_t *queue = ecs_os_calloc_t(ecs_vec_t);
     ecs_vec_init_t(NULL, queue, box_material_ripple_t, 0);
     ECS_COMPONENT_DEFINE(world, MaterialRippleQueue);
+    box_state_hooks(world, MaterialRippleQueue, box_material_ripples_free);
     ecs_singleton_set(world, MaterialRippleQueue, { .ripples = queue });
-    ecs_atfini(world, box_material_ripples_free, queue);
 
     ecs_function(world, {
         .name = "ripple_at",

@@ -388,6 +388,27 @@ fn box_texgraph_random(h: u32) -> f32 {
     return f32(h >> 8u) / 16777216.0;
 }
 
+// Uniform random number in 0..1 of draw k of a hash
+fn box_texgraph_random_at(h: u32, k: u32) -> f32 {
+    return box_texgraph_random(box_texgraph_hash(h ^ (k * 0x9e3779b9u)));
+}
+
+// Lattice of about count cells over an image, as square as the image allows: the cells along x
+// and y, then the square root of the width over the height of a cell
+fn box_texgraph_cell_lattice(count: f32, size: vec2f) -> vec3f {
+    let gx = clamp(floor(sqrt(count * size.x / size.y) + 0.5), 1.0, 4096.0);
+    let gy = clamp(floor(count / gx + 0.5), 1.0, 4096.0);
+    return vec3f(gx, gy, sqrt((size.x / gx) / (size.y / gy)));
+}
+
+// Lattice periods along x and y of an octave of a frequency on the plane, which make the image
+// tile; 0 for a frequency that is not positive
+fn box_texgraph_plane_period(f: f32, size: vec2f) -> vec2i {
+    let px = select(clamp(i32(floor(f + 0.5)), 1, 4096), 0, f <= 0.0);
+    let py = select(clamp(i32(floor(f32(px) * size.y / size.x + 0.5)), 1, 4096), 0, px == 0);
+    return vec2i(px, py);
+}
+
 // Display encoding of linear light, clamped to 0..1
 fn box_texgraph_srgb(c: vec3f) -> vec3f {
     let x = clamp(c, vec3f(0.0), vec3f(1.0));

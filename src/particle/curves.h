@@ -88,12 +88,15 @@ float box_particle_clock_t(
  * end neighbours across the wrap.
  *
  * @param curve The curve, its times from 0 to 1 of the period
+ * @param valid Whether the curve is valid (box_particle_clock_curve_valid), checked once when
+ *        its component was set
  * @param loop Whether the curve repeats every period
  * @param t The time over the period, 0 to 1
  * @return The value
  */
 float box_particle_clock_curve(
     const ParticleCurve *curve,
+    bool valid,
     bool loop,
     float t);
 

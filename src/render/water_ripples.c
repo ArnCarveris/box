@@ -18,29 +18,6 @@
 #include <math.h>
 #include <stdlib.h>
 
-/** Singleton with the system of the ripple extract, so its state is found without a lookup */
-typedef struct RenderRipplesSystem {
-    ecs_entity_t system;        /**< The system, whose context is the state */
-} RenderRipplesSystem;
-
-static ECS_COMPONENT_DECLARE(RenderRipplesSystem);
-
-/** Get the system of the ripple extract of a world.
- *
- * @param world The world
- * @return The system, NULL before box.render was imported or after the system was deleted
- */
-static const ecs_system_t* box_ripples_system_ctx(
-    const ecs_world_t *world)
-{
-    ecs_entity_t id = ecs_id(RenderRipplesSystem);
-    const RenderRipplesSystem *c = id && ecs_is_alive(world, id)
-        ? ecs_get_id(world, id, id) : NULL;
-
-    return c && c->system && ecs_is_alive(world, c->system)
-        ? ecs_system_get(world, c->system) : NULL;
-}
-
 /** A field of WaterRipples the extract keeps between frames */
 typedef struct box_ripple_field_t {
     ecs_entity_t water;     /**< Entity with the WaterRipples */
@@ -97,6 +74,13 @@ typedef struct box_render_ripples_state_t {
     int64_t frame;          /**< Frames extracted */
     bool warned;            /**< A scene with more than one field was reported */
 } box_render_ripples_state_t;
+
+/** Singleton that owns the state of the water ripple extract */
+typedef struct RenderRipples {
+    box_render_ripples_state_t *state; /**< The state */
+} RenderRipples;
+
+static ECS_COMPONENT_DECLARE(RenderRipples);
 
 int32_t box_render_ripples_resolution(
     int32_t resolution)
@@ -261,9 +245,7 @@ void box_render_ripples_foam(
 static box_render_ripples_state_t* box_ripples_state(
     const ecs_world_t *world)
 {
-    const ecs_system_t *s = box_ripples_system_ctx(world);
-
-    return s ? s->ctx : NULL;
+    return box_state(world, RenderRipples);
 }
 
 bool box_render_ripples_velocity(
@@ -390,6 +372,7 @@ static bool box_ripples_overlaps(
  *
  * @param cache The mesh cache
  * @param shape The shape
+ * @param surface The surface of the shape, NULL for none
  * @param t Its world transform, NULL for none
  * @param out Receives the center, axis and extents of the rectangle, world units
  * @param center Receives the world XZ of its center
@@ -399,6 +382,7 @@ static bool box_ripples_overlaps(
 static bool box_ripples_flow_rect(
     const box_mesh_cache_t *cache,
     const ShapeMesh *shape,
+    const ShapeSurface *surface,
     const WorldTransform *t,
     box_ripple_candidate_t *out,
     float *y)
@@ -413,8 +397,9 @@ static bool box_ripples_flow_rect(
         goto done;
     }
 
-    const float *lo = shape->surface.p[0][0] ? shape->min : mesh->min;
-    const float *hi = shape->surface.p[0][0] ? shape->max : mesh->max;
+    bool bounded = surface && surface->surface.p[0][0];
+    const float *lo = bounded ? surface->min : mesh->min;
+    const float *hi = bounded ? surface->max : mesh->max;
     double center[3] = { 0, 0, 0 };
     if (t) {
         box_dvec3_copy(t->position, center);
@@ -542,11 +527,14 @@ static void box_ripples_push_flows(
         const WaterFlow *flows = ecs_field(&it, WaterFlow, 1);
         const ShapeMesh *shapes = ecs_field(&it, ShapeMesh, 2);
         const WorldTransform *transforms = ecs_field(&it, WorldTransform, 3);
+        const ShapeSurface *surfaces = ecs_field(&it, ShapeSurface, 5);
         bool spread = box_transform_spread(world, it.table);
         bool flow_self = ecs_field_is_self(&it, 1), shape_self = ecs_field_is_self(&it, 2);
+        bool surface_self = ecs_field_is_self(&it, 5);
         for (i = 0; cache && i < it.count; i ++) {
             const WaterFlow *flow = flow_self ? &flows[i] : flows;
             const ShapeMesh *shape = shape_self ? &shapes[i] : shapes;
+            const ShapeSurface *surface = surfaces && surface_self ? &surfaces[i] : surfaces;
             box_ripple_candidate_t c;
             float y;
             if (box_view_scene_field(&it, 4, i) != rec->scene ||
@@ -559,7 +547,7 @@ static void box_ripples_push_flows(
             const WorldTransform *t = box_transform_world_field(world, &it, transforms, i, spread,
                 &buf);
             ecs_os_memset_t(&c, 0, box_ripple_candidate_t);
-            if (!box_ripples_flow_rect(cache, shape, t, &c, &y) ||
+            if (!box_ripples_flow_rect(cache, shape, surface, t, &c, &y) ||
                 !(fabsf(y - rec->height) <= BOX_RENDER_RIPPLE_PLANE_TOLERANCE) ||
                 !box_ripples_flow_overlaps(&c, corner[0] + half, corner[1] + half, half,
                     &c.distance))
@@ -812,6 +800,7 @@ static void box_ripples_field(
     box_render_water_ripples_t *rec = ecs_vec_append_t(
         NULL, &p->water_ripples, box_render_water_ripples_t);
     ecs_os_memset_t(rec, 0, box_render_water_ripples_t);
+    box_render_packet_use(p, BOX_RENDER_SHADER_WATER_RIPPLES);
     rec->water = water;
     rec->scene = scene;
     rec->resolution = (uint32_t)resolution;
@@ -1021,20 +1010,19 @@ void box_render_water_ripples_init(
                 .trav = EcsChildOf,
                 .inout = EcsInOutNone,
                 .oper = EcsOptional
-            }
+            },
+            { .id = ecs_id(ShapeSurface), .inout = EcsIn, .oper = EcsOptional }
         },
         .cache_kind = EcsQueryCacheAuto
     });
 
-    ecs_set_name_prefix(world, "Render");
-    ECS_COMPONENT_DEFINE(world, RenderRipplesSystem);
-    ecs_set_name_prefix(world, NULL);
-    ecs_entity_t extract = ecs_system(world, {
+    ECS_COMPONENT_DEFINE(world, RenderRipples);
+    ecs_system(world, {
         .entity = ecs_entity(world, { .name = "extract.WaterRipples" }),
         .phase = RenderExtract,
         .run = BoxRenderExtractRipples,
-        .ctx = l,
-        .ctx_free = box_ripples_free
+        .ctx = l
     });
-    ecs_singleton_set(world, RenderRipplesSystem, { extract });
+    box_state_hooks(world, RenderRipples, box_ripples_free);
+    ecs_singleton_set(world, RenderRipples, { l });
 }

@@ -87,7 +87,7 @@ void box_draws_transition_target(
     if (material->sway) {
         out->swayed = true;
         out->sway = *material->sway;
-        out->wind = material->wind;
+        out->wind_clock = material->wind_clock;
     }
 
     if (material->reveal) {
@@ -258,7 +258,7 @@ static void box_draws_transition_parts(
         .caustics = material->watered && material->causticked ? &material->caustics : NULL,
         .caustics_frame = { material->caustics_frame[0], material->caustics_frame[1] },
         .sway = material->swayed ? &material->sway : NULL,
-        .wind = material->wind,
+        .wind_clock = material->wind_clock,
         .reveal = material->revealed ? &material->reveal : NULL,
         .occlusion = material->occluded ? &material->occlusion : NULL,
         .tint = box_draws_transition_part(material, BOX_RENDER_TRANSITION_TINT,

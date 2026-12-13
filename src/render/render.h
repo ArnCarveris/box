@@ -327,27 +327,38 @@ typedef struct box_render_lights_stats_t {
     int64_t upload_bytes;       /**< Bytes the last extract uploaded into light buffers */
     int32_t shadow_tiles;       /**< Shadow atlas tiles of every scene */
     int32_t shadow_dropped;     /**< Shadow casting lights a view sees that got no tile */
-    int32_t fog_volumes;        /**< Fog volume records of every view */
-    int32_t fog_dropped;        /**< Fog volumes views saw beyond BOX_RENDER_FOG_VOLUMES_MAX */
 } box_render_lights_stats_t;
 
-/** Fog volumes the light extract gives the views, see box_render_fog_views */
+/** Counters of the fog volume extract of a world */
+typedef struct box_render_fog_stats_t {
+    int32_t volumes;            /**< Fog volume records of every view */
+    int32_t dropped;            /**< Fog volumes views saw beyond BOX_RENDER_FOG_VOLUMES_MAX */
+} box_render_fog_stats_t;
+
+/** State of the fog volume extract */
 typedef struct box_render_fog_t box_render_fog_t;
 
-/** Create the state of the fog volumes of the views and its query.
+/** Create the fog volume extract, which gives every lit view with LightSettings.fog_volumes the
+ * FogVolumes of the scene of its camera that may be in its frustum and the FogVolumeUnbounded
+ * ones, back to front, and its LightSettings.fog_distance.
+ *
+ * A view that sees more than BOX_RENDER_FOG_VOLUMES_MAX keeps the unbounded ones, then the
+ * nearest, and warns once. Views without a view entity, unlit views and cameras without a depth
+ * range get none.
  *
  * @param world The world
- * @return The state
  */
-box_render_fog_t* box_render_fog_new(
+void box_render_fog_init(
     ecs_world_t *world);
 
-/** Free the state of the fog volumes of the views.
+/** Read the counters of the fog volume extract of a world.
  *
- * @param fog The state, NULL for none
+ * @param world The world
+ * @param stats Receives the counters, all zero without the extract
  */
-void box_render_fog_free(
-    box_render_fog_t *fog);
+void box_render_fog_stats(
+    const ecs_world_t *world,
+    box_render_fog_stats_t *stats);
 
 /** Texels along each edge of the fog volume noise texture */
 #define BOX_RENDER_FOG_NOISE_SIZE (BOX_FROXEL_NOISE_SIZE)
@@ -378,27 +389,6 @@ void box_render_fog_noise_mip(
     const uint8_t *src,
     int32_t size,
     uint8_t *dst);
-
-/** Give every lit view with LightSettings.fog_volumes the FogVolumes of the scene of its camera
- * that may be in its frustum and the FogVolumeUnbounded ones, which are never culled, back to
- * front by the distance of their centers from the camera, the unbounded ones last, and its
- * LightSettings.fog_distance.
- *
- * A view that sees more than BOX_RENDER_FOG_VOLUMES_MAX keeps the unbounded ones, then the
- * nearest, and warns once.
- * Views without a view entity, unlit views and cameras without a depth range get none. The
- * records go after those of the views before, with the noise offsets at the time of the packet.
- *
- * @param world The world
- * @param fog The state
- * @param p The packet, whose views are lit
- * @param stats Counters of the light extract, which count the records and dropped volumes
- */
-void box_render_fog_views(
-    ecs_world_t *world,
-    box_render_fog_t *fog,
-    box_render_packet_t *p,
-    box_render_lights_stats_t *stats);
 
 /** Resolve LightSettings.fog_distance: 0 is BOX_FROXEL_DISTANCE_DEFAULT, else at least
  * BOX_FROXEL_DISTANCE_MIN.
@@ -503,20 +493,6 @@ void box_render_portals_capture(
     box_render_view_t *v,
     float aspect);
 
-/** The Wind of a frame as the WindSway records pack it (box_render_wind_frame) */
-typedef struct box_render_wind_t {
-    float direction[2];     /**< Normalized world X and Z the wind blows toward */
-    float offset[2];        /**< Wrapped world X and Z offset of the gust field */
-    float speed;            /**< World units per second, 0 when calm or without a Wind */
-    float gust;             /**< Gust, clamped to 0..1 */
-    float frequency;        /**< 1 over the gust scale, gust patches per world unit */
-    float sway;             /**< Phase of the sway, 0..1 */
-    double time;            /**< Seconds the wind was advanced */
-    double clock;           /**< WindStatus.clock, the clock of the flutter and branches */
-    double origin_y;        /**< Y of the render origin, which the WindSway.base of a record
-                             *   is made relative to */
-} box_render_wind_t;
-
 /** Axis the phase of the flutter of a vertex runs along, WIND_FLUTTER_AXIS of wind.wgsl */
 #define BOX_RENDER_WIND_FLUTTER_AXIS {3.1f, 1.7f, 2.3f}
 
@@ -605,18 +581,21 @@ void box_render_wind_frame(
     const ecs_world_t *world,
     box_render_wind_t *out);
 
-/** Pack the WindSway fields of a material record: the wind of the frame and the sway, the flutter
- * and branch phases computed from the time of the wind in double precision; all 0 without a
- * sway.
+/** Pack the WindSway fields of a material record: the sway, and the flutter and branch phases
+ * computed from the wind clock in double precision; all 0 without a sway. The wind of the frame
+ * is not in the record: the shaders read it from record 0.
  *
  * @param out The record
  * @param sway The WindSway, NULL for none
- * @param wind The wind of the frame
+ * @param clock The wind clock (WindStatus.clock) the phases are packed for
+ * @param origin_y Y of the render origin, which a WindSway.base without local_base is made
+ *     relative to
  */
 void box_render_wind_pack(
     box_render_material_t *out,
     const WindSway *sway,
-    const box_render_wind_t *wind);
+    double clock,
+    double origin_y);
 
 /** Largest world distance a WindSway moves a vertex in a wind, which the bounds of its shapes
  * grow by: the bend along and across the wind at the strongest gust and sway (the drop that keeps
@@ -802,27 +781,21 @@ uint32_t box_render_origin_repeats(
  * over this many for foam scales of a few binary decimals */
 #define BOX_RENDER_WATER_ORIGIN_PERIOD (5000.0)
 
-/** Star fields the light extract gives the views, see box_render_star_views */
+/** State of the star field extract */
 typedef struct box_render_stars_t box_render_stars_t;
 
 /** Radius in pixels below which a star is drawn as a point, its energy spread with a tent filter
  * over the at most two by two pixels nearest its center */
 #define BOX_RENDER_STAR_MIN_RADIUS (0.5f)
 
-/** Create the state of the star fields of the views and its query.
+/** Create the star field extract, which gives every lit view with a perspective camera with a
+ * depth range the StarFields of the scene of its camera, by entity id. A StarField with count 0
+ * is left out. Views without a view entity and captures get none.
  *
  * @param world The world
- * @return The state
  */
-box_render_stars_t* box_render_stars_new(
+void box_render_stars_init(
     ecs_world_t *world);
-
-/** Free the state of the star fields of the views.
- *
- * @param stars The state, NULL for none
- */
-void box_render_stars_free(
-    box_render_stars_t *stars);
 
 /** Write the record of a StarField: its values clamped to their ranges and the unit axes of the
  * rotation of a world transform, the identity without one.
@@ -837,19 +810,6 @@ void box_render_star_record(
     const WorldTransform *transform,
     ecs_entity_t entity,
     box_render_star_field_t *out);
-
-/** Give every lit view with a perspective camera with a depth range the StarFields of the scene
- * of its camera, by entity id, after the records of the views before. A StarField with count 0
- * is left out. Views without a view entity and captures get none.
- *
- * @param world The world
- * @param stars The state
- * @param p The packet, whose views are lit
- */
-void box_render_star_views(
-    ecs_world_t *world,
-    box_render_stars_t *stars,
-    box_render_packet_t *p);
 
 /** A star of a star field as etc/shaders/star_field.wgsl generates it */
 typedef struct box_render_star_t {
@@ -1001,27 +961,34 @@ int32_t box_render_planar_select(
 void box_render_planar_init(
     ecs_world_t *world);
 
-/** Check whether a packet places or draws grass blades with an engine shader.
- *
- * @param p The packet
- * @param handle Handle of the shader
- * @return Whether it is a grass shader and the packet has a Grass
- */
-bool box_render_grass_use(
-    const box_render_packet_t *p,
-    uint32_t handle);
-
 /** Fill the far field of a Grass, which the tiles of its terrain shade beyond its blades: it
  * fades in from where level 0 ends and the blades start to thin out to BOX_RENDER_GRASS_FAR_FULL
  * of the distance where they end, and covers the share of the ground its blades cover from
  * above.
  *
  * @param g The Grass of the packet
+ * @param wind The Wind of the frame, which the far field waves in
  * @param out Receives the far field
  */
 void box_render_grass_far(
     const box_render_grass_t *g,
+    const box_render_wind_t *wind,
     box_render_grass_far_t *out);
+
+/** Pack the Wind of the frame as the blades of a Grass and the far field of its terrain read
+ * it (GrassWind of grass_wind.wgsl).
+ *
+ * @param wind The Wind of the frame
+ * @param field Receives the direction the wind blows toward and the offset of its gust field
+ * @param strength Receives the speed, the gust, 1 over the gust scale and the phase of the sway
+ * @param time Receives the phase of the swing and the flutter of the blades, the wind clock
+ *     times BOX_RENDER_GRASS_WIND_RATE wrapped to 0..1, then 0
+ */
+void box_render_grass_wind(
+    const box_render_wind_t *wind,
+    float field[4],
+    float strength[4],
+    float time[4]);
 
 /** Get the cascades of the directional light of a view a Grass casts into: those that start
  * within its shadow distance, none when the view renders no shadows or the Grass casts none.
@@ -1560,14 +1527,6 @@ int32_t box_render_atmosphere_version(
 uint32_t box_render_atmosphere_handle(
     const ecs_world_t *world,
     ecs_entity_t scene);
-
-/** Check whether a packet runs the atmosphere shader.
- *
- * @param p The packet
- * @return Whether it builds atmosphere LUTs or a view has an atmosphere
- */
-bool box_render_atmosphere_use(
-    const box_render_packet_t *p);
 
 /** Get where the transmittance LUT holds a radius and a direction, as atmosphere.wgsl maps them.
  *
@@ -2508,16 +2467,6 @@ void box_render_tonemap_tony(
     const float *in,
     float *out);
 
-/** Check whether the effect passes of a packet run an engine shader.
- *
- * @param p The packet
- * @param handle Handle of the shader
- * @return Whether a pass of a view uses the shader, or a view applies Gtao
- */
-bool box_render_effects_use(
-    const box_render_packet_t *p,
-    uint32_t handle);
-
 /** A one-off render of a camera into an offscreen image that is written as a PNG file.
  *
  * The camera is an entity read when the frame is extracted, or, when camera is 0, the
@@ -2665,6 +2614,45 @@ uint32_t box_render_terrain_features(
     const ecs_world_t *world,
     ecs_entity_t scene);
 
+/** A pool of backend handles of one kind: released handles are taken again before new ones */
+typedef struct box_render_handles_t {
+    ecs_vec_t free;         /**< uint32_t, released handles */
+    uint32_t next;          /**< Handle given out next while none is released */
+} box_render_handles_t;
+
+/** Initialize a pool of handles.
+ *
+ * @param h The pool
+ * @param first First handle it gives out
+ */
+void box_render_handles_init(
+    box_render_handles_t *h,
+    uint32_t first);
+
+/** Free the storage of a pool of handles.
+ *
+ * @param h The pool
+ */
+void box_render_handles_fini(
+    box_render_handles_t *h);
+
+/** Take a handle from a pool, a released one first.
+ *
+ * @param h The pool
+ * @return The handle
+ */
+uint32_t box_render_handles_take(
+    box_render_handles_t *h);
+
+/** Give a handle back to its pool.
+ *
+ * @param h The pool
+ * @param handle The handle, no longer used
+ */
+void box_render_handles_release(
+    box_render_handles_t *h,
+    uint32_t handle);
+
 /** Initialize a view of a packet with the settings of its View, or with the defaults of a view
  * without one: culling by frustum and size, the features of its scene and no debug drawing.
  *
@@ -2698,6 +2686,29 @@ box_render_view_t* box_render_packet_view(
  */
 box_render_batch_t* box_render_packet_batch(
     box_render_packet_t *p);
+
+/** Record the engine shaders a batch of a packet runs: its pipeline, the layers module of its
+ * pipeline when it has texture layers, the cluster, shadow and cull shaders when it draws with a
+ * mesh shader, the cull shader when it draws 2D shapes and the transmission blur when it is
+ * transmissive.
+ *
+ * @param p The packet
+ * @param b The batch, filled
+ */
+void box_render_packet_batch_use(
+    box_render_packet_t *p,
+    const box_render_batch_t *b);
+
+/** Record the engine shaders a view of a packet runs by its scene features and debug settings:
+ * the extended mesh shader for a material feature, the layers modules for TextureLayers, and
+ * the debug shaders it enables.
+ *
+ * @param p The packet
+ * @param v The view, filled
+ */
+void box_render_packet_view_use(
+    box_render_packet_t *p,
+    const box_render_view_t *v);
 
 /** Append a target to a packet.
  *
@@ -3270,17 +3281,17 @@ extern ECS_TAG_DECLARE(TransitionOpacity);
  * the shadow to its static batch at the end. The slot of the shape keeps its key. */
 extern ECS_TAG_DECLARE(TransitionBoxShadow);
 
-/** Singleton that holds the state of the transition extract, set by
- * box_render_transitions_init, so box_render_transitions_get reads it without a lookup */
+/** Singleton that owns the state of the transition extract, set by
+ * box_render_transitions_init */
 typedef struct RenderTransitionState {
-    box_render_transitions_t *state; /**< The state, owned by extract.Transitions */
+    box_render_transitions_t *state; /**< The state */
 } RenderTransitionState;
 
 /** Component id of RenderTransitionState */
 extern ECS_COMPONENT_DECLARE(RenderTransitionState);
 
 /** Get the state of the transition extract of a world, from the RenderTransitionState
- * singleton, without a name lookup.
+ * singleton.
  *
  * @param world The world
  * @return The state, NULL without the extract

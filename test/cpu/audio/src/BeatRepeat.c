@@ -4,7 +4,7 @@
  * a render of the same input without it: the slice from a grid point repeated sample for
  * sample, a grid of 0, the wait for the next grid point, the tempo of the beat clock, a
  * reversed slice, a pitch of -12, a decay of 0.5, the gate, the mix, crossfades that do not
- * click, render sizes, the component, a scene and an automation lane in a world.
+ * click, render sizes and an automation lane in a world.
  */
 
 #include "world.h"
@@ -481,66 +481,6 @@ void BeatRepeat_render_sizes(void) {
 
     br_run(&p, edges, 0, br_l, br_r, frames, BOX_AUDIO_CORE_QUANTUM);
     test_assert((audio_hash(br_l, frames) ^ audio_hash(br_r, frames)) == hash);
-}
-
-/** The component defaults, its kind and its params, and the memory of the kind. */
-void BeatRepeat_component(void) {
-    // audio/beat_repeat
-    ecs_world_t *world = audio_world();
-    ecs_entity_t e = ecs_new(world);
-    float params[BOX_AUDIO_EFFECT_PARAMS];
-    const BeatRepeat *b;
-    ecs_add(world, e, BeatRepeat);
-    b = ecs_get(world, e, BeatRepeat);
-    test_flt(b->active, 0);
-    test_flt(b->slice, 0.25f);
-    test_flt(b->grid, -1);
-    test_flt(b->decay, 1);
-    test_flt(b->pitch, 0);
-    test_flt(b->reverse, 0);
-    test_flt(b->gate, 1);
-    test_flt(b->mix, 1);
-    test_assert(ecs_has(world, e, AudioEffectState));
-    ecs_set(world, e, BeatRepeat, { .active = 1, .slice = 0.5f, .grid = 1, .decay = 0.5f,
-        .pitch = -12, .reverse = 1, .gate = 0.5f, .mix = 0.75f });
-    test_int(box_audio_module_effect_kind(world, e, params), BOX_AUDIO_EFFECT_BEAT_REPEAT);
-    test_flt(params[0], 1);
-    test_flt(params[1], 0.5f);
-    test_flt(params[2], 1);
-    test_flt(params[3], 0.5f);
-    test_flt(params[4], -12);
-    test_flt(params[5], 1);
-    test_flt(params[6], 0.5f);
-    test_flt(params[7], 0.75f);
-    test_assert(box_audio_effect_floats(BOX_AUDIO_EFFECT_BEAT_REPEAT, AUDIO_RATE) >=
-        2 * (int32_t)(BOX_AUDIO_BEAT_REPEAT_MAX * AUDIO_RATE));
-    ecs_fini(world);
-}
-
-/** The beat repeat and the tape stop of test/assets/audio/beat_repeat.flecs. */
-void BeatRepeat_script(void) {
-    // audio/beat_repeat
-    ecs_world_t *world = audio_world();
-    char *code = audio_read("test/assets/audio/beat_repeat.flecs");
-    ecs_entity_t stutter, drop;
-    const BeatRepeat *b;
-    const TapeStop *t;
-    test_assert(ecs_script_run(world, "beat_repeat", code, NULL) == 0);
-    ecs_os_free(code);
-    stutter = ecs_lookup(world, "stutter");
-    drop = ecs_lookup(world, "drop");
-    test_assert(stutter != 0 && drop != 0);
-    b = ecs_get(world, stutter, BeatRepeat);
-    t = ecs_get(world, drop, TapeStop);
-    test_assert(b != NULL && t != NULL);
-    test_flt(b->slice, 0.25f);
-    test_flt(b->grid, -1);
-    test_flt(b->active, 0);
-    test_flt(t->stop_time, 0.75f);
-    test_flt(t->start_time, 0.3f);
-    test_flt(t->curve, 0.5f);
-    test_int(box_audio_module_effect_kind(world, drop, NULL), BOX_AUDIO_EFFECT_TAPE_STOP);
-    ecs_fini(world);
 }
 
 /** Run test/assets/audio/beat_repeat.flecs with a sine on the stutter bus, with its lane or

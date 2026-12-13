@@ -54,11 +54,10 @@ static void frame_dt(
 static box_render_draws_t* draws_of(
     ecs_world_t *world)
 {
-    ecs_entity_t system = ecs_lookup(world, "box.render.extract.Draws");
-    const ecs_system_t *s = ecs_system_get(world, system);
-    test_assert(s != NULL && s->ctx != NULL);
+    box_render_draws_t *d = box_draws_state(world);
+    test_assert(d != NULL);
 
-    return s->ctx;
+    return d;
 }
 
 /** Get the record of a slot of the material table as the extract packed it.

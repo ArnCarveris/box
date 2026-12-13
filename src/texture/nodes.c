@@ -151,25 +151,7 @@ static void box_texture_cells_window(
 {
     const TexCells *cells = node;
     float inverse = cells->size > 0 && isfinite(cells->size) ? 1.0f / cells->size : 1.0f;
-    int32_t k;
-    for (k = 0; k < 2; k ++) {
-        double at = origin[k] * (double)inverse;
-        double cell = floor(at);
-        float frac = (float)(at - cell);
-        if (!(frac < 1.0f)) {
-            frac = 0;
-            cell += 1;
-        }
-
-        if (!isfinite(cell)) {
-            cell = 0;
-            frac = 0;
-        }
-
-        out[k] = (uint32_t)(int64_t)fmod(cell, 4294967296.0);
-        ecs_os_memcpy(&out[2 + k], &frac, ECS_SIZEOF(float));
-    }
-
+    box_texture_window_lattice(origin, inverse, 1.0f, 1, out);
     ecs_os_memcpy(&out[4], &inverse, ECS_SIZEOF(float));
 }
 

@@ -77,7 +77,7 @@ static bool box_gpu_terrain_atlas_grow(
     grown = grown > most ? most : grown;
     if (grown < need) {
         ecs_err("terrain %s exceed device texture capacity", what);
-        box_gpu_count(gpu, BOX_GPU_STAT_ERRORS);
+        gpu->pending.errors ++;
         goto done;
     }
 
@@ -165,21 +165,17 @@ static void box_gpu_terrain_masks(
     bool grow,
     WGPUCommandEncoder *encoder)
 {
-    box_gpu_texture_t *fine = h->masks
-        ? ecs_map_get_deref(&gpu->textures, box_gpu_texture_t, h->masks) : NULL;
-    box_gpu_texture_t *coarse = h->coarse
-        ? ecs_map_get_deref(&gpu->textures, box_gpu_texture_t, h->coarse) : NULL;
+    box_gpu_texture_t *fine = box_gpu_texture_get(gpu, h->masks);
+    box_gpu_texture_t *coarse = box_gpu_texture_get(gpu, h->coarse);
     uint32_t sources[2] = { h->masks, h->coarse }, k;
     if (!fine || !coarse) {
         goto done;
     }
 
-    WGPUTextureFormat format = wgpuTextureGetFormat(fine->texture);
-    uint32_t texels = wgpuTextureGetWidth(fine->texture);
-    if (wgpuTextureGetFormat(coarse->texture) != format ||
-        wgpuTextureGetHeight(fine->texture) != texels ||
-        wgpuTextureGetWidth(coarse->texture) > texels ||
-        wgpuTextureGetHeight(coarse->texture) > texels)
+    WGPUTextureFormat format = fine->format;
+    uint32_t texels = fine->width;
+    if (coarse->format != format || fine->height != texels || coarse->width > texels ||
+        coarse->height > texels)
     {
         goto done;
     }
@@ -220,8 +216,7 @@ static void box_gpu_terrain_masks(
                 .origin = { x + k * texels, y, 0 },
                 .aspect = WGPUTextureAspect_All
             },
-            &(WGPUExtent3D){ wgpuTextureGetWidth(src->texture),
-                wgpuTextureGetHeight(src->texture), 1 });
+            &(WGPUExtent3D){ src->width, src->height, 1 });
         *copied = serial;
     }
 
@@ -269,7 +264,7 @@ static bool box_gpu_terrain_grow(
 
     if (slots <= (int64_t)slot) {
         ecs_err("terrain heights exceed device buffer capacity");
-        box_gpu_count(gpu, BOX_GPU_STAT_ERRORS);
+        gpu->pending.errors ++;
         result = false;
         goto done;
     }
@@ -311,8 +306,8 @@ static void box_gpu_terrain_copy(
     WGPUCommandEncoder *encoder)
 {
     uint32_t serial = box_gpu_texture_serial(gpu, handle);
-    uint32_t width = wgpuTextureGetWidth(tex->texture);
-    uint32_t height = wgpuTextureGetHeight(tex->texture);
+    uint32_t width = tex->width;
+    uint32_t height = tex->height;
     if (!serial || *copied == serial) {
         goto done;
     }
@@ -374,23 +369,20 @@ void box_gpu_terrain_heights(
         for (i = 0; i < count; i ++) {
             const box_render_terrain_height_t *h = &heights[i];
             box_gpu_mesh_t *m = ecs_map_get_deref(&gpu->meshes, box_gpu_mesh_t, h->mesh);
-            box_gpu_texture_t *tex = ecs_map_get_deref(&gpu->textures, box_gpu_texture_t,
-                h->texture);
-            box_gpu_texture_t *rough = ecs_map_get_deref(&gpu->textures, box_gpu_texture_t,
-                h->rough);
-            if (!m || !tex || !rough ||
-                wgpuTextureGetFormat(tex->texture) != WGPUTextureFormat_R32Float ||
-                wgpuTextureGetFormat(rough->texture) != WGPUTextureFormat_R32Float)
+            box_gpu_texture_t *tex = box_gpu_texture_get(gpu, h->texture);
+            box_gpu_texture_t *rough = box_gpu_texture_get(gpu, h->rough);
+            if (!m || !tex || !rough || tex->format != WGPUTextureFormat_R32Float ||
+                rough->format != WGPUTextureFormat_R32Float)
             {
                 continue;
             }
 
-            uint32_t width = wgpuTextureGetWidth(tex->texture);
-            uint32_t height = wgpuTextureGetHeight(tex->texture);
-            uint32_t rows = wgpuTextureGetHeight(rough->texture);
+            uint32_t width = tex->width;
+            uint32_t height = tex->height;
+            uint32_t rows = rough->height;
             uint32_t row = (width * 4u + 255u) & ~255u;
             uint64_t slot_size = (uint64_t)row * (height + rows);
-            if (wgpuTextureGetWidth(rough->texture) > width) {
+            if (rough->width > width) {
                 continue;
             }
 
@@ -433,32 +425,11 @@ void box_gpu_terrain_init(
     WGPUShaderStage stages = WGPUShaderStage_Compute | WGPUShaderStage_Vertex |
         WGPUShaderStage_Fragment;
     WGPUBindGroupLayoutEntry entries[BOX_GPU_TERRAIN_SAMPLE_BINDINGS] = {
-        {
-            .binding = 0,
-            .visibility = stages,
-            .buffer = {
-                .type = WGPUBufferBindingType_Uniform,
-                .minBindingSize = sizeof(box_gpu_terrain_sample_params_t)
-            }
-        },
-        {
-            .binding = 1,
-            .visibility = stages,
-            .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-        },
-        {
-            .binding = 2,
-            .visibility = stages,
-            .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-        },
-        {
-            .binding = 3,
-            .visibility = stages,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_UnfilterableFloat,
-                .viewDimension = WGPUTextureViewDimension_2D
-            }
-        }
+        box_gpu_entry_uniform(0, stages, sizeof(box_gpu_terrain_sample_params_t)),
+        box_gpu_entry_readonly(1, stages, 0),
+        box_gpu_entry_readonly(2, stages, 0),
+        box_gpu_entry_texture(3, stages, WGPUTextureSampleType_UnfilterableFloat,
+            WGPUTextureViewDimension_2D)
     };
     gpu->terrain_sample_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){
@@ -1031,31 +1002,13 @@ static void box_gpu_terrain_bake_layouts(
     }
 
     WGPUBindGroupLayoutEntry entries[3] = {
-        {
-            .binding = BOX_GPU_TERRAIN_BAKE_PARAMS_BINDING,
-            .visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
-            .buffer = {
-                .type = WGPUBufferBindingType_Uniform,
-                .hasDynamicOffset = true,
-                .minBindingSize = sizeof(box_gpu_terrain_bake_params_t)
-            }
-        },
-        {
-            .binding = BOX_GPU_TERRAIN_BAKE_INDEX_BINDING,
-            .visibility = WGPUShaderStage_Fragment,
-            .buffer = {
-                .type = WGPUBufferBindingType_ReadOnlyStorage,
-                .minBindingSize = 4 * sizeof(uint32_t)
-            }
-        },
-        {
-            .binding = BOX_GPU_TERRAIN_BAKE_HEIGHTS_BINDING,
-            .visibility = WGPUShaderStage_Fragment,
-            .buffer = {
-                .type = WGPUBufferBindingType_ReadOnlyStorage,
-                .minBindingSize = 4 * sizeof(float)
-            }
-        }
+        box_gpu_entry_dynamic(BOX_GPU_TERRAIN_BAKE_PARAMS_BINDING,
+            WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
+            sizeof(box_gpu_terrain_bake_params_t)),
+        box_gpu_entry_readonly(BOX_GPU_TERRAIN_BAKE_INDEX_BINDING, WGPUShaderStage_Fragment,
+            4 * sizeof(uint32_t)),
+        box_gpu_entry_readonly(BOX_GPU_TERRAIN_BAKE_HEIGHTS_BINDING, WGPUShaderStage_Fragment,
+            4 * sizeof(float))
     };
     gpu->terrain_bake_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){
@@ -1688,7 +1641,7 @@ void box_gpu_terrain_bake(
     }
 
     for (i = 0; i < draws / 2; i ++) {
-        box_gpu_count(gpu, BOX_GPU_STAT_TERRAIN_BAKE);
+        gpu->pending.terrain_bakes ++;
     }
 
 done:

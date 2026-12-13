@@ -13,19 +13,15 @@ fn box_tex_cells_hash(cell: vec3i, seed: u32) -> u32 {
         box_texgraph_hash(seed + 0x9e3779b9u));
 }
 
-fn box_tex_cells_random(h: u32, k: u32) -> f32 {
-    return box_texgraph_random(box_texgraph_hash(h ^ (k * 0x9e3779b9u)));
-}
-
 fn box_tex_cells_wave(x: vec3f) -> vec3f {
     return abs(fract(x) * 2.0 - 1.0);
 }
 
 fn box_tex_cells_point(h: u32, jitter: f32, evolve: f32) -> vec3f {
-    let r = vec3f(box_tex_cells_random(h, 0u), box_tex_cells_random(h, 1u),
-        box_tex_cells_random(h, 2u));
-    let speed = 0.5 + 0.5 * vec3f(box_tex_cells_random(h, 3u),
-        box_tex_cells_random(h, 4u), box_tex_cells_random(h, 5u));
+    let r = vec3f(box_texgraph_random_at(h, 0u), box_texgraph_random_at(h, 1u),
+        box_texgraph_random_at(h, 2u));
+    let speed = 0.5 + 0.5 * vec3f(box_texgraph_random_at(h, 3u),
+        box_texgraph_random_at(h, 4u), box_texgraph_random_at(h, 5u));
     return 0.5 + jitter * (box_tex_cells_wave(r + evolve * speed) - 0.5);
 }
 
@@ -53,12 +49,10 @@ fn box_tex_cells(p: array<vec4u, 4>, i: array<vec4f, 4>, coords: vec4f, window: 
         reach = 0;
     } else {
         let size = vec2f(box_texgraph_stage.size);
-        let gx = clamp(floor(sqrt(count * size.x / size.y) + 0.5), 1.0, 4096.0);
-        let gy = clamp(floor(count / gx + 0.5), 1.0, 4096.0);
-        let ratio = sqrt((size.x / gx) / (size.y / gy));
-        q = vec3f(i[0].xy * vec2f(gx, gy), 0.0);
-        period = vec3i(i32(gx), i32(gy), 1);
-        weight = vec3f(ratio, 1.0 / ratio, 0.0);
+        let g = box_texgraph_cell_lattice(count, size);
+        q = vec3f(i[0].xy * g.xy, 0.0);
+        period = vec3i(i32(g.x), i32(g.y), 1);
+        weight = vec3f(g.z, 1.0 / g.z, 0.0);
         reach = 0;
     }
 
@@ -110,6 +104,6 @@ fn box_tex_cells(p: array<vec4u, 4>, i: array<vec4f, 4>, coords: vec4f, window: 
         }
     }
 
-    return vec4f(d, box_tex_cells_random(near, 6u), box_tex_cells_random(near, 7u),
-        box_tex_cells_random(near, 8u));
+    return vec4f(d, box_texgraph_random_at(near, 6u), box_texgraph_random_at(near, 7u),
+        box_texgraph_random_at(near, 8u));
 }

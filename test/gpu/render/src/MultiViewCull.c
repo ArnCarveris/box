@@ -408,6 +408,7 @@ void MultiViewCull_stats_match_scene(void) {
 
 void MultiViewCull_split_over_32_frustums(void) {
     // culling/multi_view
+    box_render_gpu_options_t options;
     ecs_world_t *world = world_new();
     ecs_entity_t camera, sun;
     ecs_entity_t view = view_new(world, false, &camera, &sun);
@@ -431,7 +432,9 @@ void MultiViewCull_split_over_32_frustums(void) {
     test_int(instances, 1);
     test_int(all, 3);
 
-    test_bool(box_render_gpu_cull_copies(world, COPIES), true);
+    test_bool(box_render_gpu_get_options(world, &options), true);
+    options.cull_copies = COPIES;
+    test_bool(box_render_gpu_set_options(world, &options), true);
     frames(world, 1);
     frame_dispatches(world, &all, &instances);
     test_int(instances, 2);
@@ -451,7 +454,9 @@ void MultiViewCull_split_over_32_frustums(void) {
         test_int(one.visible, same->visible);
     }
 
-    test_bool(box_render_gpu_cull_copies(world, 0), true);
+    test_bool(box_render_gpu_get_options(world, &options), true);
+    options.cull_copies = 0;
+    test_bool(box_render_gpu_set_options(world, &options), true);
     frames(world, 1);
     frame_dispatches(world, &all, &instances);
     test_int(instances, 1);

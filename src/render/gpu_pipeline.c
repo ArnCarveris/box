@@ -76,8 +76,8 @@ struct box_gpu_pipelines_t {
     int32_t workers;                /**< Worker threads started */
     ecs_os_thread_t threads[BOX_GPU_PIPELINE_WORKERS]; /**< The worker threads */
     bool stop;                      /**< The workers stop */
-    bool hold;                      /**< box_render_gpu_compile_delivery holds the outcomes in
-                                     *   this packet */
+    bool hold;                      /**< box_render_gpu_options_t.compile_delivery holds the
+                                     *   outcomes in this packet */
     int64_t packets;                /**< Packets delivered, the clock of the cache */
     int32_t building;               /**< Pipelines whose outcome was not delivered */
     int32_t count;                  /**< Pipelines in the cache, built or building */
@@ -875,9 +875,7 @@ static box_gpu_pipelines_t* box_gpu_pipelines_get(
         c->lock = ecs_os_mutex_new();
         c->wake = ecs_os_cond_new();
         c->done = ecs_os_cond_new();
-        ecs_os_mutex_lock(gpu->lock);
-        c->hold = gpu->delivery == BOX_RENDER_COMPILE_HOLD;
-        ecs_os_mutex_unlock(gpu->lock);
+        c->hold = gpu->options.compile_delivery == BOX_RENDER_COMPILE_HOLD;
         gpu->pipelines = c;
     }
 
@@ -945,7 +943,7 @@ static void box_gpu_pipeline_finish(
     if (p->failed) {
         const char *message = p->message ? p->message : "the pipeline cannot be created";
         ecs_err("pipeline '%s' failed to create: %s", label ? label : "", message);
-        box_gpu_count(gpu, BOX_GPU_STAT_SHADER_ERROR);
+        gpu->pending.shader_errors ++;
         box_gpu_shader_pipeline_failed(gpu, p->compute ? p->compute_desc.compute.module
             : p->render.vertex.module, message);
     }
@@ -1208,9 +1206,7 @@ void box_gpu_pipelines_deliver(
     }
 
     c->packets ++;
-    ecs_os_mutex_lock(gpu->lock);
-    c->hold = gpu->delivery == BOX_RENDER_COMPILE_HOLD;
-    ecs_os_mutex_unlock(gpu->lock);
+    c->hold = gpu->options.compile_delivery == BOX_RENDER_COMPILE_HOLD;
     if (!c->hold) {
         ecs_os_mutex_lock(c->lock);
 #ifndef __EMSCRIPTEN__

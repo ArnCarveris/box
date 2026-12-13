@@ -247,7 +247,7 @@ static bool box_gpu_grass_cast(
     wgpuRenderPassEncoderSetBindGroup(pass, 1, e->shadow_draw_group, 1, &offset);
     for (l = 0; l < BOX_GRASS_LODS; l ++) {
         wgpuRenderPassEncoderDrawIndirect(pass, e->shadow_counters, (uint64_t)l * 16u);
-        box_gpu_count(gpu, BOX_GPU_STAT_SHADOW_DRAW);
+        gpu->pending.shadow_draws ++;
     }
 
     result = true;

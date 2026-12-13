@@ -123,7 +123,7 @@ static void box_gpu_on_error(
     (void)type;
     (void)userdata2;
     if (!box_gpu_error_capture_take(message) && !((box_gpu_t*)userdata1)->lost) {
-        box_gpu_count(userdata1, BOX_GPU_STAT_ERRORS);
+        ((box_gpu_t*)userdata1)->pending.errors ++;
         box_gpu_report("webgpu device error", message);
     }
 }
@@ -152,7 +152,7 @@ static void box_gpu_on_lost(
     if (reason != WGPUDeviceLostReason_Destroyed &&
         reason != WGPUDeviceLostReason_CallbackCancelled)
     {
-        box_gpu_count(userdata1, BOX_GPU_STAT_ERRORS);
+        ((box_gpu_t*)userdata1)->pending.errors ++;
         box_gpu_report("webgpu device lost", message);
     }
 }
@@ -167,19 +167,9 @@ static void box_gpu_blit_init(
     box_gpu_t *gpu)
 {
     WGPUBindGroupLayoutEntry entries[2] = {
-        {
-            .binding = 0,
-            .visibility = WGPUShaderStage_Fragment,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_Float,
-                .viewDimension = WGPUTextureViewDimension_2D
-            }
-        },
-        {
-            .binding = 1,
-            .visibility = WGPUShaderStage_Fragment,
-            .sampler = { .type = WGPUSamplerBindingType_Filtering }
-        }
+        box_gpu_entry_texture(0, WGPUShaderStage_Fragment, WGPUTextureSampleType_Float,
+            WGPUTextureViewDimension_2D),
+        box_gpu_entry_sampler(1, WGPUShaderStage_Fragment, WGPUSamplerBindingType_Filtering)
     };
     WGPUBindGroupLayoutDescriptor layout = { .entryCount = 2, .entries = entries };
     WGPUSamplerDescriptor sampler = {
@@ -193,11 +183,7 @@ static void box_gpu_blit_init(
         .maxAnisotropy = 1
     };
     gpu->blit_layout = wgpuDeviceCreateBindGroupLayout(gpu->device, &layout);
-    gpu->blit_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 1,
-            .bindGroupLayouts = &gpu->blit_layout
-        });
+    gpu->blit_pipeline_layout = box_gpu_pipeline_layout1(gpu, gpu->blit_layout);
     gpu->sampler = box_gpu_sampler(gpu, &sampler);
 }
 
@@ -462,10 +448,13 @@ static int box_gpu_init(
 done:
     box_gpu_stats_publish(gpu);
     ecs_os_mutex_lock(gpu->lock);
-    gpu->stats.ready = result == 0;
-    gpu->stats.failed = result != 0;
-    gpu->stats.texture_layers = result == 0 ? box_gpu_texture_layers(gpu) : 0;
-    gpu->stats.clip_distances = result == 0 && gpu->clip_distances;
+    gpu->device_info = (box_render_gpu_device_t){
+        .ready = result == 0,
+        .failed = result != 0,
+        .timestamps = result == 0 && gpu->timestamps,
+        .clip_distances = result == 0 && gpu->clip_distances,
+        .texture_layers = result == 0 ? box_gpu_texture_layers(gpu) : 0
+    };
     ecs_os_mutex_unlock(gpu->lock);
 
     return result;
@@ -694,8 +683,9 @@ static void box_gpu_render(
     box_gpu_stats_publish(gpu);
 }
 
-/** Destroy the device when box_render_gpu_lose_device asked for it, which loses it, and check
- * whether the device was lost.
+/** Take the options and the device loss request of the main thread, which the ring does before
+ * each packet; destroy the device when box_render_gpu_lose_device asked for it, which loses it,
+ * and check whether the device was lost.
  *
  * @param ctx The backend
  * @return Whether the device was lost, so the ring recreates it
@@ -706,6 +696,7 @@ static bool box_gpu_lost(
     box_gpu_t *gpu = ctx;
     bool lose;
     ecs_os_mutex_lock(gpu->lock);
+    gpu->options = gpu->options_set;
     lose = gpu->lose;
     gpu->lose = false;
     ecs_os_mutex_unlock(gpu->lock);
@@ -793,9 +784,7 @@ static void box_gpu_fini(
     BOX_GPU_RELEASE(gpu->instance, wgpuInstanceRelease);
     box_gpu_stats_publish(gpu);
     ecs_os_mutex_lock(gpu->lock);
-    gpu->stats.ready = false;
-    gpu->stats.texture_layers = 0;
-    gpu->stats.clip_distances = false;
+    gpu->device_info = (box_render_gpu_device_t){ .failed = gpu->device_info.failed };
     ecs_os_mutex_unlock(gpu->lock);
 }
 
@@ -826,6 +815,7 @@ static void box_gpu_free(
     ecs_vec_fini_t(NULL, &gpu->graph_requests, box_render_texture_read_t);
     ecs_vec_fini_t(NULL, &gpu->graph_reads, box_render_texture_read_t);
     ecs_vec_fini_t(NULL, &gpu->timings, box_render_gpu_timing_t);
+    ecs_vec_fini_t(NULL, &gpu->held_compiles, void*);
     ecs_os_mutex_free(gpu->lock);
     ecs_os_free(gpu);
 }
@@ -848,6 +838,106 @@ void box_gpu_submit(
     wgpuQueueSubmit(gpu->queue, 1, &commands);
     wgpuCommandBufferRelease(commands);
     wgpuCommandEncoderRelease(encoder);
+}
+
+WGPUBindGroupLayoutEntry box_gpu_entry_uniform(
+    uint32_t binding,
+    WGPUShaderStage visibility,
+    uint64_t min_size)
+{
+    return (WGPUBindGroupLayoutEntry){
+        .binding = binding,
+        .visibility = visibility,
+        .buffer = { .type = WGPUBufferBindingType_Uniform, .minBindingSize = min_size }
+    };
+}
+
+WGPUBindGroupLayoutEntry box_gpu_entry_dynamic(
+    uint32_t binding,
+    WGPUShaderStage visibility,
+    uint64_t min_size)
+{
+    return (WGPUBindGroupLayoutEntry){
+        .binding = binding,
+        .visibility = visibility,
+        .buffer = {
+            .type = WGPUBufferBindingType_Uniform,
+            .hasDynamicOffset = true,
+            .minBindingSize = min_size
+        }
+    };
+}
+
+WGPUBindGroupLayoutEntry box_gpu_entry_readonly(
+    uint32_t binding,
+    WGPUShaderStage visibility,
+    uint64_t min_size)
+{
+    return (WGPUBindGroupLayoutEntry){
+        .binding = binding,
+        .visibility = visibility,
+        .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage, .minBindingSize = min_size }
+    };
+}
+
+WGPUBindGroupLayoutEntry box_gpu_entry_storage(
+    uint32_t binding,
+    WGPUShaderStage visibility)
+{
+    return (WGPUBindGroupLayoutEntry){
+        .binding = binding,
+        .visibility = visibility,
+        .buffer = { .type = WGPUBufferBindingType_Storage }
+    };
+}
+
+WGPUBindGroupLayoutEntry box_gpu_entry_texture(
+    uint32_t binding,
+    WGPUShaderStage visibility,
+    WGPUTextureSampleType type,
+    WGPUTextureViewDimension dimension)
+{
+    return (WGPUBindGroupLayoutEntry){
+        .binding = binding,
+        .visibility = visibility,
+        .texture = { .sampleType = type, .viewDimension = dimension }
+    };
+}
+
+WGPUBindGroupLayoutEntry box_gpu_entry_storage_texture(
+    uint32_t binding,
+    WGPUShaderStage visibility,
+    WGPUStorageTextureAccess access,
+    WGPUTextureFormat format,
+    WGPUTextureViewDimension dimension)
+{
+    return (WGPUBindGroupLayoutEntry){
+        .binding = binding,
+        .visibility = visibility,
+        .storageTexture = { .access = access, .format = format, .viewDimension = dimension }
+    };
+}
+
+WGPUBindGroupLayoutEntry box_gpu_entry_sampler(
+    uint32_t binding,
+    WGPUShaderStage visibility,
+    WGPUSamplerBindingType type)
+{
+    return (WGPUBindGroupLayoutEntry){
+        .binding = binding,
+        .visibility = visibility,
+        .sampler = { .type = type }
+    };
+}
+
+WGPUPipelineLayout box_gpu_pipeline_layout1(
+    box_gpu_t *gpu,
+    WGPUBindGroupLayout layout)
+{
+    return wgpuDeviceCreatePipelineLayout(gpu->device, &(WGPUPipelineLayoutDescriptor){
+        .bindGroupLayoutCount = 1,
+        .bindGroupLayouts = &layout
+    });
 }
 
 void box_gpu_frame_submit(
@@ -966,137 +1056,6 @@ void box_gpu_origin_split(
     }
 
     out[3] = (int32_t)rests;
-}
-
-void box_gpu_count(
-    box_gpu_t *gpu,
-    box_gpu_stat_t stat)
-{
-    switch (stat) {
-    case BOX_GPU_STAT_CREATED:
-        gpu->pending.created ++;
-        gpu->pending.targets ++;
-        break;
-    case BOX_GPU_STAT_CONFIGURED:
-        gpu->pending.configured ++;
-        break;
-    case BOX_GPU_STAT_DESTROYED:
-        gpu->pending.destroyed ++;
-        gpu->pending.targets --;
-        break;
-    case BOX_GPU_STAT_FRAMES:
-        gpu->pending.frames ++;
-        break;
-    case BOX_GPU_STAT_CAPTURES:
-        gpu->pending.captures ++;
-        break;
-    case BOX_GPU_STAT_ERRORS:
-        gpu->pending.errors ++;
-        break;
-    case BOX_GPU_STAT_SHADER_CREATED:
-        gpu->pending.shaders ++;
-        break;
-    case BOX_GPU_STAT_SHADER_DESTROYED:
-        gpu->pending.shaders --;
-        break;
-    case BOX_GPU_STAT_COMPILED:
-        gpu->pending.compiles ++;
-        break;
-    case BOX_GPU_STAT_SHADER_ERROR:
-        gpu->pending.shader_errors ++;
-        break;
-    case BOX_GPU_STAT_MESH_CREATED:
-        gpu->pending.meshes ++;
-        break;
-    case BOX_GPU_STAT_MESH_DESTROYED:
-        gpu->pending.meshes --;
-        break;
-    case BOX_GPU_STAT_BUFFER_CREATED:
-        gpu->pending.buffers ++;
-        break;
-    case BOX_GPU_STAT_BUFFER_DESTROYED:
-        gpu->pending.buffers --;
-        break;
-    case BOX_GPU_STAT_PASS:
-        gpu->pending.passes ++;
-        break;
-    case BOX_GPU_STAT_DRAW:
-        gpu->pending.draws ++;
-        break;
-    case BOX_GPU_STAT_PREPASS:
-        gpu->pending.prepasses ++;
-        break;
-    case BOX_GPU_STAT_PREPASS_DRAW:
-        gpu->pending.prepass_draws ++;
-        break;
-    case BOX_GPU_STAT_TRANSMISSION_SNAPSHOT:
-        gpu->pending.transmission_snapshots ++;
-        break;
-    case BOX_GPU_STAT_TRANSMISSION_TEXTURE:
-        gpu->pending.transmission_textures ++;
-        break;
-    case BOX_GPU_STAT_FORWARD_PASS:
-        gpu->pending.forward_passes ++;
-        break;
-    case BOX_GPU_STAT_SCATTER:
-        gpu->pending.scatters ++;
-        break;
-    case BOX_GPU_STAT_INSTANCE_BIND:
-        gpu->pending.instance_binds ++;
-        break;
-    case BOX_GPU_STAT_DATA_BIND:
-        gpu->pending.data_binds ++;
-        break;
-    case BOX_GPU_STAT_CULL_DISPATCH:
-        gpu->pending.cull_dispatches ++;
-        break;
-    case BOX_GPU_STAT_CULL_INSTANCES:
-        gpu->pending.cull_instance_dispatches ++;
-        break;
-    case BOX_GPU_STAT_SHADOW_TILE:
-        gpu->pending.shadow_tiles ++;
-        break;
-    case BOX_GPU_STAT_SHADOW_REUSED:
-        gpu->pending.shadow_reused ++;
-        break;
-    case BOX_GPU_STAT_SHADOW_PASS:
-        gpu->pending.shadow_passes ++;
-        break;
-    case BOX_GPU_STAT_SHADOW_DRAW:
-        gpu->pending.shadow_draws ++;
-        break;
-    case BOX_GPU_STAT_CASCADE:
-        gpu->pending.shadow_cascades ++;
-        break;
-    case BOX_GPU_STAT_CASCADE_KEPT:
-        gpu->pending.shadow_cascades_kept ++;
-        break;
-    case BOX_GPU_STAT_COPY_DIRECT:
-        gpu->pending.copies_direct ++;
-        break;
-    case BOX_GPU_STAT_COPY_STAGED:
-        gpu->pending.copies_staged ++;
-        break;
-    case BOX_GPU_STAT_FOG_VOLUME:
-        gpu->pending.fog_volumes ++;
-        break;
-    case BOX_GPU_STAT_STAR_FIELD:
-        gpu->pending.star_fields ++;
-        break;
-    case BOX_GPU_STAT_SKY_VIEW:
-        gpu->pending.sky_views ++;
-        break;
-    case BOX_GPU_STAT_BACKGROUND:
-        gpu->pending.backgrounds ++;
-        break;
-    case BOX_GPU_STAT_TERRAIN_BAKE:
-        gpu->pending.terrain_bakes ++;
-        break;
-
-    case BOX_GPU_STAT_DEBUG_PASS:
-        gpu->pending.debug_passes ++;
-        break;
-    }
 }
 
 /** Add the webgpu commands this thread recorded to the counters and start counting again.
@@ -1273,11 +1232,14 @@ box_render_backend_t box_render_gpu_backend(void)
 {
     box_gpu_t *gpu = ecs_os_calloc_t(box_gpu_t);
     gpu->lock = ecs_os_mutex_new();
-    gpu->cull_window = BOX_GPU_CULL_WINDOW;
+    gpu->options_set.cull_window = BOX_GPU_CULL_WINDOW;
+    gpu->options = gpu->options_set;
+    gpu->profile_log = getenv("BOX_GPU_PROFILE") != NULL;
     ecs_vec_init_t(NULL, &gpu->results, box_render_shader_result_t, 0);
     ecs_vec_init_t(NULL, &gpu->graph_results, box_render_texture_graph_result_t, 0);
     ecs_vec_init_t(NULL, &gpu->graph_requests, box_render_texture_read_t, 0);
     ecs_vec_init_t(NULL, &gpu->graph_reads, box_render_texture_read_t, 0);
+    ecs_vec_init_t(NULL, &gpu->held_compiles, void*, 0);
     box_render_backend_t result = {
         .ctx = gpu,
         .init = box_gpu_init,
@@ -1291,50 +1253,68 @@ box_render_backend_t box_render_gpu_backend(void)
     return result;
 }
 
+box_gpu_t* box_render_gpu(
+    const ecs_world_t *world)
+{
+    const box_render_backend_t *backend = box_render_get_backend(world);
+
+    return backend->render == box_gpu_render ? backend->ctx : NULL;
+}
+
 bool box_render_gpu_stats(
     ecs_world_t *world,
     box_render_gpu_stats_t *stats)
 {
-    const box_render_backend_t *backend = box_render_get_backend(world);
-    bool result = backend->render == box_gpu_render;
+    box_gpu_t *gpu = box_render_gpu(world);
     ecs_os_memset_t(stats, 0, box_render_gpu_stats_t);
-    if (result) {
-        box_gpu_t *gpu = backend->ctx;
+    if (gpu) {
         ecs_os_mutex_lock(gpu->lock);
         *stats = gpu->stats;
         ecs_os_mutex_unlock(gpu->lock);
     }
 
-    return result;
+    return gpu != NULL;
 }
 
-bool box_render_gpu_stats_detail(
+bool box_render_gpu_device(
     ecs_world_t *world,
-    bool detail)
+    box_render_gpu_device_t *device)
 {
-    const box_render_backend_t *backend = box_render_get_backend(world);
-    bool result = backend->render == box_gpu_render;
-    if (result) {
-        box_gpu_t *gpu = backend->ctx;
+    box_gpu_t *gpu = box_render_gpu(world);
+    ecs_os_memset_t(device, 0, box_render_gpu_device_t);
+    if (gpu) {
         ecs_os_mutex_lock(gpu->lock);
-        gpu->stats_detail = detail;
+        *device = gpu->device_info;
         ecs_os_mutex_unlock(gpu->lock);
     }
 
-    return result;
+    return gpu != NULL;
 }
 
-bool box_render_gpu_timing(
+bool box_render_gpu_get_options(
     ecs_world_t *world,
-    bool enable)
+    box_render_gpu_options_t *options)
 {
-    const box_render_backend_t *backend = box_render_get_backend(world);
-    bool result = backend->render == box_gpu_render;
-    if (result) {
-        box_gpu_t *gpu = backend->ctx;
+    box_gpu_t *gpu = box_render_gpu(world);
+    ecs_os_memset_t(options, 0, box_render_gpu_options_t);
+    if (gpu) {
         ecs_os_mutex_lock(gpu->lock);
-        gpu->timing = enable;
-        result = gpu->stats.ready && gpu->timestamps;
+        *options = gpu->options_set;
+        ecs_os_mutex_unlock(gpu->lock);
+    }
+
+    return gpu != NULL;
+}
+
+bool box_render_gpu_set_options(
+    ecs_world_t *world,
+    const box_render_gpu_options_t *options)
+{
+    box_gpu_t *gpu = box_render_gpu(world);
+    bool result = gpu && options->cull_window > 0 && options->cull_copies >= 0;
+    if (result) {
+        ecs_os_mutex_lock(gpu->lock);
+        gpu->options_set = *options;
         ecs_os_mutex_unlock(gpu->lock);
     }
 
@@ -1346,10 +1326,9 @@ int32_t box_render_gpu_timings(
     box_render_gpu_timing_t *out,
     int32_t count)
 {
-    const box_render_backend_t *backend = box_render_get_backend(world);
+    box_gpu_t *gpu = box_render_gpu(world);
     int32_t result = 0;
-    if (backend->render == box_gpu_render && count > 0) {
-        box_gpu_t *gpu = backend->ctx;
+    if (gpu && count > 0) {
         ecs_os_mutex_lock(gpu->lock);
         int32_t available = ecs_vec_count(&gpu->timings);
         result = available < count ? available : count;
@@ -1368,115 +1347,33 @@ int32_t box_render_gpu_timings(
     return result;
 }
 
-bool box_render_gpu_compile_delivery(
-    ecs_world_t *world,
-    box_render_compile_delivery_t delivery)
-{
-    const box_render_backend_t *backend = box_render_get_backend(world);
-    bool result = backend->render == box_gpu_render;
-    if (result) {
-        box_gpu_t *gpu = backend->ctx;
-        ecs_os_mutex_lock(gpu->lock);
-        gpu->delivery = delivery;
-        ecs_os_mutex_unlock(gpu->lock);
-    }
-
-    return result;
-}
-
 bool box_render_gpu_capture_pending(
     ecs_world_t *world,
     const char *path)
 {
-    const box_render_backend_t *backend = box_render_get_backend(world);
+    box_gpu_t *gpu = box_render_gpu(world);
 
-    return backend->render == box_gpu_render && box_gpu_capture_pending(backend->ctx, path);
+    return gpu && box_gpu_capture_pending(gpu, path);
 }
 
 void box_render_gpu_lose_device(
     ecs_world_t *world)
 {
-    const box_render_backend_t *backend = box_render_get_backend(world);
-    if (backend->render == box_gpu_render) {
-        box_gpu_t *gpu = backend->ctx;
+    box_gpu_t *gpu = box_render_gpu(world);
+    if (gpu) {
         ecs_os_mutex_lock(gpu->lock);
         gpu->lose = true;
         ecs_os_mutex_unlock(gpu->lock);
     }
 }
 
-bool box_render_gpu_cull_window(
-    ecs_world_t *world,
-    uint32_t slots)
-{
-    const box_render_backend_t *backend = box_render_get_backend(world);
-    bool result = backend->render == box_gpu_render && slots > 0;
-    if (result) {
-        box_gpu_t *gpu = backend->ctx;
-        ecs_os_mutex_lock(gpu->lock);
-        gpu->cull_window = slots;
-        ecs_os_mutex_unlock(gpu->lock);
-    }
-
-    return result;
-}
-
-bool box_render_gpu_cull_copies(
-    ecs_world_t *world,
-    int32_t copies)
-{
-    const box_render_backend_t *backend = box_render_get_backend(world);
-    bool result = backend->render == box_gpu_render && copies >= 0;
-    if (result) {
-        box_gpu_t *gpu = backend->ctx;
-        ecs_os_mutex_lock(gpu->lock);
-        gpu->cull_copies = copies;
-        ecs_os_mutex_unlock(gpu->lock);
-    }
-
-    return result;
-}
-
-bool box_render_gpu_shadow_core(
-    ecs_world_t *world,
-    bool core)
-{
-    const box_render_backend_t *backend = box_render_get_backend(world);
-    bool result = backend->render == box_gpu_render;
-    if (result) {
-        box_gpu_t *gpu = backend->ctx;
-        ecs_os_mutex_lock(gpu->lock);
-        gpu->shadow_core_request = core;
-        ecs_os_mutex_unlock(gpu->lock);
-    }
-
-    return result;
-}
-
-bool box_render_gpu_readback_delivery(
-    ecs_world_t *world,
-    box_render_readback_delivery_t delivery)
-{
-    const box_render_backend_t *backend = box_render_get_backend(world);
-    bool result = backend->render == box_gpu_render;
-    if (result) {
-        box_gpu_t *gpu = backend->ctx;
-        ecs_os_mutex_lock(gpu->lock);
-        gpu->readbacks = delivery;
-        ecs_os_mutex_unlock(gpu->lock);
-    }
-
-    return result;
-}
-
 bool box_render_gpu_shader_result(
     ecs_world_t *world,
     box_render_shader_result_t *result)
 {
-    const box_render_backend_t *backend = box_render_get_backend(world);
+    box_gpu_t *gpu = box_render_gpu(world);
     bool found = false;
-    if (backend->render == box_gpu_render) {
-        box_gpu_t *gpu = backend->ctx;
+    if (gpu) {
         ecs_os_mutex_lock(gpu->lock);
         if (ecs_vec_count(&gpu->results)) {
             *result = *ecs_vec_first_t(&gpu->results, box_render_shader_result_t);
@@ -1499,6 +1396,14 @@ box_render_backend_t box_render_gpu_backend(void)
     return result;
 }
 
+struct box_gpu_t* box_render_gpu(
+    const ecs_world_t *world)
+{
+    (void)world;
+
+    return NULL;
+}
+
 bool box_render_gpu_stats(
     ecs_world_t *world,
     box_render_gpu_stats_t *stats)
@@ -1509,22 +1414,32 @@ bool box_render_gpu_stats(
     return false;
 }
 
-bool box_render_gpu_stats_detail(
+bool box_render_gpu_device(
     ecs_world_t *world,
-    bool detail)
+    box_render_gpu_device_t *device)
 {
     (void)world;
-    (void)detail;
+    ecs_os_memset_t(device, 0, box_render_gpu_device_t);
 
     return false;
 }
 
-bool box_render_gpu_timing(
+bool box_render_gpu_get_options(
     ecs_world_t *world,
-    bool enable)
+    box_render_gpu_options_t *options)
 {
     (void)world;
-    (void)enable;
+    ecs_os_memset_t(options, 0, box_render_gpu_options_t);
+
+    return false;
+}
+
+bool box_render_gpu_set_options(
+    ecs_world_t *world,
+    const box_render_gpu_options_t *options)
+{
+    (void)world;
+    (void)options;
 
     return false;
 }
@@ -1541,62 +1456,12 @@ int32_t box_render_gpu_timings(
     return 0;
 }
 
-bool box_render_gpu_compile_delivery(
-    ecs_world_t *world,
-    box_render_compile_delivery_t delivery)
-{
-    (void)world;
-    (void)delivery;
-
-    return false;
-}
-
 bool box_render_gpu_capture_pending(
     ecs_world_t *world,
     const char *path)
 {
     (void)world;
     (void)path;
-
-    return false;
-}
-
-bool box_render_gpu_cull_window(
-    ecs_world_t *world,
-    uint32_t slots)
-{
-    (void)world;
-    (void)slots;
-
-    return false;
-}
-
-bool box_render_gpu_cull_copies(
-    ecs_world_t *world,
-    int32_t copies)
-{
-    (void)world;
-    (void)copies;
-
-    return false;
-}
-
-bool box_render_gpu_shadow_core(
-    ecs_world_t *world,
-    bool core)
-{
-    (void)world;
-    (void)core;
-
-    return false;
-}
-
-bool box_render_gpu_readback_delivery(
-    ecs_world_t *world,
-    box_render_readback_delivery_t delivery)
-{
-    (void)world;
-    (void)delivery;
 
     return false;
 }

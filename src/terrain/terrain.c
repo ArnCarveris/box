@@ -60,27 +60,15 @@ static float box_terrain_size(
     return isfinite(t->size) && t->size > 0.0f ? t->size : 1.0f;
 }
 
-/** Key of the TileTerrain mesh: every terrain shares the unit plane.
+/** Generate the unit plane of a TileTerrain, which every terrain shares: y up, u along +x and
+ * v along +z.
  *
- * @param value The terrain
- * @param key The key
- */
-static void box_terrain_key(
-    const void *value,
-    box_shape_key_t *key)
-{
-    (void)value;
-    (void)key;
-}
-
-/** Generate the unit plane of a TileTerrain: y up, u along +x and v along +z.
- *
- * @param value The terrain
+ * @param in The terrain
  * @param key The key
  * @param mesh The mesh
  */
 static void box_terrain_generate(
-    const void *value,
+    const box_shape_input_t *in,
     const box_shape_key_t *key,
     box_mesh_t *mesh)
 {
@@ -88,7 +76,7 @@ static void box_terrain_generate(
         { -0.5f, -0.5f }, { 0.5f, -0.5f }, { 0.5f, 0.5f }, { -0.5f, 0.5f }
     };
     int32_t i;
-    (void)value;
+    (void)in;
     (void)key;
     for (i = 0; i < 4; i ++) {
         box_mesh_vertex(mesh, (vec3){ corners[i][0], 0.0f, corners[i][1] },
@@ -101,14 +89,14 @@ static void box_terrain_generate(
 
 /** Scale of a TileTerrain: its tiles along x and z times their size.
  *
- * @param value The terrain
+ * @param in The terrain
  * @param scale The scale
  */
 static void box_terrain_scale(
-    const void *value,
+    const box_shape_input_t *in,
     vec3 scale)
 {
-    const TileTerrain *t = value;
+    const TileTerrain *t = in->value;
     int32_t columns, rows;
     float size = box_terrain_size(t);
     box_terrain_dims(t->tiles, &columns, &rows);
@@ -248,7 +236,6 @@ void BoxTerrainImport(
 
     box_shape_register(world, &(box_shape_desc_t){
         .component = ecs_id(TileTerrain),
-        .key = box_terrain_key,
         .generate = box_terrain_generate,
         .scale = box_terrain_scale
     });

@@ -662,10 +662,3 @@ void TextureCoordNodes_zero_scale(void) {
     ecs_os_free(zero);
     ecs_fini(world);
 }
-
-void TextureCoordNodes_identity_plane(void) {
-}
-
-void TextureCoordNodes_identity_sphere(void) {
-}
-

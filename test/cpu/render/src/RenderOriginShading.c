@@ -212,7 +212,6 @@ void RenderOriginShading_wind_frame(void) {
     test_flt(at_zero.offset[0], 12.5f);
     test_flt(at_zero.offset[1], 3);
     test_flt(at_zero.sway, 0.25f);
-    test_assert(at_zero.origin_y == 0);
 
     /* The gust field moves back by the origin, wrapped to its period of 32 patches of 5 */
     ecs_entity_t focus = ecs_new(world);
@@ -233,7 +232,6 @@ void RenderOriginShading_wind_frame(void) {
     test_assert(at_zero.clock == 1234.5);
     test_assert(far.clock == at_zero.clock);
     test_assert(far.offset[0] >= 0 && far.offset[0] < 160);
-    test_assert(far.origin_y == 2048);
 
     /* The wave of the sway, along the wind: half a radian per gust patch */
     test_assert(wos_phase_distance(far.sway,
@@ -244,14 +242,11 @@ void RenderOriginShading_wind_frame(void) {
 void RenderOriginShading_wind_pack_base(void) {
     // render/render_origin_shading
     WindSway sway = {.bend = 1, .height = 2, .base = 3};
-    box_render_wind_t wind = {.direction = {1, 0}, .speed = 2, .frequency = 0.05f,
-        .origin_y = 100};
     box_render_material_t record;
     ecs_os_memset_t(&record, 0, box_render_material_t);
-    box_render_wind_pack(&record, &sway, &wind);
+    box_render_wind_pack(&record, &sway, 0, 100);
     test_flt(record.wind_base, -97);
 
-    wind.origin_y = 0;
-    box_render_wind_pack(&record, &sway, &wind);
+    box_render_wind_pack(&record, &sway, 0, 0);
     test_flt(record.wind_base, 3);
 }

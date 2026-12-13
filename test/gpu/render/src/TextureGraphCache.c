@@ -674,24 +674,3 @@ void TextureGraphCache_eviction_under_budget(void) {
     tg_expect_shifted(world, tex, 1, 0.5f);
     ecs_fini(world);
 }
-
-void TextureGraphCache_animated_changes(void) {
-}
-
-void TextureGraphCache_time_zero_scale_still(void) {
-}
-
-void TextureGraphCache_rate_limits_updates(void) {
-}
-
-void TextureGraphCache_undrawn_skips_update(void) {
-}
-
-void TextureGraphCache_layer_amount_zero_skips_update(void) {
-}
-
-void TextureGraphCache_layer_normal_zero_skips_update(void) {
-}
-
-void TextureGraphCache_animated_static_part(void) {
-}

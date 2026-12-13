@@ -40,7 +40,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from integration import ANSI, ROOT, read_png
+import boxtools.guard
+import boxtools.png
+from boxtools import ANSI, ROOT
 
 START_TIMEOUT = 60
 DELTA_TIME = "0.016666667"
@@ -50,7 +52,6 @@ INPUT_FRAMES = 600
 WAIT_FRAMES = 60
 LOG_TAIL = 15
 TMP_ROOT = "/tmp/box"
-REFUSED = "cpu oversubscribed"
 
 
 class Failure(AssertionError):
@@ -200,7 +201,7 @@ class App:
                 if code is not None:
                     self.exit_code = code
                     tail = self.log_tail()
-                    kind = Refused if REFUSED in tail else Failure
+                    kind = Refused if code == boxtools.guard.REFUSED else Failure
                     raise kind("the app exited with %d before its port answered" % code,
                                None, None, tail)
                 try:
@@ -425,7 +426,7 @@ class App:
         with open(path, "wb") as f:
             f.write(body)
         try:
-            return read_png(path)
+            return boxtools.png.read_rgb(path)
         finally:
             if not self.out:
                 os.unlink(path)

@@ -85,7 +85,6 @@ override draw_range: bool = false;
 override material_emissive_map: bool = true;
 override material_orm_map: bool = true;
 
-const PI: f32 = 3.141592653589793;
 const MIN_ROUGHNESS: f32 = 0.045;
 
 @group(0) @binding(0) var<uniform> view: View;
@@ -149,6 +148,7 @@ const REFLECTION_NORMALIZE_MIN: f32 = 0.0;
 const REFLECTION_NORMALIZE_MAX: f32 = 2.0;
 
 #include "place.wgsl"
+#include "math.wgsl"
 
 struct VertexOut {
     @builtin(position) @invariant pos: vec4f,
@@ -502,7 +502,7 @@ fn vertex_shading_surface(v: VertexIn, shading: MeshShading, material: Material,
     }
     if (material_mapped(material) && !material_world(material) && !material_frame(material) &&
         surface_data.p[0].x == 1.0) {
-        o.uv = surface_sweep_lengths(v.uv, v.position, v.vertex) / material.mapping_size *
+        o.uv = surface_sweep_lengths(v.uv, v.vertex) / material.mapping_size *
             material.uv.xy + material.uv.zw;
     }
     if (surface_data.p[0].x != 0.0) {
@@ -518,13 +518,13 @@ fn vertex_shading_surface(v: VertexIn, shading: MeshShading, material: Material,
             }
         }
         var material_region = 2;
-        if (region == 0 || region == 1) {
+        if (surface_data.p[0].x >= 1.0 && surface_data.p[0].x <= 6.0) {
+            // A parametric surface is baked with the material region of each vertex
+            material_region = i32(surface_assets[v.vertex / 4u][v.vertex % 4u]);
+        } else if (region == 0 || region == 1) {
             material_region = region;
         } else if (region == 2 || region == 3 || region == 8 || region == 9) {
             material_region = 3;
-        }
-        if (surface_data.p[19].x != 0.0) {
-            material_region = i32(surface_assets[v.vertex / 4u][v.vertex % 4u]);
         }
         let packed = bitcast<u32>(surface_data.p[21][material_region]);
         if ((packed & 0x80000000u) != 0u) {

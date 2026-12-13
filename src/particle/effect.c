@@ -78,9 +78,9 @@ typedef struct box_particle_effects_t {
     ecs_vec_t stack;        /**< ecs_entity_t, scratch of the walks */
 } box_particle_effects_t;
 
-/** Singleton through which box_particle_burst_at finds the state of a world */
+/** Singleton that owns the state of the particle effects */
 typedef struct ParticleEffectState {
-    box_particle_effects_t *state; /**< The state, owned by the effects system */
+    box_particle_effects_t *state; /**< The state */
 } ParticleEffectState;
 
 static ECS_COMPONENT_DECLARE(ParticleEffectState);
@@ -748,8 +748,7 @@ ecs_entity_t box_particle_burst_at(
         world = ecs_get_stage(world, 0);
     }
 
-    const ParticleEffectState *state = ecs_singleton_get(world, ParticleEffectState);
-    box_particle_effects_t *s = state ? state->state : NULL;
+    box_particle_effects_t *s = box_state(world, ParticleEffectState);
     const ParticleSettings *settings = ecs_singleton_get(world, ParticleSettings);
     ParticleSettings budget = settings ? *settings : (ParticleSettings){0};
     box_particle_instance_t *inst = NULL;
@@ -1033,6 +1032,7 @@ void box_particle_effects_import(
     s->extract = box_render_particles_get(world);
 
     ECS_COMPONENT_DEFINE(world, ParticleEffectState);
+    box_state_hooks(world, ParticleEffectState, box_particle_effects_free);
     ecs_singleton_set(world, ParticleEffectState, { .state = s });
 
     ecs_system(world, {
@@ -1048,7 +1048,6 @@ void box_particle_effects_import(
         .phase = RenderExtract,
         .run = BoxParticleEffects,
         .ctx = s,
-        .ctx_free = box_particle_effects_free,
         .immediate = true
     });
 

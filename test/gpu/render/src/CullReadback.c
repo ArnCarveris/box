@@ -12,6 +12,7 @@
 
 void CullReadback_older_frame_never_replaces_newer(void) {
     // render_fixes/cull_readback_order
+    box_render_gpu_options_t options;
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
@@ -40,7 +41,9 @@ void CullReadback_older_frame_never_replaces_newer(void) {
     }
 
     test_assert(ecs_has(world, view, CullStatus));
-    test_bool(box_render_gpu_readback_delivery(world, BOX_RENDER_READBACK_HOLD), true);
+    test_bool(box_render_gpu_get_options(world, &options), true);
+    options.readback_delivery = BOX_RENDER_READBACK_HOLD;
+    test_bool(box_render_gpu_set_options(world, &options), true);
     for (i = 0; i < 4; i ++) {
         ecs_progress(world, 1.0f / 60);
         box_render_sync(world);
@@ -48,7 +51,9 @@ void CullReadback_older_frame_never_replaces_newer(void) {
     }
 
     int64_t before = ecs_get(world, view, CullStatus)->frame;
-    box_render_gpu_readback_delivery(world, BOX_RENDER_READBACK_NEWEST_FIRST);
+    box_render_gpu_get_options(world, &options);
+    options.readback_delivery = BOX_RENDER_READBACK_NEWEST_FIRST;
+    box_render_gpu_set_options(world, &options);
     int64_t last = before;
     for (i = 0; i < 4; i ++) {
         ecs_progress(world, 1.0f / 60);
@@ -99,6 +104,7 @@ void CullReadback_read_off_render_thread_aborts(void) {
 
 void CullReadback_older_frame_after_a_take_is_ignored(void) {
     // render_fixes/cull_readback_order
+    box_render_gpu_options_t options;
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
@@ -127,14 +133,18 @@ void CullReadback_older_frame_after_a_take_is_ignored(void) {
     }
 
     test_assert(ecs_has(world, view, CullStatus));
-    test_bool(box_render_gpu_readback_delivery(world, BOX_RENDER_READBACK_HOLD), true);
+    test_bool(box_render_gpu_get_options(world, &options), true);
+    options.readback_delivery = BOX_RENDER_READBACK_HOLD;
+    test_bool(box_render_gpu_set_options(world, &options), true);
     for (i = 0; i < 8; i ++) {
         ecs_progress(world, 1.0f / 60);
         box_render_sync(world);
         box_render_gpu_read_buffer(world, BOX_RENDER_BUFFER_FIRST, 0, sizeof(word), &word);
     }
 
-    box_render_gpu_readback_delivery(world, BOX_RENDER_READBACK_ONE_NEWEST);
+    box_render_gpu_get_options(world, &options);
+    options.readback_delivery = BOX_RENDER_READBACK_ONE_NEWEST;
+    box_render_gpu_set_options(world, &options);
     int64_t last = ecs_get(world, view, CullStatus)->frame;
     for (i = 0; i < 8; i ++) {
         ecs_progress(world, 1.0f / 60);

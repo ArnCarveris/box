@@ -1026,7 +1026,7 @@ static void box_mg_card_template(
     float width = n->width > 0.0f ? n->width : 1.0f;
     rows = rows > BOX_MG_CARD_SEGMENTS ? BOX_MG_CARD_SEGMENTS : rows;
     if (mesh) {
-        box_mg_value_copy(out, mesh);
+        box_mg_value_share(out, mesh);
     } else if (n->shape == MeshCardBent) {
         box_mg_card_sheet(&out->mesh, 3, rows, width, n->bend, false);
     } else {
@@ -1545,7 +1545,11 @@ static int box_mesh_crown_eval(
     int32_t i;
     int result = 0;
     (void)counts;
-    box_mg_value_copy(out, inputs[0]);
+    box_mg_value_share(out, inputs[0]);
+    if (normals > 0.0f) {
+        m->normals = box_mg_column_unique(m->normals);
+    }
+
     if (strength > 0.0f) {
         box_mg_mesh_data_add(m, BOX_MESH_DATA_OCCLUSION, 1, data);
         occlusion = data[BOX_MESH_DATA_OCCLUSION];

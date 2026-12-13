@@ -176,9 +176,11 @@ sun {
   // overhead, warm toward the low sun, and the distance does not turn brown
   Atmosphere: {
     sun: sun,
-    rayleigh: {scale_height: 8, scattering_scale: 1.15},
-    mie: {scale_height: 1.2, anisotropy: 0.8, scattering_scale: 0.4, tint: {255, 244, 232}},
-    ground_albedo: {60, 150, 170},
+    medium: {
+      rayleigh: {scale_height: 8, scattering_scale: 1.15},
+      mie: {scale_height: 1.2, anisotropy: 0.8, scattering_scale: 0.4, tint: {255, 244, 232}},
+      ground_albedo: {60, 150, 170}
+    },
     sun_disk_intensity: 8,
     sun_radius: 0.8,
     aerial_intensity: 2

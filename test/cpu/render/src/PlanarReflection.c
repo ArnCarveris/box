@@ -45,8 +45,7 @@ static uint32_t pipeline_of(
     ecs_world_t *world,
     ecs_entity_t e)
 {
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
+    box_render_draws_t *d = box_draws_state(world);
     const DrawSlot *slot = ecs_get(world, e, DrawSlot);
     test_assert(slot != NULL && slot->batch >= 0);
 

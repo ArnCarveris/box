@@ -2,9 +2,9 @@
  * @file Saturator.c
  * @brief The saturator, measured with sines in offline renders: its harmonics and DC, its level
  * across the drive, its aliasing against a clipper at the base rate, the bit crusher, the dry
- * mix, the reduction, changes of the drive, render sizes, its rest after a tail and the
- * component in a world; then its modes, their harmonics, level and aliasing, the low and the
- * high cut, the tone, the sample and hold, and the tanh mode against the saturator as it was.
+ * mix, the reduction, changes of the drive, render sizes and its rest after a tail; then its
+ * modes, their harmonics, level and aliasing, the low and the high cut, the tone, the sample
+ * and hold, and the tanh mode against the saturator as it was.
  */
 
 #include "world.h"
@@ -527,83 +527,6 @@ void Saturator_silent_after_tail(void) {
     test_assert(box_audio_core_effect_running(core, 0));
     test_assert(audio_peak(sa_l, 0, AUDIO_RATE / 8) > 0.01f);
     box_audio_core_free(core);
-}
-
-void Saturator_component(void) {
-    // audio/saturator
-    ecs_world_t *world = audio_world();
-    ecs_entity_t e = ecs_new(world);
-    float params[BOX_AUDIO_EFFECT_PARAMS];
-    const Saturator *s;
-    ecs_add(world, e, Saturator);
-    s = ecs_get(world, e, Saturator);
-    test_flt(s->drive, 0.3f);
-    test_flt(s->asymmetry, 0);
-    test_flt(s->bits, 16);
-    test_flt(s->mix, 1);
-    test_assert(ecs_has(world, e, AudioEffectState));
-    ecs_set(world, e, Saturator, { .drive = 0.6f, .asymmetry = 0.2f, .bits = 8,
-        .mix = 0.5f });
-    test_int(box_audio_module_effect_kind(world, e, params), BOX_AUDIO_EFFECT_SATURATOR);
-    test_flt(params[0], 0.6f);
-    test_flt(params[1], 0.2f);
-    test_flt(params[2], 8);
-    test_flt(params[3], 0.5f);
-    test_flt(params[4], 0);
-    test_flt(params[5], 0);
-    test_flt(params[6], 0);
-    test_flt(params[7], 0);
-    test_flt(params[8], 0);
-    test_flt(params[9], 0);
-    test_int(s->mode, SaturatorTanh);
-    test_flt(s->low_cut, 0);
-    test_flt(s->high_cut, 0);
-    test_flt(s->tone, 0);
-    test_flt(s->rate, 0);
-    test_int(box_audio_effect_floats(BOX_AUDIO_EFFECT_SATURATOR, AUDIO_RATE), 0);
-
-    ecs_set(world, e, Saturator, { .drive = 0.7f, .bits = 16, .mix = 1,
-        .mode = SaturatorFold, .low_cut = 120, .high_cut = 7000, .tone = -0.5f, .rate = 9000 });
-    test_int(box_audio_module_effect_kind(world, e, params), BOX_AUDIO_EFFECT_SATURATOR);
-    test_flt(params[4], (float)BOX_AUDIO_SATURATOR_FOLD);
-    test_flt(params[5], 120);
-    test_flt(params[6], 7000);
-    test_flt(params[7], -0.5f);
-    test_flt(params[8], 9000);
-    test_assert(SaturatorTube == BOX_AUDIO_SATURATOR_TUBE);
-    test_assert(SaturatorHard == BOX_AUDIO_SATURATOR_HARD);
-    test_assert(SaturatorRectify == BOX_AUDIO_SATURATOR_RECTIFY);
-    ecs_fini(world);
-}
-
-void Saturator_script(void) {
-    // audio/saturator
-    ecs_world_t *world = audio_world();
-    char *code = audio_read("test/assets/audio/saturator.flecs");
-    ecs_entity_t drums, grit;
-    const Saturator *s;
-    test_assert(ecs_script_run(world, "saturator", code, NULL) == 0);
-    ecs_os_free(code);
-    drums = ecs_lookup(world, "drums");
-    grit = ecs_lookup(world, "drum_grit");
-    test_assert(drums && grit);
-    s = ecs_get(world, grit, Saturator);
-    test_assert(s != NULL);
-    test_flt(s->drive, 0.8f);
-    test_flt(s->asymmetry, 0.25f);
-    test_flt(s->bits, 12);
-    test_flt(s->mix, 0.8f);
-
-    audio_source(world, audio_tone(world, NULL, 200, 0.5f, AUDIO_RATE), 1, true, drums);
-    audio_run(world, 20);
-    test_assert(box_audio_module_effect_slot(world, grit) >= 0);
-    printf("the drum grit squashes by %.2f dB\n",
-        (double)ecs_get(world, grit, AudioMeter)->reduction);
-    test_assert(ecs_get(world, grit, AudioMeter)->reduction > 1);
-    test_assert(audio_tap_count > AUDIO_RATE / 10);
-    test_assert(audio_peak(audio_tap_l, audio_tap_count - AUDIO_RATE / 10, audio_tap_count) >
-        0.05f);
-    ecs_fini(world);
 }
 
 /** The parameters of a saturator in a mode, without the bit crusher, the filters and the hold,

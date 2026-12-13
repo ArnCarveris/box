@@ -48,14 +48,8 @@ void box_gpu_star_fields_init(
     box_gpu_t *gpu)
 {
     box_gpu_star_fields_t *f = ecs_os_calloc_t(box_gpu_star_fields_t);
-    WGPUBindGroupLayoutEntry entry = {
-        .binding = 0,
-        .visibility = WGPUShaderStage_Vertex,
-        .buffer = {
-            .type = WGPUBufferBindingType_Uniform,
-            .minBindingSize = sizeof(box_gpu_star_uniforms_t)
-        }
-    };
+    WGPUBindGroupLayoutEntry entry = box_gpu_entry_uniform(0, WGPUShaderStage_Vertex,
+        sizeof(box_gpu_star_uniforms_t));
     f->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 1, .entries = &entry });
     WGPUBindGroupLayout groups[2] = { gpu->view_layout, f->layout };
@@ -320,8 +314,8 @@ bool box_gpu_star_fields_draw(
         wgpuRenderPassEncoderSetBindGroup(pass, 1, group, 0, NULL);
         wgpuRenderPassEncoderDraw(pass, 6, (uint32_t)fields[i].count, 0, 0);
         wgpuBindGroupRelease(group);
-        box_gpu_count(gpu, BOX_GPU_STAT_DRAW);
-        box_gpu_count(gpu, BOX_GPU_STAT_STAR_FIELD);
+        gpu->pending.draws ++;
+        gpu->pending.star_fields ++;
     }
 
 done:

@@ -59,4 +59,95 @@ double box_path_signed_area(
     const float *points,
     int32_t count);
 
+/** Test whether a list of points holds more than one distinct position.
+ *
+ * @param points The points
+ * @param count Number of points
+ * @param stride Floats from one point to the next
+ * @param dimensions Coordinates compared per point
+ * @return True when a point differs from the first
+ */
+bool box_path_spans(
+    const float *points,
+    int32_t count,
+    int32_t stride,
+    int32_t dimensions);
+
+/** Check that an entity holds a usable 2D or 3D path: it has the path component, the path is
+ * valid, closed or open as required and spans more than one point, and a closed 2D path has
+ * three points and an area.
+ *
+ * Without a points vector the span is that of the control points, and the point count and
+ * area are not checked.
+ *
+ * @param world The world
+ * @param entity The path entity
+ * @param three True to check Path3D, false to check Path2D
+ * @param closed 1 if the path must be closed, 0 if it must be open, -1 if either
+ * @param steps Steps of each curve segment, 0 for the default
+ * @param points Receives the samples of the path, vec2 or vec3, or NULL to not sample
+ * @return NULL if the path is usable, otherwise the reason it is not
+ */
+const char* box_path_check(
+    const ecs_world_t *world,
+    ecs_entity_t entity,
+    bool three,
+    int32_t closed,
+    int steps,
+    ecs_vec_t *points);
+
+/** Test whether segments ab and cd intersect, ignoring segments that share an endpoint.
+ *
+ * @param a Start of the first segment
+ * @param b End of the first segment
+ * @param c Start of the second segment
+ * @param d End of the second segment
+ * @return True if the segments intersect and share no endpoint
+ */
+bool box_intersects(
+    const float *a,
+    const float *b,
+    const float *c,
+    const float *d);
+
+/** Even-odd point in polygon test over profile points linked by their next index (w).
+ *
+ * @param points The profile points
+ * @param count Number of points
+ * @param x The x coordinate of the test point
+ * @param z The z coordinate of the test point
+ * @return True if the point is inside
+ */
+bool box_polygon_contains(
+    const vec4 *points,
+    int count,
+    float x,
+    float z);
+
+/** Triangulate a profile by bridging holes into the outer ring and ear clipping.
+ *
+ * @param points The profile points, outer ring first followed by hole rings
+ * @param count Number of points
+ * @param outer Number of points in the outer ring
+ * @param triangles Output vector of int triangle indices, cleared on failure
+ * @return True if triangulation succeeded
+ */
+bool box_triangulate(
+    const vec4 *points,
+    int count,
+    int outer,
+    ecs_vec_t *triangles);
+
+/** Check that a Sweep, Loft, Lathe or ProfileExtrusion resolves to a surface.
+ *
+ * @param world The world
+ * @param component The component of the value
+ * @param value The value
+ * @return NULL when the value resolves, otherwise the reason it does not
+ */
+const char* box_asset_shape_error(
+    const ecs_world_t *world,
+    ecs_entity_t component,
+    const void *value);
+
 #endif

@@ -160,7 +160,7 @@ static uint32_t cutout_mesh(
     const ShapeMesh *shape = ecs_get(world, e, ShapeMesh);
     test_assert(shape != NULL);
 
-    return shape->render_mesh ? shape->render_mesh : shape->mesh;
+    return shape->mesh;
 }
 
 void Material_alpha_cutoff_batches(void) {
@@ -367,11 +367,10 @@ static int32_t transmission_slots(
 static box_render_draws_t* transmission_draws(
     ecs_world_t *world)
 {
-    ecs_entity_t system = ecs_lookup(world, "box.render.extract.Draws");
-    const ecs_system_t *s = ecs_system_get(world, system);
-    test_assert(s != NULL && s->ctx != NULL);
+    box_render_draws_t *d = box_draws_state(world);
+    test_assert(d != NULL);
 
-    return s->ctx;
+    return d;
 }
 
 /** Where a component of a permutation is: missing, on the instance or on its prefab */
@@ -721,10 +720,8 @@ static const box_render_material_t* mapping_record(
     ecs_world_t *world,
     ecs_entity_t e)
 {
-    ecs_entity_t system = ecs_lookup(world, "box.render.extract.Draws");
-    const ecs_system_t *s = ecs_system_get(world, system);
-    test_assert(s != NULL && s->ctx != NULL);
-    box_render_draws_t *d = s->ctx;
+    box_render_draws_t *d = box_draws_state(world);
+    test_assert(d != NULL);
     const MaterialId *id = ecs_get(world, e, MaterialId);
     test_assert(id != NULL);
     test_assert(id->value < (uint32_t)ecs_vec_count(&d->materials.records));
@@ -1211,7 +1208,7 @@ void Material_texture_mapping_frame_no_stream(void) {
         box_draw_batch_t *batch = frame_batch_of(world, shapes[i], &slot);
         test_assert(!batch->key.frame);
         test_assert(box_draws_slot_frame(batch, slot) == NULL);
-        test_int(ecs_vec_count(&batch->frames), 0);
+        test_int(ecs_vec_count(&batch->streams[BOX_RENDER_STREAM_FRAME]), 0);
         test_assert(box_draws_batch_store(d, batch) != &d->stores[BOX_DRAWS_STORE_FRAME]);
         test_uint(box_draws_batch_kinds(batch) & BOX_DRAW_FRAME, 0);
     }

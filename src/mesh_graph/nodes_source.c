@@ -70,7 +70,7 @@ static int box_mesh_shape_capture(
     }
 
     const ShapeMesh *sm = ecs_get(world, e, ShapeMesh);
-    uint32_t handle = sm ? (sm->render_mesh ? sm->render_mesh : sm->mesh) : 0;
+    uint32_t handle = sm ? sm->mesh : 0;
     const box_mesh_t *mesh = handle
         ? box_mesh_cache_get(box_mesh_cache_of(world), handle)
         : NULL;

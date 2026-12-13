@@ -83,7 +83,6 @@ typedef struct box_audio_timeline_stats_t {
 /** The timeline of the Transport singleton, in tempo.c */
 typedef struct box_audio_timeline_t {
     bool playing;           /**< Whether it played in the last frame */
-    uint32_t serial;        /**< Serial of the output it is anchored to */
     double written;         /**< Position the module wrote last, a different one is a seek */
     float tempo;            /**< Tempo applied, clamped */
     bool loop;              /**< Loop applied */
@@ -99,12 +98,10 @@ typedef struct box_audio_timeline_t {
     box_audio_timeline_hook_t hooks[BOX_AUDIO_TIMELINE_HOOKS]; /**< Users of the window */
     int32_t hook_count;     /**< Hooks in hooks */
     uint32_t click;         /**< Sound id of the click of the metronome, 0 before it is sent */
-    uint32_t click_serial;  /**< Serial of the output the click was sent to */
     bool beat_wanted;       /**< Something in the core reads its beat clock, which the timeline
                              *   keeps in step with BEAT commands; set each frame before the
                              *   update by the modulators and the effects that read it */
-    uint32_t beat_serial;   /**< Serial of the output whose beat clock the timeline keeps, 0
-                             *   for none */
+    bool beat_sent;         /**< The output has the beat clock, which the timeline keeps */
     box_audio_timeline_stats_t stats; /**< Counters */
 } box_audio_timeline_t;
 
@@ -121,6 +118,17 @@ void box_audio_timeline_init(
  */
 void box_audio_timeline_fini(
     box_audio_module_t *state);
+
+/** Forget the output that is gone: the hooks drop what they sent, a timeline that played
+ * starts again on the next output from its position, and the click and the beat clock are
+ * sent again.
+ *
+ * @param world The world
+ * @param state The state
+ */
+void box_audio_timeline_forget(
+    ecs_world_t *world,
+    struct box_audio_module_t *state);
 
 /** Once per frame, into the batch of the frame: follow the Transport (start, stop, seek,
  * tempo and loop changes), compute the lookahead window, schedule the metronome, call the

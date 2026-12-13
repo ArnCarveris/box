@@ -44,55 +44,18 @@ static void box_gpu_grass_layouts(
     box_gpu_grass_t *s)
 {
     WGPUBindGroupLayoutEntry place[4] = {
-        {
-            .binding = 0,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = {
-                .type = WGPUBufferBindingType_Uniform,
-                .hasDynamicOffset = true,
-                .minBindingSize = sizeof(box_gpu_grass_params_t)
-            }
-        },
-        {
-            .binding = 1,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_Storage }
-        },
-        {
-            .binding = 2,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_Storage }
-        },
-        {
-            .binding = 3,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_Storage }
-        }
+        box_gpu_entry_dynamic(0, WGPUShaderStage_Compute, sizeof(box_gpu_grass_params_t)),
+        box_gpu_entry_storage(1, WGPUShaderStage_Compute),
+        box_gpu_entry_storage(2, WGPUShaderStage_Compute),
+        box_gpu_entry_storage(3, WGPUShaderStage_Compute)
     };
     WGPUBindGroupLayoutEntry draw[2] = {
-        {
-            .binding = 0,
-            .visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
-            .buffer = {
-                .type = WGPUBufferBindingType_Uniform,
-                .hasDynamicOffset = true,
-                .minBindingSize = sizeof(box_gpu_grass_params_t)
-            }
-        },
-        {
-            .binding = 1,
-            .visibility = WGPUShaderStage_Vertex,
-            .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-        }
+        box_gpu_entry_dynamic(0, WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
+            sizeof(box_gpu_grass_params_t)),
+        box_gpu_entry_readonly(1, WGPUShaderStage_Vertex, 0)
     };
-    WGPUBindGroupLayoutEntry hiz = {
-        .binding = 0,
-        .visibility = WGPUShaderStage_Compute,
-        .texture = {
-            .sampleType = WGPUTextureSampleType_UnfilterableFloat,
-            .viewDimension = WGPUTextureViewDimension_2D
-        }
-    };
+    WGPUBindGroupLayoutEntry hiz = box_gpu_entry_texture(0, WGPUShaderStage_Compute,
+        WGPUTextureSampleType_UnfilterableFloat, WGPUTextureViewDimension_2D);
     s->place_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 4, .entries = place });
     s->hiz_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
@@ -895,15 +858,7 @@ uint32_t box_gpu_grass_params(
     out->shape[1] = g->clump[1];
     out->shape[2] = g->variation;
     out->shape[3] = g->fold;
-    out->wind_field[0] = g->wind_direction[0];
-    out->wind_field[1] = g->wind_direction[1];
-    out->wind_field[2] = g->wind_offset[0];
-    out->wind_field[3] = g->wind_offset[1];
-    out->wind_strength[0] = g->wind_speed;
-    out->wind_strength[1] = g->wind_gust;
-    out->wind_strength[2] = g->wind_frequency;
-    out->wind_strength[3] = g->wind_sway;
-    out->wind_time[0] = g->wind_phase;
+    box_render_grass_wind(&packet->wind, out->wind_field, out->wind_strength, out->wind_time);
 
     return (uint32_t)n;
 }
@@ -1212,7 +1167,7 @@ bool box_gpu_grass_draw(
         wgpuRenderPassEncoderSetBindGroup(pass, 1, e->draw_group, 1, &e->offset);
         for (l = 0; l < BOX_GRASS_LODS; l ++) {
             wgpuRenderPassEncoderDrawIndirect(pass, e->counters, (uint64_t)l * 16u);
-            box_gpu_count(gpu, BOX_GPU_STAT_DRAW);
+            gpu->pending.draws ++;
         }
 
         result = true;

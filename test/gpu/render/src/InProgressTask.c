@@ -122,6 +122,7 @@ void InProgressTask_first_frame_compiles(void) {
 }
 
 void InProgressTask_held_compile_blocks(void) {
+    box_render_gpu_options_t options;
     ecs_world_t *world = task_world();
     const InProgressTask *t = NULL;
     int32_t i;
@@ -137,7 +138,9 @@ void InProgressTask_held_compile_blocks(void) {
     fputs(task_magenta, f);
     fclose(f);
 
-    test_bool(box_render_gpu_compile_delivery(world, BOX_RENDER_COMPILE_HOLD), true);
+    test_bool(box_render_gpu_get_options(world, &options), true);
+    options.compile_delivery = BOX_RENDER_COMPILE_HOLD;
+    test_bool(box_render_gpu_set_options(world, &options), true);
     ecs_entity_t blit = ecs_lookup(world, "box.shader.builtin.blit");
     test_assert(blit != 0);
     ecs_set(world, blit, Shader, {.path = magenta});
@@ -151,7 +154,9 @@ void InProgressTask_held_compile_blocks(void) {
         test_assert(t->blocking >= 1);
     }
 
-    test_bool(box_render_gpu_compile_delivery(world, BOX_RENDER_COMPILE_AT_ONCE), true);
+    test_bool(box_render_gpu_get_options(world, &options), true);
+    options.compile_delivery = BOX_RENDER_COMPILE_AT_ONCE;
+    test_bool(box_render_gpu_set_options(world, &options), true);
     for (i = 0; i < 10 && box_task_find(t, BOX_TASK_SHADERS); i ++) {
         t = task_frame(world);
     }
@@ -164,6 +169,7 @@ void InProgressTask_held_compile_blocks(void) {
 }
 
 void InProgressTask_held_pipeline_blocks(void) {
+    box_render_gpu_options_t options;
     ecs_world_t *world = task_world();
     const InProgressTask *t = NULL;
     box_render_gpu_stats_t before, stats;
@@ -177,7 +183,9 @@ void InProgressTask_held_pipeline_blocks(void) {
     test_bool(box_render_gpu_stats(world, &before), true);
     test_int(before.pipelines_building, 0);
 
-    test_bool(box_render_gpu_compile_delivery(world, BOX_RENDER_COMPILE_HOLD), true);
+    test_bool(box_render_gpu_get_options(world, &options), true);
+    options.compile_delivery = BOX_RENDER_COMPILE_HOLD;
+    test_bool(box_render_gpu_set_options(world, &options), true);
     ecs_entity_t cube = ecs_new(world);
     ecs_set(world, cube, Box, {1, 1, 1});
     ecs_set(world, cube, Position, {1, 0, 0});
@@ -206,7 +214,9 @@ void InProgressTask_held_pipeline_blocks(void) {
         test_assert(t->blocking >= 1);
     }
 
-    test_bool(box_render_gpu_compile_delivery(world, BOX_RENDER_COMPILE_AT_ONCE), true);
+    test_bool(box_render_gpu_get_options(world, &options), true);
+    options.compile_delivery = BOX_RENDER_COMPILE_AT_ONCE;
+    test_bool(box_render_gpu_set_options(world, &options), true);
     for (i = 0; i < 10 && box_task_find(t, BOX_TASK_SHADERS); i ++) {
         t = task_frame(world);
     }
@@ -221,6 +231,7 @@ void InProgressTask_held_pipeline_blocks(void) {
 }
 
 void InProgressTask_fini_with_held_pipeline(void) {
+    box_render_gpu_options_t options;
     ecs_world_t *world = task_world();
     box_render_gpu_stats_t stats;
     int32_t i;
@@ -229,7 +240,9 @@ void InProgressTask_fini_with_held_pipeline(void) {
         task_frame(world);
     }
 
-    test_bool(box_render_gpu_compile_delivery(world, BOX_RENDER_COMPILE_HOLD), true);
+    test_bool(box_render_gpu_get_options(world, &options), true);
+    options.compile_delivery = BOX_RENDER_COMPILE_HOLD;
+    test_bool(box_render_gpu_set_options(world, &options), true);
     ecs_entity_t cube = ecs_new(world);
     ecs_set(world, cube, Box, {1, 1, 1});
     ecs_set(world, cube, Position, {-1, 0, 0});
@@ -244,6 +257,7 @@ void InProgressTask_fini_with_held_pipeline(void) {
 }
 
 void InProgressTask_background_pipelines(void) {
+    box_render_gpu_options_t options;
     ecs_world_t *world = task_world_new(false);
     box_render_gpu_stats_t stats;
     ecs_singleton_set(world, Scene, {.shader_features.Extended.blend_modes = true});
@@ -254,7 +268,9 @@ void InProgressTask_background_pipelines(void) {
     }
 
     test_assert(box_task_find(t, BOX_TASK_SHADERS) == NULL);
-    test_bool(box_render_gpu_compile_delivery(world, BOX_RENDER_COMPILE_HOLD), true);
+    test_bool(box_render_gpu_get_options(world, &options), true);
+    options.compile_delivery = BOX_RENDER_COMPILE_HOLD;
+    test_bool(box_render_gpu_set_options(world, &options), true);
     ecs_entity_t cube = ecs_new(world);
     ecs_set(world, cube, Box, {1, 1, 1});
     ecs_set(world, cube, Position, {1, 0, 0});
@@ -271,7 +287,9 @@ void InProgressTask_background_pipelines(void) {
         test_assert(!i || box_task_find(t, BOX_TASK_SHADERS) != NULL);
     }
 
-    test_bool(box_render_gpu_compile_delivery(world, BOX_RENDER_COMPILE_AT_ONCE), true);
+    test_bool(box_render_gpu_get_options(world, &options), true);
+    options.compile_delivery = BOX_RENDER_COMPILE_AT_ONCE;
+    test_bool(box_render_gpu_set_options(world, &options), true);
     for (i = 0; i < 1000 && box_task_find(t, BOX_TASK_SHADERS); i ++) {
         t = task_frame(world);
         test_bool(box_render_gpu_stats(world, &stats), true);
@@ -294,6 +312,7 @@ void InProgressTask_background_pipelines(void) {
 }
 
 void InProgressTask_failed_pipeline_ends_task(void) {
+    box_render_gpu_options_t options;
     ecs_world_t *world = task_world_new(false);
     box_render_gpu_stats_t before, stats;
     int32_t i;
@@ -313,12 +332,16 @@ void InProgressTask_failed_pipeline_ends_task(void) {
 
     ecs_entity_t mesh = ecs_lookup(world, "box.shader.builtin.mesh");
     test_assert(mesh != 0);
-    test_bool(box_render_gpu_compile_delivery(world, BOX_RENDER_COMPILE_HOLD), true);
+    test_bool(box_render_gpu_get_options(world, &options), true);
+    options.compile_delivery = BOX_RENDER_COMPILE_HOLD;
+    test_bool(box_render_gpu_set_options(world, &options), true);
     ecs_set(world, mesh, Shader, {.path = unbound});
     ecs_log_set_level(-4);
     t = task_frame(world);
     test_assert(box_task_find(t, BOX_TASK_SHADERS) != NULL);
-    test_bool(box_render_gpu_compile_delivery(world, BOX_RENDER_COMPILE_AT_ONCE), true);
+    test_bool(box_render_gpu_get_options(world, &options), true);
+    options.compile_delivery = BOX_RENDER_COMPILE_AT_ONCE;
+    test_bool(box_render_gpu_set_options(world, &options), true);
     for (i = 0; i < 1000 && box_task_find(t, BOX_TASK_SHADERS); i ++) {
         t = task_frame(world);
     }

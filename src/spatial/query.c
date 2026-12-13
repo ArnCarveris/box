@@ -130,7 +130,7 @@ static void box_spatial_ray_mover(
     int32_t i, count = ecs_vec_count(&m->members);
     if (tree) {
         w->mover = m;
-        box_bvh_ray_placed(tree, &m->pose[0][0], &w->ray, &w->reach,
+        box_bvh_ray_placed(tree, &m->pose, &w->ray, &w->reach,
             box_spatial_visit_member, w);
     } else {
         for (i = 0; i < count; i ++) {
@@ -589,7 +589,7 @@ int32_t box_spatial_expand_box(
     if (tree) {
         ecs_vec_t *found = &index->found;
         ecs_vec_clear(found);
-        box_bvh_overlap_placed(tree, &m->pose[0][0], min, max, box_spatial_visit_candidate,
+        box_bvh_overlap_placed(tree, &m->pose, min, max, box_spatial_visit_candidate,
             found);
         int32_t *items = ecs_vec_first(found);
         if (ecs_vec_count(found) > 1) {
@@ -767,7 +767,7 @@ int32_t box_spatial_mover_walk(
         }
 
         const box_bvh_t *tree = box_spatial_mover_tree(index, i);
-        if (!tree || !mover_visit(m->entity, &m->pose[0][0], ctx)) {
+        if (!tree || !mover_visit(m->entity, &m->pose, ctx)) {
             continue;
         }
 

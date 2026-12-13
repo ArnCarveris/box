@@ -22,13 +22,11 @@ typedef struct box_audio_module_t box_audio_module_t;
 /** The sound id of a sound entity in the core of the current output */
 typedef struct AudioSoundId {
     uint32_t id;      /**< Id of the sound in the core, 0 when not sent */
-    uint32_t serial;  /**< Serial of the output it was sent to */
 } AudioSoundId;
 
 /** What box.audio sent for a source */
 typedef struct AudioVoice {
     uint32_t handle;        /**< Voice handle, 0 when the source has no voice */
-    uint32_t serial;        /**< Serial of the output the voice plays on */
     uint32_t sound;         /**< Sound id the voice plays */
     bool loop;              /**< Whether the voice loops */
     float volume;           /**< Volume sent, 0 for a Disabled source */
@@ -44,7 +42,6 @@ typedef struct AudioVoice {
 /** The timer and counters of an AudioEmitter */
 typedef struct AudioEmitterState {
     uint64_t next;          /**< Frame of the core clock of the next play */
-    uint32_t serial;        /**< Serial of the output the timer and active belong to */
     bool running;           /**< The timer runs: the emitter was enabled and playing in the
                              *   last frame */
     uint32_t restarts;      /**< Starts of the timer, which seed its first interval */
@@ -81,7 +78,6 @@ typedef struct box_audio_sample_t {
     float sample_rate;      /**< Frames per second of the file */
     int32_t refs;           /**< Sound entities that use it */
     uint32_t id;            /**< Id of the sound in the core, 0 when not sent */
-    uint32_t serial;        /**< Serial of the output it was sent to */
 } box_audio_sample_t;
 
 /** The decode of a sound file on the job system */
@@ -167,7 +163,6 @@ typedef struct box_audio_music_t {
     int32_t sent_count;     /**< Chunks in sent */
     int32_t slot;           /**< Stream of the core it plays on, -1 for none */
     uint32_t voice;         /**< Handle of the voice, 0 for none */
-    uint32_t serial;        /**< Serial of the output of the voice */
     uint32_t consumed;      /**< Consumed chunks seen in the status of the stream */
     int32_t at;             /**< Frames of the oldest sent chunk that played */
     int64_t position;       /**< Frame of the file that plays */
@@ -304,13 +299,11 @@ int32_t box_audio_target_bus(
 /** Get the sound id of a sound entity in the current output.
  *
  * @param world The world
- * @param state The state
  * @param sound The sound entity
  * @return The id, 0 when the output does not have the sound
  */
 uint32_t box_audio_sound_of(
     ecs_world_t *world,
-    const box_audio_module_t *state,
     ecs_entity_t sound);
 
 /** Check whether the SoundFile of a sound still decodes.
@@ -387,12 +380,10 @@ void box_audio_emitters_update(
  * sounds.
  *
  * @param world The world
- * @param state The state
  * @param shot The one shot
  */
 void box_audio_oneshot_forget(
     ecs_world_t *world,
-    const box_audio_module_t *state,
     const box_audio_oneshot_t *shot);
 
 /** Find the one shot of a voice.

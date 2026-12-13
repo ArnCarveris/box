@@ -195,7 +195,6 @@ void box_audio_emitter_point(
 
 void box_audio_oneshot_forget(
     ecs_world_t *world,
-    const box_audio_module_t *state,
     const box_audio_oneshot_t *shot)
 {
     AudioEmitterState *es;
@@ -204,7 +203,7 @@ void box_audio_oneshot_forget(
     }
 
     es = ecs_get_mut(world, shot->emitter, AudioEmitterState);
-    if (es && es->serial == state->serial && es->active > 0) {
+    if (es && es->active > 0) {
         es->active --;
     }
 
@@ -361,12 +360,6 @@ void box_audio_emitters_update(
             ecs_entity_t e = it.entities[i];
             AudioEmitterState *s = &es[i];
             WorldTransform buf;
-            if (s->serial != state->serial) {
-                s->serial = state->serial;
-                s->active = 0;
-                s->running = false;
-            }
-
             if (disabled || !em[i].playing) {
                 s->running = false;
                 continue;

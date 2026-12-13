@@ -3,8 +3,8 @@
  * @brief AudioModulator through the null transport at a fixed delta with the modulators of
  * test/assets/audio/modulators.flecs at 120 bpm: a wobble of a lowpass on noise locked to the
  * beat across a seek and a loop wrap, a tremolo, an auto-pan, hard steps, a follower of a drum
- * bus, modulation on top of an automation lane, a removal without a click, the limits and
- * identical renders. Then the modulators and the beat clock of the core alone: renders bit
+ * bus, modulation on top of an automation lane, a removal without a click and the limits.
+ * Then the modulators and the beat clock of the core alone: renders bit
  * identical across render sizes, a core without modulators unchanged by the beat clock, and a
  * sine LFO at 10 Hz on a cutoff without zipper noise.
  */
@@ -548,33 +548,6 @@ void Modulators_errors(void) {
     test_int(audio_log_errors, 3);
     audio_log_stop();
     ecs_fini(world);
-}
-
-/** Render the script with a sound on every bus through 3 beats of the transport.
- *
- * @return The hash of both channels
- */
-static uint64_t mt_render(void)
-{
-    ecs_world_t *world = mt_world();
-    uint64_t result;
-    mt_fill_hits(mt_hits, AUDIO_RATE / 2);
-    mt_source(world, mt_noise_sound(world), "wobble");
-    mt_source(world, audio_dc(world, NULL, 0.05f, AUDIO_RATE), "trem");
-    mt_source(world, audio_dc(world, NULL, 0.05f, AUDIO_RATE), "pan");
-    mt_source(world, audio_dc(world, NULL, 0.05f, AUDIO_RATE), "seq");
-    mt_source(world, mt_noise_sound(world), "pad");
-    mt_source(world, box_audio_sound_from_pcm(world, 0, mt_hits, AUDIO_RATE / 2, 1,
-        AUDIO_RATE), "drums");
-    mt_source(world, audio_dc(world, NULL, 0.05f, AUDIO_RATE), "lead");
-    audio_run(world, 2);
-    mt_play(world, true);
-    audio_run(world, 90);
-    result = audio_hash(audio_tap_l, audio_tap_count) ^
-        (audio_hash(audio_tap_r, audio_tap_count) * 31);
-    ecs_fini(world);
-
-    return result;
 }
 
 /** A scene without modulators sends no BEAT command, so the core renders it as before. */

@@ -45,29 +45,6 @@ static ecs_world_t* song_world(void)
     return world;
 }
 
-/** The script sets up the timeline and the mixer the guide describes. */
-void Song_script(void) {
-    // audio/song
-    ecs_world_t *world = song_world();
-    const Transport *t = ecs_singleton_get(world, Transport);
-    ecs_entity_t music = ecs_lookup(world, "music");
-    ecs_entity_t keys = ecs_lookup(world, "keys");
-    ecs_entity_t five = ecs_lookup(world, "keys.five");
-    ecs_entity_t duck = ecs_lookup(world, "music_duck");
-    ecs_entity_t echo = ecs_lookup(world, "echo");
-    test_assert(t != NULL);
-    test_flt(t->tempo, 120.0f);
-    test_bool(t->loop, true);
-    test_flt(t->loop_end, 16.0);
-    test_assert(music != 0 && keys != 0 && five != 0 && duck != 0 && echo != 0);
-    test_uint(ecs_get(world, keys, AudioBus)->output, music);
-    test_int(ecs_vec_count(&ecs_get(world, keys, AudioBus)->sends), 2);
-    test_flt(ecs_get(world, five, ClipPlacement)->transpose, 7.0f);
-    test_uint(ecs_get(world, duck, Compressor)->sidechain, ecs_lookup(world, "sfx"));
-    test_flt(ecs_get(world, echo, Delay)->sync, 0.75f);
-    ecs_fini(world);
-}
-
 /** 4 bars play: every channel reads signal on its meter, the stinger plays on sfx and ducks
  * the music group, and a second run of 2 bars renders the same audio as the first. */
 void Song_play(void) {

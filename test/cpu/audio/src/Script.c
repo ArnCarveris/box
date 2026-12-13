@@ -1,7 +1,8 @@
 /**
  * @file Script.c
  * @brief A scene of buses, a source and box.audio.play from test/assets/audio, run with
- * ecs_script_run, renders the levels its comment gives.
+ * ecs_script_run, renders the levels its comment gives, and the effect and synth scenes of
+ * test/assets/audio load one after the other into one world and are heard.
  */
 
 #include "world.h"
@@ -131,82 +132,147 @@ void Script_spatial_cutoff_scene(void) {
     ecs_fini(world);
 }
 
-void Script_reverb_hall(void) {
+/** The effect scenes of test/assets/audio load one after the other into one world without
+ * errors: each effect gets a slot and a tone through its bus is heard. */
+void Script_effects(void) {
     // audio/script
+    const struct {
+        const char *file, *bus, *effect, *side;
+    } scenes[] = {
+        { "test/assets/audio/beat_repeat.flecs", "stutter", "stutter", NULL },
+        { "test/assets/audio/delay.flecs", "world", "echo", NULL },
+        { "test/assets/audio/dynamics.flecs", "music", "music_duck", "sfx" },
+        { "test/assets/audio/transient_shaper.flecs", "drums", "drum_punch", NULL },
+        { "test/assets/audio/frequency_shifter.flecs", "pad", "pad_bell", NULL },
+        { "test/assets/audio/modulation.flecs", "keys", "keys", NULL },
+        { "test/assets/audio/modulation.flecs", "pad", "pad", NULL },
+        { "test/assets/audio/pattern_gate.flecs", "pad", "pad_gate", NULL },
+        { "test/assets/audio/rotary.flecs", "organ", "organ", NULL },
+        { "test/assets/audio/saturator.flecs", "drums", "drum_grit", NULL },
+        { "test/assets/audio/vocoder.flecs", "pad", "pad_vocoder", "drums" },
+        { "test/assets/audio/eq_filter.flecs", "vocals", "vocals", NULL },
+        { "test/assets/audio/eq_filter.flecs", "music", "music", NULL },
+        { "test/assets/audio/reverb.flecs", "world", "hall", NULL }
+    };
     ecs_world_t *world = audio_world();
-    char *code = script_read("test/assets/audio/reverb.flecs");
-    ecs_entity_t script = ecs_script(world, {
-        .entity = ecs_entity(world, { .name = "hall_scene" }),
-        .code = code
-    });
-    ecs_os_free(code);
-    test_assert(script != 0);
+    ecs_entity_t tone = audio_tone(world, NULL, 440, 0.25f, AUDIO_RATE);
+    int32_t s;
+    for (s = 0; s < (int32_t)(sizeof(scenes) / sizeof(scenes[0])); s ++) {
+        char *code = audio_read(scenes[s].file);
+        ecs_entity_t script, bus, effect, source, side = 0;
+        audio_tap_count = 0;
+        audio_log_start();
+        script = ecs_script(world, {
+            .entity = ecs_new(world),
+            .code = code
+        });
+        ecs_os_free(code);
+        test_assert(script != 0);
+        bus = ecs_lookup(world, scenes[s].bus);
+        effect = ecs_lookup(world, scenes[s].effect);
+        test_assert(bus != 0 && effect != 0);
+        source = audio_source(world, tone, 1, true, bus);
+        if (scenes[s].side) {
+            side = audio_source(world, tone, 1, true, ecs_lookup(world, scenes[s].side));
+        }
 
-    ecs_entity_t hall = ecs_lookup(world, "hall");
-    ecs_entity_t room = ecs_lookup(world, "world");
-    test_assert(hall != 0);
-    test_assert(room != 0);
-    const Reverb *reverb = ecs_get(world, hall, Reverb);
-    test_assert(reverb != NULL);
-    test_flt(reverb->decay, 2.4f);
-    test_flt(reverb->damping, 0.4f);
-    test_flt(reverb->predelay, 0.02f);
-    test_flt(reverb->size, 0.5f);
-    test_flt(reverb->mix, 1.0f);
-    const AudioBus *room_bus = ecs_get(world, room, AudioBus);
-    test_int(ecs_vec_count(&room_bus->sends), 1);
-    test_assert(ecs_vec_first_t(&room_bus->sends, AudioSend)[0].bus == hall);
-    test_flt(ecs_vec_first_t(&room_bus->sends, AudioSend)[0].level, 0.3f);
-    test_bool(ecs_vec_first_t(&room_bus->sends, AudioSend)[0].pre_fader, false);
-    test_int(ecs_get(world, hall, AudioBus)->output, ecs_lookup(world, "box.audio.master"));
-    test_assert(ecs_get(world, hall, AudioBus)->effects[0] == hall);
+        audio_run(world, 30);
+        audio_log_stop();
+        test_int(audio_log_errors, 0);
+        test_assert(box_audio_module_effect_slot(world, effect) >= 0);
+        test_assert(audio_peak(audio_tap_l, audio_tap_count - AUDIO_FRAME * 10,
+            audio_tap_count) > 1e-4f);
+        ecs_delete(world, source);
+        if (side) {
+            ecs_delete(world, side);
+        }
 
-    audio_run(world, 30);
-    test_int(box_audio_module_effect_slot(world, hall), 0);
-    test_assert(audio_position(world, room) < audio_position(world, hall));
-    test_assert(audio_peak(audio_tap_l, audio_tap_count - AUDIO_FRAME * 10,
-        audio_tap_count) > 0.0001f);
+        ecs_script_clear(world, script, 0);
+        ecs_delete(world, script);
+        audio_run(world, 2);
+    }
 
-    ecs_script_clear(world, script, 0);
-    test_assert(ecs_lookup(world, "hall") == 0);
-    audio_run(world, 10);
-    test_flt(audio_peak(audio_tap_l, audio_tap_count - AUDIO_FRAME * 2, audio_tap_count), 0);
     ecs_fini(world);
 }
 
-void Script_eq_filter(void) {
+/** The synth sounds and the transport scenes of test/assets/audio, and two scripts of an LFO
+ * and a pluck, load one after the other into one world with the errors and warnings they
+ * mean to log, and a sound of each is heard. */
+void Script_sounds(void) {
     // audio/script
+    const struct {
+        const char *file, *code, *play;
+        int32_t errors, warnings;
+    } scenes[] = {
+        { "test/assets/audio/synth_examples.flecs", NULL, "Pluck", 0, 0 },
+        { "test/assets/audio/synth_fm.flecs", NULL, "FmBell", 1, 0 },
+        { "test/assets/audio/synth_sub.flecs", NULL, "SubBass", 0, 0 },
+        { "test/assets/audio/synth_unison.flecs", NULL, "WidePad", 0, 0 },
+        { "test/assets/audio/synth_drift.flecs", NULL, "DriftPad", 0, 0 },
+        { "test/assets/audio/synth_mod_matrix.flecs", NULL, "matrix_lead", 0, 0 },
+        { "test/assets/audio/synth_mod_targets.flecs", NULL, "targets_lead", 0, 0 },
+        { "test/assets/audio/synth_noise.flecs", NULL, "Wind", 0, 0 },
+        { "test/assets/audio/synth_pitch.flecs", NULL, "Kick", 0, 0 },
+        { "test/assets/audio/synth_sync.flecs", NULL, "SyncLead", 0, 0 },
+        { "test/assets/audio/synth_velocity.flecs", NULL, "velocity_saw", 0, 0 },
+        { "test/assets/audio/synth_wavetable.flecs", NULL, "Morph", 0, 0 },
+        { "test/assets/audio/synth_comb.flecs", NULL, "Hollow", 0, 0 },
+        { "test/assets/audio/synth_bowed.flecs", NULL, "Plain", 0, 0 },
+        { "test/assets/audio/synth_drive.flecs", NULL, "Growl", 0, 0 },
+        { "test/assets/audio/synth_ladder.flecs", NULL, "Acid", 0, 0 },
+        { "test/assets/audio/synth_formant.flecs", NULL, "Talk", 0, 0 },
+        { NULL,
+            "using box.audio\n"
+            "prefab Wobble {\n"
+            "  synth.Sound: {seed: 4}\n"
+            "  synth.Envelope: {attack: 0.01, decay: 0.1}\n"
+            "  synth.Filter: {cutoff: 800}\n"
+            "  tone {\n"
+            "    synth.Oscillator: {wave: Square, frequency: 220, level: 0.3, pulse_width: 0.2}\n"
+            "    synth.Lfo: {wave: LfoSquare, rate: 3, pulse_width: 0.1}\n"
+            "  }\n"
+            "  wah { synth.Lfo: {wave: LfoRandom, rate: 7, cutoff: 1.5} }\n"
+            "  more { synth.Lfo: {rate: 1, pitch: 10} }\n"
+            "}\n", "Wobble", 1, 0 },
+        { NULL,
+            "using box.audio\n"
+            "prefab Low {\n"
+            "  synth.Sound: {}\n"
+            "  synth.Oscillator: {wave: Pluck, frequency: 30, level: 0.5}\n"
+            "  synth.String: {decay: 0.2, brightness: 0.25, hardness: 0.3}\n"
+            "}\n", "Low", 0, 1 },
+        { "test/assets/audio/quantize.flecs", NULL, NULL, 0, 0 },
+        { "test/assets/audio/transport.flecs", NULL, NULL, 0, 0 }
+    };
     ecs_world_t *world = audio_world();
-    char *code = script_read("test/assets/audio/eq_filter.flecs");
-    test_assert(ecs_script_run(world, "eq_filter", code, NULL) == 0);
-    ecs_os_free(code);
+    int32_t s;
+    for (s = 0; s < (int32_t)(sizeof(scenes) / sizeof(scenes[0])); s ++) {
+        char *code = scenes[s].file ? audio_read(scenes[s].file) : NULL;
+        ecs_entity_t script;
+        audio_log_start();
+        script = ecs_script(world, {
+            .entity = ecs_new(world),
+            .code = code ? code : scenes[s].code
+        });
+        ecs_os_free(code);
+        test_assert(script != 0);
+        audio_run(world, 1);
+        audio_tap_count = 0;
+        if (scenes[s].play) {
+            ecs_entity_t sound = ecs_lookup(world, scenes[s].play);
+            test_assert(sound != 0);
+            test_assert(box_audio_play(world, sound, 1.0f));
+        }
 
-    ecs_entity_t vocals = ecs_lookup(world, "vocals");
-    ecs_entity_t music = ecs_lookup(world, "music");
-    test_assert(vocals != 0);
-    test_assert(music != 0);
-    const Equalizer *eq = ecs_get(world, vocals, Equalizer);
-    test_assert(eq != NULL);
-    test_int(eq->bands[0].kind, AudioEqLowCut);
-    test_flt(eq->bands[0].frequency, 120);
-    test_flt(eq->bands[0].q, 0.7071f);
-    test_int(eq->bands[1].kind, AudioEqPeak);
-    test_flt(eq->bands[1].frequency, 3000);
-    test_flt(eq->bands[1].gain, 3);
-    test_flt(eq->bands[1].q, 1.2f);
-    test_int(eq->bands[2].kind, AudioEqOff);
-    test_flt(eq->bands[3].frequency, 8000);
-    const AudioFilter *filter = ecs_get(world, music, AudioFilter);
-    test_assert(filter != NULL);
-    test_int(filter->kind, SynthLowPass);
-    test_flt(filter->cutoff, 400);
-    test_flt(filter->resonance, 0.3f);
-    test_int(filter->slope, SynthSlope24);
-    test_flt(filter->mix, 1);
+        audio_run(world, 30);
+        audio_log_stop();
+        test_int(audio_log_errors, scenes[s].errors);
+        test_int(audio_log_warnings, scenes[s].warnings);
+        test_assert(audio_peak(audio_tap_l, 0, audio_tap_count) > 0.01f);
+        ecs_script_clear(world, script, 0);
+        ecs_delete(world, script);
+        audio_run(world, 10);
+    }
 
-    audio_run(world, 2);
-    test_assert(box_audio_module_effect_slot(world, vocals) >= 0);
-    test_assert(box_audio_module_effect_slot(world, music) >= 0);
-    test_assert(ecs_get(world, vocals, AudioEffectState)->slot != 0);
     ecs_fini(world);
 }

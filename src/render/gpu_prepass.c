@@ -60,7 +60,7 @@ done:
  * early arguments, the only ones of a view without occlusion
  * @param count Format of the overdraw count target of the pass, Undefined for a depth only pass;
  * an overdraw count tests no portal regions
- * @param stat Statistic each recorded draw counts
+ * @param counter The pending counter each recorded draw adds to
  */
 static void box_gpu_draw_prepass_draws(
     box_gpu_t *gpu,
@@ -71,7 +71,7 @@ static void box_gpu_draw_prepass_draws(
     int32_t slot,
     bool late,
     WGPUTextureFormat count,
-    box_gpu_stat_t stat)
+    int32_t *counter)
 {
     const box_gpu_cull_view_t *cv = box_gpu_cull_view(gpu, slot, -1);
     bool depth = count == WGPUTextureFormat_Undefined;
@@ -129,7 +129,7 @@ static void box_gpu_draw_prepass_draws(
                 }
 
                 if (box_gpu_cull_draw(gpu, pass, packet, d, 2, late, true, &instances)) {
-                    box_gpu_count(gpu, stat);
+                    (*counter) ++;
                 }
             }
         }
@@ -160,11 +160,11 @@ void box_gpu_draw_prepass(
     WGPURenderPassDescriptor desc = { .depthStencilAttachment = &depth };
     WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, encoder, &desc, "prepass");
     box_gpu_draw_prepass_draws(gpu, pass, packet, v, group, slot, late,
-        WGPUTextureFormat_Undefined, BOX_GPU_STAT_PREPASS_DRAW);
+        WGPUTextureFormat_Undefined, &gpu->pending.prepass_draws);
 
     wgpuRenderPassEncoderEnd(pass);
     wgpuRenderPassEncoderRelease(pass);
-    box_gpu_count(gpu, BOX_GPU_STAT_PREPASS);
+    gpu->pending.prepasses ++;
 }
 
 bool box_gpu_draw_overdraw(
@@ -209,7 +209,7 @@ bool box_gpu_draw_overdraw(
         }, "overdraw");
     wgpuRenderPassEncoderSetViewport(pass, 0, 0, (float)width, (float)height, 0, 1);
     box_gpu_draw_prepass_draws(gpu, pass, packet, v, group, slot, false, format,
-        BOX_GPU_STAT_DRAW);
+        &gpu->pending.draws);
     wgpuRenderPassEncoderEnd(pass);
     wgpuRenderPassEncoderRelease(pass);
 done:

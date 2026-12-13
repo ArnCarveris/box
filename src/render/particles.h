@@ -317,15 +317,35 @@ void box_render_particles_ride(
     const WorldTransform *transform,
     box_render_particle_block_t *out);
 
-/** Check whether a packet runs a particle shader.
+/** Move a pool to the space and mover of its emitter this frame.
  *
- * @param p The packet
- * @param handle Handle of the shader
- * @return Whether it simulates a pool for the simulation shader, or a pool has particles a
- *         view may draw for the cull and the draw shader
+ * @param space The space of the pool, written
+ * @param mover The mover of the pool, written
+ * @param now The space of the emitter
+ * @param now_mover The mover of the emitter, 0 outside BOX_RENDER_PARTICLE_MOVER
+ * @return Whether either changed, so the particles of the pool are to be emptied
  */
-bool box_render_particles_use(
-    const box_render_packet_t *p,
-    uint32_t handle);
+bool box_render_particles_respace(
+    box_render_particle_space_t *space,
+    ecs_entity_t *mover,
+    box_render_particle_space_t now,
+    ecs_entity_t now_mover);
+
+/** Keep the model of a lingering pool on the mover it rides: the world transform of the mover
+ * relative to the render origin. Nothing changes outside BOX_RENDER_PARTICLE_MOVER or when the
+ * mover is gone.
+ *
+ * @param world The world
+ * @param space The space of the pool
+ * @param mover The mover of the pool
+ * @param origin The render origin
+ * @param out The block whose model is written
+ */
+void box_render_particles_carry(
+    const ecs_world_t *world,
+    box_render_particle_space_t space,
+    ecs_entity_t mover,
+    const double *origin,
+    box_render_particle_block_t *out);
 
 #endif

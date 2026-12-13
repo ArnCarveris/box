@@ -27,7 +27,7 @@
 /** What box.audio sent for a bus */
 typedef struct AudioBusState {
     uint8_t index;          /**< Index of the bus in the core, 0 when it has none */
-    uint32_t serial;        /**< Serial of the output the parameters were sent to */
+    bool sent;              /**< The parameters were sent to the output */
     ecs_entity_t output;    /**< AudioBus.output the order was compiled with */
     ecs_entity_t sends[BOX_AUDIO_SENDS]; /**< Bus of each AudioBus.sends the order was
                              *   compiled with, 0 for none */
@@ -58,8 +58,8 @@ typedef struct AudioWavetable {
     int32_t table_frames;   /**< Frames of the built table */
     bool built;             /**< The table was built, also when it makes none */
     uint32_t id;            /**< Sound id of the table in the core, 0 when not sent */
-    uint32_t serial;        /**< Serial of the output the table was sent to, 0 to send it
-                             *   again */
+    bool sent;              /**< The table was handed to the output, or it has none to
+                             *   hand */
     int32_t frames;         /**< Frames of the table sent, 0 while it has none */
     bool logged;            /**< The error or the warning of its sound was logged */
 } AudioWavetable;
@@ -101,7 +101,7 @@ typedef struct box_audio_module_stats_t {
 typedef struct box_audio_capture_job_t {
     float seconds;          /**< Seconds to record */
     char *path;             /**< File to write, NULL when no capture waits */
-    uint32_t serial;        /**< Serial of the output that records, 0 before it started */
+    bool started;           /**< The output records it */
     bool has_song;          /**< Whether it started while a song played */
     box_audio_wav_song_t song; /**< The beat and tempo it started at, when has_song */
 } box_audio_capture_job_t;
@@ -159,7 +159,6 @@ typedef struct box_audio_meter_job_t {
     float limiter;          /**< Largest gain reduction of the limiter of the master in dB */
     int32_t stalls;         /**< Reads during which the output did not run */
     uint64_t loudness;      /**< Bus indices whose loudness meter is on in the core */
-    uint32_t loudness_serial; /**< Serial of the output the loudness meters were sent to */
 } box_audio_meter_job_t;
 
 /** The state of the module in a world */
@@ -202,6 +201,8 @@ typedef struct box_audio_module_t {
                                    *   the vocoder in each insert slot of each bus index,
                                    *   BOX_AUDIO_BUS_NONE for none */
     int32_t sidechain_count;      /**< Insert slots with a sidechain at the last compile */
+    bool sidechains_dirty;        /**< A Compressor, Vocoder, AudioBus or effect component
+                                   *   changed since the last sidechain check */
     uint64_t solo;                /**< Bus indices soloed this frame */
     uint64_t solo_safe;           /**< Bus indices of returns and SFX buses this frame */
     uint64_t audible;             /**< Bus indices the solo keeps, all when none is soloed */
@@ -250,9 +251,24 @@ typedef struct box_audio_module_t {
     box_audio_module_stats_t stats;  /**< Counters */
 } box_audio_module_t;
 
+/** Singleton that owns the state of the module */
+typedef struct AudioModuleState {
+    box_audio_module_t *state;  /**< The state */
+} AudioModuleState;
+
+extern ECS_COMPONENT_DECLARE(AudioModuleState);
+
+/** Create the observers that mark the sidechains dirty when a Compressor, Vocoder or AudioBus
+ * changes.
+ *
+ * @param world The world
+ */
+void box_audio_sidechains_init(
+    ecs_world_t *world);
+
 /** Mark the order dirty when the sidechain of a Compressor, or the modulator of a Vocoder, in
- * an insert slot changed since the last compile. Costs nothing while no Compressor and no
- * Vocoder exists and none had a sidechain.
+ * an insert slot changed since the last compile. Costs nothing while no Compressor, Vocoder,
+ * AudioBus or effect component changed since the last check.
  *
  * @param world The world
  * @param state The state
@@ -369,11 +385,9 @@ void box_audio_meters_update(
  * runs, and off for the others, into the batch of the frame.
  *
  * @param state The state, whose bus indices are current
- * @param serial Serial of the output
  */
 void box_audio_meter_job_sync(
-    box_audio_module_t *state,
-    uint32_t serial);
+    box_audio_module_t *state);
 
 /** Free a measurement over a span.
  *
@@ -482,13 +496,11 @@ bool box_audio_synth_compile(
  * current output: the id of the Wavetable of each SynthTable.table, 0 while it has none.
  *
  * @param world The world
- * @param state The state
  * @param synth What was compiled for the sound, whose patch takes the ids
  * @return Whether an id of the patch changed
  */
 bool box_audio_synth_tables(
     ecs_world_t *world,
-    const box_audio_module_t *state,
     AudioSynth *synth);
 
 /** Frames of a built-in wavetable.
@@ -582,11 +594,9 @@ void box_audio_wavetable_reset(
  * changes or is removed. Needs the query of the wavetables of the state.
  *
  * @param world The world
- * @param state The state
  */
 void box_audio_wavetable_init(
-    ecs_world_t *world,
-    box_audio_module_t *state);
+    ecs_world_t *world);
 
 /** Build a built-in wavetable by additive synthesis.
  *

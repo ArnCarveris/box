@@ -1004,13 +1004,13 @@ static void box_cmd_check_effects(
     box_cmd_check_t *c)
 {
     ecs_world_t *world = c->world;
-    ecs_entity_t components[BOX_AUDIO_EFFECT_COMPONENTS];
-    int32_t i, k, count = box_audio_module_effect_components(components);
+    int32_t i, k, count;
+    const box_audio_effect_desc_t *effects = box_audio_effect_descs(&count);
     ecs_vec_t list = {0};
     const ecs_entity_t *named = ecs_vec_first(&c->named);
     char where[512];
     for (i = 0; i < count; i ++) {
-        box_cmd_check_entities(world, components[i], &list);
+        box_cmd_check_entities(world, *effects[i].component, &list);
     }
 
     box_cmd_check_entity_t *e = ecs_vec_first(&list);

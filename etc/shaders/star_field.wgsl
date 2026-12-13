@@ -9,8 +9,7 @@
 // wherever it falls between pixels.
 
 #include "include/view.wgsl"
-
-const PI: f32 = 3.14159265358979;
+#include "include/math.wgsl"
 
 // Odd constant the hash keys of a star and of its values are spread by.
 const GOLDEN: u32 = 0x9e3779b9u;

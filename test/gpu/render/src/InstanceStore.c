@@ -86,9 +86,6 @@ static void batch_matches_in(
     box_render_draws_t *d = box_draws_state(world);
     box_draw_batch_t *b = box_draws_batch(d, ecs_get(world, shape, DrawSlot)->batch);
     box_draw_store_t *store = box_draws_batch_store(d, b);
-    const ecs_vec_t *streams[BOX_RENDER_INSTANCE_STREAMS] = {
-        &b->transforms, &b->mesh_shadings, &b->surfaces
-    };
     uint32_t count = (uint32_t)ecs_vec_count(&b->entities);
     int32_t s;
     test_assert(b->page == page);
@@ -98,7 +95,7 @@ static void batch_matches_in(
         void *gpu = ecs_os_malloc((ecs_size_t)size);
         test_bool(box_render_gpu_read_buffer(world, box_draws_store_handle(store, b->page, s),
             b->first * stride, size, gpu), true);
-        test_assert(!ecs_os_memcmp(gpu, ecs_vec_first(streams[s]), (ecs_size_t)size));
+        test_assert(!ecs_os_memcmp(gpu, ecs_vec_first(&b->streams[s]), (ecs_size_t)size));
         ecs_os_free(gpu);
     }
 }
@@ -677,16 +674,3 @@ void InstanceStore_plain_pages_bind_no_surface_buffer(void) {
     ecs_os_free(path);
     ecs_fini(world);
 }
-
-void InstanceStore_instance_binds_do_not_grow_with_batches(void) {
-}
-
-void InstanceStore_scatters_follow_pages_with_changes(void) {
-}
-
-void InstanceStore_staging_released_after_frames_without_copies(void) {
-}
-
-void InstanceStore_staging_shrinks_while_copies_continue(void) {
-}
-

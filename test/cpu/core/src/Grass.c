@@ -13,6 +13,9 @@
 /** The Grass entities of the last packet a test backend received */
 static ecs_vec_t grass_packet;
 
+/** The Wind of the last packet a test backend received */
+static box_render_wind_t grass_wind;
+
 /** Copy the Grass entities of a packet.
  *
  * @param ctx Unused
@@ -23,6 +26,7 @@ static void grass_render(
     const box_render_packet_t *packet)
 {
     (void)ctx;
+    grass_wind = packet->wind;
     ecs_vec_clear(&grass_packet);
     int32_t i, count = ecs_vec_count(&packet->grasses);
     for (i = 0; i < count; i ++) {
@@ -394,10 +398,12 @@ void Grass_extract_wind(void) {
     // Without a Wind the blades stand in still air
     const box_render_grass_t *g = grass_find(e);
     test_assert(g != NULL);
-    test_flt(g->wind_direction[0], 1);
-    test_flt(g->wind_direction[1], 0);
-    test_flt(g->wind_speed, 0);
-    test_flt(g->wind_phase, 0);
+    float field[4], strength[4], time[4];
+    box_render_grass_wind(&grass_wind, field, strength, time);
+    test_flt(field[0], 1);
+    test_flt(field[1], 0);
+    test_flt(strength[0], 0);
+    test_flt(time[0], 0);
 
     // With one they read its gust field and phases as the WindSway records do
     ecs_singleton_set(world, Wind, {.direction = {0, 2}, .speed = 6, .gust = 0.4f,
@@ -411,20 +417,22 @@ void Grass_extract_wind(void) {
     box_render_wind_frame(world, &w);
     g = grass_find(e);
     test_assert(g != NULL);
-    test_flt(g->wind_direction[0], 0);
-    test_flt(g->wind_direction[1], 1);
-    test_flt(g->wind_offset[0], w.offset[0]);
-    test_flt(g->wind_offset[1], w.offset[1]);
-    test_flt(g->wind_speed, 6);
-    test_flt(g->wind_gust, 0.4f);
-    test_flt(g->wind_frequency, 0.1f);
-    test_flt(g->wind_sway, w.sway);
+    box_render_grass_wind(&grass_wind, field, strength, time);
+    test_flt(field[0], 0);
+    test_flt(field[1], 1);
+    test_flt(field[2], w.offset[0]);
+    test_flt(field[3], w.offset[1]);
+    test_flt(strength[0], 6);
+    test_flt(strength[1], 0.4f);
+    test_flt(strength[2], 0.1f);
+    test_flt(strength[3], w.sway);
     const WindStatus *status = ecs_get(world, ecs_id(Wind), WindStatus);
     test_assert(status != NULL);
     test_assert(status->clock >= 5.3);
     double phase = fmod(status->clock * BOX_RENDER_GRASS_WIND_RATE, 1.0);
-    test_assert(fabs((double)g->wind_phase - phase) < 1e-5);
-    test_assert(g->wind_phase >= 0 && g->wind_phase < 1);
+    test_assert(fabs((double)time[0] - phase) < 1e-5);
+    test_assert(time[0] >= 0 && time[0] < 1);
+    test_flt(time[1], 0);
 
     ecs_fini(world);
     ecs_vec_fini_t(NULL, &grass_packet, box_render_grass_t);
@@ -453,15 +461,15 @@ static box_render_grass_t grass_record(void)
     g.lod[0] = 20;
     g.lod[1] = 60;
     g.lod[2] = 200;
-    g.wind_direction[0] = 1;
 
     return g;
 }
 
 void Grass_far_range(void) {
     box_render_grass_t g = grass_record();
+    box_render_wind_t wind = {0};
     box_render_grass_far_t far;
-    box_render_grass_far(&g, &far);
+    box_render_grass_far(&g, &wind, &far);
 
     // The far field fades in over the distances where the blades thin out and is full where
     // they start to shrink away, before they end
@@ -476,7 +484,7 @@ void Grass_far_range(void) {
     g.lod[0] = 50;
     g.lod[1] = 60;
     g.lod[2] = 80;
-    box_render_grass_far(&g, &far);
+    box_render_grass_far(&g, &wind, &far);
     test_flt(far.range[0], 50);
     test_flt(far.range[1], 80 * BOX_RENDER_GRASS_FAR_FULL);
 
@@ -484,32 +492,33 @@ void Grass_far_range(void) {
     g.lod[0] = 100;
     g.lod[1] = 100;
     g.lod[2] = 100;
-    box_render_grass_far(&g, &far);
+    box_render_grass_far(&g, &wind, &far);
     test_flt(far.range[0], 100 * BOX_RENDER_GRASS_FAR_FULL);
     test_flt(far.range[1], 100 * BOX_RENDER_GRASS_FAR_FULL);
 }
 
 void Grass_far_cover(void) {
     box_render_grass_t g = grass_record();
+    box_render_wind_t wind = {0};
     box_render_grass_far_t far;
-    box_render_grass_far(&g, &far);
+    box_render_grass_far(&g, &wind, &far);
     float area = 0.045f * 0.425f * BOX_RENDER_GRASS_FAR_AREA;
     test_assert(fabsf(far.tip[3] - (1.0f - expf(-48.0f * area))) < 1e-5f);
     float cover = far.tip[3];
 
     // A denser field covers more of the ground
     g.density = 96;
-    box_render_grass_far(&g, &far);
+    box_render_grass_far(&g, &wind, &far);
     test_assert(far.tip[3] > cover);
 
     // The cover stays within its bounds
     g.density = 0.01f;
-    box_render_grass_far(&g, &far);
+    box_render_grass_far(&g, &wind, &far);
     test_flt(far.tip[3], BOX_RENDER_GRASS_FAR_COVER_MIN);
     g.density = 256;
     g.width[1] = 0.5f;
     g.height[1] = 2;
-    box_render_grass_far(&g, &far);
+    box_render_grass_far(&g, &wind, &far);
     test_flt(far.tip[3], BOX_RENDER_GRASS_FAR_COVER_MAX);
 }
 
@@ -517,17 +526,10 @@ void Grass_far_values(void) {
     box_render_grass_t g = grass_record();
     g.mask = 2;
     g.variation = 0.8f;
-    g.wind_direction[0] = 0;
-    g.wind_direction[1] = 1;
-    g.wind_offset[0] = 3;
-    g.wind_offset[1] = -4;
-    g.wind_speed = 6;
-    g.wind_gust = 0.4f;
-    g.wind_frequency = 0.1f;
-    g.wind_sway = 0.25f;
-    g.wind_phase = 0.75f;
+    box_render_wind_t wind = {.direction = {0, 1}, .offset = {3, -4}, .speed = 6, .gust = 0.4f,
+        .frequency = 0.1f, .sway = 0.25f, .clock = 1.5};
     box_render_grass_far_t far;
-    box_render_grass_far(&g, &far);
+    box_render_grass_far(&g, &wind, &far);
 
     // The colors and variation of the blades
     test_flt(far.base[0], 0.02f);
@@ -558,7 +560,7 @@ void Grass_far_values(void) {
 
     // Without a mask channel the grass grows everywhere
     g.mask = -1;
-    box_render_grass_far(&g, &far);
+    box_render_grass_far(&g, &wind, &far);
     test_uint(far.config[0], 0);
     test_uint(far.config[1], 1);
 }

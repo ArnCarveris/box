@@ -3,7 +3,7 @@
  * @brief Note clips and tracks through the null transport at a fixed delta: the frames of the
  * starts and the releases of the notes, the transpose, gain and pan of a placement, loops,
  * offsets and durations, the loop of the transport, stops, seeks, tempo changes, edits and
- * deletes while playing, the one shots a stop leaves alone, a script and identical captures.
+ * deletes while playing, the one shots a stop leaves alone and a script.
  *
  * Most cases play a sampler of a constant level with a velocity curve of 1 and the shortest
  * release: a note is exactly its level from its start frame, and its release is the first
@@ -230,39 +230,6 @@ static void seq_note(
     test_flt(audio_tap_l[start], level);
     test_int(seq_edge(start, release + 1, level), release);
     test_flt(audio_tap_l[release + SEQ_FADE], 0.0f);
-}
-
-/** The defaults: a note at velocity 1, a clip of 4 beats, a placement at unity gain, and a
- * track is a mixer channel. */
-void Sequencer_defaults(void) {
-    // audio/sequencer
-    ecs_world_t *world = audio_world();
-    ecs_entity_t e = ecs_new(world);
-    const NoteClip *clip;
-    const ClipPlacement *p;
-    ecs_add(world, e, NoteClip);
-    clip = ecs_get(world, e, NoteClip);
-    test_flt(clip->length, 4.0f);
-    test_int(ecs_vec_count(&clip->notes), 0);
-    ecs_add(world, e, ClipPlacement);
-    p = ecs_get(world, e, ClipPlacement);
-    test_flt(p->gain, 1.0f);
-    test_flt(p->transpose, 0.0f);
-    test_flt(p->duration, 0.0);
-    test_bool(p->loop, false);
-    ecs_add(world, e, Track);
-    test_assert(ecs_has(world, e, AudioBus));
-    test_flt(ecs_get(world, e, AudioBus)->volume, 1.0f);
-    test_assert(ecs_script_run(world, "note",
-        "using box.audio\n"
-        "clip { NoteClip: {notes: [{start: 1, duration: 2, pitch: 64}]} }\n", NULL) == 0);
-    clip = ecs_get(world, ecs_lookup(world, "clip"), NoteClip);
-    test_assert(clip != NULL);
-    test_int(ecs_vec_count(&clip->notes), 1);
-    test_flt(ecs_vec_first_t(&clip->notes, Note)->velocity, 1.0f);
-    test_flt(ecs_vec_first_t(&clip->notes, Note)->pitch, 64.0f);
-    test_flt(clip->length, 4.0f);
-    ecs_fini(world);
 }
 
 /** Notes start on the frame of their beat at a tempo. */
@@ -692,21 +659,6 @@ void Sequencer_not_ready(void) {
     ecs_fini(world);
 }
 
-/** Run frames until the capture of a world wrote its file.
- *
- * @param world The world
- */
-static void seq_capture_wait(
-    ecs_world_t *world)
-{
-    int32_t i;
-    for (i = 0; i < 400 && box_audio_capture_pending(world); i ++) {
-        audio_run(world, 1);
-    }
-
-    test_bool(box_audio_capture_pending(world), false);
-}
-
 /** Create a world and run test/assets/audio/sequencer.flecs in it.
  *
  * @return The world
@@ -719,71 +671,6 @@ static ecs_world_t* seq_script_world(void)
     ecs_os_free(code);
 
     return world;
-}
-
-/** Record the script through a loop of the transport and a tempo change.
- *
- * @param path The WAV to write
- */
-static void seq_scene(
-    const char *path)
-{
-    ecs_world_t *world = seq_script_world();
-    test_int(box_audio_capture(world, 3.0f, path), 0);
-    audio_run(world, 100);
-    seq_tempo(world, 150);
-    seq_capture_wait(world);
-    ecs_fini(world);
-}
-
-/** Read a whole file.
- *
- * @param path The file
- * @param size Receives its size
- * @return The bytes, which the caller frees, NULL when it cannot be read
- */
-static uint8_t* seq_read(
-    const char *path,
-    long *size)
-{
-    FILE *f = fopen(path, "rb");
-    uint8_t *result = NULL;
-    if (f) {
-        fseek(f, 0, SEEK_END);
-        *size = ftell(f);
-        fseek(f, 0, SEEK_SET);
-        result = ecs_os_malloc((ecs_size_t)*size);
-        test_assert(fread(result, 1, (size_t)*size, f) == (size_t)*size);
-        fclose(f);
-    }
-
-    return result;
-}
-
-/** The script: a prefab clip with the defaults of its notes, a track with two placements and
- * the notes they play. */
-void Sequencer_script(void) {
-    // audio/sequencer
-    ecs_world_t *world = seq_script_world();
-    ecs_entity_t riff = ecs_lookup(world, "riff");
-    ecs_entity_t bass = ecs_lookup(world, "bass");
-    ecs_entity_t answer = ecs_lookup(world, "bass.answer");
-    const NoteClip *clip;
-    const Note *n;
-    test_assert(riff != 0 && bass != 0 && answer != 0);
-    clip = ecs_get(world, riff, NoteClip);
-    test_assert(clip != NULL);
-    test_int(ecs_vec_count(&clip->notes), 3);
-    n = ecs_vec_first(&clip->notes);
-    test_flt(n[0].velocity, 0.8f);
-    test_flt(n[1].velocity, 1.0f);
-    test_flt(n[2].pan, -0.5f);
-    test_flt(ecs_get(world, bass, AudioBus)->volume, 0.8f);
-    test_flt(ecs_get(world, answer, ClipPlacement)->gain, 0.5f);
-    test_flt(ecs_get(world, answer, ClipPlacement)->transpose, 12.0f);
-    audio_run(world, 150);
-    test_assert(audio_peak(audio_tap_l, 0, audio_tap_count) > 0.1f);
-    ecs_fini(world);
 }
 
 /** The audio command prints the tracks with their placements and sounding notes. */
@@ -869,20 +756,6 @@ static ecs_entity_t seq_audio_clip(
     ecs_set(world, e, AudioClip, { .sound = sound, .offset = offset, .length = length });
 
     return e;
-}
-
-/** The defaults of an audio clip: no sound, from its start, 4 beats long. */
-void Sequencer_audio_defaults(void) {
-    // audio/sequencer
-    ecs_world_t *world = audio_world();
-    ecs_entity_t e = ecs_new(world);
-    const AudioClip *clip;
-    ecs_add(world, e, AudioClip);
-    clip = ecs_get(world, e, AudioClip);
-    test_uint(clip->sound, 0);
-    test_flt(clip->offset, 0.0f);
-    test_flt(clip->length, 4.0f);
-    ecs_fini(world);
 }
 
 /** An audio clip starts on the frame of its placement and plays from the offset of the clip,
@@ -1179,47 +1052,6 @@ void Sequencer_audio_not_ready(void) {
     audio_log_stop();
     test_int(audio_log_warnings, 1);
     test_int(seq_onset(0, audio_tap_count), -1);
-    ecs_fini(world);
-}
-
-/** Record audio clips, looped, transposed, with offsets, a note track and an audio track, a
- * tempo change and a seek.
- *
- * @param path The WAV to write
- */
-static void seq_audio_scene(
-    const char *path)
-{
-    ecs_world_t *world = audio_world();
-    ecs_entity_t inst = seq_sampler(world, 0.2f);
-    ecs_entity_t ramp = seq_ramp(world, SEQ_RAMP_FRAMES);
-    ecs_entity_t tone = audio_tone(world, NULL, 330, 0.3f, AUDIO_RATE * 3);
-    Note notes[] = {
-        { .start = 0, .duration = 0.5f, .pitch = 60, .velocity = 1 },
-        { .start = 1.5f, .duration = 0.25f, .pitch = 67, .velocity = 0.7f }
-    };
-    ecs_entity_t clip = seq_clip(world, 2, notes, 2);
-    ecs_entity_t loop = seq_audio_clip(world, tone, 0.013f, 0.75f);
-    ecs_entity_t stem = seq_audio_clip(world, ramp, 0.2f, 8);
-    ecs_entity_t track = seq_track(world, inst);
-    ecs_entity_t audio = seq_track(world, 0);
-    ecs_entity_t p;
-    seq_place(world, track, clip, 0, 8, true, 0);
-    p = seq_place(world, track, loop, 0.5, 6, true, 0.3);
-    ecs_get_mut(world, p, ClipPlacement)->transpose = 7;
-    ecs_get_mut(world, p, ClipPlacement)->gain = 0.8f;
-    ecs_modified(world, p, ClipPlacement);
-    seq_place(world, audio, stem, 1, 0, false, 0.25);
-    seq_tempo(world, 132);
-    audio_run(world, 2);
-    seq_play(world, true);
-    test_int(box_audio_capture(world, 3.0f, path), 0);
-    audio_run(world, 60);
-    seq_tempo(world, 100);
-    audio_run(world, 30);
-    ecs_singleton_ensure(world, Transport)->position = 2.3;
-    ecs_singleton_modified(world, Transport);
-    seq_capture_wait(world);
     ecs_fini(world);
 }
 

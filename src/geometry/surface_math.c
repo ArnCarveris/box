@@ -16,8 +16,7 @@ typedef struct box_sv {
     float z; /**< Z coordinate */
 } box_sv;
 
-/** Evaluate a cubic Bezier of vectors with box_curve_cubic3, so that the surface code calls the
- * same name as its WGSL twin, curve_cubic3 in etc/shaders/include/curve.wgsl.
+/** Evaluate a cubic Bezier of vectors with box_curve_cubic3.
  *
  * @param start The start point
  * @param control1 The first control point
@@ -1115,19 +1114,13 @@ float box_surface_profile_parameter(
 }
 
 void box_surface_vertex(
-    const ShapeMesh *shape,
+    const ShapeSurface *shape,
     const box_vertex_t *vertex,
     vec3 position)
 {
-    if (shape->surface.p[0][0] == 7) {
-        glm_vec3_copy(ECS_CONST_CAST(float*, vertex->position), position);
+    glm_vec3_copy(ECS_CONST_CAST(float*, vertex->position), position);
+    if (shape && shape->surface.p[0][0] == 7) {
         position[1] *= shape->surface.p[1][1];
-    } else if (shape->surface.p[0][0] >= 1 && shape->surface.p[0][0] <= 6) {
-        box_sv p = surface_position(&shape->surface, (int)vertex->position[2],
-            vertex->position[0], vertex->position[1]);
-        glm_vec3_copy((vec3){p.x, p.y, p.z}, position);
-    } else {
-        glm_vec3_copy(ECS_CONST_CAST(float*, vertex->position), position);
     }
 }
 
@@ -1320,7 +1313,7 @@ static bool box_surface_prism_contains(
 }
 
 bool box_surface_enclosed(
-    const ShapeMesh *shape,
+    const ShapeSurface *shape,
     const box_mesh_t *mesh,
     const vec3 point)
 {
@@ -1348,12 +1341,12 @@ bool box_surface_enclosed(
             double angle = 0;
             for (int i = 0; i < mesh->index_count; i += 3) {
                 vec3 a, b, c, cross;
-                box_surface_vertex(shape, &mesh->vertices[mesh->indices[i]], a);
-                box_surface_vertex(shape, &mesh->vertices[mesh->indices[i + 1]], b);
-                box_surface_vertex(shape, &mesh->vertices[mesh->indices[i + 2]], c);
-                glm_vec3_sub(a, ECS_CONST_CAST(float*, point), a);
-                glm_vec3_sub(b, ECS_CONST_CAST(float*, point), b);
-                glm_vec3_sub(c, ECS_CONST_CAST(float*, point), c);
+                glm_vec3_sub(mesh->vertices[mesh->indices[i]].position,
+                    ECS_CONST_CAST(float*, point), a);
+                glm_vec3_sub(mesh->vertices[mesh->indices[i + 1]].position,
+                    ECS_CONST_CAST(float*, point), b);
+                glm_vec3_sub(mesh->vertices[mesh->indices[i + 2]].position,
+                    ECS_CONST_CAST(float*, point), c);
                 glm_vec3_cross(b, c, cross);
                 double la = glm_vec3_norm(a), lb = glm_vec3_norm(b), lc = glm_vec3_norm(c);
                 double numerator = glm_vec3_dot(a, cross);

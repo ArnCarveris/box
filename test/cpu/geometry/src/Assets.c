@@ -70,7 +70,7 @@ void Assets_multisegment_sweep(void)
         box_surface_sample_t sample;
         float t = (float)i / 30;
         /* v is a fraction of the path length, mapped to the path parameter */
-        float parameter = box_surface_sweep_parameter(&ecs_get(world, e, ShapeMesh)->surface, t);
+        float parameter = box_surface_sweep_parameter(&ecs_get(world, e, ShapeSurface)->surface, t);
         test_bool(box_path3_evaluate(&path, parameter, center), true);
         test_bool(box_surface_evaluate(world, e, SurfaceOuter, 0, t, &sample), true);
         test_assert(fabsf(glm_vec3_distance(center, sample.position) - 0.1f) < 0.0001f);
@@ -124,9 +124,10 @@ void Assets_many_holes(void)
         .cap_start = true, .cap_end = true});
     const ShapeMesh *shape = ecs_get(world, e, ShapeMesh);
     test_assert(shape->mesh != 0);
-    test_bool(box_profile_contains(&shape->surface, 0, 0), true);
+    const ShapeSurface *surface = ecs_get(world, e, ShapeSurface);
+    test_bool(box_profile_contains(&surface->surface, 0, 0), true);
     for (int i = 0; i < 6; i ++) {
-        test_bool(box_profile_contains(&shape->surface, -7.5f + i * 3, 0), false);
+        test_bool(box_profile_contains(&surface->surface, -7.5f + i * 3, 0), false);
     }
     const box_mesh_t *mesh = box_mesh_cache_get(box_mesh_cache_of(world), shape->mesh);
     for (int i = 0; i < mesh->index_count; i ++) {
@@ -178,7 +179,7 @@ void Assets_lifecycle(void)
     Path2D *value = ecs_get_mut(world, path, Path2D);
     ((PathSegment2D*)ecs_vec_first(&value->segments))[0].end[0] = 2;
     ecs_modified(world, path, Path2D);
-    test_flt(ecs_get(world, instance, ShapeMesh)->max[0], 2);
+    test_flt(ecs_get(world, instance, ShapeSurface)->max[0], 2);
     test_uint(ecs_get(world, override, ShapeMesh)->mesh, override_mesh);
     ecs_delete(world, path);
     test_uint(ecs_get(world, instance, ShapeMesh)->mesh, 0);
@@ -437,7 +438,7 @@ void Assets_inherited_paths(void)
     Path2D *p = ecs_get_mut(world, prefab, Path2D);
     ((PathSegment2D*)ecs_vec_first(&p->segments))[0].end[0] = 3;
     ecs_modified(world, prefab, Path2D);
-    test_flt(ecs_get(world, e, ShapeMesh)->max[0], 3);
+    test_flt(ecs_get(world, e, ShapeSurface)->max[0], 3);
     ecs_remove(world, prefab, Path2D);
     test_uint(ecs_get(world, e, ShapeMesh)->mesh, 0);
     ecs_fini(world);
@@ -453,11 +454,12 @@ void Assets_open_contour(void)
     ecs_set_ptr(world, e, Sweep, &sweep);
     const ShapeMesh *shape = ecs_get(world, e, ShapeMesh);
     const box_mesh_t *mesh = box_mesh_cache_get(box_mesh_cache_of(world), shape->mesh);
+    const ShapeSurface *surface = ecs_get(world, e, ShapeSurface);
     vec3 a, b;
-    box_surface_vertex(shape, &mesh->vertices[0], a);
-    box_surface_vertex(shape, &mesh->vertices[1], b);
+    box_surface_vertex(surface, &mesh->vertices[0], a);
+    box_surface_vertex(surface, &mesh->vertices[1], b);
     test_flt(glm_vec3_distance(a, b), 2);
-    test_uint((int)shape->surface.p[3][3], 1);
+    test_uint((int)surface->surface.p[3][3], 1);
     ecs_fini(world);
 }
 

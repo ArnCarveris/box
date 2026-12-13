@@ -69,15 +69,6 @@ void box_gpu_shader_report(
     const char *message,
     const char *label);
 
-/** Count an event of the backend in the pending counters, without taking the lock.
- *
- * @param gpu The backend
- * @param stat The counter
- */
-void box_gpu_count(
-    box_gpu_t *gpu,
-    box_gpu_stat_t stat);
-
 /** Get the command encoder the stages of a packet share, created on first use after a submit.
  *
  * Every submit on the queue of the thread submits it first (box_gpu_api_submit), so the
@@ -101,6 +92,104 @@ WGPUCommandEncoder box_gpu_frame_encoder(
 void box_gpu_submit(
     box_gpu_t *gpu,
     WGPUCommandEncoder encoder);
+
+/** Describe a uniform buffer binding of a bind group layout.
+ *
+ * @param binding The binding
+ * @param visibility Stages that read it
+ * @param min_size Smallest size of the bound range in bytes, 0 for any
+ * @return The entry
+ */
+WGPUBindGroupLayoutEntry box_gpu_entry_uniform(
+    uint32_t binding,
+    WGPUShaderStage visibility,
+    uint64_t min_size);
+
+/** Describe a uniform buffer binding with a dynamic offset of a bind group layout.
+ *
+ * @param binding The binding
+ * @param visibility Stages that read it
+ * @param min_size Smallest size of the bound range in bytes, 0 for any
+ * @return The entry
+ */
+WGPUBindGroupLayoutEntry box_gpu_entry_dynamic(
+    uint32_t binding,
+    WGPUShaderStage visibility,
+    uint64_t min_size);
+
+/** Describe a read only storage buffer binding of a bind group layout.
+ *
+ * @param binding The binding
+ * @param visibility Stages that read it
+ * @param min_size Smallest size of the bound range in bytes, 0 for any
+ * @return The entry
+ */
+WGPUBindGroupLayoutEntry box_gpu_entry_readonly(
+    uint32_t binding,
+    WGPUShaderStage visibility,
+    uint64_t min_size);
+
+/** Describe a read write storage buffer binding of a bind group layout.
+ *
+ * @param binding The binding
+ * @param visibility Stages that access it
+ * @return The entry
+ */
+WGPUBindGroupLayoutEntry box_gpu_entry_storage(
+    uint32_t binding,
+    WGPUShaderStage visibility);
+
+/** Describe a sampled texture binding of a bind group layout.
+ *
+ * @param binding The binding
+ * @param visibility Stages that sample it
+ * @param type Sample type of the texture
+ * @param dimension Dimension of the view
+ * @return The entry
+ */
+WGPUBindGroupLayoutEntry box_gpu_entry_texture(
+    uint32_t binding,
+    WGPUShaderStage visibility,
+    WGPUTextureSampleType type,
+    WGPUTextureViewDimension dimension);
+
+/** Describe a storage texture binding of a bind group layout.
+ *
+ * @param binding The binding
+ * @param visibility Stages that access it
+ * @param access Access of the stages
+ * @param format Format of the view
+ * @param dimension Dimension of the view
+ * @return The entry
+ */
+WGPUBindGroupLayoutEntry box_gpu_entry_storage_texture(
+    uint32_t binding,
+    WGPUShaderStage visibility,
+    WGPUStorageTextureAccess access,
+    WGPUTextureFormat format,
+    WGPUTextureViewDimension dimension);
+
+/** Describe a sampler binding of a bind group layout.
+ *
+ * @param binding The binding
+ * @param visibility Stages that sample with it
+ * @param type Kind of the sampler
+ * @return The entry
+ */
+WGPUBindGroupLayoutEntry box_gpu_entry_sampler(
+    uint32_t binding,
+    WGPUShaderStage visibility,
+    WGPUSamplerBindingType type);
+
+/** Create a pipeline layout of one bind group layout.
+ *
+ * @param gpu The backend
+ * @param layout The bind group layout
+ * @return The pipeline layout
+ */
+WGPUPipelineLayout box_gpu_pipeline_layout1(
+    box_gpu_t *gpu,
+    WGPUBindGroupLayout layout);
 
 /** Submit the commands recorded into the shared encoder of the packet, if any.
  *
@@ -170,7 +259,8 @@ float box_gpu_half_to_float(
  *
  * The first request of a descriptor starts the creation; requests get NULL until the outcome is
  * delivered at the start of a packet, then a reference, NULL again when it failed. A headless or
- * capturing packet creates it during the request, unless box_render_gpu_compile_delivery holds.
+ * capturing packet creates it during the request, unless
+ * box_render_gpu_options_t.compile_delivery holds.
  *
  * @param gpu The backend
  * @param desc The pipeline
@@ -240,9 +330,10 @@ void box_gpu_compute_pipelines_release(
     WGPUComputePipeline *pipelines,
     int32_t count);
 
-/** Deliver the pipelines whose creation finished, unless box_render_gpu_compile_delivery holds
- * them, at the start of a packet. A packet that waits for its pipelines (headless or with a
- * capture) first waits for the creations in progress.
+/** Deliver the pipelines whose creation finished, unless
+ * box_render_gpu_options_t.compile_delivery holds them, at the start of a packet. A packet that
+ * waits for its pipelines (headless or with a capture) first waits for the creations in
+ * progress.
  *
  * @param gpu The backend
  * @param packet The packet
@@ -378,7 +469,7 @@ void box_gpu_shader_pipeline_failed(
     WGPUShaderModule module,
     const char *message);
 
-/** Finish the compiles whose outcome box_render_gpu_compile_delivery held.
+/** Finish the compiles whose outcome box_render_gpu_options_t.compile_delivery held.
  *
  * @param gpu The backend
  */
@@ -448,6 +539,52 @@ void box_gpu_texture_apply(
 void box_gpu_texture_mips(
     box_gpu_t *gpu,
     const box_render_packet_t *packet);
+
+/** Create a 2D view of a range of mip levels of one layer of a texture. An sRGB view leaves out
+ * the storage usage of the texture, which sRGB formats do not have.
+ *
+ * @param texture The texture
+ * @param format Format of the view
+ * @param level First mip level
+ * @param count Mip levels of the view
+ * @param layer Array layer of the view
+ * @return The view
+ */
+WGPUTextureView box_gpu_texture_level_view(
+    WGPUTexture texture,
+    WGPUTextureFormat format,
+    uint32_t level,
+    uint32_t count,
+    uint32_t layer);
+
+/** Create a 2D texture with its linear and sRGB views and a new serial. An RGBA8Unorm texture
+ * has an sRGB view; the sRGB view of another format is a second view as stored.
+ *
+ * @param gpu The backend
+ * @param width Width of the first level
+ * @param height Height of the first level
+ * @param format Format of the texture
+ * @param mips Mip levels
+ * @param usage Usage of the texture
+ * @return The texture, not in the map of the handles
+ */
+box_gpu_texture_t* box_gpu_texture_create(
+    box_gpu_t *gpu,
+    uint32_t width,
+    uint32_t height,
+    WGPUTextureFormat format,
+    uint32_t mips,
+    WGPUTextureUsage usage);
+
+/** Get the texture of a handle.
+ *
+ * @param gpu The backend
+ * @param handle Texture handle
+ * @return The texture, NULL for 0, a target handle or a handle without one
+ */
+box_gpu_texture_t* box_gpu_texture_get(
+    const box_gpu_t *gpu,
+    uint32_t handle);
 
 /** Get the texture of a handle that a texture graph writes, creating it with storage binding
  * (unless R8Unorm) and a full mip chain (one level for R32Float and RGBA32Float, which are not
@@ -1384,7 +1521,7 @@ void box_gpu_terrain_bake(
     int32_t slot);
 
 /** Get the timestamp writes of a pass to measure with the GPU profile (gpu_profile.c), on
- * when the BOX_GPU_PROFILE environment variable is set or box_render_gpu_timing turned it on.
+ * when the BOX_GPU_PROFILE environment variable is set or box_render_gpu_options_t.timing is on.
  *
  * @param gpu The backend
  * @param label Label of the pass, a string that outlives the backend
@@ -1409,8 +1546,8 @@ void box_gpu_profile_borrow(
     const WGPUPassTimestampWrites *writes);
 
 /** Check whether the passes that time themselves write their timestamps: while the detailed
- * stats (box_render_gpu_stats_detail) or the GPU profile are on. A pass with timestamps is a
- * pass of its own, so without them the compute passes of a frame share one
+ * stats (box_render_gpu_options_t.stats_detail) or the GPU profile are on. A pass with
+ * timestamps is a pass of its own, so without them the compute passes of a frame share one
  * (box_gpu_api_compute_pass).
  *
  * @param gpu The backend

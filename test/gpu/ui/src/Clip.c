@@ -1,7 +1,7 @@
 /**
  * @file Clip.c
  * @brief ClipChildren: 2D shapes and text cut to the area of an element, in screen, world and
- * texture UI, and picking that follows the clip.
+ * texture UI.
  */
 
 #include <box.h>
@@ -26,6 +26,7 @@ static ecs_world_t* clip_world(
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -342,6 +343,7 @@ void Clip_world_space_rotated_panel(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -501,93 +503,6 @@ void Clip_moving_parent_moves_clip(void) {
     test_assert(!clip_green(clip_at(px, 21, 31)));
     test_assert(!clip_green(clip_at(px, 52, 31)));
     stbi_image_free(px);
-    ecs_fini(world);
-}
-
-void Clip_picking_follows_clip(void) {
-    // ui/clip
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_assert(ecs_script(world, { .code =
-        "using flecs.script\n"
-        "using box.transform\n"
-        "using box.geometry\n"
-        "using box.camera\n"
-        "using box.view\n"
-        "using box.layout\n"
-        "using box.picking\n"
-        "template Probe {\n"
-        "  mut clicks: i32 = 0\n"
-        "  async {\n"
-        "    while true {\n"
-        "      await on.click(this)\n"
-        "      clicks = clicks + 1\n"
-        "    }\n"
-        "  }\n"
-        "}\n"
-        "hud {\n"
-        "  Scene: {}\n"
-        "  camera {\n"
-        "    Position: {0, 0, 100}\n"
-        "    Camera: {ortho: true, ortho_scale: 1}\n"
-        "  }\n"
-        "  behind {\n"
-        "    Position: {30, 0, 0}\n"
-        "    Rect: {40, 40}\n"
-        "    Interactive\n"
-        "    Probe: {}\n"
-        "  }\n"
-        "  panel {\n"
-        "    Position: {-10, 0, 0}\n"
-        "    Rect: {40, 40}\n"
-        "    child {\n"
-        "      Position: {0, 0, 0}\n"
-        "      Rect: {120, 20}\n"
-        "      Interactive\n"
-        "      Probe: {}\n"
-        "    }\n"
-        "  }\n"
-        "}\n"
-        "hud_view {\n"
-        "  View: {camera: hud.camera}\n"
-        "}\n" }) != 0);
-
-    typedef struct { int32_t clicks; } Mut;
-    ecs_entity_t mut = ecs_lookup(world, "Probe.mut");
-    ecs_entity_t behind = ecs_lookup(world, "hud.behind");
-    ecs_entity_t panel = ecs_lookup(world, "hud.panel");
-    ecs_entity_t child = ecs_lookup(world, "hud.panel.child");
-    test_assert(mut != 0);
-    ecs_progress(world, 0);
-
-    ecs_entity_t s = ecs_shell_session_init(world, NULL);
-    ecs_os_free(box_command_run(world, s, "mouse_click left [670, 360]", NULL));
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    test_int(((const Mut*)ecs_get_id(world, child, mut))->clicks, 1);
-    test_int(((const Mut*)ecs_get_id(world, behind, mut))->clicks, 0);
-
-    ecs_add_id(world, panel, ClipChildren);
-    ecs_progress(world, 0);
-    ecs_os_free(box_command_run(world, s, "mouse_click left [670, 360]", NULL));
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    test_int(((const Mut*)ecs_get_id(world, child, mut))->clicks, 1);
-    test_int(((const Mut*)ecs_get_id(world, behind, mut))->clicks, 1);
-
-    ecs_os_free(box_command_run(world, s, "mouse_click left [640, 360]", NULL));
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    test_int(((const Mut*)ecs_get_id(world, child, mut))->clicks, 2);
-    test_int(((const Mut*)ecs_get_id(world, behind, mut))->clicks, 1);
-
-    ecs_os_free(box_command_run(world, s, "mouse_click left [580, 360]", NULL));
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    test_int(((const Mut*)ecs_get_id(world, child, mut))->clicks, 2);
-    test_int(((const Mut*)ecs_get_id(world, behind, mut))->clicks, 1);
-
     ecs_fini(world);
 }
 

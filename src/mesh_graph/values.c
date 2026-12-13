@@ -13,6 +13,94 @@
 /** Prime of the FNV-1a step of the hash */
 #define BOX_MG_HASH_PRIME (1099511628211ull)
 
+/** Header of a column of a value, before its elements */
+typedef struct box_mg_column_t {
+    int32_t refs;                /**< Values that hold the column, changed atomically */
+    int32_t align;               /**< Unused, keeps the elements 16 byte aligned */
+    int64_t bytes;               /**< Bytes of the elements */
+} box_mg_column_t;
+
+/** Get the header of a column.
+ *
+ * @param column The elements of the column
+ * @return The header
+ */
+static box_mg_column_t* box_mg_column_header(
+    const void *column)
+{
+    return (box_mg_column_t*)ECS_CONST_CAST(void*, column) - 1;
+}
+
+/** Allocate a column with one reference.
+ *
+ * @param bytes Bytes of the elements
+ * @return The elements, not initialized
+ */
+static void* box_mg_column_alloc(
+    int64_t bytes)
+{
+    box_mg_column_t *header = ecs_os_malloc(ECS_SIZEOF(box_mg_column_t) + (ecs_size_t)bytes);
+    header->refs = 1;
+    header->bytes = bytes;
+
+    return header + 1;
+}
+
+/** Drop a reference to a column, freeing it with the last.
+ *
+ * @param column The column, NULL is ignored
+ */
+static void box_mg_column_release(
+    void *column)
+{
+    if (column && !ecs_os_adec(&box_mg_column_header(column)->refs)) {
+        ecs_os_free(box_mg_column_header(column));
+    }
+}
+
+/** Take a reference to a column.
+ *
+ * @param column The column, NULL is ignored
+ * @return The column
+ */
+static void* box_mg_column_share(
+    void *column)
+{
+    if (column) {
+        ecs_os_ainc(&box_mg_column_header(column)->refs);
+    }
+
+    return column;
+}
+
+void* box_mg_column_unique(
+    void *column)
+{
+    void *result = column;
+    const box_mg_column_t *header = column ? box_mg_column_header(column) : NULL;
+    if (header && header->refs > 1) {
+        result = box_mg_column_alloc(header->bytes);
+        ecs_os_memcpy(result, column, (ecs_size_t)header->bytes);
+        box_mg_column_release(column);
+    }
+
+    return result;
+}
+
+/** Bytes of a column divided over the values that hold it.
+ *
+ * @param column The column, NULL for none
+ * @return The share of the bytes of the column
+ */
+static int64_t box_mg_column_bytes(
+    const void *column)
+{
+    const box_mg_column_t *header = column ? box_mg_column_header(column) : NULL;
+    int32_t refs = header ? header->refs : 1;
+
+    return header ? header->bytes / (refs > 0 ? refs : 1) : 0;
+}
+
 box_mg_value_t* box_mg_value_new(
     MeshValueType type)
 {
@@ -44,7 +132,7 @@ static void box_mg_attrs_fini(
 {
     int32_t i;
     for (i = 0; i < *count; i ++) {
-        ecs_os_free(attrs[i].values);
+        box_mg_column_release(attrs[i].values);
     }
 
     ecs_os_memset(attrs, 0, ECS_SIZEOF(box_mg_attr_t) * BOX_MESH_ATTRS);
@@ -58,25 +146,25 @@ void box_mg_value_clear(
     box_mg_curves_t *c = &value->curves;
     box_mg_points_t *p = &value->points;
     if (value->type == MeshValueMesh) {
-        ecs_os_free(m->positions);
-        ecs_os_free(m->normals);
-        ecs_os_free(m->uvs);
-        ecs_os_free(m->indices);
+        box_mg_column_release(m->positions);
+        box_mg_column_release(m->normals);
+        box_mg_column_release(m->uvs);
+        box_mg_column_release(m->indices);
         box_mg_attrs_fini(m->attrs, &m->attr_count);
         ecs_os_memset_t(m, 0, box_mg_mesh_t);
     } else if (value->type == MeshValueCurves) {
-        ecs_os_free(c->offsets);
-        ecs_os_free(c->parents);
-        ecs_os_free(c->positions);
-        ecs_os_free(c->radii);
-        ecs_os_free(c->tangents);
-        ecs_os_free(c->normals);
+        box_mg_column_release(c->offsets);
+        box_mg_column_release(c->parents);
+        box_mg_column_release(c->positions);
+        box_mg_column_release(c->radii);
+        box_mg_column_release(c->tangents);
+        box_mg_column_release(c->normals);
         box_mg_attrs_fini(c->attrs, &c->attr_count);
         ecs_os_memset_t(c, 0, box_mg_curves_t);
     } else if (value->type == MeshValuePoints) {
-        ecs_os_free(p->positions);
-        ecs_os_free(p->rotations);
-        ecs_os_free(p->scales);
+        box_mg_column_release(p->positions);
+        box_mg_column_release(p->rotations);
+        box_mg_column_release(p->scales);
         box_mg_attrs_fini(p->attrs, &p->attr_count);
         ecs_os_memset_t(p, 0, box_mg_points_t);
     }
@@ -91,13 +179,14 @@ void box_mg_value_release(
     }
 }
 
-/** Resize an array, zeroing the new elements.
+/** Resize a column, zeroing the new elements. A column other values hold is copied, so the
+ * value owns the column it writes.
  *
- * @param ptr The array, NULL for none
+ * @param ptr The column, NULL for none
  * @param size Bytes of an element
  * @param from Elements it has
  * @param to Elements it gets
- * @return The array, NULL for 0 elements
+ * @return The column, NULL for 0 elements
  */
 static void* box_mg_array(
     void *ptr,
@@ -106,13 +195,25 @@ static void* box_mg_array(
     int32_t to)
 {
     void *result = NULL;
-    if (to > 0) {
-        result = ecs_os_realloc(ptr, size * to);
-        if (to > from) {
-            ecs_os_memset(ECS_ELEM(result, size, from), 0, size * (to - from));
-        }
+    int64_t bytes = (int64_t)size * to;
+    if (to <= 0) {
+        box_mg_column_release(ptr);
+    } else if (ptr && box_mg_column_header(ptr)->refs == 1) {
+        box_mg_column_t *header = ecs_os_realloc(box_mg_column_header(ptr),
+            ECS_SIZEOF(box_mg_column_t) + (ecs_size_t)bytes);
+        header->bytes = bytes;
+        result = header + 1;
     } else {
-        ecs_os_free(ptr);
+        result = box_mg_column_alloc(bytes);
+        if (ptr) {
+            ecs_os_memcpy(result, ptr, size * (from < to ? from : to));
+        }
+
+        box_mg_column_release(ptr);
+    }
+
+    if (result && to > from) {
+        ecs_os_memset(ECS_ELEM(result, size, from), 0, size * (to - from));
     }
 
     return result;
@@ -215,12 +316,24 @@ float* box_mg_attr_add(
     const char *name,
     int32_t elements)
 {
-    float *result = box_mg_attr_find(attrs, *count, name);
+    float *result = NULL;
+    int32_t i;
+    for (i = 0; i < *count && !result; i ++) {
+        if (!strncmp(attrs[i].name, name, BOX_MESH_ATTR_NAME - 1)) {
+            attrs[i].values = box_mg_column_unique(attrs[i].values);
+            result = attrs[i].values;
+        }
+    }
+
     if (!result && *count < BOX_MESH_ATTRS) {
         box_mg_attr_t *attr = &attrs[(*count) ++];
         ecs_os_memset_t(attr, 0, box_mg_attr_t);
         ecs_os_strncpy(attr->name, name, BOX_MESH_ATTR_NAME - 1);
-        attr->values = elements > 0 ? ecs_os_calloc_n(float, elements) : NULL;
+        if (elements > 0) {
+            attr->values = box_mg_column_alloc((int64_t)elements * ECS_SIZEOF(float));
+            ecs_os_memset_n(attr->values, 0, float, elements);
+        }
+
         result = attr->values;
     }
 
@@ -270,6 +383,22 @@ void box_mg_mesh_data_add(
     int32_t k;
     for (k = first; k < first + count && k < 16; k ++) {
         box_mg_attr_add(m->attrs, &m->attr_count, box_mg_data_names[k], m->vertex_count);
+    }
+
+    box_mg_data_find(m->attrs, m->attr_count, data);
+}
+
+void box_mg_mesh_data_unique(
+    box_mg_mesh_t *m,
+    int32_t first,
+    int32_t count,
+    float **data)
+{
+    int32_t k;
+    for (k = first; k < first + count && k < 16; k ++) {
+        if (box_mg_attr_find(m->attrs, m->attr_count, box_mg_data_names[k])) {
+            box_mg_attr_add(m->attrs, &m->attr_count, box_mg_data_names[k], m->vertex_count);
+        }
     }
 
     box_mg_data_find(m->attrs, m->attr_count, data);
@@ -359,6 +488,25 @@ uint64_t box_mg_value_hash(
     return hash;
 }
 
+/** Add the shares of the attribute columns of a value.
+ *
+ * @param attrs The attributes
+ * @param count Number of attributes
+ * @return The shares of their bytes
+ */
+static int64_t box_mg_attrs_bytes(
+    const box_mg_attr_t *attrs,
+    int32_t count)
+{
+    int64_t result = 0;
+    int32_t i;
+    for (i = 0; i < count; i ++) {
+        result += box_mg_column_bytes(attrs[i].values);
+    }
+
+    return result;
+}
+
 int64_t box_mg_value_bytes(
     const box_mg_value_t *value)
 {
@@ -367,40 +515,83 @@ int64_t box_mg_value_bytes(
     const box_mg_points_t *p = &value->points;
     int64_t result = ECS_SIZEOF(box_mg_value_t);
     if (value->type == MeshValueMesh) {
-        result += (int64_t)m->vertex_count * (ECS_SIZEOF(vec3) * 2 + ECS_SIZEOF(vec2) +
-            m->attr_count * ECS_SIZEOF(float)) + (int64_t)m->index_count * ECS_SIZEOF(uint32_t);
+        result += box_mg_column_bytes(m->positions) + box_mg_column_bytes(m->normals) +
+            box_mg_column_bytes(m->uvs) + box_mg_column_bytes(m->indices) +
+            box_mg_attrs_bytes(m->attrs, m->attr_count);
     } else if (value->type == MeshValueCurves) {
-        result += (int64_t)c->curve_count * ECS_SIZEOF(int32_t) * 2 + (int64_t)c->point_count *
-            (ECS_SIZEOF(vec3) * 3 + ECS_SIZEOF(float) * (1 + c->attr_count));
+        result += box_mg_column_bytes(c->offsets) + box_mg_column_bytes(c->parents) +
+            box_mg_column_bytes(c->positions) + box_mg_column_bytes(c->radii) +
+            box_mg_column_bytes(c->tangents) + box_mg_column_bytes(c->normals) +
+            box_mg_attrs_bytes(c->attrs, c->attr_count);
     } else if (value->type == MeshValuePoints) {
-        result += (int64_t)p->count * (ECS_SIZEOF(vec3) * 2 + ECS_SIZEOF(versor) +
-            p->attr_count * ECS_SIZEOF(float));
+        result += box_mg_column_bytes(p->positions) + box_mg_column_bytes(p->rotations) +
+            box_mg_column_bytes(p->scales) + box_mg_attrs_bytes(p->attrs, p->attr_count);
     }
 
     return result;
 }
 
-/** Copy attributes.
+/** Share the attribute columns of a copied value.
  *
- * @param dst The attributes to fill, empty
- * @param dst_count Receives the number of attributes
- * @param src The attributes
+ * @param attrs The attributes
  * @param count Number of attributes
- * @param elements Elements of each attribute
  */
-static void box_mg_attrs_copy(
-    box_mg_attr_t *dst,
-    int32_t *dst_count,
-    const box_mg_attr_t *src,
-    int32_t count,
-    int32_t elements)
+static void box_mg_attrs_share(
+    box_mg_attr_t *attrs,
+    int32_t count)
 {
     int32_t i;
     for (i = 0; i < count; i ++) {
-        float *values = box_mg_attr_add(dst, dst_count, src[i].name, elements);
-        if (values && elements) {
-            ecs_os_memcpy_n(values, src[i].values, float, elements);
-        }
+        box_mg_column_share(attrs[i].values);
+    }
+}
+
+void box_mg_value_share(
+    box_mg_value_t *dst,
+    const box_mg_value_t *src)
+{
+    box_mg_value_clear(dst);
+    dst->type = src->type;
+    if (src->type == MeshValueMesh) {
+        box_mg_mesh_t *m = &dst->mesh;
+        *m = src->mesh;
+        box_mg_column_share(m->positions);
+        box_mg_column_share(m->normals);
+        box_mg_column_share(m->uvs);
+        box_mg_column_share(m->indices);
+        box_mg_attrs_share(m->attrs, m->attr_count);
+    } else if (src->type == MeshValueCurves) {
+        box_mg_curves_t *c = &dst->curves;
+        *c = src->curves;
+        box_mg_column_share(c->offsets);
+        box_mg_column_share(c->parents);
+        box_mg_column_share(c->positions);
+        box_mg_column_share(c->radii);
+        box_mg_column_share(c->tangents);
+        box_mg_column_share(c->normals);
+        box_mg_attrs_share(c->attrs, c->attr_count);
+    } else if (src->type == MeshValuePoints) {
+        box_mg_points_t *p = &dst->points;
+        *p = src->points;
+        box_mg_column_share(p->positions);
+        box_mg_column_share(p->rotations);
+        box_mg_column_share(p->scales);
+        box_mg_attrs_share(p->attrs, p->attr_count);
+    }
+}
+
+/** Make the attribute columns of a value its own.
+ *
+ * @param attrs The attributes
+ * @param count Number of attributes
+ */
+static void box_mg_attrs_unique(
+    box_mg_attr_t *attrs,
+    int32_t count)
+{
+    int32_t i;
+    for (i = 0; i < count; i ++) {
+        attrs[i].values = box_mg_column_unique(attrs[i].values);
     }
 }
 
@@ -408,50 +599,29 @@ void box_mg_value_copy(
     box_mg_value_t *dst,
     const box_mg_value_t *src)
 {
-    const box_mg_mesh_t *m = &src->mesh;
-    const box_mg_curves_t *c = &src->curves;
-    const box_mg_points_t *p = &src->points;
-    int32_t v = m->vertex_count, n = c->point_count, k = p->count;
-    dst->type = src->type;
-    if (src->type == MeshValueMesh) {
-        box_mg_mesh_resize(&dst->mesh, v, m->index_count);
-        if (v) {
-            ecs_os_memcpy_n(dst->mesh.positions, m->positions, vec3, v);
-            ecs_os_memcpy_n(dst->mesh.normals, m->normals, vec3, v);
-            ecs_os_memcpy_n(dst->mesh.uvs, m->uvs, vec2, v);
-        }
-
-        if (m->index_count) {
-            ecs_os_memcpy_n(dst->mesh.indices, m->indices, uint32_t, m->index_count);
-        }
-
-        box_mg_attrs_copy(dst->mesh.attrs, &dst->mesh.attr_count, m->attrs, m->attr_count, v);
-    } else if (src->type == MeshValueCurves) {
-        box_mg_curves_resize(&dst->curves, c->curve_count, n);
-        ecs_os_memcpy_n(dst->curves.offsets, c->offsets, int32_t, c->curve_count + 1);
-        if (c->curve_count) {
-            ecs_os_memcpy_n(dst->curves.parents, c->parents, int32_t, c->curve_count);
-        }
-
-        if (n) {
-            ecs_os_memcpy_n(dst->curves.positions, c->positions, vec3, n);
-            ecs_os_memcpy_n(dst->curves.radii, c->radii, float, n);
-            ecs_os_memcpy_n(dst->curves.tangents, c->tangents, vec3, n);
-            ecs_os_memcpy_n(dst->curves.normals, c->normals, vec3, n);
-        }
-
-        box_mg_attrs_copy(dst->curves.attrs, &dst->curves.attr_count, c->attrs,
-            c->attr_count, n);
-    } else if (src->type == MeshValuePoints) {
-        box_mg_points_resize(&dst->points, k);
-        if (k) {
-            ecs_os_memcpy_n(dst->points.positions, p->positions, vec3, k);
-            ecs_os_memcpy_n(dst->points.rotations, p->rotations, versor, k);
-            ecs_os_memcpy_n(dst->points.scales, p->scales, vec3, k);
-        }
-
-        box_mg_attrs_copy(dst->points.attrs, &dst->points.attr_count, p->attrs,
-            p->attr_count, k);
+    box_mg_value_share(dst, src);
+    if (dst->type == MeshValueMesh) {
+        box_mg_mesh_t *m = &dst->mesh;
+        m->positions = box_mg_column_unique(m->positions);
+        m->normals = box_mg_column_unique(m->normals);
+        m->uvs = box_mg_column_unique(m->uvs);
+        m->indices = box_mg_column_unique(m->indices);
+        box_mg_attrs_unique(m->attrs, m->attr_count);
+    } else if (dst->type == MeshValueCurves) {
+        box_mg_curves_t *c = &dst->curves;
+        c->offsets = box_mg_column_unique(c->offsets);
+        c->parents = box_mg_column_unique(c->parents);
+        c->positions = box_mg_column_unique(c->positions);
+        c->radii = box_mg_column_unique(c->radii);
+        c->tangents = box_mg_column_unique(c->tangents);
+        c->normals = box_mg_column_unique(c->normals);
+        box_mg_attrs_unique(c->attrs, c->attr_count);
+    } else if (dst->type == MeshValuePoints) {
+        box_mg_points_t *p = &dst->points;
+        p->positions = box_mg_column_unique(p->positions);
+        p->rotations = box_mg_column_unique(p->rotations);
+        p->scales = box_mg_column_unique(p->scales);
+        box_mg_attrs_unique(p->attrs, p->attr_count);
     }
 }
 
@@ -722,6 +892,8 @@ void box_mg_curves_frames_range(
     int32_t to)
 {
     int32_t c, i;
+    curves->tangents = box_mg_column_unique(curves->tangents);
+    curves->normals = box_mg_column_unique(curves->normals);
     for (c = from; c < to; c ++) {
         int32_t first = curves->offsets[c], count = curves->offsets[c + 1] - first;
         if (count <= 0) {
