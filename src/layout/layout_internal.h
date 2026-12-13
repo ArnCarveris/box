@@ -99,10 +99,9 @@ void box_layout_observe_children(
 
 /** Place the floating elements against their anchors, outer floats first.
  *
- * Every float is placed after a tree was laid out, a scroll moved or a float changed, so a float
- * follows an anchor that moved, scrolled or resized. A float whose anchor is placed by a Position
- * the layout does not track, such as one in another tree, is placed every frame. A float whose
- * anchor in another tree changed size is laid out again.
+ * Floats are placed after a layout, scroll or float change, so they follow anchors that move or
+ * resize. A float whose anchor has an untracked Position, such as one in another tree, is placed
+ * every frame. One whose anchor in another tree changed size is laid out again.
  *
  * @param world The world
  * @param state The state of the layout module

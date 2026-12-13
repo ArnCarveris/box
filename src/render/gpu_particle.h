@@ -1,0 +1,114 @@
+/**
+ * @file render/gpu_particle.h
+ * @brief Particle simulation, culling and draws of the webgpu backend.
+ */
+
+#ifndef BOX_RENDER_GPU_PARTICLE_H
+#define BOX_RENDER_GPU_PARTICLE_H
+
+#include "gpu.h"
+
+#ifdef BOX_RENDER_WGPU
+
+/** Create the layouts and placeholders of the particle passes, after the view layout.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_particles_init(
+    box_gpu_t *gpu);
+
+/** Release the pipelines, layouts and buffers of the particle passes.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_particles_fini(
+    box_gpu_t *gpu);
+
+/** Record the integrate and spawn dispatches of the particle pools of a packet, one of each
+ * over every pool, after its scatters and before its targets, and keep the draws of the pools
+ * for its views.
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ */
+void box_gpu_particles_simulate(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet);
+
+/** Check whether a pool of the scene of a view fades in front of the depth of the view, so the
+ * view draws its particles in a pass that reads the depth instead of writing it.
+ *
+ * @param gpu The backend
+ * @param v The view
+ * @return Whether a soft pool has particles in the scene of the view
+ */
+bool box_gpu_particles_soft(
+    const box_gpu_t *gpu,
+    const box_render_view_t *v);
+
+/** Forget the particle culls of the previous target, before the views of a target are written.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_particles_cull_begin(
+    box_gpu_t *gpu);
+
+/** Add the cull of the particles of the scene of a view, or of a planar reflection of one, by
+ * the camera it culls with. A view without CullSettings.enabled keeps every particle.
+ *
+ * @param gpu The backend
+ * @param v The view
+ * @param slot Slot of the view or the reflection in the view buffer
+ * @param view_proj World to clip space of the camera it culls with
+ * @param pixels Pixels of a world unit at a clip space w of 1, or of an orthographic camera
+ */
+void box_gpu_particles_cull_add(
+    box_gpu_t *gpu,
+    const box_render_view_t *v,
+    int32_t slot,
+    mat4 view_proj,
+    float pixels);
+
+/** Upload the particle culls of a target, after they were added.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_particles_cull_upload(
+    box_gpu_t *gpu);
+
+/** Record the cull of the particles of a view or of a planar reflection, before its draws.
+ *
+ * @param gpu The backend
+ * @param encoder The encoder of the frame
+ * @param slot Slot of the view or the reflection in the view buffer
+ */
+void box_gpu_particles_cull_record(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder,
+    int32_t slot);
+
+/** Record the draws of the particles the cull of a view kept into its forward pass, one indirect
+ * draw per blend and sprite: the alpha ones first, their emitters back to front, then the
+ * additive ones. Replaces the pipeline, the bind groups at 1 and 2 and the vertex buffer at 0.
+ *
+ * @param gpu The backend
+ * @param t The target that renders the view
+ * @param pass The render pass of the view, with the bind group of the view at 0
+ * @param format The format of the color target
+ * @param v The view
+ * @param slot Slot of the view or of its planar reflection in the view buffer
+ * @param depth The depth of the view, read only in the pass, NULL when it is written
+ * @return Whether a pool was drawn
+ */
+bool box_gpu_particles_draw(
+    box_gpu_t *gpu,
+    const box_gpu_target_t *t,
+    WGPURenderPassEncoder pass,
+    WGPUTextureFormat format,
+    const box_render_view_t *v,
+    int32_t slot,
+    WGPUTextureView depth);
+
+#endif
+
+#endif

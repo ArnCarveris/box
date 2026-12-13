@@ -9,6 +9,12 @@
  */
 
 #include "draw.h"
+#include "draw_box_shadow.h"
+#include "draw_material.h"
+#include "draw_order.h"
+#include "draw_transition.h"
+#include "lights.h"
+#include "transitions.h"
 #include <stddef.h>
 #include <math.h>
 

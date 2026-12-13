@@ -4,6 +4,7 @@
  */
 
 #include "render.h"
+#include "particles.h"
 #include <stddef.h>
 #include <string.h>
 

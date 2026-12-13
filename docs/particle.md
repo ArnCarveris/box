@@ -161,9 +161,8 @@ get $ box.particle.Stats
   depth fighting) until it dies, so give it an opacity fade.
   Orientations stay in world directions also for `local` emitters; `stretch` does not apply.
 - A card pool keeps a 4-byte card word per particle after its slots (`max` 1000: 1152 slots
-  instead of 1024, 14 pools per page instead of 16) and clamps `max` to half
-  `BOX_PARTICLE_MAX`; other shapes keep their pools unchanged. Switching to or from `Card`
-  empties the pool.
+  instead of 1024) and clamps `max` to half `BOX_PARTICLE_MAX`; other shapes keep their pools
+  unchanged. Switching to or from `Card` empties the pool.
 
 ```flecs
 leaves {

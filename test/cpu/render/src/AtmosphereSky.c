@@ -8,6 +8,7 @@
 #include <bake_test.h>
 #include <math.h>
 #include "render.h"
+#include "render_test.h"
 
 /** Create a scene root with the default Atmosphere and a view whose camera is in it.
  *

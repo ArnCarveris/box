@@ -256,10 +256,9 @@ ECS_STRUCT(PathSegment3D, {
 
 /** 2D path asset of a profile, contour or lathe, inherited by instances.
  *
- * A path needs at least one segment and finite points. A closed path whose last segment does
- * not end at the start gets a segment back to it: Catmull-Rom when the last segment is
- * Catmull-Rom, otherwise a line. Profiles sample a curved segment in 16 steps, or in the
- * segments of the Sweep or Loft that uses them.
+ * A path needs at least one segment and finite points. A closed path whose last segment does not
+ * end at the start gets one back to it, Catmull-Rom after Catmull-Rom, else a line. Profiles sample
+ * a curved segment in 16 steps, or in the segments of the Sweep or Loft that uses them.
  */
 ECS_STRUCT(Path2D, {
     vec2 start;                     /**< Start point */
@@ -430,10 +429,9 @@ ECS_STRUCT(SurfaceMaterials, {
 
 /** Places the entity on the parametric surface of the shape of another entity.
  *
- * The entity gets a ManualTransform and the engine writes its WorldTransform when the
- * attachment, its Scale, the target's shape or the target's transform change, and every frame
- * for a dynamic target: its Z axis is the surface normal and its X axis the u tangent, followed
- * by rotation and its Scale.
+ * The entity gets a ManualTransform; the engine writes its WorldTransform when the attachment, its
+ * Scale or the target's shape or transform change, every frame for a dynamic target: Z along the
+ * surface normal, X along the u tangent, then rotation and its Scale.
  */
 ECS_STRUCT(SurfaceAttachment, {
     ecs_entity_t target;   /**< Entity with the parametric shape */

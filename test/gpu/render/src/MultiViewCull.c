@@ -12,6 +12,8 @@
 #include <float.h>
 #include <math.h>
 #include "render.h"
+#include "render_test.h"
+#include "shadows.h"
 
 /** Cascades of the views of the tests */
 #define CASCADES (4)

@@ -3,10 +3,8 @@
  * @brief Box commands for the flecs script shell, as script functions in box.command.commands.
  *
  * box.command registers the logs command; box.input, box.picking, box.surface, box.fps,
- * box.editor and box.audio import it and register their own commands.
- *
- * Sessions, parsing and the builtin commands (ls, get, set, query, ...) are the flecs shell's.
- * box.command.commands is searched first, so a box command overrides a builtin of its name.
+ * box.editor and box.audio import it and add their own. Sessions, parsing and builtins (ls, get,
+ * set, query, ...) are the flecs shell's; box commands are searched first and override them.
  *
  * Sessions are opened with ecs_shell_session_init and run with ecs_shell_run, or remotely
  * with the shell endpoints of the flecs REST API (PUT /shell/session).

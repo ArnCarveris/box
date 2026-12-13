@@ -96,19 +96,17 @@ ECS_STRUCT(LightCookie, {
     float strength;       /**< The cookie is mix(1, lit, strength), default 1 */
 });
 
-/** Omnidirectional light. Intensity is the irradiance on a facing surface 1 unit away: at
- * distance d (from 0.01 up) it is intensity / d^2, windowed by (1 - (d / range)^4)^2 so the light
- * reaches zero at range, and a white diffuse surface reflects that over pi.
+/** Omnidirectional light. Intensity is the irradiance on a facing surface 1 unit away: at distance
+ * d (from 0.01 up) it is intensity / d^2, windowed by (1 - (d / range)^4)^2 so the light reaches
+ * zero at range, and a white diffuse surface reflects that over pi.
  *
- * Range and intensity are in the local units of the light: under a uniform world scale s (the
- * cube root of the absolute determinant of its WorldTransform) it reaches range * s and lights
- * with intensity * s^2, so a lit model looks the same at any scale, only larger.
+ * Range and intensity are in the local units of the light: under a uniform world scale s (the cube
+ * root of the absolute determinant of its WorldTransform) it reaches range * s and lights with
+ * intensity * s^2, so a lit model looks the same at any scale, only larger.
  *
- * A light with shadows gets a square tile of the ShadowAtlas of its scene while a view of the
- * scene that renders shadows (ShadowSettings.enabled) sees its range, as a spot light does.
- *
- * The tile holds the whole sphere around the light as an octahedron unfolded into the square, 8
- * perspective octants from 0.005 range (at least 0.001) to range; casters beyond it cast none.
+ * With shadows it gets a square ShadowAtlas tile while a shadow rendering view
+ * (ShadowSettings.enabled) sees its range: the sphere as an octahedron unfolded into 8 perspective
+ * octants from 0.005 range (at least 0.001) to range; casters beyond cast none.
  */
 ECS_STRUCT(PointLight, {
     float intensity;    /**< Irradiance on a facing surface 1 local unit away, default 1, 0
@@ -123,17 +121,16 @@ ECS_STRUCT(PointLight, {
                          *   a light shrinks below it when the atlas is full */
 });
 
-/** Cone light along the entity's local +Z, angles are half angles in degrees.
+/** Cone light along the entity's local +Z, angles are half angles in degrees. Range and intensity
+ * are in the local units of the light and follow its uniform world scale as those of a PointLight
+ * do.
  *
- * Range and intensity are in the local units of the light and follow its uniform world scale
- * as those of a PointLight do.
+ * A light with shadows gets a tile of the ShadowAtlas of its scene while a view of the scene that
+ * renders shadows (ShadowSettings.enabled) sees its range: a reversed Z perspective along +Z from
+ * 0.005 range (at least 0.001) to range.
  *
- * A light with shadows gets a tile of the ShadowAtlas of its scene while a view of the scene
- * that renders shadows (ShadowSettings.enabled) sees its range: a reversed Z perspective along
- * +Z from 0.005 range (at least 0.001) to range.
- *
- * The tile covers the outer angle plus the reach of the shadow filter, at most 80 degrees; a
- * wider cone is unshadowed beyond that.
+ * The tile covers the outer angle plus the reach of the shadow filter, at most 80 degrees; a wider
+ * cone is unshadowed beyond that.
  */
 ECS_STRUCT(SpotLight, {
     float intensity;    /**< Irradiance on a facing surface 1 local unit away, default 1, 0
@@ -309,27 +306,23 @@ ECS_STRUCT(ReflectionProbe, {
 #define BOX_PLANAR_REFLECTION_MAX (2)
 
 /** An exact mirror image of the scene, set on the entity of the mirroring shape: a Box, a plane,
- * the water surface. The plane passes through the world position of the entity and faces its
- * local +Y in world space; scale is ignored.
+ * the water surface. The plane passes through the world position of the entity and faces its local
+ * +Y in world space; scale is ignored.
  *
- * Each lit view with a perspective camera renders the scene mirrored about the plane into an
- * HDR image before its forward pass, aligned with its screen and lit like it, when the plane
- * crosses its frustum and has the camera on its front side.
+ * In a scene with Scene.planar_reflections, each lit view with a perspective camera renders the
+ * scene mirrored about the plane into an HDR image before its forward pass, aligned with its screen
+ * and lit like it, when the plane crosses its frustum with the camera on its front side.
  *
- * Only the BOX_PLANAR_REFLECTION_MAX nearest such planes of a view render; a plane is unbounded
- * for these tests. Probe, reflection and bake captures and orthographic views render none.
- *
- * Only a scene with Scene.planar_reflections renders the images; without it the shape draws as
- * if it did not have the component and no reflection pass runs.
- *
- * The 3D mesh of the entity, a Water surface too, shows the image as its indirect specular
- * light, in place of the reflection probes and the environment: sampled at the screen point of
- * a fragment moved by distortion times the tilt of its normal map, blurred by its roughness and
- * fading to the probes above a roughness of 0.6; Fresnel, specular occlusion and ClearCoat apply
- * as to the probes. Where the image shows nothing, and in a view that renders no image of the
- * plane (over the limit, behind it), the probes reflect as before. 2D shapes and text ignore it.
+ * The 3D mesh of the entity, Water too, shows the image as its indirect specular in place of the
+ * probes and environment, offset by distortion times its normal map tilt, blurred by roughness and
+ * fading to the probes above 0.6; Fresnel, specular occlusion and ClearCoat apply as to probes.
  *
  * @par Limits:
+ * - Only the BOX_PLANAR_REFLECTION_MAX nearest planes of a view render, a plane unbounded for
+ *   these tests; probe, reflection and bake captures and orthographic views render none. Where
+ *   the image shows nothing or a view renders no image of the plane, the probes reflect.
+ * - Without Scene.planar_reflections the shape draws as without the component and no reflection
+ *   pass runs. 2D shapes and text ignore it.
  * - It draws the opaque, alpha tested and blended meshes, the sky and the particles, not the
  *   shape of the entity itself, transmissive shapes or Water shapes (no reflections of
  *   reflections: water never reflects itself or other water), fog volumes, 2D shapes, text,
@@ -376,41 +369,13 @@ ECS_ENUM(FogVolumeShape, {
 /** A box of fog the lit views of its scene with LightSettings.fog_volumes render, placed by the
  * position and rotation of the entity. Probe and reflection captures and bakes do not see it.
  *
- * The fog fills the box or the ellipsoid inscribed in it (shape) and fades to 0 over edge_fade
- * inside its surface; height_falloff thins it out toward the top of the box, and edge_noise lets
- * the noise erode the faded border into billows instead of an outline of the shape.
+ * The fog fills the box or its inscribed ellipsoid (shape). A FogVolumeUnbounded volume fills its
+ * scene out to the fog_distance of each lit view, its height_falloff measured from the entity along
+ * its local +Y, as a HeightFog with shadows, shafts, noise and local lights.
  *
- * A FogVolumeUnbounded volume has no box: it fills all space of its scene, out to the
- * fog_distance of each lit view, wherever the camera is, and is in every lit view of its scene.
- * Its height_falloff is measured from the position of the entity along its local +Y, as the
- * base_height of a HeightFog, so the same density and falloff give fog like a HeightFog, with
- * shadows, shafts, noise and local lights. In the fog the sun's shadow fades out over the last
- * part of the shadow distance, so the shafts end without a ring.
- *
- * The unbounded volumes and the nearest bounded ones a view sees, 32 in all, render through a
- * froxel grid of the view: a grid aligned with its frustum, one cell per tile of about 8x8
- * pixels (larger tiles above 1920 pixels, so a grid has at most 240 cells along its larger
- * edge) by 64 depth slices from the near plane to LightSettings.fog_distance, thickening
- * exponentially with the distance (evenly for an orthographic camera). Each cell sums the density of every volume at its center and is lit
- * once, so the cost follows the grid, not the image size, the screen coverage or the number of
- * overlapping volumes. The grid is applied after the opaque meshes and the sky, one lookup per
- * pixel at its depth; fog beyond fog_distance is not drawn, and the sky takes the fog up to it.
- * Detail smaller than a cell, such as a hard face of a box or a thin shaft, is softened over a
- * cell. Particles and blended shapes in or behind it are fogged at their own depth by one
- * lookup in the grid, alpha blended ones taking on the fog in front of them and additive ones
- * dimmed by it; 2D shapes and text are not fogged. It is lit by the ambient of the view, the
- * first directional light through its shadow cascades and cookie, and the point and spot lights
- * of the clusters of the view.
- *
- * A shape with Transmission in or behind it is fogged as an opaque surface at its depth: the fog
- * behind the nearest glass of a pixel is applied before the snapshot the glass shows, the fog in
- * front of it after the last transmissive draw, from a depth only pass of the transmissive shapes.
- * Blended shapes and particles drawn before the last glass are not fogged at their own depth:
- * over glass they are fogged as the glass, elsewhere not at all; the fog between two layers of
- * glass is lost.
- *
- * A cell is lit by the first BOX_FOG_VOLUME_LIGHT_STEPS lights of its cluster, so dense clusters
- * may lose lights. Shadows are one depth comparison per cell.
+ * The unbounded and the nearest bounded volumes, 32 in all, render through a froxel grid lit once
+ * per cell, so the cost follows the grid and finer detail softens. Particles and blended shapes are
+ * fogged at their depth, glass as opaque at its depth; 2D shapes and text are not fogged.
  */
 ECS_STRUCT(FogVolume, {
     vec3 extent;             /**< Half size of the box, default {5, 5, 5} */
@@ -423,10 +388,12 @@ ECS_STRUCT(FogVolume, {
                               *   sun */
     float edge_fade;         /**< Distance inside the box over which density fades to 0 at its
                               *   faces with a smoothstep, default 1, 0 for hard faces */
-    float sun_inscatter;     /**< Scale of the sun, default 1 */
+    float sun_inscatter;     /**< Scale of the sun, the first directional light through its
+                              *   shadow cascades and cookie, default 1 */
     float ambient_inscatter; /**< Scale of the ambient light, default 1 */
-    float light_inscatter;   /**< Scale of the point and spot lights, default 1, 0 skips their
-                              *   lookup */
+    float light_inscatter;   /**< Scale of the point and spot lights, the first
+                              *   BOX_FOG_VOLUME_LIGHT_STEPS of the cluster of a cell, default 1,
+                              *   0 skips their lookup */
     float noise_strength;    /**< 0 constant density, 1 the density goes from 0 to twice its
                               *   value with a tileable 3D noise, clamped to 0..1, default 0 */
     float noise_scale;       /**< World size of the largest billows, default 4. The noise is in
@@ -438,46 +405,28 @@ ECS_STRUCT(FogVolume, {
     FogVolumeShape shape;    /**< Shape of the fog in the box, default FogVolumeBox. The box
                               *   bounds every shape and is what views cull it by, except
                               *   FogVolumeUnbounded, which has no box and is never culled */
-    float height_falloff;    /**< The density times exp(-height_falloff * h), h the height
-                              *   above the bottom of the box along its local +Y, as
-                              *   HeightFog.falloff, so ground mist thins out toward its top;
-                              *   for FogVolumeUnbounded h is the height above the entity,
-                              *   denser below it; at least 0, default 0 for uniform density */
-    float edge_noise;        /**< How much the noise erodes the faded border, 0 to 1, default 0:
-                              *   at 0 the fade of edge_fade scales the density, at 1 it is a
-                              *   threshold on the noise, so the fog reaches further out where
-                              *   the noise is high and the outline follows its billows. Applies
-                              *   with noise_strength and edge_fade above 0 */
+    float height_falloff;    /**< Density times exp(-height_falloff * h) as HeightFog.falloff, h the
+                              *   height above the box bottom along its local +Y, or above the
+                              *   entity when unbounded; at least 0, default 0 */
+    float edge_noise;        /**< How much noise erodes the faded border, 0 to 1, default 0: 0
+                              *   scales density by the fade, 1 makes it a noise threshold so the
+                              *   outline follows the billows; needs noise_strength and edge_fade */
 });
 
 /** Stars a StarField draws at most; a larger count draws this many */
 #define BOX_STAR_FIELD_MAX (1000000)
 
-/** A procedural field of stars on the background, points of light at infinite distance that
- * every lit 3D view of its scene (a view with lighting and a perspective camera with a depth
- * range) draws behind all geometry. It is background only: environment captures, image based
- * lighting, reflection probes, reflection captures and bakes do not see it.
+/** A procedural field of stars at infinite distance that every lit 3D view of its scene (lighting,
+ * a perspective camera with a depth range) draws behind all geometry. Background only: environment
+ * captures, image based lighting, probes, reflection captures and bakes do not see it.
  *
- * Star i of count is generated on the GPU from a hash of i and the seed: a direction, uniform on
- * the sphere or, with probability band, along the galactic plane, a relative brightness
- * r = u^falloff for u uniform in 0..1, and a temperature uniform from temperature_min to
- * temperature_max. The galactic plane is the local XZ plane of the entity, so the field turns
- * with the rotation of its world transform; it does not move with the camera or the entity.
+ * Star i is hashed on the GPU from i and seed: a direction (uniform, or along the band), a
+ * brightness r = u^falloff and a temperature. It is a disc of radius size * sqrt(r) pixels of its
+ * blackbody color, or below half a pixel a point over at most 2x2 pixels, so it does not crawl.
  *
- * A star is a disc of radius size * sqrt(r) pixels that emits brightness times its color,
- * anti-aliased over one pixel, so its energy is proportional to r; a star whose radius is below
- * half a pixel is a point that keeps that energy (dimmer, not smaller), spread over the at most
- * two by two pixels nearest its center, so it does not flicker or crawl as the camera turns.
- * The color is the blackbody color of the temperature (the blackbody() of the planet scene),
- * decoded to linear and mixed toward white by 1 - saturation.
- *
- * Stars draw after the opaque meshes where no geometry is, after the sky and the environment
- * background and before the planet atmosphere shells, fog volumes, particles and blended draws,
- * into the HDR image of a view with effects, so bloom and the tonemapper apply. They add to the
- * background and are not hazed by aerial perspective; a height fog effect fogs them as it fogs
- * the rest of the background.
- *
- * 0 always means zero: count 0 draws nothing, brightness 0 draws black stars, band 0 is uniform.
+ * Drawn where no geometry is, after the sky and environment background and before atmosphere
+ * shells, fog volumes, particles and blended draws, into the HDR image, so bloom and tonemapping
+ * apply. Not hazed by aerial perspective, but a height fog effect fogs stars like the background.
  *
  * @par Stars along a band tilted 60 degrees:
  * @code
@@ -501,7 +450,8 @@ ECS_STRUCT(StarField, {
     float temperature_max;  /**< Hottest star in kelvin, default 12000 */
     float saturation;       /**< Saturation of the blackbody colors, 0 white to 1 full,
                              *   default 0.6 */
-    float band;             /**< Share of the stars concentrated along the galactic plane, 0
+    float band;             /**< Share of the stars concentrated along the galactic plane, the
+                             *   local XZ plane of the entity (turning with it, not moving), 0
                              *   uniform to 1 all of them, default 0.4 */
     float band_width;       /**< Standard deviation in degrees of the latitude of the stars of
                              *   the band, default 8 */

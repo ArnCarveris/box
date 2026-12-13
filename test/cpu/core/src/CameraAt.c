@@ -7,6 +7,7 @@
 #include <bake_test.h>
 #include <math.h>
 #include "render.h"
+#include "render_test.h"
 
 void CameraAt_parse(void) {
     // engine_core/app

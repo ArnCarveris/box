@@ -19,6 +19,10 @@
 #include "preprocess.h"
 #include "../portal/portal.h"
 #include "../terrain/terrain.h"
+#include "gpu_forward.h"
+#include "gpu_material.h"
+#include "gpu_terrain.h"
+#include "gpu_texture.h"
 #include <math.h>
 #include <stdlib.h>
 

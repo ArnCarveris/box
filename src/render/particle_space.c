@@ -5,6 +5,7 @@
  */
 
 #include "draw.h"
+#include "particles.h"
 
 box_render_particle_space_t box_render_particles_space(
     const ecs_world_t *world,
@@ -29,6 +30,7 @@ box_render_particle_space_t box_render_particles_space(
 
 void box_render_particles_ride(
     const ecs_world_t *world,
+    box_render_particle_space_t space,
     ecs_entity_t mover,
     const WorldTransform *transform,
     box_render_particle_block_t *out)
@@ -36,6 +38,11 @@ void box_render_particles_ride(
     WorldTransform buf;
     mat4 turn, inverse, emitter, place, model;
     double origin[3];
+    out->local = (uint32_t)space;
+    if (space != BOX_RENDER_PARTICLE_MOVER) {
+        goto done;
+    }
+
     const WorldTransform *m = box_transform_world(world, mover, &buf);
     if (!m) {
         goto done;

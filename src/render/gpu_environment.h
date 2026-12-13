@@ -32,6 +32,8 @@ typedef struct box_gpu_environment_t {
     int32_t processed;              /**< Version the processing last ran for, 0 for none */
     uint32_t processed_filter;      /**< Filter the processing last ran with */
     int32_t runs;                   /**< Times the processing ran since the cubemap was created */
+    box_gpu_group_t background_group; /**< Binds the view buffer and the cube to the background
+                                     *   draw */
 } box_gpu_environment_t;
 
 /** Pipeline and images in flight of the EnvironmentImage conversion */
@@ -141,7 +143,7 @@ void box_gpu_environment_process(
  * @param v The view
  * @return The cubemap, NULL when the view has no environment or it was not processed yet
  */
-const box_gpu_environment_t* box_gpu_environment_of(
+box_gpu_environment_t* box_gpu_environment_of(
     box_gpu_t *gpu,
     const box_render_view_t *v);
 

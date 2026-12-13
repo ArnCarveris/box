@@ -692,6 +692,24 @@ typedef struct box_audio_macro_map_t {
     float hold;               /**< Value of its macro when it was released, 0..1 */
 } box_audio_macro_map_t;
 
+/** Updates of the modulators a run of the buses holds at most */
+#define BOX_AUDIO_MOD_POINTS (BOX_AUDIO_CORE_BLOCK / BOX_AUDIO_MOD_CONTROL + 2)
+
+/** The gains of a bus at an update of the modulators in a run of the buses */
+typedef struct box_audio_bus_point_t {
+    int32_t at;               /**< Frame of the update in the run */
+    int32_t frames;           /**< Frames the gains ramp over */
+    bool add;                 /**< Whether the modulators move the bus, else it gets its own
+                               * values again */
+    float value[BOX_AUDIO_MOD_BUS_PARAMS]; /**< What they add to each parameter */
+} box_audio_bus_point_t;
+
+/** The params of an effect slot at an update of the modulators in a run of the buses */
+typedef struct box_audio_effect_point_t {
+    int32_t at;               /**< Frame of the update in the run */
+    float params[BOX_AUDIO_EFFECT_PARAMS]; /**< Its params from the update on */
+} box_audio_effect_point_t;
+
 /** The modulators of a core and what they move */
 typedef struct box_audio_mods_t {
     box_audio_mod_t mod[BOX_AUDIO_MOD_MAX]; /**< Modulators by slot */
@@ -719,6 +737,18 @@ typedef struct box_audio_mods_t {
     int32_t maps;             /**< Maps that run or fade out */
     uint64_t macro_buses;     /**< Buses a map moved at the last update, which ramp over at
                                * least the ramp of a set */
+    box_audio_bus_point_t bus_point[BOX_AUDIO_BUS_MAX][BOX_AUDIO_MOD_POINTS]; /**< Gains of
+                               * each bus at the updates of the run of the buses */
+    box_audio_effect_point_t fx_point[BOX_AUDIO_EFFECT_MAX][BOX_AUDIO_MOD_POINTS]; /**< Params
+                               * of each effect slot at the updates of the run */
+    uint8_t bus_points[BOX_AUDIO_BUS_MAX]; /**< Points of each bus in the run */
+    uint8_t bus_taken[BOX_AUDIO_BUS_MAX]; /**< Points of each bus the run applied so far */
+    uint8_t fx_points[BOX_AUDIO_EFFECT_MAX]; /**< Points of each effect slot in the run */
+    uint8_t fx_taken[BOX_AUDIO_EFFECT_MAX]; /**< Points of each slot the run applied so far */
+    uint64_t point_buses;     /**< Buses with points in the run, a bit each */
+    uint64_t point_effects;   /**< Effect slots with points in the run */
+    int32_t keyed_from;       /**< Frame of the run from which the followers of buses that
+                               * other buses feed measure them in the run of the buses */
 } box_audio_mods_t;
 
 /** The core */
@@ -780,6 +810,12 @@ struct box_audio_core_t {
     uint16_t comb_free[BOX_AUDIO_SYNTH_COMBS]; /**< Indexes of the free comb lines, a stack */
     int32_t comb_free_count; /**< Free comb lines */
     uint64_t clock;       /**< Frames rendered since the core was created */
+    uint64_t now;         /**< Frame the effects render or change at: the clock, or a frame
+                           * of an update of the modulators inside a run of the buses */
+    uint64_t bus_fed;     /**< Buses of the order the output or a send of another bus feeds,
+                           * a bit each */
+    uint64_t bus_voiced;  /**< Buses of the order no other bus feeds, whose input is whole
+                           * once the voices rendered */
     int32_t schedule_count; /**< Commands in the heap of the schedule, cancelled ones included */
     int32_t schedule_live; /**< Commands in the schedule no stop cancelled */
     uint64_t schedule_order; /**< Commands that entered the schedule so far */
@@ -870,6 +906,14 @@ void box_audio_schedule_cancel_sets(
     box_audio_core_t *core,
     const box_audio_cmd_cancel_t *cmd);
 
+/** Push an event to the ring. When the ring is full a SOUND_FREE waits for room and other
+ * events are counted in the BOX_AUDIO_EVENT_LOST event.
+ *
+ * @param core The core
+ * @param type The event type
+ * @param id The id of the event
+ * @param value The value of the event
+ */
 void box_audio_core_event(
     box_audio_core_t *core,
     int32_t type,
@@ -1052,17 +1096,69 @@ void box_audio_macro_map_command(
     box_audio_core_t *core,
     const box_audio_cmd_macro_map_t *cmd);
 
-/** Update the modulators when an update is due and limit a run of the buses to the next
- * update, so that every update falls on the same frame whatever the render sizes. The voices
- * render the whole block, since no modulator moves them.
+/** Plan the updates of the modulators over a run of the buses: compute them at their frames
+ * and keep what they set as points of the buses and effect slots, which the run applies at
+ * those frames. Every update falls on the same frame whatever the render sizes.
+ *
+ * Followers of a bus no other bus feeds measure it here (bus_voiced); followers of a fed bus
+ * measure it in the run, which then ends at the next update. A run also ends after
+ * BOX_AUDIO_MOD_POINTS updates.
  *
  * @param core The core
- * @param frames Frames the run of the buses would have
+ * @param at First frame of the run in the buffers of the buses
+ * @param frames Frames the run would have
  * @return Frames of the run
  */
-int32_t box_audio_mods_block(
+int32_t box_audio_mods_plan(
     box_audio_core_t *core,
+    int32_t at,
     int32_t frames);
+
+/** Get the frame of the next point of a bus the run of the buses did not apply.
+ *
+ * @param core The core
+ * @param bus Index of the bus
+ * @return Its frame in the run, INT32_MAX for none
+ */
+int32_t box_audio_mods_bus_next(
+    const box_audio_core_t *core,
+    uint32_t bus);
+
+/** Apply the next point of a bus: ramp its gains to it.
+ *
+ * @param core The core
+ * @param bus Index of the bus
+ */
+void box_audio_mods_bus_take(
+    box_audio_core_t *core,
+    uint32_t bus);
+
+/** Get the frame of the next point of an effect slot the run of the buses did not apply.
+ *
+ * @param core The core
+ * @param slot Slot of the effect
+ * @return Its frame in the run, INT32_MAX for none
+ */
+int32_t box_audio_mods_effect_next(
+    const box_audio_core_t *core,
+    uint32_t slot);
+
+/** Apply the next point of an effect slot: give the effect its params.
+ *
+ * @param core The core
+ * @param slot Slot of the effect
+ */
+void box_audio_mods_effect_take(
+    box_audio_core_t *core,
+    uint32_t slot);
+
+/** Apply the points the run of the buses did not reach, of the buses and effects it did not
+ * render, and clear them.
+ *
+ * @param core The core
+ */
+void box_audio_mods_finish(
+    box_audio_core_t *core);
 
 /** Let the followers that measure a bus take a block of it.
  *
@@ -1217,7 +1313,8 @@ void box_audio_cmd_order(
     int32_t size);
 
 /** Run the buses of the order over a run of their buffers: inserts, width, pre-fader sends,
- * gains, meter, output and post-fader sends, the master last.
+ * gains, meter, output and post-fader sends, the master last. A bus ramps its gains, and an
+ * insert takes its params, at the points the modulators planned for the run.
  *
  * @param core The core
  * @param at First frame of the run in the buffers of the buses
@@ -1259,6 +1356,43 @@ void box_audio_bus_gains_to(
     box_audio_bus_t *b,
     const float *add,
     int32_t frames);
+
+/** Fade the input of an effect in from 0, as a kind with lines does after a move or a swap.
+ *
+ * @param core The core
+ * @param fx The effect
+ */
+void box_audio_effect_feed_in(
+    const box_audio_core_t *core,
+    box_audio_effect_t *fx);
+
+/** Get the samples of the key bus of an effect that line up with a stretch of its bus, when
+ * the key bus renders before it.
+ *
+ * @param core The core
+ * @param fx The effect, on a bus
+ * @param l Left samples of the stretch, in the buffer of its bus
+ * @param key Receives the left and right samples of the key bus
+ * @return Whether the effect has a key bus that rendered
+ */
+bool box_audio_effect_key(
+    const box_audio_core_t *core,
+    const box_audio_effect_t *fx,
+    const float *l,
+    const float **key);
+
+/** Ask for a reshape of the kind of an effect, or call one off, from the command of its kind.
+ * A running effect fades its wet signal out, reshapes and fades it back in; an idle one
+ * reshapes at once.
+ *
+ * @param core The core
+ * @param fx The effect
+ * @param needed Whether the target of its kind asks for another structure than it has
+ */
+void box_audio_effect_swap(
+    box_audio_core_t *core,
+    box_audio_effect_t *fx,
+    bool needed);
 
 /** Run the kind of an effect on its params after they changed, when it runs.
  *

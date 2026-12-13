@@ -2,12 +2,16 @@
  * @file render/gpu_planar.h
  * @brief Planar reflections of the webgpu backend (gpu_planar.c).
  *
- * Included by gpu.h. A lit view renders the scene mirrored about each of its reflection planes
+ * A lit view renders the scene mirrored about each of its reflection planes
  * into an HDR image of its own, before its forward pass.
  */
 
 #ifndef BOX_RENDER_GPU_PLANAR_H
 #define BOX_RENDER_GPU_PLANAR_H
+
+#include "gpu.h"
+
+#ifdef BOX_RENDER_WGPU
 
 /** Get the forward pipeline of box_gpu_forward_pipeline, or its variant whose front faces wind
  * clockwise, for a view that a reflection mirrors.
@@ -152,5 +156,7 @@ WGPUTextureView box_gpu_planar_view(
 void box_gpu_planar_sweep(
     box_gpu_t *gpu,
     const box_render_packet_t *packet);
+
+#endif
 
 #endif

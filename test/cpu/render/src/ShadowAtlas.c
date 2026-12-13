@@ -13,6 +13,9 @@
 #include "render.h"
 #include "bake.h"
 #include "particles.h"
+#include "lights.h"
+#include "render_test.h"
+#include "shadows.h"
 
 /** Check that the tiles of an allocation lie in the atlas, are powers of two and do not overlap.
  *

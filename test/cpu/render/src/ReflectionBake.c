@@ -7,6 +7,7 @@
 #include <bake_test.h>
 #include <string.h>
 #include "render.h"
+#include "reflect.h"
 
 /** Get the status of the ReflectionBake of an entity.
  *

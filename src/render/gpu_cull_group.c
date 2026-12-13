@@ -11,6 +11,9 @@
  */
 
 #include "gpu.h"
+#include "gpu_cull.h"
+#include "gpu_shadow.h"
+#include "shadows.h"
 #include "../portal/portal.h"
 #include <stdlib.h>
 
@@ -773,7 +776,7 @@ static void box_gpu_cull_batch_part(
         box_gpu_cull_draw_t *d = ecs_vec_get_t(&c->draws, box_gpu_cull_draw_t, index);
         d->batch = batch;
         d->skip = (skips >> f) & 1u;
-        d->args = (uint32_t)(ecs_vec_count(&c->arg_data) / BOX_GPU_CULL_ARGS);
+        d->args = (uint32_t)(ecs_vec_count(&c->arg_data) / BOX_GPU_DRAW_ARGS);
         d->late = twice ? d->args + 1 : UINT32_MAX;
         d->page = (uint32_t)c->page_count - 1;
         d->base = pg->used;
@@ -781,7 +784,7 @@ static void box_gpu_cull_batch_part(
         d->count = range->count;
         pg->used += range->count * (twice ? 2u : 1u);
         for (i = 0; i < (twice ? 2 : 1); i ++) {
-            uint32_t *args = ecs_vec_grow_t(NULL, &c->arg_data, uint32_t, BOX_GPU_CULL_ARGS);
+            uint32_t *args = ecs_vec_grow_t(NULL, &c->arg_data, uint32_t, BOX_GPU_DRAW_ARGS);
             args[0] = m->index_count;
             args[1] = 0;
             args[2] = 0;
@@ -795,7 +798,7 @@ static void box_gpu_cull_batch_part(
         d->levels = levels;
         d->merged = false;
         if (levels) {
-            d->lod = (uint32_t)(ecs_vec_count(&c->arg_data) / BOX_GPU_CULL_ARGS);
+            d->lod = (uint32_t)(ecs_vec_count(&c->arg_data) / BOX_GPU_DRAW_ARGS);
             d->lod_stride = range->count * (twice ? 2u : 1u);
             d->lod_base = pg->used;
             pg->used += (uint32_t)levels * (d->lod_stride + (twice ? range->count : 0));
@@ -803,7 +806,7 @@ static void box_gpu_cull_batch_part(
             for (i = 0; i < (twice ? 3 : 1); i ++) {
                 for (l = 0; l < levels; l ++) {
                     uint32_t *args = ecs_vec_grow_t(
-                        NULL, &c->arg_data, uint32_t, BOX_GPU_CULL_ARGS);
+                        NULL, &c->arg_data, uint32_t, BOX_GPU_DRAW_ARGS);
                     uint32_t run = d->lod_base + (uint32_t)l * d->lod_stride;
                     if (i == 1) {
                         run = d->lod_base + (uint32_t)levels * d->lod_stride +
@@ -966,11 +969,11 @@ static void box_gpu_cull_batch_add(
 }
 
 /** Get the phase a batch draws in: plain opaque meshes, then alpha tested opaque meshes, then
- * the runs of the 2D shapes and glyphs, then blended.
+ * impostors, then the runs of the 2D shapes and glyphs, then blended.
  *
- * The alpha tested meshes discard fragments, which turns off early depth rejection for their
- * pipelines, so they draw after the plain ones and are rejected by the depth those wrote. The 2D
- * shapes blend their anti-aliased edges, so they draw over the opaque meshes behind.
+ * The alpha tested meshes and impostor cards discard fragments, so a tiled GPU shades every
+ * fragment of theirs that passes the depth before: they draw after the plain ones and the
+ * cards, the farthest, last. The 2D shapes blend their edges, so they draw over the meshes.
  *
  * @param b The batch
  * @return The phase
@@ -978,13 +981,13 @@ static void box_gpu_cull_batch_add(
 static int32_t box_gpu_cull_phase(
     const box_render_batch_t *b)
 {
-    int32_t result = b->cutout ? 1 : 0;
+    int32_t result = b->impostor ? 2 : (b->cutout ? 1 : 0);
     if (b->pipeline == BOX_RENDER_SHADER_SHAPE2D) {
-        result = 2;
+        result = 3;
     }
 
     if (b->view != -1) {
-        result = 3;
+        result = 4;
     }
 
     return result;
@@ -1040,7 +1043,7 @@ static void box_gpu_cull_sort_key(
     out->run = -1;
     out->state = 0;
     out->material = 0;
-    if (out->phase > 1) {
+    if (out->phase > 2) {
         goto done;
     }
 

@@ -100,7 +100,7 @@ static const uint8_t* pixels_of(
 {
     box_textures_t *t = box_textures_get(world);
     test_assert(t != NULL);
-    box_texture_t *entry = ecs_map_get_deref(&t->textures, box_texture_t, tex);
+    box_texture_t *entry = box_texture_entry(t, tex);
     test_assert(entry != NULL);
 
     return entry->pixels;

@@ -10,6 +10,8 @@
 #include <math.h>
 #include "render.h"
 #include "draw.h"
+#include "draw_batch.h"
+#include "render_test.h"
 
 /** Check that two values are within a tolerance of each other.
  *

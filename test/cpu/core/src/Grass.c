@@ -8,6 +8,7 @@
 #include <bake_test.h>
 #include <math.h>
 #include "render.h"
+#include "wind.h"
 #include "grass.h"
 
 /** The Grass entities of the last packet a test backend received */

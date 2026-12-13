@@ -7,6 +7,7 @@
 #include <box.h>
 #include <bake_test.h>
 #include "render.h"
+#include "render_test.h"
 
 void BlendedBatches_one_batch_is_few_draws(void) {
     // render_fixes/blended_draws

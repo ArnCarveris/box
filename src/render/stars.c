@@ -11,6 +11,7 @@
  */
 
 #include "render.h"
+#include "atmosphere.h"
 #include "portal_marks.h"
 
 #include <float.h>

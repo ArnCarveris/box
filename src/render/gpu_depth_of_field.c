@@ -8,6 +8,7 @@
  */
 
 #include "gpu_effects.h"
+#include "effects.h"
 #include <math.h>
 
 #ifdef BOX_RENDER_WGPU

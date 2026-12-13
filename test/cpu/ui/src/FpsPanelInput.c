@@ -6,6 +6,7 @@
 #include <box.h>
 #include <bake_test.h>
 #include "render.h"
+#include "render_test.h"
 
 /** Width of the surface of the tests in points */
 #define FPS_W (640)

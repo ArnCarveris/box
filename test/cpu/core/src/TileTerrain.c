@@ -194,7 +194,7 @@ void TileTerrain_texture_ready(void) {
     test_assert(status != NULL);
     test_int(status->state, LoadReady);
     box_textures_t *t = box_textures_get(world);
-    box_texture_t *entry = ecs_map_get_deref(&t->textures, box_texture_t, texture);
+    box_texture_t *entry = box_texture_entry(t, texture);
     test_assert(entry != NULL);
     test_bool(entry->single_channel, true);
     test_int(entry->width, 3);
@@ -219,7 +219,7 @@ void TileTerrain_remove_deletes_grid(void) {
     test_assert(!ecs_is_alive(world, texture));
     test_assert(!ecs_has(world, e, TileTerrainGrid));
     box_textures_t *t = box_textures_get(world);
-    test_assert(ecs_map_get(&t->textures, texture) == NULL);
+    test_assert(box_texture_entry(t, texture) == NULL);
 
     ecs_fini(world);
 }
@@ -233,11 +233,11 @@ void TileTerrain_delete_releases_grid(void) {
         .tiles = ".."});
     ecs_entity_t texture = ecs_get(world, e, TileTerrainGrid)->texture;
     box_textures_t *t = box_textures_get(world);
-    test_assert(ecs_map_get(&t->textures, texture) != NULL);
+    test_assert(box_texture_entry(t, texture) != NULL);
 
     ecs_delete(world, e);
     test_assert(!ecs_is_alive(world, texture));
-    test_assert(ecs_map_get(&t->textures, texture) == NULL);
+    test_assert(box_texture_entry(t, texture) == NULL);
 
     ecs_fini(world);
 }

@@ -12,6 +12,9 @@
  */
 
 #include "lights.h"
+#include "atmosphere.h"
+#include "shadows.h"
+#include "transitions.h"
 #include <float.h>
 #include <math.h>
 

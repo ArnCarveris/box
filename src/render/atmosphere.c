@@ -13,6 +13,9 @@
  */
 
 #include "environment.h"
+#include "lights.h"
+#include "atmosphere.h"
+#include "shadows.h"
 #include "portal_marks.h"
 
 #include "../atmosphere/atmosphere.h"

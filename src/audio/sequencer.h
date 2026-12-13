@@ -219,10 +219,9 @@ uint32_t box_audio_player_note(
     bool release,
     uint8_t priority);
 
-/** Write a note of an Instrument, in instrument.c: the PLAY of its sound at the pitch ratio
- * 2^((pitch - root) / 12) and the gain velocity^velocity_curve times gain from the start
- * frame, and with a gate and release its RELEASE at the end frame. When release is false the
- * caller sends the RELEASE.
+/** Write a note of an Instrument, in instrument.c: the PLAY of its sound at pitch ratio
+ * 2^((pitch - root) / 12) and gain velocity^velocity_curve times gain from the start frame, and
+ * with a gate and release its RELEASE at the end frame, else the caller sends the RELEASE.
  *
  * A synth plays with BOX_AUDIO_PLAY_GATE when gated, a sampler with BOX_AUDIO_PLAY_ATTACK. A
  * note of a legato synth sound follows the voice of its channel with a LEGATO at the start
@@ -277,10 +276,9 @@ typedef struct box_audio_placed_note_t {
     int32_t index;          /**< Index of the note in its clip */
 } box_audio_placed_note_t;
 
-/** Rebuild the index of the placements when a placement, a track or a clip changed: every
- * ClipPlacement on a child of a Track whose clip plays something, disabled ones included,
- * sorted by start, each with the largest end up to it and the beat up to which it was scanned
- * before the rebuild. The sequencer and the automation both read it, in sequencer.c.
+/** Rebuild the index of the placements when a placement, track or clip changed, in sequencer.c:
+ * every ClipPlacement on a child of a Track whose clip plays something, disabled ones included,
+ * by start, each with the largest end up to it and the beat it was scanned up to before.
  *
  * @param world The world
  * @param state The state

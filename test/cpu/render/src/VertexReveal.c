@@ -14,6 +14,9 @@
 #include <string.h>
 #include "render.h"
 #include "draw.h"
+#include "draw_batch.h"
+#include "draw_material.h"
+#include "render_test.h"
 
 /** Create a world that renders into the null backend with a view.
  *

@@ -11,6 +11,7 @@
  * exposure of the view into its uniforms (the second float of Exposure in tonemap.wgsl).
  */
 
+#include "gpu_display.h"
 #include "gpu_effects.h"
 
 void box_gpu_display_uniforms(

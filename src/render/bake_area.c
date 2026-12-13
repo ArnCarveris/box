@@ -64,41 +64,33 @@ struct box_bake_area_t {
     bool shade_sent;        /**< sent holds what the backend has */
     int32_t builds;         /**< PortalIndex builds the portals were taken at, -1 for none */
     int32_t index;          /**< Index of the area in the portal index, -1 when not in it */
+    box_render_lights_t *light_state; /**< Light extract the lists were sent with, NULL before */
 };
 
 box_bake_volume_t* box_bake_find_area(
     const box_render_bake_t *b,
     ecs_entity_t area)
 {
-    box_bake_volume_t *result = NULL;
-    int32_t i;
-    for (i = 0; i < ecs_vec_count(&b->volumes) && !result; i ++) {
-        box_bake_volume_t *v = ecs_vec_get_t(&b->volumes, box_bake_volume_t, i);
-        if (v->area == area) {
-            result = v;
-        }
-    }
-
-    return result;
+    return box_probe_scenes_find(&b->volumes, area);
 }
 
-/** Find the area grid of an area, adding one when it has none.
+/** Take the area grid of an area in this frame, keyed by the area, adding one when it has none.
  *
  * @param b The state
  * @param scene Scene of the area
- * @param area Entity with the VisArea
- * @return The volume, valid until the next volume is added
+ * @param area Entity with the VisArea and the LightBake
+ * @return The volume, valid until the next volume is added, NULL when taken in this frame
  */
-static box_bake_volume_t* box_bake_area_ensure(
+static box_bake_volume_t* box_bake_area_take(
     box_render_bake_t *b,
     ecs_entity_t scene,
     ecs_entity_t area)
 {
-    box_bake_volume_t *result = box_bake_find_area(b, area);
+    box_bake_volume_t *result = box_probe_scenes_take(&b->volumes, area, area);
     int32_t i;
-    if (!result) {
-        result = box_bake_volume_add(b, scene);
+    if (result && !result->area_data) {
         result->area = area;
+        result->area_scene = scene;
         result->area_data = ecs_os_calloc_t(box_bake_area_t);
         for (i = 0; i < BOX_BAKE_AREA_LISTS; i ++) {
             box_lights_list_init(&result->area_data->lists[i]);
@@ -114,23 +106,27 @@ static box_bake_volume_t* box_bake_area_ensure(
     return result;
 }
 
-void box_bake_area_fini(
-    box_render_bake_t *b,
+void box_bake_area_release(
     box_bake_volume_t *v,
     box_render_packet_t *p)
 {
     box_bake_area_t *a = v->area_data;
-    box_render_lights_t *l = ECS_CONST_CAST(box_render_lights_t*, b->lights_state);
+    int32_t i;
+    for (i = 0; a && a->light_state && i < BOX_BAKE_AREA_LISTS; i ++) {
+        box_lights_release(a->light_state, &a->lists[i], p);
+    }
+}
+
+void box_bake_area_fini(
+    box_bake_volume_t *v)
+{
+    box_bake_area_t *a = v->area_data;
     int32_t i;
     if (!a) {
         goto done;
     }
 
     for (i = 0; i < BOX_BAKE_AREA_LISTS; i ++) {
-        if (p && l) {
-            box_lights_release(l, &a->lists[i], p);
-        }
-
         box_lights_list_fini(&a->lists[i]);
     }
 
@@ -427,32 +423,30 @@ void box_bake_area_update(
     ecs_entity_t area,
     const LightBake *bake)
 {
-    box_bake_volume_t *v = box_bake_area_ensure(b, scene, area);
+    box_bake_volume_t *v = box_bake_area_take(b, scene, area);
     box_bake_grid_t grid = {0};
     vec3 min, max;
     int32_t probes = 0;
-    if (v->seen) {
+    if (!v) {
         goto done;
     }
 
-    v->seen = true;
-    v->entity = area;
-    v->scene = scene;
+    v->area_scene = scene;
     v->environment = 0;
     v->capture_size = bake->capture_size;
-    v->budget_ms = bake->budget_ms;
+    v->base.budget_ms = bake->budget_ms;
     v->compute = bake->compute;
     v->threshold.light = bake->light_threshold;
     v->threshold.color = bake->color_threshold;
     v->mover = box_portal_mover_of(world, area);
     if (v->bounces != bake->bounces) {
         v->bounces = bake->bounces;
-        if (v->sent && v->probes) {
+        if (v->base.sent && v->probes) {
             box_bake_mark_all(v);
         }
     }
 
-    if (v->sent && v->capture_size != v->baked_size) {
+    if (v->base.sent && v->capture_size != v->baked_size) {
         v->baked_size = v->capture_size;
         box_bake_mark_all(v);
     }
@@ -475,7 +469,7 @@ void box_bake_area_update(
         box_bake_regrid(world, b, p, v, &grid, probes, false);
         if (same && outline && v->probes) {
             box_bake_area_validate(v);
-            v->sent = false;
+            v->base.sent = false;
         }
 
         box_bake_area_shade(v);
@@ -529,7 +523,8 @@ static void box_bake_area_capture_lights(
     box_bake_lights_t scene;
     box_render_view_lights_t first, later;
     int32_t i, k;
-    box_bake_scene_lights(b->lights_state, v->scene, &rv->lights, &scene);
+    a->light_state = l;
+    box_bake_scene_lights(b->lights_state, v->area_scene, &rv->lights, &scene);
     for (k = 0; k < BOX_BAKE_AREA_LISTS; k ++) {
         box_lights_list_clear(&a->lists[k]);
     }
@@ -626,20 +621,20 @@ void box_bake_area_views(
         box_render_view_t *rv = ecs_vec_get_t(&p->views, box_render_view_t, i);
         const box_bake_volume_t *best = NULL;
         float nearest = FLT_MAX;
-        for (j = 0; j < ecs_vec_count(&b->volumes); j ++) {
-            box_bake_volume_t *v = ecs_vec_get_t(&b->volumes, box_bake_volume_t, j);
+        for (j = 0; j < box_probe_scenes_count(&b->volumes); j ++) {
+            box_bake_volume_t *v = box_probe_scenes_get(&b->volumes, j);
             vec3 camera;
-            if (!v->area || v->scene != rv->scene) {
+            if (!v->area || v->area_scene != rv->scene) {
                 continue;
             }
 
-            if (!v->viewed) {
+            if (!v->base.viewed) {
                 box_bake_area_capture_lights(world, b, v, rv, p);
-                v->viewed = true;
+                v->base.viewed = true;
             }
 
             box_bake_area_grid_point(v, p, rv->camera_transform[3], camera);
-            glm_vec3_copy(camera, *ecs_vec_append_t(NULL, &v->cameras, vec3));
+            glm_vec3_copy(camera, *ecs_vec_append_t(NULL, &v->base.cameras, vec3));
             float d = box_bake_area_distance(camera, v->min, v->max);
             if (v->handle && v->probes && d < nearest) {
                 nearest = d;
@@ -673,10 +668,10 @@ void box_bake_area_frames(
     box_render_packet_t *p)
 {
     int32_t i;
-    for (i = 0; i < ecs_vec_count(&b->volumes); i ++) {
-        box_bake_volume_t *v = ecs_vec_get_t(&b->volumes, box_bake_volume_t, i);
+    for (i = 0; i < box_probe_scenes_count(&b->volumes); i ++) {
+        box_bake_volume_t *v = box_probe_scenes_get(&b->volumes, i);
         box_bake_area_t *a = v->area_data;
-        if (!a || !v->handle || !v->sent || (a->shade_sent &&
+        if (!a || !v->handle || !v->base.sent || (a->shade_sent &&
             !ecs_os_memcmp_t(&a->shade, &a->sent, box_bake_area_shade_t)))
         {
             continue;
@@ -743,7 +738,7 @@ void box_bake_area_lights(
         BOX_BAKE_AREA_ROUNDING * glm_vec3_norm(v->frame[3]));
     bool same = count == ecs_vec_count(&a->known) &&
         !ecs_os_memcmp(a->ambient, a->known_ambient, ECS_SIZEOF(a->ambient));
-    if (!v->viewed || !v->sent || !v->probes) {
+    if (!v->base.viewed || !v->base.sent || !v->probes) {
         goto done;
     }
 

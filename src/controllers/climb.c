@@ -107,12 +107,17 @@ bool box_controller_ladder(
     count = box_controller_near(world, body->scene, min, max, &shapes);
     for (i = 0; i < count; i ++) {
         ecs_entity_t e = *ecs_vec_get_t(&shapes, ecs_entity_t, i);
+        box_spatial_shape_t shape;
         box_collider_t c;
         box_controller_ladder_t at = { .shape = e };
         if (e == body->entity || !box_climb_climbable(world, e) ||
-            !box_collider_resolve(world, e, (double[3]){ 0, 0, 0 }, &c) ||
-            !box_climb_reach(&c, feet, reach, &at))
+            !box_spatial_shape_of(world, e, &shape))
         {
+            continue;
+        }
+
+        box_collider_resolve(world, &shape, (double[3]){ 0, 0, 0 }, &c);
+        if (!box_climb_reach(&c, feet, reach, &at)) {
             continue;
         }
 

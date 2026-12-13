@@ -176,7 +176,7 @@ static void box_render_texture_handle_of(
         goto done;
     }
 
-    *ecs_map_ensure(&t->handles, tex->handle) = (ecs_map_val_t)(uintptr_t)tex;
+    *ecs_map_ensure(&t->handles, tex->handle) = tex->entity;
     t->bind_serial ++;
 done:
     return;
@@ -243,7 +243,7 @@ static uint32_t box_render_texture_graph_source(
 {
     uint32_t result = box_render_texture_target_handle(world, e);
     const box_texture_t *tex = result ? NULL
-        : ecs_map_get_deref(&t->textures, box_texture_t, e);
+        : box_texture_entry(t, e);
 
     return tex ? tex->handle : result;
 }
@@ -366,14 +366,14 @@ static void box_render_texture_graphs_rebind(
     }
 
     for (i = 0; i < count; i ++) {
-        box_texture_t *tex = ecs_map_get_deref(&t->textures, box_texture_t, sampling[i]);
+        box_texture_t *tex = box_texture_entry(t, sampling[i]);
         if (tex) {
             tex->graph_sampling = false;
         }
     }
 
     for (i = 0; i < count; i ++) {
-        box_texture_t *tex = ecs_map_get_deref(&t->textures, box_texture_t, sampling[i]);
+        box_texture_t *tex = box_texture_entry(t, sampling[i]);
         bool changed = false;
         if (!tex || tex->graph_sampling || !tex->graph || !tex->graph->texture_count) {
             continue;
@@ -446,14 +446,14 @@ static void box_render_texture_graphs_send(
     }
 
     for (i = 0; i < count; i ++) {
-        box_texture_t *tex = ecs_map_get_deref(&t->textures, box_texture_t, queued[i]);
+        box_texture_t *tex = box_texture_entry(t, queued[i]);
         if (tex && tex->graph_queued && tex->graph) {
             box_render_texture_handle_of(t, tex);
         }
     }
 
     for (i = 0; i < count; i ++) {
-        box_texture_t *tex = ecs_map_get_deref(&t->textures, box_texture_t, queued[i]);
+        box_texture_t *tex = box_texture_entry(t, queued[i]);
         if (tex && tex->graph_queued && tex->graph) {
             box_render_texture_graph_send(world, p, t, tex, gpu);
         }
@@ -476,9 +476,8 @@ static box_texture_t* box_render_texture_graph_of(
     box_textures_t *t,
     uint32_t handle)
 {
-    box_texture_t *result = handle
-        ? ecs_map_get_deref(&t->handles, box_texture_t, handle)
-        : NULL;
+    ecs_map_val_t *e = handle ? ecs_map_get(&t->handles, handle) : NULL;
+    box_texture_t *result = e ? box_texture_entry(t, (ecs_entity_t)*e) : NULL;
 
     return result && result->graph ? result : NULL;
 }
@@ -579,7 +578,7 @@ bool box_render_texture_graph_read(
 {
     box_textures_t *t = box_textures_get(world);
     const box_texture_t *tex = t && texture
-        ? ecs_map_get_deref(&t->textures, box_texture_t, texture)
+        ? box_texture_entry(t, texture)
         : NULL;
     int32_t i, index = -1;
     bool result = false;
@@ -648,17 +647,21 @@ static void box_render_texture_graphs_requeue(
     }
 
     ecs_vec_clear(&t->graph_released);
-    ecs_map_iter_t it = ecs_map_iter(&t->textures);
-    while (ecs_map_next(&it)) {
-        box_texture_t *tex = ecs_map_ptr(&it);
-        if (tex->graph && !tex->graph_queued) {
-            tex->graph_queued = true;
-            *ecs_vec_append_t(NULL, &t->graph_queued, ecs_entity_t) = tex->entity;
-        }
+    ecs_iter_t it = ecs_query_iter(t->world, t->entries);
+    while (ecs_query_next(&it)) {
+        const TextureEntry *entries = ecs_field(&it, TextureEntry, 0);
+        int32_t i;
+        for (i = 0; i < it.count; i ++) {
+            box_texture_t *tex = entries[i].texture;
+            if (tex->graph && !tex->graph_queued) {
+                tex->graph_queued = true;
+                *ecs_vec_append_t(NULL, &t->graph_queued, ecs_entity_t) = tex->entity;
+            }
 
-        tex->graph_sent = false;
-        tex->graph_awaited = false;
-        tex->graph_outcome = 0;
+            tex->graph_sent = false;
+            tex->graph_awaited = false;
+            tex->graph_outcome = 0;
+        }
     }
 
     t->graph_awaited = 0;
@@ -707,7 +710,7 @@ static void box_render_textures_send(
     ecs_entity_t *queued = ecs_vec_first(&t->queued);
     uint64_t bytes = 0;
     for (i = 0; i < count; i ++) {
-        box_texture_t *tex = ecs_map_get_deref(&t->textures, box_texture_t, queued[i]);
+        box_texture_t *tex = box_texture_entry(t, queued[i]);
         if (!tex || !tex->pixels) {
             if (tex) {
                 tex->queued = false;
@@ -737,15 +740,19 @@ static void box_render_textures_send(
 static void box_render_textures_requeue(
     box_textures_t *t)
 {
-    ecs_map_iter_t it = ecs_map_iter(&t->textures);
-    while (ecs_map_next(&it)) {
-        box_texture_t *tex = ecs_map_ptr(&it);
-        if (tex->sent && tex->pixels && !tex->queued) {
-            tex->queued = true;
-            *ecs_vec_append_t(NULL, &t->queued, ecs_entity_t) = tex->entity;
-        }
+    ecs_iter_t it = ecs_query_iter(t->world, t->entries);
+    while (ecs_query_next(&it)) {
+        const TextureEntry *entries = ecs_field(&it, TextureEntry, 0);
+        int32_t i;
+        for (i = 0; i < it.count; i ++) {
+            box_texture_t *tex = entries[i].texture;
+            if (tex->sent && tex->pixels && !tex->queued) {
+                tex->queued = true;
+                *ecs_vec_append_t(NULL, &t->queued, ecs_entity_t) = tex->entity;
+            }
 
-        tex->sent = false;
+            tex->sent = false;
+        }
     }
 }
 

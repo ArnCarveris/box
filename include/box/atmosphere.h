@@ -107,58 +107,25 @@ ECS_STRUCT(AtmosphereStatus, {
     char *error;             /**< Why nothing renders, such as an invalid value, NULL for none */
 });
 
-/** Atmosphere of a planet seen from space, a shell around the ground sphere of the planet whose
- * center is the world position of the entity. Adding it adds PlanetAtmosphereStatus, removing it
- * removes it.
+/** Atmosphere of a planet seen from space, a shell around the ground sphere centered on the
+ * entity. Adding it adds PlanetAtmosphereStatus. Unlike Atmosphere it attenuates no light and adds
+ * no Environment, sky, sun disk or clouds; a scene can have many, and an Atmosphere too.
  *
- * Unlike Atmosphere it does not attenuate any DirectionalLight in the light extract, adds no
- * Environment and draws no sky, sun disk or clouds; it leaves the Atmosphere of its scene alone,
- * and both can be in one scene. A scene can have many.
+ * Lit views with a depth draw the shell after opaque and transmissive meshes, the sky and blended
+ * layers (meshes under the entity whose bounds hold the ground sphere within the top sphere, such
+ * as clouds, hazed with the ground) and before other blended draws. Reflections omit the shell.
  *
- * Every view of its scene that is lit and has a depth draws the shell after its opaque meshes,
- * its sky and the blended layers around its ground, and before its fog volumes, particles, 2D
- * shapes and other blended draws. A blended layer is a mesh of the entity or its descendants
- * whose bounds hold the ground sphere and lie within the top sphere, such as a cloud sphere: it
- * is hazed with the ground below it. Other transparent geometry, such as the ring of a gas giant
- * or a window near the camera, is not hazed. Transmissive meshes
- * draw before the shell and are hazed as opaque ones at their depth. Each pixel of the shell
- * marches the ray inside the atmosphere up to the ground sphere or the scene depth with single
- * and multi scattering of the sun, and blends as dst * transmittance + inscatter * intensity,
- * the transmittance the mean of its channels. Reflection captures, reflection probes and
- * environment cubes do not include the shell.
- *
- * Its transmittance, multi scattering and sky irradiance LUTs are built again only when the
- * medium changes.
- *
- * With Scene.planet_light the meshes of the entity and its descendants, such as the planet body
- * and its cloud sphere, opaque, blended or transmissive, get the light of the sun attenuated per
- * fragment, which reddens and darkens the terminator.
- *
- * At p = (world - center) * km per unit, r = max(|p|, planet_radius) and mu = dot(p / |p|, sun)
- * the sun is multiplied by the transmittance LUT at (r, mu) and the visible fraction of the sun
- * disk of sun_radius above the horizon of the planet at r, its penumbra. A mesh belongs to its
- * nearest PlanetAtmosphere along ChildOf.
- *
- * The sun also lights them through the sky: the irradiance of the sky at (r, mu), from a sky
- * irradiance LUT built with the others, times the intensity and Rgb of the sun and intensity,
- * on the hemisphere around their normal, so the ground and clouds in the twilight past the
- * terminator are lit by the glowing air. Only the DirectionalLight along the direction of the
- * sun is attenuated; other lights, the ambient, the image based lighting and the meshes outside
- * any PlanetAtmosphere are lit as without one. The meshes of at most 63 planets of a world are
- * lit so, further ones are not.
- *
- * Values apply as specified; a radius, planet_radius, thickness or scale height that is not
- * positive, a negative scale or sun_radius or an anisotropy outside -1 to 1 sets
- * PlanetAtmosphereStatus.error and renders nothing.
+ * With Scene.planet_light the meshes under their nearest PlanetAtmosphere get the sun attenuated
+ * per fragment by the transmittance and visible sun disk, plus sky light, which reddens the
+ * terminator; other lights are as without one. At most 63 planets of a world are lit so.
  */
 ECS_STRUCT(PlanetAtmosphere, {
     ecs_entity_t sun;       /**< DirectionalLight that lights it, default 0 for the first
                              *   DirectionalLight of the scene; its intensity and Rgb are top
                              *   of atmosphere values */
-    float radius;           /**< Radius of the ground sphere in the local units of the
-                             *   entity, default 1; it is multiplied by the uniform world
-                             *   scale of the entity, the geometric mean of the axis scales
-                             *   (non-uniform scale is not supported) */
+    float radius;           /**< Radius of the ground sphere in local units, default 1, times
+                             *   the uniform world scale of the entity (the geometric mean of
+                             *   the axis scales; non-uniform scale is not supported) */
     AtmosphereMedium medium; /**< The planet and the air, default as Atmosphere.medium; its
                              *   planet_radius is the same radius in km, which with the scaled
                              *   radius sets the km in a world unit */
@@ -173,39 +140,24 @@ ECS_STRUCT(PlanetAtmosphere, {
 ECS_STRUCT(PlanetAtmosphereStatus, {
     int32_t lut_version;    /**< Incremented each time the transmittance and multi scattering
                              *   lookup tables are built again */
-    char *error;            /**< Why nothing renders, such as an invalid value, NULL for none */
+    char *error;            /**< Why nothing renders, NULL for none: a radius, planet_radius,
+                             *   thickness or scale height <= 0, a negative scale or sun_radius
+                             *   or an anisotropy outside -1..1 */
 });
 
 /** Layers of clouds a scene draws at most, see CloudLayer */
 #define BOX_CLOUD_LAYER_MAX (4)
 
 /** A horizontal plane of clouds at an altitude, drawn from a tileable texture in the sky of the
- * Atmosphere of its scene. Place it on any entity of a scene with an Atmosphere, the entity of
- * the Atmosphere or another one, one layer per entity.
+ * Atmosphere of its scene. Place it on any entity of a scene with an Atmosphere, one per entity.
  *
- * The sky pass draws the layers where no geometry is, so clouds are behind every mesh. A ray
- * from the camera hits the plane y = altitude, ahead of the camera, at a point whose texture
- * value t becomes the coverage c = saturate((t - threshold) / (2 * softness) + 0.5) and the
- * opacity saturate(c * density). The cloud is lit by the sun and moon through the atmosphere,
- * with a forward glow toward them, and by the sky, then fades into the haze with distance; a
- * camera above the plane sees its top. Layers composite from far to near along each ray.
+ * The sky pass draws layers far to near behind every mesh: texture value t gives coverage c =
+ * saturate((t - threshold) / (2 * softness) + 0.5) and opacity saturate(c * density), lit by the
+ * sun, moon and sky. Views rendering the atmosphere draw the first BOX_CLOUD_LAYER_MAX by id.
  *
- * A scene draws at most BOX_CLOUD_LAYER_MAX layers, the first ones by entity id; more are
- * ignored with a warning. Views that render the atmosphere (LightSettings.atmosphere) draw the
- * clouds, views with another environment as background do not.
- *
- * The environment cubemap of the Atmosphere includes the layers, seen from world X and Z 0 at
- * the sea_level, so image based lighting, the ambient and reflections show them, and so do the
- * reflection captures where they see the environment. Adding, removing or changing a layer
- * renders the cubemap again. A moving layer, by offset or velocity, renders it again only once
- * its offset, wrapped to size, moved more than 1/64 of size since the last render, the shortest
- * way around the wrap: wind renders it periodically, every size / (64 * |velocity|) seconds,
- * not every frame. Such a move does not capture reflection probes or probe volumes again; they
- * keep the clouds of their last capture.
- *
- * size, altitude, offset and velocity mean what size, height, offset and velocity of a
- * LightCookie with the Plane projection mean: a cookie on the sun with the same texture and
- * values casts the shadows of these clouds, moving with them.
+ * The environment cubemap shows the layers from X, Z 0 at sea_level, rendered again on a change or
+ * when a moving layer moved 1/64 of size; probes keep their last capture. A sun LightCookie with
+ * the Plane projection and the same texture and values casts the shadows of these clouds.
  */
 ECS_STRUCT(CloudLayer, {
     ecs_entity_t texture;   /**< Any texture entity, a TextureGen (GenHeight is ideal) or a
@@ -292,20 +244,15 @@ ECS_STRUCT(TimeOfDayStatus, {
 #define BOX_WIND_GUST_PERIOD (32.0)
 
 /** Wind that bends and flutters the vertices of the shapes with a WindSway, a singleton for every
-  * scene with Scene.shader_features.Extended.wind. Adding it adds WindStatus, which the engine
-  * advances.
+ * scene with Scene.shader_features.Extended.wind. Adding it adds WindStatus, which the engine
+ * advances.
  *
- * The strength of the wind at a point is its speed times a gust factor between 1 - gust and
- * 1 + gust, read from a field of broad bands stretched across the wind, a few gust_scale world
- * units wide, with finer detail of a quarter of that. The field travels along the direction at
- * the speed, so gusts roll across a forest as waves: grass and crowns lean further as a gust
- * front reaches them, their branches swing and their leaves flutter more, and they settle after
- * it passed. Between the gusts the plants sway gently around their lean, faster as the wind
- * grows, in a slow wave that travels along the direction.
+ * The strength at a point is speed times a gust factor in 1 +- gust, from a field of broad bands
+ * across the wind, a few gust_scale wide with finer detail, that travels along the direction at
+ * the speed: gusts roll across a forest as waves, and between them plants sway around their lean.
  *
- * The engine integrates the offset of the field and the phase of the sway on the CPU in double
- * precision, wrapped to their periods (WindStatus), so the motion stays smooth after hours, a
- * change of the speed changes how fast the phases advance without a jump, and a fixed delta
+ * The engine integrates the field offset and sway phase on the CPU in double precision, wrapped to
+ * their periods, so motion stays smooth after hours, speed changes do not jump, and a fixed delta
  * time renders the same frames every run. A speed of 0 leaves every vertex where it is.
  */
 ECS_STRUCT(Wind, {
@@ -318,15 +265,16 @@ ECS_STRUCT(Wind, {
     float gust_scale;       /**< World size of a gust patch, default 20; at least 0.01 */
 });
 
-/** State of the Wind, written by the engine next to it and read by the renderer.
- *
- * Every frame the offset moves along the direction by the speed times the frame delta, wrapped
- * to BOX_WIND_GUST_PERIOD times the gust scale; the sway phase advances by its frequency, which
- * grows with the speed, times the delta, wrapped to 0..1; time counts the seconds the wind was
- * advanced; clock advances by the delta times a rate that grows with the speed, from a sixth
- * in a calm to 1 at BOX_WIND_FULL_SPEED (a third at 2 m/s), the clock of the flutter and the
- * branches of a WindSway, whose frequencies are their rates at full wind. Setting the Wind
+/** State of the Wind, written by the engine next to it and read by the renderer. Setting the Wind
  * keeps the status, so the motion goes on smoothly from where it was.
+ *
+ * Every frame the offset moves along the direction by speed times delta, wrapped to
+ * BOX_WIND_GUST_PERIOD times gust_scale; the sway phase advances by its frequency, which grows
+ * with the speed, times delta, wrapped to 0..1; time counts the seconds the wind was advanced.
+ *
+ * clock, of the flutter and branches of a WindSway whose frequencies are rates at full wind,
+ * advances by delta times a rate from a sixth in a calm to 1 at BOX_WIND_FULL_SPEED (a third at
+ * 2 m/s).
  */
 ECS_STRUCT(WindStatus, {
     double offset_x;        /**< World units along X the gust field moved, wrapped */

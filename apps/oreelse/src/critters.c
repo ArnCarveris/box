@@ -24,7 +24,7 @@
 typedef struct ore_critter_ctx_t {
     ecs_world_t *world;  /**< The world */
     ecs_world_t *stage;  /**< The stage of the system */
-    OreMap *map;         /**< The tile grid */
+    const OreMap *map;   /**< The tile grid */
     ore_grid_t grid;     /**< The grid of cfg */
     ecs_entity_t player; /**< The astronaut, 0 for none */
     bool buildings;      /**< Some building is placed, so the grid is worth searching */
@@ -152,7 +152,7 @@ static const Position* ore_target_position(
  */
 static void ore_building_try(
     const ecs_world_t *world,
-    OreMap *map,
+    const OreMap *map,
     int32_t row,
     int32_t col,
     float x,
@@ -160,7 +160,7 @@ static void ore_building_try(
     float *best_d2,
     ecs_entity_t *best)
 {
-    ecs_entity_t *cell = ore_map_building(map, row, col);
+    ecs_entity_t *cell = ore_map_cell(map, OreMapLayerBuilding, row, col);
     const Position *p = cell && *cell ? ore_target_position(world, *cell) : NULL;
     float dx, dz, d2;
     if (p) {
@@ -190,7 +190,7 @@ static void ore_building_try(
  */
 static ecs_entity_t ore_building_nearest(
     const ecs_world_t *world,
-    OreMap *map,
+    const OreMap *map,
     const ore_grid_t *grid,
     float x,
     float z,
@@ -327,7 +327,7 @@ static void ore_critter_walk(
 {
     Position *p = &f->position[i];
     float speed = f->speed[i].value;
-    ecs_entity_t *block = ore_map_building(ctx->map,
+    ecs_entity_t *block = ore_map_cell(ctx->map, OreMapLayerBuilding,
         ore_row_at(&ctx->grid, p->z + dz * ctx->probe),
         ore_col_at(&ctx->grid, p->x + dx * ctx->probe));
     if (block && *block && *block != *target) {
@@ -1259,7 +1259,7 @@ void ore_critters_import(
             { .id = ecs_id(OreVelocity), .src.id = EcsSelf, .inout = EcsInOut },
             { .id = ecs_id(Position), .src.id = EcsSelf, .inout = EcsInOut },
             { .id = ecs_id(Rotation), .src.id = EcsSelf, .inout = EcsInOut },
-            { .id = ecs_id(OreMap), .src.id = ecs_id(OreMap), .inout = EcsInOut },
+            { .id = ecs_id(OreMap), .src.id = ecs_id(OreMap), .inout = EcsIn },
             { .id = playing, .src.id = state },
             { .id = ecs_id(OrePlayerRef), .src.id = ecs_id(OrePlayerRef), .inout = EcsIn,
               .oper = EcsOptional }

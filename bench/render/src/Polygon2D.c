@@ -13,6 +13,7 @@
 #include <box.h>
 #include <bake_bench.h>
 #include "render.h"
+#include "stats.h"
 
 /** The scenes of the benchmarks */
 typedef enum bench_polygon2d_scene_t {

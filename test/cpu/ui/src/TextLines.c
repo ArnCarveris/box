@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "render.h"
+#include "render_test.h"
 
 void TextLines_small_sizes_scale_linearly(void) {
     // ui_fixes/text_tests

@@ -8,6 +8,11 @@
 #include <bake_test.h>
 #include "render.h"
 #include "draw.h"
+#include "draw_batch.h"
+#include "draw_material.h"
+#include "draw_transition.h"
+#include "render_test.h"
+#include "stats.h"
 #include <math.h>
 #include <stddef.h>
 #include <stdio.h>

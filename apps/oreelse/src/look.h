@@ -1,8 +1,7 @@
 /**
  * @file look.h
  * @brief The look: the render quality tiers and the cloud shadows of the sun, their reflected
- * components and the import of src/look.c, included by game.h, which holds the rest of the
- * game's.
+ * components and the import of src/look.c, included by game.h.
  */
 
 #ifndef OREELSE_LOOK_H

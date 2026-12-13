@@ -9,6 +9,8 @@
 #include <box.h>
 #include <bake_test.h>
 #include "render.h"
+#include "lights.h"
+#include "render_test.h"
 
 /* The capture queue of the surface module (src/surface/surface.h) */
 int box_surface_capture_frame(

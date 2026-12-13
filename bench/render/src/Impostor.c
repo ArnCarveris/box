@@ -11,6 +11,7 @@
 #include <box.h>
 #include <bake_bench.h>
 #include "render.h"
+#include "stats.h"
 #include "bench_memory.h"
 
 /** Trees along each axis */

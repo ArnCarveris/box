@@ -13,6 +13,7 @@
 #include <bake_test.h>
 #include <math.h>
 #include "render.h"
+#include "shadows.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC

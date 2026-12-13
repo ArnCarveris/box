@@ -21,28 +21,26 @@ struct box_terrain_tileset_t;
 
 /** The callbacks of a tile set, the set being the first member of the state of its owner */
 typedef struct box_terrain_tileset_desc_t {
-    /** Make the tile of a node, which the set then holds */
-    void* (*make)(
-        ecs_world_t *world,
-        struct box_terrain_tileset_t *set,
-        const box_terrain_node_t *node);
+    void* (*make)(                          /**< Make the tile of a node, which the set holds */
+        ecs_world_t *world,                 /**< The world */
+        struct box_terrain_tileset_t *set,  /**< The set */
+        const box_terrain_node_t *node);    /**< The node */
 
-    /** Mark a tile wanted by a node this update */
-    void (*want)(
-        void *tile,
-        const box_terrain_node_t *node);
+    void (*want)(                           /**< Mark a tile wanted by a node this update */
+        void *tile,                         /**< The tile */
+        const box_terrain_node_t *node);    /**< The node */
 
-    /** Check whether to keep a tile; a tile not kept may be dropped */
-    bool (*keep)(
-        const struct box_terrain_tileset_t *set,
-        const void *tile);
+    bool (*keep)(                           /**< Check whether to keep a tile, else it may be
+                                             *   dropped */
+        const struct box_terrain_tileset_t *set, /**< The set */
+        const void *tile);                  /**< The tile */
 
-    /** Release what a tile holds before the set frees it, its texture entities when entities */
-    void (*drop)(
-        ecs_world_t *world,
-        struct box_terrain_tileset_t *set,
-        void *tile,
-        bool entities);
+    void (*drop)(                           /**< Release what a tile holds before the set frees
+                                             *   it */
+        ecs_world_t *world,                 /**< The world */
+        struct box_terrain_tileset_t *set,  /**< The set */
+        void *tile,                         /**< The tile */
+        bool entities);                     /**< Also release its texture entities */
 } box_terrain_tileset_desc_t;
 
 /** A set of tiles of a terrain keyed by node */

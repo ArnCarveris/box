@@ -8,6 +8,22 @@
 
 #include "gpu_environment.h"
 #include "../app/load.h"
+#include "gpu_atmosphere.h"
+#include "gpu_bake.h"
+#include "gpu_debug.h"
+#include "gpu_draw.h"
+#include "gpu_effects.h"
+#include "gpu_fog_volume.h"
+#include "gpu_grass.h"
+#include "gpu_history.h"
+#include "gpu_impostor.h"
+#include "gpu_particle.h"
+#include "gpu_planar.h"
+#include "gpu_shadow.h"
+#include "gpu_terrain.h"
+#include "gpu_texture.h"
+#include "gpu_texture_graph.h"
+#include "gpu_water.h"
 #include <math.h>
 
 #ifdef BOX_RENDER_WGPU
@@ -737,6 +753,228 @@ void box_gpu_map_sweep(
     } while (count);
 }
 
+/** Release the group of a slot and the references to its layout and bound objects.
+ *
+ * @param slot The slot
+ */
+static void box_gpu_group_unref(
+    box_gpu_group_t *slot)
+{
+    int32_t i;
+    for (i = 0; i < slot->count; i ++) {
+        WGPUBindGroupEntry *e = &slot->entries[i];
+        BOX_GPU_RELEASE(e->buffer, wgpuBufferRelease);
+        BOX_GPU_RELEASE(e->sampler, wgpuSamplerRelease);
+        BOX_GPU_RELEASE(e->textureView, wgpuTextureViewRelease);
+    }
+
+    BOX_GPU_RELEASE(slot->layout, wgpuBindGroupLayoutRelease);
+    BOX_GPU_RELEASE(slot->group, wgpuBindGroupRelease);
+}
+
+/** Check whether a slot holds a group made with a layout and entries.
+ *
+ * @param slot The slot
+ * @param layout Layout of the group
+ * @param entries Entries of the group
+ * @param count Entries
+ * @return Whether the group of the slot binds the same objects
+ */
+static bool box_gpu_group_same(
+    const box_gpu_group_t *slot,
+    WGPUBindGroupLayout layout,
+    const WGPUBindGroupEntry *entries,
+    int32_t count)
+{
+    bool result = false;
+    int32_t i;
+    if (!slot->group || slot->layout != layout || slot->count != count) {
+        goto done;
+    }
+
+    for (i = 0; i < count; i ++) {
+        const WGPUBindGroupEntry *a = &slot->entries[i], *b = &entries[i];
+        if (a->binding != b->binding || a->buffer != b->buffer || a->offset != b->offset ||
+            a->size != b->size || a->sampler != b->sampler ||
+            a->textureView != b->textureView || a->nextInChain != b->nextInChain)
+        {
+            goto done;
+        }
+    }
+
+    result = true;
+done:
+    return result;
+}
+
+WGPUBindGroup box_gpu_group_get(
+    box_gpu_t *gpu,
+    box_gpu_group_t *slot,
+    WGPUBindGroupLayout layout,
+    const WGPUBindGroupEntry *entries,
+    int32_t count)
+{
+    int32_t i;
+    if (box_gpu_group_same(slot, layout, entries, count)) {
+        goto done;
+    }
+
+    box_gpu_group_unref(slot);
+    if (slot->count != count) {
+        slot->entries = ecs_os_realloc_n(slot->entries, WGPUBindGroupEntry, count);
+        slot->count = count;
+    }
+
+    ecs_os_memcpy_n(slot->entries, entries, WGPUBindGroupEntry, count);
+    for (i = 0; i < count; i ++) {
+        WGPUBindGroupEntry *e = &slot->entries[i];
+        if (e->buffer) {
+            wgpuBufferAddRef(e->buffer);
+        }
+
+        if (e->sampler) {
+            wgpuSamplerAddRef(e->sampler);
+        }
+
+        if (e->textureView) {
+            wgpuTextureViewAddRef(e->textureView);
+        }
+    }
+
+    wgpuBindGroupLayoutAddRef(layout);
+    slot->layout = layout;
+    slot->group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
+        .layout = layout,
+        .entryCount = (size_t)count,
+        .entries = entries
+    });
+done:
+    return slot->group;
+}
+
+void box_gpu_group_release(
+    box_gpu_group_t *slot)
+{
+    box_gpu_group_unref(slot);
+    ecs_os_free(slot->entries);
+    slot->entries = NULL;
+    slot->count = 0;
+}
+
+WGPUBindGroup box_gpu_group_find(
+    box_gpu_t *gpu,
+    ecs_vec_t *cache,
+    int64_t frame,
+    WGPUBindGroupLayout layout,
+    const WGPUBindGroupEntry *entries,
+    int32_t count)
+{
+    box_gpu_cached_group_t *found = NULL;
+    int32_t i, cached = ecs_vec_count(cache);
+    for (i = 0; i < cached; i ++) {
+        box_gpu_cached_group_t *g = ecs_vec_get_t(cache, box_gpu_cached_group_t, i);
+        if (box_gpu_group_same(&g->group, layout, entries, count)) {
+            found = g;
+            break;
+        }
+    }
+
+    if (!found) {
+        found = ecs_vec_append_t(NULL, cache, box_gpu_cached_group_t);
+        *found = (box_gpu_cached_group_t){0};
+    }
+
+    found->frame = frame;
+
+    return box_gpu_group_get(gpu, &found->group, layout, entries, count);
+}
+
+void box_gpu_groups_sweep(
+    ecs_vec_t *cache,
+    int64_t oldest)
+{
+    int32_t i;
+    for (i = ecs_vec_count(cache) - 1; i >= 0; i --) {
+        box_gpu_cached_group_t *g = ecs_vec_get_t(cache, box_gpu_cached_group_t, i);
+        if (g->frame < oldest) {
+            box_gpu_group_release(&g->group);
+            ecs_vec_remove_t(cache, box_gpu_cached_group_t, i);
+        }
+    }
+}
+
+void box_gpu_groups_fini(
+    ecs_vec_t *cache)
+{
+    int32_t i;
+    for (i = 0; i < ecs_vec_count(cache); i ++) {
+        box_gpu_group_release(&ecs_vec_get_t(cache, box_gpu_cached_group_t, i)->group);
+    }
+
+    ecs_vec_fini_t(NULL, cache, box_gpu_cached_group_t);
+}
+
+/** Release the groups of a view state and free it.
+ *
+ * @param s The state
+ */
+static void box_gpu_view_state_free(
+    box_gpu_view_state_t *s)
+{
+    box_gpu_group_release(&s->group);
+    box_gpu_group_release(&s->planar_group);
+    box_gpu_group_release(&s->cluster_group);
+    ecs_os_free(s);
+}
+
+box_gpu_view_state_t* box_gpu_view_state(
+    box_gpu_t *gpu,
+    box_gpu_target_t *t,
+    const box_render_view_t *v)
+{
+    box_gpu_view_state_t *result = NULL;
+    int32_t i, count = ecs_vec_count(&t->views);
+    for (i = 0; i < count; i ++) {
+        box_gpu_view_state_t *s = ecs_vec_get_t(&t->views, box_gpu_view_state_t*, i)[0];
+        if (s->view == v->view) {
+            result = s;
+            break;
+        }
+    }
+
+    if (!result) {
+        result = ecs_os_calloc_t(box_gpu_view_state_t);
+        result->view = v->view;
+        ecs_vec_append_t(NULL, &t->views, box_gpu_view_state_t*)[0] = result;
+    }
+
+    result->stamp = gpu->cull.stamp;
+
+    return result;
+}
+
+void box_gpu_view_states_purge(
+    box_gpu_t *gpu,
+    box_gpu_target_t *t,
+    int64_t idle)
+{
+    int32_t i = 0;
+    while (i < ecs_vec_count(&t->views)) {
+        box_gpu_view_state_t **s = ecs_vec_get_t(&t->views, box_gpu_view_state_t*, i);
+        if (idle >= 0 && gpu->cull.stamp - s[0]->stamp <= idle) {
+            i ++;
+            continue;
+        }
+
+        box_gpu_view_state_free(s[0]);
+        ecs_vec_remove_t(&t->views, box_gpu_view_state_t*, i);
+    }
+
+    if (idle < 0) {
+        ecs_vec_fini_t(NULL, &t->views, box_gpu_view_state_t*);
+    }
+}
+
 void box_gpu_texture_release(
     WGPUTexture *texture,
     WGPUTextureView *view)
@@ -772,7 +1010,7 @@ static void box_gpu_fini(
         box_gpu_compose_fini(gpu);
     }
 
-    box_gpu_blit_reset(gpu);
+    box_gpu_pipeline_set_fini(&gpu->blits);
     BOX_GPU_RELEASE(gpu->blit_pipeline_layout, wgpuPipelineLayoutRelease);
     BOX_GPU_RELEASE(gpu->blit_layout, wgpuBindGroupLayoutRelease);
     BOX_GPU_RELEASE(gpu->queue, wgpuQueueRelease);
@@ -964,6 +1202,71 @@ void box_gpu_poll(
 #else
     (void)gpu;
 #endif
+}
+
+bool box_gpu_buffer_reserve(
+    box_gpu_t *gpu,
+    WGPUBuffer *buffer,
+    uint64_t *size,
+    uint64_t needed,
+    WGPUBufferUsage usage,
+    uint64_t min)
+{
+    uint64_t capacity = *size ? *size : min;
+    bool result = false;
+    if (*buffer && needed <= *size) {
+        goto done;
+    }
+
+    while (capacity < needed) {
+        capacity *= 2;
+    }
+
+    BOX_GPU_RELEASE(*buffer, wgpuBufferRelease);
+    *buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
+        .usage = usage | WGPUBufferUsage_CopyDst,
+        .size = capacity
+    });
+    *size = capacity;
+    result = true;
+done:
+    return result;
+}
+
+uint64_t box_gpu_ring_reserve(
+    box_gpu_t *gpu,
+    box_gpu_uniform_ring_t *ring,
+    uint64_t need,
+    uint64_t min)
+{
+    uint64_t offset = (ring->used + BOX_GPU_UNIFORM_ALIGN - 1) &
+        ~(uint64_t)(BOX_GPU_UNIFORM_ALIGN - 1);
+    if (!ring->buffer || offset + need > ring->size) {
+        uint64_t size = ring->size ? ring->size : min;
+        while (size < (offset + need) * 2) {
+            size *= 2;
+        }
+
+        BOX_GPU_RELEASE(ring->buffer, wgpuBufferRelease);
+        ring->buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
+            .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
+            .size = size
+        });
+        ring->size = size;
+        offset = 0;
+    }
+
+    ring->used = offset + need;
+
+    return offset;
+}
+
+void box_gpu_ring_fini(
+    box_gpu_uniform_ring_t *ring)
+{
+    BOX_GPU_RELEASE(ring->buffer, wgpuBufferRelease);
+    ring->size = 0;
+    ring->used = 0;
 }
 
 bool box_gpu_write_changed(

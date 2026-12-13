@@ -8,6 +8,8 @@
 #include <box.h>
 #include <bake_test.h>
 #include "render.h"
+#include "render_test.h"
+#include "water.h"
 #include <math.h>
 
 /** Create a world with Scene.water that renders with a null backend and has a view.

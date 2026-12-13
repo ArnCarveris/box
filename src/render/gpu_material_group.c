@@ -12,7 +12,12 @@
  */
 
 #include "gpu.h"
+#include "wind.h"
 #include "gpu_texture_blend.h"
+#include "gpu_material.h"
+#include "gpu_terrain.h"
+#include "gpu_texture.h"
+#include "gpu_texture_graph.h"
 
 #ifdef BOX_RENDER_WGPU
 

@@ -10,6 +10,10 @@
 #include "gpu_cull.h"
 #include "gpu_grass.h"
 #include "preprocess.h"
+#include "gpu_atmosphere.h"
+#include "gpu_draw.h"
+#include "render_test.h"
+#include "gpu_terrain.h"
 
 #ifdef BOX_RENDER_WGPU
 
@@ -92,8 +96,8 @@ bool box_render_gpu_cull_tile(
 
     for (i = 0; i < ecs_vec_count(&gpu->atlas_reads); i ++) {
         const box_gpu_atlas_read_t *r = ecs_vec_get_t(&gpu->atlas_reads, box_gpu_atlas_read_t, i);
-        if (r->tile == tile && (r->args + 1) * BOX_GPU_CULL_ARGS > words) {
-            words = (r->args + 1) * BOX_GPU_CULL_ARGS;
+        if (r->tile == tile && (r->args + 1) * BOX_GPU_DRAW_ARGS > words) {
+            words = (r->args + 1) * BOX_GPU_DRAW_ARGS;
         }
     }
 
@@ -112,7 +116,7 @@ bool box_render_gpu_cull_tile(
         const box_gpu_atlas_read_t *r = ecs_vec_get_t(&gpu->atlas_reads, box_gpu_atlas_read_t, i);
         if (r->tile == tile) {
             out->tested += (int32_t)r->count;
-            out->visible += (int32_t)counts[r->args * BOX_GPU_CULL_ARGS + 1];
+            out->visible += (int32_t)counts[r->args * BOX_GPU_DRAW_ARGS + 1];
             result = true;
         }
     }

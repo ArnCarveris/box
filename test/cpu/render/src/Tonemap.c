@@ -10,6 +10,7 @@
 #include <bake_test.h>
 #include <math.h>
 #include "render.h"
+#include "effects.h"
 
 /** Load the LUT, failing the test when it does not load.
  *

@@ -229,6 +229,33 @@ WGPURenderPassEncoder box_gpu_render_pass(
 
     return wgpuCommandEncoderBeginRenderPass(encoder, &d);
 }
+
+void box_gpu_fullscreen_pass(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder,
+    const box_gpu_fullscreen_t *pass)
+{
+    WGPURenderPassColorAttachment attachment = {
+        .view = pass->view,
+        .depthSlice = WGPU_DEPTH_SLICE_UNDEFINED,
+        .loadOp = pass->load,
+        .storeOp = WGPUStoreOp_Store
+    };
+    WGPURenderPassEncoder rp = box_gpu_render_pass(gpu, encoder,
+        &(WGPURenderPassDescriptor){
+            .colorAttachmentCount = 1,
+            .colorAttachments = &attachment
+        }, pass->label);
+    wgpuRenderPassEncoderSetPipeline(rp, pass->pipeline);
+    wgpuRenderPassEncoderSetBindGroup(rp, 0, pass->group, 0, NULL);
+    if (pass->constant) {
+        wgpuRenderPassEncoderSetBlendConstant(rp, pass->constant);
+    }
+
+    wgpuRenderPassEncoderDraw(rp, 3, 1, 0, 0);
+    wgpuRenderPassEncoderEnd(rp);
+    wgpuRenderPassEncoderRelease(rp);
+}
 WGPUComputePassEncoder box_gpu_compute_pass(
     box_gpu_t *gpu,
     WGPUCommandEncoder encoder,

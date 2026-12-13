@@ -12,6 +12,8 @@
 #include <bake_test.h>
 #include "render.h"
 #include "draw.h"
+#include "render_test.h"
+#include "stats.h"
 #include "spatial.h"
 
 /** Create a world that renders headless with a null backend and has a view.

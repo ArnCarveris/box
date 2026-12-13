@@ -14,6 +14,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include "render.h"
+#include "render_test.h"
+#include "atmosphere.h"
 
 /** Warnings logged while the counting log hook is set */
 static int32_t fog_warnings;

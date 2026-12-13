@@ -187,7 +187,7 @@ batch splits after one page worth of instances.
   exact count. Grown buffers keep old contents with GPU copies; pages never shrink.
 - 48-byte full 3x4 transforms are required (shear from rotated children of nonuniform parents).
 - Costs to watch: `RenderStatus.upload_bytes`, and `box_render_draws_stats` (batches, pages,
-  `page_*_bytes`, `transform_bytes`, `shading_bytes`, `materials`, copies) in src/render/render.h.
+  `page_*_bytes`, `transform_bytes`, `shading_bytes`, `materials`, copies) in src/render/stats.h.
   Measure with `bake3 run --cfg release bench/render --local-env` (Cull needs a GPU).
 
 ## Gotchas

@@ -2,10 +2,9 @@
  * @file spatial/index.h
  * @brief State of the spatial index of a world, private to box.spatial.
  *
- * A static tree with exact leaves and a dynamic tree with fat leaves per scene. A fat leaf
- * reaches ahead along the last displacement, so a mover moves in its tree once it leaves it.
- * The dynamic tree holds one leaf per mover, an entity that owns DynamicTransform, over the
- * bounds of the shapes under it in its frame, so a mover places one leaf however many it holds.
+ * A static tree with exact leaves and a dynamic tree with fat leaves per scene. A fat leaf reaches
+ * ahead along the last displacement, so a mover moves in its tree once it leaves it. A mover (an
+ * owner of DynamicTransform) has one leaf over the bounds of all the shapes under it.
  *
  * Items hold the bounds of the last update; moved static leaves catch up on the next query.
  * Entities under SpatialIgnore have no item, so they cost no update.
@@ -53,6 +52,11 @@ typedef struct box_spatial_item_t {
     int32_t mover;       /**< Mover the item is the leaf of, -1 for the item of an entity */
     uint32_t sig;        /**< Hash of the world transform and local bounds of a static or UI
                           *   item as of its last update */
+    vec3 shape_min;      /**< Minimum corner of the local bounds of the entity */
+    vec3 shape_max;      /**< Maximum corner of the local bounds of the entity */
+    box_spatial_solid_t solid; /**< Solid of a shape, classified when it is indexed */
+    ecs_entity_t owner;  /**< Owner of a shape (box_spatial_shape_t), resolved when it is
+                          *   indexed */
 } box_spatial_item_t;
 
 /** A shape under a mover */
@@ -60,6 +64,8 @@ typedef struct box_spatial_member_t {
     ecs_entity_t entity; /**< The shape, 0 when it left the mover */
     vec3 shape_min;      /**< Minimum corner of the local bounds of the shape */
     vec3 shape_max;      /**< Maximum corner of the local bounds of the shape */
+    box_spatial_solid_t solid; /**< Solid of the shape, classified when it joins */
+    ecs_entity_t owner;  /**< Owner of the shape (box_spatial_shape_t), resolved when it joins */
     vec3 min;            /**< Minimum corner of the bounds in the frame of the mover */
     vec3 max;            /**< Maximum corner of the bounds in the frame of the mover */
     bool disabled;       /**< The shape is disabled, queries skip it */
@@ -344,6 +350,8 @@ void box_spatial_movers_fini(
  * @param mover The mover entity
  * @param shape_min Minimum corner of the local bounds of the shape
  * @param shape_max Maximum corner of the local bounds of the shape
+ * @param solid Solid of the shape
+ * @param owner Owner of the shape, 0 for none
  * @param disabled The shape is disabled
  */
 void box_spatial_mover_join(
@@ -353,6 +361,8 @@ void box_spatial_mover_join(
     ecs_entity_t mover,
     const vec3 shape_min,
     const vec3 shape_max,
+    box_spatial_solid_t solid,
+    ecs_entity_t owner,
     bool disabled);
 
 /** Take a shape out of its mover.

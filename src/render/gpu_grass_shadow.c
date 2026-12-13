@@ -11,6 +11,7 @@
  */
 
 #include "gpu.h"
+#include "wind.h"
 #include "gpu_grass.h"
 #include <math.h>
 

@@ -47,7 +47,7 @@ static void fl_direct(
 {
     memset(fx, 0, sizeof(*fx));
     memcpy(fx->params, &p, sizeof(p));
-    box_audio_filter_start(core, fx, false);
+    box_audio_filter_start(core, fx);
 }
 
 /** Send new parameters to a filter effect started by fl_direct.
@@ -97,7 +97,7 @@ void EffectFilterDrive_zero_identical(void) {
         }
 
         fl_direct(core, fx, p);
-        box_audio_filter_render(core, fx, fl_a_l, fl_a_r, AUDIO_RATE / 2, false);
+        box_audio_filter_render(core, fx, fl_a_l, fl_a_r, AUDIO_RATE / 2);
         for (i = 0; i < AUDIO_RATE / 2; i ++) {
             float a = fl_noise[i], b = -fl_noise[AUDIO_RATE / 2 - 1 - i], ya = a, yb = b;
             if (stages > 1) {
@@ -107,8 +107,8 @@ void EffectFilterDrive_zero_identical(void) {
 
             ya = box_audio_svf_next(&svf[0], BOX_AUDIO_SYNTH_BANDPASS, ya);
             yb = box_audio_svf_next(&svf_r[0], BOX_AUDIO_SYNTH_BANDPASS, yb);
-            test_assert(fl_a_l[i] == a + (ya - a) * 1.0f);
-            test_assert(fl_a_r[i] == b + (yb - b) * 1.0f);
+            test_assert(fl_a_l[i] == ya);
+            test_assert(fl_a_r[i] == yb);
         }
     }
 
@@ -143,7 +143,7 @@ void EffectFilterDrive_bounded(void) {
                         fl_a_r[i] = fl_a_l[i];
                     }
 
-                    box_audio_filter_render(core, fx, fl_a_l, fl_a_r, AUDIO_FRAMES / 4, false);
+                    box_audio_filter_render(core, fx, fl_a_l, fl_a_r, AUDIO_FRAMES / 4);
                     for (i = 0; i < AUDIO_FRAMES / 4; i ++) {
                         test_assert(isfinite(fl_a_l[i]) && isfinite(fl_a_r[i]));
                         peak[d] = fabs((double)fl_a_l[i]) > peak[d] ?

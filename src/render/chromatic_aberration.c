@@ -5,6 +5,7 @@
  */
 
 #include "render.h"
+#include "effects.h"
 #include <math.h>
 
 /** Get the unnormalized spectral ramp at a position along the taps.

@@ -6,6 +6,7 @@
 #include <box.h>
 #include <bake_test.h>
 #include "render.h"
+#include "render_test.h"
 
 static int32_t custom_renders = 0;
 static int32_t custom_finis = 0;

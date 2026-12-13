@@ -4,8 +4,10 @@
  *
  * Static shapes are placed in a bounding volume hierarchy once and again on change. Shapes
  * with DynamicTransform share one leaf per mover, the entity that owns the tag, placed every
- * frame it moves; ray casts and overlap queries are scoped to one scene.
- * Prefabs and SpatialIgnore subtrees are not indexed; queries skip disabled entities.
+ * frame it moves.
+ *
+ * Ray casts and overlap queries are scoped to one scene and skip disabled entities. Prefabs and
+ * SpatialIgnore subtrees are not indexed.
  */
 
 #ifndef BOX_SPATIAL_H

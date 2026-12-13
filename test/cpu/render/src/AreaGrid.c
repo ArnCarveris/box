@@ -9,6 +9,8 @@
 #include <bake_test.h>
 #include <math.h>
 #include "render.h"
+#include "render_test.h"
+#include "stats.h"
 #include "bake.h"
 
 /** Create a world that renders with a null backend: a ship at (100, 0, 50), turned, that
@@ -216,7 +218,7 @@ void AreaGrid_mover_moves_grid_kept(void) {
         test_uint(v->handle, handle);
         test_int(v->regrids, regrids);
         test_int(v->valid_count, valid);
-        test_bool(v->sent, true);
+        test_bool(v->base.sent, true);
         test_int(ag_volume_resources(null, &frames, &bytes), 1);
         test_int(frames, 1);
 

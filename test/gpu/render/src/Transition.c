@@ -15,6 +15,7 @@
 #include <stdlib.h>
 #include "render.h"
 #include "draw.h"
+#include "draw_batch.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC

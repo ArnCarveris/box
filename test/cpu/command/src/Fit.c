@@ -11,6 +11,7 @@
 #include <string.h>
 #include "mesh_cache.h"
 #include "render.h"
+#include "render_test.h"
 
 /** Margin in world units of the frustum checks */
 #define FIT_EPSILON (1e-3f)

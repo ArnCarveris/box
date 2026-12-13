@@ -91,13 +91,13 @@ void OreelseImport(
     ECS_META_COMPONENT(world, OreHealthBar);
     ECS_META_COMPONENT(world, OreHealthBars);
     ECS_META_COMPONENT(world, OreConnectRule);
-    ECS_META_COMPONENT(world, OreConnector);
     ECS_META_COMPONENT(world, OrePlacement);
     ECS_META_COMPONENT(world, OrePreview);
     ECS_META_COMPONENT(world, OreSelectKey);
     ECS_META_COMPONENT(world, OreHover);
     ECS_META_COMPONENT(world, OreDeposit);
-    ECS_META_COMPONENT(world, OreFlora);
+    ECS_META_COMPONENT(world, OreMapLayer);
+    ECS_META_COMPONENT(world, OreTile);
     ECS_META_COMPONENT(world, OreMap);
     ECS_META_COMPONENT(world, OreRenderQuality);
     ECS_META_COMPONENT(world, OreQuality);
@@ -172,7 +172,6 @@ void OreelseImport(
     ore_buildings_import(world);
     ore_building_fx_import(world);
     ore_drones_import(world);
-    ore_flora_import(world);
     ore_placement_import(world);
     ore_rocket_import(world);
     ore_look_import(world);

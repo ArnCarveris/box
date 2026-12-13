@@ -404,7 +404,7 @@ static inline void box_gpu_api_copy_buffer(
 /** Color format of offscreen targets */
 #define BOX_GPU_OFFSCREEN_FORMAT (WGPUTextureFormat_RGBA8UnormSrgb)
 
-/** Color formats the blit pipeline is created for, at most */
+/** Color formats the particle and grass draw pipelines are created for, at most */
 #define BOX_GPU_BLIT_FORMATS (8)
 
 /** Format of sampled textures, which albedo and emissive layers read through an sRGB view */
@@ -554,6 +554,95 @@ typedef struct box_gpu_planar_t box_gpu_planar_t;
 /** A capture on its way from the GPU to its PNG file */
 typedef struct box_gpu_capture_t box_gpu_capture_t;
 
+/** Most compute pipelines of a box_gpu_compute_set_t */
+#define BOX_GPU_COMPUTE_SET_MAX (8)
+
+/** The pipeline layout and entry point of a compute pipeline of a set */
+typedef struct box_gpu_compute_entry_t {
+    WGPUPipelineLayout layout;      /**< Pipeline layout */
+    const char *entry;              /**< Entry point in the module of the shader of the set */
+} box_gpu_compute_entry_t;
+
+/** The compute pipelines of entry points of one shader, made again when the shader is
+ * recompiled (box_gpu_compute_set_update) */
+typedef struct box_gpu_compute_set_t {
+    int32_t revision;               /**< Revision of the shader the pipelines were made with */
+    WGPUComputePipeline pipelines[BOX_GPU_COMPUTE_SET_MAX]; /**< Pipeline of each entry, NULL
+                                     *   until the first ones exist */
+} box_gpu_compute_set_t;
+
+/** A render pipeline of a shader, made again when the shader is recompiled
+ * (box_gpu_render_stage) */
+typedef struct box_gpu_render_stage_t {
+    WGPURenderPipeline pipeline;    /**< The pipeline, NULL until the first one exists */
+    int32_t revision;               /**< Revision of the shader the pipeline was made with */
+} box_gpu_render_stage_t;
+
+/** The render pipelines of variants and color formats of a shader */
+typedef struct box_gpu_pipeline_set_t {
+    ecs_map_t stages;               /**< Variant << 32 | format to box_gpu_render_stage_t */
+} box_gpu_pipeline_set_t;
+
+/** A render pipeline that draws one triangle list into one color target */
+typedef struct box_gpu_pass_desc_t {
+    uint32_t shader;                /**< Handle of the shader */
+    WGPUPipelineLayout layout;      /**< Pipeline layout */
+    const char *vertex;             /**< Vertex entry point, NULL for vs */
+    const char *fragment;           /**< Fragment entry point, NULL for fs */
+    WGPUTextureFormat format;       /**< Format of the color target */
+    const WGPUBlendState *blend;    /**< Blend of the color target, NULL to replace it */
+    WGPUCompareFunction depth;      /**< Test against a depth target it does not write,
+                                     *   Undefined without a depth target */
+    WGPUCullMode cull;              /**< Faces culled */
+    bool portal;                    /**< Draw only where the stencil holds the portal region of
+                                     *   the reference (box_gpu_portal_stencil_face) */
+} box_gpu_pass_desc_t;
+
+/** A fullscreen triangle drawn into one color target (box_gpu_fullscreen_pass) */
+typedef struct box_gpu_fullscreen_t {
+    WGPUTextureView view;           /**< The color target */
+    WGPULoadOp load;                /**< What happens to the target first, Clear clears it to 0 */
+    WGPURenderPipeline pipeline;    /**< The pipeline */
+    WGPUBindGroup group;            /**< Bind group 0 */
+    const WGPUColor *constant;      /**< Blend constant, NULL for none */
+    const char *label;              /**< Label of the pass, a string that outlives the backend */
+} box_gpu_fullscreen_t;
+
+/** Alignment of the offsets of the uniform rings */
+#define BOX_GPU_UNIFORM_ALIGN (256)
+
+/** A uniform buffer that the draws of a packet take their uniforms from in order, from offset
+ * 0 each packet (box_gpu_ring_reserve) */
+typedef struct box_gpu_uniform_ring_t {
+    WGPUBuffer buffer;              /**< The buffer, NULL before the first draw */
+    uint64_t size;                  /**< Bytes of the buffer */
+    uint64_t used;                  /**< Bytes the draws of the packet took */
+} box_gpu_uniform_ring_t;
+
+/** A bind group kept across packets, made again when its layout or one of its entries changes */
+typedef struct box_gpu_group_t {
+    WGPUBindGroup group;            /**< The group, NULL before the first get */
+    WGPUBindGroupLayout layout;     /**< Layout of the group, referenced */
+    WGPUBindGroupEntry *entries;    /**< Entries of the group, referencing the bound objects so
+                                     *   that a released handle is not reused under it */
+    int32_t count;                  /**< Entries */
+} box_gpu_group_t;
+
+/** A bind group of a cache of groups found by their layout and entries (box_gpu_group_find) */
+typedef struct box_gpu_cached_group_t {
+    box_gpu_group_t group;          /**< The group */
+    int64_t frame;                  /**< Frame of the last packet that used it */
+} box_gpu_cached_group_t;
+
+/** Backend state of a view a target renders, kept across packets */
+typedef struct box_gpu_view_state_t {
+    ecs_entity_t view;              /**< The view */
+    int64_t stamp;                  /**< Cull pass the target last rendered the view in */
+    box_gpu_group_t group;          /**< View group of its passes (view_layout) */
+    box_gpu_group_t planar_group;   /**< View group of its planar reflection passes */
+    box_gpu_group_t cluster_group;  /**< Group of its light cluster pass (cluster_layout) */
+} box_gpu_view_state_t;
+
 /** A surface on the GPU: the image it presents and the image views render into */
 typedef struct box_gpu_target_t {
     uint32_t handle;                /**< Handle the main thread assigned */
@@ -576,6 +665,7 @@ typedef struct box_gpu_target_t {
     box_gpu_snapshot_t *snapshots[BOX_GPU_SNAPSHOT_FORMATS]; /**< Opaque snapshots of the
                                      *   format of the target, then of BOX_GPU_HDR_FORMAT, NULL
                                      *   until a view draws a transmissive shape in that format */
+    ecs_vec_t views;                /**< box_gpu_view_state_t* of the views it renders */
 } box_gpu_target_t;
 
 /** A compiled shader module */
@@ -899,6 +989,8 @@ typedef struct box_gpu_buffer_t {
     WGPUBuffer composed;            /**< World records the compose pass writes from a transform
                                      *   or frame stream of a mover page, which the passes bind in
                                      *   place of the stream; NULL for any other buffer */
+    box_gpu_group_t compose_group;  /**< Binds the streams of its mover page to the compose pass,
+                                     *   kept on its transform stream */
     uint8_t *mirror;                /**< The bytes the uploads wrote into a buffer of at most
                                      *   BOX_GPU_UPLOAD_MIRROR bytes, so an upload of the bytes
                                      *   it holds is not written; NULL until its first upload */
@@ -943,7 +1035,6 @@ typedef struct box_gpu_hiz_t {
     uint32_t width;                 /**< Width of the first level, a power of two */
     uint32_t height;                /**< Height of the first level, a power of two */
     uint32_t levels;                /**< Levels down to one texel */
-    uint32_t id;                    /**< Number of the pyramid, never reused */
     int64_t stamp;                  /**< Cull pass the pyramid was last used in */
     int64_t freeze;                 /**< Frame that captured the camera of the frozen view whose
                                      *   pyramid it is, which is built once, 0 for the others */
@@ -952,9 +1043,7 @@ typedef struct box_gpu_hiz_t {
     WGPUTextureView view;           /**< View of every level, read by the cull pass */
     WGPUTextureView mips[BOX_GPU_HIZ_LEVELS]; /**< View of each level */
     WGPUBindGroup reduce[BOX_GPU_HIZ_LEVELS]; /**< Reduces the level below into each level */
-    WGPUBindGroup first;            /**< Reduces first_depth into its first levels, made on use */
-    WGPUTextureView first_depth;    /**< Depth the first group binds, a reference of its own, so
-                                     *   no other view has its handle while the group is kept */
+    box_gpu_group_t first;          /**< Reduces the depth into its first levels, made on use */
 } box_gpu_hiz_t;
 
 /** A buffer of history words, at most one storage binding window large */
@@ -962,8 +1051,7 @@ typedef struct box_gpu_hiz_page_t {
     WGPUBuffer buffer;              /**< The words, zero when created */
     uint32_t capacity;              /**< Words of the buffer */
     uint32_t used;                  /**< Words handed out to ranges */
-    WGPUBindGroup group;            /**< Binds the words and the pyramid for the cull pass */
-    uint32_t group_hiz;             /**< Id of the pyramid the group binds */
+    box_gpu_group_t group;          /**< Binds the words and the pyramid for the cull pass */
 } box_gpu_hiz_page_t;
 
 /** Which instances a view drew in its previous frame, one word per instance slot.
@@ -1014,7 +1102,7 @@ typedef struct box_gpu_cull_history_t {
 #define BOX_GPU_CULL_GROUP (64)
 
 /** Words of the indexed indirect draw arguments of one draw */
-#define BOX_GPU_CULL_ARGS (5)
+#define BOX_GPU_DRAW_ARGS (5)
 
 /** Scan words of a workgroup of a parallel dispatch: two mask words and its count or offset */
 #define BOX_GPU_CULL_SCAN_WORDS (3)
@@ -1408,7 +1496,6 @@ typedef struct box_gpu_cull_t {
     ecs_map_t histories;            /**< View and target key to box_gpu_cull_history_t */
     ecs_map_t pyramids;             /**< Render size to box_gpu_hiz_t */
     ecs_map_t frozen;               /**< Frozen view to its box_gpu_hiz_t */
-    uint32_t next_hiz;              /**< Id of the next pyramid */
     int64_t stamp;                  /**< Cull passes begun, ages histories and pyramids */
     box_gpu_cull_readback_t readbacks[BOX_GPU_CULL_READBACKS]; /**< Counter copies */
     int64_t triangle_frame;         /**< Frame of the last read back whose triangles counted */
@@ -1577,8 +1664,6 @@ typedef struct box_gpu_atlas_t {
 /** Packets a cascade store outlives the last packet that rendered its view */
 #define BOX_GPU_CASCADE_STORE_FRAMES (16)
 
-/** The shadow map of a view that keeps cascades between frames (box_render_view_shadows_t.reuse):
- * its own, so no other view renders into it, with the cascade each layer was rendered with */
 /** A shadow map: a BOX_GPU_SHADOW_FORMAT texture with a layer per cascade */
 typedef struct box_gpu_shadow_map_t {
     WGPUTexture texture;            /**< The texture, NULL before it exists */
@@ -1589,6 +1674,18 @@ typedef struct box_gpu_shadow_map_t {
     int32_t cascades;               /**< Layers */
 } box_gpu_shadow_map_t;
 
+/** Uniform blocks of BOX_GPU_CASCADE_STRIDE bytes the shadow passes bind one of through
+ * shadow_layout at a dynamic offset (box_gpu_shadow_blocks_upload) */
+typedef struct box_gpu_shadow_blocks_t {
+    WGPUBuffer buffer;              /**< The blocks, NULL before the first upload */
+    box_gpu_group_t group;          /**< Binds a block of the buffer */
+    ecs_vec_t data;                 /**< uint8_t, the bytes of the blocks of the packet */
+    int32_t capacity;               /**< Blocks the buffer holds */
+    box_gpu_written_t written;      /**< Bytes last written to the buffer */
+} box_gpu_shadow_blocks_t;
+
+/** The shadow map of a view that keeps cascades between frames (box_render_view_shadows_t.reuse):
+ * its own, so no other view renders into it, with the cascade each layer was rendered with */
 typedef struct box_gpu_cascade_store_t {
     ecs_entity_t view;              /**< The view entity */
     box_gpu_shadow_map_t map;       /**< The shadow map, sampled by the forward pass */
@@ -1693,12 +1790,6 @@ typedef struct box_gpu_planet_light_t {
 /** Bytes of the planet light table */
 #define BOX_GPU_PLANET_LIGHTS_SIZE \
     ((uint64_t)BOX_RENDER_PLANET_LIGHT_MAX * sizeof(box_gpu_planet_light_t))
-
-/** Pipeline of the blit or the forward pass for one color format */
-typedef struct box_gpu_blit_t {
-    WGPUTextureFormat format;       /**< Format of the color target */
-    WGPURenderPipeline pipeline;    /**< The pipeline */
-} box_gpu_blit_t;
 
 /** Uniforms of a probe volume, as Volume of etc/shaders/include/probes.wgsl, followed by the
  * frame of an area grid as AreaVolume reads it */
@@ -1832,8 +1923,7 @@ typedef struct box_gpu_t {
     WGPUBindGroupLayout blit_layout; /**< Bind group layout of the blit */
     WGPUPipelineLayout blit_pipeline_layout; /**< Pipeline layout of the blit */
     WGPUSampler sampler;            /**< Linear sampler of the blit */
-    box_gpu_blit_t blits[BOX_GPU_BLIT_FORMATS]; /**< Blit pipelines by format */
-    int32_t blit_count;             /**< Blit pipelines created */
+    box_gpu_pipeline_set_t blits;   /**< Blit pipeline per color format */
     WGPUBindGroupLayout view_layout; /**< Bind group layout of the view uniforms */
     WGPUBindGroupLayout material_layout; /**< Bind group layout of the texture layers */
     WGPUBuffer draw_kinds;          /**< DrawKind of mesh.wgsl of every kind, a
@@ -1942,8 +2032,7 @@ typedef struct box_gpu_t {
     int32_t view_capacity;          /**< Views the view buffer holds */
     WGPUBindGroupLayout cluster_layout; /**< Bind group layout of the cluster pass */
     WGPUPipelineLayout cluster_pipeline_layout; /**< Pipeline layout of the cluster pass */
-    WGPUComputePipeline cluster;    /**< Cluster pipeline, NULL until the shader exists */
-    int32_t cluster_revision;       /**< Revision of the shader the pipeline was made with */
+    box_gpu_compute_set_t cluster;  /**< Cluster pipeline */
     ecs_map_t clusters;             /**< View and target key to box_gpu_cluster_t */
     uint64_t cluster_entries;       /**< Index entries of the cluster buffers alive */
     WGPUBuffer no_lights;           /**< Light buffer of a view whose light buffer is missing */
@@ -1984,25 +2073,18 @@ typedef struct box_gpu_t {
     ecs_vec_t cascade_stores;       /**< box_gpu_cascade_store_t, the shadow maps of the views
                                      *   that keep cascades between frames */
     ecs_vec_t cascade_slots;        /**< box_gpu_cascade_slot_t of each view slot of a target */
-    WGPUBuffer shadow_buffer;       /**< Cascade matrices of the views of a target */
-    WGPUBindGroup shadow_group;     /**< Binds a cascade of shadow_buffer for the shadow passes,
-                                     *   made with the buffer */
-    int32_t shadow_capacity;        /**< Views the cascade buffer holds */
-    ecs_vec_t shadow_data;          /**< Bytes of the cascade matrices of a target */
-    box_gpu_written_t shadow_written; /**< Cascade matrices last written to shadow_buffer */
+    box_gpu_shadow_blocks_t cascade_blocks; /**< Cascade matrices of the views of a target,
+                                     *   BOX_RENDER_SHADOW_CASCADES blocks per view slot */
     double origin[3];               /**< Render origin of the packet being rendered, which the
                                      *   world data on the GPU is relative to */
     box_gpu_shadow_map_t capture_shadow; /**< Shadow map of the probe captures, one cascade */
-    WGPUBuffer capture_shadow_buffer; /**< Matrix of the cascade of the captures */
-    WGPUBindGroup capture_shadow_group; /**< Binds the matrix to the shadow pipeline */
+    box_gpu_shadow_blocks_t capture_blocks; /**< Matrix of the cascade of the captures */
     ecs_map_t atlases;              /**< Handle to box_gpu_atlas_t, the shadow atlases */
     WGPUTextureView no_atlas_view;  /**< Atlas bound by views without spot shadows */
     WGPUBuffer no_tiles;            /**< Zero tile records bound by views without spot shadows */
-    WGPUBuffer atlas_buffer;        /**< Tile matrices of the atlases of a packet */
-    int32_t atlas_capacity;         /**< Blocks the matrix buffer holds */
-    ecs_vec_t atlas_data;           /**< Bytes of the tile matrices of a packet, one block of
-                                     *   BOX_GPU_CASCADE_STRIDE per spot light tile and one per
-                                     *   octant of a point light tile */
+    box_gpu_shadow_blocks_t tile_blocks; /**< Tile matrices of the atlases of a packet, one
+                                     *   block per spot light tile and one per octant of a point
+                                     *   light tile */
     ecs_vec_t atlas_blocks;         /**< int32_t, the first block of each tile of a packet */
     ecs_vec_t atlas_renders;        /**< bool, whether each tile of a packet renders: its render
                                      *   flag, or every tile of an atlas that cannot keep them */
@@ -2035,12 +2117,10 @@ typedef struct box_gpu_t {
     box_gpu_cull_t cull;            /**< Cull pass state */
     WGPUBindGroupLayout scatter_layout; /**< Bind group layout of the scatter pass */
     WGPUPipelineLayout scatter_pipeline_layout; /**< Pipeline layout of the scatter pass */
-    WGPUComputePipeline scatter;    /**< Scatter pipeline, NULL until the shader exists */
-    int32_t scatter_revision;       /**< Revision of the shader the pipeline was made with */
+    box_gpu_compute_set_t scatter;  /**< Scatter pipeline */
     WGPUBindGroupLayout compose_layout; /**< Bind group layout of the compose pass */
     WGPUPipelineLayout compose_pipeline_layout; /**< Pipeline layout of the compose pass */
-    WGPUComputePipeline compose;    /**< Compose pipeline, NULL until the shader exists */
-    int32_t compose_revision;       /**< Revision of the shader the pipeline was made with */
+    box_gpu_compute_set_t compose;  /**< Compose pipeline */
     WGPUBuffer compose_sink;        /**< One writable record, the frame output of the compose of
                                      *   a mover page without the frame stream */
     ecs_map_t meshes;               /**< Handle to box_gpu_mesh_t */

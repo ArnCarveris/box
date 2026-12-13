@@ -7,9 +7,9 @@
  * frame, so a synced source reads its phase at any frame: phase + fract(beat / sync). The
  * modulators update every BOX_AUDIO_MOD_CONTROL frames, at hard edges and after commands.
  *
- * An update computes the modulators, then the maps of the macros, for the last frame before
- * the next update and ramps a bus to it, or gives an effect new params that its kind smooths.
- * The render splits its blocks at the updates, so the output does not depend on render sizes.
+ * An update computes the modulators and the maps of the macros for the frame before the next
+ * update. The updates of a run of the buses are planned before it as points, at which each bus
+ * ramps to them and each effect takes them, so the output does not depend on render sizes.
  */
 
 #include "internal.h"
@@ -388,23 +388,25 @@ static void box_audio_mods_keys(
     }
 }
 
-/** Start a slot on a target: it fades in from 0 at the clock.
+/** Start a slot on a target: it fades in from 0 at a frame.
  *
  * @param core The core
  * @param s The slot
  * @param aim Its target, checked
+ * @param now The frame
  */
 static void box_audio_slot_start(
     const box_audio_core_t *core,
     box_audio_mod_slot_t *s,
-    const box_audio_mod_aim_t *aim)
+    const box_audio_mod_aim_t *aim,
+    uint64_t now)
 {
     float fade = BOX_AUDIO_MOD_FADE * core->sample_rate;
     s->aim = *aim;
     s->on = true;
     s->pending = false;
     s->gain0 = 0;
-    s->fade_at = core->clock;
+    s->fade_at = now;
     s->fade_dir = 1.0f / (fade > 1 ? fade : 1.0f);
 }
 
@@ -510,17 +512,17 @@ static int32_t box_audio_slot_command(
     return result;
 }
 
-/** End a slot that faded out.
+/** End a slot that faded out by a frame.
  *
- * @param core The core
  * @param s The slot
+ * @param now The frame
  * @return Whether it ended
  */
 static bool box_audio_slot_retire(
-    const box_audio_core_t *core,
-    box_audio_mod_slot_t *s)
+    box_audio_mod_slot_t *s,
+    uint64_t now)
 {
-    bool result = s->on && s->fade_dir < 0 && box_audio_slot_gain(s, core->clock) <= 0;
+    bool result = s->on && s->fade_dir < 0 && box_audio_slot_gain(s, now) <= 0;
     if (result) {
         s->on = false;
     }
@@ -528,26 +530,28 @@ static bool box_audio_slot_retire(
     return result;
 }
 
-/** Start a modulator on its target: it fades in from 0 at the clock, a free source from its
+/** Start a modulator on its target: it fades in from 0 at a frame, a free source from its
  * phase.
  *
  * @param core The core
  * @param slot Slot of the modulator
  * @param cmd Its settings, clamped
  * @param aim Its target, checked
+ * @param now The frame
  */
 static void box_audio_mod_start(
     box_audio_core_t *core,
     uint32_t slot,
     const box_audio_cmd_modulator_t *cmd,
-    const box_audio_mod_aim_t *aim)
+    const box_audio_mod_aim_t *aim,
+    uint64_t now)
 {
     box_audio_mod_t *m = &core->mods.mod[slot];
     m->cmd = *cmd;
-    box_audio_slot_start(core, &m->slot, aim);
+    box_audio_slot_start(core, &m->slot, aim, now);
     m->cycles0 = (double)cmd->phase *
         (cmd->source == BOX_AUDIO_MOD_STEPS ? (double)cmd->step_count : 1.0);
-    m->cycles_at = core->clock;
+    m->cycles_at = now;
     m->env = 0;
     box_audio_mod_follow_coefs(core, m);
     core->mods.on |= (uint64_t)1 << slot;
@@ -615,7 +619,7 @@ void box_audio_mod_command(
     m = &core->mods.mod[cmd->slot];
     switch (box_audio_slot_command(core, &m->slot, &aim, c.source == m->cmd.source)) {
     case BOX_AUDIO_SLOT_START:
-        box_audio_mod_start(core, cmd->slot, &c, &aim);
+        box_audio_mod_start(core, cmd->slot, &c, &aim, core->clock);
         break;
     case BOX_AUDIO_SLOT_SAME:
         if (c.sync <= 0) {
@@ -717,7 +721,7 @@ void box_audio_macro_map_command(
     case BOX_AUDIO_SLOT_START:
         m->cmd = c;
         m->held = false;
-        box_audio_slot_start(core, &m->slot, &aim);
+        box_audio_slot_start(core, &m->slot, &aim, core->clock);
         core->mods.maps ++;
         break;
     case BOX_AUDIO_SLOT_SAME:
@@ -742,13 +746,15 @@ done:
     return;
 }
 
-/** Retire the modulators and maps that faded out: a pending one starts on its new target,
- * another frees its slot.
+/** Retire the modulators and maps that faded out by a frame: a pending one starts on its new
+ * target, another frees its slot.
  *
  * @param core The core
+ * @param now The frame
  */
 static void box_audio_mods_retire(
-    box_audio_core_t *core)
+    box_audio_core_t *core,
+    uint64_t now)
 {
     box_audio_mods_t *ms = &core->mods;
     box_audio_cmd_modulator_t next;
@@ -758,7 +764,7 @@ static void box_audio_mods_retire(
     bool changed = false;
     for (i = 0; i < BOX_AUDIO_MOD_MAX; i ++) {
         box_audio_mod_t *m = &ms->mod[i];
-        if (!box_audio_slot_retire(core, &m->slot)) {
+        if (!box_audio_slot_retire(&m->slot, now)) {
             continue;
         }
 
@@ -766,7 +772,7 @@ static void box_audio_mods_retire(
         changed = true;
         if (m->slot.pending) {
             box_audio_mod_check(&m->next, &next, &aim);
-            box_audio_mod_start(core, i, &next, &aim);
+            box_audio_mod_start(core, i, &next, &aim, now);
         }
     }
 
@@ -776,7 +782,7 @@ static void box_audio_mods_retire(
 
     for (i = 0; i < BOX_AUDIO_MACRO_MAP_MAX && ms->maps; i ++) {
         box_audio_macro_map_t *m = &ms->map[i];
-        if (!box_audio_slot_retire(core, &m->slot)) {
+        if (!box_audio_slot_retire(&m->slot, now)) {
             continue;
         }
 
@@ -785,7 +791,7 @@ static void box_audio_mods_retire(
             box_audio_map_check(&m->next, &map, &aim);
             m->cmd = map;
             m->held = false;
-            box_audio_slot_start(core, &m->slot, &aim);
+            box_audio_slot_start(core, &m->slot, &aim, now);
             ms->maps ++;
         }
     }
@@ -853,22 +859,28 @@ static float* box_audio_mods_aim(
     return result;
 }
 
-/** Update the modulators at the clock: sum what they add to each parameter and macro at the
- * frame before the next update, shape the macros into their maps, and ramp the buses and set
- * the effects to it. A bus or an effect nothing moves any more gets its own values again.
+/** Update the modulators at a frame of the run of the buses: sum what they add to each
+ * parameter and macro at the frame before the next update, shape the macros into their maps,
+ * and give the buses gains that ramp to it and the effects params, as points of the run.
+ *
+ * A bus or an effect nothing moves any more gets its own values again.
  *
  * @param core The core
+ * @param t0 The frame
+ * @param at Frame of the update in the run
  */
 static void box_audio_mods_update(
-    box_audio_core_t *core)
+    box_audio_core_t *core,
+    uint64_t t0,
+    int32_t at)
 {
     box_audio_mods_t *ms = &core->mods;
-    uint64_t t0 = core->clock, t1, e = UINT64_MAX, f, buses = 0, effects = 0, macro_buses = 0;
+    uint64_t t1, e = UINT64_MAX, f, buses = 0, effects = 0, macro_buses = 0;
     uint64_t mask, bit;
     float *add;
     int32_t i, j, frames, ramp;
     bool edge = t0 >= ms->edge;
-    box_audio_mods_retire(core);
+    box_audio_mods_retire(core, t0);
     for (i = 0; i < BOX_AUDIO_MACRO_MAX; i ++) {
         ms->macro_add[i] = 0;
     }
@@ -928,22 +940,34 @@ static void box_audio_mods_update(
     frames = (int32_t)(t1 - t0);
     mask = buses | ms->buses;
     for (i = 0; mask >> i; i ++) {
-        bit = (uint64_t)1 << i;
-        ramp = (macro_buses & bit) && core->ramp_frames > frames ? core->ramp_frames : frames;
-        if (mask & bit) {
-            box_audio_bus_gains_to(core, &core->buses[i], (buses & bit) ? ms->bus_add[i] : NULL,
-                ramp);
-        }
-    }
-
-    mask = effects | ms->effects;
-    for (i = 0; mask >> i; i ++) {
-        box_audio_effect_t *fx = &core->effects[i];
+        box_audio_bus_point_t *point;
         bit = (uint64_t)1 << i;
         if (!(mask & bit)) {
             continue;
         }
 
+        point = &ms->bus_point[i][ms->bus_points[i] ++];
+        point->at = at;
+        point->frames = (macro_buses & bit) && core->ramp_frames > frames ?
+            core->ramp_frames : frames;
+        point->add = (buses & bit) != 0;
+        for (j = 0; j < BOX_AUDIO_MOD_BUS_PARAMS; j ++) {
+            point->value[j] = ms->bus_add[i][j];
+        }
+    }
+
+    ms->point_buses |= mask;
+    mask = effects | ms->effects;
+    for (i = 0; mask >> i; i ++) {
+        box_audio_effect_t *fx = &core->effects[i];
+        box_audio_effect_point_t *point;
+        bit = (uint64_t)1 << i;
+        if (!(mask & bit)) {
+            continue;
+        }
+
+        point = &ms->fx_point[i][ms->fx_points[i] ++];
+        point->at = at;
         for (j = 0; j < BOX_AUDIO_EFFECT_PARAMS; j ++) {
             float p = fx->base[j], oct;
             if (effects & bit) {
@@ -957,12 +981,11 @@ static void box_audio_mods_update(
                 p += ms->fx_add[i][j];
             }
 
-            fx->params[j] = p;
+            point->params[j] = p;
         }
-
-        box_audio_effect_changed(core, (uint32_t)i);
     }
 
+    ms->point_effects |= mask;
     ms->buses = buses;
     ms->effects = effects;
     ms->macro_buses = macro_buses;
@@ -971,22 +994,129 @@ static void box_audio_mods_update(
     ms->dirty = false;
 }
 
-int32_t box_audio_mods_block(
+/** Let the followers of the buses no other bus feeds take a stretch of their input, which the
+ * voices rendered.
+ *
+ * @param core The core
+ * @param at First frame of the stretch in the buffers of the buses
+ * @param frames Frames of the stretch
+ */
+static void box_audio_mods_follow_voiced(
     box_audio_core_t *core,
+    int32_t at,
+    int32_t frames)
+{
+    uint64_t mask = core->mods.keys & core->bus_voiced;
+    uint32_t i;
+    for (i = 0; frames > 0 && (mask >> i); i ++) {
+        if ((mask >> i) & 1) {
+            box_audio_mods_follow(core, i, core->buses[i].l + at, core->buses[i].r + at,
+                frames);
+        }
+    }
+}
+
+int32_t box_audio_mods_plan(
+    box_audio_core_t *core,
+    int32_t at,
     int32_t frames)
 {
     box_audio_mods_t *ms = &core->mods;
-    if (ms->dirty || core->clock >= ms->next) {
-        box_audio_mods_update(core);
+    uint64_t t = core->clock, end = core->clock + (uint64_t)frames;
+    int32_t count = 0, followed = 0, offset;
+    ms->keyed_from = 0;
+    while (t < end) {
+        offset = (int32_t)(t - core->clock);
+        if (ms->dirty || t >= ms->next) {
+            if (count == BOX_AUDIO_MOD_POINTS || (offset && (ms->keys & core->bus_fed))) {
+                break;
+            }
+
+            box_audio_mods_follow_voiced(core, at + followed, offset - followed);
+            followed = offset;
+            box_audio_mods_update(core, t, offset);
+            ms->keyed_from = offset;
+            count ++;
+        }
+
+        t = (ms->on || ms->maps || ms->buses || ms->effects) && ms->next < end ? ms->next : end;
     }
 
-    if ((ms->on || ms->maps || ms->buses || ms->effects) &&
-        ms->next - core->clock < (uint64_t)frames)
-    {
-        frames = (int32_t)(ms->next - core->clock);
+    offset = (int32_t)(t - core->clock);
+    box_audio_mods_follow_voiced(core, at + followed, offset - followed);
+
+    return offset;
+}
+
+int32_t box_audio_mods_bus_next(
+    const box_audio_core_t *core,
+    uint32_t bus)
+{
+    const box_audio_mods_t *ms = &core->mods;
+
+    return ms->bus_taken[bus] < ms->bus_points[bus] ?
+        ms->bus_point[bus][ms->bus_taken[bus]].at : INT32_MAX;
+}
+
+void box_audio_mods_bus_take(
+    box_audio_core_t *core,
+    uint32_t bus)
+{
+    box_audio_mods_t *ms = &core->mods;
+    const box_audio_bus_point_t *point = &ms->bus_point[bus][ms->bus_taken[bus] ++];
+    box_audio_bus_gains_to(core, &core->buses[bus], point->add ? point->value : NULL,
+        point->frames);
+}
+
+int32_t box_audio_mods_effect_next(
+    const box_audio_core_t *core,
+    uint32_t slot)
+{
+    const box_audio_mods_t *ms = &core->mods;
+
+    return ms->fx_taken[slot] < ms->fx_points[slot] ?
+        ms->fx_point[slot][ms->fx_taken[slot]].at : INT32_MAX;
+}
+
+void box_audio_mods_effect_take(
+    box_audio_core_t *core,
+    uint32_t slot)
+{
+    box_audio_mods_t *ms = &core->mods;
+    const box_audio_effect_point_t *point = &ms->fx_point[slot][ms->fx_taken[slot] ++];
+    uint64_t now = core->now;
+    box_audio_copy(core->effects[slot].params, point->params,
+        (int32_t)sizeof(point->params));
+    core->now = core->clock + (uint64_t)point->at;
+    box_audio_effect_changed(core, slot);
+    core->now = now;
+}
+
+void box_audio_mods_finish(
+    box_audio_core_t *core)
+{
+    box_audio_mods_t *ms = &core->mods;
+    uint32_t i;
+    for (i = 0; ms->point_buses >> i; i ++) {
+        while (ms->bus_taken[i] < ms->bus_points[i]) {
+            box_audio_mods_bus_take(core, i);
+        }
+
+        ms->bus_points[i] = 0;
+        ms->bus_taken[i] = 0;
     }
 
-    return frames;
+    for (i = 0; ms->point_effects >> i; i ++) {
+        while (ms->fx_taken[i] < ms->fx_points[i]) {
+            box_audio_mods_effect_take(core, i);
+        }
+
+        ms->fx_points[i] = 0;
+        ms->fx_taken[i] = 0;
+    }
+
+    ms->point_buses = 0;
+    ms->point_effects = 0;
 }
 
 void box_audio_mods_follow(

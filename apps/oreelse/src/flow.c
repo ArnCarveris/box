@@ -341,7 +341,7 @@ static void ore_restart(
         seed->run ++;
         ecs_singleton_modified(world, OreSeed);
         result = !ore_run_reload(world);
-        ore_map_purge(world);
+        ore_map_sync(world);
     }
 
     if (result) {

@@ -9,6 +9,9 @@
 #include <math.h>
 #include "render.h"
 #include "draw.h"
+#include "render_test.h"
+#include "atmosphere.h"
+#include "shadows.h"
 
 /** A single channel image the layers read, loaded so the null backend has it */
 

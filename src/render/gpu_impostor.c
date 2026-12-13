@@ -9,6 +9,8 @@
  */
 
 #include "gpu.h"
+#include "gpu_impostor.h"
+#include "gpu_texture.h"
 
 #ifdef BOX_RENDER_WGPU
 

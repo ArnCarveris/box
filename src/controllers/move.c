@@ -120,28 +120,6 @@ typedef struct box_move_ray_t {
     box_move_area_t area;              /**< Area of the body, which owns what the ray hits */
 } box_move_ray_t;
 
-/** Test whether a shape belongs to the controlled entity.
- *
- * @param world The world
- * @param body The body
- * @param e The shape
- * @return true when the shape is the entity or below it
- */
-static bool box_move_own(
-    const ecs_world_t *world,
-    const box_controller_body_t *body,
-    ecs_entity_t e)
-{
-    ecs_entity_t p = e;
-    bool result = false;
-    while (p && !result) {
-        result = p == body->entity;
-        p = ecs_get_parent(world, p);
-    }
-
-    return result;
-}
-
 /** Get the segment of the capsule of a body at a position.
  *
  * @param body The body
@@ -244,12 +222,11 @@ static bool box_move_gather(
     const vec3 max,
     int32_t crowd)
 {
-    ecs_vec_t *hits = &m->scratch->hits, *found = &m->scratch->found;
+    ecs_vec_t *found = &m->scratch->found;
     ecs_vec_t *triangles = &m->scratch->triangles;
     int32_t i, j, count, shapes;
     bool result = false;
     vec3 world_min, world_max;
-    ecs_vec_clear(hits);
     ecs_vec_clear(found);
     for (i = 0; i < 3; i ++) {
         world_min[i] = (float)(m->origin[i] + (double)min[i]);
@@ -258,27 +235,22 @@ static bool box_move_gather(
         world_max[i] = nextafterf(world_max[i], INFINITY);
     }
 
-    count = box_spatial_overlap_box(m->world, m->body->scene, world_min, world_max, hits);
-    for (i = 0; i < count; i ++) {
-        box_spatial_expand_box(m->world, *ecs_vec_get_t(hits, ecs_entity_t, i), world_min,
-            world_max, found);
-    }
-
-    shapes = ecs_vec_count(found);
+    shapes = box_spatial_overlap_shapes(m->world, m->body->scene, world_min, world_max, found);
     if (shapes > crowd) {
         goto done;
     }
 
     if (m->borrowed) {
-        ecs_vec_init_t(NULL, &m->shapes, box_move_shape_t, count);
+        ecs_vec_init_t(NULL, &m->shapes, box_move_shape_t, shapes);
         m->borrowed = false;
     }
 
     ecs_vec_clear(&m->shapes);
     for (i = 0; i < shapes; i ++) {
-        ecs_entity_t e = *ecs_vec_get_t(found, ecs_entity_t, i);
+        const box_spatial_shape_t *shape = ecs_vec_get_t(found, box_spatial_shape_t, i);
+        ecs_entity_t e = shape->entity;
         box_collider_t c;
-        if (box_move_own(m->world, m->body, e) || !box_collider_solid(m->world, e)) {
+        if (shape->owner == m->body->entity || !box_collider_solid(m->world, e)) {
             continue;
         }
 
@@ -292,7 +264,8 @@ static bool box_move_gather(
             for (j = 0; j < count; j ++) {
                 box_move_add(m, ecs_vec_get_t(triangles, box_collider_t, j));
             }
-        } else if (box_collider_resolve(m->world, e, m->origin, &c)) {
+        } else {
+            box_collider_resolve(m->world, shape, m->origin, &c);
             box_move_add(m, &c);
         }
     }
@@ -305,7 +278,6 @@ static bool box_move_gather(
 done:
     return result;
 }
-
 /** Find the terrains of the scene of a body that its area owns.
  *
  * @param world The world
@@ -1539,10 +1511,11 @@ static bool box_move_ground_filter(
     float *distance)
 {
     const box_move_ray_t *r = ctx;
+    box_spatial_shape_t shape;
     vec3 down = { 0, -1, 0 };
 
-    return !box_move_own(r->world, r->body, e) && box_collider_solid(r->world, e) &&
-        box_move_area_admits(r->world, &r->area, e) &&
+    return box_spatial_shape_of(r->world, e, &shape) && shape.owner != r->body->entity &&
+        box_collider_solid(r->world, e) && box_move_area_admits(r->world, &r->area, e) &&
         box_collider_cast(r->world, e, r->feet, r->origin, down, FLT_MAX, distance, NULL);
 }
 

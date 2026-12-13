@@ -8,6 +8,7 @@
 #include <bake_test.h>
 #include <string.h>
 #include "environment.h"
+#include "render_test.h"
 
 /** Create a world that renders into a null backend.
  *

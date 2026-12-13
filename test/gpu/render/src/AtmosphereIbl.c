@@ -14,6 +14,9 @@
 #include <stdlib.h>
 #include "environment.h"
 #include "bake.h"
+#include "lights.h"
+#include "reflect.h"
+#include "render_test.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC

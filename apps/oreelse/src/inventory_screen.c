@@ -257,7 +257,7 @@ static void OreItemInfoUpdate(
     OreItemInfo *info = ecs_field(it, OreItemInfo, 0);
     const OreInventoryScreen *screen = ecs_field(it, OreInventoryScreen, 1);
     const OreInventory *inv = ecs_field(it, OreInventory, 2);
-    OreNeeds *needs = ecs_field(it, OreNeeds, 3);
+    const OreNeeds *needs = ecs_field(it, OreNeeds, 3);
     ecs_entity_t item = 0, want = 0;
     bool place = false;
     if (screen->open && info->slot >= 0 && info->slot < ORE_INVENTORY_SLOTS &&
@@ -276,7 +276,7 @@ static void OreItemInfoUpdate(
 
         want = item && !place && ecs_get(it->world, item, OreRecipe) ? item : 0;
         if (needs->item != want) {
-            needs->item = want;
+            ecs_singleton_get_mut(it->world, OreNeeds)->item = want;
             ecs_singleton_modified(it->stage, OreNeeds);
         }
     }
@@ -301,7 +301,7 @@ void ore_inventory_screen_import(
             { .id = ecs_id(OreInventoryScreen), .src.id = ecs_id(OreInventoryScreen),
               .inout = EcsIn },
             { .id = ecs_id(OreInventory), .src.id = ecs_id(OreInventory), .inout = EcsIn },
-            { .id = ecs_id(OreNeeds), .src.id = ecs_id(OreNeeds), .inout = EcsInOut },
+            { .id = ecs_id(OreNeeds), .src.id = ecs_id(OreNeeds), .inout = EcsIn },
             { .id = playing, .src.id = state }
         },
         .callback = OreItemInfoUpdate

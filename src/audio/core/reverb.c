@@ -229,7 +229,6 @@ static void box_audio_reverb_apply(
     rv->pre_length = rv->pre_length < pre ? rv->pre_length : pre;
     rv->size = rv->target.size;
     rv->predelay = rv->target.predelay;
-    rv->swap = false;
     box_audio_reverb_clear(fx);
     box_audio_reverb_gains(core, rv);
     for (i = 0; i < BOX_AUDIO_REVERB_LINES; i ++) {
@@ -237,28 +236,6 @@ static void box_audio_reverb_apply(
     }
 
     rv->damp = rv->damp_target;
-    box_audio_ramp_set(&rv->feed, 1);
-}
-
-/** Fade the wet signal out to apply the target once it is silent, or at once when the
- * reverb is silent anyway.
- *
- * @param core The core
- * @param fx The effect
- */
-static void box_audio_reverb_swap(
-    box_audio_core_t *core,
-    box_audio_effect_t *fx)
-{
-    box_audio_reverb_t *rv = &fx->data.reverb;
-    if (fx->idle) {
-        box_audio_reverb_apply(core, fx);
-        box_audio_ramp_set(&rv->fade, 1);
-    } else {
-        rv->swap = true;
-        box_audio_ramp_to(&rv->fade, 0,
-            (int32_t)(BOX_AUDIO_REVERB_FADE * 0.5f * core->sample_rate));
-    }
 }
 
 /** Clamp the params of an effect into the target of its reverb; NaN becomes the low end.
@@ -275,7 +252,6 @@ static void box_audio_reverb_target(
     rv->target.damping = box_audio_clamp(p[1], 0, 1);
     rv->target.predelay = box_audio_clamp(p[2], 0, BOX_AUDIO_REVERB_PREDELAY_MAX);
     rv->target.size = box_audio_clamp(p[3], 0, 1);
-    rv->target.mix = box_audio_clamp(p[4], 0, 1);
     rv->target.shimmer = box_audio_clamp(p[5], 0, 1);
     rv->target.shimmer_pitch = p[6] == p[6] ? box_audio_clamp(p[6],
         -BOX_AUDIO_PITCH_SHIFTER_SEMITONES, BOX_AUDIO_PITCH_SHIFTER_SEMITONES) : 0;
@@ -294,21 +270,13 @@ static float box_audio_reverb_shimmer_ratio(
 
 void box_audio_reverb_start(
     box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    bool fade_in)
+    box_audio_effect_t *fx)
 {
     box_audio_reverb_t *rv = &fx->data.reverb;
     box_audio_reverb_target(fx);
     box_audio_reverb_apply(core, fx);
-    box_audio_ramp_set(&rv->fade, 1);
-    box_audio_ramp_set(&rv->mix, rv->target.mix);
     box_audio_ramp_set(&rv->shimmer_amount, rv->target.shimmer);
     box_audio_ramp_set(&rv->shimmer_ratio, box_audio_reverb_shimmer_ratio(rv));
-    if (fade_in) {
-        box_audio_ramp_set(&rv->feed, 0);
-        box_audio_ramp_to(&rv->feed, 1,
-            (int32_t)(BOX_AUDIO_REVERB_FADE * 0.5f * core->sample_rate));
-    }
 }
 
 void box_audio_reverb_command(
@@ -324,8 +292,6 @@ void box_audio_reverb_command(
     }
 
     rv->damp = fx->idle ? rv->damp_target : rv->damp;
-    box_audio_ramp_to(&rv->mix, rv->target.mix,
-        (int32_t)(BOX_AUDIO_REVERB_MIX_RAMP * core->sample_rate));
     if (fx->idle) {
         box_audio_ramp_set(&rv->shimmer_amount, rv->target.shimmer);
         box_audio_ramp_set(&rv->shimmer_ratio, box_audio_reverb_shimmer_ratio(rv));
@@ -335,12 +301,17 @@ void box_audio_reverb_command(
         box_audio_ramp_to(&rv->shimmer_ratio, box_audio_reverb_shimmer_ratio(rv), ramp);
     }
 
-    if (rv->target.size != rv->size || rv->target.predelay != rv->predelay) {
-        box_audio_reverb_swap(core, fx);
-    } else if (rv->swap) {
-        rv->swap = false;
-        box_audio_ramp_to(&rv->fade, 1,
-            (int32_t)(BOX_AUDIO_REVERB_FADE * 0.5f * core->sample_rate));
+    box_audio_effect_swap(core, fx,
+        rv->target.size != rv->size || rv->target.predelay != rv->predelay);
+}
+
+void box_audio_reverb_reshape(
+    box_audio_core_t *core,
+    box_audio_effect_t *fx)
+{
+    box_audio_reverb_apply(core, fx);
+    if (!fx->idle) {
+        box_audio_effect_feed_in(core, fx);
     }
 }
 
@@ -413,8 +384,8 @@ static int32_t box_audio_reverb_block(
     float damp = rv->damp;
     int32_t i, k, h, j, still = 0;
     for (i = 0; i < frames; i ++) {
-        float x = (l[i] + r[i]) * 0.5f * box_audio_ramp_next(&rv->feed);
-        float wl = 0, wr = 0, sum = 0, wet, dry;
+        float x = (l[i] + r[i]) * 0.5f;
+        float wl = 0, wr = 0, sum = 0;
         if (rv->pre_length) {
             float p = rv->pre[rv->pre_pos];
             rv->pre[rv->pre_pos] = x;
@@ -454,27 +425,22 @@ static int32_t box_audio_reverb_block(
         }
 
         still = sum < BOX_AUDIO_REVERB_SILENCE ? still + 1 : 0;
-        wet = box_audio_ramp_next(&rv->mix);
-        dry = 1 - wet;
-        wet *= box_audio_ramp_next(&rv->fade) * BOX_AUDIO_REVERB_NORM;
-        l[i] = l[i] * dry + wl * wet;
-        r[i] = r[i] * dry + wr * wet;
+        l[i] = wl * BOX_AUDIO_REVERB_NORM;
+        r[i] = wr * BOX_AUDIO_REVERB_NORM;
     }
 
     return still;
 }
 
-bool box_audio_reverb_render(
+void box_audio_reverb_render(
     box_audio_core_t *core,
     box_audio_effect_t *fx,
     float *l,
     float *r,
-    int32_t frames,
-    bool silent)
+    int32_t frames)
 {
     box_audio_reverb_t *rv = &fx->data.reverb;
-    int32_t still, longest = rv->length[BOX_AUDIO_REVERB_LINES - 1];
-    bool result = false;
+    int32_t still;
     box_audio_reverb_smooth(core, rv, frames);
     still = box_audio_reverb_block(rv, l, r, frames);
     if (rv->shimmer_amount.value == 0 && rv->shimmer_amount.left == 0) {
@@ -482,16 +448,26 @@ bool box_audio_reverb_render(
     }
 
     rv->still = still < frames ? still : (rv->still < (1 << 30) ? rv->still + frames : rv->still);
-    if (rv->swap && rv->fade.left == 0 && rv->fade.value == 0) {
-        box_audio_reverb_apply(core, fx);
-        box_audio_ramp_to(&rv->fade, 1.0f,
-            (int32_t)(BOX_AUDIO_REVERB_FADE * 0.5f * core->sample_rate));
-        box_audio_ramp_set(&rv->feed, 0);
-        box_audio_ramp_to(&rv->feed, 1,
-            (int32_t)(BOX_AUDIO_REVERB_FADE * 0.5f * core->sample_rate));
-    } else if (silent && fx->quiet >= rv->pre_length + longest && rv->still >= longest) {
+}
+
+int32_t box_audio_reverb_tail(
+    const box_audio_core_t *core,
+    const box_audio_effect_t *fx)
+{
+    const box_audio_reverb_t *rv = &fx->data.reverb;
+    (void)core;
+
+    return rv->pre_length + rv->length[BOX_AUDIO_REVERB_LINES - 1];
+}
+
+bool box_audio_reverb_decay(
+    box_audio_core_t *core,
+    box_audio_effect_t *fx)
+{
+    bool result = fx->data.reverb.still >= fx->data.reverb.length[BOX_AUDIO_REVERB_LINES - 1];
+    (void)core;
+    if (result) {
         box_audio_reverb_clear(fx);
-        result = true;
     }
 
     return result;
@@ -502,14 +478,9 @@ void box_audio_reverb_rest(
     box_audio_effect_t *fx,
     int32_t frames)
 {
-    (void)frames;
     box_audio_reverb_t *rv = &fx->data.reverb;
-    if (rv->swap) {
-        box_audio_reverb_apply(core, fx);
-        box_audio_ramp_set(&rv->fade, 1);
-    }
-
-    box_audio_ramp_set(&rv->mix, rv->mix.target);
+    (void)core;
+    (void)frames;
     box_audio_ramp_set(&rv->shimmer_amount, rv->shimmer_amount.target);
     box_audio_ramp_set(&rv->shimmer_ratio, rv->shimmer_ratio.target);
 }

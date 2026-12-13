@@ -6,6 +6,7 @@
 #include "gpu_portal_stencil.h"
 #include "../portal/portal.h"
 #include "gpu_cull.h"
+#include "gpu_grass.h"
 
 #ifdef BOX_RENDER_WGPU
 

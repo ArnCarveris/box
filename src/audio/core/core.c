@@ -449,13 +449,15 @@ void box_audio_core_render(
         for (run = 0; run < n; run += m) {
             m = n - run;
             if (core->mods.on || core->mods.maps || core->mods.buses || core->mods.effects) {
-                m = box_audio_mods_block(core, m);
+                m = box_audio_mods_plan(core, run, m);
             }
 
             box_audio_buses_render(core, run, m);
+            box_audio_mods_finish(core);
             box_audio_limit(core, master->l + run, master->r + run, left + at + run,
                 right + at + run, m);
             core->clock += (uint64_t)m;
+            core->now = core->clock;
         }
 
         at += n;

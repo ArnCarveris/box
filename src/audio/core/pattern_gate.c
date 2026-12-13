@@ -47,7 +47,6 @@ static void box_audio_pattern_gate_target(
         BOX_AUDIO_PATTERN_GATE_EDGE_MAX);
     t->gate = box_audio_clamp(p[5], BOX_AUDIO_PATTERN_GATE_GATE_MIN, 1);
     t->floor = box_audio_clamp(p[6], BOX_AUDIO_PATTERN_GATE_FLOOR_MIN, 0);
-    t->mix = box_audio_clamp(p[7], 0, 1);
     g->length = (int32_t)(t->length + 0.5f);
     g->rate = (double)t->rate;
     g->swing = (double)t->swing;
@@ -113,14 +112,14 @@ static float box_audio_pattern_gate_run(
     int32_t frames)
 {
     box_audio_pattern_gate_t *g = &fx->data.pattern_gate;
-    double steps = box_audio_core_beat(core, core->clock) / g->rate;
+    double steps = box_audio_core_beat(core, core->now) / g->rate;
     double per = core->beat_tempo / ((double)core->sample_rate * g->rate);
     float least = 1;
     int32_t i;
     for (i = 0; i < frames; i ++) {
         float to = box_audio_pattern_gate_level(g, steps + (double)i * per);
         float low = box_audio_ramp_next(&g->floor);
-        float mix = box_audio_ramp_next(&g->mix), gain;
+        float gain;
         if (g->open < to) {
             g->open += g->up;
             g->open = g->open < to ? g->open : to;
@@ -130,7 +129,6 @@ static float box_audio_pattern_gate_run(
         }
 
         gain = low + (1 - low) * g->open;
-        gain = 1 + (gain - 1) * mix;
         least = gain < least ? gain : least;
         if (l) {
             l[i] *= gain;
@@ -143,16 +141,13 @@ static float box_audio_pattern_gate_run(
 
 void box_audio_pattern_gate_start(
     box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    bool fade_in)
+    box_audio_effect_t *fx)
 {
     box_audio_pattern_gate_t *g = &fx->data.pattern_gate;
-    (void)fade_in;
     box_audio_pattern_gate_target(core, fx);
     g->open = box_audio_pattern_gate_level(g,
-        box_audio_core_beat(core, core->clock) / g->rate);
+        box_audio_core_beat(core, core->now) / g->rate);
     box_audio_ramp_set(&g->floor, box_audio_pattern_gate_floor_gain(g));
-    box_audio_ramp_set(&g->mix, g->target.mix);
 }
 
 void box_audio_pattern_gate_command(
@@ -163,24 +158,30 @@ void box_audio_pattern_gate_command(
     int32_t ramp = (int32_t)(BOX_AUDIO_PATTERN_GATE_RAMP * core->sample_rate);
     box_audio_pattern_gate_target(core, fx);
     box_audio_ramp_to(&g->floor, box_audio_pattern_gate_floor_gain(g), ramp);
-    box_audio_ramp_to(&g->mix, g->target.mix, ramp);
 }
 
-bool box_audio_pattern_gate_render(
+void box_audio_pattern_gate_render(
     box_audio_core_t *core,
     box_audio_effect_t *fx,
     float *l,
     float *r,
-    int32_t frames,
-    bool silent)
+    int32_t frames)
 {
     float least = box_audio_pattern_gate_run(core, fx, l, r, frames);
     if (least < 1 && least > 0) {
         box_audio_effect_reduction(core, fx, (float)(-BOX_AUDIO_PATTERN_GATE_DB *
             box_audio_log2((double)least)));
     }
+}
 
-    return silent;
+bool box_audio_pattern_gate_decay(
+    box_audio_core_t *core,
+    box_audio_effect_t *fx)
+{
+    (void)core;
+    (void)fx;
+
+    return true;
 }
 
 void box_audio_pattern_gate_rest(

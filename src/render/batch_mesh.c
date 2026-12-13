@@ -7,6 +7,7 @@
  */
 
 #include "draw.h"
+#include "draw_batch.h"
 
 bool box_draws_mesh_send(
     box_render_packet_t *p,

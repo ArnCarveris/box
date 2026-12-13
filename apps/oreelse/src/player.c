@@ -72,7 +72,7 @@ static void OrePlayerMove(
     Position *p = ecs_field(it, Position, 1);
     Rotation *r = ecs_field(it, Rotation, 2);
     const OreActions *a = ecs_field(it, OreActions, 3);
-    OreMap *map = ecs_field(it, OreMap, 4);
+    const OreMap *map = ecs_field(it, OreMap, 4);
     ore_grid_t grid = ore_grid_get(it->world);
     float hover_height = ORE_CFG(it->world, "hoverHeight");
     float rise = ORE_CFG(it->world, "hoverRise");
@@ -114,7 +114,8 @@ static void OrePlayerMove(
 
         p[i].x = glm_clamp(p[i].x, -clamp, clamp);
         p[i].z = glm_clamp(p[i].z, -clamp, clamp);
-        cell = ore_map_building(map, ore_row_at(&grid, p[i].z), ore_col_at(&grid, p[i].x));
+        cell = ore_map_cell(map, OreMapLayerBuilding,
+            ore_row_at(&grid, p[i].z), ore_col_at(&grid, p[i].x));
         hover = ore_hover_step(player[i].hover, cell && *cell ? hover_height : 0, rise, fall,
             it->delta_time);
         p[i].y = hover;

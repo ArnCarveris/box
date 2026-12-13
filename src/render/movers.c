@@ -10,6 +10,10 @@
  */
 
 #include "draw.h"
+#include "draw_batch.h"
+#include "draw_material.h"
+#include "draw_mover.h"
+#include "draw_store.h"
 #include <math.h>
 
 /** Records the mover table on the GPU holds at least, doubling from there */

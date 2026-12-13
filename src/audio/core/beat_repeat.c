@@ -93,7 +93,6 @@ static void box_audio_beat_repeat_target(
         -BOX_AUDIO_BEAT_REPEAT_PITCH_MAX, BOX_AUDIO_BEAT_REPEAT_PITCH_MAX) : 0;
     br->target.reverse = box_audio_clamp(p[5], 0, 1) >= 0.5f ? 1.0f : 0.0f;
     br->target.gate = box_audio_clamp(p[6], BOX_AUDIO_BEAT_REPEAT_GATE_MIN, 1);
-    br->target.mix = box_audio_clamp(p[7], 0, 1);
 }
 
 /** Arm a capture at the rise of active: the frame of the next grid point of the beat clock
@@ -109,11 +108,11 @@ static void box_audio_beat_repeat_arm(
 {
     double tempo = box_audio_core_tempo(core);
     double per_beat = (double)core->sample_rate / (tempo > 0 ? tempo : BOX_AUDIO_SYNTH_TEMPO);
-    double beat = box_audio_core_beat(core, core->clock);
+    double beat = box_audio_core_beat(core, core->now);
     double grid = (double)br->target.grid, frames = (double)br->target.slice * per_beat;
     double longest = (double)box_audio_beat_repeat_slice_max(core->sample_rate);
     double off, span;
-    br->begin = core->clock;
+    br->begin = core->now;
     if (!(frames >= 8)) {
         frames = 8;
     } else if (frames > longest) {
@@ -203,11 +202,9 @@ static void box_audio_beat_repeat_next(
 
 void box_audio_beat_repeat_start(
     box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    bool fade_in)
+    box_audio_effect_t *fx)
 {
     box_audio_beat_repeat_t *br = &fx->data.beat_repeat;
-    (void)fade_in;
     box_audio_beat_repeat_target(fx);
     br->length = box_audio_beat_repeat_length(core->sample_rate);
     br->room = box_audio_beat_repeat_room(core->sample_rate);
@@ -224,7 +221,6 @@ void box_audio_beat_repeat_start(
     br->last.gain = 0;
     br->pass.gain = 0;
     box_audio_ramp_set(&br->share, 0);
-    box_audio_ramp_set(&br->mix, br->target.mix);
     br->on = br->target.active >= 0.5f;
     if (br->on) {
         box_audio_beat_repeat_arm(core, br);
@@ -238,8 +234,6 @@ void box_audio_beat_repeat_command(
     box_audio_beat_repeat_t *br = &fx->data.beat_repeat;
     bool on;
     box_audio_beat_repeat_target(fx);
-    box_audio_ramp_to(&br->mix, br->target.mix,
-        (int32_t)(BOX_AUDIO_BEAT_REPEAT_RAMP * core->sample_rate));
     on = br->target.active >= 0.5f;
     if (on && !br->on) {
         box_audio_beat_repeat_arm(core, br);
@@ -347,22 +341,20 @@ done:
     return;
 }
 
-bool box_audio_beat_repeat_render(
+void box_audio_beat_repeat_render(
     box_audio_core_t *core,
     box_audio_effect_t *fx,
     float *l,
     float *r,
-    int32_t frames,
-    bool silent)
+    int32_t frames)
 {
     box_audio_beat_repeat_t *br = &fx->data.beat_repeat;
     float *bl = br->line[0], *bright = br->line[1];
     int32_t i, keep = br->slice + br->room;
-    (void)silent;
     for (i = 0; i < frames; i ++) {
-        float xl = l[i], xr = r[i], mix = box_audio_ramp_next(&br->mix), wl = 0, wr = 0, g;
+        float xl = l[i], xr = r[i], wl = 0, wr = 0, g;
         if (br->armed && br->state == BOX_AUDIO_BEAT_REPEAT_OFF &&
-            core->clock + (uint64_t)i >= br->begin)
+            core->now + (uint64_t)i >= br->begin)
         {
             box_audio_beat_repeat_begin(core, br);
             keep = br->slice + br->room;
@@ -392,7 +384,7 @@ bool box_audio_beat_repeat_render(
             box_audio_beat_repeat_add(br, &br->last, br->slice + br->at, &wl, &wr);
         }
 
-        g = box_audio_ramp_next(&br->share) * mix;
+        g = box_audio_ramp_next(&br->share);
         if (g == 1.0f) {
             l[i] = wl;
             r[i] = wr;
@@ -410,6 +402,4 @@ bool box_audio_beat_repeat_render(
             br->state = BOX_AUDIO_BEAT_REPEAT_OFF;
         }
     }
-
-    return false;
 }

@@ -62,11 +62,9 @@ static void box_audio_tape_stop_target(
 
 void box_audio_tape_stop_start(
     box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    bool fade_in)
+    box_audio_effect_t *fx)
 {
     box_audio_tape_stop_t *ts = &fx->data.tape_stop;
-    (void)fade_in;
     box_audio_tape_stop_target(core, fx);
     ts->length = box_audio_tape_stop_length(core->sample_rate);
     ts->line[0] = fx->memory;
@@ -165,20 +163,18 @@ static inline void box_audio_tape_stop_read(
     }
 }
 
-bool box_audio_tape_stop_render(
+void box_audio_tape_stop_render(
     box_audio_core_t *core,
     box_audio_effect_t *fx,
     float *l,
     float *r,
-    int32_t frames,
-    bool silent)
+    int32_t frames)
 {
     box_audio_tape_stop_t *ts = &fx->data.tape_stop;
     float *bl = ts->line[0], *bright = ts->line[1];
     double longest = (double)(ts->length - 8);
     bool on = ts->target.active >= 0.5f;
     int32_t i, last;
-    (void)silent;
     for (i = 0; i < frames; i ++) {
         double v;
         float yl, yr, ol, orr, gain;
@@ -252,6 +248,4 @@ bool box_audio_tape_stop_render(
         l[i] = yl * gain;
         r[i] = yr * gain;
     }
-
-    return false;
 }

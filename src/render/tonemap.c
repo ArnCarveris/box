@@ -7,6 +7,7 @@
  */
 
 #include "render.h"
+#include "effects.h"
 #include "../app/watch.h"
 #include <math.h>
 #include <string.h>

@@ -6,7 +6,10 @@
  * with occlusion; a view with portal regions draws them level by level with its portal marks.
  */
 
+#include "gpu_bake.h"
+#include "gpu_draw.h"
 #include "gpu_forward.h"
+#include "gpu_material.h"
 #include "gpu_portal_stencil.h"
 #include "../portal/portal.h"
 
@@ -78,60 +81,40 @@ static void box_gpu_draw_prepass_draws(
     box_gpu_portal_test_t *tests = depth ? box_gpu_portal_stencil_tests(gpu, packet, v, cv) : NULL;
     bool ordered = depth && v->region_count && !late;
     int32_t levels = ordered ? box_gpu_portal_stencil_levels(packet, v) : 1;
-    WGPURenderPipeline bound = NULL;
-    WGPUBindGroup material = NULL, instances = NULL;
+    box_gpu_draw_state_t state = { .material_group = 1, .instance_group = 2, .late = late };
     uint32_t offset = (uint32_t)(slot * BOX_GPU_VIEW_STRIDE);
-    int32_t i, sweep, level;
+    int32_t i, level;
     wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 1, &offset);
     wgpuRenderPassEncoderSetBindGroup(pass, 3, box_gpu_volume_group(gpu, v), 0, NULL);
     for (level = 0; level < levels; level ++) {
         if (ordered && box_gpu_portal_stencil_draw(gpu, pass, count, packet, v, level)) {
-            bound = NULL;
-            material = NULL;
-            instances = NULL;
+            box_gpu_draw_state_reset(&state);
         }
 
-        for (sweep = 0; cv && sweep < BOX_GPU_DEPTH_SWEEPS; sweep ++) {
-            for (i = 0; i < cv->draw_count; i ++) {
-                const box_gpu_cull_draw_t *d = ecs_vec_get_t(
-                    &gpu->cull.draws, box_gpu_cull_draw_t, cv->first_draw + i);
-                const box_render_batch_t *b = ecs_vec_get_t(
-                    &packet->batches, box_render_batch_t, d->batch);
-                box_gpu_portal_test_t test = box_gpu_portal_stencil_of(tests, i);
-                if (!box_gpu_prepass_draws(b) || box_gpu_depth_sweep(b) != sweep) {
-                    continue;
-                }
-
-                bool here = test.levels & (1u << level);
-                if (!test.levels || (ordered && !here)) {
-                    continue;
-                }
-
-                WGPURenderPipeline pipeline = box_gpu_prepass_pipeline(gpu, b, count,
-                    test.tested);
-                if (!pipeline || d->skip) {
-                    continue;
-                }
-
-                if (pipeline != bound) {
-                    wgpuRenderPassEncoderSetPipeline(pass, pipeline);
-                    bound = pipeline;
-                }
-
-                if (tests) {
-                    wgpuRenderPassEncoderSetStencilReference(pass, test.ref);
-                }
-
-                WGPUBindGroup layers = box_gpu_forward_group(gpu, packet, b);
-                if (layers != material) {
-                    wgpuRenderPassEncoderSetBindGroup(pass, 1, layers, 1, &(uint32_t){0});
-                    material = layers;
-                }
-
-                if (box_gpu_cull_draw(gpu, pass, packet, d, 2, late, true, &instances)) {
-                    (*counter) ++;
-                }
+        for (i = 0; cv && i < cv->draw_count; i ++) {
+            const box_gpu_cull_draw_t *d = ecs_vec_get_t(
+                &gpu->cull.draws, box_gpu_cull_draw_t, cv->first_draw + i);
+            const box_render_batch_t *b = ecs_vec_get_t(
+                &packet->batches, box_render_batch_t, d->batch);
+            box_gpu_portal_test_t test = box_gpu_portal_stencil_of(tests, i);
+            bool here = test.levels & (1u << level);
+            if (!box_gpu_prepass_draws(b) || !test.levels || (ordered && !here)) {
+                continue;
             }
+
+            WGPURenderPipeline pipeline = box_gpu_prepass_pipeline(gpu, b, count, test.tested);
+            if (!pipeline || d->skip) {
+                continue;
+            }
+
+            if (tests) {
+                wgpuRenderPassEncoderSetStencilReference(pass, test.ref);
+            }
+
+            *counter += box_gpu_draw_bound(gpu, pass, packet, &state, d, &(box_gpu_draw_bind_t){
+                .pipeline = pipeline,
+                .material = box_gpu_forward_group(gpu, packet, b)
+            });
         }
     }
 

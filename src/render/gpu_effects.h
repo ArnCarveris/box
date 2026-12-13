@@ -7,6 +7,7 @@
 #define BOX_RENDER_GPU_EFFECTS_H
 
 #include "gpu.h"
+#include "gpu_fog_volume.h"
 
 #ifdef BOX_RENDER_WGPU
 
@@ -73,25 +74,11 @@ typedef enum box_gpu_fx_blend_t {
 /** A render pipeline of an effect shader entry point, format and blend */
 typedef struct box_gpu_fx_pipeline_t {
     uint32_t shader;                /**< Shader handle */
-    int32_t revision;               /**< Revision of the module the pipeline was made with */
     const char *entry;              /**< Fragment entry point */
     WGPUTextureFormat format;       /**< Format of the output */
     box_gpu_fx_blend_t blend;       /**< How the output is written */
-    WGPURenderPipeline pipeline;    /**< The pipeline */
+    box_gpu_render_stage_t stage;   /**< The pipeline */
 } box_gpu_fx_pipeline_t;
-
-/** Bind groups of the dispatches of a bloom a state keeps, enough for every dispatch of its
- * chain */
-#define BOX_GPU_BLOOM_GROUPS (2 * BOX_GPU_BLOOM_MIPS + BOX_GPU_BLOOM_PREFILTER + 4)
-
-/** The bind group of a dispatch of a bloom, kept while its mip chain lives */
-typedef struct box_gpu_fx_bloom_group_t {
-    WGPUTextureView input;          /**< View it reads */
-    WGPUTextureView aux;            /**< Second view it reads, NULL for none */
-    WGPUTextureView output;         /**< View it writes */
-    int32_t step;                   /**< Step of the upsample it reads the blend of */
-    WGPUBindGroup group;            /**< The group */
-} box_gpu_fx_bloom_group_t;
 
 /** State of an effect of a view in a target, kept while the effect runs every frame */
 typedef struct box_gpu_fx_state_t {
@@ -117,9 +104,8 @@ typedef struct box_gpu_fx_state_t {
     WGPUTexture up;                 /**< Upsampled levels of a bloom, one fewer than the chain */
     WGPUTextureView up_mips[BOX_GPU_BLOOM_MIPS]; /**< View of every upsampled level */
     WGPUBuffer steps;               /**< Blend of each upsample, BOX_GPU_BLOOM_STEP bytes apart */
-    box_gpu_fx_bloom_group_t groups[BOX_GPU_BLOOM_GROUPS]; /**< Bind groups of the dispatches
-                                     *   of a bloom */
-    int32_t group_count;            /**< Bind groups kept */
+    ecs_vec_t groups;               /**< box_gpu_cached_group_t, the bind groups of the
+                                     *   dispatches of a bloom */
 } box_gpu_fx_state_t;
 
 /** HDR images of a target, the size it renders at */
@@ -137,6 +123,8 @@ typedef struct box_gpu_fx_target_t {
     WGPUTexture dof[BOX_GPU_DOF_IMAGES]; /**< Half resolution images of the depth of field,
                                      *   created on first use */
     WGPUTextureView dof_views[BOX_GPU_DOF_IMAGES]; /**< Views of the depth of field images */
+    ecs_vec_t groups;               /**< box_gpu_cached_group_t, the bind groups of the passes
+                                     *   of the chains of its views */
 } box_gpu_fx_target_t;
 
 struct box_gpu_effects_t {
@@ -146,14 +134,11 @@ struct box_gpu_effects_t {
     WGPUPipelineLayout smaa_pipeline_layout; /**< Pipeline layout of the SMAA passes */
     WGPUBindGroupLayout measure_layout; /**< Bindings of the exposure compute passes */
     WGPUPipelineLayout measure_pipeline_layout; /**< Pipeline layout of the compute passes */
-    WGPUComputePipeline histogram;  /**< Pipeline that fills the luminance histogram */
-    WGPUComputePipeline adapt;      /**< Pipeline that adapts the exposure */
-    int32_t measure_revision;       /**< Revision of the exposure shader of those pipelines */
+    box_gpu_compute_set_t measure;  /**< Pipelines that fill the luminance histogram and adapt
+                                     *   the exposure */
     WGPUBindGroupLayout bloom_layout; /**< Bindings of the bloom compute passes */
     WGPUPipelineLayout bloom_pipeline_layout; /**< Pipeline layout of the bloom passes */
-    WGPUComputePipeline bloom[BOX_GPU_BLOOM_ENTRIES]; /**< Pipeline of each bloom entry point */
-    int32_t bloom_revision;         /**< Revision of the bloom shader of those pipelines */
-    WGPUSampler sampler;            /**< Linear clamp sampler */
+    box_gpu_compute_set_t bloom;    /**< Pipeline of each bloom entry point */
     WGPUTextureView placeholder_view; /**< Image bound where a pass reads no second image */
     WGPUTextureView placeholder_3d_view; /**< Volume bound where a pass reads no LUT */
     WGPUTexture smaa_area;          /**< Area texture of SMAA, uploaded on first use */
@@ -393,6 +378,171 @@ bool box_gpu_fx_depth_of_field(
     box_gpu_t *gpu,
     const box_gpu_fx_ctx_t *ctx,
     const box_render_effect_t *e);
+
+/** Create the layouts and placeholders of the effect passes.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_effects_init(
+    box_gpu_t *gpu);
+
+/** Release the pipelines, layouts, HDR targets and the state of the effect passes.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_effects_fini(
+    box_gpu_t *gpu);
+
+/** Get the HDR target a view with effects renders its forward pass into.
+ *
+ * @param gpu The backend
+ * @param t The target
+ * @param packet The packet
+ * @param v The view
+ * @return The HDR image, NULL for a view without effects, which renders into the target
+ */
+WGPUTextureView box_gpu_effects_begin(
+    box_gpu_t *gpu,
+    box_gpu_target_t *t,
+    const box_render_packet_t *packet,
+    const box_render_view_t *v);
+
+/** Get the texture of the HDR image box_gpu_effects_begin returned for the view being drawn.
+ *
+ * @param gpu The backend
+ * @return The texture, NULL when the view has no effects
+ */
+WGPUTexture box_gpu_effects_image(
+    box_gpu_t *gpu);
+
+/** Get the height fog the apply draw of the fog volumes of a view applies in place of its fog
+ * pass: its first effect when that is a HeightFog and the view clears its image, whose alpha
+ * the apply draw keeps.
+ *
+ * @param gpu The backend
+ * @param t The target
+ * @param packet The packet
+ * @param v The view
+ * @param u Receives the uniforms of the fog
+ * @param sky Receives the color of the sky the fog takes, a placeholder when it has none
+ * @return Whether the view has a height fog to apply
+ */
+bool box_gpu_effects_height_fog(
+    box_gpu_t *gpu,
+    const box_gpu_target_t *t,
+    const box_render_packet_t *packet,
+    const box_render_view_t *v,
+    box_gpu_height_fog_t *u,
+    WGPUTextureView *sky);
+
+/** Record the effect passes of a view over its HDR image, the last one writing the target.
+ *
+ * @param gpu The backend
+ * @param t The target
+ * @param encoder The encoder of the frame
+ * @param packet The packet
+ * @param v The view, whose forward pass rendered into the image box_gpu_effects_begin returned
+ * @param slot Slot of the uniforms of the view in the view buffer
+ * @param color The texture view of the target the views render into
+ */
+void box_gpu_effects_run(
+    box_gpu_t *gpu,
+    box_gpu_target_t *t,
+    WGPUCommandEncoder encoder,
+    const box_render_packet_t *packet,
+    const box_render_view_t *v,
+    int32_t slot,
+    WGPUTextureView color);
+
+/** Release the HDR targets and effect state that the targets of a packet did not use, and the
+ * Gtao state (box_gpu_gtao_sweep).
+ *
+ * @param gpu The backend
+ * @param packet The packet that rendered
+ */
+void box_gpu_effects_sweep(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet);
+
+/** Create the layouts of the Gtao passes and the white image of views without Gtao.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_gtao_init(
+    box_gpu_t *gpu);
+
+/** Release the pipelines, layouts and images of Gtao.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_gtao_fini(
+    box_gpu_t *gpu);
+
+/** Get the 1x1 white R32Float image bound as the ambient occlusion of a view without Gtao.
+ *
+ * @param gpu The backend
+ * @return The view of the image
+ */
+WGPUTextureView box_gpu_gtao_white(
+    box_gpu_t *gpu);
+
+/** Get the ambient occlusion image a view binds for its forward pass, created or resized to the
+ * render size, when the view applies Gtao (box_render_view_gtao_t) and its shader is ready.
+ *
+ * Call it only for a view that draws its depth prepass; box_gpu_gtao_record then fills the image
+ * between the last prepass and the forward pass.
+ *
+ * @param gpu The backend
+ * @param t The target
+ * @param packet The packet
+ * @param v The view
+ * @return The view of the image, NULL when the view does not apply Gtao this frame
+ */
+WGPUTextureView box_gpu_gtao_begin(
+    box_gpu_t *gpu,
+    box_gpu_target_t *t,
+    const box_render_packet_t *packet,
+    const box_render_view_t *v);
+
+/** Record the Gtao passes of a view from the depth of its prepass: the prefilter into the depth
+ * mips, the main pass, the denoise passes and at half resolution the bilateral upsample into the
+ * image box_gpu_gtao_begin returned.
+ *
+ * @param gpu The backend
+ * @param t The target
+ * @param encoder The encoder of the frame
+ * @param v The view, for which box_gpu_gtao_begin returned an image this frame
+ */
+void box_gpu_gtao_record(
+    box_gpu_t *gpu,
+    box_gpu_target_t *t,
+    WGPUCommandEncoder encoder,
+    const box_render_view_t *v);
+
+/** Release the Gtao images of the views the targets of a packet did not render with Gtao.
+ *
+ * @param gpu The backend
+ * @param packet The packet that rendered
+ */
+void box_gpu_gtao_sweep(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet);
+
+/** Create the area texture of SMAA from the data of the reference: 160 x 560 RG8Unorm.
+ *
+ * @param gpu The backend
+ * @return The texture, released by the caller
+ */
+WGPUTexture box_gpu_smaa_area(
+    box_gpu_t *gpu);
+
+/** Create the search texture of SMAA from the data of the reference: 64 x 16 R8Unorm.
+ *
+ * @param gpu The backend
+ * @return The texture, released by the caller
+ */
+WGPUTexture box_gpu_smaa_search(
+    box_gpu_t *gpu);
 
 #endif
 

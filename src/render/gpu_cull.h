@@ -2,13 +2,17 @@
  * @file render/gpu_cull.h
  * @brief GPU culling and hierarchical depth of the webgpu backend.
  *
- * Included by gpu.h. The cull pass tests the instances of a view and its shadow cascades against
+ * The cull pass tests the instances of a view and its shadow cascades against
  * their frusta, size and depth pyramid (gpu_hiz.c) and compacts the visible ones into indirect
  * draws.
  */
 
 #ifndef BOX_RENDER_GPU_CULL_H
 #define BOX_RENDER_GPU_CULL_H
+
+#include "gpu.h"
+
+#ifdef BOX_RENDER_WGPU
 
 /** Create the layouts of the cull pass and the layout that binds instance buffers.
  *
@@ -26,10 +30,9 @@ void box_gpu_cull_fini(
 
 /** Create the bind group layouts of the instance pages.
  *
- * instance_layout binds the transform stream (0), the surface assets of the mesh (1), the shading
- * stream (2), the surface stream (3), the material table (4) and the frame stream (5);
- * transform_layout every binding but the shading stream, the material table and the frame
- * stream. Only the transform stream is visible to compute.
+ * instance_layout binds the transform stream (0), mesh surface assets (1), shading stream (2),
+ * surface stream (3), material table (4) and frame stream (5); transform_layout all but 2, 4
+ * and 5. Only the transform stream is visible to compute.
  *
  * A plain mesh page and a 2D page have no surface stream and bind gpu->no_surfaces at 3; every
  * page but a frame page has no frame stream and binds gpu->no_frames at 5.
@@ -381,10 +384,9 @@ void box_gpu_cull_glass_publish(
  * counts read back are of a frame at most BOX_GPU_CULL_GLASS_FRAMES ago, of as many transmissive
  * instances as the view tests now, and none of them was visible.
  *
- * A view whose counts are not known draws its transmissive instances: the first frames of a
- * view, a view that just got or lost some of them and a view the GPU is far behind on. So a
- * transmissive surface that comes into view shows as many frames late as the counts take to
- * arrive, and a view that never shows one takes no snapshot.
+ * A view whose counts are not known draws them: its first frames, after it got or lost some, or
+ * when the GPU is far behind. So a transmissive surface coming into view shows as late as the
+ * counts take to arrive, and a view that never shows one takes no snapshot.
  *
  * @param gpu The backend
  * @param packet The packet
@@ -566,14 +568,93 @@ bool box_gpu_cull_draw(
     bool shading,
     WGPUBindGroup *bound);
 
+/** What a pass bound for the draws of a cull view, so that a draw binds what changed */
+typedef struct box_gpu_draw_state_t {
+    uint32_t material_group;        /**< Bind group index of the material group */
+    uint32_t instance_group;        /**< Bind group index of the instance page */
+    bool late;                      /**< Draw what the late phase kept */
+    WGPURenderPipeline pipeline;    /**< Pipeline bound last, NULL for none */
+    WGPUBindGroup material;         /**< Material group bound last, NULL for none */
+    uint32_t kind;                  /**< Dynamic offset the material group was bound with */
+    WGPUBindGroup instances;        /**< Instance group bound last, NULL for none */
+} box_gpu_draw_state_t;
+
+/** The pipeline and material group a draw binds */
+typedef struct box_gpu_draw_bind_t {
+    WGPURenderPipeline pipeline;    /**< The pipeline, NULL to leave the draw out */
+    WGPUBindGroup material;         /**< The material group */
+    uint32_t kind;                  /**< Dynamic offset of the material group */
+} box_gpu_draw_bind_t;
+
+/** Get what a draw of a box_gpu_draw_run binds.
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ * @param b The batch of the draw
+ * @param ctx The context of the run
+ * @param out Receives what the draw binds
+ * @return Whether the run draws the batch
+ */
+typedef bool (*box_gpu_draw_resolve_t)(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet,
+    const box_render_batch_t *b,
+    void *ctx,
+    box_gpu_draw_bind_t *out);
+
+/** Forget what a pass bound, after something else was drawn in it.
+ *
+ * @param state The state
+ */
+void box_gpu_draw_state_reset(
+    box_gpu_draw_state_t *state);
+
+/** Bind the pipeline and material group of a draw where they changed and record its indirect
+ * draw (box_gpu_cull_draw).
+ *
+ * @param gpu The backend
+ * @param pass The render pass
+ * @param packet The packet
+ * @param state What the pass bound, updated
+ * @param draw The draw
+ * @param bind What the draw binds
+ * @return Whether the draw was recorded
+ */
+bool box_gpu_draw_bound(
+    box_gpu_t *gpu,
+    WGPURenderPassEncoder pass,
+    const box_render_packet_t *packet,
+    box_gpu_draw_state_t *state,
+    const box_gpu_cull_draw_t *draw,
+    const box_gpu_draw_bind_t *bind);
+
+/** Record the draws of a cull view that a resolve function keeps, in order.
+ *
+ * @param gpu The backend
+ * @param pass The render pass
+ * @param packet The packet
+ * @param cv The cull view, NULL for none
+ * @param state What the pass bound, updated
+ * @param resolve Picks the draws and what they bind
+ * @param ctx Context passed to resolve
+ * @return Draws recorded
+ */
+int32_t box_gpu_draw_run(
+    box_gpu_t *gpu,
+    WGPURenderPassEncoder pass,
+    const box_render_packet_t *packet,
+    const box_gpu_cull_view_t *cv,
+    box_gpu_draw_state_t *state,
+    box_gpu_draw_resolve_t resolve,
+    void *ctx);
+
 /** Record the wire draw of a batch of a cull view (debug_wire.wgsl): the indirect draw of
  * box_gpu_cull_draw with its arguments unchanged, the shared sequence 0, 1, 2, ... as the index
  * buffer and the visible slots at vertex slot 0; the shader loads index and vertex itself.
  *
- * The arguments have a firstIndex, baseVertex and firstInstance of 0 (gpu_cull_group.c), so
- * vertex_index runs over 0 to index_count - 1. Binds the depth only instance group at group; the
- * caller binds the group of the mesh with its vertices and indices. It draws every instance the
- * cull kept with the mesh of the batch, level 0, also for a draw with levels of detail.
+ * firstIndex, baseVertex and firstInstance are 0 (gpu_cull_group.c), so vertex_index runs 0 to
+ * index_count - 1. Binds the depth only instance group at group, the caller the mesh group. Every
+ * kept instance draws with the batch mesh at level 0, also for a draw with levels of detail.
  *
  * @param gpu The backend
  * @param pass The render pass
@@ -597,5 +678,7 @@ bool box_gpu_cull_draw_wire(
     WGPUBuffer sequence,
     bool shading,
     WGPUBindGroup *bound);
+
+#endif
 
 #endif

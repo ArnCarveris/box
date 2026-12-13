@@ -6,6 +6,7 @@
 #include <box.h>
 #include <bake_test.h>
 #include "render.h"
+#include "render_test.h"
 #include "../../../../src/posix.h"
 
 void Args_defaults(void) {

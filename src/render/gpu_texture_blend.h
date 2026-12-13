@@ -235,10 +235,9 @@ void** box_gpu_batch_hint(
     const box_render_packet_t *packet,
     const box_render_batch_t *b);
 
-/** Get the bind group of a TextureLayers batch, created on first use, and write the buffers of
- * its layers whose values changed. Once per packet, when a texture changed since it last did
- * or its blend group or buffers differ, it checks its array, the blend group of a blend batch
- * and the images of a plain one, and binds them again when one changed.
+/** Get the bind group of a TextureLayers batch, created on first use, and write changed layer
+ * buffers. Once per packet, when a texture, its blend group or buffers changed, it checks its
+ * array and the blend group or images of the batch, and binds them again when one changed.
  *
  * The array holds the albedo, ORM, normal and mask of each layer, after the heights of the
  * layers of a TextureBlend, whose blend group lends the rest of its entries.

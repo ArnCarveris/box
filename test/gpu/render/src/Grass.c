@@ -19,6 +19,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include "render.h"
+#include "render_test.h"
 #include "terrain.h"
 
 #define STB_IMAGE_IMPLEMENTATION

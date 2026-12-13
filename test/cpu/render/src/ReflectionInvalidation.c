@@ -9,6 +9,7 @@
 #include <box.h>
 #include <bake_test.h>
 #include "bake.h"
+#include "reflect.h"
 
 /** Get the status of the ReflectionBake of an entity.
  *

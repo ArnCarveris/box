@@ -10,7 +10,11 @@
 #include <box.h>
 #include <bake_test.h>
 #include "render.h"
+#include "render_test.h"
 #include "draw.h"
+#include "draw_batch.h"
+#include "draw_material.h"
+#include "draw_store.h"
 
 /** Seconds every frame advances the world, a power of two so the clock is exact */
 #define TR_DELTA (0.25f)

@@ -11,6 +11,8 @@
 #include <bake_test.h>
 #include "render.h"
 #include "bake.h"
+#include "lights.h"
+#include "render_test.h"
 
 /** Create a world that renders into the null backend with one view that renders shadows.
  *

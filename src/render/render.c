@@ -5,6 +5,17 @@
 
 #define BOX_RENDER_IMPL
 #include "environment.h"
+#include "atmosphere.h"
+#include "bake.h"
+#include "effects.h"
+#include "lights.h"
+#include "particles.h"
+#include "reflect.h"
+#include "shadows.h"
+#include "transitions.h"
+#include "render_test.h"
+#include "water.h"
+#include "wind.h"
 #include <math.h>
 #include <stdlib.h>
 

@@ -9,6 +9,9 @@
 #define BOX_ATMOSPHERE_IMPL
 #include "atmosphere.h"
 #include "../render/render.h"
+#include "../render/lights.h"
+#include "../render/atmosphere.h"
+#include "../render/wind.h"
 #include <math.h>
 
 /** Environment.resolution an Atmosphere adds */

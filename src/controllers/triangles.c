@@ -357,11 +357,15 @@ bool box_collider_cast(
 {
     box_triangle_shape_t shape;
     box_triangle_cast_t q = { .shape = &shape };
+    box_spatial_shape_t indexed;
     box_collider_t c;
     box_bvh_ray_t ray;
     if (!box_triangle_shape(world, e, relative_to, &shape)) {
-        q.hit = box_collider_resolve(world, e, relative_to, &c) &&
-            box_collider_ray(&c, origin, dir, max, t, normal);
+        if (box_spatial_shape_of(world, e, &indexed)) {
+            box_collider_resolve(world, &indexed, relative_to, &c);
+            q.hit = box_collider_ray(&c, origin, dir, max, t, normal);
+        }
+
         goto done;
     }
 

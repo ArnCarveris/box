@@ -14,6 +14,8 @@
 #include <math.h>
 #include "render.h"
 #include "bake.h"
+#include "lights.h"
+#include "transitions.h"
 #include "transition_test.h"
 
 /** Difference a patched float may have from the expected one */

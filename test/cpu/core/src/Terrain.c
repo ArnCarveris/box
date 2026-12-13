@@ -15,6 +15,7 @@
 #include "terrain.h"
 #include "mesh_cache.h"
 #include "draw.h"
+#include "draw_material.h"
 
 /** Edge of a tile of level 0 in the tests */
 #define TT_TILE (16.0f)
@@ -916,7 +917,7 @@ void Terrain_readback_updates(void) {
         data[2] = 4;
         data[3] = 7;
         box_textures_t *reg = box_textures_get(world);
-        box_texture_readback_store(reg, box_texture_readback_ensure(reg,
+        box_texture_readback_store(reg, box_texture_readback_get(reg,
             textures[k]), data, 2, 2, ReadbackR32Float, 1, 0);
     }
 

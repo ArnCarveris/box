@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "render.h"
+#include "render_test.h"
 
 #define CONSOLE_INPUT "console.ui.screen.stack.panel.content.input"
 #define CONSOLE_LOG "console.ui.screen.stack.panel.content.log"

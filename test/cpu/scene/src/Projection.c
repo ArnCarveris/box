@@ -7,6 +7,7 @@
 #include <bake_test.h>
 #include <math.h>
 #include "render.h"
+#include "render_test.h"
 
 void Projection_offscreen_surface_resize(void) {
     // An offscreen surface (with a texture) has a SurfaceStatus that is a copy of the requested

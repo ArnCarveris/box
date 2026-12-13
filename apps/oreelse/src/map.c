@@ -3,12 +3,12 @@
  * @brief The map: the tile grid, the conversions between tiles and world positions, the
  * deposits that register in the grid and the hover tile under the cursor.
  *
- * Tile (row, col) is centered at x = x0 + col * tile, z = z0 + row * tile. A deposit registers
- * in its tile when its OreDeposit is set; a later deposit on a taken tile is rejected and
- * deleted by ore_map_purge, so the first one generated keeps it.
+ * Tile (row, col) is centered at x = x0 + col * tile, z = z0 + row * tile. A deposit, a plant or
+ * a connector registers in the cell of its layer when its OreTile is set; a later one on a taken
+ * cell is rejected and deleted by ore_map_sync, so the first one generated keeps it.
  *
- * The buildings (buildings.c) register in their tiles, the connectors on the edges between
- * them, the plants of the flora (flora.c) in theirs. OreHover is the hover tile.
+ * The buildings (buildings.c) register in the tiles of their footprints. OreHover is the hover
+ * tile.
  */
 
 #include "game.h"
@@ -62,7 +62,7 @@ bool ore_on_grid(
     return row >= 0 && row < grid->rows && col >= 0 && col < grid->cols;
 }
 
-/** Get the index of a tile in the cells of the map.
+/** Get the index of a tile in a layer of the cells of the map.
  *
  * @param map The tile grid
  * @param row The row
@@ -74,50 +74,20 @@ static int32_t ore_map_index(
     int32_t row,
     int32_t col)
 {
-    bool on = map->deposits && row >= 0 && row < map->rows && col >= 0 && col < map->cols;
+    bool on = map->cells && row >= 0 && row < map->rows && col >= 0 && col < map->cols;
 
     return on ? row * map->cols + col : -1;
 }
 
-ecs_entity_t* ore_map_deposit(
-    OreMap *map,
+ecs_entity_t* ore_map_cell(
+    const OreMap *map,
+    OreMapLayer layer,
     int32_t row,
     int32_t col)
 {
     int32_t i = ore_map_index(map, row, col);
 
-    return i < 0 ? NULL : &map->deposits[i];
-}
-
-ecs_entity_t* ore_map_building(
-    OreMap *map,
-    int32_t row,
-    int32_t col)
-{
-    int32_t i = ore_map_index(map, row, col);
-
-    return i < 0 ? NULL : &map->buildings[i];
-}
-
-ecs_entity_t* ore_map_flora(
-    OreMap *map,
-    int32_t row,
-    int32_t col)
-{
-    int32_t i = ore_map_index(map, row, col);
-
-    return i < 0 ? NULL : &map->flora[i];
-}
-
-ecs_entity_t* ore_map_link(
-    OreMap *map,
-    int32_t row,
-    int32_t col,
-    bool vertical)
-{
-    int32_t i = ore_map_index(map, row, col);
-
-    return i < 0 ? NULL : &map->links[i * 2 + (vertical ? 1 : 0)];
+    return i < 0 ? NULL : &map->cells[(int32_t)layer * map->rows * map->cols + i];
 }
 
 void ore_map_fit(
@@ -125,19 +95,12 @@ void ore_map_fit(
     const ore_grid_t *grid)
 {
     int32_t count = grid->rows * grid->cols;
-    if (count > 0 && (!map->deposits || map->rows != grid->rows || map->cols != grid->cols)) {
-        ecs_os_free(map->deposits);
-        ecs_os_free(map->buildings);
-        ecs_os_free(map->links);
-        ecs_os_free(map->flora);
-        map->deposits = ecs_os_calloc_n(ecs_entity_t, count);
-        map->buildings = ecs_os_calloc_n(ecs_entity_t, count);
-        map->links = ecs_os_calloc_n(ecs_entity_t, count * 2);
-        map->flora = ecs_os_calloc_n(ecs_entity_t, count);
+    if (count > 0 && (!map->cells || map->rows != grid->rows || map->cols != grid->cols)) {
+        ecs_os_free(map->cells);
+        map->cells = ecs_os_calloc_n(ecs_entity_t, count * ORE_MAP_LAYERS);
         map->rows = grid->rows;
         map->cols = grid->cols;
         ecs_vec_clear(&map->dirty);
-        ecs_vec_clear(&map->flora_dirty);
     }
 }
 
@@ -149,69 +112,70 @@ void ore_map_touch(
     int32_t i = ore_map_index(map, row, col);
     if (i >= 0) {
         ecs_vec_append_t(NULL, &map->dirty, int32_t)[0] = i;
-        ecs_vec_append_t(NULL, &map->flora_dirty, int32_t)[0] = i;
     }
 }
 
 /** Free the cells of a map */
 static ECS_DTOR(OreMap, ptr, {
-    ecs_os_free(ptr->deposits);
-    ecs_os_free(ptr->buildings);
-    ecs_os_free(ptr->links);
-    ecs_os_free(ptr->flora);
+    ecs_os_free(ptr->cells);
     ecs_vec_fini_t(NULL, &ptr->rejected, ecs_entity_t);
     ecs_vec_fini_t(NULL, &ptr->dirty, int32_t);
-    ecs_vec_fini_t(NULL, &ptr->flora_new, ecs_entity_t);
-    ecs_vec_fini_t(NULL, &ptr->flora_dirty, int32_t);
 })
 
 /** Move the cells of a map, leaving the source without them */
 static ECS_MOVE(OreMap, dst, src, {
-    ecs_os_free(dst->deposits);
-    ecs_os_free(dst->buildings);
-    ecs_os_free(dst->links);
-    ecs_os_free(dst->flora);
+    ecs_os_free(dst->cells);
     ecs_vec_fini_t(NULL, &dst->rejected, ecs_entity_t);
     ecs_vec_fini_t(NULL, &dst->dirty, int32_t);
-    ecs_vec_fini_t(NULL, &dst->flora_new, ecs_entity_t);
-    ecs_vec_fini_t(NULL, &dst->flora_dirty, int32_t);
     *dst = *src;
     ecs_os_zeromem(src);
 })
 
-void ore_map_purge(
+void ore_map_sync(
     ecs_world_t *world)
 {
     OreMap *map = ecs_singleton_get_mut(world, OreMap);
-    int32_t i, count = map ? ecs_vec_count(&map->rejected) : 0;
-    for (i = 0; i < count; i ++) {
+    ore_grid_t grid;
+    int32_t i, rejected, dirty;
+    if (!map) {
+        goto done;
+    }
+
+    rejected = ecs_vec_count(&map->rejected);
+    dirty = ecs_vec_count(&map->dirty);
+    for (i = 0; i < rejected; i ++) {
         ecs_entity_t e = *ecs_vec_get_t(&map->rejected, ecs_entity_t, i);
         if (ecs_is_alive(world, e)) {
             ecs_delete(world, e);
         }
     }
 
-    if (count) {
-        ecs_vec_clear(&map->rejected);
+    if (dirty && map->cols > 0) {
+        grid = ore_grid_get(ecs_get_world(world));
+        ore_connectors_sync(world, map, &grid, ecs_vec_first_t(&map->dirty, int32_t), dirty);
+        ore_flora_sync(world, map, ecs_vec_first_t(&map->dirty, int32_t), dirty);
     }
 
-    if (map) {
-        ore_flora_sync(world, map);
+    if (rejected || dirty) {
+        ecs_vec_clear(&map->rejected);
+        ecs_vec_clear(&map->dirty);
+        ecs_singleton_modified(world, OreMap);
     }
+
+done:
+    return;
 }
 
-/** Register deposits in the tiles of their positions. A deposit on a tile another deposit
- * already holds is rejected, row and col -1, and deleted by ore_map_purge; a deposit off the
- * grid keeps row and col at -1 too.
+/** Register entities in the cells of their tiles. An entity on a cell another live entity holds
+ * is rejected, row and col -1, and deleted by ore_map_sync; off the grid row and col become -1.
+ * A registration marks its tile for ore_map_sync.
  *
- * A plant on the tile of a deposit is checked again by the next ore_flora_sync, which deletes it.
- *
- * @param it Iterator over the deposits whose OreDeposit was set
+ * @param it Iterator over the entities whose OreTile was set
  */
-static void OreDepositRegister(
+static void OreTileRegister(
     ecs_iter_t *it)
 {
-    OreDeposit *d = ecs_field(it, OreDeposit, 0);
+    OreTile *t = ecs_field(it, OreTile, 0);
     OreMap *map = ecs_singleton_get_mut(it->world, OreMap);
     ore_grid_t grid = ore_grid_get(it->world);
     int32_t i;
@@ -221,60 +185,50 @@ static void OreDepositRegister(
 
     for (i = 0; map && i < it->count; i ++) {
         ecs_entity_t e = it->entities[i];
-        const Position *p = ecs_get(it->world, e, Position);
-        int32_t row = p ? ore_row_at(&grid, p->z) : -1;
-        int32_t col = p ? ore_col_at(&grid, p->x) : -1;
-        ecs_entity_t *prev = ore_map_deposit(map, d[i].row, d[i].col);
-        ecs_entity_t *cell = ore_map_deposit(map, row, col);
-        ecs_entity_t *plant;
-        if (prev && *prev == e && prev != cell) {
-            *prev = 0;
-        }
-
-        d[i].row = cell ? row : -1;
-        d[i].col = cell ? col : -1;
-        if (cell && *cell && *cell != e && ecs_is_alive(it->world, *cell)) {
-            d[i].row = -1;
-            d[i].col = -1;
-            ecs_vec_append_t(NULL, &map->rejected, ecs_entity_t)[0] = e;
-        } else if (cell) {
-            *cell = e;
-            plant = ore_map_flora(map, row, col);
-            if (plant && *plant) {
-                ecs_vec_append_t(NULL, &map->flora_new, ecs_entity_t)[0] = *plant;
+        ecs_entity_t *cell = ore_map_cell(map, t[i].layer, t[i].row, t[i].col);
+        if (!cell || (*cell && *cell != e && ecs_is_alive(it->world, *cell))) {
+            if (cell) {
+                ecs_vec_append_t(NULL, &map->rejected, ecs_entity_t)[0] = e;
             }
+
+            t[i].row = -1;
+            t[i].col = -1;
+        } else if (*cell != e) {
+            *cell = e;
+            ore_map_touch(map, t[i].row, t[i].col);
         }
     }
 }
 
-/** Clear the tiles of deposits that are removed.
+/** Clear the cells of entities that lose their OreTile and mark their tiles for ore_map_sync.
  *
- * @param it Iterator over the deposits that lose OreDeposit
+ * @param it Iterator over the entities that lose OreTile
  */
-static void OreDepositUnregister(
+static void OreTileUnregister(
     ecs_iter_t *it)
 {
-    const OreDeposit *d = ecs_field(it, OreDeposit, 0);
+    const OreTile *t = ecs_field(it, OreTile, 0);
     OreMap *map = ecs_singleton_get_mut(it->world, OreMap);
     int32_t i;
     for (i = 0; map && i < it->count; i ++) {
-        ecs_entity_t *cell = ore_map_deposit(map, d[i].row, d[i].col);
+        ecs_entity_t *cell = ore_map_cell(map, t[i].layer, t[i].row, t[i].col);
         if (cell && *cell == it->entities[i]) {
             *cell = 0;
+            ore_map_touch(map, t[i].row, t[i].col);
         }
     }
 }
 
-/** Delete the deposits and plants rejected since the previous frame and sync the flora,
- * before anything draws them. Runs in every state, so a restart's deletions and the scenes'
- * buildings are covered.
+/** Delete the entities rejected since the previous frame and sync the connectors and the plants
+ * of the tiles whose cells changed, before anything draws them. Runs in every state, so a
+ * restart's deletions and the scenes' buildings are covered.
  *
  * @param it Iterator with the OreMap singleton
  */
-static void OreDepositPurge(
+static void OreMapSync(
     ecs_iter_t *it)
 {
-    ore_map_purge(it->stage);
+    ore_map_sync(it->stage);
 }
 
 bool ore_hover_find(
@@ -348,26 +302,26 @@ void ore_map_import(
     ecs_singleton_ensure(world, OreMap);
 
     ecs_observer(world, {
-        .entity = ecs_entity(world, { .name = "OreDepositRegister" }),
-        .query.terms = {{ .id = ecs_id(OreDeposit) }},
+        .entity = ecs_entity(world, { .name = "OreTileRegister" }),
+        .query.terms = {{ .id = ecs_id(OreTile), .src.id = EcsSelf }},
         .events = { EcsOnSet },
-        .callback = OreDepositRegister
+        .callback = OreTileRegister
     });
 
     ecs_observer(world, {
-        .entity = ecs_entity(world, { .name = "OreDepositUnregister" }),
-        .query.terms = {{ .id = ecs_id(OreDeposit), .inout = EcsIn }},
+        .entity = ecs_entity(world, { .name = "OreTileUnregister" }),
+        .query.terms = {{ .id = ecs_id(OreTile), .src.id = EcsSelf, .inout = EcsIn }},
         .events = { EcsOnRemove },
-        .callback = OreDepositUnregister
+        .callback = OreTileUnregister
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreDepositPurge" }),
+        .entity = ecs_entity(world, { .name = "OreMapSync" }),
         .phase = EcsOnLoad,
         .query.terms = {
-            { .id = ecs_id(OreMap), .src.id = ecs_id(OreMap), .inout = EcsInOut }
+            { .id = ecs_id(OreMap), .src.id = ecs_id(OreMap), .inout = EcsInOutNone }
         },
-        .callback = OreDepositPurge
+        .callback = OreMapSync
     });
 
     ecs_singleton_set(world, OreHover, { .on_grid = false, .row = -1, .col = -1 });

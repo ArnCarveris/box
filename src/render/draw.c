@@ -12,6 +12,15 @@
  */
 
 #include "draw.h"
+#include "draw_batch.h"
+#include "draw_box_shadow.h"
+#include "draw_clip.h"
+#include "draw_material.h"
+#include "draw_mover.h"
+#include "draw_order.h"
+#include "draw_store.h"
+#include "draw_text.h"
+#include "stats.h"
 #include "../terrain/terrain.h"
 #include "../portal/portal.h"
 

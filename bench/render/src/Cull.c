@@ -15,6 +15,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "render.h"
+#include "stats.h"
 #include "bench_memory.h"
 #ifdef __APPLE__
 #include <libproc.h>

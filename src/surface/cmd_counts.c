@@ -10,6 +10,7 @@
 
 #include "commands.h"
 #include "../render/render.h"
+#include "../render/stats.h"
 
 /** Bytes per megabyte */
 #define BOX_CMD_COUNTS_MB (1048576.0)

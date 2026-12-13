@@ -680,10 +680,9 @@ static inline float box_particle_wind_noise(
         box_particle_wind_mix(d, e, sx), sz);
 }
 
-/** Gust field in 0..1 at a point in gust patches for a wind that blows along a normalized
- * direction, as wind_band in wind_gust.wgsl: the noise averaged across the wind into a band of
- * BOX_PARTICLE_WIND_BAND_SPACING spaced samples, raised back by BOX_PARTICLE_WIND_BAND_CONTRAST
- * and eased, plus a finer detail of BOX_PARTICLE_WIND_DETAIL patches per gust patch.
+/** Gust field in 0..1 at a point in gust patches for a wind along a normalized direction, as
+ * wind_band in wind_gust.wgsl: noise averaged across the wind at BOX_PARTICLE_WIND_BAND_SPACING,
+ * raised by ..._BAND_CONTRAST, eased, plus BOX_PARTICLE_WIND_DETAIL finer patches per patch.
  *
  * @param u The point
  * @param direction The normalized world X and Z the wind blows toward
@@ -881,10 +880,9 @@ static inline void box_particle_inverse(
     }
 }
 
-/** Prepare the step of a particle of a local emitter, which lives in the space of the emitter:
- * add the wander field at its world position to its velocity, taken into that space, and turn
- * the world acceleration, wind, drift and the velocity and force of the motion curves into it,
- * so box_particle_integrate with the results moves it as a world particle under world forces.
+/** Prepare the step of a particle that lives in the space of its local emitter: add the wander
+ * field at its world position to its velocity and turn the world forces and motion curves into
+ * that space, so box_particle_integrate moves it as a world particle under world forces.
  *
  * The forces it hands on have no turbulence, as the wander field is in the velocity already.
  *

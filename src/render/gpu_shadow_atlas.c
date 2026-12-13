@@ -7,6 +7,8 @@
  */
 
 #include "gpu_shadow.h"
+#include "gpu_cull.h"
+#include "gpu_grass.h"
 
 #ifdef BOX_RENDER_WGPU
 
@@ -115,7 +117,6 @@ static void box_gpu_atlas_matrices(
     const box_render_packet_t *packet)
 {
     int32_t i, o, count = ecs_vec_count(&packet->shadow_tiles), blocks = 0;
-    int32_t capacity = gpu->atlas_capacity ? gpu->atlas_capacity : BOX_RENDER_SHADOW_TILES;
     ecs_vec_set_count_t(NULL, &gpu->atlas_blocks, int32_t, count);
     for (i = 0; i < count; i ++) {
         const box_render_shadow_tile_t *tile = ecs_vec_get_t(
@@ -126,23 +127,20 @@ static void box_gpu_atlas_matrices(
             : 1;
     }
 
-    ecs_vec_set_count_t(NULL, &gpu->atlas_data, uint8_t, blocks * BOX_GPU_CASCADE_STRIDE);
-    ecs_os_memset(ecs_vec_first(&gpu->atlas_data), 0, blocks * BOX_GPU_CASCADE_STRIDE);
+    ecs_vec_clear(&gpu->tile_blocks.data);
     for (i = 0; i < count; i ++) {
         const box_render_shadow_tile_t *tile = ecs_vec_get_t(
             &packet->shadow_tiles, box_render_shadow_tile_t, i);
         int32_t first = *ecs_vec_get_t(&gpu->atlas_blocks, int32_t, i);
         if (tile->projection != BOX_RENDER_SHADOW_OCTAHEDRAL) {
-            uint8_t *block = ecs_vec_get_t(&gpu->atlas_data, uint8_t,
-                first * BOX_GPU_CASCADE_STRIDE);
+            uint8_t *block = box_gpu_shadow_block(&gpu->tile_blocks, first);
             ecs_os_memcpy(block, tile->matrix, sizeof(mat4));
             box_gpu_shadow_origin(packet->origin, block);
             continue;
         }
 
         for (o = 0; o < BOX_RENDER_SHADOW_OCTANTS; o ++) {
-            float *u = (float*)ecs_vec_get_t(&gpu->atlas_data, uint8_t,
-                (first + o) * BOX_GPU_CASCADE_STRIDE);
+            float *u = (float*)box_gpu_shadow_block(&gpu->tile_blocks, first + o);
             u[16] = tile->position[0];
             u[17] = tile->position[1];
             u[18] = tile->position[2];
@@ -153,22 +151,7 @@ static void box_gpu_atlas_matrices(
         }
     }
 
-    if (!gpu->atlas_buffer || blocks > gpu->atlas_capacity) {
-        while (capacity < blocks) {
-            capacity *= 2;
-        }
-
-        BOX_GPU_RELEASE(gpu->atlas_buffer, wgpuBufferRelease);
-
-        gpu->atlas_capacity = capacity;
-        gpu->atlas_buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-            .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
-            .size = (uint64_t)capacity * BOX_GPU_CASCADE_STRIDE
-        });
-    }
-
-    wgpuQueueWriteBuffer(gpu->queue, gpu->atlas_buffer, 0, ecs_vec_first(&gpu->atlas_data),
-        (size_t)blocks * BOX_GPU_CASCADE_STRIDE);
+    box_gpu_shadow_blocks_upload(gpu, &gpu->tile_blocks, blocks, BOX_RENDER_SHADOW_TILES);
 }
 
 /** Get the backend atlas a packet atlas renders into.
@@ -452,14 +435,7 @@ void box_gpu_atlas_render(
     }
 
     box_gpu_cull_upload(gpu);
-    WGPUBindGroupEntry entry = {
-        .binding = 0, .buffer = gpu->atlas_buffer, .size = BOX_GPU_SHADOW_UNIFORM_SIZE
-    };
-    WGPUBindGroup group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-        .layout = gpu->shadow_layout,
-        .entryCount = 1,
-        .entries = &entry
-    });
+    WGPUBindGroup group = gpu->tile_blocks.group.group;
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
     box_gpu_cull_record_all(gpu, encoder, NULL);
     bool culled = !ecs_vec_count(&gpu->cull.views) || (gpu->cull.bound && gpu->cull.parallel);
@@ -472,7 +448,6 @@ void box_gpu_atlas_render(
     }
 
     box_gpu_submit(gpu, encoder);
-    wgpuBindGroupRelease(group);
 done:
     return;
 }

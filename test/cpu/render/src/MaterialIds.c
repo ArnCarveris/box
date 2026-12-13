@@ -11,6 +11,9 @@
 #include <bake_test.h>
 #include "render.h"
 #include "draw.h"
+#include "draw_batch.h"
+#include "render_test.h"
+#include "stats.h"
 #include <math.h>
 
 /** Instances of the cases with many instances */

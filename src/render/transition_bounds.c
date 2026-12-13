@@ -8,6 +8,8 @@
  */
 
 #include "draw.h"
+#include "draw_batch.h"
+#include "draw_transition.h"
 #include <math.h>
 
 void box_draws_range_point(

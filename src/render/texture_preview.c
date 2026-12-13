@@ -207,19 +207,26 @@ static box_texture_t* box_render_preview_texture(
 {
     ecs_entity_t parent = ecs_get_parent(world, node);
     box_texture_t *result = parent
-        ? ecs_map_get_deref(&t->textures, box_texture_t, parent)
+        ? box_texture_entry(t, parent)
         : NULL;
     if (result && box_render_preview_index(result, node) >= 0) {
         goto done;
     }
 
     result = NULL;
-    ecs_map_iter_t it = ecs_map_iter(&t->textures);
-    while (!result && ecs_map_next(&it)) {
-        box_texture_t *tex = ecs_map_ptr(&it);
-        if (box_render_preview_index(tex, node) >= 0) {
-            result = tex;
+    ecs_iter_t it = ecs_query_iter(world, t->entries);
+    while (!result && ecs_query_next(&it)) {
+        const TextureEntry *entries = ecs_field(&it, TextureEntry, 0);
+        int32_t i;
+        for (i = 0; !result && i < it.count; i ++) {
+            if (box_render_preview_index(entries[i].texture, node) >= 0) {
+                result = entries[i].texture;
+            }
         }
+    }
+
+    if (result) {
+        ecs_iter_fini(&it);
     }
 
 done:
@@ -428,7 +435,7 @@ static void box_render_preview_encode(
 {
     const TextureNodePreview *desc = ecs_get(world, preview->node, TextureNodePreview);
     const box_texture_t *tex = r->texture
-        ? ecs_map_get_deref(&t->textures, box_texture_t, r->texture)
+        ? box_texture_entry(t, r->texture)
         : NULL;
     box_render_preview_png_t png = {0};
     int32_t size, width, height, index, mode;
@@ -514,7 +521,7 @@ static ecs_entity_t box_render_preview_node_of(
     const box_render_texture_read_t *r)
 {
     const box_texture_t *tex = r->texture
-        ? ecs_map_get_deref(&t->textures, box_texture_t, r->texture)
+        ? box_texture_entry(t, r->texture)
         : NULL;
     ecs_entity_t result = r->node;
     if (!result && r->index < 0 && tex && tex->graph && tex->graph->node_count) {

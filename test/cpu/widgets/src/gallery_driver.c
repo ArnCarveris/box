@@ -12,6 +12,7 @@
 #include <string.h>
 #include "../../../../src/posix.h"
 #include "render.h"
+#include "render_test.h"
 
 /** Path of the gallery scene in the repository */
 #define GALLERY_SCENE "test/assets/ui/gallery.flecs"

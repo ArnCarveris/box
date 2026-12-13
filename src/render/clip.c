@@ -11,6 +11,7 @@
  */
 
 #include "draw.h"
+#include "draw_clip.h"
 #include <math.h>
 
 /** Clips the smallest clip buffer holds */

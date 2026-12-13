@@ -13,6 +13,8 @@
  */
 
 #include "draw.h"
+#include "draw_batch.h"
+#include "draw_clip.h"
 
 _Static_assert(sizeof(box_render_plane_t) == sizeof(box_render_clip_t),
     "a plane record takes one clip record, as plane_position of shape2d.wgsl reads it");

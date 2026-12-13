@@ -10,6 +10,7 @@
  */
 
 #include "render.h"
+#include "effects.h"
 #include "../texture/texture.h"
 
 /** Shortest edge of the first bloom mip */
@@ -236,7 +237,7 @@ static void box_effects_grading_lut(
         ? box_textures_get(world)
         : NULL;
     uint32_t handle = t ? box_textures_handle(t, e) : 0;
-    const box_texture_t *tex = handle ? ecs_map_get_deref(&t->textures, box_texture_t, e) : NULL;
+    const box_texture_t *tex = handle ? box_texture_entry(t, e) : NULL;
     if (!tex) {
         goto done;
     }

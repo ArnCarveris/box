@@ -261,9 +261,29 @@ void box_audio_cmd_order(
         goto done;
     }
 
+    core->bus_fed = 0;
+    core->bus_voiced = 0;
     for (i = 0; i < BOX_AUDIO_BUS_MAX; i ++) {
         core->bus_active[i] = position[i] >= 0;
         core->bus_position[i] = (uint8_t)(position[i] >= 0 ? position[i] : 0);
+    }
+
+    for (i = 0; i < count; i ++) {
+        if (routes[i].output != BOX_AUDIO_BUS_NONE) {
+            core->bus_fed |= (uint64_t)1 << routes[i].output;
+        }
+
+        for (j = 0; j < BOX_AUDIO_SENDS; j ++) {
+            if (routes[i].sends[j] != BOX_AUDIO_BUS_NONE) {
+                core->bus_fed |= (uint64_t)1 << routes[i].sends[j];
+            }
+        }
+    }
+
+    for (i = 0; i < count; i ++) {
+        if (!((core->bus_fed >> routes[i].bus) & 1)) {
+            core->bus_voiced |= (uint64_t)1 << routes[i].bus;
+        }
     }
 
     box_audio_effects_order(core);
@@ -315,6 +335,7 @@ void box_audio_buses_init(
 
     core->order_count = 1;
     core->bus_active[0] = true;
+    core->bus_voiced = 1;
     core->limiter_gain = 1;
     core->limiter_step = 1.0f / (BOX_AUDIO_LIMITER_RELEASE * core->sample_rate);
 }
@@ -392,57 +413,87 @@ static void box_audio_bus_sends(
     }
 }
 
+/** Run a bus after its inserts over a stretch of a run in which its gains do not jump to
+ * another ramp: width, pre-fader sends, gains, meter, output and post-fader sends.
+ *
+ * @param core The core
+ * @param route The route of the bus
+ * @param at First frame of the stretch in the buffers of the buses
+ * @param frames Frames of the stretch
+ */
+static void box_audio_bus_run(
+    box_audio_core_t *core,
+    const box_audio_route_t *route,
+    int32_t at,
+    int32_t frames)
+{
+    box_audio_bus_t *b = &core->buses[route->bus];
+    float *bl = b->l + at, *br = b->r + at;
+    float *out_l = route->output != BOX_AUDIO_BUS_NONE ?
+        core->buses[route->output].l + at : NULL;
+    float *out_r = out_l ? core->buses[route->output].r + at : NULL;
+    box_audio_meter_t *m = &core->meters[route->bus];
+    float peak_l = m->peak_left, peak_r = m->peak_right, square_l = 0, square_r = 0;
+    int32_t i;
+    box_audio_bus_width(b, bl, br, frames);
+    if (b->pre_fader) {
+        box_audio_bus_sends(core, route, b, true, at, frames);
+    }
+
+    box_audio_ramp_scale(&b->left, bl, frames);
+    box_audio_ramp_scale(&b->right, br, frames);
+    for (i = 0; i < frames; i ++) {
+        float l = bl[i], r = br[i];
+        float al = l < 0 ? -l : l, ar = r < 0 ? -r : r;
+        peak_l = al > peak_l ? al : peak_l;
+        peak_r = ar > peak_r ? ar : peak_r;
+        square_l += l * l;
+        square_r += r * r;
+        if (out_l) {
+            out_l[i] += l;
+            out_r[i] += r;
+        }
+    }
+
+    m->loudness += b->loudness ? box_audio_core_kweight(core, b, bl, br, frames) : 0.0f;
+    m->peak_left = peak_l;
+    m->peak_right = peak_r;
+    m->square_left += (double)square_l;
+    m->square_right += (double)square_r;
+    m->frames += (uint32_t)frames;
+
+    box_audio_bus_sends(core, route, b, false, at, frames);
+}
+
 void box_audio_buses_render(
     box_audio_core_t *core,
     int32_t at,
     int32_t frames)
 {
-    int32_t k, i;
+    int32_t k, from, to, next;
     for (k = 0; k < core->order_count; k ++) {
         const box_audio_route_t *route = &core->order[k];
         box_audio_bus_t *b = &core->buses[route->bus];
         float *bl = b->l + at, *br = b->r + at;
-        float *out_l = route->output != BOX_AUDIO_BUS_NONE ?
-            core->buses[route->output].l + at : NULL;
-        float *out_r = out_l ? core->buses[route->output].r + at : NULL;
-        box_audio_meter_t *m = &core->meters[route->bus];
-        float peak_l = m->peak_left, peak_r = m->peak_right, square_l = 0, square_r = 0;
-        if ((core->mods.keys >> route->bus) & 1) {
-            box_audio_mods_follow(core, route->bus, bl, br, frames);
+        if (((core->mods.keys & core->bus_fed) >> route->bus) & 1) {
+            from = core->mods.keyed_from;
+            box_audio_mods_follow(core, route->bus, bl + from, br + from, frames - from);
         }
 
         if (core->bus_effects[route->bus] || (!route->bus && core->effect_tails)) {
             box_audio_effects_render(core, route->bus, bl, br, frames);
         }
 
-        box_audio_bus_width(b, bl, br, frames);
-        if (b->pre_fader) {
-            box_audio_bus_sends(core, route, b, true, at, frames);
-        }
-
-        box_audio_ramp_scale(&b->left, bl, frames);
-        box_audio_ramp_scale(&b->right, br, frames);
-        for (i = 0; i < frames; i ++) {
-            float l = bl[i], r = br[i];
-            float al = l < 0 ? -l : l, ar = r < 0 ? -r : r;
-            peak_l = al > peak_l ? al : peak_l;
-            peak_r = ar > peak_r ? ar : peak_r;
-            square_l += l * l;
-            square_r += r * r;
-            if (out_l) {
-                out_l[i] += l;
-                out_r[i] += r;
+        for (from = 0; from < frames; from = to) {
+            next = box_audio_mods_bus_next(core, route->bus);
+            while (next <= from) {
+                box_audio_mods_bus_take(core, route->bus);
+                next = box_audio_mods_bus_next(core, route->bus);
             }
+
+            to = next < frames ? next : frames;
+            box_audio_bus_run(core, route, at + from, to - from);
         }
-
-        m->loudness += b->loudness ? box_audio_core_kweight(core, b, bl, br, frames) : 0.0f;
-        m->peak_left = peak_l;
-        m->peak_right = peak_r;
-        m->square_left += (double)square_l;
-        m->square_right += (double)square_r;
-        m->frames += (uint32_t)frames;
-
-        box_audio_bus_sends(core, route, b, false, at, frames);
     }
 }
 

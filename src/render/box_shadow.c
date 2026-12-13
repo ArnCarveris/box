@@ -12,6 +12,10 @@
  */
 
 #include "draw.h"
+#include "draw_batch.h"
+#include "draw_box_shadow.h"
+#include "draw_material.h"
+#include "draw_transition.h"
 #include <math.h>
 #include <stddef.h>
 

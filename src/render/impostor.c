@@ -12,6 +12,7 @@
  */
 
 #include "draw.h"
+#include "draw_store.h"
 #include "../geometry/mesh_cache.h"
 #include "../spatial/spatial.h"
 #include <float.h>

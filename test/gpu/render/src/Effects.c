@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "render.h"
+#include "effects.h"
 #include "../texture/texture.h"
 
 #define STB_IMAGE_IMPLEMENTATION
@@ -2327,7 +2328,7 @@ static void grading_lut_loaded(
     const box_textures_t *t = box_textures_get(world);
     test_assert(t != NULL);
     test_assert(box_textures_handle(t, lut) != 0);
-    const box_texture_t *tex = ecs_map_get_deref(&t->textures, box_texture_t, lut);
+    const box_texture_t *tex = box_texture_entry(t, lut);
     test_assert(tex != NULL);
     test_int(tex->width, width);
     test_int(tex->height, height);

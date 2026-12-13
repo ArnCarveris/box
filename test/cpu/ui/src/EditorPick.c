@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "render.h"
+#include "render_test.h"
 
 /** Test whether an entity is a scope or below it.
  *

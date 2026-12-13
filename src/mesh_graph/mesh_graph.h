@@ -678,11 +678,9 @@ float box_mg_noise(
  * box_wind_sway_vertex), which Tube writes and Leaves and Needles pass on to Cards */
 #define BOX_MG_SWAY_CHANNEL (8)
 
-/** Pack the WindSway data of the branch of a curve as box_wind_sway_vertex does: its pivot (the
- * first point of the curve), its level (the level attribute at that point, 0 without one), the
- * pivots of its ancestors (the first points of its parent curves) and the stiffnesses of it and
- * of its ancestors (the radius at the base of each over that at the base of the stem it grows
- * from, 1 for a stem), with a flutter weight of 0.
+/** Pack the WindSway data of a curve's branch as box_wind_sway_vertex does: its pivot (first
+ * point) and level (0 without one), its ancestors' pivots, and the stiffness of it and its
+ * ancestors (base radius over that of the parent stem, 1 for a stem), with a flutter weight of 0.
  *
  * @param c The curves
  * @param level The level attribute of the curves, NULL for none

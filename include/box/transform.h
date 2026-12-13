@@ -6,11 +6,9 @@
  * movers. A descendant that inherits DynamicTransform through `(IsA, DynamicTransformSpread)`
  * has a WorldTransform that is not kept up to date: read it with box_transform_world.
  *
- * Positions are f64, so an entity keeps its precision anywhere in a large world. The renderer
- * draws relative to an origin near the camera (box_transform_mat4).
- *
- * Rotation and Scale imply Position, and every pose component implies WorldTransform. An entity
- * without a WorldTransform has no place in the world: it is not drawn and not picked.
+ * Positions are f64 for precision anywhere in a large world; the renderer draws relative to an
+ * origin near the camera (box_transform_mat4). Rotation and Scale imply Position, every pose
+ * component implies WorldTransform, and an entity without one is not drawn or picked.
  */
 
 #ifndef BOX_TRANSFORM_H

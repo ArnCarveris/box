@@ -49,10 +49,9 @@ ECS_STRUCT(ShaderStatus, {
 /** Preprocess every Shader of a world and write the outcome to a file, for tools that check the
  * code the engine compiles (tools/wgsl_check.mjs).
  *
- * The file holds a record per shader of three strings, each ended by a null character: the
- * path of the shader entity, its preprocessed code, and the file and line every line of the
- * code comes from as file:line, one per line. A shader that fails to preprocess logs its error
- * and has no record.
+ * The file holds a record per shader of three null terminated strings: the shader entity path,
+ * its preprocessed code, and the file:line each code line comes from, one per line. A shader that
+ * fails to preprocess logs its error and has no record.
  *
  * @param world The world
  * @param path The file to write

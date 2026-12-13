@@ -13,6 +13,7 @@
  */
 
 #include "draw.h"
+#include "wind.h"
 #include <math.h>
 
 void box_render_wind_resolve(

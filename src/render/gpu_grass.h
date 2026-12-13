@@ -7,6 +7,8 @@
 #ifndef BOX_RENDER_GPU_GRASS_H
 #define BOX_RENDER_GPU_GRASS_H
 
+#include "gpu.h"
+
 #ifdef BOX_RENDER_WGPU
 
 /** Invocations of a workgroup of the place dispatch, as GROUP in grass_place.wgsl */
@@ -52,6 +54,9 @@
 
 /** Nanoseconds above which a measured pass is dropped as a stale timestamp */
 #define BOX_GPU_GRASS_MEASURE_MAX (1e9)
+
+/** Compute pipelines of the place shader: reset, place and finish */
+#define BOX_GPU_GRASS_PLACE_PASSES (3)
 
 /** Draw pipelines, one per color format and portal stencil test */
 #define BOX_GPU_GRASS_DRAWS (BOX_GPU_BLIT_FORMATS * 2)
@@ -171,10 +176,9 @@ typedef struct box_gpu_grass_t {
     WGPUPipelineLayout place_pipeline_layout; /**< Sampled terrain, place_layout, then
                                      *   hiz_layout */
     WGPUPipelineLayout draw_pipeline_layout; /**< View group, then draw_layout */
-    WGPUComputePipeline reset;      /**< Writes the vertex counts and zeroes the blades */
-    WGPUComputePipeline place;      /**< Places the blades of the patches */
-    WGPUComputePipeline finish;     /**< Clamps the blades and adds the counts */
-    int32_t place_revision;         /**< Revision of the shader of the compute pipelines */
+    box_gpu_compute_set_t place;    /**< Reset writes the vertex counts and zeroes the blades,
+                                     *   place places the blades of the patches and finish
+                                     *   clamps the blades and adds the counts */
     box_gpu_grass_pipeline_t draws[BOX_GPU_GRASS_DRAWS]; /**< Draw pipelines */
     int32_t draw_count;             /**< Draw pipelines created */
     WGPURenderPipeline shadow;      /**< Draws the blades that cast into a cascade or a spot
@@ -193,6 +197,7 @@ typedef struct box_gpu_grass_t {
     WGPUBindGroup no_hiz;           /**< Binds it */
     WGPUBindGroup hiz;              /**< Binds the pyramid of the view whose blades are being
                                      *   placed after it, NULL for no_hiz */
+    ecs_vec_t hiz_groups;           /**< box_gpu_cached_group_t, the groups of the pyramids */
     ecs_map_t entities;             /**< Grass entity to box_gpu_grass_entity_t */
     uint64_t recording;             /**< Views that placed blades so far */
     const box_render_view_t *view;  /**< View whose blades the last recording placed, NULL when
@@ -355,6 +360,203 @@ void box_gpu_grass_place_shadows(
     const box_render_view_t *v,
     const box_gpu_lens_t *lens,
     const box_gpu_view_uniforms_t *u);
+
+/** Create the layouts of the grass passes: the place pass reads a sampled terrain and writes
+ * the blades of a Grass, the draw reads the blades in the vertex stage.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_grass_init(
+    box_gpu_t *gpu);
+
+/** Release the grass passes, their pipelines and the buffers of every Grass.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_grass_fini(
+    box_gpu_t *gpu);
+
+/** Start the grass work of a packet: publish the blade counts and times read back, make the
+ * buffers of its Grass entities and release those of the Grass entities it no longer has, and
+ * zero the counts of the packet.
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ */
+void box_gpu_grass_begin(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet);
+
+/** End the grass work of a packet: copy its blade counts and the timestamps of its passes into
+ * a readback, mapped a packet later.
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ */
+void box_gpu_grass_end(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet);
+
+/** Check whether a view draws grass: it is lit, has a depth, is not an impostor frame nor
+ * WireframeOnly and a Grass of its scene has its buffers and pipelines.
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ * @param v The view
+ * @return Whether box_gpu_grass_record places blades for it
+ */
+bool box_gpu_grass_drawn(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet,
+    const box_render_view_t *v);
+
+/** Record the compute pass that places the blades of the Grass entities of the scene of a view
+ * around its camera: per Grass a reset, a place dispatch over the patches of its grid and a finish
+ * that clamps the indirect arguments of its levels and adds the counts of the packet.
+ *
+ * A view that culls by occlusion places only shadow casting blades here, the rest after its depth
+ * pyramid (box_gpu_grass_record_late); with a depth prepass none here, as the late pass places the
+ * casters too, drawn into its cascades before its forward pass (box_gpu_shadow_grass_late).
+ *
+ * @param gpu The backend
+ * @param encoder The encoder of the frame
+ * @param packet The packet
+ * @param v The view
+ * @param slot Slot of the view in the view buffer, whose uniforms are in view_data
+ * @param prepass Whether the view draws a depth prepass, whose late half its forward pass
+ * waits for
+ */
+void box_gpu_grass_record(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder,
+    const box_render_packet_t *packet,
+    const box_render_view_t *v,
+    int32_t slot,
+    bool prepass);
+
+/** Get the cascades of the directional light of a view the blades of the Grass entities of its
+ * scene cast into, which render in every packet instead of keeping their depth.
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ * @param v The view
+ * @return Mask of the cascades, bit i for cascade i, 0 when the view draws no grass
+ */
+uint32_t box_gpu_grass_cascades(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet,
+    const box_render_view_t *v);
+
+/** Record the render pass that draws the blades the last box_gpu_grass_record or
+ * box_gpu_grass_record_late placed for a view to cast into a cascade of the view, after its
+ * casters: one indirect draw per Grass casting into the cascade and level, timed as grass passes.
+ *
+ * No pass when no Grass casts into it, or when the blades that cast are placed in the other compute
+ * pass of the view than late says.
+ *
+ * @param gpu The backend
+ * @param encoder The encoder of the frame
+ * @param v The view
+ * @param cascade Index of the cascade
+ * @param layer View of the layer of the cascade, which the pass loads
+ * @param matrix Local world to clip space of the cascade
+ * @param late Whether the late compute pass of the view placed them (box_gpu_shadow_grass_late),
+ * else the first (box_gpu_shadow_render)
+ */
+void box_gpu_grass_shadow(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder,
+    const box_render_view_t *v,
+    int32_t cascade,
+    WGPUTextureView layer,
+    const float *matrix,
+    bool late);
+
+/** Check whether a Grass of a scene casts into the spot and point light tiles of its atlas
+ * (Grass.shadow_lights), so its tiles render in every packet.
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ * @param scene The scene of the atlas
+ * @return Whether a Grass casts into them and the scene has a lit view to place its blades
+ * around
+ */
+bool box_gpu_grass_lights(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet,
+    ecs_entity_t scene);
+
+/** Place the blades of the Grass entities of the scene of an atlas that cast into its light tiles
+ * around the camera of the first lit view of the scene, and draw them into each rendering tile
+ * after its casters, per octant for point lights. Both passes are timed with the grass passes.
+ *
+ * @param gpu The backend
+ * @param encoder The encoder of the atlas
+ * @param packet The packet
+ * @param a The atlas of the packet
+ * @param renders Whether each of its tiles renders
+ * @param target View of the atlas, which the pass loads
+ * @param resolution Edge of the atlas in texels
+ */
+void box_gpu_grass_atlas(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder,
+    const box_render_packet_t *packet,
+    const box_render_shadow_atlas_t *a,
+    const bool *renders,
+    WGPUTextureView target,
+    int32_t resolution);
+
+/** Record the compute pass that places the blades of the Grass entities of the scene of a view
+ * that culls by occlusion, after the depth pyramid of what it drew first was built
+ * (box_gpu_cull_record_late). Nothing for another view.
+ *
+ * box_gpu_grass_record placed at most the shadow casting blades; these cull the patches and blades
+ * hidden behind the pyramid, and with a depth prepass also place the blades that cast.
+ *
+ * @param gpu The backend
+ * @param encoder The encoder of the frame
+ * @param packet The packet
+ * @param v The view, the last box_gpu_grass_record recorded
+ * @param slot Slot of the view in the view buffer, whose uniforms are in view_data
+ */
+void box_gpu_grass_record_late(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder,
+    const box_render_packet_t *packet,
+    const box_render_view_t *v,
+    int32_t slot);
+
+/** Which blades of a view a pass draws (box_gpu_grass_draw) */
+typedef enum box_gpu_grass_phase_t {
+    BOX_GPU_GRASS_EARLY,            /**< Those placed before the depth pyramid of the view, all
+                                     *   of a view that does not cull by occlusion */
+    BOX_GPU_GRASS_LATE,             /**< Those placed after it (box_gpu_grass_record_late) */
+    BOX_GPU_GRASS_ALL               /**< Both */
+} box_gpu_grass_phase_t;
+
+/** Record the draws of the blades a view placed (box_gpu_grass_record, box_gpu_grass_record_late)
+ * into one of its forward passes, one indirect draw per Grass and level of detail, writing their
+ * depth, which its depth prepass does not draw. Replaces the pipeline and the bind group at 1.
+ *
+ * @param gpu The backend
+ * @param pass The pass, with the bind group of the view at 0
+ * @param packet The packet
+ * @param v The view
+ * @param format Format of the color target
+ * @param phase Which of the blades it draws, box_gpu_grass_phase_t
+ * @param portal Whether the blades draw only where the stencil holds the portal region of the
+ * stencil reference the caller set (box_gpu_portal_stencil_test of the outdoors)
+ * @return Whether a blade draw was recorded
+ */
+bool box_gpu_grass_draw(
+    box_gpu_t *gpu,
+    WGPURenderPassEncoder pass,
+    const box_render_packet_t *packet,
+    const box_render_view_t *v,
+    WGPUTextureFormat format,
+    int32_t phase,
+    bool portal);
 
 #endif
 

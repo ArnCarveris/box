@@ -6,6 +6,7 @@
 #define BOX_PERF_IMPL
 #include "perf.h"
 #include "../render/render.h"
+#include "../render/stats.h"
 #include "../app/clock.h"
 #include "../app/stats.h"
 #include "../spatial/spatial.h"

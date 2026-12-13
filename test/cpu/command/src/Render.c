@@ -8,6 +8,7 @@
 #include <string.h>
 #include "../../../../src/posix.h"
 #include "render.h"
+#include "render_test.h"
 
 void Render_capture_unknown_camera(void) {
     // command/render

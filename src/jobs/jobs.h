@@ -2,11 +2,9 @@
  * @file jobs/jobs.h
  * @brief Job system that box modules use to run long work such as IO on worker threads.
  *
- * Work runs on a worker without access to the world, completions run on the main thread
- * in the box.jobs.Complete system, in submission order within the group of a job. A group counts
- * its jobs in flight, reports them as a task, drops the result of a load a newer request
- * replaced, watches the file a load read and is waited for by a headless frame. This header is
- * private to box modules.
+ * Work runs on a worker without the world, completions on the main thread in box.jobs.Complete, in
+ * submission order per group. A group counts and reports its jobs in flight as a task, drops
+ * replaced loads, watches loaded files and is waited for by a headless frame. Private to box.
  */
 
 #ifndef BOX_JOBS_H
@@ -92,10 +90,9 @@ typedef struct box_job_desc_t {
     box_job_free_t ctx_free;     /**< Frees ctx on the main thread, optional */
     void *ctx;                   /**< Passed to every callback */
     box_job_group_t group;       /**< Group of the job, 0 for the default group */
-    ecs_entity_t entity;         /**< Entity whose newest request the job is, 0 for none: its
-                                  *   completion is skipped when a later job of the group for
-                                  *   the entity was submitted, the request was canceled or the
-                                  *   entity was deleted */
+    ecs_entity_t entity;         /**< Entity the job is the newest request of, 0 for none: the
+                                  *   completion is skipped after a later job of the group for
+                                  *   it, a cancel or its deletion */
     box_job_file_t *file;        /**< File the work reads, in ctx, NULL for none */
 } box_job_desc_t;
 

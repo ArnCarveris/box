@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "render.h"
+#include "render_test.h"
 #include "preprocess.h"
 
 /** Read a file from a NULL terminated list of path and contents pairs.

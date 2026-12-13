@@ -45,10 +45,9 @@ typedef struct box_render_particle_block_t {
                              *   spread */
     float extents[4];       /**< Half size of a box, w the radius of a sphere or disc */
     float acceleration[4];  /**< World acceleration plus gravity, w the seconds of the frame */
-    float color[4];         /**< Display encoded color, 0 to 1, w the X of the shift: the
-                             *   offset added to the live particles before they move, the move
-                             *   of the render origin since their last frame for a world space
-                             *   pool, zero otherwise */
+    float color[4];         /**< Display encoded color, 0 to 1, w the X of the shift added to
+                             *   live particles before they move: the render origin move since
+                             *   the last frame for a world space pool, else zero */
     float speed[2];         /**< Range of the initial speed */
     float size[2];          /**< Range of the diameter */
     float rotation[2];      /**< Range of the initial rotation in degrees */
@@ -71,10 +70,9 @@ typedef struct box_render_particle_block_t {
     uint32_t cards;         /**< Slot of the card words of a ParticleCard pool from the
                              *   start of the pool, its particle slots, 0 for other shapes */
     float wind[4];          /**< World velocity the drag pulls toward, w the drag rate */
-    float turbulence[4];    /**< Acceleration of the wander field, y its frequency scale, z the
-                             *   uniform world scale of the emitter, which multiplies the
-                             *   velocity and force of its ParticleMotion, w 1 over the gust
-                             *   scale of the global wind, 0 when the Wind pulls nothing */
+    float turbulence[4];    /**< Wander field acceleration, y its frequency scale, z the emitter
+                             *   world scale that multiplies its ParticleMotion velocity and
+                             *   force, w 1 over the Wind gust scale, 0 when the Wind pulls none */
     float wander[4];        /**< Phase of the wander field drawn from the seed, offset by the
                              *   displacement of the frame of reference, w the wrapped world X
                              *   offset of the gust field of the global wind */
@@ -306,13 +304,17 @@ box_render_particle_space_t box_render_particles_space(
  * of the mover and place the emitter in that space, from the difference of their translations
  * so a mover far from the origin keeps the precision of the place.
  *
+ * Sets the space of the block and does nothing more outside a mover.
+ *
  * @param world The world
+ * @param space The space of the emitter
  * @param mover The mover
  * @param transform World transform of the emitter
  * @param out The block
  */
 void box_render_particles_ride(
     const ecs_world_t *world,
+    box_render_particle_space_t space,
     ecs_entity_t mover,
     const WorldTransform *transform,
     box_render_particle_block_t *out);

@@ -14,6 +14,7 @@
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC
 #include <stb_image.h>
+#include "reflect.h"
 
 /** Distance the focus moves before the scene probe captures again in these tests */
 #define FOLLOW_DISTANCE (10.0f)

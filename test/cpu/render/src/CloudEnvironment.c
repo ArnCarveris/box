@@ -11,6 +11,9 @@
 #include "draw.h"
 #include "environment.h"
 #include "bake.h"
+#include "atmosphere.h"
+#include "reflect.h"
+#include "render_test.h"
 
 /** A single channel image the layers read, loaded so the null backend has it */
 

@@ -79,34 +79,16 @@ ECS_STRUCT(TileTerrain, {
 #define BOX_TERRAIN_LEVELS (16)
 
 /** Height field drawn as tiles around the WorldFocus entities (or the camera of the first View)
- * with levels of detail, its heights from a node of a texture graph over the world.
+ * with levels of detail, its heights from a node of a texture graph over the world. Height fields
+ * cannot overhang: cliffs are steep slopes, best textured triplanar.
  *
- * Each tile is a TextureGraph of the node on DomainWorld (GraphFloat) over its rectangle with a
- * border of two texels, its first channel the height in meters. Every tile shares the node
- * entities of the graph, so editing a node updates the whole terrain. The rectangles are in the
- * frame of the terrain entity: a terrain without a transform is at the origin of the world, a
- * function of the world position; the Position of the terrain offsets it (only its translation
- * applies). Height fields cannot
- * overhang: cliffs are steep slopes, best textured triplanar.
+ * Each tile is a TextureGraph of the node on DomainWorld (GraphFloat) over its rectangle plus two
+ * texels in the frame of the terrain (offset by its Position); tiles share the node entities. The
+ * material components of the terrain apply, drawn with Scene.shader_features.Terrain.
  *
- * The tiles form a quadtree: a tile of level L has an edge of tile_size * 2^L meters, and splits
- * into the four tiles of level L - 1 while a focus is closer than lod_distance * 2^(L - 1),
- * counting the height of the focus above or below the terrain around it.
- * Tiles are made nearest first, at most budget per frame and while fewer than four times the
- * budget wait for their heights, which the backend evaluates nearest first
- * (TextureGraph.priority), and a coarse tile draws until the
- * finer tiles that replace it have their heights, so the terrain has no holes. Unbounded, the
- * coarsest level reaches lod_distance * 2^(levels - 1) from each focus.
- *
- * The tiles share one grid mesh per resolution and draw in one batch; the vertex stage displaces
- * it by the heights of the tile and takes the normals from them. Near the end of the range of
- * its level a tile morphs into the grid and the heights of the next coarser level, so the
- * levels meet without cracks or pops, and shallow skirts below the edges hide what rounding
- * leaves. The material
- * components of the terrain entity (Rgb, PbrMaterial, PbrTextures, TextureMapping, TextureLayers,
- * ...) apply to its tiles; TextureMapping MappingWorld with a triplanar blend suits steep slopes.
- * The tiles always draw with the terrain shader, with the texture_blend, triplanar and
- * texture_layers of Scene.shader_features.Terrain of their scene.
+ * A tile of level L, tile_size * 2^L wide, splits while a focus (counting its height above the
+ * terrain) is nearer than lod_distance * 2^(L - 1). Coarse tiles draw until finer ones are ready
+ * and morph into the next level near their range end, so levels meet without holes or cracks.
  *
  * @par Masks
  * masks is a second node of the graph, a Vector whose four channels weigh the layers of a
@@ -145,7 +127,8 @@ ECS_STRUCT(Terrain, {
                              *   coarser level twice the one before; 0 for 4 tile sizes,
                              *   clamped to 3 to 16 tile sizes */
     float extent;           /**< Half size of a bounded terrain around the entity in meters along
-                             *   x and z, 0 for an unbounded terrain */
+                             *   x and z, 0 for an unbounded terrain, whose coarsest level
+                             *   reaches lod_distance * 2^(levels - 1) from each focus */
     float max_height;       /**< Highest height of the terrain, the top of the culling bounds of
                              *   the tiles; with min_height 0 or above it for -256 and 1024 */
     float min_height;       /**< Lowest height of the terrain, the bottom of the culling bounds */
@@ -158,18 +141,16 @@ ECS_STRUCT(Terrain, {
                              *   BOX_TERRAIN_QUERY_SCALE times as far */
     bool query_only;        /**< Keep only the query tiles and draw no tiles */
     int32_t query_hold;     /**< Frames the heights box_terrain_request asked for beyond
-                             *   query_radius stay after the last request, 0 for 8: longer
-                             *   keeps what neighboring requests share instead of making it
-                             *   again for each */
+                             *   query_radius stay after the last request, 0 for 8; longer keeps
+                             *   what neighboring requests share instead of remaking it */
 });
 
 /** Makes the height, normal and mask channels of a Terrain readable by world position from the
  * compute and vertex stages of the engine (etc/shaders/include/terrain_sample.wgsl).
  *
- * Each frame the renderer indexes the tiles the terrain draws in a grid per level around its
- * first focus, which points into the heights and the mask atlas the tiles already keep on the
- * GPU, so a sample answers from the finest tile that draws there, as the surface is drawn. A
- * terrain without the tag has no grid and costs nothing extra.
+ * Each frame the renderer indexes the drawn tiles in a grid per level around the first focus,
+ * pointing into the heights and mask atlas already on the GPU, so a sample answers from the finest
+ * drawn tile, as the surface is drawn. A terrain without the tag has no grid and no extra cost.
  *
  * @code
  * hills {
@@ -212,20 +193,13 @@ ECS_STRUCT(TerrainQueryStatus, {
 
 /** @defgroup terrain_query Terrain queries
  *
- * A Terrain keeps CPU copies (TextureReadback) of its heights, and of its masks when it has a
- * masks node, in query tiles of its own: square windows of the height graph at query_spacing
- * within query_radius of every focus and coarser ones further out, made nearest first within
- * the budget, independent of the tiles it draws. So a query gives the same answer whatever the
- * level of detail the terrain draws with.
+ * A Terrain keeps CPU copies (TextureReadback) of its heights and masks in query tiles of its own,
+ * at query_spacing within query_radius of each focus and coarser further out, independent of the
+ * drawn tiles. The finest resident level answers; where none is, a query returns false and out 0.
  *
- * Queries take x and z in the frame of the terrain, the coordinates its height graph is
- * evaluated at: for a terrain without a transform the position in the world, else relative to
- * its Position. Heights are in that frame too.
- * The finest resident level answers; where no level is resident a query returns false and
- * leaves out zero rather than guessing.
- *
- * In script the functions of box.terrain take the terrain entity and f64 coordinates and return
- * 0 where the terrain is not known:
+ * Queries take x and z in the frame of the terrain (relative to its Position) and give heights in
+ * it. In script box.terrain has height, normal_x/y/z, slope (radians), mask (with a channel),
+ * resident (at query_spacing) and known (any level), taking the terrain and f64 x, z, 0 if unknown:
  *
  * @code
  * template Rock {
@@ -239,10 +213,6 @@ ECS_STRUCT(TerrainQueryStatus, {
  *   }
  * }
  * @endcode
- *
- * height(terrain, x, z), normal_x, normal_y and normal_z(terrain, x, z), slope(terrain, x, z) in
- * radians, mask(terrain, x, z, channel), resident(terrain, x, z) and known(terrain, x, z), whether
- * the height there is resident at query_spacing or at any level.
  * @{
  */
 

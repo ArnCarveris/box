@@ -6,6 +6,7 @@
 
 #include "portal_test.h"
 #include "render.h"
+#include "render_test.h"
 #include "portal_marks.h"
 
 /** Create the world of the rooms with the null backend.

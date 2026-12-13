@@ -6,7 +6,7 @@
 // plants are drawn in the original's bytes (linear light) and encoded with oreelse.srgb() for
 // box (README.md, Colors).
 //
-// Every plant has OreFlora and registers in the tile grid (flora.c): a plant on a deposit or on
+// Every plant has an OreTile and registers in the tile grid (flora.c): a plant on a deposit or on
 // a tile another plant took is deleted, and a plant under a building sinks out of sight until
 // the building is gone. oreelse.restart() reloads this script (scenery has OreRunScript) for the
 // scenery and the flora of a new map.
@@ -53,8 +53,10 @@ flora {
   for i in 0..96 {
     const a = floraSeed.f(6.283)
     const rad = 8 + 50 * sqrt(floraSeed.f(1))
-    const cx = cfg.x0 + round((cos(a) * rad - cfg.x0) / cfg.tile) * cfg.tile
-    const cz = cfg.z0 + round((sin(a) * rad - cfg.z0) / cfg.tile) * cfg.tile
+    const col = round((cos(a) * rad - cfg.x0) / cfg.tile)
+    const row = round((sin(a) * rad - cfg.z0) / cfg.tile)
+    const cx = cfg.x0 + col * cfg.tile
+    const cz = cfg.z0 + row * cfg.tile
     const sr = round(oreelse.srgb(floor(86 + floraSeed.f(30))))
     const sg = round(oreelse.srgb(floor(68 + floraSeed.f(22))))
     const sb = round(oreelse.srgb(floor(74 + floraSeed.f(26))))
@@ -64,15 +66,17 @@ flora {
       Rotation: {0, floraSeed.f(6.283), 0}
       Scale: {1, 1, 1}
       Frondstalk: {height: 1.75 + floraSeed.f(0.85), stalkTint: {sr, sg, sb}}
-      OreFlora: {row: -1, col: -1}
+      OreTile: {layer: Flora, row: row, col: col}
     }
   }
 
   for i in 0..200 {
     const a = floraSeed.f(6.283)
     const rad = 8 + 50 * sqrt(floraSeed.f(1))
-    const cx = cfg.x0 + round((cos(a) * rad - cfg.x0) / cfg.tile) * cfg.tile
-    const cz = cfg.z0 + round((sin(a) * rad - cfg.z0) / cfg.tile) * cfg.tile
+    const col = round((cos(a) * rad - cfg.x0) / cfg.tile)
+    const row = round((sin(a) * rad - cfg.z0) / cfg.tile)
+    const cx = cfg.x0 + col * cfg.tile
+    const cz = cfg.z0 + row * cfg.tile
     const nr = round(oreelse.srgb(floor(132 + floraSeed.f(38))))
     const ng = round(oreelse.srgb(floor(114 + floraSeed.f(30))))
     const nb = round(oreelse.srgb(floor(106 + floraSeed.f(28))))
@@ -82,15 +86,17 @@ flora {
       Rotation: {0, floraSeed.f(6.283), 0}
       Scale: {1, 1, 1}
       Ashcup: {size: 0.52 + floraSeed.f(0.34), nubTint: {nr, ng, nb}}
-      OreFlora: {row: -1, col: -1}
+      OreTile: {layer: Flora, row: row, col: col}
     }
   }
 
   for i in 0..84 {
     const a = floraSeed.f(6.283)
     const rad = 8 + 50 * sqrt(floraSeed.f(1))
-    const cx = cfg.x0 + round((cos(a) * rad - cfg.x0) / cfg.tile) * cfg.tile
-    const cz = cfg.z0 + round((sin(a) * rad - cfg.z0) / cfg.tile) * cfg.tile
+    const col = round((cos(a) * rad - cfg.x0) / cfg.tile)
+    const row = round((sin(a) * rad - cfg.z0) / cfg.tile)
+    const cx = cfg.x0 + col * cfg.tile
+    const cz = cfg.z0 + row * cfg.tile
     const br = round(oreelse.srgb(floor(146 + floraSeed.f(40))))
     const bg = round(oreelse.srgb(floor(134 + floraSeed.f(34))))
     const bb = round(oreelse.srgb(floor(126 + floraSeed.f(30))))
@@ -100,7 +106,7 @@ flora {
       Rotation: {0, floraSeed.f(6.283), 0}
       Scale: {1, 1, 1}
       Quillbulb: {size: 0.5 + floraSeed.f(0.3), bulbTint: {br, bg, bb}}
-      OreFlora: {row: -1, col: -1}
+      OreTile: {layer: Flora, row: row, col: col}
     }
   }
 }

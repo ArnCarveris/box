@@ -13,6 +13,8 @@
 
 #include "gpu_environment.h"
 #include "gpu_bake.h"
+#include "gpu_draw.h"
+#include "gpu_texture.h"
 #include "gpu_portal_stencil.h"
 #include <math.h>
 
@@ -27,8 +29,7 @@
 struct box_gpu_env_process_t {
     WGPUBindGroupLayout sh_layout;  /**< Binds a mip level and the SH buffer */
     WGPUPipelineLayout sh_pipeline_layout; /**< Pipeline layout of the SH projection */
-    WGPUComputePipeline sh;         /**< SH projection, NULL until the bake shader exists */
-    int32_t revision;               /**< Revision of the shader the pipeline was made with */
+    box_gpu_compute_set_t sh;       /**< SH projection, NULL until the bake shader exists */
     ecs_map_t sources;              /**< Resolution to the box_gpu_reflect_t* source cube a Ggx
                                      *   cubemap of that resolution is box filtered into */
     ecs_vec_t due;                  /**< box_gpu_environment_t* processed by a packet */
@@ -37,8 +38,7 @@ struct box_gpu_env_process_t {
 struct box_gpu_env_background_t {
     WGPUBindGroupLayout layout;     /**< Binds the view uniforms, the cube and the sampler */
     WGPUPipelineLayout pipeline_layout; /**< Pipeline layout of the background */
-    ecs_vec_t pipelines;            /**< box_gpu_blit_t, the background per color format */
-    int32_t revision;               /**< Revision of the shader of the pipelines */
+    box_gpu_pipeline_set_t pipelines; /**< The background per color format */
 };
 
 /** Release a cubemap, its views and buffers.
@@ -49,6 +49,7 @@ static void box_gpu_environment_free(
     box_gpu_environment_t *e)
 {
     box_gpu_reflect_release(&e->chain);
+    box_gpu_group_release(&e->background_group);
     wgpuBufferRelease(e->params);
     wgpuTextureViewRelease(e->cube);
     ecs_os_free(e);
@@ -108,22 +109,6 @@ void box_gpu_environment_init(
     });
 }
 
-/** Release the background pipelines of every color format.
- *
- * @param s The background state
- */
-static void box_gpu_env_background_reset(
-    box_gpu_env_background_t *s)
-{
-    int32_t i;
-    for (i = 0; i < ecs_vec_count(&s->pipelines); i ++) {
-        box_gpu_blit_t *b = ecs_vec_get_t(&s->pipelines, box_gpu_blit_t, i);
-        BOX_GPU_RELEASE(b->pipeline, wgpuRenderPipelineRelease);
-    }
-
-    ecs_vec_clear(&s->pipelines);
-}
-
 /** Release the background pipelines and layouts.
  *
  * @param gpu The backend
@@ -136,8 +121,7 @@ static void box_gpu_env_background_fini(
         goto done;
     }
 
-    box_gpu_env_background_reset(s);
-    ecs_vec_fini_t(NULL, &s->pipelines, box_gpu_blit_t);
+    box_gpu_pipeline_set_fini(&s->pipelines);
     wgpuPipelineLayoutRelease(s->pipeline_layout);
     wgpuBindGroupLayoutRelease(s->layout);
     ecs_os_free(s);
@@ -165,7 +149,7 @@ static void box_gpu_env_process_fini(
 
     ecs_map_fini(&s->sources);
     ecs_vec_fini_t(NULL, &s->due, box_gpu_environment_t*);
-    BOX_GPU_RELEASE(s->sh, wgpuComputePipelineRelease);
+    box_gpu_compute_set_release(&s->sh);
 
     wgpuPipelineLayoutRelease(s->sh_pipeline_layout);
     wgpuBindGroupLayoutRelease(s->sh_layout);
@@ -297,22 +281,8 @@ bool box_gpu_environment_ready(
     }
 
     box_gpu_env_process_t *s = box_gpu_env_process_get(gpu);
-    if (!s->sh || s->revision != shader->revision) {
-        WGPUComputePipeline *current = &s->sh;
-        WGPUComputePipeline next = box_gpu_compute_pipeline(gpu,
-            &(WGPUComputePipelineDescriptor){
-                .layout = s->sh_pipeline_layout,
-                .compute = {
-                    .module = shader->module,
-                    .entryPoint = { .data = "environment_sh", .length = WGPU_STRLEN }
-                }
-            });
-        if (box_gpu_compute_pipelines_swap(&current, &next, 1)) {
-            s->revision = shader->revision;
-        }
-    }
-
-    result = s->sh != NULL;
+    box_gpu_compute_entry_t entry = { s->sh_pipeline_layout, "environment_sh" };
+    result = box_gpu_compute_set_update(gpu, &s->sh, BOX_RENDER_SHADER_BAKE, &entry, 1);
 done:
     return result;
 }
@@ -396,7 +366,7 @@ static void box_gpu_env_record(
             { .binding = 11, .textureView = levels[level] }
         }
     });
-    wgpuComputePassEncoderSetPipeline(pass, s->sh);
+    wgpuComputePassEncoderSetPipeline(pass, s->sh.pipelines[0]);
     wgpuComputePassEncoderSetBindGroup(pass, 0, group, 0, NULL);
     wgpuComputePassEncoderDispatchWorkgroups(pass, 1, 1, 1);
     wgpuComputePassEncoderEnd(pass);
@@ -471,12 +441,12 @@ done:
     return;
 }
 
-const box_gpu_environment_t* box_gpu_environment_of(
+box_gpu_environment_t* box_gpu_environment_of(
     box_gpu_t *gpu,
     const box_render_view_t *v)
 {
-    const box_gpu_environment_t *e = v->environment.handle
-        ? box_gpu_environment_get(gpu, v->environment.handle)
+    box_gpu_environment_t *e = v->environment.handle
+        ? ecs_map_get_deref(&gpu->environments, box_gpu_environment_t, v->environment.handle)
         : NULL;
 
     return e && e->processed ? e : NULL;
@@ -539,7 +509,6 @@ static box_gpu_env_background_t* box_gpu_env_background_get(
     s->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 3, .entries = entries });
     s->pipeline_layout = box_gpu_pipeline_layout1(gpu, s->layout);
-    ecs_vec_init_t(NULL, &s->pipelines, box_gpu_blit_t, 0);
     gpu->environment_background = s;
 done:
     return s;
@@ -558,63 +527,15 @@ static WGPURenderPipeline box_gpu_env_background_pipeline(
     box_gpu_env_background_t *s,
     WGPUTextureFormat format)
 {
-    box_gpu_shader_t *shader = ecs_map_get_deref(
-        &gpu->shaders, box_gpu_shader_t, BOX_RENDER_SHADER_ENVIRONMENT);
-    WGPURenderPipeline result = NULL;
-    int32_t i;
-    if (!shader || !shader->module) {
-        goto done;
-    }
-
-    if (s->revision != shader->revision) {
-        box_gpu_env_background_reset(s);
-        s->revision = shader->revision;
-    }
-
-    for (i = 0; i < ecs_vec_count(&s->pipelines); i ++) {
-        box_gpu_blit_t *b = ecs_vec_get_t(&s->pipelines, box_gpu_blit_t, i);
-        if (b->format == format) {
-            result = b->pipeline;
-            goto done;
-        }
-    }
-
-    WGPUColorTargetState target = { .format = format, .writeMask = WGPUColorWriteMask_All };
-    WGPUFragmentState fragment = {
-        .module = shader->module,
-        .entryPoint = { .data = "background_fs", .length = WGPU_STRLEN },
-        .targetCount = 1,
-        .targets = &target
-    };
-    WGPUDepthStencilState depth = {
-        .format = BOX_GPU_DEPTH_FORMAT,
-        .depthWriteEnabled = WGPUOptionalBool_False,
-        .depthCompare = WGPUCompareFunction_Always,
-        .stencilFront = box_gpu_portal_stencil_face(),
-        .stencilBack = box_gpu_portal_stencil_face(),
-        .stencilReadMask = BOX_RENDER_STENCIL_REGION,
-        .stencilWriteMask = 0
-    };
-    result = box_gpu_render_pipeline(gpu, &(WGPURenderPipelineDescriptor){
+    return box_gpu_pipeline_set_get(gpu, &s->pipelines, 0, &(box_gpu_pass_desc_t){
+        .shader = BOX_RENDER_SHADER_ENVIRONMENT,
+        .portal = true,
         .layout = s->pipeline_layout,
-        .vertex = {
-            .module = shader->module,
-            .entryPoint = { .data = "background_vs", .length = WGPU_STRLEN }
-        },
-        .primitive = { .topology = WGPUPrimitiveTopology_TriangleList },
-        .depthStencil = &depth,
-        .multisample = { .count = 1, .mask = 0xFFFFFFFF },
-        .fragment = &fragment
+        .vertex = "background_vs",
+        .fragment = "background_fs",
+        .format = format,
+        .depth = WGPUCompareFunction_Always
     });
-    if (result) {
-        *ecs_vec_append_t(NULL, &s->pipelines, box_gpu_blit_t) = (box_gpu_blit_t){
-            .format = format,
-            .pipeline = result
-        };
-    }
-
-done:
-    return result;
 }
 
 bool box_gpu_environment_draw_background(
@@ -624,7 +545,7 @@ bool box_gpu_environment_draw_background(
     const box_render_view_t *v,
     uint32_t offset)
 {
-    const box_gpu_environment_t *e = v->environment.background
+    box_gpu_environment_t *e = v->environment.background
         ? box_gpu_environment_of(gpu, v)
         : NULL;
     box_gpu_env_background_t *s = e ? box_gpu_env_background_get(gpu) : NULL;
@@ -639,15 +560,10 @@ bool box_gpu_environment_draw_background(
         { .binding = 5, .textureView = e->cube },
         { .binding = 6, .sampler = gpu->reflect_sampler }
     };
-    WGPUBindGroup group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-        .layout = s->layout,
-        .entryCount = 3,
-        .entries = entries
-    });
+    WGPUBindGroup group = box_gpu_group_get(gpu, &e->background_group, s->layout, entries, 3);
     wgpuRenderPassEncoderSetPipeline(pass, pipeline);
     wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 1, &offset);
     wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
-    wgpuBindGroupRelease(group);
     gpu->pending.backgrounds ++;
 done:
 

@@ -16,6 +16,7 @@
 #include "benchmark.h"
 #include "../jobs/jobs.h"
 #include "../render/render.h"
+#include "../render/stats.h"
 #include "stats.h"
 #include <math.h>
 #include <stdio.h>

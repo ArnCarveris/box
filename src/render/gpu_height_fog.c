@@ -5,6 +5,8 @@
  */
 
 #include "gpu_effects.h"
+#include "gpu_atmosphere.h"
+#include "gpu_fog_volume.h"
 
 #ifdef BOX_RENDER_WGPU
 

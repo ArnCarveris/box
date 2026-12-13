@@ -16,6 +16,7 @@
 ECS_COMPONENT_DECLARE(TextureStatus);
 ECS_COMPONENT_DECLARE(TextureRegistry);
 ECS_COMPONENT_DECLARE(TexturePixels);
+ECS_COMPONENT_DECLARE(TextureEntry);
 
 /** Loading textures a timed out headless wait names in its warning */
 #define BOX_TEXTURE_WARN_NAMES (4)
@@ -28,23 +29,13 @@ static void box_textures_free(
     void *ptr)
 {
     box_textures_t *t = ptr;
-    ecs_map_iter_t it = ecs_map_iter(&t->textures);
-    while (ecs_map_next(&it)) {
-        box_texture_t *tex = ecs_map_ptr(&it);
-        ecs_os_free(tex->pixels);
-        box_texture_graph_clear(t, tex);
-        ecs_os_free(tex);
-    }
-
-    it = ecs_map_iter(&t->gen_dirty);
+    ecs_map_iter_t it = ecs_map_iter(&t->gen_dirty);
     while (ecs_map_next(&it)) {
         ecs_os_free(ecs_map_ptr(&it));
     }
 
     ecs_map_fini(&t->gen_dirty);
     box_texture_graphs_fini(t);
-    box_texture_readbacks_fini(t);
-    ecs_map_fini(&t->textures);
     ecs_vec_fini_t(NULL, &t->queued, ecs_entity_t);
     ecs_vec_fini_t(NULL, &t->released, uint32_t);
     ecs_vec_fini_t(NULL, &t->free_handles, uint32_t);
@@ -73,7 +64,7 @@ uint32_t box_textures_handle(
         goto done;
     }
 
-    tex = ecs_map_get_deref(&t->textures, box_texture_t, e);
+    tex = box_texture_entry(t, e);
     if (tex && tex->sent) {
         result = tex->handle;
     }
@@ -86,9 +77,7 @@ uint32_t box_textures_revision(
     const box_textures_t *t,
     ecs_entity_t e)
 {
-    const box_texture_t *tex = t && e
-        ? ecs_map_get_deref(&t->textures, box_texture_t, e)
-        : NULL;
+    const box_texture_t *tex = box_texture_entry(t, e);
 
     return tex ? tex->revision : 0;
 }
@@ -251,9 +240,7 @@ static void box_texture_complete(
 {
     box_texture_job_t *job = ctx;
     box_textures_t *t = box_textures_get(world);
-    box_texture_t *tex = t
-        ? ecs_map_get_deref(&t->textures, box_texture_t, job->entity)
-        : NULL;
+    box_texture_t *tex = box_texture_entry(t, job->entity);
     if (!tex) {
         goto done;
     }
@@ -288,24 +275,173 @@ static void box_texture_job_free(
     ecs_os_free(job);
 }
 
-/** Get the registry entry of a texture entity, creating it on first use.
- *
- * @param t The registry
- * @param e The texture entity
- * @return The entry
- */
 box_texture_t* box_texture_entry(
-    box_textures_t *t,
+    const box_textures_t *t,
     ecs_entity_t e)
 {
-    box_texture_t *tex = ecs_map_get_deref(&t->textures, box_texture_t, e);
-    if (!tex) {
-        tex = ecs_os_calloc_t(box_texture_t);
-        tex->entity = e;
-        ecs_map_insert_ptr(&t->textures, e, tex);
-    }
+    const TextureEntry *entry = t && e && ecs_is_alive(t->world, e)
+        ? ecs_get(t->world, e, TextureEntry)
+        : NULL;
 
-    return tex;
+    return entry ? entry->texture : NULL;
+}
+
+/** Free a registry entry and the image, graph and reached entities it owns.
+ *
+ * @param tex The entry, may be NULL
+ */
+static void box_texture_entry_free(
+    box_texture_t *tex)
+{
+    if (tex) {
+        ecs_os_free(tex->pixels);
+        box_texture_graph_free(tex->graph);
+        ecs_vec_fini_t(NULL, &tex->reached, ecs_entity_t);
+        ecs_os_free(tex);
+    }
+}
+
+/** Create the registry entries of TextureEntry components.
+ *
+ * @param ptr The components
+ * @param count Number of components
+ * @param ti Type info
+ */
+static void box_texture_entry_ctor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    TextureEntry *entries = ptr;
+    int32_t i;
+    (void)ti;
+    for (i = 0; i < count; i ++) {
+        entries[i].texture = ecs_os_calloc_t(box_texture_t);
+    }
+}
+
+/** Free the registry entries of TextureEntry components.
+ *
+ * @param ptr The components
+ * @param count Number of components
+ * @param ti Type info
+ */
+static void box_texture_entry_dtor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    TextureEntry *entries = ptr;
+    int32_t i;
+    (void)ti;
+    for (i = 0; i < count; i ++) {
+        box_texture_entry_free(entries[i].texture);
+    }
+}
+
+/** Move TextureEntry components into constructed ones, freeing the entries they had.
+ *
+ * @param dst The destination components
+ * @param src The source components, left without an entry
+ * @param count Number of components
+ * @param ti Type info
+ */
+static void box_texture_entry_move(
+    void *dst,
+    void *src,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    TextureEntry *d = dst, *s = src;
+    int32_t i;
+    (void)ti;
+    for (i = 0; i < count; i ++) {
+        box_texture_entry_free(d[i].texture);
+        d[i].texture = s[i].texture;
+        s[i].texture = NULL;
+    }
+}
+
+/** Move TextureEntry components into unconstructed ones.
+ *
+ * @param dst The destination components
+ * @param src The source components, left without an entry
+ * @param count Number of components
+ * @param ti Type info
+ */
+static void box_texture_entry_move_ctor(
+    void *dst,
+    void *src,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    TextureEntry *d = dst, *s = src;
+    int32_t i;
+    (void)ti;
+    for (i = 0; i < count; i ++) {
+        d[i].texture = s[i].texture;
+        s[i].texture = NULL;
+    }
+}
+
+/** Keep the entries of copied TextureEntry components: an entry belongs to one entity.
+ *
+ * @param dst The destination components
+ * @param src The source components
+ * @param count Number of components
+ * @param ti Type info
+ */
+static void box_texture_entry_copy(
+    void *dst,
+    const void *src,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    (void)dst;
+    (void)src;
+    (void)count;
+    (void)ti;
+}
+
+/** Give the entries of added TextureEntry components their entity.
+ *
+ * @param it The iterator of the hook
+ */
+static void box_texture_entry_on_add(
+    ecs_iter_t *it)
+{
+    TextureEntry *entries = ecs_field(it, TextureEntry, 0);
+    int32_t i;
+    for (i = 0; i < it->count; i ++) {
+        entries[i].texture->entity = it->entities[i];
+    }
+}
+
+/** Release the backend image and graph of removed registry entries, outside of world fini.
+ *
+ * @param it The iterator of the hook
+ */
+static void box_texture_entry_on_remove(
+    ecs_iter_t *it)
+{
+    box_textures_t *t = ecs_is_fini(it->world) ? NULL : box_textures_get(it->world);
+    TextureEntry *entries = ecs_field(it, TextureEntry, 0);
+    int32_t i;
+    for (i = 0; t && i < it->count; i ++) {
+        box_texture_t *tex = entries[i].texture;
+        if (tex->handle && tex->graph_sent) {
+            *ecs_vec_append_t(NULL, &t->graph_released, uint32_t) = tex->handle;
+        }
+
+        if (tex->handle) {
+            *ecs_vec_append_t(NULL, &t->released, uint32_t) = tex->handle;
+            ecs_map_remove(&t->handles, tex->handle);
+            t->bind_serial ++;
+        }
+
+        box_texture_graphs_touch(t, it->entities[i]);
+        box_texture_graph_clear(t, tex);
+    }
 }
 
 /** Fail the load of a texture without a job, dropping the result of the load in flight.
@@ -321,7 +457,6 @@ void box_texture_fail(
     ecs_entity_t e,
     const char *error)
 {
-    box_texture_t *tex = box_texture_entry(t, e);
     box_job_cancel(world, t->loads, e);
     ecs_err("%s", error);
     box_texture_status(world, e, LoadFailed, box_texture_revision(world, e), error);
@@ -367,7 +502,6 @@ static void box_texture_submit(
     ecs_entity_t e,
     box_texture_job_t *job)
 {
-    box_texture_t *tex = box_texture_entry(t, e);
     int32_t revision = box_texture_revision(world, e);
     job->entity = e;
     box_texture_status(world, e, LoadPending, revision, NULL);
@@ -600,6 +734,10 @@ static void box_texture_set_pixels(
     box_texture_t *tex = box_texture_entry(t, e);
     int32_t size = pixels->width * pixels->height * (pixels->single_channel ? 1 : 4);
     box_job_cancel(world, t->loads, e);
+    if (!tex) {
+        goto done;
+    }
+
     ecs_os_free(tex->pixels);
     tex->pixels = NULL;
     if (!pixels->pixels || pixels->width <= 0 || pixels->height <= 0) {
@@ -643,14 +781,23 @@ void box_textures_reload(
     ecs_world_t *world,
     box_textures_t *t)
 {
-    ecs_map_iter_t it = ecs_map_iter(&t->textures);
-    while (ecs_map_next(&it)) {
-        box_texture_t *tex = ecs_map_ptr(&it);
-        tex->sent = false;
-        if (ecs_is_alive(world, tex->entity)) {
-            box_texture_load(world, t, tex->entity);
+    ecs_vec_t entities;
+    int32_t i;
+    ecs_vec_init_t(NULL, &entities, ecs_entity_t, 0);
+    ecs_iter_t it = ecs_query_iter(world, t->entries);
+    while (ecs_query_next(&it)) {
+        const TextureEntry *entries = ecs_field(&it, TextureEntry, 0);
+        for (i = 0; i < it.count; i ++) {
+            entries[i].texture->sent = false;
+            *ecs_vec_append_t(NULL, &entities, ecs_entity_t) = it.entities[i];
         }
     }
+
+    for (i = 0; i < ecs_vec_count(&entities); i ++) {
+        box_texture_load(world, t, *ecs_vec_get_t(&entities, ecs_entity_t, i));
+    }
+
+    ecs_vec_fini_t(NULL, &entities, ecs_entity_t);
 }
 
 /** Load the image of a texture again whose file changed, called by the file watch.
@@ -721,64 +868,40 @@ done:
     return;
 }
 
-/** Forget the registry entry of a texture and release its backend image.
+/** Forget a texture entity that stays alive without a source: remove its registry entry,
+ * which releases its backend image, its Texture and its TextureStatus.
  *
  * @param world The world or a stage
- * @param t The registry
  * @param e The texture entity
- * @param alive The entity stays alive, so it loses its Texture and TextureStatus
  */
 static void box_texture_forget(
     ecs_world_t *world,
-    box_textures_t *t,
-    ecs_entity_t e,
-    bool alive)
+    ecs_entity_t e)
 {
-    box_texture_t *tex = ecs_map_get_deref(&t->textures, box_texture_t, e);
-    if (tex) {
-        if (tex->handle && tex->graph_sent) {
-            *ecs_vec_append_t(NULL, &t->graph_released, uint32_t) = tex->handle;
-        }
-
-        if (tex->handle) {
-            *ecs_vec_append_t(NULL, &t->released, uint32_t) = tex->handle;
-            ecs_map_remove(&t->handles, tex->handle);
-            t->bind_serial ++;
-        }
-
-        ecs_map_remove(&t->textures, e);
-        box_texture_graphs_touch(t, e);
-        ecs_os_free(tex->pixels);
-        box_texture_graph_clear(t, tex);
-        ecs_os_free(tex);
-    }
-
-    if (alive) {
-        ecs_remove(world, e, Texture);
-        ecs_remove(world, e, TextureStatus);
-    }
+    ecs_remove(world, e, TextureEntry);
+    ecs_remove(world, e, Texture);
+    ecs_remove(world, e, TextureStatus);
 }
 
-/** Forget the textures whose TexturePixels is removed, unless a TexturePath or a TextureGen
- * stays to load them.
+/** Forget the textures that stay alive whose TexturePixels is removed, unless a TexturePath,
+ * a TextureGen or a TextureGraph stays to load them.
  *
  * @param it The iterator of the observer
  */
 static void BoxTexturePixelsOnRemove(
     ecs_iter_t *it)
 {
-    box_textures_t *t = box_textures_get(it->world);
     bool alive = it->other_table && ecs_table_get_type(it->other_table)->count;
     bool keep = alive && (ecs_table_has_id(it->world, it->other_table, ecs_id(TexturePath)) ||
         ecs_table_has_id(it->world, it->other_table, ecs_id(TextureGen)) ||
         ecs_table_has_id(it->world, it->other_table, ecs_id(TextureGraph)));
     int32_t i;
-    if (!t || keep || ecs_is_fini(it->world)) {
+    if (!alive || keep || ecs_is_fini(it->world)) {
         goto done;
     }
 
     for (i = 0; i < it->count; i ++) {
-        box_texture_forget(it->stage, t, it->entities[i], alive);
+        box_texture_forget(it->stage, it->entities[i]);
     }
 
 done:
@@ -854,8 +977,8 @@ static void box_texture_pixels_move(
     }
 }
 
-/** Forget the textures whose TexturePath or TextureGen is removed and release their backend
- * image; one that keeps the other or a TextureGraph loads from it instead, keeping its entry.
+/** Forget the textures whose TexturePath or TextureGen is removed; one that keeps the other, a
+ * TextureGraph or TexturePixels loads from it instead, keeping its entry.
  *
  * A removed TextureGen, also on deletion of its entity, is marked, so the next update fails the
  * textures derived from it that were not deleted with it and got no source back.
@@ -872,6 +995,8 @@ static void BoxTextureOnRemove(
     bool keep = alive && ecs_table_has_id(it->world, it->other_table, other);
     bool graph = alive &&
         ecs_table_has_id(it->world, it->other_table, ecs_id(TextureGraph));
+    bool pixels = alive &&
+        ecs_table_has_id(it->world, it->other_table, ecs_id(TexturePixels));
     int32_t i;
     if (!t || ecs_is_fini(it->world)) {
         goto done;
@@ -889,9 +1014,11 @@ static void BoxTextureOnRemove(
         } else if (keep) {
             box_texture_request(it->stage, t, e, ecs_get(it->world, e, TexturePath));
             continue;
+        } else if (pixels) {
+            *ecs_vec_append_t(NULL, &t->reload, ecs_entity_t) = e;
+        } else if (alive) {
+            box_texture_forget(it->stage, e);
         }
-
-        box_texture_forget(it->stage, t, e, alive);
     }
 
     for (i = 0; !is_path && i < it->count; i ++) {
@@ -905,8 +1032,8 @@ done:
     return;
 }
 
-/** Forget the textures whose TextureGraph is removed and release their backend image and
- * graph; one that keeps a TexturePath or a TextureGen loads from it once the graph is gone.
+/** Forget the textures whose TextureGraph is removed; one that keeps a TexturePath, a
+ * TextureGen or TexturePixels releases its graph and loads from them once the graph is gone.
  *
  * @param it The iterator of the observer
  */
@@ -916,15 +1043,16 @@ static void BoxTextureGraphOnRemove(
     box_textures_t *t = box_textures_get(it->world);
     bool alive = it->other_table && ecs_table_get_type(it->other_table)->count;
     bool keep = alive && (ecs_table_has_id(it->world, it->other_table, ecs_id(TexturePath)) ||
-        ecs_table_has_id(it->world, it->other_table, ecs_id(TextureGen)));
+        ecs_table_has_id(it->world, it->other_table, ecs_id(TextureGen)) ||
+        ecs_table_has_id(it->world, it->other_table, ecs_id(TexturePixels)));
     int32_t i;
-    if (!t || ecs_is_fini(it->world)) {
+    if (!t || !alive || ecs_is_fini(it->world)) {
         goto done;
     }
 
     for (i = 0; i < it->count; i ++) {
         ecs_entity_t e = it->entities[i];
-        box_texture_t *tex = ecs_map_get_deref(&t->textures, box_texture_t, e);
+        box_texture_t *tex = box_texture_entry(t, e);
         if (keep && tex) {
             if (tex->handle && tex->graph_sent) {
                 *ecs_vec_append_t(NULL, &t->graph_released, uint32_t) = tex->handle;
@@ -935,7 +1063,7 @@ static void BoxTextureGraphOnRemove(
             continue;
         }
 
-        box_texture_forget(it->stage, t, e, alive);
+        box_texture_forget(it->stage, e);
     }
 
 done:
@@ -1279,6 +1407,21 @@ void BoxTextureImport(
     ECS_IMPORT(world, BoxCurve);
 
     box_texture_register(world);
+    ECS_COMPONENT_DEFINE(world, TextureEntry);
+    ecs_add_pair(world, ecs_id(TextureEntry), EcsOnInstantiate, EcsDontInherit);
+    ecs_set_hooks(world, TextureEntry, {
+        .ctor = box_texture_entry_ctor,
+        .dtor = box_texture_entry_dtor,
+        .copy = box_texture_entry_copy,
+        .move = box_texture_entry_move,
+        .move_ctor = box_texture_entry_move_ctor,
+        .on_add = box_texture_entry_on_add,
+        .on_remove = box_texture_entry_on_remove
+    });
+    ecs_add_pair(world, ecs_id(TexturePath), EcsWith, ecs_id(TextureEntry));
+    ecs_add_pair(world, ecs_id(TextureGen), EcsWith, ecs_id(TextureEntry));
+    ecs_add_pair(world, ecs_id(TextureGraph), EcsWith, ecs_id(TextureEntry));
+    ecs_add_pair(world, ecs_id(TexturePixels), EcsWith, ecs_id(TextureEntry));
     box_render_texture_observers(world);
     box_owned_hooks(world, TexturePath, BOX_OWNED_STR(TexturePath, path));
     box_owned_hooks(world, TextureGen, BOX_OWNED_VEC(TextureGen, layers, TextureGenLayer),
@@ -1304,7 +1447,7 @@ void BoxTextureImport(
 
     box_texture_decode_init();
     box_textures_t *t = ecs_os_calloc_t(box_textures_t);
-    ecs_map_init(&t->textures, NULL);
+    t->world = world;
     ecs_vec_init_t(NULL, &t->queued, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &t->released, uint32_t, 0);
     ecs_vec_init_t(NULL, &t->free_handles, uint32_t, 0);
@@ -1312,6 +1455,11 @@ void BoxTextureImport(
     ecs_vec_init_t(NULL, &t->readback_dirty, ecs_entity_t, 0);
     ecs_map_init(&t->handles, NULL);
     t->next_handle = 1;
+    t->entries = ecs_query(world, {
+        .entity = ecs_entity(world, { .name = "Entries" }),
+        .terms = {{ .id = ecs_id(TextureEntry), .inout = EcsIn }},
+        .cache_kind = EcsQueryCacheAuto
+    });
     t->gen_query = ecs_query(world, {
         .entity = ecs_entity(world, { .name = "Gens" }),
         .terms = {{ .id = ecs_id(TextureGen), .inout = EcsIn }},
