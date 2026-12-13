@@ -123,6 +123,20 @@
 #define BOX_PCG_PASS_IMPORT (1u)
 #define BOX_PCG_PASS_PRE (2u)
 #define BOX_PCG_PASS_WALK (3u)
+#define BOX_PCG_PASS_FIXED (4u)
+
+/** Words of a fixed point of a job: x, z, y above the ground, rotation, scale, item, id, the
+ * anchor of its gate plus one, 0 for none, and the job */
+#define BOX_PCG_FIXED_WORDS (12)
+#define BOX_PCG_F_X (0)
+#define BOX_PCG_F_Z (1)
+#define BOX_PCG_F_Y (2)
+#define BOX_PCG_F_ROTATION (3)
+#define BOX_PCG_F_SCALE (6)
+#define BOX_PCG_F_ITEM (7)
+#define BOX_PCG_F_ID (8)
+#define BOX_PCG_F_ANCHOR (10)
+#define BOX_PCG_F_JOB (11)
 
 /** Words of a dispatch: mode, stratum, first word of its work or imports, ranges or imports,
  * threads, threads of a row of workgroups, jobs, first word of the jobs */
@@ -151,6 +165,8 @@ typedef struct box_pcg_batch_t {
     int32_t jobs;              /**< Jobs */
     uint32_t entry_words;      /**< Words of the entries of the jobs */
     uint32_t record_words;     /**< Words of the counters and records of the jobs */
+    ecs_vec_t anchors;         /**< ecs_entity_t, the TerrainAnchor entities whose gates the
+                                *   fixed points and imports read, by slot */
 } box_pcg_batch_t;
 
 /** The counters and records of a batch the GPU ran, read back */
@@ -276,6 +292,9 @@ typedef struct box_pcg_gpu_t {
     uint64_t reads[BOX_PCG_CLASSES]; /**< Kinds the jobs of a class import, by link */
     uint64_t hash;             /**< Hash of the words and the items */
     bool valid;                /**< Compiled without an operation the GPU cannot run */
+    bool regions;              /**< The layout runs productions on regions, whose instances
+                                *   are fixed points of the jobs */
+    int32_t base_items;        /**< Items of its places, before those of its fixed points */
     int32_t demoted;           /**< Places moved to a finer class by a relation or a group */
     int32_t clamped;           /**< Strata whose margin was clamped to a tile */
 } box_pcg_gpu_t;
@@ -362,6 +381,19 @@ void box_pcg_gpu_compile(
     const double frame[3],
     double tile_size,
     box_pcg_gpu_t *out);
+
+/** Get the instances the layout of a pcg.Area placed on the GPU placed on its regions, which
+ * the GPU grounds (area.c).
+ *
+ * @param world The world
+ * @param area The pcg.Area entity
+ * @param count Receives the number of instances
+ * @return The instances, NULL for none
+ */
+const box_pcg_fixed_t* box_pcg_area_fixed(
+    const ecs_world_t *world,
+    ecs_entity_t area,
+    int32_t *count);
 
 /** Compile the program of a pcg.Area that was evaluated to a placement program.
  *

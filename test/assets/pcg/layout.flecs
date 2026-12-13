@@ -1,0 +1,93 @@
+// A level terrain 2 m high sampled on the GPU, a road along X and the lots along it, for the
+// layout tests of test/gpu/render/src/Placement.c: grades read the authored ground through GPU
+// anchors, houses are fixed points the jobs ground, and gates on the height of the authored
+// ground keep or hide lots. The tests add the areas below the terrain.
+
+using box.transform
+using box.geometry
+using box.material
+using box.texture
+using box.terrain
+using box.camera
+using box.view
+using box.light
+using box.world
+
+prefab LyHouse {}
+
+lay_land {
+  height { nodes.Constant: {value: {2, 2, 2, 2}} }
+  Terrain: {height: height, tile_size: 16, resolution: 17, levels: 3, lod_distance: 64,
+            min_height: -10, max_height: 20, budget: 64}
+  TerrainSampled
+  Rgb: {120, 140, 90}
+  PbrMaterial: {roughness: 1}
+
+  road {
+    Path3D: {start: {-40, 0, 0}, segments: [{kind: Line, end: {40, 0, 0}}]}
+    TerrainArea: {width: 6}
+  }
+}
+
+lay_walker {
+  Position: {0, 20, 0}
+  Camera: {fov: 60, near_: 0.1, far_: 2000}
+  WorldFocus
+}
+
+lay_view {
+  View: {camera: lay_walker, clear: {enabled: true, color: {20, 30, 60, 255}}}
+}
+
+lay_sun {
+  Rotation: {1.0, 0.6, 0}
+  DirectionalLight: {intensity: 3.14}
+}
+
+// A house centered on the site of a lot
+LySite {
+  pcg.Rule
+  house { pcg.Place: {items: [{LyHouse, 1}], fit: Center} }
+}
+
+// A lot leveled to the authored ground at its middle plus 0.5 m, the house on its site
+LyLevelLot {
+  pcg.Rule
+  pad { pcg.Grade: {height: 0.5, falloff: 2} }
+  site { pcg.Inset: {front: 2, back: 6, sides: 2, emit: LySite} }
+}
+
+LyLevelStreet {
+  pcg.Rule
+  lots {
+    pcg.Lots: {along: [lay_land.road], width: {12, 16}, depth: {18, 22}, setback: 1, gap: 1,
+      emit: LyLevelLot}
+  }
+}
+
+// A lot raised 5 m, the house on its site
+LyRaisedLot {
+  pcg.Rule
+  pad { pcg.Grade: {op: ModifierAdd, height: 5, falloff: 1} }
+  site { pcg.Inset: {front: 2, back: 6, sides: 2, emit: LySite} }
+}
+
+// Raised lots where the authored ground is at most 3 m high: all of them
+LyLowStreet {
+  pcg.Rule
+  lots {
+    pcg.Lots: {along: [lay_land.road], width: {12, 16}, depth: {18, 22}, setback: 1, gap: 1,
+      emit: LyRaisedLot}
+    pcg.When: {height: {min: -10, max: 3}}
+  }
+}
+
+// Raised lots where the authored ground is at most 1 m high: none of them
+LyLowerStreet {
+  pcg.Rule
+  lots {
+    pcg.Lots: {along: [lay_land.road], width: {12, 16}, depth: {18, 22}, setback: 1, gap: 1,
+      emit: LyRaisedLot}
+    pcg.When: {height: {min: -10, max: 1}}
+  }
+}

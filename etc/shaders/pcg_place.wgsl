@@ -1,8 +1,10 @@
 // Placement of pcg.Area instances on the GPU (gpu_pcg.c, src/pcg/place.c): one pipeline runs every
 // dispatch of a batch of jobs, a job a tile of a class of an area. A prepare dispatch empties the
 // grids and counters of the jobs, an import dispatch links the objects of coarser tiles and those
-// placed by hand into them, then per stratum a pre dispatch places the candidates of thinned
-// groups and a walk dispatch runs the program of the area from each lattice cell of its scatters.
+// placed by hand into them, a fixed dispatch grounds the instances the layout of an area placed
+// on its regions, then per stratum a pre dispatch places the candidates of thinned groups and a
+// walk dispatch runs the program of the area from each lattice cell of its scatters. A fixed
+// point or an import with an anchor exists only where the gate of the anchor keeps it.
 //
 // A walk thread runs a candidate of a root scatter through the nodes of the program with a stack
 // of frames. The relations of a node read the grid lists of the strata below its own, the imports
@@ -27,6 +29,7 @@ struct PcgPass {
 @group(1) @binding(2) var<storage, read_write> entries: array<u32>;
 @group(1) @binding(3) var<storage, read_write> heads: array<atomic<u32>>;
 @group(1) @binding(4) var<storage, read_write> out: array<atomic<u32>>;
+@group(1) @binding(5) var<storage, read> gates: array<vec4f>;
 
 const PI: f32 = 3.14159265358979;
 const FIXED: f32 = 1024.0;
@@ -38,6 +41,7 @@ const HEAD_WORDS: u32 = 2560u;
 const COUNTER_WORDS: u32 = 16u;
 const RECORD_WORDS: u32 = 10u;
 const ENTRY_WORDS: u32 = 10u;
+const FIXED_WORDS: u32 = 12u;
 const JOB_WORDS: u32 = 32u;
 const WORK_WORDS: u32 = 8u;
 const STACK: u32 = 12u;
@@ -1016,10 +1020,19 @@ fn prepare(t: u32) {
     }
 }
 
+// Whether the gate of an anchor keeps what it holds, an anchor plus one, 0 for none
+fn gate_keeps(anchor: u32) -> bool {
+    return anchor == 0u || gates[anchor - 1u].y > 0.5;
+}
+
 // Link an object of a coarser tile or placed by hand into the import list of its job
 fn import_entry(t: u32) {
     let s = pass_.first + t * ENTRY_WORDS;
     job_load(inputs[s + 9u]);
+    if (!gate_keeps(inputs[s + 4u])) {
+        return;
+    }
+
     let idx = atomicAdd(&out[rbase + C_ENTRIES], 1u);
     if (idx >= ecap) {
         count_add(C_OVERFLOW, 1u);
@@ -1031,10 +1044,43 @@ fn import_entry(t: u32) {
         entries[i * ENTRY_WORDS + k] = inputs[s + k];
     }
 
+    entries[i * ENTRY_WORDS + 4u] = 0u;
+
     let p = vec2f(bitcast<f32>(inputs[s]), bitcast<f32>(inputs[s + 1u]));
     let c = cell_of(p);
     entries[i * ENTRY_WORDS + 9u] =
         atomicExchange(&heads[hbase + (LIST_IMPORT * GRID + c.y) * GRID + c.x], i);
+}
+
+// Ground an instance the layout placed on a region of the tile of its job, where its gate keeps it
+fn fixed_place(t: u32) {
+    let s = pass_.first + t * FIXED_WORDS;
+    job_load(inputs[s + 11u]);
+    if (!gate_keeps(inputs[s + 10u])) {
+        return;
+    }
+
+    let p = vec2f(bitcast<f32>(inputs[s]), bitcast<f32>(inputs[s + 1u]));
+    let tile = sample_at(p);
+    if (!tile.found) {
+        count_add(C_MISSING, 1u);
+        return;
+    }
+
+    let slot = atomicAdd(&out[rbase + C_RECORDS], 1u);
+    if (slot >= rcap) {
+        count_add(C_OVERFLOW, 1u);
+        return;
+    }
+
+    let y = surface_height(p, tile) + bitcast<f32>(inputs[s + 2u]);
+    let o = rbase + COUNTER_WORDS + slot * RECORD_WORDS;
+    atomicStore(&out[o], bitcast<u32>(p.x));
+    atomicStore(&out[o + 1u], bitcast<u32>(y));
+    atomicStore(&out[o + 2u], bitcast<u32>(p.y));
+    for (var k = 3u; k < 10u; k++) {
+        atomicStore(&out[o + k], inputs[s + k]);
+    }
 }
 
 @compute @workgroup_size(64)
@@ -1048,6 +1094,8 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
         prepare(t);
     } else if (pass_.mode == 1u) {
         import_entry(t);
+    } else if (pass_.mode == 4u) {
+        fixed_place(t);
     } else {
         walk(t);
     }

@@ -187,7 +187,8 @@ fn box_terrain_modifiers(p: array<vec4u, 4>, i: array<vec4f, 4>, coords: vec4f, 
     let first = p[1].x;
     let end = first + p[1].y;
     let pos = coords.xy + bitcast<vec2f>(box_texgraph_params[window].xy);
-    let src = i[1].x;
+    let source = i[1];
+    let src = source.x;
     var h = i[0].x;
     var at = first;
     for (var n = 0u; n < 1024u && at < end; n ++) {
@@ -200,7 +201,7 @@ fn box_terrain_modifiers(p: array<vec4u, 4>, i: array<vec4f, 4>, coords: vec4f, 
         let limit = (w0.x >> 4u) & 15u;
         let kind = (w0.x >> 8u) & 15u;
         let flags = w0.x >> 12u;
-        let strength = w1.x;
+        let strength = select(w1.x, w1.x * source.y, (flags & 16u) != 0u);
         let value = w1.y;
         let falloff = w1.z;
         let bank = w1.w;
@@ -214,6 +215,9 @@ fn box_terrain_modifiers(p: array<vec4u, 4>, i: array<vec4f, 4>, coords: vec4f, 
             }
             if (op == 0u) {
                 var goal = value;
+                if ((flags & 8u) != 0u) {
+                    goal = value + src;
+                }
                 if ((flags & 1u) != 0u) {
                     goal = box_terrain_mods_path(at + 7u + w0.z, w0.w, w2.w, pos);
                 }

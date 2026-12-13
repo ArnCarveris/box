@@ -30,6 +30,7 @@ typedef struct box_pcg_build_t {
     ecs_vec_t shapes;          /**< uint32_t words of the shapes */
     ecs_vec_t points;          /**< uint32_t words of the points of the shapes */
     ecs_vec_t materials;       /**< uint32_t words of the material masks */
+    bool *cpu;                 /**< Productions the layout runs on regions, per production */
     box_pcg_gpu_t *out;        /**< The program */
 } box_pcg_build_t;
 
@@ -438,6 +439,11 @@ static bool box_pcg_node_add(
     uint32_t a[BOX_PCG_NODE_WORDS - BOX_PCG_N_ARGS] = {0};
     int32_t k;
     bool result = true;
+    if (b->cpu[i]) {
+        box_pcg_node_words(ecs_vec_get_t(&b->nodes, uint32_t, i * BOX_PCG_NODE_WORDS), 0, prod);
+        goto done;
+    }
+
     if (prod->has_when) {
         when = box_pcg_when_add(b, prod);
     }
@@ -516,6 +522,7 @@ static bool box_pcg_node_add(
         w[BOX_PCG_N_CLASS] = (uint32_t)box_pcg_kinds_class(b->pw, kinds);
     }
 
+done:
     return result;
 }
 
@@ -848,7 +855,7 @@ static bool box_pcg_roots_add(
         for (k = 0; k < r->count; k ++) {
             int32_t node = r->first + k;
             uint32_t *n = box_pcg_node_at(b, node);
-            if (b->prods[node].broken) {
+            if (b->prods[node].broken || b->cpu[node]) {
                 continue;
             }
 
@@ -969,21 +976,111 @@ static void box_pcg_build_fini(
     }
 }
 
-/** Check that the productions of an area only use what the GPU runs.
+/** Mark the rules a production hands its elements to as run on regions.
  *
- * @param b The build
+ * @param prod The production
+ * @param regions Whether each rule runs on regions, updated
+ * @param changed Set when a rule was marked
+ */
+static void box_pcg_regions_mark(
+    const box_pcg_prod_t *prod,
+    bool *regions,
+    bool *changed)
+{
+    int32_t k;
+    if (prod->emit.rule >= 0 && !regions[prod->emit.rule]) {
+        regions[prod->emit.rule] = *changed = true;
+    }
+
+    for (k = 0; k < prod->option_count; k ++) {
+        if (prod->options[k].rule >= 0 && !regions[prod->options[k].rule]) {
+            regions[prod->options[k].rule] = *changed = true;
+        }
+    }
+}
+
+/** Find the productions the layout runs on the CPU: those of the rules started on the region
+ * but its root scatters, and those of the rules they hand their elements to.
+ *
+ * Those are places, choices and productions of regions. The GPU cannot run a scatter or a
+ * cluster on a region the layout made, nor a rule run both on regions and on points.
+ *
+ * @param b The build, with cpu
+ * @return Whether the GPU runs the rest
+ */
+static bool box_pcg_regions_find(
+    box_pcg_build_t *b)
+{
+    const box_pcg_program_t *prog = &b->a->program;
+    const box_pcg_rule_t *rules = ecs_vec_first_t(&prog->rules, box_pcg_rule_t);
+    const int32_t *starts = ecs_vec_first_t(&prog->starts, int32_t);
+    int32_t i, k, nr = ecs_vec_count(&prog->rules);
+    bool *regions = ecs_os_calloc_n(bool, nr ? nr : 1), *start = ecs_os_calloc_n(bool,
+        nr ? nr : 1), changed = true, result = true;
+    for (i = 0; i < ecs_vec_count(&prog->starts); i ++) {
+        start[starts[i]] = true;
+    }
+
+    while (changed) {
+        changed = false;
+        for (i = 0; i < nr; i ++) {
+            for (k = 0; k < rules[i].count && (regions[i] || start[i]); k ++) {
+                const box_pcg_prod_t *prod = &b->prods[rules[i].first + k];
+                bool scatter = prod->op == BoxPcgScatter;
+                if (scatter && start[i] && !regions[i]) {
+                    continue;
+                }
+
+                if (scatter || prod->op == BoxPcgCluster) {
+                    result = false;
+                    continue;
+                }
+
+                b->cpu[rules[i].first + k] = true;
+                box_pcg_regions_mark(prod, regions, &changed);
+            }
+        }
+    }
+
+    for (i = 0; i < b->prod_count; i ++) {
+        const box_pcg_prod_t *prod = &b->prods[i];
+        if (b->cpu[i]) {
+            box_pcg_op_t op = prod->op;
+            result = result && !prod->filter && !prod->material && (!prod->has_when ||
+                (!prod->when.material_count && prod->when.field < 0 &&
+                !prod->when.relation_count)) && op != BoxPcgNone;
+            b->out->regions = true;
+            continue;
+        }
+
+        result = result && (prod->emit.rule < 0 || !regions[prod->emit.rule]);
+        for (k = 0; k < prod->option_count; k ++) {
+            result = result && (prod->options[k].rule < 0 || !regions[prod->options[k].rule]);
+        }
+    }
+
+    ecs_os_free(regions);
+    ecs_os_free(start);
+
+    return result;
+}
+
+/** Check that the productions of an area only use what the GPU runs, or what the layout runs on
+ * its regions.
+ *
+ * @param b The build, with cpu
  * @return Whether they do
  */
 static bool box_pcg_build_supported(
-    const box_pcg_build_t *b)
+    box_pcg_build_t *b)
 {
     int32_t i;
-    bool result = !b->a->program.invalid && !b->a->program.layout && !b->a->cyclic &&
-        b->a->ground && b->pw->kind_count <= BOX_PCG_KINDS;
+    bool result = !b->a->program.invalid && !b->a->cyclic && b->a->ground &&
+        b->pw->kind_count <= BOX_PCG_KINDS && box_pcg_regions_find(b);
     for (i = 0; result && i < b->prod_count; i ++) {
         box_pcg_op_t op = b->prods[i].op;
-        result = !b->prods[i].filter && (op == BoxPcgScatter || op == BoxPcgCluster ||
-            op == BoxPcgChoice || op == BoxPcgPlace);
+        result = b->cpu[i] || (!b->prods[i].filter && (op == BoxPcgScatter ||
+            op == BoxPcgCluster || op == BoxPcgChoice || op == BoxPcgPlace));
     }
 
     return result;
@@ -1008,6 +1105,7 @@ void box_pcg_gpu_compile(
     ecs_os_memcpy_n(b.frame, frame, double, 3);
     box_pcg_gpu_fini(out);
     box_pcg_gpu_init(out);
+    b.cpu = ecs_os_calloc_n(bool, b.prod_count ? b.prod_count : 1);
     out->valid = box_pcg_build_supported(&b);
     if (!out->valid) {
         goto done;
@@ -1062,7 +1160,9 @@ void box_pcg_gpu_compile(
         ecs_vec_count(&out->words) * ECS_SIZEOF(uint32_t));
     ecs_vec_fini_t(NULL, &kinds, uint32_t);
 done:
-    out->valid = out->valid && ecs_vec_count(&out->roots) > 0;
+    out->valid = out->valid && (ecs_vec_count(&out->roots) > 0 || out->regions);
+    out->base_items = ecs_vec_count(&out->items);
+    ecs_os_free(b.cpu);
     box_pcg_build_fini(&b);
 }
 

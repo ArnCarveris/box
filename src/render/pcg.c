@@ -7,6 +7,7 @@
 #include "render.h"
 #include "packet_terrain.h"
 #include "render_backend.h"
+#include "../texture/texture.h"
 #include "../pcg/place.h"
 
 /** What the extract keeps between frames */
@@ -18,20 +19,26 @@ typedef struct box_render_pcg_t {
 
 /** Append a batch to the packet.
  *
+ * @param world The world
  * @param p The packet
  * @param b The batch
  */
 static void box_render_pcg_batch(
+    const ecs_world_t *world,
     box_render_packet_t *p,
     const box_pcg_batch_t *b)
 {
+    const box_textures_t *textures = box_textures_get(world);
+    const ecs_entity_t *anchors = ecs_vec_first_t(&b->anchors, ecs_entity_t);
+    uint32_t i, anchor_count = (uint32_t)ecs_vec_count(&b->anchors);
     box_render_pcg_batch_t *out = box_render_packet_append_t(p, pcg_batches,
         box_render_pcg_batch_t);
     uint32_t words = (uint32_t)ecs_vec_count(&b->inputs);
     uint32_t passes = (uint32_t)ecs_vec_count(&b->passes);
     *out = (box_render_pcg_batch_t){ .serial = b->serial, .terrain = b->terrain,
         .input_words = words, .pass_count = passes / BOX_PCG_PASS_WORDS, .jobs = b->jobs,
-        .entry_words = b->entry_words, .record_words = b->record_words };
+        .entry_words = b->entry_words, .record_words = b->record_words,
+        .anchor_count = anchor_count };
     void *in = box_render_packet_reserve(p, words * (uint32_t)sizeof(uint32_t), &out->inputs);
     if (in) {
         ecs_os_memcpy_n(in, ecs_vec_first(&b->inputs), uint32_t, (int32_t)words);
@@ -40,6 +47,12 @@ static void box_render_pcg_batch(
     void *pass = box_render_packet_reserve(p, passes * (uint32_t)sizeof(uint32_t), &out->passes);
     if (pass) {
         ecs_os_memcpy_n(pass, ecs_vec_first(&b->passes), uint32_t, (int32_t)passes);
+    }
+
+    uint32_t *handles = anchor_count ? box_render_packet_reserve(p,
+        anchor_count * (uint32_t)sizeof(uint32_t), &out->anchors) : NULL;
+    for (i = 0; handles && i < anchor_count; i ++) {
+        handles[i] = box_textures_handle(textures, anchors[i]);
     }
 }
 
@@ -72,7 +85,7 @@ static void BoxRenderExtractPcg(
     for (i = 0; i < ecs_vec_count(&s->batches); i ++) {
         box_pcg_batch_t *b = ecs_vec_get_t(&s->batches, box_pcg_batch_t, i);
         if (p) {
-            box_render_pcg_batch(p, b);
+            box_render_pcg_batch(world, p, b);
         }
 
         box_pcg_batch_fini(b);

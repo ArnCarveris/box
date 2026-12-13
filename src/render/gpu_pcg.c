@@ -10,6 +10,7 @@
 
 #include "gpu.h"
 #include "gpu_terrain.h"
+#include "gpu_texture.h"
 #include "packet_terrain.h"
 #include "../pcg/place.h"
 
@@ -26,8 +27,8 @@
 
 /** The buffers of a batch in flight */
 typedef struct box_gpu_pcg_slot_t {
-    WGPUBuffer buffers[5];          /**< Parameters, inputs, entries, heads, records */
-    uint64_t sizes[5];              /**< Bytes of the buffers */
+    WGPUBuffer buffers[6];          /**< Parameters, inputs, entries, heads, records, gates */
+    uint64_t sizes[6];              /**< Bytes of the buffers */
     box_gpu_readback_t readback;    /**< Copy of the records */
     uint64_t serial;                /**< Serial of its batch */
     bool busy;                      /**< Its batch is in flight */
@@ -57,16 +58,17 @@ static box_gpu_pcg_t* box_gpu_pcg_get(
 
     s = gpu->pcg = ecs_os_calloc_t(box_gpu_pcg_t);
     ecs_vec_init_t(NULL, &s->results, box_render_pcg_result_t, 0);
-    WGPUBindGroupLayoutEntry entries[5] = {
+    WGPUBindGroupLayoutEntry entries[6] = {
         box_gpu_entry_dynamic(0, WGPUShaderStage_Compute, BOX_GPU_PCG_PASS_WORDS * 4u),
         box_gpu_entry_readonly(1, WGPUShaderStage_Compute, 0),
         box_gpu_entry_storage(2, WGPUShaderStage_Compute),
         box_gpu_entry_storage(3, WGPUShaderStage_Compute),
-        box_gpu_entry_storage(4, WGPUShaderStage_Compute)
+        box_gpu_entry_storage(4, WGPUShaderStage_Compute),
+        box_gpu_entry_readonly(5, WGPUShaderStage_Compute, 0)
     };
     s->layout = wgpuDeviceCreateBindGroupLayout(gpu->device, &(WGPUBindGroupLayoutDescriptor){
         .label = { .data = "pcg", .length = WGPU_STRLEN },
-        .entryCount = 5,
+        .entryCount = 6,
         .entries = entries
     });
     WGPUBindGroupLayout layouts[2] = { gpu->terrain->sample_layout, s->layout };
@@ -176,6 +178,46 @@ static void box_gpu_pcg_poll(
     }
 }
 
+/** Copy the gates of the anchors of a batch into its buffer of gates: the center texel of each
+ * gate texture, zero for an anchor whose texture the backend does not have.
+ *
+ * @param gpu The backend
+ * @param encoder The encoder of the batch
+ * @param buffer The buffer of gates, a vec4 per anchor
+ * @param handles Texture handles of the anchors
+ * @param count Anchors
+ */
+static void box_gpu_pcg_anchors(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder,
+    WGPUBuffer buffer,
+    const uint32_t *handles,
+    uint32_t count)
+{
+    float zero[4] = {0};
+    uint32_t i;
+    for (i = 0; i < count; i ++) {
+        box_gpu_texture_t *t = box_gpu_texture_get(gpu, handles[i]);
+        if (!t || t->format != WGPUTextureFormat_RGBA32Float || !t->width || !t->height) {
+            box_gpu_queue_write_buffer(gpu->queue, buffer, (uint64_t)i * 16u, zero, 16);
+            continue;
+        }
+
+        box_gpu_encoder_copy_texture_to_buffer(encoder,
+            &(WGPUTexelCopyTextureInfo){
+                .texture = t->texture,
+                .origin = { (t->width - 1u) / 2u, (t->height - 1u) / 2u, t->layer },
+                .aspect = WGPUTextureAspect_All
+            },
+            &(WGPUTexelCopyBufferInfo){
+                .layout = { .offset = (uint64_t)i * 16u, .bytesPerRow = 256u,
+                    .rowsPerImage = 1u },
+                .buffer = buffer
+            },
+            &(WGPUExtent3D){ 1, 1, 1 });
+    }
+}
+
 /** Record the dispatches of a batch, the copy of its records and submit them.
  *
  * @param gpu The backend
@@ -197,22 +239,25 @@ static void box_gpu_pcg_batch(
 {
     const uint32_t *passes = box_render_packet_data(packet, b->passes);
     const uint32_t *inputs = box_render_packet_data(packet, b->inputs);
-    uint64_t sizes[5] = {
+    const uint32_t *anchors = b->anchor_count ? box_render_packet_data(packet, b->anchors) : NULL;
+    uint64_t sizes[6] = {
         (uint64_t)b->pass_count * BOX_GPU_PCG_STRIDE,
         (uint64_t)b->input_words * 4u,
         (uint64_t)b->entry_words * 4u,
         (uint64_t)b->jobs * BOX_PCG_HEAD_WORDS * 4u,
-        (uint64_t)b->record_words * 4u
+        (uint64_t)b->record_words * 4u,
+        (uint64_t)(b->anchor_count ? b->anchor_count : 1u) * 16u
     };
-    WGPUBufferUsage usages[5] = {
+    WGPUBufferUsage usages[6] = {
         WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
         WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst,
         WGPUBufferUsage_Storage,
         WGPUBufferUsage_Storage,
-        WGPUBufferUsage_Storage | WGPUBufferUsage_CopySrc
+        WGPUBufferUsage_Storage | WGPUBufferUsage_CopySrc,
+        WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst
     };
     uint32_t i;
-    for (i = 0; i < 5; i ++) {
+    for (i = 0; i < 6; i ++) {
         box_gpu_pcg_reserve(gpu, slot, (int32_t)i, sizes[i], usages[i]);
     }
 
@@ -225,8 +270,8 @@ static void box_gpu_pcg_batch(
     box_gpu_queue_write_buffer(gpu->queue, slot->buffers[0], 0, params, (size_t)sizes[0]);
     box_gpu_queue_write_buffer(gpu->queue, slot->buffers[1], 0, inputs, (size_t)sizes[1]);
     ecs_os_free(params);
-    WGPUBindGroupEntry entries[5];
-    for (i = 0; i < 5; i ++) {
+    WGPUBindGroupEntry entries[6];
+    for (i = 0; i < 6; i ++) {
         entries[i] = (WGPUBindGroupEntry){ .binding = i, .buffer = slot->buffers[i],
             .size = i ? (sizes[i] > 4 ? sizes[i] : 4) : BOX_GPU_PCG_PASS_WORDS * 4u };
     }
@@ -234,10 +279,11 @@ static void box_gpu_pcg_batch(
     WGPUBindGroup group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
         .label = { .data = "pcg", .length = WGPU_STRLEN },
         .layout = s->layout,
-        .entryCount = 5,
+        .entryCount = 6,
         .entries = entries
     });
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
+    box_gpu_pcg_anchors(gpu, encoder, slot->buffers[5], anchors, b->anchor_count);
     box_gpu_profile_sum(gpu, &gpu->pending.pcg_ns, &gpu->pending.pcg_timed);
     WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL, "pcg");
     wgpuComputePassEncoderSetPipeline(pass, pipeline);
@@ -316,7 +362,7 @@ void box_gpu_pcg_fini(
     }
 
     for (i = 0; i < BOX_GPU_PCG_SLOTS; i ++) {
-        for (k = 0; k < 5; k ++) {
+        for (k = 0; k < 6; k ++) {
             BOX_GPU_RELEASE(s->slots[i].buffers[k], wgpuBufferRelease);
         }
 

@@ -909,7 +909,6 @@ static bool box_pcg_area_eval(
         box_pcg_eval_init(&ev, world, &a->program, &ground, rect, out);
         ev.shape = a->shape.valid ? &a->shape : NULL;
         ev.shape_entity = a->shape_entity;
-        box_pcg_layout_ground(a, &ground, &ev.authored);
         ev.cap = cap;
         ev.pw = pw->active ? pw : NULL;
         ev.limit = limit;
@@ -1045,7 +1044,7 @@ static bool box_pcg_chunk_eval(
     int32_t i, held = ecs_vec_count(&c->entities);
     int32_t cap = config->cap > 0 ? config->cap - (a->instances - held) : 0;
     cap = config->cap > 0 && cap <= 0 ? -1 : cap;
-    bool result = box_pcg_layout_ready(world, pw, a, c->rect);
+    bool result = box_pcg_layout_ready(world, pw, a);
     if (!result) {
         goto done;
     }
@@ -1281,7 +1280,7 @@ static void BoxPcgUpdate(
 
         box_pcg_area_terrain(world, pw, a);
         bool changed = false;
-        box_pcg_layout_update(world, pw, ents[i], a, &changed);
+        box_pcg_layout_update(world, pw, ents[i], a, config.gpu, &changed);
         if (changed) {
             box_pcg_cache_clear(a);
             ecs_map_iter_t cit = ecs_map_iter(&a->chunks);
@@ -1312,7 +1311,7 @@ static void BoxPcgUpdate(
         status.modifiers = a->modifiers;
         status.areas = a->areas;
         status.layout = a->program.layout && a->laid &&
-            box_pcg_layout_ready(world, pw, a, NULL);
+            box_pcg_layout_ready(world, pw, a);
         status.instances = a->instances;
         status.evaluations = gpu ? status.evaluations : a->evaluations;
         status.strata = a->strata;
@@ -1347,6 +1346,18 @@ bool box_pcg_area_gpu_compile(
     }
 
     return result;
+}
+
+const box_pcg_fixed_t* box_pcg_area_fixed(
+    const ecs_world_t *world,
+    ecs_entity_t area,
+    int32_t *count)
+{
+    const PcgAreaState *s = ecs_get(world, area, PcgAreaState);
+    const box_pcg_area_t *a = s ? s->area : NULL;
+    *count = a ? ecs_vec_count(&a->fixed) : 0;
+
+    return *count ? ecs_vec_first_t(&a->fixed, box_pcg_fixed_t) : NULL;
 }
 
 ecs_entity_t box_pcg_instance(

@@ -875,6 +875,7 @@ void box_pcg_emit_terrain(
     box_pcg_emitted_t e = { .id = box_pcg_hash(elem->id, (uint64_t)prod->index,
         BOX_PCG_EMIT_KEY), .prod = prod };
     box_pcg_region_t rect;
+    int32_t gate = ev->gate;
     if (!ev->emits) {
         goto done;
     }
@@ -914,7 +915,15 @@ void box_pcg_emit_terrain(
         }
     }
 
+    if (ev->gates && ev->gate < 0 && !stamp && prod->grade.op == ModifierFlatten &&
+        prod->grade.target == TargetGround)
+    {
+        box_pcg_gate_add(ev, box_pcg_hash(elem->id, (uint64_t)prod->index, BOX_PCG_GATE_KEY),
+            e.x, e.z, NULL, 1.0f, 0.0f);
+    }
+
+    e.gate = ev->gate;
     *ecs_vec_append_t(NULL, ev->emits, box_pcg_emitted_t) = e;
 done:
-    return;
+    ev->gate = gate;
 }

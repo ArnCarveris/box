@@ -11,6 +11,9 @@ ECS_COMPONENT_DECLARE(TerrainSculptNode);
 ECS_COMPONENT_DECLARE(TerrainStampNode);
 ECS_COMPONENT_DECLARE(TerrainModifiersNode);
 ECS_COMPONENT_DECLARE(TerrainHeightsNode);
+ECS_COMPONENT_DECLARE(TerrainAnchor);
+ECS_COMPONENT_DECLARE(TerrainAnchorNode);
+ECS_COMPONENT_DECLARE(TerrainGateNode);
 
 /** Write the window element of a sculpt node: the origin of the window in deltas of its image
  * from the first delta of the image, computed in double precision.
@@ -95,6 +98,9 @@ void box_terrain_nodes_import(
     ECS_COMPONENT_DEFINE(world, TerrainStampNode);
     ECS_COMPONENT_DEFINE(world, TerrainModifiersNode);
     ECS_COMPONENT_DEFINE(world, TerrainHeightsNode);
+    ECS_COMPONENT_DEFINE(world, TerrainAnchor);
+    ECS_COMPONENT_DEFINE(world, TerrainAnchorNode);
+    ECS_COMPONENT_DEFINE(world, TerrainGateNode);
     box_owned_hooks(world, TerrainModifiersNode,
         BOX_OWNED_VEC(TerrainModifiersNode, steps, box_terrain_step_word_t));
 }
@@ -170,5 +176,32 @@ void box_terrain_node_kinds(
         .linear_offset = offsetof(TerrainHeightsNode, linear),
         .window = box_terrain_heights_node_window,
         .window_size = 1
+    });
+
+    box_texture_node_register(world, &(box_texture_node_desc_t){
+        .component = ecs_id(TerrainAnchorNode),
+        .output = TexVector,
+        .function = "box_terrain_anchor",
+        .file = "etc/shaders/texture_nodes/terrain_anchor.wgsl",
+        .texture = "texture",
+        .texture_offset = offsetof(TerrainAnchorNode, texture),
+        .linear = "linear",
+        .linear_offset = offsetof(TerrainAnchorNode, linear)
+    });
+
+    box_texture_node_register(world, &(box_texture_node_desc_t){
+        .component = ecs_id(TerrainGateNode),
+        .output = TexVector,
+        .params = {
+            { "height", offsetof(TerrainGateNode, height), 16, BOX_TEXTURE_PARAM_F32 },
+            { "slope", offsetof(TerrainGateNode, slope), 16, BOX_TEXTURE_PARAM_F32 },
+            { "gate", offsetof(TerrainGateNode, gate), 16, BOX_TEXTURE_PARAM_F32 }
+        },
+        .function = "box_terrain_gate",
+        .file = "etc/shaders/texture_nodes/terrain_gate.wgsl",
+        .texture = "texture",
+        .texture_offset = offsetof(TerrainGateNode, texture),
+        .linear = "linear",
+        .linear_offset = offsetof(TerrainGateNode, linear)
     });
 }

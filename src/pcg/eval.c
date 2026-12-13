@@ -183,39 +183,6 @@ void box_pcg_ground_init(
     }
 }
 
-/** Read the authored heights of a grid bilinearly at a point.
- *
- * @param g The ground, with a grid
- * @param x X in the frame of the terrain
- * @param z Z in the frame of the terrain
- * @param out Receives the height
- * @return Whether the point is within the grid
- */
-static bool box_pcg_grid_height(
-    const box_pcg_ground_t *g,
-    double x,
-    double z,
-    float *out)
-{
-    double fx = (x - g->grid_origin[0]) / g->grid_step[0];
-    double fz = (z - g->grid_origin[1]) / g->grid_step[1];
-    int32_t w = g->grid_size[0], h = g->grid_size[1];
-    bool result = fx >= -1e-6 && fz >= -1e-6 && fx <= (double)(w - 1) + 1e-6 &&
-        fz <= (double)(h - 1) + 1e-6 && w > 1 && h > 1;
-    if (result) {
-        int32_t ix = (int32_t)floor(fx), iz = (int32_t)floor(fz);
-        ix = ix < 0 ? 0 : ix > w - 2 ? w - 2 : ix;
-        iz = iz < 0 ? 0 : iz > h - 2 ? h - 2 : iz;
-        double tx = fx - (double)ix, tz = fz - (double)iz;
-        const float *r0 = &g->grid[iz * w + ix], *r1 = &g->grid[(iz + 1) * w + ix];
-        double a = (double)r0[0] + ((double)r0[1] - (double)r0[0]) * tx;
-        double b = (double)r1[0] + ((double)r1[1] - (double)r1[0]) * tx;
-        *out = (float)(a + (b - a) * tz);
-    }
-
-    return result;
-}
-
 bool box_pcg_sample(
     const box_pcg_ground_t *g,
     double x,
@@ -224,13 +191,8 @@ bool box_pcg_sample(
 {
     bool result = true;
     *out = (box_pcg_sample_t){ .x = x, .z = z, .y = g->plane, .normal = {0, 1, 0},
-        .has_normal = !g->terrain && !g->grid };
-    if (g->grid) {
-        float h = 0;
-        result = box_pcg_grid_height(g, x - g->frame[0], z - g->frame[2], &h);
-        out->y = g->frame[1] + (double)h;
-        out->height = h;
-    } else if (g->terrain) {
+        .has_normal = !g->terrain };
+    if (g->terrain) {
         float h = 0;
         result = box_terrain_height(g->world, g->terrain, x - g->frame[0], z - g->frame[2],
             &h);
@@ -246,20 +208,7 @@ bool box_pcg_sample_normal(
     box_pcg_sample_t *s)
 {
     bool result = true;
-    if (!s->has_normal && g->grid) {
-        double x = s->x - g->frame[0], z = s->z - g->frame[2];
-        double dx = g->grid_step[0], dz = g->grid_step[1];
-        float h[4];
-        result = box_pcg_grid_height(g, x - dx, z, &h[0]) &&
-            box_pcg_grid_height(g, x + dx, z, &h[1]) &&
-            box_pcg_grid_height(g, x, z - dz, &h[2]) && box_pcg_grid_height(g, x, z + dz, &h[3]);
-        vec3 n = { (float)(-(double)(h[1] - h[0]) / (2.0 * dx)), 1.0f,
-            (float)(-(double)(h[3] - h[2]) / (2.0 * dz)) };
-        glm_vec3_normalize(n);
-        glm_vec3_copy(n, s->normal);
-        s->slope = acosf(n[1] < -1 ? -1 : n[1] > 1 ? 1 : n[1]) * (float)(180.0 / GLM_PI);
-        s->has_normal = result;
-    } else if (!s->has_normal) {
+    if (!s->has_normal) {
         result = box_terrain_normal(g->world, g->terrain, s->x - g->frame[0],
             s->z - g->frame[2], s->normal);
         float ny = s->normal[1] < -1 ? -1 : s->normal[1] > 1 ? 1 : s->normal[1];
@@ -314,25 +263,35 @@ void box_pcg_eval_init(
 {
     int32_t i;
     *ev = (box_pcg_eval_t){ .world = world, .program = program, .ground = *ground,
-        .out = out, .limit = BOX_PCG_ALL, .group = -1, .stage = BOX_PCG_DRESSING };
-    ev->authored = (box_pcg_ground_t){ .world = world, .plane = ground->plane };
+        .out = out, .limit = BOX_PCG_ALL, .group = -1, .stage = BOX_PCG_DRESSING, .gate = -1 };
     for (i = 0; i < 4; i ++) {
         ev->own[i] = own[i];
         ev->rect[i] = own[i] + (i < 2 ? -program->margin : program->margin);
     }
 }
 
-/** Get the ground a sample is read from: the authored heights for the layout, else the final.
- *
- * @param ev The evaluation
- * @param authored Whether of the layout
- * @return The ground
- */
-static const box_pcg_ground_t* box_pcg_ground_of(
-    const box_pcg_eval_t *ev,
-    bool authored)
+void box_pcg_gate_add(
+    box_pcg_eval_t *ev,
+    uint64_t id,
+    double x,
+    double z,
+    const box_pcg_when_t *when,
+    float factor,
+    float random)
 {
-    return authored ? &ev->authored : &ev->ground;
+    box_pcg_gate_t *list = ecs_vec_first_t(ev->gates, box_pcg_gate_t);
+    int32_t i, n = ecs_vec_count(ev->gates);
+    for (i = 0; i < n && list[i].id != id; i ++) { }
+    if (i == n) {
+        box_pcg_gate_t *g = ecs_vec_append_t(NULL, ev->gates, box_pcg_gate_t);
+        *g = (box_pcg_gate_t){ .id = id, .x = x, .z = z, .factor = factor, .random = random };
+        if (when) {
+            g->height = when->height;
+            g->slope = when->slope;
+        }
+    }
+
+    ev->gate = i;
 }
 
 /** Read the ground a production reads under a point.
@@ -351,33 +310,27 @@ static bool box_pcg_sample_for(
     double z,
     box_pcg_sample_t *out)
 {
-    bool result = box_pcg_sample(box_pcg_ground_of(ev, prod->layout), x, z, out);
-    out->authored = prod->layout;
+    (void)prod;
 
-    return result;
+    return box_pcg_sample(&ev->ground, x, z, out);
 }
 
-/** Get the sample of the ground a production reads at the point of a sample: the sample when it
- * is of that ground, else the ground read again into own.
+/** Check whether the slope and height of the condition of a production become a gate the GPU
+ * evaluates on the authored ground: those of the layout, and all of an evaluation of the layout.
  *
  * @param ev The evaluation
  * @param prod The production
- * @param g The sample
- * @param own Receives the sample read again
- * @return The sample, NULL where the ground is not known
+ * @return Whether they do
  */
-static box_pcg_sample_t* box_pcg_sample_match(
+static bool box_pcg_gated(
     const box_pcg_eval_t *ev,
-    const box_pcg_prod_t *prod,
-    box_pcg_sample_t *g,
-    box_pcg_sample_t *own)
+    const box_pcg_prod_t *prod)
 {
-    box_pcg_sample_t *result = g;
-    if (g && g->authored != prod->layout) {
-        result = box_pcg_sample_for(ev, prod, g->x, g->z, own) ? own : NULL;
-    }
+    const box_pcg_when_t *w = &prod->when;
 
-    return result;
+    return prod->has_when && (prod->layout || ev->stage != BOX_PCG_DRESSING) &&
+        (w->slope.min || w->slope.max || w->slope.fade || w->height.min || w->height.max ||
+        w->height.fade);
 }
 
 /** Get the summed weight of materials under a sample.
@@ -423,13 +376,15 @@ static bool box_pcg_material_weight(
  * @param prod The production
  * @param elem The point
  * @param g The ground under the point
+ * @param gated Whether its slope and height are left to a gate
  * @return The weight, negative where the ground is not known
  */
 static float box_pcg_when_weight(
     box_pcg_eval_t *ev,
     const box_pcg_prod_t *prod,
     const box_pcg_elem_t *elem,
-    box_pcg_sample_t *g)
+    box_pcg_sample_t *g,
+    bool gated)
 {
     const box_pcg_when_t *w = &prod->when;
     float result = 1.0f, m = 0;
@@ -438,11 +393,13 @@ static float box_pcg_when_weight(
     }
 
     if (result > 0 && prod->has_when) {
-        result *= box_pcg_range_weight(&w->height, g->height) * w->chance;
+        result *= (gated ? 1.0f : box_pcg_range_weight(&w->height, g->height)) * w->chance;
     }
 
-    if (result > 0 && prod->has_when && (w->slope.min || w->slope.max || w->slope.fade)) {
-        result = box_pcg_sample_normal(box_pcg_ground_of(ev, g->authored), g) ?
+    if (result > 0 && prod->has_when && !gated &&
+        (w->slope.min || w->slope.max || w->slope.fade))
+    {
+        result = box_pcg_sample_normal(&ev->ground, g) ?
             result * box_pcg_range_weight(&w->slope, g->slope) : -1.0f;
     }
 
@@ -488,16 +445,17 @@ static int32_t box_pcg_when_keep(
     box_pcg_sample_t *g)
 {
     int32_t result = BOX_PCG_KEPT;
-    box_pcg_sample_t own;
     if (prod->has_when || prod->material) {
-        g = box_pcg_sample_match(ev, prod, g, &own);
-    }
-
-    if (prod->has_when || prod->material) {
-        float w = g ? box_pcg_when_weight(ev, prod, elem, g) : -1.0f;
+        bool gated = box_pcg_gated(ev, prod);
+        float w = g ? box_pcg_when_weight(ev, prod, elem, g, gated) : -1.0f;
         uint32_t salt = BOX_PCG_SALT_WHEN + 16u * (uint32_t)prod->index;
-        bool keep = w >= 1.0f || (w > 0 && box_pcg_random(elem, salt) < (double)w);
+        float r = (float)box_pcg_random(elem, salt);
+        bool keep = w >= 1.0f || (w > 0 && r < w);
         result = keep ? BOX_PCG_KEPT : BOX_PCG_FILTERED;
+        if (keep && gated && ev->gates) {
+            box_pcg_gate_add(ev, box_pcg_hash(elem->id, (uint64_t)prod->index,
+                BOX_PCG_GATE_KEY), g->x, g->z, &prod->when, w, r);
+        }
     }
 
     if (result == BOX_PCG_KEPT && prod->group_relation && !elem->origin) {
@@ -604,7 +562,7 @@ static void box_pcg_append(
     *out = (box_pcg_placement_t){
         .id = id, .prefab = prefab, .item = item, .p = *p, .r = *r, .s = *s, .kinds = kinds,
         .tags = tags, .origin = elem->origin, .rank = elem->rank, .stratum = prod->stratum,
-        .group = prod->group
+        .group = prod->group, .gate = ev->gate
     };
 
 done:
@@ -647,8 +605,6 @@ static void box_pcg_place_point(
         x = rect.c[0];
         z = rect.c[1];
         fitted = fit != FitNone;
-        g = box_pcg_sample(&ev->ground, x, z, &own) ? &own : NULL;
-    } else if (g && g->authored) {
         g = box_pcg_sample(&ev->ground, x, z, &own) ? &own : NULL;
     }
 
@@ -713,12 +669,12 @@ static void box_pcg_emit(
 {
     if (emit->rule >= 0) {
         box_pcg_run_rule(ev, emit->rule, elem, g);
-    } else if (emit->prefab && (g || elem->region) && ev->stage == BOX_PCG_DRESSING) {
+    } else if (emit->prefab && (g || elem->region) && ev->stage != BOX_PCG_LAYOUT) {
         box_pcg_place_t place;
         box_pcg_place_init(&place, &(PcgItem){ emit->prefab, 1 }, 1, 0, 360, 1, 1, 0);
         place.item_kinds[0] = emit->kinds;
         box_pcg_place_point(ev, prod, &place, FitCenter, elem, g);
-    } else if (g && prod->place.weight > 0 && ev->stage == BOX_PCG_DRESSING) {
+    } else if (g && prod->place.weight > 0 && ev->stage != BOX_PCG_LAYOUT) {
         box_pcg_place_point(ev, prod, &prod->place, FitNone, elem, g);
     }
 }
@@ -738,6 +694,7 @@ void box_pcg_hand(
         goto done;
     }
 
+    int32_t gate = ev->gate;
     if ((prod->has_when || prod->material) && box_pcg_region_as_rect(ev, elem->in, &rect)) {
         box_pcg_elem_t at = *elem;
         box_pcg_sample_t g;
@@ -750,7 +707,7 @@ void box_pcg_hand(
 
     box_pcg_emit(ev, prod, emit, elem, NULL);
 done:
-    return;
+    ev->gate = gate;
 }
 
 bool box_pcg_keep_at(
@@ -774,6 +731,7 @@ void box_pcg_put(
     float stretch)
 {
     box_pcg_sample_t g;
+    int32_t gate = ev->gate;
     if (!prefab || !box_pcg_owned(ev, elem->x, elem->z) ||
         !box_pcg_sample(&ev->ground, elem->x, elem->z, &g) ||
         (prod->has_when && box_pcg_when_keep(ev, prod, elem, &g) != BOX_PCG_KEPT))
@@ -787,7 +745,7 @@ void box_pcg_put(
     box_pcg_append(ev, prod, box_pcg_hash(elem->id, (uint64_t)prod->index, BOX_PCG_PLACE_KEY),
         prefab, item, kinds, NULL, elem, &p, &r, &s);
 done:
-    return;
+    ev->gate = gate;
 }
 
 int32_t box_pcg_scatter_accept(
@@ -996,8 +954,10 @@ static void box_pcg_run_prod(
         prod->stratum == ev->limit - 1;
     box_pcg_op_t op = prod->broken || prod->stratum >= ev->limit || other
         ? BoxPcgNone : prod->op;
+    int32_t gate = ev->gate;
     if ((ev->stage == BOX_PCG_LAYOUT && !prod->layout) ||
-        (ev->stage == BOX_PCG_DRESSING && (op == BoxPcgGrade || op == BoxPcgStamp)))
+        (ev->stage == BOX_PCG_DRESSING && (op == BoxPcgGrade || op == BoxPcgStamp)) ||
+        (ev->stage == BOX_PCG_REGIONS && (op == BoxPcgScatter || op == BoxPcgCluster)))
     {
         op = BoxPcgNone;
     }
@@ -1040,6 +1000,8 @@ static void box_pcg_run_prod(
     default:
         break;
     }
+
+    ev->gate = gate;
 }
 
 /** Run the productions of a rule on an element, in order.

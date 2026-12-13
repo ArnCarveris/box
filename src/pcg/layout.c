@@ -1,8 +1,9 @@
 /**
  * @file pcg/layout.c
  * @brief The layout stage of a pcg.Area: its layout productions evaluated once over the whole
- * region on the authored heights, the terrain modifiers and areas they emit made as named
- * children of the area, and the wait of the chunks until those shaped the ground.
+ * region without reading the ground, the terrain modifiers, areas and anchors they emit made as
+ * named children of the area, and for an area placed on the GPU the instances of its regions,
+ * which the GPU grounds and gates.
  */
 
 #include "pcg.h"
@@ -12,24 +13,18 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-/** Meters the authored heights reach beyond the region */
-#define BOX_PCG_AUTHORED_MARGIN (2.0)
-
-/** Least meters between the texels of the authored heights */
-#define BOX_PCG_AUTHORED_SPACING (0.5)
-
 /** Name an entity a layout emitted after the id of its element.
  *
  * @param id The id
- * @param area Whether it is a TerrainArea, else a TerrainModifier
+ * @param kind 'a' for a TerrainArea, 'm' for a TerrainModifier, 'g' for a TerrainAnchor
  * @param out Receives the name
  */
 static void box_pcg_emitted_name(
     uint64_t id,
-    bool area,
+    char kind,
     char out[32])
 {
-    snprintf(out, 32, "%c%016" PRIx64, area ? 'a' : 'm', id);
+    snprintf(out, 32, "%c%016" PRIx64, kind, id);
 }
 
 /** Check whether an entity is below a terrain.
@@ -149,12 +144,14 @@ static void box_pcg_emitted_shape(
  * @param a The area runtime
  * @param child The entity
  * @param e The emitted modifier or area
+ * @param anchor The TerrainAnchor entity of its gate, 0 for none
  */
 static void box_pcg_emitted_set(
     ecs_world_t *world,
     const box_pcg_area_t *a,
     ecs_entity_t child,
-    const box_pcg_emitted_t *e)
+    const box_pcg_emitted_t *e,
+    ecs_entity_t anchor)
 {
     ecs_entity_t shape = e->shape == 2 ? a->shape_entity : 0;
     box_pcg_emitted_shape(world, a, child, e);
@@ -168,7 +165,8 @@ static void box_pcg_emitted_set(
         const PcgGrade *gr = &e->prod->grade;
         TerrainModifier m = { .op = gr->op, .shape = shape, .target = gr->target,
             .height = gr->height, .falloff = gr->falloff, .bank = gr->bank, .limit = gr->limit,
-            .smooth = gr->smooth, .strength = gr->strength };
+            .smooth = gr->smooth, .strength = gr->strength,
+            .source = gr->op == ModifierFlatten || gr->op == ModifierAdd ? anchor : 0 };
         ecs_set_ptr(world, child, TerrainModifier, &m);
     }
 }
@@ -177,13 +175,16 @@ static void box_pcg_emitted_set(
  *
  * @param a The area runtime
  * @param e The emitted modifier or area
+ * @param anchor The TerrainAnchor entity of its gate, 0 for none
  * @return The hash
  */
 static uint64_t box_pcg_emitted_hash(
     const box_pcg_area_t *a,
-    const box_pcg_emitted_t *e)
+    const box_pcg_emitted_t *e,
+    ecs_entity_t anchor)
 {
     uint64_t h = box_hash_bytes(BOX_HASH_SEED, &e->shape, ECS_SIZEOF(int32_t));
+    h = box_hash_bytes(h, &anchor, ECS_SIZEOF(ecs_entity_t));
     h = box_hash_bytes(h, &e->x, ECS_SIZEOF(double) * 5);
     h = box_hash_bytes(h, a->anchor, ECS_SIZEOF(double) * 3);
     h = box_hash_bytes(h, &a->shape_entity, ECS_SIZEOF(ecs_entity_t));
@@ -197,57 +198,130 @@ static uint64_t box_pcg_emitted_hash(
     return h;
 }
 
-/** Make the entities of what a layout emitted, keeping those whose id and making stay and
- * releasing the rest.
+/** Find an emitted entity by name below an area, made when missing, and whether it holds what
+ * a hash was made from.
+ *
+ * @param world The world
+ * @param e The area entity
+ * @param a The area runtime
+ * @param name Name of the entity
+ * @param h Hash of what it holds
+ * @param same Receives whether it holds it
+ * @return The entity
+ */
+static ecs_entity_t box_pcg_emitted_child(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    const box_pcg_area_t *a,
+    const char *name,
+    uint64_t h,
+    bool *same)
+{
+    const box_pcg_emitted_ent_t *old = ecs_vec_first_t(&a->emitted, box_pcg_emitted_ent_t);
+    ecs_entity_t child = ecs_lookup_child(world, e, name);
+    int32_t k;
+    *same = false;
+    for (k = 0; child && k < ecs_vec_count(&a->emitted) && !*same; k ++) {
+        *same = old[k].entity == child && old[k].hash == h;
+    }
+
+    if (!child) {
+        child = ecs_entity(world, { .parent = e, .name = name });
+    }
+
+    if (!ecs_has_id(world, child, PcgPlaced)) {
+        ecs_add_id(world, child, PcgPlaced);
+    }
+
+    return child;
+}
+
+/** Copy a range of a condition into the words of a range of a TerrainAnchor.
+ *
+ * @param r The range
+ * @param out Receives least, greatest, fade and whether it is set
+ */
+static void box_pcg_anchor_range(
+    const PcgRange *r,
+    float out[4])
+{
+    bool set = r->min != 0 || r->max != 0 || r->fade != 0;
+    out[0] = r->min;
+    out[1] = r->max < r->min ? 3.0e38f : r->max;
+    out[2] = r->fade;
+    out[3] = set ? 1.0f : 0.0f;
+}
+
+/** Make the anchors of the gates a layout used and the TerrainModifier and TerrainArea entities
+ * of what it emitted, keeping those whose id and making stay and releasing the rest.
  *
  * @param world The world
  * @param e The area entity
  * @param a The area runtime
  * @param emits The box_pcg_emitted_t, sorted here
+ * @param gates The box_pcg_gate_t
+ * @param used Whether each gate is used
+ * @param anchors Receives the TerrainAnchor entity of each used gate
  * @return Whether an entity was made, changed or released
  */
 static bool box_pcg_layout_apply(
     ecs_world_t *world,
     ecs_entity_t e,
     box_pcg_area_t *a,
-    ecs_vec_t *emits)
+    ecs_vec_t *emits,
+    const ecs_vec_t *gates,
+    const bool *used,
+    ecs_entity_t *anchors)
 {
     box_pcg_emitted_t *list = ecs_vec_first_t(emits, box_pcg_emitted_t);
-    int32_t i, k, n = ecs_vec_count(emits);
+    const box_pcg_gate_t *g = ecs_vec_first_t(gates, box_pcg_gate_t);
+    int32_t i, n = ecs_vec_count(emits);
     ecs_vec_t next;
-    bool result = false;
+    bool result = false, same;
+    char name[32];
     if (n > 1) {
         qsort(list, (size_t)n, sizeof(box_pcg_emitted_t), box_pcg_emitted_cmp);
     }
 
     ecs_vec_init_t(NULL, &next, box_pcg_emitted_ent_t, n);
     a->modifiers = a->areas = 0;
+    for (i = 0; i < ecs_vec_count(gates); i ++) {
+        anchors[i] = 0;
+        if (!used[i]) {
+            continue;
+        }
+
+        TerrainAnchor v = { .factor = g[i].factor, .random = g[i].random };
+        box_pcg_anchor_range(&g[i].height, v.height);
+        box_pcg_anchor_range(&g[i].slope, v.slope);
+        Position p = { g[i].x - a->anchor[0], 0, g[i].z - a->anchor[2] };
+        uint64_t h = box_hash_bytes(BOX_HASH_SEED, &v, ECS_SIZEOF(TerrainAnchor));
+        h = box_hash_bytes(h, &p, ECS_SIZEOF(Position));
+        box_pcg_emitted_name(g[i].id, 'g', name);
+        ecs_entity_t child = box_pcg_emitted_child(world, e, a, name, h, &same);
+        if (!same) {
+            ecs_set_ptr(world, child, Position, &p);
+            ecs_set_ptr(world, child, TerrainAnchor, &v);
+            result = true;
+        }
+
+        anchors[i] = child;
+        *ecs_vec_append_t(NULL, &next, box_pcg_emitted_ent_t) = (box_pcg_emitted_ent_t){
+            .id = g[i].id, .entity = child, .anchor = true, .hash = h };
+    }
+
     for (i = 0; i < n; i ++) {
-        const box_pcg_emitted_ent_t *old = ecs_vec_first_t(&a->emitted, box_pcg_emitted_ent_t);
         bool area = list[i].prod->op == BoxPcgStamp;
-        uint64_t h = box_pcg_emitted_hash(a, &list[i]);
-        char name[32];
+        ecs_entity_t anchor = list[i].gate >= 0 ? anchors[list[i].gate] : 0;
+        uint64_t h = box_pcg_emitted_hash(a, &list[i], anchor);
         if (i && list[i].id == list[i - 1].id) {
             continue;
         }
 
-        box_pcg_emitted_name(list[i].id, area, name);
-        ecs_entity_t child = ecs_lookup_child(world, e, name);
-        bool same = false;
-        for (k = 0; child && k < ecs_vec_count(&a->emitted) && !same; k ++) {
-            same = old[k].entity == child && old[k].hash == h;
-        }
-
-        if (!child) {
-            child = ecs_entity(world, { .parent = e, .name = name });
-        }
-
-        if (!ecs_has_id(world, child, PcgPlaced)) {
-            ecs_add_id(world, child, PcgPlaced);
-        }
-
+        box_pcg_emitted_name(list[i].id, area ? 'a' : 'm', name);
+        ecs_entity_t child = box_pcg_emitted_child(world, e, a, name, h, &same);
         if (!same) {
-            box_pcg_emitted_set(world, a, child, &list[i]);
+            box_pcg_emitted_set(world, a, child, &list[i], anchor);
             result = true;
         }
 
@@ -264,120 +338,52 @@ static bool box_pcg_layout_apply(
     return result;
 }
 
-/** Point the texture of the authored heights of an area at the authored modifiers of its
- * terrain over its region, and take the copy of the heights once it is of the last image.
+/** Keep the instances of the regions of an area placed on the GPU, by id, raising its revision
+ * when they changed.
  *
- * @param world The world
  * @param a The area runtime
- * @return Whether the copy is of the authored heights as they are
+ * @param placements The box_pcg_placement_t of the evaluation
+ * @param anchors The TerrainAnchor entity of each gate
  */
-static bool box_pcg_layout_heights(
-    ecs_world_t *world,
-    box_pcg_area_t *a)
+static void box_pcg_layout_fixed(
+    box_pcg_area_t *a,
+    ecs_vec_t *placements,
+    const ecs_entity_t *anchors)
 {
-    const Terrain *t = ecs_get(world, a->ground, Terrain);
-    box_terrain_modifiers_t *mods = box_terrain_modifiers_get(world, a->ground);
-    double frame[3], w[4], step[2];
-    int32_t size[2], i;
-    bool result = false;
-    if (!t || !a->shape.valid) {
-        goto done;
-    }
-
-    box_terrain_origin(world, a->ground, frame);
-    w[0] = a->shape.bounds[0] - BOX_PCG_AUTHORED_MARGIN - frame[0];
-    w[1] = a->shape.bounds[1] - BOX_PCG_AUTHORED_MARGIN - frame[2];
-    w[2] = a->shape.bounds[2] + BOX_PCG_AUTHORED_MARGIN - frame[0];
-    w[3] = a->shape.bounds[3] + BOX_PCG_AUTHORED_MARGIN - frame[2];
-    for (i = 0; i < 2; i ++) {
-        double extent = w[i + 2] - w[i];
-        int32_t n = (int32_t)ceil(extent / BOX_PCG_AUTHORED_SPACING) + 1;
-        size[i] = n < 2 ? 2 : n > BOX_PCG_AUTHORED_TEXELS ? BOX_PCG_AUTHORED_TEXELS : n;
-        step[i] = extent / (double)(size[i] - 1);
-    }
-
-    box_terrain_chain_desc_t desc = {
-        .rect = { w[0], w[1], w[2], w[3] },
-        .spacing = step[0] > step[1] ? step[0] : step[1],
-        .below = box_terrain_modifiers_authored(mods),
-        .origin = { w[0], w[1] },
-        .width = size[0],
-        .height = size[1],
-        .step = { step[0], step[1] },
-        .priority = 1e5f
-    };
-    if (mods) {
-        box_terrain_chain_update(world, mods, &a->chain, &desc);
-    }
-
-    uint64_t key = a->chain ? a->chain->key : 0;
-    bool moved = ecs_os_memcmp(w, a->heights_rect, ECS_SIZEOF(w)) ||
-        size[0] != a->heights_size[0] || size[1] != a->heights_size[1];
-    if (!(a->heights && ecs_is_alive(world, a->heights) && key == a->chain_key && !moved)) {
-        ecs_entity_t parent = mods && mods->container && ecs_is_alive(world, mods->container) ?
-            mods->container : 0;
-        if (!a->heights || !ecs_is_alive(world, a->heights)) {
-            a->heights = parent ? ecs_new_w_pair(world, EcsChildOf, parent) : ecs_new(world);
+    ecs_vec_t next;
+    int32_t i, k, n;
+    box_pcg_placements_sort(placements);
+    const box_pcg_placement_t *list = ecs_vec_first_t(placements, box_pcg_placement_t);
+    n = ecs_vec_count(placements);
+    ecs_vec_init_t(NULL, &next, box_pcg_fixed_t, n);
+    for (i = 0; i < n; i ++) {
+        if (i && list[i].id == list[i - 1].id) {
+            continue;
         }
 
-        ecs_set(world, a->heights, TextureGraph, {
-            .output = a->chain ? a->chain->output : mods ? mods->height : t->height,
-            .width = size[0],
-            .height = size[1],
-            .domain = DomainWorld,
-            .window = { .x = w[0], .z = w[1], .width = (float)(w[2] - w[0]),
-                .depth = (float)(w[3] - w[1]) },
-            .format = GraphFloat,
-            .priority = 1e5f
-        });
-        ecs_set(world, a->heights, TextureReadback, { .keep = true });
-        const TextureStatus *prev = ecs_get(world, a->heights, TextureStatus);
-        a->heights_revision = prev ? prev->revision : 0;
-        a->chain_key = key;
-        ecs_os_memcpy_n(a->heights_rect, w, double, 4);
-        a->heights_size[0] = size[0];
-        a->heights_size[1] = size[1];
+        box_pcg_fixed_t *f = ecs_vec_append_t(NULL, &next, box_pcg_fixed_t);
+        ecs_os_memset_t(f, 0, box_pcg_fixed_t);
+        f->id = list[i].id;
+        f->prefab = list[i].prefab;
+        f->kinds = list[i].kinds;
+        f->p = list[i].p;
+        f->r = list[i].r;
+        f->s = list[i].s;
+        f->anchor = list[i].gate >= 0 ? anchors[list[i].gate] : 0;
+        for (k = 0; list[i].tags && k < BOX_PCG_PLACE_KINDS; k ++) {
+            f->tags[k] = list[i].tags[k];
+        }
     }
 
-    const TextureStatus *status = ecs_get(world, a->heights, TextureStatus);
-    box_texture_copy_t copy;
-    if (!status || status->state != LoadReady || status->revision <= a->heights_revision ||
-        !box_texture_readback(world, a->heights, &copy) || copy.revision < status->revision ||
-        copy.format != ReadbackR32Float || copy.width != size[0] || copy.height != size[1])
+    if (ecs_vec_count(&next) != ecs_vec_count(&a->fixed) ||
+        ecs_os_memcmp(ecs_vec_first(&next), ecs_vec_first(&a->fixed),
+            ecs_vec_count(&next) * ECS_SIZEOF(box_pcg_fixed_t)))
     {
-        goto done;
+        a->fixed_revision ++;
     }
 
-    if (!a->grid || copy.revision != a->grid_revision) {
-        ecs_os_free(a->grid);
-        a->grid = ecs_os_malloc_n(float, size[0] * size[1]);
-        ecs_os_memcpy_n(a->grid, copy.data, float, size[0] * size[1]);
-        a->grid_revision = copy.revision;
-    }
-
-    result = true;
-done:
-    return result;
-}
-
-void box_pcg_layout_ground(
-    const box_pcg_area_t *a,
-    const box_pcg_ground_t *ground,
-    box_pcg_ground_t *out)
-{
-    *out = (box_pcg_ground_t){ .world = ground->world, .plane = ground->plane };
-    if (a->grid && ground->terrain && a->program.layout_ground) {
-        ecs_os_memcpy_n(out->frame, ground->frame, double, 3);
-        out->grid = a->grid;
-        out->grid_size[0] = a->heights_size[0];
-        out->grid_size[1] = a->heights_size[1];
-        out->grid_origin[0] = a->heights_rect[0];
-        out->grid_origin[1] = a->heights_rect[1];
-        out->grid_step[0] = (a->heights_rect[2] - a->heights_rect[0]) /
-            (double)(a->heights_size[0] - 1);
-        out->grid_step[1] = (a->heights_rect[3] - a->heights_rect[1]) /
-            (double)(a->heights_size[1] - 1);
-    }
+    ecs_vec_fini_t(NULL, &a->fixed, box_pcg_fixed_t);
+    a->fixed = next;
 }
 
 /** Forget what the layout of an area emitted and that it was evaluated.
@@ -393,6 +399,10 @@ static bool box_pcg_layout_clear(
     bool result = box_pcg_emitted_release(world, a, NULL) > 0;
     ecs_vec_clear(&a->emitted);
     a->modifiers = a->areas = 0;
+    if (ecs_vec_count(&a->fixed)) {
+        ecs_vec_clear(&a->fixed);
+        a->fixed_revision ++;
+    }
 
     return result;
 }
@@ -402,15 +412,17 @@ bool box_pcg_layout_update(
     box_pcg_world_t *pw,
     ecs_entity_t e,
     box_pcg_area_t *a,
+    bool gpu,
     bool *changed)
 {
-    ecs_vec_t placements, emits;
+    ecs_vec_t placements, emits, gates;
     box_pcg_ground_t ground;
     box_pcg_eval_t ev;
-    bool result = true;
+    bool result = true, fixed = gpu && a->shape.valid;
+    int32_t i;
     *changed = false;
     a->layout_invalid = false;
-    if (!a->program.layout || a->program.invalid) {
+    if ((!a->program.layout && !fixed) || a->program.invalid) {
         *changed = box_pcg_layout_clear(world, a);
         a->laid = true;
         goto done;
@@ -424,37 +436,55 @@ bool box_pcg_layout_update(
         goto done;
     }
 
-    bool heights = a->program.layout_ground && a->ground;
-    if (heights && !box_pcg_layout_heights(world, a)) {
-        result = a->laid;
-        goto done;
-    }
-
-    uint64_t key = box_hash_bytes(a->inputs, &a->grid_revision, ECS_SIZEOF(int32_t));
+    uint64_t key = box_hash_bytes(a->inputs, &fixed, ECS_SIZEOF(bool));
     if (a->laid && key == a->layout_key) {
         goto done;
     }
 
     ecs_vec_init_t(NULL, &placements, box_pcg_placement_t, 0);
     ecs_vec_init_t(NULL, &emits, box_pcg_emitted_t, 0);
-    box_pcg_ground_init(world, a->ground, a->anchor[1], &ground);
+    ecs_vec_init_t(NULL, &gates, box_pcg_gate_t, 0);
+    box_pcg_ground_init(world, 0, 0, &ground);
     double own[4] = { a->shape.bounds[0] - 1.0, a->shape.bounds[1] - 1.0,
         a->shape.bounds[2] + 1.0, a->shape.bounds[3] + 1.0 };
     box_pcg_eval_init(&ev, world, &a->program, &ground, own, &placements);
     ev.shape = &a->shape;
     ev.shape_entity = a->shape_entity;
     ev.pw = pw->active ? pw : NULL;
-    ev.stage = BOX_PCG_LAYOUT;
+    ev.stage = fixed ? BOX_PCG_REGIONS : BOX_PCG_LAYOUT;
     ev.emits = &emits;
-    box_pcg_layout_ground(a, &ground, &ev.authored);
+    ev.gates = &gates;
     box_pcg_eval_run(&ev, a->seed);
     result = !ev.failed;
     box_pcg_eval_fini(&ev);
     if (result) {
-        if (box_pcg_layout_apply(world, e, a, &emits)) {
+        int32_t n = ecs_vec_count(&gates);
+        bool *used = ecs_os_calloc_n(bool, n ? n : 1);
+        ecs_entity_t *anchors = ecs_os_calloc_n(ecs_entity_t, n ? n : 1);
+        const box_pcg_emitted_t *em = ecs_vec_first_t(&emits, box_pcg_emitted_t);
+        const box_pcg_placement_t *pl = ecs_vec_first_t(&placements, box_pcg_placement_t);
+        for (i = 0; i < ecs_vec_count(&emits); i ++) {
+            if (em[i].gate >= 0) {
+                used[em[i].gate] = true;
+            }
+        }
+
+        for (i = 0; fixed && i < ecs_vec_count(&placements); i ++) {
+            if (pl[i].gate >= 0) {
+                used[pl[i].gate] = true;
+            }
+        }
+
+        if (box_pcg_layout_apply(world, e, a, &emits, &gates, used, anchors)) {
             a->laid_frame = pw->frame;
         }
 
+        if (fixed) {
+            box_pcg_layout_fixed(a, &placements, anchors);
+        }
+
+        ecs_os_free(used);
+        ecs_os_free(anchors);
         a->laid = true;
         a->layout_key = key;
         *changed = true;
@@ -462,6 +492,7 @@ bool box_pcg_layout_update(
 
     ecs_vec_fini_t(NULL, &placements, box_pcg_placement_t);
     ecs_vec_fini_t(NULL, &emits, box_pcg_emitted_t);
+    ecs_vec_fini_t(NULL, &gates, box_pcg_gate_t);
 done:
     return result;
 }
@@ -469,11 +500,9 @@ done:
 bool box_pcg_layout_ready(
     const ecs_world_t *world,
     const box_pcg_world_t *pw,
-    const box_pcg_area_t *a,
-    const double rect[4])
+    const box_pcg_area_t *a)
 {
     const box_pcg_emitted_ent_t *list = ecs_vec_first_t(&a->emitted, box_pcg_emitted_ent_t);
-    double frame[3], m = a->program.margin + 1.0;
     int32_t i;
     bool result = !a->program.layout || a->program.invalid || a->layout_invalid;
     if (result) {
@@ -482,15 +511,9 @@ bool box_pcg_layout_ready(
 
     result = a->laid && (!(a->modifiers + a->areas) || pw->frame > a->laid_frame);
     for (i = 0; result && i < ecs_vec_count(&a->emitted); i ++) {
-        const TerrainModifierStatus *s = list[i].area ? NULL :
+        const TerrainModifierStatus *s = list[i].area || list[i].anchor ? NULL :
             ecs_get(world, list[i].entity, TerrainModifierStatus);
-        result = list[i].area || (s && s->resolved);
-    }
-
-    if (result && rect && a->ground && (a->modifiers + a->areas)) {
-        box_terrain_origin(world, a->ground, frame);
-        result = box_terrain_settled(world, a->ground, rect[0] - m - frame[0],
-            rect[1] - m - frame[2], rect[2] + m - frame[0], rect[3] + m - frame[2]);
+        result = list[i].area || list[i].anchor || (s && s->resolved);
     }
 
 done:
@@ -539,7 +562,7 @@ void box_pcg_layout_register(
         }
 
         for (k = 0; k < ecs_vec_count(&areas[i]->emitted); k ++) {
-            if (!list[k].area) {
+            if (!list[k].area && !list[k].anchor) {
                 *ecs_vec_append_t(NULL, v, box_pcg_emitted_ent_t) = list[k];
             }
         }
@@ -606,17 +629,8 @@ void box_pcg_layout_free(
 {
     if (world && !ecs_is_fini(world)) {
         box_pcg_emitted_release(world, a, NULL);
-        bool ground = a->ground && ecs_is_alive(world, a->ground);
-        box_terrain_chain_release(world, ground ? box_terrain_modifiers_get(world, a->ground) :
-            NULL, a->chain);
-        if (a->heights && ecs_is_alive(world, a->heights)) {
-            ecs_delete(world, a->heights);
-        }
     }
 
-    a->chain = NULL;
-    a->heights = 0;
     ecs_vec_fini_t(NULL, &a->emitted, box_pcg_emitted_ent_t);
-    ecs_os_free(a->grid);
-    a->grid = NULL;
+    ecs_vec_fini_t(NULL, &a->fixed, box_pcg_fixed_t);
 }

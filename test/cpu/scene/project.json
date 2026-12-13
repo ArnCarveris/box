@@ -84,13 +84,18 @@
                 "testcases": [
                     "lots_no_overlap_face_road",
                     "lots_chunk_independent",
-                    "layout_reads_authored_heights",
-                    "grades_resolved_before_dressing",
                     "mixed_stages_fail",
-                    "houses_on_graded_height",
                     "split_stamps_yards",
                     "along_fence_and_fit",
                     "road_edit_moves_lots"
+                ]
+            },
+            {
+                "id": "PcgLayout",
+                "testcases": [
+                    "regions_fixed_points",
+                    "grade_anchor_no_probe",
+                    "gates_attached"
                 ]
             },
             {

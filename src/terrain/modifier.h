@@ -100,6 +100,44 @@ typedef struct box_terrain_step_word_t {
 /** Steps a TerrainModifiersNode holds at most, in vec4 words */
 #define BOX_TERRAIN_STEP_WORDS (BOX_TEXTURE_NODE_ARRAY_MAX)
 
+/** The gate of a point a layout emitted: the slope and height of the authored ground there keep
+ * or hide what the layout emitted at it. The point is the position of its entity, the TextureGraph
+ * of its entity holds the gate (TerrainGateNode), and a ModifierFlatten or ModifierAdd whose source
+ * is its entity reads it: a target of the ground reads the height there, and every such modifier
+ * has no strength where the gate fails. */
+typedef struct TerrainAnchor {
+    vec4 height;            /**< Least and greatest height, fade, and 1 when the range is used */
+    vec4 slope;             /**< Least and greatest slope in degrees, fade, and 1 when used */
+    float factor;           /**< Weight of what the layout knew of the condition */
+    float random;           /**< Random value of the element in [0, 1), kept below the weight */
+} TerrainAnchor;
+
+/** Component id of TerrainAnchor */
+extern ECS_COMPONENT_DECLARE(TerrainAnchor);
+
+/** The node of a texture graph that reads the gate of an anchor: the center texel of its
+ * texture, the height below the modifiers, 1 where the gate keeps, else 0, and the slope */
+typedef struct TerrainAnchorNode {
+    ecs_entity_t texture;   /**< Texture entity of the anchor */
+    bool linear;            /**< Read the pixels as stored, always true */
+} TerrainAnchorNode;
+
+/** Component id of TerrainAnchorNode */
+extern ECS_COMPONENT_DECLARE(TerrainAnchorNode);
+
+/** The node of a texture graph that evaluates the gate of an anchor from the authored heights
+ * around its point: the height of the center texel, whether the gate keeps and the slope */
+typedef struct TerrainGateNode {
+    ecs_entity_t texture;   /**< Texture entity of the 3 by 3 heights around the point */
+    vec4 height;            /**< TerrainAnchor.height */
+    vec4 slope;             /**< TerrainAnchor.slope */
+    vec4 gate;              /**< Factor, random, meters between the texels, unused */
+    bool linear;            /**< Read the pixels as stored, always true */
+} TerrainGateNode;
+
+/** Component id of TerrainGateNode */
+extern ECS_COMPONENT_DECLARE(TerrainGateNode);
+
 /** The node of a texture graph that changes the heights below it by a list of height modifiers
  * in order: one fixed node however many modifiers it applies, whose list is in its parameters */
 typedef struct TerrainModifiersNode {
@@ -161,6 +199,19 @@ typedef struct box_terrain_probe_t {
     bool known;             /**< value holds the ground of the current graph */
 } box_terrain_probe_t;
 
+/** The gate texture of an anchor: the authored heights around its point and the gate on them */
+typedef struct box_terrain_anchor_t {
+    ecs_entity_t entity;    /**< The TerrainAnchor entity, whose TextureGraph is the gate */
+    double x;               /**< X of the point in the frame of the terrain */
+    double z;               /**< Z of the point */
+    struct box_terrain_chain_t *chain; /**< Chain of the authored stack it reads, NULL for none */
+    uint64_t key;           /**< Key of that chain when its graphs were pointed at it */
+    uint64_t gate;          /**< Hash of the TerrainAnchor its node was made with */
+    ecs_entity_t heights;   /**< Texture entity of the heights around the point */
+    ecs_entity_t node;      /**< The TerrainGateNode */
+    bool seen;              /**< Found in this update */
+} box_terrain_anchor_t;
+
 /** A modifier of a terrain as its state keeps it */
 typedef struct box_terrain_modifier_t {
     ecs_entity_t entity;    /**< The TerrainModifier entity */
@@ -186,6 +237,7 @@ typedef struct box_terrain_modifier_t {
     bool resolved;          /**< Its target is known */
     bool drawn;             /**< It changes heights: shaped, resolved, with an effect */
     bool emitted;           /**< Emitted by a layout above the authored stack */
+    ecs_entity_t anchor;    /**< TerrainAnchor entity its step reads, 0 for none */
     struct box_terrain_sculpt_t *sculpt; /**< The tiles of a ModifierSculpt, NULL for none */
     int32_t sculpt_serial;  /**< box_terrain_sculpt_t.serial its bounds are of */
     uint64_t inputs;        /**< Hash of what it was measured from */
@@ -234,6 +286,7 @@ typedef struct box_terrain_modifiers_t {
     ecs_vec_t dirty;        /**< double[4] per rectangle the last update dirtied */
     ecs_vec_t emitted;      /**< ecs_entity_t, modifiers a layout emitted, in their order */
     ecs_map_t chains;       /**< Address of a chain to its box_terrain_chain_t */
+    ecs_map_t anchors;      /**< TerrainAnchor entity to its box_terrain_anchor_t */
     int32_t updates;        /**< Updates that went over the modifiers */
 } box_terrain_modifiers_t;
 

@@ -619,17 +619,6 @@ static bool box_pcg_reads_dressing(
         (prod->when.field >= 0 && prod->when.field < 4)));
 }
 
-/** Check whether a range of a condition is set.
- *
- * @param r The range
- * @return Whether it is
- */
-static bool box_pcg_range_set(
-    const PcgRange *r)
-{
-    return r->min != 0 || r->max != 0 || r->fade != 0;
-}
-
 /** Find the productions of the layout: the grades and stamps and every production whose rules
  * lead to one, and fail a production of the layout that reads what only the dressing may.
  *
@@ -671,8 +660,6 @@ static void box_pcg_program_stages(
         }
 
         p->layout |= prod->layout;
-        p->layout_ground |= prod->layout && prod->has_when &&
-            (box_pcg_range_set(&prod->when.slope) || box_pcg_range_set(&prod->when.height));
         if (prod->layout && box_pcg_reads_dressing(prod)) {
             char *path = ecs_get_path(world, prod->entity);
             ecs_err("pcg: %s emits terrain modifiers or areas and reads the materials or a "

@@ -200,7 +200,10 @@ static uint64_t box_terrain_modifier_inputs(
     uint64_t h = box_hash_bytes(BOX_HASH_SEED, v, ECS_SIZEOF(TerrainModifier));
     int32_t i;
     h = box_hash_bytes(h, &shape, ECS_SIZEOF(ecs_entity_t));
+    bool anchored = v->source && ecs_is_alive(world, v->source) &&
+        ecs_has(world, v->source, TerrainAnchor);
     h = box_hash_bytes(h, &texture, ECS_SIZEOF(bool));
+    h = box_hash_bytes(h, &anchored, ECS_SIZEOF(bool));
     h = box_hash_bytes(h, &sculpt, ECS_SIZEOF(void*));
     h = box_hash_bytes(h, mods->local, ECS_SIZEOF(double) * 3);
     h = box_hash_bytes(h, &mods->height, ECS_SIZEOF(ecs_entity_t));
@@ -305,7 +308,8 @@ static void box_terrain_modifier_target(
         m->target = (float)(t.position[1] - mods->local[1]);
         points[0] = t.position[0] - mods->local[0];
         points[1] = t.position[2] - mods->local[2];
-        probes = v->target == TargetGround ? 1 : 0;
+        probes = v->target == TargetGround && !m->anchor ? 1 : 0;
+        m->target = v->target == TargetGround && m->anchor ? 0.0f : m->target;
         goto done;
     }
 
@@ -455,6 +459,9 @@ static void box_terrain_modifier_measure(
     m->bounds[1] = m->core[1] - edge;
     m->bounds[2] = m->core[2] + edge;
     m->bounds[3] = m->core[3] + edge;
+    m->anchor = (v->op == ModifierFlatten || v->op == ModifierAdd) && v->source &&
+        ecs_is_alive(world, v->source) && ecs_has(world, v->source, TerrainAnchor)
+        ? v->source : 0;
     box_terrain_modifier_target(world, mods, m, src, shape);
     if (v->op == ModifierFlatten && v->target == TargetPath) {
         box_terrain_profile_targets(m, v);
@@ -718,6 +725,7 @@ static box_terrain_modifiers_t* box_terrain_modifiers_ensure(
         c->mods = ecs_os_calloc_t(box_terrain_modifiers_t);
         c->mods->terrain = terrain;
         ecs_map_init(&c->mods->chains, NULL);
+        ecs_map_init(&c->mods->anchors, NULL);
         ecs_modified(world, terrain, TerrainModifiers);
     }
 
@@ -799,6 +807,202 @@ static void box_terrain_modifiers_match(
     mods->list = list;
 }
 
+/** Check whether an entity is below a terrain.
+ *
+ * @param world The world
+ * @param e The entity
+ * @param terrain The terrain
+ * @return Whether it is
+ */
+static bool box_terrain_anchor_below(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    ecs_entity_t terrain)
+{
+    ecs_entity_t cur = ecs_get_parent(world, e);
+    int32_t depth = 0;
+    while (cur && cur != terrain && depth ++ < 64) {
+        cur = ecs_get_parent(world, cur);
+    }
+
+    return cur == terrain;
+}
+
+/** Free the gate texture of an anchor and give back its chain.
+ *
+ * @param world The world or a stage
+ * @param mods The modifiers
+ * @param a The anchor
+ */
+static void box_terrain_anchor_free(
+    ecs_world_t *world,
+    box_terrain_modifiers_t *mods,
+    box_terrain_anchor_t *a)
+{
+    if (!ecs_is_fini(world)) {
+        if (a->heights && ecs_is_alive(world, a->heights)) {
+            ecs_delete(world, a->heights);
+        }
+
+        if (a->node && ecs_is_alive(world, a->node)) {
+            ecs_delete(world, a->node);
+        }
+
+        if (ecs_is_alive(world, a->entity)) {
+            ecs_remove(world, a->entity, TextureGraph);
+        }
+
+        box_terrain_chain_release(world, mods, a->chain);
+    }
+
+    ecs_os_free(a);
+}
+
+/** Point the gate texture of an anchor at the authored stack around its point and its gate: the
+ * heights of the 3 by 3 texels around the point, and on the anchor entity the gate on them.
+ *
+ * @param world The world
+ * @param mods The modifiers
+ * @param a The anchor, its point set
+ * @param value Its TerrainAnchor
+ * @param below Modifiers of the authored stack
+ * @param aim Whether the stack may have changed or the point moved
+ */
+static void box_terrain_anchor_aim(
+    ecs_world_t *world,
+    box_terrain_modifiers_t *mods,
+    box_terrain_anchor_t *a,
+    const TerrainAnchor *value,
+    int32_t below,
+    bool aim)
+{
+    double s = BOX_TERRAIN_SCULPT_SPACING, h = 0.5 * s * (BOX_TERRAIN_PROBE_TEXELS - 1);
+    TextureGraphWindow window = { .x = a->x - h, .z = a->z - h,
+        .width = (float)(2.0 * h), .depth = (float)(2.0 * h) };
+    uint64_t gate = box_hash_bytes(BOX_HASH_SEED, value, ECS_SIZEOF(TerrainAnchor));
+    bool made = a->heights && ecs_is_alive(world, a->heights) && a->node &&
+        ecs_is_alive(world, a->node);
+    if (!made) {
+        a->heights = ecs_new_w_pair(world, EcsChildOf, mods->container);
+        a->node = ecs_new_w_pair(world, EcsChildOf, mods->container);
+        aim = true;
+        a->gate = 0;
+    }
+
+    if (aim) {
+        box_terrain_chain_desc_t desc = {
+            .rect = { a->x - h, a->z - h, a->x + h, a->z + h },
+            .spacing = s,
+            .below = below,
+            .origin = { a->x - h, a->z - h },
+            .width = BOX_TERRAIN_PROBE_TEXELS,
+            .height = BOX_TERRAIN_PROBE_TEXELS,
+            .step = { s, s },
+            .priority = 1e6f
+        };
+        box_terrain_chain_update(world, mods, &a->chain, &desc);
+    }
+
+    uint64_t key = a->chain ? a->chain->key : 0;
+    if (aim && (key != a->key || !made)) {
+        ecs_set(world, a->heights, TextureGraph, {
+            .output = box_terrain_chain_output(mods, a->chain),
+            .width = BOX_TERRAIN_PROBE_TEXELS,
+            .height = BOX_TERRAIN_PROBE_TEXELS,
+            .domain = DomainWorld,
+            .window = window,
+            .format = GraphFloat,
+            .priority = 1e6f
+        });
+        a->key = key;
+    }
+
+    if (gate != a->gate) {
+        TerrainGateNode node = { .texture = a->heights, .gate = { value->factor, value->random,
+            (float)s, 0 }, .linear = true };
+        glm_vec4_copy((float*)value->height, node.height);
+        glm_vec4_copy((float*)value->slope, node.slope);
+        ecs_set_ptr(world, a->node, TerrainGateNode, &node);
+        a->gate = gate;
+    }
+
+    if (!made || aim) {
+        ecs_set(world, a->entity, TextureGraph, {
+            .output = a->node,
+            .width = BOX_TERRAIN_PROBE_TEXELS,
+            .height = BOX_TERRAIN_PROBE_TEXELS,
+            .domain = DomainWorld,
+            .window = window,
+            .format = GraphFloat4,
+            .priority = 1e6f
+        });
+    }
+}
+
+/** Keep the gate textures of the anchors below a terrain pointed at the authored stack around
+ * their points, and free those of anchors that are gone.
+ *
+ * @param world The world
+ * @param mods The modifiers
+ * @param aim Whether the stack may have changed
+ */
+static void box_terrain_anchors_update(
+    ecs_world_t *world,
+    box_terrain_modifiers_t *mods,
+    bool aim)
+{
+    int32_t i, below = box_terrain_modifiers_authored(mods);
+    ecs_vec_t gone = {0};
+    ecs_map_iter_t mit = ecs_map_iter(&mods->anchors);
+    while (ecs_map_next(&mit)) {
+        ((box_terrain_anchor_t*)ecs_map_ptr(&mit))->seen = false;
+    }
+
+    ecs_iter_t it = ecs_each_id(world, ecs_id(TerrainAnchor));
+    while (ecs_each_next(&it)) {
+        const TerrainAnchor *values = ecs_field(&it, TerrainAnchor, 0);
+        for (i = 0; i < it.count; i ++) {
+            ecs_entity_t e = it.entities[i];
+            WorldTransform t;
+            if (!box_terrain_anchor_below(world, e, mods->terrain)) {
+                continue;
+            }
+
+            box_terrain_anchor_t *a = ecs_map_get_deref(&mods->anchors, box_terrain_anchor_t, e);
+            if (!a) {
+                a = ecs_os_calloc_t(box_terrain_anchor_t);
+                a->entity = e;
+                ecs_map_insert_ptr(&mods->anchors, e, a);
+            }
+
+            box_terrain_transform(world, e, &t);
+            double x = t.position[0] - mods->local[0], z = t.position[2] - mods->local[2];
+            bool moved = x != a->x || z != a->z;
+            a->x = x;
+            a->z = z;
+            a->seen = true;
+            box_terrain_anchor_aim(world, mods, a, &values[i], below, aim || moved);
+        }
+    }
+
+    mit = ecs_map_iter(&mods->anchors);
+    while (ecs_map_next(&mit)) {
+        box_terrain_anchor_t *a = ecs_map_ptr(&mit);
+        if (!a->seen) {
+            *ecs_vec_append_t(NULL, &gone, ecs_entity_t) = a->entity;
+        }
+    }
+
+    for (i = 0; i < ecs_vec_count(&gone); i ++) {
+        ecs_entity_t e = ecs_vec_get_t(&gone, ecs_entity_t, i)[0];
+        box_terrain_anchor_free(world, mods,
+            ecs_map_get_deref(&mods->anchors, box_terrain_anchor_t, e));
+        ecs_map_remove(&mods->anchors, e);
+    }
+
+    ecs_vec_fini_t(NULL, &gone, ecs_entity_t);
+}
+
 /** Dirty the bounds before and after of a modifier whose state changed. A sculpt that keeps
  * drawing dirties the tiles it added instead (box_terrain_sculpt_flush).
  *
@@ -871,6 +1075,7 @@ void box_terrain_modifiers_update(
         box_terrain_modifier_status(world, m);
     }
 
+    box_terrain_anchors_update(world, mods, aim);
     mods->updates ++;
 done:
     return;
@@ -963,6 +1168,12 @@ static void box_terrain_modifiers_free(
     }
 
     ecs_map_fini(&mods->chains);
+    it = ecs_map_iter(&mods->anchors);
+    while (ecs_map_next(&it)) {
+        ecs_os_free(ecs_map_ptr(&it));
+    }
+
+    ecs_map_fini(&mods->anchors);
     ecs_vec_fini_t(NULL, &mods->list, box_terrain_modifier_t*);
     ecs_vec_fini_t(NULL, &mods->dirty, double);
     ecs_vec_fini_t(NULL, &mods->emitted, ecs_entity_t);

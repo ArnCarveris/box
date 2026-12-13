@@ -34,12 +34,14 @@
 /** Instances a pcg.Along places on one element at most */
 #define BOX_PCG_ALONG_STEPS (4096)
 
-/** Texels along an edge of the authored heights a layout reads at most */
-#define BOX_PCG_AUTHORED_TEXELS (257)
-
-/** Stages of an evaluation */
+/** Stages of an evaluation: the dressing, the layout, and for an area placed on the GPU the
+ * layout with the instances of its regions, which the GPU grounds */
 #define BOX_PCG_DRESSING (0)
 #define BOX_PCG_LAYOUT (1)
+#define BOX_PCG_REGIONS (2)
+
+/** Salt of the id of a gate */
+#define BOX_PCG_GATE_KEY (0x6A7Eull)
 
 /** Salts of the random values of an element; a production adds 16 times its index */
 #define BOX_PCG_SALT_X (1u)
@@ -130,11 +132,6 @@ typedef struct box_pcg_ground_t {
     ecs_entity_t terrain;      /**< Terrain, 0 for the plane */
     double frame[3];           /**< World position of the origin of the frame of the terrain */
     double plane;              /**< Absolute Y of the plane without a terrain */
-    const float *grid;         /**< Heights in rows from -z of the authored heights a layout
-                                *   reads in place of the terrain, NULL for none */
-    int32_t grid_size[2];      /**< Texels of the grid along X and Z */
-    double grid_origin[2];     /**< X and Z of its first texel in the frame of the terrain */
-    double grid_step[2];       /**< Meters between its texels along X and Z */
 } box_pcg_ground_t;
 
 /** The ground under a point, read on demand */
@@ -146,7 +143,6 @@ typedef struct box_pcg_sample_t {
     vec3 normal;               /**< Unit normal, once read */
     float slope;               /**< Slope in degrees, once the normal is read */
     bool has_normal;           /**< Whether the normal was read */
-    bool authored;             /**< Read from the authored heights of a layout */
 } box_pcg_sample_t;
 
 /** The signed distance to the shape of a region, negative inside */
@@ -294,7 +290,6 @@ typedef struct box_pcg_program_t {
     bool invalid;              /**< A rule or production could not be compiled */
     int32_t relation_count;    /**< Relations of all its productions */
     bool layout;               /**< A production emits terrain modifiers or areas */
-    bool layout_ground;        /**< A production of the layout reads the heights */
 } box_pcg_program_t;
 
 /** An instance a derivation placed */
@@ -312,7 +307,20 @@ typedef struct box_pcg_placement_t {
     int32_t rank;              /**< Rank in its group of the production of the origin */
     int32_t stratum;           /**< Stratum of the production that placed it */
     int32_t group;             /**< Group of the production that placed it, -1 for none */
+    int32_t gate;              /**< Gate of a layout that keeps or hides it, -1 for none */
 } box_pcg_placement_t;
+
+/** The gate of a layout: the slope and height of the authored ground at a point, which the GPU
+ * tests, keep or hide what the layout emits under the element there */
+typedef struct box_pcg_gate_t {
+    uint64_t id;               /**< Id of the gate */
+    double x;                  /**< Absolute X of the point */
+    double z;                  /**< Absolute Z of the point */
+    PcgRange height;           /**< Heights it keeps, unset for any */
+    PcgRange slope;            /**< Slopes it keeps in degrees, unset for any */
+    float factor;              /**< Weight of the rest of the condition */
+    float random;              /**< Random value of the element, kept below the weight */
+} box_pcg_gate_t;
 
 /** A terrain modifier or area the layout emits */
 typedef struct box_pcg_emitted_t {
@@ -323,6 +331,7 @@ typedef struct box_pcg_emitted_t {
     double z;                  /**< Absolute Z of its middle */
     double yaw;                /**< Turn about Y of a rectangle in radians */
     double size[2];            /**< Size of a rectangle along its X and Z, or radii */
+    int32_t gate;              /**< Gate that keeps or hides it, -1 for none */
 } box_pcg_emitted_t;
 
 /** What an evaluation counted */
@@ -353,8 +362,9 @@ typedef struct box_pcg_eval_t {
     int32_t group;             /**< Group whose relations to itself are skipped, -1 for none */
     bool failed;               /**< A lower stratum it reads waits for the ground */
     struct box_pcg_gather_t *gathered; /**< Objects of each relation, gathered on first use */
-    int32_t stage;             /**< BOX_PCG_DRESSING, or BOX_PCG_LAYOUT to run only the layout */
-    box_pcg_ground_t authored; /**< The ground the layout reads */
+    int32_t stage;             /**< BOX_PCG_DRESSING, BOX_PCG_LAYOUT or BOX_PCG_REGIONS */
+    ecs_vec_t *gates;          /**< box_pcg_gate_t of a layout, NULL to keep what gates test */
+    int32_t gate;              /**< Gate of the element being run, -1 for none */
     ecs_vec_t *emits;          /**< box_pcg_emitted_t of a layout, NULL to emit nothing */
     ecs_entity_t shape_entity; /**< Entity whose shape is the region of the evaluation */
 } box_pcg_eval_t;
@@ -436,22 +446,30 @@ typedef struct box_pcg_area_t {
     int32_t modifiers;         /**< Terrain modifiers its layout emitted */
     int32_t areas;             /**< Terrain areas its layout emitted */
     struct box_pcg_gpu_area_t *place; /**< Its placement on the GPU (place.c), NULL on the CPU */
-    ecs_entity_t heights;      /**< Texture of the authored heights its layout reads, 0 for none */
-    struct box_terrain_chain_t *chain; /**< Chain of the authored modifiers those read */
-    uint64_t chain_key;        /**< Key of that chain, 0 for the height node */
-    int32_t heights_revision;  /**< Revision of the image of the heights when the chain or the
-                                *   window last changed: the copy is read from a later one */
-    double heights_rect[4];    /**< Window of the heights in the frame of the terrain */
-    int32_t heights_size[2];   /**< Texels of the heights along X and Z */
-    float *grid;               /**< Copy of the heights, NULL before it arrived */
-    int32_t grid_revision;     /**< Revision of the copy in grid */
+    ecs_vec_t fixed;           /**< box_pcg_fixed_t, the instances of the regions of an area
+                                *   placed on the GPU */
+    int32_t fixed_revision;    /**< Raised when fixed changes */
 } box_pcg_area_t;
+
+/** An instance of a region of an area placed on the GPU: placed by the layout, its height and
+ * whether its gate keeps it found by the GPU */
+typedef struct box_pcg_fixed_t {
+    uint64_t id;               /**< Id of the instance */
+    ecs_entity_t prefab;       /**< Its prefab */
+    uint64_t kinds;            /**< Kinds of the instance */
+    ecs_entity_t tags[BOX_PCG_PLACE_KINDS]; /**< Kind tags added to it, unused 0 */
+    Position p;                /**< Absolute X and Z, and Y above the ground */
+    Rotation r;                /**< Rotation */
+    Scale s;                   /**< Scale */
+    ecs_entity_t anchor;       /**< TerrainAnchor entity of its gate, 0 for none */
+} box_pcg_fixed_t;
 
 /** An entity a layout emitted */
 typedef struct box_pcg_emitted_ent_t {
     uint64_t id;               /**< Id of its element */
     ecs_entity_t entity;       /**< The TerrainModifier or TerrainArea entity */
-    bool area;                 /**< A TerrainArea, else a TerrainModifier */
+    bool area;                 /**< A TerrainArea */
+    bool anchor;               /**< A TerrainAnchor, else a TerrainModifier */
     uint64_t hash;             /**< Hash of what was set on it */
 } box_pcg_emitted_ent_t;
 
@@ -1127,48 +1145,57 @@ void box_pcg_put(
     float stretch);
 
 /** Evaluate the layout of an area when what it reads changed: its regions over the whole
- * region on the authored heights, and make the terrain modifiers and areas they emit as named
- * children of the area, diffed by id (layout.c).
+ * region without the ground, and make the terrain modifiers, areas and anchors they emit as
+ * named children of the area, diffed by id. For an area placed on the GPU it also keeps the
+ * instances of its regions, which the GPU grounds (layout.c).
  *
  * @param world The world
  * @param pw The relations
  * @param e The area entity
  * @param a The area runtime, its inputs up to date
+ * @param gpu Whether the area places on the GPU, which grounds the instances of its regions
  * @param changed Receives whether it was evaluated again, so the chunks read it again
- * @return Whether it is evaluated, false while it waits for the authored heights
+ * @return Whether it is evaluated
  */
 bool box_pcg_layout_update(
     ecs_world_t *world,
     box_pcg_world_t *pw,
     ecs_entity_t e,
     box_pcg_area_t *a,
+    bool gpu,
     bool *changed);
 
 /** Check whether the chunks of an area over a rectangle may read the ground: its layout is
- * evaluated, and what it emitted resolved and shaped the settled ground (layout.c).
+ * evaluated, and what it emitted resolved (layout.c).
  *
  * @param world The world
  * @param pw The relations
  * @param a The area runtime
- * @param rect Absolute x0, z0, x1, z1 the chunk reads, NULL to skip the ground
  * @return Whether they may
  */
 bool box_pcg_layout_ready(
     const ecs_world_t *world,
     const box_pcg_world_t *pw,
-    const box_pcg_area_t *a,
-    const double rect[4]);
+    const box_pcg_area_t *a);
 
-/** Set the ground the layout productions of an evaluation of an area read (layout.c).
+/** Add a gate to the gates of an evaluation and make it the gate of the element being run.
  *
- * @param a The area runtime
- * @param ground The final ground of the evaluation
- * @param out Receives the authored ground
+ * @param ev The evaluation, with gates
+ * @param id Id of the gate
+ * @param x Absolute X of its point
+ * @param z Absolute Z of its point
+ * @param when The condition whose slope and height it tests, NULL for none
+ * @param factor Weight of the rest of the condition
+ * @param random Random value of the element
  */
-void box_pcg_layout_ground(
-    const box_pcg_area_t *a,
-    const box_pcg_ground_t *ground,
-    box_pcg_ground_t *out);
+void box_pcg_gate_add(
+    box_pcg_eval_t *ev,
+    uint64_t id,
+    double x,
+    double z,
+    const box_pcg_when_t *when,
+    float factor,
+    float random);
 
 /** Put the modifiers the layouts of the areas emitted on top of the stacks of their terrains, in
  * the order of their ids, when they changed (layout.c).

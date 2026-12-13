@@ -17,6 +17,7 @@
 #include "terrain.h"
 #include "gpu_probes.h"
 #include "place.h"
+#include "modifier.h"
 
 /** Seconds of a frame */
 #define PL_DELTA (1.0f / 60.0f)
@@ -576,6 +577,203 @@ void Placement_unread_object_keeps_tiles(void) {
     test_assert(s != NULL);
     test_int(s->pending, 0);
     test_int(after.count.pcg_jobs, before.count.pcg_jobs);
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}
+
+void Placement_layout_grounded(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    ecs_entity_t capture = ecs_entity(world, { .name = "capture" });
+    ecs_set(world, capture, Surface, {.width = 64, .height = 48, .resolution_scale = 1});
+    char *path = box_app_locate("test/assets/pcg/layout.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+    ecs_entity_t terrain = ecs_lookup(world, "lay_land");
+    ecs_entity_t house = ecs_lookup(world, "LyHouse");
+    test_assert(terrain != 0);
+    ecs_entity_t area = ecs_entity(world, { .name = "town", .parent = terrain });
+    ecs_set(world, area, Position, {0, 0, 0});
+    ecs_set(world, area, Rectangle, {{60, 60}});
+    ecs_set(world, area, PcgArea, {.rule = ecs_lookup(world, "LyLevelStreet"), .seed = 3,
+        .ground = terrain, .gpu = true});
+    int32_t f, i, still = 0, houses = 0, mods = 0;
+    for (f = 0; f < PL_FRAMES && still < 8; f ++) {
+        ecs_progress(world, PL_DELTA);
+        box_render_sync(world);
+        const PcgStatus *s = ecs_get(world, area, PcgStatus);
+        still = s && s->chunks && s->evaluations && !s->pending && !s->waiting &&
+            !s->created && !s->deleted ? still + 1 : 0;
+    }
+
+    const PcgStatus *s = ecs_get(world, area, PcgStatus);
+    test_assert(s != NULL);
+    test_bool(s->invalid, false);
+    test_int(s->pending, 0);
+    test_bool(s->layout, true);
+    test_assert(s->modifiers >= 6);
+    ecs_iter_t it = ecs_children(world, area);
+    while (ecs_children_next(&it)) {
+        for (i = 0; i < it.count; i ++) {
+            ecs_entity_t e = it.entities[i];
+            const TerrainModifier *m = ecs_get(world, e, TerrainModifier);
+            if (m) {
+                test_assert(m->source != 0);
+                test_assert(ecs_has(world, m->source, TerrainAnchor));
+                mods ++;
+            } else if (box_pcg_instance_id(world, e)) {
+                test_assert(ecs_has_pair(world, e, EcsIsA, house));
+                test_assert(fabs(ecs_get(world, e, Position)->y - 2.5) < 0.02);
+                houses ++;
+            }
+        }
+    }
+
+    test_int(mods, s->modifiers);
+    test_int(houses, s->modifiers);
+    test_int(houses, s->instances);
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}
+
+void Placement_grades_anchored(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    ecs_entity_t capture = ecs_entity(world, { .name = "capture" });
+    ecs_set(world, capture, Surface, {.width = 64, .height = 48, .resolution_scale = 1});
+    char *path = box_app_locate("test/assets/pcg/layout.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+    ecs_entity_t terrain = ecs_lookup(world, "lay_land");
+    ecs_entity_t house = ecs_lookup(world, "LyHouse");
+    test_assert(terrain != 0);
+    ecs_entity_t area = ecs_entity(world, { .name = "town", .parent = terrain });
+    ecs_set(world, area, Position, {0, 0, 0});
+    ecs_set(world, area, Rectangle, {{60, 60}});
+    ecs_set(world, area, PcgArea, {.rule = ecs_lookup(world, "LyLevelStreet"), .seed = 3,
+        .ground = terrain, .gpu = true});
+    int32_t f, i, still = 0, early = 0, seen = 0;
+    for (f = 0; f < PL_FRAMES && still < 8; f ++) {
+        ecs_progress(world, PL_DELTA);
+        box_render_sync(world);
+        ecs_iter_t it = ecs_children(world, area);
+        while (ecs_children_next(&it)) {
+            for (i = 0; i < it.count; i ++) {
+                ecs_entity_t e = it.entities[i];
+                if (box_pcg_instance_id(world, e) && ecs_has_pair(world, e, EcsIsA, house)) {
+                    early += fabs(ecs_get(world, e, Position)->y - 2.5) >= 0.02;
+                    seen ++;
+                }
+            }
+        }
+
+        const PcgStatus *s = ecs_get(world, area, PcgStatus);
+        still = s && s->chunks && s->evaluations && !s->pending && !s->waiting &&
+            !s->created && !s->deleted ? still + 1 : 0;
+    }
+
+    const PcgStatus *s = ecs_get(world, area, PcgStatus);
+    test_assert(s != NULL);
+    test_int(s->pending, 0);
+    test_assert(s->modifiers >= 6);
+    test_assert(seen > 0);
+    test_int(early, 0);
+    const box_terrain_modifiers_t *mods = box_terrain_modifiers_get(world, terrain);
+    test_assert(mods != NULL);
+    box_terrain_modifier_t **list = ecs_vec_first(&mods->list);
+    int32_t emitted = 0;
+    for (i = 0; i < ecs_vec_count(&mods->list); i ++) {
+        const TerrainModifierStatus *ms = ecs_get(world, list[i]->entity,
+            TerrainModifierStatus);
+        test_bool(list[i]->emitted, true);
+        test_assert(list[i]->anchor != 0);
+        test_int(ecs_vec_count(&list[i]->probes), 0);
+        test_assert(ms != NULL);
+        test_bool(ms->resolved, true);
+        test_assert(ecs_has(world, list[i]->anchor, TextureGraph));
+        test_assert(!ecs_has(world, list[i]->anchor, TextureReadback));
+        emitted ++;
+    }
+
+    test_int(emitted, s->modifiers);
+    ecs_iter_t rit = ecs_each(world, TextureReadback);
+    while (ecs_each_next(&rit)) {
+        for (i = 0; i < rit.count; i ++) {
+            const TextureGraph *g = ecs_get(world, rit.entities[i], TextureGraph);
+            test_assert(!g || g->width != 3 || g->height != 3);
+        }
+    }
+
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}
+
+void Placement_layout_gates(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    ecs_entity_t capture = ecs_entity(world, { .name = "capture" });
+    ecs_set(world, capture, Surface, {.width = 64, .height = 48, .resolution_scale = 1});
+    char *path = box_app_locate("test/assets/pcg/layout.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+    ecs_entity_t terrain = ecs_lookup(world, "lay_land");
+    ecs_entity_t house = ecs_lookup(world, "LyHouse");
+    test_assert(terrain != 0);
+    ecs_entity_t area = ecs_entity(world, { .name = "town", .parent = terrain });
+    ecs_set(world, area, Position, {0, 0, 0});
+    ecs_set(world, area, Rectangle, {{60, 60}});
+    const char *rules[2] = { "LyLowStreet", "LyLowerStreet" };
+    int32_t r, f, i;
+    for (r = 0; r < 2; r ++) {
+        int32_t still = 0, houses = 0;
+        ecs_set(world, area, PcgArea, {.rule = ecs_lookup(world, rules[r]), .seed = 3,
+            .ground = terrain, .gpu = true});
+        for (f = 0; f < PL_FRAMES && still < 8; f ++) {
+            ecs_progress(world, PL_DELTA);
+            box_render_sync(world);
+            const PcgStatus *s = ecs_get(world, area, PcgStatus);
+            still = s && s->chunks && s->evaluations && !s->pending && !s->waiting &&
+                !s->created && !s->deleted ? still + 1 : 0;
+        }
+
+        const PcgStatus *s = ecs_get(world, area, PcgStatus);
+        test_assert(s != NULL);
+        test_bool(s->invalid, false);
+        test_int(s->pending, 0);
+        test_assert(s->modifiers >= 6);
+        ecs_iter_t it = ecs_children(world, area);
+        while (ecs_children_next(&it)) {
+            for (i = 0; i < it.count; i ++) {
+                ecs_entity_t e = it.entities[i];
+                if (box_pcg_instance_id(world, e) && ecs_has_pair(world, e, EcsIsA, house)) {
+                    test_assert(fabs(ecs_get(world, e, Position)->y - 7.0) < 0.02);
+                    houses ++;
+                }
+            }
+        }
+
+        test_int(houses, r ? 0 : s->modifiers);
+        test_int(s->instances, houses);
+    }
+
     pl_expect_no_errors(world);
     ecs_fini(world);
 }

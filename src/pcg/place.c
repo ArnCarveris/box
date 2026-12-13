@@ -98,6 +98,12 @@ typedef struct box_pcg_gpu_area_t {
     int32_t stats[3];          /**< Candidates, thinned and filtered of the jobs that finished
                                 *   last */
     uint64_t stats_frame;      /**< Frame the jobs of stats finished in */
+    ecs_vec_t fixed;           /**< box_pcg_fixed_t, the instances of the regions of its layout */
+    ecs_vec_t fixed_items;     /**< int32_t item of each fixed point */
+    ecs_map_t fixed_ids;       /**< Id of a fixed point to its index plus one */
+    int32_t fixed_revision;    /**< box_pcg_area_t.fixed_revision of fixed */
+    int32_t fixed_class;       /**< Class whose tiles record the fixed points */
+    bool laid;                 /**< Its layout is evaluated and what it emitted resolved */
 } box_pcg_gpu_area_t;
 
 /** A tile that waits for its job this frame */
@@ -284,6 +290,15 @@ static void box_pcg_tile_show(
         }
 
         ecs_os_memcpy_n(f, r, float, 7);
+        uint64_t id = box_pcg_id_value((box_pcg_id_t){ r[BOX_PCG_REC_ID],
+            r[BOX_PCG_REC_ID + 1] });
+        const ecs_map_val_t *fi = items[item].node < 0 ? ecs_map_get(&p->fixed_ids, id) : NULL;
+        const box_pcg_fixed_t *fx = fi ? ecs_vec_get_t(&p->fixed, box_pcg_fixed_t,
+            (int32_t)*fi - 1) : NULL;
+        if (items[item].node < 0 && !fx) {
+            continue;
+        }
+
         box_pcg_placement_t *pl = ecs_vec_append_t(NULL, &placements, box_pcg_placement_t);
         *pl = (box_pcg_placement_t){
             .id = box_pcg_id_value((box_pcg_id_t){ r[BOX_PCG_REC_ID], r[BOX_PCG_REC_ID + 1] }),
@@ -293,6 +308,10 @@ static void box_pcg_tile_show(
                 p->frame[2] + (double)f[2] },
             .r = { f[3], f[4], f[5] }, .s = { f[6], f[6], f[6] }
         };
+        if (fx) {
+            pl->r = fx->r;
+            pl->s = fx->s;
+        }
     }
 
     status->created += box_pcg_named_apply(world, a->entity, PcgPlaced, &placements, a->anchor,
@@ -367,8 +386,9 @@ static uint64_t box_pcg_place_inputs(
  * @param config The area
  * @param a The area runtime
  * @param p The placement
+ * @return Whether it was compiled again
  */
-static void box_pcg_place_compile(
+static bool box_pcg_place_compile(
     ecs_world_t *world,
     box_pcg_world_t *pw,
     const PcgArea *config,
@@ -377,6 +397,7 @@ static void box_pcg_place_compile(
 {
     const Terrain *terrain = a->ground ? ecs_get(world, a->ground, Terrain) : NULL;
     int32_t i;
+    bool result = false;
     p->terrain = terrain ? a->ground : 0;
     p->tile_size = terrain && terrain->tile_size > 0 ? (double)terrain->tile_size : 32.0;
     if (p->terrain) {
@@ -389,6 +410,7 @@ static void box_pcg_place_compile(
     }
 
     p->compiled = inputs;
+    result = true;
     box_pcg_gpu_compile(world, pw, a, p->frame, p->tile_size, &p->program);
     uint64_t h = p->program.hash;
     const box_pcg_item_t *items = ecs_vec_first_t(&p->program.items, box_pcg_item_t);
@@ -406,7 +428,7 @@ static void box_pcg_place_compile(
     }
 
 done:
-    return;
+    return result;
 }
 
 /** Index the tiles of a terrain by level, column and row once per frame.
@@ -582,8 +604,8 @@ static bool box_pcg_imports(
                     float px, pz;
                     ecs_os_memcpy(&px, &rec[BOX_PCG_REC_X], ECS_SIZEOF(float));
                     ecs_os_memcpy(&pz, &rec[BOX_PCG_REC_Z], ECS_SIZEOF(float));
-                    if (!(item->kinds & reads) || px < r[0] || px > r[2] || pz < r[1] ||
-                        pz > r[3] || !out)
+                    if (item->node < 0 || !(item->kinds & reads) || px < r[0] || px > r[2] ||
+                        pz < r[1] || pz > r[3] || !out)
                     {
                         continue;
                     }
@@ -606,6 +628,202 @@ static bool box_pcg_imports(
     }
 
     return result;
+}
+
+/** Check whether a fixed point of an area concerns the job of a tile: its tile records it, or
+ * the job imports it for its relations.
+ *
+ * @param p The placement
+ * @param t The tile
+ * @param f The fixed point
+ * @param r The rectangle the job imports within, in the frame of the terrain
+ * @param record Receives whether the tile records it
+ * @return Whether it concerns the job
+ */
+static bool box_pcg_fixed_of(
+    const box_pcg_gpu_area_t *p,
+    const box_pcg_tile_t *t,
+    const box_pcg_fixed_t *f,
+    const double r[4],
+    bool *record)
+{
+    double x = f->p.x - p->frame[0], z = f->p.z - p->frame[2];
+    bool imported = (f->kinds & p->program.reads[t->c]) && x >= r[0] && x <= r[2] &&
+        z >= r[1] && z <= r[3];
+    *record = t->c == p->fixed_class && x >= t->rect[0] && x < t->rect[2] &&
+        z >= t->rect[1] && z < t->rect[3];
+
+    return imported || *record;
+}
+
+/** Find the slot of an anchor in a batch, added when missing.
+ *
+ * @param anchors The anchors of the batch
+ * @param e The anchor entity, 0 for none
+ * @return The slot plus one, 0 for none
+ */
+static uint32_t box_pcg_anchor_slot(
+    ecs_vec_t *anchors,
+    ecs_entity_t e)
+{
+    const ecs_entity_t *list = ecs_vec_first_t(anchors, ecs_entity_t);
+    int32_t i, n = ecs_vec_count(anchors);
+    for (i = 0; e && i < n && list[i] != e; i ++) { }
+    if (e && i == n) {
+        *ecs_vec_append_t(NULL, anchors, ecs_entity_t) = e;
+    }
+
+    return e ? (uint32_t)i + 1u : 0u;
+}
+
+/** Gather the fixed points of the job of a tile: those its tile records and those it imports,
+ * and check that the gates of their anchors are evaluated.
+ *
+ * @param world The world
+ * @param p The placement
+ * @param t The tile
+ * @param job Index of the job in its batch
+ * @param fixed Receives the words of the fixed points it records, NULL to only check and hash
+ * @param imports Receives the imports, NULL to only check and hash
+ * @param anchors The anchors of the batch, NULL to only check and hash
+ * @param h The hash, updated
+ * @return Whether the gates of their anchors are evaluated
+ */
+static bool box_pcg_fixed_add(
+    const ecs_world_t *world,
+    const box_pcg_gpu_area_t *p,
+    const box_pcg_tile_t *t,
+    uint32_t job,
+    ecs_vec_t *fixed,
+    ecs_vec_t *imports,
+    ecs_vec_t *anchors,
+    uint64_t *h)
+{
+    const box_pcg_fixed_t *list = ecs_vec_first_t(&p->fixed, box_pcg_fixed_t);
+    const int32_t *items = ecs_vec_first_t(&p->fixed_items, int32_t);
+    double m = box_pcg_class_margin(p, t->c);
+    double r[4] = { t->rect[0] - m, t->rect[1] - m, t->rect[2] + m, t->rect[3] + m };
+    int32_t i;
+    bool result = true, record;
+    for (i = 0; i < ecs_vec_count(&p->fixed); i ++) {
+        const box_pcg_fixed_t *f = &list[i];
+        if (!box_pcg_fixed_of(p, t, f, r, &record)) {
+            continue;
+        }
+
+        const TextureStatus *st = f->anchor ? ecs_get(world, f->anchor, TextureStatus) : NULL;
+        if (f->anchor && (!st || st->state != LoadReady || !st->revision)) {
+            result = false;
+            break;
+        }
+
+        *h = box_pcg_hash(*h, f->id, st ? (uint64_t)(uint32_t)st->revision : 0);
+        *h = box_hash_bytes(*h, &f->p, ECS_SIZEOF(Position) + ECS_SIZEOF(Rotation) +
+            ECS_SIZEOF(Scale));
+        if (!anchors) {
+            continue;
+        }
+
+        uint32_t slot = box_pcg_anchor_slot(anchors, f->anchor);
+        float x = (float)(f->p.x - p->frame[0]), z = (float)(f->p.z - p->frame[2]);
+        if (record) {
+            uint32_t *w = ecs_vec_grow_t(NULL, fixed, uint32_t, BOX_PCG_FIXED_WORDS);
+            float v[7] = { x, z, (float)f->p.y, f->r.x, f->r.y, f->r.z, f->s.y };
+            box_pcg_id_t id = { (uint32_t)f->id, (uint32_t)(f->id >> 32) };
+            ecs_os_memcpy_n(w, v, float, 7);
+            w[BOX_PCG_F_ITEM] = (uint32_t)items[i];
+            w[BOX_PCG_F_ID] = id.lo;
+            w[BOX_PCG_F_ID + 1] = id.hi;
+            w[BOX_PCG_F_ANCHOR] = slot;
+            w[BOX_PCG_F_JOB] = job;
+        }
+
+        if ((f->kinds & p->program.reads[t->c]) && x >= r[0] && x <= r[2] && z >= r[1] &&
+            z <= r[3])
+        {
+            uint64_t ignore = 0;
+            box_pcg_import_add(imports, x, z, f->kinds & p->program.reads[t->c], 0, job,
+                &ignore);
+            uint32_t *e = ecs_vec_get_t(imports, uint32_t,
+                ecs_vec_count(imports) - BOX_PCG_ENTRY_WORDS);
+            e[BOX_PCG_E_ORIGIN] = slot;
+        }
+    }
+
+    return result;
+}
+
+/** Take the fixed points of the layout of an area as the program of its jobs reads them: an
+ * item for each prefab, kinds and tags, recorded by the tiles of the coarsest class the terrain
+ * has.
+ *
+ * @param world The world
+ * @param a The area runtime
+ * @param p The placement, its program compiled
+ * @param compiled Whether the program was compiled again
+ */
+static void box_pcg_fixed_sync(
+    ecs_world_t *world,
+    const box_pcg_area_t *a,
+    box_pcg_gpu_area_t *p,
+    bool compiled)
+{
+    box_pcg_gpu_t *g = &p->program;
+    const box_pcg_fixed_t *list = ecs_vec_first_t(&a->fixed, box_pcg_fixed_t);
+    const Terrain *terrain = p->terrain ? ecs_get(world, p->terrain, Terrain) : NULL;
+    int32_t i, k, n = ecs_vec_count(&a->fixed), levels;
+    if (!compiled && p->fixed_revision == a->fixed_revision) {
+        goto done;
+    }
+
+    p->fixed_revision = a->fixed_revision;
+    levels = terrain && terrain->levels > 0 ? terrain->levels : 6;
+    p->fixed_class = (levels < BOX_PCG_CLASSES ? levels : BOX_PCG_CLASSES) - 1;
+    ecs_vec_set_count_t(NULL, &g->items, box_pcg_item_t, g->base_items);
+    ecs_vec_set_count_t(NULL, &p->fixed, box_pcg_fixed_t, n);
+    ecs_vec_set_count_t(NULL, &p->fixed_items, int32_t, n);
+    ecs_map_clear(&p->fixed_ids);
+    if (n) {
+        ecs_os_memcpy_n(ecs_vec_first(&p->fixed), list, box_pcg_fixed_t, n);
+    }
+
+    for (i = 0; i < n; i ++) {
+        box_pcg_item_t *items = ecs_vec_first_t(&g->items, box_pcg_item_t);
+        for (k = g->base_items; k < ecs_vec_count(&g->items); k ++) {
+            if (items[k].prefab == list[i].prefab && items[k].kinds == list[i].kinds &&
+                !ecs_os_memcmp(items[k].tags, list[i].tags, ECS_SIZEOF(list[i].tags)))
+            {
+                break;
+            }
+        }
+
+        if (k == ecs_vec_count(&g->items)) {
+            box_pcg_item_t *item = ecs_vec_append_t(NULL, &g->items, box_pcg_item_t);
+            *item = (box_pcg_item_t){ .prefab = list[i].prefab, .kinds = list[i].kinds,
+                .node = -1 };
+            ecs_os_memcpy_n(item->tags, list[i].tags, ecs_entity_t, BOX_PCG_PLACE_KINDS);
+        }
+
+        ecs_vec_get_t(&p->fixed_items, int32_t, i)[0] = k;
+        ecs_map_insert(&p->fixed_ids, list[i].id, (ecs_map_val_t)(i + 1));
+    }
+
+    if (n && p->terrain) {
+        g->classes |= 1u << p->fixed_class;
+        uint32_t retained = p->fixed_class ? 1u << p->fixed_class : 0u;
+        box_terrain_retain(world, p->terrain, box_terrain_retained(world, p->terrain) |
+            retained);
+    }
+
+    uint64_t h = g->hash;
+    const box_pcg_item_t *items = ecs_vec_first_t(&g->items, box_pcg_item_t);
+    for (i = 0; i < ecs_vec_count(&g->items); i ++) {
+        h = box_pcg_hash(h, items[i].prefab, items[i].kinds);
+    }
+
+    p->items = h;
+done:
+    return;
 }
 
 /** Find the inputs of the job of a tile and whether what it reads is there.
@@ -632,8 +850,9 @@ static void box_pcg_tile_inputs(
     double r[4] = { t->rect[0] - m, t->rect[1] - m, t->rect[2] + m, t->rect[3] + m };
     uint64_t h = box_pcg_hash(p->items, t->key, 0x91ACE5ull);
     t->absent = false;
-    t->ready = box_pcg_levels_ready(q, p, t->c, r, &h, &t->absent) &&
-        box_pcg_imports(pw, p, t, 0, NULL, &h);
+    t->ready = p->laid && box_pcg_levels_ready(q, p, t->c, r, &h, &t->absent) &&
+        box_pcg_imports(pw, p, t, 0, NULL, &h) &&
+        box_pcg_fixed_add(pw->world, p, t, 0, NULL, NULL, NULL, &h);
     t->want = t->ready ? (h ? h : 1) : 0;
 }
 
@@ -726,6 +945,15 @@ static void box_pcg_tiles_want(
         b[1] = roots[i].bounds[1] < b[1] ? roots[i].bounds[1] : b[1];
         b[2] = roots[i].bounds[2] > b[2] ? roots[i].bounds[2] : b[2];
         b[3] = roots[i].bounds[3] > b[3] ? roots[i].bounds[3] : b[3];
+    }
+
+    const box_pcg_fixed_t *fl = ecs_vec_first_t(&p->fixed, box_pcg_fixed_t);
+    for (i = 0; i < ecs_vec_count(&p->fixed); i ++) {
+        double fx = fl[i].p.x - p->frame[0], fz = fl[i].p.z - p->frame[2];
+        b[0] = fx < b[0] ? fx : b[0];
+        b[1] = fz < b[1] ? fz : b[1];
+        b[2] = fx > b[2] ? fx : b[2];
+        b[3] = fz > b[3] ? fz : b[3];
     }
 
     ecs_os_memcpy_n(p->bounds, b, double, 4);
@@ -916,10 +1144,19 @@ bool box_pcg_place_update(
         p = a->place = ecs_os_calloc_t(box_pcg_gpu_area_t);
         box_pcg_gpu_init(&p->program);
         ecs_map_init(&p->tiles, NULL);
+        ecs_vec_init_t(NULL, &p->fixed, box_pcg_fixed_t, 0);
+        ecs_vec_init_t(NULL, &p->fixed_items, int32_t, 0);
+        ecs_map_init(&p->fixed_ids, NULL);
         p->created = pw->frame;
+        p->fixed_revision = -1;
     }
 
-    box_pcg_place_compile(world, pw, config, a, p);
+    bool compiled = box_pcg_place_compile(world, pw, config, a, p);
+    if (p->program.valid) {
+        box_pcg_fixed_sync(world, a, p, compiled);
+    }
+
+    p->laid = a->laid && box_pcg_layout_ready(world, pw, a);
     if (!p->program.valid || !p->terrain) {
         if (!p->warned) {
             char *path = ecs_get_path(world, a->entity);
@@ -1115,7 +1352,7 @@ static void box_pcg_batch_build(
 {
     box_pcg_batch_t *b = ecs_vec_append_t(NULL, &q->outbox, box_pcg_batch_t);
     box_pcg_flight_t *f = ecs_vec_append_t(NULL, &q->flights, box_pcg_flight_t);
-    ecs_vec_t work, imports;
+    ecs_vec_t work, imports, fixed;
     uint32_t programs[BOX_PCG_BATCH_JOBS], entries = 0, records = 0, table, i, k;
     int32_t s, strata = 0;
     ecs_os_memset_t(b, 0, box_pcg_batch_t);
@@ -1123,6 +1360,8 @@ static void box_pcg_batch_build(
     ecs_vec_init_t(NULL, &b->passes, uint32_t, 0);
     ecs_vec_init_t(NULL, &work, uint32_t, 0);
     ecs_vec_init_t(NULL, &imports, uint32_t, 0);
+    ecs_vec_init_t(NULL, &fixed, uint32_t, 0);
+    ecs_vec_init_t(NULL, &b->anchors, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &f->jobs, box_pcg_ref_t, count);
     b->serial = f->serial = ++ q->serial;
     b->terrain = wants[0].a->place->terrain;
@@ -1154,6 +1393,7 @@ static void box_pcg_batch_build(
         box_pcg_job_words(wants[i].a->place, t, programs[i], entries, records,
             ecs_vec_get_t(&b->inputs, uint32_t, (int32_t)(table + i * BOX_PCG_JOB_WORDS)));
         box_pcg_imports(pw, wants[i].a->place, t, i, &imports, &h);
+        box_pcg_fixed_add(pw->world, wants[i].a->place, t, i, &fixed, &imports, &b->anchors, &h);
         *ecs_vec_append_t(NULL, &f->jobs, box_pcg_ref_t) = (box_pcg_ref_t){
             .area = wants[i].a->entity, .tile = t->key, .inputs = t->want, .base = records,
             .entry_cap = (uint32_t)t->entry_cap, .record_cap = (uint32_t)t->record_cap };
@@ -1168,6 +1408,12 @@ static void box_pcg_batch_build(
         box_pcg_pass_add(b, BOX_PCG_PASS_IMPORT, 0, 0,
             (uint32_t)(ecs_vec_count(&imports) / BOX_PCG_ENTRY_WORDS),
             (uint32_t)(ecs_vec_count(&imports) / BOX_PCG_ENTRY_WORDS));
+    }
+
+    if (ecs_vec_count(&fixed)) {
+        box_pcg_pass_add(b, BOX_PCG_PASS_FIXED, 0, 0,
+            (uint32_t)(ecs_vec_count(&fixed) / BOX_PCG_FIXED_WORDS),
+            (uint32_t)(ecs_vec_count(&fixed) / BOX_PCG_FIXED_WORDS));
     }
 
     uint64_t counted[BOX_PCG_BATCH_JOBS] = {0};
@@ -1193,6 +1439,7 @@ static void box_pcg_batch_build(
 
     uint32_t at_work = (uint32_t)ecs_vec_count(&b->inputs);
     uint32_t at_imports = at_work + (uint32_t)ecs_vec_count(&work);
+    uint32_t at_fixed = at_imports + (uint32_t)ecs_vec_count(&imports);
     if (ecs_vec_count(&work)) {
         ecs_os_memcpy_n(ecs_vec_grow_t(NULL, &b->inputs, uint32_t, ecs_vec_count(&work)),
             ecs_vec_first(&work), uint32_t, ecs_vec_count(&work));
@@ -1203,10 +1450,16 @@ static void box_pcg_batch_build(
             ecs_vec_first(&imports), uint32_t, ecs_vec_count(&imports));
     }
 
+    if (ecs_vec_count(&fixed)) {
+        ecs_os_memcpy_n(ecs_vec_grow_t(NULL, &b->inputs, uint32_t, ecs_vec_count(&fixed)),
+            ecs_vec_first(&fixed), uint32_t, ecs_vec_count(&fixed));
+    }
+
     uint32_t *pw_words = ecs_vec_first_t(&b->passes, uint32_t);
     for (i = 0; i < (uint32_t)(ecs_vec_count(&b->passes) / BOX_PCG_PASS_WORDS); i ++) {
         uint32_t *w = &pw_words[i * BOX_PCG_PASS_WORDS];
         w[2] += w[0] == BOX_PCG_PASS_IMPORT ? at_imports :
+            w[0] == BOX_PCG_PASS_FIXED ? at_fixed :
             w[0] == BOX_PCG_PASS_PREPARE ? 0 : at_work;
         w[7] = table;
     }
@@ -1215,6 +1468,7 @@ static void box_pcg_batch_build(
     b->record_words = records;
     ecs_vec_fini_t(NULL, &work, uint32_t);
     ecs_vec_fini_t(NULL, &imports, uint32_t);
+    ecs_vec_fini_t(NULL, &fixed, uint32_t);
 }
 
 /** Order the tiles that wait by terrain, then by distance.
@@ -1505,6 +1759,7 @@ void box_pcg_batch_fini(
 {
     ecs_vec_fini_t(NULL, &b->inputs, uint32_t);
     ecs_vec_fini_t(NULL, &b->passes, uint32_t);
+    ecs_vec_fini_t(NULL, &b->anchors, ecs_entity_t);
 }
 
 void box_pcg_place_objects(
@@ -1530,8 +1785,8 @@ void box_pcg_place_objects(
         for (i = 0; i < n; i ++) {
             const uint32_t *r = &w[i * BOX_PCG_RECORD_WORDS];
             const box_pcg_item_t *item = &items[r[BOX_PCG_REC_ITEM]];
-            int32_t stratum = (int32_t)box_pcg_gpu_node(&p->program, item->node)[
-                BOX_PCG_N_STRATUM];
+            int32_t stratum = item->node < 0 ? 0 : (int32_t)box_pcg_gpu_node(&p->program,
+                item->node)[BOX_PCG_N_STRATUM];
             float f[3];
             ecs_os_memcpy_n(f, r, float, 3);
             double x = p->frame[0] + (double)f[0], z = p->frame[2] + (double)f[2];
@@ -1566,6 +1821,9 @@ void box_pcg_place_free(
     }
 
     ecs_map_fini(&p->tiles);
+    ecs_map_fini(&p->fixed_ids);
+    ecs_vec_fini_t(NULL, &p->fixed, box_pcg_fixed_t);
+    ecs_vec_fini_t(NULL, &p->fixed_items, int32_t);
     box_pcg_gpu_fini(&p->program);
     ecs_os_free(p);
     a->place = NULL;

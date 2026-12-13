@@ -125,6 +125,9 @@ typedef struct box_render_pcg_batch_t {
     int32_t jobs;           /**< Jobs */
     uint32_t entry_words;   /**< Words of the entries of the jobs */
     uint32_t record_words;  /**< Words of the counters and records of the jobs */
+    uint32_t anchors;       /**< Data offset of the texture handles of the anchors whose gates
+                             *   the jobs read, anchor_count uint32_t */
+    uint32_t anchor_count;  /**< Anchors */
 } box_render_pcg_batch_t;
 
 /** A Terrain with TerrainSampled, whose tiles that draw the compute and vertex stages read by

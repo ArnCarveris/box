@@ -1924,7 +1924,10 @@
                     "invalidation",
                     "no_ground_readback",
                     "program_count",
-                    "unread_object_keeps_tiles"
+                    "unread_object_keeps_tiles",
+                    "layout_grounded",
+                    "grades_anchored",
+                    "layout_gates"
                 ]
             },
             {

@@ -25,10 +25,13 @@
 #define BOX_TERRAIN_STEP_SCULPT (4u)
 
 /** Flags of a step: its target follows a path, its image replaces the heights, its edge is
- * noisy */
+ * noisy, its target is the height its anchor reads, its strength is that of the gate of its
+ * anchor */
 #define BOX_TERRAIN_STEP_PATH (1u)
 #define BOX_TERRAIN_STEP_REPLACE (2u)
 #define BOX_TERRAIN_STEP_NOISE (4u)
+#define BOX_TERRAIN_STEP_ANCHOR (8u)
+#define BOX_TERRAIN_STEP_GATE (16u)
 
 /** What the nodes of a chain are made with */
 typedef struct box_terrain_lowering_ctx_t {
@@ -190,6 +193,7 @@ static bool box_terrain_step_pack(
         op = BOX_TERRAIN_STEP_FLATTEN;
         value = m->target + (isfinite(v->height) ? v->height : 0.0f);
         bank = box_terrain_chain_bank(m);
+        flags |= m->anchor && v->target == TargetGround ? BOX_TERRAIN_STEP_ANCHOR : 0u;
         if (v->target == TargetPath || v->target == TargetPathGround) {
             float width = isfinite(v->width) && v->width > 0.0f ? v->width : 0.0f;
             flags |= BOX_TERRAIN_STEP_PATH;
@@ -222,6 +226,7 @@ static bool box_terrain_step_pack(
         goto done;
     }
 
+    flags |= m->anchor ? BOX_TERRAIN_STEP_GATE : 0u;
     if (op != BOX_TERRAIN_STEP_SCULPT) {
         char *problem = box_texture_area_pack(d, l->anchor, l->area,
             max - BOX_TERRAIN_STEP_HEAD, w[BOX_TERRAIN_STEP_HEAD].v, &shape);
@@ -497,7 +502,7 @@ static ecs_entity_t box_terrain_chain_build(
         box_terrain_modifier_t *m = plan->mods[i];
         TerrainModifierOp op = m->value.op;
         bool smooth = op == ModifierSmooth;
-        bool sourced = op == ModifierImage || op == ModifierSculpt;
+        bool sourced = op == ModifierImage || op == ModifierSculpt || m->anchor;
         chain->modifiers[chain->count ++] = m->entity;
         if (!box_terrain_step_pack(&l, m, &step)) {
             char *name = ecs_get_path(world, m->entity);
@@ -520,6 +525,9 @@ static ecs_entity_t box_terrain_chain_build(
             l.source = box_terrain_chain_image(&l, m);
         } else if (op == ModifierSculpt) {
             l.source = box_terrain_chain_sculpt(&l, plan->sculpt[i], plan->sculpt_count[i]);
+        } else if (m->anchor) {
+            l.source = box_terrain_chain_node(&l);
+            ecs_set(world, l.source, TerrainAnchorNode, { .texture = m->anchor, .linear = true });
         }
 
         ecs_os_memcpy_n(ecs_vec_grow_t(NULL, &l.steps, box_terrain_step_word_t,
