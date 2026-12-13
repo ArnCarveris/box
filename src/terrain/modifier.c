@@ -744,7 +744,9 @@ static box_terrain_modifiers_t* box_terrain_modifiers_of(
 {
     const TerrainModifiers *c = ecs_get(world, frame->entity, TerrainModifiers);
     box_terrain_modifiers_t *result = c ? c->mods : NULL;
-    if (!result && !ecs_count_id(world, ecs_id(TerrainModifier))) {
+    if (!result && !ecs_count_id(world, ecs_id(TerrainModifier)) &&
+        !ecs_count_id(world, ecs_id(TerrainAnchor)))
+    {
         goto done;
     }
 
