@@ -32,6 +32,10 @@
 /** Most entries or records of a job */
 #define BOX_PCG_CAP_MAX (262144)
 
+/** Words of the entries or the records of a batch at most, within the default WebGPU limits
+ * of a storage binding */
+#define BOX_PCG_BATCH_WORDS (8u * 1024u * 1024u)
+
 /** Records the tiles out of the rings of an area keep at most */
 #define BOX_PCG_CACHE_RECORDS (200000)
 
@@ -1409,9 +1413,18 @@ void box_pcg_place_frame(
         BOX_PCG_BATCH_JOBS;
     for (start = 0; start < count && ecs_vec_count(&q->flights) < BOX_PCG_FLIGHTS; ) {
         int32_t end = start;
+        uint64_t entry_words = 0, record_words = 0;
         while (end < count && end - start < per &&
             w[end].a->place->terrain == w[start].a->place->terrain)
         {
+            entry_words += (uint64_t)w[end].t->entry_cap * BOX_PCG_ENTRY_WORDS;
+            record_words += (uint64_t)w[end].t->record_cap * BOX_PCG_RECORD_WORDS;
+            if (end > start && (entry_words > BOX_PCG_BATCH_WORDS ||
+                record_words > BOX_PCG_BATCH_WORDS))
+            {
+                break;
+            }
+
             end ++;
         }
 
