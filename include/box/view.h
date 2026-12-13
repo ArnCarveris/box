@@ -89,8 +89,8 @@ ECS_STRUCT(ShadowSettings, {
                           *   that blends into the next cascade, 0 for hard seams, the last one
                           *   fades instead; default 0.1, 0 to 0.5 */
     float min_caster_texels; /**< Projected size in texels of a cascade below which a caster is
-                          *   not drawn into that cascade; needs CullSettings.enabled, default 0
-                          *   for none */
+                          *   not drawn into that cascade; needs CullSettings.enabled, 0 for none,
+                          *   default 4 */
     int32_t interval[4]; /**< Frames each cascade uses one render for: 1 (or 0) every frame, 2
                           *   every other frame, and so on, offset by index; moved, added or
                           *   removed casters show up to interval - 1 frames late. Default 1

@@ -709,6 +709,10 @@ void box_gpu_cull_reflect_add(
  * the 6 planes of its part of the box around the sphere of its range
  * (box_render_shadow_octant_planes), as the multi view cull only tests planes.
  *
+ * With a smallest size, a caster whose sphere covers fewer texels of a tile is left out of it,
+ * measured by the projection of a spot light tile or by the texels per radian of the octahedral
+ * map of a point light tile.
+ *
  * @param gpu The backend
  * @param packet The packet
  * @param scene Scene of the casters
@@ -717,6 +721,7 @@ void box_gpu_cull_reflect_add(
  * @param renders Whether each tile renders, NULL for every tile; a tile that does not is left
  * out of the cull, so it has no cull view
  * @param count Tiles
+ * @param min_texels Smallest projected size in texels of a caster, 0 for none
  */
 void box_gpu_cull_casters_add(
     box_gpu_t *gpu,
@@ -725,7 +730,8 @@ void box_gpu_cull_casters_add(
     int32_t slot,
     const box_render_shadow_tile_t *tiles,
     const bool *renders,
-    int32_t count);
+    int32_t count,
+    float min_texels);
 
 /** Count the bits of a mask.
  *

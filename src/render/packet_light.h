@@ -118,6 +118,8 @@ typedef struct box_render_shadow_atlas_t {
     ecs_entity_t scene;     /**< Scene root of the lights and their casters, 0 for the default */
     uint32_t handle;        /**< Handle of the BOX_RENDER_SHADOW_ATLAS and of its tile buffer */
     int32_t resolution;     /**< Edge of the atlas in texels */
+    float min_texels;       /**< Projected size in texels of a tile below which a caster is not
+                             *   drawn into it, 0 for none */
     int32_t first;          /**< First of its tiles in the shadow tiles of the packet */
     int32_t count;          /**< Its tiles, in the order of their records */
 } box_render_shadow_atlas_t;

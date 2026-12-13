@@ -1478,6 +1478,44 @@ void box_gpu_cull_reflect_add(
     c->exclude_slot = 0;
 }
 
+/** Give the frustum of an octant of a point light tile its planes and, with a smallest size,
+ * the texels per radian of the octahedral map of the tile.
+ *
+ * Its w is the sum of the distances to the light along the axes of the octant over the root
+ * of 3, which is never farther than the distance to the light.
+ *
+ * @param desc The description
+ * @param tile The tile
+ * @param octant The octant
+ * @param min_texels Smallest projected size in texels of a caster, 0 for none
+ */
+static void box_gpu_cull_octant_project(
+    box_gpu_cull_desc_t *desc,
+    const box_render_shadow_tile_t *tile,
+    int32_t octant,
+    float min_texels)
+{
+    int32_t i;
+    box_render_shadow_octant_planes(tile, octant, desc->frustum.planes);
+    if (min_texels <= 0) {
+        goto done;
+    }
+
+    desc->frustum.clip_w[3] = 0.0f;
+    for (i = 0; i < 3; i ++) {
+        float axis = ((octant >> i) & 1 ? -1.0f : 1.0f) / sqrtf(3.0f);
+        desc->frustum.clip_w[i] = axis;
+        desc->frustum.clip_w[3] -= axis * tile->position[i];
+    }
+
+    desc->frustum.size[0] = (float)tile->size / sqrtf(4.0f * GLM_PIf);
+    desc->frustum.size[1] = min_texels;
+    desc->frustum.size[2] = 1.0f;
+    desc->flags |= BOX_GPU_CULL_SIZE;
+done:
+    return;
+}
+
 void box_gpu_cull_casters_add(
     box_gpu_t *gpu,
     const box_render_packet_t *packet,
@@ -1485,7 +1523,8 @@ void box_gpu_cull_casters_add(
     int32_t slot,
     const box_render_shadow_tile_t *tiles,
     const bool *renders,
-    int32_t count)
+    int32_t count,
+    float min_texels)
 {
     box_gpu_cull_t *c = gpu->cull;
     box_gpu_cull_uniforms_t base;
@@ -1504,7 +1543,11 @@ void box_gpu_cull_casters_add(
             box_gpu_cull_desc_init(f, 0, slot, BOX_GPU_ATLAS_FRUSTUM(i, o), -1,
                 BOX_GPU_CULL_CASTERS | bounds);
             if (octahedral) {
-                box_render_shadow_octant_planes(&tiles[i], o, f->frustum.planes);
+                box_gpu_cull_octant_project(f, &tiles[i], o, min_texels);
+            } else if (min_texels > 0) {
+                vec4 *m = ECS_CONST_CAST(vec4*, tiles[i].matrix);
+                box_gpu_cull_desc_project(f, m, 0.5f * (float)tiles[i].size *
+                    glm_vec3_norm((vec3){m[0][1], m[1][1], m[2][1]}), min_texels, true);
             } else {
                 box_gpu_cull_planes(ECS_CONST_CAST(vec4*, tiles[i].matrix), f->frustum.planes);
             }

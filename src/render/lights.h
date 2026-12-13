@@ -105,6 +105,7 @@ typedef struct box_light_atlas_t {
     bool found;             /**< The scene has a ShadowAtlas this frame */
     uint32_t handle;        /**< Handle of the atlas and its tile buffer, 0 while it has none */
     int32_t resolution;     /**< Edge the backend has the atlas at, 0 when it lacks it */
+    float min_texels;       /**< ShadowAtlas.min_caster_texels the tiles rendered with */
     bool buffer;            /**< The backend has the tile buffer */
     ecs_vec_t records;      /**< box_render_shadow_record_t of this frame */
     ecs_vec_t tiles;        /**< box_render_shadow_tile_t of this frame, as records */

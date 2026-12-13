@@ -179,6 +179,9 @@ ECS_STRUCT(ShadowAtlas, {
     int32_t resolution;  /**< Edge of the atlas in texels, default 2048 */
     int32_t min_tile;    /**< Smallest tile edge a light is shrunk to before it gets none,
                           *   default 64 */
+    float min_caster_texels; /**< Projected size in texels of a tile below which a caster is
+                          *   not drawn into that tile, 0 for none; 4 for a scene without a
+                          *   ShadowAtlas */
 });
 
 /** Baked indirect lighting of a scene, placed on a Scene root or as a singleton for the default

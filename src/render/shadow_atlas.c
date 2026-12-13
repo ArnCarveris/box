@@ -19,6 +19,9 @@
 /** Smallest tile of a shadow atlas without ShadowAtlas */
 #define BOX_SHADOW_ATLAS_MIN_TILE (64)
 
+/** Smallest projected size in texels of a caster of a tile without ShadowAtlas */
+#define BOX_SHADOW_ATLAS_MIN_CASTER (4.0f)
+
 /** Above this vertical component a spot light tile takes +Z as its up axis */
 #define BOX_SHADOW_SPOT_POLE (0.99f)
 
@@ -50,11 +53,13 @@ void box_render_shadow_atlas_settings(
 {
     ShadowAtlas value = in ? *in : (ShadowAtlas){
         .resolution = BOX_SHADOW_ATLAS_DEFAULT,
-        .min_tile = BOX_SHADOW_ATLAS_MIN_TILE
+        .min_tile = BOX_SHADOW_ATLAS_MIN_TILE,
+        .min_caster_texels = BOX_SHADOW_ATLAS_MIN_CASTER
     };
     out->resolution = box_shadow_pow2(box_clampi(value.resolution,
         BOX_RENDER_SHADOW_ATLAS_MIN, BOX_RENDER_SHADOW_ATLAS_MAX));
     out->min_tile = box_shadow_pow2(box_clampi(value.min_tile, 1, out->resolution));
+    out->min_caster_texels = value.min_caster_texels > 0.0f ? value.min_caster_texels : 0.0f;
 }
 
 int32_t box_render_shadow_request_size(
@@ -617,7 +622,9 @@ static void box_lights_shadow_tiles(
     box_render_light_t *lights = ecs_vec_first_t(
         &s->lists[BOX_LIGHTS_VIEW].lights, box_render_light_t);
     int32_t i, j, n, dropped = 0, count = ecs_vec_count(&s->casters);
-    bool all = l->uncached || a->resolution != a->settings.resolution;
+    bool all = l->uncached || a->resolution != a->settings.resolution ||
+        a->min_texels != a->settings.min_caster_texels;
+    a->min_texels = a->settings.min_caster_texels;
     ecs_vec_clear(&l->requests);
     ecs_vec_clear(&l->candidates);
     ecs_vec_clear(&l->views);
@@ -783,6 +790,7 @@ static void box_lights_atlas_send(
     atlas->scene = s->scene;
     atlas->handle = a->handle;
     atlas->resolution = a->resolution;
+    atlas->min_texels = a->settings.min_caster_texels;
     atlas->first = ecs_vec_count(&p->shadow_tiles);
     atlas->count = count;
     ecs_os_memcpy_n(ecs_vec_grow_t(NULL, &p->shadow_tiles, box_render_shadow_tile_t, count),

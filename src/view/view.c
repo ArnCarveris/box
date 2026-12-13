@@ -123,6 +123,7 @@ static void box_view_ctor(
             .filter_size = 3,
             .fade = 0.2f,
             .blend = 0.1f,
+            .min_caster_texels = 4.0f,
             .interval = {1, 1, 1, 1}
         };
         values[i].culling = (CullSettings){
