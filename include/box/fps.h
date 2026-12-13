@@ -396,6 +396,7 @@ ECS_STRUCT(GpuTimeStats, {
     double texture_graph_ms;    /**< Texture graph evaluations */
     double atmosphere_ms;       /**< Atmosphere passes */
     double grass_ms;            /**< Grass passes that place the blades of the views */
+    double pcg_ms;              /**< Passes that place the instances of pcg.Area entities */
 });
 
 /** Grass blades of a level of detail per frame, over the views that drew grass */

@@ -221,6 +221,7 @@ static void box_fps_gpu_resources(
         c->texture_graph_ns, base->texture_graph_ns, n) * 1e-6;
     out->time.atmosphere_ms = box_fps_gpu_rate(atmosphere, 0, n) * 1e-6;
     out->time.grass_ms = box_fps_gpu_rate(c->grass_ns, base->grass_ns, n) * 1e-6;
+    out->time.pcg_ms = box_fps_gpu_rate(c->pcg_ns, base->pcg_ns, n) * 1e-6;
 }
 
 /** Fill the grass stats from the blades read back, per packet whose counts arrived.
