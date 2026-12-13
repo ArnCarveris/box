@@ -157,7 +157,8 @@ static int32_t box_gpu_cull_pool_find(
     key.flags[5] = d->late != UINT32_MAX;
     key.flags[6] = b->texture_blend;
     key.flags[7] = b->texture_layers;
-    uint64_t hash = box_hash_bytes((uint64_t)view, &key, ECS_SIZEOF(key));
+    uint64_t hash = box_hash_bytes(BOX_HASH_SEED, &view, ECS_SIZEOF(view));
+    hash = box_hash_bytes(hash, &key, ECS_SIZEOF(key));
     ecs_map_val_t *index = ecs_map_ensure(&c->pool_index, hash);
     if (!*index) {
         box_gpu_cull_pool_t *p = ecs_vec_append_t(NULL, &c->pools, box_gpu_cull_pool_t);

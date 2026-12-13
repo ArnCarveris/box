@@ -15,6 +15,7 @@
 #include "draw.h"
 #include "draw_material.h"
 #include "draw_mover.h"
+#include "draw_store.h"
 #include "draw_water.h"
 #include "packet_material.h"
 #include "packet_water.h"
@@ -342,6 +343,7 @@ void box_draws_materials_refresh(
 {
     box_draw_materials_t *m = &d->materials;
     int32_t i, kept = 0;
+    box_draws_placed_changed(d);
     for (i = 0; i < ecs_vec_count(&m->scrolling); i ++) {
         uint32_t slot = *ecs_vec_get_t(&m->scrolling, uint32_t, i);
         box_draw_material_slot_t *s = box_materials_slot(m, slot);

@@ -684,6 +684,7 @@ void box_draws_reset_backend(
     }
 
     ecs_map_clear(&d->meshes);
+    box_draws_placed_changed(d);
     for (i = 0; i < ecs_vec_count(&d->batches); i ++) {
         box_draw_batch_t *b = box_draws_batch(d, i);
         b->page = -1;

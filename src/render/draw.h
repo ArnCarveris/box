@@ -994,9 +994,13 @@ typedef struct box_render_draws_t {
     ecs_map_t placed_tiles;     /**< Hash of an area and a tile to its box_draw_placed_tile_t */
     ecs_vec_t placed_visuals;   /**< box_pcg_visual_t of this extract */
     ecs_map_t placed_keys;      /**< Hash of a part entity, area and impostor to its index in
-                                 *   placed_parts plus one, this extract */
-    ecs_vec_t placed_parts;     /**< box_draw_placed_part_t, the keys of the parts of this
-                                 *   extract */
+                                 *   placed_parts plus one, while placed_revision is unchanged */
+    ecs_vec_t placed_parts;     /**< box_draw_placed_part_t, the keys of the parts found since
+                                 *   placed_revision last changed */
+    uint64_t placed_revision;   /**< Raised by a change that may change the key or shading of a
+                                 *   part: of a prefab or a disabled entity, of the Opacity or
+                                 *   Tint of an ancestor, of a scene, a shader or an impostor */
+    uint64_t placed_found;      /**< placed_revision placed_parts were found at */
     int64_t placed_tick;        /**< Updates of the placed slots */
     ecs_entity_t placed_impostor; /**< Impostor whose cards end the range of the placed part
                                  *   whose key is found, 0 for none */

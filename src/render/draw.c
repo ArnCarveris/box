@@ -1946,6 +1946,7 @@ void box_render_draws_init(
     box_draws_text_init(world, d);
     box_draws_box_shadow_init(world);
     box_draws_observers(world, d);
+    box_draws_placed_observers(world);
     box_draws_transform_observers(world, d);
     box_draws_mover_observers(world);
     box_draws_fit_init(world, d);

@@ -112,6 +112,21 @@ bool box_draws_placed_card(
 void box_draws_placed_init(
     box_render_draws_t *d);
 
+/** Register the observers of the changes of prefabs and disabled entities, whose parts the
+ * placed batches draw.
+ *
+ * @param world The world
+ */
+void box_draws_placed_observers(
+    ecs_world_t *world);
+
+/** Find the keys and shading of the parts of the placed batches again in the next update.
+ *
+ * @param d The state
+ */
+void box_draws_placed_changed(
+    box_render_draws_t *d);
+
 /** Free the state of the slots of the records of GPU placement.
  *
  * @param d The state

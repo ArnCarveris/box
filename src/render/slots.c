@@ -532,6 +532,7 @@ void box_draws_impostor(
 
     if (!card) {
         box_draws_impostor_remove(world, d, impostor, imp);
+        box_draws_placed_changed(d);
         goto done;
     }
 
@@ -554,6 +555,7 @@ void box_draws_impostor(
 
     if (changed || moved) {
         box_draws_cards_of(d, impostor, moved);
+        box_draws_placed_changed(d);
     }
 
 done:

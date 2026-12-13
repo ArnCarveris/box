@@ -30,6 +30,7 @@ typedef struct box_draw_placed_tile_t {
     uint64_t looks;            /**< Hash of the looks the slots were written with */
     uint64_t parts;            /**< Hash of the keys and shading of the parts and cards the
                                 *   slots were written with */
+    uint64_t found;            /**< placed_revision of the draws parts was hashed at */
     int64_t tick;              /**< Update the tile was last in the rings in */
     ecs_vec_t first;           /**< int32_t per record, its first handle in handles, -1 when
                                 *   it does not draw */
@@ -57,6 +58,55 @@ void box_draws_placed_init(
     ecs_vec_init_t(NULL, &d->placed_visuals, box_pcg_visual_t, 0);
     ecs_map_init(&d->placed_keys, NULL);
     ecs_vec_init_t(NULL, &d->placed_parts, box_draw_placed_part_t, 0);
+}
+
+void box_draws_placed_changed(
+    box_render_draws_t *d)
+{
+    if (d) {
+        d->placed_revision ++;
+    }
+}
+
+/** Find the parts of the placed batches again after a change of a prefab or a disabled entity.
+ *
+ * @param it The iterator of the observer
+ */
+static void BoxDrawsPlacedOnChange(
+    ecs_iter_t *it)
+{
+    box_draws_placed_changed(it->ctx);
+}
+
+void box_draws_placed_observers(
+    ecs_world_t *world)
+{
+    ecs_id_t ids[2] = { EcsWildcard, ecs_pair(EcsWildcard, EcsWildcard) };
+    const char *prefabs[2] = { "DrawsPlacedOnPrefab", "DrawsPlacedOnPrefabPair" };
+    const char *disabled[2] = { "DrawsPlacedOnDisabled", "DrawsPlacedOnDisabledPair" };
+    int32_t i;
+    for (i = 0; i < 2; i ++) {
+        box_draws_observer(world, prefabs[i], (ecs_observer_desc_t){
+            .query.terms = {
+                { .id = ids[i], .src.id = EcsSelf },
+                { .id = EcsPrefab, .src.id = EcsSelf, .inout = EcsInOutFilter }
+            },
+            .events = { EcsOnAdd, EcsOnRemove, EcsOnSet } }, BoxDrawsPlacedOnChange);
+        box_draws_observer(world, disabled[i], (ecs_observer_desc_t){
+            .query.terms = {
+                { .id = ids[i], .src.id = EcsSelf },
+                { .id = EcsDisabled, .src.id = EcsSelf, .inout = EcsInOutFilter }
+            },
+            .query.flags = EcsQueryMatchDisabled,
+            .events = { EcsOnAdd, EcsOnRemove, EcsOnSet } }, BoxDrawsPlacedOnChange);
+    }
+
+    box_draws_observer(world, "DrawsPlacedOnOpacity", (ecs_observer_desc_t){
+        .query.terms = {{ .id = ecs_id(Opacity) }},
+        .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsPlacedOnChange);
+    box_draws_observer(world, "DrawsPlacedOnTint", (ecs_observer_desc_t){
+        .query.terms = {{ .id = ecs_id(Tint) }},
+        .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsPlacedOnChange);
 }
 
 /** Free a tile.
@@ -483,7 +533,12 @@ static void box_draws_placed_sync(
     const box_pcg_visual_t *v)
 {
     int32_t i;
-    uint64_t parts = box_draws_placed_parts_hash(world, d, v);
+    uint64_t parts = t->parts;
+    if (t->found != d->placed_found || t->looks != v->looks || !t->found) {
+        parts = box_draws_placed_parts_hash(world, d, v);
+        t->found = d->placed_found;
+    }
+
     bool rebuild = t->generation != v->generation || t->looks != v->looks ||
         t->parts != parts || ecs_vec_count(&t->first) != v->count;
     if (!rebuild && t->shown_revision == v->shown_revision) {
@@ -526,11 +581,16 @@ void box_draws_placed_update(
         goto done;
     }
 
-    ecs_map_clear(&d->placed_keys);
-    ecs_vec_clear(&d->placed_parts);
+    if (d->placed_found != d->placed_revision + 1) {
+        ecs_map_clear(&d->placed_keys);
+        ecs_vec_clear(&d->placed_parts);
+        d->placed_found = d->placed_revision + 1;
+    }
+
     const box_pcg_visual_t *v = ecs_vec_first_t(&d->placed_visuals, box_pcg_visual_t);
     for (i = 0; i < ecs_vec_count(&d->placed_visuals); i ++) {
-        uint64_t key = box_hash_bytes(v[i].tile, &v[i].area, ECS_SIZEOF(ecs_entity_t));
+        uint64_t ids[2] = { v[i].area, v[i].tile };
+        uint64_t key = box_hash_bytes(BOX_HASH_SEED, ids, ECS_SIZEOF(ids));
         box_draw_placed_tile_t *t = ecs_map_get_deref(&d->placed_tiles,
             box_draw_placed_tile_t, key);
         if (!t) {
