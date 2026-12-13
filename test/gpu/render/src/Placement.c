@@ -13,6 +13,8 @@
 #include <bake_test.h>
 #include <math.h>
 #include "render.h"
+#include "draw.h"
+#include "draw_batch.h"
 #include "render_test.h"
 #include "terrain.h"
 #include "gpu_probes.h"
@@ -1859,6 +1861,77 @@ void Placement_scatter_waits_and_aligns(void) {
 
     test_assert(flat > 100);
     test_assert(sloped > 10);
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}
+
+void Placement_placed_material_prefab(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = pl_world(&terrain);
+    char *path = box_app_locate("test/assets/pcg/looks.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+    ecs_set(world, ecs_new(world), MeshShader, {.wind = true});
+    ecs_entity_t bush = ecs_lookup(world, "PlBush");
+    test_assert(bush != 0);
+    ecs_entity_t inst = ecs_new_w_pair(world, EcsIsA, bush);
+    ecs_set(world, inst, Position, {0, 200, 0});
+    ecs_entity_t area = pl_area(world, terrain, "PlBushes", 120);
+    box_render_placed_stats_t placed;
+    int32_t i, k, s, slots = 0;
+    pl_settle(world, area);
+    for (i = 0; i < 4; i ++) {
+        ecs_progress(world, PL_DELTA);
+        box_render_sync(world);
+    }
+
+    ecs_entity_t leaves = ecs_lookup_child(world, inst, "leaves");
+    test_assert(leaves != 0);
+    const MaterialId *id = ecs_get(world, leaves, MaterialId);
+    test_assert(id != NULL);
+    test_assert(id->value != UINT32_MAX);
+    box_render_draws_t *d = box_draws_state(world);
+    test_assert(d != NULL);
+    uint32_t was = 0;
+    for (k = 0; k < 2; k ++) {
+        if (k) {
+            ecs_set(world, ecs_lookup(world, "PlLeaves"), Rgb, {200, 40, 40});
+            for (i = 0; i < 4; i ++) {
+                ecs_progress(world, PL_DELTA);
+                box_render_sync(world);
+            }
+        }
+
+        id = ecs_get(world, leaves, MaterialId);
+        test_assert(id->value != UINT32_MAX);
+        test_bool(box_render_draws_placed(world, &placed), true);
+        test_assert(placed.slots > 0);
+        const box_render_material_t *records = ecs_vec_first_t(&d->materials.records,
+            box_render_material_t);
+        uint32_t want = records[id->value].color;
+        test_assert(want != records[0].color);
+        test_assert(want != was);
+        was = want;
+        slots = 0;
+        for (i = 0; i < ecs_vec_count(&d->batches); i ++) {
+            box_draw_batch_t *b = ecs_vec_get_t(&d->batches, box_draw_batch_t, i);
+            if (!b->alive || !b->key.placed) {
+                continue;
+            }
+
+            for (s = 0; s < ecs_vec_count(&b->entities); s ++) {
+                uint32_t m = box_draws_slot_mesh_shading(b, s)->material &
+                    BOX_RENDER_MESH_MATERIAL_MASK;
+                test_assert(m < (uint32_t)ecs_vec_count(&d->materials.records));
+                test_uint(records[m].color, want);
+                slots ++;
+            }
+        }
+
+        test_int(slots, placed.slots);
+    }
+
     pl_expect_no_errors(world);
     ecs_fini(world);
 }

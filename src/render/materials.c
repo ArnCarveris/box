@@ -605,7 +605,7 @@ static void box_materials_set(
         }
     }
 
-    if (mark) {
+    if (mark && !ecs_has_id(world, e, EcsDisabled)) {
         box_draws_mark(world, d, e, BOX_DRAW_SHADING | BOX_DRAW_FADE | BOX_DRAW_SLOT);
     }
 }
@@ -1090,7 +1090,8 @@ static void BoxMaterialsOnComponent(
     }
 
     bool owners = ecs_table_has_id(world, table, ecs_id(MaterialId));
-    bool prefab = ecs_table_has_id(world, table, EcsPrefab);
+    bool undrawn = ecs_table_has_id(world, table, EcsPrefab) ||
+        ecs_table_has_id(world, table, EcsDisabled);
     bool inline_ = !ecs_table_has_id(world, table, ecs_id(ShapeMesh)) ||
         ecs_table_has_id(world, table, ecs_id(Shape2D)) ||
         ecs_table_has_id(world, table, ecs_id(Text));
@@ -1098,7 +1099,7 @@ static void BoxMaterialsOnComponent(
         it->event != EcsOnSet) || it->event_id == ecs_id(TextureMapping) ||
         it->event_id == ecs_id(Water) || it->event_id == ecs_id(Distortion) ||
         it->event_id == ecs_id(WaterFlow);
-    bool mark = !prefab && (inline_ || keyed);
+    bool mark = !undrawn && (inline_ || keyed);
     if (it->event_id == ecs_id(WindSway)) {
         d->sways ++;
     }
@@ -1174,7 +1175,7 @@ void box_draws_materials_observers(
                 .src.id = owned ? EcsSelf : EcsSelf | EcsUp,
                 .trav = owned ? 0 : EcsIsA
             }},
-            .query.flags = EcsQueryMatchPrefab,
+            .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
             .events = { EcsOnSet, EcsOnRemove, keyed ? EcsOnAdd : 0 } },
             BoxMaterialsOnComponent);
     }

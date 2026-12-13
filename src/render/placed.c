@@ -193,8 +193,8 @@ static void box_draws_placed_part_find(
     p->key.dynamic_transform = false;
     p->key.dynamic_material = false;
     p->key.bake = false;
-    p->material_id = box_draws_planet_material(box_draws_material_id(world, d, e, false, false),
-        p->key.planet);
+    p->material_id = box_draws_planet_material(box_draws_material_id(world, d, e,
+        !ecs_has_id(world, e, EcsPrefab), false), p->key.planet);
     p->drawn = true;
 done:
     return;

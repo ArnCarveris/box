@@ -1949,7 +1949,8 @@
                     "area_materials",
                     "relation_ground_changes",
                     "scatter_grid",
-                    "scatter_range"
+                    "scatter_range",
+                    "placed_material_prefab"
                 ]
             },
             {

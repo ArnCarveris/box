@@ -10,6 +10,7 @@ using box.material
 using box.light
 using box.render
 using box.world
+using box.texture
 
 pl_range_shader {
   MeshShader: {draw_range: true}
@@ -53,6 +54,33 @@ prefab PlMarker {
   }
 }
 
+pl_leaf_h { Gen: {width: 64, seed: 7, layers: [{kind: GenNoise, frequency: 4, octaves: 2, amount: 1}]} }
+pl_leaf { Gen: {source: pl_leaf_h, output: GenAlbedo, colors: [{0, {222, 226, 210}}, {1, {255, 246, 196}}]} }
+
+prefab PlFoliage {
+  PbrMaterial: {roughness: 0.9}
+  PbrTextures: {albedo: pl_leaf}
+}
+
+prefab PlLeaves : PlFoliage {
+  Rgb: {60, 140, 40}
+}
+
+template PlBushTemplate {
+  prop leaf_material: entity = PlLeaves
+
+  leaves {
+    (IsA, $leaf_material)
+    Position: {0, 0.5, 0}
+    Box: {1, 1, 1}
+    WindSway: {bend: 0.01, height: 1}
+  }
+}
+
+prefab PlBush {
+  PlBushTemplate: {}
+}
+
 PlRocks {
   pcg.Rule
   rocks { pcg.Scatter: {density: 4, spacing: 3, mode: ScatterPoisson, seed: 61, emit: PlRock} }
@@ -74,4 +102,9 @@ PlMixed {
   markers {
     pcg.Scatter: {density: 2, spacing: 3, mode: ScatterPoisson, seed: 65, emit: PlMarker}
   }
+}
+
+PlBushes {
+  pcg.Rule
+  bushes { pcg.Scatter: {density: 2, spacing: 3, mode: ScatterPoisson, seed: 66, emit: PlBush} }
 }
