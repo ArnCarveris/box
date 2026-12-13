@@ -100,6 +100,8 @@ void box_pcg_world_init(
     ecs_map_init(&pw->buckets, NULL);
     ecs_map_init(&pw->pending, NULL);
     ecs_map_init(&pw->emitted, NULL);
+    ecs_map_init(&pw->copies, NULL);
+    ecs_map_init(&pw->copy_hashes, NULL);
 }
 
 /** Free the shapes of the kinds.
@@ -167,6 +169,8 @@ void box_pcg_world_fini(
     ecs_map_fini(&pw->buckets);
     ecs_map_fini(&pw->pending);
     ecs_map_fini(&pw->emitted);
+    ecs_map_fini(&pw->copies);
+    ecs_map_fini(&pw->copy_hashes);
     ecs_vec_fini_t(NULL, &pw->areas, box_pcg_area_t*);
 }
 
@@ -824,7 +828,9 @@ void box_pcg_link(
     ecs_iter_t it = ecs_each(world, PcgKind);
     while (ecs_each_next(&it)) {
         for (i = 0; i < it.count; i ++) {
-            if (!ecs_has_id(world, it.entities[i], EcsPrefab)) {
+            if (!ecs_has_id(world, it.entities[i], EcsPrefab) &&
+                !ecs_has_id(world, it.entities[i], EcsDisabled))
+            {
                 box_pcg_kind_add(world, pw, it.entities[i]);
             }
         }
@@ -955,7 +961,8 @@ static void box_pcg_hand_check(
     box_pcg_hand_t *old = ecs_map_get_deref(&pw->hand, box_pcg_hand_t, e);
     box_pcg_hand_t now = {0};
     bool alive = ecs_is_alive(world, e) && !ecs_has_id(world, e, EcsPrefab) &&
-        !ecs_has_id(world, e, PcgPlaced) && ecs_has(world, e, Position);
+        !ecs_has_id(world, e, EcsDisabled) && !ecs_has_id(world, e, PcgPlaced) &&
+        ecs_has(world, e, Position);
     if (alive) {
         WorldTransform t;
         box_terrain_transform(world, e, &t);

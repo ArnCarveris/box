@@ -70,6 +70,7 @@ typedef struct box_pcg_gpu_area_t {
     uint64_t looks_hash;       /**< Hash of the looks and parts */
     uint64_t looked;           /**< Frame the looks were found in, 0 for never */
     uint64_t looked_items;     /**< items the looks were found for */
+    bool looks_pending;        /**< A mesh of a look had not resolved when they were found */
     ecs_map_t promoted;        /**< Ids of records made entities by box_pcg_promote */
     double entity_radius;      /**< Meters from a focus within which hybrid records are entities */
     double foci[2 * (BOX_PCG_FOCI + 1)]; /**< Foci of the rings this frame, x and z */
@@ -82,12 +83,14 @@ typedef struct box_pcg_gpu_area_t {
  *
  * @param world The world
  * @param pw The relations
+ * @param area The pcg.Area entity
  * @param p The placement
  * @return Whether the looks changed
  */
 bool box_pcg_looks_update(
-    const ecs_world_t *world,
-    const box_pcg_world_t *pw,
+    ecs_world_t *world,
+    box_pcg_world_t *pw,
+    ecs_entity_t area,
     box_pcg_gpu_area_t *p);
 
 /** Check whether a record of a tile of an area is an entity: an entity item, a hybrid item near

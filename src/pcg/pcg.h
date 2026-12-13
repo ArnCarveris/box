@@ -517,6 +517,10 @@ typedef struct box_pcg_world_t {
     ecs_map_t pending;         /**< Entities whose kinds or place may have changed */
     ecs_map_t emitted;         /**< Terrain to the hash of the modifiers the layouts emitted on
                                 *   it */
+    ecs_map_t copies;          /**< Key of a prefab in a scene to the root of its copy, whose
+                                *   templates ran (look.c) */
+    ecs_map_t copy_hashes;     /**< Key of a prefab in a scene to the hash of the prefab its copy
+                                *   was made from */
     struct box_pcg_queue_t *queue; /**< Batches of placement on the GPU (place.c), NULL before
                                *   an area places on the GPU */
 } box_pcg_world_t;

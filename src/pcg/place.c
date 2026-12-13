@@ -1230,7 +1230,7 @@ bool box_pcg_place_update(
     p->active = true;
     p->entity_radius = config->entity_radius > 0 ? (double)config->entity_radius :
         BOX_PCG_ENTITY_RADIUS;
-    bool relook = box_pcg_looks_update(world, pw, p) || p->declared != a->declared;
+    bool relook = box_pcg_looks_update(world, pw, a->entity, p) || p->declared != a->declared;
     p->declared = a->declared;
     ecs_map_iter_t it = ecs_map_iter(&p->tiles);
     while (ecs_map_next(&it)) {

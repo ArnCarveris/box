@@ -99,11 +99,12 @@ DrawSlot* box_draws_placed_moved(
     return ecs_vec_get_t(&d->placed_slots, DrawSlot, handle);
 }
 
-/** Compose the fade and tints of the ancestors of a part or card: those of the prefab it
- * belongs to, nearest first, then those of the area, as an instance below the area has them.
+/** Compose the fade and tints of the ancestors of a part or card: those of the prefab or the
+ * disabled copy of the prefab it belongs to, nearest first, then those of the area, as an
+ * instance below the area has them.
  *
  * @param world The world
- * @param from The nearest ancestor in the prefab, 0 for none
+ * @param from The nearest ancestor in the prefab or its copy, 0 for none
  * @param area The pcg.Area entity
  * @param out Receives the fade and tints
  */
@@ -115,7 +116,9 @@ static void box_draws_placed_tints(
 {
     ecs_entity_t cur;
     *out = (DrawSlot){ .batch = -1, .slot = -1, .fade = 1.0f, .tint = { .keep = 1.0f } };
-    for (cur = from; cur && ecs_has_id(world, cur, EcsPrefab); cur = ecs_get_parent(world, cur)) {
+    for (cur = from; cur && (ecs_has_id(world, cur, EcsPrefab) ||
+        ecs_has_id(world, cur, EcsDisabled)); cur = ecs_get_parent(world, cur))
+    {
         box_draws_fade_step(ecs_get(world, cur, Opacity), ecs_get(world, cur, Tint), &out->fade,
             &out->tint);
     }

@@ -1,0 +1,82 @@
+// Prefabs of static meshes that place on the GPU without an Instancing, for
+// Placement.static_meshes_visual in test/gpu/render/src/Placement.c: a procedural cone of a kind,
+// a stone of a mesh graph template with an object texture mapping, and a bush of a template whose
+// children draw mesh graphs that sway in the wind. All of them draw from their records.
+
+using box.transform
+using box.geometry
+using box.material
+using box.texture
+using box.mesh
+using box.world
+using box.render
+
+sl_wind_shader {
+  MeshShader: {wind: true}
+}
+
+prefab SlStoneHi { IcoSphere: {radius: 1, segments: 3, smooth: true} }
+prefab SlStoneLo { IcoSphere: {radius: 1, segments: 1, smooth: true} }
+prefab SlBall { IcoSphere: {radius: 0.3, segments: 1, smooth: true} }
+
+template SlStone {
+  prop seed: i32 = 1
+  prop size: f32 = 1
+
+  hi { nodes.Shape: {entity: SlStoneHi} }
+  lo { nodes.Shape: {entity: SlStoneLo} }
+  sphere { nodes.Detail: {levels: [hi, lo]} }
+  lumps { nodes.Displace: {mesh: sphere, amount: 0.2, frequency: 0.8, octaves: 2, seed: seed} }
+  placed { nodes.Transform: {input: lumps, scale: {size, size * 0.6, size}} }
+  Graph: {output: placed, levels: 2}
+  Rgb: {140, 136, 128}
+  PbrMaterial: {roughness: 0.9}
+  texture.Mapping: {mode: MappingObject, size: 2}
+}
+
+template SlBush {
+  prop seed: i32 = 1
+  prop height: f32 = 1.2
+
+  route { Path3D: {start: {0, 0, 0}, segments: [{kind: Line, end: {0, height, 0}}]} }
+  curve { nodes.Path: {path: route, radius: 0.05} }
+  stem_mesh { nodes.Tube: {curves: curve, sides: 5} }
+  points { nodes.PointsOnCurves: {curves: curve, count: 3} }
+  ball { nodes.Shape: {entity: SlBall} }
+  leaves_mesh { nodes.InstanceOnPoints: {points: points, instance: ball} }
+
+  stem {
+    Position: {0, 0, 0}
+    Graph: {output: stem_mesh}
+    Rgb: {90, 70, 50}
+    WindSway: {bend: 0.006, height: height, base: 0}
+  }
+
+  leaves {
+    Position: {0, 0, 0}
+    Graph: {output: leaves_mesh, levels: 2}
+    Rgb: {70, 130, 50}
+    WindSway: {bend: 0.006, height: height, base: 0, flutter: 0.02, flutter_frequency: 1.6}
+  }
+}
+
+prefab SlCone {
+  pcg.Kind: {radius: 0.4}
+  body {
+    Position: {0, 0.6, 0}
+    Cone: {segments: 6, length: 1.2, radius: 0.4}
+    Rgb: {200, 190, 60}
+  }
+}
+
+prefab SlStoneA { SlStone body(seed: 3, size: 0.8) { Position: {0, 0, 0} } }
+prefab SlBushA { SlBush bush(seed: 5) { Position: {0, 0, 0} } }
+
+SlStatics {
+  pcg.Rule
+  cones { pcg.Scatter: {density: 1, spacing: 5, mode: ScatterPoisson, seed: 71, emit: SlCone} }
+  stones {
+    pcg.Scatter: {density: 1, spacing: 5, mode: ScatterPoisson, seed: 72, emit: SlStoneA}
+  }
+  bushes { pcg.Scatter: {density: 1, spacing: 5, mode: ScatterPoisson, seed: 73, emit: SlBushA} }
+}

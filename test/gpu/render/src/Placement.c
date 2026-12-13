@@ -1260,3 +1260,32 @@ void Placement_placed_follow_prefab(void) {
     pl_expect_no_errors(world);
     ecs_fini(world);
 }
+
+void Placement_static_meshes_visual(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = pl_world(&terrain);
+    char *path = box_app_locate("test/assets/pcg/static_looks.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+    ecs_entity_t area = pl_area(world, terrain, "SlStatics", 120);
+    box_render_placed_stats_t placed;
+    ecs_vec_t v;
+    int32_t i;
+    pl_settle(world, area);
+    for (i = 0; i < 4; i ++) {
+        ecs_progress(world, PL_DELTA);
+        box_render_sync(world);
+    }
+
+    pl_collect(world, area, &v);
+    const PcgStatus *s = ecs_get(world, area, PcgStatus);
+    test_int(ecs_vec_count(&v), 0);
+    test_assert(s->instances > 30);
+    test_bool(box_render_draws_placed(world, &placed), true);
+    test_int(placed.batches, 4);
+    test_assert(placed.slots > s->instances);
+    ecs_vec_fini_t(NULL, &v, pl_instance_t);
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}
