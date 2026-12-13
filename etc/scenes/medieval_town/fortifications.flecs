@@ -660,7 +660,7 @@ v2_walls {
     ]}
     PathPlace: {mode: PathPlaceFit, items: [{wall_kit_Wall12, 12}, {wall_kit_Wall6, 6}, {wall_kit_Wall3, 3}], joint: wall_kit_Joint,
       at: [{1, wall_kit_TowerRound}, {2, wall_kit_TowerRound}], side: PathSideLeft, ground: v2_terrain, ground_mode: PathGroundStepped,
-      skirt: townv2_WallSkirt, sink: 0.15}
+      skirt: townv2_WallSkirt, sink: 0.15, gpu: true}
   }
 
   run_garden {
@@ -672,7 +672,7 @@ v2_walls {
     ]}
     PathPlace: {mode: PathPlaceFit, items: [{wall_kit_Wall12, 12}, {wall_kit_Wall6, 6}, {wall_kit_Wall3, 3}], joint: wall_kit_Joint,
       at: [{1, wall_kit_TowerSquare}], side: PathSideLeft, ground: v2_terrain, ground_mode: PathGroundStepped,
-      skirt: townv2_WallSkirt, sink: 0.15}
+      skirt: townv2_WallSkirt, sink: 0.15, gpu: true}
   }
 
   run_north {
@@ -689,7 +689,7 @@ v2_walls {
     ]}
     PathPlace: {mode: PathPlaceFit, items: [{wall_kit_Wall12, 12}, {wall_kit_Wall6, 6}, {wall_kit_Wall3, 3}], joint: wall_kit_Joint,
       at: [{1, wall_kit_TowerRound}, {2, wall_kit_TowerSquare}, {3, wall_kit_TowerRound}, {5, wall_kit_TowerRound}, {6, wall_kit_TowerSquareTall}, {8, wall_kit_TowerRound}], side: PathSideLeft, ground: v2_terrain, ground_mode: PathGroundStepped,
-      skirt: townv2_WallSkirt, sink: 0.15}
+      skirt: townv2_WallSkirt, sink: 0.15, gpu: true}
   }
 
   run_castle_rock {
@@ -705,7 +705,7 @@ v2_walls {
     ]}
     PathPlace: {mode: PathPlaceFit, items: [{wall_kit_Wall6, 6}, {wall_kit_Wall3, 3}], joint: wall_kit_Joint,
       at: [{2, wall_kit_TowerRound}, {4, wall_kit_TowerSquareTall}, {6, wall_kit_TowerRound}], side: PathSideLeft, ground: v2_terrain, ground_mode: PathGroundStepped,
-      skirt: townv2_WallSkirt, sink: 0.15}
+      skirt: townv2_WallSkirt, sink: 0.15, gpu: true}
   }
 
   run_river {
@@ -718,7 +718,7 @@ v2_walls {
     ]}
     PathPlace: {mode: PathPlaceFit, items: [{wall_kit_Wall12, 12}, {wall_kit_Wall6, 6}, {wall_kit_Wall3, 3}], joint: wall_kit_Joint,
       at: [{1, wall_kit_TowerRound}, {3, wall_kit_TowerSquare}], side: PathSideLeft, ground: v2_terrain, ground_mode: PathGroundStepped,
-      skirt: townv2_WallSkirt, sink: 0.15}
+      skirt: townv2_WallSkirt, sink: 0.15, gpu: true}
   }
 
   run_dye_hole {
@@ -729,7 +729,7 @@ v2_walls {
     ]}
     PathPlace: {mode: PathPlaceFit, items: [{wall_kit_Wall12, 12}, {wall_kit_Wall6, 6}, {wall_kit_Wall3, 3}], joint: wall_kit_Joint,
       at: [], side: PathSideLeft, ground: v2_terrain, ground_mode: PathGroundStepped,
-      skirt: townv2_WallSkirt, sink: 0.15}
+      skirt: townv2_WallSkirt, sink: 0.15, gpu: true}
   }
 
   garden_postern : wall_kit_Postern {
@@ -2042,7 +2042,7 @@ v2_castle {
     ]}
     PathPlace: {mode: PathPlaceFit, items: [{wall_kit_Wall6, 6}, {wall_kit_Wall3, 3}], joint: wall_kit_Joint,
       at: [], side: PathSideRight, ground: v2_terrain, ground_mode: PathGroundStepped,
-      skirt: townv2_WallSkirt, sink: 0.15}
+      skirt: townv2_WallSkirt, sink: 0.15, gpu: true}
   }
   curtain_west {
     Position: {0, 0, 0}
@@ -2052,7 +2052,7 @@ v2_castle {
     ]}
     PathPlace: {mode: PathPlaceFit, items: [{wall_kit_Wall6, 6}, {wall_kit_Wall3, 3}], joint: wall_kit_Joint,
       at: [], side: PathSideRight, ground: v2_terrain, ground_mode: PathGroundStepped,
-      skirt: townv2_WallSkirt, sink: 0.15}
+      skirt: townv2_WallSkirt, sink: 0.15, gpu: true}
   }
   curtain_south {
     Position: {0, 0, 0}
@@ -2064,7 +2064,7 @@ v2_castle {
     ]}
     PathPlace: {mode: PathPlaceFit, items: [{wall_kit_Wall6, 6}, {wall_kit_Wall3, 3}], joint: wall_kit_Joint,
       at: [{2, wall_kit_TowerRound}, {3, wall_kit_TowerRound}], side: PathSideRight, ground: v2_terrain, ground_mode: PathGroundStepped,
-      skirt: townv2_WallSkirt, sink: 0.15}
+      skirt: townv2_WallSkirt, sink: 0.15, gpu: true}
   }
   north_postern : wall_kit_Postern {
     Position: {44.85, 15.85, -59.94}
