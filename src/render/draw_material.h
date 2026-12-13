@@ -359,7 +359,8 @@ float box_draws_alpha(
  * nearest ChildOf ancestor that has one. A near or far that is not positive is none, and so is
  * the fade without either.
  *
- * At an instance with a card (box_draws_card_range) the range ends where the card starts.
+ * At an instance with a card (box_draws_card_range) the range ends where the card starts, as
+ * it does for a placed part of a prefab with cards (box_render_draws_t.placed_impostor).
  *
  * @param world The world
  * @param d The state, NULL without the draw extract

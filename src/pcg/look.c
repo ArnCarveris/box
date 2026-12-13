@@ -27,8 +27,9 @@ typedef struct box_pcg_look_walk_t {
     int32_t scope_count;       /**< Modules in scopes */
     ecs_vec_t *parts;          /**< box_pcg_part_t, appended */
     bool other;                /**< An entity holds a component that needs an entity */
-    bool cards;                /**< An entity has an Impostor, whose cards draw its instances
-                                *   that are entities */
+    bool cards;                /**< An entity below the prefab has an Impostor, whose cards
+                                *   draw its instances that are entities */
+    ecs_entity_t impostor;     /**< The prefab when it has an Impostor, 0 for none */
     int32_t nodes;             /**< Entities looked at */
     vec3 lo;                   /**< Low corner of the bounds of the parts */
     vec3 hi;                   /**< High corner of the bounds of the parts */
@@ -101,7 +102,10 @@ static void box_pcg_look_node(
         w->other = !box_pcg_look_lowers(w, type->array[i]);
     }
 
-    w->cards |= ecs_id(Impostor) && ecs_has(world, e, Impostor);
+    if (ecs_id(Impostor) && ecs_has(world, e, Impostor)) {
+        w->cards |= !root;
+        w->impostor = root ? e : w->impostor;
+    }
 
     if (root) {
         here = *parent;
@@ -198,11 +202,13 @@ bool box_pcg_looks_update(
 
         w.other = false;
         w.cards = false;
+        w.impostor = 0;
         w.nodes = 0;
         glm_vec3_fill(w.lo, 1e30f);
         glm_vec3_fill(w.hi, -1e30f);
         box_pcg_look_node(&w, items[i].prefab, &identity, true);
         l->parts = ecs_vec_count(&p->parts) - l->part;
+        l->impostor = w.impostor;
         l->mode = !l->parts || w.cards ? BOX_PCG_ENTITY :
             w.other ? BOX_PCG_HYBRID : BOX_PCG_VISUAL;
         const PcgInstancing *inst = ecs_get(world, items[i].prefab, PcgInstancing);
@@ -214,6 +220,7 @@ bool box_pcg_looks_update(
         if (l->mode == BOX_PCG_ENTITY) {
             ecs_vec_set_count_t(NULL, &p->parts, box_pcg_part_t, l->part);
             l->parts = 0;
+            l->impostor = 0;
         }
 
         if (w.lo[0] <= w.hi[0]) {

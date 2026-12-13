@@ -15,6 +15,8 @@
 #include "draw_batch.h"
 #include "draw_material.h"
 #include "draw_mover.h"
+#include "draw_order.h"
+#include "packet_material.h"
 #include "draw_store.h"
 #include "render.h"
 #include "../pcg/place.h"
@@ -26,19 +28,24 @@ typedef struct box_draw_placed_tile_t {
     uint64_t generation;       /**< Generation of the records the slots were written for */
     uint64_t shown_revision;   /**< Revision of the records that draw the slots are of */
     uint64_t looks;            /**< Hash of the looks the slots were written with */
+    uint64_t parts;            /**< Hash of the keys and shading of the parts and cards the
+                                *   slots were written with */
     int64_t tick;              /**< Update the tile was last in the rings in */
     ecs_vec_t first;           /**< int32_t per record, its first handle in handles, -1 when
                                 *   it does not draw */
     ecs_vec_t handles;         /**< int32_t, handles of the slots of the parts of the records */
 } box_draw_placed_tile_t;
 
-/** The key and material of a part in this update */
+/** The key and material of a part or of the card of an impostor in this update */
 typedef struct box_draw_placed_part_t {
     bool drawn;                /**< The part draws in a placed batch */
     box_draw_key_t key;        /**< Its key */
     ShapeMesh shape;           /**< Its mesh */
-    box_draw_material_t material; /**< Its material */
+    box_draw_material_t material; /**< Its material, without the tints of the ancestors */
     uint32_t material_id;      /**< Its slot of the material table */
+    DrawSlot tints;            /**< Fade and tints of its ancestors in the prefab and of the
+                                *   area */
+    uint64_t hash;             /**< Hash of its key and shading, 0 when it does not draw */
 } box_draw_placed_part_t;
 
 void box_draws_placed_init(
@@ -92,46 +99,88 @@ DrawSlot* box_draws_placed_moved(
     return ecs_vec_get_t(&d->placed_slots, DrawSlot, handle);
 }
 
-/** Get the key and material of a part, found once per update.
+/** Compose the fade and tints of the ancestors of a part or card: those of the prefab it
+ * belongs to, nearest first, then those of the area, as an instance below the area has them.
+ *
+ * @param world The world
+ * @param from The nearest ancestor in the prefab, 0 for none
+ * @param area The pcg.Area entity
+ * @param out Receives the fade and tints
+ */
+static void box_draws_placed_tints(
+    const ecs_world_t *world,
+    ecs_entity_t from,
+    ecs_entity_t area,
+    DrawSlot *out)
+{
+    ecs_entity_t cur;
+    *out = (DrawSlot){ .batch = -1, .slot = -1, .fade = 1.0f, .tint = { .keep = 1.0f } };
+    for (cur = from; cur && ecs_has_id(world, cur, EcsPrefab); cur = ecs_get_parent(world, cur)) {
+        box_draws_fade_step(ecs_get(world, cur, Opacity), ecs_get(world, cur, Tint), &out->fade,
+            &out->tint);
+    }
+
+    for (cur = area; cur; cur = ecs_get_parent(world, cur)) {
+        box_draws_fade_step(ecs_get(world, cur, Opacity), ecs_get(world, cur, Tint), &out->fade,
+            &out->tint);
+    }
+
+    out->tinted = out->tint.keep < 1.0f;
+}
+
+/** Hash the key and shading of a part that draws.
+ *
+ * @param p The part
+ */
+static void box_draws_placed_hash(
+    box_draw_placed_part_t *p)
+{
+    box_render_mesh_shading_t shading;
+    box_draw_material_t material = p->material;
+    material.inherited = p->tints.tinted ? &p->tints.tint : NULL;
+    material.fade = p->tints.fade;
+    ecs_os_memset_t(&shading, 0, box_render_mesh_shading_t);
+    box_draws_mesh_shading(&shading, p->material_id, &material);
+    p->hash = box_hash_bytes(BOX_HASH_SEED, &p->key, ECS_SIZEOF(box_draw_key_t));
+    p->hash = box_hash_bytes(p->hash, &shading, ECS_SIZEOF(box_render_mesh_shading_t));
+    p->hash = box_hash_bytes(p->hash, &p->shape, ECS_SIZEOF(ShapeMesh));
+    p->hash += !p->hash;
+}
+
+/** Find the key and material of a part of a prefab drawn below an area, ending at the cards of
+ * the impostor of the prefab when it has them.
  *
  * @param world The world
  * @param d The state
+ * @param p Receives the part
  * @param e The part entity
- * @return The part
+ * @param area The pcg.Area entity
+ * @param impostor The prefab with the Impostor, 0 for none
  */
-static const box_draw_placed_part_t* box_draws_placed_part(
+static void box_draws_placed_part_find(
     ecs_world_t *world,
     box_render_draws_t *d,
-    ecs_entity_t e)
+    box_draw_placed_part_t *p,
+    ecs_entity_t e,
+    ecs_entity_t area,
+    ecs_entity_t impostor)
 {
-    const ecs_map_val_t *index = ecs_map_get(&d->placed_keys, e);
-    box_draw_placed_part_t *p;
-    if (index) {
-        p = ecs_vec_get_t(&d->placed_parts, box_draw_placed_part_t, (int32_t)*index - 1);
-        goto done;
-    }
-
-    p = ecs_vec_append_t(NULL, &d->placed_parts, box_draw_placed_part_t);
-    ecs_os_memset_t(p, 0, box_draw_placed_part_t);
-    ecs_map_insert(&d->placed_keys, e, (ecs_map_val_t)ecs_vec_count(&d->placed_parts));
     const ShapeMesh *shape = ecs_is_alive(world, e) ? ecs_get(world, e, ShapeMesh) : NULL;
+    bool drawn;
     if (!shape || !shape->mesh) {
         goto done;
     }
 
-    DrawSlot s = { .batch = -1, .slot = -1, .fade = 1.0f, .tint = { .keep = 1.0f } };
+    box_draws_placed_tints(world, ecs_get_parent(world, e), area, &p->tints);
     p->shape = *shape;
-    box_draws_shape_material(world, e, &s, &p->material);
-    p->material.fade = 1.0f;
+    box_draws_shape_material(world, e, &p->tints, &p->material);
+    d->placed_impostor = impostor;
+    drawn = !p->material.shape2d &&
+        box_draws_key(world, d, e, shape, ecs_get(world, e, ShapeSurface), &p->material,
+            &p->key);
+    d->placed_impostor = 0;
     p->material.inherited = NULL;
-    if (p->material.shape2d ||
-        !box_draws_key(world, d, e, shape, ecs_get(world, e, ShapeSurface), &p->material,
-            &p->key))
-    {
-        goto done;
-    }
-
-    if (p->key.frame || p->key.skin || p->key.surface || p->key.mover ||
+    if (!drawn || p->key.frame || p->key.skin || p->key.surface || p->key.mover ||
         !box_render_is_mesh(p->key.pipeline))
     {
         goto done;
@@ -145,7 +194,84 @@ static const box_draw_placed_part_t* box_draws_placed_part(
         p->key.planet);
     p->drawn = true;
 done:
+    return;
+}
+
+/** Get the key and material of a part drawn below an area, or of the card of an impostor when
+ * e is 0, found once per update.
+ *
+ * @param world The world
+ * @param d The state
+ * @param e The part entity, 0 for the card
+ * @param area The pcg.Area entity
+ * @param impostor The prefab with the Impostor, 0 for none
+ * @return The part
+ */
+static const box_draw_placed_part_t* box_draws_placed_part(
+    ecs_world_t *world,
+    box_render_draws_t *d,
+    ecs_entity_t e,
+    ecs_entity_t area,
+    ecs_entity_t impostor)
+{
+    ecs_entity_t ids[3] = { e, area, impostor };
+    uint64_t key = box_hash_bytes(BOX_HASH_SEED, ids, ECS_SIZEOF(ids));
+    const ecs_map_val_t *index = ecs_map_get(&d->placed_keys, key);
+    box_draw_placed_part_t *p;
+    if (index) {
+        p = ecs_vec_get_t(&d->placed_parts, box_draw_placed_part_t, (int32_t)*index - 1);
+        goto done;
+    }
+
+    p = ecs_vec_append_t(NULL, &d->placed_parts, box_draw_placed_part_t);
+    ecs_os_memset_t(p, 0, box_draw_placed_part_t);
+    ecs_map_insert(&d->placed_keys, key, (ecs_map_val_t)ecs_vec_count(&d->placed_parts));
+    if (e) {
+        box_draws_placed_part_find(world, d, p, e, area, impostor);
+    } else if (ecs_is_alive(world, impostor)) {
+        box_draws_placed_tints(world, impostor, area, &p->tints);
+        p->drawn = box_draws_placed_card(world, d, area, impostor, &p->tints, &p->key,
+            &p->shape, &p->material, &p->material_id);
+        p->material.inherited = NULL;
+    }
+
+    if (p->drawn) {
+        box_draws_placed_hash(p);
+    }
+
+done:
     return p;
+}
+
+/** Hash the keys and shading of the parts and cards of the looks of a tile.
+ *
+ * @param world The world
+ * @param d The state
+ * @param v The records of the tile
+ * @return The hash
+ */
+static uint64_t box_draws_placed_parts_hash(
+    ecs_world_t *world,
+    box_render_draws_t *d,
+    const box_pcg_visual_t *v)
+{
+    uint64_t result = BOX_HASH_SEED;
+    int32_t i, k;
+    for (i = 0; i < v->item_count; i ++) {
+        const box_pcg_look_t *l = &v->items[i];
+        for (k = 0; k < l->parts; k ++) {
+            uint64_t h = box_draws_placed_part(world, d, v->parts[l->part + k].entity, v->area,
+                l->impostor)->hash;
+            result = box_hash_bytes(result, &h, ECS_SIZEOF(uint64_t));
+        }
+
+        if (l->parts && l->impostor) {
+            uint64_t h = box_draws_placed_part(world, d, 0, v->area, l->impostor)->hash;
+            result = box_hash_bytes(result, &h, ECS_SIZEOF(uint64_t));
+        }
+    }
+
+    return result;
 }
 
 /** Add the slot of a part of a record.
@@ -155,7 +281,7 @@ done:
  * @param part The part
  * @param entity The part entity
  * @param transform World transform of the record
- * @param local Transform of the part relative to the prefab
+ * @param local Transform of the part relative to the prefab, NULL for that of the record
  * @return The handle, -1 when the part does not draw
  */
 static int32_t box_draws_placed_add(
@@ -182,14 +308,22 @@ static int32_t box_draws_placed_add(
 
     DrawSlot *s = ecs_vec_get_t(&d->placed_slots, DrawSlot, result);
     *s = (DrawSlot){ .fade = 1.0f, .tint = { .keep = 1.0f } };
+    box_draw_material_t material = part->material;
+    material.inherited = part->tints.tinted ? &part->tints.tint : NULL;
+    material.fade = part->tints.fade;
     s->batch = box_draws_batch_ensure(d, &part->key);
     s->slot = box_draws_slot_add(d, s->batch, entity);
     box_draw_batch_t *b = box_draws_batch(d, s->batch);
     *ecs_vec_append_t(NULL, &b->placed, int32_t) = result;
-    box_transform_mul(transform, local, &world_transform);
+    if (local) {
+        box_transform_mul(transform, local, &world_transform);
+    } else {
+        world_transform = *transform;
+    }
+
     box_draws_transform(box_draws_slot_transform(b, s->slot), &world_transform, &part->shape);
     box_draws_mesh_shading(box_draws_slot_mesh_shading(b, s->slot), part->material_id,
-        &part->material);
+        &material);
     if (d->shadow_record && box_draws_caster(b)) {
         box_draws_shadow_slot(world, d, b, s->slot);
     }
@@ -252,9 +386,17 @@ static void box_draws_placed_show(
     transform.position[2] = v->frame[2] + (double)f[2];
     for (k = 0; k < l->parts; k ++) {
         const box_pcg_part_t *part = &v->parts[l->part + k];
-        const box_draw_placed_part_t *pp = box_draws_placed_part(world, d, part->entity);
+        const box_draw_placed_part_t *pp = box_draws_placed_part(world, d, part->entity,
+            v->area, l->impostor);
         *ecs_vec_append_t(NULL, &t->handles, int32_t) = box_draws_placed_add(world, d, pp,
             part->entity, &transform, &part->local);
+    }
+
+    if (l->impostor) {
+        const box_draw_placed_part_t *card = box_draws_placed_part(world, d, 0, v->area,
+            l->impostor);
+        *ecs_vec_append_t(NULL, &t->handles, int32_t) = box_draws_placed_add(world, d, card,
+            l->impostor, &transform, NULL);
     }
 
     *ecs_vec_get_t(&t->first, int32_t, i) = first;
@@ -279,7 +421,8 @@ static void box_draws_placed_hide(
 {
     int32_t *first = ecs_vec_get_t(&t->first, int32_t, i);
     int32_t item = (int32_t)v->records[i * BOX_PCG_RECORD_WORDS + BOX_PCG_REC_ITEM], k;
-    int32_t parts = item >= 0 && item < v->item_count ? v->items[item].parts : 0;
+    const box_pcg_look_t *l = item >= 0 && item < v->item_count ? &v->items[item] : NULL;
+    int32_t parts = l && l->parts ? l->parts + (l->impostor != 0) : 0;
     int32_t *handles = ecs_vec_first_t(&t->handles, int32_t);
     for (k = 0; *first >= 0 && k < parts; k ++) {
         if (handles[*first + k] >= 0) {
@@ -328,8 +471,9 @@ static void box_draws_placed_sync(
     const box_pcg_visual_t *v)
 {
     int32_t i;
+    uint64_t parts = box_draws_placed_parts_hash(world, d, v);
     bool rebuild = t->generation != v->generation || t->looks != v->looks ||
-        ecs_vec_count(&t->first) != v->count;
+        t->parts != parts || ecs_vec_count(&t->first) != v->count;
     if (!rebuild && t->shown_revision == v->shown_revision) {
         goto done;
     }
@@ -354,6 +498,7 @@ static void box_draws_placed_sync(
     t->generation = v->generation;
     t->shown_revision = v->shown_revision;
     t->looks = v->looks;
+    t->parts = parts;
 done:
     return;
 }
@@ -417,7 +562,7 @@ bool box_render_draws_placed(
     box_render_placed_stats_t *out)
 {
     box_render_draws_t *d = box_draws_state(world);
-    int32_t i;
+    int32_t i, s;
     ecs_os_memset_t(out, 0, box_render_placed_stats_t);
     for (i = 0; d && i < ecs_vec_count(&d->batches); i ++) {
         const box_draw_batch_t *b = ecs_vec_get_t(&d->batches, box_draw_batch_t, i);
@@ -430,6 +575,13 @@ bool box_render_draws_placed(
         out->casters += b->key.shadow;
         out->leveled += b->lods[1] && b->lods[1] != b->lods[0];
         out->ranged += b->key.range[1] > 0.0f;
+        out->blended += b->key.blend != Opaque;
+        out->cards += b->key.impostor ? ecs_vec_count(&b->entities) : 0;
+        for (s = 0; s < ecs_vec_count(&b->entities); s ++) {
+            const box_render_mesh_shading_t *sh = box_draws_slot_mesh_shading(
+                ECS_CONST_CAST(box_draw_batch_t*, b), s);
+            out->tinted += (sh->tint[1] >> 16) < 0xFFFFu;
+        }
     }
 
     return d != NULL;

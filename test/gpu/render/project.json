@@ -1936,7 +1936,8 @@
                     "pick",
                     "placed_shadows_lod",
                     "pooled_draws",
-                    "pick_view"
+                    "pick_view",
+                    "placed_follow_prefab"
                 ]
             },
             {

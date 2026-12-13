@@ -1185,3 +1185,78 @@ void Placement_pick_view(void) {
     pl_expect_no_errors(world);
     ecs_fini(world);
 }
+
+void Placement_placed_follow_prefab(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = pl_world(&terrain);
+    char *path = box_app_locate("test/assets/pcg/looks.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+    ecs_set(world, ecs_new(world), MeshShader, {.impostors = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.blend = AlphaBlend});
+    ecs_entity_t rock = ecs_lookup(world, "PlRock");
+    ecs_entity_t body = ecs_lookup(world, "PlRock.body");
+    test_assert(rock != 0 && body != 0);
+    ecs_entity_t area = pl_area(world, terrain, "PlRocks", 160);
+    box_render_placed_stats_t placed;
+    int32_t i, slots;
+    pl_settle(world, area);
+    test_bool(box_render_draws_placed(world, &placed), true);
+    slots = placed.slots;
+    test_assert(slots > 0);
+    test_int(placed.batches, 1);
+    test_int(placed.tinted, 0);
+    test_int(placed.blended, 0);
+    test_int(placed.cards, 0);
+
+    ecs_set(world, rock, Tint, {255, 0, 0, 128});
+    for (i = 0; i < 2; i ++) {
+        ecs_progress(world, PL_DELTA);
+        box_render_sync(world);
+    }
+
+    test_bool(box_render_draws_placed(world, &placed), true);
+    test_int(placed.slots, slots);
+    test_int(placed.tinted, slots);
+
+    ecs_set(world, body, Opacity, {0.5f});
+    ecs_set(world, body, BlendMode, {AlphaBlend});
+    for (i = 0; i < 2; i ++) {
+        ecs_progress(world, PL_DELTA);
+        box_render_sync(world);
+    }
+
+    test_bool(box_render_draws_placed(world, &placed), true);
+    test_int(placed.slots, slots);
+    test_int(placed.blended, 1);
+    ecs_remove(world, body, Opacity);
+    ecs_remove(world, body, BlendMode);
+
+    ecs_set(world, rock, Impostor, {.frames = 5, .resolution = 64, .hemisphere = true,
+        .distance = 20, .fade = 2});
+    for (i = 0; i < 400; i ++) {
+        ecs_progress(world, PL_DELTA);
+        box_render_sync(world);
+        const ImpostorStatus *st = ecs_get(world, rock, ImpostorStatus);
+        test_assert(box_render_draws_placed(world, &placed));
+        if (st && st->ready && placed.cards) {
+            break;
+        }
+    }
+
+    for (i = 0; i < 4; i ++) {
+        ecs_progress(world, PL_DELTA);
+        box_render_sync(world);
+    }
+
+    test_bool(box_render_draws_placed(world, &placed), true);
+    test_int(placed.batches, 2);
+    test_int(placed.cards * 2, placed.slots);
+    test_int(placed.cards, slots);
+    test_int(placed.ranged, 1);
+    test_int(placed.blended, 0);
+    test_int(placed.tinted, placed.slots);
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}

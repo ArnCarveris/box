@@ -65,6 +65,46 @@ const DrawRange* box_draws_card_range(
     const DrawRange *own,
     DrawRange *out);
 
+/** Get the range of the shapes of an instance of the prefab of an impostor with cards: its own
+ * range, with the far end no farther than the distance of the impostor and its fade.
+ *
+ * @param d The state
+ * @param impostor The entity with the Impostor, 0 for none
+ * @param own The DrawRange of the shape, owned or inherited, NULL for none
+ * @param out Receives the range when the impostor has cards
+ * @return out when the impostor has cards, else own
+ */
+const DrawRange* box_draws_impostor_range(
+    const box_render_draws_t *d,
+    ecs_entity_t impostor,
+    const DrawRange *own,
+    DrawRange *out);
+
+/** Find the key, mesh and material of the cards of an impostor that draw the records of GPU
+ * placement of an area beyond the distance of the impostor, in placed batches.
+ *
+ * @param world The world
+ * @param d The state
+ * @param area The pcg.Area entity
+ * @param impostor The prefab with the Impostor
+ * @param s Fade and tints of the record and its ancestors
+ * @param key Receives the key
+ * @param shape Receives the mesh of the cards
+ * @param material Receives the material of the cards, which points at the tints of s
+ * @param material_id Receives the slot of the material table
+ * @return Whether the impostor has cards that draw
+ */
+bool box_draws_placed_card(
+    ecs_world_t *world,
+    box_render_draws_t *d,
+    ecs_entity_t area,
+    ecs_entity_t impostor,
+    const DrawSlot *s,
+    box_draw_key_t *key,
+    ShapeMesh *shape,
+    box_draw_material_t *material,
+    uint32_t *material_id);
+
 /** Create the state of the slots of the records of GPU placement.
  *
  * @param d The state

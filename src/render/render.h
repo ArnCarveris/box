@@ -423,6 +423,9 @@ typedef struct box_render_placed_stats_t {
     int32_t casters;        /**< Placed batches whose instances cast shadows */
     int32_t leveled;        /**< Placed batches with a mesh for a coarser level of detail */
     int32_t ranged;         /**< Placed batches with the far end of a DrawRange */
+    int32_t blended;        /**< Placed batches that blend */
+    int32_t tinted;         /**< Slots of the placed batches with a tint */
+    int32_t cards;          /**< Slots of the placed batches of the cards of impostors */
 } box_render_placed_stats_t;
 
 /** Get what the placed batches of GPU placement hold.

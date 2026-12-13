@@ -1609,12 +1609,16 @@ bool box_draws_range(
     float *out)
 {
     const DrawRange *range = NULL;
-    DrawRange card;
+    DrawRange card, placed;
     ecs_entity_t cur = e;
     out[0] = out[1] = out[2] = 0.0f;
     while (cur && !range) {
         range = box_draws_card_range(d, cur, ecs_get(world, cur, DrawRange), &card);
         cur = ecs_get_parent(world, cur);
+    }
+
+    if (d && d->placed_impostor) {
+        range = box_draws_impostor_range(d, d->placed_impostor, range, &placed);
     }
 
     if (range) {

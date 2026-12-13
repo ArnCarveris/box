@@ -321,6 +321,8 @@ typedef struct box_pcg_look_t {
     int32_t parts;             /**< Parts, 0 for an entity item */
     float center[3];           /**< Center of the bounds of its parts relative to the prefab */
     float radius;              /**< Radius of the bounds of its parts around center */
+    ecs_entity_t impostor;     /**< The prefab when it has an Impostor, whose cards draw the
+                                *   records beyond its distance, 0 for none */
 } box_pcg_look_t;
 
 /** A tile of an area in the rings whose records draw without entities */

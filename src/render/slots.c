@@ -161,8 +161,18 @@ const DrawRange* box_draws_card_range(
     DrawRange *out)
 {
     const box_draw_card_t *c = box_draws_card_get(d, e);
-    const box_draw_impostor_t *imp = c
-        ? ecs_map_get_deref(&d->impostors, box_draw_impostor_t, c->impostor)
+
+    return box_draws_impostor_range(d, c ? c->impostor : 0, own, out);
+}
+
+const DrawRange* box_draws_impostor_range(
+    const box_render_draws_t *d,
+    ecs_entity_t impostor,
+    const DrawRange *own,
+    DrawRange *out)
+{
+    const box_draw_impostor_t *imp = impostor
+        ? ecs_map_get_deref(&d->impostors, box_draw_impostor_t, impostor)
         : NULL;
     const DrawRange *result = own;
     if (imp) {
@@ -372,6 +382,42 @@ static void box_draws_card_update(
             ((kinds & ~BOX_DRAW_TRANSFORM) ? BOX_DRAW_SHADING : 0)) : (uint8_t)BOX_DRAW_BOTH;
         box_draws_card_write(world, d, inst, s, imp, &material, kinds, kept);
     }
+}
+
+bool box_draws_placed_card(
+    ecs_world_t *world,
+    box_render_draws_t *d,
+    ecs_entity_t area,
+    ecs_entity_t impostor,
+    const DrawSlot *s,
+    box_draw_key_t *key,
+    ShapeMesh *shape,
+    box_draw_material_t *material,
+    uint32_t *material_id)
+{
+    const box_draw_impostor_t *imp = impostor
+        ? ecs_map_get_deref(&d->impostors, box_draw_impostor_t, impostor) : NULL;
+    const ShapeMesh *card = imp && ecs_is_alive(world, imp->card)
+        ? ecs_get(world, imp->card, ShapeMesh) : NULL;
+    box_draw_card_t c = { .impostor = impostor };
+    bool result = false;
+    if (!card || !card->mesh || !ecs_is_alive(world, area) ||
+        !box_draws_card_key(world, d, area, &c, imp, card, key))
+    {
+        goto done;
+    }
+
+    key->placed = true;
+    key->dynamic_transform = false;
+    key->dynamic_material = false;
+    *shape = *card;
+    box_draws_shape_material(world, imp->card, s, material);
+    *material_id = box_draws_planet_material(
+        box_draws_material_id(world, d, imp->card, false, false),
+        key->planet);
+    result = true;
+done:
+    return result;
 }
 
 void box_draws_cards_update(
