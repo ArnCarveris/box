@@ -405,6 +405,23 @@ ECS_STRUCT(PcgArea, {
     int32_t cap;         /**< Instances at most, 0 for no limit */
     bool gpu;            /**< Place on the GPU in tiles around the foci, which the CPU does
                           *   where the GPU cannot run the rules */
+    float entity_radius; /**< Meters from a focus within which the instances of hybrid prefabs
+                          *   placed on the GPU are entities, default 48 */
+});
+
+/** How the instances of a prefab that a pcg.Area places on the GPU exist */
+ECS_ENUM(PcgInstanceMode, {
+    InstanceAuto,        /**< Decided from what the prefab holds: visual when it is only static
+                          *   meshes, hybrid when it has meshes and anything else, else entity */
+    InstanceVisual,      /**< Drawn from the records without entities */
+    InstanceHybrid,      /**< Entities within PcgArea.entity_radius of a focus, drawn from the
+                          *   records beyond it */
+    InstanceEntity       /**< Always entities */
+});
+
+/** On a prefab, how the instances a pcg.Area places on the GPU exist */
+ECS_STRUCT(PcgInstancing, {
+    PcgInstanceMode mode; /**< How its instances exist */
 });
 
 /** What the evaluations of a pcg.Area did, written by the engine next to it */
@@ -450,6 +467,40 @@ ecs_entity_t box_pcg_instance(
 uint64_t box_pcg_instance_id(
     const ecs_world_t *world,
     ecs_entity_t instance);
+
+/** Find the nearest instance a pcg.Area placed on the GPU along a ray, whether an entity or only
+ * drawn from its records, by the bounds of the meshes of its prefab.
+ *
+ * @param world The world
+ * @param origin Origin of the ray in world space
+ * @param dir Direction of the ray, normalized
+ * @param max_distance Farthest distance along the ray
+ * @param area Receives the pcg.Area entity, 0 for none
+ * @param id Receives the id of the instance
+ * @param distance Receives the distance along the ray, may be NULL
+ * @return Whether an instance was hit
+ */
+bool box_pcg_pick_instance(
+    const ecs_world_t *world,
+    const double origin[3],
+    const float dir[3],
+    double max_distance,
+    ecs_entity_t *area,
+    uint64_t *id,
+    double *distance);
+
+/** Make an instance a pcg.Area placed on the GPU an entity that stays while its tile is in the
+ * rings, as when it is selected or edited: what is set on it is an override.
+ *
+ * @param world The world
+ * @param area The pcg.Area entity
+ * @param id The id of the instance
+ * @return The entity, 0 when the area has no such record in its rings
+ */
+ecs_entity_t box_pcg_promote(
+    ecs_world_t *world,
+    ecs_entity_t area,
+    uint64_t id);
 
 #ifdef __cplusplus
 }

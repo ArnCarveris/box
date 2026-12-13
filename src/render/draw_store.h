@@ -65,8 +65,47 @@ const DrawRange* box_draws_card_range(
     const DrawRange *own,
     DrawRange *out);
 
-/** Bring the changed cards into the batches of their keys and write their instances. The cards
- * of the batches that upload every frame are written every frame.
+/** Create the state of the slots of the records of GPU placement.
+ *
+ * @param d The state
+ */
+void box_draws_placed_init(
+    box_render_draws_t *d);
+
+/** Free the state of the slots of the records of GPU placement.
+ *
+ * @param d The state
+ */
+void box_draws_placed_fini(
+    box_render_draws_t *d);
+
+/** Bring the slots of the records of GPU placement that draw without entities up to date with
+ * the tiles of the areas: a slot per part of the prefab of each record that draws.
+ *
+ * @param world The world
+ * @param d The state
+ */
+void box_draws_placed_update(
+    ecs_world_t *world,
+    box_render_draws_t *d);
+
+/** Move the handle of the last slot of a placed batch into a slot it vacates.
+ *
+ * @param d The state
+ * @param b The placed batch
+ * @param last The last slot
+ * @param slot The slot it moves to
+ * @return The DrawSlot of the handle, whose slot the caller sets
+ */
+DrawSlot* box_draws_placed_moved(
+    box_render_draws_t *d,
+    box_draw_batch_t *b,
+    int32_t last,
+    int32_t slot);
+
+/** Bring the changed cards into the batches of their keys and write their instances, then the
+ * slots of the records of GPU placement. The cards of the batches that upload every frame are
+ * written every frame.
  *
  * @param world The world
  * @param d The state

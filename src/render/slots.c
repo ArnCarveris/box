@@ -1,7 +1,7 @@
 /**
  * @file render/slots.c
- * @brief Slots of the batches that no shape entity owns, the cards of the impostors, and the
- * lookups of the instance of a shape.
+ * @brief Slots of the batches that no shape entity owns, the cards of the impostors and the
+ * records of GPU placement (placed.c), and the lookups of the instance of a shape.
  *
  * The card of an instance of the prefab of a ready Impostor is a slot in the card batch of the
  * impostor at the transform of the instance, kept by the draws instead of by an entity, so cards
@@ -42,6 +42,7 @@ void box_draws_cards_init(
     ecs_map_init(&d->impostors, NULL);
     ecs_map_init(&d->card_sources, NULL);
     ecs_vec_init_t(NULL, &d->cards_dirty, ecs_entity_t, 0);
+    box_draws_placed_init(d);
 }
 
 void box_draws_cards_fini(
@@ -57,6 +58,7 @@ void box_draws_cards_fini(
     ecs_map_fini(&d->impostors);
     ecs_map_fini(&d->card_sources);
     ecs_vec_fini_t(NULL, &d->cards_dirty, ecs_entity_t);
+    box_draws_placed_fini(d);
 }
 
 /** Get the card of an instance.
@@ -399,6 +401,7 @@ void box_draws_cards_update(
     }
 
     ecs_vec_clear(&d->cards_dirty);
+    box_draws_placed_update(world, d);
 }
 
 void box_draws_card_remove(

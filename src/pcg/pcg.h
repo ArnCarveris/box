@@ -450,6 +450,9 @@ typedef struct box_pcg_area_t {
     ecs_vec_t fixed;           /**< box_pcg_fixed_t, the instances of the regions of an area
                                 *   placed on the GPU */
     int32_t fixed_revision;    /**< Raised when fixed changes */
+    int32_t visible;           /**< Records placed on the GPU drawn without entities */
+    int32_t declared;          /**< Raised when a script declares a child of the area, 0 while
+                                *   none has */
 } box_pcg_area_t;
 
 /** An instance of a region of an area placed on the GPU: placed by the layout, its height and

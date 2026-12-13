@@ -1929,7 +1929,12 @@
                     "grades_anchored",
                     "layout_gates",
                     "bounded_edges",
-                    "fixed_align"
+                    "fixed_align",
+                    "visual_records",
+                    "hybrid",
+                    "overrides",
+                    "pick",
+                    "placed_shadows_lod"
                 ]
             },
             {

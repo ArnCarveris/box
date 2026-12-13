@@ -1,0 +1,94 @@
+using box.transform
+using box.material
+using box.texture
+using box.camera
+using box.view
+using box.light
+using box.geometry
+using box.render
+using box.terrain
+using box.world
+
+// Instances placed on the GPU that draw from their records without entities: rocks of static
+// meshes everywhere, lamps with a light that are entities near the focus and draw from their
+// records beyond it, posts with a DrawRange that end at 60 meters, all casting shadows.
+//
+// frames: 120
+camera {
+  Position: {0, 22, 40}
+  Rotation: {-0.45, 0, 0}
+  Camera: {fov: 60, near_: 0.1, far_: 1000}
+  WorldFocus
+}
+
+main_view {
+  View: {camera: camera, clear: {enabled: true, color: {150, 170, 200, 255}},
+    shadows: {enabled: true}, lod: {levels: 2, distances: [0, 30]}}
+}
+
+$ {
+  AmbientLight: {sky: {150, 170, 200}, ground: {70, 64, 56}, intensity: 0.8}
+}
+
+sun {
+  Rotation: {0.8, 2.2, 0}
+  DirectionalLight: {intensity: 1.4 * flecs.script.math.PI}
+  Rgb: {255, 245, 230}
+}
+
+range_shader {
+  MeshShader: {draw_range: true}
+}
+
+hills {
+  broad { nodes.Noise: {frequency: 0.01, octaves: 2, seed: 3} }
+  height { nodes.Multiply: {a: broad, b_value: {12, 12, 12, 12}} }
+  Terrain: {height: height, tile_size: 32, resolution: 33, levels: 4, lod_distance: 96,
+            min_height: -10, max_height: 30, budget: 64}
+  TerrainSampled
+  Rgb: {110, 140, 80}
+  PbrMaterial: {roughness: 1}
+}
+
+prefab Rock {
+  body {
+    Position: {0, 0.3, 0}
+    Box: {1.2, 0.8, 1}
+    Rgb: {130, 126, 118}
+  }
+}
+
+prefab Lamp {
+  pole {
+    Position: {0, 1.5, 0}
+    Box: {0.2, 3, 0.2}
+    Rgb: {50, 50, 55}
+  }
+  glow {
+    Position: {0, 3.2, 0}
+    PointLight: {intensity: 4, range: 6}
+    Rgb: {255, 200, 120}
+  }
+}
+
+prefab Post {
+  DrawRange: {far_: 60, fade: 3}
+  body {
+    Position: {0, 1, 0}
+    Sphere: {radius: 0.6, segments: 32, smooth: true}
+    Rgb: {170, 110, 70}
+  }
+}
+
+Scatter {
+  pcg.Rule
+  rocks { pcg.Scatter: {density: 3, spacing: 3, mode: ScatterPoisson, seed: 61, emit: Rock} }
+  lamps { pcg.Scatter: {density: 0.4, spacing: 8, mode: ScatterPoisson, seed: 62, emit: Lamp} }
+  posts { pcg.Scatter: {density: 1, spacing: 4, mode: ScatterPoisson, seed: 63, emit: Post} }
+}
+
+field {
+  Position: {0, 0, 0}
+  Rectangle: {size: {240, 240}}
+  pcg.Area: {rule: Scatter, seed: 3, ground: hills, gpu: true, entity_radius: 25}
+}

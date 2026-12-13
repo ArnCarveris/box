@@ -272,6 +272,10 @@ typedef struct box_draw_key_t {
     ecs_entity_t atmosphere; /**< Nearest PlanetAtmosphere at or above a blended 3D shape, 0 for
                              *   none: its instances that are layers around the ground of the
                              *   planet draw before the atmosphere shells (box_draws_layer) */
+    bool placed;            /**< Static meshes of the records of GPU placement that no entity
+                             *   owns (box_draws_placed_update): each slot has a handle in
+                             *   box_render_draws_t.placed_slots, its entity is the part of the
+                             *   prefab it draws */
 } box_draw_key_t;
 
 /** Batch and slot of one glyph of a Text */
@@ -668,6 +672,8 @@ typedef struct box_draw_batch_t {
                              *   slot i of a 2D batch starts at i * sizeof(box_render_shading_t) */
     ecs_vec_t entities;     /**< ecs_entity_t per slot */
     ecs_vec_t glyphs;       /**< int32_t per slot of a glyph batch, the glyph of its Text */
+    ecs_vec_t placed;       /**< int32_t per slot of a placed batch, its handle in
+                             *   box_render_draws_t.placed_slots */
     ecs_vec_t streams[BOX_DRAWS_STREAMS]; /**< The instance data of each stream of the layout of
                              *   its store, an element of the stride of the stream per slot, empty
                              *   for a stream the layout does not have.
@@ -983,6 +989,15 @@ typedef struct box_render_draws_t {
     ecs_map_t impostors;        /**< Entity with Impostor to the prefab and range of its cards */
     ecs_map_t card_sources;     /**< Prefab of the cards of an impostor to the impostor */
     ecs_vec_t cards_dirty;      /**< ecs_entity_t, instances whose card may have changed */
+    ecs_vec_t placed_slots;     /**< DrawSlot of each handle of a slot of a placed batch */
+    ecs_vec_t placed_free;      /**< int32_t, handles of placed_slots given back */
+    ecs_map_t placed_tiles;     /**< Hash of an area and a tile to its box_draw_placed_tile_t */
+    ecs_vec_t placed_visuals;   /**< box_pcg_visual_t of this extract */
+    ecs_map_t placed_keys;      /**< Part entity to its index in placed_parts plus one, this
+                                 *   extract */
+    ecs_vec_t placed_parts;     /**< box_draw_placed_part_t, the keys of the parts of this
+                                 *   extract */
+    int64_t placed_tick;        /**< Updates of the placed slots */
 } box_render_draws_t;
 
 /** Get the state of the draw extract of a world. While ecs_fini deletes the entities the state

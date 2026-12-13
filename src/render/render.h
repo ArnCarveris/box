@@ -415,6 +415,26 @@ bool box_render_draws_instance(
     uint32_t *page,
     uint32_t *slot);
 
+/** What the placed batches of GPU placement hold: the slots of the records that draw without
+ * entities */
+typedef struct box_render_placed_stats_t {
+    int32_t batches;        /**< Placed batches with slots */
+    int32_t slots;          /**< Slots of the placed batches */
+    int32_t casters;        /**< Placed batches whose instances cast shadows */
+    int32_t leveled;        /**< Placed batches with a mesh for a coarser level of detail */
+    int32_t ranged;         /**< Placed batches with the far end of a DrawRange */
+} box_render_placed_stats_t;
+
+/** Get what the placed batches of GPU placement hold.
+ *
+ * @param world The world
+ * @param out Receives the counts
+ * @return Whether the world has the draw extract
+ */
+bool box_render_draws_placed(
+    const ecs_world_t *world,
+    box_render_placed_stats_t *out);
+
 /** Get the transform of the instance of the shape of an entity as its instance page holds it.
  *
  * @param world The world

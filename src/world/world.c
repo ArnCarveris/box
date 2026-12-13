@@ -191,6 +191,8 @@ static void box_world_pcg_register(
     ECS_META_COMPONENT(world, PcgGrade);
     ECS_META_COMPONENT(world, PcgWhen);
     ECS_META_COMPONENT(world, PcgArea);
+    ECS_META_COMPONENT(world, PcgInstanceMode);
+    ECS_META_COMPONENT(world, PcgInstancing);
     ECS_META_COMPONENT(world, PcgStatus);
     ecs_add_id(world, ecs_id(PcgStatus), RuntimeState);
     ecs_set_name_prefix(world, NULL);

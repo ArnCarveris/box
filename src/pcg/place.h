@@ -300,6 +300,55 @@ typedef struct box_pcg_gpu_t {
     int32_t clamped;           /**< Strata whose margin was clamped to a tile */
 } box_pcg_gpu_t;
 
+/** How the instances of an item exist: drawn from the records, entities near the foci and
+ * drawn beyond, or entities */
+#define BOX_PCG_VISUAL (0)
+#define BOX_PCG_HYBRID (1)
+#define BOX_PCG_ENTITY (2)
+
+/** A static mesh of a prefab an item places: an entity of the prefab with its mesh and material
+ * and its transform relative to the prefab */
+typedef struct box_pcg_part_t {
+    ecs_entity_t entity;       /**< The entity of the prefab with the mesh */
+    WorldTransform local;      /**< Its transform relative to the prefab */
+    uint32_t mesh;             /**< Its mesh handle */
+} box_pcg_part_t;
+
+/** How the instances of an item exist and what draws them without an entity */
+typedef struct box_pcg_look_t {
+    int32_t mode;              /**< BOX_PCG_VISUAL, BOX_PCG_HYBRID or BOX_PCG_ENTITY */
+    int32_t part;              /**< First part */
+    int32_t parts;             /**< Parts, 0 for an entity item */
+    float center[3];           /**< Center of the bounds of its parts relative to the prefab */
+    float radius;              /**< Radius of the bounds of its parts around center */
+} box_pcg_look_t;
+
+/** A tile of an area in the rings whose records draw without entities */
+typedef struct box_pcg_visual_t {
+    ecs_entity_t area;         /**< The pcg.Area entity */
+    uint64_t tile;             /**< Key of the tile */
+    uint64_t generation;       /**< Raised when its records change */
+    uint64_t shown_revision;   /**< Raised when which records draw changes */
+    uint64_t looks;            /**< Hash of the looks and parts of the items */
+    const uint32_t *records;   /**< BOX_PCG_RECORD_WORDS per record */
+    const uint8_t *shown;      /**< Whether each record draws from the tile */
+    int32_t count;             /**< Records */
+    const double *frame;       /**< Position of the frame of the terrain of the records */
+    const box_pcg_look_t *items; /**< Look of each item of a record */
+    int32_t item_count;        /**< Items */
+    const box_pcg_part_t *parts; /**< Parts of the looks */
+} box_pcg_visual_t;
+
+/** Get the tiles in the rings of the areas that place on the GPU with records that draw without
+ * entities.
+ *
+ * @param world The world
+ * @param out Receives box_pcg_visual_t, valid until the next update of the areas
+ */
+void box_pcg_visuals(
+    const ecs_world_t *world,
+    ecs_vec_t *out);
+
 /** Mix the bits of a word, the finalizer of pcg_place.wgsl.
  *
  * @param v The word

@@ -852,3 +852,248 @@ void Placement_fixed_align(void) {
     pl_expect_no_errors(world);
     ecs_fini(world);
 }
+
+void Placement_visual_records(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = pl_world(&terrain);
+    char *path = box_app_locate("test/assets/pcg/looks.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+    ecs_entity_t area = pl_area(world, terrain, "PlRocks", 160);
+    box_render_placed_stats_t placed;
+    ecs_vec_t v;
+    int32_t i;
+    pl_settle(world, area);
+    for (i = 0; i < 4; i ++) {
+        ecs_progress(world, PL_DELTA);
+        box_render_sync(world);
+    }
+
+    pl_collect(world, area, &v);
+    const PcgStatus *s = ecs_get(world, area, PcgStatus);
+    test_int(ecs_vec_count(&v), 0);
+    test_assert(s->instances > 100);
+    test_bool(box_render_draws_placed(world, &placed), true);
+    test_int(placed.slots, s->instances);
+    test_int(placed.batches, 1);
+    ecs_vec_fini_t(NULL, &v, pl_instance_t);
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}
+
+void Placement_hybrid(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = pl_world(&terrain);
+    char *path = box_app_locate("test/assets/pcg/looks.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+    ecs_entity_t walker = ecs_lookup(world, "place_walker");
+    ecs_entity_t area = ecs_new(world);
+    ecs_set(world, area, Position, {0, 0, 0});
+    ecs_set(world, area, Rectangle, {{160, 160}});
+    ecs_set(world, area, PcgArea, {.rule = ecs_lookup(world, "PlLamps"), .seed = 3,
+        .ground = terrain, .gpu = true, .entity_radius = 30});
+    double at[2][2] = {{32, 32}, {-30, -20}};
+    int32_t r, i;
+    for (r = 0; r < 2; r ++) {
+        box_render_placed_stats_t placed;
+        ecs_vec_t v;
+        ecs_set(world, walker, Position, {(float)at[r][0], 30, (float)at[r][1]});
+        pl_settle(world, area);
+        for (i = 0; i < 4; i ++) {
+            ecs_progress(world, PL_DELTA);
+            box_render_sync(world);
+        }
+
+        pl_collect(world, area, &v);
+        const pl_instance_t *o = ecs_vec_first_t(&v, pl_instance_t);
+        const PcgStatus *s = ecs_get(world, area, PcgStatus);
+        test_assert(ecs_vec_count(&v) > 0);
+        for (i = 0; i < ecs_vec_count(&v); i ++) {
+            double dx = o[i].p[0] - at[r][0], dz = o[i].p[2] - at[r][1];
+            test_assert(dx * dx + dz * dz < 34.0 * 34.0);
+            test_assert(o[i].prefab == ecs_lookup(world, "PlLamp"));
+        }
+
+        test_bool(box_render_draws_placed(world, &placed), true);
+        test_assert(placed.slots > 0);
+        test_int(placed.slots + ecs_vec_count(&v), s->instances);
+        ecs_vec_fini_t(NULL, &v, pl_instance_t);
+    }
+
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}
+
+void Placement_overrides(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = pl_world(&terrain);
+    char *path = box_app_locate("test/assets/pcg/looks.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+    ecs_entity_t walker = ecs_lookup(world, "place_walker");
+    ecs_entity_t rock = ecs_lookup(world, "PlRock");
+    ecs_entity_t area = ecs_entity(world, { .name = "rocks_area" });
+    ecs_set(world, area, Position, {0, 0, 0});
+    ecs_set(world, area, Rectangle, {{400, 400}});
+    ecs_set(world, area, PcgArea, {.rule = ecs_lookup(world, "PlRocks"), .seed = 3,
+        .ground = terrain, .gpu = true});
+    box_render_placed_stats_t placed;
+    uint64_t ids[2] = {0, 0};
+    ecs_entity_t hit_area = 0;
+    double distance = 0;
+    int32_t i, x, z, found = 0;
+    pl_settle(world, area);
+    for (x = 20; x < 44 && found < 2; x ++) {
+        for (z = 20; z < 44 && found < 2; z ++) {
+            double o[3] = {x, 200, z};
+            float dir[3] = {0, -1, 0};
+            uint64_t id = 0;
+            if (box_pcg_pick_instance(world, o, dir, 1000, &hit_area, &id, &distance) &&
+                (!found || id != ids[0]))
+            {
+                ids[found ++] = id;
+            }
+        }
+    }
+
+    test_int(found, 2);
+    test_assert(hit_area == area);
+    const PcgStatus *s = ecs_get(world, area, PcgStatus);
+    int32_t instances = s->instances;
+    test_bool(box_render_draws_placed(world, &placed), true);
+    int32_t slots = placed.slots;
+    test_int(slots, instances);
+
+    ecs_entity_t promoted = box_pcg_promote(world, area, ids[0]);
+    test_assert(promoted != 0);
+    test_assert(ecs_has_pair(world, promoted, EcsIsA, rock));
+    test_assert(ecs_has_id(world, promoted, PcgPlaced));
+    test_assert(box_pcg_instance_id(world, promoted) == ids[0]);
+
+    char name[32];
+    ecs_os_snprintf(name, 32, "p%016llx", (unsigned long long)ids[1]);
+    char *code = flecs_asprintf(
+        "using box.material\nrocks_area {\n  %s { Rgb: {4, 0, 0} }\n}\n", name);
+    ecs_entity_t script = ecs_script(world, {
+        .entity = ecs_entity(world, { .name = "rocks_script" }), .code = code });
+    test_assert(script != 0);
+    ecs_os_free(code);
+    for (i = 0; i < 8; i ++) {
+        ecs_progress(world, PL_DELTA);
+        box_render_sync(world);
+    }
+
+    ecs_entity_t declared = ecs_lookup_child(world, area, name);
+    test_assert(declared != 0);
+    test_assert(ecs_has_pair(world, declared, EcsIsA, rock));
+    test_assert(ecs_has_id(world, declared, PcgPlaced));
+    test_int(ecs_get(world, declared, Rgb)->r, 4);
+    test_int(ecs_get(world, area, PcgStatus)->instances, instances);
+    test_bool(box_render_draws_placed(world, &placed), true);
+    test_int(placed.slots, slots - 2);
+
+    ecs_set(world, walker, Position, {-1500, 30, -1500});
+    pl_settle(world, area);
+    test_assert(ecs_is_alive(world, declared));
+    test_assert(!ecs_has_id(world, declared, PcgPlaced));
+    test_int(ecs_get(world, declared, Rgb)->r, 4);
+    ecs_set(world, walker, Position, {32, 30, 32});
+    pl_settle(world, area);
+    for (i = 0; i < 4; i ++) {
+        ecs_progress(world, PL_DELTA);
+        box_render_sync(world);
+    }
+
+    test_assert(ecs_lookup_child(world, area, name) == declared);
+    test_assert(ecs_has_id(world, declared, PcgPlaced));
+    test_assert(ecs_has_pair(world, declared, EcsIsA, rock));
+    test_int(ecs_get(world, declared, Rgb)->r, 4);
+    promoted = box_pcg_instance(world, area, ids[0]);
+    test_assert(promoted != 0);
+    test_assert(ecs_has_id(world, promoted, PcgPlaced));
+    test_int(ecs_get(world, area, PcgStatus)->instances, instances);
+    test_bool(box_render_draws_placed(world, &placed), true);
+    test_int(placed.slots, slots - 2);
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}
+
+void Placement_pick(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = pl_world(&terrain);
+    char *path = box_app_locate("test/assets/pcg/looks.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+    ecs_entity_t area = pl_area(world, terrain, "PlRocks", 160);
+    ecs_entity_t hit_area = 0;
+    uint64_t id = 0;
+    double distance = 0, best = 1e30;
+    int32_t x, z, hits = 0;
+    pl_settle(world, area);
+    for (x = 20; x < 44; x ++) {
+        for (z = 20; z < 44; z ++) {
+            double o[3] = {x, 200, z};
+            float dir[3] = {0, -1, 0};
+            if (box_pcg_pick_instance(world, o, dir, 1000, &hit_area, &id, &distance)) {
+                test_assert(hit_area == area);
+                test_assert(id != 0);
+                test_assert(distance > 0 && distance < 400);
+                best = distance < best ? distance : best;
+                hits ++;
+            }
+        }
+    }
+
+    test_assert(hits > 0);
+    double up[3] = {32, 200, 32};
+    float sky[3] = {0, 1, 0};
+    test_bool(box_pcg_pick_instance(world, up, sky, 1000, &hit_area, &id, &distance), false);
+    double low[3] = {32, 200, 32};
+    float down[3] = {0, -1, 0};
+    test_bool(box_pcg_pick_instance(world, low, down, best * 0.5, &hit_area, &id, &distance),
+        false);
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}
+
+void Placement_placed_shadows_lod(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = pl_world(&terrain);
+    char *path = box_app_locate("test/assets/pcg/looks.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+    ecs_entity_t view = ecs_lookup(world, "place_view");
+    ecs_set(world, view, View, {.camera = ecs_lookup(world, "place_walker"),
+        .clear = {.enabled = true, .color = {20, 30, 60, 255}},
+        .lighting = {.enabled = true},
+        .shadows = {.enabled = true, .cascades = 2, .resolution = 512, .max_distance = 100,
+            .interval = {1, 1}},
+        .lod = {.levels = 2, .distances = {0, 20}}});
+    ecs_entity_t area = pl_area(world, terrain, "PlPosts", 160);
+    box_render_placed_stats_t placed;
+    box_render_gpu_stats_t before, after;
+    int32_t i;
+    test_assert(box_render_gpu_stats(world, &before));
+    pl_settle(world, area);
+    for (i = 0; i < 4; i ++) {
+        ecs_progress(world, PL_DELTA);
+        box_render_sync(world);
+    }
+
+    test_assert(box_render_gpu_stats(world, &after));
+    test_bool(box_render_draws_placed(world, &placed), true);
+    test_int(placed.batches, 1);
+    test_int(placed.slots, ecs_get(world, area, PcgStatus)->instances);
+    test_int(placed.casters, 1);
+    test_int(placed.leveled, 1);
+    test_int(placed.ranged, 1);
+    test_assert(after.count.shadow_draws > before.count.shadow_draws);
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}

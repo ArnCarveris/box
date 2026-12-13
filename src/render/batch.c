@@ -272,6 +272,7 @@ int32_t box_draws_batch_ensure(
         b = ecs_vec_append_t(NULL, &d->batches, box_draw_batch_t);
         ecs_os_memset_t(b, 0, box_draw_batch_t);
         ecs_vec_init_t(NULL, &b->entities, ecs_entity_t, 0);
+        ecs_vec_init_t(NULL, &b->placed, int32_t, 0);
         ecs_vec_init_t(NULL, &b->glyphs, int32_t, 0);
         ecs_vec_init_t(NULL, &b->frame_srcs, box_draw_frame_src_t, 0);
         ecs_vec_init_t(NULL, &b->groups, box_draw_group_t, 0);
@@ -348,6 +349,7 @@ static void box_draws_batch_free(
 
     box_draws_binding_release(p, d, b);
     ecs_vec_clear(&b->entities);
+    ecs_vec_clear(&b->placed);
     ecs_vec_clear(&b->glyphs);
     ecs_vec_clear(&b->frame_srcs);
     ecs_vec_clear(&b->groups);
@@ -615,7 +617,8 @@ void box_draws_slot_remove(
         ecs_entity_t moved = *ecs_vec_get_t(&b->entities, ecs_entity_t, last);
         bool shadow = flat && !b->key.atlas &&
             box_draws_box_shadow_moved(world, moved, index, last, slot);
-        DrawSlot *s = b->key.atlas || shadow ? NULL : box_draws_slot_of(world, d, b, moved);
+        DrawSlot *s = b->key.atlas || shadow ? NULL : b->key.placed
+            ? box_draws_placed_moved(d, b, last, slot) : box_draws_slot_of(world, d, b, moved);
         if (b->key.atlas) {
             box_draws_glyph_moved(world, b, moved, last, slot);
         }
@@ -662,6 +665,10 @@ void box_draws_slot_remove(
 
     if (b->key.atlas) {
         ecs_vec_remove_last(&b->glyphs);
+    }
+
+    if (b->key.placed) {
+        ecs_vec_remove_last(&b->placed);
     }
 }
 
@@ -1787,6 +1794,7 @@ void box_draws_batches_fini(
         box_draw_batch_t *b = box_draws_batch(d, i);
         const box_draw_layout_t *layout = &box_draws_batch_store(d, b)->layout;
         ecs_vec_fini_t(NULL, &b->entities, ecs_entity_t);
+        ecs_vec_fini_t(NULL, &b->placed, int32_t);
         ecs_vec_fini_t(NULL, &b->glyphs, int32_t);
         ecs_vec_fini_t(NULL, &b->frame_srcs, box_draw_frame_src_t);
         ecs_vec_fini_t(NULL, &b->groups, box_draw_group_t);

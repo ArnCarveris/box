@@ -682,6 +682,24 @@ static void box_pcg_cell_set(
     }
 }
 
+/** Raise the declared revision of the area a script declares a child of, so its records
+ * placed on the GPU that draw without entities see the override.
+ *
+ * @param it The iterator
+ */
+static void box_pcg_child_declared(
+    ecs_iter_t *it)
+{
+    int32_t i;
+    for (i = 0; i < it->count; i ++) {
+        ecs_entity_t parent = ecs_get_parent(it->world, it->entities[i]);
+        const PcgAreaState *s = parent ? ecs_get(it->world, parent, PcgAreaState) : NULL;
+        if (s && s->area) {
+            s->area->declared ++;
+        }
+    }
+}
+
 /** Remove the cells a grid unloads from its area, with their instances.
  *
  * @param it The iterator
@@ -1193,6 +1211,12 @@ static box_pcg_area_t* box_pcg_area_get(
         ecs_map_init(&s->area->cache, NULL);
         ecs_vec_init_t(NULL, &s->area->queue, int64_t, 0);
         ecs_vec_init_t(NULL, &s->area->emitted, box_pcg_emitted_ent_t, 0);
+        ecs_iter_t it = ecs_children(world, e);
+        while (ecs_children_next(&it)) {
+            for (int32_t i = 0; i < it.count; i ++) {
+                s->area->declared += box_pcg_declared(world, it.entities[i]);
+            }
+        }
     }
 
     s->area->entity = e;
@@ -1312,7 +1336,7 @@ static void BoxPcgUpdate(
         status.areas = a->areas;
         status.layout = a->program.layout && a->laid &&
             box_pcg_layout_ready(world, pw, a);
-        status.instances = a->instances;
+        status.instances = a->instances + (gpu ? a->visible : 0);
         status.evaluations = gpu ? status.evaluations : a->evaluations;
         status.strata = a->strata;
         status.cached = a->cached;
@@ -1438,6 +1462,11 @@ void box_world_pcg_import(
         .query.terms = {{ .id = ecs_id(ChunkGridCell) }},
         .events = { EcsOnRemove },
         .callback = box_pcg_cell_remove
+    });
+    ecs_observer(world, {
+        .query.terms = {{ .id = ecs_pair(ecs_id(EcsScript), EcsWildcard) }},
+        .events = { EcsOnAdd },
+        .callback = box_pcg_child_declared
     });
 
     ecs_system(world, {
