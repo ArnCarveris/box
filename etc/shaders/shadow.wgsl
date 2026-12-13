@@ -368,7 +368,8 @@ fn caster_skin_data(d: VertexData) {
     return o;
 }
 
-// The pooled draws of the plain casters (pool_vertex.wgsl), with and without per vertex data.
+// The pooled draws of the plain casters and parametric surfaces (pool_vertex.wgsl), with and
+// without per vertex data.
 @vertex fn vs_pool(p: PooledIn) -> ShadowOut {
     let v = pooled_vertex(p, pooled_index(p));
     return ShadowOut(cascade.matrix * vec4f(caster_world_mesh(slot_of(v.slot), v.position), 1.0),
@@ -386,6 +387,35 @@ fn caster_skin_data(d: VertexData) {
 
 @vertex fn vs_cutout_pool(p: PooledIn) -> CasterOut {
     return caster_cutout(pooled_vertex(p, pooled_index(p)));
+}
+
+@vertex fn vs_pool_surface(p: PooledIn) -> ShadowOut {
+    let v = pooled_vertex(p, pooled_index(p));
+    return ShadowOut(caster_position(v), caster_range(v.slot));
+}
+
+@vertex fn vs_pool_surface_data(p: PooledIn) -> ShadowOut {
+    let index = pooled_index(p);
+    let v = pooled_vertex(p, index);
+    let d = pooled_data(p, index);
+    wind_vertex_data(d.data0, d.data2, d.data3);
+    caster_skin_data(d);
+    return ShadowOut(caster_position(v), caster_range(v.slot));
+}
+
+@vertex fn vs_cutout_pool_surface(p: PooledIn) -> CasterOut {
+    return caster_cutout_surface(pooled_vertex(p, pooled_index(p)));
+}
+
+@vertex fn vs_cutout_pool_surface_data(p: PooledIn) -> CasterOut {
+    let index = pooled_index(p);
+    let v = pooled_vertex(p, index);
+    let d = pooled_data(p, index);
+    wind_vertex_data(d.data0, d.data2, d.data3);
+    caster_skin_data(d);
+    var o = caster_cutout_surface(v);
+    o.reveal = caster_reveal(v, d);
+    return o;
 }
 
 @vertex fn vs_cutout_pool_data(p: PooledIn) -> CasterOut {

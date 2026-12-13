@@ -2,16 +2,17 @@
 // page of the mesh pool, which pulls the vertices of each instance from the page. The includer
 // defines mesh_vec, the vec4 of the page at an index.
 //
-// The visible entry of an instance holds its slot and the header of its mesh, the vec4 of the
-// page with its first vertex vec4, its first per vertex data vec4 (0xFFFFFFFF without data), its
-// first index vec4 and its index count. A vertex past the indices of its mesh repeats the first
-// index, so the triangles past them have no area.
+// The visible entry of an instance holds its slot, the header of its mesh, the vec4 of the page
+// with its first vertex vec4, its first per vertex data vec4 (0xFFFFFFFF without data), its
+// first index vec4 and its index count, and the surface asset base of its mesh. A vertex past the
+// indices of its mesh repeats the first index, so the triangles past them have no area.
 #pragma once
 
 struct PooledIn {
     @builtin(vertex_index) vertex: u32,
     @location(3) slot: u32,
     @location(9) mesh: u32,
+    @location(10) asset: u32,
 };
 
 // The index of the vertex of a pooled vertex in its mesh.
@@ -32,7 +33,7 @@ fn pooled_vertex(p: PooledIn, index: u32) -> VertexIn {
     v.normal = vec3f(a.w, b.xy);
     v.uv = b.zw;
     v.slot = p.slot;
-    v.draw = vec2u(0u, 0u);
+    v.draw = vec2u(p.asset, 0u);
     return v;
 }
 

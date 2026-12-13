@@ -738,7 +738,8 @@ fn cull_lod(
 
 // Appends the instances a run of a draw kept to the run of its pool, a job (jobs.y of them from
 // jobs.x) per row of workgroups that stride over its instances, whose entries hold the header of
-// the mesh of the run in place of its asset base (pool_vertex.wgsl). The job reads its fields as:
+// the mesh of the run in place of its asset base and the asset base in place of its base vertex
+// (pool_vertex.wgsl). The job reads its fields as:
 //   first, count, args: first visible entry, entries at most and arguments of the run
 //   base, list: first visible entry and arguments of the pool; mask: the header of the mesh
 @compute @workgroup_size(64)
@@ -755,7 +756,8 @@ fn cull_pool(
     let total = min(atomicLoad(&args[job.args * ARGS + 1u]), job.count);
     for (var i = group.x * 64u + local; i < total; i += groups.x * 64u) {
         let at = atomicAdd(&args[job.list * ARGS + 1u], 1u);
-        visible_slots[job.base + at] = Visible(visible_slots[job.first + i].slot, job.mask, 0u);
+        let entry = visible_slots[job.first + i];
+        visible_slots[job.base + at] = Visible(entry.slot, job.mask, entry.asset_base);
     }
 }
 

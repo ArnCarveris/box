@@ -58,8 +58,8 @@
 /** A caster of the octants of a point light tile */
 #define BOX_GPU_SHADOW_POINT (1u << 7)
 
-/** Shadow key bit of the pooled draws of placed casters, which pull their vertices
- * (vs_pool, vs_pool_data, vs_cutout_pool, vs_cutout_pool_data) */
+/** Shadow key bit of the pooled draws of casters, which pull their vertices (vs_pool and its
+ * surface, data and alpha tested variants) */
 #define BOX_GPU_SHADOW_POOLED (1u << 8)
 
 /** Shadow pipeline keys */
@@ -317,6 +317,16 @@ WGPURenderPipeline box_gpu_shadow_pipeline(
  */
 WGPURenderPipeline box_gpu_shadow_point_pipeline(
     box_gpu_t *gpu);
+
+/** Check whether a caster may draw in a pooled draw of a cascade, whose vertex stage pulls the
+ * vertices of its mesh (vs_pool of shadow.wgsl): an opaque mesh caster that is not an impostor or
+ * a terrain tile.
+ *
+ * @param b The batch
+ * @return Whether its shadow pipelines have pooled variants
+ */
+bool box_gpu_shadow_poolable(
+    const box_render_batch_t *b);
 
 /** Record the indirect draws of the shadow casters the cull pass kept in a cascade or a tile.
  *

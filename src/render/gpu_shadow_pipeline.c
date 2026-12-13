@@ -120,9 +120,13 @@ static box_gpu_pipeline_t* box_gpu_shadow_create(
     const char *vs = data ? vertex_data[point][cutout][surface]
         : vertex[point][cutout][surface];
     bool pooled = key & BOX_GPU_SHADOW_POOLED;
+    static const char *vertex_pool[2][2][2] = {
+        { { "vs_pool", "vs_pool_surface" }, { "vs_cutout_pool", "vs_cutout_pool_surface" } },
+        { { "vs_pool_data", "vs_pool_surface_data" },
+          { "vs_cutout_pool_data", "vs_cutout_pool_surface_data" } }
+    };
     if (pooled) {
-        vs = cutout ? (data ? "vs_cutout_pool_data" : "vs_cutout_pool")
-            : (data ? "vs_pool_data" : "vs_pool");
+        vs = vertex_pool[data][cutout][surface];
     }
 
     const char *fs = point
@@ -406,13 +410,19 @@ static bool box_gpu_shadow_resolve(
     }
 
     out->material = cutout ? box_gpu_material_group(gpu, packet, b) : run->untextured;
-    if (!run->point && b->placed && !(key & (BOX_GPU_SHADOW_SURFACE | BOX_GPU_SHADOW_IMPOSTOR)) &&
-        box_gpu_poolable(gpu, b))
+    if (!run->point && box_gpu_shadow_poolable(b))
     {
         out->pooled = box_gpu_shadow_variant(gpu, key | BOX_GPU_SHADOW_POOLED);
     }
 done:
     return result;
+}
+
+bool box_gpu_shadow_poolable(
+    const box_render_batch_t *b)
+{
+    return b->view == -1 && b->blend == Opaque && !b->transmissive && !b->impostor &&
+        box_render_is_mesh(b->pipeline) && !box_render_is_terrain(b->pipeline);
 }
 
 bool box_gpu_shadow_draw(

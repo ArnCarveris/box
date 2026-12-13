@@ -228,11 +228,11 @@ typedef struct box_render_gpu_counters_t {
                                  *   measured, 0 without timestamp queries */
     int64_t pcg_timed;          /**< GPU placement passes whose GPU time pcg_ns holds */
     int64_t placed_draws;       /**< Indirect draw calls of the batches of placed records
-                                 *   (box_render_batch_t.placed) recorded in the view, prepass
-                                 *   and shadow passes, a pooled draw counted once */
+                                 *   (box_render_batch_t.placed) and pooled draws recorded in the
+                                 *   view, prepass and shadow passes, a pooled draw counted once */
     int64_t pooled_draws;       /**< Pooled draws among them (box_gpu_cull_pool_t) */
-    int64_t pooled_runs;        /**< Draws of a placed batch or a level of one that the pooled
-                                 *   draws drew instead of a draw call each */
+    int64_t pooled_runs;        /**< Draws of a batch or a level of one that the pooled draws
+                                 *   drew instead of a draw call each */
     box_render_gpu_api_t api;   /**< Commands recorded through the webgpu API */
 } box_render_gpu_counters_t;
 

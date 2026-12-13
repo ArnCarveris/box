@@ -1560,7 +1560,8 @@ void box_gpu_cull_add(
         }
 
         box_gpu_cull_desc_t *cascade = ecs_vec_append_t(NULL, &c->frustums, box_gpu_cull_desc_t);
-        box_gpu_cull_desc_init(cascade, v->view, slot, i, index, BOX_GPU_CULL_CASTERS);
+        box_gpu_cull_desc_init(cascade, v->view, slot, i, index, BOX_GPU_CULL_CASTERS |
+            (i < cascades && (kept & (1u << i)) ? BOX_GPU_CULL_DELTA : 0));
         if (v->cull.enabled) {
             cascade->flags |= v->cull.bounds ? BOX_GPU_CULL_BOUNDS : 0;
             vec4 *m = ECS_CONST_CAST(vec4*, u->shadow_matrix[i < cascades ? i : 0]);

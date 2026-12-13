@@ -4,7 +4,8 @@
  * each, so a view of many prefabs draws many batches of few instances. The draws of meshes of
  * one page of the mesh pool with indices of one class share a pool, whose runs the cull_pool
  * jobs append the instances their runs kept to, and whose one non indexed draw pulls the
- * vertices of each instance from the page (pool_vertex.wgsl).
+ * vertices of each instance from the page (pool_vertex.wgsl). The cull views of the delta casters
+ * of kept cascades pool every poolable batch, as their draws keep few instances.
  *
  * A pool belongs to one cull view and has a run per phase its draws read: the early or only
  * phase, the late phase and both. Its draws keep their runs, which the cull, the levels of
@@ -15,6 +16,7 @@
 #include "gpu_batch.h"
 #include "gpu_cull.h"
 #include "gpu_forward.h"
+#include "gpu_shadow.h"
 
 #ifdef BOX_RENDER_WGPU
 
@@ -34,6 +36,7 @@ typedef struct box_gpu_cull_pool_key_t {
     uint32_t features;              /**< Features of the batch */
     uint32_t binding;               /**< Binding of the textures of the batch */
     uint32_t instances;             /**< Instance page of the batch */
+    uint32_t surface;               /**< The batch draws parametric surfaces */
     uint8_t flags[8];               /**< Cutout, wind, range, shadow, data, late phase, texture
                                      *   blend and layers of the batch */
 } box_gpu_cull_pool_key_t;
@@ -82,10 +85,13 @@ done:
     return result;
 }
 
-/** Get the mesh a draw of a placed batch draws a level with in a pool.
+/** Get the mesh a draw draws a level with in a pool: a draw of a placed batch of a mesh of up
+ * to BOX_GPU_CULL_POOL_VERTICES indices, or any poolable draw of a cull view that draws the
+ * delta casters of a kept cascade (BOX_GPU_CULL_DELTA), whose draws keep few instances.
  *
  * @param gpu The backend
  * @param packet The packet
+ * @param cv The cull view of the draw
  * @param d The draw
  * @param level The level, 0 for a draw without levels
  * @return The mesh, NULL when the level does not draw in a pool
@@ -93,19 +99,24 @@ done:
 static const box_gpu_mesh_t* box_gpu_cull_pool_mesh(
     box_gpu_t *gpu,
     const box_render_packet_t *packet,
+    const box_gpu_cull_view_t *cv,
     const box_gpu_cull_draw_t *d,
     int32_t level)
 {
     const box_render_batch_t *b = ecs_vec_get_t(&packet->batches, box_render_batch_t, d->batch);
     const box_gpu_batch_t *r = box_gpu_batch_at(gpu, d->batch);
     const box_gpu_mesh_t *result = NULL;
-    if (d->skip || d->args == UINT32_MAX || !r->ready || !box_gpu_poolable(gpu, b)) {
+    bool delta = (cv->flags & BOX_GPU_CULL_DELTA) != 0;
+    bool poolable = (cv->flags & BOX_GPU_CULL_CASTERS)
+        ? box_gpu_shadow_poolable(b) : box_gpu_poolable(gpu, b);
+    if (d->skip || d->args == UINT32_MAX || !r->ready || (!b->placed && !delta) || !poolable) {
         goto done;
     }
 
     result = level ? r->level_meshes[level] : r->mesh;
     if (!result || result->own_assets || !result->header ||
-        result->index_count > BOX_GPU_CULL_POOL_VERTICES || (r->data && !result->data_size))
+        (!delta && result->index_count > BOX_GPU_CULL_POOL_VERTICES) ||
+        (r->data && !result->data_size))
     {
         result = NULL;
     }
@@ -114,11 +125,14 @@ done:
     return result;
 }
 
-/** Get the pool of a level of a draw, adding it to the pools of the target.
+/** Get the pool of a level of a draw, adding it to the pools of the target. The draws of a
+ * caster view share a pool when they bind the same in a shadow pass: the shadow pipeline and,
+ * alpha tested, the textures.
  *
  * @param gpu The backend
  * @param packet The packet
  * @param view Index of the cull view of the draw
+ * @param casters Whether the cull view draws shadow casters (BOX_GPU_CULL_CASTERS)
  * @param d The draw
  * @param m The mesh of the level
  * @return Index of the pool
@@ -127,6 +141,7 @@ static int32_t box_gpu_cull_pool_find(
     box_gpu_t *gpu,
     const box_render_packet_t *packet,
     int32_t view,
+    bool casters,
     const box_gpu_cull_draw_t *d,
     const box_gpu_mesh_t *m)
 {
@@ -135,6 +150,7 @@ static int32_t box_gpu_cull_pool_find(
     const box_gpu_batch_t *r = box_gpu_batch_at(gpu, d->batch);
     box_gpu_cull_pool_key_t key;
     uint32_t vertices = BOX_GPU_CULL_POOL_SMALLEST;
+    bool textured = !casters || b->cutout;
     while (vertices < m->index_count) {
         vertices *= 2;
     }
@@ -143,20 +159,21 @@ static int32_t box_gpu_cull_pool_find(
     key.buffer = (uint64_t)(uintptr_t)m->buffer;
     key.page = d->page;
     key.vertices = vertices;
-    key.pipeline = b->pipeline;
-    key.depth = b->depth;
-    key.back_face = b->back_face;
-    key.features = b->features;
-    key.binding = b->binding;
+    key.pipeline = casters ? 0 : b->pipeline;
+    key.depth = casters ? 0 : b->depth;
+    key.back_face = casters ? 0 : b->back_face;
+    key.features = casters ? 0 : b->features;
+    key.binding = textured ? b->binding : 0;
     key.instances = b->instances;
+    key.surface = b->surface;
     key.flags[0] = b->cutout;
     key.flags[1] = b->wind;
     key.flags[2] = box_render_batch_ranged(b);
     key.flags[3] = b->shadow;
     key.flags[4] = r->data;
     key.flags[5] = d->late != UINT32_MAX;
-    key.flags[6] = b->texture_blend;
-    key.flags[7] = b->texture_layers;
+    key.flags[6] = textured && b->texture_blend;
+    key.flags[7] = !casters && b->texture_layers;
     uint64_t hash = box_hash_bytes(BOX_HASH_SEED, &view, ECS_SIZEOF(view));
     hash = box_hash_bytes(hash, &key, ECS_SIZEOF(key));
     ecs_map_val_t *index = ecs_map_ensure(&c->pool_index, hash);
@@ -247,7 +264,7 @@ static void box_gpu_cull_pool_jobs(
         for (l = 0; l < levels; l ++) {
             const box_gpu_cull_pool_t *p = d->pool[l]
                 ? ecs_vec_get_t(&c->pools, box_gpu_cull_pool_t, (int32_t)d->pool[l] - 1) : NULL;
-            const box_gpu_mesh_t *m = p ? box_gpu_cull_pool_mesh(gpu, packet, d, l) : NULL;
+            const box_gpu_mesh_t *m = p ? box_gpu_cull_pool_mesh(gpu, packet, cv, d, l) : NULL;
             for (mode = late ? 1 : 0; m && mode < (late ? BOX_GPU_CULL_POOL_MODES : 1); mode ++) {
                 uint32_t args, first, count;
                 if (p->args[mode] == UINT32_MAX ||
@@ -263,6 +280,7 @@ static void box_gpu_cull_pool_jobs(
                 lj->late = late;
                 lj->page = d->page;
                 lj->buffer = b->instances;
+                lj->delta = (cv->flags & BOX_GPU_CULL_DELTA) != 0;
                 lj->job.first = first;
                 lj->job.count = count;
                 lj->job.args = args;
@@ -275,7 +293,7 @@ static void box_gpu_cull_pool_jobs(
 }
 
 /** Add the cull_pool dispatches of the jobs from a job on: consecutive jobs of one phase and
- * page share one.
+ * page share one, those of cull views of delta casters one of a workgroup per job.
  *
  * @param c The cull state
  * @param first First job
@@ -285,15 +303,16 @@ static void box_gpu_cull_pool_dispatches(
     int32_t first)
 {
     box_gpu_cull_lod_t *d = NULL;
+    bool delta = false;
     int32_t i, count = ecs_vec_count(&c->pool_jobs);
     for (i = first; i < count; i ++) {
         const box_gpu_cull_lod_job_t *lj = ecs_vec_get_t(
             &c->pool_jobs, box_gpu_cull_lod_job_t, i);
         uint32_t parts = (lj->job.count + BOX_GPU_CULL_GROUP - 1) / BOX_GPU_CULL_GROUP;
         parts = parts < BOX_GPU_CULL_LOD_PARTS ? parts : BOX_GPU_CULL_LOD_PARTS;
-        parts = parts ? parts : 1;
+        parts = parts && !lj->delta ? parts : 1;
         if (!d || d->late != lj->late || d->page != lj->page || d->group != lj->group ||
-            d->count >= BOX_GPU_CULL_LOD_JOBS)
+            d->count >= BOX_GPU_CULL_LOD_JOBS || delta != lj->delta)
         {
             d = ecs_vec_append_t(NULL, &c->pool_runs, box_gpu_cull_lod_t);
             ecs_os_memset_t(d, 0, box_gpu_cull_lod_t);
@@ -302,6 +321,7 @@ static void box_gpu_cull_pool_dispatches(
             d->page = lj->page;
             d->buffer = lj->buffer;
             d->first = (uint32_t)i;
+            delta = lj->delta;
         }
 
         d->count ++;
@@ -330,12 +350,13 @@ void box_gpu_cull_pools_add(
             int32_t levels = d->levels ? d->levels : 1;
             ecs_os_memset_n(d->pool, 0, uint32_t, BOX_LOD_LEVELS_MAX);
             for (l = d->levels ? d->first_level : 0; l < levels; l ++) {
-                const box_gpu_mesh_t *m = box_gpu_cull_pool_mesh(gpu, packet, d, l);
+                const box_gpu_mesh_t *m = box_gpu_cull_pool_mesh(gpu, packet, cv, d, l);
                 if (!m) {
                     continue;
                 }
 
-                int32_t index = box_gpu_cull_pool_find(gpu, packet, view, d, m);
+                int32_t index = box_gpu_cull_pool_find(gpu, packet, view,
+                    (cv->flags & BOX_GPU_CULL_CASTERS) != 0, d, m);
                 box_gpu_cull_pool_t *p = ecs_vec_get_t(&c->pools, box_gpu_cull_pool_t, index);
                 p->members ++;
                 d->pool[l] = (uint32_t)index + 1;

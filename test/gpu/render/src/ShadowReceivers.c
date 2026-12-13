@@ -282,3 +282,100 @@ void ShadowReceivers_thin_occluders_keep_casters_behind_them(void) {
     stbi_image_free(px[0]);
     stbi_image_free(px[1]);
 }
+
+void ShadowReceivers_kept_cascade_pools_revealed_casters(void) {
+    int64_t draws[2] = {0}, pooled[2] = {0}, runs[2] = {0};
+    unsigned char *px[2] = {NULL};
+    int32_t pass;
+    for (pass = 0; pass < 2; pass ++) {
+        ecs_world_t *world = ecs_init();
+        ECS_IMPORT(world, Box);
+        App *app = ecs_singleton_get_mut(world, App);
+        app->headless = true;
+        app->unpaced = true;
+        ecs_singleton_modified(world, App);
+        ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+        ecs_singleton_set(world, AmbientLight, {.intensity = 0});
+        ecs_entity_t floor = ecs_new(world);
+        ecs_set(world, floor, Position, {0, -0.1f, 0});
+        ecs_set(world, floor, Box, {80, 0.2f, 80});
+        ecs_set(world, floor, Rgb, {255, 255, 255});
+        ecs_set(world, floor, PbrMaterial, {.roughness = 1});
+        ecs_entity_t wall = ecs_new(world);
+        ecs_set(world, wall, Position, {0, 5, -10});
+        ecs_set(world, wall, Box, {40, 10, 0.5f});
+        ecs_set(world, wall, Rgb, {255, 255, 255});
+        int32_t i;
+        for (i = 0; i < 12; i ++) {
+            ecs_entity_t caster = ecs_new(world);
+            ecs_set(world, caster, Position, {-3.3f + 0.6f * (float)i, 3, -20});
+            ecs_set(world, caster, Sphere, {.segments = 8 + i, .radius = 0.5f});
+        }
+
+        ecs_entity_t sun = ecs_new(world);
+        ecs_set(world, sun, Rotation, {(float)GLM_PI_2, 0, 0});
+        ecs_set(world, sun, DirectionalLight, {.intensity = GLM_PIf});
+        ecs_entity_t camera = ecs_new(world);
+        ecs_set(world, camera, Position, {0, 2, 0});
+        ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
+        ecs_entity_t view = ecs_new(world);
+        ecs_add(world, view, View);
+        View *v = ecs_get_mut(world, view, View);
+        v->camera = camera;
+        v->clear = (ClearSettings){.enabled = true, .color = {0, 0, 0, 255}};
+        v->shadows.enabled = true;
+        v->shadows.cascades = 1;
+        v->shadows.resolution = 1024;
+        v->shadows.max_distance = 40;
+        v->shadows.interval[0] = 16;
+        v->culling.receivers = pass == 0;
+        ecs_modified(world, view, View);
+        ecs_entity_t e = ecs_entity(world, { .name = "capture" });
+        ecs_set(world, e, Surface, {.width = 64, .height = 64,
+            .write_to_file = "pooled.png", .resolution_scale = 1});
+        ecs_progress(world, 0);
+        box_render_sync(world);
+        ecs_delete(world, wall);
+        box_render_gpu_stats_t before, after;
+        test_assert(box_render_gpu_stats(world, &before));
+        for (i = 0; i < 3; i ++) {
+            ecs_progress(world, 0);
+            box_render_sync(world);
+        }
+
+        test_assert(box_render_gpu_stats(world, &after));
+        test_int(after.count.errors, 0);
+        test_int(after.count.shadow_cascades, before.count.shadow_cascades);
+        draws[pass] = after.count.shadow_draws - before.count.shadow_draws;
+        pooled[pass] = after.count.pooled_draws - before.count.pooled_draws;
+        runs[pass] = after.count.pooled_runs - before.count.pooled_runs;
+        char *path = flecs_asprintf("%s/pooled.png",
+            ecs_singleton_get(world, AppStatus)->tmp_dir);
+        int w = 0, h = 0, n = 0;
+        px[pass] = stbi_load(path, &w, &h, &n, 4);
+        test_assert(px[pass] != NULL);
+        test_int(w, 64);
+        test_int(h, 64);
+        ecs_os_free(path);
+        ecs_fini(world);
+    }
+
+    test_int(draws[1], 0);
+    test_assert(pooled[0] > 0);
+    test_assert(runs[0] >= 2 * pooled[0]);
+    test_assert(draws[0] < 3 * 12 / 2);
+    int32_t i, lo = 255, hi = 0;
+    for (i = 0; i < 64 * 64 * 4; i ++) {
+        test_int(px[0][i], px[1][i]);
+    }
+
+    for (i = 30 * 64; i < 46 * 64; i ++) {
+        lo = px[1][i * 4] < lo ? px[1][i * 4] : lo;
+        hi = px[1][i * 4] > hi ? px[1][i * 4] : hi;
+    }
+
+    test_assert(lo + 40 < hi);
+
+    stbi_image_free(px[0]);
+    stbi_image_free(px[1]);
+}

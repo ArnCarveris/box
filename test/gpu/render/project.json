@@ -806,7 +806,8 @@
                 "testcases": [
                     "occluded_casters_culled",
                     "kept_cascade_adds_revealed_casters",
-                    "thin_occluders_keep_casters_behind_them"
+                    "thin_occluders_keep_casters_behind_them",
+                    "kept_cascade_pools_revealed_casters"
                 ]
             },
             {

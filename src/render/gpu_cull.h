@@ -90,6 +90,10 @@ typedef struct box_gpu_cull_history_t {
  * outside it or too small in it, CullSettings.bounds */
 #define BOX_GPU_CULL_BOUNDS (1u << 6)
 
+/** Flag of a caster frustum of a cascade that keeps its render and adds the casters its receiver
+ * mask did not hold yet: its draws keep few instances, so whatever pooled draws can draw pools */
+#define BOX_GPU_CULL_DELTA (1u << 7)
+
 /** Bytes between the uniforms of two dispatches, the dynamic offset alignment of webgpu */
 #define BOX_GPU_CULL_STRIDE (256)
 
@@ -131,7 +135,8 @@ typedef struct box_gpu_cull_view_t {
     int32_t cascade;                /**< Cascade of its shadow map, -1 for the view itself */
     int32_t first_draw;             /**< First of its draws */
     int32_t draw_count;             /**< Batches it draws */
-    uint32_t flags;                 /**< BOX_GPU_CULL_CASTERS, _SIZE, _HISTORY, _BAKE, _EMPTY */
+    uint32_t flags;                 /**< BOX_GPU_CULL_CASTERS, _SIZE, _HISTORY, _BAKE, _EMPTY,
+                                     *   _DELTA */
     uint32_t counter;               /**< Index of its counters */
     box_gpu_hiz_t *hiz;             /**< Pyramid of a view that culls by occlusion, else NULL */
     bool report;                    /**< Its counts become the CullStatus, false for captures */
@@ -179,13 +184,14 @@ typedef struct box_gpu_cull_draw_t {
  * once the late phase ran */
 #define BOX_GPU_CULL_POOL_MODES (3)
 
-/** Vertices of the largest pooled draw: a mesh with more indices draws on its own */
+/** Vertices of the largest pooled draw of placed batches: a mesh with more indices draws on its
+ * own, but in a cull view of delta casters (BOX_GPU_CULL_DELTA) */
 #define BOX_GPU_CULL_POOL_VERTICES (3072)
 
-/** Vertices of the smallest pooled draw: pools draw 96 vertices doubled up to the largest */
+/** Vertices of the smallest pooled draw: pools draw 96 vertices doubled up to the index count */
 #define BOX_GPU_CULL_POOL_SMALLEST (96)
 
-/** One draw of the instances that the placed batches of a cull view keep, of meshes of a page of
+/** One draw of the instances that the pooled batches of a cull view keep, of meshes of a page of
  * the mesh pool with indices of one class (box_gpu_cull_pools_add).
  *
  * The vertex stage pulls the vertices of each instance (pool_vertex.wgsl), so the batches share
@@ -299,6 +305,8 @@ typedef struct box_gpu_cull_lod_job_t {
     bool late;                      /**< Runs after the late cull phase */
     uint32_t page;                  /**< Page that holds the visible slots of the draw */
     uint32_t buffer;                /**< Handle of the instance page of the draw */
+    bool delta;                     /**< A pool job of a cull view of delta casters, whose runs
+                                     *   keep few instances: one workgroup appends each */
 } box_gpu_cull_lod_job_t;
 
 /** One cull_lod dispatch over consecutive level jobs of a cull group and phase that share a
@@ -335,7 +343,8 @@ typedef struct box_gpu_cull_desc_t {
     int32_t cascade;                /**< Cascade of its shadow map, -1 for the view itself */
     int32_t index;                  /**< Index of the view in the packet, whose own batches it
                                      *   draws, -1 for none */
-    uint32_t flags;                 /**< BOX_GPU_CULL_CASTERS, _SIZE, _HISTORY, _BAKE, _EMPTY */
+    uint32_t flags;                 /**< BOX_GPU_CULL_CASTERS, _SIZE, _HISTORY, _BAKE, _EMPTY,
+                                     *   _DELTA */
     bool report;                    /**< Its counts become the CullStatus of the view */
     box_gpu_cull_frustum_t frustum; /**< Its planes and smallest size */
 } box_gpu_cull_desc_t;
@@ -628,7 +637,7 @@ typedef struct box_gpu_cull_t {
     ecs_vec_t pool_jobs;            /**< box_gpu_cull_lod_job_t, the cull_pool jobs of the target */
     ecs_vec_t pool_runs;            /**< box_gpu_cull_lod_t, the cull_pool dispatches */
     ecs_map_t pool_index;           /**< Key to pool plus one, of the view being pooled */
-    bool pooling;                   /**< The groups being added pool their placed batches */
+    bool pooling;                   /**< The groups being added pool their draws */
     bool casters;                   /**< The groups being added are casters groups */
     box_gpu_receivers_t receivers;  /**< The receiver masks of the target */
     uint32_t draw_serial;           /**< Draw runs begun, the serial of the last one */
@@ -849,7 +858,8 @@ void box_gpu_cull_casters_add(
 uint32_t box_gpu_cull_bits(
     uint32_t mask);
 
-/** Pool the draws of the placed batches of the cull views of a group of a view: the draws, or
+/** Pool the draws of the placed batches of the cull views of a group of a view, and those of
+ * every poolable batch of its cull views of delta casters (BOX_GPU_CULL_DELTA): the draws, or
  * levels, whose meshes share a page and a class of index counts and whose batches bind alike
  * draw in one pool (box_gpu_cull_pool_t), only while pooling is set (box_gpu_cull_add).
  *
