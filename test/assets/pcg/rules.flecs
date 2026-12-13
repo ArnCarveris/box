@@ -73,10 +73,15 @@ PlDemote {
   }
 }
 
-// Flowers along the edge, which the GPU does not run
-PlEdge {
+// Flowers along the edge of each point a scatter places, which the GPU does not run
+PlEdgeFlowers {
   pcg.Rule
   edge { pcg.Along: {spacing: 4, items: [{PlFlower, 0, 1}]} }
+}
+
+PlEdge {
+  pcg.Rule
+  trees { pcg.Scatter: {density: 3, spacing: 4, mode: ScatterPoisson, seed: 5, emit: PlEdgeFlowers} }
 }
 
 // Flowers where the ground is low and flat, stones where it is steep
