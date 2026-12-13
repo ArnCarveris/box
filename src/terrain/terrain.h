@@ -274,6 +274,8 @@ typedef struct box_terrain_tile_t {
     bool keep;              /**< It stands in for a wanted tile that is not ready */
     bool fresh;             /**< It was made in the update that runs */
     bool enabled;           /**< The renderer draws it */
+    bool retained;          /**< Wanted to stay resident under finer tiles, not drawn as itself */
+    bool resident;          /**< Retained and ready without drawing: its heights are copied */
     int32_t over_budget;    /**< Cells of its control over budget, as the GPU resolved it */
     uint8_t before;         /**< Its wanted, drawn and keep before the update that runs */
     box_terrain_stack_t stack; /**< The stack its rules are composited by */
@@ -674,6 +676,28 @@ typedef struct box_terrain_window_t {
     float morph[BOX_TERRAIN_LEVELS][2]; /**< Distances of a focus from the center of a tile of each
                              *   level where its morph into the coarser grid starts and ends */
 } box_terrain_window_t;
+
+/** Keep the tiles of levels of a terrain resident under their finer tiles, wanted across the
+ * whole window of the level without drawing, for GPU placement to read each level everywhere.
+ *
+ * @param world The world
+ * @param terrain The terrain entity
+ * @param levels The levels, a bit each, 0 for none
+ */
+void box_terrain_retain(
+    ecs_world_t *world,
+    ecs_entity_t terrain,
+    uint32_t levels);
+
+/** Get the levels whose tiles a terrain keeps resident under finer tiles.
+ *
+ * @param world The world
+ * @param terrain The terrain entity
+ * @return The levels, a bit each
+ */
+uint32_t box_terrain_retained(
+    const ecs_world_t *world,
+    ecs_entity_t terrain);
 
 /** Get the windows of the levels of a terrain, around the foci its tiles morph around.
  *

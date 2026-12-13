@@ -24,6 +24,10 @@
 // Texels of the heights beyond each edge of a tile (BOX_TERRAIN_BORDER)
 const TERRAIN_SAMPLE_BORDER: f32 = 2.0;
 
+// Bit of a cell of a window whose tile stays resident under finer tiles without drawing
+// (BOX_RENDER_TERRAIN_SAMPLE_RESIDENT), read only by terrain_sample_level
+const TERRAIN_SAMPLE_RESIDENT: u32 = 0x80000000u;
+
 // A level of the windows (box_gpu_terrain_sample_level_t)
 struct TerrainSampleLevel {
     whole: vec2i,       // Absolute x and z of the corner of the window, whole meters
@@ -106,7 +110,7 @@ fn terrain_sample_find(whole: vec2i, rest: vec2f) -> TerrainSampleTile {
         }
 
         let v = terrain_sample_grid[level.first + u32(c.y * cells + c.x)];
-        if (v == 0u) {
+        if (v == 0u || (v & TERRAIN_SAMPLE_RESIDENT) != 0u) {
             continue;
         }
 
@@ -137,6 +141,45 @@ fn terrain_sample_find(whole: vec2i, rest: vec2f) -> TerrainSampleTile {
         return result;
     }
 
+    return result;
+}
+
+// Find the tile of one level at an absolute position, whether it draws or stays resident under
+// finer tiles, without a morph: what GPU placement reads for the same answer at any distance.
+fn terrain_sample_level(l: u32, whole: vec2i, rest: vec2f) -> TerrainSampleTile {
+    var result: TerrainSampleTile;
+    let counts = terrain_sample_params.counts;
+    let cells = i32(counts.y);
+    let n = f32(counts.z) - 1.0;
+    if (l >= counts.x) {
+        return result;
+    }
+
+    if (terrain_sample_params.origin_whole.z != 0) {
+        let q = vec2f(whole - terrain_sample_params.origin_whole.xy) +
+            (rest - terrain_sample_params.origin.xy);
+        if (any(abs(q) > vec2f(terrain_sample_params.origin.z))) {
+            return result;
+        }
+    }
+
+    let level = terrain_sample_params.levels[l];
+    let d = vec2f(whole - level.whole) + (rest - level.rest);
+    let c = vec2i(floor(d / level.size));
+    if (any(c < vec2i(0)) || any(c >= vec2i(cells))) {
+        return result;
+    }
+
+    let v = terrain_sample_grid[level.first + u32(c.y * cells + c.x)] & ~TERRAIN_SAMPLE_RESIDENT;
+    if (v == 0u) {
+        return result;
+    }
+
+    result.found = true;
+    result.slot = v - 1u;
+    result.level = l;
+    result.t = (d - vec2f(c) * level.size) / level.size * n + vec2f(TERRAIN_SAMPLE_BORDER);
+    result.size = level.size;
     return result;
 }
 

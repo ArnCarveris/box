@@ -15,6 +15,7 @@ typedef struct box_terrain_node_t {
     int32_t ix;             /**< Column */
     int32_t iz;             /**< Row */
     double distance;        /**< Distance to the nearest focus, negative when requested */
+    bool retained;          /**< Kept resident under its finer nodes, not drawn as itself */
 } box_terrain_node_t;
 
 struct box_terrain_tileset_t;

@@ -82,6 +82,7 @@ typedef struct box_terrain_tiles_t {
     int32_t selects;        /**< Selections of the nodes the foci want */
     int32_t version;        /**< Bumped when the record, the position or the drawing of a tile
                              *   changed, or a tile was dropped */
+    uint32_t retain;        /**< Levels whose tiles stay resident under finer ones, a bit each */
 } box_terrain_tiles_t;
 
 /** State of box.terrain in a world */

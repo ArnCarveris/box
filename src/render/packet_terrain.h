@@ -109,6 +109,10 @@ typedef struct box_render_terrain_index_t {
 /** Foci of a sampled terrain at most (BOX_TERRAIN_FOCI) */
 #define BOX_RENDER_TERRAIN_FOCI (8)
 
+/** Bit of a cell of the windows of a sampled terrain whose tile stays resident without drawing,
+ * which only terrain_sample_level reads */
+#define BOX_RENDER_TERRAIN_SAMPLE_RESIDENT (0x80000000u)
+
 /** A Terrain with TerrainSampled, whose tiles that draw the compute and vertex stages read by
  * world position (terrain_sample.wgsl).
  *

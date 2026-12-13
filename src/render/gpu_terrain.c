@@ -707,15 +707,15 @@ static void box_gpu_terrain_sample(
         const uint32_t *cells = box_render_packet_data(packet, s->grid);
         uint32_t *valid = ecs_os_malloc_n(uint32_t, count);
         for (i = 0; i < count; i ++) {
-            uint32_t v = cells[i];
-            if (v && ((int64_t)(v - 1u) >= m->terrain->slots || !m->terrain->serials ||
-                !m->terrain->serials[(v - 1u) * 2u]))
+            uint32_t v = cells[i], slot = (v & ~BOX_RENDER_TERRAIN_SAMPLE_RESIDENT) - 1u;
+            if (v && ((int64_t)slot >= m->terrain->slots || !m->terrain->serials ||
+                !m->terrain->serials[slot * 2u]))
             {
                 v = 0;
             }
 
-            if (v && params.origin_whole[3] && ((v - 1u) >= m->terrain->control.columns *
-                m->terrain->control.rows || !m->terrain->control_serials[v - 1u]))
+            if (v && params.origin_whole[3] && (slot >= m->terrain->control.columns *
+                m->terrain->control.rows || !m->terrain->control_serials[slot]))
             {
                 v = 0;
             }

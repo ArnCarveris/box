@@ -1906,7 +1906,8 @@
                     "beyond_windows_not_found",
                     "untagged_has_no_bindings",
                     "grid_built_on_change",
-                    "ground_layer"
+                    "ground_layer",
+                    "level"
                 ]
             },
             {

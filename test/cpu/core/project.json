@@ -400,6 +400,16 @@
                 ]
             },
             {
+                "id": "TerrainLevels",
+                "testcases": [
+                    "retained_under_finer",
+                    "retained_not_drawn",
+                    "drawn_unchanged",
+                    "none_without_retain",
+                    "release_drops"
+                ]
+            },
+            {
                 "id": "Grass",
                 "testcases": [
                     "script",

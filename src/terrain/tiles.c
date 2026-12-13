@@ -223,6 +223,11 @@ static void box_terrain_select_node(
             }
         }
 
+        if (tiles->retain & (1u << level)) {
+            *ecs_vec_append_t(NULL, &tiles->nodes, box_terrain_node_t) = (box_terrain_node_t){
+                .level = level, .ix = ix, .iz = iz, .distance = distance, .retained = true };
+        }
+
         goto done;
     }
 
@@ -230,6 +235,32 @@ static void box_terrain_select_node(
         .level = level, .ix = ix, .iz = iz, .distance = distance };
 done:
     return;
+}
+
+/** Move the nodes kept resident under finer nodes behind the nodes that draw, keeping the
+ * order of each.
+ *
+ * @param tiles The tiles, with the nodes
+ */
+static void box_terrain_select_retained(
+    box_terrain_tiles_t *tiles)
+{
+    box_terrain_node_t *nodes = ecs_vec_first(&tiles->nodes);
+    int32_t count = ecs_vec_count(&tiles->nodes), i, n = 0, k = 0;
+    box_terrain_node_t *sorted = ecs_os_malloc_n(box_terrain_node_t, count ? count : 1);
+    for (i = 0; i < count; i ++) {
+        n += !nodes[i].retained;
+    }
+
+    for (i = 0; i < count; i ++) {
+        sorted[nodes[i].retained ? n + k ++ : i - k] = nodes[i];
+    }
+
+    if (count) {
+        ecs_os_memcpy_n(nodes, sorted, box_terrain_node_t, count);
+    }
+
+    ecs_os_free(sorted);
 }
 
 /** Select the tiles the foci want: the root nodes of the coarsest level within its range of a
@@ -286,6 +317,7 @@ static void box_terrain_select(
             sizeof(box_terrain_node_t), box_terrain_node_compare);
     }
 
+    box_terrain_select_retained(tiles);
     tiles->selects ++;
 }
 
@@ -661,6 +693,7 @@ static void box_terrain_tile_want(
 {
     box_terrain_tile_t *t = tile;
     t->wanted = true;
+    t->retained = node->retained;
     t->distance = node->distance;
 }
 
@@ -872,7 +905,7 @@ static void box_terrain_resolve(
     for (i = 0; i < count; i ++) {
         box_terrain_tile_t *t = list[i], *found = NULL;
         int32_t level = t->shape.level, ix = t->shape.ix, iz = t->shape.iz;
-        if (!t->wanted) {
+        if (!t->wanted || t->retained) {
             continue;
         }
 
@@ -1414,6 +1447,7 @@ static void box_terrain_update(
         box_terrain_tile_t *t = list[i];
         t->before = box_terrain_tile_bits(t);
         t->wanted = false;
+        t->retained = false;
         if (!t->computed) {
             ecs_entity_t textures[BOX_TERRAIN_TILE_TEXTURES];
             int32_t k, n = box_terrain_tile_textures(t, textures);
@@ -1488,6 +1522,12 @@ static void box_terrain_update(
             box_terrain_tile_bits(t) != t->before;
         if (t->drawn != t->enabled) {
             t->enabled = t->drawn;
+            tiles->version ++;
+        }
+
+        bool resident = t->retained && t->ready && !t->drawn;
+        if (resident != t->resident) {
+            t->resident = resident;
             tiles->version ++;
         }
     }
@@ -1795,6 +1835,28 @@ box_terrain_tile_t* const* box_terrain_tiles(
     *count = tiles ? ecs_vec_count(&tiles->set.list) : 0;
 
     return tiles && *count ? ecs_vec_first(&tiles->set.list) : NULL;
+}
+
+void box_terrain_retain(
+    ecs_world_t *world,
+    ecs_entity_t terrain,
+    uint32_t levels)
+{
+    box_terrain_tiles_t *tiles = box_terrain_tiles_get(world, terrain);
+    if (tiles && tiles->retain != levels) {
+        tiles->retain = levels;
+        tiles->selected = false;
+        tiles->dirty = true;
+    }
+}
+
+uint32_t box_terrain_retained(
+    const ecs_world_t *world,
+    ecs_entity_t terrain)
+{
+    const box_terrain_tiles_t *tiles = box_terrain_tiles_get(world, terrain);
+
+    return tiles ? tiles->retain : 0;
 }
 
 bool box_terrain_window(

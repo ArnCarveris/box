@@ -53,6 +53,8 @@ typedef struct RenderTerrainDraw {
     ecs_vec_t tiles;        /**< TerrainTile per slot of its batch */
     ecs_vec_t waiting;      /**< TerrainTile of the tiles that wait for their control, which
                              *   the backend resolves before they draw */
+    ecs_vec_t retained;     /**< TerrainTile of the tiles kept resident under finer tiles that
+                             *   do not draw, whose heights GPU placement reads */
     int32_t waited;         /**< Version of the tiles waiting was built for, -1 to build it */
     int64_t tick;           /**< Extract of the draws that last saw the terrain, -1 after
                              *   an extract that did not see it emptied the instances */
@@ -152,6 +154,7 @@ static void box_render_terrain_draw_ctor(
         ecs_os_memset_t(&td[i], 0, RenderTerrainDraw);
         ecs_vec_init_t(NULL, &td[i].tiles, TerrainTile, 0);
         ecs_vec_init_t(NULL, &td[i].waiting, TerrainTile, 0);
+        ecs_vec_init_t(NULL, &td[i].retained, TerrainTile, 0);
         td[i].batch = -1;
         td[i].version = -1;
         td[i].waited = -1;
@@ -176,6 +179,7 @@ static void box_render_terrain_draw_dtor(
     for (i = 0; i < count; i ++) {
         ecs_vec_fini_t(NULL, &td[i].tiles, TerrainTile);
         ecs_vec_fini_t(NULL, &td[i].waiting, TerrainTile);
+        ecs_vec_fini_t(NULL, &td[i].retained, TerrainTile);
     }
 }
 
@@ -488,9 +492,14 @@ static void box_render_terrain_draw(
     box_terrain_resolver(world, e, state->resolver);
     if (version != td->waited) {
         ecs_vec_clear(&td->waiting);
+        ecs_vec_clear(&td->retained);
         for (i = 0; i < count; i ++) {
             if (tiles[i]->waiting) {
                 *ecs_vec_append_t(NULL, &td->waiting, TerrainTile) = tiles[i]->shape;
+            }
+
+            if (tiles[i]->resident) {
+                *ecs_vec_append_t(NULL, &td->retained, TerrainTile) = tiles[i]->shape;
             }
         }
 
@@ -638,6 +647,7 @@ void box_render_terrain_draws(
 
         ecs_vec_fini_t(NULL, &td->tiles, TerrainTile);
         ecs_vec_fini_t(NULL, &td->waiting, TerrainTile);
+        ecs_vec_fini_t(NULL, &td->retained, TerrainTile);
     }
 
     ecs_vec_clear(&state->released);
@@ -752,9 +762,9 @@ static void box_render_terrain_heights(
     const box_textures_t *t,
     const RenderTerrainDraw *td)
 {
-    const ecs_vec_t *lists[2] = { &td->tiles, &td->waiting };
+    const ecs_vec_t *lists[3] = { &td->tiles, &td->waiting, &td->retained };
     int32_t i, k, first = ecs_vec_count(&state->stacks);
-    for (k = 0; k < 2; k ++) {
+    for (k = 0; k < 3; k ++) {
         for (i = 0; i < ecs_vec_count(lists[k]); i ++) {
             const TerrainTile *tile = ecs_vec_get_t(lists[k], TerrainTile, i);
             uint32_t texture = box_textures_handle(t, tile->texture);
@@ -1173,8 +1183,8 @@ static void box_render_terrain_sample_build(
         const box_terrain_tile_t *tile = tiles[i];
         level = tile->shape.level;
         int32_t x = tile->shape.ix - w.first[level][0], z = tile->shape.iz - w.first[level][1];
-        if (!tile->enabled || level >= w.levels || x < 0 || z < 0 || x >= w.cells ||
-            z >= w.cells)
+        if ((!tile->enabled && !tile->resident) || level >= w.levels || x < 0 || z < 0 ||
+            x >= w.cells || z >= w.cells)
         {
             continue;
         }
@@ -1186,7 +1196,8 @@ static void box_render_terrain_sample_build(
 
         s->mesh = mesh;
         grid[(uint32_t)level * cells + (uint32_t)(z * w.cells + x)] =
-            (uint32_t)tile->shape.slot + 1u;
+            ((uint32_t)tile->shape.slot + 1u) |
+            (tile->enabled ? 0u : BOX_RENDER_TERRAIN_SAMPLE_RESIDENT);
     }
 
 done:
