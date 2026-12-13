@@ -41,7 +41,11 @@ const HEAD_WORDS: u32 = 2560u;
 const COUNTER_WORDS: u32 = 16u;
 const RECORD_WORDS: u32 = 10u;
 const ENTRY_WORDS: u32 = 10u;
-const FIXED_WORDS: u32 = 13u;
+const FIXED_WORDS: u32 = 16u;
+const GROUND_STEPPED: u32 = 1u;
+const GROUND_ROLL: u32 = 2u;
+const GROUND_FLIP: u32 = 4u;
+const GROUND_SKIRT: u32 = 8u;
 const JOB_WORDS: u32 = 32u;
 const WORK_WORDS: u32 = 8u;
 const STACK: u32 = 12u;
@@ -1065,7 +1069,19 @@ fn import_entry(t: u32) {
         atomicExchange(&heads[hbase + (LIST_IMPORT * GRID + c.y) * GRID + c.x], i);
 }
 
-// Ground an instance the layout placed on a region of the tile of its job, where its gate keeps it
+// Height of the ground at a point of the frame of the terrain, else a fallback where it has none
+fn ground_or(p: vec2f, fallback: f32) -> f32 {
+    let tile = sample_at(p);
+    if (!tile.found) {
+        return fallback;
+    }
+
+    return surface_height(p, tile);
+}
+
+// Ground an instance the layout placed on a region of the tile of its job, where its gate keeps
+// it: on the ground under it, level at the highest ground under its length when stepped, with the
+// depth to the lowest as the height of a skirt, rolled with the ground at the ends of its length
 fn fixed_place(t: u32) {
     let s = pass_.first + t * FIXED_WORDS;
     job_load(inputs[s + 11u]);
@@ -1083,19 +1099,61 @@ fn fixed_place(t: u32) {
         return;
     }
 
+    let flags = inputs[s + 13u];
+    let half = bitcast<f32>(inputs[s + 14u]);
+    let heading = bitcast<f32>(inputs[s + 15u]);
+    let dir = vec2f(cos(heading), sin(heading));
+    let above = bitcast<f32>(inputs[s + 2u]);
+    let g = surface_height(p, tile);
+    var y = g + above;
+    var scale = inputs[s + 6u];
+    var roll = 0.0;
+    if ((flags & GROUND_STEPPED) != 0u) {
+        var lo = g;
+        var hi = g;
+        for (var k = 0u; k <= 4u; k++) {
+            let h = ground_or(p + dir * half * (f32(k) * 0.5 - 1.0), g);
+            lo = min(lo, h);
+            hi = max(hi, h);
+        }
+
+        y = hi + above;
+        if ((flags & GROUND_SKIRT) != 0u) {
+            let depth = hi - lo - above;
+            if (depth <= 0.01) {
+                return;
+            }
+
+            scale = bitcast<u32>(depth);
+        }
+    }
+
+    if ((flags & GROUND_ROLL) != 0u) {
+        let ga = ground_or(p - dir * half, g);
+        let gb = ground_or(p + dir * half, g);
+        roll = atan2(gb - ga, max(half * 2.0, 1e-6));
+        if ((flags & GROUND_FLIP) != 0u) {
+            roll = -roll;
+        }
+    }
+
     let slot = atomicAdd(&out[rbase + C_RECORDS], 1u);
     if (slot >= rcap) {
         count_add(C_OVERFLOW, 1u);
         return;
     }
 
-    let y = surface_height(p, tile) + bitcast<f32>(inputs[s + 2u]);
     let o = rbase + COUNTER_WORDS + slot * RECORD_WORDS;
     atomicStore(&out[o], bitcast<u32>(p.x));
     atomicStore(&out[o + 1u], bitcast<u32>(y));
     atomicStore(&out[o + 2u], bitcast<u32>(p.y));
     for (var k = 3u; k < 10u; k++) {
         atomicStore(&out[o + k], inputs[s + k]);
+    }
+
+    atomicStore(&out[o + 6u], scale);
+    if ((flags & GROUND_ROLL) != 0u) {
+        atomicStore(&out[o + 5u], bitcast<u32>(roll));
     }
 
     let align = clamp(bitcast<f32>(inputs[s + 12u]), 0.0, 1.0);

@@ -341,6 +341,8 @@ ECS_STRUCT(PathPlace, {
                           *   path or the ground, default true */
     ecs_entity_t skirt;  /**< Prefab under the items of PathGroundStepped: 1 meter along X and
                           *   1 meter down from its origin, scaled to the item and the depth */
+    bool gpu;            /**< Ground the instances on the GPU through an implicit pcg.Area
+                          *   below the entity, on a ground Terrain with a ground_mode */
 });
 
 /** What the last evaluation of a PathPlace placed, written by the engine next to it */

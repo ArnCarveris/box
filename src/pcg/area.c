@@ -1384,6 +1384,25 @@ const box_pcg_fixed_t* box_pcg_area_fixed(
     return *count ? ecs_vec_first_t(&a->fixed, box_pcg_fixed_t) : NULL;
 }
 
+void box_pcg_area_stations(
+    ecs_world_t *world,
+    ecs_entity_t area,
+    const box_pcg_fixed_t *list,
+    int32_t count)
+{
+    box_pcg_area_t *a = box_pcg_area_get(world, area);
+    if (count != ecs_vec_count(&a->stations) || (count &&
+        ecs_os_memcmp(list, ecs_vec_first(&a->stations), count * ECS_SIZEOF(box_pcg_fixed_t))))
+    {
+        ecs_vec_set_count_t(NULL, &a->stations, box_pcg_fixed_t, count);
+        if (count) {
+            ecs_os_memcpy_n(ecs_vec_first(&a->stations), list, box_pcg_fixed_t, count);
+        }
+
+        a->stations_revision ++;
+    }
+}
+
 ecs_entity_t box_pcg_instance(
     const ecs_world_t *world,
     ecs_entity_t area,

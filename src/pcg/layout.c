@@ -634,4 +634,5 @@ void box_pcg_layout_free(
 
     ecs_vec_fini_t(NULL, &a->emitted, box_pcg_emitted_ent_t);
     ecs_vec_fini_t(NULL, &a->fixed, box_pcg_fixed_t);
+    ecs_vec_fini_t(NULL, &a->stations, box_pcg_fixed_t);
 }

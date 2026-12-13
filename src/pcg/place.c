@@ -313,6 +313,7 @@ static void box_pcg_tile_show(
         };
         if (fx) {
             pl->s = fx->s;
+            pl->s.y = fx->ground & BOX_PCG_GROUND_SKIRT ? f[6] : fx->s.y;
         }
     }
 
@@ -719,6 +720,7 @@ static bool box_pcg_fixed_add(
         *h = box_pcg_hash(*h, f->id, st ? (uint64_t)(uint32_t)st->revision : 0);
         *h = box_hash_bytes(*h, &f->p, ECS_SIZEOF(Position) + ECS_SIZEOF(Rotation) +
             ECS_SIZEOF(Scale) + ECS_SIZEOF(float));
+        *h = box_hash_bytes(*h, &f->ground, ECS_SIZEOF(uint32_t) + 2 * ECS_SIZEOF(float));
         if (!anchors) {
             continue;
         }
@@ -736,6 +738,9 @@ static bool box_pcg_fixed_add(
             w[BOX_PCG_F_ANCHOR] = slot;
             w[BOX_PCG_F_JOB] = job;
             ecs_os_memcpy(&w[BOX_PCG_F_ALIGN], &f->align, ECS_SIZEOF(float));
+            w[BOX_PCG_F_GROUND] = f->ground;
+            ecs_os_memcpy(&w[BOX_PCG_F_HALF], &f->half, ECS_SIZEOF(float));
+            ecs_os_memcpy(&w[BOX_PCG_F_HEADING], &f->heading, ECS_SIZEOF(float));
         }
 
         if ((f->kinds & p->program.reads[t->c]) && x >= r[0] && x <= r[2] && z >= r[1] &&
@@ -769,23 +774,31 @@ static void box_pcg_fixed_sync(
     bool compiled)
 {
     box_pcg_gpu_t *g = &p->program;
-    const box_pcg_fixed_t *list = ecs_vec_first_t(&a->fixed, box_pcg_fixed_t);
     const Terrain *terrain = p->terrain ? ecs_get(world, p->terrain, Terrain) : NULL;
-    int32_t i, k, n = ecs_vec_count(&a->fixed), levels;
-    if (!compiled && p->fixed_revision == a->fixed_revision) {
+    int32_t laid = ecs_vec_count(&a->fixed), i, k, n = laid + ecs_vec_count(&a->stations);
+    int32_t revision = a->fixed_revision + a->stations_revision, levels;
+    if (!compiled && p->fixed_revision == revision) {
         goto done;
     }
 
-    p->fixed_revision = a->fixed_revision;
+    p->fixed_revision = revision;
     levels = terrain && terrain->levels > 0 ? terrain->levels : 6;
     p->fixed_class = (levels < BOX_PCG_CLASSES ? levels : BOX_PCG_CLASSES) - 1;
     ecs_vec_set_count_t(NULL, &g->items, box_pcg_item_t, g->base_items);
     ecs_vec_set_count_t(NULL, &p->fixed, box_pcg_fixed_t, n);
     ecs_vec_set_count_t(NULL, &p->fixed_items, int32_t, n);
     ecs_map_clear(&p->fixed_ids);
-    if (n) {
-        ecs_os_memcpy_n(ecs_vec_first(&p->fixed), list, box_pcg_fixed_t, n);
+    if (laid) {
+        ecs_os_memcpy_n(ecs_vec_first(&p->fixed), ecs_vec_first(&a->fixed), box_pcg_fixed_t,
+            laid);
     }
+
+    if (n > laid) {
+        ecs_os_memcpy_n(ecs_vec_get_t(&p->fixed, box_pcg_fixed_t, laid),
+            ecs_vec_first(&a->stations), box_pcg_fixed_t, n - laid);
+    }
+
+    const box_pcg_fixed_t *list = ecs_vec_first_t(&p->fixed, box_pcg_fixed_t);
 
     for (i = 0; i < n; i ++) {
         box_pcg_item_t *items = ecs_vec_first_t(&g->items, box_pcg_item_t);

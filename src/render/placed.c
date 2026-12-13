@@ -382,8 +382,17 @@ static void box_draws_placed_show(
     }
 
     ecs_os_memcpy_n(f, r, float, 7);
-    box_transform_local(&(Position){0, 0, 0}, &(Rotation){ f[3], f[4], f[5] },
-        &(Scale){ f[6], f[6], f[6] }, &transform);
+    Scale scale = { f[6], f[6], f[6] };
+    uint64_t id = box_pcg_id_value((box_pcg_id_t){ r[BOX_PCG_REC_ID], r[BOX_PCG_REC_ID + 1] });
+    const ecs_map_val_t *fi = v->fixed_ids ? ecs_map_get(v->fixed_ids, id) : NULL;
+    if (fi) {
+        const box_pcg_fixed_t *fx = &v->fixed[*fi - 1];
+        scale = fx->s;
+        scale.y = fx->ground & BOX_PCG_GROUND_SKIRT ? f[6] : fx->s.y;
+    }
+
+    box_transform_local(&(Position){0, 0, 0}, &(Rotation){ f[3], f[4], f[5] }, &scale,
+        &transform);
     transform.position[0] = v->frame[0] + (double)f[0];
     transform.position[1] = v->frame[1] + (double)f[1];
     transform.position[2] = v->frame[2] + (double)f[2];

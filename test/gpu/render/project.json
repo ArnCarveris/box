@@ -1939,7 +1939,8 @@
                     "pick_view",
                     "placed_follow_prefab",
                     "static_meshes_visual",
-                    "scatter_lowered"
+                    "scatter_lowered",
+                    "path_place_lowered"
                 ]
             },
             {

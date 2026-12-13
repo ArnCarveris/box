@@ -47,6 +47,7 @@ typedef struct box_pcg_along_ctx_t {
     ecs_entity_t scene;        /**< Scene of the entity, for the meshes below */
     bool refresh;              /**< Evaluated for a change of the terrains only: the ground is
                                 *   not asked for */
+    bool stations;             /**< Stations for the GPU to ground, at absolute X and Z */
     ecs_vec_t *out;            /**< box_pcg_placement_t */
     PathPlaceStatus status;    /**< Counts */
 } box_pcg_along_ctx_t;
@@ -266,6 +267,83 @@ static bool box_pcg_along_ground(
     return result;
 }
 
+/** Add a station of an instance for the GPU to ground, and the station of its skirt.
+ *
+ * @param ctx The PathPlace
+ * @param kind What it is
+ * @param name Name of the slot
+ * @param prefab The prefab
+ * @param at Its point in the space of the PathPlace entity, Y above the ground without the
+ * offset
+ * @param hx X of the direction of its length
+ * @param hz Z of the direction of its length
+ * @param yaw Its yaw in the space of the PathPlace entity
+ * @param half Half its length
+ * @param stretch Scale along X
+ * @param length Length of the item, 0 for a point
+ */
+static void box_pcg_along_station(
+    box_pcg_along_ctx_t *ctx,
+    box_pcg_along_kind_t kind,
+    const char *name,
+    ecs_entity_t prefab,
+    const vec3 at,
+    float hx,
+    float hz,
+    float yaw,
+    float half,
+    float stretch,
+    float length)
+{
+    const PathPlace *c = ctx->config;
+    bool stepped = c->ground_mode == PathGroundStepped && kind == BoxAlongItem;
+    vec3 p = { at[0], 0, at[2] }, h = { hx, 0, hz }, wp, wh;
+    glm_mat3_mulv(ctx->basis, p, wp);
+    glm_mat3_mulv(ctx->basis, h, wh);
+    float turn = atan2f(-ctx->basis[0][2], ctx->basis[0][0]);
+    float scale = c->scale_min + (c->scale_max - c->scale_min) *
+        (float)box_pcg_along_random(c->seed, name, BOX_PCG_ALONG_SALT_SCALE);
+    box_pcg_placement_t *inst = ecs_vec_append_t(NULL, ctx->out, box_pcg_placement_t);
+    ecs_os_memset_t(inst, 0, box_pcg_placement_t);
+    inst->group = -1;
+    inst->gate = -1;
+    ecs_os_strncpy(inst->name, name, ECS_SIZEOF(inst->name) - 1);
+    inst->name[ECS_SIZEOF(inst->name) - 1] = '\0';
+    inst->id = box_pcg_along_hash(0xCBF29CE484222325ull, inst->name,
+        ecs_os_strlen(inst->name));
+    inst->item = (int32_t)kind;
+    inst->prefab = prefab;
+    inst->p = (Position){ (float)(ctx->origin[0] + (double)wp[0]), at[1] + c->offset[1],
+        (float)(ctx->origin[2] + (double)wp[2]) };
+    inst->r = (Rotation){ 0, yaw + turn, 0 };
+    inst->s = (Scale){ scale * stretch, scale, scale };
+    inst->half = half;
+    inst->heading = atan2f(wh[2], wh[0]);
+    inst->ground = (stepped ? BOX_PCG_GROUND_STEPPED : 0u) |
+        (!c->level && !stepped ? BOX_PCG_GROUND_ROLL : 0u) |
+        (ctx->flip ? BOX_PCG_GROUND_FLIP : 0u);
+    if (kind == BoxAlongItem) {
+        ctx->status.items ++;
+    } else if (kind == BoxAlongPoint) {
+        ctx->status.points ++;
+    }
+
+    if (stepped && c->skirt && ecs_vec_count(ctx->out) < BOX_PCG_ALONG_MAX) {
+        box_pcg_placement_t *skirt = ecs_vec_append_t(NULL, ctx->out,
+            box_pcg_placement_t);
+        *skirt = ecs_vec_last_t(ctx->out, box_pcg_placement_t)[-1];
+        snprintf(skirt->name, ECS_SIZEOF(skirt->name), "skirt%s", name + 4);
+        skirt->id = box_pcg_along_hash(0xCBF29CE484222325ull, skirt->name,
+            ecs_os_strlen(skirt->name));
+        skirt->item = (int32_t)BoxAlongSkirt;
+        skirt->prefab = c->skirt;
+        skirt->p.y = at[1];
+        skirt->s = (Scale){ (length > 0 ? length : 1.0f) * stretch * scale, 1, scale };
+        skirt->ground = BOX_PCG_GROUND_STEPPED | BOX_PCG_GROUND_SKIRT;
+        ctx->status.skirts ++;
+    }
+}
+
 /** Add an instance at a point of the path, facing along a direction.
  *
  * @param ctx The PathPlace
@@ -319,7 +397,9 @@ static void box_pcg_along_add(
     vec3 b = {at[0] + hx * half, at[1], at[2] + hz * half};
     float roll = 0, depth = 0;
     bool stepped = c->ground_mode == PathGroundStepped && kind == BoxAlongItem;
-    if (c->ground_mode != PathGroundNone) {
+    if (ctx->stations) {
+        at[1] = -c->sink;
+    } else if (c->ground_mode != PathGroundNone) {
         float g = at[1], ga = at[1], gb = at[1], lo = 0, hi = 0;
         int32_t k;
         bool known = box_pcg_along_ground(ctx, at, &g);
@@ -351,6 +431,12 @@ static void box_pcg_along_add(
         }
     } else if (!c->level) {
         roll = atan2f(dir[1], hl);
+    }
+
+    if (ctx->stations) {
+        box_pcg_along_station(ctx, kind, name, prefab, at, hx, hz, yaw, half, stretch,
+            length);
+        goto done;
     }
 
     at[1] += c->offset[1];
@@ -754,16 +840,29 @@ done:
     return result;
 }
 
-bool box_pcg_along(
+/** Evaluate a PathPlace: its instances on the ground, or its stations for the GPU to ground.
+ *
+ * @param world The world
+ * @param e The PathPlace entity
+ * @param config The PathPlace
+ * @param refresh Whether the evaluation is a refresh for a change of the terrains only
+ * @param stations Whether it finds stations
+ * @param out Receives box_pcg_placement_t
+ * @param status Receives the counts
+ * @return Whether it finished, false while it waits for the ground
+ */
+static bool box_pcg_along_run(
     ecs_world_t *world,
     ecs_entity_t e,
     const PathPlace *config,
     bool refresh,
+    bool stations,
     ecs_vec_t *out,
     PathPlaceStatus *status)
 {
     box_pcg_along_ctx_t ctx = {
-        .world = world, .entity = e, .config = config, .refresh = refresh, .out = out };
+        .world = world, .entity = e, .config = config, .refresh = refresh,
+        .stations = stations, .out = out };
     ecs_entity_t pe = box_pcg_along_path(e, config);
     bool result = true;
     ctx.arc = box_path_arc_get(world, pe);
@@ -798,7 +897,7 @@ bool box_pcg_along(
             box_terrain_origin(world, ctx.terrain, ctx.frame);
         }
 
-        result = box_pcg_along_ground_ready(&ctx);
+        result = stations || box_pcg_along_ground_ready(&ctx);
     }
 
     if (result) {
@@ -816,4 +915,27 @@ done:
     }
 
     return result;
+}
+
+bool box_pcg_along(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    const PathPlace *config,
+    bool refresh,
+    ecs_vec_t *out,
+    PathPlaceStatus *status)
+{
+    return box_pcg_along_run(world, e, config, refresh, false, out, status);
+}
+
+bool box_pcg_along_stations(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    const PathPlace *config,
+    ecs_vec_t *out,
+    PathPlaceStatus *status)
+{
+    bool result = box_pcg_along_run(world, e, config, false, true, out, status);
+
+    return result && !status->invalid;
 }

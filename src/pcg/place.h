@@ -126,8 +126,9 @@
 #define BOX_PCG_PASS_FIXED (4u)
 
 /** Words of a fixed point of a job: x, z, y above the ground, rotation, scale, item, id, the
- * anchor of its gate plus one, 0 for none, the job and its tilt toward the normal */
-#define BOX_PCG_FIXED_WORDS (13)
+ * anchor of its gate plus one, 0 for none, the job, its tilt toward the normal, its ground flags,
+ * half length and heading */
+#define BOX_PCG_FIXED_WORDS (16)
 #define BOX_PCG_F_X (0)
 #define BOX_PCG_F_Z (1)
 #define BOX_PCG_F_Y (2)
@@ -138,6 +139,9 @@
 #define BOX_PCG_F_ANCHOR (10)
 #define BOX_PCG_F_JOB (11)
 #define BOX_PCG_F_ALIGN (12)
+#define BOX_PCG_F_GROUND (13)
+#define BOX_PCG_F_HALF (14)
+#define BOX_PCG_F_HEADING (15)
 
 /** Words of a dispatch: mode, stratum, first word of its work or imports, ranges or imports,
  * threads, threads of a row of workgroups, jobs, first word of the jobs */
@@ -339,6 +343,8 @@ typedef struct box_pcg_visual_t {
     const box_pcg_look_t *items; /**< Look of each item of a record */
     int32_t item_count;        /**< Items */
     const box_pcg_part_t *parts; /**< Parts of the looks */
+    const box_pcg_fixed_t *fixed; /**< Fixed points of the area, whose records scale by them */
+    const ecs_map_t *fixed_ids; /**< Id of a fixed point to its index plus one */
 } box_pcg_visual_t;
 
 /** Get the tiles in the rings of the areas that place on the GPU with records that draw without
@@ -446,6 +452,20 @@ const box_pcg_fixed_t* box_pcg_area_fixed(
     const ecs_world_t *world,
     ecs_entity_t area,
     int32_t *count);
+
+/** Set the stations of a pcg.Area placed on the GPU: instances at fixed X and Z that it grounds
+ * with the fixed points of its layout, such as those of a PathPlace.
+ *
+ * @param world The world
+ * @param area The pcg.Area entity
+ * @param list The stations, Y above the ground
+ * @param count Number of stations
+ */
+void box_pcg_area_stations(
+    ecs_world_t *world,
+    ecs_entity_t area,
+    const box_pcg_fixed_t *list,
+    int32_t count);
 
 /** Compile the program of a pcg.Area that was evaluated to a placement program.
  *

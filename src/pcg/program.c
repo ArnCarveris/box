@@ -1160,7 +1160,8 @@ void box_pcg_gpu_compile(
         ecs_vec_count(&out->words) * ECS_SIZEOF(uint32_t));
     ecs_vec_fini_t(NULL, &kinds, uint32_t);
 done:
-    out->valid = out->valid && (ecs_vec_count(&out->roots) > 0 || out->regions);
+    out->valid = out->valid && (ecs_vec_count(&out->roots) > 0 || out->regions ||
+        ecs_vec_count(&a->stations) > 0);
     out->base_items = ecs_vec_count(&out->items);
     ecs_os_free(b.cpu);
     box_pcg_build_fini(&b);

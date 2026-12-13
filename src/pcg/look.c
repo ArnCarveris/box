@@ -602,7 +602,9 @@ void box_pcg_visuals(
                 .count = ecs_vec_count(&t->records) / BOX_PCG_RECORD_WORDS,
                 .frame = p->frame, .items = ecs_vec_first_t(&p->looks, box_pcg_look_t),
                 .item_count = ecs_vec_count(&p->looks),
-                .parts = ecs_vec_first_t(&p->parts, box_pcg_part_t) };
+                .parts = ecs_vec_first_t(&p->parts, box_pcg_part_t),
+                .fixed = ecs_vec_first_t(&p->fixed, box_pcg_fixed_t),
+                .fixed_ids = &p->fixed_ids };
         }
     }
 }

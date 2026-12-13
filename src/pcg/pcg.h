@@ -309,6 +309,10 @@ typedef struct box_pcg_placement_t {
     int32_t group;             /**< Group of the production that placed it, -1 for none */
     int32_t gate;              /**< Gate of a layout that keeps or hides it, -1 for none */
     float align;               /**< Tilt toward the normal of the ground, 0 upright, 1 along it */
+    uint32_t ground;           /**< BOX_PCG_GROUND_* flags of a station of a path */
+    float half;                /**< Half the length of a station of a path along heading */
+    float heading;             /**< Angle of the direction of a station of a path, atan2 of Z
+                                *   and X */
 } box_pcg_placement_t;
 
 /** The gate of a layout: the slope and height of the authored ground at a point, which the GPU
@@ -450,10 +454,27 @@ typedef struct box_pcg_area_t {
     ecs_vec_t fixed;           /**< box_pcg_fixed_t, the instances of the regions of an area
                                 *   placed on the GPU */
     int32_t fixed_revision;    /**< Raised when fixed changes */
+    ecs_vec_t stations;        /**< box_pcg_fixed_t set by box_pcg_area_stations, grounded with
+                                *   the fixed points */
+    int32_t stations_revision; /**< Raised when stations changes */
     int32_t visible;           /**< Records placed on the GPU drawn without entities */
     int32_t declared;          /**< Raised when a script declares a child of the area, 0 while
                                 *   none has */
 } box_pcg_area_t;
+
+/** A fixed point stands level at the highest ground under its length */
+#define BOX_PCG_GROUND_STEPPED (1u)
+
+/** A fixed point rolls about its Z with the ground at the ends of its length */
+#define BOX_PCG_GROUND_ROLL (2u)
+
+/** The roll of a fixed point turns the other way, as its +Z faces left of its length */
+#define BOX_PCG_GROUND_FLIP (4u)
+
+/** A fixed point is a skirt under a stepped one: its scale Y is the depth from its top to the
+ * lowest ground under its length plus its sink, and it is dropped when that is not deeper than
+ * a centimeter */
+#define BOX_PCG_GROUND_SKIRT (8u)
 
 /** An instance of a region of an area placed on the GPU: placed by the layout, its height and
  * whether its gate keeps it found by the GPU */
@@ -468,6 +489,10 @@ typedef struct box_pcg_fixed_t {
     float align;               /**< Tilt toward the normal of the ground the GPU finds, 0 upright,
                                 *   1 along it */
     ecs_entity_t anchor;       /**< TerrainAnchor entity of its gate, 0 for none */
+    uint32_t ground;           /**< BOX_PCG_GROUND_* flags of how the GPU grounds it */
+    float half;                /**< Half its length along heading, for stepped and roll */
+    float heading;             /**< Absolute angle of the direction of its length in the XZ
+                                *   plane, atan2 of Z and X */
 } box_pcg_fixed_t;
 
 /** An entity a layout emitted */
@@ -962,6 +987,25 @@ int32_t box_pcg_named_apply(
     const ecs_vec_t *placements,
     const double offset[3],
     ecs_vec_t *out);
+
+/** Find the stations of a PathPlace for the GPU to ground: its instances at absolute X and Z
+ * with the Y above the ground they keep, the flags of how they meet the ground, and the half
+ * lengths and headings the GPU samples the ground along. Skirts are stations of every stepped
+ * item, which the GPU drops where the ground leaves no depth.
+ *
+ * @param world The world
+ * @param e The PathPlace entity
+ * @param config The PathPlace, on a ground with a ground_mode
+ * @param out Receives box_pcg_placement_t
+ * @param status Receives the counts
+ * @return Whether the path is valid
+ */
+bool box_pcg_along_stations(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    const PathPlace *config,
+    ecs_vec_t *out,
+    PathPlaceStatus *status);
 
 /** Evaluate the instances of a PathPlace along its path.
  *
