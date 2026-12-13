@@ -44,6 +44,7 @@ void box_gpu_batches_begin(
         records[i].ready = false;
         records[i].data = false;
         records[i].reduced = 0;
+        records[i].distinct = 0;
         records[i].binding = NULL;
         ecs_os_memset_t(&records[i].pipelines, 0, box_gpu_batch_pipelines_t);
     }
@@ -81,6 +82,10 @@ static void box_gpu_batch_levels_resolve(
         r->level_meshes[l] = m ? m : r->level_meshes[l - 1];
         if (!r->reduced && r->levels[l] != b->mesh) {
             r->reduced = l;
+        }
+
+        if (r->levels[l] != r->levels[l - 1]) {
+            r->distinct = l + 1;
         }
     }
 
@@ -211,7 +216,9 @@ int32_t box_gpu_batch_levels(
     const box_gpu_batch_t *r,
     int32_t levels)
 {
-    return levels >= 2 && r->reduced && r->reduced < levels ? levels : 0;
+    int32_t result = levels < r->distinct ? levels : r->distinct;
+
+    return levels >= 2 && r->reduced && r->reduced < levels ? result : 0;
 }
 
 void box_gpu_batches_fini(

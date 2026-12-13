@@ -99,7 +99,8 @@
                     "flat_cylinder_and_box_not_reduced",
                     "shadow_one_level_coarser",
                     "far_lathe_and_sweep_level_2",
-                    "levels_per_view"
+                    "levels_per_view",
+                    "levels_up_to_last_distinct"
                 ]
             },
             {

@@ -393,3 +393,33 @@ void MeshLod_levels_per_view(void) {
 
     ecs_fini(world);
 }
+
+void MeshLod_levels_up_to_last_distinct(void) {
+    ecs_world_t *world = world_new();
+    ecs_entity_t camera = camera_new(world);
+    ecs_entity_t view = view_new(world, camera,
+        (LodSettings){.levels = 4, .distances = {0, 10, 30, 50}}, true, false);
+    ecs_entity_t near = ecs_new(world);
+    ecs_set(world, near, Position, {0, 0, -5});
+    ecs_set(world, near, Sphere, {.segments = 4, .smooth = true, .radius = 1});
+    ecs_set(world, near, Rgb, {255, 255, 255});
+    ecs_entity_t far = ecs_new(world);
+    ecs_set(world, far, Position, {0, 0, -80});
+    ecs_set(world, far, Sphere, {.segments = 4, .smooth = true, .radius = 1});
+    ecs_set(world, far, Rgb, {255, 255, 255});
+    frames(world, 3);
+
+    test_assert(level_indices(world, near, 1) != level_indices(world, near, 0));
+    test_int(level_indices(world, near, 3), level_indices(world, near, 1));
+
+    box_render_cull_stats_t stats;
+    test_bool(box_render_gpu_cull_stats(world, view, &stats), true);
+    test_int(stats.visible, 2);
+    test_int(stats.levels[0], 1);
+    test_int(stats.levels[1], 1);
+    test_int(stats.levels[2], 0);
+    test_int(stats.levels[3], 0);
+    test_int(stats.indices, level_indices(world, near, 0) + level_indices(world, far, 1));
+
+    ecs_fini(world);
+}

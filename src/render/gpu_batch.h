@@ -31,6 +31,8 @@ typedef struct box_gpu_batch_t {
     box_gpu_mesh_t *level_meshes[BOX_LOD_LEVELS_MAX]; /**< Mesh of each level */
     int32_t reduced;                /**< First level with another mesh than the batch, 0 for a
                                      *   batch without levels */
+    int32_t distinct;               /**< Levels up to the last with another mesh than the level
+                                     *   before, 0 for a batch without levels */
     bool data;                      /**< The mesh of a mesh shader batch has per vertex data */
     bool ready;                     /**< The backend has the mesh and the storage instance page,
                                      *   so the cull pass can draw it */
@@ -132,8 +134,8 @@ box_gpu_binding_t* box_gpu_batch_binding(
  *
  * @param r The record of the batch
  * @param levels Levels of the cull group
- * @return The levels, 0 when the group has none or no level of the batch has another mesh
- * than the batch
+ * @return The levels, up to the last with its own mesh, 0 when the group has none or no level
+ * of the batch has another mesh than the batch
  */
 int32_t box_gpu_batch_levels(
     const box_gpu_batch_t *r,
