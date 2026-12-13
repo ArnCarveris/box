@@ -782,7 +782,13 @@ static bool box_terrain_tile_aim(
     double cell = box_terrain_size(s, t->shape.level) / (double)(s->resolution - 1);
     bool result = false;
     int32_t k;
-    for (k = 0; k < 2; k ++) {
+    if (t->lean && t->chains[1]) {
+        box_terrain_chain_release(world, mods, t->chains[1]);
+        t->chains[1] = NULL;
+        result = true;
+    }
+
+    for (k = 0; k < (t->lean ? 1 : 2); k ++) {
         double spacing = cell * (double)(k + 1);
         box_terrain_chain_desc_t desc = { .spacing = spacing, .below = -1,
             .step = { spacing, spacing }, .priority = (float)-t->distance };

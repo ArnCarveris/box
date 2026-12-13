@@ -276,6 +276,9 @@ typedef struct box_terrain_tile_t {
     bool enabled;           /**< The renderer draws it */
     bool retained;          /**< Wanted to stay resident under finer tiles, not drawn as itself */
     bool resident;          /**< Retained and ready without drawing: its heights are copied */
+    bool lean;              /**< Made for a retained level without what only drawing reads: its
+                             *   rough heights, coarse masks, coarse rule images and coarse
+                             *   chain, which it makes once it is to draw */
     int32_t over_budget;    /**< Cells of its control over budget, as the GPU resolved it */
     uint8_t before;         /**< Its wanted, drawn and keep before the update that runs */
     box_terrain_stack_t stack; /**< The stack its rules are composited by */

@@ -773,20 +773,22 @@ done:
     return;
 }
 
-/** Record the resolve of both levels of a tile into its cell of the control atlas.
+/** Record the resolve of the levels of a tile into its cell of the control atlas.
  *
  * @param gpu The backend
  * @param r The resolve state
  * @param pipelines The pipelines
  * @param lv The levels
  * @param rules The rule images of both levels
+ * @param levels Levels resolved: 2, or 1 for a tile without its coarse level
  */
 static void box_gpu_resolve_record(
     box_gpu_t *gpu,
     box_gpu_terrain_resolve_t *r,
     WGPURenderPipeline *pipelines,
     box_gpu_resolve_level_t *lv,
-    box_gpu_texture_t *rules[2][BOX_RENDER_TERRAIN_RULES])
+    box_gpu_texture_t *rules[2][BOX_RENDER_TERRAIN_RULES],
+    int32_t levels)
 {
     WGPUCommandEncoder encoder = box_gpu_frame_encoder(gpu);
     WGPUTextureView views[BOX_RENDER_TERRAIN_RULES];
@@ -795,7 +797,7 @@ static void box_gpu_resolve_record(
     });
     uint32_t i;
     int32_t k;
-    for (k = 0; k < 2; k ++) {
+    for (k = 0; k < levels; k ++) {
         for (i = 0; i < lv[k].count; i ++) {
             box_gpu_texture_t *tex = rules[k][i];
             views[i] = box_gpu_texture_level_view(tex->texture, tex->format, 0, 1, tex->layer);
@@ -890,11 +892,15 @@ bool box_gpu_terrain_resolve_tile(
     uint64_t key = ((uint64_t)st->hash << 32) | (cells << 8) | cell;
     uint32_t fine = (uint32_t)box_terrain_resolve_texels((int32_t)cells, (int32_t)cell);
     uint32_t coarse = (uint32_t)box_terrain_resolve_texels((int32_t)cells / 2, (int32_t)cell);
+    int32_t levels = h->rule_count && !h->coarse_rules[0] ? 1 : 2;
     if (!box_gpu_resolve_rules(gpu, h->rules, h->rule_count, fine, rules[0], &key) ||
-        !box_gpu_resolve_rules(gpu, h->coarse_rules, h->rule_count, coarse, rules[1], &key))
+        (levels > 1 &&
+            !box_gpu_resolve_rules(gpu, h->coarse_rules, h->rule_count, coarse, rules[1], &key)))
     {
         goto done;
     }
+
+    key ^= (uint64_t)levels << 7;
 
     key = key ? key : 1u;
     result = t->control_keys[h->slot] == key;
@@ -934,7 +940,7 @@ bool box_gpu_terrain_resolve_tile(
               .weights = { x + layout.coarse[0], y + layout.coarse[1] },
               .ids = { x + layout.coarse_ids[0], y + layout.coarse_ids[1] }, .deficit = -1 }
         };
-        box_gpu_resolve_record(gpu, r, pipelines, lv, rules);
+        box_gpu_resolve_record(gpu, r, pipelines, lv, rules, levels);
         r->resolved ++;
         t->control_keys[h->slot] = key;
         t->control_serials[h->slot] = ++ r->serial ? r->serial : ++ r->serial;

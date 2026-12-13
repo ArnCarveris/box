@@ -541,7 +541,7 @@ void box_terrain_rule_graphs(
     int32_t cells = (desc->resolution - 1) / intervals;
     shape->rule_count = desc->count;
     for (i = 0; i < desc->count; i ++) {
-        for (k = 0; k < 2; k ++) {
+        for (k = 0; k < (desc->lean ? 1 : 2); k ++) {
             double spacing = cell * (double)(k + 1);
             int32_t texels = box_terrain_resolve_texels(cells >> k, intervals);
             double margin = spacing * (double)(intervals + 1);

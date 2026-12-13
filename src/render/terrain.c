@@ -768,7 +768,7 @@ static void box_render_terrain_heights(
         for (i = 0; i < ecs_vec_count(lists[k]); i ++) {
             const TerrainTile *tile = ecs_vec_get_t(lists[k], TerrainTile, i);
             uint32_t texture = box_textures_handle(t, tile->texture);
-            uint32_t rough = box_textures_handle(t, tile->rough);
+            uint32_t rough = tile->rough ? box_textures_handle(t, tile->rough) : 0;
             uint32_t masks = tile->masks ? box_textures_handle(t, tile->masks) : 0;
             uint32_t coarse = tile->coarse ? box_textures_handle(t, tile->coarse) : 0;
             box_render_terrain_height_t h = {
@@ -788,17 +788,17 @@ static void box_render_terrain_heights(
                 uint32_t stack = box_render_terrain_stack(world, state, first, tile);
                 ruled = stack &&
                     box_render_terrain_rules(t, tile->rules, tile->rule_count, h.rules) &&
-                    box_render_terrain_rules(t, tile->coarse_rules, tile->rule_count,
-                        h.coarse_rules);
+                    (!tile->coarse_rules[0] || box_render_terrain_rules(t, tile->coarse_rules,
+                        tile->rule_count, h.coarse_rules));
                 h.stack = ruled ? stack : 0u;
 
                 h.rule_count = ruled ? (uint32_t)tile->rule_count : 0u;
                 h.tile = tile->texture;
             }
 
-            state->complete = state->complete && texture && rough && td->mesh && ruled &&
-                (masks || !tile->masks) && (coarse || !tile->coarse);
-            if (!texture || !rough || !td->mesh) {
+            state->complete = state->complete && texture && (rough || !tile->rough) &&
+                td->mesh && ruled && (masks || !tile->masks) && (coarse || !tile->coarse);
+            if (!texture || (!rough && tile->rough) || !td->mesh) {
                 continue;
             }
 

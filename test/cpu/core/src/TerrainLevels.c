@@ -227,3 +227,69 @@ void TerrainLevels_release_drops(void) {
 
     ecs_fini(world);
 }
+
+void TerrainLevels_retained_lean(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = tl_world(&terrain);
+    ecs_progress(world, 0);
+    box_terrain_retain(world, terrain, (1u << 1) | (1u << 2));
+    ecs_progress(world, 0);
+    int32_t count, i, lean = 0;
+    box_terrain_tile_t *const *tiles = box_terrain_tiles(world, terrain, &count);
+    for (i = 0; i < count; i ++) {
+        const box_terrain_tile_t *t = tiles[i];
+        if (t->retained && t->lean) {
+            test_assert(t->shape.rough == 0);
+            test_assert(t->shape.texture != 0);
+            lean ++;
+        } else if (t->wanted && !t->retained) {
+            test_bool(t->lean, false);
+            test_assert(t->shape.rough != 0);
+        }
+    }
+
+    test_assert(lean > 0);
+    ecs_fini(world);
+}
+
+void TerrainLevels_retained_drawn_whole(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = tl_world(&terrain);
+    ecs_progress(world, 0);
+    box_terrain_retain(world, terrain, (1u << 1) | (1u << 2));
+    ecs_progress(world, 0);
+    int32_t count, i, j, k, lean = 0, whole = 0;
+    box_terrain_tile_t *was[256];
+    box_terrain_tile_t *const *tiles = box_terrain_tiles(world, terrain, &count);
+    for (i = 0; i < count && lean < 256; i ++) {
+        if (tiles[i]->lean) {
+            was[lean ++] = tiles[i];
+        }
+    }
+
+    test_assert(lean > 0);
+    ecs_entity_t focus = 0;
+    ecs_iter_t it = ecs_each_id(world, WorldFocus);
+    while (ecs_each_next(&it)) {
+        focus = it.entities[0];
+    }
+
+    ecs_set(world, focus, Position, {70, 10, 0});
+    for (k = 0; k < 4; k ++) {
+        ecs_progress(world, 0);
+    }
+
+    tiles = box_terrain_tiles(world, terrain, &count);
+    for (i = 0; i < count; i ++) {
+        for (j = 0; j < lean; j ++) {
+            if (tiles[i] == was[j] && tiles[i]->wanted && !tiles[i]->retained) {
+                test_bool(tiles[i]->lean, false);
+                test_assert(tiles[i]->shape.rough != 0);
+                whole ++;
+            }
+        }
+    }
+
+    test_assert(whole > 0);
+    ecs_fini(world);
+}

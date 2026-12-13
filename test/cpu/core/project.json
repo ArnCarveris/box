@@ -406,7 +406,9 @@
                     "retained_not_drawn",
                     "drawn_unchanged",
                     "none_without_retain",
-                    "release_drops"
+                    "release_drops",
+                    "retained_lean",
+                    "retained_drawn_whole"
                 ]
             },
             {

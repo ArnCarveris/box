@@ -51,7 +51,8 @@ typedef struct box_render_terrain_height_t {
     uint32_t slot;          /**< Slot of the tile */
     uint32_t texture;       /**< Handle of the texture with the heights of the tile */
     uint32_t rough;         /**< Handle of the texture with the heights of the next coarser
-                             *   level at every second texel */
+                             *   level at every second texel, 0 for a tile that never draws as
+                             *   itself */
     uint32_t masks;         /**< Handle of the texture with the masks of the tile, 0 for none */
     uint32_t coarse;        /**< Handle of the texture with the masks of the next coarser level
                              *   at every second texel, 0 for none */
@@ -66,7 +67,8 @@ typedef struct box_render_terrain_height_t {
                              *   it is only resolved */
     uint32_t rules[BOX_RENDER_TERRAIN_RULES]; /**< Handle of each rule image of the tile */
     uint32_t coarse_rules[BOX_RENDER_TERRAIN_RULES]; /**< Handle of each rule image of the next
-                             *   coarser level */
+                             *   coarser level, 0 for a tile that never draws as itself, whose
+                             *   control resolves only its own level */
 } box_render_terrain_height_t;
 
 /** A tile of a Terrain whose material the backend bakes into the bake atlas of its grid mesh.

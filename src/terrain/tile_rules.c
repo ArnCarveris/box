@@ -1,7 +1,8 @@
 /**
  * @file terrain/tile_rules.c
  * @brief The rule images of the tiles of a Terrain with a biome: the stack of each tile, composed
- * of the biome and the areas that touch it, and the TextureGraph of the images it reads.
+ * of the biome and the areas that touch it, and the TextureGraph of the images it reads; and the
+ * coarse graphs a lean tile makes once it is to draw.
  */
 
 #include "modifier.h"
@@ -125,7 +126,7 @@ bool box_terrain_tile_rules(
 
     same = count == t->shape.rule_count;
     for (i = 0; i < count && same; i ++) {
-        for (k = 0; k < 2 && same; k ++) {
+        for (k = 0; k < (t->lean ? 1 : 2) && same; k ++) {
             ecs_entity_t g = k ? t->shape.coarse_rules[i] : t->shape.rules[i];
             const TextureGraph *graph = g ? ecs_get(world, g, TextureGraph) : NULL;
             same = graph && graph->output == nodes[k][i];
@@ -136,6 +137,10 @@ bool box_terrain_tile_rules(
         for (i = 0; i < t->shape.rule_count; i ++) {
             for (k = 0; k < 2; k ++) {
                 ecs_entity_t g = k ? t->shape.coarse_rules[i] : t->shape.rules[i];
+                if (!g) {
+                    continue;
+                }
+
                 ecs_map_remove(&tiles->ctx->textures, g);
                 if (g && ecs_is_alive(world, g)) {
                     ecs_delete(world, g);
@@ -154,12 +159,15 @@ bool box_terrain_tile_rules(
             .size = box_terrain_size(s, level),
             .ix = t->shape.ix,
             .iz = t->shape.iz,
-            .priority = priority
+            .priority = priority,
+            .lean = t->lean
         }, &t->shape);
         for (i = 0; i < count; i ++) {
             ecs_map_ensure(&tiles->ctx->textures, t->shape.rules[i])[0] = (ecs_map_val_t)tiles;
-            ecs_map_ensure(&tiles->ctx->textures, t->shape.coarse_rules[i])[0] =
-                (ecs_map_val_t)tiles;
+            if (t->shape.coarse_rules[i]) {
+                ecs_map_ensure(&tiles->ctx->textures, t->shape.coarse_rules[i])[0] =
+                    (ecs_map_val_t)tiles;
+            }
         }
 
         box_terrain_tile_repoint(world, tiles, t);
@@ -199,4 +207,81 @@ const box_terrain_stack_t* box_terrain_tile_stack(
 
     return t && t->shape.texture == tile->texture && t->stack.hash == tile->stack
         ? &t->stack : NULL;
+}
+
+void box_terrain_tile_coarse(
+    ecs_world_t *world,
+    box_terrain_tiles_t *tiles,
+    box_terrain_tile_t *t,
+    float priority)
+{
+    const box_terrain_settings_t *s = &tiles->settings;
+    TextureGraphWindow window = ecs_get(world, t->shape.texture, TextureGraph)->window;
+    int32_t coarse = box_terrain_coarse_texels(s->resolution);
+    int32_t level = t->shape.level + 1;
+    int32_t l = level > BOX_TERRAIN_LEVELS ? BOX_TERRAIN_LEVELS : level;
+    t->shape.rough = ecs_new_w_pair(world, EcsChildOf, tiles->set.container);
+    ecs_set(world, t->shape.rough, TextureGraph, {
+        .output = s->height,
+        .width = coarse,
+        .height = coarse,
+        .domain = DomainWorld,
+        .window = window,
+        .format = GraphFloat,
+        .priority = priority
+    });
+    ecs_set(world, t->shape.rough, TextureReadback, { .keep = false });
+    if (s->masks) {
+        t->shape.coarse = ecs_new_w_pair(world, EcsChildOf, tiles->set.container);
+        ecs_set(world, t->shape.coarse, TextureGraph, {
+            .output = box_terrain_blur(world, tiles, level, s->masks, &tiles->filters[l],
+                tiles->set.container),
+            .width = coarse,
+            .height = coarse,
+            .domain = DomainWorld,
+            .window = window,
+            .format = GraphLinear,
+            .priority = priority
+        });
+    }
+}
+
+/** Make a lean tile that is to draw whole: its rough heights, coarse masks, coarse rule images
+ * and coarse chain, after which it waits until they are computed.
+ *
+ * @param world The world
+ * @param tiles The tiles of the terrain
+ * @param t The tile
+ */
+static void box_terrain_tile_fatten(
+    ecs_world_t *world,
+    box_terrain_tiles_t *tiles,
+    box_terrain_tile_t *t)
+{
+    float priority = (float)-t->distance;
+    t->lean = false;
+    box_terrain_tile_coarse(world, tiles, t, priority);
+    box_terrain_tile_rules(world, tiles, t, priority);
+    box_terrain_tile_chain(world, tiles, t);
+    box_terrain_tile_repoint(world, tiles, t);
+    box_terrain_tile_own(tiles, t);
+    ecs_set(world, t->shape.texture, TextureReadback, { .keep = false });
+    t->computed = false;
+    t->ready = false;
+    t->measured = false;
+    t->fresh = true;
+    tiles->version ++;
+}
+
+void box_terrain_tiles_fatten(
+    ecs_world_t *world,
+    box_terrain_tiles_t *tiles)
+{
+    box_terrain_tile_t **list = ecs_vec_first(&tiles->set.list);
+    int32_t i;
+    for (i = 0; i < ecs_vec_count(&tiles->set.list); i ++) {
+        if (list[i]->lean && list[i]->wanted && !list[i]->retained) {
+            box_terrain_tile_fatten(world, tiles, list[i]);
+        }
+    }
 }

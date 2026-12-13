@@ -566,6 +566,7 @@ typedef struct box_terrain_rule_desc_t {
     int32_t ix;             /**< Column of the tile in the grid of its level */
     int32_t iz;             /**< Row of the tile in the grid of its level */
     float priority;         /**< Priority of the graphs */
+    bool lean;              /**< Make only the images at the level of the tile */
 } box_terrain_rule_desc_t;
 
 /** Make the TextureGraph of the rule images of a tile and of its coarse level: the rule nodes

@@ -166,16 +166,16 @@ static void box_gpu_terrain_masks(
     WGPUCommandEncoder *encoder)
 {
     box_gpu_texture_t *fine = box_gpu_texture_get(gpu, h->masks);
-    box_gpu_texture_t *coarse = box_gpu_texture_get(gpu, h->coarse);
+    box_gpu_texture_t *coarse = h->coarse ? box_gpu_texture_get(gpu, h->coarse) : NULL;
     uint32_t sources[2] = { h->masks, h->coarse }, k;
-    if (!fine || !coarse) {
+    if (!fine || (h->coarse && !coarse)) {
         goto done;
     }
 
     WGPUTextureFormat format = fine->format;
     uint32_t texels = fine->width;
-    if (coarse->format != format || fine->height != texels || coarse->width > texels ||
-        coarse->height > texels)
+    if (fine->height != texels || (coarse && (coarse->format != format ||
+        coarse->width > texels || coarse->height > texels)))
     {
         goto done;
     }
@@ -194,7 +194,7 @@ static void box_gpu_terrain_masks(
 
     uint32_t x = (h->slot % m->terrain->masks.columns) * 2u * texels;
     uint32_t y = (h->slot / m->terrain->masks.columns) * texels;
-    for (k = 0; k < 2; k ++) {
+    for (k = 0; k < (coarse ? 2u : 1u); k ++) {
         box_gpu_texture_t *src = k ? coarse : fine;
         uint32_t serial = box_gpu_texture_serial(gpu, sources[k]);
         uint32_t *copied = &m->terrain->mask_serials[h->slot * 2u + k];
@@ -400,19 +400,19 @@ void box_gpu_terrain_heights(
             const box_render_terrain_height_t *h = &heights[i];
             box_gpu_mesh_t *m = ecs_map_get_deref(&gpu->meshes, box_gpu_mesh_t, h->mesh);
             box_gpu_texture_t *tex = box_gpu_texture_get(gpu, h->texture);
-            box_gpu_texture_t *rough = box_gpu_texture_get(gpu, h->rough);
-            if (!m || !tex || !rough || tex->format != WGPUTextureFormat_R32Float ||
-                rough->format != WGPUTextureFormat_R32Float)
+            box_gpu_texture_t *rough = h->rough ? box_gpu_texture_get(gpu, h->rough) : NULL;
+            if (!m || !tex || (h->rough && !rough) || tex->format != WGPUTextureFormat_R32Float ||
+                (rough && rough->format != WGPUTextureFormat_R32Float))
             {
                 continue;
             }
 
             uint32_t width = tex->width;
             uint32_t height = tex->height;
-            uint32_t rows = rough->height;
+            uint32_t rows = rough ? rough->height : (height + 1u) / 2u;
             uint32_t row = (width * 4u + 255u) & ~255u;
             uint64_t slot_size = (uint64_t)row * (height + rows);
-            if (rough->width > width) {
+            if (rough && rough->width > width) {
                 continue;
             }
 
@@ -444,8 +444,10 @@ void box_gpu_terrain_heights(
             uint64_t offset = (uint64_t)h->slot * slot_size;
             box_gpu_terrain_copy(gpu, m, tex, h->texture, offset, row,
                 &m->terrain->serials[h->slot * 2u], &encoder);
-            box_gpu_terrain_copy(gpu, m, rough, h->rough, offset + (uint64_t)row * height, row,
-                &m->terrain->serials[h->slot * 2u + 1u], &encoder);
+            if (rough) {
+                box_gpu_terrain_copy(gpu, m, rough, h->rough, offset + (uint64_t)row * height,
+                    row, &m->terrain->serials[h->slot * 2u + 1u], &encoder);
+            }
         }
     }
 

@@ -151,6 +151,39 @@ ecs_entity_t box_terrain_blur(
     ecs_entity_t *filter,
     ecs_entity_t parent);
 
+/** Make the TextureGraph of the rough heights and of the coarse masks of a tile over the window
+ * of its heights at every second texel, as the next coarser level has them (tile_rules.c).
+ *
+ * @param world The world
+ * @param tiles The tiles of the terrain
+ * @param t The tile, with the graph of its heights
+ * @param priority Priority of the graphs
+ */
+void box_terrain_tile_coarse(
+    ecs_world_t *world,
+    box_terrain_tiles_t *tiles,
+    box_terrain_tile_t *t,
+    float priority);
+
+/** Give the lean tiles the foci want to draw as themselves what drawing reads, after which they
+ * wait until it is computed (tile_rules.c).
+ *
+ * @param world The world
+ * @param tiles The tiles of the terrain, wanted by the foci of this update
+ */
+void box_terrain_tiles_fatten(
+    ecs_world_t *world,
+    box_terrain_tiles_t *tiles);
+
+/** Register the textures of a tile with the tiles of its terrain (tiles.c).
+ *
+ * @param tiles The tiles of the terrain
+ * @param t The tile
+ */
+void box_terrain_tile_own(
+    box_terrain_tiles_t *tiles,
+    box_terrain_tile_t *t);
+
 /** Compose the stack of a tile (box_terrain_tile_compose) and make the TextureGraph of the rule
  * images of it and of its coarse level, keeping the graphs it has when they read the same nodes.
  *
