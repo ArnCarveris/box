@@ -1024,6 +1024,8 @@ typedef struct box_gpu_t {
                                                     *   created by the first image */
     box_gpu_particles_t *particles; /**< Particle passes */
     struct box_gpu_grass_t *grass;  /**< Grass passes and the blades of the Grass entities */
+    struct box_gpu_pcg_t *pcg;      /**< GPU placement of pcg.Area entities, created by the
+                                     *   first batch */
     box_gpu_ripples_t *ripples;     /**< Fields of WaterRipples */
     box_gpu_spectra_t *spectra;     /**< Spectra of WaterSpectrum */
     struct box_gpu_impostor_t *impostor; /**< Impostor frame copies, created by the first */

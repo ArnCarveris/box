@@ -161,6 +161,7 @@ void box_pcg_world_fini(
 
     box_pcg_kinds_fini(pw);
     box_pcg_hand_clear(pw);
+    box_pcg_place_world_fini(pw);
     ecs_map_fini(&pw->observers);
     ecs_map_fini(&pw->hand);
     ecs_map_fini(&pw->buckets);

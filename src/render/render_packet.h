@@ -75,6 +75,8 @@
     X(PARTICLE_CULL, "particle_cull", "particle_cull", NULL) \
     /** The engine compute shader that places the grass blades of a view */ \
     X(GRASS_PLACE, "grass_place", "grass_place", NULL) \
+    /** The engine shader that places the instances of pcg.Area entities */ \
+    X(PCG_PLACE, "pcg_place", "pcg_place", NULL) \
     /** The engine shader that draws the grass blades */ \
     X(GRASS, "grass", "grass", NULL) \
     /** The engine shader that blurs the opaque snapshot of transmission */ \
@@ -1308,7 +1310,7 @@ typedef enum box_render_redraw_mode_t {
 } box_render_redraw_mode_t;
 
 /** Vectors of a packet, box_render_packet_t.vecs */
-#define BOX_RENDER_PACKET_VECS (40)
+#define BOX_RENDER_PACKET_VECS (41)
 
 /** Everything the renderer needs of one frame, filled on the main thread.
  *
@@ -1393,6 +1395,8 @@ typedef struct box_render_packet_t {
             ecs_vec_t terrain_indices; /**< box_render_terrain_index_t of their terrains */
             ecs_vec_t terrain_samples; /**< box_render_terrain_sample_t, the terrains with
                                      *   TerrainSampled, bound after their heights were copied */
+            ecs_vec_t pcg_batches;  /**< box_render_pcg_batch_t, the jobs of GPU placement of
+                                     *   the pcg.Area entities, run after the terrains are bound */
             ecs_vec_t grasses;      /**< box_render_grass_t, the Grass entities, whose blades the
                                      *   lit views of their scene place and draw */
             ecs_vec_t debug_boxes;  /**< box_render_debug_box_t, the boxes of the spatial index

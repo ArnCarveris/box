@@ -449,6 +449,25 @@ bool box_render_gpu_terrain_resolves(
     ecs_world_t *world,
     ecs_vec_t *out);
 
+/** The counters and records of a batch of GPU placement the backend read back (gpu_pcg.c) */
+typedef struct box_render_pcg_result_t {
+    uint64_t serial;            /**< Serial of the batch */
+    uint32_t *words;            /**< Counters and records of its jobs, owned by the receiver, NULL
+                                 *   when the batch did not run */
+    uint32_t count;             /**< Words */
+} box_render_pcg_result_t;
+
+/** Take the results of the batches of GPU placement the backend of a world read back since the
+ * last call.
+ *
+ * @param world The world
+ * @param out Receives box_render_pcg_result_t
+ * @return Whether the world renders with the GPU backend, which runs the batches
+ */
+bool box_render_gpu_pcg_results(
+    ecs_world_t *world,
+    ecs_vec_t *out);
+
 /** The control of a terrain tile with a biome read back from the GPU backend, for tests: its
  * cell of the control atlas of its grid mesh (gpu_terrain_resolve.c) */
 typedef struct box_render_terrain_control_read_t {

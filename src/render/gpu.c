@@ -678,6 +678,7 @@ static void box_gpu_render(
     box_gpu_terrain_heights(gpu, packet);
     box_gpu_texture_mips(gpu, packet);
     box_gpu_terrain_samples(gpu, packet);
+    box_gpu_pcg_run(gpu, packet);
     box_gpu_copy(gpu, packet);
     box_gpu_upload(gpu, packet);
     box_gpu_scatter(gpu, packet);
@@ -1052,6 +1053,7 @@ static void box_gpu_fini(
         box_gpu_texture_fini(gpu);
         box_gpu_scatter_fini(gpu);
         box_gpu_grass_fini(gpu);
+        box_gpu_pcg_fini(gpu);
         box_gpu_terrain_fini(gpu);
         box_gpu_compose_fini(gpu);
         box_gpu_progress_fini(gpu);

@@ -385,6 +385,14 @@ bool box_render_view_sees(
     const float *center,
     float radius);
 
+/** Register the system that moves the batches of GPU placement of the pcg.Area entities into the
+ * packet and hands the results the backend read back to the areas (pcg.c).
+ *
+ * @param world The world
+ */
+void box_render_pcg_init(
+    ecs_world_t *world);
+
 /** Register the system that appends the heights of the terrain tiles that draw to the packet,
  * which the backend copies into the surface assets of their grid mesh (gpu_draw.c).
  *

@@ -435,6 +435,7 @@ typedef struct box_pcg_area_t {
     ecs_vec_t emitted;         /**< box_pcg_emitted_ent_t of what its layout emitted */
     int32_t modifiers;         /**< Terrain modifiers its layout emitted */
     int32_t areas;             /**< Terrain areas its layout emitted */
+    struct box_pcg_gpu_area_t *place; /**< Its placement on the GPU (place.c), NULL on the CPU */
     ecs_entity_t heights;      /**< Texture of the authored heights its layout reads, 0 for none */
     struct box_terrain_chain_t *chain; /**< Chain of the authored modifiers those read */
     uint64_t chain_key;        /**< Key of that chain, 0 for the height node */
@@ -492,6 +493,8 @@ typedef struct box_pcg_world_t {
     ecs_map_t pending;         /**< Entities whose kinds or place may have changed */
     ecs_map_t emitted;         /**< Terrain to the hash of the modifiers the layouts emitted on
                                 *   it */
+    struct box_pcg_queue_t *queue; /**< Batches of placement on the GPU (place.c), NULL before
+                               *   an area places on the GPU */
 } box_pcg_world_t;
 
 /** Mix values into a 64-bit id.
@@ -1303,6 +1306,79 @@ bool box_pcg_area_objects(
 void box_pcg_area_touch(
     box_pcg_area_t *a,
     const double rect[4]);
+
+/** Place the instances of an area on the GPU (place.c): compile its placement program, run the
+ * jobs of the tiles around the foci and make the records of the GPU its instances.
+ *
+ * @param world The world
+ * @param pw The relations
+ * @param config The area
+ * @param a The area runtime
+ * @param status Receives what the jobs did
+ * @return Whether it places on the GPU, false when it places on the CPU
+ */
+bool box_pcg_place_update(
+    ecs_world_t *world,
+    box_pcg_world_t *pw,
+    const PcgArea *config,
+    box_pcg_area_t *a,
+    PcgStatus *status);
+
+/** Run the batches of the areas that place on the GPU: apply the results read back, then queue
+ * the jobs the areas scheduled this frame.
+ *
+ * @param world The world
+ * @param pw The relations
+ */
+void box_pcg_place_frame(
+    ecs_world_t *world,
+    box_pcg_world_t *pw);
+
+/** Mark the tiles of an area that places on the GPU over a rectangle to run again.
+ *
+ * @param a The area runtime
+ * @param rect Absolute rectangle
+ */
+void box_pcg_place_touch(
+    box_pcg_area_t *a,
+    const double rect[4]);
+
+/** Get the objects an area that places on the GPU placed within a rectangle, from its records.
+ *
+ * @param a The area runtime
+ * @param rect Absolute rectangle
+ * @param limit Strata of the objects, below it
+ * @param out Receives box_pcg_object_t, appended
+ */
+void box_pcg_place_objects(
+    const box_pcg_area_t *a,
+    const double rect[4],
+    int32_t limit,
+    ecs_vec_t *out);
+
+/** Check whether an area places on the GPU.
+ *
+ * @param a The area runtime
+ * @return Whether it does
+ */
+bool box_pcg_place_active(
+    const box_pcg_area_t *a);
+
+/** Free the placement on the GPU of an area, releasing its instances when world is alive.
+ *
+ * @param world The world, NULL when it is deleted
+ * @param a The area runtime
+ */
+void box_pcg_place_free(
+    ecs_world_t *world,
+    box_pcg_area_t *a);
+
+/** Free the batches of placement on the GPU of the relations.
+ *
+ * @param pw The relations
+ */
+void box_pcg_place_world_fini(
+    box_pcg_world_t *pw);
 
 /** Free the cached objects of an area.
  *

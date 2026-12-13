@@ -403,6 +403,8 @@ ECS_STRUCT(PcgArea, {
     float budget_ms;     /**< Milliseconds of evaluation per frame without a ChunkGrid, 0 for
                           *   no limit; at least one chunk evaluates per frame */
     int32_t cap;         /**< Instances at most, 0 for no limit */
+    bool gpu;            /**< Place on the GPU in tiles around the foci, which the CPU does
+                          *   where the GPU cannot run the rules */
 });
 
 /** What the evaluations of a pcg.Area did, written by the engine next to it */

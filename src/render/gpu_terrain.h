@@ -328,6 +328,23 @@ void box_gpu_terrain_samples(
     box_gpu_t *gpu,
     const box_render_packet_t *packet);
 
+/** Run the batches of GPU placement of a packet (gpu_pcg.c) after box_gpu_terrain_samples bound
+ * their terrains, and take the records of the batches read back.
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ */
+void box_gpu_pcg_run(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet);
+
+/** Free the GPU placement of the backend.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_pcg_fini(
+    box_gpu_t *gpu);
+
 /** Get the bind group of a sampled terrain, for the passes whose compute or vertex stages read it
  * with terrain_sample.wgsl at the group of terrain_sample_layout.
  *

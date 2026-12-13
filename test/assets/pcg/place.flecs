@@ -1,0 +1,37 @@
+// A terrain of smooth hills sampled on the GPU for the Placement tests of
+// test/gpu/render/src/Placement.c, with a walker that is the focus at (32, 32). The tests add
+// the areas, which place the rules of test/assets/pcg/rules.flecs on the GPU.
+
+using box.transform
+using box.material
+using box.texture
+using box.terrain
+using box.camera
+using box.view
+using box.light
+using box.world
+
+place_hills {
+  broad  { nodes.Noise: {frequency: 0.004, octaves: 2, seed: 3} }
+  height { nodes.Multiply: {a: broad, b_value: {40, 40, 40, 40}} }
+  Terrain: {height: height, tile_size: 32, resolution: 33, levels: 4, lod_distance: 96,
+            min_height: -10, max_height: 60, budget: 64}
+  TerrainSampled
+  Rgb: {120, 140, 90}
+  PbrMaterial: {roughness: 1}
+}
+
+place_walker {
+  Position: {32, 30, 32}
+  Camera: {fov: 60, near_: 0.1, far_: 2000}
+  WorldFocus
+}
+
+place_view {
+  View: {camera: place_walker, clear: {enabled: true, color: {20, 30, 60, 255}}}
+}
+
+place_sun {
+  Rotation: {1.0, 0.6, 0}
+  DirectionalLight: {intensity: 3.14}
+}

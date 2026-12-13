@@ -17,7 +17,8 @@
             "../../../src/texture",
             "../../../src/geometry",
             "../../../src/spatial",
-            "../../../src/terrain"
+            "../../../src/terrain",
+            "../../../src/pcg"
         ]
     },
     "test": {
@@ -1908,6 +1909,21 @@
                     "grid_built_on_change",
                     "ground_layer",
                     "level"
+                ]
+            },
+            {
+                "id": "Placement",
+                "testcases": [
+                    "ids",
+                    "determinism",
+                    "order_independence",
+                    "no_doubles",
+                    "nested_clusters",
+                    "filters",
+                    "relations",
+                    "invalidation",
+                    "no_ground_readback",
+                    "program_count"
                 ]
             },
             {

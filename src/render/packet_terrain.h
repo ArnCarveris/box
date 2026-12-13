@@ -113,6 +113,20 @@ typedef struct box_render_terrain_index_t {
  * which only terrain_sample_level reads */
 #define BOX_RENDER_TERRAIN_SAMPLE_RESIDENT (0x80000000u)
 
+/** A batch of jobs of GPU placement of pcg.Area entities on a terrain (src/pcg/place.c), run by
+ * gpu_pcg.c after the terrain is bound */
+typedef struct box_render_pcg_batch_t {
+    uint64_t serial;        /**< Serial of the batch */
+    ecs_entity_t terrain;   /**< The terrain the jobs sample */
+    uint32_t inputs;        /**< Data offset of the inputs, input_words uint32_t */
+    uint32_t input_words;   /**< Words of the inputs: programs, jobs, work ranges, imports */
+    uint32_t passes;        /**< Data offset of the dispatches, pass_count * 8 uint32_t */
+    uint32_t pass_count;    /**< Dispatches */
+    int32_t jobs;           /**< Jobs */
+    uint32_t entry_words;   /**< Words of the entries of the jobs */
+    uint32_t record_words;  /**< Words of the counters and records of the jobs */
+} box_render_pcg_batch_t;
+
 /** A Terrain with TerrainSampled, whose tiles that draw the compute and vertex stages read by
  * world position (terrain_sample.wgsl).
  *

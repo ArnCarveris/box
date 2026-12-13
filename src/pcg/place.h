@@ -64,6 +64,69 @@
 #define BOX_PCG_COUNT_THINNED (3)
 #define BOX_PCG_COUNT_FILTERED (4)
 #define BOX_PCG_COUNT_MISSING (5)
+#define BOX_PCG_COUNT_OVERFLOW (6)
+
+/** Words of a record: x, y, z in the frame of the terrain, the rotation, the scale, the item and
+ * the id */
+#define BOX_PCG_REC_X (0)
+#define BOX_PCG_REC_Y (1)
+#define BOX_PCG_REC_Z (2)
+#define BOX_PCG_REC_ROTATION (3)
+#define BOX_PCG_REC_SCALE (6)
+#define BOX_PCG_REC_ITEM (7)
+#define BOX_PCG_REC_ID (8)
+
+/** Words of an entry: x, z, kinds, origin, rank, group, level (stratum plus one, 0 for an object
+ * placed by hand) and the next entry of its list, the job of an import */
+#define BOX_PCG_E_X (0)
+#define BOX_PCG_E_Z (1)
+#define BOX_PCG_E_KINDS (2)
+#define BOX_PCG_E_ORIGIN (4)
+#define BOX_PCG_E_RANK (6)
+#define BOX_PCG_E_GROUP (7)
+#define BOX_PCG_E_LEVEL (8)
+#define BOX_PCG_E_NEXT (9)
+
+/** End of a list of entries */
+#define BOX_PCG_NONE (0xFFFFFFFFu)
+
+/** Cells along an edge of the spatial grid of a job */
+#define BOX_PCG_GRID (16)
+
+/** Head words of a job: a head per list and cell */
+#define BOX_PCG_HEAD_WORDS (BOX_PCG_LISTS * BOX_PCG_GRID * BOX_PCG_GRID)
+
+/** Words of a job: program, class, tile, core, slabs, grid, level, margins */
+#define BOX_PCG_J_PROGRAM (0)
+#define BOX_PCG_J_CLASS (1)
+#define BOX_PCG_J_TILE (2)
+#define BOX_PCG_J_CORE (4)
+#define BOX_PCG_J_ENTRIES (8)
+#define BOX_PCG_J_ENTRY_CAP (9)
+#define BOX_PCG_J_RECORDS (10)
+#define BOX_PCG_J_RECORD_CAP (11)
+#define BOX_PCG_J_GRID (12)
+#define BOX_PCG_J_LEVEL (15)
+#define BOX_PCG_J_NEED (16)
+#define BOX_PCG_J_PRE (24)
+
+/** Words of a work range: job, root node, first cell, cells, first thread, whether it counts */
+#define BOX_PCG_W0_JOB (0)
+#define BOX_PCG_W0_NODE (1)
+#define BOX_PCG_W0_CELL (2)
+#define BOX_PCG_W0_SIZE (4)
+#define BOX_PCG_W0_THREAD (6)
+#define BOX_PCG_W0_COUNT (7)
+
+/** Modes of a dispatch */
+#define BOX_PCG_PASS_PREPARE (0u)
+#define BOX_PCG_PASS_IMPORT (1u)
+#define BOX_PCG_PASS_PRE (2u)
+#define BOX_PCG_PASS_WALK (3u)
+
+/** Words of a dispatch: mode, stratum, first word of its work or imports, ranges or imports,
+ * threads, threads of a row of workgroups, jobs, first word of the jobs */
+#define BOX_PCG_PASS_WORDS (8)
 
 /** Grid lists of a job: imported objects, candidates of thinned groups, then one per stratum */
 #define BOX_PCG_LIST_IMPORT (0)
@@ -78,6 +141,24 @@
 
 /** Jobs of a batch at most */
 #define BOX_PCG_BATCH_JOBS (16)
+
+/** Jobs of placement on the GPU for a terrain, built on the main thread for one frame */
+typedef struct box_pcg_batch_t {
+    uint64_t serial;           /**< Serial of the batch, nonzero */
+    ecs_entity_t terrain;      /**< Terrain the jobs sample */
+    ecs_vec_t inputs;          /**< uint32_t: programs, jobs, work ranges and imports */
+    ecs_vec_t passes;          /**< uint32_t, BOX_PCG_PASS_WORDS per dispatch */
+    int32_t jobs;              /**< Jobs */
+    uint32_t entry_words;      /**< Words of the entries of the jobs */
+    uint32_t record_words;     /**< Words of the counters and records of the jobs */
+} box_pcg_batch_t;
+
+/** The counters and records of a batch the GPU ran, read back */
+typedef struct box_pcg_result_t {
+    uint64_t serial;           /**< Serial of the batch */
+    uint32_t *words;           /**< Counters and records of the jobs, NULL when it failed */
+    uint32_t count;            /**< Words */
+} box_pcg_result_t;
 
 /** A 64 bit id as two 32 bit words, as WGSL holds it */
 typedef struct box_pcg_id_t {
@@ -313,5 +394,44 @@ const uint32_t* box_pcg_gpu_node(
 uint32_t box_pcg_gpu_header(
     const box_pcg_gpu_t *p,
     int32_t word);
+
+/** Take the batches of placement the areas queued for the GPU this frame, which marks that a
+ * GPU backend runs them.
+ *
+ * @param world The world
+ * @param out Receives box_pcg_batch_t, owned by the caller (box_pcg_batch_fini)
+ */
+void box_pcg_place_take(
+    ecs_world_t *world,
+    ecs_vec_t *out);
+
+/** Hand the results of batches back to the areas, which apply them in their next update.
+ *
+ * @param world The world
+ * @param results The box_pcg_result_t, whose words the areas take
+ * @param count Number of results
+ */
+void box_pcg_place_deliver(
+    ecs_world_t *world,
+    box_pcg_result_t *results,
+    int32_t count);
+
+/** Set how the jobs of placement on the GPU are batched, for tests.
+ *
+ * @param world The world
+ * @param jobs Jobs of a batch at most, 0 for BOX_PCG_BATCH_JOBS
+ * @param shuffle Seed of the order of the jobs in a batch, 0 for the nearest tiles first
+ */
+void box_pcg_place_order(
+    ecs_world_t *world,
+    int32_t jobs,
+    uint32_t shuffle);
+
+/** Free a batch.
+ *
+ * @param b The batch
+ */
+void box_pcg_batch_fini(
+    box_pcg_batch_t *b);
 
 #endif
