@@ -74,28 +74,6 @@ WGPURenderPipeline box_gpu_forward_pipeline_mirrored(
  * @param inv_view_proj Clip to world space of the reflection
  * @return Whether the sky was drawn
  */
-/** Record the cloud buffer of one of the planar reflections of a view at half the size of its
- * image, which box_gpu_atmosphere_draw_sky_mirrored reads in the same frame.
- *
- * @param gpu The backend
- * @param t The target
- * @param encoder The encoder, outside a pass
- * @param v The view
- * @param mirror Slot of the reflection in the view, below BOX_PLANAR_REFLECTION_MAX
- * @param inv_view_proj Clip to world space of the reflection
- * @param width Width of the image of the reflection
- * @param height Height of the image of the reflection
- */
-void box_gpu_atmosphere_mirror_clouds(
-    box_gpu_t *gpu,
-    const box_gpu_target_t *t,
-    WGPUCommandEncoder encoder,
-    const box_render_view_t *v,
-    int32_t mirror,
-    mat4 inv_view_proj,
-    uint32_t width,
-    uint32_t height);
-
 bool box_gpu_atmosphere_draw_sky_mirrored(
     box_gpu_t *gpu,
     const box_gpu_target_t *t,

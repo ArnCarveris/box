@@ -321,8 +321,8 @@ static int32_t box_render_redraw_settle(
 }
 
 /** Sum the backend counters of the work of the backend itself that views sample: pipelines and
- * shader modules that became ready, texture graph evaluations and blends, atmosphere LUTs,
- * texture blend arrays and probe captures.
+ * shader modules that became ready, texture graph evaluations and blends, atmosphere LUTs, cloud
+ * domes, texture blend arrays and probe captures.
  *
  * @param world The world
  * @return The sum, 0 without the GPU backend
@@ -335,7 +335,8 @@ static int64_t box_render_redraw_backend(
     if (box_render_gpu_stats(world, &stats)) {
         const box_render_gpu_counters_t *c = &stats.count;
         result = c->pipelines + c->compiles + c->shader_errors + c->texture_graph_evaluations +
-            c->texture_graph_blends + c->atmosphere_builds + c->blend_builds + c->probes;
+            c->texture_graph_blends + c->atmosphere_builds + c->cloud_dome_rows +
+            c->blend_builds + c->probes;
     }
 
     return result;

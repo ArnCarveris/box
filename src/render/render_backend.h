@@ -125,6 +125,8 @@ typedef struct box_render_gpu_counters_t {
     int64_t atmosphere_views;   /**< Views and targets whose sky view and aerial perspective
                                  *   exist */
     int64_t atmosphere_builds;  /**< Times the LUTs of an atmosphere were built */
+    int64_t cloud_dome_rows;    /**< Rows of the cloud domes of the views made, the passes that
+                                 *   light the cloud layers of a sky */
     int64_t atmosphere_ns[BOX_RENDER_ATMOS_PASSES]; /**< GPU time of each atmosphere pass the
                                  *   GPU profile measured, by box_render_atmos_pass_t, 0 without
                                  *   timestamp queries */

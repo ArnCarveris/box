@@ -12,6 +12,7 @@
 #include "packet_atmosphere.h"
 #include "packet_effect.h"
 #include "gpu_atmosphere.h"
+#include "gpu_cloud_dome.h"
 #include "gpu_planar.h"
 #include "gpu_texture.h"
 
@@ -49,39 +50,14 @@
 /** Binding of the mip a cloud mip pass reads */
 #define BOX_GPU_ATMOS_LIT_SRC (15)
 
-/** Binding of the cloud buffer of the sky draw */
-#define BOX_GPU_ATMOS_CLOUD_BUFFER (13)
+/** Binding of the cloud dome of the sky draw */
+#define BOX_GPU_ATMOS_CLOUD_DOME (13)
+
+/** Binding of the storage target of the environment cubemap and of the cloud dome */
+#define BOX_GPU_ATMOS_ARRAY_OUT (7)
 
 /** Invocations per axis of a workgroup, along x and y */
 #define BOX_GPU_ATMOS_GROUP (8)
-
-/** A cloud layer of the sky draw, as CloudLayer in etc/shaders/atmosphere.wgsl */
-typedef struct box_gpu_atmos_cloud_t {
-    float plane[4];                 /**< Height above the camera, one over the size, texture
-                                     *   coordinate of the camera */
-    float shape[4];                 /**< Threshold, softness, density, w unused */
-    float tint[4];                  /**< Linear tint, w unused */
-    float tile[4];                  /**< Weather tile of the camera along X and Z, zw unused */
-} box_gpu_atmos_cloud_t;
-
-/** Uniforms of an atmosphere pass, as Atmosphere in etc/shaders/atmosphere.wgsl */
-typedef struct box_gpu_atmos_uniforms_t {
-    box_render_atmosphere_desc_t medium; /**< The medium, the uniforms of the scene LUTs */
-    float sun[4];                   /**< Direction toward the sun */
-    float sun_color[4];             /**< Top of atmosphere irradiance of the sun */
-    float night[4];                 /**< Night floor of the sky view */
-    float view[4];                  /**< Altitude, Mie anisotropy, aerial distance and intensity */
-    float sun_disk[4];              /**< Cosine and sine of the sun radius, disk intensity */
-    float moon[4];                  /**< Direction toward the moon, its illumination */
-    float moon_color[4];            /**< Top of atmosphere irradiance of the moon */
-    float moon_disk[4];             /**< Cosine and sine of the moon radius, disk intensity
-                                     *   times albedo, earthshine */
-    mat4 inv_view_proj;             /**< Clip to world space of the view */
-    float fog_light[4];             /**< Direction toward the main light, its horizon fade */
-    float fog_moon[4];              /**< Radiance toward the moon as the main light, 1 if it is */
-    float clouds[4];                /**< Cloud layers of the sky draw, km per world unit */
-    box_gpu_atmos_cloud_t cloud_layers[BOX_CLOUD_LAYER_MAX]; /**< By ascending altitude */
-} box_gpu_atmos_uniforms_t;
 
 _Static_assert(sizeof(box_gpu_atmos_uniforms_t) <= BOX_GPU_ATMOS_UNIFORMS,
     "the uniforms of an atmosphere pass fit its buffer");
@@ -135,18 +111,9 @@ typedef struct box_gpu_atmos_view_t {
     box_gpu_group_t sky_group;      /**< Bind group of its sky draw */
     WGPUTextureView lit[BOX_CLOUD_LAYER_MAX]; /**< Baked cloud layers of the uniforms, NULL
                                      *   for none */
-    WGPUTexture mirror_clouds[BOX_PLANAR_REFLECTION_MAX]; /**< Cloud buffer of each planar
-                                     *   reflection slot, created on use */
-    WGPUTextureView mirror_cloud_views[BOX_PLANAR_REFLECTION_MAX]; /**< Their views */
-    uint32_t mirror_cloud_size[BOX_PLANAR_REFLECTION_MAX][2]; /**< Their sizes */
-    int64_t mirror_cloud_frame[BOX_PLANAR_REFLECTION_MAX]; /**< Frame each was written */
-    box_gpu_group_t mirror_cloud_groups[BOX_PLANAR_REFLECTION_MAX]; /**< Bind group of the
-                                     *   cloud pass of each */
-    WGPUTexture cloud;              /**< Cloud layers at half resolution, created on use */
-    WGPUTextureView cloud_view;     /**< View sampled and written */
-    uint32_t cloud_width;           /**< Width of cloud in texels */
-    uint32_t cloud_height;          /**< Height of cloud in texels */
-    bool cloud_stale;               /**< cloud does not hold the cloud layers of the uniforms */
+    box_gpu_cloud_dome_t dome;      /**< Its cloud domes */
+    WGPUBuffer dome_uniforms;       /**< Uniforms of the passes that make a dome, created on
+                                     *   use */
     box_gpu_group_t mirror_groups[BOX_PLANAR_REFLECTION_MAX]; /**< Bind group of the sky draw
                                      *   of each planar reflection slot */
 } box_gpu_atmos_view_t;
@@ -186,7 +153,7 @@ struct box_gpu_atmos_t {
     WGPUPipelineLayout sky_pipeline_layout; /**< Layout of the sky draw */
     box_gpu_pipeline_set_t sky_pipelines; /**< The sky draw per color format */
     WGPUTextureView placeholder_view; /**< Volume bound by views without aerial perspective */
-    WGPUTextureView placeholder_2d; /**< Cloud buffer bound by views without one */
+    WGPUTextureView placeholder_dome; /**< Cloud dome bound by views without one */
     ecs_vec_t env_requests;         /**< box_gpu_atmos_env_request_t that wait for their render */
 };
 
@@ -254,8 +221,8 @@ static WGPUBuffer box_gpu_atmos_uniform_buffer(
  * scattering at 3, the aerial perspective, the fog and the environment the sky view at 4.
  *
  * The 2D LUTs and the fog color are written at 5, the aerial perspective volume at 6, the
- * cubemap of an environment at 7. The environment also binds the cloud layers as the sky draw
- * does: their sampler at 8 and their textures from BOX_GPU_ATMOS_CLOUD_BINDING.
+ * cubemap of an environment and the cloud dome of a view at 7. Both also bind the cloud layers
+ * as the sky draw does: their sampler at 8, their textures from BOX_GPU_ATMOS_CLOUD_BINDING.
  *
  * @param gpu The backend
  * @param a The atmosphere state
@@ -307,9 +274,10 @@ static void box_gpu_atmos_layout(
             WGPUTextureViewDimension_2D);
     }
 
-    if (pass == BOX_RENDER_ATMOS_ENVIRONMENT) {
-        entries[count ++] = box_gpu_entry_storage_texture(7, comp,
-            WGPUStorageTextureAccess_WriteOnly, BOX_GPU_ENVIRONMENT_FORMAT,
+    if (pass == BOX_RENDER_ATMOS_ENVIRONMENT || pass == BOX_RENDER_ATMOS_CLOUDS) {
+        entries[count ++] = box_gpu_entry_storage_texture(BOX_GPU_ATMOS_ARRAY_OUT, comp,
+            WGPUStorageTextureAccess_WriteOnly, pass == BOX_RENDER_ATMOS_CLOUDS
+                ? BOX_GPU_ATMOS_FORMAT : BOX_GPU_ENVIRONMENT_FORMAT,
             WGPUTextureViewDimension_2DArray);
         entries[count ++] = box_gpu_entry_sampler(8, comp, WGPUSamplerBindingType_Filtering);
         for (i = 0; i < BOX_CLOUD_LAYER_MAX; i ++) {
@@ -323,15 +291,6 @@ static void box_gpu_atmos_layout(
     } else {
         entries[count ++] = box_gpu_entry_storage_texture(5, comp,
             WGPUStorageTextureAccess_WriteOnly, BOX_GPU_ATMOS_FORMAT, WGPUTextureViewDimension_2D);
-    }
-
-    if (pass == BOX_RENDER_ATMOS_CLOUDS) {
-        entries[count ++] = box_gpu_entry_sampler(8, comp, WGPUSamplerBindingType_Filtering);
-        for (i = 0; i < BOX_CLOUD_LAYER_MAX; i ++) {
-            entries[count ++] = box_gpu_entry_texture(
-                (uint32_t)(BOX_GPU_ATMOS_CLOUD_BINDING + i), comp, WGPUTextureSampleType_Float,
-                WGPUTextureViewDimension_2D);
-        }
     }
 
 create:
@@ -368,8 +327,8 @@ static void box_gpu_atmos_sky_layout(
             WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D);
     }
 
-    entries[5 + BOX_CLOUD_LAYER_MAX] = box_gpu_entry_texture(BOX_GPU_ATMOS_CLOUD_BUFFER, frag,
-        WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D);
+    entries[5 + BOX_CLOUD_LAYER_MAX] = box_gpu_entry_texture(BOX_GPU_ATMOS_CLOUD_DOME, frag,
+        WGPUTextureSampleType_Float, WGPUTextureViewDimension_2DArray);
     a->sky_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 6 + BOX_CLOUD_LAYER_MAX,
             .entries = entries });
@@ -403,9 +362,9 @@ void box_gpu_atmosphere_init(
         .format = BOX_GPU_ATMOS_FORMAT,
         .dimension = WGPUTextureViewDimension_3D
     });
-    a->placeholder_2d = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
+    a->placeholder_dome = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
         .format = BOX_GPU_ATMOS_FORMAT,
-        .dimension = WGPUTextureViewDimension_2D
+        .dimension = WGPUTextureViewDimension_2DArray
     });
     gpu->atmosphere = a;
 }
@@ -445,12 +404,8 @@ static void box_gpu_atmos_view_free(
     box_gpu_texture_release(&v->sky, &v->sky_view);
     box_gpu_texture_release(&v->aerial, &v->aerial_view);
     box_gpu_texture_release(&v->fog, &v->fog_view);
-    box_gpu_texture_release(&v->cloud, &v->cloud_view);
-    for (int32_t i = 0; i < BOX_PLANAR_REFLECTION_MAX; i ++) {
-        box_gpu_texture_release(&v->mirror_clouds[i], &v->mirror_cloud_views[i]);
-        box_gpu_group_release(&v->mirror_cloud_groups[i]);
-    }
-
+    box_gpu_cloud_dome_fini(&v->dome);
+    BOX_GPU_RELEASE(v->dome_uniforms, wgpuBufferRelease);
     wgpuBufferRelease(v->uniforms);
     for (int32_t i = 0; i < BOX_PLANAR_REFLECTION_MAX; i ++) {
         BOX_GPU_RELEASE(v->mirrors[i], wgpuBufferRelease);
@@ -776,6 +731,8 @@ static void box_gpu_atmos_cloud_layers(
         glm_vec3_copy(ECS_CONST_CAST(float*, l->tint), c->tint);
         c->tile[0] = (float)l->tile[0];
         c->tile[1] = (float)l->tile[1];
+        c->tile[2] = l->offset[0] * l->inv_size;
+        c->tile[3] = l->offset[1] * l->inv_size;
         textures[written ++] = l->texture;
     }
 
@@ -1289,36 +1246,46 @@ static box_gpu_atmos_view_t* box_gpu_atmos_view(
     return result;
 }
 
-/** Record the cloud pass of a view whose sky draw reads its cloud layers at half resolution,
- * when its uniforms changed since the pass last ran.
+/** Record the rows of a cloud dome of a view planned for this frame, after its sky view LUT, and
+ * let the dome replace the front one once its last row is made.
  *
  * @param gpu The backend
  * @param encoder The encoder of the frame
  * @param l The LUTs of its atmosphere
  * @param s The view
+ * @param plan The rows (box_gpu_cloud_dome_plan)
  */
-static void box_gpu_atmos_view_clouds(
+static void box_gpu_atmos_dome_record(
     box_gpu_t *gpu,
     WGPUCommandEncoder encoder,
     const box_gpu_atmos_luts_t *l,
-    box_gpu_atmos_view_t *s)
+    box_gpu_atmos_view_t *s,
+    const box_gpu_cloud_dome_plan_t *plan)
 {
     box_gpu_atmos_t *a = gpu->atmosphere;
-    if (!s->cloud_stale || s->last.clouds[2] <= 0) {
+    box_gpu_atmos_uniforms_t u;
+    if (plan->dome < 0) {
         goto done;
     }
 
-    WGPUBindGroupEntry cloud[6 + BOX_CLOUD_LAYER_MAX] = {
-        { .binding = 0, .buffer = s->uniforms, .size = sizeof(box_gpu_atmos_uniforms_t) },
+    if (!s->dome_uniforms) {
+        s->dome_uniforms = box_gpu_atmos_uniform_buffer(gpu);
+    }
+
+    box_gpu_cloud_dome_pass(&s->dome, plan, &u);
+    box_gpu_queue_write_buffer(gpu->queue, s->dome_uniforms, 0, &u, sizeof(u));
+    WGPUBindGroupEntry entries[6 + BOX_CLOUD_LAYER_MAX] = {
+        { .binding = 0, .buffer = s->dome_uniforms, .size = sizeof(box_gpu_atmos_uniforms_t) },
         { .binding = 1, .textureView = l->transmittance_view },
         { .binding = 2, .sampler = a->sampler },
         { .binding = 4, .textureView = s->sky_view },
-        { .binding = 5, .textureView = s->cloud_view }
+        { .binding = BOX_GPU_ATMOS_ARRAY_OUT, .textureView = s->dome.views[plan->dome] }
     };
-    box_gpu_atmos_lit_bindings(gpu, s->lit, &cloud[5]);
-    box_gpu_atmos_dispatch(gpu, encoder, BOX_RENDER_ATMOS_CLOUDS, s->groups, cloud,
-        6 + BOX_CLOUD_LAYER_MAX, s->cloud_width, s->cloud_height, 1);
-    s->cloud_stale = false;
+    box_gpu_atmos_lit_bindings(gpu, s->lit, &entries[5]);
+    box_gpu_atmos_dispatch(gpu, encoder, BOX_RENDER_ATMOS_CLOUDS, s->groups, entries,
+        6 + BOX_CLOUD_LAYER_MAX, s->dome.size, plan->rows, (uint32_t)s->dome.layers);
+    gpu->pending.cloud_dome_rows += plan->rows;
+    box_gpu_cloud_dome_made(&s->dome, plan, s->clouds);
 done:
     return;
 }
@@ -1339,6 +1306,10 @@ static bool box_gpu_atmos_sky_equal(
     ecs_os_memset_n(y.clouds, 0, float, 4);
     ecs_os_memset_n(x.cloud_layers, 0, box_gpu_atmos_cloud_t, BOX_CLOUD_LAYER_MAX);
     ecs_os_memset_n(y.cloud_layers, 0, box_gpu_atmos_cloud_t, BOX_CLOUD_LAYER_MAX);
+    ecs_os_memset_n(x.dome, 0, float, 4);
+    ecs_os_memset_n(y.dome, 0, float, 4);
+    ecs_os_memset(x.dome_uv, 0, ECS_SIZEOF(x.dome_uv));
+    ecs_os_memset(y.dome_uv, 0, ECS_SIZEOF(y.dome_uv));
 
     return !ecs_os_memcmp(&x, &y, sizeof(x));
 }
@@ -1459,31 +1430,11 @@ void box_gpu_atmosphere_view(
     glm_mat4_inv(view_proj, u.inv_view_proj);
     box_gpu_atmos_clouds(gpu, v, s, &u);
     box_gpu_atmos_lits(gpu, encoder, &u, s->clouds, s->lit);
-    uint32_t cw = (uint32_t)((t->desc.render_width + 1) / 2);
-    uint32_t ch = (uint32_t)((t->desc.render_height + 1) / 2);
-    bool cloud_resized = false;
-    bool cloud_size = cw != s->cloud_width || ch != s->cloud_height;
-    if (u.clouds[0] > 0 && cw && ch && cloud_size) {
-        box_gpu_texture_release(&s->cloud, &s->cloud_view);
-        box_gpu_group_release(&s->groups[BOX_RENDER_ATMOS_CLOUDS]);
-        s->cloud = box_gpu_atmos_texture(gpu, cw, ch, 1, &s->cloud_view);
-        s->cloud_width = cw;
-        s->cloud_height = ch;
-        cloud_resized = true;
-    }
-
-    if (u.clouds[0] > 0 && s->cloud) {
-        u.clouds[2] = 1;
-    }
-
     bool fog = box_gpu_atmos_has_fog(packet, v);
     bool same = s->luts == l && s->builds == l->builds && s->revision == a->pipelines.revision;
+    box_gpu_cloud_dome_plan_t plan = box_gpu_cloud_dome_plan(gpu, &s->dome, &u, s->clouds,
+        box_gpu_cloud_dome_size((float)t->desc.render_height, proj), same);
     bool sky_same = same && box_gpu_atmos_sky_equal(&u, &s->last);
-    if (cloud_resized || !same || ecs_os_memcmp(&u, &s->last, sizeof(u))) {
-        box_gpu_queue_write_buffer(gpu->queue, s->uniforms, 0, &u, sizeof(u));
-        s->last = u;
-        s->cloud_stale = true;
-    }
 
     if (sky_same) {
         if (fog && s->fog_written) {
@@ -1493,8 +1444,8 @@ void box_gpu_atmosphere_view(
             s->fog_written = true;
         }
 
-        box_gpu_atmos_view_clouds(gpu, encoder, l, s);
-        goto done;
+        box_gpu_atmos_dome_record(gpu, encoder, l, s, &plan);
+        goto uniforms;
     }
 
     s->luts = l;
@@ -1527,7 +1478,14 @@ void box_gpu_atmosphere_view(
         box_gpu_atmos_fog(gpu, encoder, packet, l, s);
     }
 
-    box_gpu_atmos_view_clouds(gpu, encoder, l, s);
+    box_gpu_atmos_dome_record(gpu, encoder, l, s, &plan);
+uniforms:
+    box_gpu_cloud_dome_uniforms(&s->dome, &u);
+    if (ecs_os_memcmp(&u, &s->last, sizeof(u))) {
+        box_gpu_queue_write_buffer(gpu->queue, s->uniforms, 0, &u, sizeof(u));
+        s->last = u;
+    }
+
 done:
     return;
 }
@@ -1618,7 +1576,6 @@ static WGPURenderPipeline box_gpu_atmos_sky_pipeline(
  * @param s The sky view of the view
  * @param uniforms The uniforms the sky reads
  * @param slot Slot of the bind group of the draw
- * @param clouds Cloud buffer of the draw, NULL for none
  * @return Whether the sky was drawn
  */
 static bool box_gpu_atmos_sky_record(
@@ -1628,8 +1585,7 @@ static bool box_gpu_atmos_sky_record(
     box_gpu_atmos_luts_t *l,
     box_gpu_atmos_view_t *s,
     WGPUBuffer uniforms,
-    box_gpu_group_t *slot,
-    WGPUTextureView clouds)
+    box_gpu_group_t *slot)
 {
     box_gpu_atmos_t *a = gpu->atmosphere;
     WGPURenderPipeline pipeline = box_gpu_atmos_sky_pipeline(gpu, a, format);
@@ -1646,8 +1602,8 @@ static bool box_gpu_atmos_sky_record(
     };
     box_gpu_atmos_lit_bindings(gpu, s->lit, &entries[4]);
     entries[5 + BOX_CLOUD_LAYER_MAX] = (WGPUBindGroupEntry){
-        .binding = BOX_GPU_ATMOS_CLOUD_BUFFER,
-        .textureView = clouds ? clouds : a->placeholder_2d };
+        .binding = BOX_GPU_ATMOS_CLOUD_DOME,
+        .textureView = s->dome.front >= 0 ? s->dome.views[s->dome.front] : a->placeholder_dome };
 
     WGPUBindGroup group = box_gpu_group_get(gpu, slot, a->sky_layout, entries,
         6 + BOX_CLOUD_LAYER_MAX);
@@ -1675,77 +1631,17 @@ bool box_gpu_atmosphere_draw_sky_mirrored(
         goto done;
     }
 
-    bool buffered = s->mirror_cloud_views[mirror] &&
-        s->mirror_cloud_frame[mirror] == s->frame;
     box_gpu_atmos_uniforms_t u = s->last;
     glm_mat4_copy(inv_view_proj, u.inv_view_proj);
-    u.clouds[2] = buffered ? 1.0f : 0.0f;
     if (!s->mirrors[mirror]) {
         s->mirrors[mirror] = box_gpu_atmos_uniform_buffer(gpu);
     }
 
     box_gpu_queue_write_buffer(gpu->queue, s->mirrors[mirror], 0, &u, sizeof(u));
     result = box_gpu_atmos_sky_record(gpu, pass, format, l, s, s->mirrors[mirror],
-        &s->mirror_groups[mirror], buffered ? s->mirror_cloud_views[mirror] : NULL);
+        &s->mirror_groups[mirror]);
 done:
     return result;
-}
-
-void box_gpu_atmosphere_mirror_clouds(
-    box_gpu_t *gpu,
-    const box_gpu_target_t *t,
-    WGPUCommandEncoder encoder,
-    const box_render_view_t *v,
-    int32_t mirror,
-    mat4 inv_view_proj,
-    uint32_t width,
-    uint32_t height)
-{
-    box_gpu_atmos_t *a = gpu->atmosphere;
-    box_gpu_atmos_luts_t *l = v->atmos.sky ? box_gpu_atmos_luts_ready(a, v->atmosphere) : NULL;
-    box_gpu_atmos_view_t *s = l ? box_gpu_atmos_view_find(a, t, v) : NULL;
-    uint32_t w = (width + 1) / 2, h = (height + 1) / 2;
-    if (!s || mirror < 0 || mirror >= BOX_PLANAR_REFLECTION_MAX || s->last.clouds[0] <= 0 ||
-        !w || !h)
-    {
-        goto done;
-    }
-
-    if (s->mirror_cloud_size[mirror][0] != w || s->mirror_cloud_size[mirror][1] != h) {
-        box_gpu_texture_release(&s->mirror_clouds[mirror], &s->mirror_cloud_views[mirror]);
-        box_gpu_group_release(&s->mirror_cloud_groups[mirror]);
-        s->mirror_clouds[mirror] = box_gpu_atmos_texture(gpu, w, h, 1,
-            &s->mirror_cloud_views[mirror]);
-        s->mirror_cloud_size[mirror][0] = w;
-        s->mirror_cloud_size[mirror][1] = h;
-    }
-
-    box_gpu_atmos_uniforms_t u = s->last;
-    glm_mat4_copy(inv_view_proj, u.inv_view_proj);
-    u.clouds[2] = 1.0f;
-    if (!s->mirrors[mirror]) {
-        s->mirrors[mirror] = box_gpu_atmos_uniform_buffer(gpu);
-    }
-
-    box_gpu_queue_write_buffer(gpu->queue, s->mirrors[mirror], 0, &u, sizeof(u));
-    WGPUBindGroupEntry cloud[6 + BOX_CLOUD_LAYER_MAX] = {
-        { .binding = 0, .buffer = s->mirrors[mirror], .size = sizeof(u) },
-        { .binding = 1, .textureView = l->transmittance_view },
-        { .binding = 2, .sampler = a->sampler },
-        { .binding = 4, .textureView = s->sky_view },
-        { .binding = 5, .textureView = s->mirror_cloud_views[mirror] }
-    };
-    box_gpu_atmos_lit_bindings(gpu, s->lit, &cloud[5]);
-    WGPUBindGroup group = box_gpu_group_get(gpu, &s->mirror_cloud_groups[mirror],
-        a->layouts[BOX_RENDER_ATMOS_CLOUDS], cloud, 6 + BOX_CLOUD_LAYER_MAX);
-    WGPUComputePassEncoder cp = box_gpu_atmos_begin(gpu, a, encoder, BOX_RENDER_ATMOS_CLOUDS);
-    box_gpu_compute_bind_group(cp, 0, group, 0, NULL);
-    box_gpu_compute_dispatch(cp, (w + BOX_GPU_ATMOS_GROUP - 1) / BOX_GPU_ATMOS_GROUP,
-        (h + BOX_GPU_ATMOS_GROUP - 1) / BOX_GPU_ATMOS_GROUP, 1);
-    box_gpu_compute_pass_end(cp);
-    s->mirror_cloud_frame[mirror] = s->frame;
-done:
-    return;
 }
 
 bool box_gpu_atmosphere_draw_sky(
@@ -1759,8 +1655,7 @@ bool box_gpu_atmosphere_draw_sky(
     box_gpu_atmos_luts_t *l = v->atmos.sky ? box_gpu_atmos_luts_ready(a, v->atmosphere) : NULL;
     box_gpu_atmos_view_t *s = l ? box_gpu_atmos_view_find(a, t, v) : NULL;
 
-    return s && box_gpu_atmos_sky_record(gpu, pass, format, l, s, s->uniforms, &s->sky_group,
-        s->cloud_view);
+    return s && box_gpu_atmos_sky_record(gpu, pass, format, l, s, s->uniforms, &s->sky_group);
 }
 
 WGPUTexture box_gpu_atmosphere_lut(
