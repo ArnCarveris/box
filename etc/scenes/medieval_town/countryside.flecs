@@ -9,10 +9,13 @@ countryside_rules {
   Shrub { pcg.Kind: {radius: 0.8} }
   Boulder { pcg.Kind: {radius: 1} }
 
+  Undergrowth { pcg.Kind: {radius: 0.4} }
+
   OakTree {
     pcg.Rule
     tree {
-      pcg.Place: {items: [{townv2_OakA, 3}, {townv2_OakB, 2}, {townv2_OakC, 2}, {townv2_Lime, 1}],
+      pcg.Place: {items: [{townv2_OakA, 3}, {townv2_OakB, 2}, {townv2_OakC, 2}, {townv2_Lime, 1}, {flora_Beech, 2},
+        {flora_AshA, 2}, {flora_AshB, 1}, {flora_CopperBeech, 0.4}, {flora_Turning, 0.6}],
         scale: {0.8, 1.3}, sink: 0.1, kinds: [Tree]}
     }
   }
@@ -20,7 +23,15 @@ countryside_rules {
   BirchTree {
     pcg.Rule
     tree {
-      pcg.Place: {items: [{townv2_BirchA, 2}, {townv2_BirchB, 1}], scale: {0.85, 1.2}, sink: 0.1,
+      pcg.Place: {items: [{townv2_BirchA, 2}, {townv2_BirchB, 1}], scale: {0.8, 1.25}, sink: 0.1,
+        kinds: [Tree]}
+    }
+  }
+
+  PineTree {
+    pcg.Rule
+    tree {
+      pcg.Place: {items: [{flora_PineA, 3}, {flora_PineB, 3}, {flora_Spruce, 2}], scale: {0.8, 1.3}, sink: 0.1,
         kinds: [Tree]}
     }
   }
@@ -28,16 +39,60 @@ countryside_rules {
   AlderTree {
     pcg.Rule
     tree {
-      pcg.Place: {items: [{townv2_AlderA, 2}, {townv2_AlderB, 2}], scale: {0.8, 1.25}, sink: 0.1,
-        kinds: [Tree]}
+      pcg.Place: {items: [{townv2_AlderA, 2}, {townv2_AlderB, 2}, {flora_WillowA, 2}, {flora_WillowB, 2},
+        {flora_Poplar, 1}], scale: {0.8, 1.2}, sink: 0.1, kinds: [Tree]}
+    }
+  }
+
+  SmallTree {
+    pcg.Rule
+    tree {
+      pcg.Place: {items: [{flora_ThornA, 2}, {flora_ThornB, 2}, {flora_Elder, 1}, {flora_HazelA, 1}],
+        scale: {0.85, 1.2}, sink: 0.08, kinds: [Tree]}
     }
   }
 
   Thicket {
     pcg.Rule
     bush {
-      pcg.Place: {items: [{townv2_BushA, 3}, {townv2_BushB, 2}], scale: {0.6, 1.35}, sink: 0.15,
-        kinds: [Shrub]}
+      pcg.Place: {items: [{flora_HazelA, 3}, {flora_HazelB, 3}, {flora_Hawthorn, 2}, {flora_Elder, 2},
+        {flora_Blackthorn, 2}, {flora_Bramble, 2}, {flora_Broom, 1}, {townv2_BushA, 1}, {townv2_BushB, 1}],
+        scale: {0.7, 1.3}, sink: 0.12, kinds: [Shrub]}
+    }
+  }
+
+  WaterScrub {
+    pcg.Rule
+    bush {
+      pcg.Place: {items: [{flora_Elder, 2}, {flora_HazelB, 2}, {flora_BrambleLow, 2}, {flora_Bramble, 1},
+        {flora_Tussock, 3}], scale: {0.75, 1.25}, sink: 0.1, kinds: [Shrub]}
+    }
+  }
+
+  Floor {
+    pcg.Rule
+    item {
+      pcg.Place: {items: [{flora_Bracken, 5}, {flora_Fern, 4}, {flora_BrambleLow, 3}, {flora_Bramble, 1},
+        {flora_FernSmall, 1}, {flora_LogA, 1}, {flora_LogB, 1}, {flora_Stump, 1}],
+        scale: {0.9, 1.45}, sink: 0.05, kinds: [Undergrowth]}
+    }
+  }
+
+  FloorPatch {
+    pcg.Rule
+    plants {
+      pcg.Cluster: {count: {2, 4}, radius: 1.6, emit: Floor}
+      pcg.When: {slope: {max: 30, fade: 6},
+        relations: [{kind: Tree, min: 0.6}, {kind: Shrub, min: 0.8}, {kind: Undergrowth, min: 0.65},
+          {kind: terrain_biomes.road, min: 2}, {kind: terrain_biomes.track, min: 1.5}]}
+    }
+  }
+
+  Wildflowers {
+    pcg.Rule
+    item {
+      pcg.Place: {items: [{flora_FlowersWhite, 3}, {flora_FlowersYellow, 3}, {flora_FlowersRed, 2},
+        {flora_FlowersBlue, 2}, {flora_Tussock, 2}], scale: {0.8, 1.3}, kinds: [Undergrowth]}
     }
   }
 
@@ -45,64 +100,147 @@ countryside_rules {
     pcg.Rule
     rock {
       pcg.Place: {items: [{rock_a, 2}, {rock_b, 2}, {rock_c, 1}, {rock_d, 3}, {rock_e, 3}, {rock_f, 2}],
-        align: 0.8, sink: 0.45, scale: {0.8, 1.7}, kinds: [Boulder]}
+        align: 0.8, sink: 0.3, scale: {0.8, 1.6}, kinds: [Boulder]}
+    }
+  }
+
+  YardTree {
+    pcg.Rule
+    tree {
+      pcg.Place: {items: [{flora_PearA, 2}, {flora_PearB, 2}, {flora_CherryA, 2}, {flora_CherryB, 1},
+        {townv2_FruitA, 2}, {townv2_FruitB, 2}, {townv2_FruitC, 1}, {flora_Elder, 1}, {flora_Poplar, 0.5}],
+        scale: {0.85, 1.15}, sink: 0.1, kinds: [Tree]}
     }
   }
 
   GroveTree {
     pcg.Rule
-    pick { pcg.Choice: {options: [{OakTree, 4}, {BirchTree, 1}]} }
+    pick { pcg.Choice: {options: [{OakTree, 6}, {BirchTree, 1}, {SmallTree, 1}]} }
+  }
+
+  LoneTree {
+    pcg.Rule
+    pick { pcg.Choice: {options: [{OakTree, 5}, {SmallTree, 2}, {BirchTree, 1}]} }
+  }
+
+  GroveTrees {
+    pcg.Rule
+    pick { pcg.Choice: {options: [{GroveTree, 6}, {BirchTree, 2}, {PineTree, 1}]} }
   }
 
   Grove {
     pcg.Rule
     trees {
-      pcg.Cluster: {count: {4, 9}, radius: 12, emit: GroveTree}
+      pcg.Cluster: {count: {7, 15}, radius: 14, emit: GroveTrees}
       pcg.When: {slope: {max: 24, fade: 6},
         materials: [terrain_mats.grass, terrain_mats.meadow, terrain_mats.dry_grass, terrain_mats.moss],
         material_min: 0.7,
-        relations: [{kind: Tree, min: 4.5}, {kind: terrain_biomes.road, min: 4}, {kind: terrain_biomes.track, min: 3},
+        relations: [{kind: Tree, min: 3.6}, {kind: terrain_biomes.road, min: 4}, {kind: terrain_biomes.track, min: 3},
           {kind: v2_terrain.town, min: 12}, {kind: v2_terrain.hamlet, min: 4},
           {kind: v2_terrain.moat_bank, min: 3}, {kind: v2_terrain.river_bank, min: 3},
           {kind: terrain_biomes.farmyard, min: 5}]}
     }
     scrub {
-      pcg.Cluster: {count: {5, 12}, radius: 11, emit: Thicket}
+      pcg.Cluster: {count: {8, 16}, radius: 15, emit: Thicket}
       pcg.When: {slope: {max: 28, fade: 6},
         materials: [terrain_mats.grass, terrain_mats.meadow, terrain_mats.dry_grass, terrain_mats.moss],
         material_min: 0.7,
-        relations: [{kind: Tree, min: 1.8}, {kind: Shrub, min: 1.4},
+        relations: [{kind: Tree, min: 1.8}, {kind: Shrub, min: 1.3},
           {kind: terrain_biomes.road, min: 2.5}, {kind: terrain_biomes.track, min: 2},
           {kind: v2_terrain.town, min: 12}, {kind: v2_terrain.hamlet, min: 3}]}
     }
+    floor {
+      pcg.Cluster: {count: {14, 22}, radius: 12, emit: FloorPatch}
+      pcg.When: {slope: {max: 30, fade: 6},
+        relations: [{kind: Tree, max: 5.5, fade: 2}, {kind: terrain_biomes.road, min: 2.5},
+          {kind: terrain_biomes.track, min: 2}, {kind: v2_terrain.town, min: 12}]}
+    }
+  }
+
+  Copse {
+    pcg.Rule
+    trees {
+      pcg.Cluster: {count: {5, 10}, radius: 8, emit: BirchTree}
+      pcg.When: {slope: {max: 24, fade: 6},
+        materials: [terrain_mats.grass, terrain_mats.meadow, terrain_mats.dry_grass], material_min: 0.7,
+        relations: [{kind: Tree, min: 2.6}, {kind: terrain_biomes.road, min: 4}, {kind: terrain_biomes.track, min: 3},
+          {kind: v2_terrain.town, min: 12}, {kind: v2_terrain.hamlet, min: 4},
+          {kind: v2_terrain.moat_bank, min: 3}, {kind: v2_terrain.river_bank, min: 3},
+          {kind: terrain_biomes.farmyard, min: 5}]}
+    }
+    floor {
+      pcg.Cluster: {count: {6, 10}, radius: 8, emit: FloorPatch}
+      pcg.When: {relations: [{kind: Tree, max: 4}, {kind: terrain_biomes.road, min: 2.5},
+        {kind: terrain_biomes.track, min: 2}, {kind: v2_terrain.town, min: 12}]}
+    }
+  }
+
+  PineStand {
+    pcg.Rule
+    trees {
+      pcg.Cluster: {count: {6, 12}, radius: 11, emit: PineTree}
+      pcg.When: {slope: {max: 30, fade: 6},
+        relations: [{kind: Tree, min: 3.2}, {kind: terrain_biomes.road, min: 4}, {kind: terrain_biomes.track, min: 3},
+          {kind: v2_terrain.town, min: 12}, {kind: v2_terrain.hamlet, min: 4},
+          {kind: v2_terrain.moat_bank, min: 3}, {kind: v2_terrain.river_bank, min: 3},
+          {kind: terrain_biomes.farmyard, min: 5}]}
+    }
+    floor {
+      pcg.Cluster: {count: {5, 10}, radius: 10, emit: Floor}
+      pcg.When: {relations: [{kind: Tree, min: 0.8, max: 4}, {kind: Undergrowth, min: 1},
+        {kind: terrain_biomes.road, min: 2}, {kind: v2_terrain.town, min: 12}]}
+    }
+  }
+
+  Woodland {
+    pcg.Rule
+    pick { pcg.Choice: {options: [{Grove, 5}, {Copse, 2}, {PineStand, 1}]} }
   }
 
   Riparian {
     pcg.Rule
-    pick { pcg.Choice: {options: [{AlderTree, 3}, {Thicket, 2}, {OakTree, 1}]} }
+    pick { pcg.Choice: {options: [{AlderTree, 3}, {WaterScrub, 3}, {Thicket, 1}]} }
+  }
+
+  FlowerPatch {
+    pcg.Rule
+    flowers {
+      pcg.Cluster: {count: {6, 14}, radius: 3.5, emit: Wildflowers}
+      pcg.When: {relations: [{kind: Undergrowth, min: 0.6}, {kind: Tree, min: 1}, {kind: terrain_biomes.road, min: 1},
+        {kind: terrain_biomes.track, min: 0.8}]}
+    }
   }
 
   Countryside {
     pcg.Rule
     groves {
-      pcg.Scatter: {density: 0.02, spacing: 30, mode: ScatterPoisson, seed: 11, emit: Grove}
-      pcg.When: {slope: {max: 20, fade: 5},
+      pcg.Scatter: {density: 0.06, spacing: 20, mode: ScatterPoisson, seed: 11, emit: Woodland}
+      pcg.When: {slope: {max: 22, fade: 5},
         relations: [{kind: v2_terrain.town, min: 22}, {kind: terrain_biomes.road, min: 10},
           {kind: terrain_biomes.track, min: 8}, {kind: v2_terrain.hamlet, min: 12},
           {kind: v2_terrain.river_bank, min: 10}, {kind: v2_terrain.moat_bank, min: 10}]}
     }
     lone {
-      pcg.Scatter: {density: 0.02, spacing: 22, mode: ScatterPoisson, seed: 12, emit: GroveTree}
+      pcg.Scatter: {density: 0.03, spacing: 18, mode: ScatterPoisson, seed: 12, emit: LoneTree}
       pcg.When: {slope: {max: 22, fade: 5}, chance: 0.8,
         materials: [terrain_mats.grass, terrain_mats.meadow, terrain_mats.dry_grass], material_min: 0.8,
-        relations: [{kind: Tree, min: 12}, {kind: v2_terrain.town, min: 12},
+        relations: [{kind: Tree, min: 10}, {kind: v2_terrain.town, min: 12},
           {kind: terrain_biomes.road, min: 4}, {kind: terrain_biomes.track, min: 3},
           {kind: v2_terrain.hamlet, min: 2}, {kind: v2_terrain.river_bank, min: 4},
           {kind: v2_terrain.moat_bank, min: 4}, {kind: terrain_biomes.farmyard, min: 6}]}
     }
+    bushes {
+      pcg.Scatter: {density: 0.12, spacing: 10, mode: ScatterPoisson, seed: 16, emit: Thicket}
+      pcg.When: {slope: {max: 26, fade: 5}, chance: 0.6,
+        materials: [terrain_mats.grass, terrain_mats.meadow, terrain_mats.dry_grass], material_min: 0.7,
+        relations: [{kind: Tree, min: 3}, {kind: Shrub, min: 6}, {kind: v2_terrain.town, min: 10},
+          {kind: terrain_biomes.road, min: 3}, {kind: terrain_biomes.track, min: 2.5},
+          {kind: v2_terrain.hamlet, min: 2}, {kind: v2_terrain.river_bank, min: 3},
+          {kind: v2_terrain.moat_bank, min: 3}, {kind: terrain_biomes.farmyard, min: 4}]}
+    }
     wayside {
-      pcg.Scatter: {density: 0.6, spacing: 9, mode: ScatterPoisson, seed: 13, emit: GroveTree}
-      pcg.When: {chance: 0.55,
+      pcg.Scatter: {density: 0.6, spacing: 9, mode: ScatterPoisson, seed: 13, emit: LoneTree}
+      pcg.When: {chance: 0.5,
         materials: [terrain_mats.grass, terrain_mats.meadow, terrain_mats.dry_grass, terrain_mats.worn_grass],
         material_min: 0.7,
         relations: [{kind: terrain_biomes.road, min: 3, max: 7, fade: 2}, {kind: Tree, min: 8},
@@ -110,10 +248,26 @@ countryside_rules {
           {kind: v2_terrain.moat_bank, min: 3}, {kind: v2_terrain.river_bank, min: 3},
           {kind: terrain_biomes.farmyard, min: 4}]}
     }
+    wayscrub {
+      pcg.Scatter: {density: 1.5, spacing: 5, mode: ScatterPoisson, seed: 17, emit: Thicket}
+      pcg.When: {chance: 0.35,
+        materials: [terrain_mats.grass, terrain_mats.meadow, terrain_mats.dry_grass, terrain_mats.worn_grass],
+        material_min: 0.7,
+        relations: [{kind: terrain_biomes.road, min: 2.2, max: 5, fade: 1.5}, {kind: Tree, min: 2.5},
+          {kind: Shrub, min: 4}, {kind: v2_terrain.town, min: 8}, {kind: v2_terrain.hamlet, min: 1},
+          {kind: v2_terrain.moat_bank, min: 3}, {kind: v2_terrain.river_bank, min: 3},
+          {kind: terrain_biomes.farmyard, min: 4}]}
+    }
+    meadow_flowers {
+      pcg.Scatter: {density: 0.15, spacing: 12, mode: ScatterPoisson, seed: 18, emit: FlowerPatch}
+      pcg.When: {materials: [terrain_mats.meadow], material_min: 0.6,
+        relations: [{kind: Tree, min: 2}, {kind: Shrub, min: 1.5}, {kind: terrain_biomes.road, min: 1.5},
+          {kind: terrain_biomes.track, min: 1}, {kind: v2_terrain.town, min: 4}]}
+    }
     riverside {
-      pcg.Scatter: {density: 2.5, spacing: 4.5, mode: ScatterPoisson, seed: 14, emit: Riparian}
+      pcg.Scatter: {density: 3, spacing: 4, mode: ScatterPoisson, seed: 14, emit: Riparian}
       pcg.When: {slope: {max: 30, fade: 6}, height: {min: -2.3, max: 100, fade: 0.4}, chance: 0.8,
-        relations: [{kind: v2_terrain.river_bank, min: 2.5, max: 7, fade: 4}, {kind: Tree, min: 4},
+        relations: [{kind: v2_terrain.river_bank, min: 2.5, max: 8, fade: 4}, {kind: Tree, min: 4},
           {kind: Shrub, min: 2}, {kind: terrain_biomes.road, min: 2.5}, {kind: terrain_biomes.track, min: 2},
           {kind: v2_terrain.town, min: 4}]}
     }
@@ -124,30 +278,38 @@ countryside_rules {
           {kind: Shrub, min: 2}, {kind: terrain_biomes.road, min: 3}, {kind: terrain_biomes.track, min: 2},
           {kind: v2_terrain.town, min: 3}, {kind: v2_terrain.hamlet, min: 1}]}
     }
+    orchards {
+      pcg.Scatter: {density: 1.2, spacing: 6.5, mode: ScatterPoisson, seed: 19, emit: YardTree}
+      pcg.When: {slope: {max: 18, fade: 4}, chance: 0.75,
+        relations: [{kind: terrain_biomes.farmyard, min: 2, max: 9, fade: 2}, {kind: Tree, min: 5},
+          {kind: terrain_biomes.road, min: 3}, {kind: terrain_biomes.track, min: 2.5},
+          {kind: v2_terrain.river_bank, min: 3}, {kind: v2_terrain.moat_bank, min: 3}]}
+    }
   }
 
   Hedgerow {
     pcg.Rule
     hedge {
-      pcg.Along: {mode: AlongFit, items: [{townv2_Hedge6, 6, 2}, {townv2_Hedge4, 4, 1}], sink: 0.05}
+      pcg.Along: {mode: AlongFit, items: [{flora_HedgeA, 6, 2}, {flora_HedgeB, 6, 2}, {flora_HedgeC, 4, 1},
+        {flora_HedgeD, 4, 1}, {FenceGate, 2.4, 0.25}], sink: 0.05}
     }
     standards {
-      pcg.Along: {spacing: 19, items: [{townv2_OakA, 0, 2}, {townv2_OakB, 0, 1}, {townv2_OakC, 0, 1}],
-        sink: 0.1}
-      pcg.When: {chance: 0.45}
+      pcg.Along: {spacing: 15, items: [{townv2_OakA, 0, 2}, {townv2_OakB, 0, 1}, {flora_AshA, 0, 1},
+        {flora_ThornA, 0, 1}, {flora_Elder, 0, 1}], sink: 0.1}
+      pcg.When: {chance: 0.5}
     }
   }
 
   FieldBounds {
     pcg.Rule
     hedge {
-      pcg.Along: {mode: AlongFit, items: [{townv2_Hedge6, 6, 2}, {townv2_Hedge4, 4, 1}], inset: 0.6,
-        open_front: true, sink: 0.05}
+      pcg.Along: {mode: AlongFit, items: [{flora_HedgeA, 6, 2}, {flora_HedgeB, 6, 2}, {flora_HedgeC, 4, 1},
+        {flora_HedgeD, 4, 1}], inset: 0.6, open_front: true, sink: 0.05}
     }
     standards {
-      pcg.Along: {spacing: 23, items: [{townv2_OakA, 0, 2}, {townv2_OakB, 0, 1}, {townv2_BirchA, 0, 1}],
-        inset: 0.6, open_front: true, sink: 0.1}
-      pcg.When: {chance: 0.5}
+      pcg.Along: {spacing: 17, items: [{townv2_OakA, 0, 2}, {townv2_OakB, 0, 1}, {townv2_BirchA, 0, 1},
+        {flora_ThornB, 0, 1}, {flora_AshB, 0, 1}], inset: 0.6, open_front: true, sink: 0.1}
+      pcg.When: {chance: 0.55}
     }
   }
 }
@@ -156,14 +318,37 @@ terrain_mats {
   bank_rock {
     boulders {
       pcg.Scatter: {density: 5, spacing: 2.4, mode: ScatterPoisson, seed: 21, emit: countryside_rules.BankBoulder}
-      pcg.When: {relations: [{kind: v2_terrain.town, min: 1}, {kind: countryside_rules.Boulder, min: 1.5}]}
+      pcg.When: {height: {min: -0.8, max: 100, fade: 0.2},
+        relations: [{kind: v2_terrain.town, min: 1}, {kind: countryside_rules.Boulder, min: 1.5}]}
+    }
+    river_boulders {
+      pcg.Scatter: {density: 5, spacing: 2.4, mode: ScatterPoisson, seed: 23, emit: countryside_rules.BankBoulder}
+      pcg.When: {height: {min: -2.6, max: -0.8, fade: 0.2},
+        relations: [{kind: v2_terrain.moat_bank, min: 2}, {kind: v2_terrain.town, min: 1},
+          {kind: countryside_rules.Boulder, min: 1.5}]}
     }
   }
 
   bank_earth {
     stones {
       pcg.Scatter: {density: 1.2, spacing: 3, mode: ScatterPoisson, seed: 22, emit: countryside_rules.BankBoulder}
-      pcg.When: {chance: 0.7, relations: [{kind: v2_terrain.town, min: 1}, {kind: countryside_rules.Boulder, min: 1.5}]}
+      pcg.When: {chance: 0.7, height: {min: -0.8, max: 100, fade: 0.2},
+        relations: [{kind: v2_terrain.town, min: 1}, {kind: countryside_rules.Boulder, min: 1.5}]}
+    }
+    river_stones {
+      pcg.Scatter: {density: 1.2, spacing: 3, mode: ScatterPoisson, seed: 24, emit: countryside_rules.BankBoulder}
+      pcg.When: {chance: 0.7, height: {min: -2.6, max: -0.8, fade: 0.2},
+        relations: [{kind: v2_terrain.moat_bank, min: 2}, {kind: v2_terrain.town, min: 1},
+          {kind: countryside_rules.Boulder, min: 1.5}]}
+    }
+  }
+
+  shore {
+    waterline {
+      pcg.Scatter: {density: 40, spacing: 2.5, mode: ScatterPoisson, seed: 25, emit: countryside_rules.BankBoulder}
+      pcg.When: {chance: 0.7, material_min: 0.1, materials: [terrain_mats.shore],
+        relations: [{kind: v2_terrain.town, min: 1}, {kind: countryside_rules.Boulder, min: 2.5},
+          {kind: terrain_biomes.road, min: 2}]}
     }
   }
 }
@@ -176,7 +361,7 @@ v2_terrain {
 
     Rectangle: {size: {sx, sz}}
     pcg.Area: {rule: countryside_rules.Countryside, ground: v2_terrain, seed: seed, materials: true,
-      chunk: 48, budget_ms: 2}
+      chunk: 48, budget_ms: 2, gpu: true}
   }
 
   countryside {
@@ -188,7 +373,7 @@ v2_terrain {
 
   template HedgeLine {
     prop seed: i32 = 0
-    pcg.Area: {rule: countryside_rules.Hedgerow, ground: v2_terrain, seed: seed, chunk: 64}
+    pcg.Area: {rule: countryside_rules.Hedgerow, ground: v2_terrain, seed: seed, chunk: 64, gpu: true}
   }
 
   template FieldEdge {
@@ -197,7 +382,7 @@ v2_terrain {
     prop seed: i32 = 0
 
     Rectangle: {size: {sx, sz}}
-    pcg.Area: {rule: countryside_rules.FieldBounds, ground: v2_terrain, seed: seed, chunk: 64}
+    pcg.Area: {rule: countryside_rules.FieldBounds, ground: v2_terrain, seed: seed, chunk: 64, gpu: true}
   }
 
   hedgerows {

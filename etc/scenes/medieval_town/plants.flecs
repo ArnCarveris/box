@@ -211,22 +211,22 @@ vegetation {
     disc_src { nodes.Shape: {entity: Disc} }
     disc { nodes.Transform: {input: disc_src, scale: {0.05, 1, 0.05}} }
     roots { nodes.PointsOnMesh: {mesh: disc, count: fronds, vertical: true, seed: s} }
-    splayed { nodes.Jitter: {points: roots, spin: 3.14, tilt: 0.75, scale_min: 0.7, scale_max: 1, seed: s + 1} }
+    splayed { nodes.Jitter: {points: roots, spin: 3.14, tilt: 0.8, scale_min: 0.8, scale_max: 1, seed: s + 1} }
     fronds_c {
       nodes.Stem: {
         points: splayed, length: size, segments: 6, radius: 0.008, taper: 0.8,
-        noise: 0.3, noise_frequency: 1.5, gravitropism: -1.5, seed: s + 2
+        noise: 0.08, noise_frequency: 1.5, gravitropism: -1.8, seed: s + 2
       }
     }
     rachis { nodes.Tube: {curves: fronds_c, sides: 3, lod_sides: -1} }
     pinna_points {
       nodes.Leaves: {
-        curves: fronds_c, placement: Levels, level: 0, count: 11, per_node: 2,
-        phyllotaxis: 1.5708, start: 0.12, end: 0.97, angle: 1.15, orientation: FaceUp,
-        tilt: 0.15, bank: 0.2, size: width * 1.7, size_tip: 0.3, size_variation: 0.15, seed: s + 3
+        curves: fronds_c, placement: Levels, level: 0, count: 15, per_node: 2,
+        phyllotaxis: 1.5708, start: 0.1, end: 0.98, angle: 1.3, orientation: FaceUp,
+        tilt: 0.04, bank: 0.04, size: width * 1.35, size_tip: 0.2, size_variation: 0.06, seed: s + 3
       }
     }
-    pinnae { nodes.Cards: {points: pinna_points, shape: Bent, width: 0.32, bend: 0.25, segments: 2, flutter: 0.6} }
+    pinnae { nodes.Cards: {points: pinna_points, shape: Bent, width: 0.36, bend: 0.2, segments: 2, flutter: 0.25} }
     fern_mesh { nodes.Merge: {inputs: [rachis, pinnae]} }
 
     fronds_shape {
