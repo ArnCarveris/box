@@ -508,21 +508,21 @@ prefab flora_Elder { vegetation.Shrub shrub(seed: 104, height: 2.6, width: 2.8, 
 prefab flora_Blackthorn { vegetation.Shrub shrub(seed: 105, height: 1.4, width: 2.0, stems: 6, spread: 0.7, branches: 5, branch_length: 0.55, clumps: 3, clump_size: 0.5, squash: 0.7, leaf_material: LeavesDark, flower_material: Berries, flowers: 90, flower_size: 0.07) { Position: {0, 0, 0} } }
 prefab flora_Broom { vegetation.Shrub shrub(seed: 106, height: 1.3, width: 1.6, stems: 8, spread: 0.4, branches: 3, branch_length: 0.4, clumps: 4, clump_size: 0.42, squash: 0.65, leaf_material: LeavesBramble, flower_material: Gorse, flowers: 90, flower_size: 0.09) { Position: {0, 0, 0} } }
 prefab flora_Bramble { vegetation.Bramble bush(seed: 107, height: 0.9, width: 2.6) { Position: {0, 0, 0} } }
-prefab flora_BrambleLow { vegetation.Bramble bush(seed: 108, height: 0.7, width: 1.9, canes: 7, berries: 14) { Position: {0, 0, 0} } }
+prefab flora_BrambleLow { box.render.DrawRange: {far_: 80, fade: 8}; vegetation.Bramble bush(seed: 108, height: 0.7, width: 1.9, canes: 7, berries: 14) { Position: {0, 0, 0} } }
 
-prefab flora_Fern { vegetation.Fern fern(seed: 111, size: 0.8, fronds: 10, width: 0.17) { Position: {0, 0, 0} } }
-prefab flora_FernSmall { vegetation.Fern fern(seed: 112, size: 0.55, fronds: 8, width: 0.13) { Position: {0, 0, 0} } }
-prefab flora_Bracken { vegetation.Fern fern(seed: 113, size: 1.1, fronds: 7, width: 0.2, leaf_material: LeavesBracken) { Position: {0, 0, 0} } }
+prefab flora_Fern { box.render.DrawRange: {far_: 70, fade: 8}; vegetation.Fern fern(seed: 111, size: 0.8, fronds: 10, width: 0.17) { Position: {0, 0, 0} } }
+prefab flora_FernSmall { box.render.DrawRange: {far_: 70, fade: 8}; vegetation.Fern fern(seed: 112, size: 0.55, fronds: 8, width: 0.13) { Position: {0, 0, 0} } }
+prefab flora_Bracken { box.render.DrawRange: {far_: 70, fade: 8}; vegetation.Fern fern(seed: 113, size: 1.1, fronds: 7, width: 0.2, leaf_material: LeavesBracken) { Position: {0, 0, 0} } }
 
 prefab flora_LogA { vegetation.Log log(seed: 121, length: 3.8, radius: 0.24) { Position: {0, 0, 0} } }
 prefab flora_LogB { vegetation.Log log(seed: 122, length: 2.6, radius: 0.18, stubs: 2) { Position: {0, 0, 0} } }
 prefab flora_Stump { vegetation.Stump stump(seed: 123, height: 0.45, radius: 0.32) { Position: {0, 0, 0} } }
 
-prefab flora_FlowersWhite { vegetation.Flowers patch(seed: 131, radius: 0.35, flowers: 12, petal_material: PetalsWhite) { Position: {0, 0, 0} } }
-prefab flora_FlowersYellow { vegetation.Flowers patch(seed: 132, radius: 0.3, flowers: 10, petal_material: PetalsYellow) { Position: {0, 0, 0} } }
-prefab flora_FlowersRed { vegetation.Flowers patch(seed: 133, radius: 0.3, flowers: 9, petal_material: PetalsRed) { Position: {0, 0, 0} } }
-prefab flora_FlowersBlue { vegetation.Flowers patch(seed: 134, radius: 0.3, flowers: 10, height: 0.35, petal_material: PetalsBlue) { Position: {0, 0, 0} } }
-prefab flora_Tussock { vegetation.Grass tuft(seed: 135, height: 0.7, radius: 0.22, blades: 34) { Position: {0, 0, 0} } }
+prefab flora_FlowersWhite { box.render.DrawRange: {far_: 50, fade: 6}; vegetation.Flowers patch(seed: 131, radius: 0.35, flowers: 12, petal_material: PetalsWhite) { Position: {0, 0, 0} } }
+prefab flora_FlowersYellow { box.render.DrawRange: {far_: 50, fade: 6}; vegetation.Flowers patch(seed: 132, radius: 0.3, flowers: 10, petal_material: PetalsYellow) { Position: {0, 0, 0} } }
+prefab flora_FlowersRed { box.render.DrawRange: {far_: 50, fade: 6}; vegetation.Flowers patch(seed: 133, radius: 0.3, flowers: 9, petal_material: PetalsRed) { Position: {0, 0, 0} } }
+prefab flora_FlowersBlue { box.render.DrawRange: {far_: 50, fade: 6}; vegetation.Flowers patch(seed: 134, radius: 0.3, flowers: 10, height: 0.35, petal_material: PetalsBlue) { Position: {0, 0, 0} } }
+prefab flora_Tussock { box.render.DrawRange: {far_: 50, fade: 6}; vegetation.Grass tuft(seed: 135, height: 0.7, radius: 0.22, blades: 34) { Position: {0, 0, 0} } }
 
 prefab flora_WillowA { vegetation.Willow tree(seed: 141, height: 7.5) { Position: {0, 0, 0} } }
 prefab flora_WillowB { vegetation.Willow tree(seed: 142, height: 6.2, crown: 1.1) { Position: {0, 0, 0} } }

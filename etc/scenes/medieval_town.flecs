@@ -138,6 +138,12 @@ shaders {
   plants {
     box.material.MeshShader: {vertex_data: true, wind: true}
   }
+  plants_ranged {
+    box.material.MeshShader: {vertex_data: true, wind: true, draw_range: true}
+  }
+  ranged {
+    box.material.MeshShader: {draw_range: true}
+  }
   water {
     box.material.MeshShader: {water: true, surfaces: true}
   }
