@@ -1411,6 +1411,7 @@ const void* box_gpu_readback_poll(
     const void *result = NULL;
     if (r->state == BOX_GPU_READBACK_COPIED) {
         r->state = BOX_GPU_READBACK_MAPPING;
+        gpu->pending.maps[r->purpose] ++;
         wgpuBufferMapAsync(r->buffer, WGPUMapMode_Read, 0, (size_t)r->used,
             (WGPUBufferMapCallbackInfo){
                 .mode = WGPUCallbackMode_AllowSpontaneous,

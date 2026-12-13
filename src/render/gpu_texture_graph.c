@@ -1648,7 +1648,7 @@ void box_gpu_texture_graphs_evaluate(
 
     box_gpu_tg_copies(gpu, tg, encoder, ecs_vec_first(evals), count);
     box_gpu_submit(gpu, encoder);
-    box_gpu_tg_map(tg);
+    box_gpu_tg_map(gpu, tg);
     for (i = 0; i < count; i ++) {
         box_gpu_tg_eval_t *ev = ecs_vec_get_t(evals, box_gpu_tg_eval_t, i);
         box_gpu_tg_graph_t *graph = ev->graph;

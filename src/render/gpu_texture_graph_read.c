@@ -445,6 +445,7 @@ done:
 }
 
 void box_gpu_tg_map(
+    box_gpu_t *gpu,
     box_gpu_texgraphs_t *tg)
 {
     int32_t i;
@@ -452,6 +453,7 @@ void box_gpu_tg_map(
         box_gpu_tg_read_t *r = *ecs_vec_get_t(&tg->reads, box_gpu_tg_read_t*, i);
         if (r->state == BOX_GPU_TG_READ_COPIED) {
             r->state = BOX_GPU_TG_READ_MAPPING;
+            gpu->pending.maps[BOX_RENDER_MAP_TEXTURE] ++;
             wgpuBufferMapAsync(r->buffer, WGPUMapMode_Read, 0,
                 (size_t)r->stride * (size_t)r->read.height, (WGPUBufferMapCallbackInfo){
                     .mode = WGPUCallbackMode_AllowSpontaneous,

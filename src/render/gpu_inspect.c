@@ -62,6 +62,7 @@ const void* box_gpu_map_wait(
     uint64_t size)
 {
     box_gpu_read_t read = {0};
+    gpu->pending.maps[BOX_RENDER_MAP_INSPECT] ++;
     wgpuBufferMapAsync(staging, WGPUMapMode_Read, 0, (size_t)size, (WGPUBufferMapCallbackInfo){
         .mode = WGPUCallbackMode_AllowSpontaneous,
         .callback = box_gpu_on_read,

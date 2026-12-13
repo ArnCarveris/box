@@ -660,6 +660,7 @@ typedef struct box_gpu_readback_t {
     uint64_t used;                  /**< Bytes copied into it, the bytes mapped */
     int32_t state;                  /**< box_gpu_readback_state_t */
     int64_t frame;                  /**< Frame of the packet it was copied in */
+    int32_t purpose;                /**< box_render_map_purpose_t, counted when it maps */
 } box_gpu_readback_t;
 
 /** The cluster buffer of a view in a target and the read back of the entries its pass allocated */

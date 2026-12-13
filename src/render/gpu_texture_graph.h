@@ -933,9 +933,11 @@ void box_gpu_tg_stamps_flush(
 
 /** Map the readbacks whose copies were submitted; box_gpu_tg_poll maps the timestamps.
  *
+ * @param gpu The backend
  * @param tg The graph state
  */
 void box_gpu_tg_map(
+    box_gpu_t *gpu,
     box_gpu_texgraphs_t *tg);
 
 /** Check whether a packet has to record work for the graphs that are not evaluated: timestamps

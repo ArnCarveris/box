@@ -539,6 +539,7 @@ static void box_gpu_cluster_poll(
         c->state = BOX_GPU_CLUSTER_FREE;
     } else if (c->state == BOX_GPU_CLUSTER_COPIED && gpu->cull->frame > c->frame) {
         c->state = BOX_GPU_CLUSTER_MAPPING;
+        gpu->pending.maps[BOX_RENDER_MAP_LIGHT] ++;
         wgpuBufferMapAsync(c->readback, WGPUMapMode_Read, 0, sizeof(uint32_t),
             (WGPUBufferMapCallbackInfo){
                 .mode = WGPUCallbackMode_AllowSpontaneous,

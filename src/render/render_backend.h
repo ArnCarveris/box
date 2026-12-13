@@ -37,6 +37,17 @@ typedef struct box_render_gpu_api_t {
     int64_t bundles;            /**< Render bundles executed */
 } box_render_gpu_api_t;
 
+/** What a buffer the GPU backend maps for reading on the main thread is for */
+typedef enum box_render_map_purpose_t {
+    BOX_RENDER_MAP_OTHER,       /**< Stats, timestamps and the counts of passes */
+    BOX_RENDER_MAP_TEXTURE,     /**< A TextureReadback of a texture graph */
+    BOX_RENDER_MAP_PLACEMENT,   /**< The records of GPU placement jobs */
+    BOX_RENDER_MAP_LIGHT,       /**< The light clusters */
+    BOX_RENDER_MAP_CAPTURE,     /**< A capture of an image */
+    BOX_RENDER_MAP_INSPECT,     /**< A buffer read back for inspection or a test */
+    BOX_RENDER_MAP_PURPOSES     /**< Number of purposes */
+} box_render_map_purpose_t;
+
 /** Counters of the GPU backend that a publish adds to: totals since it was created, and what is
  * alive, kept by adding what was created and subtracting what was released. Every member is an
  * int64_t, so the counters add up as one array. */
@@ -205,6 +216,15 @@ typedef struct box_render_gpu_counters_t {
     int64_t packet_views;       /**< Views of the packets */
     int64_t packet_bytes;       /**< Bytes of data the resources and uploads of the packets
                                  *   point into */
+    int64_t maps[BOX_RENDER_MAP_PURPOSES]; /**< Buffers mapped for reading, by purpose
+                                 *   (box_render_map_purpose_t) */
+    int64_t pcg_batches;        /**< Batches of GPU placement jobs recorded */
+    int64_t pcg_jobs;           /**< GPU placement jobs recorded */
+    int64_t pcg_dispatches;     /**< Compute dispatches of the GPU placement batches */
+    int64_t pcg_reads;          /**< Batches of GPU placement whose records were read back */
+    int64_t pcg_ns;             /**< GPU time of the GPU placement passes the GPU profile
+                                 *   measured, 0 without timestamp queries */
+    int64_t pcg_timed;          /**< GPU placement passes whose GPU time pcg_ns holds */
     box_render_gpu_api_t api;   /**< Commands recorded through the webgpu API */
 } box_render_gpu_counters_t;
 
