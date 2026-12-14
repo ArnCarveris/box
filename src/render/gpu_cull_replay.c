@@ -707,7 +707,7 @@ void box_gpu_cull_reach_upload(
     box_gpu_cull_plan_t *plan)
 {
     box_gpu_cull_t *c = gpu->cull;
-    box_gpu_cull_job_t *held = plan->jobs_written.data;
+    box_gpu_cull_job_t *held = (box_gpu_cull_job_t*)plan->jobs_written.data;
     const box_gpu_cull_job_t *jobs = ecs_vec_first(&c->job_data);
     int32_t i, lo = INT32_MAX, hi = -1;
     for (i = 0; i < ecs_vec_count(&c->reach); i ++) {
