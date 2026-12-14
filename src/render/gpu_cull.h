@@ -397,25 +397,12 @@ typedef struct box_gpu_cull_record_t {
     uint32_t counter;               /**< Index of its counters */
 } box_gpu_cull_record_t;
 
-/** The transmissive instances of a view in a frame and how many of them its cull pass kept */
-typedef struct box_gpu_cull_glass_t {
-    ecs_entity_t view;              /**< Entity of the view */
-    int64_t frame;                  /**< Frame of the packet */
-    int32_t tested;                 /**< Transmissive instances the view tested */
-    int32_t visible;                /**< Those its cull pass drew */
-    int32_t first;                  /**< First of its draw arguments in glass_args of a copy */
-    int32_t count;                  /**< Its draw arguments there */
-} box_gpu_cull_glass_t;
-
 /** A copy of the cull counters of a target on its way back to the main thread */
 typedef struct box_gpu_cull_readback_t {
     box_gpu_readback_t copy;        /**< Mappable copy of the counters and draw arguments */
     ecs_vec_t records;              /**< box_gpu_cull_record_t of the views */
     ecs_vec_t view_args;            /**< uint32_t, draw arguments the views drew with */
     ecs_vec_t shadow_args;          /**< uint32_t, draw arguments the cascades drew with */
-    ecs_vec_t glass;                /**< box_gpu_cull_glass_t of the views with transmissive
-                                     *   draws, visible not yet counted */
-    ecs_vec_t glass_args;           /**< uint32_t, draw arguments of those draws, by view */
     uint64_t args_offset;           /**< Byte offset of the draw arguments after the counters */
     uint32_t args_words;            /**< Words of draw arguments copied, 0 for none */
 } box_gpu_cull_readback_t;
@@ -610,8 +597,6 @@ typedef struct box_gpu_cull_t {
     box_gpu_cull_readback_t readbacks[BOX_GPU_CULL_READBACKS]; /**< Counter copies */
     int64_t triangle_frame;         /**< Frame of the last read back whose triangles counted */
     ecs_vec_t status;               /**< box_render_cull_status_t, under the lock of the gpu */
-    ecs_vec_t glass;                /**< box_gpu_cull_glass_t, the last counts read back of each
-                                     *   view with transmissive draws (box_gpu_cull_glass_hidden) */
     int64_t frame;                  /**< Frame of the packet of the target being rendered */
     ecs_vec_t views;                /**< box_gpu_cull_view_t of the target */
     ecs_map_t view_index;           /**< Index plus one in views of the first view of each
@@ -1157,55 +1142,10 @@ void box_gpu_cull_record_late(
  *
  * @param gpu The backend
  * @param encoder The encoder of the target, after its views
- * @param packet The packet
  */
 void box_gpu_cull_finish(
     box_gpu_t *gpu,
-    WGPUCommandEncoder encoder,
-    const box_render_packet_t *packet);
-
-/** List the draw arguments of the transmissive draws of the views that report their counts,
- * which a copy of the counters then also reads back.
- *
- * @param c The cull state
- * @param packet The packet
- * @param r The copy whose lists it fills, NULL to only count
- * @return The transmissive draws listed
- */
-int32_t box_gpu_cull_glass_list(
-    const box_gpu_cull_t *c,
-    const box_render_packet_t *packet,
-    box_gpu_cull_readback_t *r);
-
-/** Count the transmissive instances the cull pass of each view of a mapped copy kept and keep
- * them as the last counts of the view, unless it has counts of a newer frame.
- *
- * @param c The cull state
- * @param r The copy, mapped
- * @param args The draw arguments read back
- */
-void box_gpu_cull_glass_publish(
-    box_gpu_cull_t *c,
-    const box_gpu_cull_readback_t *r,
-    const uint32_t *args);
-
-/** Check whether the cull pass of a view kept none of its transmissive instances: the last
- * counts read back are of a frame at most BOX_GPU_CULL_GLASS_FRAMES ago, of as many transmissive
- * instances as the view tests now, and none of them was visible.
- *
- * A view whose counts are not known draws them: its first frames, after it got or lost some, or
- * when the GPU is far behind. So a transmissive surface coming into view shows as late as the
- * counts take to arrive, and a view that never shows one takes no snapshot.
- *
- * @param gpu The backend
- * @param packet The packet
- * @param slot Slot of the view in the view buffer
- * @return Whether the view has transmissive draws and none of their instances is visible
- */
-bool box_gpu_cull_glass_hidden(
-    box_gpu_t *gpu,
-    const box_render_packet_t *packet,
-    int32_t slot);
+    WGPUCommandEncoder encoder);
 
 /** Create the layouts, pipelines layouts and empty bindings of the depth pyramid.
  *

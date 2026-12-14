@@ -616,10 +616,10 @@ static void fv_view_shadows(
 /** The passes a view spends on fog volumes, each counted over one frame: a view without volumes
  * draws the same pixels in as many forward passes with fog_volumes on or off; a volume ends the
  * forward pass once for its apply draw and lights the grid in dispatches of its own; a second,
- * overlapping volume, lights in the volumes and blended draws add no dispatch, and only the
- * blended draws a pass, the one after the apply draw; with glass in view an unbounded volume adds
- * the passes and dispatches a bounded one does; and a view with fog_volumes off draws neither
- * and none of their fog. */
+ * overlapping volume, lights in the volumes and blended draws add no dispatch, and the blended
+ * draws, which write no depth, no pass: they draw in the pass of the apply draw; with glass in
+ * view an unbounded volume adds the passes and dispatches a bounded one does; and a view with
+ * fog_volumes off draws neither and none of their fog. */
 void FogVolume_pass_contract(void) {
     // fog_volume/draw
     const char *file = "fog_passes.png";
@@ -699,7 +699,7 @@ void FogVolume_pass_contract(void) {
     fv_frames(world, 1);
     a = fv_frames(world, 0);
     b = fv_frames(world, 1);
-    test_int(b.count.forward_passes - a.count.forward_passes, passes + 1);
+    test_int(b.count.forward_passes - a.count.forward_passes, passes);
     test_int(b.count.fog_dispatches - a.count.fog_dispatches, dispatches);
 
     ecs_delete(world, first);

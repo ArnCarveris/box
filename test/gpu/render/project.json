@@ -1388,7 +1388,10 @@
                     "view_without_effects",
                     "occlusion_view_transmits",
                     "two_formats_one_target",
-                    "first_frame_not_dark"
+                    "glass_waits_for_snapshot",
+                    "hidden_glass_appears_refracted",
+                    "hidden_snapshot_before_visible",
+                    "soft_particles_after_snapshot"
                 ]
             },
             {

@@ -33,6 +33,33 @@ WGPURenderPipeline box_gpu_prepass_pipeline(
     const box_render_batch_t *b,
     WGPUTextureFormat count);
 
+/** Get the probe pipeline of a transmissive batch, created on first use: the vertex stage of its
+ * depth module, tested Greater against the forward depth without writing it or its color target,
+ * so an occlusion query around its draws counts the fragments of the batch the view shows.
+ *
+ * @param gpu The backend
+ * @param format The format of the color target of the forward pass
+ * @param b The batch, transmissive
+ * @return The pipeline, NULL without a mesh shader or until it exists
+ */
+WGPURenderPipeline box_gpu_probe_pipeline(
+    box_gpu_t *gpu,
+    WGPUTextureFormat format,
+    const box_render_batch_t *b);
+
+/** Check whether the forward pipelines of a batch write the depth, which a pass with a read only
+ * depth cannot draw.
+ *
+ * @param gpu The backend
+ * @param b The batch
+ * @param equal Whether the view draws a depth prepass
+ * @return Whether they write it
+ */
+bool box_gpu_forward_writes_depth(
+    box_gpu_t *gpu,
+    const box_render_batch_t *b,
+    bool equal);
+
 /** Check whether the instances of a batch may draw in a pooled draw: an opaque mesh batch of
  * placed records whose vertex stage pulls the vertices of a plain mesh (pool_vertex.wgsl).
  *

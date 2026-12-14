@@ -90,11 +90,8 @@ void box_gpu_cull_init(
         ecs_vec_init_t(NULL, &c->readbacks[i].records, box_gpu_cull_record_t, 0);
         ecs_vec_init_t(NULL, &c->readbacks[i].view_args, uint32_t, 0);
         ecs_vec_init_t(NULL, &c->readbacks[i].shadow_args, uint32_t, 0);
-        ecs_vec_init_t(NULL, &c->readbacks[i].glass, box_gpu_cull_glass_t, 0);
-        ecs_vec_init_t(NULL, &c->readbacks[i].glass_args, uint32_t, 0);
     }
 
-    ecs_vec_init_t(NULL, &c->glass, box_gpu_cull_glass_t, 0);
     ecs_vec_init_t(NULL, &c->status, box_render_cull_status_t, 0);
     ecs_vec_init_t(NULL, &c->views, box_gpu_cull_view_t, 0);
     ecs_map_init(&c->view_index, NULL);
@@ -134,11 +131,8 @@ void box_gpu_cull_fini(
         ecs_vec_fini_t(NULL, &r->records, box_gpu_cull_record_t);
         ecs_vec_fini_t(NULL, &r->view_args, uint32_t);
         ecs_vec_fini_t(NULL, &r->shadow_args, uint32_t);
-        ecs_vec_fini_t(NULL, &r->glass, box_gpu_cull_glass_t);
-        ecs_vec_fini_t(NULL, &r->glass_args, uint32_t);
     }
 
-    ecs_vec_fini_t(NULL, &c->glass, box_gpu_cull_glass_t);
     box_gpu_receivers_fini(gpu);
 
     ecs_os_mutex_lock(gpu->lock);
@@ -305,7 +299,6 @@ static void box_gpu_cull_publish(
     ecs_os_mutex_unlock(gpu->lock);
     if (counters && r->args_words) {
         const uint32_t *args = (const uint32_t*)ECS_OFFSET(counters, r->args_offset);
-        box_gpu_cull_glass_publish(c, r, args);
         if (ecs_vec_count(&r->view_args) || ecs_vec_count(&r->shadow_args)) {
             gpu->pending.view_triangles += box_gpu_cull_triangles(args, &r->view_args);
             gpu->pending.shadow_triangles += box_gpu_cull_triangles(args, &r->shadow_args);
@@ -1222,8 +1215,7 @@ static void box_gpu_cull_args_list(
 
 void box_gpu_cull_finish(
     box_gpu_t *gpu,
-    WGPUCommandEncoder encoder,
-    const box_render_packet_t *packet)
+    WGPUCommandEncoder encoder)
 {
     box_gpu_cull_t *c = gpu->cull;
     int32_t i, d, count = ecs_vec_count(&c->views);
@@ -1234,8 +1226,7 @@ void box_gpu_cull_finish(
     }
 
     uint64_t args_offset = size;
-    bool glass = box_gpu_cull_glass_list(c, packet, NULL) != 0;
-    uint32_t args_words = (gpu->options.stats_detail || glass) && c->args
+    uint32_t args_words = gpu->options.stats_detail && c->args
         ? (uint32_t)ecs_vec_count(&c->arg_data) : 0;
     r = box_gpu_cull_readback(gpu, args_offset + args_words * sizeof(uint32_t));
     if (!r) {
@@ -1246,11 +1237,9 @@ void box_gpu_cull_finish(
     ecs_vec_clear(&r->view_args);
     ecs_vec_clear(&r->shadow_args);
     r->args_words = 0;
-    if (args_words && gpu->options.stats_detail) {
+    if (args_words) {
         box_gpu_cull_args_list(c, r);
     }
-
-    box_gpu_cull_glass_list(c, packet, r);
 
     for (i = 0; i < count; i ++) {
         const box_gpu_cull_view_t *cv = ecs_vec_get_t(&c->views, box_gpu_cull_view_t, i);
@@ -1291,9 +1280,7 @@ void box_gpu_cull_finish(
     box_gpu_encoder_copy_buffer(encoder, c->args, (uint64_t)c->counter_base * sizeof(uint32_t),
         r->copy.buffer, 0, size);
 
-    if (args_words && (ecs_vec_count(&r->view_args) || ecs_vec_count(&r->shadow_args) ||
-        ecs_vec_count(&r->glass_args)))
-    {
+    if (args_words && (ecs_vec_count(&r->view_args) || ecs_vec_count(&r->shadow_args))) {
         box_gpu_encoder_copy_buffer(encoder, c->args, 0, r->copy.buffer, args_offset,
             (uint64_t)args_words * sizeof(uint32_t));
         r->args_offset = args_offset;

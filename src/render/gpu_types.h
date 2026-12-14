@@ -79,10 +79,6 @@ typedef struct box_gpu_transmission_t box_gpu_transmission_t;
 /** Opaque snapshot of a target that transmissive draws sample, with its blur pyramid */
 typedef struct box_gpu_snapshot_t box_gpu_snapshot_t;
 
-/** Opaque snapshots a target keeps, one per color format its views render in: the format of
- * the target for views without effects, BOX_GPU_HDR_FORMAT for views with effects */
-#define BOX_GPU_SNAPSHOT_FORMATS (2)
-
 /** Textures, pipelines and timing of the probe captures */
 typedef struct box_gpu_bake_t box_gpu_bake_t;
 
@@ -271,9 +267,8 @@ typedef struct box_gpu_target_t {
     WGPUBuffer readback;            /**< Idle buffer the next capture copies the image into */
     uint64_t readback_size;         /**< Bytes of the idle readback buffer */
     box_gpu_capture_t *capture;     /**< Copy recorded in this frame, not yet mapped */
-    box_gpu_snapshot_t *snapshots[BOX_GPU_SNAPSHOT_FORMATS]; /**< Opaque snapshots of the
-                                     *   format of the target, then of BOX_GPU_HDR_FORMAT, NULL
-                                     *   until a view draws a transmissive shape in that format */
+    box_gpu_snapshot_t *snapshot;   /**< Opaque snapshot of its views, NULL until a view draws a
+                                     *   transmissive shape */
     ecs_vec_t views;                /**< box_gpu_view_state_t* of the views it renders */
     struct box_gpu_fx_target_t *effects; /**< HDR images of the effect chains of its views,
                                      *   NULL until a view runs effects */

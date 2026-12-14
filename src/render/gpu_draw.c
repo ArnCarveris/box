@@ -333,7 +333,9 @@ static bool box_gpu_draw_sky(
     return result;
 }
 
-/** The render pass of a view the batches record into, which a soft particle pool splits */
+/** The render pass of a view the batches record into, which soft particles, fog volumes, planet
+ * shells and the snapshots of transmission split. Once nothing that draws later writes the depth
+ * the passes after a split keep it read only, so they can all sample it without splitting again */
 typedef struct box_gpu_view_pass_t {
     WGPURenderPassEncoder pass;     /**< The pass being recorded */
     WGPUCommandEncoder encoder;     /**< Encoder of the frame */
@@ -346,39 +348,38 @@ typedef struct box_gpu_view_pass_t {
                                      *   the depth instead of writing it */
     bool planets;                   /**< The planet atmosphere shells draw in a pass of their own
                                      *   that reads the depth instead of writing it */
-    bool hidden;                    /**< None of the transmissive instances of the view is
-                                     *   visible: they do not draw, without a snapshot
-                                     *   (box_gpu_cull_glass_hidden) */
     box_gpu_snapshot_t *snapshot;   /**< Snapshot the image is copied into before transmissive
                                      *   draws (box_gpu_draw_snapshot), NULL without them */
+    WGPUTextureFormat format;       /**< Format of the color attachment */
+    int32_t phase;                  /**< Phase of the pass (box_gpu_draw_pass) */
     int32_t snapshots;              /**< Snapshots the pass took, at most
                                      *   BOX_GPU_TRANSMISSION_SNAPSHOTS */
     int32_t plan[BOX_GPU_TRANSMISSION_SNAPSHOTS]; /**< Draws of the view the snapshots are
                                      *   taken before, ascending
                                      *   (box_gpu_transmission_plan) */
     int32_t planned;                /**< Snapshots in plan */
-    WGPUTexture source;             /**< Texture of the color attachment, which the snapshot
+    WGPUTexture depth_texture;      /**< Texture of the depth attachment, which the glass depth
                                      *   copies */
-    WGPUTexture depth_texture;      /**< Texture of the depth attachment, which the snapshot
-                                     *   copies next to its color */
     int32_t front;                  /**< Index of the draw after the last transmissive draw of
                                      *   a view with fog volumes, before which the volumes apply
                                      *   the rays in front of the glass, -1 for none */
     WGPUTextureView glass;          /**< Depth of the nearest transmissive surfaces over the
                                      *   opaque depth, NULL until box_gpu_draw_glass */
+    bool read_only;                 /**< The depth of the pass is read only */
+    int32_t writes;                 /**< Draw of the view from which on none writes the depth */
 } box_gpu_view_pass_t;
 
-/** Begin a pass of a view that continues the image and depth of the pass before it, counted
- * among the forward passes.
+/** End the pass of a view, unless it ended, and begin one that continues its image and depth,
+ * counted among the forward passes. A pass that writes the depth stores it when a later one may
+ * read it.
  *
  * @param gpu The backend
- * @param vp The pass of the view
+ * @param vp The pass of the view, its pass replaced
  * @param read_only Whether the depth is read only, so the pass can sample it
- * @return The pass
  */
-static WGPURenderPassEncoder box_gpu_view_pass_continue(
+static void box_gpu_view_pass_continue(
     box_gpu_t *gpu,
-    const box_gpu_view_pass_t *vp,
+    box_gpu_view_pass_t *vp,
     bool read_only)
 {
     WGPURenderPassColorAttachment attachment = {
@@ -390,7 +391,8 @@ static WGPURenderPassEncoder box_gpu_view_pass_continue(
     WGPURenderPassDepthStencilAttachment depth = {
         .view = vp->depth,
         .depthLoadOp = WGPULoadOp_Load,
-        .depthStoreOp = vp->snapshot && vp->snapshots < vp->planned
+        .depthStoreOp = vp->soft || vp->fog || vp->planets ||
+            (vp->snapshot && vp->snapshots < vp->planned)
             ? WGPUStoreOp_Store
             : vp->depth_store
     };
@@ -403,12 +405,58 @@ static WGPURenderPassEncoder box_gpu_view_pass_continue(
     WGPURenderPassDescriptor desc = {
         .colorAttachmentCount = 1,
         .colorAttachments = &attachment,
-        .depthStencilAttachment = &depth
+        .depthStencilAttachment = &depth,
+        .occlusionQuerySet = vp->snapshot ? box_gpu_transmission_queries(vp->snapshot) : NULL
     };
+
+    if (vp->pass) {
+        wgpuRenderPassEncoderEnd(vp->pass);
+        wgpuRenderPassEncoderRelease(vp->pass);
+    }
 
     gpu->pending.forward_passes ++;
 
-    return box_gpu_render_pass(gpu, vp->encoder, &desc, "forward");
+    vp->pass = box_gpu_render_pass(gpu, vp->encoder, &desc, "forward");
+    vp->read_only = read_only;
+}
+
+/** Make the pass of a view able to sample its depth, continuing it read only unless it is.
+ *
+ * @param gpu The backend
+ * @param vp The pass of the view, its pass replaced when it writes the depth
+ * @return Whether it was replaced
+ */
+static bool box_gpu_view_pass_read(
+    box_gpu_t *gpu,
+    box_gpu_view_pass_t *vp)
+{
+    bool result = !vp->read_only;
+    if (result) {
+        box_gpu_view_pass_continue(gpu, vp, true);
+    }
+
+    return result;
+}
+
+/** Make the pass of a view write its depth again when a draw from one on writes it.
+ *
+ * @param gpu The backend
+ * @param vp The pass of the view, its pass replaced when it is read only and a later draw writes
+ * the depth
+ * @param next The draw of the view after what the pass drew
+ * @return Whether it was replaced
+ */
+static bool box_gpu_view_pass_write(
+    box_gpu_t *gpu,
+    box_gpu_view_pass_t *vp,
+    int32_t next)
+{
+    bool result = vp->read_only && next < vp->writes;
+    if (result) {
+        box_gpu_view_pass_continue(gpu, vp, false);
+    }
+
+    return result;
 }
 
 /** Get what a transmissive mesh binds in the glass depth pass.
@@ -610,7 +658,7 @@ done:
  * @param slot Slot of the view in the view buffer
  * @param offset Offset of the uniforms the forward pass binds in the view buffer, those of the
  * view or the copy whose blended draws are not fogged
- * @param last Whether nothing draws after the particles
+ * @param next The draw of the view after the particles, the draw count at the end
  * @return Whether the pipeline and material bound before are lost
  */
 static bool box_gpu_draw_particles(
@@ -623,20 +671,22 @@ static bool box_gpu_draw_particles(
     WGPUBindGroup group,
     int32_t slot,
     uint32_t offset,
-    bool last)
+    int32_t next)
 {
     bool result = true, rebind = true;
     if (!vp->soft && !vp->fog && !vp->planets) {
         result = box_gpu_particles_draw(gpu, t, vp->pass, format, v, slot, NULL, false);
         rebind = result;
     } else {
-        wgpuRenderPassEncoderEnd(vp->pass);
-        wgpuRenderPassEncoderRelease(vp->pass);
         if (vp->fog && vp->front >= 0) {
+            wgpuRenderPassEncoderEnd(vp->pass);
+            wgpuRenderPassEncoderRelease(vp->pass);
+            vp->pass = NULL;
             box_gpu_draw_glass(gpu, vp, packet, v, group, slot);
+            box_gpu_view_pass_continue(gpu, vp, true);
         }
 
-        vp->pass = box_gpu_view_pass_continue(gpu, vp, true);
+        box_gpu_view_pass_read(gpu, vp);
         box_gpu_pass_bind_group(vp->pass, 0, group, 1, &offset);
         if (vp->planets) {
             box_gpu_planets_draw(gpu, vp->pass, format, packet, v, vp->depth);
@@ -648,12 +698,7 @@ static bool box_gpu_draw_particles(
         }
 
         box_gpu_particles_draw(gpu, t, vp->pass, format, v, slot, vp->depth, false);
-        rebind = !last;
-        if (!last) {
-            wgpuRenderPassEncoderEnd(vp->pass);
-            wgpuRenderPassEncoderRelease(vp->pass);
-            vp->pass = box_gpu_view_pass_continue(gpu, vp, false);
-        }
+        box_gpu_view_pass_write(gpu, vp, next);
     }
 
     if (rebind) {
@@ -691,10 +736,7 @@ static void box_gpu_draw_overlay(
         goto done;
     }
 
-    if (vp->soft) {
-        wgpuRenderPassEncoderEnd(vp->pass);
-        wgpuRenderPassEncoderRelease(vp->pass);
-        vp->pass = box_gpu_view_pass_continue(gpu, vp, true);
+    if (vp->soft && box_gpu_view_pass_read(gpu, vp)) {
         box_gpu_pass_bind_group(vp->pass, 0, group, 1, &offset);
     }
 
@@ -723,6 +765,7 @@ done:
  * @param v The view
  * @param group The bind group of the view
  * @param offset Offset of the uniforms of the view in the view buffer
+ * @param next The draw of the view after the fog volumes, the draw count at the end
  */
 static void box_gpu_draw_fog_front(
     box_gpu_t *gpu,
@@ -732,50 +775,129 @@ static void box_gpu_draw_fog_front(
     const box_render_packet_t *packet,
     const box_render_view_t *v,
     WGPUBindGroup group,
-    uint32_t offset)
+    uint32_t offset,
+    int32_t next)
 {
-    wgpuRenderPassEncoderEnd(vp->pass);
-    wgpuRenderPassEncoderRelease(vp->pass);
-    vp->pass = box_gpu_view_pass_continue(gpu, vp, true);
+    box_gpu_view_pass_read(gpu, vp);
     box_gpu_pass_bind_group(vp->pass, 0, group, 1, &offset);
     box_gpu_fog_volumes_draw(gpu, vp->pass, t, format, packet, v, vp->depth, vp->glass,
         BOX_GPU_FOG_SEGMENT_FRONT);
-    wgpuRenderPassEncoderEnd(vp->pass);
-    wgpuRenderPassEncoderRelease(vp->pass);
-    vp->pass = box_gpu_view_pass_continue(gpu, vp, false);
+    box_gpu_view_pass_write(gpu, vp, next);
     box_gpu_pass_bind_group(vp->pass, 0, group, 1, &offset);
     box_gpu_pass_bind_group(vp->pass, 3, box_gpu_volume_group(gpu, v), 0, NULL);
 }
 
-/** End the pass of a view before a transmissive draw, copy its image into the snapshot and
- * blur its pyramid (box_gpu_transmission_record), then continue in a new pass with the groups
- * of the forward pass bound again.
+/** Draw the transmissive draws a snapshot of a view is taken for, those from its planned draw to
+ * the next planned one, into the occlusion query of the snapshot with their probe pipelines
+ * (box_gpu_probe_pipeline), so the snapshot is taken only when a fragment of them passes.
+ *
+ * @param gpu The backend
+ * @param vp The pass of the view
+ * @param packet The packet
+ * @param cv The cull view of the view
+ */
+static void box_gpu_draw_probe(
+    box_gpu_t *gpu,
+    box_gpu_view_pass_t *vp,
+    const box_render_packet_t *packet,
+    const box_gpu_cull_view_t *cv)
+{
+    box_gpu_draw_state_t state = { .material_group = 1, .instance_group = 2 };
+    int32_t i, last = vp->snapshots + 1 < vp->planned
+        ? vp->plan[vp->snapshots + 1] : cv->draw_count;
+    wgpuRenderPassEncoderBeginOcclusionQuery(vp->pass, (uint32_t)vp->snapshots);
+    for (i = vp->plan[vp->snapshots]; i < last; i ++) {
+        const box_gpu_cull_draw_t *d = ecs_vec_get_t(
+            &gpu->cull->draws, box_gpu_cull_draw_t, cv->first_draw + i);
+        const box_render_batch_t *b = ecs_vec_get_t(
+            &packet->batches, box_render_batch_t, d->batch);
+        WGPURenderPipeline pipeline = b->transmissive && !d->skip
+            ? box_gpu_probe_pipeline(gpu, vp->format, b) : NULL;
+        if (!pipeline) {
+            continue;
+        }
+
+        state.late = vp->phase == 2 && b->view == -1;
+        gpu->pending.draws += box_gpu_draw_bound(gpu, vp->pass, packet, &state, d,
+            &(box_gpu_draw_bind_t){
+                .pipeline = pipeline,
+                .material = box_gpu_forward_group(gpu, packet, b)
+            });
+    }
+
+    wgpuRenderPassEncoderEndOcclusionQuery(vp->pass);
+}
+
+/** Probe the transmissive draws of the next snapshot of a view (box_gpu_draw_probe), end its
+ * pass, take the snapshot on the GPU when a fragment of them passed (box_gpu_transmission_record)
+ * and continue in a new pass with the groups of the forward pass bound again.
  *
  * It holds everything the view drew before back to front, 2D shapes, particles, fog volumes and
  * the blended meshes behind the glass. Each snapshot of the frame overwrites the same texture;
- * only the first copies the depth, which no blended or transmissive draw writes.
+ * only the first taken copies the depth, which no blended or transmissive draw writes.
  *
  * @param gpu The backend
  * @param vp The pass of the view, its pass replaced
+ * @param packet The packet
  * @param v The view
+ * @param cv The cull view of the view
  * @param group The bind group of the view
  * @param offset Offset of the uniforms of the view in the view buffer
  */
 static void box_gpu_draw_snapshot(
     box_gpu_t *gpu,
     box_gpu_view_pass_t *vp,
+    const box_render_packet_t *packet,
     const box_render_view_t *v,
+    const box_gpu_cull_view_t *cv,
     WGPUBindGroup group,
     uint32_t offset)
 {
+    int32_t next = vp->plan[vp->snapshots];
+    box_gpu_draw_probe(gpu, vp, packet, cv);
     wgpuRenderPassEncoderEnd(vp->pass);
     wgpuRenderPassEncoderRelease(vp->pass);
-    box_gpu_transmission_record(gpu, vp->snapshot, vp->encoder, vp->source,
-        vp->snapshots ? NULL : vp->depth_texture);
+    vp->pass = NULL;
+    box_gpu_transmission_record(gpu, vp->snapshot, vp->encoder, vp->snapshots);
     vp->snapshots ++;
-    vp->pass = box_gpu_view_pass_continue(gpu, vp, false);
+    box_gpu_view_pass_continue(gpu, vp, next >= vp->writes);
     box_gpu_pass_bind_group(vp->pass, 0, group, 1, &offset);
     box_gpu_pass_bind_group(vp->pass, 3, box_gpu_volume_group(gpu, v), 0, NULL);
+}
+
+/** Find the draws of a view in a phase that may write the depth, those drawn with a forward
+ * pipeline that writes it (box_gpu_forward_writes_depth).
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ * @param v The view
+ * @param cv The cull view of the view
+ * @param phase The phase of the pass (box_gpu_draw_batches)
+ * @return The draw after the last one that may write the depth, 0 for none
+ */
+static int32_t box_gpu_draw_writes(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet,
+    const box_render_view_t *v,
+    const box_gpu_cull_view_t *cv,
+    int32_t phase)
+{
+    bool wired = v->debug.wireframe == WireframeOnly;
+    int32_t result = cv ? cv->draw_count : 0;
+    for (; result > 0; result --) {
+        const box_gpu_cull_draw_t *d = ecs_vec_get_t(
+            &gpu->cull->draws, box_gpu_cull_draw_t, cv->first_draw + result - 1);
+        const box_render_batch_t *b = ecs_vec_get_t(
+            &packet->batches, box_render_batch_t, d->batch);
+        bool mesh = box_render_is_mesh(b->pipeline);
+        if (!d->skip && (phase != 1 || (mesh && b->view == -1)) && !(wired && mesh) &&
+            box_gpu_forward_writes_depth(gpu, b, phase == 3))
+        {
+            break;
+        }
+    }
+
+    return result;
 }
 
 /** Record the indirect draws of the batches a view renders in a pass, in packet order.
@@ -828,6 +950,7 @@ static void box_gpu_draw_batches(
     int32_t i;
     vp->front = -1;
     vp->glass = NULL;
+    vp->writes = box_gpu_draw_writes(gpu, packet, v, cv, phase);
     vp->planned = vp->snapshot && phase != 1
         ? box_gpu_transmission_plan(gpu, t, packet, v, cv, vp->plan)
         : 0;
@@ -851,7 +974,7 @@ static void box_gpu_draw_batches(
             &packet->batches, box_render_batch_t, d->batch);
         if (i == vp->front && vp->glass) {
             offset = fogged;
-            box_gpu_draw_fog_front(gpu, t, vp, format, packet, v, group, offset);
+            box_gpu_draw_fog_front(gpu, t, vp, format, packet, v, group, offset, i);
             box_gpu_draw_state_reset(&state);
         }
 
@@ -873,14 +996,13 @@ static void box_gpu_draw_batches(
 
         if (!particles && !mesh && !b->atmosphere) {
             particles = true;
-            if (box_gpu_draw_particles(gpu, t, vp, format, packet, v, group, slot, offset,
-                false)) {
+            if (box_gpu_draw_particles(gpu, t, vp, format, packet, v, group, slot, offset, i)) {
                 box_gpu_draw_state_reset(&state);
             }
         }
 
         if (vp->snapshots < vp->planned && i == vp->plan[vp->snapshots]) {
-            box_gpu_draw_snapshot(gpu, vp, v, group, offset);
+            box_gpu_draw_snapshot(gpu, vp, packet, v, cv, group, offset);
             box_gpu_draw_state_reset(&state);
         }
 
@@ -888,7 +1010,9 @@ static void box_gpu_draw_batches(
             continue;
         }
 
-        if (d->skip || (vp->hidden && b->transmissive)) {
+        if (d->skip || (b->transmissive && phase != 1 &&
+            (!vp->snapshot || !box_gpu_probe_pipeline(gpu, format, b))))
+        {
             continue;
         }
 
@@ -905,7 +1029,7 @@ static void box_gpu_draw_batches(
 
     if (cv && vp->front == cv->draw_count && vp->glass) {
         offset = fogged;
-        box_gpu_draw_fog_front(gpu, t, vp, format, packet, v, group, offset);
+        box_gpu_draw_fog_front(gpu, t, vp, format, packet, v, group, offset, cv->draw_count);
     }
 
     if (!sky) {
@@ -918,7 +1042,7 @@ static void box_gpu_draw_batches(
 
     if (!particles) {
         box_gpu_draw_particles(gpu, t, vp, format, packet, v, group, slot, offset,
-            !box_gpu_particles_overlay(gpu, slot));
+            cv ? cv->draw_count : 0);
     }
 
     if (phase != 1) {
@@ -945,7 +1069,6 @@ static void box_gpu_draw_batches(
  * and loads their depth
  * @param snapshot Snapshot of a view with transmissive draws, which every phase but 1 copies
  * before its transmissive draws (box_gpu_draw_batches), NULL for none
- * @param source Texture of the color attachment, the HDR image of a view with effects
  */
 static void box_gpu_draw_pass(
     box_gpu_t *gpu,
@@ -958,8 +1081,7 @@ static void box_gpu_draw_pass(
     WGPUBindGroup group,
     int32_t slot,
     int32_t phase,
-    box_gpu_snapshot_t *snapshot,
-    WGPUTexture source)
+    box_gpu_snapshot_t *snapshot)
 {
     bool clear = (v->clear.enabled || hdr) && phase != 2;
     WGPURenderPassColorAttachment attachment = {
@@ -992,9 +1114,9 @@ static void box_gpu_draw_pass(
         .fog = fog,
         .planets = planets,
         .snapshot = phase != 1 ? snapshot : NULL,
-        .source = source,
-        .depth_texture = t->depth,
-        .hidden = box_gpu_cull_glass_hidden(gpu, packet, slot)
+        .format = hdr ? BOX_GPU_HDR_FORMAT : t->format,
+        .phase = phase,
+        .depth_texture = t->depth
     };
     WGPURenderPassDepthStencilAttachment depth = {
         .view = t->depth_view,
@@ -1007,10 +1129,11 @@ static void box_gpu_draw_pass(
     WGPURenderPassDescriptor desc = {
         .colorAttachmentCount = 1,
         .colorAttachments = &attachment,
-        .depthStencilAttachment = &depth
+        .depthStencilAttachment = &depth,
+        .occlusionQuerySet = vp.snapshot ? box_gpu_transmission_queries(vp.snapshot) : NULL
     };
     uint32_t offset = (uint32_t)(slot * BOX_GPU_VIEW_STRIDE);
-    WGPUTextureFormat format = hdr ? BOX_GPU_HDR_FORMAT : t->format;
+    WGPUTextureFormat format = vp.format;
     vp.pass = box_gpu_render_pass(gpu, encoder, &desc, "forward");
     gpu->pending.forward_passes ++;
     if (phase != 2) {
@@ -1263,16 +1386,16 @@ void box_gpu_draw_views(
             }
 
             box_gpu_draw_pass(gpu, t, encoder, color, hdr, packet, v, group, slot, 3,
-                snapshot, source);
+                snapshot);
         } else {
             box_gpu_draw_pass(gpu, t, encoder, color, hdr, packet, v, group, slot,
-                occludes ? 1 : 0, snapshot, source);
+                occludes ? 1 : 0, snapshot);
             if (occludes) {
                 box_gpu_cull_record_hiz(gpu, encoder, t->depth_view, slot);
                 box_gpu_cull_record_late(gpu, encoder, slot);
                 box_gpu_grass_record_late(gpu, encoder, packet, v, slot);
                 box_gpu_draw_pass(gpu, t, encoder, color, hdr, packet, v, group, slot, 2,
-                    snapshot, source);
+                    snapshot);
             }
         }
 
@@ -1292,7 +1415,7 @@ void box_gpu_draw_views(
         slot ++;
     }
 
-    box_gpu_cull_finish(gpu, encoder, packet);
+    box_gpu_cull_finish(gpu, encoder);
 done:
     return;
 }

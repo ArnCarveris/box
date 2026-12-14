@@ -88,12 +88,12 @@ typedef struct box_render_gpu_counters_t {
                                  *   however many it has */
     int64_t star_fields;        /**< Star fields drawn, one per StarField of a view in each
                                  *   frame it renders; their draw calls count among draws */
-    int64_t transmission_snapshots; /**< Snapshots recorded for transmission, per frame of a
-                                 *   view one before its first transmissive draw and one before
-                                 *   each later one overlapping the draws since, at most 4 */
+    int64_t transmission_snapshots; /**< Snapshots recorded for transmission, before the first
+                                 *   transmissive draw of a view and each later overlapping one,
+                                 *   at most 4, taken when a fragment of their draws shows */
     int64_t transmission_textures; /**< Snapshot textures created for transmission, one per
-                                 *   color format of the views of a target that draw a
-                                 *   Transmission shape, again only when its render size changes */
+                                 *   target whose views draw a Transmission shape, again only
+                                 *   when its render size changes */
     int64_t forward_passes;     /**< Forward render passes begun for the views: one per frame,
                                  *   two (early and late) for a view that culls by occlusion
                                  *   without a depth prepass.

@@ -81,11 +81,11 @@ const WATER_WAVE_SETS: u32 = 128u;
 // the captures, bind a 1x1 white image.
 @group(0) @binding(19) var opaque_snapshot: texture_2d<f32>;
 
-// Depth of the target copied with the first snapshot of the view, reversed Z with 0 for the sky.
-// Blended and transmissive draws write no depth, so a blended shape in the snapshot blurs like
-// whatever lies behind it. A view without transmissive draws, and the captures, bind a 1x1
-// placeholder.
-@group(0) @binding(20) var opaque_snapshot_depth: texture_depth_2d;
+// Depth of the target copied with the first snapshot of the view, reversed Z with 0 for the sky,
+// in the red channel. Blended and transmissive draws write no depth, so a blended shape in the
+// snapshot blurs like whatever lies behind it. A view without transmissive draws, and the
+// captures, bind a 1x1 placeholder of 0.
+@group(0) @binding(20) var opaque_snapshot_depth: texture_2d<f32>;
 #endif
 
 #ifdef BOX_PLANAR
@@ -680,7 +680,7 @@ fn transmission_blur_lod(world: vec3f, screen_uv: vec2f, blur: f32, rough_lod: f
 {
     let size = vec2i(textureDimensions(opaque_snapshot_depth));
     let depth = textureLoad(opaque_snapshot_depth, min(vec2i(screen_uv * vec2f(size)), size - 1),
-        0);
+        0).r;
     var blur_lod = max_mip;
     if (depth > 0.0) {
         let h = view.inv_view_proj * vec4f(screen_uv.x * 2.0 - 1.0, 1.0 - screen_uv.y * 2.0,
@@ -1383,7 +1383,7 @@ struct WaterBehind {
 fn water_depth(screen_uv: vec2f) -> f32 {
     let size = vec2i(textureDimensions(opaque_snapshot_depth));
     return textureLoad(opaque_snapshot_depth, clamp(vec2i(screen_uv * vec2f(size)), vec2i(0),
-        size - 1), 0);
+        size - 1), 0).r;
 }
 
 fn water_behind(screen_uv: vec2f) -> WaterBehind {

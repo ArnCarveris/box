@@ -87,8 +87,10 @@ typedef enum box_gpu_depth_mode_t {
     BOX_GPU_DEPTH_PREPASS,          /**< Depth prepass, no color target */
     BOX_GPU_DEPTH_COUNT,            /**< Depth prepass counting the overdraw of a view */
     BOX_GPU_DEPTH_MASK,             /**< Outline mask, compare Always without depth writes */
-    BOX_GPU_DEPTH_MASK_FRONT        /**< Outline mask of what is in front, compare GreaterEqual
+    BOX_GPU_DEPTH_MASK_FRONT,       /**< Outline mask of what is in front, compare GreaterEqual
                                      *   biased toward the camera, without depth writes */
+    BOX_GPU_DEPTH_PROBE             /**< Probe of transmissive draws in the forward pass,
+                                     *   compare Greater without depth or color writes */
 } box_gpu_depth_mode_t;
 
 /** The state a forward, depth prepass or terrain bake pipeline is created for, with the
@@ -256,6 +258,17 @@ done:
     return result;
 }
 
+/** Check whether the forward pipeline of a state writes the depth.
+ *
+ * @param s The state (box_gpu_forward_state)
+ * @return Whether it writes the depth: opaque, not transmissive and not after a depth prepass
+ */
+static bool box_gpu_forward_state_writes(
+    const box_gpu_forward_state_t *s)
+{
+    return s->blend == Opaque && s->depth != BOX_GPU_DEPTH_EQUAL && !s->transmissive;
+}
+
 /** Create the forward pipeline of a state. The 2D shape shader draws over equal depths and lifts
  * the depth of a fragment by the rank of its instance, so coplanar shapes draw in order.
  *
@@ -322,7 +335,7 @@ static box_gpu_pipeline_t* box_gpu_forward_create(
     };
     WGPUDepthStencilState depth = {
         .format = BOX_GPU_DEPTH_FORMAT,
-        .depthWriteEnabled = blend == Opaque && !equal && !s->transmissive
+        .depthWriteEnabled = box_gpu_forward_state_writes(s)
             ? WGPUOptionalBool_True : WGPUOptionalBool_False,
         .depthCompare = compare,
         .stencilFront = { .compare = WGPUCompareFunction_Always },
@@ -411,6 +424,7 @@ static box_gpu_pipeline_t* box_gpu_prepass_create(
     const box_gpu_forward_state_t *s)
 {
     bool counts = s->depth == BOX_GPU_DEPTH_COUNT;
+    bool probe = s->depth == BOX_GPU_DEPTH_PROBE;
     bool front = s->depth == BOX_GPU_DEPTH_MASK_FRONT;
     bool mask = front || s->depth == BOX_GPU_DEPTH_MASK;
     const char *entry = counts ? "fs_count" : mask ? "fs_mask" : "fs_depth";
@@ -450,18 +464,18 @@ static box_gpu_pipeline_t* box_gpu_prepass_create(
 
     WGPUColorTargetState target = {
         .format = (WGPUTextureFormat)s->format,
-        .blend = &add,
-        .writeMask = WGPUColorWriteMask_All
+        .blend = probe ? NULL : &add,
+        .writeMask = probe ? WGPUColorWriteMask_None : WGPUColorWriteMask_All
     };
     WGPUFragmentState fragment = {
         .module = shader,
         .entryPoint = { .data = entry, .length = WGPU_STRLEN },
-        .targetCount = counts || mask ? 1 : 0,
-        .targets = counts || mask ? &target : NULL
+        .targetCount = counts || mask || probe ? 1 : 0,
+        .targets = counts || mask || probe ? &target : NULL
     };
     WGPUDepthStencilState depth = {
         .format = BOX_GPU_DEPTH_FORMAT,
-        .depthWriteEnabled = mask ? WGPUOptionalBool_False : WGPUOptionalBool_True,
+        .depthWriteEnabled = mask || probe ? WGPUOptionalBool_False : WGPUOptionalBool_True,
         .depthCompare = front ? WGPUCompareFunction_GreaterEqual
             : mask ? WGPUCompareFunction_Always : WGPUCompareFunction_Greater,
         .stencilFront = { .compare = WGPUCompareFunction_Always },
@@ -618,6 +632,17 @@ WGPURenderPipeline box_gpu_forward_pipeline_mirrored(
 
 done:
     return result;
+}
+
+bool box_gpu_forward_writes_depth(
+    box_gpu_t *gpu,
+    const box_render_batch_t *b,
+    bool equal)
+{
+    box_gpu_forward_state_t state;
+
+    return box_gpu_forward_state(gpu, b, BOX_GPU_HDR_FORMAT, equal, false, &state) &&
+        box_gpu_forward_state_writes(&state);
 }
 
 WGPURenderPipeline box_gpu_terrain_bake_pipeline(
@@ -822,6 +847,18 @@ WGPURenderPipeline box_gpu_prepass_pipeline_pooled(
     }
 
     return result;
+}
+
+WGPURenderPipeline box_gpu_probe_pipeline(
+    box_gpu_t *gpu,
+    WGPUTextureFormat format,
+    const box_render_batch_t *b)
+{
+    box_gpu_forward_state_t state;
+    box_gpu_prepass_state(gpu, b, format, &state);
+    state.depth = BOX_GPU_DEPTH_PROBE;
+
+    return box_gpu_forward_cached(gpu, &state, b->depth, true);
 }
 
 WGPURenderPipeline box_gpu_outline_pipeline(
