@@ -5,6 +5,8 @@ using box.geometry
 using box.material
 using box.layout
 using box.picking
+using box.ui
+using box.widgets
 
 window {}
 
@@ -19,6 +21,7 @@ hud {
   screen {
     Fill: {surface: window}
     Layout: {}
+    FocusScope
 
     crosshair {
       PointerIgnore
@@ -32,6 +35,17 @@ hud {
       Rgb: {255, 255, 255}
       Opacity: {0.9}
       Border: {width: 1, radius: 3, color: {20, 20, 20, 160}}
+    }
+
+    time_panel {
+      InputBlocker
+      Layout: {}
+      Item: {h: Left, v: Bottom, x: 18, y: 18}
+
+      Panel body() {
+        Slider hour(label: "Time of day", width: 220, min: 0, max: 24, step: 0.1, value: 15.5, decimals: 1, unit: " h")
+        Label hint(text: "Esc releases the cursor", variant: "caption")
+      }
     }
   }
 

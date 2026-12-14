@@ -31,9 +31,11 @@ include medieval_town/fill
 include medieval_town/countryside
 include medieval_town/town_life
 include medieval_town/grass
+include ui/widgets
 include medieval_town/hud
 
 using box.surface
+using box.widgets
 
 window {
   Surface: {width: 1600, height: 1000, vsync: true}
@@ -57,14 +59,20 @@ clouds {
 
 sun {
   box.transform.Position: {0, 0, 0}
-  box.transform.Rotation: {0.73, 1.94, 0}
   box.light.DirectionalLight: {intensity: 5.7, bake: Mixed}
   box.material.Rgb: {r: 255, g: 241, b: 220}
   box.light.Cookie: {clouds: clouds, strength: 0.48}
 }
 
 sky {
-  box.atmosphere.Atmosphere: {sun: sun}
+  box.atmosphere.Atmosphere: {sun: sun, night_tint: {150, 175, 225}, night_intensity: 0.1}
+  box.atmosphere.TimeOfDay: {
+    hour: hud.screen.time_panel.body.hour[Slider.mut].current,
+    day_of_year: 172,
+    latitude: 48,
+    north: 189.6,
+    sun: sun
+  }
   box.light.Environment: {resolution: 256}
   box.effects.HeightFog: {density: 0.0043, falloff: 0.024, max_opacity: 0.64, sun_inscatter: 0.65, ambient_inscatter: 1.25, atmosphere: sky}
 }
@@ -87,8 +95,16 @@ player {
     bloom {
       box.effects.Bloom: {intensity: 0.12, threshold: 1}
     }
+    exposure {
+      box.effects.AutoExposure: {
+        min_log_luma: -12,
+        speed_down: 3,
+        min_exposure: 1,
+        max_exposure: 6
+      }
+    }
     tonemap {
-      box.effects.Tonemap: {}
+      box.effects.Tonemap: {auto_exposure: player.view.exposure}
     }
     smaa {
       box.effects.Smaa: {}
@@ -111,6 +127,7 @@ player {
     box.view.View: {
       camera: player,
       clear: {enabled: true, color: {120, 150, 190, 255}},
+      lighting: {enabled: true, environment: {source: sky}},
       shadows: {enabled: true, cascades: 3, resolution: 2048},
       effects: [
         {effect: player.view.gtao},
@@ -125,9 +142,13 @@ player {
 }
 
 $ {
-  box.light.AmbientLight: {{170, 186, 214}, {156, 128, 96}, 0.8}
+  box.light.AmbientLight: {
+    sky: {170, 186, 214},
+    ground: {156, 128, 96},
+    intensity: 0.08 + 0.72 * sky[box.atmosphere.TimeOfDayStatus].daylight
+  }
   box.atmosphere.Wind: {{1, 0.3}, 2, 0.5, 20}
-  box.view.Scene: {cookies: true, terrain: {texture_blend: true, triplanar: true}}
+  box.view.Scene: {cookies: true, environment: true, terrain: {texture_blend: true, triplanar: true}}
   box.app.FpsTarget: {60}
 }
 
