@@ -1,8 +1,9 @@
 /**
  * @file ShadowReceivers.c
  * @brief Tests that a cascade leaves out the dynamic casters whose shadow falls on no surface the
- * view draws (CullSettings.receivers), that it keeps every static caster in its cache, and that
- * what the view draws does not change, with the GPU backend.
+ * view draws (CullSettings.receivers), that it keeps every static caster in its cache, keeps
+ * the casters of surfaces it sees at a grazing angle, and that what the view draws does not
+ * change, with the GPU backend.
  *
  * The camera stands 2 units above a white floor and looks down -z into a 64x64 image, lit by a
  * sun that shines straight down. A wall 10 units in front of it hides the floor behind it. A
@@ -275,7 +276,7 @@ void ShadowReceivers_thin_occluders_keep_casters_behind_them(void) {
         ecs_fini(world);
     }
 
-    test_assert(visible[0] < visible[1]);
+    test_int(visible[1], visible[0] + 1);
     int32_t i, shaded = 0;
     for (i = 0; i < 64 * 64 * 4; i ++) {
         test_int(px[0][i], px[1][i]);
@@ -385,6 +386,83 @@ void ShadowReceivers_region_refresh_pools_casters(void) {
     }
 
     test_assert(lo + 40 < hi);
+
+    stbi_image_free(px[0]);
+    stbi_image_free(px[1]);
+}
+
+void ShadowReceivers_small_casters_over_grazing_receivers_kept(void) {
+    unsigned char *px[2] = {NULL};
+    int32_t pass, i;
+    for (pass = 0; pass < 2; pass ++) {
+        ecs_world_t *world = ecs_init();
+        ECS_IMPORT(world, Box);
+        App *app = ecs_singleton_get_mut(world, App);
+        app->headless = true;
+        app->unpaced = true;
+        ecs_singleton_modified(world, App);
+        ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+        ecs_singleton_set(world, AmbientLight, {.intensity = 0});
+        ecs_entity_t floor = ecs_new(world);
+        ecs_set(world, floor, Position, {0, -0.1f, 0});
+        ecs_set(world, floor, Box, {80, 0.2f, 80});
+        ecs_set(world, floor, Rgb, {255, 255, 255});
+        ecs_set(world, floor, PbrMaterial, {.roughness = 1});
+        ecs_entity_t wall = ecs_new(world);
+        ecs_set(world, wall, Position, {0, 5, -10});
+        ecs_set(world, wall, Box, {40, 10, 0.5f});
+        ecs_set(world, wall, Rgb, {255, 255, 255});
+
+        ecs_entity_t small = ecs_new(world);
+        ecs_set(world, small, Position, {2, 1.5f, -5});
+        ecs_set(world, small, Box, {0.3f, 0.2f, 0.3f});
+        ecs_add(world, small, DynamicTransform);
+        ecs_entity_t hidden = ecs_new(world);
+        ecs_set(world, hidden, Position, {0, 3, -20});
+        ecs_set(world, hidden, Box, {4, 0.5f, 6});
+        ecs_entity_t sun = ecs_new(world);
+        ecs_set(world, sun, Rotation, {(float)GLM_PI_2, 0, 0});
+        ecs_set(world, sun, DirectionalLight, {.intensity = GLM_PIf});
+        ecs_entity_t camera = ecs_new(world);
+        ecs_set(world, camera, Position, {0, 2, 0});
+        ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
+        ecs_entity_t view = ecs_new(world);
+        ecs_add(world, view, View);
+        View *v = ecs_get_mut(world, view, View);
+        v->camera = camera;
+        v->clear = (ClearSettings){.enabled = true, .color = {0, 0, 0, 255}};
+        v->shadows.enabled = true;
+        v->shadows.cascades = 2;
+        v->shadows.resolution = 1024;
+        v->shadows.max_distance = 40;
+        v->culling.receivers = pass == 0;
+        ecs_modified(world, view, View);
+        ecs_entity_t e = ecs_entity(world, { .name = "capture" });
+        ecs_set(world, e, Surface, {.width = 64, .height = 64,
+            .write_to_file = "receivers_small.png", .resolution_scale = 1});
+        for (i = 0; i < 6; i ++) {
+            ecs_progress(world, 0);
+            box_render_sync(world);
+        }
+
+        box_render_gpu_stats_t stats;
+        test_assert(box_render_gpu_stats(world, &stats));
+        test_int(stats.count.errors, 0);
+        char *path = flecs_asprintf("%s/receivers_small.png",
+            ecs_singleton_get(world, AppStatus)->tmp_dir);
+        int w = 0, h = 0, n = 0;
+        px[pass] = stbi_load(path, &w, &h, &n, 4);
+        test_assert(px[pass] != NULL);
+        test_int(w, 64);
+        test_int(h, 64);
+        ecs_os_free(path);
+        ecs_fini(world);
+    }
+
+    test_assert(px[1][(54 * 64 + 54) * 4] + 40 < px[1][(54 * 64 + 10) * 4]);
+    for (i = 0; i < 64 * 64 * 4; i ++) {
+        test_int(px[0][i], px[1][i]);
+    }
 
     stbi_image_free(px[0]);
     stbi_image_free(px[1]);

@@ -17,7 +17,6 @@
 @group(0) @binding(23) var<storage, read_write> receiver_blocks: array<vec2u>;
 @group(0) @binding(24) var<storage, read_write> receiver_wide_blocks: array<atomic<u32>>;
 @group(0) @binding(25) var<storage, read_write> receiver_wide_args: array<atomic<u32>, 4>;
-@group(0) @binding(26) var receiver_pyramid: texture_2d<f32>;
 @group(0) @binding(27) var<storage, read> receiver_instances: array<vec4u>;
 
 // Pixels along each axis of a block.
@@ -131,7 +130,7 @@ fn receiver_pixel(p: vec2u, size: vec2u) {
 // a part of it, from the first up to the one past which no part picks a next. Returns whether the
 // bounds cover more texels of a cascade than the pixels of the block mark, which then mark their
 // own texels instead. A block whose nearest surfaces lie past the shadow distance marks nothing.
-fn receiver_block(lo: vec2u, hi: vec2u, size: vec2u, near: f32, far_: f32, split: bool) -> bool {
+fn receiver_block(lo: vec2u, hi: vec2u, size: vec2u, near: f32, far_: f32) -> bool {
     let count = receiver_view.info.x;
     let a = (vec2f(lo) + 0.5) / vec2f(size) * 2.0 - 1.0;
     let b = (vec2f(hi) + 0.5) / vec2f(size) * 2.0 - 1.0;
@@ -177,7 +176,7 @@ fn receiver_block(lo: vec2u, hi: vec2u, size: vec2u, near: f32, far_: f32, split
         if (marked || edge_hi >= -receiver_view.slack[c]) {
             let span = receiver_texels(p_lo.xy, p_hi.xy);
             let extent = span.zw - span.xy + 1;
-            if (split && extent.x * extent.y > 16) {
+            if (extent.x * extent.y > 16) {
                 return true;
             }
 
@@ -251,75 +250,6 @@ fn receivers_reduce(
     }
 }
 
-// Find the blocks of a view with blended surfaces, which receivers_wide marks by pixel, a
-// workgroup per 4 by 4 blocks, an invocation per pixel of each block. The other blocks are left
-// to receivers_hiz.
-@compute @workgroup_size(8, 8)
-fn receivers_blended(
-    @builtin(local_invocation_index) local: u32,
-    @builtin(local_invocation_id) lid: vec3u,
-    @builtin(workgroup_id) group: vec3u)
-{
-    let size = textureDimensions(receiver_blended);
-    if (local < 16u) {
-        atomicStore(&receiver_near[local], 0u);
-    }
-
-    workgroupBarrier();
-    let base = group.xy * 32u + lid.xy;
-    for (var k = 0u; k < 16u; k++) {
-        let p = base + 8u * vec2u(k & 3u, k >> 2u);
-        if (all(p < size)) {
-            let b = textureLoad(receiver_blended, p, 0);
-            if (b > 0.0) {
-                atomicMax(&receiver_near[k], bitcast<u32>(b));
-            }
-        }
-    }
-
-    workgroupBarrier();
-    let block = group.xy * 4u + vec2u(local & 3u, (local >> 2u) & 3u);
-    let blocks = (size + RECEIVER_BLOCK - 1u) / RECEIVER_BLOCK;
-    if (local < 16u && all(block < blocks)) {
-        let near = atomicLoad(&receiver_near[local]);
-        receiver_blocks[block.y * blocks.x + block.x] = vec2u(
-            select(0u, near | RECEIVER_BLENDED, near != 0u), near);
-    }
-}
-
-// Mark the texels of the masks of a view its opaque surfaces can read from the depth pyramid
-// of its early depth prepass, a texel per invocation of the finest level whose texels cover at
-// most a block: the light space bounds of the stretch of the view frustum over the texel at the
-// farthest depth of the surfaces it covers.
-@compute @workgroup_size(64)
-fn receivers_hiz(@builtin(global_invocation_id) id: vec3u) {
-    let size = textureDimensions(receiver_depth);
-    let first = textureDimensions(receiver_pyramid, 0);
-    let levels = textureNumLevels(receiver_pyramid);
-    var level = 0u;
-    while (level + 1u < min(levels, 4u) &&
-        (size.x << (level + 1u)) <= first.x * RECEIVER_BLOCK &&
-        (size.y << (level + 1u)) <= first.y * RECEIVER_BLOCK)
-    {
-        level++;
-    }
-
-    let dims = max(first >> vec2u(level), vec2u(1u));
-    if (id.x >= dims.x * dims.y) {
-        return;
-    }
-
-    let t = vec2u(id.x % dims.x, id.x / dims.x);
-    let far_ = textureLoad(receiver_pyramid, t, i32(level)).g;
-    if (far_ <= 0.0) {
-        return;
-    }
-
-    let lo = (t * size) / dims;
-    let hi = min(((t + 1u) * size + dims - 1u) / dims, size) - 1u;
-    receiver_block(lo, max(hi, lo), size, far_, far_, false);
-}
-
 // Mark the texels of the masks of a view the blocks of its surfaces can read, a block per
 // invocation, and list the blocks whose bounds cover many texels for receivers_wide.
 @compute @workgroup_size(64)
@@ -342,9 +272,8 @@ fn receivers_blocks(@builtin(global_invocation_id) id: vec3u) {
     }
 
     let lo = vec2u(id.x % blocks.x, id.x / blocks.x) * RECEIVER_BLOCK;
-    if ((depths.x & RECEIVER_BLENDED) != 0u ||
-        receiver_block(lo, min(lo + RECEIVER_BLOCK - 1u, size - 1u), size, bitcast<f32>(near),
-        bitcast<f32>(depths.y), true))
+    if (receiver_block(lo, min(lo + RECEIVER_BLOCK - 1u, size - 1u), size, bitcast<f32>(near),
+        bitcast<f32>(depths.y)))
     {
         let i = atomicAdd(&receiver_wide_blocks[0], 1u);
         atomicStore(&receiver_wide_blocks[i + 1u], id.x);
@@ -400,7 +329,7 @@ fn receivers_wide(
             let range_near = atomicLoad(&receiver_range_near[local]);
             receiver_range_wide[local] = select(0u, 1u, !blended && range_near != 0u &&
                 receiver_block(lo, hi, size, bitcast<f32>(range_near),
-                    bitcast<f32>(atomicLoad(&receiver_range_far[local])), true));
+                    bitcast<f32>(atomicLoad(&receiver_range_far[local]))));
         }
 
         workgroupBarrier();

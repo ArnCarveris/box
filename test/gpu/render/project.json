@@ -815,7 +815,8 @@
                     "occluded_casters_culled",
                     "static_casters_kept_for_hidden_receivers",
                     "thin_occluders_keep_casters_behind_them",
-                    "region_refresh_pools_casters"
+                    "region_refresh_pools_casters",
+                    "small_casters_over_grazing_receivers_kept"
                 ]
             },
             {

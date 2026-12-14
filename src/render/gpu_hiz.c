@@ -39,7 +39,7 @@ void box_gpu_hiz_init(
     int32_t i;
     for (i = 0; i < BOX_GPU_HIZ_STEP; i ++) {
         first[2 + i] = box_gpu_entry_storage_texture(10 + (uint32_t)i, WGPUShaderStage_Compute,
-            WGPUStorageTextureAccess_WriteOnly, WGPUTextureFormat_RG32Float,
+            WGPUStorageTextureAccess_WriteOnly, WGPUTextureFormat_R32Float,
             WGPUTextureViewDimension_2D);
         reduce[1 + i] = first[2 + i];
     }
@@ -75,19 +75,19 @@ void box_gpu_hiz_init(
         .size = 16
     });
     c->empty_hiz_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
-        .format = WGPUTextureFormat_RG32Float
+        .format = WGPUTextureFormat_R32Float
     });
     c->hiz_spare = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
         .usage = WGPUTextureUsage_StorageBinding,
         .dimension = WGPUTextureDimension_2D,
         .size = { 1, 1, BOX_GPU_HIZ_STEP - 1 },
-        .format = WGPUTextureFormat_RG32Float,
+        .format = WGPUTextureFormat_R32Float,
         .mipLevelCount = 1,
         .sampleCount = 1
     });
     for (i = 0; i < BOX_GPU_HIZ_STEP - 1; i ++) {
         c->hiz_spares[i] = wgpuTextureCreateView(c->hiz_spare, &(WGPUTextureViewDescriptor){
-            .format = WGPUTextureFormat_RG32Float,
+            .format = WGPUTextureFormat_R32Float,
             .dimension = WGPUTextureViewDimension_2D,
             .baseMipLevel = 0,
             .mipLevelCount = 1,
@@ -262,14 +262,14 @@ static box_gpu_hiz_t* box_gpu_hiz_create(
             WGPUTextureUsage_CopySrc,
         .dimension = WGPUTextureDimension_2D,
         .size = { width, height, 1 },
-        .format = WGPUTextureFormat_RG32Float,
+        .format = WGPUTextureFormat_R32Float,
         .mipLevelCount = hiz->levels,
         .sampleCount = 1
     });
     hiz->view = wgpuTextureCreateView(hiz->texture, NULL);
     for (i = 0; i < hiz->levels; i ++) {
         hiz->mips[i] = wgpuTextureCreateView(hiz->texture, &(WGPUTextureViewDescriptor){
-            .format = WGPUTextureFormat_RG32Float,
+            .format = WGPUTextureFormat_R32Float,
             .dimension = WGPUTextureViewDimension_2D,
             .baseMipLevel = i,
             .mipLevelCount = 1,

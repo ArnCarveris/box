@@ -54,7 +54,7 @@ typedef struct box_render_grass_blade_t {
  * @param origin Texel and layer of the region
  * @param width Width of the region
  * @param height Height of the region
- * @param format Format of the texture: RGBA16Float, R32Float, RG32Float or RGBA32Float
+ * @param format Format of the texture: RGBA16Float, R32Float or RGBA32Float
  * @param out Receives width * height floats per channel, texel by texel, row by row
  * @return Whether the texels were copied
  */
@@ -69,14 +69,12 @@ static inline bool box_gpu_read_texture(
     float *out)
 {
     bool half = format == WGPUTextureFormat_RGBA16Float;
-    uint32_t channels = format == WGPUTextureFormat_R32Float ? 1
-        : format == WGPUTextureFormat_RG32Float ? 2 : 4;
+    uint32_t channels = format == WGPUTextureFormat_R32Float ? 1 : 4;
     uint32_t row = width * channels * (half ? 2u : 4u), x, y;
     uint32_t stride = (row + BOX_GPU_ROW_ALIGN - 1) / BOX_GPU_ROW_ALIGN * BOX_GPU_ROW_ALIGN;
     ecs_assert(half || format == WGPUTextureFormat_R32Float ||
-        format == WGPUTextureFormat_RG32Float || format == WGPUTextureFormat_RGBA32Float,
-        ECS_INVALID_PARAMETER,
-        "box_gpu_read_texture reads RGBA16Float, R32Float, RG32Float and RGBA32Float");
+        format == WGPUTextureFormat_RGBA32Float, ECS_INVALID_PARAMETER,
+        "box_gpu_read_texture reads RGBA16Float, R32Float and RGBA32Float");
     WGPUBuffer staging = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
         .usage = WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst,
         .size = (uint64_t)stride * height
@@ -440,18 +438,12 @@ static inline int32_t box_render_gpu_hiz_levels(
     box_gpu_submit(gpu, encoder);
     at = 0;
     for (l = 0; l < hiz->levels; l ++) {
-        uint32_t w = hiz->width >> l, h = hiz->height >> l, i;
+        uint32_t w = hiz->width >> l, h = hiz->height >> l;
         w = w ? w : 1;
         h = h ? h : 1;
-        float *texels = ecs_os_malloc_n(float, w * h * 2);
-        bool read = box_gpu_read_texture(gpu, hiz->texture, l, (WGPUOrigin3D){0}, w, h,
-            WGPUTextureFormat_RG32Float, texels);
-        for (i = 0; read && i < w * h; i ++) {
-            out[at + i] = texels[i * 2];
-        }
-
-        ecs_os_free(texels);
-        if (!read) {
+        if (!box_gpu_read_texture(gpu, hiz->texture, l, (WGPUOrigin3D){0}, w, h,
+            WGPUTextureFormat_R32Float, &out[at]))
+        {
             goto done;
         }
 
