@@ -293,8 +293,8 @@ fn light_cell_local(p: vec3f) {
         return;
     }
 
-    let cluster = cluster_index(view, cluster_view_position(view, p));
-    let first = 1u + 2u * cluster_count(view) + clusters[1u + 2u * cluster];
+    let cluster = cluster_index(cluster_view_position(p));
+    let first = 1u + 2u * cluster_count() + clusters[1u + 2u * cluster];
     let count = min(cluster_lights(clusters[2u + 2u * cluster]), FOG_LIGHTS);
     for (var i = 0u; i < count; i++) {
         let light = lights[clusters[first + i]];

@@ -223,8 +223,8 @@ fn particle_light(world: vec3f, n: vec3f, nearest: f32) -> vec3f {
     }
 
     if (view.lights.y > view.lights.x) {
-        let cluster = cluster_index(view, cluster_view_position(view, world));
-        let first = 1u + 2u * cluster_count(view) + clusters[1u + 2u * cluster];
+        let cluster = cluster_index(cluster_view_position(world));
+        let first = 1u + 2u * cluster_count() + clusters[1u + 2u * cluster];
         let count = cluster_lights(clusters[2u + 2u * cluster]);
         for (var i = 0u; i < count; i++) {
             let light = lights[clusters[first + i]];

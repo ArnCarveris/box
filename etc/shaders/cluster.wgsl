@@ -41,7 +41,7 @@ fn stage(first: u32, local: u32) {
     let i = first + local;
     if (i < view.lights.y) {
         let l = lights[i];
-        batch_sphere[local] = vec4f(cluster_view_position(view, l.position), l.range);
+        batch_sphere[local] = vec4f(cluster_view_position(l.position), l.range);
         var cone = vec4f(0.0, 0.0, 1.0, -2.0);
         if (l.spot_scale > 0.0) {
             let d = (view.view * vec4f(l.direction, 0.0)).xyz;
@@ -56,7 +56,7 @@ fn stage_probe(first: u32, local: u32) {
     let i = first + local;
     if (i < view.grid.w) {
         let p = probes[i];
-        batch_probe[4u * local] = vec4f(cluster_view_position(view, p.center), 0.0);
+        batch_probe[4u * local] = vec4f(cluster_view_position(p.center), 0.0);
         for (var k = 0u; k < 3u; k++) {
             let d = (view.view * vec4f(p.axes[k].xyz, 0.0)).xyz;
             batch_probe[4u * local + 1u + k] = vec4f(vec3f(d.x, d.y, -d.z) * p.extent[k], 0.0);
@@ -126,8 +126,8 @@ fn reaches(j: u32, lo: vec3f, hi: vec3f) -> bool {
 fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_index) local: u32) {
     let grid = view.grid;
     let inside = id.x < grid.x && id.y < grid.y && id.z < grid.z;
-    let z0 = cluster_slice_depth(view, id.z);
-    var z1 = cluster_slice_depth(view, id.z + 1u);
+    let z0 = cluster_slice_depth(id.z);
+    var z1 = cluster_slice_depth(id.z + 1u);
     if (id.z + 1u >= grid.z) {
         z1 = FAR_SLICE;
     }
@@ -173,7 +173,7 @@ fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_inde
         workgroupBarrier();
     }
 
-    let total = cluster_count(view);
+    let total = cluster_count();
     let list = 2u * total;
     let capacity = arrayLength(&clusters.words) - min(list, arrayLength(&clusters.words));
     var offset = 0u;

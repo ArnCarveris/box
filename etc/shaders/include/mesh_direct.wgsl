@@ -106,7 +106,7 @@ fn lights_direct(s: Surface, v: vec3f, world: vec3f, cluster: u32, sides: u32,
     var count = directional;
     var first = 0u;
     if (view.lights.y > view.lights.x) {
-        first = 1u + 2u * cluster_count(view) + clusters[1u + 2u * cluster];
+        first = 1u + 2u * cluster_count() + clusters[1u + 2u * cluster];
         count += cluster_lights(clusters[2u + 2u * cluster]);
     }
 

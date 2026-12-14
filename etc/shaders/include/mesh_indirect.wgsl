@@ -244,7 +244,7 @@ fn scene_probe_radiance(p: ReflectionProbe, world: vec3f, spec: vec3f, mip: f32,
 // For a view that samples baked lighting it is normalized as probe_radiance normalizes a probe.
 fn environment_radiance(spec: vec3f, roughness: f32, grid: vec3f) -> vec3f {
     let mip = roughness * f32(textureNumLevels(environment_cube) - 1u);
-    let d = environment_direction(view, normalize(spec));
+    let d = environment_direction(normalize(spec));
     let radiance = textureSampleLevel(environment_cube, reflection_sampler, d, mip).rgb *
         view.environment.x;
 #ifdef BOX_BAKED
@@ -281,7 +281,7 @@ fn reflections(world: vec3f, spec: vec3f, roughness: f32, cluster: u32, fallback
     if (view.grid.w > 0u) {
         let count = clusters[2u + 2u * cluster];
         let listed = cluster_probes(count);
-        let first = 1u + 2u * cluster_count(view) + clusters[1u + 2u * cluster] +
+        let first = 1u + 2u * cluster_count() + clusters[1u + 2u * cluster] +
             cluster_lights(count);
         for (var i = 0u; i < listed && left > REFLECTION_EPSILON; i++) {
             let p = reflection_probes[clusters[first + i]];
@@ -344,7 +344,7 @@ fn fragment_cluster(world: vec3f) -> u32 {
     clustered = clustered || view.grid.w > 0u;
 #endif
     if (clustered) {
-        cluster = cluster_index(view, cluster_view_position(view, world));
+        cluster = cluster_index(cluster_view_position(world));
     }
 
     return cluster;
@@ -528,7 +528,7 @@ fn reflections_lobes(world: vec3f, spec: vec3f, roughness: f32, fallback: vec3f,
     if (view.grid.w > 0u) {
         let count = clusters[2u + 2u * cluster];
         let listed = cluster_probes(count);
-        let first = 1u + 2u * cluster_count(view) + clusters[1u + 2u * cluster] +
+        let first = 1u + 2u * cluster_count() + clusters[1u + 2u * cluster] +
             cluster_lights(count);
         for (var i = 0u; i < listed && left > REFLECTION_EPSILON; i++) {
             let p = reflection_probes[clusters[first + i]];
