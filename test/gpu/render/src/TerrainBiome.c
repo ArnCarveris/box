@@ -604,3 +604,188 @@ void TerrainBiome_areas_match_reference(void) {
     test_int(stats.count.errors, 0);
     ecs_fini(world);
 }
+
+void TerrainBiome_cache_codecs_match(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    ecs_entity_t capture = ecs_entity(world, { .name = "capture" });
+    ecs_set(world, capture, Surface, {.width = 128, .height = 96, .resolution_scale = 1});
+    char *path = box_app_locate("test/assets/terrain/biome.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+    ecs_entity_t terrain = ecs_lookup(world, "terrain_biome.land");
+    test_assert(terrain != 0);
+
+    const char *files[2] = { "terrain_cache_codec.png", "terrain_cache_plain.png" };
+    box_render_texture_codec_t codecs[2] = {0};
+    unsigned char *px[2] = {0};
+    box_render_gpu_device_t device = {0};
+    box_render_gpu_stats_t stats = {0};
+    int32_t i, k;
+    for (k = 0; k < 2; k ++) {
+        if (k) {
+            box_render_gpu_options_t options;
+            test_bool(box_render_gpu_get_options(world, &options), true);
+            options.palette_codec = BOX_RENDER_CODEC_NONE;
+            test_bool(box_render_gpu_set_options(world, &options), true);
+        }
+
+        const TerrainStatus *status = NULL;
+        for (i = 0; i < 300; i ++) {
+            ecs_progress(world, 1.0f / 60.0f);
+            box_render_sync(world);
+            status = ecs_get(world, terrain, TerrainStatus);
+            if (i > 60 && status && !status->pending && status->drawn) {
+                break;
+            }
+        }
+
+        ecs_set(world, capture, Surface, {.width = 128, .height = 96, .resolution_scale = 1,
+            .write_to_file = ECS_CONST_CAST(char*, files[k])});
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+        test_bool(box_render_gpu_stats(world, &stats), true);
+        codecs[k] = stats.gauge.terrain_cache_codec;
+        test_assert(stats.gauge.terrain_cache_bytes > 0);
+        path = flecs_asprintf("%s/%s", ecs_singleton_get(world, AppStatus)->tmp_dir, files[k]);
+        int w = 0, h = 0, n = 0;
+        px[k] = stbi_load(path, &w, &h, &n, 4);
+        ecs_os_free(path);
+        test_assert(px[k] != NULL);
+        test_int(w, 128);
+        test_int(h, 96);
+    }
+
+    test_bool(box_render_gpu_device(world, &device), true);
+    test_int(codecs[0], box_render_texture_codec_select(BOX_RENDER_CODEC_AUTO,
+        device.texture_bc, device.texture_astc));
+    test_int(codecs[1], BOX_RENDER_CODEC_NONE);
+    int64_t error = 0;
+    for (i = 0; i < 128 * 96 * 4; i ++) {
+        if ((i & 3) != 3) {
+            error += abs((int32_t)px[0][i] - (int32_t)px[1][i]);
+        }
+    }
+
+    printf("mean error %.3f\n", (double)error / (128.0 * 96.0 * 3.0));
+    test_assert(error <= 128 * 96 * 3 * 2);
+    stbi_image_free(px[0]);
+    stbi_image_free(px[1]);
+    test_int(stats.count.errors, 0);
+    ecs_fini(world);
+}
+
+void TerrainBiome_cache_first_frame_resident(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    app->async_loads = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    ecs_entity_t capture = ecs_entity(world, { .name = "capture" });
+    ecs_set(world, capture, Surface, {.width = 128, .height = 96, .resolution_scale = 1,
+        .write_to_file = "terrain_cache_first.png"});
+    char *path = box_app_locate("test/assets/terrain/biome.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+    ecs_entity_t terrain = ecs_lookup(world, "terrain_biome.land");
+    test_assert(terrain != 0);
+
+    unsigned char colors[120][2][3];
+    int32_t i, k, c, frames = 0;
+    for (i = 0; i < 120; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+        path = flecs_asprintf("%s/terrain_cache_first.png",
+            ecs_singleton_get(world, AppStatus)->tmp_dir);
+        int w = 0, h = 0, n = 0;
+        unsigned char *px = stbi_load(path, &w, &h, &n, 4);
+        ecs_os_free(path);
+        if (!px) {
+            continue;
+        }
+
+        for (k = 0; k < 2; k ++) {
+            for (c = 0; c < 3; c ++) {
+                colors[frames][k][c] = px[(48 * 128 + 32 + k * 64) * 4 + c];
+            }
+        }
+
+        frames ++;
+        stbi_image_free(px);
+    }
+
+    test_assert(frames > 2);
+    test_assert(colors[frames - 1][0][0] > colors[frames - 1][0][2] + 15 ||
+        colors[frames - 1][1][0] > colors[frames - 1][1][2] + 15);
+    int32_t drawn = 0;
+    for (i = 0; i < frames; i ++) {
+        bool background = true, settled = true;
+        for (k = 0; k < 2; k ++) {
+            for (c = 0; c < 3; c ++) {
+                int32_t v = colors[i][k][c];
+                background &= v == colors[0][k][c];
+                settled &= abs(v - (int32_t)colors[frames - 1][k][c]) <= 24;
+            }
+        }
+
+        test_assert(background || settled);
+        drawn += !background;
+    }
+
+    test_assert(drawn > 0);
+    box_render_gpu_stats_t stats;
+    test_bool(box_render_gpu_stats(world, &stats), true);
+    test_int(stats.count.errors, 0);
+    ecs_fini(world);
+}
+
+void TerrainBiome_cache_pool_shrinks(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    ecs_entity_t capture = ecs_entity(world, { .name = "capture" });
+    ecs_set(world, capture, Surface, {.width = 2048, .height = 1536, .resolution_scale = 1});
+    char *path = box_app_locate("test/assets/terrain/biome.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+    ecs_entity_t terrain = ecs_lookup(world, "terrain_biome.land");
+    test_assert(terrain != 0);
+
+    box_render_gpu_stats_t stats = {0};
+    int32_t i;
+    for (i = 0; i < 120; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+    }
+
+    test_bool(box_render_gpu_stats(world, &stats), true);
+    int64_t large = stats.gauge.terrain_cache_bytes;
+    ecs_set(world, capture, Surface, {.width = 64, .height = 48, .resolution_scale = 1});
+    for (i = 0; i < 240; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+    }
+
+    test_bool(box_render_gpu_stats(world, &stats), true);
+    printf("pool bytes %lld then %lld\n", (long long)large,
+        (long long)stats.gauge.terrain_cache_bytes);
+    test_assert(stats.gauge.terrain_cache_bytes > 0);
+    test_assert(stats.gauge.terrain_cache_bytes < large);
+    test_int(stats.count.errors, 0);
+    ecs_fini(world);
+}

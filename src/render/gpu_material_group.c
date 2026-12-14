@@ -633,11 +633,13 @@ int32_t box_gpu_blend_layout_entries(
         WGPUTextureSampleType_Float, WGPUTextureViewDimension_2DArray);
     out[n ++] = box_gpu_entry_texture(BOX_GPU_BLEND_PAGES, WGPUShaderStage_Fragment,
         WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D);
-    out[n ++] = box_gpu_entry_texture(BOX_GPU_BLEND_PAGE_DATA, WGPUShaderStage_Fragment,
-        WGPUTextureSampleType_Float, WGPUTextureViewDimension_2DArray);
+    out[n ++] = box_gpu_entry_texture(BOX_GPU_BLEND_PAGE_NORMAL, WGPUShaderStage_Fragment,
+        WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D);
     out[n ++] = box_gpu_entry_texture(BOX_GPU_BLEND_PAGE_TABLE, WGPUShaderStage_Fragment,
         WGPUTextureSampleType_Uint, WGPUTextureViewDimension_2D);
     out[n ++] = box_gpu_entry_texture(BOX_GPU_BLEND_WIND, WGPUShaderStage_Fragment,
+        WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D);
+    out[n ++] = box_gpu_entry_texture(BOX_GPU_BLEND_PAGE_ORMH, WGPUShaderStage_Fragment,
         WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D);
     out[n ++] = box_gpu_entry_dynamic(BOX_GPU_DRAW_KIND_BINDING, WGPUShaderStage_Fragment,
         4 * sizeof(uint32_t));

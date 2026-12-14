@@ -82,14 +82,7 @@ WGPURenderPipeline box_gpu_palette_decoder(
     });
 }
 
-/** Get the encode pipeline of a map of a palette compressed with a codec.
- *
- * @param gpu The backend
- * @param codec BOX_RENDER_CODEC_BC or BOX_RENDER_CODEC_ASTC
- * @param map BOX_RENDER_BLEND_ALBEDO, BOX_GPU_PALETTE_ORMH or BOX_GPU_PALETTE_NORMAL
- * @return The pipeline, NULL while the shader or the pipeline does not exist
- */
-static WGPURenderPipeline box_gpu_palette_encoder(
+WGPURenderPipeline box_gpu_palette_encoder(
     box_gpu_t *gpu,
     uint32_t codec,
     uint32_t map)

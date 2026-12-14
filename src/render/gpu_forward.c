@@ -604,6 +604,10 @@ WGPURenderPipeline box_gpu_forward_pipeline_mirrored(
     box_gpu_pipeline_t *e;
     WGPUShaderModule shader;
     uint64_t key;
+    if (box_gpu_terrain_unshaded(gpu, b)) {
+        goto done;
+    }
+
     if (p && p->format == format && p->forward[equal][mirrored]) {
         result = p->forward[equal][mirrored];
         goto done;
@@ -736,10 +740,8 @@ WGPURenderPipeline box_gpu_terrain_page_pipeline(
     static const char *fragments[3] = {
         "fs_terrain_page", "fs_terrain_wind", "fs_terrain_feedback" };
     WGPURenderPipeline result = NULL;
-    WGPUTextureFormat formats[BOX_GPU_TERRAIN_PAGE_LAYERS] = {
-        BOX_GPU_TERRAIN_PAGE_COLOR_FORMAT, BOX_GPU_TERRAIN_PAGE_FORMAT,
-        BOX_GPU_TERRAIN_PAGE_FORMAT };
-    uint32_t targets_count = box_gpu_layered(b) ? 3u : 2u, i;
+    WGPUTextureFormat formats[BOX_GPU_TERRAIN_PAGE_LAYERS];
+    uint32_t targets_count = BOX_GPU_TERRAIN_PAGE_LAYERS, i;
     box_gpu_pipeline_t *e;
     WGPUShaderModule shader;
     uint64_t key;
@@ -747,6 +749,10 @@ WGPURenderPipeline box_gpu_terrain_page_pipeline(
         !b->surface || !layout || kind < 0 || kind > BoxGpuTerrainPassFeedback)
     {
         goto done;
+    }
+
+    for (i = 0; i < BOX_GPU_TERRAIN_PAGE_LAYERS; i ++) {
+        formats[i] = box_gpu_terrain_page_format(BOX_RENDER_CODEC_NONE, i);
     }
 
     if (kind != BoxGpuTerrainPassPage) {

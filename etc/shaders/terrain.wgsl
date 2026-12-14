@@ -37,19 +37,22 @@
 // it.
 @group(1) @binding(18) var terrain_bake: texture_2d_array<f32>;
 
-// The pages of the material cache hold the layers of the palette (terrain_palette_layers):
-// terrain_pages the albedo at half its value and the occlusion, terrain_page_data in layer 0 x
-// and y of the normal in the tangent frame of the terrain as n * 0.5 + 0.5, the factor of the
-// roughness at half its value and the factor of the metallic, with BOX_TEXTURE_LAYERS in layer 1
-// the height the TextureLayers settle in below. A page has TERRAIN_PAGE texels and a border of
-// pool.x texels on each side; page p is p % pool.y across and p / pool.y down.
+// The pages of the material cache hold the layers of the palette (terrain_palette_layers), in the
+// maps of a palette: terrain_pages the albedo at half its value, terrain_page_normal x and y of
+// the normal in the tangent frame of the terrain as n * 0.5 + 0.5, in red and alpha where pool.w
+// is 1, and terrain_page_ormh the occlusion, the factor of the roughness at half its value, the
+// factor of the metallic and with BOX_TEXTURE_LAYERS the height the TextureLayers settle in
+// below. A page has TERRAIN_PAGE texels and a border of pool.x texels on each side; page p is
+// p % pool.y across and p / pool.y down.
 @group(1) @binding(19) var terrain_pages: texture_2d<f32>;
-@group(1) @binding(20) var terrain_page_data: texture_2d_array<f32>;
+@group(1) @binding(20) var terrain_page_normal: texture_2d<f32>;
+@group(1) @binding(23) var terrain_page_ormh: texture_2d<f32>;
 
 // The page table of the material cache: a window of TERRAIN_WINDOW by TERRAIN_WINDOW pages of
 // each level around the camera, level k in the rows from k * TERRAIN_WINDOW. An entry holds the
 // page of the finest resident level at or above its own in its low 16 bits, that level from
-// bit 16 and TERRAIN_PAGE_VALID, 0 where no level is resident.
+// bit 16 and TERRAIN_PAGE_VALID, 0 where no level is resident. The rows after the windows hold
+// the seconds each page of the pool was born at, which it fades in from (terrain_cache_fade).
 @group(1) @binding(21) var terrain_table: texture_2d<u32>;
 
 // The gust bands of the wind of the far field of a Grass over one period of the gust field,
@@ -65,6 +68,9 @@ const TERRAIN_WINDOW: i32 = 128;
 
 // Bit of an entry of the page table with a resident page
 const TERRAIN_PAGE_VALID: u32 = 0x80000000u;
+
+// Bit of an entry of the page table whose page fades in (terrain_cache_fade)
+const TERRAIN_PAGE_FADING: u32 = 0x01000000u;
 
 // Texels of the gust bands per unit of the gust field, and the units of their period
 const TERRAIN_WIND_TEXELS: f32 = 16.0;
@@ -264,17 +270,34 @@ fn terrain_cache_origin(level: u32) -> vec2i {
 }
 
 // The entry of the page table of the finest level at or above a level whose window holds the
-// place g in meters in the frame of the terrain, 0 where none does.
+// place g in meters in the frame of the terrain, the page of the coarsest level nearest to it
+// where none does, 0 where that is not resident either.
 fn terrain_cache_entry(g: vec2f, level: u32) -> u32 {
     let levels = u32(blending.cache.params.w);
     for (var l = level; l < levels; l++) {
         let span = TERRAIN_PAGE * terrain_cache_texel(l);
-        let s = vec2i(floor(g / span)) - terrain_cache_origin(l);
+        var s = vec2i(floor(g / span)) - terrain_cache_origin(l);
+        if (l + 1u == levels) {
+            s = clamp(s, vec2i(0), vec2i(TERRAIN_WINDOW - 1));
+        }
         if (all(s >= vec2i(0)) && all(s < vec2i(TERRAIN_WINDOW))) {
             return textureLoad(terrain_table, vec2i(s.x, i32(l) * TERRAIN_WINDOW + s.y), 0).x;
         }
     }
     return 0u;
+}
+
+// Seconds over which a page baked while the terrain shows fades in over the next coarser level
+// (TERRAIN_FADE of gpu_terrain_cache.c).
+const TERRAIN_FADE: f32 = 0.25;
+
+// How far a page of the pool has faded in, from the seconds it was born at.
+fn terrain_cache_fade(page: u32) -> f32 {
+    let levels = i32(blending.cache.params.w);
+    let at = vec2i(i32(page % u32(TERRAIN_WINDOW)), levels * TERRAIN_WINDOW +
+        i32(page / u32(TERRAIN_WINDOW)));
+    let born = bitcast<f32>(textureLoad(terrain_table, at, 0).x);
+    return saturate((blending.cache.wind.w - born) / TERRAIN_FADE);
 }
 
 // The level of the material cache of a footprint with axes of lx and ly meters: that of the
@@ -285,15 +308,16 @@ fn terrain_cache_lambda(lx: f32, ly: f32) -> f32 {
     return clamp(log2(max(footprint, 1e-12) / p.x) + p.y, 0.0, max(p.w - 1.0, 0.0));
 }
 
-// The two layers of the material cache at the place g of a fragment for a level, with the
-// derivatives of g across the fragment, from the page of the finest resident level at or above
-// it with the anisotropic filter of the material sampler, its footprint shrunk to stay within the
-// border of the page, and that level; above the levels where none holds the place.
+// The maps of the material cache at the place g of a fragment for a level, with the derivatives
+// of g across the fragment, from the page of the finest resident level at or above it with the
+// anisotropic filter of the material sampler, its footprint shrunk to stay within the border of
+// the page, that level and how far its page faded in; above the levels where none holds the place.
 struct TerrainCacheTexel {
-    a: vec4f,
-    b: vec4f,
-    c: f32,
+    albedo: vec3f,
+    normal: vec2f,
+    ormh: vec4f,
     level: u32,
+    fade: f32,
 };
 
 fn terrain_cache_read(g: vec2f, jx: vec2f, jy: vec2f, level: u32) -> TerrainCacheTexel {
@@ -308,7 +332,8 @@ fn terrain_cache_read(g: vec2f, jx: vec2f, jy: vec2f, level: u32) -> TerrainCach
     let span = TERRAIN_PAGE * texel;
     let origin = vec2f(terrain_cache_origin(r)) * span;
     let rel = (g - origin) / texel;
-    let local = rel - floor(rel / TERRAIN_PAGE) * TERRAIN_PAGE;
+    let local = clamp(rel - floor(rel / TERRAIN_PAGE) * TERRAIN_PAGE, vec2f(0.0),
+        vec2f(TERRAIN_PAGE));
     let page = entry & 0xFFFFu;
     let border = f32(blending.cache.pool.x);
     let across = blending.cache.pool.y;
@@ -321,20 +346,29 @@ fn terrain_cache_read(g: vec2f, jx: vec2f, jy: vec2f, level: u32) -> TerrainCach
     let fit = min(1.0, min(room.x / max(half.x, 1e-6), room.y / max(half.y, 1e-6)));
     let gx = jx * fit / (texel * dims);
     let gy = jy * fit / (texel * dims);
-    o.a = textureSampleGrad(terrain_pages, material_sampler, uv, gx, gy);
-    o.b = textureSampleGrad(terrain_page_data, material_sampler, uv, 0u, gx, gy);
-#ifdef BOX_TEXTURE_LAYERS
-    o.c = textureSampleGrad(terrain_page_data, material_sampler, uv, 1u, gx, gy).r;
-#endif
+    o.albedo = textureSampleGrad(terrain_pages, material_sampler, uv, gx, gy).rgb;
+    let n = textureSampleGrad(terrain_page_normal, material_sampler, uv, gx, gy);
+    o.normal = select(n.rg, n.ra, blending.cache.pool.w != 0u);
+    o.ormh = textureSampleGrad(terrain_page_ormh, material_sampler, uv, gx, gy);
     o.level = r;
+    o.fade = select(1.0, terrain_cache_fade(page), (entry & TERRAIN_PAGE_FADING) != 0u);
+    return o;
+}
+
+fn terrain_cache_mix(a: TerrainCacheTexel, b: TerrainCacheTexel, w: f32) -> TerrainCacheTexel {
+    var o = a;
+    o.albedo = mix(a.albedo, b.albedo, w);
+    o.normal = mix(a.normal, b.normal, w);
+    o.ormh = mix(a.ormh, b.ormh, w);
     return o;
 }
 
 // The layers of a fragment of a terrain with a biome from its material cache: at the level of
 // its footprint in the frame of the terrain, the larger of its shorter axis and its longer axis
-// over the anisotropy, faded into the next coarser level as a mip level fades into the next,
-// from the finest resident levels at or above them. The normal of the cache, in the tangent
-// frame of the terrain, is turned onto the normal of the fragment.
+// over the anisotropy, faded into the next coarser level as a mip level fades into the next and
+// as far as its page has not faded in yet, from the finest resident levels at or above them. The
+// normal of the cache, in the tangent frame of the terrain, is turned onto the normal of the
+// fragment.
 @diagnostic(off, derivative_uniformity)
 fn terrain_cache_layers(f: TerrainOut, geometric: vec3f) -> TerrainBaked {
     let g = f.ground;
@@ -345,33 +379,29 @@ fn terrain_cache_layers(f: TerrainOut, geometric: vec3f) -> TerrainBaked {
     if (blending.cache.pool.z == 0u) {
         return m;
     }
-    let lx = length(jx);
-    let ly = length(jy);
-    let lambda = terrain_cache_lambda(lx, ly);
+    let lambda = terrain_cache_lambda(length(jx), length(jy));
     let level = u32(lambda);
-    let w = lambda - f32(level);
     var t = terrain_cache_read(g, jx, jy, level);
     if (t.level == 0xFFFFu) {
         return m;
     }
-    if (w > 0.0 && t.level == level) {
-        let c = terrain_cache_read(g, jx, jy, level + 1u);
+    let w = select(1.0, 1.0 - (lambda - f32(level)), t.level == level) * t.fade;
+    if (w < 1.0) {
+        let c = terrain_cache_read(g, jx, jy, t.level + 1u);
         if (c.level != 0xFFFFu) {
-            t.a = mix(t.a, c.a, w);
-            t.b = mix(t.b, c.b, w);
-            t.c = mix(t.c, c.c, w);
+            t = terrain_cache_mix(c, t, w);
         }
     }
-    let xy = t.b.rg * 2.0 - 1.0;
+    let xy = t.normal * 2.0 - 1.0;
     let tangent = tangent_along(vec3f(1.0, 0.0, 0.0), geometric);
     let bitangent = tangent_along(vec3f(0.0, 0.0, -1.0), geometric);
     let z = sqrt(max(1.0 - dot(xy, xy), 0.0));
-    m.layers.albedo = vec4f(t.a.rgb * 2.0, 1.0);
+    m.layers.albedo = vec4f(t.albedo * 2.0, 1.0);
     m.layers.emissive = vec3f(1.0);
-    m.layers.orm = vec3f(t.a.a, t.b.b * 2.0, t.b.a);
+    m.layers.orm = vec3f(t.ormh.r, t.ormh.g * 2.0, t.ormh.b);
     m.layers.normal = normalize(tangent * xy.x + bitangent * xy.y + geometric * z);
     m.layers.frame = Frame(tangent, bitangent, false);
-    m.low = t.c;
+    m.low = t.ormh.a;
     m.valid = true;
     return m;
 }
@@ -1259,9 +1289,7 @@ fn terrain_fill(i: u32) -> vec4f {
 struct TerrainPageBakeOut {
     @location(0) albedo: vec4f,
     @location(1) normal: vec4f,
-#ifdef BOX_TEXTURE_LAYERS
-    @location(2) low: vec4f,
-#endif
+    @location(2) ormh: vec4f,
 };
 
 // The layers of the palette at a texel of a page (terrain_palette_layers) as the tile that draws
@@ -1316,12 +1344,9 @@ struct TerrainPageBakeOut {
     let n = b.layers.normal;
     let orm = b.layers.orm;
     var out: TerrainPageBakeOut;
-    out.albedo = vec4f(b.layers.albedo.rgb * 0.5, orm.r);
-    out.normal = vec4f(vec2f(dot(n, tangent), dot(n, bitangent)) * 0.5 + 0.5, orm.g * 0.5,
-        orm.b);
-#ifdef BOX_TEXTURE_LAYERS
-    out.low = vec4f(clamp(b.low, 0.0, 1.0), 0.0, 0.0, 1.0);
-#endif
+    out.albedo = vec4f(b.layers.albedo.rgb * 0.5, 1.0);
+    out.normal = vec4f(vec2f(dot(n, tangent), dot(n, bitangent)) * 0.5 + 0.5, 0.0, 1.0);
+    out.ormh = vec4f(orm.r, orm.g * 0.5, orm.b, clamp(b.low, 0.0, 1.0));
     return out;
 }
 

@@ -62,8 +62,8 @@ typedef struct box_gpu_blends_t {
  * emissive layer, the 4 arrays, the mask and the field atlas, which the device allows as it
  * requests the sampled textures the adapter offers.
  *
- * The material cache of a terrain blend adds 4 textures only terrain.wgsl reads. */
-#define BOX_GPU_BLEND_ENTRIES (14)
+ * The material cache of a terrain blend adds 5 textures only terrain.wgsl reads. */
+#define BOX_GPU_BLEND_ENTRIES (15)
 
 /** BlendUniforms flag: the mask is loaded, else layer 0 shows alone */
 #define BOX_GPU_BLEND_MASKED (1u)
@@ -400,6 +400,19 @@ void box_gpu_blend_array_release(
  * @return The format, Undefined for another codec
  */
 WGPUTextureFormat box_gpu_palette_format(
+    uint32_t codec,
+    uint32_t map);
+
+/** Get the encode pipeline of a map of a palette compressed with a codec, which reads the
+ * texture of binding 0 of encode_layout and writes a block per fragment.
+ *
+ * @param gpu The backend
+ * @param codec BOX_RENDER_CODEC_BC or BOX_RENDER_CODEC_ASTC
+ * @param map BOX_RENDER_BLEND_ALBEDO, BOX_GPU_PALETTE_ORMH or BOX_GPU_PALETTE_NORMAL
+ * @return The pipeline, NULL while the shader or the pipeline does not exist
+ */
+WGPURenderPipeline box_gpu_palette_encoder(
+    box_gpu_t *gpu,
     uint32_t codec,
     uint32_t map);
 

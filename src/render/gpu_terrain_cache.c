@@ -15,6 +15,7 @@
 #include "gpu.h"
 #include "packet_terrain.h"
 #include "packet_texture_graph.h"
+#include "gpu_batch.h"
 #include "gpu_cull.h"
 #include "gpu_forward.h"
 #include "gpu_material.h"
@@ -26,28 +27,10 @@
 
 #ifdef BOX_RENDER_WGPU
 
-/** Texels along the edge of a page with its border */
-#define BOX_GPU_TERRAIN_PAGE_TEXELS (BOX_GPU_TERRAIN_PAGE + 2u * BOX_GPU_TERRAIN_PAGE_BORDER)
-
-/** Pages across the pool of a cache */
-#define BOX_GPU_TERRAIN_POOL_COLUMNS (60)
-
-/** Rows of pages of a pool at most, so its textures stay within 8192 texels */
-#define BOX_GPU_TERRAIN_POOL_ROWS (40)
-
-/** Pages of a pool at most */
-#define BOX_GPU_TERRAIN_POOL_MAX (BOX_GPU_TERRAIN_POOL_COLUMNS * BOX_GPU_TERRAIN_POOL_ROWS)
-
-/** Pages a packet that spreads its work bakes at most */
-#define BOX_GPU_TERRAIN_CACHE_BUDGET (128)
-
-/** Pages across and down the scratch images of a page bake pass */
-#define BOX_GPU_TERRAIN_SCRATCH_COLUMNS (8u)
-#define BOX_GPU_TERRAIN_SCRATCH_ROWS (4u)
-
-/** Pages a page bake pass bakes at most */
-#define BOX_GPU_TERRAIN_SCRATCH_PAGES \
-    (BOX_GPU_TERRAIN_SCRATCH_COLUMNS * BOX_GPU_TERRAIN_SCRATCH_ROWS)
+/** Updates in a row the pool holds more than BOX_GPU_TERRAIN_POOL_SLACK times the pages it wants
+ * before it gives the rest back */
+#define BOX_GPU_TERRAIN_POOL_SHRINK (60)
+#define BOX_GPU_TERRAIN_POOL_SLACK (1.25f)
 
 /** Coarsest levels every page of which under a tile is wanted */
 #define BOX_GPU_TERRAIN_PINNED (3)
@@ -64,6 +47,20 @@
 
 /** Terrains a view updates the caches of at most */
 #define BOX_GPU_TERRAIN_CACHES (8)
+
+/** Seconds a page baked after the first update of its cache fades in over (TERRAIN_FADE) */
+#define BOX_GPU_TERRAIN_FADE (0.25f)
+
+/** Bit of the dirty levels of a cache for the rows of the table with the times pages were born */
+#define BOX_GPU_TERRAIN_BORN_DIRTY (1u << 31)
+
+/** Rows of the page table after the windows with the time each page of the pool was born */
+#define BOX_GPU_TERRAIN_BORN_ROWS \
+    ((BOX_GPU_TERRAIN_POOL_COLUMNS * BOX_GPU_TERRAIN_POOL_ROWS + BOX_GPU_TERRAIN_WINDOW - 1) / \
+        BOX_GPU_TERRAIN_WINDOW)
+
+/** Bit of an entry of the page table whose page fades in (TERRAIN_PAGE_FADING) */
+#define BOX_GPU_TERRAIN_PAGE_FADING (0x01000000u)
 
 /** Bit of an entry of the page table with a resident page (TERRAIN_PAGE_VALID) */
 #define BOX_GPU_TERRAIN_PAGE_VALID (0x80000000u)
@@ -240,7 +237,8 @@ static void box_gpu_terrain_table_page(
     bool resident)
 {
     const box_gpu_terrain_page_t *p = &c->pool[index];
-    uint32_t entry = (uint32_t)index | ((uint32_t)p->level << 16) | BOX_GPU_TERRAIN_PAGE_VALID;
+    uint32_t entry = (uint32_t)index | ((uint32_t)p->level << 16) | BOX_GPU_TERRAIN_PAGE_VALID |
+        (p->fading ? BOX_GPU_TERRAIN_PAGE_FADING : 0u);
     int32_t l;
     for (l = p->level; l >= 0; l --) {
         int32_t shift = p->level - l, x0, z0, x1, z1, x, z;
@@ -301,15 +299,20 @@ done:
 
 /** Release the textures and pages of a cache, keeping its maps, so it starts again empty.
  *
+ * @param gpu The backend
  * @param c The cache
  */
 static void box_gpu_terrain_cache_clear(
+    box_gpu_t *gpu,
     box_gpu_terrain_cache_t *c)
 {
-    BOX_GPU_RELEASE(c->pages_view, wgpuTextureViewRelease);
-    BOX_GPU_RELEASE(c->pages, wgpuTextureRelease);
-    BOX_GPU_RELEASE(c->data_view, wgpuTextureViewRelease);
-    BOX_GPU_RELEASE(c->data, wgpuTextureRelease);
+    int32_t i;
+    gpu->gauge.terrain_cache_bytes -= box_gpu_terrain_pool_bytes(c);
+    for (i = 0; i < BOX_GPU_TERRAIN_PAGE_LAYERS; i ++) {
+        BOX_GPU_RELEASE(c->views[i], wgpuTextureViewRelease);
+        BOX_GPU_RELEASE(c->maps[i], wgpuTextureRelease);
+    }
+
     BOX_GPU_RELEASE(c->table_view, wgpuTextureViewRelease);
     BOX_GPU_RELEASE(c->table, wgpuTextureRelease);
     ecs_os_free(c->pool);
@@ -319,6 +322,7 @@ static void box_gpu_terrain_cache_clear(
     c->free = NULL;
     c->entries = NULL;
     c->capacity = 0;
+    c->surplus = 0;
     c->free_count = 0;
     c->levels = 0;
     c->bias = 0.0f;
@@ -341,7 +345,7 @@ void box_gpu_terrain_cache_free(
         goto done;
     }
 
-    box_gpu_terrain_cache_clear(cache);
+    box_gpu_terrain_cache_clear(gpu, cache);
     BOX_GPU_RELEASE(cache->wind_view, wgpuTextureViewRelease);
     BOX_GPU_RELEASE(cache->wind, wgpuTextureRelease);
     BOX_GPU_RELEASE(cache->staging, wgpuBufferRelease);
@@ -369,13 +373,7 @@ done:
 void box_gpu_terrain_cache_fini(
     box_gpu_t *gpu)
 {
-    int32_t i;
-    for (i = 0; i < BOX_GPU_TERRAIN_PAGE_LAYERS; i ++) {
-        BOX_GPU_RELEASE(gpu->terrain->page_targets[i], wgpuTextureViewRelease);
-    }
-
-    BOX_GPU_RELEASE(gpu->terrain->page_scratch[0], wgpuTextureRelease);
-    BOX_GPU_RELEASE(gpu->terrain->page_scratch[1], wgpuTextureRelease);
+    box_gpu_terrain_pages_fini(gpu);
     BOX_GPU_RELEASE(gpu->terrain->feedback_view, wgpuTextureViewRelease);
     BOX_GPU_RELEASE(gpu->terrain->feedback_target, wgpuTextureRelease);
     BOX_GPU_RELEASE(gpu->terrain->feedback_layout, wgpuBindGroupLayoutRelease);
@@ -386,34 +384,31 @@ int32_t box_gpu_terrain_cache_entries(
     const box_gpu_terrain_cache_t *cache,
     WGPUBindGroupEntry *out)
 {
-    bool pages = cache && cache->pages_view;
-    out[0] = (WGPUBindGroupEntry){
-        .binding = BOX_GPU_BLEND_PAGES,
-        .textureView = pages ? cache->pages_view : box_gpu_placeholder_view(gpu,
-            &(box_gpu_placeholder_t){ .format = WGPUTextureFormat_RGBA8Unorm })
-    };
-    out[1] = (WGPUBindGroupEntry){
-        .binding = BOX_GPU_BLEND_PAGE_DATA,
-        .textureView = pages ? cache->data_view : box_gpu_placeholder_view(gpu,
-            &(box_gpu_placeholder_t){
-                .format = WGPUTextureFormat_RGBA8Unorm,
-                .dimension = WGPUTextureViewDimension_2DArray,
-                .layers = 2
-            })
-    };
-    out[2] = (WGPUBindGroupEntry){
+    static const uint32_t bindings[BOX_GPU_TERRAIN_PAGE_LAYERS] = {
+        BOX_GPU_BLEND_PAGES, BOX_GPU_BLEND_PAGE_NORMAL, BOX_GPU_BLEND_PAGE_ORMH };
+    bool pages = cache && cache->views[0];
+    int32_t i;
+    for (i = 0; i < BOX_GPU_TERRAIN_PAGE_LAYERS; i ++) {
+        out[i] = (WGPUBindGroupEntry){
+            .binding = bindings[i],
+            .textureView = pages ? cache->views[i] : box_gpu_placeholder_view(gpu,
+                &(box_gpu_placeholder_t){ .format = WGPUTextureFormat_RGBA8Unorm })
+        };
+    }
+
+    out[i ++] = (WGPUBindGroupEntry){
         .binding = BOX_GPU_BLEND_PAGE_TABLE,
         .textureView = pages ? cache->table_view : box_gpu_placeholder_view(gpu,
             &(box_gpu_placeholder_t){ .format = WGPUTextureFormat_R32Uint })
     };
-    out[3] = (WGPUBindGroupEntry){
+    out[i ++] = (WGPUBindGroupEntry){
         .binding = BOX_GPU_BLEND_WIND,
         .textureView = cache && cache->wind_view ? cache->wind_view
             : box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
                 .format = BOX_GPU_TERRAIN_WIND_FORMAT })
     };
 
-    return 4;
+    return i;
 }
 
 /** Get the edge of a texel of level 0 of the cache of a terrain blend: half a texel of its
@@ -440,75 +435,148 @@ static float box_gpu_terrain_cache_texel(
     return result < 0.001f ? 0.001f : result;
 }
 
-/** Make the textures of a cache hold a number of pages, keeping the pages it holds.
+/** A page of a pool a shrink may move a page beyond it into, free pages first, then the least
+ * recently wanted */
+typedef struct box_gpu_terrain_place_t {
+    int64_t used;           /**< Frame it was last wanted, INT64_MIN when free */
+    int32_t index;          /**< The page */
+} box_gpu_terrain_place_t;
+
+/** Order the places of a shrink, free pages first, then the least recently wanted.
+ *
+ * @param a A place
+ * @param b A place
+ * @return Order
+ */
+static int box_gpu_terrain_place_cmp(
+    const void *a,
+    const void *b)
+{
+    int64_t ua = ((const box_gpu_terrain_place_t*)a)->used;
+    int64_t ub = ((const box_gpu_terrain_place_t*)b)->used;
+
+    return (ua > ub) - (ua < ub);
+}
+
+/** Move the pages of a pool beyond a capacity into the free and least recently wanted pages
+ * below it, which the move drops, and copy them into the maps that hold that capacity.
+ *
+ * @param c The cache
+ * @param encoder The encoder of the frame
+ * @param made The maps of the capacity
+ * @param capacity Pages that stay
+ */
+static void box_gpu_terrain_pool_compact(
+    box_gpu_terrain_cache_t *c,
+    WGPUCommandEncoder encoder,
+    WGPUTexture *made,
+    int32_t capacity)
+{
+    box_gpu_terrain_place_t *order = ecs_os_malloc_n(box_gpu_terrain_place_t, capacity);
+    int32_t i, next = 0;
+    for (i = 0; i < capacity; i ++) {
+        order[i] = (box_gpu_terrain_place_t){
+            .used = c->pool[i].level < 0 ? INT64_MIN : c->pool[i].used, .index = i };
+    }
+
+    qsort(order, (size_t)capacity, sizeof(box_gpu_terrain_place_t), box_gpu_terrain_place_cmp);
+    for (i = capacity; i < c->capacity; i ++) {
+        box_gpu_terrain_page_t page = c->pool[i];
+        if (page.level < 0) {
+            continue;
+        }
+
+        int32_t to = next < capacity ? order[next ++].index : -1;
+        bool keep = page.baked && to >= 0 &&
+            (c->pool[to].level < 0 || c->pool[to].used < page.used);
+        box_gpu_terrain_page_drop(c, i);
+        if (!keep) {
+            next -= to >= 0 ? 1 : 0;
+            continue;
+        }
+
+        box_gpu_terrain_page_drop(c, to);
+        c->pool[to] = page;
+        ecs_map_insert(&c->lookup, box_gpu_terrain_page_key(page.level, page.x, page.z),
+            (ecs_map_val_t)to + 1u);
+        box_gpu_terrain_table_page(c, to, true);
+        box_gpu_terrain_page_copy(encoder, c->maps, made, i, to);
+        c->dirty |= BOX_GPU_TERRAIN_BORN_DIRTY;
+    }
+
+    ecs_os_free(order);
+}
+
+/** Make the maps of a cache hold a number of pages, keeping the pages it holds, those beyond a
+ * smaller number moved into the free and least recently wanted pages below it.
  *
  * @param gpu The backend
  * @param encoder The encoder of the frame
  * @param c The cache
  * @param capacity Pages, a whole number of rows
- * @param layers Layers of the data
  */
-static void box_gpu_terrain_cache_grow(
+static void box_gpu_terrain_cache_resize(
     box_gpu_t *gpu,
     WGPUCommandEncoder encoder,
     box_gpu_terrain_cache_t *c,
-    int32_t capacity,
-    uint32_t layers)
+    int32_t capacity)
 {
     const uint32_t texels = BOX_GPU_TERRAIN_PAGE_TEXELS;
     uint32_t width = BOX_GPU_TERRAIN_POOL_COLUMNS * texels;
     uint32_t rows = (uint32_t)capacity / BOX_GPU_TERRAIN_POOL_COLUMNS;
-    uint32_t kept = (uint32_t)c->capacity / BOX_GPU_TERRAIN_POOL_COLUMNS;
-    WGPUTexture old[2] = { c->pages, c->data };
-    WGPUTextureFormat formats[2] = {
-        BOX_GPU_TERRAIN_PAGE_COLOR_FORMAT, BOX_GPU_TERRAIN_PAGE_FORMAT };
-    WGPUTexture made[2];
+    uint32_t kept = (uint32_t)(capacity < c->capacity ? capacity : c->capacity) /
+        BOX_GPU_TERRAIN_POOL_COLUMNS;
+    WGPUTexture made[BOX_GPU_TERRAIN_PAGE_LAYERS];
     int32_t i;
-    for (i = 0; i < 2; i ++) {
+    gpu->gauge.terrain_cache_bytes -= box_gpu_terrain_pool_bytes(c);
+    for (i = 0; i < BOX_GPU_TERRAIN_PAGE_LAYERS; i ++) {
         made[i] = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
             .usage = WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst |
                 WGPUTextureUsage_CopySrc,
             .dimension = WGPUTextureDimension_2D,
-            .size = { width, rows * texels, i ? layers : 1u },
-            .format = formats[i],
+            .size = { width, rows * texels, 1 },
+            .format = box_gpu_terrain_page_format(c->codec, (uint32_t)i),
             .mipLevelCount = 1,
             .sampleCount = 1
         });
-        if (old[i] && kept) {
+        if (c->maps[i] && kept) {
             box_gpu_encoder_copy_texture(encoder,
-                &(WGPUTexelCopyTextureInfo){ .texture = old[i], .aspect = WGPUTextureAspect_All },
+                &(WGPUTexelCopyTextureInfo){ .texture = c->maps[i],
+                    .aspect = WGPUTextureAspect_All },
                 &(WGPUTexelCopyTextureInfo){ .texture = made[i], .aspect = WGPUTextureAspect_All },
-                &(WGPUExtent3D){ width, kept * texels, i ? layers : 1u });
+                &(WGPUExtent3D){ width, kept * texels, 1 });
         }
     }
 
-    BOX_GPU_RELEASE(c->pages_view, wgpuTextureViewRelease);
-    BOX_GPU_RELEASE(c->pages, wgpuTextureRelease);
-    BOX_GPU_RELEASE(c->data_view, wgpuTextureViewRelease);
-    BOX_GPU_RELEASE(c->data, wgpuTextureRelease);
-    c->pages = made[0];
-    c->data = made[1];
-    c->data_layers = layers;
-    c->pages_view = wgpuTextureCreateView(c->pages, NULL);
-    c->data_view = wgpuTextureCreateView(c->data, &(WGPUTextureViewDescriptor){
-        .format = BOX_GPU_TERRAIN_PAGE_FORMAT,
-        .dimension = WGPUTextureViewDimension_2DArray,
-        .baseMipLevel = 0,
-        .mipLevelCount = 1,
-        .baseArrayLayer = 0,
-        .arrayLayerCount = layers,
-        .aspect = WGPUTextureAspect_All
-    });
+    if (capacity < c->capacity) {
+        box_gpu_terrain_pool_compact(c, encoder, made, capacity);
+    }
+
+    for (i = 0; i < BOX_GPU_TERRAIN_PAGE_LAYERS; i ++) {
+        BOX_GPU_RELEASE(c->views[i], wgpuTextureViewRelease);
+        BOX_GPU_RELEASE(c->maps[i], wgpuTextureRelease);
+        c->maps[i] = made[i];
+        c->views[i] = wgpuTextureCreateView(made[i], NULL);
+    }
 
     c->pool = ecs_os_realloc_n(c->pool, box_gpu_terrain_page_t, capacity);
     c->free = ecs_os_realloc_n(c->free, int32_t, capacity);
-    for (i = capacity - 1; i >= c->capacity; i --) {
+    for (i = c->capacity; i < capacity; i ++) {
         c->pool[i] = (box_gpu_terrain_page_t){ .level = -1 };
-        c->free[c->free_count ++] = i;
     }
 
     c->capacity = capacity;
+    c->free_count = 0;
+    for (i = capacity - 1; i >= 0; i --) {
+        if (c->pool[i].level < 0) {
+            c->free[c->free_count ++] = i;
+        }
+    }
+
+    c->surplus = 0;
     c->version ++;
+    gpu->gauge.terrain_cache_bytes += box_gpu_terrain_pool_bytes(c);
+    gpu->gauge.terrain_cache_codec = (box_render_texture_codec_t)c->codec;
 }
 
 /** Start a cache over for a texel and levels: no pages, an empty table.
@@ -517,22 +585,28 @@ static void box_gpu_terrain_cache_grow(
  * @param c The cache
  * @param texel Edge of a texel of level 0
  * @param levels Levels
+ * @param codec Codec of the maps
  */
 static void box_gpu_terrain_cache_reset(
     box_gpu_t *gpu,
     box_gpu_terrain_cache_t *c,
     float texel,
-    int32_t levels)
+    int32_t levels,
+    uint32_t codec)
 {
-    box_gpu_terrain_cache_clear(c);
+    box_gpu_terrain_cache_clear(gpu, c);
     c->texel = texel;
     c->levels = levels;
+    c->codec = codec;
+    c->fades = false;
+    c->ready = false;
     c->entries = ecs_os_calloc_n(uint32_t,
         levels * BOX_GPU_TERRAIN_WINDOW * BOX_GPU_TERRAIN_WINDOW);
     c->table = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
         .usage = WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst,
         .dimension = WGPUTextureDimension_2D,
-        .size = { BOX_GPU_TERRAIN_WINDOW, (uint32_t)(levels * BOX_GPU_TERRAIN_WINDOW), 1 },
+        .size = { BOX_GPU_TERRAIN_WINDOW,
+            (uint32_t)(levels * BOX_GPU_TERRAIN_WINDOW + BOX_GPU_TERRAIN_BORN_ROWS), 1 },
         .format = WGPUTextureFormat_R32Uint,
         .mipLevelCount = 1,
         .sampleCount = 1
@@ -854,50 +928,6 @@ done:
     return result;
 }
 
-/** Make the scratch images of the page bakes and their targets, once.
- *
- * @param gpu The backend
- */
-static void box_gpu_terrain_page_scratch(
-    box_gpu_t *gpu)
-{
-    box_gpu_terrain_t *t = gpu->terrain;
-    uint32_t i;
-    if (t->page_scratch[0]) {
-        goto done;
-    }
-
-    for (i = 0; i < 2; i ++) {
-        t->page_scratch[i] = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
-            .usage = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_CopySrc,
-            .dimension = WGPUTextureDimension_2D,
-            .size = {
-                BOX_GPU_TERRAIN_SCRATCH_COLUMNS * BOX_GPU_TERRAIN_PAGE_TEXELS,
-                BOX_GPU_TERRAIN_SCRATCH_ROWS * BOX_GPU_TERRAIN_PAGE_TEXELS, i ? 2u : 1u
-            },
-            .format = i ? BOX_GPU_TERRAIN_PAGE_FORMAT : BOX_GPU_TERRAIN_PAGE_COLOR_FORMAT,
-            .mipLevelCount = 1,
-            .sampleCount = 1
-        });
-    }
-
-    for (i = 0; i < BOX_GPU_TERRAIN_PAGE_LAYERS; i ++) {
-        t->page_targets[i] = wgpuTextureCreateView(t->page_scratch[i ? 1 : 0],
-            &(WGPUTextureViewDescriptor){
-                .format = i ? BOX_GPU_TERRAIN_PAGE_FORMAT : BOX_GPU_TERRAIN_PAGE_COLOR_FORMAT,
-                .dimension = WGPUTextureViewDimension_2D,
-                .baseMipLevel = 0,
-                .mipLevelCount = 1,
-                .baseArrayLayer = i ? i - 1u : 0u,
-                .arrayLayerCount = 1,
-                .aspect = WGPUTextureAspect_All
-            });
-    }
-
-done:
-    return;
-}
-
 bool box_gpu_terrain_cache_bind(
     box_gpu_t *gpu,
     WGPURenderPassEncoder pass,
@@ -975,6 +1005,7 @@ static void box_gpu_terrain_page_params(
  * @param view_offset Dynamic offset of the view in it
  * @param list The pages
  * @param count Pages in list
+ * @param timing Read back of the timestamps of the bakes, -1 for none
  * @return Pages baked
  */
 static int32_t box_gpu_terrain_cache_bake(
@@ -985,14 +1016,19 @@ static int32_t box_gpu_terrain_cache_bake(
     WGPUBindGroup group,
     uint32_t view_offset,
     const int32_t *list,
-    int32_t count)
+    int32_t count,
+    int32_t timing)
 {
     box_gpu_terrain_cache_t *c = job->group->cache;
-    const uint32_t texels = BOX_GPU_TERRAIN_PAGE_TEXELS, across = BOX_GPU_TERRAIN_POOL_COLUMNS;
-    uint32_t targets = 1u + c->data_layers, i, a;
+    const uint32_t texels = BOX_GPU_TERRAIN_PAGE_TEXELS;
+    uint32_t i, a;
     int32_t start, result = 0;
-    uint8_t *params = ecs_os_calloc((ecs_size_t)((size_t)count * BOX_GPU_TERRAIN_BAKE_STRIDE));
-    box_gpu_terrain_page_scratch(gpu);
+    uint8_t *params = NULL;
+    if (!box_gpu_terrain_page_scratch(gpu, c->codec)) {
+        goto done;
+    }
+
+    params = ecs_os_calloc((ecs_size_t)((size_t)count * BOX_GPU_TERRAIN_BAKE_STRIDE));
     for (i = 0; i < (uint32_t)count; i ++) {
         box_gpu_terrain_page_params(c, job, &c->pool[list[i]],
             i % BOX_GPU_TERRAIN_SCRATCH_PAGES, (box_gpu_terrain_bake_params_t*)(void*)
@@ -1008,7 +1044,7 @@ static int32_t box_gpu_terrain_cache_bake(
         int32_t end = start + (int32_t)BOX_GPU_TERRAIN_SCRATCH_PAGES, k;
         end = end < count ? end : count;
         WGPURenderPassColorAttachment attachments[BOX_GPU_TERRAIN_PAGE_LAYERS];
-        for (a = 0; a < targets; a ++) {
+        for (a = 0; a < BOX_GPU_TERRAIN_PAGE_LAYERS; a ++) {
             attachments[a] = (WGPURenderPassColorAttachment){
                 .view = gpu->terrain->page_targets[a],
                 .depthSlice = WGPU_DEPTH_SLICE_UNDEFINED,
@@ -1017,9 +1053,13 @@ static int32_t box_gpu_terrain_cache_bake(
             };
         }
 
+        bool last = end == count && c->codec == BOX_RENDER_CODEC_NONE;
+        WGPUPassTimestampWrites writes;
         WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, encoder,
             &(WGPURenderPassDescriptor){
-                .colorAttachmentCount = targets,
+                .timestampWrites = box_gpu_terrain_timing_writes(timing, start == 0, last,
+                    &writes, gpu),
+                .colorAttachmentCount = BOX_GPU_TERRAIN_PAGE_LAYERS,
                 .colorAttachments = attachments
             }, "terrain cache");
         bool ready = box_gpu_terrain_cache_bind(gpu, pass, packet, job->batch, job->mesh,
@@ -1038,30 +1078,25 @@ static int32_t box_gpu_terrain_cache_bake(
 
         wgpuRenderPassEncoderEnd(pass);
         wgpuRenderPassEncoderRelease(pass);
+        if (ready && c->codec != BOX_RENDER_CODEC_NONE) {
+            box_gpu_terrain_page_encode(gpu, encoder, c->codec, (uint32_t)(end - start),
+                end == count ? timing : -1);
+        }
+
         for (k = start; ready && k < end; k ++) {
             int32_t index = list[k];
             const box_gpu_terrain_bake_params_t *p = (const box_gpu_terrain_bake_params_t*)
                 (const void*)(params + (size_t)k * BOX_GPU_TERRAIN_BAKE_STRIDE);
-            WGPUOrigin3D from = { (uint32_t)p->cell[0], (uint32_t)p->cell[1], 0 };
-            WGPUOrigin3D to = { ((uint32_t)index % across) * texels,
-                ((uint32_t)index / across) * texels, 0 };
-            box_gpu_encoder_copy_texture(encoder,
-                &(WGPUTexelCopyTextureInfo){ .texture = gpu->terrain->page_scratch[0],
-                    .origin = from, .aspect = WGPUTextureAspect_All },
-                &(WGPUTexelCopyTextureInfo){ .texture = c->pages, .origin = to,
-                    .aspect = WGPUTextureAspect_All },
-                &(WGPUExtent3D){ texels, texels, 1 });
-            box_gpu_encoder_copy_texture(encoder,
-                &(WGPUTexelCopyTextureInfo){ .texture = gpu->terrain->page_scratch[1],
-                    .origin = from, .aspect = WGPUTextureAspect_All },
-                &(WGPUTexelCopyTextureInfo){ .texture = c->data, .origin = to,
-                    .aspect = WGPUTextureAspect_All },
-                &(WGPUExtent3D){ texels, texels, c->data_layers });
+            box_gpu_terrain_page_store(gpu, encoder, c, (uint32_t)p->cell[0],
+                (uint32_t)p->cell[1], index);
             box_gpu_terrain_page_t *page = &c->pool[index];
             bool fresh = !page->baked;
             page->baked = true;
             page->stale = false;
             if (fresh) {
+                page->born = c->fades ? c->now : -BOX_GPU_TERRAIN_FADE;
+                page->fading = c->fades;
+                c->dirty |= BOX_GPU_TERRAIN_BORN_DIRTY;
                 box_gpu_terrain_table_page(c, index, true);
             }
 
@@ -1071,7 +1106,7 @@ static int32_t box_gpu_terrain_cache_bake(
 
     wgpuBindGroupRelease(bake_group);
     ecs_os_free(params);
-
+done:
     return result;
 }
 
@@ -1203,16 +1238,20 @@ static void box_gpu_terrain_cache_upload(
     u.layout[0] = BOX_GPU_TERRAIN_PAGE_BORDER;
     u.layout[1] = BOX_GPU_TERRAIN_POOL_COLUMNS;
     u.layout[2] = (uint32_t)ready;
+    u.layout[3] = c->codec == BOX_RENDER_CODEC_ASTC ? 1u : 0u;
     u.wind[0] = c->wind_dir[0];
     u.wind[1] = c->wind_dir[1];
     u.wind[2] = c->wind_view ? 1.0f : 0.0f;
+    u.wind[3] = c->fades ? c->now : 0.0f;
     bool uniforms = ecs_os_memcmp_t(&u, &c->written, box_gpu_terrain_cache_uniforms_t);
-    if ((!uniforms && !levels) || !g->uniforms) {
+    bool born = (c->dirty & BOX_GPU_TERRAIN_BORN_DIRTY) != 0;
+    if ((!uniforms && !levels && !born) || !g->uniforms) {
         goto done;
     }
 
+    uint64_t born_bytes = (uint64_t)BOX_GPU_TERRAIN_BORN_ROWS * BOX_GPU_TERRAIN_WINDOW * 4u;
     box_gpu_buffer_reserve(gpu, &c->staging, &c->staging_size,
-        256u + (uint64_t)levels * level_bytes, WGPUBufferUsage_CopySrc, 256);
+        256u + (uint64_t)levels * level_bytes + born_bytes, WGPUBufferUsage_CopySrc, 256);
     box_gpu_queue_write_buffer(gpu->queue, c->staging, 0, &u, sizeof(u));
     box_gpu_encoder_copy_buffer(encoder, c->staging, 0, g->uniforms,
         offsetof(box_gpu_blend_uniforms_t, cache), sizeof(u));
@@ -1241,6 +1280,31 @@ static void box_gpu_terrain_cache_upload(
             },
             &(WGPUExtent3D){ BOX_GPU_TERRAIN_WINDOW, BOX_GPU_TERRAIN_WINDOW, 1 });
         offset += level_bytes;
+    }
+
+    if (born) {
+        float *times = ecs_os_calloc_n(float, BOX_GPU_TERRAIN_BORN_ROWS * BOX_GPU_TERRAIN_WINDOW);
+        for (i = 0; i < c->capacity; i ++) {
+            times[i] = c->pool[i].born;
+        }
+
+        box_gpu_queue_write_buffer(gpu->queue, c->staging, offset, times, (size_t)born_bytes);
+        box_gpu_encoder_copy_buffer_to_texture(encoder,
+            &(WGPUTexelCopyBufferInfo){
+                .layout = {
+                    .offset = offset,
+                    .bytesPerRow = BOX_GPU_TERRAIN_WINDOW * 4u,
+                    .rowsPerImage = BOX_GPU_TERRAIN_BORN_ROWS
+                },
+                .buffer = c->staging
+            },
+            &(WGPUTexelCopyTextureInfo){
+                .texture = c->table,
+                .origin = { 0, (uint32_t)(c->levels * BOX_GPU_TERRAIN_WINDOW), 0 },
+                .aspect = WGPUTextureAspect_All
+            },
+            &(WGPUExtent3D){ BOX_GPU_TERRAIN_WINDOW, BOX_GPU_TERRAIN_BORN_ROWS, 1 });
+        ecs_os_free(times);
     }
 
     c->dirty = 0;
@@ -1344,40 +1408,45 @@ static void box_gpu_terrain_cache_wants(
     }
 
     ecs_vec_set_count_t(NULL, &w->pages, box_gpu_terrain_want_page_t, count);
-    if (count > BOX_GPU_TERRAIN_POOL_MAX) {
+    int32_t limit = box_gpu_terrain_pool_limit(c->codec);
+    if (count > limit) {
         c->bias += BOX_GPU_TERRAIN_BIAS_STEP;
-    } else if (c->bias > 0.0f && count * 2 < BOX_GPU_TERRAIN_POOL_MAX) {
+    } else if (c->bias > 0.0f && count * 2 < limit) {
         c->bias -= BOX_GPU_TERRAIN_BIAS_STEP;
     }
 }
 
 /** Make the pool of a cache hold the pages it wants and an eighth more for those it will want
- * next, in whole rows, growing by half its rows at least, at most BOX_GPU_TERRAIN_POOL_MAX.
+ * next, in whole rows, at most box_gpu_terrain_pool_limit.
+ *
+ * It gives back what it holds beyond BOX_GPU_TERRAIN_POOL_SLACK times that once it held it for
+ * BOX_GPU_TERRAIN_POOL_SHRINK updates.
  *
  * @param gpu The backend
  * @param encoder The encoder of the frame
  * @param c The cache
  * @param wanted Pages it wants
- * @param layers Layers of the data
  */
 static void box_gpu_terrain_cache_fit(
     box_gpu_t *gpu,
     WGPUCommandEncoder encoder,
     box_gpu_terrain_cache_t *c,
-    int32_t wanted,
-    uint32_t layers)
+    int32_t wanted)
 {
     const int32_t columns = BOX_GPU_TERRAIN_POOL_COLUMNS;
+    int32_t limit = box_gpu_terrain_pool_limit(c->codec) / columns;
     int32_t rows = c->capacity / columns, need = (wanted + wanted / 8 + columns - 1) / columns;
-    if (need <= rows || rows == BOX_GPU_TERRAIN_POOL_ROWS) {
-        goto done;
+    need = need < limit ? need : limit;
+    need = need > 1 ? need : 1;
+    if (need > rows) {
+        box_gpu_terrain_cache_resize(gpu, encoder, c, need * columns);
+    } else if ((float)rows > (float)need * BOX_GPU_TERRAIN_POOL_SLACK) {
+        if (++ c->surplus >= BOX_GPU_TERRAIN_POOL_SHRINK) {
+            box_gpu_terrain_cache_resize(gpu, encoder, c, need * columns);
+        }
+    } else {
+        c->surplus = 0;
     }
-
-    need = need > rows + rows / 2 ? need : rows + rows / 2;
-    need = need < BOX_GPU_TERRAIN_POOL_ROWS ? need : BOX_GPU_TERRAIN_POOL_ROWS;
-    box_gpu_terrain_cache_grow(gpu, encoder, c, need * columns, layers);
-done:
-    return;
 }
 
 /** Take pages of the pool for the wanted pages that have none and list them with the wanted
@@ -1467,7 +1536,8 @@ static void box_gpu_terrain_cache_run(
     box_gpu_terrain_cache_tile_t *tiles = ecs_vec_first(&job->tiles);
     uint32_t view_offset = (uint32_t)slot * BOX_GPU_VIEW_STRIDE;
     int32_t count = ecs_vec_count(&job->tiles), i, missing = 0, budget, taken = 0;
-    uint32_t version = c->version, layers = box_gpu_layered(job->batch) ? 2u : 1u;
+    uint32_t version = c->version, codec = box_render_texture_codec_select(
+        gpu->options.palette_codec, gpu->texture_bc, gpu->texture_astc);
     float bounds[4] = { 1e30f, 1e30f, -1e30f, -1e30f };
     box_gpu_terrain_want_t w = { .cache = c, .tiles = tiles, .tile_count = count };
     for (i = 0; i < count; i ++) {
@@ -1489,10 +1559,14 @@ static void box_gpu_terrain_cache_run(
         }
     }
 
-    if (!c->entries || c->texel != texel || levels > c->levels || c->data_layers != layers) {
-        box_gpu_terrain_cache_reset(gpu, c, texel, levels > c->levels ? levels : c->levels);
+    if (!c->entries || c->texel != texel || levels > c->levels || c->codec != codec) {
+        box_gpu_terrain_cache_reset(gpu, c, texel, levels > c->levels ? levels : c->levels,
+            codec);
         c->content = content;
+        c->start = packet->time;
     }
+
+    c->now = (float)(packet->time - c->start);
 
     if (c->content != content) {
         for (i = 0; i < c->capacity; i ++) {
@@ -1514,13 +1588,34 @@ static void box_gpu_terrain_cache_run(
 
     const box_gpu_terrain_want_page_t *pages = ecs_vec_first(&w.pages);
     int32_t wanted = ecs_vec_count(&w.pages);
-    box_gpu_terrain_cache_fit(gpu, encoder, c, wanted, layers);
-    budget = packet->spread ? BOX_GPU_TERRAIN_CACHE_BUDGET : wanted + c->capacity;
+    box_gpu_terrain_cache_fit(gpu, encoder, c, wanted);
+    for (i = 0; i < c->capacity; i ++) {
+        box_gpu_terrain_page_t *page = &c->pool[i];
+        if (page->fading && page->baked && c->now - page->born >= BOX_GPU_TERRAIN_FADE) {
+            box_gpu_terrain_table_page(c, i, false);
+            page->fading = false;
+            box_gpu_terrain_table_page(c, i, true);
+        }
+    }
+
+    int32_t pinned = 0;
+    while (pinned < wanted && pages[pinned].level >= c->levels - BOX_GPU_TERRAIN_PINNED) {
+        pinned ++;
+    }
+
+    budget = packet->spread ? box_gpu_terrain_page_budget(gpu) : wanted + c->capacity;
+    budget = budget > pinned ? budget : pinned;
     int32_t *list = ecs_os_malloc_n(int32_t, wanted + c->capacity);
     taken = box_gpu_terrain_cache_take(c, pages, wanted, packet->frame, budget, list, &missing);
     c->wanted = wanted;
+
+    int32_t timing = taken ? box_gpu_terrain_timing_begin(gpu) : -1;
     c->baked = taken ? box_gpu_terrain_cache_bake(gpu, encoder, packet, job, group,
-        view_offset, list, taken) : 0;
+        view_offset, list, taken, timing) : 0;
+    if (timing >= 0) {
+        box_gpu_terrain_timing_end(gpu, encoder, packet, timing, c->baked);
+    }
+
     for (i = 0; i < missing; i ++) {
         if (!c->pool[list[i]].baked) {
             box_gpu_terrain_page_drop(c, list[i]);
@@ -1530,6 +1625,14 @@ static void box_gpu_terrain_cache_run(
 
     for (i = missing; i < taken; i ++) {
         c->pool[list[i]].stale |= c->baked == 0;
+    }
+
+    c->fades |= c->baked != 0 && packet->spread;
+    c->ready = true;
+    for (i = 0; i < pinned && c->ready; i ++) {
+        ecs_map_val_t *e = ecs_map_get(&c->lookup,
+            box_gpu_terrain_page_key(pages[i].level, pages[i].x, pages[i].z));
+        c->ready = e && c->pool[*e - 1].baked;
     }
 
     ecs_os_free(list);
@@ -1645,6 +1748,18 @@ static box_gpu_terrain_cache_job_t* box_gpu_terrain_cache_job(
     };
 done:
     return result;
+}
+
+bool box_gpu_terrain_unshaded(
+    box_gpu_t *gpu,
+    const box_render_batch_t *b)
+{
+    const box_gpu_terrain_cache_t *c = NULL;
+    if (box_render_is_terrain(b->pipeline) && box_gpu_texture_blends(b)) {
+        c = box_gpu_batch_binding(gpu, b)->blend.cache;
+    }
+
+    return c && !c->ready;
 }
 
 void box_gpu_terrain_cache_update(

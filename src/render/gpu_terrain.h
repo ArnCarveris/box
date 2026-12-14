@@ -35,15 +35,42 @@
 /** Levels of a material cache at most, two per vector of the origins of its uniforms */
 #define BOX_GPU_TERRAIN_CACHE_LEVELS (16)
 
-/** Targets of a page bake: the albedo with the occlusion, and the data, with
- * BOX_TEXTURE_LAYERS also the height the layers settle in below */
+/** Maps of the pages of a material cache, a target of a page bake and an image of the pool each:
+ * the albedo at half its value, the normal and the occlusion, roughness, metallic and height of
+ * the TextureLayers, the maps of a palette (box_gpu_terrain_page_format) */
 #define BOX_GPU_TERRAIN_PAGE_LAYERS (3)
 
-/** Format of the albedo and occlusion of the pages of a material cache */
-#define BOX_GPU_TERRAIN_PAGE_COLOR_FORMAT (WGPUTextureFormat_RGBA8UnormSrgb)
+/** Texels along the edge of a page with its border */
+#define BOX_GPU_TERRAIN_PAGE_TEXELS (BOX_GPU_TERRAIN_PAGE + 2u * BOX_GPU_TERRAIN_PAGE_BORDER)
 
-/** Format of the data of the pages of a material cache */
-#define BOX_GPU_TERRAIN_PAGE_FORMAT (WGPUTextureFormat_RGBA8Unorm)
+/** Pages across the pool of a cache */
+#define BOX_GPU_TERRAIN_POOL_COLUMNS (60)
+
+/** Rows of pages of a pool at most, so its textures stay within 8192 texels */
+#define BOX_GPU_TERRAIN_POOL_ROWS (60)
+
+/** Bytes the maps of a pool hold at most, which bound its rows below BOX_GPU_TERRAIN_POOL_ROWS */
+#define BOX_GPU_TERRAIN_POOL_BYTES (128u << 20)
+
+/** Pages across and down the scratch images of a page bake pass */
+#define BOX_GPU_TERRAIN_SCRATCH_COLUMNS (8u)
+#define BOX_GPU_TERRAIN_SCRATCH_ROWS (4u)
+
+/** Bytes of a row of the blocks of the scratch images, BOX_GPU_ROW_ALIGN aligned */
+#define BOX_GPU_TERRAIN_BLOCK_ROW \
+    ((BOX_GPU_TERRAIN_SCRATCH_COLUMNS * BOX_GPU_TERRAIN_PAGE_TEXELS / 4u * 16u + 255u) & ~255u)
+
+/** Pages a page bake pass bakes at most */
+#define BOX_GPU_TERRAIN_SCRATCH_PAGES \
+    (BOX_GPU_TERRAIN_SCRATCH_COLUMNS * BOX_GPU_TERRAIN_SCRATCH_ROWS)
+
+/** Read backs of the GPU time of the page bakes in flight at most */
+#define BOX_GPU_TERRAIN_TIMINGS (4)
+
+/** Milliseconds of the GPU the page bakes of a material cache take in a packet that spreads its
+ * work at most, and those a page takes until the timestamps of the device measured them */
+#define BOX_GPU_TERRAIN_BAKE_MS (1.0f)
+#define BOX_GPU_TERRAIN_PAGE_MS (0.04f)
 
 /** Format of the gust bands of the wind of a material cache */
 #define BOX_GPU_TERRAIN_WIND_FORMAT (WGPUTextureFormat_R8Unorm)
@@ -81,11 +108,13 @@ typedef enum box_gpu_terrain_pass_t {
 } box_gpu_terrain_pass_t;
 
 /** Bindings of a material cache in the blend group (terrain.wgsl): the albedo of the pages, their
- * data, the page table and the gust bands; its uniforms are in BlendUniforms */
+ * normal, the page table, the gust bands and the occlusion, roughness, metallic and height of the
+ * pages; its uniforms are in BlendUniforms */
 #define BOX_GPU_BLEND_PAGES (19)
-#define BOX_GPU_BLEND_PAGE_DATA (20)
+#define BOX_GPU_BLEND_PAGE_NORMAL (20)
 #define BOX_GPU_BLEND_PAGE_TABLE (21)
 #define BOX_GPU_BLEND_WIND (22)
+#define BOX_GPU_BLEND_PAGE_ORMH (23)
 
 /** Parameters of one bake draw, TerrainBakeParams of terrain_bake.wgsl. A page of a material
  * cache and the gust bands give them their own meaning (box_gpu_terrain_cache_bake). */
@@ -110,8 +139,10 @@ typedef struct box_gpu_terrain_cache_uniforms_t {
                              *   level, two levels per vector */
     float params[4];        /**< Edge of a texel of level 0 in meters, bias of the level of the
                              *   footprint, anisotropy, levels */
-    uint32_t layout[4];     /**< Border of a page, pages across the pages, 1 with pages, 0 */
-    float wind[4];          /**< Direction of the wind of the gust bands, 1 when made, 0 */
+    uint32_t layout[4];     /**< Border of a page, pages across the pages, 1 with pages, 1
+                             *   when the normals are ASTC luminance and alpha */
+    float wind[4];          /**< Direction of the wind of the gust bands, 1 when made, seconds
+                             *   since the cache started that pages fade in from */
 } box_gpu_terrain_cache_uniforms_t;
 
 /** A page of the pool of a material cache */
@@ -120,6 +151,8 @@ typedef struct box_gpu_terrain_page_t {
     int32_t z;              /**< Row of the page in that grid */
     int32_t level;          /**< Level, -1 for a free page */
     int64_t used;           /**< Frame of the last packet that wanted it */
+    float born;             /**< Seconds since the cache started it was first baked at */
+    bool fading;            /**< Its entries in the table have BOX_GPU_TERRAIN_PAGE_FADING */
     bool baked;             /**< It holds its bake */
     bool stale;             /**< What it was baked from changed, it bakes again */
 } box_gpu_terrain_page_t;
@@ -139,12 +172,11 @@ typedef struct box_gpu_terrain_feedback_t {
  * A pool holds the pages, and a page table with a window of pages around the camera per level
  * the finest resident level at or above each page. */
 typedef struct box_gpu_terrain_cache_t {
-    WGPUTexture pages;      /**< Albedo of the pool, BOX_GPU_TERRAIN_PAGE_COLOR_FORMAT */
-    WGPUTextureView pages_view; /**< View of pages */
-    WGPUTexture data;       /**< Data of the pool, a layer more with TextureLayers */
-    WGPUTextureView data_view; /**< 2D array view of data */
-    uint32_t data_layers;   /**< Layers of data */
-    WGPUTexture table;      /**< Page table, R32Uint */
+    WGPUTexture maps[BOX_GPU_TERRAIN_PAGE_LAYERS]; /**< Maps of the pool */
+    WGPUTextureView views[BOX_GPU_TERRAIN_PAGE_LAYERS]; /**< Views of maps */
+    uint32_t codec;         /**< Codec the maps are compressed with */
+    WGPUTexture table;      /**< Page table, R32Uint, with the seconds each page of the pool was
+                             *   born at in the rows after the windows */
     WGPUTextureView table_view; /**< View of the table */
     WGPUTexture wind;       /**< Gust bands, NULL until a far field of a Grass needs them */
     WGPUTextureView wind_view; /**< View of wind */
@@ -154,6 +186,7 @@ typedef struct box_gpu_terrain_cache_t {
     box_gpu_terrain_cache_uniforms_t written; /**< Uniforms the cache holds */
     box_gpu_terrain_page_t *pool; /**< The pages of the pool */
     int32_t capacity;       /**< Pages of the pool */
+    int32_t surplus;        /**< Updates in a row the pool held many more pages than wanted */
     int32_t *free;          /**< Free pages of the pool */
     int32_t free_count;     /**< Pages in free */
     ecs_map_t lookup;       /**< Page key (box_gpu_terrain_page_key) to its page plus one */
@@ -187,6 +220,11 @@ typedef struct box_gpu_terrain_cache_t {
     int64_t frame;          /**< Frame of the last packet that updated it */
     int32_t wanted;         /**< Pages the last update wanted */
     int32_t baked;          /**< Pages the last update baked */
+    double start;           /**< Time of the packet the cache started at */
+    float now;              /**< Seconds since the cache started of the last update */
+    bool fades;             /**< Pages baked by the updates fade in, not the first ones */
+    bool ready;             /**< Every page of the pinned levels under the tiles is resident, so
+                             *   the tiles draw (box_gpu_terrain_unshaded) */
 } box_gpu_terrain_cache_t;
 
 /** An atlas of the cells of the slots of a terrain grid mesh, made again with more rows when a
@@ -315,10 +353,22 @@ typedef struct box_gpu_terrain_t {
     WGPUTextureView scratch_layers[3]; /**< View of each layer of the scratch */
     uint32_t scratch_texels;        /**< Texels of the bakes of a cell of the scratch */
     uint32_t scratch_columns;       /**< Cells across the scratch */
-    WGPUTexture page_scratch[2];    /**< Images the pages of a packet bake into before they
-                                     *   are copied into their pools: the albedo, and the data
-                                     *   with a layer for the height of the TextureLayers */
+    WGPUTexture page_scratch[BOX_GPU_TERRAIN_PAGE_LAYERS]; /**< Images the pages of a packet
+                                     *   bake into, a map each, before they are copied or
+                                     *   encoded into their pools */
     WGPUTextureView page_targets[BOX_GPU_TERRAIN_PAGE_LAYERS]; /**< Targets of the page bakes */
+    WGPUBindGroup page_sources[BOX_GPU_TERRAIN_PAGE_LAYERS]; /**< The scratch images as the
+                                     *   encode passes of the palette maps read them */
+    WGPUTexture page_blocks;        /**< Blocks an encode pass of the scratch writes */
+    WGPUTextureView page_blocks_view; /**< View of page_blocks */
+    WGPUBuffer page_encoded;        /**< The blocks of every map of the scratch */
+    WGPUQuerySet page_queries;      /**< Timestamps around the page bakes of a packet, four per
+                                     *   readback, NULL without the feature */
+    WGPUBuffer page_resolve;        /**< The resolved timestamps */
+    box_gpu_readback_t page_reads[BOX_GPU_TERRAIN_TIMINGS]; /**< Read backs of the timestamps */
+    int32_t page_counts[BOX_GPU_TERRAIN_TIMINGS]; /**< Pages each read back timed */
+    float page_ms;                  /**< Milliseconds of the GPU a page bake takes, measured, else
+                                     *   BOX_GPU_TERRAIN_PAGE_MS */
     WGPUBindGroupLayout feedback_layout; /**< Group 3 of the feedback passes of the material
                                      *   caches: the wanted pages and the depth of the view */
     const box_gpu_layout_t *feedback_layouts[2]; /**< Layouts of the feedback passes of the
@@ -521,12 +571,170 @@ void box_gpu_terrain_cache_update(
     uint32_t width,
     uint32_t height);
 
+/** Get the format a map of the pages of a material cache is stored in: that of the map of a
+ * palette compressed with the codec, uncompressed without one.
+ *
+ * @param codec The codec
+ * @param map Map of the pages, below BOX_GPU_TERRAIN_PAGE_LAYERS
+ * @return The format
+ */
+WGPUTextureFormat box_gpu_terrain_page_format(
+    uint32_t codec,
+    uint32_t map);
+
+/** Get the bytes a texel of the maps of a pool takes with a codec.
+ *
+ * @param codec The codec of the maps
+ * @return Bytes
+ */
+int64_t box_gpu_terrain_texel_bytes(
+    uint32_t codec);
+/** Get the pages the pool of a cache holds at most with a codec: the whole rows whose maps fit in
+ * BOX_GPU_TERRAIN_POOL_BYTES.
+ *
+ * @param codec The codec of the maps
+ * @return Pages
+ */
+int32_t box_gpu_terrain_pool_limit(
+    uint32_t codec);
+/** Get the bytes of the maps of a pool.
+ *
+ * @param c The cache
+ * @return Bytes
+ */
+int64_t box_gpu_terrain_pool_bytes(
+    const box_gpu_terrain_cache_t *c);
+/** Make the scratch images of the page bakes and their targets, once, and with a codec the
+ * blocks its encode passes write and the bind groups they read the scratch images with.
+ *
+ * @param gpu The backend
+ * @param codec The codec of the pool the pages bake for
+ * @return Whether the encode pipelines of the codec exist
+ */
+bool box_gpu_terrain_page_scratch(
+    box_gpu_t *gpu,
+    uint32_t codec);
+/** Encode the maps of the first pages of the scratch images into blocks with a codec and copy
+ * them into the buffer of the blocks, a map after the other.
+ *
+ * @param gpu The backend
+ * @param encoder The encoder of the frame
+ * @param codec The codec
+ * @param pages Pages of the scratch to encode
+ * @param timing Read back of the timestamps whose end the last pass writes, -1 for none
+ */
+void box_gpu_terrain_page_encode(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder,
+    uint32_t codec,
+    uint32_t pages,
+    int32_t timing);
+/** Store a page of the scratch images into its page of the pool of a cache, copied from the
+ * scratch or, with a codec, from the buffer of its blocks.
+ *
+ * @param gpu The backend
+ * @param encoder The encoder of the frame
+ * @param c The cache
+ * @param x Column of the corner of the page in the scratch in texels
+ * @param y Row of the corner of the page in the scratch in texels
+ * @param index The page of the pool
+ */
+void box_gpu_terrain_page_store(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder,
+    const box_gpu_terrain_cache_t *c,
+    uint32_t x,
+    uint32_t y,
+    int32_t index);
+/** Copy a page of the maps of a pool into a place of the maps of another.
+ *
+ * @param encoder The encoder of the frame
+ * @param from Maps of the page
+ * @param to Maps of the place
+ * @param page The page
+ * @param place The place
+ */
+void box_gpu_terrain_page_copy(
+    WGPUCommandEncoder encoder,
+    WGPUTexture *from,
+    WGPUTexture *to,
+    int32_t page,
+    int32_t place);
+
+/** Take a free read back of the timestamps of the page bakes of a packet when the device has
+ * the feature.
+ *
+ * @param gpu The backend
+ * @return The read back, -1 for none
+ */
+int32_t box_gpu_terrain_timing_begin(
+    box_gpu_t *gpu);
+
+/** Get the timestamp writes of a pass of the page bakes of a packet: the start of the first and
+ * the end of the last.
+ *
+ * @param timing The read back, -1 for none
+ * @param first It is the first pass
+ * @param last It is the last pass
+ * @param out Receives the writes
+ * @param gpu The backend
+ * @return out, NULL for a pass between them or without a read back
+ */
+const WGPUPassTimestampWrites* box_gpu_terrain_timing_writes(
+    int32_t timing,
+    bool first,
+    bool last,
+    WGPUPassTimestampWrites *out,
+    box_gpu_t *gpu);
+
+/** Copy the timestamps of the page bakes of a packet into their read back.
+ *
+ * @param gpu The backend
+ * @param encoder The encoder of the frame
+ * @param packet The packet
+ * @param timing The read back of box_gpu_terrain_timing_begin
+ * @param pages Pages the bakes baked
+ */
+void box_gpu_terrain_timing_end(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder,
+    const box_render_packet_t *packet,
+    int32_t timing,
+    int32_t pages);
+
+/** Get the pages the bakes of a material cache take in a packet that spreads its work: those
+ * that fit in BOX_GPU_TERRAIN_BAKE_MS at the time a page took in the read backs that mapped.
+ *
+ * @param gpu The backend
+ * @return Pages, at least one
+ */
+int32_t box_gpu_terrain_page_budget(
+    box_gpu_t *gpu);
+
+/** Release the scratch images of the page bakes and the blocks of their encode.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_terrain_pages_fini(
+    box_gpu_t *gpu);
+
+/** Check whether a batch is a terrain whose material cache does not hold every page of its
+ * pinned levels yet, which does not draw in the forward passes until it does.
+ *
+ * @param gpu The backend
+ * @param b The batch
+ * @return Whether it waits for its cache
+ */
+bool box_gpu_terrain_unshaded(
+    box_gpu_t *gpu,
+    const box_render_batch_t *b);
+
 /** Write the entries of a material cache into the entries of a blend group, the placeholders
  * of no cache for the blends without one.
  *
  * @param gpu The backend
  * @param cache The cache, NULL for none
- * @param out Receives 4 entries
+ * @param out Receives 5 entries
  * @return The number of entries
  */
 int32_t box_gpu_terrain_cache_entries(

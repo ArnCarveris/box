@@ -267,6 +267,10 @@ typedef struct box_render_gpu_gauges_t {
                                  *   blend_bytes */
     box_render_texture_codec_t palette_codec; /**< Codec the palette arrays were last built
                                  *   with */
+    int64_t terrain_cache_bytes; /**< Bytes of the pools of the material caches of the terrains
+                                 *   now */
+    box_render_texture_codec_t terrain_cache_codec; /**< Codec the pool of the last material
+                                 *   cache made was compressed with */
     int64_t cluster_entries;    /**< Light and probe index entries the cluster buffers of the
                                  *   views hold together now */
     int32_t texture_graphs;     /**< Texture graphs alive */
