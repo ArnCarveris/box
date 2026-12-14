@@ -126,10 +126,10 @@ const LIST_WORDS: u32 = 4u;
 
 @group(0) @binding(8) var hiz_depth: texture_depth_2d;
 @group(0) @binding(9) var hiz_src: texture_2d<f32>;
-@group(0) @binding(10) var hiz_dst: texture_storage_2d<r32float, write>;
-@group(0) @binding(11) var hiz_dst1: texture_storage_2d<r32float, write>;
-@group(0) @binding(12) var hiz_dst2: texture_storage_2d<r32float, write>;
-@group(0) @binding(13) var hiz_dst3: texture_storage_2d<r32float, write>;
+@group(0) @binding(10) var hiz_dst: texture_storage_2d<rg32float, write>;
+@group(0) @binding(11) var hiz_dst1: texture_storage_2d<rg32float, write>;
+@group(0) @binding(12) var hiz_dst2: texture_storage_2d<rg32float, write>;
+@group(0) @binding(13) var hiz_dst3: texture_storage_2d<rg32float, write>;
 @group(0) @binding(14) var hiz_sampler: sampler;
 
 // Scan words per workgroup and frustum of a parallel dispatch: two mask words and the count,
@@ -140,7 +140,7 @@ var<workgroup> group_masks: array<atomic<u32>, 64>;
 var<workgroup> group_culled: array<atomic<u32>, 32>;
 var<workgroup> group_ranged: array<atomic<u32>, 32>;
 var<workgroup> scan_sums: array<u32, 256>;
-var<workgroup> hiz_tile: array<f32, 64>;
+var<workgroup> hiz_tile: array<vec2f, 64>;
 
 // The local bounds an instance of a job is tested with: those of its surface for a job with
 // surfaces and an instance with one, else those of the job.
@@ -761,15 +761,22 @@ fn cull_pool(
     }
 }
 
-fn hiz_next(local: vec2u, n: u32, below: vec2u) -> f32 {
+// Farthest of two texels of a pyramid: x the farthest depth, y the farthest depth of a surface,
+// 0 for none.
+fn hiz_min(a: vec2f, b: vec2f) -> vec2f {
+    let y = select(select(min(a.y, b.y), a.y, b.y == 0.0), b.y, a.y == 0.0);
+    return vec2f(min(a.x, b.x), y);
+}
+
+fn hiz_next(local: vec2u, n: u32, below: vec2u) -> vec2f {
     let inside = all(local < vec2u(n));
-    var result = 1.0;
+    var result = vec2f(1.0, 0.0);
     if (inside) {
         let last = min(below, vec2u(n * 2u)) - 1u;
         let a = min(local * 2u, last);
         let b = min(local * 2u + 1u, last);
-        result = min(min(hiz_tile[a.y * 8u + a.x], hiz_tile[a.y * 8u + b.x]),
-            min(hiz_tile[b.y * 8u + a.x], hiz_tile[b.y * 8u + b.x]));
+        result = hiz_min(hiz_min(hiz_tile[a.y * 8u + a.x], hiz_tile[a.y * 8u + b.x]),
+            hiz_min(hiz_tile[b.y * 8u + a.x], hiz_tile[b.y * 8u + b.x]));
     }
 
     workgroupBarrier();
@@ -786,35 +793,41 @@ fn hiz_rest(local: vec2u, group: vec2u, size: vec2u) {
     let one = hiz_next(local, 4u, size);
     let at_one = group * 4u + local;
     if (all(local < vec2u(4u)) && all(at_one < textureDimensions(hiz_dst1))) {
-        textureStore(hiz_dst1, at_one, vec4f(one, 0.0, 0.0, 0.0));
+        textureStore(hiz_dst1, at_one, vec4f(one, 0.0, 0.0));
     }
 
     let two = hiz_next(local, 2u, textureDimensions(hiz_dst1));
     let at_two = group * 2u + local;
     if (all(local < vec2u(2u)) && all(at_two < textureDimensions(hiz_dst2))) {
-        textureStore(hiz_dst2, at_two, vec4f(two, 0.0, 0.0, 0.0));
+        textureStore(hiz_dst2, at_two, vec4f(two, 0.0, 0.0));
     }
 
     let three = hiz_next(local, 1u, textureDimensions(hiz_dst2));
     if (all(local == vec2u(0u)) && all(group < textureDimensions(hiz_dst3))) {
-        textureStore(hiz_dst3, group, vec4f(three, 0.0, 0.0, 0.0));
+        textureStore(hiz_dst3, group, vec4f(three, 0.0, 0.0));
     }
 }
 
 // Farthest depth of the depth pixels from lo up to hi, at most three by three: the minimum of
 // the gathers of the first and the last two by two pixels, which overlap for three. An axis of
 // one pixel, where the depth is as large as the first level, drops the second column or row.
-fn hiz_gather(lo: vec2u, hi: vec2u) -> f32 {
+fn hiz_gather(lo: vec2u, hi: vec2u) -> vec2f {
     let depth = vec2f(textureDimensions(hiz_depth));
     let last = max(hi, lo + 2u) - 2u;
-    let g = min(
-        min(textureGather(hiz_depth, hiz_sampler, (vec2f(lo) + 1.0) / depth),
-            textureGather(hiz_depth, hiz_sampler, (vec2f(vec2u(last.x, lo.y)) + 1.0) / depth)),
-        min(textureGather(hiz_depth, hiz_sampler, (vec2f(vec2u(lo.x, last.y)) + 1.0) / depth),
-            textureGather(hiz_depth, hiz_sampler, (vec2f(last) + 1.0) / depth)));
+    let g0 = textureGather(hiz_depth, hiz_sampler, (vec2f(lo) + 1.0) / depth);
+    let g1 = textureGather(hiz_depth, hiz_sampler, (vec2f(vec2u(last.x, lo.y)) + 1.0) / depth);
+    let g2 = textureGather(hiz_depth, hiz_sampler, (vec2f(vec2u(lo.x, last.y)) + 1.0) / depth);
+    let g3 = textureGather(hiz_depth, hiz_sampler, (vec2f(last) + 1.0) / depth);
+    let g = min(min(g0, g1), min(g2, g3));
+    let none = vec4f(2.0);
+    let n = min(min(select(g0, none, g0 == vec4f(0.0)), select(g1, none, g1 == vec4f(0.0))),
+        min(select(g2, none, g2 == vec4f(0.0)), select(g3, none, g3 == vec4f(0.0))));
     let wide = hi > lo + 1u;
-    return min(min(g.w, select(1.0, g.z, wide.x)),
+    let x = min(min(g.w, select(1.0, g.z, wide.x)),
         min(select(1.0, g.x, wide.y), select(1.0, g.y, all(wide))));
+    let y = min(min(n.w, select(2.0, n.z, wide.x)),
+        min(select(2.0, n.x, wide.y), select(2.0, n.y, all(wide))));
+    return vec2f(x, select(y, 0.0, y > 1.0));
 }
 
 // First four levels of the pyramid from the depth of the early phase, two by two texels of the
@@ -829,35 +842,37 @@ fn hiz_first(
     let depth = textureDimensions(hiz_depth);
     let id = group.xy * 8u + local.xy;
     let at = id * 2u;
-    var texels = vec4f(1.0);
+    var t0 = vec2f(1.0, 0.0);
+    var t1 = t0;
+    var t2 = t0;
+    var t3 = t0;
     if (all(at < size)) {
         let shift = countTrailingZeros(size);
         let lo = (at * depth) >> shift;
         let split_lo = ((at + 1u) * depth) >> shift;
         let split_hi = min(((at + 1u) * depth + size - 1u) >> shift, depth);
         let hi = min(((at + 2u) * depth + size - 1u) >> shift, depth);
-        texels = vec4f(
-            hiz_gather(lo, split_hi),
-            hiz_gather(vec2u(split_lo.x, lo.y), vec2u(hi.x, split_hi.y)),
-            hiz_gather(vec2u(lo.x, split_lo.y), vec2u(split_hi.x, hi.y)),
-            hiz_gather(split_lo, hi));
-        textureStore(hiz_dst, at, vec4f(texels.x, 0.0, 0.0, 0.0));
+        t0 = hiz_gather(lo, split_hi);
+        t1 = hiz_gather(vec2u(split_lo.x, lo.y), vec2u(hi.x, split_hi.y));
+        t2 = hiz_gather(vec2u(lo.x, split_lo.y), vec2u(split_hi.x, hi.y));
+        t3 = hiz_gather(split_lo, hi);
+        textureStore(hiz_dst, at, vec4f(t0, 0.0, 0.0));
         if (at.x + 1u < size.x) {
-            textureStore(hiz_dst, at + vec2u(1u, 0u), vec4f(texels.y, 0.0, 0.0, 0.0));
+            textureStore(hiz_dst, at + vec2u(1u, 0u), vec4f(t1, 0.0, 0.0));
         }
 
         if (at.y + 1u < size.y) {
-            textureStore(hiz_dst, at + vec2u(0u, 1u), vec4f(texels.z, 0.0, 0.0, 0.0));
+            textureStore(hiz_dst, at + vec2u(0u, 1u), vec4f(t2, 0.0, 0.0));
         }
 
         if (all(at + 1u < size)) {
-            textureStore(hiz_dst, at + 1u, vec4f(texels.w, 0.0, 0.0, 0.0));
+            textureStore(hiz_dst, at + 1u, vec4f(t3, 0.0, 0.0));
         }
     }
 
-    let result = min(min(texels.x, texels.y), min(texels.z, texels.w));
+    let result = hiz_min(hiz_min(t0, t1), hiz_min(t2, t3));
     if (all(id < textureDimensions(hiz_dst1))) {
-        textureStore(hiz_dst1, id, vec4f(result, 0.0, 0.0, 0.0));
+        textureStore(hiz_dst1, id, vec4f(result, 0.0, 0.0));
     }
 
     hiz_tile[local.y * 8u + local.x] = result;
@@ -865,13 +880,13 @@ fn hiz_first(
     let two = hiz_next(local.xy, 4u, textureDimensions(hiz_dst1));
     let at_two = group.xy * 4u + local.xy;
     if (all(local.xy < vec2u(4u)) && all(at_two < textureDimensions(hiz_dst2))) {
-        textureStore(hiz_dst2, at_two, vec4f(two, 0.0, 0.0, 0.0));
+        textureStore(hiz_dst2, at_two, vec4f(two, 0.0, 0.0));
     }
 
     let three = hiz_next(local.xy, 2u, textureDimensions(hiz_dst2));
     let at_three = group.xy * 2u + local.xy;
     if (all(local.xy < vec2u(2u)) && all(at_three < textureDimensions(hiz_dst3))) {
-        textureStore(hiz_dst3, at_three, vec4f(three, 0.0, 0.0, 0.0));
+        textureStore(hiz_dst3, at_three, vec4f(three, 0.0, 0.0));
     }
 }
 
@@ -884,15 +899,15 @@ fn hiz_reduce(
 {
     let size = textureDimensions(hiz_dst);
     let id = group.xy * 8u + local.xy;
-    var result = 1.0;
+    var result = vec2f(1.0, 0.0);
     if (all(id < size)) {
         let src = textureDimensions(hiz_src) - 1u;
         let a = min(id * 2u, src);
         let b = min(id * 2u + 1u, src);
-        result = min(
-            min(textureLoad(hiz_src, a, 0).r, textureLoad(hiz_src, vec2u(b.x, a.y), 0).r),
-            min(textureLoad(hiz_src, vec2u(a.x, b.y), 0).r, textureLoad(hiz_src, b, 0).r));
-        textureStore(hiz_dst, id, vec4f(result, 0.0, 0.0, 0.0));
+        result = hiz_min(
+            hiz_min(textureLoad(hiz_src, a, 0).rg, textureLoad(hiz_src, vec2u(b.x, a.y), 0).rg),
+            hiz_min(textureLoad(hiz_src, vec2u(a.x, b.y), 0).rg, textureLoad(hiz_src, b, 0).rg));
+        textureStore(hiz_dst, id, vec4f(result, 0.0, 0.0));
     }
 
     hiz_tile[local.y * 8u + local.x] = result;

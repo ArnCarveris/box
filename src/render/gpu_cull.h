@@ -480,6 +480,9 @@ typedef enum box_gpu_receivers_pipeline_t {
     BOX_GPU_RECEIVERS_STORE,        /**< Copies the receiver masks of a view into the texture */
     BOX_GPU_RECEIVERS_FILL,         /**< Fills the receiver masks of a view that drew no depth */
     BOX_GPU_RECEIVERS_GRASS,        /**< Marks the texels the grass blades of a view cover */
+    BOX_GPU_RECEIVERS_BLENDED,      /**< Finds the blocks of a view with blended surfaces */
+    BOX_GPU_RECEIVERS_HIZ,          /**< Marks the texels of the receiver masks of a view its
+                                     *   opaque surfaces fall in from its depth pyramid */
     BOX_GPU_RECEIVERS_PIPELINES     /**< Pipelines of the set */
 } box_gpu_receivers_pipeline_t;
 

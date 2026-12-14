@@ -66,7 +66,7 @@ void box_gpu_receivers_init(
     box_gpu_t *gpu)
 {
     box_gpu_receivers_t *r = &gpu->cull->receivers;
-    WGPUBindGroupLayoutEntry entries[9] = {
+    WGPUBindGroupLayoutEntry entries[10] = {
         box_gpu_entry_dynamic(15, WGPUShaderStage_Compute,
             sizeof(box_gpu_receivers_uniforms_t)),
         box_gpu_entry_texture(16, WGPUShaderStage_Compute, WGPUTextureSampleType_Depth,
@@ -80,10 +80,12 @@ void box_gpu_receivers_init(
             WGPUTextureViewDimension_2D),
         box_gpu_entry_storage(23, WGPUShaderStage_Compute),
         box_gpu_entry_storage(24, WGPUShaderStage_Compute),
-        box_gpu_entry_storage(25, WGPUShaderStage_Compute)
+        box_gpu_entry_storage(25, WGPUShaderStage_Compute),
+        box_gpu_entry_texture(26, WGPUShaderStage_Compute,
+            WGPUTextureSampleType_UnfilterableFloat, WGPUTextureViewDimension_2D)
     };
     r->layout = box_gpu_bind_layout_create(gpu,
-        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 9, .entries = entries });
+        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 10, .entries = entries });
     r->wide_args = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
         .usage = WGPUBufferUsage_Storage | WGPUBufferUsage_Indirect | WGPUBufferUsage_CopyDst,
         .size = 4 * sizeof(uint32_t)
@@ -165,7 +167,9 @@ void box_gpu_receivers_begin(
         [BOX_GPU_RECEIVERS_WIDE] = { r->pipeline_layout, "receivers_wide" },
         [BOX_GPU_RECEIVERS_STORE] = { r->pipeline_layout, "receivers_store" },
         [BOX_GPU_RECEIVERS_FILL] = { r->pipeline_layout, "receivers_fill" },
-        [BOX_GPU_RECEIVERS_GRASS] = { r->grass_pipeline_layout, "receivers_grass" }
+        [BOX_GPU_RECEIVERS_GRASS] = { r->grass_pipeline_layout, "receivers_grass" },
+        [BOX_GPU_RECEIVERS_BLENDED] = { r->pipeline_layout, "receivers_blended" },
+        [BOX_GPU_RECEIVERS_HIZ] = { r->pipeline_layout, "receivers_hiz" }
     };
     box_gpu_compute_set_update(gpu, &r->pipelines, BOX_RENDER_SHADER_RECEIVERS, entries,
         BOX_GPU_RECEIVERS_PIPELINES);
@@ -306,7 +310,16 @@ void box_gpu_receivers_record(
         depth ? BOX_GPU_RECEIVERS_STORE : BOX_GPU_RECEIVERS_FILL);
     WGPUComputePipeline grass = box_gpu_compute_set_pipeline(&r->pipelines,
         BOX_GPU_RECEIVERS_GRASS);
-    if (!rv || !reduce || !blocks || !wide || !store || !grass || !r->masks) {
+    WGPUComputePipeline from_blended = box_gpu_compute_set_pipeline(&r->pipelines,
+        BOX_GPU_RECEIVERS_BLENDED);
+    WGPUComputePipeline from_hiz = box_gpu_compute_set_pipeline(&r->pipelines,
+        BOX_GPU_RECEIVERS_HIZ);
+    const box_gpu_cull_view_t *cv = box_gpu_cull_view(gpu, slot, -1);
+    const box_gpu_hiz_t *hiz = cv && cv->hiz && cv->hiz->built && !cv->hiz->freeze
+        ? cv->hiz : NULL;
+    if (!rv || !reduce || !blocks || !wide || !store || !grass || !from_blended ||
+        !from_hiz || !r->masks)
+    {
         goto done;
     }
 
@@ -322,7 +335,7 @@ void box_gpu_receivers_record(
     box_gpu_buffer_reserve(gpu, &r->wide, &r->wide_size,
         (uint64_t)(count + 1) * sizeof(uint32_t),
         WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst, BOX_GPU_RECEIVERS_MIN_SIZE);
-    WGPUBindGroupEntry entries[9] = {
+    WGPUBindGroupEntry entries[10] = {
         { .binding = 15, .buffer = r->uniforms, .size = sizeof(box_gpu_receivers_uniforms_t) },
         { .binding = 16, .textureView = depth ? depth : r->no_depth_view },
         { .binding = 17, .buffer = r->masks, .size = r->masks_size },
@@ -332,16 +345,41 @@ void box_gpu_receivers_record(
         { .binding = 20, .textureView = blended ? blended : (depth ? depth : r->no_depth_view) },
         { .binding = 23, .buffer = r->blocks, .size = r->blocks_size },
         { .binding = 24, .buffer = r->wide, .size = r->wide_size },
-        { .binding = 25, .buffer = r->wide_args, .size = 4 * sizeof(uint32_t) }
+        { .binding = 25, .buffer = r->wide_args, .size = 4 * sizeof(uint32_t) },
+        { .binding = 26, .textureView = hiz ? hiz->view : c->empty_hiz_view }
     };
     wgpuCommandEncoderClearBuffer(encoder, r->masks, first,
         (uint64_t)words * sizeof(uint32_t));
     wgpuCommandEncoderClearBuffer(encoder, r->wide, 0, sizeof(uint32_t));
     wgpuCommandEncoderClearBuffer(encoder, r->wide_args, 0, 4 * sizeof(uint32_t));
     WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL, "receivers");
-    if (depth) {
+    if (depth && hiz) {
         box_gpu_compute_bind_group(pass, 0, box_gpu_group_find(gpu, &r->groups, c->frame,
-            r->layout, entries, 9), 1, &offset);
+            r->layout, entries, 10), 1, &offset);
+        if (blended) {
+            box_gpu_compute_bind_pipeline(pass, from_blended);
+            box_gpu_compute_dispatch(pass,
+                (width + BOX_GPU_RECEIVERS_TILE - 1) / BOX_GPU_RECEIVERS_TILE,
+                (height + BOX_GPU_RECEIVERS_TILE - 1) / BOX_GPU_RECEIVERS_TILE, 1);
+            box_gpu_compute_bind_pipeline(pass, blocks);
+            box_gpu_compute_dispatch(pass,
+                (count + BOX_GPU_RECEIVERS_GROUP - 1) / BOX_GPU_RECEIVERS_GROUP, 1, 1);
+        }
+
+        uint32_t texels = (width / 4 + 1) * (height / 4 + 1);
+        box_gpu_compute_bind_pipeline(pass, from_hiz);
+        box_gpu_compute_dispatch(pass,
+            (texels + BOX_GPU_RECEIVERS_GROUP - 1) / BOX_GPU_RECEIVERS_GROUP, 1, 1);
+        if (blended) {
+            entries[8].buffer = r->no_args;
+            box_gpu_compute_bind_group(pass, 0, box_gpu_group_find(gpu, &r->groups, c->frame,
+                r->layout, entries, 10), 1, &offset);
+            box_gpu_compute_bind_pipeline(pass, wide);
+            box_gpu_compute_dispatch_indirect(pass, r->wide_args, 0);
+        }
+    } else if (depth) {
+        box_gpu_compute_bind_group(pass, 0, box_gpu_group_find(gpu, &r->groups, c->frame,
+            r->layout, entries, 10), 1, &offset);
         box_gpu_compute_bind_pipeline(pass, reduce);
         box_gpu_compute_dispatch(pass,
             (width + BOX_GPU_RECEIVERS_TILE - 1) / BOX_GPU_RECEIVERS_TILE,
@@ -351,7 +389,7 @@ void box_gpu_receivers_record(
             (count + BOX_GPU_RECEIVERS_GROUP - 1) / BOX_GPU_RECEIVERS_GROUP, 1, 1);
         entries[8].buffer = r->no_args;
         box_gpu_compute_bind_group(pass, 0, box_gpu_group_find(gpu, &r->groups, c->frame,
-            r->layout, entries, 9), 1, &offset);
+            r->layout, entries, 10), 1, &offset);
         box_gpu_compute_bind_pipeline(pass, wide);
         box_gpu_compute_dispatch_indirect(pass, r->wide_args, 0);
     }
@@ -377,7 +415,7 @@ void box_gpu_receivers_record(
     box_gpu_particles_receivers(gpu, pass, slot, r->uniforms, offset, r->masks, r->masks_size);
     entries[1].textureView = r->no_depth_view;
     entries[5].textureView = r->no_depth_view;
-    WGPUBindGroup group = box_gpu_group_find(gpu, &r->groups, c->frame, r->layout, entries, 9);
+    WGPUBindGroup group = box_gpu_group_find(gpu, &r->groups, c->frame, r->layout, entries, 10);
     box_gpu_compute_bind_group(pass, 0, group, 1, &offset);
     box_gpu_compute_bind_pipeline(pass, store);
     box_gpu_compute_dispatch(pass,

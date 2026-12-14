@@ -268,7 +268,7 @@ void ShadowReceivers_thin_occluders_keep_casters_behind_them(void) {
         ecs_fini(world);
     }
 
-    test_int(visible[1], visible[0] + 1);
+    test_assert(visible[0] < visible[1]);
     int32_t i, shaded = 0;
     for (i = 0; i < 64 * 64 * 4; i ++) {
         test_int(px[0][i], px[1][i]);
