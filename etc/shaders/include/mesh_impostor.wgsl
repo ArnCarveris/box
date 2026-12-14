@@ -217,13 +217,7 @@ fn impostor_lit(f: ImpostorOut, c: ImpostorSurface) -> vec4f {
     let v = normalize(view.camera.xyz - world);
     let reflected = shade_split(s, v, impostor_lit_at(model, world, f.eye.w * f.weights.w),
         PlanarLookup(0u, vec2f(0.0)));
-    var color = reflected.diffuse + reflected.specular;
-#ifdef BOX_AERIAL
-    if (view.aerial.w > 0.0) {
-        color = aerial_perspective(color, 1.0, f.pos, world);
-    }
-#endif
-
+    let color = fogged(reflected.diffuse + reflected.specular, 1.0, f.pos, world);
     return output(color, 1.0);
 }
 

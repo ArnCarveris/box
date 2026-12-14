@@ -37,8 +37,8 @@
 /** Steps of a resolve pass at most, one of each box_gpu_post_step_t */
 #define BOX_GPU_POST_STEPS (8)
 
-/** Bindings of the steps of a chain in the shaders that apply them, 16 to 24 (post.wgsl) */
-#define BOX_GPU_FX_POST_BINDINGS (9)
+/** Bindings of the steps of a chain in the shaders that apply them, 16 to 21 (post.wgsl) */
+#define BOX_GPU_FX_POST_BINDINGS (6)
 
 /** Bloom mips at most */
 #define BOX_GPU_BLOOM_MIPS (12)
@@ -99,7 +99,6 @@ typedef enum box_gpu_fx_stencil_t {
 /** A pointwise step of the effect chain, a code of the steps of etc/shaders/include/post.wgsl */
 typedef enum box_gpu_post_step_t {
     BOX_GPU_POST_NONE,              /**< Past the last step */
-    BOX_GPU_POST_FOG,               /**< Height fog */
     BOX_GPU_POST_BLOOM,             /**< The composite of a bloom */
     BOX_GPU_POST_EXPOSURE,          /**< Scale by an adapted exposure */
     BOX_GPU_POST_PBR_NEUTRAL,       /**< Tone map with PBR Neutral */
@@ -226,8 +225,6 @@ struct box_gpu_effects_t {
     box_gpu_compute_set_t bloom;    /**< Pipeline of each bloom entry point */
     ecs_vec_t specialized;          /**< box_gpu_fx_specialized_t, by the steps they apply */
     WGPUTextureView placeholder_view; /**< Image bound where a pass reads no second image */
-    WGPUTextureView placeholder_depth_view; /**< Depth bound by the steps of a target without
-                                     *   one */
     WGPUTextureView placeholder_3d_view; /**< Volume a tone map without the Tony McMapface
                                      *   LUT binds */
     WGPUTexture smaa_area;          /**< Area texture of SMAA, uploaded on first use */
@@ -261,7 +258,6 @@ typedef struct box_gpu_vignette_uniforms_t {
 
 /** Uniforms of the steps of a resolve pass, matching Post in etc/shaders/include/post.wgsl */
 typedef struct box_gpu_post_uniforms_t {
-    box_gpu_height_fog_t fog;       /**< The fog of a BOX_GPU_POST_FOG step */
     float bloom[4];                 /**< Blend of the first mip of a BOX_GPU_POST_BLOOM step */
     box_gpu_grading_uniforms_t grading; /**< The grading of a BOX_GPU_POST_GRADING step */
     box_gpu_vignette_uniforms_t vignette; /**< The vignette of a BOX_GPU_POST_VIGNETTE step */
@@ -276,7 +272,6 @@ typedef struct box_gpu_fx_program_t {
     uint32_t kinds;                 /**< Bit 1 << box_gpu_post_step_t of each step, both tone
                                      *   maps at the bit of BOX_GPU_POST_PBR_NEUTRAL */
     WGPUTextureView glow;           /**< First mip of the bloom step, NULL without one */
-    WGPUTextureView sky;            /**< Sky color of the fog step, NULL for none */
     WGPUTextureView lut;            /**< LUT of the grading step, NULL for none */
     WGPUTextureView tony;           /**< The Tony McMapface LUT of its tone map, NULL for none */
     WGPUBuffer exposure;            /**< Adapted exposure of the exposure step, NULL for none */
@@ -442,19 +437,6 @@ void box_gpu_fx_step_add(
     box_gpu_fx_program_t *p,
     box_gpu_post_step_t step);
 
-/** Add the step of a height fog to the steps of a chain, lit by the sun and ambient light of the
- * scene of the view, or colored by the sky of a view that renders the atmosphere the fog refers
- * to.
- *
- * @param gpu The backend
- * @param ctx The chain, whose steps have no fog
- * @param e The pass
- */
-void box_gpu_fx_fog(
-    box_gpu_t *gpu,
-    const box_gpu_fx_ctx_t *ctx,
-    const box_render_effect_t *e);
-
 /** Record the passes of SMAA 1x: the color edges of the image into the edge image and the
  * stencil, the blending weights of the pixels with edges into the weight image, then the image
  * blended with its neighbors by the weights into the output.
@@ -542,26 +524,6 @@ WGPUTextureView box_gpu_effects_begin(
  */
 WGPUTexture box_gpu_effects_image(
     box_gpu_t *gpu);
-
-/** Get the height fog the apply draw of the fog volumes of a view applies in place of its fog
- * pass: its first effect when that is a HeightFog and the view clears its image, whose alpha
- * the apply draw keeps.
- *
- * @param gpu The backend
- * @param t The target
- * @param packet The packet
- * @param v The view
- * @param u Receives the uniforms of the fog
- * @param sky Receives the color of the sky the fog takes, a placeholder when it has none
- * @return Whether the view has a height fog to apply
- */
-bool box_gpu_effects_height_fog(
-    box_gpu_t *gpu,
-    const box_gpu_target_t *t,
-    const box_render_packet_t *packet,
-    const box_render_view_t *v,
-    box_gpu_height_fog_t *u,
-    WGPUTextureView *sky);
 
 /** Record the effect passes of a view over its HDR image, the last one writing the target.
  *

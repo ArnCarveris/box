@@ -251,7 +251,7 @@ static const box_gpu_fx_layout_t* box_gpu_fx_layout(
     return result;
 }
 
-/** Describe the bindings of the steps of a chain (16 to 24 of post.wgsl).
+/** Describe the bindings of the steps of a chain (16 to 21 of post.wgsl).
  *
  * @param stage Stage that reads them
  * @param out Receives BOX_GPU_FX_POST_BINDINGS entries
@@ -262,17 +262,12 @@ static void box_gpu_fx_post_layout(
 {
     out[0] = box_gpu_entry_uniform(16, stage, sizeof(box_gpu_post_uniforms_t));
     out[1] = box_gpu_entry_sampler(17, stage, WGPUSamplerBindingType_Filtering);
-    out[2] = box_gpu_entry_texture(18, stage, WGPUTextureSampleType_Depth,
+    out[2] = box_gpu_entry_texture(18, stage, WGPUTextureSampleType_Float,
         WGPUTextureViewDimension_2D);
-    out[3] = box_gpu_entry_texture(19, stage, WGPUTextureSampleType_Float,
-        WGPUTextureViewDimension_2D);
-    out[4] = box_gpu_entry_readonly(20, stage, 0);
-    out[5] = box_gpu_entry_texture(21, stage, WGPUTextureSampleType_Float,
+    out[3] = box_gpu_entry_readonly(19, stage, 0);
+    out[4] = box_gpu_entry_texture(20, stage, WGPUTextureSampleType_Float,
         WGPUTextureViewDimension_3D);
-    out[6] = box_gpu_entry_texture(22, stage, WGPUTextureSampleType_Float,
-        WGPUTextureViewDimension_2D);
-    out[7] = box_gpu_entry_uniform(23, stage, sizeof(box_gpu_view_uniforms_t));
-    out[8] = box_gpu_entry_texture(24, stage, WGPUTextureSampleType_Float,
+    out[5] = box_gpu_entry_texture(21, stage, WGPUTextureSampleType_Float,
         WGPUTextureViewDimension_2D);
 }
 
@@ -359,9 +354,6 @@ void box_gpu_effects_init(
     fx->placeholder_3d_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
         .format = BOX_GPU_TONY_FORMAT,
         .dimension = WGPUTextureViewDimension_3D
-    });
-    fx->placeholder_depth_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
-        .format = BOX_GPU_DEPTH_FORMAT
     });
     fx->unit_exposure = box_gpu_fx_buffer(gpu, sizeof(unit), WGPUBufferUsage_Storage);
     box_gpu_queue_write_buffer(gpu->queue, fx->unit_exposure, 0, unit, sizeof(unit));
@@ -833,7 +825,7 @@ static box_gpu_fx_state_t* box_gpu_fx_resolve_state(
     return box_gpu_fx_state(gpu, ctx, (ecs_entity_t)ctx->resolves, BOX_GPU_FX_RESOLVE);
 }
 
-/** Fill the bindings of the steps of a chain (16 to 24 of post.wgsl) as its steps are so far:
+/** Fill the bindings of the steps of a chain (16 to 21 of post.wgsl) as its steps are so far:
  * the resources of a step it does not hold yet are placeholders, so a pass that reads the image
  * as of a later step binds none of the resources it writes.
  *
@@ -852,25 +844,14 @@ static void box_gpu_fx_post_entries(
     WGPUBindGroupEntry entries[BOX_GPU_FX_POST_BINDINGS] = {
         { .binding = 16, .buffer = uniforms, .size = sizeof(box_gpu_post_uniforms_t) },
         { .binding = 17, .sampler = gpu->sampler },
+        { .binding = 18, .textureView = p->glow ? p->glow : fx->placeholder_view },
         {
-            .binding = 18,
-            .textureView = ctx->t->depth_view ? ctx->t->depth_view : fx->placeholder_depth_view
-        },
-        { .binding = 19, .textureView = p->glow ? p->glow : fx->placeholder_view },
-        {
-            .binding = 20,
+            .binding = 19,
             .buffer = p->exposure ? p->exposure : fx->unit_exposure,
             .size = 4 * sizeof(float)
         },
-        { .binding = 21, .textureView = p->tony ? p->tony : fx->placeholder_3d_view },
-        { .binding = 22, .textureView = p->lut ? p->lut : fx->placeholder_view },
-        {
-            .binding = 23,
-            .buffer = gpu->view_buffer,
-            .offset = ctx->view_offset,
-            .size = sizeof(box_gpu_view_uniforms_t)
-        },
-        { .binding = 24, .textureView = p->sky ? p->sky : fx->placeholder_view }
+        { .binding = 20, .textureView = p->tony ? p->tony : fx->placeholder_3d_view },
+        { .binding = 21, .textureView = p->lut ? p->lut : fx->placeholder_view }
     };
     ecs_os_memcpy_n(out, entries, WGPUBindGroupEntry, BOX_GPU_FX_POST_BINDINGS);
 }
@@ -1670,9 +1651,6 @@ static uint32_t box_gpu_fx_effect_kinds(
     case BOX_RENDER_EFFECT_BLOOM:
         result = box_gpu_fx_step_kind(BOX_GPU_POST_BLOOM);
         break;
-    case BOX_RENDER_EFFECT_FOG:
-        result = box_gpu_fx_step_kind(BOX_GPU_POST_FOG);
-        break;
     case BOX_RENDER_EFFECT_GRADING:
         result = box_gpu_fx_step_kind(BOX_GPU_POST_GRADING);
         break;
@@ -1705,9 +1683,6 @@ static void box_gpu_fx_steps(
         break;
     case BOX_RENDER_EFFECT_BLOOM:
         box_gpu_fx_bloom(gpu, ctx, e);
-        break;
-    case BOX_RENDER_EFFECT_FOG:
-        box_gpu_fx_fog(gpu, ctx, e);
         break;
     case BOX_RENDER_EFFECT_GRADING:
         box_gpu_fx_grading(gpu, ctx, e);
@@ -1859,10 +1834,6 @@ void box_gpu_effects_run(
             &packet->effects, box_render_effect_t, v->effect_first + i);
         bool last = i == v->effect_count - 1;
         uint32_t kinds = box_gpu_fx_effect_kinds(e);
-        if (!i && e->kind == BOX_RENDER_EFFECT_FOG && box_gpu_fog_volumes_height_fog(gpu, t, v)) {
-            continue;
-        }
-
         bool reads = !kinds || e->kind == BOX_RENDER_EFFECT_BLOOM;
         if ((reads && program.count) || (program.kinds & kinds)) {
             box_gpu_fx_resolve_into(gpu, &r, false);

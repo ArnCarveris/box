@@ -12,6 +12,7 @@
 #include "include/fog_blend.wgsl"
 #include "include/math.wgsl"
 #include "include/aerial.wgsl"
+#include "include/height_fog.wgsl"
 
 @group(0) @binding(0) var<uniform> view: View;
 
@@ -237,17 +238,6 @@ fn particle_light(world: vec3f, n: vec3f, nearest: f32) -> vec3f {
     return sum;
 }
 
-// Color of a fragment seen through the atmosphere: an alpha particle is attenuated and adds the
-// in scattered light by its coverage, the light an additive one adds is only attenuated.
-fn aerial_perspective(color: vec3f, pos: vec4f, world: vec3f, blend: u32) -> vec3f {
-    let ap = aerial_sample(pos, world);
-    if (blend == PARTICLE_ADDITIVE) {
-        return color * ap.a;
-    }
-
-    return color * ap.a + ap.rgb;
-}
-
 @fragment
 fn fs(in: VertexOut) -> @location(0) vec4f {
     let texel = textureSample(sprite_texture, sprite_sampler, in.tex);
@@ -272,18 +262,22 @@ fn fs(in: VertexOut) -> @location(0) vec4f {
 
     color *= in.light;
 
+    // The atmosphere, the fog volumes and the height fog in front of a particle dim the light an
+    // additive one adds; an alpha one is dimmed and adds the in scattered light by its coverage.
+    var m = vec4f(0.0, 0.0, 0.0, 1.0);
     if (in.look.z != 0u && view.aerial.w > 0.0) {
-        color = aerial_perspective(color, in.clip, in.world, in.look.y);
+        m = aerial_sample(in.clip, in.world);
     }
 
     if (view.fog_grid.w > 0.0) {
-        // The fog in front of a particle dims the light an additive one adds; an alpha one is
-        // dimmed and adds the in scattered light by its coverage.
         let fog = fog_froxels(in.clip, in.world);
-        color *= fog.a;
-        if (in.look.y != PARTICLE_ADDITIVE) {
-            color += fog.rgb;
-        }
+        m = vec4f(m.rgb * fog.a + fog.rgb, m.a * fog.a);
+    }
+
+    m = height_fog_medium(m, in.clip, in.world, false);
+    color *= m.a;
+    if (in.look.y != PARTICLE_ADDITIVE) {
+        color += m.rgb;
     }
 
     if (in.look.y == PARTICLE_ADDITIVE) {

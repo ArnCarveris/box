@@ -55,7 +55,7 @@
 #define BOX_GPU_DEPTH_FORMAT (WGPUTextureFormat_Depth32Float)
 
 /** Bytes between the uniforms of two views, a multiple of the dynamic offset alignment */
-#define BOX_GPU_VIEW_STRIDE (1280)
+#define BOX_GPU_VIEW_STRIDE (1536)
 
 /** Sampled textures per shader stage of the WebGPU default limits, which the device raises to
  * what the adapter offers */
@@ -99,6 +99,9 @@ typedef struct box_gpu_fog_volumes_t box_gpu_fog_volumes_t;
 
 /** Pipelines and the buffer of the draws of the star fields */
 typedef struct box_gpu_star_fields_t box_gpu_star_fields_t;
+
+/** Pipelines of the background draws of the height fogs */
+typedef struct box_gpu_height_fogs_t box_gpu_height_fogs_t;
 
 /** Pipelines and the buffer of the draws of the planet atmosphere shells */
 typedef struct box_gpu_planets_t box_gpu_planets_t;
@@ -704,6 +707,28 @@ typedef struct box_gpu_written_t {
     uint64_t offset;                /**< Byte offset of the range in the buffer */
 } box_gpu_written_t;
 
+/** Fragments that fog themselves with the height fog of a view, box_gpu_height_fog_t.mode */
+typedef enum box_gpu_height_fog_mode_t {
+    BOX_GPU_HEIGHT_FOG_NONE,        /**< The view has no height fog */
+    BOX_GPU_HEIGHT_FOG_ALL,         /**< Every fragment, and a draw fogs the background */
+    BOX_GPU_HEIGHT_FOG_BLENDED      /**< Those drawn after the apply draw of the fog volumes,
+                                     *   which fogs the opaque image after the volumes */
+} box_gpu_height_fog_mode_t;
+
+/** Height fog of a view, matching HeightFog in etc/shaders/include/view.wgsl */
+typedef struct box_gpu_height_fog_t {
+    float color[4];                 /**< Linear fog color, density */
+    float params[4];                /**< Falloff, base height, max opacity, 1 when lit */
+    float sun[4];                   /**< Direction toward the sun, 1 when there is one */
+    float sun_color[4];             /**< Sun radiance times its inscatter */
+    float ambient[4];               /**< Ambient light times its inscatter */
+    float atmos[4];                 /**< 1 for the color of the atmosphere, phase g, sun and
+                                     *   ambient inscatter */
+    uint32_t mode[4];               /**< box_gpu_height_fog_mode_t, three unused */
+    uint32_t sky[4];                /**< The fog color of the atmosphere as the view copies it
+                                     *   from its image: the ambient and the glow, RGBA16F */
+} box_gpu_height_fog_t;
+
 /** Uniforms of a view, written per target because the projection follows its size.
  *
  * The layout matches View in etc/shaders/include/view.wgsl.
@@ -790,6 +815,7 @@ typedef struct box_gpu_view_uniforms_t {
                                      *   of its first texel, meters between texels, texels
                                      *   along an edge, 0 without one */
     vec4 ground_plane;              /**< Local height of world height 0, three unused */
+    box_gpu_height_fog_t height_fog; /**< Height fog (gpu_height_fog.c) */
 } box_gpu_view_uniforms_t;
 
 /** Camera a view culls with in a target, as box_gpu_lens_write makes it */
@@ -1050,6 +1076,7 @@ typedef struct box_gpu_t {
     struct box_gpu_impostor_t *impostor; /**< Impostor frame copies, created by the first */
     box_gpu_fog_volumes_t *fog_volumes; /**< Fog volume draws */
     box_gpu_star_fields_t *star_fields; /**< Star field draws */
+    box_gpu_height_fogs_t *height_fog; /**< Background draws of the height fogs */
     box_gpu_planets_t *planets;     /**< Planet atmosphere shell draws */
     box_gpu_debug_t *debug;         /**< Debug passes of the views */
     box_gpu_outline_t *outline;     /**< Outlines of the views */

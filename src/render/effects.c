@@ -6,7 +6,8 @@
  * pass; a view without passes renders straight into its target, without an HDR target.
  *
  * Gtao adds no pass: the first enabled one of a lit view with a perspective camera sets the
- * ambient occlusion of the view, which runs before its forward pass.
+ * ambient occlusion of the view, which runs before its forward pass. HeightFog adds none either:
+ * the first enabled one sets the fog the forward pass of the view applies.
  */
 
 #include "render.h"
@@ -67,7 +68,6 @@ typedef struct box_effects_desc_t {
 
 /** The effect components, in the order their passes run when an entity holds several */
 static const box_effects_desc_t box_effects_descs[] = {
-    { &ecs_id(HeightFog), BOX_RENDER_EFFECT_FOG, BOX_RENDER_SHADER_RESOLVE },
     { &ecs_id(DepthOfField), BOX_RENDER_EFFECT_DEPTH_OF_FIELD, BOX_RENDER_SHADER_DEPTH_OF_FIELD },
     { &ecs_id(Bloom), BOX_RENDER_EFFECT_BLOOM, BOX_RENDER_SHADER_BLOOM },
     { &ecs_id(AutoExposure), BOX_RENDER_EFFECT_EXPOSURE, BOX_RENDER_SHADER_EXPOSURE },
@@ -354,7 +354,6 @@ static void box_effects_tonemap(
  *
  * @param world The world
  * @param stage The stage of the extract
- * @param p The packet
  * @param e The effect entity
  * @param value The value of the component of the pass
  * @param pass The pass, its kind set
@@ -362,20 +361,11 @@ static void box_effects_tonemap(
 static void box_effects_resolve(
     ecs_world_t *world,
     ecs_world_t *stage,
-    const box_render_packet_t *p,
     ecs_entity_t e,
     const void *value,
     box_render_effect_t *pass)
 {
     switch (pass->kind) {
-    case BOX_RENDER_EFFECT_FOG:
-        box_render_fog_settings(value, &pass->fog);
-        if (p->origin[1] != 0.0) {
-            pass->fog.base_height = (float)(
-                (double)((const HeightFog*)value)->base_height - p->origin[1]);
-        }
-
-        break;
     case BOX_RENDER_EFFECT_DEPTH_OF_FIELD:
         box_render_depth_of_field_settings(value, &pass->depth_of_field);
         break;
@@ -439,7 +429,7 @@ static void box_effects_entity(
             pass->grading.display = box_effects_tonemapped(p, v);
         }
 
-        box_effects_resolve(world, stage, p, e, value, pass);
+        box_effects_resolve(world, stage, e, value, pass);
         if (pass->exposure) {
             box_render_packet_use(p, BOX_RENDER_SHADER_EXPOSURE);
         }
@@ -468,6 +458,7 @@ static void box_effects_view(
     v->effect_first = ecs_vec_count(&p->effects);
     v->effect_count = 0;
     ecs_os_memset_t(&v->gtao, 0, box_render_view_gtao_t);
+    ecs_os_memset_t(&v->height_fog, 0, box_render_view_height_fog_t);
     for (i = 0; i < count; i ++) {
         ecs_entity_t e = effects[i].effect;
         if (!effects[i].enabled || !e || !ecs_is_alive(world, e) ||
@@ -486,6 +477,15 @@ static void box_effects_view(
 
             v->gtao.effect = e;
             box_render_gtao_settings(ao, &v->gtao.settings);
+        }
+
+        const HeightFog *fog = v->height_fog.enabled ? NULL : ecs_get(world, e, HeightFog);
+        if (fog) {
+            v->height_fog.enabled = true;
+            box_render_fog_settings(fog, &v->height_fog.settings);
+            v->height_fog.settings.base_height = (float)(
+                (double)fog->base_height - p->origin[1]);
+            box_render_packet_use(p, BOX_RENDER_SHADER_HEIGHT_FOG);
         }
 
         box_effects_entity(world, stage, p, v, e);

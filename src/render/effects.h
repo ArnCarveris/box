@@ -45,7 +45,7 @@ void box_render_gtao_settings(
     const Gtao *in,
     Gtao *out);
 
-/** Resolve the settings of a fog pass.
+/** Resolve the settings of a height fog.
  *
  * @param in The settings of an effect entity
  * @param out Receives the resolved settings

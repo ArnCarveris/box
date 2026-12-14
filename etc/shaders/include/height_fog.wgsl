@@ -9,28 +9,21 @@
 // the reference, Henyey-Greenstein with g the Mie anisotropy clamped to 0.92 or a broad lobe,
 // whichever is larger.
 //
-// The resolve pass of the effect chain (post.wgsl) applies it to the image, and the apply draw
-// of the fog volumes (fog_volume.wgsl) after the volumes when the view's first effect is the fog.
-// The includer declares the View uniform as view.
+// The forward pass applies the fog of the view (view.height_fog): each fragment fogs itself at
+// its own depth (height_fog_medium) and the background draw (height_fog.wgsl) fogs the sky. In a
+// view with fog volumes the apply draw of the volumes (fog_volume.wgsl) fogs the opaque image and
+// the sky after the volumes instead, and only the fragments drawn after it fog themselves. The
+// includer declares the View uniform as view.
 #pragma once
 
 #include "view.wgsl"
 #include "math.wgsl"
 
-struct HeightFog {
-    // rgb: linear fog color, a: density
-    color: vec4f,
-    // falloff, base height, max opacity, 1 when lit
-    params: vec4f,
-    // xyz: direction toward the sun, w: 1 when the scene has one
-    sun: vec4f,
-    // rgb: sun radiance times its inscatter
-    sun_color: vec4f,
-    // rgb: ambient light times its inscatter
-    ambient: vec4f,
-    // 1 when the color comes from the atmosphere, phase g, sun and ambient inscatter
-    atmos: vec4f,
-};
+// view.height_fog.mode.x: every fragment fogs itself, and the background draw fogs the sky
+const HEIGHT_FOG_ALL: u32 = 1u;
+// view.height_fog.mode.x: the apply draw of the fog volumes fogs the opaque image and the sky,
+// the fragments drawn after it fog themselves
+const HEIGHT_FOG_BLENDED: u32 = 2u;
 
 const HEIGHT_FOG_ANISOTROPY: f32 = 0.3;
 
@@ -59,14 +52,10 @@ fn height_fog_optical_depth(hf: HeightFog, origin: vec3f, dir: vec3f, dist: f32,
     return base * (1.0 - exp(clamp(-k * dist, -80.0, 80.0))) / k;
 }
 
-// In scatter color (rgb) and share of the light of the pixel the fog replaces (a) at a clip
-// depth of a uv of the image, no depth for the sky. sky_texture holds the ambient of the sky in
-// texel 0 and the glow toward the main light in texel 1.
-fn height_fog(hf: HeightFog, uv: vec2f, depth: f32, sky_texture: texture_2d<f32>) -> vec4f {
-    let origin = view_world(uv, 1.0);
-    let sky = depth <= 0.0;
-    let target_pos = view_world(uv, max(depth, 1e-7));
-    let ray = target_pos - origin;
+// In scatter color (rgb) and share of the light it replaces (a) of the fog of the view along a
+// ray from a point of the near plane, past its end to the sky when sky.
+fn height_fog_ray(origin: vec3f, ray: vec3f, sky: bool) -> vec4f {
+    let hf = view.height_fog;
     let dist = length(ray);
     let dir = ray / max(dist, 1e-6);
     let tau = height_fog_optical_depth(hf, origin, dir, dist, sky);
@@ -81,8 +70,8 @@ fn height_fog(hf: HeightFog, uv: vec2f, depth: f32, sky_texture: texture_2d<f32>
 
     var inscatter = hf.color.rgb * light;
     if (hf.atmos.x > 0.5) {
-        let ambient = textureLoad(sky_texture, vec2i(0, 0), 0).rgb;
-        let glow = textureLoad(sky_texture, vec2i(1, 0), 0).rgb;
+        let ambient = vec3f(unpack2x16float(hf.sky.x), unpack2x16float(hf.sky.y).x);
+        let glow = vec3f(unpack2x16float(hf.sky.z), unpack2x16float(hf.sky.w).x);
         inscatter = ambient * hf.atmos.w;
         if (hf.sun.w > 0.5) {
             inscatter += glow * height_fog_sky_phase(dot(dir, hf.sun.xyz), hf.atmos.y) *
@@ -91,4 +80,26 @@ fn height_fog(hf: HeightFog, uv: vec2f, depth: f32, sky_texture: texture_2d<f32>
     }
 
     return vec4f(inscatter, factor);
+}
+
+// In scatter color (rgb) and share of the light it replaces (a) of the fog of the view at a clip
+// depth of a uv of the image, no depth for the sky.
+fn height_fog(uv: vec2f, depth: f32) -> vec4f {
+    let origin = view_world(uv, 1.0);
+    return height_fog_ray(origin, view_world(uv, max(depth, 1e-7)) - origin, depth <= 0.0);
+}
+
+// The light scattered toward the camera (rgb) and the transmittance (a) of a medium between a
+// fragment and the camera, behind, with the fog of the view in front of it, for a fragment at a
+// framebuffer position and world position. A fragment of the opaque image takes no fog in a view
+// whose fog volumes apply it (HEIGHT_FOG_BLENDED), nor does any in a view without a fog.
+fn height_fog_medium(behind: vec4f, pos: vec4f, world: vec3f, opaque: bool) -> vec4f {
+    let mode = view.height_fog.mode.x;
+    if (mode == 0u || (opaque && mode != HEIGHT_FOG_ALL)) {
+        return behind;
+    }
+
+    let origin = view_world(pos.xy * view.viewport.zw, 1.0);
+    let f = height_fog_ray(origin, world - origin, false);
+    return vec4f(behind.rgb * (1.0 - f.a) + f.rgb * f.a, behind.a * (1.0 - f.a));
 }

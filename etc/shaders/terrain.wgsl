@@ -1121,11 +1121,7 @@ fn terrain_lit(f: TerrainOut, shaded: Surface) -> vec4f {
     let v = normalize(view.camera.xyz - f.world);
     let reflected = shade(s, v, f.world);
     var color = reflected.diffuse + reflected.specular;
-#ifdef BOX_AERIAL
-    if (view.aerial.w > 0.0) {
-        color = aerial_perspective(color, 1.0, f.pos, f.world);
-    }
-#endif
+    color = fogged(color, 1.0, f.pos, f.world);
 
     return vec4f(color, 1.0);
 }

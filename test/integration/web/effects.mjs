@@ -5,8 +5,8 @@ import { DELTA_TIME, INVALID_WEBGPU, decodePng, openPage, run, serve, sleep } fr
 
 const USAGE = `Checks the effect chain of a view in the browser build in headless Chrome: Gtao, a
 height fog, a bloom, a tone map, color grading, chromatic aberration, a vignette and SMAA, with the
-resolve passes specialized by pipeline constants, the fog resolved before the bloom, an 8 bit
-image between the last resolve and the chromatic aberration and the SMAA weights masked by a
+height fog applied by the forward pass, the resolve passes specialized by pipeline constants, an 8
+bit image between the last resolve and the chromatic aberration and the SMAA weights masked by a
 stencil.
 
   node test/integration/web/effects.mjs [options] <bin dir>

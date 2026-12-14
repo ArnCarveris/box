@@ -96,6 +96,7 @@ void box_gpu_draw_init(
     box_gpu_water_fields_init(gpu);
     box_gpu_fog_volumes_init(gpu);
     box_gpu_star_fields_init(gpu);
+    box_gpu_height_fog_init(gpu);
     box_gpu_planets_init(gpu);
     box_gpu_debug_init(gpu);
     box_gpu_outline_init(gpu);
@@ -169,6 +170,7 @@ void box_gpu_draw_fini(
     box_gpu_water_fields_fini(gpu);
     box_gpu_fog_volumes_fini(gpu);
     box_gpu_star_fields_fini(gpu);
+    box_gpu_height_fog_fini(gpu);
     box_gpu_planets_fini(gpu);
     box_gpu_debug_fini(gpu);
     box_gpu_outline_fini(gpu);
@@ -266,6 +268,7 @@ static int32_t box_gpu_view_write(
         box_gpu_cookie_uniforms(gpu, v, u);
         box_gpu_water_fields_uniforms(gpu, v, u);
         box_gpu_fog_volumes_uniforms(gpu, t, v, u);
+        box_gpu_height_fog_uniforms(gpu, v, u);
         box_gpu_ground_uniforms(gpu, v->scene, packet->origin, u);
         box_gpu_origin_split(packet->origin, u->origin);
         box_gpu_cull_add(gpu, t, packet, i, result, lens, u);
@@ -985,6 +988,7 @@ static void box_gpu_draw_batches(
     uint32_t fogged = offset;
     bool sky = phase == 1 || !box_gpu_atmosphere_sky(gpu, v);
     bool stars = phase == 1 || !box_gpu_star_fields_ready(gpu, v);
+    bool background = phase == 1;
     bool particles = phase == 1;
     bool wired = v->debug.wireframe == WireframeOnly;
     int32_t i;
@@ -1048,6 +1052,13 @@ static void box_gpu_draw_batches(
             }
         }
 
+        if (!background && !mesh) {
+            background = true;
+            if (box_gpu_height_fog_draw(gpu, vp->pass, format, slot)) {
+                box_gpu_draw_state_reset(&state);
+            }
+        }
+
         if (!particles && !mesh && !b->atmosphere) {
             particles = true;
             if (box_gpu_draw_particles(gpu, t, vp, format, packet, v, group, slot, offset, i)) {
@@ -1097,6 +1108,10 @@ static void box_gpu_draw_batches(
 
     if (!stars) {
         box_gpu_star_fields_draw(gpu, vp->pass, format, packet, v);
+    }
+
+    if (!background) {
+        box_gpu_height_fog_draw(gpu, vp->pass, format, slot);
     }
 
     if (!particles) {
@@ -1400,6 +1415,7 @@ void box_gpu_draw_views(
         bool occludes = box_gpu_cull_occludes(gpu, slot);
         box_gpu_view_state_t *state = box_gpu_view_state(gpu, t, v);
         box_gpu_atmosphere_view(gpu, t, encoder, packet, v);
+        box_gpu_height_fog_record(gpu, t, encoder, packet, v, slot);
         box_gpu_light_cluster(gpu, t, encoder, v, slot, &state->cluster_group);
         bool prepasses = box_gpu_draw_prepasses(gpu, packet, v, slot);
         bool masked = prepasses && box_gpu_cull_masked(gpu, slot);

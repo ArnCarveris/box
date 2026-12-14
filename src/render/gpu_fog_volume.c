@@ -14,7 +14,6 @@
 
 #include "gpu.h"
 #include "packet_atmosphere.h"
-#include "gpu_effects.h"
 #include "gpu_fog_volume.h"
 #include "gpu_history.h"
 #include "gpu_texture.h"
@@ -67,8 +66,6 @@ typedef struct box_gpu_froxels_t {
     box_gpu_fog_uniforms_t previous; /**< Uniform of the frame before that one */
     float current_distance;         /**< Fog distance of current */
     float previous_distance;        /**< Fog distance of previous */
-    uint64_t height_fog;            /**< Packet the apply draw applied the height fog of the
-                                     *   view in last */
     int64_t frame;                  /**< Packet frame of current, -1 for none */
     ecs_vec_t groups;               /**< Inject, integrate and apply groups, of
                                      *   box_gpu_cached_group_t, kept for two packets after
@@ -98,8 +95,6 @@ struct box_gpu_fog_volumes_t {
     WGPUTexture noise;              /**< Noise texture, NULL until a volume with noise draws */
     WGPUTextureView noise_view;     /**< View of the noise texture */
     WGPUTextureView placeholder_view; /**< Noise of one texel views without noise bind */
-    WGPUTextureView no_sky_view;    /**< Sky color of one texel the apply draw binds without a
-                                     *   height fog, no_grid as a 2D texture */
     WGPUTextureView no_grid_view;   /**< Integrated grid of one texel of no light and full
                                      *   transmittance (0, 0, 0, 1), which the view group of a
                                      *   view without fog volumes binds */
@@ -195,7 +190,7 @@ static WGPUTextureView box_gpu_fog_noise(
 }
 
 /** Create the layout of group 1 of the apply draws: the records, the uniform, the depth, the
- * glass depth, the integrated grid and its sampler, and the height fog and its sky color.
+ * glass depth, and the integrated grid and its sampler.
  *
  * @param gpu The backend
  * @return The layout
@@ -203,7 +198,7 @@ static WGPUTextureView box_gpu_fog_noise(
 static WGPUBindGroupLayout box_gpu_fog_apply_layout(
     box_gpu_t *gpu)
 {
-    WGPUBindGroupLayoutEntry apply[8] = {
+    WGPUBindGroupLayoutEntry apply[6] = {
         box_gpu_entry_readonly(0, WGPUShaderStage_Fragment, sizeof(box_render_fog_volume_t)),
         box_gpu_entry_dynamic(1, WGPUShaderStage_Fragment, BOX_GPU_FOG_UNIFORM_SIZE),
         box_gpu_entry_texture(2, WGPUShaderStage_Fragment, WGPUTextureSampleType_Depth,
@@ -212,14 +207,11 @@ static WGPUBindGroupLayout box_gpu_fog_apply_layout(
             WGPUTextureViewDimension_2D),
         box_gpu_entry_texture(9, WGPUShaderStage_Fragment, WGPUTextureSampleType_Float,
             WGPUTextureViewDimension_3D),
-        box_gpu_entry_sampler(10, WGPUShaderStage_Fragment, WGPUSamplerBindingType_Filtering),
-        box_gpu_entry_dynamic(13, WGPUShaderStage_Fragment, sizeof(box_gpu_height_fog_t)),
-        box_gpu_entry_texture(14, WGPUShaderStage_Fragment, WGPUTextureSampleType_Float,
-            WGPUTextureViewDimension_2D)
+        box_gpu_entry_sampler(10, WGPUShaderStage_Fragment, WGPUSamplerBindingType_Filtering)
     };
 
     return box_gpu_bind_layout_create(gpu,
-        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 8, .entries = apply });
+        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 6, .entries = apply });
 }
 
 /** Release the textures of a grid and the grid.
@@ -312,11 +304,6 @@ void box_gpu_fog_volumes_init(
     f->no_grid_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
         .format = WGPUTextureFormat_RGBA16Float,
         .dimension = WGPUTextureViewDimension_3D,
-        .size = 8,
-        .texel.u16 = { 0, 0, 0, 0x3C00 }
-    });
-    f->no_sky_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
-        .format = WGPUTextureFormat_RGBA16Float,
         .size = 8,
         .texel.u16 = { 0, 0, 0, 0x3C00 }
     });
@@ -864,8 +851,6 @@ bool box_gpu_fog_volumes_draw(
         : NULL;
     box_gpu_froxels_t *g = f ? box_gpu_view_state(gpu, t, v)->froxels : NULL;
     box_gpu_fog_uniforms_t u;
-    box_gpu_height_fog_t height;
-    WGPUTextureView sky = f ? f->no_sky_view : NULL;
     bool result = false;
     if (!glass) {
         glass = depth;
@@ -878,55 +863,29 @@ bool box_gpu_fog_volumes_draw(
 
     u = g->uniforms;
     u.segment[0] = (uint32_t)segment;
-    if (segment == BOX_GPU_FOG_SEGMENT_FULL &&
-        box_gpu_effects_height_fog(gpu, t, packet, v, &height, &sky))
-    {
-        u.segment[1] = 1;
-        g->height_fog = f->packet;
-    }
-
-    uint64_t offset = box_gpu_ring_reserve(gpu, &f->ring, 2 * BOX_GPU_FOG_UNIFORM_STRIDE,
+    u.segment[1] = segment != BOX_GPU_FOG_SEGMENT_FRONT && v->height_fog.enabled &&
+        box_gpu_fog_blends(gpu, t, v) ? 1u : 0u;
+    uint64_t offset = box_gpu_ring_reserve(gpu, &f->ring, BOX_GPU_FOG_UNIFORM_STRIDE,
         WGPUBufferUsage_Uniform, BOX_GPU_FOG_BUFFER_MIN);
     box_gpu_queue_write_buffer(gpu->queue, f->ring.buffer, offset, &u, sizeof(u));
-    if (u.segment[1]) {
-        box_gpu_queue_write_buffer(gpu->queue, f->ring.buffer, offset + BOX_GPU_FOG_UNIFORM_STRIDE,
-            &height, sizeof(height));
-    }
-
-    WGPUBindGroupEntry entries[8] = {
+    WGPUBindGroupEntry entries[6] = {
         { .binding = 0, .buffer = f->records, .size = WGPU_WHOLE_SIZE },
         { .binding = 1, .buffer = f->ring.buffer, .size = BOX_GPU_FOG_UNIFORM_SIZE },
         { .binding = 2, .textureView = depth },
         { .binding = 5, .textureView = glass },
         { .binding = 9, .textureView = g->integrated_view },
-        { .binding = 10, .sampler = f->grid_sampler },
-        { .binding = 13, .buffer = f->ring.buffer, .size = sizeof(box_gpu_height_fog_t) },
-        { .binding = 14, .textureView = sky }
+        { .binding = 10, .sampler = f->grid_sampler }
     };
     WGPUBindGroup group = box_gpu_group_find(gpu, &g->groups, packet->frame, f->apply_layout,
-        entries, 8);
-    uint32_t offsets[2] = {
-        (uint32_t)offset,
-        (uint32_t)(offset + BOX_GPU_FOG_UNIFORM_STRIDE)
-    };
+        entries, 6);
+    uint32_t dynamic = (uint32_t)offset;
     box_gpu_pass_bind_pipeline(pass, pipeline);
-    box_gpu_pass_bind_group(pass, 1, group, 2, offsets);
+    box_gpu_pass_bind_group(pass, 1, group, 1, &dynamic);
     box_gpu_pass_draw(pass, 3, 1, 0, 0);
     gpu->pending.draws ++;
     result = true;
 done:
     return result;
-}
-
-bool box_gpu_fog_volumes_height_fog(
-    box_gpu_t *gpu,
-    box_gpu_target_t *t,
-    const box_render_view_t *v)
-{
-    box_gpu_fog_volumes_t *f = gpu->fog_volumes;
-    const box_gpu_froxels_t *g = f ? box_gpu_view_state(gpu, t, v)->froxels : NULL;
-
-    return g && g->height_fog == f->packet;
 }
 
 #endif

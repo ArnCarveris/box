@@ -2,8 +2,8 @@
 // thread. The page opens a window only for a scene with a Surface; its 640x480 points fill the
 // viewport of the check. A lit grey floor and wall and a red emissive cube go through Gtao, a
 // height fog, a bloom, a tone map, color grading, chromatic aberration, a vignette and SMAA: the
-// fog resolves before the bloom, the steps after it before the chromatic aberration into an 8
-// bit image, which SMAA reads with its edges marked in a stencil.
+// forward pass applies the fog, the steps after the bloom resolve before the chromatic aberration
+// into an 8 bit image, which SMAA reads with its edges marked in a stencil.
 using box.transform
 using box.geometry
 using box.material

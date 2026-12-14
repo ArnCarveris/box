@@ -786,12 +786,7 @@ fn distortion_sharp(f: VertexOut) -> bool {
 // the image. Without Transmission (distortion_sharp) the snapshot shows at its sharp level,
 // without Fresnel, the albedo or absorption.
 fn transmission(f: VertexOut, s: Surface, v: vec3f, reflected: Lit) -> vec4f {
-    var ap = vec4f(0.0, 0.0, 0.0, 1.0);
-#ifdef BOX_AERIAL
-    if (view.aerial.w > 0.0) {
-        ap = aerial_sample(f.pos, f.world);
-    }
-#endif
+    let ap = surface_medium(f.pos, f.world, false);
 
     let factor = vo_transmission(f).x;
     let ior = vo_transmission(f).y;
@@ -1581,13 +1576,7 @@ fn water_lit(f: VertexOut, shaded: Surface, height: f32) -> vec4f {
     s.albedo = vec3f(1.0);
     let v = normalize(view.camera.xyz - f.world);
     let reflected = shade_split(s, v, f.world, planar_lookup(f));
-
-    var ap = vec4f(0.0, 0.0, 0.0, 1.0);
-#ifdef BOX_AERIAL
-    if (view.aerial.w > 0.0) {
-        ap = aerial_sample(f.pos, f.world);
-    }
-#endif
+    let ap = surface_medium(f.pos, f.world, false);
 
     // The tilt of the normal map in view space moves the screen point, by a fraction of the
     // image height on both axes.
@@ -1721,19 +1710,7 @@ fn lit(f: VertexOut, shaded: Surface) -> vec4f {
     return transmission(f, s, v, reflected);
 #else
 
-    var color = reflected.diffuse + reflected.specular;
-#ifdef BOX_AERIAL
-    if (view.aerial.w > 0.0) {
-        color = aerial_perspective(color, s.alpha, f.pos, f.world);
-    }
-#endif
-
-#ifdef BOX_BLENDED
-    if (view.fog_grid.w > 0.0) {
-        color = fog_blended(color, s.alpha, f.pos, f.world);
-    }
-#endif
-
+    let color = fogged(reflected.diffuse + reflected.specular, s.alpha, f.pos, f.world);
     return output(color, s.alpha);
 #endif
 }

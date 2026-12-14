@@ -38,17 +38,18 @@
 // of the others darken it, and grows back as those shadows fade out.
 //
 // The blades are opaque and lit by the sun of the scene through its shadows and cookie, by the
-// ambient light and seen through the aerial perspective; the fog passes after the forward pass
-// fog them. Their normals round across their width, their roots are darker and occluded, a soft
-// specular lobe catches the sun and the light behind a blade shines through it, tinted by its
-// color, as the back lobe of a DiffuseTransmission. With distance, or where a blade covers few
-// pixels, the normals flatten toward the ground and the specular widens and dims, so the field
-// neither shimmers nor sparkles without temporal anti-aliasing.
+// ambient light and seen through the aerial perspective and the height fog. Their normals round
+// across their width, their roots are darker and occluded, a soft specular lobe catches the sun and
+// the light behind a blade shines through it, tinted by its color, as the back lobe of a
+// DiffuseTransmission. With distance, or where a blade covers few pixels, the normals flatten
+// toward the ground and the specular widens and dims, so the field neither shimmers nor sparkles
+// without temporal anti-aliasing.
 #include "include/lights.wgsl"
 #include "include/shadow.wgsl"
 #include "include/cookie.wgsl"
 #include "include/ambient.wgsl"
 #include "include/aerial.wgsl"
+#include "include/height_fog.wgsl"
 #include "include/grass.wgsl"
 #include "include/math.wgsl"
 #include "include/octant.wgsl"
@@ -492,11 +493,12 @@ fn fs(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     let gradient = mix(grass_config.base.rgb, grass_config.tip.rgb, smoothstep(0.0, 1.0, along));
     let up = normalize(in.up);
     let albedo = gradient * in.color * max(1.0 + WIND_SHEEN * in.gust, 0.5);
-    var color = grass_light(in.world, flat_normal, n, up, along, in.flatten, albedo);
+    let color = grass_light(in.world, flat_normal, n, up, along, in.flatten, albedo);
+    var ap = vec4f(0.0, 0.0, 0.0, 1.0);
     if (view.aerial.w > 0.0) {
-        let ap = aerial_sample(in.clip, in.world);
-        color = color * ap.a + ap.rgb;
+        ap = aerial_sample(in.clip, in.world);
     }
 
-    return vec4f(color, 1.0);
+    let m = height_fog_medium(ap, in.clip, in.world, true);
+    return vec4f(color * m.a + m.rgb, 1.0);
 }

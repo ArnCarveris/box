@@ -1314,31 +1314,18 @@ static bool box_gpu_atmos_sky_equal(
     return !ecs_os_memcmp(&x, &y, sizeof(x));
 }
 
-/** Check whether a view runs a HeightFog that takes its color from the atmosphere it renders.
+/** Check whether the HeightFog of a view takes its color from the atmosphere it renders.
  *
- * @param packet The packet
  * @param v The view
- * @return Whether one of its effect passes is such a fog
+ * @return Whether its fog is such a fog
  */
 static bool box_gpu_atmos_has_fog(
-    const box_render_packet_t *packet,
     const box_render_view_t *v)
 {
-    bool result = false;
-    int32_t i;
-    if (!v->atmos.sky || v->effect_first + v->effect_count > ecs_vec_count(&packet->effects)) {
-        goto done;
-    }
+    const HeightFog *f = &v->height_fog.settings;
 
-    for (i = 0; i < v->effect_count && !result; i ++) {
-        const box_render_effect_t *e = ecs_vec_get_t(
-            &packet->effects, box_render_effect_t, v->effect_first + i);
-        result = e->kind == BOX_RENDER_EFFECT_FOG && e->fog.atmosphere &&
-            e->fog.atmosphere == v->atmos.entity;
-    }
-
-done:
-    return result;
+    return v->atmos.sky && v->height_fog.enabled && f->atmosphere &&
+        f->atmosphere == v->atmos.entity;
 }
 
 /** Write the cloud layers of a view into its uniforms: those whose texture the backend has, in
@@ -1430,7 +1417,7 @@ void box_gpu_atmosphere_view(
     glm_mat4_inv(view_proj, u.inv_view_proj);
     box_gpu_atmos_clouds(gpu, v, s, &u);
     box_gpu_atmos_lits(gpu, encoder, &u, s->clouds, s->lit);
-    bool fog = box_gpu_atmos_has_fog(packet, v);
+    bool fog = box_gpu_atmos_has_fog(v);
     bool same = s->luts == l && s->builds == l->builds && s->revision == a->pipelines.revision;
     box_gpu_cloud_dome_plan_t plan = box_gpu_cloud_dome_plan(gpu, &s->dome, &u, s->clouds,
         box_gpu_cloud_dome_size((float)t->desc.render_height, proj), same);
@@ -1498,7 +1485,14 @@ bool box_gpu_atmosphere_sky(
     return v->atmos.sky && box_gpu_atmos_luts_ready(gpu->atmosphere, v->atmosphere) != NULL;
 }
 
-WGPUTextureView box_gpu_atmosphere_fog(
+bool box_gpu_atmosphere_fogs(
+    box_gpu_t *gpu,
+    const box_render_view_t *v)
+{
+    return box_gpu_atmos_has_fog(v) && box_gpu_atmosphere_sky(gpu, v);
+}
+
+WGPUTexture box_gpu_atmosphere_fog(
     box_gpu_t *gpu,
     const box_gpu_target_t *t,
     const box_render_packet_t *packet,
@@ -1509,7 +1503,7 @@ WGPUTextureView box_gpu_atmosphere_fog(
         ? box_gpu_atmos_view_find(a, t, v)
         : NULL;
 
-    return s && s->fog && s->fog_frame == packet->frame ? s->fog_view : NULL;
+    return s && s->fog && s->fog_frame == packet->frame ? s->fog : NULL;
 }
 
 void box_gpu_atmosphere_uniforms(

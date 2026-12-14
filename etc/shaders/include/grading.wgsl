@@ -25,7 +25,7 @@ struct Grading {
     inv_gamma: vec4f,
 };
 
-@group(0) @binding(22) var lut_texture: texture_2d<f32>;
+@group(0) @binding(21) var lut_texture: texture_2d<f32>;
 
 // Log2 of the middle grey contrast pivots around in HDR
 const LOG_GREY: f32 = -2.4739312;

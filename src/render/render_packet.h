@@ -96,6 +96,8 @@
     X(PLANET_ATMOSPHERE, "planet_atmosphere", "planet_atmosphere", NULL) \
     /** The engine shader that draws the stars of the StarFields of a view */ \
     X(STAR_FIELD, "star_field", "star_field", NULL) \
+    /** The engine shader that fogs the background of a view with its height fog */ \
+    X(HEIGHT_FOG, "height_fog", "height_fog", NULL) \
     /** The engine shader that draws the infinite grid of the debug pass of a view */ \
     X(DEBUG_GRID, "debug_grid", "debug_grid", NULL) \
     /** The engine shader that draws the wireframe of the debug pass of a view */ \
@@ -654,6 +656,12 @@ typedef struct box_render_view_gtao_t {
     Gtao settings;          /**< Resolved settings */
 } box_render_view_gtao_t;
 
+/** The height fog of a view, resolved from the first enabled HeightFog of its effects */
+typedef struct box_render_view_height_fog_t {
+    bool enabled;           /**< The view lists a HeightFog */
+    HeightFog settings;     /**< Resolved settings, the base height relative to the origin */
+} box_render_view_height_fog_t;
+
 #define BOX_RENDER_FEATURE_REFLECTIONS (1u << 1)
 #define BOX_RENDER_FEATURE_PUNCTUAL_SHADOWS (1u << 2)
 #define BOX_RENDER_FEATURE_COOKIES (1u << 3)
@@ -739,6 +747,8 @@ typedef struct box_render_view_t {
     int32_t effect_count;       /**< Effect passes of the view, 0 renders without an HDR target */
     box_render_view_gtao_t gtao; /**< Ambient occlusion of the indirect light, which runs between
                                  *   the depth prepass and the forward pass, not in the chain */
+    box_render_view_height_fog_t height_fog; /**< Height fog the forward pass applies, not in
+                                 *   the chain */
     uint32_t volume;            /**< Probe volume the view samples, 0 for the hemisphere ambient */
     uint32_t volume_buffer;     /**< Probe buffer of the volume the view samples, 0 or 1 */
     uint32_t reflections;       /**< Reflection probe buffer of the scene, 0 for none or when

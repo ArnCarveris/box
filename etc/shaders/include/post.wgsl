@@ -1,36 +1,32 @@
-// The pointwise steps of the effect chain of a view: height fog, the composite of a bloom, the
-// adapted exposure, a tone map, color grading and vignette, at most one of each, in any order.
+// The pointwise steps of the effect chain of a view: the composite of a bloom, the adapted
+// exposure, a tone map, color grading and vignette, at most one of each, in any order.
 // The resolve pass (resolve.wgsl) applies them to its image in one pass; an auto exposure that
 // reads the image as of its place in the chain applies the steps before it to what it reads
 // (exposure.wgsl).
 //
 // The steps are pipeline constants, one code per step and 0 past the last, so a pipeline holds
-// the code of its own steps alone. Their bindings are 16 to 24 of group 0, after those of the
+// the code of its own steps alone. Their bindings are 16 to 21 of group 0, after those of the
 // shader that includes them; a step that does not run binds a placeholder.
 #pragma once
-#include "view.wgsl"
 #include "math.wgsl"
 #include "color.wgsl"
-#include "height_fog.wgsl"
 #include "grading.wgsl"
 #include "vignette.wgsl"
 #include "exposure.wgsl"
 
 struct Post {
-    fog: HeightFog,
     // x: blend of the first mip of the bloom, y, z, w: unused
     bloom: vec4f,
     grading: Grading,
     vignette: Vignette,
 };
 
-const POST_FOG: u32 = 1u;
-const POST_BLOOM: u32 = 2u;
-const POST_EXPOSURE: u32 = 3u;
-const POST_PBR_NEUTRAL: u32 = 4u;
-const POST_TONY: u32 = 5u;
-const POST_GRADING: u32 = 6u;
-const POST_VIGNETTE: u32 = 7u;
+const POST_BLOOM: u32 = 1u;
+const POST_EXPOSURE: u32 = 2u;
+const POST_PBR_NEUTRAL: u32 = 3u;
+const POST_TONY: u32 = 4u;
+const POST_GRADING: u32 = 5u;
+const POST_VIGNETTE: u32 = 6u;
 
 override step0: u32 = 0u;
 override step1: u32 = 0u;
@@ -44,16 +40,11 @@ override step7: u32 = 0u;
 @group(0) @binding(16) var<uniform> post: Post;
 // Linear clamp sampler of the bloom, the LUTs of the tone map and the grading
 @group(0) @binding(17) var post_sampler: sampler;
-@group(0) @binding(18) var post_depth: texture_depth_2d;
 // The first mip of the bloom
-@group(0) @binding(19) var post_glow: texture_2d<f32>;
-@group(0) @binding(20) var<storage, read> post_exposure: Exposure;
+@group(0) @binding(18) var post_glow: texture_2d<f32>;
+@group(0) @binding(19) var<storage, read> post_exposure: Exposure;
 // The Tony McMapface LUT (etc/luts/tony_mc_mapface.dds)
-@group(0) @binding(21) var tony_lut: texture_3d<f32>;
-@group(0) @binding(23) var<uniform> view: View;
-// The color of the sky the fog takes: texel 0 the ambient of the sky, texel 1 the glow toward
-// the main light
-@group(0) @binding(24) var post_sky: texture_2d<f32>;
+@group(0) @binding(20) var tony_lut: texture_3d<f32>;
 
 // Khronos PBR Neutral: colors below the shoulder keep their value, brighter ones roll off to
 // white with their hue and desaturate as they approach it.
@@ -111,21 +102,10 @@ fn bspline(t: texture_2d<f32>, uv: vec2f) -> vec3f {
     return sum;
 }
 
-// The fog over a color at a pixel, its alpha raised by the share the fog replaces.
-fn post_fog(color: vec4f, pixel: vec2f, uv: vec2f) -> vec4f {
-    let depth = textureLoad(post_depth, vec2i(pixel), 0);
-    let fog = height_fog(post.fog, uv, depth, post_sky);
-    let f = fog.a;
-    return vec4f(color.rgb * (1.0 - f) + fog.rgb * f, color.a * (1.0 - f) + f);
-}
-
 // A color after one step: a code of 0 or past the last step leaves it as it is.
 fn post_step(color: vec4f, pixel: vec2f, uv: vec2f, step: u32) -> vec4f {
     var c = color;
     switch (step) {
-        case POST_FOG: {
-            c = post_fog(c, pixel, uv);
-        }
         case POST_BLOOM: {
             c = vec4f(c.rgb + bspline(post_glow, uv) * post.bloom.x, c.a);
         }

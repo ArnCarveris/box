@@ -3118,7 +3118,7 @@ void Effects_chain_pointwise_effects_one_pass(void) {
     }
 
     test_int(passes[0], passes[1]);
-    test_int(passes[0] + 1, passes[2]);
+    test_int(passes[0], passes[2]);
 
     ecs_delete(world, cube);
     ecs_fini(world);

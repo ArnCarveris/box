@@ -142,22 +142,12 @@ typedef enum box_gpu_fog_segment_t {
                                      *   transmissive draw */
 } box_gpu_fog_segment_t;
 
-/** Uniforms of the height fog, matching HeightFog in etc/shaders/include/height_fog.wgsl */
-typedef struct box_gpu_height_fog_t {
-    float color[4];                 /**< Linear fog color, density */
-    float params[4];                /**< Falloff, base height, max opacity, 1 when lit */
-    float sun[4];                   /**< Direction toward the sun, 1 when there is one */
-    float sun_color[4];             /**< Sun radiance times its inscatter */
-    float ambient[4];               /**< Ambient light times its inscatter */
-    float atmos[4];                 /**< 1 for the color of the atmosphere, phase g, sun and
-                                     *   ambient inscatter */
-} box_gpu_height_fog_t;
-
 /** Apply the froxel grid the view injected in this packet (box_gpu_fog_volumes_inject), one
  * fullscreen draw that looks the grid up at the depth of each pixel.
  *
- * Replaces the pipeline and the bind group at 1. A draw of the full segment also applies the height
- * fog of a view whose first effect is one (box_gpu_effects_height_fog), which then skips its pass.
+ * Replaces the pipeline and the bind group at 1. A draw of the full segment or of the part behind
+ * the glass also applies the height fog of the view after the volumes, so the fragments of the
+ * opaque image do not fog themselves (BOX_GPU_HEIGHT_FOG_BLENDED).
  *
  * @param gpu The backend
  * @param pass The render pass of the view, which reads its depth, with the bind group of the
@@ -183,18 +173,72 @@ bool box_gpu_fog_volumes_draw(
     WGPUTextureView glass,
     box_gpu_fog_segment_t segment);
 
-/** Check whether the apply draw of the fog volumes of a view applied its height fog in this
- * packet, so its fog pass is skipped.
+/** Create the layout of the background draws of the height fogs, after the view layout.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_height_fog_init(
+    box_gpu_t *gpu);
+
+/** Release the pipelines of the background draws of the height fogs.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_height_fog_fini(
+    box_gpu_t *gpu);
+
+/** Write the height fog of the uniforms of a view, after its fog volumes: none without a
+ * HeightFog, else lit by the sun and ambient light of its scene, or colored by the sky of a view
+ * that renders the atmosphere the fog refers to, which box_gpu_height_fog_record copies in.
+ *
+ * In a view with fog volumes the apply draw fogs the opaque image after the volumes and only the
+ * fragments drawn after it fog themselves; in any other every fragment does.
+ *
+ * @param gpu The backend
+ * @param v The view
+ * @param u The uniforms of the view, its fog volumes written
+ */
+void box_gpu_height_fog_uniforms(
+    box_gpu_t *gpu,
+    const box_render_view_t *v,
+    box_gpu_view_uniforms_t *u);
+
+/** Record the copy of the fog in scatter color of the atmosphere into the uniforms of a view
+ * and of its copy whose blended draws are not fogged by the volumes, after
+ * box_gpu_atmosphere_view wrote it, before the passes of the view.
  *
  * @param gpu The backend
  * @param t The target
+ * @param encoder The encoder of the frame
+ * @param packet The packet
  * @param v The view
- * @return Whether the height fog was applied
+ * @param slot Slot of the view in the view buffer
  */
-bool box_gpu_fog_volumes_height_fog(
+void box_gpu_height_fog_record(
     box_gpu_t *gpu,
-    box_gpu_target_t *t,
-    const box_render_view_t *v);
+    const box_gpu_target_t *t,
+    WGPUCommandEncoder encoder,
+    const box_render_packet_t *packet,
+    const box_render_view_t *v,
+    int32_t slot);
+
+/** Fog the background of a view whose fragments all fog themselves (BOX_GPU_HEIGHT_FOG_ALL):
+ * one fullscreen triangle at the clear depth, after the sky and the stars, before the blended
+ * draws, so the sky takes the fog of a ray that never ends.
+ *
+ * Replaces the pipeline, keeps the bind group of the view at 0.
+ *
+ * @param gpu The backend
+ * @param pass The render pass of the view, with the bind group of the view at 0
+ * @param format The format of the color target
+ * @param slot Slot of the view in the view buffer, its uniforms written
+ * @return Whether the background was fogged
+ */
+bool box_gpu_height_fog_draw(
+    box_gpu_t *gpu,
+    WGPURenderPassEncoder pass,
+    WGPUTextureFormat format,
+    int32_t slot);
 
 #endif
 

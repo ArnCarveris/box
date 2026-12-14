@@ -118,6 +118,7 @@
 #include "aerial.wgsl"
 #include "fog_blend.wgsl"
 #endif
+#include "height_fog.wgsl"
 #ifdef BOX_PLANET_LIGHT
 #include "planet_light.wgsl"
 #endif
@@ -1116,57 +1117,59 @@ struct DrawKind {
 
 @group(1) @binding(11) var<uniform> kind: DrawKind;
 
+// The light scattered toward the camera (rgb) and the transmittance (a) of the aerial
+// perspective of the view between a fragment and the camera, none without it.
+fn aerial_medium(pos: vec4f, world: vec3f) -> vec4f {
 #ifdef BOX_AERIAL
-// Color of a fragment seen through the atmosphere between it and the camera, shaped for the
-// blend equation: a fragment that covers the target is attenuated and adds the in scattered
-// light weighted by its coverage, light added to or taken from the target is only attenuated,
-// and a filter of the target is left as it is.
-fn aerial_perspective(color: vec3f, alpha: f32, pos: vec4f, world: vec3f) -> vec3f {
-    let ap = aerial_sample(pos, world);
-#ifdef BOX_BLENDED
-    switch kind.blend_mode {
-        case 0u, 1u: {
-            return color * ap.a + ap.rgb;
-        }
-        case 2u: {
-            return color * ap.a + ap.rgb * alpha;
-        }
-        case 4u, 7u: {
-            return color;
-        }
-        default: {
-            return color * ap.a;
-        }
+    if (view.aerial.w > 0.0) {
+        return aerial_sample(pos, world);
     }
-#else
-    return color * ap.a + ap.rgb;
 #endif
+    return vec4f(0.0, 0.0, 0.0, 1.0);
 }
-#endif
 
+// The aerial perspective and the height fog in front of it between a fragment and the camera,
+// as aerial_medium; opaque for a fragment of the opaque image (height_fog_medium).
+fn surface_medium(pos: vec4f, world: vec3f, opaque: bool) -> vec4f {
+    return height_fog_medium(aerial_medium(pos, world), pos, world, opaque);
+}
+
+// Color of a fragment seen through the aerial perspective, the fog volumes and the height fog
+// between it and the camera, shaped for the blend equation: a fragment that covers the target
+// is attenuated and adds the in scattered light weighted by its coverage, light added to or
+// taken from the target is only attenuated, and a filter of the target is left as it is. A
+// fragment of the opaque image takes no fog volumes, the apply draw fogs it.
+fn fogged(color: vec3f, alpha: f32, pos: vec4f, world: vec3f) -> vec3f {
 #ifdef BOX_BLENDED
-// Color of a blended fragment seen through the fog volumes between it and the camera, shaped
-// for the blend equation as aerial_perspective. Opaque fragments are left as they are, the fog
-// apply draw fogs them.
-fn fog_blended(color: vec3f, alpha: f32, pos: vec4f, world: vec3f) -> vec3f {
-    if (kind.blend_mode == 0u || kind.blend_mode == 4u || kind.blend_mode == 7u) {
+    let mode = kind.blend_mode;
+    if (mode == 4u || mode == 7u) {
         return color;
     }
 
-    let fog = fog_froxels(pos, world);
-    switch kind.blend_mode {
-        case 1u: {
-            return color * fog.a + fog.rgb;
+    let opaque = mode == 0u;
+    var m = aerial_medium(pos, world);
+    if (!opaque && view.fog_grid.w > 0.0) {
+        let fog = fog_froxels(pos, world);
+        m = vec4f(m.rgb * fog.a + fog.rgb, m.a * fog.a);
+    }
+
+    m = height_fog_medium(m, pos, world, opaque);
+    switch mode {
+        case 0u, 1u: {
+            return color * m.a + m.rgb;
         }
         case 2u: {
-            return color * fog.a + fog.rgb * alpha;
+            return color * m.a + m.rgb * alpha;
         }
         default: {
-            return color * fog.a;
+            return color * m.a;
         }
     }
-}
+#else
+    let m = surface_medium(pos, world, true);
+    return color * m.a + m.rgb;
 #endif
+}
 
 fn output(color: vec3f, alpha: f32) -> vec4f {
 #ifdef BOX_BLENDED

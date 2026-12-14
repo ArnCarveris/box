@@ -57,7 +57,7 @@ ECS_ENUM(DepthOfFieldMode, {
 });
 
 /** Bokeh blur by view depth, the distance along the forward axis of the camera, not the ray. An
- * entity with several effects runs HeightFog, DepthOfField, Bloom, AutoExposure, Tonemap,
+ * entity with several effects runs DepthOfField, Bloom, AutoExposure, Tonemap,
  * ColorGrading, ChromaticAberration, Vignette, Smaa and Fxaa.
  *
  * Sharp within focus_range around focus_distance, the blur ramps up to max_radius over the near
@@ -122,7 +122,7 @@ ECS_STRUCT(Gtao, {
 });
 
 /** Exponential fog that thins out with height, lit by the sun and ambient light of the scene.
- * The fog applies on top of the aerial perspective.
+ * The forward pass applies it on top of the aerial perspective, at the depth of every surface.
  *
  * With atmosphere set to the entity with the Atmosphere that a view renders, the in scatter
  * color comes from its sky instead of color: the ambient from the horizon toward the zenith, the

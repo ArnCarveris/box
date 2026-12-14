@@ -1,42 +1,65 @@
 /**
  * @file render/gpu_height_fog.c
- * @brief The height fog step of the effect chains of the webgpu backend, and the height fog the
- * apply draw of the fog volumes applies in its place.
+ * @brief The height fog of the views of the webgpu backend, which their forward passes apply: in
+ * the view uniforms, which every fragment that fogs itself reads, and the draw that fogs the
+ * background.
  */
 
-#include "gpu_effects.h"
+#include "gpu.h"
 #include "gpu_atmosphere.h"
 #include "gpu_fog_volume.h"
-#include "packet_effect.h"
+#include "gpu_layout.h"
+#include <stddef.h>
 
 #ifdef BOX_RENDER_WGPU
 
 /** Highest phase asymmetry of the glow of a fog colored by the atmosphere */
 #define BOX_GPU_FOG_ANISOTROPY_MAX (0.92f)
 
-/** Fill the uniforms of a height fog of a view, lit by the sun and ambient light of the scene of
- * the view, or colored by the sky of a view that renders the atmosphere the fog refers to: the
- * in scatter color the atmosphere wrote for the view, toward its main light.
- *
- * @param gpu The backend
- * @param t The target
- * @param packet The packet
- * @param v The view
- * @param f The fog
- * @param u Receives the uniforms
- * @return The color of the sky the fog takes, NULL for none
- */
-static WGPUTextureView box_gpu_fx_fog_uniforms(
+/** Texels of the fog in scatter color of the atmosphere: the ambient and the glow */
+#define BOX_GPU_FOG_SKY_TEXELS (2u)
+
+struct box_gpu_height_fogs_t {
+    const box_gpu_layout_t *layout; /**< The view group alone */
+    box_gpu_pipeline_set_t pipelines; /**< Background pipeline per color format */
+};
+
+void box_gpu_height_fog_init(
+    box_gpu_t *gpu)
+{
+    box_gpu_height_fogs_t *h = ecs_os_calloc_t(box_gpu_height_fogs_t);
+    h->layout = box_gpu_layout_get(gpu, &gpu->view_layout, 1);
+    gpu->height_fog = h;
+}
+
+void box_gpu_height_fog_fini(
+    box_gpu_t *gpu)
+{
+    box_gpu_height_fogs_t *h = gpu->height_fog;
+    if (h) {
+        box_gpu_pipeline_set_fini(&h->pipelines);
+        ecs_os_free(h);
+        gpu->height_fog = NULL;
+    }
+}
+
+void box_gpu_height_fog_uniforms(
     box_gpu_t *gpu,
-    const box_gpu_target_t *t,
-    const box_render_packet_t *packet,
     const box_render_view_t *v,
-    const HeightFog *f,
-    box_gpu_height_fog_t *u)
+    box_gpu_view_uniforms_t *view)
 {
     const box_render_view_lights_t *l = &v->lights;
+    const HeightFog *f = &v->height_fog.settings;
+    box_gpu_height_fog_t *u = &view->height_fog;
     int32_t c;
     ecs_os_memset_t(u, 0, box_gpu_height_fog_t);
+    if (!v->height_fog.enabled) {
+        goto done;
+    }
+
+    u->mode[0] = view->fog_grid[3] > 0.0f
+        ? BOX_GPU_HEIGHT_FOG_BLENDED
+        : BOX_GPU_HEIGHT_FOG_ALL;
     u->color[0] = box_srgb8_to_linear(f->color.r);
     u->color[1] = box_srgb8_to_linear(f->color.g);
     u->color[2] = box_srgb8_to_linear(f->color.b);
@@ -56,10 +79,7 @@ static WGPUTextureView box_gpu_fx_fog_uniforms(
             f->ambient_inscatter;
     }
 
-    WGPUTextureView sky = f->atmosphere && f->atmosphere == v->atmos.entity
-        ? box_gpu_atmosphere_fog(gpu, t, packet, v)
-        : NULL;
-    if (sky) {
+    if (box_gpu_atmosphere_fogs(gpu, v)) {
         const box_render_view_atmos_t *a = &v->atmos;
         glm_vec4_zero(u->sun);
         if (glm_vec3_norm(ECS_CONST_CAST(float*, a->fog_light)) > 1e-6f) {
@@ -73,46 +93,108 @@ static WGPUTextureView box_gpu_fx_fog_uniforms(
         u->atmos[3] = f->ambient_inscatter;
     }
 
-    return sky;
+done:
+    return;
 }
 
-void box_gpu_fx_fog(
+/** Record the copy of the fog in scatter color of the atmosphere into the uniforms of a view at
+ * an offset of the view buffer.
+ *
+ * @param gpu The backend
+ * @param encoder The encoder of the frame
+ * @param texture The fog in scatter color (box_gpu_atmosphere_fog)
+ * @param offset Offset of the uniforms of the view
+ */
+static void box_gpu_height_fog_copy(
     box_gpu_t *gpu,
-    const box_gpu_fx_ctx_t *ctx,
-    const box_render_effect_t *e)
+    WGPUCommandEncoder encoder,
+    WGPUTexture texture,
+    uint64_t offset)
 {
-    box_gpu_fx_program_t *p = ctx->program;
-    p->sky = box_gpu_fx_fog_uniforms(gpu, ctx->t, ctx->packet, ctx->v, &e->fog, &p->u.fog);
-    box_gpu_fx_step_add(p, BOX_GPU_POST_FOG);
+    WGPUTexelCopyTextureInfo src = { .texture = texture, .aspect = WGPUTextureAspect_All };
+    WGPUTexelCopyBufferInfo dst = {
+        .layout = {
+            .offset = offset + offsetof(box_gpu_view_uniforms_t, height_fog) +
+                offsetof(box_gpu_height_fog_t, sky),
+            .bytesPerRow = BOX_GPU_ROW_ALIGN,
+            .rowsPerImage = 1
+        },
+        .buffer = gpu->view_buffer
+    };
+    WGPUExtent3D extent = { BOX_GPU_FOG_SKY_TEXELS, 1, 1 };
+    box_gpu_encoder_copy_texture_to_buffer(encoder, &src, &dst, &extent);
 }
 
-bool box_gpu_effects_height_fog(
+void box_gpu_height_fog_record(
     box_gpu_t *gpu,
     const box_gpu_target_t *t,
+    WGPUCommandEncoder encoder,
     const box_render_packet_t *packet,
     const box_render_view_t *v,
-    box_gpu_height_fog_t *u,
-    WGPUTextureView *sky)
+    int32_t slot)
 {
-    box_gpu_effects_t *fx = gpu->effects;
-    const box_render_effect_t *e = NULL;
-    bool result = false;
-    if (!fx || !v->effect_count || !v->clear.enabled) {
+    WGPUTexture texture = v->height_fog.enabled && box_gpu_atmosphere_fogs(gpu, v)
+        ? box_gpu_atmosphere_fog(gpu, t, packet, v)
+        : NULL;
+    uint64_t offset = (uint64_t)slot * BOX_GPU_VIEW_STRIDE;
+    uint64_t unfogged = box_gpu_fog_volumes_unfogged(gpu, slot);
+    if (!texture) {
         goto done;
     }
 
-    e = ecs_vec_get_t(&packet->effects, box_render_effect_t, v->effect_first);
-    if (e->kind != BOX_RENDER_EFFECT_FOG) {
-        goto done;
+    box_gpu_height_fog_copy(gpu, encoder, texture, offset);
+    if (unfogged != offset) {
+        box_gpu_height_fog_copy(gpu, encoder, texture, unfogged);
     }
 
-    *sky = box_gpu_fx_fog_uniforms(gpu, t, packet, v, &e->fog, u);
-    if (!*sky) {
-        *sky = fx->placeholder_view;
-    }
-
-    result = true;
 done:
+    return;
+}
+
+/** Get the pipeline of the background draw into a color format, created on first use and
+ * again when the shader was recompiled.
+ *
+ * A fragment passes where its depth, the clear value 0 of reverse Z, is greater or equal to the
+ * depth of the pass, only where no geometry was drawn; there is no depth write. It covers the
+ * target with the share of the fog, as the fog covers the sky.
+ *
+ * @param gpu The backend
+ * @param format The format of the color target
+ * @return The pipeline, NULL until the shader exists
+ */
+static WGPURenderPipeline box_gpu_height_fog_pipeline(
+    box_gpu_t *gpu,
+    WGPUTextureFormat format)
+{
+    box_gpu_height_fogs_t *h = gpu->height_fog;
+
+    return box_gpu_pipeline_set_get(gpu, &h->pipelines, 0, &(box_gpu_pass_desc_t){
+        .shader = BOX_RENDER_SHADER_HEIGHT_FOG,
+        .groups = h->layout,
+        .format = format,
+        .blend = &box_gpu_blend_over,
+        .depth = WGPUCompareFunction_GreaterEqual
+    });
+}
+
+bool box_gpu_height_fog_draw(
+    box_gpu_t *gpu,
+    WGPURenderPassEncoder pass,
+    WGPUTextureFormat format,
+    int32_t slot)
+{
+    const box_gpu_view_uniforms_t *u = (const box_gpu_view_uniforms_t*)ecs_vec_get_t(
+        &gpu->view_data, uint8_t, slot * BOX_GPU_VIEW_STRIDE);
+    WGPURenderPipeline pipeline = gpu->height_fog &&
+        u->height_fog.mode[0] == BOX_GPU_HEIGHT_FOG_ALL
+        ? box_gpu_height_fog_pipeline(gpu, format)
+        : NULL;
+    bool result = pipeline != NULL;
+    if (result) {
+        box_gpu_pass_bind_pipeline(pass, pipeline);
+        box_gpu_pass_draw(pass, 3, 1, 0, 0);
+    }
+
     return result;
 }
 

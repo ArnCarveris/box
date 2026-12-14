@@ -13,7 +13,6 @@ typedef enum box_render_effect_kind_t {
     BOX_RENDER_EFFECT_TONEMAP,  /**< Tonemap, optionally scaled by an adapted exposure first */
     BOX_RENDER_EFFECT_EXPOSURE, /**< AutoExposure on its own: scales by the adapted exposure */
     BOX_RENDER_EFFECT_BLOOM,    /**< Bloom */
-    BOX_RENDER_EFFECT_FOG,      /**< HeightFog */
     BOX_RENDER_EFFECT_SMAA,     /**< Smaa */
     BOX_RENDER_EFFECT_FXAA,     /**< Fxaa */
     BOX_RENDER_EFFECT_GRADING,  /**< ColorGrading */
@@ -40,7 +39,6 @@ typedef struct box_render_effect_t {
     union {                     /**< Resolved settings of the pass, which the kind selects */
         TonemapOperator tonemap;    /**< Operator of a tone map pass */
         Bloom bloom;                /**< Settings of a bloom pass */
-        HeightFog fog;              /**< Settings of a fog pass */
         DepthOfField depth_of_field; /**< Settings of a depth of field pass */
         Smaa smaa;                  /**< Settings of an anti aliasing pass */
         Fxaa fxaa;                  /**< Settings of a fast anti aliasing pass */
