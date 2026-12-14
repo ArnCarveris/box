@@ -11,8 +11,8 @@
  * the times of a frame add up to the time the GPU worked on it.
  *
  * The passes of a frame write their timestamps into the queries of a slot of a ring, or into
- * queries of their own, which the slot borrows. The borrowed queries are copied into the readback
- * of the slot at the end of the frame, its own at the end of the next, then it is mapped.
+ * queries of their own, which the slot borrows. Its own and the borrowed queries are copied into
+ * the readback of the slot at the end of the next frame, then it is mapped.
  */
 
 #include "gpu.h"
@@ -499,9 +499,8 @@ static void box_gpu_profile_read(
     }
 }
 
-/** Copy the borrowed timestamps of the slot of the frame into its readback: they are resolved
- * now, before their passes write them again in a later frame, one per BOX_GPU_PROFILE_ALIGN
- * bytes.
+/** Copy the borrowed timestamps of a slot into its readback, one per BOX_GPU_PROFILE_ALIGN
+ * bytes, when its own are resolved.
  *
  * @param p The profile
  * @param s The slot
@@ -527,7 +526,7 @@ static void box_gpu_profile_borrowed(
 }
 
 /** Resolve the timestamps of the passes of a slot that wrote into its own queries and copy them
- * into its readback, next to the borrowed ones, a packet after its frame.
+ * into its readback with the borrowed ones, a packet after its frame.
  *
  * Metal writes the timestamps of a pass when the pass completed, which a resolve in the same or
  * the next command buffer does not wait for, so the resolve waits for one more packet.
@@ -557,6 +556,8 @@ static void box_gpu_profile_resolve(
             run ++;
         }
     }
+
+    box_gpu_profile_borrowed(p, s, encoder);
 }
 
 void box_gpu_profile_frame(
@@ -585,11 +586,6 @@ void box_gpu_profile_frame(
         box_gpu_profile_slot_t *s = &p->slots[p->current];
         s->copy.state = s->passes ? BOX_GPU_READBACK_WRITTEN : BOX_GPU_READBACK_FREE;
         s->copy.frame = packet->frame;
-        if (s->passes) {
-            encoder = encoder ? encoder : wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
-            box_gpu_profile_borrowed(p, s, encoder);
-        }
-
         p->current = -1;
     }
 

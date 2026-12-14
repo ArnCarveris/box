@@ -875,7 +875,8 @@ const WGPUPassTimestampWrites* box_gpu_profile_writes(
     WGPUPassTimestampWrites *out);
 
 /** Measure a pass that writes timestamps of its own with the GPU profile: the profile resolves
- * them at the end of the frame, before the queries are written again.
+ * them with its own a packet after the frame, so the queries are not written again before the
+ * second packet after it.
  *
  * @param gpu The backend
  * @param label Label of the pass, a string that outlives the backend
