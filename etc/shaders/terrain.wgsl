@@ -1064,10 +1064,11 @@ fn terrain_grass_variation(patches: vec3f, amount: f32) -> vec4f {
 // of the blades with the variation over the world (the field of the tile), a filtered normal, a
 // rough specular that roughens with distance, the occlusion between the blades and the
 // brightness of the waves of the wind.
-fn terrain_grass_one(s: Surface, g: BlendGrass, density: f32, patches: vec3f, f: TerrainOut,
+fn terrain_grass_one(s: Surface, g: BlendGrass, share: f32, patches: vec3f, f: TerrainOut,
     v: vec3f, d: f32, geometric: vec3f, covered: f32) -> Surface
 {
     var out = s;
+    let density = select(1.0, saturate(share), g.config.z != 0u);
     let span = g.range;
     let fade = smoothstep(span.x, max(span.y, span.x + 1e-3), d);
     if (fade <= 0.0 || density <= 0.0) {
@@ -1099,9 +1100,48 @@ fn terrain_grass_one(s: Surface, g: BlendGrass, density: f32, patches: vec3f, f:
     return out;
 }
 
+// A Grass on the terrain (BlendUniforms.grass), read at a constant index: Metal's compiler slows
+// the whole fragment shader down where it indexes the array with a variable, even where that
+// code never runs.
+fn terrain_grass_at(i: u32) -> BlendGrass {
+    switch i {
+        case 0u: {
+            return blending.grass[0];
+        }
+        case 1u: {
+            return blending.grass[1];
+        }
+        case 2u: {
+            return blending.grass[2];
+        }
+        default: {
+            return blending.grass[3];
+        }
+    }
+}
+
+// The distance from the eye the nearest far field of the Grasses on the terrain starts to fade in
+// at, the first Grass being on, read at constant indices (terrain_grass_at).
+fn terrain_grass_reach() -> f32 {
+    var reach = blending.grass[0].range.x;
+    if (blending.grass[1].config.y != 0u) {
+        reach = min(reach, blending.grass[1].range.x);
+    }
+    if (blending.grass[2].config.y != 0u) {
+        reach = min(reach, blending.grass[2].range.x);
+    }
+    if (blending.grass[3].config.y != 0u) {
+        reach = min(reach, blending.grass[3].range.x);
+    }
+
+    return reach;
+}
+
 // The surface of a fragment of a terrain tile under the far fields of the Grasses on the terrain,
-// each over what the ones before it left (terrain_grass_one), with the shares of their density
-// and the patches of their variation from the field of the tile, read where a far field reaches.
+// each over what the ones before it left (terrain_grass_one) up to the first Grass that is off,
+// with the shares of their density and the patches of their variation from the field of the
+// tile, read where a far field reaches. The Grasses are read at constant indices
+// (terrain_grass_at).
 fn terrain_grass(f: TerrainOut, at: TerrainBakeAt, near: Surface, geometric: vec3f,
     covered: f32) -> Surface {
     var s = near;
@@ -1110,13 +1150,7 @@ fn terrain_grass(f: TerrainOut, at: TerrainBakeAt, near: Surface, geometric: vec
     }
     let to_eye = view.camera.xyz - f.world;
     let d = length(to_eye);
-    var reach = 1e30;
-    for (var i = 0u; i < 4u; i++) {
-        if (blending.grass[i].config.y != 0u) {
-            reach = min(reach, blending.grass[i].range.x);
-        }
-    }
-    if (d <= reach) {
+    if (d <= terrain_grass_reach()) {
         return s;
     }
     let v = to_eye / max(d, 1e-6);
@@ -1127,12 +1161,13 @@ fn terrain_grass(f: TerrainOut, at: TerrainBakeAt, near: Surface, geometric: vec
         patches = terrain_field(at, 2u).xyz;
     }
     for (var i = 0u; i < 4u; i++) {
-        let g = blending.grass[i];
+        let g = terrain_grass_at(i);
         if (g.config.y == 0u) {
             break;
         }
-        let density = select(1.0, saturate(shares[i]), g.config.z != 0u);
-        s = terrain_grass_one(s, g, density, patches, f, v, d, geometric, covered);
+        let share = select(select(shares.w, shares.z, i == 2u), select(shares.y, shares.x,
+            i == 0u), i < 2u);
+        s = terrain_grass_one(s, g, share, patches, f, v, d, geometric, covered);
     }
     return s;
 }
