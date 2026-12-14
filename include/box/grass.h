@@ -3,9 +3,9 @@
  * @brief Grass blades generated on the GPU around the camera of each lit view, on a Terrain or
  * on the plane of their entity.
  *
- * The box.grass module registers Grass. No entity exists per blade: each frame a compute pass
- * places the blades of the patches of a grid around the camera that the view sees, and the
- * forward pass draws them with one indirect draw per level of detail.
+ * The box.grass module registers Grass. No entity exists per blade: the GPU makes the blades of
+ * the patches of a grid around the camera once, as they come into range or what they grow from
+ * changes; each frame it culls them to what the view sees, drawn per level of detail.
  */
 
 #ifndef BOX_GRASS_H

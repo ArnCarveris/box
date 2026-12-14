@@ -407,14 +407,15 @@ ECS_STRUCT(GpuTimeStats, {
     double cull_ms;             /**< Cull passes of the views */
     double texture_graph_ms;    /**< Texture graph evaluations */
     double atmosphere_ms;       /**< Atmosphere passes */
-    double grass_ms;            /**< Grass passes that place the blades of the views */
+    double grass_ms;            /**< Grass passes that make and cull the blades of the views
+                                 *   and draw their shadows */
     double pcg_ms;              /**< Passes that place the instances of pcg.Area entities */
 });
 
 /** Grass blades of a level of detail per frame, over the views that drew grass */
 ECS_STRUCT(GpuGrassLevel, {
-    double generated;           /**< Blades the grass passes placed in the patches the views
-                                 *   saw */
+    double generated;           /**< Blades of the caches within the distance of the patches
+                                 *   the views saw */
     double drawn;               /**< Blades of those the views drew, in the frustum and not
                                  *   faded out */
 });
@@ -422,12 +423,15 @@ ECS_STRUCT(GpuGrassLevel, {
 /** Grass blades per frame: those of every level and of each, the finest first */
 ECS_STRUCT(GpuGrassStats, {
     double passes;              /**< Grass passes, one per lit view whose scene has a Grass */
-    double generated;           /**< Blades placed, every level */
+    double generated;           /**< Blades within the distance, every level */
     double drawn;               /**< Blades drawn, every level */
-    double culled_patches;      /**< Patches in the frustum that placed no blades as they were
+    double culled_patches;      /**< Patches in the frustum that drew no blades as they were
                                  *   behind the depth pyramid of a view that culls by
                                  *   occlusion */
     double culled_blades;       /**< Blades in the frustum dropped as they were behind it */
+    double built_patches;       /**< Patches the caches of the views made, as they came into
+                                 *   range or what they grow from changed */
+    double built_blades;        /**< Blades of those patches */
     GpuGrassLevel lod0;         /**< Level 0, the blades of 7 segments near the camera */
     GpuGrassLevel lod1;         /**< Level 1, the blades of 3 segments */
     GpuGrassLevel lod2;         /**< Level 2, the single triangles furthest out */

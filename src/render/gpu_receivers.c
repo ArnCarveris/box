@@ -99,13 +99,14 @@ void box_gpu_receivers_init(
         .size = (uint64_t)BOX_GPU_RECEIVER_VIEW_WORDS * sizeof(uint32_t)
     });
     r->pipeline_layout = box_gpu_pipeline_layout1(gpu, r->layout);
-    WGPUBindGroupLayoutEntry grass[4] = {
+    WGPUBindGroupLayoutEntry grass[5] = {
         entries[0], entries[2],
         box_gpu_entry_readonly(21, WGPUShaderStage_Compute, 0),
-        box_gpu_entry_readonly(22, WGPUShaderStage_Compute, 64)
+        box_gpu_entry_readonly(22, WGPUShaderStage_Compute, 64),
+        box_gpu_entry_readonly(27, WGPUShaderStage_Compute, 0)
     };
     r->grass_layout = box_gpu_bind_layout_create(gpu,
-        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 4, .entries = grass });
+        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 5, .entries = grass });
     r->grass_pipeline_layout = box_gpu_pipeline_layout1(gpu, r->grass_layout);
     r->no_depth = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
         .usage = WGPUTextureUsage_TextureBinding,
@@ -399,16 +400,16 @@ void box_gpu_receivers_record(
     box_gpu_grass_placed(gpu, &r->placed);
     for (i = 0; depth && i < ecs_vec_count(&r->placed); i ++) {
         const box_gpu_grass_placed_t *g = ecs_vec_get_t(&r->placed, box_gpu_grass_placed_t, i);
-        WGPUBindGroupEntry blades[4] = {
+        WGPUBindGroupEntry blades[5] = {
             entries[0], entries[2],
             { .binding = 21, .buffer = g->blades, .size = g->size },
-            { .binding = 22, .buffer = g->counters, .size = 64 }
+            { .binding = 22, .buffer = g->state, .size = 64 },
+            { .binding = 27, .buffer = g->instances, .size = g->instances_size }
         };
-        uint32_t capacity = (uint32_t)(g->size / (BOX_GRASS_LODS * 64u));
         box_gpu_compute_bind_group(pass, 0, box_gpu_group_find(gpu, &r->grass_groups, c->frame,
-            r->grass_layout, blades, 4), 1, &offset);
+            r->grass_layout, blades, 5), 1, &offset);
         box_gpu_compute_bind_pipeline(pass, grass);
-        box_gpu_compute_dispatch(pass, (capacity + BOX_GPU_RECEIVERS_GROUP - 1) /
+        box_gpu_compute_dispatch(pass, (g->capacity + BOX_GPU_RECEIVERS_GROUP - 1) /
             BOX_GPU_RECEIVERS_GROUP, BOX_GRASS_LODS, 1);
     }
 

@@ -132,9 +132,9 @@ typedef struct box_render_gpu_counters_t {
                                  *   timestamp queries */
     int64_t atmosphere_passes[BOX_RENDER_ATMOS_PASSES]; /**< Passes whose GPU time
                                  *   atmosphere_ns holds */
-    int64_t grass_passes;       /**< Compute passes placing grass blades: per frame one per lit
-                                 *   view with a Grass, one before the depth pyramid of an occlusion
-                                 *   culled view for its cascades, and those for light tiles */
+    int64_t grass_passes;       /**< Compute passes of the grass blades: per frame one per lit
+                                 *   view with a Grass, one after the depth pyramid of an
+                                 *   occlusion culled view, and those for light tiles */
     int64_t grass_ns;           /**< GPU time of the grass compute passes and of the passes that
                                  *   draw the blades into the shadows the GPU profile measured,
                                  *   0 without timestamp queries */
@@ -142,18 +142,21 @@ typedef struct box_render_gpu_counters_t {
     int64_t grass_cascades;     /**< Cascades of the directional light the grass blades cast
                                  *   into, one per pass that drew them */
     int64_t grass_tiles;        /**< Spot and point light tiles the grass blades cast into */
-    int64_t grass_generated[BOX_GRASS_LODS]; /**< Blades the grass passes placed in the patches
-                                 *   the views saw, per level of detail, read back */
+    int64_t grass_generated[BOX_GRASS_LODS]; /**< Blades of the caches within the distance of
+                                 *   the patches the views saw, per level of detail, read back */
     int64_t grass_drawn[BOX_GRASS_LODS]; /**< Blades of those the views drew per level of
                                  *   detail, read back */
     int64_t grass_culled_patches; /**< Patches in the frustum of a view that culls by
-                                 *   occlusion that placed no blades as they were behind its
+                                 *   occlusion that drew no blades as they were behind its
                                  *   depth pyramid, read back */
     int64_t grass_culled_blades; /**< Blades in the frustum of such a view dropped as they were
                                  *   behind it, read back */
-    int64_t grass_reads;        /**< Packets whose blades grass_generated, grass_drawn and the
-                                 *   culled patches and blades hold: those rendered while
-                                 *   box_render_gpu_options_t.stats_detail or GPU timing is on */
+    int64_t grass_built_patches; /**< Patches the caches of the grass blades made, read back,
+                                 *   of every packet up to the last readback */
+    int64_t grass_built_blades; /**< Blades of those patches, read back */
+    int64_t grass_reads;        /**< Packets whose blades the grass counts hold: those
+                                 *   rendered while box_render_gpu_options_t.stats_detail or GPU
+                                 *   timing is on */
     int64_t shadow_tiles;       /**< Shadow atlas tiles rendered */
     int64_t shadow_reused;      /**< Shadow atlas tiles kept from an earlier frame instead of
                                  *   rendered */

@@ -1910,7 +1910,9 @@
                     "reused_cascades_keep_casters",
                     "culls_behind_occluder",
                     "occlusion_follows_camera",
-                    "culls_behind_hills"
+                    "culls_behind_hills",
+                    "cache_kept_until_inputs_change",
+                    "follows_terrain_edit"
                 ]
             },
             {

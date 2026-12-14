@@ -1341,7 +1341,7 @@ void box_gpu_draw_views(
         bool masked = prepasses && box_gpu_cull_masked(gpu, slot);
         box_gpu_cull_record(gpu, encoder, slot);
         box_gpu_particles_cull_record(gpu, encoder, slot);
-        box_gpu_grass_record(gpu, encoder, packet, v, slot, prepasses);
+        box_gpu_grass_record(gpu, encoder, packet, v, slot);
 
         if (!masked) {
             box_gpu_shadow_render(gpu, encoder, packet, i, slot);
@@ -1375,10 +1375,6 @@ void box_gpu_draw_views(
 
             if (masked) {
                 box_gpu_shadow_render(gpu, encoder, packet, i, slot);
-            }
-
-            if (occludes) {
-                box_gpu_shadow_grass_late(gpu, encoder, packet, i, slot);
             }
 
             if (ao) {

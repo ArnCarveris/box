@@ -13,12 +13,13 @@
 @group(0) @binding(18) var receiver_out: texture_storage_2d<r32uint, write>;
 @group(0) @binding(19) var<storage, read_write> receiver_kept: array<u32>;
 @group(0) @binding(20) var receiver_blended: texture_depth_2d;
-@group(0) @binding(21) var<storage, read> receiver_blades: array<vec4f>;
+@group(0) @binding(21) var<storage, read> receiver_blades: array<vec4u>;
 @group(0) @binding(22) var<storage, read> receiver_counters: array<u32, 16>;
 @group(0) @binding(23) var<storage, read_write> receiver_blocks: array<vec2u>;
 @group(0) @binding(24) var<storage, read_write> receiver_wide_blocks: array<atomic<u32>>;
 @group(0) @binding(25) var<storage, read_write> receiver_wide_args: array<atomic<u32>, 4>;
 @group(0) @binding(26) var receiver_pyramid: texture_2d<f32>;
+@group(0) @binding(27) var<storage, read> receiver_instances: array<vec4u>;
 
 // Pixels along each axis of a block.
 const RECEIVER_BLOCK: u32 = 8u;
@@ -445,18 +446,21 @@ fn receivers_fill(@builtin(global_invocation_id) id: vec3u) {
 }
 
 // Mark the texels of the masks of a view that the blades of a Grass it draws can cover, a blade
-// per invocation, a row of workgroups per level, each level a third of the blades: a blade
-// reaches no farther from its base than its height plus its width.
+// per invocation, a row of workgroups per level: the blades of the list of the level the cull of
+// the view appended (grass_place.wgsl), the first instance of the lists and the instances a list
+// holds after the draws of the levels. A blade reaches no farther from its base than its height
+// plus its width.
 @compute @workgroup_size(64)
 fn receivers_grass(@builtin(global_invocation_id) id: vec3u) {
     let level = id.y;
-    let capacity = arrayLength(&receiver_blades) / 12u;
+    let capacity = receiver_counters[13];
     if (level >= 3u || id.x >= min(receiver_counters[level * 4u + 1u], capacity)) {
         return;
     }
 
-    let blade = (level * capacity + id.x) * 4u;
-    let base = receiver_blades[blade];
-    let size = receiver_blades[blade + 1u];
-    receiver_sphere(base.xyz, size.x + size.y);
+    let instance = receiver_instances[receiver_counters[12] + level * capacity + id.x];
+    let packed = receiver_blades[instance.x * 2u];
+    let base = vec3f(bitcast<f32>(packed.x), bitcast<f32>(packed.y), bitcast<f32>(packed.z));
+    let size = unpack2x16float(instance.y);
+    receiver_sphere(base, size.x + size.y);
 }

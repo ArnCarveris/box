@@ -1310,3 +1310,106 @@ void Grass_culls_behind_hills(void) {
     ecs_vec_fini_t(NULL, &open, box_render_grass_blade_t);
     ecs_fini(world);
 }
+
+void Grass_cache_kept_until_inputs_change(void) {
+    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs", false, false);
+    ecs_entity_t meadow = gr_lookup(world, "meadow");
+    ecs_entity_t camera = gr_lookup(world, "grass_camera");
+    ecs_singleton_set(world, GpuPanel, { .open = true, .interval = 0 });
+    gr_frames(world, 12);
+
+    // Once made, the blades of a still camera are not made again
+    box_render_gpu_stats_t stats = gr_stats(world);
+    int64_t made = stats.count.grass_built_patches;
+    test_assert(made > 0);
+    test_assert(stats.count.grass_built_blades > 0);
+    gr_frames(world, 12);
+    stats = gr_stats(world);
+    printf("made %d patches, then %d while still\n", (int)made,
+        (int)(stats.count.grass_built_patches - made));
+    test_int(stats.count.grass_built_patches, made);
+
+    // Turning the camera draws other blades but makes none
+    ecs_set(world, camera, Rotation, {-0.25f, 1.2f, 0});
+    gr_frames(world, 12);
+    stats = gr_stats(world);
+    test_int(stats.count.grass_built_patches, made);
+
+    // Moving the camera makes the patches that come into range
+    float eye[3];
+    gr_position(world, camera, eye);
+    ecs_set(world, camera, Position, {eye[0] + 20.0f, eye[1], eye[2]});
+    gr_frames(world, 12);
+    stats = gr_stats(world);
+    int64_t moved = stats.count.grass_built_patches - made;
+    printf("made %d patches after moving\n", (int)moved);
+    test_assert(moved > 0);
+    test_assert(moved < made);
+
+    // Changing the Grass makes them all again
+    made = stats.count.grass_built_patches;
+    gr_shape(world, meadow, 0.5f, 0.3f);
+    gr_frames(world, 12);
+    stats = gr_stats(world);
+    printf("made %d patches after a change of the Grass\n",
+        (int)(stats.count.grass_built_patches - made));
+    test_assert(stats.count.grass_built_patches - made >= moved);
+
+    gr_expect_no_errors(world);
+    ecs_fini(world);
+}
+
+void Grass_follows_terrain_edit(void) {
+    ecs_world_t *world = gr_world("test/assets/grass/terrain.flecs", true, false);
+    ecs_entity_t terrain = gr_lookup(world, "grass_hills");
+    ecs_entity_t grass = gr_lookup(world, "grass_unmasked");
+    ecs_vec_t blades;
+    double origin[3];
+    float focus[3] = {32, 0, 0};
+    float before = 0, after = 0;
+    int32_t i, frame, checked = 0, raised = 0;
+    ecs_vec_init_t(NULL, &blades, box_render_grass_blade_t, 0);
+    gr_terrain_wait(world, terrain);
+    gr_blades(world, grass, &blades);
+    test_assert(ecs_vec_count(&blades) > 0);
+    box_terrain_origin(world, terrain, origin);
+    test_bool(box_terrain_height(world, terrain, 32 - origin[0], -origin[2], &before), true);
+
+    // Raise the ground ahead of the camera, the blades there stand on the raised ground
+    ecs_entity_t mound = ecs_new_w_pair(world, EcsChildOf, terrain);
+    ecs_set(world, mound, Position, {32, 0, 0});
+    ecs_set(world, mound, Ellipse, {.radius = {12, 12}});
+    ecs_set(world, mound, TerrainModifier, {.op = ModifierAdd, .height = 3, .falloff = 4,
+        .strength = 1});
+    for (frame = 0; frame < 120; frame ++) {
+        gr_frames(world, 1);
+    }
+
+    gr_terrain_wait(world, terrain);
+    box_terrain_origin(world, terrain, origin);
+    test_bool(box_terrain_height(world, terrain, 32 - origin[0], -origin[2], &after), true);
+    test_assert(after - before > 2.5f);
+    gr_blades(world, grass, &blades);
+    for (i = 0; i < ecs_vec_count(&blades); i ++) {
+        const box_render_grass_blade_t *b = ecs_vec_get_t(&blades,
+            box_render_grass_blade_t, i);
+        float h = 0;
+        if (gr_flat_distance(b, focus) > 24.0f ||
+            !box_terrain_height(world, terrain, b->position[0] - origin[0],
+                b->position[2] - origin[2], &h))
+        {
+            continue;
+        }
+
+        test_assert(fabsf(b->position[1] - ((float)origin[1] + h)) < 0.05f);
+        raised += gr_flat_distance(b, focus) < 10.0f;
+        checked ++;
+    }
+
+    printf("checked %d of %d, %d on the mound\n", checked, ecs_vec_count(&blades), raised);
+    test_assert(checked > 100);
+    test_assert(raised > 20);
+    gr_expect_no_errors(world);
+    ecs_vec_fini_t(NULL, &blades, box_render_grass_blade_t);
+    ecs_fini(world);
+}

@@ -224,7 +224,8 @@ static void box_fps_gpu_resources(
     out->time.pcg_ms = box_fps_gpu_rate(c->pcg_ns, base->pcg_ns, n) * 1e-6;
 }
 
-/** Fill the grass stats from the blades read back, per packet whose counts arrived.
+/** Fill the grass stats from the blades read back, per packet whose counts arrived, and the
+ * patches the caches made per packet.
  *
  * @param now The counters of the renderer
  * @param base The counters at the last update
@@ -243,6 +244,10 @@ static void box_fps_gpu_grass(
         now->grass_culled_patches, base->grass_culled_patches, reads);
     out->culled_blades = box_fps_gpu_rate(
         now->grass_culled_blades, base->grass_culled_blades, reads);
+    out->built_patches = box_fps_gpu_rate(
+        now->grass_built_patches, base->grass_built_patches, n);
+    out->built_blades = box_fps_gpu_rate(
+        now->grass_built_blades, base->grass_built_blades, n);
     for (i = 0; i < BOX_GRASS_LODS; i ++) {
         levels[i]->generated = box_fps_gpu_rate(
             now->grass_generated[i], base->grass_generated[i], reads);

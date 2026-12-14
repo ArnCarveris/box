@@ -586,7 +586,7 @@ void box_gpu_shadow_render(
 
         if ((cs->grass & (1u << i)) && !delta) {
             box_gpu_grass_shadow(gpu, encoder, v, i, layers[i], (const float*)ecs_vec_get_t(
-                &gpu->shadows->cascade_blocks.data, uint8_t, offset), false);
+                &gpu->shadows->cascade_blocks.data, uint8_t, offset));
             gpu->pending.shadow_cascades_kept ++;
             continue;
         }
@@ -620,7 +620,7 @@ void box_gpu_shadow_render(
 
         if (!delta || (cs->grass & (1u << i))) {
             box_gpu_grass_shadow(gpu, encoder, v, i, layers[i], (const float*)ecs_vec_get_t(
-                &gpu->shadows->cascade_blocks.data, uint8_t, offset), false);
+                &gpu->shadows->cascade_blocks.data, uint8_t, offset));
         }
 
         if (delta) {
@@ -635,41 +635,6 @@ void box_gpu_shadow_render(
             store->casters_valid |= cs->live & (1u << i);
         } else if (store) {
             store->casters_valid &= ~(1u << i);
-        }
-    }
-
-done:
-    return;
-}
-
-void box_gpu_shadow_grass_late(
-    box_gpu_t *gpu,
-    WGPUCommandEncoder encoder,
-    const box_render_packet_t *packet,
-    int32_t index,
-    int32_t slot)
-{
-    const box_render_view_t *v = ecs_vec_get_t(&packet->views, box_render_view_t, index);
-    const box_gpu_cascade_slot_t *cs = box_gpu_cascade_slot(gpu, slot);
-    const box_gpu_cascade_store_t *store = cs && cs->store >= 0
-        ? ecs_vec_get_t(&gpu->shadows->cascade_stores, box_gpu_cascade_store_t, cs->store)
-        : NULL;
-    WGPUTextureView const *layers = store ? store->map.layers : gpu->shadows->map.layers;
-    int32_t i;
-    if (!v->shadows.enabled || !cs || !gpu->shadows->cascade_blocks.buffer) {
-        goto done;
-    }
-
-    if (!store && box_gpu_shadow_binding(gpu, v) != gpu->shadows->map.array) {
-        goto done;
-    }
-
-    for (i = 0; i < v->shadows.cascades; i ++) {
-        uint32_t offset = (uint32_t)((slot * BOX_RENDER_SHADOW_CASCADES + i) *
-            BOX_GPU_CASCADE_STRIDE);
-        if ((cs->renders | cs->grass) & (1u << i)) {
-            box_gpu_grass_shadow(gpu, encoder, v, i, layers[i], (const float*)ecs_vec_get_t(
-                &gpu->shadows->cascade_blocks.data, uint8_t, offset), true);
         }
     }
 

@@ -461,23 +461,6 @@ void box_gpu_shadow_render(
     int32_t index,
     int32_t slot);
 
-/** Record the passes that draw the blades the late compute pass of a view placed to cast shadows
- * (box_gpu_grass_record_late) into every cascade that renders in the packet or that
- * box_gpu_shadow_render restored, after its casters. Nothing when its first pass placed them.
- *
- * @param gpu The backend
- * @param encoder The encoder of the frame
- * @param index Index of the view in the packet
- * @param packet The packet
- * @param slot Slot of the view in the view buffer
- */
-void box_gpu_shadow_grass_late(
-    box_gpu_t *gpu,
-    WGPUCommandEncoder encoder,
-    const box_render_packet_t *packet,
-    int32_t index,
-    int32_t slot);
-
 /** Write the uniforms of one cascade of a shadow lookup.
  *
  * @param u The view uniforms
