@@ -907,7 +907,7 @@ static void box_transition_send_slot(
         ecs_vec_get_t(&p->batches, box_render_batch_t, b->record)->bounds = false;
     }
 
-    if (range && d->shadow_record && box_draws_caster(b)) {
+    if (range && box_draws_shadow_records(d, b)) {
         box_draws_range_region(world, b, slot, range, rel, ecs_vec_append_t(
             NULL, &s->shadow_regions, box_render_shadow_region_t));
     }
@@ -971,7 +971,7 @@ static void box_transition_send_slots(
         glm_mat4_copy(rel, animated->rel);
         const box_transition_slot_t *slot = owner
             ? box_transitions_slot(owner, BOX_RENDER_TRANSITION_BOX_SHADOW) : NULL;
-        if (slot && range && d->shadow_record && b->alive && box_draws_caster(b) &&
+        if (slot && range && b->alive && box_draws_shadow_records(d, b) &&
             (slot->present
                 ? box_draws_box_shadow_bound(world, item->entity, slot->lo, slot->hi, instance)
                 : box_draws_box_shadow_instance(world, item->entity, instance)))
@@ -1055,7 +1055,7 @@ static void box_transition_shadows(
 {
     int32_t l;
     ecs_vec_t *lists[2] = { &s->shadow_regions, &s->shadow_last };
-    for (l = 0; d->shadow_record && l < 2; l ++) {
+    for (l = 0; d->shadow_record && d->shadow_dynamic && l < 2; l ++) {
         int32_t count = ecs_vec_count(lists[l]);
         if (count) {
             ecs_os_memcpy_n(ecs_vec_grow_t(NULL, &d->shadow_regions,
@@ -1252,7 +1252,7 @@ static void box_transition_send_mesh(
     box_transitions_fade_target(s, fade, p->time, &target);
     box_transition_send_material(s, p, BOX_RENDER_TRANSITION_SHADING, &target, offset);
     box_draw_batch_t *b = box_draws_batch(d, ds->batch);
-    if (d->shadow_record && b->key.cutout && box_draws_caster(b)) {
+    if (b->key.cutout && box_draws_shadow_records(d, b)) {
         box_draws_shadow_slot(world, d, b, ds->slot, 0);
     }
 done:
@@ -1519,8 +1519,8 @@ static void box_transition_send_poses(
     int32_t i, count = ecs_vec_count(&s->items);
     ecs_vec_set_count_t(NULL, &s->rels, mat4, count);
     ecs_vec_set_count_t(NULL, &s->ranges, box_draw_transition_range_t,
-        d->shadow_record ? count : 0);
-    if (d->shadow_record) {
+        d->shadow_dynamic ? count : 0);
+    if (d->shadow_dynamic) {
         box_transition_casting(world, s, d, count);
     }
 
@@ -1529,7 +1529,7 @@ static void box_transition_send_poses(
             &s->items, box_transition_item_t, i);
         vec4 *rel = *ecs_vec_get_t(&s->rels, mat4, i);
         vec4 *up = item->up >= 0 ? *ecs_vec_get_t(&s->rels, mat4, item->up) : NULL;
-        box_draw_transition_range_t *range = d->shadow_record &&
+        box_draw_transition_range_t *range = d->shadow_dynamic &&
             *ecs_vec_get_t(&s->casting, bool, i)
             ? ecs_vec_get_t(&s->ranges, box_draw_transition_range_t, i) : NULL;
         const box_draw_transition_range_t *up_range = range && item->up >= 0

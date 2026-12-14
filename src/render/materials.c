@@ -19,6 +19,7 @@
 #include "draw_water.h"
 #include "packet_material.h"
 #include "packet_water.h"
+#include "shadows.h"
 #include <math.h>
 
 /** Slot of the default material */
@@ -1536,4 +1537,28 @@ done:
 
     box_draws_water_waves_upload(m, p);
     ecs_vec_clear(&m->dirty);
+}
+
+ecs_vec_t* box_render_draws_shadow_regions(
+    const ecs_world_t *world)
+{
+    box_render_draws_t *d = box_draws_state(world);
+
+    return d && d->shadow_record ? &d->shadow_regions : NULL;
+}
+
+void box_render_draws_shadow_record(
+    const ecs_world_t *world,
+    bool record,
+    bool dynamic)
+{
+    box_render_draws_t *d = box_draws_state(world);
+    if (d) {
+        d->shadow_record = record;
+        d->shadow_dynamic = record && dynamic;
+        if (!record) {
+            ecs_vec_clear(&d->shadow_regions);
+            box_draws_material_shadows_clear(d);
+        }
+    }
 }

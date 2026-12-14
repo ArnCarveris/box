@@ -301,7 +301,7 @@ static void box_draws_card_write(
     box_draw_batch_t *b = box_draws_batch(d, s->batch);
     box_render_transform_t *transform = box_draws_slot_transform(b, s->slot);
     box_render_transform_t was = *transform;
-    bool record = d->shadow_record && box_draws_caster(b);
+    bool record = box_draws_shadow_records(d, b);
     WorldTransform buf;
     if (kinds & BOX_DRAW_TRANSFORM) {
         box_draws_transform(transform, box_transform_world(world, inst, &buf),

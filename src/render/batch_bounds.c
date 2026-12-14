@@ -284,7 +284,7 @@ void box_draws_shadow_movers(
 {
     box_mesh_cache_t *cache = NULL;
     int32_t i, g, r, k, count = ecs_vec_count(&d->batches);
-    if (!d->shadow_record || !ecs_vec_count(&d->movers_moved)) {
+    if (!d->shadow_record || !d->shadow_dynamic || !ecs_vec_count(&d->movers_moved)) {
         goto done;
     }
 
@@ -521,7 +521,7 @@ void box_draws_wind(
             box_draws_wind_region(d, b, cache, glm_max(was, reach), range);
         }
 
-        if (b->ready && (moved || b->key.skin)) {
+        if (d->shadow_dynamic && b->ready && (moved || b->key.skin)) {
             box_draws_wind_region(d, b, cache, glm_max(was, reach), NULL);
         }
     }

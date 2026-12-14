@@ -495,6 +495,14 @@ bool box_draws_dynamic_caster(
         b->key.range[0] > 0.0f || b->key.range[1] > 0.0f;
 }
 
+bool box_draws_shadow_records(
+    const box_render_draws_t *d,
+    const box_draw_batch_t *b)
+{
+    return d->shadow_record && box_draws_caster(b) &&
+        (d->shadow_dynamic || !box_draws_dynamic_caster(b));
+}
+
 void box_draws_shadow_region(
     const ecs_world_t *world,
     box_render_draws_t *d,
@@ -504,7 +512,7 @@ void box_draws_shadow_region(
     int32_t change)
 {
     box_render_shadow_region_t region;
-    if (d->shadow_record && box_draws_caster(b) &&
+    if (box_draws_shadow_records(d, b) &&
         box_draws_shadow_bounds(world, b, d->origin, transform, transform, surface, &region))
     {
         region.change = (int8_t)change;
@@ -534,8 +542,7 @@ static void box_draws_shadow_batch(
     box_draw_batch_t *b)
 {
     int32_t i;
-    for (i = 0; d->shadow_record && box_draws_caster(b) &&
-        i < ecs_vec_count(&b->entities); i ++)
+    for (i = 0; box_draws_shadow_records(d, b) && i < ecs_vec_count(&b->entities); i ++)
     {
         box_draws_shadow_slot(world, d, b, i, 0);
     }
@@ -1682,7 +1689,7 @@ static void box_draws_fill_transform(
                 t, NULL, BOX_DRAW_TRANSFORM);
         }
 
-        if (!box_draws_is_2d(b) && d->shadow_record &&
+        if (!box_draws_is_2d(b) && box_draws_shadow_records(d, b) &&
             ecs_os_memcmp_t(&was, out, box_render_transform_t))
         {
             const box_render_surface_t *surface = box_draws_slot_surface(b, slots[i].slot);

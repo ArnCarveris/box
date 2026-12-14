@@ -816,7 +816,7 @@ void box_lights_shadows(
     box_render_packet_t *p)
 {
     int32_t i;
-    bool record = false;
+    bool record = false, tiles;
     l->regions = box_render_draws_shadow_regions(world);
     if (l->regions) {
         box_render_shadow_regions_cancel(l->regions);
@@ -843,9 +843,10 @@ void box_lights_shadows(
         l->regions = NULL;
     }
 
+    tiles = record;
     for (i = 0; i < ecs_vec_count(&p->views) && !record; i ++) {
         record = ecs_vec_get_t(&p->views, box_render_view_t, i)->shadow_settings.enabled;
     }
 
-    box_render_draws_shadow_record(world, record);
+    box_render_draws_shadow_record(world, record, tiles);
 }

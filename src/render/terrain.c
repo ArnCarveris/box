@@ -429,7 +429,7 @@ static bool RenderTerrainDrawile(
     was_surface = *own;
     *transform = model;
     *own = surface;
-    if (!d->shadow_record || !box_draws_caster(b)) {
+    if (!box_draws_shadow_records(d, b)) {
         goto done;
     }
 

@@ -88,10 +88,12 @@ ecs_vec_t* box_render_draws_shadow_regions(
  *
  * @param world The world
  * @param record Whether to record them
+ * @param dynamic Whether to also record those of the dynamic casters, which only the tiles read
  */
 void box_render_draws_shadow_record(
     const ecs_world_t *world,
-    bool record);
+    bool record,
+    bool dynamic);
 
 /** Get the offset a LightCookie moves its pattern by at a time: its offset plus its velocity
  * times the time, computed in double precision and wrapped to [0, size) on each axis.

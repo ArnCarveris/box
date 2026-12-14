@@ -1083,7 +1083,7 @@ static void box_draws_shadow_update(
     const box_render_surface_t *surface = box_draws_slot_surface(b, slot);
     box_render_transform_t was_world, now_world;
     const uint32_t *mover = box_draws_slot_mover(b, slot);
-    if (!d->shadow_record || !box_draws_caster(b)) {
+    if (!box_draws_shadow_records(d, b)) {
         goto done;
     }
 
@@ -1231,7 +1231,7 @@ write:
     }
 
     kinds &= box_draws_batch_kinds(b);
-    if (kept && d->shadow_record && box_draws_caster(b)) {
+    if (kept && box_draws_shadow_records(d, b)) {
         const box_render_surface_t *surface = box_draws_slot_surface(b, s->slot);
         was_transform = *box_draws_slot_transform(b, s->slot);
         if (surface) {
@@ -1964,28 +1964,6 @@ box_render_draws_t* box_draws_state(
     const ecs_world_t *world)
 {
     return box_types_fini(world) ? NULL : box_state(world, RenderDraws);
-}
-
-ecs_vec_t* box_render_draws_shadow_regions(
-    const ecs_world_t *world)
-{
-    box_render_draws_t *d = box_draws_state(world);
-
-    return d && d->shadow_record ? &d->shadow_regions : NULL;
-}
-
-void box_render_draws_shadow_record(
-    const ecs_world_t *world,
-    bool record)
-{
-    box_render_draws_t *d = box_draws_state(world);
-    if (d) {
-        d->shadow_record = record;
-        if (!record) {
-            ecs_vec_clear(&d->shadow_regions);
-            box_draws_material_shadows_clear(d);
-        }
-    }
 }
 
 void box_render_draws_stats(

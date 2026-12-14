@@ -986,7 +986,10 @@ typedef struct box_render_draws_t {
     ecs_vec_t shadow_materials; /**< uint32_t, slots of the material table whose cutoff or UV
                                  *   transform, which alpha tested casters read, changed in this
                                  *   extract while recording */
-    bool shadow_record;         /**< Record shadow_regions, while a scene keeps shadow tiles */
+    bool shadow_record;         /**< Record shadow_regions, while a scene keeps shadow tiles or
+                                 *   a view renders shadows */
+    bool shadow_dynamic;        /**< Also record those of dynamic casters and of where the wind
+                                 *   moves casters, while a scene keeps shadow tiles */
     bool wind_blew;             /**< The wind blew in the last extract, so the swaying casters
                                  *   render their shadows once more where they came to rest */
     uint32_t sways;             /**< Changes of a WindSway since the start, which date the

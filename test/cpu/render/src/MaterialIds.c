@@ -1268,7 +1268,7 @@ static ecs_vec_t* regions_of(
     ecs_entity_t lights = ecs_lookup(world, "box.render.extract.Lights");
     test_assert(lights != 0);
     ecs_enable(world, lights, false);
-    box_render_draws_shadow_record(world, true);
+    box_render_draws_shadow_record(world, true, true);
     ecs_vec_t *result = box_render_draws_shadow_regions(world);
     test_assert(result != NULL);
 

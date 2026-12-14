@@ -111,6 +111,18 @@ bool box_draws_caster(
 bool box_draws_dynamic_caster(
     const box_draw_batch_t *b);
 
+/** Check whether the draw extract records the shadow regions of the changes of a batch: a
+ * caster batch while it records them, a dynamic caster only while a scene keeps shadow tiles,
+ * as the cascades draw those in every frame instead of keeping them.
+ *
+ * @param d The state
+ * @param b The batch
+ * @return Whether its changes record their regions
+ */
+bool box_draws_shadow_records(
+    const box_render_draws_t *d,
+    const box_draw_batch_t *b);
+
 /** Compute the world bounds of a slot of a batch at every transform that lies, element by
  * element, between two transforms: those of its local bounds, from its surface record for a
  * surface instance or else from the mesh of the batch. Equal transforms give one transform.

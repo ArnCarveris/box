@@ -377,7 +377,7 @@ static int32_t box_draws_placed_add(
     box_draws_transform(box_draws_slot_transform(b, s->slot), &world_transform, &part->shape);
     box_draws_mesh_shading(box_draws_slot_mesh_shading(b, s->slot), part->material_id,
         &material);
-    if (d->shadow_record && box_draws_caster(b)) {
+    if (box_draws_shadow_records(d, b)) {
         box_draws_shadow_slot(world, d, b, s->slot, 1);
     }
 
