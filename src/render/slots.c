@@ -313,13 +313,12 @@ static void box_draws_card_write(
             box_draws_material_id(world, d, imp->card, false, false), b->key.planet), material);
     }
 
+    bool moved = ecs_os_memcmp_t(&was, transform, box_render_transform_t) != 0;
     if (record && !kept) {
-        box_draws_shadow_slot(world, d, b, s->slot);
-    } else if (record && ((kinds & BOX_DRAW_SHADING) ||
-        ecs_os_memcmp_t(&was, transform, box_render_transform_t)))
-    {
-        box_draws_shadow_region(world, d, b, &was, NULL);
-        box_draws_shadow_region(world, d, b, transform, NULL);
+        box_draws_shadow_slot(world, d, b, s->slot, 1);
+    } else if (record && ((kinds & BOX_DRAW_SHADING) || moved)) {
+        box_draws_shadow_region(world, d, b, &was, NULL, moved ? -1 : 0);
+        box_draws_shadow_region(world, d, b, transform, NULL, moved ? 1 : 0);
     }
 
     box_draws_slot_changed(b, s->slot, kinds);

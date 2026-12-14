@@ -45,15 +45,26 @@ typedef struct box_render_shadow_place_t {
 
 /** A region a shadow caster covered or covers after a change: it moved, was added or removed,
  * changed mesh, scale or surface, started or stopped casting, or, alpha tested, changed what its
- * alpha test reads: its alpha, the cutoff, VertexReveal or UV transform of its material or its
- * albedo image */
+ * alpha test reads: alpha, cutoff, VertexReveal, UV transform or albedo image of its material */
 typedef struct box_render_shadow_region_t {
     ecs_entity_t scene;     /**< Scene root of the caster, 0 for the default scene */
     float min[3];           /**< Minimum corner of its world bounds */
     float max[3];           /**< Maximum corner of its world bounds */
     bool dynamic;           /**< The caster is a dynamic caster (box_draws_dynamic_caster),
                              *   which the cascades draw in every frame instead of caching */
+    int8_t change;          /**< 1 when the caster appeared in the region, -1 when it left it,
+                             *   0 when it changed there */
+    uint64_t caster;        /**< Hash of the shadow the caster casts in the region, 0 when no
+                             *   other change cancels it (box_render_shadow_regions_cancel) */
 } box_render_shadow_region_t;
+
+/** Drop the pairs of regions where a caster left and an identical caster appeared, as when a
+ * placed record becomes an entity: the shadow is the same.
+ *
+ * @param regions box_render_shadow_region_t, the regions of the changes of an extract
+ */
+void box_render_shadow_regions_cancel(
+    ecs_vec_t *regions);
 
 /** Get the regions the shadow casters of a world covered before and after their changes since
  * the light extract last took them, recorded on the main thread by the draw extract.

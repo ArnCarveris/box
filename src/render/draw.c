@@ -1087,12 +1087,12 @@ static void box_draws_shadow_update(
         goto done;
     }
 
+    bool moved = was_transform && (ecs_os_memcmp_t(was_transform, transform,
+        box_render_transform_t) || (surface && ecs_os_memcmp_t(was_surface, surface,
+        box_render_surface_t)));
     if (!was_transform) {
-        box_draws_shadow_slot(world, d, b, slot);
-    } else if (ecs_os_memcmp_t(was_transform, transform, box_render_transform_t) ||
-        (surface && ecs_os_memcmp_t(was_surface, surface, box_render_surface_t)) ||
-        (b->key.cutout && (kinds & BOX_DRAW_SHADING)))
-    {
+        box_draws_shadow_slot(world, d, b, slot, 1);
+    } else if (moved || (b->key.cutout && (kinds & BOX_DRAW_SHADING))) {
         if (mover) {
             const box_render_transform_t *pose =
                 &box_draws_mover(d, *mover & BOX_RENDER_MOVER_INDEX)->pose;
@@ -1102,8 +1102,8 @@ static void box_draws_shadow_update(
             transform = &now_world;
         }
 
-        box_draws_shadow_region(world, d, b, was_transform, was_surface);
-        box_draws_shadow_region(world, d, b, transform, surface);
+        box_draws_shadow_region(world, d, b, was_transform, was_surface, moved ? -1 : 0);
+        box_draws_shadow_region(world, d, b, transform, surface, moved ? 1 : 0);
     }
 
 done:

@@ -500,12 +500,23 @@ void box_draws_shadow_region(
     box_render_draws_t *d,
     const box_draw_batch_t *b,
     const box_render_transform_t *transform,
-    const box_render_surface_t *surface)
+    const box_render_surface_t *surface,
+    int32_t change)
 {
     box_render_shadow_region_t region;
     if (d->shadow_record && box_draws_caster(b) &&
         box_draws_shadow_bounds(world, b, d->origin, transform, transform, surface, &region))
     {
+        region.change = (int8_t)change;
+        if (change && !b->key.cutout && !region.dynamic) {
+            box_draw_key_t key = b->key;
+            key.placed = false;
+            region.caster = box_hash_bytes(box_hash_bytes(BOX_HASH_SEED, &key,
+                ECS_SIZEOF(box_draw_key_t)), transform, ECS_SIZEOF(box_render_transform_t));
+            region.caster = surface ? box_hash_bytes(region.caster, surface,
+                ECS_SIZEOF(box_render_surface_t)) : region.caster;
+        }
+
         *ecs_vec_append_t(NULL, &d->shadow_regions, box_render_shadow_region_t) = region;
     }
 }
@@ -526,7 +537,7 @@ static void box_draws_shadow_batch(
     for (i = 0; d->shadow_record && box_draws_caster(b) &&
         i < ecs_vec_count(&b->entities); i ++)
     {
-        box_draws_shadow_slot(world, d, b, i);
+        box_draws_shadow_slot(world, d, b, i, 0);
     }
 }
 
@@ -551,7 +562,7 @@ static void box_draws_shadow_materials(
             uint32_t material = box_draws_slot_mesh_shading(b, j)->material &
                 BOX_RENDER_MESH_MATERIAL_MASK;
             if (box_draws_material_shadowed(d, material)) {
-                box_draws_shadow_slot(world, d, b, j);
+                box_draws_shadow_slot(world, d, b, j, 0);
             }
         }
     }
@@ -612,7 +623,7 @@ void box_draws_slot_remove(
     const box_draw_layout_t *layout = &box_draws_batch_store(d, b)->layout;
     int32_t st, last = ecs_vec_count(&b->entities) - 1;
     bool flat = box_draws_is_2d(b);
-    box_draws_shadow_slot(world, d, b, slot);
+    box_draws_shadow_slot(world, d, b, slot, -1);
     if (b->key.mover) {
         box_draws_mover_unref(d, *box_draws_slot_mover(b, slot) & BOX_RENDER_MOVER_INDEX);
     }
@@ -1611,7 +1622,7 @@ static void box_draws_fill_material(
                 &material);
             alpha = box_draws_alpha(&material);
             if (b->key.cutout && (was.material != out->material || was.alpha != out->alpha)) {
-                box_draws_shadow_slot(it->world, d, b, slots[i].slot);
+                box_draws_shadow_slot(it->world, d, b, slots[i].slot, 0);
             }
         }
 
@@ -1675,8 +1686,8 @@ static void box_draws_fill_transform(
             ecs_os_memcmp_t(&was, out, box_render_transform_t))
         {
             const box_render_surface_t *surface = box_draws_slot_surface(b, slots[i].slot);
-            box_draws_shadow_region(it->world, d, b, &was, surface);
-            box_draws_shadow_region(it->world, d, b, out, surface);
+            box_draws_shadow_region(it->world, d, b, &was, surface, -1);
+            box_draws_shadow_region(it->world, d, b, out, surface, 1);
         }
     }
 }

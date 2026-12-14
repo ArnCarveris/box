@@ -23,6 +23,10 @@
  * render the cascade whole */
 #define BOX_GPU_CASCADE_CANDIDATES (64)
 
+/** Cells along each axis of a cascade that the regions of its changed casters mark when there are
+ * more than BOX_GPU_CASCADE_CANDIDATES of them, at most 32 */
+#define BOX_GPU_CASCADE_CELLS (32)
+
 void box_gpu_cascade_store_free(
     box_gpu_cascade_store_t *store)
 {
@@ -555,8 +559,81 @@ static bool box_gpu_cascade_dynamic(
     return result;
 }
 
+/** Add the rectangles of the cells of a cascade that the regions of its changed casters cover,
+ * a rectangle per run of cells along a row, joined with the same run of the rows below it.
+ *
+ * @param store The store
+ * @param m World to the clip space of the window with the depth of the cache
+ * @param n Edge of the cascade in texels
+ * @param rects The rectangles, appended to
+ * @param count Rectangles, raised by those added
+ * @return Whether the runs fit in BOX_GPU_CASCADE_CANDIDATES rectangles
+ */
+static bool box_gpu_cascade_cells(
+    const box_gpu_cascade_store_t *store,
+    mat4 m,
+    int32_t n,
+    box_gpu_cascade_rect_t *rects,
+    int32_t *count)
+{
+    uint32_t rows[BOX_GPU_CASCADE_CELLS] = {0};
+    int32_t i, x, y, first = *count;
+    bool result = true;
+    for (i = 0; i < ecs_vec_count(&store->regions); i ++) {
+        box_gpu_cascade_rect_t r;
+        if (!box_gpu_cascade_region(m, n, ecs_vec_get_t(&store->regions,
+            box_render_shadow_region_t, i), &r))
+        {
+            continue;
+        }
+
+        int32_t x0 = r.x0 * BOX_GPU_CASCADE_CELLS / n, x1 = (r.x1 - 1) * BOX_GPU_CASCADE_CELLS / n;
+        int32_t y0 = r.y0 * BOX_GPU_CASCADE_CELLS / n, y1 = (r.y1 - 1) * BOX_GPU_CASCADE_CELLS / n;
+        uint32_t bits = (uint32_t)((2ull << x1) - (1ull << x0));
+        for (y = y0; y <= y1; y ++) {
+            rows[y] |= bits;
+        }
+    }
+
+    for (y = 0; y < BOX_GPU_CASCADE_CELLS; y ++) {
+        for (x = 0; x < BOX_GPU_CASCADE_CELLS; x ++) {
+            if (!((rows[y] >> x) & 1u) || (x && ((rows[y] >> (x - 1)) & 1u))) {
+                continue;
+            }
+
+            int32_t end = x;
+            while (end < BOX_GPU_CASCADE_CELLS && ((rows[y] >> end) & 1u)) {
+                end ++;
+            }
+
+            box_gpu_cascade_rect_t run = { x * n / BOX_GPU_CASCADE_CELLS,
+                y * n / BOX_GPU_CASCADE_CELLS, end * n / BOX_GPU_CASCADE_CELLS,
+                (y + 1) * n / BOX_GPU_CASCADE_CELLS };
+            int32_t k = first;
+            while (k < *count && (rects[k].x0 != run.x0 || rects[k].x1 != run.x1 ||
+                rects[k].y1 != run.y0))
+            {
+                k ++;
+            }
+
+            if (k < *count) {
+                rects[k].y1 = run.y1;
+            } else if (*count < BOX_GPU_CASCADE_CANDIDATES) {
+                rects[(*count) ++] = run;
+            } else {
+                result = false;
+                goto done;
+            }
+        }
+    }
+
+done:
+    return result;
+}
+
 /** Plan the rectangles a cascade renders into its cache that keeps its anchor: the strips the
- * window moved onto and the regions of the changed casters, merged.
+ * window moved onto and the regions of the changed casters, merged; more regions than
+ * BOX_GPU_CASCADE_CANDIDATES mark cells (box_gpu_cascade_cells) instead.
  *
  * @param store The store
  * @param plan The plan of the cascade, which receives the rectangles
@@ -565,7 +642,7 @@ static bool box_gpu_cascade_dynamic(
  * @param dx Texels the window moved along light space x since the last packet
  * @param dy Texels the window moved along light space y
  * @return Whether the cache renders whole instead: the rectangles cover more than half its
- * texels, or the changed casters are too many to merge
+ * texels, or the cells of the changed casters are too scattered to merge
  */
 static bool box_gpu_cascade_rects(
     const box_gpu_cascade_store_t *store,
@@ -576,16 +653,18 @@ static bool box_gpu_cascade_rects(
     int32_t dy)
 {
     box_gpu_cascade_rect_t rects[BOX_GPU_CASCADE_CANDIDATES + 2];
-    int32_t i, count = 0;
+    int32_t i, count = 0, regions = ecs_vec_count(&store->regions);
     bool result = true;
     box_gpu_cascade_strips(n, dx, dy, rects, &count);
-    for (i = 0; i < ecs_vec_count(&store->regions); i ++) {
-        if (count >= BOX_GPU_CASCADE_CANDIDATES) {
+    if (regions > BOX_GPU_CASCADE_CANDIDATES) {
+        if (!box_gpu_cascade_cells(store, m, n, rects, &count)) {
             goto done;
         }
-
-        count += box_gpu_cascade_region(m, n, ecs_vec_get_t(&store->regions,
-            box_render_shadow_region_t, i), &rects[count]) ? 1 : 0;
+    } else {
+        for (i = 0; i < regions; i ++) {
+            count += box_gpu_cascade_region(m, n, ecs_vec_get_t(&store->regions,
+                box_render_shadow_region_t, i), &rects[count]) ? 1 : 0;
+        }
     }
 
     if (box_gpu_cascade_merge(rects, &count) * 2 > (int64_t)n * n) {

@@ -1,6 +1,7 @@
 /**
  * @file render/shadows.c
- * @brief Shadow settings of the views of a packet, cascade splits and cascade fitting.
+ * @brief Shadow settings of the views of a packet, cascade splits and cascade fitting, and the
+ * regions of changed casters that cancel out.
  *
  * The main thread resolves View.shadows and splits the shadowed view depths into cascades;
  * the renderer fits each cascade to its target with box_render_shadow_cascade, because the
@@ -264,6 +265,63 @@ static void box_shadows_view(
     out->refresh_budget = s.refresh_budget;
     box_render_shadow_splits(near_, distance, s.split_lambda, s.cascades, out->splits);
     glm_vec3_normalize_to(v->lights.sun, out->direction);
+done:
+    return;
+}
+
+/** Order regions by caster, then those the caster left before those it appeared in.
+ *
+ * @param a A region
+ * @param b Another region
+ * @return Negative, zero or positive when a sorts before, with or after b
+ */
+static int box_shadow_region_compare(
+    const void *a,
+    const void *b)
+{
+    const box_render_shadow_region_t *ra = a, *rb = b;
+    int result = (ra->caster > rb->caster) - (ra->caster < rb->caster);
+    if (!result) {
+        result = ra->change - rb->change;
+    }
+
+    return result;
+}
+
+void box_render_shadow_regions_cancel(
+    ecs_vec_t *regions)
+{
+    box_render_shadow_region_t *r = ecs_vec_first_t(regions, box_render_shadow_region_t);
+    int32_t i, count = ecs_vec_count(regions), kept = 0;
+    for (i = 0; i < count && !(r[i].caster && r[i].change); i ++) {
+    }
+
+    if (i == count) {
+        goto done;
+    }
+
+    qsort(r, (size_t)count, sizeof(box_render_shadow_region_t), box_shadow_region_compare);
+    for (i = 0; i < count; ) {
+        int32_t end = i, left = 0, appeared = 0, k;
+        while (end < count && r[end].caster == r[i].caster) {
+            left += r[end].change < 0;
+            appeared += r[end].change > 0;
+            end ++;
+        }
+
+        int32_t pairs = r[i].caster ? (left < appeared ? left : appeared) : 0;
+        for (k = i; k < end; k ++) {
+            bool cancel = (r[k].change < 0 && k - i < pairs) ||
+                (r[k].change > 0 && k - (end - appeared) < pairs);
+            if (!cancel) {
+                r[kept ++] = r[k];
+            }
+        }
+
+        i = end;
+    }
+
+    ecs_vec_set_count_t(NULL, regions, box_render_shadow_region_t, kept);
 done:
     return;
 }

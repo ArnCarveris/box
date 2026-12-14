@@ -799,6 +799,8 @@
                     "static_scene_renders_no_casters",
                     "moved_caster_renders_its_region",
                     "added_and_removed_casters",
+                    "replaced_caster_renders_only_a_change",
+                    "many_changed_casters_render_their_cells",
                     "camera_scroll_keeps_shadows",
                     "camera_jump_keeps_shadows",
                     "moving_light_within_budget",

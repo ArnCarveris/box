@@ -270,6 +270,89 @@ void CascadeReuse_added_and_removed_casters(void) {
     ecs_fini(s.world);
 }
 
+void CascadeReuse_replaced_caster_renders_only_a_change(void) {
+    // lighting/shadows
+    reuse_scene_t s;
+    unsigned char *px = NULL;
+    ShadowSettings settings = reuse_settings(2, 2);
+    reuse_scene(&settings, &s);
+    reuse_frame(&s);
+    reuse_frame(&s);
+
+    // the slab is deleted and an identical one takes its place in the same frame: its shadow did
+    // not change, so the cascades render nothing
+    ecs_delete(s.world, s.caster);
+    ecs_entity_t e = ecs_new(s.world);
+    ecs_set(s.world, e, Position, {-3, 5, 0});
+    ecs_set(s.world, e, Box, {1.5f, 0.2f, 1.5f});
+    reuse_frame_t f = reuse_frame_to(&s, "reuse_replaced.png", &px);
+    test_int(f.whole, 0);
+    test_int(f.kept, 2);
+    test_int(f.draws, 0);
+    test_assert(px[(32 * REUSE_SIZE + 15) * 4] < 30);
+    test_assert(px[(32 * REUSE_SIZE + 48) * 4] > 200);
+    stbi_image_free(px);
+
+    // a cylinder of the same size takes the place of the slab: its shadow differs, so its region
+    // renders, and the corner of the slab the round shadow leaves is lit
+    ecs_delete(s.world, e);
+    e = ecs_new(s.world);
+    ecs_set(s.world, e, Position, {-3, 5, 0});
+    ecs_set(s.world, e, Cylinder, {.length = 0.2f, .radius = 0.75f});
+    f = reuse_frame_to(&s, "reuse_cylinder.png", &px);
+    test_int(f.whole, 0);
+    test_int(f.kept, 2);
+    test_assert(f.draws > 0);
+    test_assert(px[(32 * REUSE_SIZE + 15) * 4] < 30);
+    test_assert(px[(32 * REUSE_SIZE + 48) * 4] > 200);
+    stbi_image_free(px);
+
+    ecs_fini(s.world);
+}
+
+void CascadeReuse_many_changed_casters_render_their_cells(void) {
+    // lighting/shadows
+    reuse_scene_t s;
+    unsigned char *px = NULL;
+    int32_t i, r, visible = 0;
+    ShadowSettings settings = reuse_settings(1, 2);
+    reuse_scene(&settings, &s);
+    reuse_frame(&s);
+    reuse_frame(&s);
+
+    // a hundred casters appear in a cluster at x = 3, more than a cascade merges one by one:
+    // the cells they cover render, not the slab at x = -3
+    for (i = 0; i < 100; i ++) {
+        ecs_entity_t e = ecs_new(s.world);
+        ecs_set(s.world, e, Position, {2.5f + 0.1f * (float)(i % 10), 5,
+            -0.5f + 0.1f * (float)(i / 10)});
+        ecs_set(s.world, e, Box, {0.12f, 0.1f, 0.12f});
+    }
+
+    reuse_frame_t f = reuse_frame_to(&s, "reuse_cells.png", &px);
+    test_int(f.whole, 0);
+    test_int(f.kept, 1);
+    test_assert(px[(32 * REUSE_SIZE + 48) * 4] < 30);
+    test_assert(px[(32 * REUSE_SIZE + 15) * 4] < 30);
+    test_assert(px[(32 * REUSE_SIZE + 32) * 4] > 200);
+    stbi_image_free(px);
+    for (r = 0; r < BOX_GPU_CASCADE_RECTS; r ++) {
+        box_render_cull_stats_t one = {0};
+        if (box_render_gpu_cull_frustum(s.world, s.view, BOX_GPU_CASCADE_STATIC(0, r), &one)) {
+            visible += one.visible;
+        }
+    }
+
+    test_assert(visible >= 100);
+    test_assert(visible <= 101);
+
+    f = reuse_frame(&s);
+    test_int(f.whole, 0);
+    test_int(f.draws, 0);
+
+    ecs_fini(s.world);
+}
+
 void CascadeReuse_camera_scroll_keeps_shadows(void) {
     // lighting/shadows
     reuse_scene_t s;

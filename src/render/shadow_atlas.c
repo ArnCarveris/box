@@ -818,6 +818,10 @@ void box_lights_shadows(
     int32_t i;
     bool record = false;
     l->regions = box_render_draws_shadow_regions(world);
+    if (l->regions) {
+        box_render_shadow_regions_cancel(l->regions);
+    }
+
     box_lights_collect_atlases(world, l);
     for (i = 0; i < ecs_vec_count(&l->scenes); i ++) {
         box_light_scene_t *s = ecs_vec_get_t(&l->scenes, box_light_scene_t, i);

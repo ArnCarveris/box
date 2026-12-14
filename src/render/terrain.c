@@ -434,10 +434,10 @@ static bool RenderTerrainDrawile(
     }
 
     if (fresh) {
-        box_draws_shadow_slot(world, d, b, slot);
+        box_draws_shadow_slot(world, d, b, slot, 1);
     } else {
-        box_draws_shadow_region(world, d, b, &was_transform, &was_surface);
-        box_draws_shadow_region(world, d, b, transform, own);
+        box_draws_shadow_region(world, d, b, &was_transform, &was_surface, -1);
+        box_draws_shadow_region(world, d, b, transform, own, 1);
     }
 
 done:

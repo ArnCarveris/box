@@ -121,7 +121,7 @@ typedef struct box_gpu_shadow_blocks_t {
 
 /** Regions of changed casters a cascade store holds until its view renders; more render its
  * cascades whole */
-#define BOX_GPU_CASCADE_REGIONS (1024)
+#define BOX_GPU_CASCADE_REGIONS (65536)
 
 /** Uniforms of the pass that restores the static casters of a cascade from its cache into its
  * layer of the shadow map, Restore of etc/shaders/shadow.wgsl */

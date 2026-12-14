@@ -570,11 +570,12 @@ void box_draws_shadow_slot(
     const ecs_world_t *world,
     box_render_draws_t *d,
     box_draw_batch_t *b,
-    int32_t slot)
+    int32_t slot,
+    int32_t change)
 {
     box_render_transform_t tmp;
     if (d->shadow_record && box_draws_caster(b)) {
         box_draws_shadow_region(world, d, b, box_draws_slot_world(d, b, slot, &tmp),
-            box_draws_slot_surface(b, slot));
+            box_draws_slot_surface(b, slot), change);
     }
 }

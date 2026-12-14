@@ -143,13 +143,15 @@ bool box_draws_shadow_bounds(
  * @param b The batch
  * @param transform The transform of the slot
  * @param surface The surface of the slot
+ * @param change 1 when the caster appears there, -1 when it leaves, 0 when it changes there
  */
 void box_draws_shadow_region(
     const ecs_world_t *world,
     box_render_draws_t *d,
     const box_draw_batch_t *b,
     const box_render_transform_t *transform,
-    const box_render_surface_t *surface);
+    const box_render_surface_t *surface,
+    int32_t change);
 
 /** Record the regions of the caster slots of the mover batches whose mover moved in this
  * extract, where the movers were and are, from the bounds of their groups.
