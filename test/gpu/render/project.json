@@ -2034,6 +2034,9 @@
                     "cache_codecs_match",
                     "cache_first_frame_resident",
                     "cache_pool_shrinks",
+                    "cache_budget_respected",
+                    "cache_pinned_first_frame",
+                    "cache_idle_bakes_nothing",
                     "resolve_matches_reference",
                     "areas_match_reference"
                 ]

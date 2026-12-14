@@ -1675,6 +1675,7 @@ box_render_backend_t box_render_gpu_backend(
     }
 
     gpu->options_set.cull_window = BOX_GPU_CULL_WINDOW;
+    gpu->options_set.terrain_bake_ms = BOX_GPU_TERRAIN_BAKE_MS;
     gpu->options = gpu->options_set;
     gpu->profile_log = getenv("BOX_GPU_PROFILE") != NULL;
     ecs_vec_init_t(NULL, &gpu->results, box_render_shader_result_t, 0);
@@ -1757,7 +1758,8 @@ bool box_render_gpu_set_options(
     const box_render_gpu_options_t *options)
 {
     box_gpu_t *gpu = box_render_gpu(world);
-    bool result = gpu && options->cull_window > 0 && options->cull_copies >= 0;
+    bool result = gpu && options->cull_window > 0 && options->cull_copies >= 0 &&
+        options->terrain_bake_ms > 0.0f;
     if (result) {
         ecs_os_mutex_lock(gpu->lock);
         gpu->options_set = *options;

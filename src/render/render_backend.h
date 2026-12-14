@@ -273,6 +273,16 @@ typedef struct box_render_gpu_gauges_t {
                                  *   now */
     box_render_texture_codec_t terrain_cache_codec; /**< Codec the pool of the last material
                                  *   cache made was compressed with */
+    int32_t terrain_cache_wanted; /**< Pages the material caches wanted in the last packet */
+    int32_t terrain_cache_baked; /**< Pages they baked in it */
+    int32_t terrain_cache_budget; /**< Pages their budget of GPU time allowed in it, or every
+                                 *   page they wanted in a packet that does not spread its work */
+    int32_t terrain_cache_pinned; /**< Pages of their pinned levels that were not resident at
+                                 *   the start of it, baked whatever the budget */
+    float terrain_cache_page_ms; /**< Milliseconds of the GPU a page bake takes, measured with
+                                 *   timestamps, else an estimate */
+    float terrain_cache_fixed_ms; /**< Milliseconds of the GPU the page bakes of a packet take
+                                 *   besides their pages, measured, else an estimate */
     int64_t cluster_entries;    /**< Light and probe index entries the cluster buffers of the
                                  *   views hold together now */
     int32_t texture_graphs;     /**< Texture graphs alive */
@@ -735,6 +745,10 @@ typedef struct box_render_gpu_options_t {
     box_render_texture_codec_t palette_codec; /**< Codec requested for the palette arrays,
                                  *   BOX_RENDER_CODEC_AUTO by default; one the device lacks falls
                                  *   back to none */
+    float terrain_bake_ms;      /**< Milliseconds of the GPU the material caches of the terrains
+                                 *   bake pages for in a packet that does not wait for its loads,
+                                 *   above 0, 1 by default. They bake one page at least, and the
+                                 *   pages their pinned levels lack whatever it is */
 } box_render_gpu_options_t;
 
 /** Read the options of the GPU backend of a world.

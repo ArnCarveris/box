@@ -789,3 +789,164 @@ void TerrainBiome_cache_pool_shrinks(void) {
     test_int(stats.count.errors, 0);
     ecs_fini(world);
 }
+
+void TerrainBiome_cache_budget_respected(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    app->async_loads = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    ecs_entity_t capture = ecs_entity(world, { .name = "capture" });
+    ecs_set(world, capture, Surface, {.width = 1024, .height = 768, .resolution_scale = 1});
+    char *path = box_app_locate("test/assets/terrain/biome.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+
+    box_render_gpu_options_t options;
+    test_bool(box_render_gpu_get_options(world, &options), true);
+    test_assert(options.terrain_bake_ms > 0.0f);
+    options.terrain_bake_ms = 1e-4f;
+    test_bool(box_render_gpu_set_options(world, &options), true);
+
+    box_render_gpu_stats_t stats = {0};
+    int32_t i, most = 0, baked = 0, frames = 0;
+    for (i = 0; i < 400; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+        test_bool(box_render_gpu_stats(world, &stats), true);
+        const box_render_gpu_gauges_t *g = &stats.gauge;
+        if (!g->terrain_cache_baked) {
+            continue;
+        }
+
+        test_assert(g->terrain_cache_page_ms > 0.0f);
+        test_assert(g->terrain_cache_fixed_ms >= 0.0f);
+        if (g->terrain_cache_pinned) {
+            test_assert(g->terrain_cache_baked <= g->terrain_cache_pinned + 1);
+        } else {
+            test_int(g->terrain_cache_baked, 1);
+            test_int(g->terrain_cache_budget, 1);
+            frames ++;
+        }
+
+        most = g->terrain_cache_wanted > most ? g->terrain_cache_wanted : most;
+        baked += g->terrain_cache_baked;
+    }
+
+    printf("wanted %d, baked %d, frames within the budget %d\n", most, baked, frames);
+    test_assert(most > 8);
+    test_assert(frames > 8);
+
+    options.terrain_bake_ms = 1.0f;
+    test_bool(box_render_gpu_set_options(world, &options), true);
+    ecs_set(world, capture, Surface, {.width = 2048, .height = 1536, .resolution_scale = 1});
+    for (i = 0; i < 120; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+        test_bool(box_render_gpu_stats(world, &stats), true);
+        const box_render_gpu_gauges_t *g = &stats.gauge;
+        if (g->terrain_cache_baked > 1 && !g->terrain_cache_pinned) {
+            test_assert(g->terrain_cache_baked <= g->terrain_cache_budget);
+            test_assert(g->terrain_cache_fixed_ms +
+                g->terrain_cache_page_ms * (float)g->terrain_cache_baked <= 1.0f + 1e-4f);
+        }
+    }
+
+    test_int(stats.count.errors, 0);
+    ecs_fini(world);
+}
+
+void TerrainBiome_cache_pinned_first_frame(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    app->async_loads = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    ecs_entity_t capture = ecs_entity(world, { .name = "capture" });
+    ecs_set(world, capture, Surface, {.width = 256, .height = 192, .resolution_scale = 1});
+    char *path = box_app_locate("test/assets/terrain/biome.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+
+    box_render_gpu_options_t options;
+    test_bool(box_render_gpu_get_options(world, &options), true);
+    options.terrain_bake_ms = 1e-4f;
+    test_bool(box_render_gpu_set_options(world, &options), true);
+
+    box_render_gpu_stats_t stats = {0};
+    int32_t i, first = -1, pinned = 0;
+    for (i = 0; i < 300 && first < 0; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+        test_bool(box_render_gpu_stats(world, &stats), true);
+        if (stats.gauge.terrain_cache_baked) {
+            first = i;
+            pinned = stats.gauge.terrain_cache_pinned;
+            test_assert(stats.gauge.terrain_cache_baked >= pinned);
+            test_int(stats.gauge.terrain_cache_budget, 1);
+        }
+    }
+
+    test_assert(first >= 0);
+    printf("pinned pages %d baked in the first packet\n", pinned);
+    test_assert(pinned > 1);
+    for (i = 0; i < 60; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+        test_bool(box_render_gpu_stats(world, &stats), true);
+        if (stats.gauge.terrain_cache_pinned) {
+            test_assert(stats.gauge.terrain_cache_baked >= stats.gauge.terrain_cache_pinned);
+        } else {
+            test_assert(stats.gauge.terrain_cache_baked <= 1);
+        }
+    }
+
+    test_int(stats.count.errors, 0);
+    ecs_fini(world);
+}
+
+void TerrainBiome_cache_idle_bakes_nothing(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    app->async_loads = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    ecs_entity_t capture = ecs_entity(world, { .name = "capture" });
+    ecs_set(world, capture, Surface, {.width = 256, .height = 192, .resolution_scale = 1});
+    char *path = box_app_locate("test/assets/terrain/biome.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+
+    box_render_gpu_stats_t stats = {0};
+    int32_t i, baked = 0;
+    for (i = 0; i < 240; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+        test_bool(box_render_gpu_stats(world, &stats), true);
+        baked += stats.gauge.terrain_cache_baked;
+    }
+
+    test_assert(baked > 0);
+    for (i = 0; i < 60; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+        test_bool(box_render_gpu_stats(world, &stats), true);
+        test_assert(stats.gauge.terrain_cache_wanted > 0);
+        test_int(stats.gauge.terrain_cache_baked, 0);
+    }
+
+    test_int(stats.count.errors, 0);
+    ecs_fini(world);
+}

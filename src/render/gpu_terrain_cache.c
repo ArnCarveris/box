@@ -9,7 +9,8 @@
  * always. The pages nobody wants are taken by new ones, the least recently wanted first.
  *
  * A page bakes when first wanted and again when its tiles or the palette changed, coarse levels
- * first, within a budget per packet that spreads its work, showing what it held until then.
+ * first, within a budget of GPU time per packet that spreads its work (but for the pages the
+ * pinned levels lack, so the tiles draw from the first packet), showing what it held until then.
  */
 
 #include "gpu.h"
@@ -993,9 +994,9 @@ static void box_gpu_terrain_page_params(
     out->info[1] = job->rep->instance;
 }
 
-/** Bake pages of a cache into its pool, a pass into the scratch images per
- * BOX_GPU_TERRAIN_SCRATCH_PAGES pages copied into the pool after it, and point the page table
- * at the pages baked for the first time.
+/** Bake pages of a cache into its pool, a pass into the scratch images of as many rows as its
+ * pages take per BOX_GPU_TERRAIN_SCRATCH_PAGES pages copied into the pool after it, and point
+ * the page table at the pages baked for the first time.
  *
  * @param gpu The backend
  * @param encoder The encoder of the frame
@@ -1005,7 +1006,8 @@ static void box_gpu_terrain_page_params(
  * @param view_offset Dynamic offset of the view in it
  * @param list The pages
  * @param count Pages in list
- * @param timing Read back of the timestamps of the bakes, -1 for none
+ * @param timing Read back of the timestamps of the bakes, -1 for none, only with pages of one
+ *               pass
  * @return Pages baked
  */
 static int32_t box_gpu_terrain_cache_bake(
@@ -1021,10 +1023,11 @@ static int32_t box_gpu_terrain_cache_bake(
 {
     box_gpu_terrain_cache_t *c = job->group->cache;
     const uint32_t texels = BOX_GPU_TERRAIN_PAGE_TEXELS;
+    const int32_t across = (int32_t)BOX_GPU_TERRAIN_SCRATCH_COLUMNS;
     uint32_t i, a;
     int32_t start, result = 0;
     uint8_t *params = NULL;
-    if (!box_gpu_terrain_page_scratch(gpu, c->codec)) {
+    if (!box_gpu_terrain_page_scratch(gpu, c->codec, 1)) {
         goto done;
     }
 
@@ -1043,22 +1046,22 @@ static int32_t box_gpu_terrain_cache_bake(
     for (start = 0; start < count; start += (int32_t)BOX_GPU_TERRAIN_SCRATCH_PAGES) {
         int32_t end = start + (int32_t)BOX_GPU_TERRAIN_SCRATCH_PAGES, k;
         end = end < count ? end : count;
+        uint32_t rows = (uint32_t)((end - start + across - 1) / across);
+        box_gpu_terrain_page_scratch(gpu, c->codec, rows);
         WGPURenderPassColorAttachment attachments[BOX_GPU_TERRAIN_PAGE_LAYERS];
         for (a = 0; a < BOX_GPU_TERRAIN_PAGE_LAYERS; a ++) {
             attachments[a] = (WGPURenderPassColorAttachment){
-                .view = gpu->terrain->page_targets[a],
+                .view = gpu->terrain->page_targets[rows - 1u][a],
                 .depthSlice = WGPU_DEPTH_SLICE_UNDEFINED,
                 .loadOp = WGPULoadOp_Clear,
                 .storeOp = WGPUStoreOp_Store
             };
         }
 
-        bool last = end == count && c->codec == BOX_RENDER_CODEC_NONE;
         WGPUPassTimestampWrites writes;
         WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, encoder,
             &(WGPURenderPassDescriptor){
-                .timestampWrites = box_gpu_terrain_timing_writes(timing, start == 0, last,
-                    &writes, gpu),
+                .timestampWrites = box_gpu_terrain_timing_writes(timing, 0, &writes, gpu),
                 .colorAttachmentCount = BOX_GPU_TERRAIN_PAGE_LAYERS,
                 .colorAttachments = attachments
             }, "terrain cache");
@@ -1080,14 +1083,14 @@ static int32_t box_gpu_terrain_cache_bake(
         wgpuRenderPassEncoderRelease(pass);
         if (ready && c->codec != BOX_RENDER_CODEC_NONE) {
             box_gpu_terrain_page_encode(gpu, encoder, c->codec, (uint32_t)(end - start),
-                end == count ? timing : -1);
+                timing);
         }
 
         for (k = start; ready && k < end; k ++) {
             int32_t index = list[k];
             const box_gpu_terrain_bake_params_t *p = (const box_gpu_terrain_bake_params_t*)
                 (const void*)(params + (size_t)k * BOX_GPU_TERRAIN_BAKE_STRIDE);
-            box_gpu_terrain_page_store(gpu, encoder, c, (uint32_t)p->cell[0],
+            box_gpu_terrain_page_store(gpu, encoder, c, rows, (uint32_t)p->cell[0],
                 (uint32_t)p->cell[1], index);
             box_gpu_terrain_page_t *page = &c->pool[index];
             bool fresh = !page->baked;
@@ -1449,6 +1452,58 @@ static void box_gpu_terrain_cache_fit(
     }
 }
 
+/** Get the pages the bakes of a cache take in a packet that spreads its work: those that fit in
+ * what the caches updated before it in the packet left of the budget, after the time the bakes
+ * take besides their pages, at most the pages of one bake pass.
+ *
+ * The first cache of a packet bakes one page at least.
+ *
+ * @param gpu The backend
+ * @return Pages
+ */
+static int32_t box_gpu_terrain_cache_budget(
+    box_gpu_t *gpu)
+{
+    const box_gpu_terrain_t *t = gpu->terrain;
+    float left = (t->budget_ms - t->fixed_ms) / t->page_ms;
+    int32_t result = left < (float)BOX_GPU_TERRAIN_SCRATCH_PAGES
+        ? (int32_t)floorf(left) : (int32_t)BOX_GPU_TERRAIN_SCRATCH_PAGES;
+    int32_t least = t->budget_ms >= gpu->options.terrain_bake_ms ? 1 : 0;
+
+    return result > least ? result : least;
+}
+
+/** Take the GPU time of the bakes of a cache from the budget of the packet and count them in
+ * the gauges.
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ * @param c The cache
+ * @param wanted Pages it wanted
+ * @param budget Pages the budget allowed
+ * @param absent Pages of its pinned levels that were not resident, baked whatever the budget
+ */
+static void box_gpu_terrain_cache_spend(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet,
+    const box_gpu_terrain_cache_t *c,
+    int32_t wanted,
+    int32_t budget,
+    int32_t absent)
+{
+    box_gpu_terrain_t *t = gpu->terrain;
+    if (packet->spread && c->baked) {
+        t->budget_ms -= t->fixed_ms + t->page_ms * (float)c->baked;
+    }
+
+    gpu->gauge.terrain_cache_wanted += wanted;
+    gpu->gauge.terrain_cache_baked += c->baked;
+    gpu->gauge.terrain_cache_budget += budget;
+    gpu->gauge.terrain_cache_pinned += absent;
+    gpu->gauge.terrain_cache_page_ms = t->page_ms;
+    gpu->gauge.terrain_cache_fixed_ms = t->fixed_ms;
+}
+
 /** Take pages of the pool for the wanted pages that have none and list them with the wanted
  * pages that are stale, coarse levels first, at most a budget.
  *
@@ -1598,23 +1653,30 @@ static void box_gpu_terrain_cache_run(
         }
     }
 
-    int32_t pinned = 0;
+    int32_t pinned = 0, absent = 0;
     while (pinned < wanted && pages[pinned].level >= c->levels - BOX_GPU_TERRAIN_PINNED) {
+        ecs_map_val_t *e = ecs_map_get(&c->lookup, box_gpu_terrain_page_key(
+            pages[pinned].level, pages[pinned].x, pages[pinned].z));
+        absent += !e || !c->pool[*e - 1].baked;
         pinned ++;
     }
 
-    budget = packet->spread ? box_gpu_terrain_page_budget(gpu) : wanted + c->capacity;
-    budget = budget > pinned ? budget : pinned;
+    budget = packet->spread ? box_gpu_terrain_cache_budget(gpu) : wanted + c->capacity;
     int32_t *list = ecs_os_malloc_n(int32_t, wanted + c->capacity);
-    taken = box_gpu_terrain_cache_take(c, pages, wanted, packet->frame, budget, list, &missing);
+    taken = box_gpu_terrain_cache_take(c, pages, wanted, packet->frame,
+        budget > absent ? budget : absent, list, &missing);
     c->wanted = wanted;
 
-    int32_t timing = taken ? box_gpu_terrain_timing_begin(gpu) : -1;
+    int32_t timing = taken && taken <= (int32_t)BOX_GPU_TERRAIN_SCRATCH_PAGES
+        ? box_gpu_terrain_timing_begin(gpu) : -1;
     c->baked = taken ? box_gpu_terrain_cache_bake(gpu, encoder, packet, job, group,
         view_offset, list, taken, timing) : 0;
     if (timing >= 0) {
-        box_gpu_terrain_timing_end(gpu, encoder, packet, timing, c->baked);
+        box_gpu_terrain_timing_end(gpu, packet, timing, c->baked,
+            c->codec != BOX_RENDER_CODEC_NONE);
     }
+
+    box_gpu_terrain_cache_spend(gpu, packet, c, wanted, budget, absent);
 
     for (i = 0; i < missing; i ++) {
         if (!c->pool[list[i]].baked) {
@@ -1780,6 +1842,12 @@ void box_gpu_terrain_cache_update(
     if (gpu->terrain->cache_frame != packet->frame) {
         gpu->terrain->cache_frame = packet->frame;
         gpu->terrain->cache_count = 0;
+        gpu->terrain->budget_ms = gpu->options.terrain_bake_ms;
+        gpu->gauge.terrain_cache_wanted = 0;
+        gpu->gauge.terrain_cache_baked = 0;
+        gpu->gauge.terrain_cache_budget = 0;
+        gpu->gauge.terrain_cache_pinned = 0;
+        box_gpu_terrain_timing_read(gpu, encoder, packet);
     }
 
     if (!box_camera_has_depth(&v->camera_data) || !width || !height) {

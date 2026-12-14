@@ -31,15 +31,19 @@ fn bits_out(b: Bits) -> vec4u {
     return vec4u(b.w[0], b.w[1], b.w[2], b.w[3]);
 }
 
-fn block_texels(p: vec4f) -> array<vec4f, 16> {
-    let size = vec2i(textureDimensions(source));
+fn texture_block(t: texture_2d<f32>, p: vec4f) -> array<vec4f, 16> {
+    let size = vec2i(textureDimensions(t));
     let base = vec2i(floor(p.xy)) * 4;
     var o: array<vec4f, 16>;
     for (var i = 0; i < 16; i++) {
         let at = min(base + vec2i(i % 4, i / 4), size - 1);
-        o[i] = round(clamp(textureLoad(source, at, 0), vec4f(0.0), vec4f(1.0)) * 255.0);
+        o[i] = round(clamp(textureLoad(t, at, 0), vec4f(0.0), vec4f(1.0)) * 255.0);
     }
     return o;
+}
+
+fn block_texels(p: vec4f) -> array<vec4f, 16> {
+    return texture_block(source, p);
 }
 
 fn principal_axis(t: array<vec4f, 16>, mask: vec4f, mean: vec4f) -> vec4f {
@@ -286,8 +290,7 @@ fn bc7_fit(t: array<vec4f, 16>, e: array<vec4f, 2>) -> Bc7 {
     return o;
 }
 
-@fragment fn fs_bc7(f: FullscreenOut) -> @location(0) vec4u {
-    let t = block_texels(f.pos);
+fn encode_bc7(t: array<vec4f, 16>) -> vec4u {
     let first = bc7_fit(t, line_fit(t, vec4f(1.0)));
     var e: array<vec4f, 2>;
     e[0] = vec4f(first.e0);
@@ -323,8 +326,7 @@ fn bc7_fit(t: array<vec4f, 16>, e: array<vec4f, 2>) -> Bc7 {
     return bits_out(b);
 }
 
-@fragment fn fs_bc3(f: FullscreenOut) -> @location(0) vec4u {
-    let t = block_texels(f.pos);
+fn encode_bc3(t: array<vec4f, 16>) -> vec4u {
     var a: array<f32, 16>;
     for (var i = 0; i < 16; i++) {
         a[i] = t[i].w;
@@ -334,8 +336,7 @@ fn bc7_fit(t: array<vec4f, 16>, e: array<vec4f, 2>) -> Bc7 {
     return vec4u(alpha, color);
 }
 
-@fragment fn fs_bc5(f: FullscreenOut) -> @location(0) vec4u {
-    let t = block_texels(f.pos);
+fn encode_bc5(t: array<vec4f, 16>) -> vec4u {
     var r: array<f32, 16>;
     var g: array<f32, 16>;
     for (var i = 0; i < 16; i++) {
@@ -419,16 +420,15 @@ fn astc_direct(t: array<vec4f, 16>, mask: vec4f, mode: u32, cem: u32, levels: u3
     return bits_out(b);
 }
 
-@fragment fn fs_astc_rgb(f: FullscreenOut) -> @location(0) vec4u {
-    return astc_direct(block_texels(f.pos), vec4f(1.0, 1.0, 1.0, 0.0), 83u, 8u, 8u, 3u);
+fn encode_astc_rgb(t: array<vec4f, 16>) -> vec4u {
+    return astc_direct(t, vec4f(1.0, 1.0, 1.0, 0.0), 83u, 8u, 8u, 3u);
 }
 
-@fragment fn fs_astc_rgba(f: FullscreenOut) -> @location(0) vec4u {
-    return astc_direct(block_texels(f.pos), vec4f(1.0), 66u, 12u, 4u, 2u);
+fn encode_astc_rgba(t: array<vec4f, 16>) -> vec4u {
+    return astc_direct(t, vec4f(1.0), 66u, 12u, 4u, 2u);
 }
 
-@fragment fn fs_astc_la(f: FullscreenOut) -> @location(0) vec4u {
-    let t = block_texels(f.pos);
+fn encode_astc_la(t: array<vec4f, 16>) -> vec4u {
     var lo = vec2f(255.0);
     var hi = vec2f(0.0);
     for (var i = 0; i < 16; i++) {
@@ -453,6 +453,76 @@ fn astc_direct(t: array<vec4f, 16>, mask: vec4f, mode: u32, cem: u32, levels: u3
         put_reversed(&b, 4u * i + 2u, 2u, wa);
     }
     return bits_out(b);
+}
+
+@fragment fn fs_bc7(f: FullscreenOut) -> @location(0) vec4u {
+    return encode_bc7(block_texels(f.pos));
+}
+
+@fragment fn fs_bc3(f: FullscreenOut) -> @location(0) vec4u {
+    return encode_bc3(block_texels(f.pos));
+}
+
+@fragment fn fs_bc5(f: FullscreenOut) -> @location(0) vec4u {
+    return encode_bc5(block_texels(f.pos));
+}
+
+@fragment fn fs_astc_rgb(f: FullscreenOut) -> @location(0) vec4u {
+    return encode_astc_rgb(block_texels(f.pos));
+}
+
+@fragment fn fs_astc_rgba(f: FullscreenOut) -> @location(0) vec4u {
+    return encode_astc_rgba(block_texels(f.pos));
+}
+
+@fragment fn fs_astc_la(f: FullscreenOut) -> @location(0) vec4u {
+    return encode_astc_la(block_texels(f.pos));
+}
+
+override PAGE_BLOCKS: u32 = 1u;
+override PAGE_COLUMNS: u32 = 1u;
+override BLOCK_STRIDE: u32 = 1u;
+override MAP_BLOCKS: u32 = 1u;
+
+@group(0) @binding(1) var<storage, read_write> blocks: array<vec4u>;
+@group(0) @binding(2) var source_normal: texture_2d<f32>;
+@group(0) @binding(3) var source_ormh: texture_2d<f32>;
+
+fn page_block(id: vec3u) -> vec4f {
+    let page = id.z / 3u;
+    let b = vec2u(page % PAGE_COLUMNS, page / PAGE_COLUMNS) * PAGE_BLOCKS + id.xy;
+    return vec4f(vec2f(b), 0.0, 1.0);
+}
+
+fn block_at(id: vec3u) -> u32 {
+    let b = vec2u(page_block(id).xy);
+    return id.z % 3u * MAP_BLOCKS + b.y * BLOCK_STRIDE + b.x;
+}
+
+@compute @workgroup_size(8, 8)
+fn cs_bc(@builtin(global_invocation_id) id: vec3u) {
+    if (any(id.xy >= vec2u(PAGE_BLOCKS))) {
+        return;
+    }
+    let p = page_block(id);
+    switch (id.z % 3u) {
+        case 0u: { blocks[block_at(id)] = encode_bc7(texture_block(source, p)); }
+        case 1u: { blocks[block_at(id)] = encode_bc5(texture_block(source_normal, p)); }
+        default: { blocks[block_at(id)] = encode_bc3(texture_block(source_ormh, p)); }
+    }
+}
+
+@compute @workgroup_size(8, 8)
+fn cs_astc(@builtin(global_invocation_id) id: vec3u) {
+    if (any(id.xy >= vec2u(PAGE_BLOCKS))) {
+        return;
+    }
+    let p = page_block(id);
+    switch (id.z % 3u) {
+        case 0u: { blocks[block_at(id)] = encode_astc_rgb(texture_block(source, p)); }
+        case 1u: { blocks[block_at(id)] = encode_astc_la(texture_block(source_normal, p)); }
+        default: { blocks[block_at(id)] = encode_astc_rgba(texture_block(source_ormh, p)); }
+    }
 }
 
 @fragment fn fs_decode(f: FullscreenOut) -> @location(0) vec4f {

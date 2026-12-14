@@ -65,12 +65,38 @@
     (BOX_GPU_TERRAIN_SCRATCH_COLUMNS * BOX_GPU_TERRAIN_SCRATCH_ROWS)
 
 /** Read backs of the GPU time of the page bakes in flight at most */
-#define BOX_GPU_TERRAIN_TIMINGS (4)
+#define BOX_GPU_TERRAIN_TIMINGS (8)
 
-/** Milliseconds of the GPU the page bakes of a material cache take in a packet that spreads its
- * work at most, and those a page takes until the timestamps of the device measured them */
+/** Timestamps of a read back of the page bakes of a packet: the start and end of its bake pass
+ * and of its encode pass */
+#define BOX_GPU_TERRAIN_TIMESTAMPS (4u)
+
+/** Packets after the one that wrote the timestamps of the page bakes before they are resolved:
+ * Metal writes the timestamps of a pass when the pass completed, which a resolve in the same or
+ * the next command buffer does not wait for */
+#define BOX_GPU_TERRAIN_TIMING_DELAY (2)
+
+/** Milliseconds of the GPU the page bakes of the material caches take in a packet that spreads
+ * its work at most by default (box_render_gpu_options_t.terrain_bake_ms) */
 #define BOX_GPU_TERRAIN_BAKE_MS (1.0f)
-#define BOX_GPU_TERRAIN_PAGE_MS (0.04f)
+
+/** Milliseconds of the GPU a page bake takes, and those the page bakes of a packet take besides
+ * their pages, until the timestamps of the device measured them, or without timestamps */
+#define BOX_GPU_TERRAIN_PAGE_MS (0.06f)
+#define BOX_GPU_TERRAIN_FIXED_MS (0.08f)
+
+/** Weight the samples of the GPU time of the page bakes keep with every new one */
+#define BOX_GPU_TERRAIN_FIT_DECAY (0.95)
+
+/** Times the time the fit gives a sample of the GPU time of the page bakes it counts at most */
+#define BOX_GPU_TERRAIN_FIT_OUTLIER (2.0)
+
+/** Variance of the pages of the samples, in pages squared, from which the time a page takes is
+ * fitted; below it the fit keeps that time and fits only the time besides the pages */
+#define BOX_GPU_TERRAIN_FIT_SPREAD (16.0)
+
+/** Milliseconds a page bake takes at least by the fit */
+#define BOX_GPU_TERRAIN_PAGE_MS_MIN (0.001)
 
 /** Format of the gust bands of the wind of a material cache */
 #define BOX_GPU_TERRAIN_WIND_FORMAT (WGPUTextureFormat_R8Unorm)
@@ -353,22 +379,38 @@ typedef struct box_gpu_terrain_t {
     WGPUTextureView scratch_layers[3]; /**< View of each layer of the scratch */
     uint32_t scratch_texels;        /**< Texels of the bakes of a cell of the scratch */
     uint32_t scratch_columns;       /**< Cells across the scratch */
-    WGPUTexture page_scratch[BOX_GPU_TERRAIN_PAGE_LAYERS]; /**< Images the pages of a packet
-                                     *   bake into, a map each, before they are copied or
-                                     *   encoded into their pools */
-    WGPUTextureView page_targets[BOX_GPU_TERRAIN_PAGE_LAYERS]; /**< Targets of the page bakes */
-    WGPUBindGroup page_sources[BOX_GPU_TERRAIN_PAGE_LAYERS]; /**< The scratch images as the
-                                     *   encode passes of the palette maps read them */
-    WGPUTexture page_blocks;        /**< Blocks an encode pass of the scratch writes */
-    WGPUTextureView page_blocks_view; /**< View of page_blocks */
+    WGPUTexture page_scratch[BOX_GPU_TERRAIN_SCRATCH_ROWS][BOX_GPU_TERRAIN_PAGE_LAYERS]; /**<
+                                     *   Images the pages of a bake pass bake into, a map each,
+                                     *   before they are copied or encoded into their pools, as
+                                     *   many rows of pages as the pass bakes, made on use */
+    WGPUTextureView page_targets[BOX_GPU_TERRAIN_SCRATCH_ROWS][BOX_GPU_TERRAIN_PAGE_LAYERS]; /**<
+                                     *   Targets of the page bakes */
+    WGPUBindGroup page_source[BOX_GPU_TERRAIN_SCRATCH_ROWS]; /**< Group of the encode dispatch
+                                     *   of each scratch: its images and page_encoded */
+    WGPUBindGroupLayout encode_layout; /**< Layout of page_source */
+    WGPUPipelineLayout encode_pipeline_layout; /**< Pipeline layout of the encode dispatch */
+    box_gpu_compute_set_t encoders; /**< Encode dispatch of the maps with BC, then with ASTC
+                                     *   (box_gpu_terrain_page_encode) */
     WGPUBuffer page_encoded;        /**< The blocks of every map of the scratch */
-    WGPUQuerySet page_queries;      /**< Timestamps around the page bakes of a packet, four per
-                                     *   readback, NULL without the feature */
+    WGPUQuerySet page_queries;      /**< BOX_GPU_TERRAIN_TIMESTAMPS timestamps per read back,
+                                     *   NULL without the feature */
     WGPUBuffer page_resolve;        /**< The resolved timestamps */
     box_gpu_readback_t page_reads[BOX_GPU_TERRAIN_TIMINGS]; /**< Read backs of the timestamps */
-    int32_t page_counts[BOX_GPU_TERRAIN_TIMINGS]; /**< Pages each read back timed */
-    float page_ms;                  /**< Milliseconds of the GPU a page bake takes, measured, else
-                                     *   BOX_GPU_TERRAIN_PAGE_MS */
+    int64_t page_frames[BOX_GPU_TERRAIN_TIMINGS]; /**< Packet whose bakes wrote the timestamps of
+                                     *   each read back */
+    int32_t page_counts[BOX_GPU_TERRAIN_TIMINGS]; /**< Pages each read back timed, 0 for a free
+                                     *   one; a free read back with pages waits for its resolve */
+    bool page_encodes[BOX_GPU_TERRAIN_TIMINGS]; /**< Each read back timed an encode pass */
+    double page_fit[5];             /**< Decayed sums of the samples of the GPU time of the page
+                                     *   bakes: weight, pages, pages squared, milliseconds and
+                                     *   pages times milliseconds */
+    float page_ms;                  /**< Milliseconds of the GPU a page bake takes, fitted to the
+                                     *   samples, else BOX_GPU_TERRAIN_PAGE_MS */
+    float fixed_ms;                 /**< Milliseconds of the GPU the page bakes of a packet take
+                                     *   besides their pages, fitted, else
+                                     *   BOX_GPU_TERRAIN_FIXED_MS */
+    float budget_ms;                /**< Milliseconds of the budget of the page bakes the caches
+                                     *   updated in the packet of cache_frame left */
     WGPUBindGroupLayout feedback_layout; /**< Group 3 of the feedback passes of the material
                                      *   caches: the wanted pages and the depth of the view */
     const box_gpu_layout_t *feedback_layouts[2]; /**< Layouts of the feedback passes of the
@@ -604,24 +646,28 @@ int32_t box_gpu_terrain_pool_limit(
  */
 int64_t box_gpu_terrain_pool_bytes(
     const box_gpu_terrain_cache_t *c);
-/** Make the scratch images of the page bakes and their targets, once, and with a codec the
- * blocks its encode passes write and the bind groups they read the scratch images with.
+/** Make the scratch images of the page bakes of a bake pass with rows of pages and their
+ * targets, once, and with a codec the buffer its encode dispatch writes the blocks into and the
+ * group it reads the scratch images with. A pass clears and stores only the rows it bakes.
  *
  * @param gpu The backend
  * @param codec The codec of the pool the pages bake for
+ * @param rows Rows of pages of the scratch, 1 to BOX_GPU_TERRAIN_SCRATCH_ROWS
  * @return Whether the encode pipelines of the codec exist
  */
 bool box_gpu_terrain_page_scratch(
     box_gpu_t *gpu,
-    uint32_t codec);
-/** Encode the maps of the first pages of the scratch images into blocks with a codec and copy
- * them into the buffer of the blocks, a map after the other.
+    uint32_t codec,
+    uint32_t rows);
+/** Encode the maps of the first pages of the scratch images into blocks with a codec, written
+ * into the buffer of the blocks where the pages are in the scratch, by one dispatch that encodes
+ * only the blocks of those pages, from the scratch of as many rows as they take.
  *
  * @param gpu The backend
  * @param encoder The encoder of the frame
  * @param codec The codec
  * @param pages Pages of the scratch to encode
- * @param timing Read back of the timestamps whose end the last pass writes, -1 for none
+ * @param timing Read back of the timestamps of the pass, -1 for none
  */
 void box_gpu_terrain_page_encode(
     box_gpu_t *gpu,
@@ -635,6 +681,7 @@ void box_gpu_terrain_page_encode(
  * @param gpu The backend
  * @param encoder The encoder of the frame
  * @param c The cache
+ * @param rows Rows of pages of the scratch the page baked into
  * @param x Column of the corner of the page in the scratch in texels
  * @param y Row of the corner of the page in the scratch in texels
  * @param index The page of the pool
@@ -643,6 +690,7 @@ void box_gpu_terrain_page_store(
     box_gpu_t *gpu,
     WGPUCommandEncoder encoder,
     const box_gpu_terrain_cache_t *c,
+    uint32_t rows,
     uint32_t x,
     uint32_t y,
     int32_t index);
@@ -670,46 +718,49 @@ void box_gpu_terrain_page_copy(
 int32_t box_gpu_terrain_timing_begin(
     box_gpu_t *gpu);
 
-/** Get the timestamp writes of a pass of the page bakes of a packet: the start of the first and
- * the end of the last.
+/** Get the timestamp writes of the start and end of a pass of the page bakes of a packet.
  *
  * @param timing The read back, -1 for none
- * @param first It is the first pass
- * @param last It is the last pass
+ * @param pass The pass: 0 for the bake pass, 1 for the encode pass
  * @param out Receives the writes
  * @param gpu The backend
- * @return out, NULL for a pass between them or without a read back
+ * @return out, NULL without a read back
  */
 const WGPUPassTimestampWrites* box_gpu_terrain_timing_writes(
     int32_t timing,
-    bool first,
-    bool last,
+    uint32_t pass,
     WGPUPassTimestampWrites *out,
     box_gpu_t *gpu);
 
-/** Copy the timestamps of the page bakes of a packet into their read back.
+/** Mark the timestamps of the page bakes of a packet written, resolved into their read back
+ * BOX_GPU_TERRAIN_TIMING_DELAY packets later (box_gpu_terrain_timing_read).
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ * @param timing The read back of box_gpu_terrain_timing_begin
+ * @param pages Pages the bakes baked
+ * @param encoded The bakes had an encode pass
+ */
+void box_gpu_terrain_timing_end(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet,
+    int32_t timing,
+    int32_t pages,
+    bool encoded);
+
+/** Resolve the timestamps of the page bakes written BOX_GPU_TERRAIN_TIMING_DELAY packets ago or
+ * earlier into their read backs, and fit the time of a page bake and the time the bakes of a
+ * packet take besides their pages to those that mapped: each the time from the start to the end
+ * of its bake and encode passes and the pages they baked.
  *
  * @param gpu The backend
  * @param encoder The encoder of the frame
  * @param packet The packet
- * @param timing The read back of box_gpu_terrain_timing_begin
- * @param pages Pages the bakes baked
  */
-void box_gpu_terrain_timing_end(
+void box_gpu_terrain_timing_read(
     box_gpu_t *gpu,
     WGPUCommandEncoder encoder,
-    const box_render_packet_t *packet,
-    int32_t timing,
-    int32_t pages);
-
-/** Get the pages the bakes of a material cache take in a packet that spreads its work: those
- * that fit in BOX_GPU_TERRAIN_BAKE_MS at the time a page took in the read backs that mapped.
- *
- * @param gpu The backend
- * @return Pages, at least one
- */
-int32_t box_gpu_terrain_page_budget(
-    box_gpu_t *gpu);
+    const box_render_packet_t *packet);
 
 /** Release the scratch images of the page bakes and the blocks of their encode.
  *
