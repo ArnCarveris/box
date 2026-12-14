@@ -350,6 +350,11 @@ fn fragment_cluster(world: vec3f) -> u32 {
     return cluster;
 }
 
+// AO term and view depth of a working pixel.
+fn gtao_texel(p: vec2i) -> vec2f {
+    return unpack2x16float(textureLoad(gtao_image, p, 0).r);
+}
+
 // Ambient occlusion of the view at a fragment, from its pixel and world position. At the render
 // size the texel of its pixel; at half resolution the bilateral upsample of the working AO
 // (BilateralUpsample.esf of Esoterica): bilinear where the 2x2 working depths around the pixel
@@ -359,7 +364,7 @@ fn view_occlusion(pos: vec4f, world: vec3f) -> f32 {
     let size = vec2i(textureDimensions(gtao_image));
     let pixel = vec2i(pos.xy);
     if (all(size == vec2i(view.viewport.xy))) {
-        return textureLoad(gtao_image, pixel, 0).r;
+        return gtao_texel(pixel).x;
     }
 
     let depth = -(view.view * vec4f(world, 1.0)).z;
@@ -367,10 +372,10 @@ fn view_occlusion(pos: vec4f, world: vec3f) -> f32 {
     let coord = pos.xy * 0.5 - 0.5;
     let base = vec2i(floor(coord));
     let last = size - 1;
-    let t00 = textureLoad(gtao_image, clamp(base, vec2i(0), last), 0).rg;
-    let t10 = textureLoad(gtao_image, clamp(base + vec2i(1, 0), vec2i(0), last), 0).rg;
-    let t01 = textureLoad(gtao_image, clamp(base + vec2i(0, 1), vec2i(0), last), 0).rg;
-    let t11 = textureLoad(gtao_image, clamp(base + vec2i(1, 1), vec2i(0), last), 0).rg;
+    let t00 = gtao_texel(clamp(base, vec2i(0), last));
+    let t10 = gtao_texel(clamp(base + vec2i(1, 0), vec2i(0), last));
+    let t01 = gtao_texel(clamp(base + vec2i(0, 1), vec2i(0), last));
+    let t11 = gtao_texel(clamp(base + vec2i(1, 1), vec2i(0), last));
     let low = vec4f(t01.y, t11.y, t10.y, t00.y);
     let full_offsets = select(vec2f(-0.25), vec2f(0.25), (pixel & vec2i(1)) != vec2i(0));
     let difference = abs(low - depth);

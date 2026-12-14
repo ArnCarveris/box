@@ -764,7 +764,7 @@ WGPUBindGroupLayout box_gpu_light_layout(
             WGPUTextureViewDimension_Cube),
         box_gpu_entry_uniform(13, WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
             BOX_GPU_PROBE_SIZE),
-        box_gpu_entry_texture(14, WGPUShaderStage_Fragment, WGPUTextureSampleType_UnfilterableFloat,
+        box_gpu_entry_texture(14, WGPUShaderStage_Fragment, WGPUTextureSampleType_Uint,
             WGPUTextureViewDimension_2D),
         box_gpu_entry_texture(15, WGPUShaderStage_Fragment, WGPUTextureSampleType_Depth,
             WGPUTextureViewDimension_2D),
