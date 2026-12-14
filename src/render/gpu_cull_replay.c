@@ -326,6 +326,10 @@ void box_gpu_cull_packet(
     c->packet_mark = gpu->batches->mark;
     if (!box_gpu_cull_packet_same(gpu, packet)) {
         box_gpu_cull_packet_keep(gpu, packet);
+        for (i = 0; i < count; i ++) {
+            ecs_os_memset_n(records[i].resolved, 0, const void*, 4);
+        }
+
         changed = true;
     }
 

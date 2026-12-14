@@ -1722,9 +1722,18 @@ int32_t box_gpu_draw_run(
         const box_render_batch_t *b = ecs_vec_get_t(
             &packet->batches, box_render_batch_t, d->batch);
         box_gpu_draw_bind_t bind = { .pools = box_gpu_cull_pooled(d) };
+        box_gpu_batch_t *r = box_gpu_batch_at(gpu, d->batch);
+        if (bind.pools && !d->skip && box_gpu_draw_resolved(r, (const void*)resolve) &&
+            box_gpu_cull_pool_held(gpu, state, d) >= 0)
+        {
+            continue;
+        }
+
         if (!resolve(gpu, packet, b, ctx, &bind) || !bind.pipeline || d->skip) {
             continue;
         }
+
+        box_gpu_draw_resolved_add(r, (const void*)resolve);
 
         result += box_gpu_draw_bound(gpu, pass, packet, state, d, &bind);
     }

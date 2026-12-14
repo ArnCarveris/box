@@ -240,7 +240,7 @@ typedef struct box_gpu_cull_pool_t {
                                      *   of both phases */
     bool dormant;                   /**< Its draws are dormant: it has only the run of both
                                      *   phases, which the passes after the late phase draw */
-    uint32_t serial;                /**< Draw run that drew it last (box_gpu_draw_state_t) */
+    uint32_t serial;                /**< Draw run that drew or idled it last (box_gpu_draw_state_t) */
 } box_gpu_cull_pool_t;
 
 /** A dispatch of the cull pass: the parallel job of a batch of a group and phase, with the
@@ -1794,6 +1794,38 @@ void box_gpu_cull_replay_record(
     box_gpu_t *gpu,
     const box_gpu_cull_mark_t *start,
     uint64_t key);
+
+/** Check whether a draw resolve found the pipeline of a batch since the packet last changed.
+ *
+ * @param r The batch, NULL for none
+ * @param resolve The resolve (box_gpu_draw_resolve_t)
+ * @return Whether it did
+ */
+bool box_gpu_draw_resolved(
+    const struct box_gpu_batch_t *r,
+    const void *resolve);
+
+/** Remember that a draw resolve found the pipeline of a batch.
+ *
+ * @param r The batch, NULL for none
+ * @param resolve The resolve (box_gpu_draw_resolve_t)
+ */
+void box_gpu_draw_resolved_add(
+    struct box_gpu_batch_t *r,
+    const void *resolve);
+
+/** Check whether the pools of every level a draw draws were recorded, or left idle, by a draw
+ * before it in the draw run, so that the draw adds nothing to the pass, and count its runs.
+ *
+ * @param gpu The backend
+ * @param state The state of the draw run
+ * @param d The draw
+ * @return The runs the pools draw for it, -1 when a pool of the draw was not handled
+ */
+int32_t box_gpu_cull_pool_held(
+    box_gpu_t *gpu,
+    const box_gpu_draw_state_t *state,
+    const box_gpu_cull_draw_t *d);
 
 /** Check whether a draw or a level of it draws in a pool.
  *

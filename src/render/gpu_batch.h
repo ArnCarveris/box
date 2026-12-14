@@ -51,6 +51,9 @@ typedef struct box_gpu_batch_t {
     bool kept;                      /**< The newest read back saw it drawn */
     int64_t woke;                   /**< Cull pass its draws last stopped being dormant */
     int64_t slept;                  /**< Cull pass its draws last turned dormant, 0 for never */
+    const void *resolved[4];        /**< Draw resolves (box_gpu_draw_resolve_t) that found its
+                                     *   pipeline, which a draw run may skip for it from then on
+                                     *   while its pool draws it */
 } box_gpu_batch_t;
 
 /** The resolved batches of the packet being rendered */

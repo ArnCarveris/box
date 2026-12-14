@@ -475,6 +475,74 @@ bool box_gpu_cull_pooled(
     return result;
 }
 
+bool box_gpu_draw_resolved(
+    const box_gpu_batch_t *r,
+    const void *resolve)
+{
+    int32_t i;
+    bool result = false;
+    for (i = 0; r && i < 4 && !result; i ++) {
+        result = r->resolved[i] == resolve;
+    }
+
+    return result;
+}
+
+void box_gpu_draw_resolved_add(
+    box_gpu_batch_t *r,
+    const void *resolve)
+{
+    int32_t i;
+    for (i = 0; r && i < 4 && r->resolved[i] != resolve; i ++) {
+        if (!r->resolved[i]) {
+            r->resolved[i] = resolve;
+            break;
+        }
+    }
+}
+
+/** Find the mode a draw run draws a pool in, and whether it leaves the pool idle.
+ *
+ * @param p The pool
+ * @param state The state of the draw run
+ * @param idle Receives whether the run leaves it idle
+ * @return The mode (BOX_GPU_POOL_EARLY, LATE or MERGED)
+ */
+static int32_t box_gpu_cull_pool_mode(
+    const box_gpu_cull_pool_t *p,
+    const box_gpu_draw_state_t *state,
+    bool *idle)
+{
+    int32_t result = state->late ? BOX_GPU_POOL_LATE :
+        p->merged ? BOX_GPU_POOL_MERGED : BOX_GPU_POOL_EARLY;
+    *idle = p->dormant && !p->merged && !state->late;
+
+    return p->dormant && p->merged ? BOX_GPU_POOL_MERGED : result;
+}
+
+int32_t box_gpu_cull_pool_held(
+    box_gpu_t *gpu,
+    const box_gpu_draw_state_t *state,
+    const box_gpu_cull_draw_t *d)
+{
+    const box_gpu_cull_t *c = gpu->cull;
+    int32_t l, levels = d->levels ? d->levels : 1, result = state->serial ? 0 : -1;
+    for (l = d->levels ? d->first_level : 0; l < levels && result >= 0; l ++) {
+        const box_gpu_cull_pool_t *p = d->pool[l] ? ecs_vec_get_t(&c->pools,
+            box_gpu_cull_pool_t, (int32_t)d->pool[l] - 1) : NULL;
+        bool idle = false;
+        int32_t mode = p ? box_gpu_cull_pool_mode(p, state, &idle) : 0;
+        result = p && p->serial == state->serial ? result : -1;
+        result += result >= 0 && (p->args[mode] != UINT32_MAX || idle);
+    }
+
+    if (result > 0) {
+        gpu->pending.pooled_runs += result;
+    }
+
+    return result;
+}
+
 uint32_t box_gpu_draw_serial(
     box_gpu_t *gpu)
 {
@@ -560,10 +628,8 @@ uint32_t box_gpu_cull_pool_draw(
     for (l = draw->levels ? draw->first_level : 0; l < levels; l ++) {
         box_gpu_cull_pool_t *p = draw->pool[l]
             ? ecs_vec_get_t(&c->pools, box_gpu_cull_pool_t, (int32_t)draw->pool[l] - 1) : NULL;
-        bool idle = p && p->dormant && !p->merged && !state->late;
-        int32_t mode = state->late ? BOX_GPU_POOL_LATE :
-            p && p->merged ? BOX_GPU_POOL_MERGED : BOX_GPU_POOL_EARLY;
-        mode = p && p->dormant && p->merged ? BOX_GPU_POOL_MERGED : mode;
+        bool idle = false;
+        int32_t mode = p ? box_gpu_cull_pool_mode(p, state, &idle) : 0;
         if (!p || (p->args[mode] == UINT32_MAX && !idle)) {
             continue;
         }
@@ -575,10 +641,11 @@ uint32_t box_gpu_cull_pool_draw(
                 continue;
             }
 
-            p->serial = state->serial;
             box_gpu_cull_pool_record(gpu, pass, state, bind, p, mode, instances);
             (*drawn) ++;
         }
+
+        p->serial = state->serial;
 
         gpu->pending.pooled_runs ++;
         result |= 1u << l;
