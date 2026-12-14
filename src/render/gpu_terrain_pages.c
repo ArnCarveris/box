@@ -9,6 +9,7 @@
 #include "gpu_terrain.h"
 #include "gpu_texture.h"
 #include "gpu_texture_blend.h"
+#include <math.h>
 
 #ifdef BOX_RENDER_WGPU
 
@@ -338,7 +339,8 @@ done:
  * samples hardly vary the time a page takes is kept and the time besides it is fitted.
  *
  * A sample counts at most BOX_GPU_TERRAIN_FIT_OUTLIER times the time the fit gives it, so a
- * packet whose passes waited on other work moves the fit only as far as a few samples do.
+ * packet whose passes waited on other work moves the fit only as far as a few samples do. Its
+ * deviation from the fit adds to the margin the bakes leave of their budget.
  *
  * @param t The terrain backend
  * @param pages Pages of the sample
@@ -350,12 +352,12 @@ static void box_gpu_terrain_page_fit(
     double ms)
 {
     double *f = t->page_fit;
-    double most = ((double)t->fixed_ms + (double)t->page_ms * pages) *
-        BOX_GPU_TERRAIN_FIT_OUTLIER;
+    double fit = (double)t->fixed_ms + (double)t->page_ms * pages;
+    double most = fit * BOX_GPU_TERRAIN_FIT_OUTLIER;
     ms = ms < most ? ms : most;
-    const double sample[5] = { 1.0, pages, pages * pages, ms, pages * ms };
+    const double sample[6] = { 1.0, pages, pages * pages, ms, pages * ms, fabs(ms - fit) };
     int32_t i;
-    for (i = 0; i < 5; i ++) {
+    for (i = 0; i < 6; i ++) {
         f[i] = f[i] * BOX_GPU_TERRAIN_FIT_DECAY + sample[i];
     }
 
@@ -376,6 +378,7 @@ static void box_gpu_terrain_page_fit(
 
     t->page_ms = (float)page;
     t->fixed_ms = (float)fixed;
+    t->margin_ms = (float)(f[5] / f[0] * BOX_GPU_TERRAIN_FIT_MARGIN);
 }
 
 void box_gpu_terrain_timing_read(

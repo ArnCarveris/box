@@ -1454,7 +1454,7 @@ static void box_gpu_terrain_cache_fit(
 
 /** Get the pages the bakes of a cache take in a packet that spreads its work: those that fit in
  * what the caches updated before it in the packet left of the budget, after the time the bakes
- * take besides their pages, at most the pages of one bake pass.
+ * take besides their pages and the margin, at most the pages of one bake pass.
  *
  * The first cache of a packet bakes one page at least.
  *
@@ -1465,7 +1465,7 @@ static int32_t box_gpu_terrain_cache_budget(
     box_gpu_t *gpu)
 {
     const box_gpu_terrain_t *t = gpu->terrain;
-    float left = (t->budget_ms - t->fixed_ms) / t->page_ms;
+    float left = (t->budget_ms - t->fixed_ms - t->margin_ms) / t->page_ms;
     int32_t result = left < (float)BOX_GPU_TERRAIN_SCRATCH_PAGES
         ? (int32_t)floorf(left) : (int32_t)BOX_GPU_TERRAIN_SCRATCH_PAGES;
     int32_t least = t->budget_ms >= gpu->options.terrain_bake_ms ? 1 : 0;

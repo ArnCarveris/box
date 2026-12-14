@@ -91,6 +91,10 @@
 /** Times the time the fit gives a sample of the GPU time of the page bakes it counts at most */
 #define BOX_GPU_TERRAIN_FIT_OUTLIER (2.0)
 
+/** Times the mean deviation of the samples from the fit the page bakes of a packet leave of
+ * their budget, so the packets whose bakes take longer than the fit stay within it too */
+#define BOX_GPU_TERRAIN_FIT_MARGIN (2.5)
+
 /** Variance of the pages of the samples, in pages squared, from which the time a page takes is
  * fitted; below it the fit keeps that time and fits only the time besides the pages */
 #define BOX_GPU_TERRAIN_FIT_SPREAD (16.0)
@@ -401,14 +405,17 @@ typedef struct box_gpu_terrain_t {
     int32_t page_counts[BOX_GPU_TERRAIN_TIMINGS]; /**< Pages each read back timed, 0 for a free
                                      *   one; a free read back with pages waits for its resolve */
     bool page_encodes[BOX_GPU_TERRAIN_TIMINGS]; /**< Each read back timed an encode pass */
-    double page_fit[5];             /**< Decayed sums of the samples of the GPU time of the page
-                                     *   bakes: weight, pages, pages squared, milliseconds and
-                                     *   pages times milliseconds */
+    double page_fit[6];             /**< Decayed sums of the samples of the GPU time of the page
+                                     *   bakes: weight, pages, pages squared, milliseconds, pages
+                                     *   times milliseconds and deviation from the fit */
     float page_ms;                  /**< Milliseconds of the GPU a page bake takes, fitted to the
                                      *   samples, else BOX_GPU_TERRAIN_PAGE_MS */
     float fixed_ms;                 /**< Milliseconds of the GPU the page bakes of a packet take
                                      *   besides their pages, fitted, else
                                      *   BOX_GPU_TERRAIN_FIXED_MS */
+    float margin_ms;                /**< Milliseconds of the budget the page bakes of a packet
+                                     *   leave, BOX_GPU_TERRAIN_FIT_MARGIN times the mean
+                                     *   deviation of the samples from the fit, 0 without them */
     float budget_ms;                /**< Milliseconds of the budget of the page bakes the caches
                                      *   updated in the packet of cache_frame left */
     WGPUBindGroupLayout feedback_layout; /**< Group 3 of the feedback passes of the material
