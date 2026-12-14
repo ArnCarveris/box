@@ -1656,7 +1656,7 @@ fn water_scatter_light(world: vec3f, s: Surface, v: vec3f, height: f32, ambient:
     let l = normalize(lights[0].position);
     var visible = shadow_factor(world, s.geometric);
 #ifdef BOX_COOKIES
-    visible *= light_cookie(world, l);
+    visible *= fragment_cookie();
 #endif
     let toward = pow(saturate(dot(v, -l)), 4.0);
     let away = pow(saturate(0.5 - 0.5 * dot(l, s.normal)), 3.0);
