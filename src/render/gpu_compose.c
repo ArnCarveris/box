@@ -7,7 +7,8 @@
  * buffer of world transforms, which every pass binds in place of the transform stream.
  *
  * The frame records of the slots that move with their mover are placed the same way, so a
- * moving mover uploads one transform and not one per slot.
+ * moving mover uploads one transform and not one per slot. A page none of whose inputs changed
+ * since its last compose is not composed again.
  */
 
 #include "gpu.h"
@@ -126,16 +127,42 @@ done:
     return;
 }
 
-/** Record the dispatch of one compose.
+/** Hash the versions of what a compose reads and the buffers it writes: a compose whose hash is
+ * the one of the last compose of its page writes what the buffers hold.
+ *
+ * @param movers The mover table
+ * @param locals The transform stream of the page
+ * @param ids The mover stream of the page
+ * @param frames The frame stream of the page, NULL for none
+ * @param count Slots placed
+ * @return The hash
+ */
+static uint64_t box_gpu_compose_key(
+    const box_gpu_buffer_t *movers,
+    const box_gpu_buffer_t *locals,
+    const box_gpu_buffer_t *ids,
+    const box_gpu_buffer_t *frames,
+    uint32_t count)
+{
+    uint64_t key[7] = {
+        movers->version, locals->version, ids->version, frames ? frames->version : 0, count,
+        (uint64_t)(uintptr_t)locals->composed, frames ? (uint64_t)(uintptr_t)frames->composed : 0
+    };
+
+    return box_hash_bytes(BOX_HASH_SEED, key, ECS_SIZEOF(key));
+}
+
+/** Record the dispatch of one compose, unless the buffers it writes hold what it writes. Opens
+ * the compose pass for the first dispatch.
  *
  * @param gpu The backend
- * @param pass The compute pass
+ * @param pass The compute pass, NULL until it is opened
  * @param movers The mover table
  * @param c The compose
  */
 static void box_gpu_compose_one(
     box_gpu_t *gpu,
-    WGPUComputePassEncoder pass,
+    WGPUComputePassEncoder *pass,
     const box_gpu_buffer_t *movers,
     const box_render_compose_t *c)
 {
@@ -159,6 +186,11 @@ static void box_gpu_compose_one(
         box_gpu_compose_target(gpu, frames, locals);
     }
 
+    uint64_t key = box_gpu_compose_key(movers, locals, ids, frames, c->count);
+    if (key == locals->compose_key) {
+        goto done;
+    }
+
     WGPUBindGroupEntry entries[6] = {
         { .binding = 0, .buffer = movers->buffer, .size = movers->size },
         { .binding = 1, .buffer = ids->buffer, .size = ids->size },
@@ -177,8 +209,14 @@ static void box_gpu_compose_one(
     };
     WGPUBindGroup group = box_gpu_group_get(gpu, &locals->compose_group, gpu->compose->layout,
         entries, 6);
-    box_gpu_compute_bind_group(pass, 0, group, 0, NULL);
-    box_gpu_compute_dispatch(pass, groups, 1, 1);
+    if (!*pass) {
+        *pass = box_gpu_compute_pass(gpu, box_gpu_frame_encoder(gpu), NULL, "compose");
+        box_gpu_compute_bind_pipeline(*pass, box_gpu_compose_pipeline(gpu));
+    }
+
+    locals->compose_key = key;
+    box_gpu_compute_bind_group(*pass, 0, group, 0, NULL);
+    box_gpu_compute_dispatch(*pass, groups, 1, 1);
 done:
     return;
 }
@@ -190,25 +228,20 @@ void box_gpu_compose(
     int32_t i, count = ecs_vec_count(&packet->composes);
     const box_gpu_buffer_t *movers = ecs_map_get_deref(
         &gpu->buffers, box_gpu_buffer_t, BOX_RENDER_BUFFER_MOVERS);
-    WGPUComputePipeline pipeline;
-    if (!count || !movers) {
+    WGPUComputePassEncoder pass = NULL;
+    if (!count || !movers || !box_gpu_compose_pipeline(gpu)) {
         goto done;
     }
 
-    pipeline = box_gpu_compose_pipeline(gpu);
-    if (!pipeline) {
-        goto done;
-    }
-
-    WGPUCommandEncoder encoder = box_gpu_frame_encoder(gpu);
-    WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL, "compose");
-    box_gpu_compute_bind_pipeline(pass, pipeline);
     for (i = 0; i < count; i ++) {
-        box_gpu_compose_one(gpu, pass, movers,
+        box_gpu_compose_one(gpu, &pass, movers,
             ecs_vec_get_t(&packet->composes, box_render_compose_t, i));
     }
 
-    box_gpu_compute_pass_end(pass);
+    if (pass) {
+        box_gpu_compute_pass_end(pass);
+    }
+
 done:
     return;
 }

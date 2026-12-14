@@ -648,6 +648,9 @@ typedef struct box_gpu_buffer_t {
                                      *   place of the stream; NULL for any other buffer */
     box_gpu_group_t compose_group;  /**< Binds the streams of its mover page to the compose pass,
                                      *   kept on its transform stream */
+    uint64_t compose_key;           /**< Hash of the versions of what the last compose of its
+                                     *   mover page read, kept on its transform stream, 0 for
+                                     *   none */
 } box_gpu_buffer_t;
 
 /** State of a readback of the backend: a mappable copy of what its passes wrote */
