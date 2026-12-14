@@ -21,6 +21,8 @@
 #include "shadows.h"
 #include "packet_material.h"
 #include "packet_texture_graph.h"
+#include "textures.h"
+#include "captures.h"
 #include <math.h>
 
 /** Most slots of one blended draw, so the ordered cull pass spreads a long run over jobs */
@@ -285,6 +287,9 @@ int32_t box_draws_batch_ensure(
     box_draws_batch_streams(b, from, &box_draws_key_store(d, key)->layout);
     b->key = *key;
     b->alive = true;
+    b->stamp.flags = 0;
+    b->local_valid = false;
+    b->local_mesh = false;
     b->page = -1;
     b->first = 0;
     b->capacity = 0;
@@ -1042,6 +1047,49 @@ done:
     return;
 }
 
+/** Find what the record of an opaque mesh batch is made from besides its key: its run, its
+ * bounds, its levels of detail and wind, and the impostor atlases it samples, with what every
+ * record is made from.
+ *
+ * @param d The state
+ * @param b The batch
+ * @param count Instances of the batch
+ * @param out Receives the stamp
+ */
+static void box_draws_record_stamp(
+    box_render_draws_t *d,
+    const box_draw_batch_t *b,
+    uint32_t count,
+    box_draw_record_stamp_t *out)
+{
+    ecs_os_memset_t(out, 0, box_draw_record_stamp_t);
+    out->globals = d->record_globals;
+    out->instances = box_draws_store_handle(box_draws_batch_store(d, b), b->page,
+        BOX_RENDER_STREAM_TRANSFORM);
+    out->first = b->first;
+    out->count = count;
+    ecs_os_memcpy_n(out->lods, b->lods, uint32_t, BOX_LOD_LEVELS_MAX);
+    if (b->key.impostor && d->world) {
+        out->atlas[0] = box_render_impostor_atlas(d->world, b->key.impostor, ImpostorAlbedo);
+        out->atlas[1] = box_render_impostor_atlas(d->world, b->key.impostor, ImpostorDepth);
+        out->atlas[2] = box_render_impostor_atlas(d->world, b->key.impostor, ImpostorNormal);
+    }
+
+    if (b->bounded) {
+        ecs_os_memcpy_n(out->center, b->center, float, 3);
+        ecs_os_memcpy_n(out->extent, b->extent, float, 3);
+    }
+
+    if (b->world_valid && !b->world_dirty) {
+        ecs_os_memcpy_n(out->min, b->world_min, float, 3);
+        ecs_os_memcpy_n(out->max, b->world_max, float, 3);
+        out->radius = b->world_radius;
+    }
+
+    out->wind_reach = b->wind_reach;
+    out->flags = 1u | (b->bounded ? 2u : 0u) | (b->world_valid && !b->world_dirty ? 4u : 0u);
+}
+
 /** Upload the instances of a batch it needs this frame and add the record of an opaque or 2D
  * batch, the 2D one ordered: the runs of the draw order draw it (box_draws_send_ordered).
  *
@@ -1126,6 +1174,18 @@ static void box_draws_send_batch(
     box_render_batch_t *out = box_render_packet_batch(p);
     b->record_frame = p->frame;
     b->record = ecs_vec_count(&p->batches) - 1;
+    box_draw_record_stamp_t stamp = {0};
+    if (!shape2d && !b->key.terrain) {
+        box_draws_record_stamp(d, b, count, &stamp);
+    }
+
+    if (stamp.flags && !ecs_os_memcmp_t(&stamp, &b->stamp, box_draw_record_stamp_t)) {
+        *out = b->kept;
+        box_draws_binding_touch(p, d, b);
+        box_render_packet_batch_use(p, out);
+        goto done;
+    }
+
     box_draws_batch_record(d, b, out);
     if (shape2d) {
         box_draws_batch_binding(p, d, b, out);
@@ -1144,6 +1204,11 @@ static void box_draws_send_batch(
     box_draws_batch_page(d, b, out);
     out->instance_count = count;
     box_draws_send_nearest(p, d, b, out);
+    d->stats.recorded ++;
+    if (stamp.flags) {
+        b->kept = *out;
+        b->stamp = stamp;
+    }
 done:
     return;
 }
@@ -1671,6 +1736,11 @@ void box_draws_send(
     d->stats.impostors = 0;
     d->stats.impostor_batches = 0;
     d->stats.scatters = 0;
+    d->stats.recorded = 0;
+    uint64_t globals[5] = { 0, 0, 0, box_render_texture_targets_serial(world),
+        d->textures ? d->textures->bind_serial : 0 };
+    ecs_os_memcpy_n(globals, d->origin, double, 3);
+    d->record_globals = box_hash_bytes(BOX_HASH_SEED, globals, ECS_SIZEOF(globals));
     for (i = 0; i < count; i ++) {
         box_draw_batch_t *b = box_draws_batch(d, i);
         if (b->alive && !ecs_vec_count(&b->entities)) {

@@ -220,6 +220,15 @@ void box_mesh_cache_unhold(
     box_mesh_cache_t *cache,
     uint32_t handle);
 
+/** Get the references dropped from the meshes of a cache since it was created, which change
+ * when a mesh may have lost its last user.
+ *
+ * @param cache The cache
+ * @return The references dropped
+ */
+uint64_t box_mesh_cache_releases(
+    const box_mesh_cache_t *cache);
+
 /** Get the number of references to a mesh that are not holds: the shapes that use it.
  *
  * @param cache The cache

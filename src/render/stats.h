@@ -20,6 +20,9 @@ typedef struct box_render_draws_stats_t {
     int32_t processed;          /**< Changed entities processed by the last extract */
     int32_t fitted;             /**< Shapes whose TextureFit the last frame computed: those an
                                  *   input of changed and those with DynamicTransform */
+    int32_t recorded;           /**< Opaque mesh batches whose record the last extract made: new
+                                 *   ones, terrain ones and those whose run, bounds or textures
+                                 *   changed; the others send the record of the extract before */
     int32_t scattered;          /**< Instances the last extract sent through the scatter pass */
     int32_t scatters;           /**< Scatters the last extract sent, one per instance page with
                                  *   static changes */

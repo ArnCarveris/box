@@ -162,6 +162,14 @@ void box_render_texture_target(
     }
 }
 
+uint64_t box_render_texture_targets_serial(
+    const ecs_world_t *world)
+{
+    const RenderTargetTextures *t = box_render_target_textures(world);
+
+    return t ? ((uint64_t)t->serial << 32) | (uint32_t)t->live : 0;
+}
+
 uint32_t box_render_texture_target_handle(
     const ecs_world_t *world,
     ecs_entity_t texture)
@@ -583,6 +591,7 @@ static void box_render_texture_graph_outcome(
         goto done;
     }
 
+    t->bind_serial += !tex->sent;
     tex->sent = true;
     tex->revision ++;
     box_texture_readback_touch(t, tex->entity);
@@ -795,6 +804,7 @@ static uint32_t box_render_texture_send(
     desc->graph = tex->graph_cached && tex->graph;
     desc->format = desc->graph ? (uint32_t)tex->graph->format : 0u;
     ecs_os_memcpy(desc + 1, tex->pixels, (ecs_size_t)size);
+    t->bind_serial += !tex->sent;
     tex->sent = true;
     tex->revision ++;
     box_texture_readback_touch(t, tex->entity);
@@ -863,6 +873,7 @@ static void box_render_textures_requeue(
                 *ecs_vec_append_t(NULL, &t->queued, ecs_entity_t) = tex->entity;
             }
 
+            t->bind_serial += tex->sent;
             tex->sent = false;
         }
     }

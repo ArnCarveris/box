@@ -959,6 +959,7 @@ void box_textures_reload(
     while (ecs_query_next(&it)) {
         const TextureEntry *entries = ecs_field(&it, TextureEntry, 0);
         for (i = 0; i < it.count; i ++) {
+            t->bind_serial += entries[i].texture->sent;
             entries[i].texture->sent = false;
             *ecs_vec_append_t(NULL, &entities, ecs_entity_t) = it.entities[i];
         }

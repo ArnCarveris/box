@@ -596,6 +596,24 @@ typedef struct box_draw_binding_t {
     bool sent;              /**< The backend of the packet generation has it */
 } box_draw_binding_t;
 
+/** What the record of an opaque mesh batch is made from besides its key, which the record of the
+ * extract before is sent again for while it holds */
+typedef struct box_draw_record_stamp_t {
+    uint64_t globals;       /**< box_render_draws_t.record_globals */
+    uint32_t instances;     /**< Handle of the transform stream of its page */
+    uint32_t first;         /**< First slot of its run */
+    uint32_t count;         /**< Instances */
+    uint32_t lods[BOX_LOD_LEVELS_MAX]; /**< Mesh of each level of detail */
+    uint32_t atlas[3];      /**< Albedo, depth and normal atlas of its impostor */
+    float center[3];        /**< Center of the local bounds when bounded */
+    float extent[3];        /**< Extent of the local bounds when bounded */
+    float min[3];           /**< Minimum corner of the world bounds */
+    float max[3];           /**< Maximum corner of the world bounds */
+    float radius;           /**< Radius of the world bounds */
+    float wind_reach;       /**< Reach of its wind */
+    uint32_t flags;         /**< Bounded, world bounds valid, kept record valid */
+} box_draw_record_stamp_t;
+
 /** A batch: the entities of its slots, their instance data and what the GPU still needs */
 typedef struct box_draw_batch_t {
     box_draw_key_t key;     /**< Key of the batch */
@@ -632,6 +650,7 @@ typedef struct box_draw_batch_t {
     float local[6];         /**< Local center and extent every slot is bounded with, computed
                              *   once per send (box_draws_batch_local) */
     bool local_valid;       /**< local holds the bounds of the surfaces or of the mesh */
+    bool local_mesh;        /**< local holds the bounds of the mesh, which do not change */
     float world_min[3];     /**< Minimum corner of the world bounds of its slots, padded */
     float world_max[3];     /**< Maximum corner of the world bounds of its slots, padded */
     float world_radius;     /**< Largest radius of the world box of a slot, padded */
@@ -662,6 +681,9 @@ typedef struct box_draw_batch_t {
                              *   use, see box_render_batch_t.lods */
     int64_t record_frame;   /**< Frame of the packet its batch record was last sent in */
     int32_t record;         /**< Index of that record in the batches of the packet */
+    box_render_batch_t kept; /**< The record of an opaque mesh batch the last extract made,
+                             *   sent again while stamp holds */
+    box_draw_record_stamp_t stamp; /**< What kept was made from, flags 0 for none */
     int64_t transform_frame; /**< Frame of the packet the transform stream of its run was last
                              *   uploaded in */
     uint32_t transform_data; /**< Offset of that upload in the packet data, where the transform
@@ -924,6 +946,9 @@ typedef struct box_render_draws_t {
                                  *   BOX_DRAWS_MESH_EDGES when it received their edge adjacency
                                  *   too */
     ecs_vec_t released;         /**< uint32_t, meshes to release this frame */
+    uint64_t meshes_releases;   /**< box_mesh_cache_releases the meshes were last checked at */
+    int32_t meshes_checked;     /**< Meshes in meshes when they were last checked, -1 after a
+                                 *   check that released some, whose levels of detail it frees */
     ecs_vec_t blended;          /**< int32_t, blended batches the frame draws */
     ecs_vec_t sorted;           /**< box_draw_sorted_t, blended instances of one view */
     ecs_vec_t outlines;         /**< box_render_outline_t, outlined instances of one view */
@@ -1007,6 +1032,8 @@ typedef struct box_render_draws_t {
     int64_t placed_tick;        /**< Updates of the placed slots */
     ecs_entity_t placed_impostor; /**< Impostor whose cards end the range of the placed part
                                  *   whose key is found, 0 for none */
+    uint64_t record_globals;    /**< Hash of what every record of the extract is made from: the
+                                 *   origin and the serials of the texture handles and targets */
 } box_render_draws_t;
 
 /** Get the state of the draw extract of a world. While ecs_fini deletes the entities the state

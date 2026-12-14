@@ -39,6 +39,15 @@ void box_render_texture_target(
     ecs_entity_t texture,
     uint32_t target);
 
+/** Get a serial of the texture entities surfaces render into, which changes when an entity is
+ * registered with another target or no longer is.
+ *
+ * @param world The world
+ * @return The serial
+ */
+uint64_t box_render_texture_targets_serial(
+    const ecs_world_t *world);
+
 /** Get the texture handle of the image of the target that renders into a texture entity.
  *
  * @param world The world

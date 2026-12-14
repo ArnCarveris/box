@@ -38,6 +38,7 @@ struct box_mesh_cache_t {
     ecs_map_t lookup;    /**< Hash to the first handle with that hash */
     ecs_map_t shapes;    /**< Component to its registered box_shape_t* */
     int32_t alive;       /**< Number of live meshes */
+    uint64_t releases;   /**< References dropped since the cache was created */
     box_mesh_cache_stats_t stats; /**< Counters since the cache was created */
 };
 
@@ -464,6 +465,12 @@ void box_mesh_cache_unhold(
     }
 }
 
+uint64_t box_mesh_cache_releases(
+    const box_mesh_cache_t *cache)
+{
+    return cache ? cache->releases : 0;
+}
+
 int32_t box_mesh_cache_users(
     const box_mesh_cache_t *cache,
     uint32_t handle)
@@ -511,6 +518,7 @@ void box_mesh_cache_release(
     uint32_t handle)
 {
     box_mesh_entry_t *entry = box_mesh_cache_entry(cache, handle);
+    cache->releases ++;
     if (entry && entry->shape && !(-- entry->refs)) {
         uint32_t lod[BOX_LOD_LEVELS_MAX];
         ecs_os_memcpy_n(lod, entry->lod, uint32_t, BOX_LOD_LEVELS_MAX);

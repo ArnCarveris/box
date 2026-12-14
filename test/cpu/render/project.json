@@ -431,6 +431,8 @@
                     "every_surface_kind_uses_surface_store",
                     "shape_moves_to_surface_store_and_back",
                     "grow_steps",
+                    "records_kept_when_idle",
+                    "records_made_on_change",
                     "run_allocation",
                     "spawn_grows_pages_without_moves"
                 ]

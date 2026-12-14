@@ -274,8 +274,8 @@ void box_draws_bounds(
     box_mesh_cache_t *cache);
 
 /** Compute the local box of a ready batch for this send (box_draw_batch_t.local), from the
- * bounds of its parametric surfaces or of its mesh, and mark its world bounds dirty when it
- * changed.
+ * bounds of its parametric surfaces or, once, of its mesh, and mark its world bounds dirty when
+ * it changed.
  *
  * @param b The batch
  * @param cache The mesh cache
@@ -422,7 +422,8 @@ void box_draws_lods(
     int32_t levels);
 
 /** Destroy the meshes no shape uses any more, the levels of detail with the last shape of
- * their mesh, and drop the hold of the renderer on them.
+ * their mesh, and drop the hold of the renderer on them, looking only when a reference to a
+ * mesh was dropped or the renderer received a mesh since it last looked.
  *
  * @param p The packet
  * @param d The state
@@ -449,6 +450,18 @@ void box_draws_batch_binding(
     box_render_draws_t *d,
     box_draw_batch_t *b,
     box_render_batch_t *out);
+
+/** Pack the binding a batch holds for this extract, as box_draws_batch_binding does, for a batch
+ * whose record did not change.
+ *
+ * @param p The packet
+ * @param d The state
+ * @param b The batch
+ */
+void box_draws_binding_touch(
+    box_render_packet_t *p,
+    box_render_draws_t *d,
+    const box_draw_batch_t *b);
 
 /** Let go of the binding of a batch, destroying it when no other batch holds it.
  *

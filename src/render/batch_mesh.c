@@ -127,6 +127,13 @@ void box_draws_meshes_release(
 {
     int32_t i;
     ecs_vec_clear(&d->released);
+    if (d->meshes_releases == box_mesh_cache_releases(cache) &&
+        d->meshes_checked == (int32_t)ecs_map_count(&d->meshes))
+    {
+        goto done;
+    }
+
+    d->meshes_releases = box_mesh_cache_releases(cache);
     ecs_map_iter_t it = ecs_map_iter(&d->meshes);
     while (ecs_map_next(&it)) {
         uint32_t handle = (uint32_t)ecs_map_key(&it);
@@ -141,4 +148,8 @@ void box_draws_meshes_release(
         box_mesh_cache_unhold(cache, handle);
         ecs_map_remove(&d->meshes, handle);
     }
+
+    d->meshes_checked = ecs_vec_count(&d->released) ? -1 : (int32_t)ecs_map_count(&d->meshes);
+done:
+    return;
 }

@@ -517,12 +517,19 @@ void box_draws_batch_local(
     box_mesh_cache_t *cache)
 {
     float local[6] = {0};
+    if (b->local_mesh && !b->bounded) {
+        goto done;
+    }
+
     bool valid = box_draws_local_box(b, cache, local);
+    b->local_mesh = valid && !b->bounded;
     if (valid != b->local_valid || ecs_os_memcmp(local, b->local, ECS_SIZEOF(local))) {
         ecs_os_memcpy(b->local, local, ECS_SIZEOF(local));
         b->local_valid = valid;
         b->world_dirty = true;
     }
+done:
+    return;
 }
 
 void box_draws_world_bounds(

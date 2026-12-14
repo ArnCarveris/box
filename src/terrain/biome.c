@@ -534,6 +534,9 @@ void box_terrain_biome_update(
     }
 
     box_terrain_areas_update(world, frame, p);
+    if (box_terrain_derived_watch(world)) {
+        box_terrain_watch_add(world, box_terrain_derived_watch(world), p->container);
+    }
 
     frame->rules = p->rules;
     frame->stack = p->stack;

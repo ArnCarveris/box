@@ -257,8 +257,9 @@ typedef struct box_textures_t {
                                  *   graphs the next graph build looks at */
     uint32_t graph_pass;        /**< Graph build passes run */
     ecs_vec_t graph_sampling;   /**< ecs_entity_t, textures whose compiled graph samples textures */
-    uint32_t bind_serial;       /**< Bumped when a texture gets or loses its backend handle, so
-                                 *   the graphs that sample textures check their handles again */
+    uint32_t bind_serial;       /**< Bumped when a texture gets or loses its backend handle or its
+                                 *   image is first sent or no longer is, so the graphs that
+                                 *   sample textures and the draws check their handles again */
     ecs_map_t handles;          /**< Backend handle to the texture entity */
     int32_t graph_awaited;      /**< Textures whose graph_awaited is set: the outcomes of the
                                  *   backend are only taken while there are some */

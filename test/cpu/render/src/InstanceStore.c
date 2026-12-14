@@ -1294,3 +1294,78 @@ void InstanceStore_spawn_grows_pages_without_moves(void) {
     ecs_fini(world);
     box_render_null_free(null);
 }
+
+void InstanceStore_records_kept_when_idle(void) {
+    box_render_null_t *null;
+    ecs_world_t *world = world_new(&null);
+    int32_t i, j;
+    for (i = 0; i < 10; i ++) {
+        for (j = 0; j <= i; j ++) {
+            shape_new(world, 3 + i, (float)j, false);
+        }
+    }
+
+    box_render_draws_stats_t stats = frame(world);
+    test_int(stats.batches, 10);
+    test_int(stats.recorded, 10);
+    for (i = 0; i < 3; i ++) {
+        frame(world);
+    }
+
+    box_render_batch_t before[10];
+    test_int(ecs_vec_count(&null->last.batches), 10);
+    ecs_os_memcpy_n(before, ecs_vec_first(&null->last.batches), box_render_batch_t, 10);
+    stats = frame(world);
+    test_int(stats.recorded, 0);
+    test_int(ecs_vec_count(&null->last.batches), 10);
+    test_assert(!ecs_os_memcmp(before, ecs_vec_first(&null->last.batches),
+        ECS_SIZEOF(box_render_batch_t) * 10));
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+void InstanceStore_records_made_on_change(void) {
+    box_render_null_t *null;
+    ecs_world_t *world = world_new(&null);
+    ecs_entity_t first[10];
+    int32_t i, j;
+    for (i = 0; i < 10; i ++) {
+        for (j = 0; j <= i; j ++) {
+            ecs_entity_t e = shape_new(world, 3 + i, (float)j, false);
+            first[i] = j ? first[i] : e;
+        }
+    }
+
+    for (i = 0; i < 4; i ++) {
+        frame(world);
+    }
+
+    box_render_batch_t was = *batch_of(null, 3);
+    ecs_set(world, first[2], Position, {0, 5, 0});
+    box_render_draws_stats_t stats = frame(world);
+    test_int(stats.recorded, was.bounds ? 1 : 0);
+    const box_render_batch_t *now = batch_of(null, 3);
+    test_assert(now != NULL);
+    test_bool(now->bounds, was.bounds);
+    test_assert(!now->bounds || now->max[1] > was.max[1] + 4.0f);
+    stats = frame(world);
+    test_int(stats.recorded, 0);
+
+    shape_new(world, 3 + 4, 9.0f, false);
+    stats = frame(world);
+    test_assert(stats.recorded >= 1);
+    test_assert(batch_of(null, 6) != NULL);
+    stats = frame(world);
+    test_int(stats.recorded, 0);
+
+    ecs_delete(world, first[7]);
+    stats = frame(world);
+    test_assert(stats.recorded >= 1);
+    test_int(stats.batches, 10);
+    stats = frame(world);
+    test_int(stats.recorded, 0);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}

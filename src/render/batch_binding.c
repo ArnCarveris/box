@@ -256,6 +256,16 @@ done:
     out->binding = b->binding;
 }
 
+void box_draws_binding_touch(
+    box_render_packet_t *p,
+    box_render_draws_t *d,
+    const box_draw_batch_t *b)
+{
+    if (b->binding) {
+        box_draws_binding_pack(p, d, b->binding);
+    }
+}
+
 void box_draws_binding_release(
     box_render_packet_t *p,
     box_render_draws_t *d,
