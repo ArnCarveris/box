@@ -1709,7 +1709,7 @@ fn lit(f: VertexOut, shaded: Surface) -> vec4f {
     var s = shaded;
     s.occlusion *= vo_occlusion(f);
 #ifndef BOX_BLENDED
-    s.occlusion = min(s.occlusion, view_occlusion(f.pos));
+    s.occlusion = min(s.occlusion, view_occlusion(f.pos, f.world));
 #endif
 
     let v = normalize(view.camera.xyz - f.world);

@@ -513,7 +513,7 @@ void box_gpu_gtao_init(
 void box_gpu_gtao_fini(
     box_gpu_t *gpu);
 
-/** Get the 1x1 white R32Float image bound as the ambient occlusion of a view without Gtao.
+/** Get the 1x1 image of an AO of 1 bound as the ambient occlusion of a view without Gtao.
  *
  * @param gpu The backend
  * @return The view of the image
@@ -522,7 +522,9 @@ WGPUTextureView box_gpu_gtao_white(
     box_gpu_t *gpu);
 
 /** Get the ambient occlusion image a view binds for its forward pass, created or resized to the
- * render size, when the view applies Gtao (box_render_view_gtao_t) and its shader is ready.
+ * working resolution, when the view applies Gtao (box_render_view_gtao_t) and its shader is
+ * ready. It holds the AO term and the view depth of each working pixel, which the forward pass
+ * upsamples at half resolution.
  *
  * Call it only for a view that draws its depth prepass; box_gpu_gtao_record then fills the image
  * between the last prepass and the forward pass.
@@ -540,8 +542,8 @@ WGPUTextureView box_gpu_gtao_begin(
     const box_render_view_t *v);
 
 /** Record the Gtao passes of a view from the depth of its prepass: the prefilter into the depth
- * mips, the main pass, the denoise passes and at half resolution the bilateral upsample into the
- * image box_gpu_gtao_begin returned.
+ * mips, the main pass and the denoise passes, the last of which writes the image
+ * box_gpu_gtao_begin returned.
  *
  * @param gpu The backend
  * @param t The target

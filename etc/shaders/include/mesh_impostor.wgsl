@@ -210,7 +210,7 @@ fn impostor_lit(f: ImpostorOut, c: ImpostorSurface) -> vec4f {
     s.alpha = 1.0;
     s.metallic = clamp(scalars.x, 0.0, 1.0);
     s.roughness = clamp(scalars.y, MIN_ROUGHNESS, 1.0);
-    s.occlusion = view_occlusion(f.pos);
+    s.occlusion = view_occlusion(f.pos, world);
     s.emissive = vec3f(0.0);
     s.normal = n;
     s.geometric = n;

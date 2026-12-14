@@ -964,7 +964,7 @@ fn terrain_lit(f: TerrainOut, shaded: Surface) -> vec4f {
     fragment_planet = (f.extra >> 8u) & 0xFFu;
 #endif
     var s = shaded;
-    s.occlusion = min(s.occlusion, view_occlusion(f.pos));
+    s.occlusion = min(s.occlusion, view_occlusion(f.pos, f.world));
     let v = normalize(view.camera.xyz - f.world);
     let reflected = shade(s, v, f.world);
     var color = reflected.diffuse + reflected.specular;

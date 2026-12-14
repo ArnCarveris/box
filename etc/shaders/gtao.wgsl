@@ -1,7 +1,8 @@
 // Ground truth ambient occlusion, a port of XeGTAO (Intel, MIT) as Esoterica runs it, computed
 // from the reversed Z depth of the depth prepass before the forward pass, which multiplies the
-// indirect light by it (mesh.wgsl).
-#include "include/fullscreen.wgsl"
+// indirect light by it (mesh.wgsl). The last denoise writes the AO term next to the view depth
+// of each working pixel, from which the forward pass reconstructs the AO of a fragment at half
+// resolution (view_occlusion in mesh_indirect.wgsl).
 #include "include/math.wgsl"
 
 struct Gtao {
@@ -32,7 +33,9 @@ struct Gtao {
 @group(0) @binding(10) var out_edges: texture_storage_2d<r32float, write>;
 @group(0) @binding(11) var source_term: texture_2d<f32>;
 @group(0) @binding(12) var source_edges: texture_2d<f32>;
-@group(0) @binding(13) var out_ao: texture_storage_2d<r32float, write>;
+@group(0) @binding(13) var out_denoised: texture_storage_2d<r32float, write>;
+// AO term and view depth of every working pixel
+@group(0) @binding(14) var out_ao: texture_storage_2d<rg32float, write>;
 
 const PI_HALF: f32 = 1.5707963267948966;
 const DEPTH_MIP_LEVELS: f32 = 5.0;
@@ -416,7 +419,7 @@ fn add_sample(value: f32, weight: f32, sum: ptr<function, f32>, sum_weight: ptr<
 }
 
 // XeGTAO_Denoise of the two horizontal pixels of an invocation.
-fn denoise_pair(base: vec2i, final_apply: bool) {
+fn denoise_pair(base: vec2i, final_apply: bool) -> vec2f {
     let blur_amount = select(gtao.effect.w / 5.0, gtao.effect.w, final_apply);
     let diag_weight = 0.85 * 0.5;
     let edges_q0 = gather_edges(base);
@@ -426,10 +429,9 @@ fn denoise_pair(base: vec2i, final_apply: bool) {
     let vis_q1 = gather_term(base + vec2i(2, 0));
     let vis_q2 = gather_term(base + vec2i(0, 2));
     let vis_q3 = gather_term(base + vec2i(2, 2));
-    let size = vec2i(textureDimensions(out_ao));
+    var result = vec2f(0.0);
 
     for (var side = 0; side < 2; side ++) {
-        let pix = vec2i(base.x + side, base.y);
         let left_side = side == 0;
         let edges_l = unpack_edges(select(edges_q0.y, edges_q0.x, left_side));
         let edges_t = unpack_edges(select(edges_q1.w, edges_q0.z, left_side));
@@ -469,84 +471,33 @@ fn denoise_pair(base: vec2i, final_apply: bool) {
         add_sample(value_bl, weight_bl, &sum, &sum_weight);
         add_sample(value_br, weight_br, &sum, &sum_weight);
 
-        let ao = sum / sum_weight * select(1.0, OCCLUSION_TERM_SCALE, final_apply);
-        if (all(pix < size)) {
-            textureStore(out_ao, pix, vec4f(ao, 0.0, 0.0, 0.0));
-        }
+        result[side] = sum / sum_weight * select(1.0, OCCLUSION_TERM_SCALE, final_apply);
     }
+
+    return result;
 }
 
 @compute @workgroup_size(8, 8) fn denoise(@builtin(global_invocation_id) gid: vec3u) {
-    denoise_pair(vec2i(gid.xy) * vec2i(2, 1), false);
+    let base = vec2i(gid.xy) * vec2i(2, 1);
+    let ao = denoise_pair(base, false);
+    let size = vec2i(textureDimensions(out_denoised));
+    for (var side = 0; side < 2; side ++) {
+        let pix = vec2i(base.x + side, base.y);
+        if (all(pix < size)) {
+            textureStore(out_denoised, pix, vec4f(ao[side], 0.0, 0.0, 0.0));
+        }
+    }
 }
 
+// The last denoise, which writes the AO term with the view depth of the working pixel.
 @compute @workgroup_size(8, 8) fn denoise_final(@builtin(global_invocation_id) gid: vec3u) {
-    denoise_pair(vec2i(gid.xy) * vec2i(2, 1), true);
-}
-
-// Working AO term at a working position in texels, bilinear between the 4 nearest texels.
-fn term_bilinear(coord: vec2f) -> f32 {
-    let c = coord - 0.5;
-    let p = vec2i(floor(c));
-    let f = fract(c);
-    let top = mix(term_at(p), term_at(p + vec2i(1, 0)), f.x);
-    let bottom = mix(term_at(p + vec2i(0, 1)), term_at(p + vec2i(1, 1)), f.x);
-    return mix(top, bottom, f.y);
-}
-
-// Bilateral upsample of the half resolution AO (BilateralUpsample.esf of Esoterica): bilinear
-// where the 2x2 working depths around the pixel match its depth, else along the matching row
-// or column, else the working texel of the closest depth.
-@fragment fn upsample(f: FullscreenOut) -> @location(0) vec4f {
-    let pixel = vec2i(f.pos.xy);
-    let raw = textureLoad(depth_texture, pixel, 0);
-    if (raw <= 0.0) {
-        return vec4f(1.0);
+    let base = vec2i(gid.xy) * vec2i(2, 1);
+    let ao = denoise_pair(base, true);
+    let size = vec2i(textureDimensions(out_ao));
+    for (var side = 0; side < 2; side ++) {
+        let pix = vec2i(base.x + side, base.y);
+        if (all(pix < size)) {
+            textureStore(out_ao, pix, vec4f(ao[side], depth_at(pix, 0), 0.0, 0.0));
+        }
     }
-
-    let full_depth = view_depth(raw);
-    // Working texel k holds the depth of render pixel 2k.
-    let coord = f.pos.xy * 0.5;
-    let base = vec2i(floor(coord - 0.5));
-    // GatherRed order: (0, 1), (1, 1), (1, 0), (0, 0)
-    let low = vec4f(depth_at(base + vec2i(0, 1), 0), depth_at(base + vec2i(1, 1), 0),
-        depth_at(base + vec2i(1, 0), 0), depth_at(base, 0));
-    let full_offsets = vec2f(select(-0.25, 0.25, (pixel.x & 1) != 0),
-        select(-0.25, 0.25, (pixel.y & 1) != 0));
-    let difference = abs(low - full_depth);
-    let normalized = difference / max(full_depth, 1e-6);
-    let threshold = normalized < vec4f(0.03);
-    var offsets = vec2f(0.0);
-    if (all(threshold)) {
-    } else if (all(threshold.wz)) {
-        offsets = vec2f(0.0, -0.5 + full_offsets.y);
-    } else if (all(threshold.xy)) {
-        offsets = vec2f(0.0, 0.5 + full_offsets.y);
-    } else if (all(threshold.wx)) {
-        offsets = vec2f(-0.5 + full_offsets.x, 0.0);
-    } else if (all(threshold.zy)) {
-        offsets = vec2f(0.5 + full_offsets.x, 0.0);
-    } else {
-        var smallest = 10000.0;
-        var closest = vec2f(0.0);
-        if (difference.x < smallest) {
-            smallest = difference.x;
-            closest = vec2f(-0.5, 0.5);
-        }
-        if (difference.y < smallest) {
-            smallest = difference.y;
-            closest = vec2f(0.5, 0.5);
-        }
-        if (difference.z < smallest) {
-            smallest = difference.z;
-            closest = vec2f(0.5, -0.5);
-        }
-        if (difference.w < smallest) {
-            smallest = difference.w;
-            closest = vec2f(-0.5, -0.5);
-        }
-        offsets = full_offsets + closest;
-    }
-
-    return vec4f(term_bilinear(coord + offsets), 0.0, 0.0, 1.0);
 }

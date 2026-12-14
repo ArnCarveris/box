@@ -350,9 +350,64 @@ fn fragment_cluster(world: vec3f) -> u32 {
     return cluster;
 }
 
-fn view_occlusion(pos: vec4f) -> f32 {
+// Ambient occlusion of the view at a fragment, from its pixel and world position. At the render
+// size the texel of its pixel; at half resolution the bilateral upsample of the working AO
+// (BilateralUpsample.esf of Esoterica): bilinear where the 2x2 working depths around the pixel
+// match the view depth of the fragment, else along the matching row or column, else the working
+// texel of the closest depth.
+fn view_occlusion(pos: vec4f, world: vec3f) -> f32 {
     let size = vec2i(textureDimensions(gtao_image));
-    return textureLoad(gtao_image, min(vec2i(pos.xy), size - 1), 0).r;
+    let pixel = vec2i(pos.xy);
+    if (all(size == vec2i(view.viewport.xy))) {
+        return textureLoad(gtao_image, pixel, 0).r;
+    }
+
+    let depth = -(view.view * vec4f(world, 1.0)).z;
+    // Working texel k holds the depth of render pixel 2k.
+    let coord = pos.xy * 0.5 - 0.5;
+    let base = vec2i(floor(coord));
+    let last = size - 1;
+    let t00 = textureLoad(gtao_image, clamp(base, vec2i(0), last), 0).rg;
+    let t10 = textureLoad(gtao_image, clamp(base + vec2i(1, 0), vec2i(0), last), 0).rg;
+    let t01 = textureLoad(gtao_image, clamp(base + vec2i(0, 1), vec2i(0), last), 0).rg;
+    let t11 = textureLoad(gtao_image, clamp(base + vec2i(1, 1), vec2i(0), last), 0).rg;
+    let low = vec4f(t01.y, t11.y, t10.y, t00.y);
+    let full_offsets = select(vec2f(-0.25), vec2f(0.25), (pixel & vec2i(1)) != vec2i(0));
+    let difference = abs(low - depth);
+    let threshold = difference / max(depth, 1e-6) < vec4f(0.03);
+    var offsets = vec2f(0.0);
+    if (all(threshold)) {
+    } else if (all(threshold.wz)) {
+        offsets = vec2f(0.0, -0.5 + full_offsets.y);
+    } else if (all(threshold.xy)) {
+        offsets = vec2f(0.0, 0.5 + full_offsets.y);
+    } else if (all(threshold.wx)) {
+        offsets = vec2f(-0.5 + full_offsets.x, 0.0);
+    } else if (all(threshold.zy)) {
+        offsets = vec2f(0.5 + full_offsets.x, 0.0);
+    } else {
+        var smallest = 10000.0;
+        var closest = vec2f(0.0);
+        if (difference.x < smallest) {
+            smallest = difference.x;
+            closest = vec2f(-0.5, 0.5);
+        }
+        if (difference.y < smallest) {
+            smallest = difference.y;
+            closest = vec2f(0.5, 0.5);
+        }
+        if (difference.z < smallest) {
+            smallest = difference.z;
+            closest = vec2f(0.5, -0.5);
+        }
+        if (difference.w < smallest) {
+            closest = vec2f(-0.5, -0.5);
+        }
+        offsets = full_offsets + closest;
+    }
+
+    let f = clamp(fract(coord) + offsets, vec2f(0.0), vec2f(1.0));
+    return mix(mix(t00.x, t10.x, f.x), mix(t01.x, t11.x, f.x), f.y);
 }
 
 // Specular occlusion from the ambient occlusion (Lagarde, Moving Frostbite to PBR), with a the

@@ -160,8 +160,9 @@ const MIN_ROUGHNESS: f32 = 0.045;
 @group(0) @binding(12) var environment_cube: texture_cube<f32>;
 #endif
 
-// Ambient occlusion of the view (Gtao) at the render size, read at the pixel of a fragment; a
-// view without Gtao, and the probe and reflection captures, bind a 1x1 white image.
+// Ambient occlusion of the view (Gtao) at its working resolution: the AO term (r) and the view
+// depth (g) of each working pixel, upsampled by view_occlusion; a view without Gtao, and the
+// probe and reflection captures, bind one texel with an AO of 1.
 @group(0) @binding(14) var gtao_image: texture_2d<f32>;
 #endif
 
