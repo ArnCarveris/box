@@ -3,9 +3,9 @@
  * @brief The SMAA passes of the effect chains and the precomputed area and search textures of
  * SMAA, from the data of the reference.
  *
- * The edge pass marks the pixels with edges in a stencil, so the blending weights are searched
- * for those pixels alone, as the reference does. An image in display range is read sRGB encoded
- * by the edge pass, which finds the edges on encoded values, and in linear by the blend pass.
+ * A compute pass searches and writes the blending weights of the pixels with edges alone, and
+ * the blend reads the weights of the pixels whose edges say they have some. The edge pass reads
+ * an image in display range sRGB encoded, the blend pass in linear.
  *
  * The data is the reference's AreaTex.h and SearchTex.h, vendored unchanged in src/render/smaa
  * (MIT, see its LICENSE). Rows are uploaded in the order the headers store them.
@@ -81,7 +81,7 @@ static WGPUTexture box_gpu_smaa_search(
         WGPUTextureFormat_R8Unorm, searchTexBytes);
 }
 
-/** Create the area and search textures of the device and the edge, weight and stencil images
+/** Create the area and search textures of the device and the edge and weight images
  * of the target when they do not exist yet.
  *
  * @param gpu The backend
@@ -103,18 +103,58 @@ static void box_gpu_smaa_images(
     if (!ft->smaa_edges) {
         ft->smaa_edges = box_gpu_fx_texture(gpu, w, h, BOX_GPU_SMAA_EDGES_FORMAT, 1);
         ft->smaa_edges_view = wgpuTextureCreateView(ft->smaa_edges, NULL);
-        ft->smaa_weights = box_gpu_fx_texture(gpu, w, h, BOX_GPU_SMAA_WEIGHTS_FORMAT, 1);
-        ft->smaa_weights_view = wgpuTextureCreateView(ft->smaa_weights, NULL);
-        ft->smaa_stencil = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
-            .usage = WGPUTextureUsage_RenderAttachment,
+        ft->smaa_weights = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
+            .usage = WGPUTextureUsage_StorageBinding | WGPUTextureUsage_TextureBinding,
             .dimension = WGPUTextureDimension_2D,
             .size = { w ? w : 1, h ? h : 1, 1 },
-            .format = BOX_GPU_SMAA_STENCIL_FORMAT,
+            .format = BOX_GPU_SMAA_WEIGHTS_FORMAT,
             .mipLevelCount = 1,
             .sampleCount = 1
         });
-        ft->smaa_stencil_view = wgpuTextureCreateView(ft->smaa_stencil, NULL);
+        ft->smaa_weights_view = wgpuTextureCreateView(ft->smaa_weights, NULL);
     }
+}
+
+/** Search the blending weights of the pixels with edges in a compute pass.
+ *
+ * @param gpu The backend
+ * @param ctx The chain
+ * @param s The state of the SMAA, with its uniforms
+ * @return Whether the pipeline exists
+ */
+static bool box_gpu_smaa_weights(
+    box_gpu_t *gpu,
+    const box_gpu_fx_ctx_t *ctx,
+    const box_gpu_fx_state_t *s)
+{
+    box_gpu_effects_t *fx = gpu->effects;
+    box_gpu_fx_target_t *ft = ctx->ft;
+    uint32_t w = (uint32_t)(ft->width > 0 ? ft->width : 1);
+    uint32_t h = (uint32_t)(ft->height > 0 ? ft->height : 1);
+    box_gpu_compute_entry_t entry = { fx->smaa_pipeline_layout, "weights" };
+    bool result = box_gpu_compute_set_update(gpu, &fx->smaa, BOX_RENDER_SHADER_SMAA, &entry, 1);
+    if (!result) {
+        goto done;
+    }
+
+    WGPUBindGroupEntry entries[6] = {
+        { .binding = 1, .sampler = gpu->sampler },
+        { .binding = 2, .buffer = s->uniforms, .size = BOX_GPU_FX_UNIFORMS },
+        { .binding = 3, .textureView = ft->smaa_edges_view },
+        { .binding = 4, .textureView = fx->smaa_area_view },
+        { .binding = 5, .textureView = fx->smaa_search_view },
+        { .binding = 7, .textureView = ft->smaa_weights_view }
+    };
+    WGPUBindGroup group = box_gpu_group_find(gpu, &ft->groups, ctx->packet->frame,
+        fx->smaa_layout, entries, 6);
+    WGPUComputePassEncoder cp = box_gpu_compute_pass(gpu, ctx->encoder, NULL, "smaa weights");
+    box_gpu_compute_bind_pipeline(cp, box_gpu_compute_set_pipeline(&fx->smaa, 0));
+    box_gpu_compute_bind_group(cp, 0, group, 0, NULL);
+    box_gpu_compute_dispatch(cp, (w + BOX_GPU_SMAA_GROUP - 1) / BOX_GPU_SMAA_GROUP,
+        (h + BOX_GPU_SMAA_GROUP - 1) / BOX_GPU_SMAA_GROUP, 1);
+    box_gpu_compute_pass_end(cp);
+done:
+    return result;
 }
 
 bool box_gpu_fx_smaa(
@@ -140,7 +180,7 @@ bool box_gpu_fx_smaa(
         { .binding = 3, .textureView = gpu->effects->placeholder_view },
         { .binding = 4, .textureView = gpu->effects->smaa_area_view },
         { .binding = 5, .textureView = gpu->effects->smaa_search_view },
-        { .binding = 6, .textureView = gpu->effects->placeholder_view }
+        { .binding = 6, .textureView = ft->smaa_weights_view }
     };
     box_gpu_fx_pass_t pass = {
         .shader = BOX_RENDER_SHADER_SMAA,
@@ -152,31 +192,19 @@ bool box_gpu_fx_smaa(
         .entry_count = 4,
         .output = ft->smaa_edges_view,
         .format = BOX_GPU_SMAA_EDGES_FORMAT,
-        .blend = BOX_GPU_FX_REPLACE,
-        .stencil = BOX_GPU_FX_MARK
+        .blend = BOX_GPU_FX_REPLACE
     };
-    if (!box_gpu_fx_draw(gpu, ctx, &pass)) {
+    if (!box_gpu_fx_draw(gpu, ctx, &pass) || !box_gpu_smaa_weights(gpu, ctx, s)) {
         goto done;
     }
 
     entries[0].textureView = ft->smaa_edges_view;
-    pass.vertex = "weights_vs";
-    pass.entry = "weights";
-    pass.input = ctx->input;
-    pass.output = ft->smaa_weights_view;
-    pass.format = BOX_GPU_SMAA_WEIGHTS_FORMAT;
-    pass.stencil = BOX_GPU_FX_MASKED;
-    if (!box_gpu_fx_draw(gpu, ctx, &pass)) {
-        goto done;
-    }
-
-    entries[3].textureView = ft->smaa_weights_view;
-    pass.vertex = "blend_vs";
+    pass.vertex = NULL;
     pass.entry = "blend";
+    pass.input = ctx->input;
     pass.output = ctx->output;
     pass.format = ctx->format;
     pass.blend = ctx->blend;
-    pass.stencil = BOX_GPU_FX_NO_STENCIL;
     result = box_gpu_fx_draw(gpu, ctx, &pass);
 done:
     return result;

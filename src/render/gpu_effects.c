@@ -329,6 +329,15 @@ void box_gpu_effects_init(
             BOX_GPU_HDR_FORMAT, WGPUTextureViewDimension_2D),
         box_gpu_entry_uniform(6, comp, 0)
     };
+    WGPUBindGroupLayoutEntry smaa_weights[6] = {
+        box_gpu_entry_sampler(1, comp, WGPUSamplerBindingType_Filtering),
+        box_gpu_entry_uniform(2, comp, 0),
+        box_gpu_entry_texture(3, comp, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
+        box_gpu_entry_texture(4, comp, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
+        box_gpu_entry_texture(5, comp, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
+        box_gpu_entry_storage_texture(7, comp, WGPUStorageTextureAccess_WriteOnly,
+            BOX_GPU_SMAA_WEIGHTS_FORMAT, WGPUTextureViewDimension_2D)
+    };
     box_gpu_fx_layout_t *l = fx->layouts;
     float unit[4] = { 0.0f, 1.0f, 0.0f, 0.0f };
     box_gpu_fx_layout_init(gpu, l ++, BOX_RENDER_SHADER_FXAA, 0, frag, NULL, 0);
@@ -348,6 +357,11 @@ void box_gpu_effects_init(
         .entries = bloom
     });
     fx->bloom_pipeline_layout = box_gpu_pipeline_layout1(gpu, fx->bloom_layout);
+    fx->smaa_layout = box_gpu_bind_layout_create(gpu, &(WGPUBindGroupLayoutDescriptor){
+        .entryCount = 6,
+        .entries = smaa_weights
+    });
+    fx->smaa_pipeline_layout = box_gpu_pipeline_layout1(gpu, fx->smaa_layout);
     fx->placeholder_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
         .format = BOX_GPU_HDR_FORMAT
     });
@@ -450,7 +464,6 @@ static void box_gpu_fx_images_release(
 
     box_gpu_texture_release(&ft->smaa_edges, &ft->smaa_edges_view);
     box_gpu_texture_release(&ft->smaa_weights, &ft->smaa_weights_view);
-    box_gpu_texture_release(&ft->smaa_stencil, &ft->smaa_stencil_view);
     box_gpu_fx_dof_release(ft);
 }
 
@@ -488,6 +501,7 @@ static void box_gpu_fx_pipelines_free(
     ecs_vec_clear(&fx->pipelines);
     box_gpu_compute_set_release(&fx->measure);
     box_gpu_compute_set_release(&fx->bloom);
+    box_gpu_compute_set_release(&fx->smaa);
     for (i = 0; i < ecs_vec_count(&fx->specialized); i ++) {
         box_gpu_fx_specialized_t *sp = ecs_vec_get_t(&fx->specialized,
             box_gpu_fx_specialized_t, i);
@@ -518,6 +532,8 @@ void box_gpu_effects_fini(
     wgpuBindGroupLayoutRelease(fx->measure_layout);
     wgpuPipelineLayoutRelease(fx->bloom_pipeline_layout);
     wgpuBindGroupLayoutRelease(fx->bloom_layout);
+    wgpuPipelineLayoutRelease(fx->smaa_pipeline_layout);
+    wgpuBindGroupLayoutRelease(fx->smaa_layout);
     for (i = 0; i < BOX_GPU_FX_LAYOUTS; i ++) {
         wgpuPipelineLayoutRelease(fx->layouts[i].pipeline_layout);
         wgpuBindGroupLayoutRelease(fx->layouts[i].layout);
@@ -599,7 +615,7 @@ static WGPURenderPipeline box_gpu_fx_pipeline(
     for (i = 0; i < ecs_vec_count(&fx->pipelines); i ++) {
         box_gpu_fx_pipeline_t *p = ecs_vec_get_t(&fx->pipelines, box_gpu_fx_pipeline_t, i);
         if (p->shader == pass->shader && p->format == pass->format &&
-            p->blend == pass->blend && p->stencil == pass->stencil && p->steps == steps &&
+            p->blend == pass->blend && p->steps == steps &&
             !strcmp(p->entry, pass->entry))
         {
             found = p;
@@ -614,7 +630,6 @@ static WGPURenderPipeline box_gpu_fx_pipeline(
         found->entry = pass->entry;
         found->format = pass->format;
         found->blend = pass->blend;
-        found->stencil = pass->stencil;
         found->steps = steps;
     }
 
@@ -628,19 +643,12 @@ static WGPURenderPipeline box_gpu_fx_pipeline(
         .fragment = pass->entry,
         .format = pass->format,
         .blend = pass->blend == BOX_GPU_FX_OVER ? &box_gpu_blend_over : NULL,
-        .stencil = pass->stencil == BOX_GPU_FX_MARK ? WGPUCompareFunction_Always
-            : pass->stencil == BOX_GPU_FX_MASKED ? WGPUCompareFunction_Equal
-            : WGPUCompareFunction_Undefined,
-        .stencil_pass = pass->stencil == BOX_GPU_FX_MARK
-            ? WGPUStencilOperation_Replace : WGPUStencilOperation_Keep,
-        .depth_format = pass->stencil ? BOX_GPU_SMAA_STENCIL_FORMAT : WGPUTextureFormat_Undefined,
         .constants = pass->shader == BOX_RENDER_SHADER_RESOLVE ? constants : NULL,
         .constant_count = pass->shader == BOX_RENDER_SHADER_RESOLVE ? BOX_GPU_POST_STEPS : 0
     });
 }
 
-/** Record a fullscreen pass with its pipeline and bind group. A pass that marks the stencil of
- * the SMAA edges clears it first, a masked pass shades the marked pixels alone.
+/** Record a fullscreen pass with its pipeline and bind group.
  *
  * @param gpu The backend
  * @param ctx The chain
@@ -655,45 +663,13 @@ static void box_gpu_fx_record(
     WGPURenderPipeline pipeline,
     WGPUBindGroup group)
 {
-    const char *label = box_gpu_shader_label(gpu, box_gpu_shader_get(gpu, pass->shader));
-    if (!pass->stencil) {
-        box_gpu_fullscreen_pass(gpu, ctx->encoder, &(box_gpu_fullscreen_t){
-            .view = pass->output,
-            .load = pass->blend == BOX_GPU_FX_REPLACE ? WGPULoadOp_Clear : WGPULoadOp_Load,
-            .pipeline = pipeline,
-            .group = group,
-            .label = label
-        });
-        goto done;
-    }
-
-    bool mark = pass->stencil == BOX_GPU_FX_MARK;
-    WGPURenderPassColorAttachment color = {
+    box_gpu_fullscreen_pass(gpu, ctx->encoder, &(box_gpu_fullscreen_t){
         .view = pass->output,
-        .depthSlice = WGPU_DEPTH_SLICE_UNDEFINED,
-        .loadOp = WGPULoadOp_Clear,
-        .storeOp = WGPUStoreOp_Store
-    };
-    WGPURenderPassDepthStencilAttachment stencil = {
-        .view = ctx->ft->smaa_stencil_view,
-        .stencilLoadOp = mark ? WGPULoadOp_Clear : WGPULoadOp_Load,
-        .stencilStoreOp = mark ? WGPUStoreOp_Store : WGPUStoreOp_Discard,
-        .stencilClearValue = 0
-    };
-    WGPURenderPassEncoder rp = box_gpu_render_pass(gpu, ctx->encoder,
-        &(WGPURenderPassDescriptor){
-            .colorAttachmentCount = 1,
-            .colorAttachments = &color,
-            .depthStencilAttachment = &stencil
-        }, label);
-    box_gpu_pass_bind_pipeline(rp, pipeline);
-    box_gpu_pass_bind_group(rp, 0, group, 0, NULL);
-    wgpuRenderPassEncoderSetStencilReference(rp, 1);
-    box_gpu_pass_draw(rp, 3, 1, 0, 0);
-    wgpuRenderPassEncoderEnd(rp);
-    wgpuRenderPassEncoderRelease(rp);
-done:
-    return;
+        .load = pass->blend == BOX_GPU_FX_REPLACE ? WGPULoadOp_Clear : WGPULoadOp_Load,
+        .pipeline = pipeline,
+        .group = group,
+        .label = box_gpu_shader_label(gpu, box_gpu_shader_get(gpu, pass->shader))
+    });
 }
 
 bool box_gpu_fx_draw(

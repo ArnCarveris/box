@@ -18,8 +18,6 @@
 /** Color format of the blending weights of SMAA */
 #define BOX_GPU_SMAA_WEIGHTS_FORMAT (WGPUTextureFormat_RGBA8Unorm)
 
-/** Format of the stencil that marks the pixels with SMAA edges */
-#define BOX_GPU_SMAA_STENCIL_FORMAT (WGPUTextureFormat_Stencil8)
 
 /** Format of the images of a chain in display range, after its tone map, which the passes read
  * sRGB encoded through a view of BOX_GPU_FX_LDR_VIEW_FORMAT */
@@ -51,6 +49,9 @@
 
 /** Invocations along each axis of a workgroup of the bloom shader */
 #define BOX_GPU_BLOOM_GROUP (8)
+
+/** Invocations along each axis of a workgroup of the SMAA weights */
+#define BOX_GPU_SMAA_GROUP (8)
 
 /** Bytes between the blends of the upsample steps, the uniform offset alignment */
 #define BOX_GPU_BLOOM_STEP (256)
@@ -89,12 +90,6 @@ typedef enum box_gpu_fx_blend_t {
     BOX_GPU_FX_OVER         /**< Premultiplied alpha over the output */
 } box_gpu_fx_blend_t;
 
-/** How a pass uses the stencil of the SMAA edges */
-typedef enum box_gpu_fx_stencil_t {
-    BOX_GPU_FX_NO_STENCIL,  /**< No stencil */
-    BOX_GPU_FX_MARK,        /**< Clears the stencil and marks the pixels it writes */
-    BOX_GPU_FX_MASKED       /**< Shades the marked pixels alone */
-} box_gpu_fx_stencil_t;
 
 /** A pointwise step of the effect chain, a code of the steps of etc/shaders/include/post.wgsl */
 typedef enum box_gpu_post_step_t {
@@ -130,13 +125,12 @@ typedef struct box_gpu_fx_layout_t {
     WGPUPipelineLayout pipeline_layout; /**< Pipeline layout of the passes */
 } box_gpu_fx_layout_t;
 
-/** A render pipeline of an effect shader entry point, format, blend, stencil and steps */
+/** A render pipeline of an effect shader entry point, format, blend and steps */
 typedef struct box_gpu_fx_pipeline_t {
     uint32_t shader;                /**< Shader handle */
     const char *entry;              /**< Fragment entry point */
     WGPUTextureFormat format;       /**< Format of the output */
     box_gpu_fx_blend_t blend;       /**< How the output is written */
-    box_gpu_fx_stencil_t stencil;   /**< How it uses the stencil */
     uint32_t steps;                 /**< Steps of a resolve pass, its override constant */
     box_gpu_render_stage_t stage;   /**< The pipeline */
 } box_gpu_fx_pipeline_t;
@@ -194,8 +188,6 @@ typedef struct box_gpu_fx_target_t {
     WGPUTextureView smaa_edges_view; /**< View of the edges */
     WGPUTexture smaa_weights;       /**< Blending weights of SMAA, created on first use */
     WGPUTextureView smaa_weights_view; /**< View of the blending weights */
-    WGPUTexture smaa_stencil;       /**< Stencil of the pixels with edges, created with them */
-    WGPUTextureView smaa_stencil_view; /**< View of the stencil */
     WGPUTexture dof[BOX_GPU_DOF_IMAGES]; /**< Half resolution images of the depth of field,
                                      *   created on first use */
     WGPUTextureView dof_views[BOX_GPU_DOF_IMAGES]; /**< Views of the depth of field images */
@@ -223,6 +215,9 @@ struct box_gpu_effects_t {
     WGPUBindGroupLayout bloom_layout; /**< Bindings of the bloom compute passes */
     WGPUPipelineLayout bloom_pipeline_layout; /**< Pipeline layout of the bloom passes */
     box_gpu_compute_set_t bloom;    /**< Pipeline of each bloom entry point */
+    WGPUBindGroupLayout smaa_layout; /**< Bindings of the SMAA weights compute pass */
+    WGPUPipelineLayout smaa_pipeline_layout; /**< Pipeline layout of the SMAA weights */
+    box_gpu_compute_set_t smaa;     /**< Pipeline of the SMAA weights */
     ecs_vec_t specialized;          /**< box_gpu_fx_specialized_t, by the steps they apply */
     WGPUTextureView placeholder_view; /**< Image bound where a pass reads no second image */
     WGPUTextureView placeholder_3d_view; /**< Volume a tone map without the Tony McMapface
@@ -291,7 +286,6 @@ typedef struct box_gpu_fx_pass_t {
     WGPUTextureView output;         /**< Image the pass writes */
     WGPUTextureFormat format;       /**< Format of the output */
     box_gpu_fx_blend_t blend;       /**< How the output is written */
-    box_gpu_fx_stencil_t stencil;   /**< How it uses the stencil of the SMAA edges */
 } box_gpu_fx_pass_t;
 
 /** Where the effect of a chain writes and what it reads */

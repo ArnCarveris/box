@@ -188,10 +188,6 @@ typedef struct box_gpu_pass_desc_t {
     WGPUTextureFormat depth_format; /**< Format of the depth target, Undefined for
                                      *   BOX_GPU_DEPTH_FORMAT */
     bool depth_write;               /**< Whether it writes the depth target */
-    WGPUCompareFunction stencil;    /**< Test against the stencil of a stencil target of
-                                     *   depth_format, Undefined without one */
-    WGPUStencilOperation stencil_pass; /**< What a fragment that passes the stencil test writes
-                                     *   to the stencil, with the reference of the pass */
     WGPUCullMode cull;              /**< Faces culled */
     WGPUPrimitiveTopology topology; /**< Primitives, Undefined for a triangle list */
     int32_t depth_bias;             /**< Constant depth bias, in the smallest depth steps */
