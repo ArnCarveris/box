@@ -417,6 +417,7 @@
                     "script",
                     "resolve",
                     "resolve_clumps",
+                    "roughness",
                     "resolve_fold",
                     "resolve_shadow",
                     "terrain_sampled",

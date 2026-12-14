@@ -55,6 +55,7 @@ void box_grass_resolve(
     out->max_width = out->max_width < out->min_width ? out->min_width : out->max_width;
     out->clump_size = box_grass_positive(value->clump_size, BOX_GRASS_CLUMP_SIZE);
     out->clump_follow = box_grass_unit(value->clump_follow, BOX_GRASS_CLUMP_FOLLOW);
+    out->roughness = box_grass_unit(value->roughness, 0.0f);
     out->variation = box_grass_unit(value->variation, BOX_GRASS_VARIATION);
     out->field = value->field >= 0 && value->field < 4 ? value->field : -1;
     for (i = 0; i < BOX_GRASS_MATERIALS; i ++) {

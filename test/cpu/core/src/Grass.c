@@ -185,6 +185,32 @@ void Grass_resolve_clumps(void) {
     test_flt(out.variation, 1);
 }
 
+void Grass_roughness(void) {
+    ecs_world_t *world = grass_world();
+    test_int(ecs_script_run(world, "grass",
+        "using box.grass\n"
+        "meadow { Grass: {roughness: 0.85} }\n"
+        "field { Grass: {} }\n", NULL), 0);
+    grass_frame(world);
+    grass_frame(world);
+
+    const box_render_grass_t *meadow = grass_find(ecs_lookup(world, "meadow"));
+    const box_render_grass_t *field = grass_find(ecs_lookup(world, "field"));
+    test_assert(meadow != NULL);
+    test_assert(field != NULL);
+    test_flt(meadow->roughness, 0.85f);
+    test_flt(field->roughness, 0);
+
+    Grass out;
+    box_grass_resolve(&(Grass){.roughness = 2}, &out);
+    test_flt(out.roughness, 1);
+    box_grass_resolve(&(Grass){.roughness = NAN}, &out);
+    test_flt(out.roughness, 0);
+
+    ecs_fini(world);
+    ecs_vec_fini_t(NULL, &grass_packet, box_render_grass_t);
+}
+
 void Grass_resolve_fold(void) {
     Grass in = { .fold_height = 0 };
     Grass out;

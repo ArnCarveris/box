@@ -175,6 +175,7 @@ static void box_render_grass(
     out.tip[2] = box_srgb8_to_linear(g.tip_color.b);
     out.clump[0] = g.clump_size;
     out.clump[1] = g.clump_follow;
+    out.roughness = g.roughness;
     out.variation = g.variation;
     for (i = 0; i < BOX_GRASS_LODS; i ++) {
         out.lod[i] = g.lod[i];

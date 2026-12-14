@@ -13,18 +13,19 @@ town_grass {
         {terrain_mats.bank_earth, 0.12, 0.5}
       ],
       slope: {max: 36, fade: 8},
-      density: 58,
-      min_height: 0.16,
-      max_height: 0.5,
-      fold_height: 0.1,
-      min_width: 0.026,
-      max_width: 0.048,
-      base_color: {38, 60, 22},
-      tip_color: {150, 162, 74},
-      clump_size: 0.9,
-      clump_follow: 0.6,
+      density: 132,
+      min_height: 0.155,
+      max_height: 0.48,
+      fold_height: 0.245,
+      min_width: 0.012,
+      max_width: 0.025,
+      base_color: {47, 72, 39},
+      tip_color: {134, 163, 84},
+      clump_size: 0.48,
+      clump_follow: 0.56,
       variation: 1,
-      lod: [10, 30, 85],
+      roughness: 0.91,
+      lod: [10, 34, 68],
       shadow_distance: 16,
       seed: 3
     }
@@ -47,6 +48,7 @@ town_grass {
       variation: 0.3,
       lod: [12, 36, 110],
       shadow_distance: 20,
+      roughness: 0.76,
       seed: 5
     }
   }
@@ -68,6 +70,7 @@ town_grass {
       variation: 0.5,
       lod: [14, 40, 90],
       shadow_distance: 16,
+      roughness: 0.68,
       seed: 7
     }
   }

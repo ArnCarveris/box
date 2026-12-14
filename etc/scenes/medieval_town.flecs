@@ -46,27 +46,27 @@ town_clouds {
 clouds {
   box.atmosphere.CloudLayer: {
     texture: town_clouds,
-    size: 1600,
+    size: 2400,
     altitude: 1200,
-    threshold: 0.62,
+    threshold: 0.66,
     softness: 0.14,
-    density: 0.9,
+    density: 0.72,
     velocity: {9, 4}
   }
 }
 
 sun {
   box.transform.Position: {0, 0, 0}
-  box.transform.Rotation: {0.62, 2.15, 0}
-  box.light.DirectionalLight: {intensity: 5, bake: Mixed}
-  box.material.Rgb: {r: 255, g: 234, b: 200}
-  box.light.Cookie: {clouds: clouds, strength: 0.6}
+  box.transform.Rotation: {0.73, 1.94, 0}
+  box.light.DirectionalLight: {intensity: 5.7, bake: Mixed}
+  box.material.Rgb: {r: 255, g: 241, b: 220}
+  box.light.Cookie: {clouds: clouds, strength: 0.48}
 }
 
 sky {
   box.atmosphere.Atmosphere: {sun: sun}
   box.light.Environment: {resolution: 256}
-  box.effects.HeightFog: {0.004, 0.1, -2, 0.25, {191, 158, 140}, 1, 1, sky}
+  box.effects.HeightFog: {density: 0.0043, falloff: 0.024, max_opacity: 0.64, sun_inscatter: 0.65, ambient_inscatter: 1.25, atmosphere: sky}
 }
 
 player {
@@ -77,15 +77,15 @@ player {
   view {
     gtao {
       box.effects.Gtao: {
-        radius: 0.5,
+        radius: 1.05,
         final_value_power: 2.2,
         quality: GtaoHigh,
-        denoise_passes: 1,
+        denoise_passes: 2,
         half_resolution: true
       }
     }
     bloom {
-      box.effects.Bloom: {intensity: 0.2, threshold: 1}
+      box.effects.Bloom: {intensity: 0.12, threshold: 1}
     }
     tonemap {
       box.effects.Tonemap: {}
@@ -95,15 +95,15 @@ player {
     }
     grade {
       box.effects.ColorGrading: {
-        temperature: 0.05,
+        temperature: 0.01,
         tint: 0,
-        exposure: 0.12,
+        exposure: 0.05,
         contrast: 1,
-        saturation: 1.04,
-        vibrance: 0.15,
+        saturation: 0.97,
+        vibrance: 0.06,
         lift: {x: 0, y: 0, z: 0},
         gamma: {x: 1, y: 1, z: 1},
-        gain: {x: 1.01, y: 1, z: 0.98},
+        gain: {x: 1, y: 1, z: 1.025},
         lut: 0,
         lut_strength: 1
       }

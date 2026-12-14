@@ -259,7 +259,7 @@ countryside_rules {
           {kind: terrain_biomes.farmyard, min: 4}]}
     }
     meadow_flowers {
-      pcg.Scatter: {density: 0.15, spacing: 12, mode: ScatterPoisson, seed: 18, emit: FlowerPatch}
+      pcg.Scatter: {density: 0.38, spacing: 8, mode: ScatterPoisson, seed: 18, emit: FlowerPatch}
       pcg.When: {materials: [terrain_mats.meadow], material_min: 0.6,
         relations: [{kind: Tree, min: 2}, {kind: Shrub, min: 1.5}, {kind: terrain_biomes.road, min: 1.5},
           {kind: terrain_biomes.track, min: 1}, {kind: v2_terrain.town, min: 4}]}

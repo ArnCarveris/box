@@ -379,77 +379,145 @@ v2_mill_hill {
   }
 }
 
+barn_boards {
+  uv { nodes.Coords: {} }
+  knots { nodes.Noise: {frequency: 6, octaves: 3, channels: 3, seed: 61} }
+  bent { nodes.Warp: {coords: uv, offset: knots, amount_value: 0.019} }
+  grain_uv { nodes.Multiply: {a: bent, b_value: {13, 1, 0, 0}} }
+  grain { nodes.Noise: {coords: grain_uv, frequency: 7, octaves: 3, seed: 17} }
+  streaks { nodes.Noise: {coords: grain_uv, frequency: 3, octaves: 3, seed: 29} }
+  u { nodes.Split: {input: uv, channel: ChannelR} }
+  span { nodes.Multiply: {a: u, b_value: {12, 0, 0, 0}} }
+  plank { nodes.Floor: {input: span} }
+  local_u { nodes.Fract: {input: span} }
+  center { nodes.Subtract: {a: local_u, b_value: {0.5, 0, 0, 0}} }
+  edge { nodes.Abs: {input: center} }
+  joint { nodes.Smoothstep: {input: edge, edge0_value: {0.45, 0, 0, 0}, edge1_value: {0.498, 0, 0, 0}} }
+  dice { nodes.Hash: {input: plank, seed: 53} }
+  tone { nodes.Split: {input: dice, channel: ChannelR} }
+  fiber { nodes.Mix: {a: grain, b: streaks, factor_value: {0.48, 0, 0, 0}} }
+  wood_tone { nodes.Mix: {a: fiber, b: tone, factor_value: {0.25, 0, 0, 0}} }
+  paint { nodes.Ramp: {input: wood_tone, keys: [
+    {0.18, {89, 36, 25}}, {0.42, {142, 56, 35}}, {0.58, {171, 75, 44}},
+    {0.72, {191, 114, 72}}, {0.87, {203, 150, 96}}]} }
+  shade { nodes.Remap: {input: joint, from_min: 0, from_max: 1, to_min: 1, to_max: 0.28} }
+  color { nodes.Multiply: {a: paint, b: shade} }
+  relief { nodes.Mix: {a: shade, b: fiber, factor_value: {0.36, 0, 0, 0}} }
+  bump { nodes.Normal: {height: relief, strength: 2} }
+  albedo { Graph: {output: color, width: 512} }
+  normal { Graph: {output: bump, width: 512, format: GraphLinear} }
+}
+
+prefab BarnSiding {
+  Rgb: {255, 255, 255}
+  PbrMaterial: {roughness: 0.94}
+  PbrTextures: {albedo: barn_boards.albedo, normal: barn_boards.normal}
+  texture.Mapping: {mode: MappingObject, size: 3.6}
+}
+
+prefab FarmBarn {
+  plinth : DressedStone {
+    Position: {0, 0.25, 0}
+    Box: {12.4, 0.5, 8.4}
+    texture.Mapping: {mode: MappingObject, size: 2}
+    Bevel: {radius: 0.055}
+  }
+  body : BarnSiding {
+    Position: {0, 2.75, 0}
+    Box: {12, 4.5, 8}
+  }
+  gable : BarnSiding {
+    Position: {0, 6.375, 0}
+    TrianglePrism: {8, 2.75, 12}
+    Rotation: {0, 1.5708, 0}
+  }
+  roof {
+    (IsA, Roof)
+    Position: {0, 5, 0}
+    box.geometry.Roof: {footprint: [{-6, -4}, {6, -4}, {6, 4}, {-6, 4}],
+      form: RoofGable, ridge_edge: 0, pitch: 0.6023, overhang: 0.52, thickness: 0.18}
+  }
+  for i in 0..2 {
+    const sign = i * 2 - 1
+    "rail{i}" : townv2_BeamH {
+      Position: {0, 4.72, sign * 4.04}
+      Box: {12.24, 0.24, 0.2}
+    }
+    "tie{i}" : townv2_BeamH {
+      Position: {sign * 6.04, 4.72, 0}
+      Rotation: {0, 1.5708, 0}
+      Box: {8.26, 0.24, 0.2}
+    }
+    for j in 0..4 {
+      "post{i}_{j}" : townv2_BeamV {
+        Position: {j * 3.96 - 5.94, 2.55, sign * 4.03}
+        Box: {0.24, 4.1, 0.22}
+      }
+    }
+    "loft{i}" {
+      Position: {sign * 6.01, 5.88, 0}
+      Rotation: {0, sign * 1.5708, 0}
+      hatch : townv2_Staves {
+        Position: {0, 0, 0.04}
+        Box: {1.6, 1.35, 0.1}
+      }
+      for j in 0..2 {
+        "jamb{j}" : townv2_BeamV {
+          Position: {j * 1.7 - 0.85, 0, 0.1}
+          Box: {0.14, 1.38, 0.18}
+        }
+        "strap{j}" : townv2_BeamH {
+          Position: {0, j - 0.5, 0.12}
+          Box: {1.56, 0.105, 0.08}
+        }
+      }
+      divider : townv2_BeamV { Position: {0, 0, 0.13}; Box: {0.085, 1.35, 0.1} }
+      sill : townv2_BeamH { Position: {0, -0.76, 0.15}; Box: {2.1, 0.16, 0.38} }
+      lintel : townv2_BeamH { Position: {0, 0.76, 0.1}; Box: {2, 0.16, 0.24} }
+    }
+    "door{i}" : townv2_Staves {
+      Position: {sign * 0.93, 2.3, 4.07}
+      Box: {1.84, 3.58, 0.16}
+      texture.Mapping: {mode: MappingUv}
+      Rgb: {210, 193, 170}
+      brace : townv2_BeamH {
+        Position: {0, 0, 0.125}
+        Rotation: {0, 0, sign * -1.057}
+        Box: {3.25, 0.17, 0.1}
+      }
+      stile : townv2_BeamV { Position: {sign * -0.83, 0, 0.12}; Box: {0.15, 3.58, 0.12} }
+      handle : townv2_Iron { Position: {sign * -0.65, -0.25, 0.165}; Box: {0.06, 0.4, 0.1} }
+      for j in 0..2 {
+        "crossbar{j}" : townv2_BeamH {
+          Position: {0, j * 2.96 - 1.48, 0.13}
+          Box: {1.84, 0.19, 0.12}
+        }
+      }
+    }
+  }
+  header : townv2_BeamH { Position: {0, 4.24, 4.1}; Box: {4.6, 0.27, 0.33} }
+  step : townv2_Step { Position: {0, 0.21, 4.49}; Box: {4.2, 0.42, 0.7}; Bevel: {radius: 0.045} }
+}
+
 v2_farmland {
   farmstead_se {
     box.transform.Position: {66, 0.8, 142}
     yard {
       box.transform.Position: {0, 0.03, 0}
       box.geometry.Box: {28, 0.06, 22}
-      box.material.Rgb: {170, 142, 106}
+      box.material.Rgb: {255, 255, 255}
       box.material.PbrMaterial: {metallic: 0, roughness: 1}
-      box.material.PbrTextures: {albedo: plaster, normal: plaster_n}
+      box.material.PbrTextures: {albedo: terrain_mats.path_dirt.path_dirt_albedo,
+        normal: terrain_mats.path_dirt.path_dirt_normal, orm: terrain_mats.path_dirt.path_dirt_orm}
       box.material.texture.Mapping: {mode: MappingWorld, size: 6}
     }
     farmhouse : House {
       town_rules.Farmhouse
       box.transform.Position: {-7, 0, -6.5}
     }
-    barn {
+    barn : FarmBarn {
       town_rules.Barn
       box.transform.Position: {7, 0, -5.5}
-      plinth {
-        box.transform.Position: {0, 0.25, 0}
-        box.geometry.Box: {12.4, 0.5, 8.4}
-        box.material.Rgb: {170, 160, 148}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
-      }
-      body {
-        box.transform.Position: {x: 0, y: 2.75, z: 0}
-        box.geometry.Box: {x: 11.96, y: 4.5, z: 8}
-        box.material.Rgb: {150, 92, 70}
-        box.material.PbrTextures: {albedo: wood, normal: wood_n}
-        box.material.texture.Mapping: {mode: MappingFit}
-      }
-      gable {
-        box.transform.Position: {0, 6.37, 0}
-        box.geometry.TrianglePrism: {8, 2.75, 12}
-        box.material.Rgb: {150, 92, 70}
-        box.material.PbrTextures: {albedo: wood, normal: wood_n}
-        box.material.texture.Mapping: {mode: MappingFit}
-        box.transform.Rotation: {0, 1.5708, 0}
-      }
-      roof_s {
-        box.transform.Position: {x: 0, y: 6.45, z: 2.15}
-        box.geometry.Box: {x: 12.96, y: 0.2, z: 5.6}
-        (IsA, Roof)
-        box.transform.Rotation: {0.6, 0, 0}
-      }
-      roof_n {
-        box.transform.Position: {0, 6.45, -2.15}
-        box.geometry.Box: {13, 0.2, 5.6}
-        (IsA, Roof)
-        box.transform.Rotation: {-0.6, 0, 0}
-      }
-      door {
-        box.transform.Position: {0, 2.1, 4.03}
-        box.geometry.Box: {3.8, 3.6, 0.1}
-        box.material.Rgb: {92, 62, 44}
-        box.material.PbrTextures: {albedo: wood, normal: wood_n}
-        box.material.texture.Mapping: {mode: MappingFit}
-      }
-      door_beam {
-        box.transform.Position: {0, 4.05, 4.08}
-        box.geometry.Box: {4.4, 0.25, 0.14}
-        box.material.Rgb: {80, 56, 40}
-        box.material.PbrTextures: {albedo: wood, normal: wood_n}
-        box.material.texture.Mapping: {mode: MappingFit}
-      }
-      hayloft {
-        box.transform.Position: {0, 5.6, 4.03}
-        box.geometry.Box: {1.4, 1.2, 0.1}
-        box.material.Rgb: {34, 28, 24}
-      }
     }
     haystack : Haystack {
       box.transform.Position: {12, 0, 7}
@@ -483,8 +551,8 @@ v2_farmland {
         box.transform.Position: {0, 0.4, 0}
         box.geometry.Cylinder: {segments: 16, smooth: true, length: 0.8, radius: 0.85}
         box.material.Rgb: {200, 192, 180}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.PbrTextures: {albedo: ashlar_stone.albedo, normal: ashlar_stone.normal}
+        box.material.texture.Mapping: {mode: MappingFit, size: 1.6}
       }
       water {
         box.transform.Position: {0, 0.6, 0}
@@ -771,71 +839,19 @@ v2_farmland {
     yard {
       box.transform.Position: {0, 0.03, 0}
       box.geometry.Box: {28, 0.06, 22}
-      box.material.Rgb: {170, 142, 106}
+      box.material.Rgb: {255, 255, 255}
       box.material.PbrMaterial: {metallic: 0, roughness: 1}
-      box.material.PbrTextures: {albedo: plaster, normal: plaster_n}
+      box.material.PbrTextures: {albedo: terrain_mats.path_dirt.path_dirt_albedo,
+        normal: terrain_mats.path_dirt.path_dirt_normal, orm: terrain_mats.path_dirt.path_dirt_orm}
       box.material.texture.Mapping: {mode: MappingWorld, size: 6}
     }
     farmhouse : House {
       town_rules.Farmhouse
       box.transform.Position: {-7, 0, -6.5}
     }
-    barn {
+    barn : FarmBarn {
       town_rules.Barn
       box.transform.Position: {7, 0, -5.5}
-      plinth {
-        box.transform.Position: {0, 0.25, 0}
-        box.geometry.Box: {12.4, 0.5, 8.4}
-        box.material.Rgb: {170, 160, 148}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
-      }
-      body {
-        box.transform.Position: {x: 0, y: 2.75, z: 0}
-        box.geometry.Box: {x: 11.96, y: 4.5, z: 8}
-        box.material.Rgb: {150, 92, 70}
-        box.material.PbrTextures: {albedo: wood, normal: wood_n}
-        box.material.texture.Mapping: {mode: MappingFit}
-      }
-      gable {
-        box.transform.Position: {0, 6.37, 0}
-        box.geometry.TrianglePrism: {8, 2.75, 12}
-        box.material.Rgb: {150, 92, 70}
-        box.material.PbrTextures: {albedo: wood, normal: wood_n}
-        box.material.texture.Mapping: {mode: MappingFit}
-        box.transform.Rotation: {0, 1.5708, 0}
-      }
-      roof_s {
-        box.transform.Position: {0, 6.45, 2.15}
-        box.geometry.Box: {13, 0.2, 5.6}
-        (IsA, Roof)
-        box.transform.Rotation: {0.6, 0, 0}
-      }
-      roof_n {
-        box.transform.Position: {0, 6.45, -2.15}
-        box.geometry.Box: {13, 0.2, 5.6}
-        (IsA, Roof)
-        box.transform.Rotation: {-0.6, 0, 0}
-      }
-      door {
-        box.transform.Position: {0, 2.1, 4.03}
-        box.geometry.Box: {3.8, 3.6, 0.1}
-        box.material.Rgb: {92, 62, 44}
-        box.material.PbrTextures: {albedo: wood, normal: wood_n}
-        box.material.texture.Mapping: {mode: MappingFit}
-      }
-      door_beam {
-        box.transform.Position: {0, 4.05, 4.08}
-        box.geometry.Box: {4.4, 0.25, 0.14}
-        box.material.Rgb: {80, 56, 40}
-        box.material.PbrTextures: {albedo: wood, normal: wood_n}
-        box.material.texture.Mapping: {mode: MappingFit}
-      }
-      hayloft {
-        box.transform.Position: {0, 5.6, 4.03}
-        box.geometry.Box: {1.4, 1.2, 0.1}
-        box.material.Rgb: {34, 28, 24}
-      }
     }
     haystack : Haystack {
       box.transform.Position: {12, 0, 7}
@@ -869,8 +885,8 @@ v2_farmland {
         box.transform.Position: {0, 0.4, 0}
         box.geometry.Cylinder: {segments: 16, smooth: true, length: 0.8, radius: 0.85}
         box.material.Rgb: {200, 192, 180}
-        box.material.PbrTextures: {albedo: stone, normal: stone_n}
-        box.material.texture.Mapping: {mode: MappingObject, size: 2.5}
+        box.material.PbrTextures: {albedo: ashlar_stone.albedo, normal: ashlar_stone.normal}
+        box.material.texture.Mapping: {mode: MappingFit, size: 1.6}
       }
       water {
         box.transform.Position: {0, 0.6, 0}

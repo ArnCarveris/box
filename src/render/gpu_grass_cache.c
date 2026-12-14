@@ -479,6 +479,7 @@ static void box_gpu_grass_config(
     out->blade[3] = g->width[1];
     ecs_os_memcpy_n(out->base, g->base, float, 3);
     ecs_os_memcpy_n(out->tip, g->tip, float, 3);
+    out->base[3] = g->roughness;
     out->config[0] = g->field >= 0 ? (uint32_t)g->field + 1u : 0u;
     out->config[1] = g->terrain ? 1u : 0u;
     out->config[2] = g->seed;

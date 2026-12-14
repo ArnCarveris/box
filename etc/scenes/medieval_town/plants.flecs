@@ -9,7 +9,9 @@ using rocks
 using vegetation
 
 vegetation {
-  bark_grey { Gen: {source: bark_h, output: GenAlbedo, colors: [{0, {62, 60, 58}}, {0.5, {116, 114, 108}}, {1, {170, 166, 156}}]} }
+  grey_color { box.texture.nodes.Ramp: {input: bark_grain.relief, keys: [
+    {0.28, {66, 62, 59}}, {0.52, {112, 104, 94}}, {0.78, {163, 158, 142}}]} }
+  bark_grey { box.texture.Graph: {output: grey_color, width: 512} }
 
   prefab BarkGrey : vegetation.Bark {
     Rgb: {255, 255, 255}

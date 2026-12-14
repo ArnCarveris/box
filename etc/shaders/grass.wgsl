@@ -458,7 +458,8 @@ fn grass_light(world: vec3f, front: vec3f, n: vec3f, up: vec3f, along: f32, flat
     let v = grass_to_eye(world);
     let occlusion = mix(BASE_OCCLUSION, 1.0, pow(along, 0.8));
     let shadow = mix(grass_base_shadow(world), 1.0, along);
-    let gloss = mix(GLOSS, GLOSS_FAR, flatten);
+    let roughness = grass_config.base.a;
+    let gloss = mix(GLOSS, GLOSS_FAR, max(flatten, roughness));
     let glow = saturate(albedo * 2.5);
     var sum = albedo * ambient(lit) * occlusion;
     for (var i = 0u; i < view.lights.x; i++) {
@@ -473,7 +474,7 @@ fn grass_light(world: vec3f, front: vec3f, n: vec3f, up: vec3f, along: f32, flat
         let hv = normalize(l + v);
         let fresnel = SPECULAR + (1.0 - SPECULAR) * pow(1.0 - saturate(dot(v, hv)), 5.0);
         let specular = (gloss + 8.0) / (8.0 * PI) * pow(saturate(dot(lit, hv)), gloss) *
-            fresnel * mix(1.0, 0.3, flatten) * PI * saturate(dot(lit, l));
+            fresnel * (1.0 - roughness) * mix(1.0, 0.3, flatten) * PI * saturate(dot(lit, l));
         let back = saturate(dot(-front, l)) +
             FORWARD * pow(saturate(dot(-v, l)), 6.0) * (1.0 - 0.5 * flatten);
         let through = albedo * glow * (back * TRANSLUCENCY * mix(0.3, 1.0, along));
@@ -486,7 +487,7 @@ fn grass_light(world: vec3f, front: vec3f, n: vec3f, up: vec3f, along: f32, flat
 fn fs(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     cookie_fragment(in.world);
     let flat_normal = normalize(in.normal) * select(-1.0, 1.0, front);
-    let n = normalize(flat_normal + in.rounding);
+    let n = normalize(flat_normal + in.rounding * (1.0 - 0.65 * grass_config.base.a));
 
     // Where a blade spans few pixels the root to tip gradient flattens toward its mean, so
     // bright single-pixel tips do not sparkle

@@ -601,8 +601,8 @@ terrain_mats {
     sward {
       nodes.Ramp: {
         input: growth, keys: [
-          {0.25, {34, 60, 24}}, {0.45, {56, 90, 32}},
-          {0.6, {78, 114, 42}}, {0.78, {108, 132, 56}}
+          {0.25, {34, 62, 40}}, {0.45, {52, 87, 46}},
+          {0.6, {75, 113, 58}}, {0.78, {116, 144, 79}}
         ]
       }
     }
@@ -611,12 +611,12 @@ terrain_mats {
     head_d { nodes.Split: {input: heads, channel: ChannelR} }
     head_id { nodes.Split: {input: heads, channel: ChannelG} }
     bloom { nodes.Remap: {input: head_d, from_min: 0.22, from_max: 0.12, to_min: 0, to_max: 1, clamp: true} }
-    picked { nodes.Step: {input: head_id, edge_value: {0.72, 0, 0, 0}} }
+    picked { nodes.Step: {input: head_id, edge_value: {0.9, 0, 0, 0}} }
     flowers { nodes.Multiply: {a: bloom, b: picked} }
     petal {
       nodes.Ramp: {
         input: head_id, keys: [
-          {0.72, {236, 232, 214}}, {0.84, {240, 206, 76}}, {0.92, {196, 120, 196}}, {1, {236, 232, 214}}
+          {0.9, {210, 200, 145}}, {0.94, {220, 186, 79}}, {0.97, {168, 129, 153}}, {1, {230, 222, 187}}
         ]
       }
     }
