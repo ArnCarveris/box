@@ -6,10 +6,11 @@
 // texture coordinates the view gives it; the light through it follows from the depth along the
 // light.
 //
-// The texture is filtered over the footprint of a pixel: the world steps of the pixel, which a
-// fragment stage takes from the derivatives of its world position (cookie_fragment) in uniform
-// control flow before it lights, and the draws without a surface from the size of a pixel at
-// their distance (cookie_pixel), mapped into the texture as the projection maps positions.
+// A fragment stage takes the cookie at its fragment once, before it lights and in uniform control
+// flow (cookie_fragment), filtered over the footprint of the pixel by the implicit derivatives of
+// the sample, and its direct light reads it (fragment_cookie). The cookie at another point
+// (light_cookie) is filtered over the world steps of a pixel: those of the fragment, or for the
+// draws without a surface the size of a pixel at their distance (cookie_pixel).
 #pragma once
 #include "cloud_shape.wgsl"
 
@@ -23,10 +24,69 @@ const COOKIE_MIN_RAMP: f32 = 1e-5;
 var<private> cookie_dx: vec3f;
 var<private> cookie_dy: vec3f;
 
-// Take the steps of the pixels of a fragment at a world position from its derivatives.
+// The cookie at the fragment being lit, 1 where it does not apply.
+var<private> cookie_lit: f32 = 1.0;
+
+// A world position or step in the plane of the light, along its local X and Y axes.
+fn cookie_light_plane(p: vec3f) -> vec2f {
+    return vec2f(dot(p, view.cookie_x.xyz), dot(p, view.cookie_y.xyz));
+}
+
+// A world position or step projected along l onto the plane of the Plane projection, or into the
+// plane of the light for the Light projection, in world units.
+fn cookie_project(p: vec3f, l: vec3f) -> vec2f {
+    if (view.cookie_config.y == 1u) {
+        return cookie_light_plane(p);
+    }
+
+    return p.xz - l.xz / l.y * p.y;
+}
+
+// Whether the cookie applies at a world position for l: the Plane projection only below its plane
+// with the light above the horizon.
+fn cookie_applies(world: vec3f, l: vec3f) -> bool {
+    return view.cookie_config.y == 1u || (l.y > 0.0 && world.y < view.cookie.y);
+}
+
+// Texture coordinate of the cookie at a world position for l.
+fn cookie_uv(world: vec3f, l: vec3f) -> vec2f {
+    var plane = cookie_project(world, l);
+    if (view.cookie_config.y != 1u) {
+        plane += l.xz / l.y * view.cookie.y;
+    }
+
+    return (plane + view.cookie_offset.xy) * view.cookie.x;
+}
+
+// The cookie from a texel of its texture for l.
+fn cookie_of(t: vec4f, l: vec3f) -> f32 {
+    var lit: f32;
+    if (view.cookie_config.y == 2u) {
+        let depth = t.x * CLOUD_TAU * CLOUD_H_MAX * CLOUD_H_MAX;
+        lit = exp(-depth * view.cookie_offset.w / max(l.y, 0.1));
+    } else {
+        let ramp = max(2.0 * view.cookie.w, COOKIE_MIN_RAMP);
+        lit = saturate((t.x - view.cookie.z) / ramp + 0.5);
+    }
+
+    return mix(1.0, lit, view.cookie_offset.z);
+}
+
+// Take the cookie of the fragment at a world position and the steps of its pixel.
 fn cookie_fragment(world: vec3f) {
     cookie_dx = dpdx(world);
     cookie_dy = dpdy(world);
+    cookie_lit = 1.0;
+    if (view.cookie_config.x != 0u && view.lights.x > 0u) {
+        let l = normalize(lights[0].position);
+        let t = textureSample(cookie_texture, cookie_sampler, cookie_uv(world, l));
+        cookie_lit = select(1.0, cookie_of(t, l), cookie_applies(world, l));
+    }
+}
+
+// The cookie of the fragment cookie_fragment took.
+fn fragment_cookie() -> f32 {
+    return cookie_lit;
 }
 
 // Take the steps of a pixel at a world position without a surface: the size of a pixel at its
@@ -41,48 +101,16 @@ fn cookie_pixel(world: vec3f) {
     cookie_dy = vec3f(view.view[0].y, view.view[1].y, view.view[2].y) * pixel;
 }
 
-// A world position or step in the plane of the light, along its local X and Y axes.
-fn cookie_light_plane(p: vec3f) -> vec2f {
-    return vec2f(dot(p, view.cookie_x.xyz), dot(p, view.cookie_y.xyz));
-}
-
 // Cookie of the first directional light at a world position, with l the normalized direction
-// toward that light: 1 where it does not apply.
+// toward that light, filtered over the steps of the pixel: 1 where it does not apply.
 fn light_cookie(world: vec3f, l: vec3f) -> f32 {
-    if (view.cookie_config.x == 0u) {
-        return 1.0;
+    var result = 1.0;
+    if (view.cookie_config.x != 0u && cookie_applies(world, l)) {
+        let k = view.cookie.x;
+        let t = textureSampleGrad(cookie_texture, cookie_sampler, cookie_uv(world, l),
+            cookie_project(cookie_dx, l) * k, cookie_project(cookie_dy, l) * k);
+        result = cookie_of(t, l);
     }
 
-    var plane: vec2f;
-    var dx: vec2f;
-    var dy: vec2f;
-    if (view.cookie_config.y != 1u) {
-        let height = view.cookie.y;
-        if (l.y <= 0.0 || world.y >= height) {
-            return 1.0;
-        }
-
-        let slope = l.xz / l.y;
-        plane = world.xz + slope * (height - world.y);
-        dx = cookie_dx.xz - slope * cookie_dx.y;
-        dy = cookie_dy.xz - slope * cookie_dy.y;
-    } else {
-        plane = cookie_light_plane(world);
-        dx = cookie_light_plane(cookie_dx);
-        dy = cookie_light_plane(cookie_dy);
-    }
-
-    let k = view.cookie.x;
-    let t = textureSampleGrad(cookie_texture, cookie_sampler, (plane + view.cookie_offset.xy) * k,
-        dx * k, dy * k);
-    var lit: f32;
-    if (view.cookie_config.y == 2u) {
-        let depth = (t.x + t.y / 255.0) * CLOUD_TAU * CLOUD_H_MAX * CLOUD_H_MAX;
-        lit = exp(-depth * view.cookie_offset.w / max(l.y, 0.1));
-    } else {
-        let ramp = max(2.0 * view.cookie.w, COOKIE_MIN_RAMP);
-        lit = saturate((t.x - view.cookie.z) / ramp + 0.5);
-    }
-
-    return mix(1.0, lit, view.cookie_offset.z);
+    return result;
 }

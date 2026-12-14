@@ -30,8 +30,9 @@ typedef struct box_gpu_cookies_t {
     WGPUBindGroupLayout mip_layout; /**< Bind group layout of the mips */
     WGPUPipelineLayout bake_pipeline_layout; /**< Pipeline layout of the bake */
     WGPUPipelineLayout mip_pipeline_layout; /**< Pipeline layout of the mips */
-    box_gpu_compute_set_t pipelines; /**< Bake and mip pipelines */
-    WGPUBuffer uniforms;            /**< Uniforms of the dispatches of a frame */
+    box_gpu_render_stage_t bake_stage; /**< Pipeline of the bake */
+    box_gpu_render_stage_t mip_stage; /**< Pipeline of the mips */
+    WGPUBuffer uniforms;            /**< Uniforms of the bake */
     WGPUTexture texture;            /**< The window, NULL before the first bake */
     WGPUTextureView view;           /**< View of every level of the window */
     WGPUTextureView levels[BOX_GPU_COOKIE_MIPS]; /**< View of each level of the window */

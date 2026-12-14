@@ -130,7 +130,7 @@
     /** The shared code of the texture graph stages, which the GPU backend puts in \
      * front of the stages it generates instead of compiling it alone */ \
     X(TEXTURE_GRAPH, "texture_graph", "texture_graph", NULL) \
-    /** The engine compute shader that bakes the cookie of the clouds of a CloudLayer \
+    /** The engine shader that bakes the cookie of the clouds of a CloudLayer \
      * (gpu_cookie.c) */ \
     X(CLOUD_COOKIE, "cloud_cookie", "cloud_cookie", NULL)
 

@@ -3,7 +3,7 @@
  * @brief The baked cookie of the clouds of a CloudLayer (etc/shaders/cloud_cookie.wgsl).
  *
  * The optical depth of the clouds over a window of the layer that follows the camera, read by
- * every lit pixel with one filtered tap. The window repeats, so a move bakes only the strips of
+ * every lit pixel with one filtered tap. The window repeats, so a move draws only the strips of
  * texels it enters and the mips above them; the clouds move as one, so the rest stays valid.
  *
  * Its texels are those of the shape, halved until it reaches as far as the view sees; it divides
@@ -23,26 +23,17 @@
  * BOX_GPU_COOKIE_STEP texels keep aligned */
 #define BOX_GPU_COOKIE_STEP (64)
 
-/** Bytes between the uniforms of two dispatches, the uniform offset alignment of WebGPU */
-#define BOX_GPU_COOKIE_STRIDE (256)
+/** Format of the window: the share of the optical depth of the highest clouds */
+#define BOX_GPU_COOKIE_FORMAT WGPUTextureFormat_R16Float
 
-/** Dispatches of a move at most: the bake and the mips of the strip along each axis */
-#define BOX_GPU_COOKIE_DISPATCHES (2 * BOX_GPU_COOKIE_MIPS)
-
-/** Threads per axis of a workgroup of etc/shaders/cloud_cookie.wgsl */
-#define BOX_GPU_COOKIE_GROUP (8)
-
-/** Format of the window: the optical depth split into a high and a low byte */
-#define BOX_GPU_COOKIE_FORMAT WGPUTextureFormat_RGBA8Unorm
-
-/** Uniforms of a dispatch, the CloudCookie of etc/shaders/cloud_cookie.wgsl */
+/** Uniforms of the bake, the CloudCookie of etc/shaders/cloud_cookie.wgsl */
 typedef struct box_gpu_cookie_uniforms_t {
     float shape[4];                 /**< Threshold, softness, texels per repeat of the shape */
-    int32_t window[4];              /**< Texel of the layer the window starts at, first texel of
-                                     *   the region the dispatch writes in its level */
+    int32_t window[4];              /**< Texel of the layer the window starts at, texels along
+                                     *   an edge of the window */
 } box_gpu_cookie_uniforms_t;
 
-/** A region of a level a dispatch writes, repeating over the level */
+/** A region of a level a pass draws, repeating over the level */
 typedef struct box_gpu_cookie_region_t {
     int32_t x;                      /**< First texel across */
     int32_t y;                      /**< First texel down */
@@ -50,35 +41,24 @@ typedef struct box_gpu_cookie_region_t {
     int32_t height;                 /**< Texels down */
 } box_gpu_cookie_region_t;
 
-/** Pipelines of the set of the cloud cookie */
-enum {
-    BOX_GPU_COOKIE_BAKE,
-    BOX_GPU_COOKIE_MIP
-};
-
 void box_gpu_cookie_init(
     box_gpu_t *gpu)
 {
-    WGPUShaderStage comp = WGPUShaderStage_Compute;
-    WGPUBindGroupLayoutEntry bake[4] = {
-        box_gpu_entry_dynamic(0, comp, sizeof(box_gpu_cookie_uniforms_t)),
-        box_gpu_entry_texture(1, comp, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
-        box_gpu_entry_sampler(2, comp, WGPUSamplerBindingType_Filtering),
-        box_gpu_entry_storage_texture(3, comp, WGPUStorageTextureAccess_WriteOnly,
-            BOX_GPU_COOKIE_FORMAT, WGPUTextureViewDimension_2D)
+    WGPUShaderStage frag = WGPUShaderStage_Fragment;
+    WGPUBindGroupLayoutEntry bake[3] = {
+        box_gpu_entry_uniform(0, frag, sizeof(box_gpu_cookie_uniforms_t)),
+        box_gpu_entry_texture(1, frag, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
+        box_gpu_entry_sampler(2, frag, WGPUSamplerBindingType_Filtering)
     };
-    WGPUBindGroupLayoutEntry mip[3] = {
-        box_gpu_entry_dynamic(0, comp, sizeof(box_gpu_cookie_uniforms_t)),
-        box_gpu_entry_storage_texture(3, comp, WGPUStorageTextureAccess_WriteOnly,
-            BOX_GPU_COOKIE_FORMAT, WGPUTextureViewDimension_2D),
-        box_gpu_entry_texture(4, comp, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D)
+    WGPUBindGroupLayoutEntry mip[1] = {
+        box_gpu_entry_texture(3, frag, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D)
     };
     box_gpu_cookies_t *c = ecs_os_calloc_t(box_gpu_cookies_t);
     gpu->cookies = c;
     c->bake_layout = box_gpu_bind_layout_create(gpu,
-        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 4, .entries = bake });
+        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 3, .entries = bake });
     c->mip_layout = box_gpu_bind_layout_create(gpu,
-        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 3, .entries = mip });
+        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 1, .entries = mip });
     c->bake_pipeline_layout = box_gpu_pipeline_layout1(gpu, c->bake_layout);
     c->mip_pipeline_layout = box_gpu_pipeline_layout1(gpu, c->mip_layout);
 }
@@ -110,7 +90,8 @@ void box_gpu_cookie_fini(
     }
 
     box_gpu_cookie_release(c);
-    box_gpu_compute_set_release(&c->pipelines);
+    box_gpu_render_stage_release(&c->bake_stage);
+    box_gpu_render_stage_release(&c->mip_stage);
     BOX_GPU_RELEASE(c->uniforms, wgpuBufferRelease);
     BOX_GPU_RELEASE(c->bake_pipeline_layout, wgpuPipelineLayoutRelease);
     BOX_GPU_RELEASE(c->mip_pipeline_layout, wgpuPipelineLayoutRelease);
@@ -122,7 +103,7 @@ done:
     return;
 }
 
-/** Create the window, its views and the uniforms of its dispatches when they do not exist.
+/** Create the window, its views and the uniforms of its bake when they do not exist.
  *
  * @param gpu The backend
  * @param c The cookie state
@@ -137,7 +118,7 @@ static void box_gpu_cookie_create(
     }
 
     c->texture = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
-        .usage = WGPUTextureUsage_StorageBinding | WGPUTextureUsage_TextureBinding,
+        .usage = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_TextureBinding,
         .dimension = WGPUTextureDimension_2D,
         .size = { BOX_GPU_COOKIE_EDGE, BOX_GPU_COOKIE_EDGE, 1 },
         .format = BOX_GPU_COOKIE_FORMAT,
@@ -160,7 +141,7 @@ static void box_gpu_cookie_create(
     if (!c->uniforms) {
         c->uniforms = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
             .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
-            .size = BOX_GPU_COOKIE_STRIDE * BOX_GPU_COOKIE_DISPATCHES
+            .size = sizeof(box_gpu_cookie_uniforms_t)
         });
     }
 
@@ -168,23 +149,28 @@ done:
     return;
 }
 
-/** Get the pipelines of the cloud cookie.
+/** Get whether the pipelines of the cloud cookie exist, made again when the shader was
+ * recompiled.
  *
  * @param gpu The backend
  * @param c The cookie state
- * @return Whether they exist
+ * @return Whether both exist
  */
 static bool box_gpu_cookie_pipelines(
     box_gpu_t *gpu,
     box_gpu_cookies_t *c)
 {
-    box_gpu_compute_entry_t entries[2] = {
-        [BOX_GPU_COOKIE_BAKE] = { c->bake_pipeline_layout, "bake" },
-        [BOX_GPU_COOKIE_MIP] = { c->mip_pipeline_layout, "mip" }
+    box_gpu_pass_desc_t desc = {
+        .shader = BOX_RENDER_SHADER_CLOUD_COOKIE,
+        .layout = c->bake_pipeline_layout,
+        .fragment = "bake",
+        .format = BOX_GPU_COOKIE_FORMAT
     };
+    bool result = box_gpu_render_stage(gpu, &c->bake_stage, &desc) != NULL;
+    desc.layout = c->mip_pipeline_layout;
+    desc.fragment = "mip";
 
-    return box_gpu_compute_set_update(gpu, &c->pipelines, BOX_RENDER_SHADER_CLOUD_COOKIE,
-        entries, 2);
+    return box_gpu_render_stage(gpu, &c->mip_stage, &desc) != NULL && result;
 }
 
 /** Get the view whose camera the window follows in a frame: the first view of the target that
@@ -282,33 +268,84 @@ static void box_gpu_cookie_start(
     }
 }
 
-/** Write the uniforms of a dispatch and record it over a region of a level.
+/** Record the draws of a region of a level, split where it wraps over the level.
+ *
+ * @param rp The render pass
+ * @param r The region
+ * @param edge Texels along an edge of the level
+ */
+static void box_gpu_cookie_draw(
+    WGPURenderPassEncoder rp,
+    const box_gpu_cookie_region_t *r,
+    int32_t edge)
+{
+    int32_t x[2][2], y[2][2], xs = 1, ys = 1, i, j;
+    x[0][0] = r->x;
+    x[0][1] = glm_min(r->x + r->width, edge);
+    y[0][0] = r->y;
+    y[0][1] = glm_min(r->y + r->height, edge);
+    if (r->x + r->width > edge) {
+        x[1][0] = 0;
+        x[1][1] = r->x + r->width - edge;
+        xs = 2;
+    }
+
+    if (r->y + r->height > edge) {
+        y[1][0] = 0;
+        y[1][1] = r->y + r->height - edge;
+        ys = 2;
+    }
+
+    for (i = 0; i < xs; i ++) {
+        for (j = 0; j < ys; j ++) {
+            wgpuRenderPassEncoderSetScissorRect(rp, (uint32_t)x[i][0], (uint32_t)y[j][0],
+                (uint32_t)(x[i][1] - x[i][0]), (uint32_t)(y[j][1] - y[j][0]));
+            box_gpu_pass_draw(rp, 3, 1, 0, 0);
+        }
+    }
+}
+
+/** Record a pass that draws regions of a level.
  *
  * @param gpu The backend
  * @param c The cookie state
- * @param cp The compute pass
- * @param group The group of the level
- * @param dispatch Index of the dispatch, the block of its uniforms
- * @param r The region
+ * @param encoder The encoder
+ * @param m The level
+ * @param pipeline The pipeline
+ * @param group The group
+ * @param regions The regions of the level
+ * @param count Regions
  */
-static void box_gpu_cookie_dispatch(
+static void box_gpu_cookie_pass(
     box_gpu_t *gpu,
     box_gpu_cookies_t *c,
-    WGPUComputePassEncoder cp,
+    WGPUCommandEncoder encoder,
+    int32_t m,
+    WGPURenderPipeline pipeline,
     WGPUBindGroup group,
-    int32_t dispatch,
-    const box_gpu_cookie_region_t *r)
+    const box_gpu_cookie_region_t *regions,
+    int32_t count)
 {
-    box_gpu_cookie_uniforms_t u = {
-        .shape = { c->threshold, c->softness, (float)c->rate, 0 },
-        .window = { (int32_t)c->start[0], (int32_t)c->start[1], r->x, r->y }
+    WGPURenderPassColorAttachment attachment = {
+        .view = c->levels[m],
+        .depthSlice = WGPU_DEPTH_SLICE_UNDEFINED,
+        .loadOp = WGPULoadOp_Load,
+        .storeOp = WGPUStoreOp_Store
     };
-    uint32_t offset = (uint32_t)(dispatch * BOX_GPU_COOKIE_STRIDE);
-    box_gpu_queue_write_buffer(gpu->queue, c->uniforms, offset, &u, sizeof(u));
-    box_gpu_compute_bind_group(cp, 0, group, 1, &offset);
-    box_gpu_compute_dispatch(cp,
-        (uint32_t)(r->width + BOX_GPU_COOKIE_GROUP - 1) / BOX_GPU_COOKIE_GROUP,
-        (uint32_t)(r->height + BOX_GPU_COOKIE_GROUP - 1) / BOX_GPU_COOKIE_GROUP, 1);
+    WGPURenderPassEncoder rp = box_gpu_render_pass(gpu, encoder,
+        &(WGPURenderPassDescriptor){
+            .colorAttachmentCount = 1,
+            .colorAttachments = &attachment
+        }, "cloud cookie");
+    int32_t i;
+    box_gpu_pass_bind_pipeline(rp, pipeline);
+    box_gpu_pass_bind_group(rp, 0, group, 0, NULL);
+    for (i = 0; i < count; i ++) {
+        box_gpu_cookie_draw(rp, &regions[i], BOX_GPU_COOKIE_EDGE >> m);
+    }
+
+    wgpuRenderPassEncoderEnd(rp);
+    wgpuRenderPassEncoderRelease(rp);
 }
 
 /** Record the bake of regions of the first level of the window and the mips above them.
@@ -328,47 +365,39 @@ static void box_gpu_cookie_bake(
     const box_gpu_cookie_region_t *regions,
     int32_t count)
 {
-    WGPUBindGroupEntry bake[4] = {
+    box_gpu_cookie_uniforms_t u = {
+        .shape = { c->threshold, c->softness, (float)c->rate, 0 },
+        .window = { (int32_t)c->start[0], (int32_t)c->start[1], BOX_GPU_COOKIE_EDGE, 0 }
+    };
+    WGPUBindGroupEntry bake[3] = {
         { .binding = 0, .buffer = c->uniforms, .size = sizeof(box_gpu_cookie_uniforms_t) },
         { .binding = 1, .textureView = source },
-        { .binding = 2, .sampler = box_gpu_texture_sampler(gpu, WrapRepeat, 1) },
-        { .binding = 3, .textureView = c->levels[0] }
+        { .binding = 2, .sampler = box_gpu_texture_sampler(gpu, WrapRepeat, 1) }
     };
-    WGPUBindGroup group = box_gpu_group_get(gpu, &c->bake_group, c->bake_layout, bake, 4);
-    WGPUComputePassEncoder cp = box_gpu_compute_pass(gpu, encoder, NULL, "cloud cookie");
-    int32_t i, m, dispatch = 0;
-    box_gpu_compute_bind_pipeline(cp,
-        box_gpu_compute_set_pipeline(&c->pipelines, BOX_GPU_COOKIE_BAKE));
-    for (i = 0; i < count; i ++) {
-        box_gpu_cookie_dispatch(gpu, c, cp, group, dispatch ++, &regions[i]);
-    }
-
-    box_gpu_compute_bind_pipeline(cp,
-        box_gpu_compute_set_pipeline(&c->pipelines, BOX_GPU_COOKIE_MIP));
+    box_gpu_cookie_region_t levels[2];
+    int32_t i, m;
+    box_gpu_queue_write_buffer(gpu->queue, c->uniforms, 0, &u, sizeof(u));
+    box_gpu_cookie_pass(gpu, c, encoder, 0, box_gpu_pipeline_render(c->bake_stage.current),
+        box_gpu_group_get(gpu, &c->bake_group, c->bake_layout, bake, 3), regions, count);
     for (m = 1; m < BOX_GPU_COOKIE_MIPS; m ++) {
         int32_t edge = BOX_GPU_COOKIE_EDGE >> m;
-        WGPUBindGroupEntry mip[3] = {
-            { .binding = 0, .buffer = c->uniforms, .size = sizeof(box_gpu_cookie_uniforms_t) },
-            { .binding = 3, .textureView = c->levels[m] },
-            { .binding = 4, .textureView = c->levels[m - 1] }
+        int32_t round = (1 << m) - 1;
+        WGPUBindGroupEntry mip[1] = {
+            { .binding = 3, .textureView = c->levels[m - 1] }
         };
-        WGPUBindGroup mg = box_gpu_group_get(gpu, &c->mip_groups[m], c->mip_layout, mip, 3);
         for (i = 0; i < count; i ++) {
             const box_gpu_cookie_region_t *r = &regions[i];
-            int32_t round = (1 << m) - 1;
-            box_gpu_cookie_region_t level = {
+            levels[i] = (box_gpu_cookie_region_t){
                 .x = r->x >> m,
                 .y = r->y >> m,
-                .width = (r->x + r->width + round) >> m,
-                .height = (r->y + r->height + round) >> m
+                .width = glm_min(((r->x + r->width + round) >> m) - (r->x >> m), edge),
+                .height = glm_min(((r->y + r->height + round) >> m) - (r->y >> m), edge)
             };
-            level.width = glm_min(level.width - level.x, edge);
-            level.height = glm_min(level.height - level.y, edge);
-            box_gpu_cookie_dispatch(gpu, c, cp, mg, dispatch ++, &level);
         }
-    }
 
-    box_gpu_compute_pass_end(cp);
+        box_gpu_cookie_pass(gpu, c, encoder, m, box_gpu_pipeline_render(c->mip_stage.current),
+            box_gpu_group_get(gpu, &c->mip_groups[m], c->mip_layout, mip, 1), levels, count);
+    }
 }
 
 /** Get the regions of the first level a move of the window enters: a strip of columns across
