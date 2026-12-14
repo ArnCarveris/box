@@ -15,6 +15,7 @@
 #include "gpu_atmosphere.h"
 #include "gpu_bake.h"
 #include "gpu_batch.h"
+#include "gpu_bundle.h"
 #include "gpu_cull.h"
 #include "gpu_debug.h"
 #include "gpu_draw.h"
@@ -61,6 +62,7 @@ static const box_gpu_layout_t* box_gpu_mesh_layout(
 void box_gpu_draw_init(
     box_gpu_t *gpu)
 {
+    box_gpu_bundles_init(gpu);
     box_gpu_cull_init(gpu);
     box_gpu_volume_init(gpu);
     box_gpu_reflect_init(gpu);
@@ -139,6 +141,7 @@ done:
 void box_gpu_draw_fini(
     box_gpu_t *gpu)
 {
+    box_gpu_bundles_fini(gpu);
     box_gpu_resources_fini(gpu);
     box_gpu_copy_fini(gpu);
     ecs_vec_fini_t(NULL, &gpu->view_data, uint8_t);
@@ -226,6 +229,7 @@ static int32_t box_gpu_view_write(
     int32_t i, result = 0, extra = 0, unfogged = 0, slot = 0;
     int32_t count = ecs_vec_count(&packet->views);
     ecs_vec_set_count_t(NULL, &gpu->view_data, uint8_t, count * BOX_GPU_VIEW_STRIDE);
+    box_gpu_bundles_frame(gpu);
     box_gpu_cull_begin(gpu, packet);
     box_gpu_particles_cull_begin(gpu);
     box_gpu_planar_begin(gpu);
@@ -630,8 +634,12 @@ static WGPUTextureView box_gpu_draw_receivers(
         &(WGPURenderPassDescriptor){ .depthStencilAttachment = &depth }, "receivers depth");
     box_gpu_pass_bind_group(pass, 0, group, 1, &offset);
     box_gpu_pass_bind_group(pass, 3, box_gpu_volume_group(gpu, v), 0, NULL);
+    box_gpu_capture_begin(gpu, pass, &(box_gpu_capture_desc_t){
+        .key = BOX_GPU_DRAW_CAPTURE(BOX_GPU_DRAW_CAPTURE_RECEIVERS, slot, 0, 0),
+        .depth = BOX_GPU_DEPTH_FORMAT });
     gpu->pending.draws += box_gpu_draw_run(gpu, pass, packet, cv, &state,
         box_gpu_draw_receivers_resolve, NULL);
+    box_gpu_capture_end(gpu);
     wgpuRenderPassEncoderEnd(pass);
     wgpuRenderPassEncoderRelease(pass);
 done:
@@ -900,6 +908,38 @@ static int32_t box_gpu_draw_writes(
     return result;
 }
 
+/** Get the draws a forward pass of a view records first that only draw opaque meshes, before
+ * its first draw of another kind, its first transmission snapshot and its fog volumes in front,
+ * which its draw capture records.
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ * @param vp The pass of the view, with its snapshot plan and the draw its fog volumes precede
+ * @param cv The cull view of the view, NULL for none
+ * @return The draws
+ */
+static int32_t box_gpu_draw_meshes(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet,
+    const box_gpu_view_pass_t *vp,
+    const box_gpu_cull_view_t *cv)
+{
+    int32_t result = 0, count = cv ? cv->draw_count : 0;
+    for (; result < count; result ++) {
+        const box_gpu_cull_draw_t *d = ecs_vec_get_t(
+            &gpu->cull->draws, box_gpu_cull_draw_t, cv->first_draw + result);
+        const box_render_batch_t *b = ecs_vec_get_t(
+            &packet->batches, box_render_batch_t, d->batch);
+        if (b->view != -1 || !box_render_is_mesh(b->pipeline) || result == vp->front ||
+            (vp->planned && result == vp->plan[0]))
+        {
+            break;
+        }
+    }
+
+    return result;
+}
+
 /** Record the indirect draws of the batches a view renders in a pass, in packet order.
  *
  * After the 3D meshes shared by every view come the sky and star fields of a view, the blended
@@ -967,11 +1007,25 @@ static void box_gpu_draw_batches(
         box_gpu_pass_bind_group(vp->pass, 0, group, 1, &offset);
     }
 
+    int32_t meshes = box_gpu_draw_meshes(gpu, packet, vp, cv);
+    if (meshes) {
+        box_gpu_capture_begin(gpu, vp->pass, &(box_gpu_capture_desc_t){
+            .key = BOX_GPU_DRAW_CAPTURE(BOX_GPU_DRAW_CAPTURE_FORWARD, slot, phase, format),
+            .color = format,
+            .depth = BOX_GPU_DEPTH_FORMAT });
+    }
+
     for (i = 0; cv && i < cv->draw_count; i ++) {
         const box_gpu_cull_draw_t *d = ecs_vec_get_t(
             &gpu->cull->draws, box_gpu_cull_draw_t, cv->first_draw + i);
         const box_render_batch_t *b = ecs_vec_get_t(
             &packet->batches, box_render_batch_t, d->batch);
+        if (i == meshes && box_gpu_capture_end(gpu)) {
+            box_gpu_pass_bind_group(vp->pass, 0, group, 1, &offset);
+            box_gpu_pass_bind_group(vp->pass, 3, box_gpu_volume_group(gpu, v), 0, NULL);
+            box_gpu_draw_state_reset(&state);
+        }
+
         if (i == vp->front && vp->glass) {
             offset = fogged;
             box_gpu_draw_fog_front(gpu, t, vp, format, packet, v, group, offset, i);
@@ -1025,6 +1079,11 @@ static void box_gpu_draw_batches(
                 .pooled = b->placed
                     ? box_gpu_forward_pipeline_pooled(gpu, format, b, phase == 3) : NULL
             });
+    }
+
+    if (cv && meshes == cv->draw_count && box_gpu_capture_end(gpu)) {
+        box_gpu_pass_bind_group(vp->pass, 0, group, 1, &offset);
+        box_gpu_pass_bind_group(vp->pass, 3, box_gpu_volume_group(gpu, v), 0, NULL);
     }
 
     if (cv && vp->front == cv->draw_count && vp->glass) {
@@ -1221,8 +1280,13 @@ static void box_gpu_draw_prepass_draws(
     uint32_t offset = (uint32_t)(slot * BOX_GPU_VIEW_STRIDE);
     box_gpu_pass_bind_group(pass, 0, group, 1, &offset);
     box_gpu_pass_bind_group(pass, 3, box_gpu_volume_group(gpu, v), 0, NULL);
+    box_gpu_capture_begin(gpu, pass, &(box_gpu_capture_desc_t){
+        .key = BOX_GPU_DRAW_CAPTURE(BOX_GPU_DRAW_CAPTURE_PREPASS, slot, late, count),
+        .color = count,
+        .depth = BOX_GPU_DEPTH_FORMAT });
     *counter += box_gpu_draw_run(gpu, pass, packet, cv, &state, box_gpu_draw_prepass_resolve,
         &count);
+    box_gpu_capture_end(gpu);
 }
 
 /** Record a depth prepass of a view: its opaque and alpha tested mesh draws, depth only. The

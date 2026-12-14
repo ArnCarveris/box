@@ -43,6 +43,66 @@ typedef struct box_gpu_api_shared_t {
 /** The shared compute pass open on this thread, defined in gpu.c */
 extern BOX_GPU_THREAD_LOCAL box_gpu_api_shared_t box_gpu_api_shared;
 
+/** What a command a draw capture keeps does (gpu_bundle.h) */
+typedef enum box_gpu_capture_op_t {
+    BOX_GPU_CAPTURE_PIPELINE,       /**< Set the pipeline */
+    BOX_GPU_CAPTURE_GROUP,          /**< Set a bind group */
+    BOX_GPU_CAPTURE_VERTICES,       /**< Set a vertex buffer */
+    BOX_GPU_CAPTURE_INDICES,        /**< Set the index buffer */
+    BOX_GPU_CAPTURE_DRAW,           /**< Draw */
+    BOX_GPU_CAPTURE_DRAW_INDEXED,   /**< Draw indexed */
+    BOX_GPU_CAPTURE_DRAW_INDIRECT,  /**< Draw with indirect arguments */
+    BOX_GPU_CAPTURE_DRAW_INDEXED_INDIRECT /**< Draw indexed with indirect arguments */
+} box_gpu_capture_op_t;
+
+/** A command recorded on a render pass while a draw capture runs on it, kept to be recorded
+ * into a render bundle. Unused fields are zero, so equal commands compare equal bytewise. */
+typedef struct box_gpu_capture_cmd_t {
+    uint32_t op;                    /**< box_gpu_capture_op_t */
+    uint32_t index;                 /**< Group index, vertex buffer slot or index format */
+    const void *object;             /**< The pipeline, group or buffer */
+    uint64_t offset;                /**< Byte offset in the buffer, the first instance of a
+                                     *   direct indexed draw */
+    uint64_t size;                  /**< Bytes bound, or the dynamic offsets of a group */
+    uint32_t words[BOX_GPU_LAYOUT_OFFSETS]; /**< Dynamic offsets, or the counts of a direct
+                                     *   draw */
+} box_gpu_capture_cmd_t;
+
+/** The render pass a draw capture records the commands of on this thread, NULL for none,
+ * defined in gpu_bundle.c */
+extern BOX_GPU_THREAD_LOCAL WGPURenderPassEncoder box_gpu_capture_pass;
+
+/** Keep a command recorded on the render pass of the draw capture of this thread.
+ *
+ * @param cmd The command
+ */
+void box_gpu_capture_add(
+    const box_gpu_capture_cmd_t *cmd);
+
+/** Forget the bind groups remembered for the render passes before a pass that begins, whose
+ * encoder may have the handle of one of them.
+ *
+ * @param pass The render pass
+ */
+void box_gpu_capture_pass_begin(
+    WGPURenderPassEncoder pass);
+
+/** Remember the bind group set on a render pass at an index, which a draw capture that begins
+ * on the pass binds first, and keep it when the pass is the one of the capture.
+ *
+ * @param pass The render pass
+ * @param index Index of the group
+ * @param group The group
+ * @param count Dynamic offsets
+ * @param offsets The dynamic offsets
+ */
+void box_gpu_capture_bound(
+    WGPURenderPassEncoder pass,
+    uint32_t index,
+    WGPUBindGroup group,
+    size_t count,
+    uint32_t const * offsets);
+
 /** End the shared compute pass of a command encoder, before the encoder records anything else.
  *
  * @param encoder The encoder
@@ -122,9 +182,14 @@ static inline void box_gpu_pass_draw(
     uint32_t first_vertex,
     uint32_t first_instance)
 {
-    box_gpu_api.draws ++;
-    box_gpu_api.triangles += (int64_t)vertices * instances / 3;
-    wgpuRenderPassEncoderDraw(pass, vertices, instances, first_vertex, first_instance);
+    if (pass == box_gpu_capture_pass) {
+        box_gpu_capture_add(&(box_gpu_capture_cmd_t){ .op = BOX_GPU_CAPTURE_DRAW,
+            .words = { vertices, instances, first_vertex, first_instance } });
+    } else {
+        box_gpu_api.draws ++;
+        box_gpu_api.triangles += (int64_t)vertices * instances / 3;
+        wgpuRenderPassEncoderDraw(pass, vertices, instances, first_vertex, first_instance);
+    }
 }
 
 /** Count a direct draw of a render bundle and record it.
@@ -164,10 +229,16 @@ static inline void box_gpu_pass_draw_indexed(
     int32_t base_vertex,
     uint32_t first_instance)
 {
-    box_gpu_api.draws ++;
-    box_gpu_api.triangles += (int64_t)indices * instances / 3;
-    wgpuRenderPassEncoderDrawIndexed(pass, indices, instances, first_index, base_vertex,
-        first_instance);
+    if (pass == box_gpu_capture_pass) {
+        box_gpu_capture_add(&(box_gpu_capture_cmd_t){ .op = BOX_GPU_CAPTURE_DRAW_INDEXED,
+            .offset = first_instance,
+            .words = { indices, instances, first_index, (uint32_t)base_vertex } });
+    } else {
+        box_gpu_api.draws ++;
+        box_gpu_api.triangles += (int64_t)indices * instances / 3;
+        wgpuRenderPassEncoderDrawIndexed(pass, indices, instances, first_index, base_vertex,
+            first_instance);
+    }
 }
 
 /** Count a direct dispatch and record it.
@@ -311,6 +382,7 @@ static inline WGPURenderPassEncoder box_gpu_render_pass_begin(
     box_gpu_api.render_passes ++;
     result = wgpuCommandEncoderBeginRenderPass(encoder, desc);
     box_gpu_bind_begin(result);
+    box_gpu_capture_pass_begin(result);
 
     return result;
 }
@@ -388,7 +460,12 @@ static inline void box_gpu_pass_bind_pipeline(
     WGPURenderPassEncoder pass,
     WGPURenderPipeline pipeline)
 {
-    box_gpu_bind_pipeline(BOX_GPU_BIND_RENDER, pass, pipeline);
+    if (pass == box_gpu_capture_pass) {
+        box_gpu_capture_add(&(box_gpu_capture_cmd_t){ .op = BOX_GPU_CAPTURE_PIPELINE,
+            .object = pipeline });
+    } else {
+        box_gpu_bind_pipeline(BOX_GPU_BIND_RENDER, pass, pipeline);
+    }
 }
 
 /** Count a bind group set on a render pass and set it.
@@ -406,7 +483,10 @@ static inline void box_gpu_pass_bind_group(
     size_t count,
     uint32_t const * offsets)
 {
-    box_gpu_bind_group(BOX_GPU_BIND_RENDER, pass, index, group, count, offsets);
+    box_gpu_capture_bound(pass, index, group, count, offsets);
+    if (pass != box_gpu_capture_pass) {
+        box_gpu_bind_group(BOX_GPU_BIND_RENDER, pass, index, group, count, offsets);
+    }
 }
 
 /** Count a pipeline set on a render bundle and set it.
@@ -484,8 +564,13 @@ static inline void box_gpu_pass_bind_vertices(
     uint64_t offset,
     uint64_t size)
 {
-    box_gpu_api.buffer_binds ++;
-    wgpuRenderPassEncoderSetVertexBuffer(pass, slot, buffer, offset, size);
+    if (pass == box_gpu_capture_pass) {
+        box_gpu_capture_add(&(box_gpu_capture_cmd_t){ .op = BOX_GPU_CAPTURE_VERTICES,
+            .index = slot, .object = buffer, .offset = offset, .size = size });
+    } else {
+        box_gpu_api.buffer_binds ++;
+        wgpuRenderPassEncoderSetVertexBuffer(pass, slot, buffer, offset, size);
+    }
 }
 
 /** Count an index buffer set on a render pass and set it.
@@ -503,8 +588,13 @@ static inline void box_gpu_pass_bind_indices(
     uint64_t offset,
     uint64_t size)
 {
-    box_gpu_api.buffer_binds ++;
-    wgpuRenderPassEncoderSetIndexBuffer(pass, buffer, format, offset, size);
+    if (pass == box_gpu_capture_pass) {
+        box_gpu_capture_add(&(box_gpu_capture_cmd_t){ .op = BOX_GPU_CAPTURE_INDICES,
+            .index = (uint32_t)format, .object = buffer, .offset = offset, .size = size });
+    } else {
+        box_gpu_api.buffer_binds ++;
+        wgpuRenderPassEncoderSetIndexBuffer(pass, buffer, format, offset, size);
+    }
 }
 
 /** Count a vertex buffer set on a render bundle and set it.
@@ -556,8 +646,13 @@ static inline void box_gpu_pass_draw_indirect(
     WGPUBuffer buffer,
     uint64_t offset)
 {
-    box_gpu_api.draws ++;
-    wgpuRenderPassEncoderDrawIndirect(pass, buffer, offset);
+    if (pass == box_gpu_capture_pass) {
+        box_gpu_capture_add(&(box_gpu_capture_cmd_t){ .op = BOX_GPU_CAPTURE_DRAW_INDIRECT,
+            .object = buffer, .offset = offset });
+    } else {
+        box_gpu_api.draws ++;
+        wgpuRenderPassEncoderDrawIndirect(pass, buffer, offset);
+    }
 }
 
 /** Count an indirect indexed draw of a render pass and record it.
@@ -571,8 +666,13 @@ static inline void box_gpu_pass_draw_indexed_indirect(
     WGPUBuffer buffer,
     uint64_t offset)
 {
-    box_gpu_api.draws ++;
-    wgpuRenderPassEncoderDrawIndexedIndirect(pass, buffer, offset);
+    if (pass == box_gpu_capture_pass) {
+        box_gpu_capture_add(&(box_gpu_capture_cmd_t){
+            .op = BOX_GPU_CAPTURE_DRAW_INDEXED_INDIRECT, .object = buffer, .offset = offset });
+    } else {
+        box_gpu_api.draws ++;
+        wgpuRenderPassEncoderDrawIndexedIndirect(pass, buffer, offset);
+    }
 }
 
 /** Count an indirect indexed draw of a render bundle and record it.
@@ -588,6 +688,44 @@ static inline void box_gpu_bundle_draw_indexed_indirect(
 {
     box_gpu_api.draws ++;
     wgpuRenderBundleEncoderDrawIndexedIndirect(bundle, buffer, offset);
+}
+
+/** Count an indirect draw of a render bundle and record it.
+ *
+ * @param bundle The render bundle encoder
+ * @param buffer The buffer of the arguments
+ * @param offset Byte offset of the arguments
+ */
+static inline void box_gpu_bundle_draw_indirect(
+    WGPURenderBundleEncoder bundle,
+    WGPUBuffer buffer,
+    uint64_t offset)
+{
+    box_gpu_api.draws ++;
+    wgpuRenderBundleEncoderDrawIndirect(bundle, buffer, offset);
+}
+
+/** Count a direct indexed draw of a render bundle and record it.
+ *
+ * @param bundle The render bundle encoder
+ * @param indices Indices per instance
+ * @param instances Instances
+ * @param first_index First index
+ * @param base_vertex Added to every index
+ * @param first_instance First instance
+ */
+static inline void box_gpu_bundle_draw_indexed(
+    WGPURenderBundleEncoder bundle,
+    uint32_t indices,
+    uint32_t instances,
+    uint32_t first_index,
+    int32_t base_vertex,
+    uint32_t first_instance)
+{
+    box_gpu_api.draws ++;
+    box_gpu_api.triangles += (int64_t)indices * instances / 3;
+    wgpuRenderBundleEncoderDrawIndexed(bundle, indices, instances, first_index, base_vertex,
+        first_instance);
 }
 
 /** Count an indirect dispatch and record it.

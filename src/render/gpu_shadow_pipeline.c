@@ -8,6 +8,7 @@
  */
 
 #include "gpu_shadow.h"
+#include "gpu_bundle.h"
 #include "gpu_cull.h"
 #include "gpu_draw.h"
 #include "gpu_forward.h"
@@ -440,8 +441,13 @@ bool box_gpu_shadow_draw(
         .complete = true
     };
     box_gpu_draw_state_t state = { .material_group = 2, .instance_group = 1 };
+    box_gpu_capture_begin(gpu, pass, &(box_gpu_capture_desc_t){
+        .key = BOX_GPU_DRAW_CAPTURE(BOX_GPU_DRAW_CAPTURE_SHADOW, cv->slot, cv->cascade,
+            point ? 1 : 0),
+        .depth = BOX_GPU_SHADOW_FORMAT });
     int32_t draws = box_gpu_draw_run(gpu, pass, packet, cv, &state, box_gpu_shadow_resolve,
         &run);
+    box_gpu_capture_end(gpu);
     if (counted) {
         gpu->pending.shadow_draws += draws;
     }

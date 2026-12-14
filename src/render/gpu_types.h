@@ -969,6 +969,7 @@ typedef struct box_gpu_t {
     WGPUBuffer no_water_waves;      /**< A zero wave table, bound by the view groups before
                                      *   the main thread sent one: no waves */
     struct box_gpu_cull_t *cull;    /**< Cull pass state (gpu_cull.h) */
+    struct box_gpu_bundles_t *bundles; /**< Render bundles of draw captures (gpu_bundle.h) */
     struct box_gpu_scatter_t *scatter; /**< Scatter pass (gpu_scatter.c) */
     struct box_gpu_compose_t *compose; /**< Compose pass (gpu_compose.c) */
     ecs_map_t meshes;               /**< Handle to box_gpu_mesh_t */
