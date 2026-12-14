@@ -304,6 +304,12 @@ static void box_gpu_cull_publish_seen(
         kept |= d->late != UINT32_MAX && ((words[d->late / 32] >> (d->late % 32)) & 1u);
         b->classified = true;
         b->seen = kept ? gpu->cull->stamp : b->seen;
+        if (r->copy.frame > b->read) {
+            b->read = r->copy.frame;
+            b->kept = kept;
+        } else if (r->copy.frame == b->read) {
+            b->kept |= kept;
+        }
     }
 }
 

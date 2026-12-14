@@ -313,7 +313,7 @@ void box_gpu_cull_packet(
     const box_render_packet_t *packet)
 {
     box_gpu_cull_t *c = gpu->cull;
-    const box_gpu_batch_t *records = ecs_vec_first(&gpu->batches->records);
+    box_gpu_batch_t *records = ecs_vec_first(&gpu->batches->records);
     int32_t i, count = ecs_vec_count(&packet->batches), had = ecs_vec_count(&c->dormant);
     bool changed = false;
     if (c->packet_mark == gpu->batches->mark) {
@@ -334,9 +334,12 @@ void box_gpu_cull_packet(
     }
 
     for (i = 0; i < count; i ++) {
-        const box_gpu_batch_t *r = &records[i];
-        bool d = r->ready && r->classified && c->stamp - r->seen > BOX_GPU_CULL_HOLD &&
-            poolable[i];
+        box_gpu_batch_t *r = &records[i];
+        bool flapping = !dormant[i] && r->slept && r->woke - r->slept <= BOX_GPU_CULL_HOLD;
+        bool d = r->ready && r->classified && poolable[i] &&
+            (flapping ? c->stamp - r->seen > BOX_GPU_CULL_HOLD : !r->kept);
+        r->woke = dormant[i] && !d ? c->stamp : r->woke;
+        r->slept = !dormant[i] && d ? c->stamp : r->slept;
         changed |= d != dormant[i];
         dormant[i] = d;
     }

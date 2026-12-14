@@ -47,6 +47,10 @@ typedef struct box_gpu_batch_t {
                                      *   history drew the batch at its index */
     int64_t seen;                   /**< Cull pass (box_gpu_cull_t.stamp) of the last read back
                                      *   that saw it drawn */
+    int64_t read;                   /**< Frame of the newest read back that classified it */
+    bool kept;                      /**< The newest read back saw it drawn */
+    int64_t woke;                   /**< Cull pass its draws last stopped being dormant */
+    int64_t slept;                  /**< Cull pass its draws last turned dormant, 0 for never */
 } box_gpu_batch_t;
 
 /** The resolved batches of the packet being rendered */

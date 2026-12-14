@@ -197,13 +197,15 @@ typedef struct box_gpu_cull_draw_t {
                                      *   both phases kept */
     uint32_t pool[BOX_LOD_LEVELS_MAX]; /**< Pool plus one each level, or the mesh without levels,
                                      *   draws in, 0 for none (box_gpu_cull_pool_t) */
-    bool dormant;                   /**< A draw of a frustum with a history whose batch no read
-                                     *   back saw drawn for BOX_GPU_CULL_HOLD passes: it draws what
-                                     *   both phases kept in a pool after the late phase only */
+    bool dormant;                   /**< A draw of a frustum with a history whose batch the last
+                                     *   read back did not see drawn (box_gpu_cull_batch_dormant):
+                                     *   it draws what both phases kept in a pool after the late
+                                     *   phase only */
 } box_gpu_cull_draw_t;
 
-/** Cull passes a batch keeps its own draws in a view after the last read back that saw it
- * drawn there, before its draws turn dormant (box_gpu_cull_draw_t.dormant) */
+/** Cull passes a batch whose draws were dormant for no longer than this keeps them after they
+ * woke until no read back saw it drawn for as many passes, so that a batch at the edge of a view
+ * does not change paths every few frames (box_gpu_cull_draw_t.dormant) */
 #define BOX_GPU_CULL_HOLD (60)
 
 /** Runs of a pool, one per phase a draw reads: the early or only phase, the late phase, and both
@@ -1636,8 +1638,8 @@ typedef bool (*box_gpu_draw_resolve_t)(
     box_gpu_draw_bind_t *out);
 
 /** Check whether the draws of a batch in a frustum with a history are dormant: it is poolable,
- * and a read back classified it and saw it drawn BOX_GPU_CULL_HOLD cull passes ago or before.
- * A batch too new to be classified keeps its draws. Found once per packet (box_gpu_cull_packet).
+ * and the newest read back did not see it drawn, or for one that slept briefly before it woke
+ * none did for BOX_GPU_CULL_HOLD passes. Found once per packet (box_gpu_cull_packet).
  *
  * @param gpu The backend
  * @param batch Index of the batch in the packet
