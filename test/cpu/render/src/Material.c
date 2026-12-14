@@ -1089,6 +1089,160 @@ void Material_texture_mapping_fit_updates(void) {
     box_render_null_free(null);
 }
 
+/** A frame in which no input of a TextureFit changed fits no shape, however many have one. */
+void Material_texture_mapping_fit_idle(void) {
+    // materials/texture_mapping
+    box_render_null_t *null;
+    ecs_world_t *world = mapping_world(&null);
+    ecs_entity_t prefab = ecs_new_w_id(world, EcsPrefab);
+    ecs_set(world, prefab, Rgb, {200, 100, 50});
+    ecs_set(world, prefab, TextureMapping, {.mode = MappingFit, .size = 1});
+    int32_t i;
+    for (i = 0; i < 100; i ++) {
+        ecs_entity_t e = ecs_new_w_pair(world, EcsIsA, prefab);
+        ecs_set(world, e, Position, {(float)i, 0, 0});
+        ecs_set(world, e, Cylinder, {.length = 2, .radius = 0.5f, .smooth = true});
+    }
+
+    mapping_frame(world);
+    mapping_frame(world);
+    mapping_frame(world);
+    box_render_draws_stats_t stats;
+    box_render_draws_stats(world, &stats);
+    test_int(stats.fitted, 0);
+    mapping_frame(world);
+    box_render_draws_stats(world, &stats);
+    test_int(stats.fitted, 0);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+/** A shape refits when the Scale of an ancestor changes its world scale, and only that shape. */
+void Material_texture_mapping_fit_parent_scale(void) {
+    // materials/texture_mapping
+    box_render_null_t *null;
+    ecs_world_t *world = mapping_world(&null);
+    ecs_entity_t parent = ecs_new(world);
+    ecs_set(world, parent, Position, {0, 0, 0});
+    ecs_entity_t e = ecs_new_w_pair(world, EcsChildOf, parent);
+    ecs_set(world, e, Position, {0, 0, 0});
+    ecs_set(world, e, Cylinder, {.length = 2, .radius = 0.5f, .smooth = true});
+    ecs_set(world, e, Rgb, {200, 100, 50});
+    ecs_set(world, e, TextureMapping, {.mode = MappingFit, .size = 1});
+    ecs_entity_t other = ecs_new(world);
+    ecs_set(world, other, Position, {4, 0, 0});
+    ecs_set(world, other, Cylinder, {.length = 2, .radius = 0.5f, .smooth = true});
+    ecs_set(world, other, TextureMapping, {.mode = MappingFit, .size = 1});
+    mapping_frame(world);
+    mapping_frame(world);
+    test_flt(ecs_get(world, e, TextureFit)->wall_u, 3);
+    test_flt(ecs_get(world, e, TextureFit)->wall_v, 2);
+
+    ecs_set(world, parent, Scale, {2, 3, 2});
+    mapping_frame(world);
+    box_render_draws_stats_t stats;
+    box_render_draws_stats(world, &stats);
+    test_int(stats.fitted, 1);
+    const TextureFit *fit = ecs_get(world, e, TextureFit);
+    test_flt(fit->wall_u, 6);
+    test_flt(fit->wall_v, 6);
+    test_flt(mapping_record(world, e)->uv[0], 6);
+    test_flt(mapping_record(world, e)->uv[1], 6);
+    test_flt(ecs_get(world, other, TextureFit)->wall_u, 3);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+/** A shape with DynamicTransform refits every frame, as its world scale follows its Scale. */
+void Material_texture_mapping_fit_dynamic(void) {
+    // materials/texture_mapping
+    box_render_null_t *null;
+    ecs_world_t *world = mapping_world(&null);
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Position, {0, 0, 0});
+    ecs_add(world, e, DynamicTransform);
+    ecs_set(world, e, Cylinder, {.length = 2, .radius = 0.5f, .smooth = true});
+    ecs_set(world, e, Rgb, {200, 100, 50});
+    ecs_set(world, e, TextureMapping, {.mode = MappingFit, .size = 1});
+    mapping_frame(world);
+    mapping_frame(world);
+    test_flt(ecs_get(world, e, TextureFit)->wall_v, 2);
+
+    Scale *s = ecs_ensure(world, e, Scale);
+    s->x = 1;
+    s->y = 4;
+    s->z = 1;
+    mapping_frame(world);
+    mapping_frame(world);
+    test_flt(ecs_get(world, e, TextureFit)->wall_v, 8);
+    test_flt(ecs_get(world, e, TextureFit)->wall_u, 3);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+/** The instances of a prefab refit when the size of the MappingFit they inherit changes. */
+void Material_texture_mapping_fit_prefab_mapping(void) {
+    // materials/texture_mapping
+    box_render_null_t *null;
+    ecs_world_t *world = mapping_world(&null);
+    ecs_entity_t prefab = ecs_new_w_id(world, EcsPrefab);
+    ecs_set(world, prefab, Rgb, {200, 100, 50});
+    ecs_set(world, prefab, TextureMapping, {.mode = MappingFit, .size = 1});
+    ecs_entity_t a = ecs_new_w_pair(world, EcsIsA, prefab);
+    ecs_set(world, a, Position, {0, 0, 0});
+    ecs_set(world, a, Cylinder, {.length = 4, .radius = 0.5f, .smooth = true});
+    ecs_entity_t b = ecs_new_w_pair(world, EcsIsA, prefab);
+    ecs_set(world, b, Position, {4, 0, 0});
+    ecs_set(world, b, Cylinder, {.length = 8, .radius = 0.5f, .smooth = true});
+    mapping_frame(world);
+    mapping_frame(world);
+    test_flt(ecs_get(world, a, TextureFit)->wall_v, 4);
+    test_flt(ecs_get(world, b, TextureFit)->wall_v, 8);
+
+    ecs_set(world, prefab, TextureMapping, {.mode = MappingFit, .size = 2});
+    mapping_frame(world);
+    test_flt(ecs_get(world, a, TextureFit)->wall_v, 2);
+    test_flt(ecs_get(world, b, TextureFit)->wall_v, 4);
+    test_flt(mapping_record(world, b)->uv[1], 4);
+
+    ecs_set(world, prefab, TextureMapping, {.mode = MappingObject, .size = 2});
+    mapping_frame(world);
+    test_assert(!ecs_has(world, a, TextureFit));
+    test_assert(!ecs_has(world, b, TextureFit));
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+/** A shape that loses its round shape for a Box loses its TextureFit, as the shader then fits
+ * its bounds. */
+void Material_texture_mapping_fit_shape_removed(void) {
+    // materials/texture_mapping
+    box_render_null_t *null;
+    ecs_world_t *world = mapping_world(&null);
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Position, {0, 0, 0});
+    ecs_set(world, e, Cylinder, {.length = 2, .radius = 0.5f, .smooth = true});
+    ecs_set(world, e, Rgb, {200, 100, 50});
+    ecs_set(world, e, TextureMapping, {.mode = MappingFit, .size = 1});
+    mapping_frame(world);
+    mapping_frame(world);
+    test_assert(ecs_has(world, e, TextureFit));
+
+    ecs_remove(world, e, Cylinder);
+    ecs_set(world, e, Box, {1, 1, 1});
+    mapping_frame(world);
+    mapping_frame(world);
+    test_assert(!ecs_has(world, e, TextureFit));
+    test_uint(mapping_record(world, e)->mapping, BOX_RENDER_MAPPING_FIT);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
 /** With TextureLengths a MappingObject packs as MappingUv with the UV scale over its size, so
  * UVs that are lengths repeat every size units; without one it packs as before. */
 void Material_texture_mapping_lengths_pack(void) {

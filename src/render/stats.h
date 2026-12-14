@@ -18,6 +18,8 @@ typedef struct box_render_draws_stats_t {
                                  *   distance, one card per instance of its prefab */
     int32_t impostor_batches;   /**< Batches of impostor cards, one per prefab */
     int32_t processed;          /**< Changed entities processed by the last extract */
+    int32_t fitted;             /**< Shapes whose TextureFit the last frame computed: those an
+                                 *   input of changed and those with DynamicTransform */
     int32_t scattered;          /**< Instances the last extract sent through the scatter pass */
     int32_t scatters;           /**< Scatters the last extract sent, one per instance page with
                                  *   static changes */

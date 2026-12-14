@@ -12,6 +12,7 @@
 
 #include "draw.h"
 #include <math.h>
+#include <stdlib.h>
 
 /** What a MappingFit does with a shape */
 typedef enum box_fit_kind_t {
@@ -365,33 +366,75 @@ static void box_lengths_update(
     }
 }
 
-/** Follow a set TextureMapping, on the entity or on a base it inherits it from, and a set
- * ShapeMesh.
+/** Queue the entities of an observer event for a fit.
  *
  * @param it The iterator of the observer
  */
 static void BoxFitOnChange(
     ecs_iter_t *it)
 {
-    int32_t i;
-    for (i = 0; !ecs_is_fini(it->world) && i < it->count; i ++) {
-        box_lengths_update(it->world, it->stage, it->entities[i]);
-        box_fit_update(it->world, it->stage, it->entities[i]);
+    box_render_draws_t *d = it->ctx;
+    if (!ecs_is_fini(it->world)) {
+        ecs_os_memcpy_n(ecs_vec_grow_t(NULL, &d->fit_dirty, ecs_entity_t, it->count),
+            it->entities, ecs_entity_t, it->count);
     }
 }
 
-/** Fit the shapes with a TextureFit again, whose world scale or shape may have changed.
+/** Queue the entities with a TextureFit whose static transform was computed, as their world
+ * scale may have changed.
+ *
+ * @param world The world
+ * @param entities The entities
+ * @param count Number of entities
+ * @param ctx The state
+ */
+static void box_fit_on_moved(
+    ecs_world_t *world,
+    const ecs_entity_t *entities,
+    int32_t count,
+    void *ctx)
+{
+    box_render_draws_t *d = ctx;
+    int32_t i;
+    for (i = 0; i < count; i ++) {
+        if (ecs_owns(world, entities[i], TextureFit)) {
+            *ecs_vec_append_t(NULL, &d->fit_dirty, ecs_entity_t) = entities[i];
+        }
+    }
+}
+
+/** Fit the queued shapes once each, and the shapes with a TextureFit and DynamicTransform, whose
+ * world scale may change every frame.
  *
  * @param it The iterator of the system
  */
 static void BoxFitRefresh(
     ecs_iter_t *it)
 {
-    int32_t i;
-    while (ecs_query_next(it)) {
-        for (i = 0; i < it->count; i ++) {
-            box_fit_update(it->world, it->stage, it->entities[i]);
+    box_render_draws_t *d = it->ctx;
+    ecs_entity_t *dirty = ecs_vec_first_t(&d->fit_dirty, ecs_entity_t);
+    int32_t i, count = ecs_vec_count(&d->fit_dirty);
+    d->stats.fitted = 0;
+    if (count > 1) {
+        qsort(dirty, (size_t)count, sizeof(ecs_entity_t), box_entity_compare);
+    }
+
+    for (i = 0; i < count; i ++) {
+        if ((!i || dirty[i] != dirty[i - 1]) && ecs_is_alive(it->world, dirty[i])) {
+            box_lengths_update(it->world, it->stage, dirty[i]);
+            box_fit_update(it->world, it->stage, dirty[i]);
+            d->stats.fitted ++;
         }
+    }
+
+    ecs_vec_clear(&d->fit_dirty);
+    ecs_iter_t dit = ecs_query_iter(it->world, d->fit_dynamic);
+    while (ecs_query_next(&dit)) {
+        for (i = 0; i < dit.count; i ++) {
+            box_fit_update(it->world, it->stage, dit.entities[i]);
+        }
+
+        d->stats.fitted += dit.count;
     }
 }
 
@@ -399,6 +442,20 @@ void box_draws_fit_init(
     ecs_world_t *world,
     box_render_draws_t *d)
 {
+    ecs_vec_init_t(NULL, &d->fit_dirty, ecs_entity_t, 0);
+    d->fit_dynamic = ecs_query(world, {
+        .entity = ecs_entity(world, { .name = "dynamic.TextureFit" }),
+        .terms = {
+            { .id = ecs_id(TextureFit), .src.id = EcsSelf, .inout = EcsIn },
+            {
+                .id = DynamicTransform,
+                .src.id = EcsSelf | EcsUp,
+                .trav = EcsIsA,
+                .inout = EcsInOutNone
+            }
+        },
+        .cache_kind = EcsQueryCacheAuto
+    });
     box_draws_observer(world, "FitOnTextureMapping", (ecs_observer_desc_t){
         .query.terms = {{
             .id = ecs_id(TextureMapping),
@@ -408,12 +465,25 @@ void box_draws_fit_init(
         .events = { EcsOnSet, EcsOnRemove } }, BoxFitOnChange);
     box_draws_observer(world, "FitOnShapeMesh", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(ShapeMesh), .src.id = EcsSelf }},
+        .events = { EcsOnSet, EcsOnRemove } }, BoxFitOnChange);
+    box_draws_observer(world, "FitOnWorldTransform", (ecs_observer_desc_t){
+        .query.terms = {
+            { .id = ecs_id(WorldTransform) },
+            { .id = ecs_id(TextureFit), .src.id = EcsSelf }
+        },
         .events = { EcsOnSet } }, BoxFitOnChange);
+    box_transform_on_moved(world, box_fit_on_moved, d, NULL);
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "extract.TextureFit" }),
-        .phase = EcsPostUpdate,
-        .query.terms = {{ .id = ecs_id(TextureFit), .src.id = EcsSelf }},
-        .run = BoxFitRefresh
+        .phase = EcsOnStore,
+        .run = BoxFitRefresh,
+        .ctx = d
     });
+}
+
+void box_draws_fit_fini(
+    box_render_draws_t *d)
+{
+    ecs_vec_fini_t(NULL, &d->fit_dirty, ecs_entity_t);
 }

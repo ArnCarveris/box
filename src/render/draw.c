@@ -124,6 +124,7 @@ static void box_draws_free(
     box_draws_materials_fini(d);
     box_draws_movers_fini(d);
     box_draws_cards_fini(d);
+    box_draws_fit_fini(d);
     ecs_os_free(d);
 done:
     return;

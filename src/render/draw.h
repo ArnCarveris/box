@@ -903,6 +903,9 @@ typedef struct box_render_draws_t {
     ecs_query_t *extended;          /**< Shapes with Sheen, ClearCoat, SpecularAnisotropy,
                                      *   DiffuseTransmission or Fresnel, self or up IsA, which
                                      *   need a mesh shader with their feature */
+    ecs_query_t *fit_dynamic;       /**< Shapes with a TextureFit and DynamicTransform, self or
+                                     *   up IsA, fitted every frame */
+    ecs_vec_t fit_dirty;            /**< ecs_entity_t, shapes whose TextureFit may have changed */
     uint32_t text_mesh;         /**< Mesh handle of the glyph quad */
     ecs_vec_t batches;          /**< box_draw_batch_t by index */
     ecs_vec_t free_batches;     /**< int32_t, indices of batches not in use */
@@ -1115,6 +1118,13 @@ void box_draws_observer(
  */
 void box_draws_fit_init(
     ecs_world_t *world,
+    box_render_draws_t *d);
+
+/** Free the queue of the shapes to fit.
+ *
+ * @param d The state
+ */
+void box_draws_fit_fini(
     box_render_draws_t *d);
 
 /** Compute the batch key of a shape.
