@@ -30,8 +30,10 @@ const HEIGHT_FOG_ANISOTROPY: f32 = 0.3;
 // Phase of the glow of the sky toward the main light, at most 1 toward it.
 fn height_fog_sky_phase(cos_theta: f32, g: f32) -> f32 {
     let d = max(1.0 + g * g - 2.0 * g * cos_theta, 1e-4);
-    let hg = pow((1.0 - g) * (1.0 - g) / d, 1.5);
-    let broad = pow(clamp(0.5 + 0.5 * cos_theta, 0.0, 1.0), 3.0);
+    let x = (1.0 - g) * (1.0 - g) / d;
+    let hg = x * sqrt(x);
+    let c = clamp(0.5 + 0.5 * cos_theta, 0.0, 1.0);
+    let broad = c * c * c;
     return clamp(max(hg, broad), 0.0, 1.0);
 }
 
@@ -60,15 +62,7 @@ fn height_fog_ray(origin: vec3f, ray: vec3f, sky: bool) -> vec4f {
     let dir = ray / max(dist, 1e-6);
     let tau = height_fog_optical_depth(hf, origin, dir, dist, sky);
     let factor = min(hf.params.z, 1.0 - exp(-max(tau, 0.0)));
-    var light = vec3f(1.0);
-    if (hf.params.w > 0.5) {
-        light = hf.ambient.rgb;
-        if (hf.sun.w > 0.5) {
-            light += hf.sun_color.rgb * phase_hg(dot(dir, hf.sun.xyz), HEIGHT_FOG_ANISOTROPY);
-        }
-    }
-
-    var inscatter = hf.color.rgb * light;
+    var inscatter = hf.color.rgb;
     if (hf.atmos.x > 0.5) {
         let ambient = vec3f(unpack2x16float(hf.sky.x), unpack2x16float(hf.sky.y).x);
         let glow = vec3f(unpack2x16float(hf.sky.z), unpack2x16float(hf.sky.w).x);
@@ -77,6 +71,12 @@ fn height_fog_ray(origin: vec3f, ray: vec3f, sky: bool) -> vec4f {
             inscatter += glow * height_fog_sky_phase(dot(dir, hf.sun.xyz), hf.atmos.y) *
                 hf.atmos.z;
         }
+    } else if (hf.params.w > 0.5) {
+        var light = hf.ambient.rgb;
+        if (hf.sun.w > 0.5) {
+            light += hf.sun_color.rgb * phase_hg(dot(dir, hf.sun.xyz), HEIGHT_FOG_ANISOTROPY);
+        }
+        inscatter *= light;
     }
 
     return vec4f(inscatter, factor);
