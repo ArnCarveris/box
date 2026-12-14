@@ -161,6 +161,12 @@ void box_pcg_world_fini(
         }
     }
 
+    if (pw->watching) {
+        box_terrain_watch_fini(world, &pw->looks);
+        box_terrain_watch_fini(world, &pw->anchors);
+        box_terrain_watch_fini(world, &pw->link);
+    }
+
     box_pcg_kinds_fini(pw);
     box_pcg_hand_clear(pw);
     box_pcg_place_world_fini(pw);
@@ -213,6 +219,33 @@ static uint64_t box_pcg_entity_kinds(
     }
 
     return result;
+}
+
+void box_pcg_link_watch(
+    const ecs_world_t *world,
+    box_pcg_world_t *pw)
+{
+    box_pcg_area_t **areas = ecs_vec_first_t(&pw->areas, box_pcg_area_t*);
+    int32_t i, k, j, count = ecs_vec_count(&pw->areas);
+    box_terrain_watch_t *w = &pw->link;
+    for (i = 0; i < count; i ++) {
+        const box_pcg_program_t *p = &areas[i]->program;
+        const box_pcg_prod_t *prods = ecs_vec_first_t(&p->prods, box_pcg_prod_t);
+        for (k = 0; k < ecs_vec_count(&p->prods); k ++) {
+            box_terrain_watch_add(world, w, prods[k].emit.prefab);
+            for (j = 0; j < BOX_PCG_ITEMS; j ++) {
+                box_terrain_watch_add(world, w, prods[k].place.items[j].prefab);
+            }
+
+            for (j = 0; j < prods[k].option_count; j ++) {
+                box_terrain_watch_add(world, w, prods[k].options[j].prefab);
+            }
+
+            for (j = 0; j < prods[k].when.relation_count; j ++) {
+                box_terrain_watch_add(world, w, prods[k].when.relations[j].kind);
+            }
+        }
+    }
 }
 
 uint64_t box_pcg_link_inputs(
@@ -1161,6 +1194,7 @@ void box_pcg_changed(
     double *rects = ecs_os_calloc_n(double, 4 * (count + 1));
     double *next_rects = ecs_os_calloc_n(double, 4 * (count + 1));
     int32_t sources = 1;
+    pw->epoch ++;
     masks[0] = kinds;
     ecs_os_memcpy_n(rects, rect, double, 4);
     for (round = 0; round < BOX_PCG_STRATA && sources && kinds; round ++) {

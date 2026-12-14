@@ -872,6 +872,7 @@ typedef struct box_terrain_watch_t {
     uint64_t revision;      /**< Raised by a change of a watched entity or kind */
     uint64_t seen;          /**< Revision the structure was last derived at */
     bool dynamic;           /**< A watched entity moves every frame */
+    bool any;               /**< Every change of a watched entity raises the revision */
 } box_terrain_watch_t;
 
 /** Start a watch of a world, which the observers of box.terrain raise until it is finished.
@@ -912,6 +913,17 @@ void box_terrain_watch_kind(
 void box_terrain_watch_value(
     ecs_world_t *world,
     ecs_id_t id);
+
+/** Raise the revision of a watch on every change of a watched entity: a component, tag or pair
+ * added, set or removed, or a child added or removed. Such a watch reads no transform that moves
+ * every frame, as the prefabs it is meant for have none.
+ *
+ * @param world The world
+ * @param w The watch
+ */
+void box_terrain_watch_any(
+    ecs_world_t *world,
+    box_terrain_watch_t *w);
 
 /** Forget the entities of a watch before a derivation adds those it reads.
  *

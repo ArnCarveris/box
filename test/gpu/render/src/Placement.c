@@ -2591,3 +2591,95 @@ void Placement_scatter_avoid(void) {
     pl_expect_no_errors(world);
     ecs_fini(world);
 }
+
+void Placement_idle_checks_nothing(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = pl_world(&terrain);
+    char *path = box_app_locate("test/assets/pcg/looks.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+    ecs_entity_t area = pl_area(world, terrain, "PlRocks", 160);
+    int32_t checks, looks, c, l, i;
+    pl_settle(world, area);
+    for (i = 0; i < 4; i ++) {
+        ecs_progress(world, PL_DELTA);
+        box_render_sync(world);
+    }
+
+    test_bool(box_pcg_place_counters(world, area, &checks, &looks), true);
+    test_assert(checks > 0);
+    test_assert(looks > 0);
+    for (i = 0; i < 8; i ++) {
+        ecs_progress(world, PL_DELTA);
+        box_render_sync(world);
+    }
+
+    test_bool(box_pcg_place_counters(world, area, &c, &l), true);
+    test_int(c, checks);
+    test_int(l, looks);
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}
+
+void Placement_inputs_check_again(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = pl_world(&terrain);
+    char *path = box_app_locate("test/assets/pcg/looks.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+    ecs_entity_t rock = ecs_lookup(world, "PlRock");
+    ecs_entity_t body = ecs_lookup(world, "PlRock.body");
+    ecs_entity_t walker = ecs_lookup(world, "place_walker");
+    test_assert(rock != 0 && body != 0 && walker != 0);
+    ecs_entity_t area = pl_area(world, terrain, "PlRocks", 160);
+    int32_t checks, looks, c, l, i;
+    pl_settle(world, area);
+    box_pcg_place_counters(world, area, &checks, &looks);
+
+    ecs_set(world, body, Rgb, {200, 10, 10});
+    ecs_progress(world, PL_DELTA);
+    box_render_sync(world);
+    box_pcg_place_counters(world, area, &c, &l);
+    test_assert(l > looks);
+    test_int(c, checks);
+    looks = l;
+
+    ecs_entity_t pebble = ecs_entity(world, { .parent = body });
+    ecs_set(world, pebble, Box, {0.2f, 0.2f, 0.2f});
+    ecs_progress(world, PL_DELTA);
+    box_render_sync(world);
+    box_pcg_place_counters(world, area, &c, &l);
+    test_assert(l > looks);
+    for (i = 0; i < 4; i ++) {
+        ecs_progress(world, PL_DELTA);
+        box_render_sync(world);
+    }
+
+    box_pcg_place_counters(world, area, &checks, &looks);
+    ecs_set(world, walker, Position, {-40, 30, -40});
+    for (i = 0; i < 2; i ++) {
+        ecs_progress(world, PL_DELTA);
+        box_render_sync(world);
+    }
+
+    box_pcg_place_counters(world, area, &c, &l);
+    test_assert(c > checks);
+    pl_settle(world, area);
+    for (i = 0; i < 4; i ++) {
+        ecs_progress(world, PL_DELTA);
+        box_render_sync(world);
+    }
+
+    box_pcg_place_counters(world, area, &checks, &looks);
+    int32_t evaluations = ecs_get(world, area, PcgStatus)->evaluations;
+    ecs_set(world, area, PcgArea, {.rule = ecs_lookup(world, "PlRocks"), .seed = 4,
+        .ground = terrain, .gpu = true, .entity_radius = 1e6});
+    pl_settle(world, area);
+    box_pcg_place_counters(world, area, &c, &l);
+    test_assert(c > checks);
+    test_assert(ecs_get(world, area, PcgStatus)->evaluations > evaluations);
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}

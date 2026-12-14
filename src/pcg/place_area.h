@@ -27,6 +27,8 @@ typedef struct box_pcg_tile_t {
     int32_t entry_cap;         /**< Entries its job has room for */
     int32_t record_cap;        /**< Records its job has room for */
     bool wanted;               /**< A ring holds it this frame */
+    bool held;                 /**< A ring held it the last frame */
+    uint64_t checked;          /**< box_pcg_world_t.epoch its inputs were found at, 0 for never */
     bool ready;                /**< What its job reads is there */
     bool apply;                /**< Its records changed since its instances were made */
     double distance;           /**< Distance to the nearest focus */
@@ -74,19 +76,25 @@ typedef struct box_pcg_gpu_area_t {
     ecs_vec_t looks;           /**< box_pcg_look_t of each item */
     ecs_vec_t parts;           /**< box_pcg_part_t of the looks */
     uint64_t looks_hash;       /**< Hash of the looks and parts */
-    uint64_t looked;           /**< Frame the looks were found in, 0 for never */
+    uint64_t looked;           /**< box_pcg_world_t.looks_epoch the looks were found at, 0 for
+                                *   never */
     uint64_t looked_items;     /**< items the looks were found for */
-    bool looks_pending;        /**< A mesh of a look had not resolved when they were found */
     ecs_map_t promoted;        /**< Ids of records made entities by box_pcg_promote */
     double entity_radius;      /**< Meters from a focus within which hybrid and entity records
                                 *   are entities */
     double foci[2 * (BOX_PCG_FOCI + 1)]; /**< Foci of the rings this frame, x and z */
     int32_t declared;          /**< box_pcg_area_t.declared the tiles were shown for */
     int32_t focus_count;       /**< Foci in foci */
+    double shown_foci[2 * (BOX_PCG_FOCI + 1)]; /**< foci the tiles were last shown for */
+    int32_t shown_count;       /**< Foci in shown_foci */
+    double shown_radius;       /**< entity_radius the tiles were last shown for */
+    int32_t checks;            /**< Tiles whose inputs were found */
+    int32_t walks;             /**< Times the looks were found */
 } box_pcg_gpu_area_t;
 
 /** Find how the records of the items of an area exist and what draws them without an entity,
- * again when its items changed or now and then, for prefabs whose meshes resolved later.
+ * again when its items changed or an entity of a prefab it looked at changed, such as a mesh
+ * that resolved later.
  *
  * @param world The world
  * @param pw The relations

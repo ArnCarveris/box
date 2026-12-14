@@ -1030,10 +1030,23 @@ static void box_pcg_world_update(
     ecs_world_t *world,
     box_pcg_world_t *pw)
 {
-    uint64_t inputs = box_pcg_link_inputs(world, pw);
-    if (inputs != pw->linked) {
-        box_pcg_link(world, pw);
-        pw->linked = box_pcg_link_inputs(world, pw);
+    box_pcg_area_t **areas = ecs_vec_first_t(&pw->areas, box_pcg_area_t*);
+    uint64_t h = box_hash_bytes(BOX_HASH_SEED, &pw->revision, ECS_SIZEOF(uint64_t));
+    int32_t i;
+    for (i = 0; i < ecs_vec_count(&pw->areas); i ++) {
+        h = box_pcg_hash(h, areas[i]->entity, areas[i]->program.hash);
+    }
+
+    if (box_terrain_watch_take(world, &pw->link) || h != pw->link_areas) {
+        pw->link_areas = h;
+        uint64_t inputs = box_pcg_link_inputs(world, pw);
+        if (inputs != pw->linked) {
+            box_pcg_link(world, pw);
+            pw->linked = box_pcg_link_inputs(world, pw);
+        }
+
+        box_terrain_watch_clear(&pw->link);
+        box_pcg_link_watch(world, pw);
     }
 
     if (pw->active) {
@@ -1067,6 +1080,24 @@ static void BoxPcgUpdate(
     count = ecs_vec_count(&entities);
     pw->world = world;
     pw->frame ++;
+    if (!pw->watching) {
+        box_terrain_watch_init(world, &pw->looks);
+        box_terrain_watch_any(world, &pw->looks);
+        box_terrain_watch_init(world, &pw->anchors);
+        box_terrain_watch_init(world, &pw->link);
+        box_terrain_watch_any(world, &pw->link);
+        pw->watching = true;
+    }
+
+    if (box_terrain_watch_take(world, &pw->looks)) {
+        box_terrain_watch_clear(&pw->looks);
+        pw->looks_epoch ++;
+    }
+
+    uint64_t placed = box_hash_bytes(BOX_HASH_SEED, ecs_vec_first(&entities),
+        count * ECS_SIZEOF(ecs_entity_t));
+    pw->epoch += box_terrain_watch_take(world, &pw->anchors) || placed != pw->placed;
+    pw->placed = placed;
     ecs_vec_clear(&pw->areas);
     const ecs_entity_t *ents = ecs_vec_first_t(&entities, ecs_entity_t);
     bool *valid = ecs_os_calloc_n(bool, count ? count : 1);

@@ -1971,7 +1971,9 @@
                     "plane_area",
                     "cross_area_relations",
                     "along_relations",
-                    "scatter_avoid"
+                    "scatter_avoid",
+                    "idle_checks_nothing",
+                    "inputs_check_again"
                 ]
             },
             {

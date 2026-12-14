@@ -15,17 +15,11 @@
 #include <box/view.h>
 #include <math.h>
 
-/** Frames after which the looks of an area are found again */
-#define BOX_PCG_LOOK_FRAMES (30)
-
 /** Entities of a prefab looked at at most */
 #define BOX_PCG_LOOK_NODES (256)
 
 /** Meters beyond the entity radius a hybrid or entity record stays an entity */
 #define BOX_PCG_ENTITY_MARGIN (4.0)
-
-/** Frames after which the looks of an area are found again while a mesh of a look resolves */
-#define BOX_PCG_LOOK_PENDING_FRAMES (4)
 
 /** Passes that run the templates of a new copy, for templates that instantiate templates */
 #define BOX_PCG_COPY_PASSES (8)
@@ -37,6 +31,7 @@ typedef struct box_pcg_look_walk_t {
     ecs_entity_t scopes[9];    /**< Modules whose components draw or place a static mesh */
     int32_t scope_count;       /**< Modules in scopes */
     ecs_vec_t *parts;          /**< box_pcg_part_t, appended */
+    box_terrain_watch_t *watch; /**< Watches the entities looked at */
     bool other;                /**< An entity holds a component that needs an entity */
     bool cards;                /**< An entity below the prefab has an Impostor, whose cards
                                 *   draw its instances that are entities */
@@ -169,6 +164,7 @@ static void box_pcg_look_node(
     const ecs_type_t *type = ecs_get_type(world, e);
     WorldTransform local, here;
     int32_t i;
+    box_terrain_watch_add(world, w->watch, e);
     if (w->nodes ++ >= BOX_PCG_LOOK_NODES) {
         w->other = true;
         goto done;
@@ -328,6 +324,7 @@ static void box_pcg_copy_settle(
 /** Hash what a prefab and the entities below it hold, without what the engine writes.
  *
  * @param world The world
+ * @param watch Watches the entities hashed
  * @param e The entity
  * @param h The hash so far
  * @param nodes Entities hashed, updated
@@ -335,12 +332,14 @@ static void box_pcg_copy_settle(
  */
 static uint64_t box_pcg_copy_hash(
     const ecs_world_t *world,
+    box_terrain_watch_t *watch,
     ecs_entity_t e,
     uint64_t h,
     int32_t *nodes)
 {
     const ecs_type_t *type = ecs_get_type(world, e);
     int32_t i;
+    box_terrain_watch_add(world, watch, e);
     h = box_hash_bytes(h, &e, ECS_SIZEOF(ecs_entity_t));
     for (i = 0; type && i < type->count; i ++) {
         ecs_id_t id = type->array[i];
@@ -359,7 +358,7 @@ static uint64_t box_pcg_copy_hash(
         ecs_iter_t it = ecs_children(ECS_CONST_CAST(ecs_world_t*, world), e);
         while (ecs_children_next(&it)) {
             for (i = 0; i < it.count; i ++) {
-                h = box_pcg_copy_hash(world, it.entities[i], h, nodes);
+                h = box_pcg_copy_hash(world, watch, it.entities[i], h, nodes);
             }
         }
     }
@@ -385,7 +384,7 @@ static ecs_entity_t box_pcg_copy_get(
     ecs_entity_t ids[2] = { prefab, scene };
     uint64_t key = box_hash_bytes(BOX_HASH_SEED, ids, ECS_SIZEOF(ids));
     int32_t nodes = 0;
-    uint64_t hash = box_pcg_copy_hash(world, prefab, BOX_HASH_SEED, &nodes);
+    uint64_t hash = box_pcg_copy_hash(world, &pw->looks, prefab, BOX_HASH_SEED, &nodes);
     ecs_map_val_t *copy = ecs_map_ensure(&pw->copies, key);
     ecs_map_val_t *was = ecs_map_ensure(&pw->copy_hashes, key);
     ecs_entity_t result = (ecs_entity_t)*copy;
@@ -461,16 +460,15 @@ bool box_pcg_looks_update(
     const box_pcg_item_t *items = ecs_vec_first_t(&p->program.items, box_pcg_item_t);
     int32_t i, n = ecs_vec_count(&p->program.items);
     bool result = false;
-    uint64_t every = p->looks_pending ? BOX_PCG_LOOK_PENDING_FRAMES : BOX_PCG_LOOK_FRAMES;
-    if (p->looked && p->looked_items == p->items && pw->frame < p->looked + every) {
+    if (p->looked && p->looked_items == p->items && p->looked == pw->looks_epoch) {
         goto done;
     }
 
-    p->looked = pw->frame ? pw->frame : 1;
+    p->looked = pw->looks_epoch;
     p->looked_items = p->items;
-    p->looks_pending = false;
+    p->walks ++;
     box_pcg_look_walk_t w = { .world = world, .cache = box_mesh_cache_of(world),
-        .parts = &p->parts };
+        .parts = &p->parts, .watch = &pw->looks };
     ecs_entity_t scene = box_view_scene_of(world, area);
     box_pcg_look_scopes(&w);
     ecs_vec_clear(&p->parts);
@@ -490,7 +488,6 @@ bool box_pcg_looks_update(
         l->impostor = w.impostor;
         l->mode = w.cards || (!l->parts && !w.pending) ? BOX_PCG_ENTITY :
             w.other ? BOX_PCG_HYBRID : BOX_PCG_VISUAL;
-        p->looks_pending |= w.pending;
         const PcgInstancing *inst = ecs_get(world, items[i].prefab, PcgInstancing);
         if (inst && inst->mode != InstanceAuto) {
             l->mode = inst->mode == InstanceVisual ? BOX_PCG_VISUAL :

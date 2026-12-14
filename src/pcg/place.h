@@ -595,6 +595,21 @@ void box_pcg_place_order(
     int32_t jobs,
     uint32_t shuffle);
 
+/** Get what an area placed on the GPU did since it started: the tiles whose inputs it found and
+ * the times it found its looks, which a frame in which nothing they read changed does not do.
+ *
+ * @param world The world
+ * @param area The pcg.Area entity
+ * @param checks Receives the tiles whose inputs it found
+ * @param looks Receives the times it found its looks
+ * @return Whether the area places on the GPU
+ */
+bool box_pcg_place_counters(
+    ecs_world_t *world,
+    ecs_entity_t area,
+    int32_t *checks,
+    int32_t *looks);
+
 /** Free a batch.
  *
  * @param b The batch

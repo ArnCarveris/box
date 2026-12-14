@@ -14,6 +14,9 @@ typedef struct box_terrain_watches_t {
     ecs_map_t kinds;        /**< Component of a kind to its observer */
     ecs_map_t values;       /**< Component followed on the watched entities to its observer */
     ecs_entity_t module;    /**< The box.terrain module, parent of the observers */
+    ecs_entity_t any[4];    /**< Observers of every component and pair and of the hierarchy,
+                             *   made for the first watch that follows every change of its
+                             *   entities */
     bool followed;          /**< The observers of the components of the entities are made */
 } box_terrain_watches_t;
 
@@ -59,11 +62,57 @@ static void BoxTerrainWatchOnEntity(
 {
     box_terrain_watches_t *s = it->ctx;
     box_terrain_watch_t **list = ecs_vec_first(&s->list);
-    int32_t i, k, count = ecs_vec_count(&s->list);
+    int32_t i, k, count = box_types_fini(it->world) ? 0 : ecs_vec_count(&s->list);
     for (k = 0; k < count; k ++) {
         box_terrain_watch_t *w = list[k];
         for (i = 0; i < it->count; i ++) {
             if (ecs_map_get(&w->entities, it->entities[i])) {
+                w->revision ++;
+                break;
+            }
+        }
+    }
+}
+
+/** Get the parent an observer event of the hierarchy gives an entity.
+ *
+ * @param it The iterator of the observer
+ * @param i Index of the entity
+ * @return The parent, 0 when the event is not of the hierarchy
+ */
+static ecs_entity_t box_terrain_watch_parent(
+    const ecs_iter_t *it,
+    int32_t i)
+{
+    ecs_entity_t result = 0;
+    if (ECS_IS_PAIR(it->event_id) && ECS_PAIR_FIRST(it->event_id) == EcsChildOf) {
+        result = ecs_pair_second(it->world, it->event_id);
+    } else if (it->event_id == ecs_id(EcsParent)) {
+        const EcsParent *p = ecs_get(it->world, it->entities[i], EcsParent);
+        result = p ? p->value : 0;
+    }
+
+    return result;
+}
+
+/** Raise the watches that follow every change of their entities: a change of a component of a
+ * watched entity, or a child added to or removed from one.
+ *
+ * @param it The iterator of the observer
+ */
+static void BoxTerrainWatchOnAny(
+    ecs_iter_t *it)
+{
+    box_terrain_watches_t *s = it->ctx;
+    box_terrain_watch_t **list = ecs_vec_first(&s->list);
+    int32_t i, k, count = box_types_fini(it->world) ? 0 : ecs_vec_count(&s->list);
+    for (k = 0; k < count; k ++) {
+        box_terrain_watch_t *w = list[k];
+        for (i = 0; w->any && i < it->count; i ++) {
+            ecs_entity_t parent = box_terrain_watch_parent(it, i);
+            if (ecs_map_get(&w->entities, it->entities[i]) ||
+                (parent && ecs_map_get(&w->entities, parent)))
+            {
                 w->revision ++;
                 break;
             }
@@ -81,7 +130,7 @@ static void BoxTerrainWatchOnKind(
     box_terrain_watches_t *s = it->ctx;
     box_terrain_watch_t **list = ecs_vec_first(&s->list);
     ecs_id_t id = it->event_id;
-    int32_t i, k, count = ecs_vec_count(&s->list);
+    int32_t i, k, count = box_types_fini(it->world) ? 0 : ecs_vec_count(&s->list);
     for (k = 0; k < count; k ++) {
         const ecs_id_t *kinds = ecs_vec_first(&list[k]->kinds);
         for (i = 0; i < ecs_vec_count(&list[k]->kinds); i ++) {
@@ -204,6 +253,27 @@ done:
     return;
 }
 
+void box_terrain_watch_any(
+    ecs_world_t *world,
+    box_terrain_watch_t *w)
+{
+    box_terrain_watches_t *s = box_terrain_watches(world);
+    ecs_id_t ids[4] = { EcsWildcard, ecs_pair(EcsWildcard, EcsWildcard),
+        ecs_pair(EcsChildOf, EcsWildcard), ecs_id(EcsParent) };
+    int32_t i;
+    bool made = !s || s->any[0];
+    w->any = true;
+    for (i = 0; !made && i < 4; i ++) {
+        s->any[i] = box_state_observer(world, TerrainWatches, {
+            .entity = ecs_entity(world, { .parent = s->module }),
+            .query.terms = {{ .id = ids[i] }},
+            .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
+            .events = { EcsOnAdd, EcsOnSet, EcsOnRemove },
+            .callback = BoxTerrainWatchOnAny
+        });
+    }
+}
+
 void box_terrain_watch_clear(
     box_terrain_watch_t *w)
 {
@@ -221,7 +291,7 @@ void box_terrain_watch_add(
         goto done;
     }
 
-    w->dynamic |= box_transform_dynamic(world, ecs_get_table(world, e));
+    w->dynamic |= !w->any && box_transform_dynamic(world, ecs_get_table(world, e));
     for (depth = 0; e && depth < 64; depth ++) {
         if (ecs_map_get(&w->entities, e)) {
             break;
@@ -307,5 +377,4 @@ void box_terrain_watch_import(
     ECS_COMPONENT_DEFINE(world, TerrainWatches);
     box_state_hooks_whole(world, TerrainWatches, box_terrain_watches_free);
     ecs_singleton_set(world, TerrainWatches, { .state = s });
-
 }

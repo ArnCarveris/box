@@ -9,6 +9,7 @@
 #define BOX_PCG_PRIVATE_H
 
 #include "../world/world.h"
+#include "../terrain/terrain.h"
 
 /** Depth of rules a derivation runs at most, which also ends a rule that emits itself */
 #define BOX_PCG_DEPTH (8)
@@ -556,6 +557,16 @@ typedef struct box_pcg_world_t {
                                *   an area places on the GPU */
     bool unavailable;          /**< It warned that areas on a terrain cannot place without a GPU
                                 *   backend */
+    box_terrain_watch_t looks; /**< The prefabs the looks of the areas walked, raised by any
+                                *   change of one of them */
+    uint64_t looks_epoch;      /**< Raised with looks: every area finds its looks again */
+    box_terrain_watch_t anchors; /**< The gates of the scatters the tiles read */
+    box_terrain_watch_t link;  /**< The prefabs and kinds the link reads */
+    uint64_t link_areas;       /**< Hash of the areas and programs the link was checked for */
+    uint64_t epoch;            /**< Raised by a change of anything the jobs of the tiles read: a
+                                *   tile, its records, a program, the ground or a gate */
+    uint64_t placed;           /**< Hash of the areas of the last frame */
+    bool watching;             /**< The watches are started */
 } box_pcg_world_t;
 
 /** Mix values into a 64-bit id.
@@ -1289,6 +1300,16 @@ void box_pcg_world_init(
  */
 void box_pcg_world_fini(
     ecs_world_t *world,
+    box_pcg_world_t *pw);
+
+/** Watch the entities the link of the areas reads: the prefabs their productions place and the
+ * kinds of their relations, after the watch of the link was cleared.
+ *
+ * @param world The world
+ * @param pw The relations, its areas compiled
+ */
+void box_pcg_link_watch(
+    const ecs_world_t *world,
     box_pcg_world_t *pw);
 
 /** Hash what the link of the areas is made from: their programs, the kinds and the kinds of
