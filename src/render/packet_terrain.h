@@ -71,15 +71,14 @@ typedef struct box_render_terrain_height_t {
                              *   control resolves only its own level */
 } box_render_terrain_height_t;
 
-/** A tile of a Terrain whose material the backend bakes into the bake atlas of its grid mesh.
+/** A tile of a Terrain with a biome that draws, whose field the backend bakes into the field atlas
+ * of its grid mesh and whose place the material cache of its terrain covers (gpu_terrain_cache.c).
  *
- * It bakes the albedo, normal, roughness, metallic and occlusion of its TextureBlend and
- * TextureLayers, with the sunlight the terrain heights let through and their ambient occlusion,
- * into a cell of the tile and a cell of half its texels for the next coarser level.
+ * The field holds the sunlight and ambient occlusion of the heights, the shares of the far fields
+ * of the Grasses on the terrain and their variation, for the tile and its next coarser level.
  *
- * The backend bakes a tile when its heights or masks, its material or the sun changed since it
- * baked it, after the heights are copied and before the views render, by drawing the tile with
- * the bake entry points of the forward pipeline of its batch.
+ * It bakes again when the heights or control of the tile, its material or the sun changed, before
+ * the views render, with the bake entry points of the forward pipeline of its batch.
  */
 typedef struct box_render_terrain_bake_t {
     uint32_t mesh;          /**< Handle of the grid mesh of the tile */
@@ -90,19 +89,26 @@ typedef struct box_render_terrain_bake_t {
     int32_t level;          /**< Level of detail of the tile */
     int32_t ix;             /**< Column of the tile in the grid of its level */
     int32_t iz;             /**< Row of the tile in the grid of its level */
+    float low;              /**< Lowest height of the tile in the frame of its terrain */
+    float high;             /**< Highest height of the tile in the frame of its terrain */
+    float focus[2];         /**< TerrainTile.focus over the size of the tile */
+    float morph[2];         /**< TerrainTile.morph over the size of the tile */
 } box_render_terrain_bake_t;
 
 /** The tiles of a Terrain that draw, which a bake reads the heights of beyond its own tile.
  *
  * The records are uint32_t in the packet data: the levels, the edge of a tile of level 0 in meters
- * (f32 bits) and two zero words; then per level the column and row of its first cell (i32), its
- * columns | rows << 16 and the word offset of its cells from the first record.
+ * (f32 bits), the cells of every level and a zero word; then per level the first column and row
+ * (i32), its columns | rows << 16 and the word offset of its cells from the first record.
  *
- * Then the cells, the slot of the tile plus one, 0 where no tile of the level draws. */
+ * Then the cells, the slot of the tile plus one, 0 where no tile of the level draws, and after
+ * them per cell the focus and morph of its tile (TerrainTile) over its size, as f32 bits. */
 typedef struct box_render_terrain_index_t {
     ecs_entity_t terrain;   /**< The terrain entity */
     uint32_t data;          /**< Offset of the records in the packet data */
     uint32_t count;         /**< uint32_t of the records */
+    float frame[3];         /**< Origin of the frame of the terrain relative to the render
+                             *   origin, where the grid of its tiles starts */
 } box_render_terrain_index_t;
 
 /** Levels of detail a sampled terrain indexes at most (BOX_TERRAIN_LEVELS) */

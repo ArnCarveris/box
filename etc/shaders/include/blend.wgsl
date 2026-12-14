@@ -38,6 +38,19 @@ struct BlendGrass {
                             // materials (BlendMaterial.grass); 0
 };
 
+// The material cache of a Terrain with a biome (box_gpu_terrain_cache_uniforms_t, terrain.wgsl):
+// origins the first page of the window of each level, two levels per vector; params the edge of
+// a texel of level 0 in meters, the bias of the level of the footprint, the anisotropy the level
+// follows and the levels; pool the border of a page in texels, the pages across the pages
+// texture and 1 when the cache has pages; wind the direction of the wind the gust bands were
+// made for and 1 when they were.
+struct TerrainCache {
+    origins: array<vec4i, 8>,
+    params: vec4f,
+    pool: vec4u,
+    wind: vec4f,
+};
+
 struct BlendUniforms {
     transforms: array<vec4f, 4>,
     count: u32,
@@ -47,6 +60,7 @@ struct BlendUniforms {
     bake: u32,
     grass: array<BlendGrass, 4>,
     materials: array<BlendMaterial, 64>,
+    cache: TerrainCache,
 };
 
 // The mask is loaded; without it layer 0 shows alone.

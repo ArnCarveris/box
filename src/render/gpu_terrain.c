@@ -9,8 +9,9 @@
  * windows of its levels, bound with the heights and the mask atlas of its grid mesh, which the
  * compute and vertex stages read by world position (etc/shaders/include/terrain_sample.wgsl).
  *
- * The tiles with masks also bake their material into a cell of the bake atlas of the mesh, which
- * the fragments of a tile sample where a texel of the bake is no smaller than the fragment.
+ * The tiles with masks also bake the light and grass of their field into a cell of the bake atlas
+ * of the mesh, which the fragments of a tile read; their material is in the material caches of
+ * gpu_terrain_cache.c.
  */
 
 #include "gpu.h"
@@ -24,6 +25,7 @@
 #include "gpu_material.h"
 #include "gpu_terrain.h"
 #include "gpu_texture.h"
+#include "gpu_texture_blend.h"
 #include <math.h>
 
 #ifdef BOX_RENDER_WGPU
@@ -557,6 +559,7 @@ void box_gpu_terrain_fini(
     }
 
     BOX_GPU_RELEASE(t->scratch, wgpuTextureRelease);
+    box_gpu_terrain_cache_fini(gpu);
     ecs_os_mutex_lock(gpu->lock);
     gpu->terrain = NULL;
     ecs_os_mutex_unlock(gpu->lock);
@@ -838,9 +841,6 @@ WGPUBindGroup box_gpu_terrain_sample_group(
 /** Cells across the bake atlas at most */
 #define BOX_GPU_TERRAIN_BAKE_COLUMNS (64u)
 
-/** Bytes between the parameters of two bakes, the alignment of a dynamic offset */
-#define BOX_GPU_TERRAIN_BAKE_STRIDE (256u)
-
 /** Binding of the parameters of a bake in its group (TerrainBakeParams of terrain_bake.wgsl) */
 #define BOX_GPU_TERRAIN_BAKE_PARAMS_BINDING (30)
 
@@ -850,18 +850,6 @@ WGPUBindGroup box_gpu_terrain_sample_group(
 /** Binding of the surface assets of the grid mesh in the group of a bake, the heights its
  * fragment stage reads */
 #define BOX_GPU_TERRAIN_BAKE_HEIGHTS_BINDING (32)
-
-/** Parameters of one bake draw, TerrainBakeParams of terrain_bake.wgsl */
-typedef struct box_gpu_terrain_bake_params_t {
-    float cell[4];          /**< Pixel of the first texel of the cell in the scratch, texels along
-                             *   its edge, morph: 0 for the tile, 1 for the next coarser level */
-    float tile[4];          /**< Corner of the tile in tiles of level 0, x and z, its edge in
-                             *   tiles of level 0, grid steps its edge vertices move out */
-    float sun[4];           /**< Direction toward the sun, w 1 when there is one */
-    float grid[4];          /**< Slot of the tile, floats per row of the heights of a slot,
-                             *   texels per row and vertices along an edge */
-    uint32_t info[4];       /**< Word offset of the terrain index, then 0 */
-} box_gpu_terrain_bake_params_t;
 
 /** A draw of a bake of a packet */
 typedef struct box_gpu_terrain_bake_draw_t {
@@ -907,13 +895,7 @@ done:
     return;
 }
 
-/** Get the texels along an edge of the heights of a tile of a grid mesh with a mask or control
- * atlas, those of its masks or of its heights.
- *
- * @param m The mesh
- * @return Texels, 0 without an atlas
- */
-static uint32_t box_gpu_terrain_tile_texels(
+uint32_t box_gpu_terrain_tile_texels(
     const box_gpu_mesh_t *m)
 {
     uint32_t result = 0;
@@ -1060,11 +1042,7 @@ done:
     return result;
 }
 
-/** Make the bind group layout of the bakes and the pipeline layouts of both variants, once.
- *
- * @param gpu The backend
- */
-static void box_gpu_terrain_bake_layouts(
+void box_gpu_terrain_bake_layouts(
     box_gpu_t *gpu)
 {
     if (gpu->terrain->bake_layout) {
@@ -1211,6 +1189,8 @@ static int32_t box_gpu_terrain_bake_collect(
             batch = k->batch;
             material = box_gpu_forward_group(gpu, packet, b);
             content = box_gpu_forward_content(gpu, packet, b);
+            content = box_hash_bytes(content, box_gpu_blend_group_get(gpu, packet, b)->shares,
+                ECS_SIZEOF(uint32_t) * BOX_RENDER_BLEND_SLICES);
         }
 
         const uint32_t *control = m->terrain->control_serials;
@@ -1438,28 +1418,7 @@ static void box_gpu_terrain_bake_pass(
     WGPURenderPassColorAttachment attachments[BOX_GPU_TERRAIN_BAKE_LAYERS];
     int32_t a, i, batch = -1;
     bool ready = false, *baked = ecs_os_calloc_n(bool, end - start);
-    WGPUBindGroupEntry entries[3] = {
-        {
-            .binding = BOX_GPU_TERRAIN_BAKE_PARAMS_BINDING,
-            .buffer = gpu->terrain->bake_params,
-            .size = sizeof(box_gpu_terrain_bake_params_t)
-        },
-        {
-            .binding = BOX_GPU_TERRAIN_BAKE_INDEX_BINDING,
-            .buffer = gpu->terrain->bake_index,
-            .size = gpu->terrain->bake_index_size
-        },
-        {
-            .binding = BOX_GPU_TERRAIN_BAKE_HEIGHTS_BINDING,
-            .buffer = m->surface_assets,
-            .size = m->surface_asset_size
-        }
-    };
-    WGPUBindGroup bake_group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-        .layout = gpu->terrain->bake_layout,
-        .entryCount = 3,
-        .entries = entries
-    });
+    WGPUBindGroup bake_group = box_gpu_terrain_bake_group(gpu, m, gpu->terrain->bake_params);
     for (a = 0; a < BOX_GPU_TERRAIN_BAKE_LAYERS; a ++) {
         attachments[a] = (WGPURenderPassColorAttachment){
             .view = gpu->terrain->scratch_layers[a],
@@ -1546,13 +1505,45 @@ static void box_gpu_terrain_bake_pass(
     ecs_os_free(baked);
 }
 
+WGPUBindGroup box_gpu_terrain_bake_group(
+    box_gpu_t *gpu,
+    const box_gpu_mesh_t *m,
+    WGPUBuffer params)
+{
+    WGPUBindGroupEntry entries[3] = {
+        {
+            .binding = BOX_GPU_TERRAIN_BAKE_PARAMS_BINDING,
+            .buffer = params,
+            .size = sizeof(box_gpu_terrain_bake_params_t)
+        },
+        {
+            .binding = BOX_GPU_TERRAIN_BAKE_INDEX_BINDING,
+            .buffer = gpu->terrain->bake_index,
+            .size = gpu->terrain->bake_index_size
+        },
+        {
+            .binding = BOX_GPU_TERRAIN_BAKE_HEIGHTS_BINDING,
+            .buffer = m->surface_assets,
+            .size = m->surface_asset_size
+        }
+    };
+
+    return wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
+        .layout = gpu->terrain->bake_layout,
+        .entryCount = 3,
+        .entries = entries
+    });
+}
+
 void box_gpu_terrain_bake(
     box_gpu_t *gpu,
     WGPUCommandEncoder encoder,
     const box_render_packet_t *packet,
     const box_render_view_t *v,
     WGPUBindGroup group,
-    int32_t slot)
+    int32_t slot,
+    uint32_t width,
+    uint32_t height)
 {
     const box_render_terrain_index_t *indices = ecs_vec_first(&packet->terrain_indices);
     int32_t count = ecs_vec_count(&packet->terrain_bakes), i, draws, start, end;
@@ -1562,21 +1553,11 @@ void box_gpu_terrain_bake(
     box_gpu_terrain_bake_draw_t list[BOX_GPU_TERRAIN_BAKE_TILES * 2];
     box_gpu_terrain_bake_key_t keys[BOX_GPU_TERRAIN_BAKE_TILES];
     uint8_t *params = NULL;
-    if (!count || !index_count || !v->lights.enabled) {
+    if (!count || !index_count) {
         goto done;
     }
 
     box_gpu_terrain_bake_layouts(gpu);
-    draws = box_gpu_terrain_bake_collect(gpu, packet, v, list, keys);
-    for (i = 0; i < draws; i ++) {
-        texels = list[i].mesh->terrain->bake.texels > texels
-            ? list[i].mesh->terrain->bake.texels : texels;
-    }
-
-    if (!draws || !box_gpu_terrain_bake_scratch(gpu, texels, BOX_GPU_TERRAIN_BAKE_TILES)) {
-        goto done;
-    }
-
     bases = ecs_os_malloc_n(uint32_t, index_count);
     for (i = 0; i < index_count; i ++) {
         bases[i] = words;
@@ -1590,6 +1571,21 @@ void box_gpu_terrain_bake(
             (uint64_t)bases[i] * sizeof(uint32_t),
             box_render_packet_data(packet, indices[i].data),
             (size_t)indices[i].count * sizeof(uint32_t));
+    }
+
+    box_gpu_terrain_cache_update(gpu, encoder, packet, v, group, slot, bases, width, height);
+    if (!v->lights.enabled) {
+        goto done;
+    }
+
+    draws = box_gpu_terrain_bake_collect(gpu, packet, v, list, keys);
+    for (i = 0; i < draws; i ++) {
+        texels = list[i].mesh->terrain->bake.texels > texels
+            ? list[i].mesh->terrain->bake.texels : texels;
+    }
+
+    if (!draws || !box_gpu_terrain_bake_scratch(gpu, texels, BOX_GPU_TERRAIN_BAKE_TILES)) {
+        goto done;
     }
 
     params = ecs_os_calloc((ecs_size_t)((size_t)draws * BOX_GPU_TERRAIN_BAKE_STRIDE));

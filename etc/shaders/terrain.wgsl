@@ -5,12 +5,15 @@
 // of the grid mesh, and passes on only what its fragments read (TerrainOut). The fragments are
 // lit as the mesh shader lights them: a GGX specular and a Lambert diffuse lobe.
 //
-// fs_terrain shades the materials of the palette of the biome of the terrain its control atlas
-// holds per cell (BLEND_TERRAIN), and beyond the blades of a Grass on the terrain its far field
-// (terrain_grass), fs_terrain_plain the PbrTextures of a terrain without a biome. With
-// BOX_TEXTURE_LAYERS both apply the TextureLayers of the terrain. vs_terrain_bake and
-// fs_terrain_bake bake the materials of a tile into its cell of the bake atlas of the grid mesh
-// (box_gpu_terrain_bake).
+// fs_terrain shades a terrain with a biome from its material cache (gpu_blending.cache.c): pages
+// of the material of the palette baked in the frame of the terrain at levels of texels doubling
+// in size, which a fragment reads at the level of its footprint through the page table, and
+// from the field atlas of its tile the light of the heights and what the far field of a Grass
+// on the terrain reads (terrain_grass). fs_terrain_plain shades the PbrTextures of a terrain
+// without a biome, with BOX_TEXTURE_LAYERS its TextureLayers. vs_terrain_page and
+// fs_terrain_page bake the pages, vs_terrain_bake and fs_terrain_bake the field of a tile into
+// its cell of the field atlas of the grid mesh (box_gpu_terrain_bake) and fs_terrain_wind the
+// gust bands of the wind the far field takes its waves from.
 #include "include/mesh_common.wgsl"
 #include "include/mesh_indirect.wgsl"
 #include "include/mesh_direct.wgsl"
@@ -25,13 +28,47 @@
 #include "include/mesh_layers.wgsl"
 #endif
 
-// The bake atlas of the grid mesh of a terrain blend (gpu_terrain.c), blending.bake describing
-// it: layer 0 the square root of the albedo and the occlusion (0 for a cell not baked), layer 1
-// x and z of the normal as n * 0.5 + 0.5, the roughness and the metallic, layer 2 the light of
-// the sun the heights let through and their ambient occlusion. The cell of slot s is s %
-// columns across and s / columns down, the bake of the tile at its left and the bake of the next
-// coarser level, half the intervals, right of it.
+// The field atlas of the grid mesh of a terrain blend (gpu_terrain.c), blending.bake describing
+// it: layer 0 the light of the sun the heights let through, their ambient occlusion, 0 and 1
+// where the cell is baked, layer 1 the share of the density of
+// each Grass on the terrain, layer 2 the dry, lush and tall patches of the grass variation
+// (grass_field_variation). The cell of slot s is s % columns across and s / columns down, the
+// field of the tile at its left and that of the next coarser level, half the intervals, right of
+// it.
 @group(1) @binding(18) var terrain_bake: texture_2d_array<f32>;
+
+// The pages of the material cache hold the layers of the palette (terrain_palette_layers):
+// terrain_pages the albedo at half its value and the occlusion, terrain_page_data in layer 0 x
+// and y of the normal in the tangent frame of the terrain as n * 0.5 + 0.5, the factor of the
+// roughness at half its value and the factor of the metallic, with BOX_TEXTURE_LAYERS in layer 1
+// the height the TextureLayers settle in below. A page has TERRAIN_PAGE texels and a border of
+// pool.x texels on each side; page p is p % pool.y across and p / pool.y down.
+@group(1) @binding(19) var terrain_pages: texture_2d<f32>;
+@group(1) @binding(20) var terrain_page_data: texture_2d_array<f32>;
+
+// The page table of the material cache: a window of TERRAIN_WINDOW by TERRAIN_WINDOW pages of
+// each level around the camera, level k in the rows from k * TERRAIN_WINDOW. An entry holds the
+// page of the finest resident level at or above its own in its low 16 bits, that level from
+// bit 16 and TERRAIN_PAGE_VALID, 0 where no level is resident.
+@group(1) @binding(21) var terrain_table: texture_2d<u32>;
+
+// The gust bands of the wind of the far field of a Grass over one period of the gust field,
+// TERRAIN_WIND_TEXELS texels per unit of it (wind_band of wind_gust.wgsl).
+@group(1) @binding(22) var terrain_wind: texture_2d<f32>;
+
+
+// Texels along the edge of a page of the material cache, without its border
+const TERRAIN_PAGE: f32 = 128.0;
+
+// Pages along the edge of the window of a level of the material cache
+const TERRAIN_WINDOW: i32 = 128;
+
+// Bit of an entry of the page table with a resident page
+const TERRAIN_PAGE_VALID: u32 = 0x80000000u;
+
+// Texels of the gust bands per unit of the gust field, and the units of their period
+const TERRAIN_WIND_TEXELS: f32 = 16.0;
+const TERRAIN_WIND_PERIOD: f32 = 32.0;
 
 // What a vertex of a tile passes on. uv.xy the UVs of the material, the TextureTransform of the
 // mesh UVs or the offset of a projected mapping (mapping_offset), uv.zw the grid uv of the
@@ -148,28 +185,14 @@ fn terrain_fragment_morph(f: TerrainOut, uv: vec2f) -> f32 {
     return clamp((d - morph.x) / max(morph.y - morph.x, 1e-4), 0.0, 1.0);
 }
 
-// Bake texels per pixel below which a terrain fragment shades its material in full, and above
-// which it takes its bake alone; it fades between them.
-const TERRAIN_BAKE_NEAR: f32 = 0.7;
-const TERRAIN_BAKE_FAR: f32 = 1.4;
-
-// Up component of the normal below which a terrain fragment takes none of the light of its bake,
-// which the bake spreads top down over a steep face, and above which it takes all of it.
+// Up component of the normal below which a terrain fragment takes none of the light of its
+// field, which the bake spreads top down over a steep face, and above which it takes all of it.
 const TERRAIN_BAKE_STEEP: f32 = 0.35;
 const TERRAIN_BAKE_FLAT: f32 = 0.6;
 
-// The material of a terrain fragment from its bake (terrain_bake_material).
-struct TerrainBaked {
-    albedo: vec3f,
-    occlusion: f32,
-    normal: vec3f,
-    roughness: f32,
-    metallic: f32,
-};
-
-// Where a fragment of a terrain tile reads its bake: the uv of its texel in the cell of its tile,
-// in the cell of the next coarser level, and the fade between them as terrain_control fades the
-// control.
+// Where a fragment of a terrain tile reads its field: the uv of its texel in the cell of its
+// tile, in the cell of the next coarser level, and the fade between them as the vertex stage
+// morphs the grid.
 struct TerrainBakeAt {
     fine: vec2f,
     coarse: vec2f,
@@ -189,53 +212,168 @@ fn terrain_bake_at(f: TerrainOut) -> TerrainBakeAt {
         terrain_fragment_morph(f, uv));
 }
 
-// A layer of the bake of a terrain fragment.
-fn terrain_bake_layer(at: TerrainBakeAt, layer: u32) -> vec4f {
-    var v = textureSampleLevel(terrain_bake, material_sampler, at.fine, layer, 0.0);
-    if (at.morph > 0.0) {
-        let c = textureSampleLevel(terrain_bake, material_sampler, at.coarse, layer, 0.0);
-        v = select(mix(v, c, at.morph), vec4f(0.0), layer == 2u && c.a == 0.0);
-    }
-    return v;
-}
-
-// Whether the fragments of the batch have a bake atlas.
+// Whether the fragments of the batch have a field atlas.
 fn terrain_baking() -> bool {
     return (blending.flags & (BLEND_TERRAIN | BLEND_MASKED)) == (BLEND_TERRAIN | BLEND_MASKED) &&
         blending.bake != 0u;
 }
 
-// How far the bake of a fragment of a terrain tile stands in for its material, by the texels of
-// the bake a pixel covers: from the coarse derivatives of its grid uv, so a quad takes one side,
-// and their determinant, so a steep face whose pixels cover few texels shades in full. 0 without
-// a bake atlas.
-@diagnostic(off, derivative_uniformity)
-fn terrain_bake_far(f: TerrainOut) -> f32 {
-    let texels = f32(blending.bake & 0xFFFFu);
-    let jx = dpdxCoarse(f.uv.zw);
-    let jy = dpdyCoarse(f.uv.zw);
-    let reach = sqrt(abs(jx.x * jy.y - jx.y * jy.x)) * max(texels - 1.0, 1.0);
-    return select(0.0, smoothstep(TERRAIN_BAKE_NEAR, TERRAIN_BAKE_FAR, reach), terrain_baking());
-}
-
-// The light of the bake of a fragment of a terrain tile: x the light of the sun its heights let
-// through, y their ambient occlusion and w 1 where the bake exists; (1, 1, 0, 0) without one.
-fn terrain_bake_light(f: TerrainOut) -> vec4f {
+// What a fragment of a terrain tile reads from its field (terrain_bake): x the light of the sun
+// the heights let through, y their ambient occlusion, z the share the TextureLayers cover and w
+// 1 where the field exists; (1, 1, 0, 0) without one.
+fn terrain_field_light(at: TerrainBakeAt) -> vec4f {
     if (!terrain_baking()) {
         return vec4f(1.0, 1.0, 0.0, 0.0);
     }
-    let c = terrain_bake_layer(terrain_bake_at(f), 2u);
-    return select(vec4f(c.r, c.g, c.b, 1.0), vec4f(1.0, 1.0, 0.0, 0.0), c.a == 0.0);
+    var v = textureSampleLevel(terrain_bake, material_sampler, at.fine, 0u, 0.0);
+    if (at.morph > 0.0) {
+        let c = textureSampleLevel(terrain_bake, material_sampler, at.coarse, 0u, 0.0);
+        v = select(mix(v, c, at.morph), vec4f(0.0), c.a == 0.0);
+    }
+    return select(vec4f(v.rgb, 1.0), vec4f(1.0, 1.0, 0.0, 0.0), v.a == 0.0);
 }
 
-// The material of the bake of a fragment of a terrain tile with one (terrain_bake_light).
-fn terrain_bake_material(f: TerrainOut) -> TerrainBaked {
-    let at = terrain_bake_at(f);
-    let a = terrain_bake_layer(at, 0u);
-    let b = terrain_bake_layer(at, 1u);
-    let nxz = b.rg * 2.0 - 1.0;
-    return TerrainBaked(a.rgb * a.rgb, a.a,
-        normalize(vec3f(nxz.x, sqrt(max(1.0 - dot(nxz, nxz), 0.0)), nxz.y)), b.b, b.a);
+// A layer of the field of the tile of a fragment, faded into that of the next coarser level as
+// the vertex stage morphs the grid.
+fn terrain_field(at: TerrainBakeAt, layer: u32) -> vec4f {
+    var v = textureSampleLevel(terrain_bake, material_sampler, at.fine, layer, 0.0);
+    if (at.morph > 0.0) {
+        v = mix(v, textureSampleLevel(terrain_bake, material_sampler, at.coarse, layer, 0.0),
+            at.morph);
+    }
+    return v;
+}
+
+// The layers of a fragment of a terrain with a biome from its material cache, valid where a level
+// of the cache holds its place, and the height its TextureLayers settle in below.
+struct TerrainBaked {
+    layers: Layers,
+    low: f32,
+    valid: bool,
+};
+
+// Edge of a texel of a level of the material cache in meters.
+fn terrain_cache_texel(level: u32) -> f32 {
+    return blending.cache.params.x * exp2(f32(level));
+}
+
+// The first page of the window of a level of the material cache.
+fn terrain_cache_origin(level: u32) -> vec2i {
+    let o = blending.cache.origins[level >> 1u];
+    return select(o.xy, o.zw, (level & 1u) != 0u);
+}
+
+// The entry of the page table of the finest level at or above a level whose window holds the
+// place g in meters in the frame of the terrain, 0 where none does.
+fn terrain_cache_entry(g: vec2f, level: u32) -> u32 {
+    let levels = u32(blending.cache.params.w);
+    for (var l = level; l < levels; l++) {
+        let span = TERRAIN_PAGE * terrain_cache_texel(l);
+        let s = vec2i(floor(g / span)) - terrain_cache_origin(l);
+        if (all(s >= vec2i(0)) && all(s < vec2i(TERRAIN_WINDOW))) {
+            return textureLoad(terrain_table, vec2i(s.x, i32(l) * TERRAIN_WINDOW + s.y), 0).x;
+        }
+    }
+    return 0u;
+}
+
+// The level of the material cache of a footprint with axes of lx and ly meters: that of the
+// larger of its shorter axis and its longer axis over the anisotropy, with the bias.
+fn terrain_cache_lambda(lx: f32, ly: f32) -> f32 {
+    let p = blending.cache.params;
+    let footprint = max(min(lx, ly), max(lx, ly) / max(p.z, 1.0));
+    return clamp(log2(max(footprint, 1e-12) / p.x) + p.y, 0.0, max(p.w - 1.0, 0.0));
+}
+
+// The two layers of the material cache at the place g of a fragment for a level, with the
+// derivatives of g across the fragment, from the page of the finest resident level at or above
+// it with the anisotropic filter of the material sampler, its footprint shrunk to stay within the
+// border of the page, and that level; above the levels where none holds the place.
+struct TerrainCacheTexel {
+    a: vec4f,
+    b: vec4f,
+    c: f32,
+    level: u32,
+};
+
+fn terrain_cache_read(g: vec2f, jx: vec2f, jy: vec2f, level: u32) -> TerrainCacheTexel {
+    var o: TerrainCacheTexel;
+    let entry = terrain_cache_entry(g, level);
+    o.level = 0xFFFFu;
+    if ((entry & TERRAIN_PAGE_VALID) == 0u) {
+        return o;
+    }
+    let r = (entry >> 16u) & 0xFFu;
+    let texel = terrain_cache_texel(r);
+    let span = TERRAIN_PAGE * texel;
+    let origin = vec2f(terrain_cache_origin(r)) * span;
+    let rel = (g - origin) / texel;
+    let local = rel - floor(rel / TERRAIN_PAGE) * TERRAIN_PAGE;
+    let page = entry & 0xFFFFu;
+    let border = f32(blending.cache.pool.x);
+    let across = blending.cache.pool.y;
+    let corner = vec2f(f32(page % across), f32(page / across)) * (TERRAIN_PAGE + 2.0 * border) +
+        vec2f(border);
+    let dims = vec2f(textureDimensions(terrain_pages));
+    let uv = (corner + local) / dims;
+    let half = 0.5 * (abs(jx) + abs(jy)) / texel;
+    let room = vec2f(border - 0.5) + min(local, vec2f(TERRAIN_PAGE) - local);
+    let fit = min(1.0, min(room.x / max(half.x, 1e-6), room.y / max(half.y, 1e-6)));
+    let gx = jx * fit / (texel * dims);
+    let gy = jy * fit / (texel * dims);
+    o.a = textureSampleGrad(terrain_pages, material_sampler, uv, gx, gy);
+    o.b = textureSampleGrad(terrain_page_data, material_sampler, uv, 0u, gx, gy);
+#ifdef BOX_TEXTURE_LAYERS
+    o.c = textureSampleGrad(terrain_page_data, material_sampler, uv, 1u, gx, gy).r;
+#endif
+    o.level = r;
+    return o;
+}
+
+// The layers of a fragment of a terrain with a biome from its material cache: at the level of
+// its footprint in the frame of the terrain, the larger of its shorter axis and its longer axis
+// over the anisotropy, faded into the next coarser level as a mip level fades into the next,
+// from the finest resident levels at or above them. The normal of the cache, in the tangent
+// frame of the terrain, is turned onto the normal of the fragment.
+@diagnostic(off, derivative_uniformity)
+fn terrain_cache_layers(f: TerrainOut, geometric: vec3f) -> TerrainBaked {
+    let g = f.ground;
+    let jx = dpdx(g);
+    let jy = dpdy(g);
+    var m: TerrainBaked;
+    m.valid = false;
+    if (blending.cache.pool.z == 0u) {
+        return m;
+    }
+    let lx = length(jx);
+    let ly = length(jy);
+    let lambda = terrain_cache_lambda(lx, ly);
+    let level = u32(lambda);
+    let w = lambda - f32(level);
+    var t = terrain_cache_read(g, jx, jy, level);
+    if (t.level == 0xFFFFu) {
+        return m;
+    }
+    if (w > 0.0 && t.level == level) {
+        let c = terrain_cache_read(g, jx, jy, level + 1u);
+        if (c.level != 0xFFFFu) {
+            t.a = mix(t.a, c.a, w);
+            t.b = mix(t.b, c.b, w);
+            t.c = mix(t.c, c.c, w);
+        }
+    }
+    let xy = t.b.rg * 2.0 - 1.0;
+    let tangent = tangent_along(vec3f(1.0, 0.0, 0.0), geometric);
+    let bitangent = tangent_along(vec3f(0.0, 0.0, -1.0), geometric);
+    let z = sqrt(max(1.0 - dot(xy, xy), 0.0));
+    m.layers.albedo = vec4f(t.a.rgb * 2.0, 1.0);
+    m.layers.emissive = vec3f(1.0);
+    m.layers.orm = vec3f(t.a.a, t.b.b * 2.0, t.b.a);
+    m.layers.normal = normalize(tangent * xy.x + bitangent * xy.y + geometric * z);
+    m.layers.frame = Frame(tangent, bitangent, false);
+    m.low = t.c;
+    m.valid = true;
+    return m;
 }
 
 // The two materials of a fragment that weigh the most, and their weights, normalized; b has a
@@ -587,7 +725,7 @@ fn terrain_palette_side(s: u32, p: vec3f, dx: vec3f, dy: vec3f, t: vec3f, geomet
 }
 
 @diagnostic(off, derivative_uniformity)
-fn terrain_palette_layers(f: TerrainOut, geometric: vec3f) -> TerrainLayers {
+fn terrain_palette_layers(f: TerrainOut, geometric: vec3f, slope: vec2f) -> TerrainLayers {
     let control = terrain_control(f);
     let ids = control.ids;
     var w = max(control.w, vec4f(0.0));
@@ -604,8 +742,8 @@ fn terrain_palette_layers(f: TerrainOut, geometric: vec3f) -> TerrainLayers {
     let px = dpdx(f.ground);
     let py = dpdy(f.ground);
     let p3 = vec3f(f.ground.x, f.height, f.ground.y);
-    let dx3 = vec3f(px.x, dpdx(f.height), px.y);
-    let dy3 = vec3f(py.x, dpdy(f.height), py.y);
+    let dx3 = vec3f(px.x, dot(slope, px), px.y);
+    let dy3 = vec3f(py.x, dot(slope, py), py.y);
     let tangent = tangent_along(vec3f(1.0, 0.0, 0.0), geometric);
     let bitangent = tangent_along(vec3f(0.0, 0.0, -1.0), geometric);
     var sides = pow(abs(geometric), vec3f(4.0));
@@ -775,23 +913,12 @@ fn surface_indirect(world: vec3f, n: vec3f, spec: vec3f, roughness: f32, cluster
     return e;
 }
 
-// The surface of a fragment shaded in full, faded toward the surface of its bake by how far the
-// bake stands in for it (terrain_bake_far), and lit by the sun and the ambient occlusion its
-// heights let through, less so on steep faces (TERRAIN_BAKE_STEEP). The bake is read after the
-// material, so nothing of it stays live while the material is shaded.
-fn terrain_baked_mix(near: Surface, f: TerrainOut, geometric: vec3f, far: f32) -> Surface {
+// The surface of a fragment lit by the sun and the ambient occlusion its heights let through
+// (terrain_field_light), less so on steep faces (TERRAIN_BAKE_STEEP).
+fn terrain_lit_heights(near: Surface, light: vec4f, geometric: vec3f) -> Surface {
     var s = near;
-    let light = terrain_bake_light(f);
     if (light.w == 0.0) {
         return s;
-    }
-    if (far > 0.0) {
-        let baked = terrain_bake_material(f);
-        s.albedo = mix(s.albedo, baked.albedo, far);
-        s.roughness = mix(s.roughness, clamp(baked.roughness, MIN_ROUGHNESS, 1.0), far);
-        s.metallic = mix(s.metallic, baked.metallic, far);
-        s.occlusion = mix(s.occlusion, baked.occlusion, far);
-        s.normal = normalize(mix(s.normal, baked.normal, far));
     }
     let flat = smoothstep(TERRAIN_BAKE_STEEP, TERRAIN_BAKE_FLAT, geometric.y);
     s.occlusion *= mix(1.0, light.y, flat);
@@ -834,48 +961,65 @@ const TERRAIN_GRASS_SHEEN_MIN: f32 = 0.6;
 // Least cosine of the angle between the eye and the ground the cover of the canopy takes.
 const TERRAIN_GRASS_GRAZING: f32 = 0.05;
 
+// The gust band of the wind of a Grass at a place of the gust field (wind_band), from the gust
+// bands of the terrain when they were made for its direction, bilinear between their texels
+// over the period of the field, else evaluated.
+fn terrain_wind_band(u: vec2f, dir: vec2f) -> f32 {
+    let w = blending.cache.wind;
+    if (w.z == 0.0 || any(abs(w.xy - dir) > vec2f(1e-4))) {
+        return wind_band(u, dir);
+    }
+    let size = i32(TERRAIN_WIND_PERIOD * TERRAIN_WIND_TEXELS);
+    let t = u * TERRAIN_WIND_TEXELS - vec2f(0.5);
+    let f = floor(t);
+    let a = t - f;
+    let c = vec2i(f);
+    let c0 = ((c % size) + size) % size;
+    let c1 = (((c + 1) % size) + size) % size;
+    let v00 = textureLoad(terrain_wind, c0, 0).r;
+    let v10 = textureLoad(terrain_wind, vec2i(c1.x, c0.y), 0).r;
+    let v01 = textureLoad(terrain_wind, vec2i(c0.x, c1.y), 0).r;
+    let v11 = textureLoad(terrain_wind, c1, 0).r;
+    return mix(mix(v00, v10, a.x), mix(v01, v11, a.x), a.y);
+}
+
 // Brightness of the canopy of a grass far field at a local world x and z in the wave of the
-// wind (grass_wind_wave), the wave the blades bend with: brighter where a gust bends the blades
-// further than the mean lean of the wind, more so where they lean away from the eye, darker in
-// the lull behind it. 1 in a calm.
+// wind (grass_wind_wave, its gust from the gust bands of the terrain), the wave the blades bend
+// with: brighter where a gust bends the blades further than the mean lean of the wind, more so
+// where they lean away from the eye, darker in the lull behind it. 1 in a calm.
 fn terrain_grass_wind(g: BlendGrass, xz: vec2f, v: vec3f) -> f32 {
     let w = GrassWind(g.wind_field, g.wind_strength, g.wind_time);
-    if (w.strength.x <= 0.0) {
+    let speed = w.strength.x;
+    if (speed <= 0.0) {
         return 1.0;
     }
-    let wave = grass_wind_wave(xz, w);
-    let strength = length(wave.xy);
-    let lean = grass_wind_lean(strength) - grass_wind_lean(w.strength.x / GRASS_WIND_FULL);
-    let along = select(vec2f(0.0), wave.xy / max(strength, 1e-6), strength > 1e-6);
+    let dir = w.field.xy;
+    let gust = w.strength.y;
+    let band = terrain_wind_band((xz - w.field.zw) * w.strength.z, dir);
+    let gf = 1.0 + gust * (2.0 * band - 1.0);
+    let s = speed * max(1.0 + GRASS_WIND_GUST_GAIN * (gf - 1.0), 0.0) / GRASS_WIND_FULL;
+    let phase = GRASS_WIND_TAU * w.strength.w - 0.5 * dot(xz, dir) * w.strength.z;
+    let along = 1.0 + GRASS_WIND_SWAY * sin(phase);
+    let cross = GRASS_WIND_CROSS * sin(2.0 * phase + 1.3);
+    let wave = dir * (s * along) + vec2f(-dir.y, dir.x) * (s * cross);
+    let strength = length(wave);
+    let lean = grass_wind_lean(strength) - grass_wind_lean(speed / GRASS_WIND_FULL);
+    let along_dir = select(vec2f(0.0), wave / max(strength, 1e-6), strength > 1e-6);
     let flat = -v.xz;
-    let away = dot(along, flat * inverseSqrt(max(dot(flat, flat), 1e-12)));
+    let away = dot(along_dir, flat * inverseSqrt(max(dot(flat, flat), 1e-12)));
     return max(1.0 + TERRAIN_GRASS_SHEEN * lean * mix(0.6, 1.0, away * 0.5 + 0.5),
         TERRAIN_GRASS_SHEEN_MIN);
 }
 
-// The shares of the density of the far fields of the Grasses on the materials of a control
-// (BlendMaterial.grass), Grass k in component k.
-fn terrain_control_grass(c: PaletteControl) -> vec4f {
-    var share = vec4f(0.0);
-    for (var k = 0u; k < 4u; k++) {
-        share += c.w[k] * unpack4x8unorm(blending.materials[min(c.ids[k], 63u)].grass);
-    }
-    return share;
-}
-
-// The shares of the density of the far fields of the Grasses on the materials of a fragment of
-// a tile of a Terrain with a biome, those of its tile blended to those of the next coarser level
-// by its morph factor.
-fn terrain_grass_share(f: TerrainOut) -> vec4f {
-    if ((blending.flags & BLEND_MASKED) == 0u) {
-        return unpack4x8unorm(blending.materials[0].grass);
-    }
-    let p = terrain_control_place(f);
-    var share = terrain_control_grass(terrain_control_fine(p));
-    if (p.k > 0.0) {
-        share = mix(share, terrain_control_grass(terrain_control_coarse(p)), min(p.k, 1.0));
-    }
-    return share;
+// The variation of a Grass of an amount from the dry, lush and tall patches of the field of a
+// fragment, as grass_field_variation gives it.
+fn terrain_grass_variation(patches: vec3f, amount: f32) -> vec4f {
+    let d = patches.x;
+    let tint = mix(vec3f(1.0), GRASS_FIELD_DRY_TINT, d) *
+        mix(vec3f(1.0), GRASS_FIELD_LUSH_TINT, patches.y);
+    let height = mix(GRASS_FIELD_SHORT, 1.0, patches.z) * mix(1.0, 0.85, d);
+    let a = saturate(amount);
+    return vec4f(mix(vec3f(1.0), tint, a), mix(1.0, height, a));
 }
 
 // The surface of a fragment of a terrain tile under the far field of one Grass on the terrain
@@ -887,10 +1031,10 @@ fn terrain_grass_share(f: TerrainOut) -> vec4f {
 // in proportion to the share of the density the materials give the Grass (BlendMaterial.grass),
 // everywhere in full for a Grass without materials, so the ground between sparse blades keeps
 // the colors and variation of its materials as it shows between the blades. It takes the colors
-// of the blades with the variation over the world (grass_field.wgsl) at the absolute place of
-// the fragment, a filtered normal, a rough specular that roughens with distance, the occlusion
-// between the blades and the brightness of the waves of the wind.
-fn terrain_grass_one(s: Surface, g: BlendGrass, density: f32, f: TerrainOut, xz: vec2f,
+// of the blades with the variation over the world (the field of the tile), a filtered normal, a
+// rough specular that roughens with distance, the occlusion between the blades and the
+// brightness of the waves of the wind.
+fn terrain_grass_one(s: Surface, g: BlendGrass, density: f32, patches: vec3f, f: TerrainOut,
     v: vec3f, d: f32, geometric: vec3f, covered: f32) -> Surface
 {
     var out = s;
@@ -900,7 +1044,7 @@ fn terrain_grass_one(s: Surface, g: BlendGrass, density: f32, f: TerrainOut, xz:
         return out;
     }
 
-    let variation = grass_field_variation(xz, g.base.w);
+    let variation = terrain_grass_variation(patches, g.base.w);
     let ndv = max(dot(geometric, v), TERRAIN_GRASS_GRAZING);
     let gaps = 1.0 - g.tip.w;
     let cover = 1.0 - pow(gaps, variation.w / ndv);
@@ -926,22 +1070,31 @@ fn terrain_grass_one(s: Surface, g: BlendGrass, density: f32, f: TerrainOut, xz:
 }
 
 // The surface of a fragment of a terrain tile under the far fields of the Grasses on the terrain,
-// each over what the ones before it left (terrain_grass_one).
-fn terrain_grass(f: TerrainOut, near: Surface, geometric: vec3f, covered: f32) -> Surface {
+// each over what the ones before it left (terrain_grass_one), with the shares of their density
+// and the patches of their variation from the field of the tile, read where a far field reaches.
+fn terrain_grass(f: TerrainOut, at: TerrainBakeAt, near: Surface, geometric: vec3f,
+    covered: f32) -> Surface {
     var s = near;
     if (blending.grass[0].config.y == 0u || view.lights.z > 1u) {
         return s;
     }
     let to_eye = view.camera.xyz - f.world;
     let d = length(to_eye);
+    var reach = 1e30;
+    for (var i = 0u; i < 4u; i++) {
+        if (blending.grass[i].config.y != 0u) {
+            reach = min(reach, blending.grass[i].range.x);
+        }
+    }
+    if (d <= reach) {
+        return s;
+    }
     let v = to_eye / max(d, 1e-6);
-    let o = render_origin(view.origin);
-    let xz = f.world.xz + vec2f(o.whole.xz) + o.rest.xz;
     var shares = vec4f(1.0);
-    if ((blending.grass[0].config.z | blending.grass[1].config.z | blending.grass[2].config.z |
-        blending.grass[3].config.z) != 0u)
-    {
-        shares = terrain_grass_share(f);
+    var patches = vec3f(0.0, 0.0, 1.0);
+    if (terrain_baking()) {
+        shares = terrain_field(at, 1u);
+        patches = terrain_field(at, 2u).xyz;
     }
     for (var i = 0u; i < 4u; i++) {
         let g = blending.grass[i];
@@ -949,7 +1102,7 @@ fn terrain_grass(f: TerrainOut, near: Surface, geometric: vec3f, covered: f32) -
             break;
         }
         let density = select(1.0, saturate(shares[i]), g.config.z != 0u);
-        s = terrain_grass_one(s, g, density, f, xz, v, d, geometric, covered);
+        s = terrain_grass_one(s, g, density, patches, f, v, d, geometric, covered);
     }
     return s;
 }
@@ -977,44 +1130,31 @@ fn terrain_lit(f: TerrainOut, shaded: Surface) -> vec4f {
     return vec4f(color, 1.0);
 }
 
-// A tile with a bake atlas shades from its bake alone where a bake texel is no smaller than a
-// pixel, in full and faded into the bake below that, and lit by the sun and the ambient
-// occlusion of its heights either way (terrain_baked_mix). The far field of a Grass on the
-// terrain covers either (terrain_grass); the bake holds the ground without it.
+// A tile of a terrain with a biome shades the layers of its palette from its material cache
+// (terrain_cache_layers), with its TextureLayers, lit by the sun and the ambient occlusion of
+// its heights and under the far fields of the Grasses on the terrain, both from the field of its
+// tile. Where no level of the cache holds the fragment yet it shades the color of its material.
 @fragment fn fs_terrain(f: TerrainOut) -> @location(0) vec4f {
     let geometric = normalize(f.normal);
-    let far = terrain_bake_far(f);
-    let alone = far >= 1.0 && terrain_bake_light(f).w != 0.0;
-    var s: Surface;
+    var c = terrain_cache_layers(f, geometric);
+    if (!c.valid) {
+        c.layers.albedo = vec4f(1.0);
+        c.layers.emissive = vec3f(1.0);
+        c.layers.orm = vec3f(1.0);
+        c.layers.normal = geometric;
+        c.low = 0.5;
+    }
+    var s = surface_of(f, geometric, c.layers);
     var covered = 0.0;
-    if (alone) {
-        let baked = terrain_bake_material(f);
-        var layers: Layers;
-        layers.albedo = vec4f(1.0);
-        layers.emissive = vec3f(1.0);
-        layers.orm = vec3f(1.0);
-        layers.normal = baked.normal;
-        s = surface_of(f, geometric, layers);
-        s.albedo = baked.albedo;
-        s.roughness = clamp(baked.roughness, MIN_ROUGHNESS, 1.0);
-        s.metallic = baked.metallic;
-        s.occlusion = baked.occlusion;
-    } else {
-        let b = terrain_palette_layers(f, geometric);
-        s = surface_of(f, geometric, b.layers);
 #ifdef BOX_TEXTURE_LAYERS
-        if (layers_reach(f.world.y, layers_ground(f.world))) {
-            s = layered(f, s, blend_heights, 0u, b.low);
-            covered = layers_covered;
-        }
+    if (layers_reach(f.world.y, layers_ground(f.world))) {
+        s = layered(f, s, blend_heights, 0u, c.low);
+        covered = layers_covered;
+    }
 #endif
-    }
-    let near = select(far, 0.0, alone);
-    if (near > 0.0 || alone) {
-        covered = mix(covered, terrain_bake_light(f).z, select(near, 1.0, alone));
-    }
-    return terrain_lit(f, terrain_grass(f,
-        terrain_baked_mix(s, f, geometric, near), geometric, covered));
+    let at = terrain_bake_at(f);
+    s = terrain_lit_heights(s, terrain_field_light(at), geometric);
+    return terrain_lit(f, terrain_grass(f, at, s, geometric, covered));
 }
 
 @fragment fn fs_terrain_plain(f: TerrainOut) -> @location(0) vec4f {
@@ -1026,11 +1166,11 @@ fn terrain_lit(f: TerrainOut, shaded: Surface) -> vec4f {
     return terrain_lit(f, s);
 }
 
-// What a bake writes into the layers of the bake atlas of a terrain grid mesh.
+// What a bake writes into the layers of the field atlas of a terrain grid mesh.
 struct TerrainBakeOut {
-    @location(0) albedo: vec4f,
-    @location(1) normal: vec4f,
-    @location(2) light: vec4f,
+    @location(0) light: vec4f,
+    @location(1) shares: vec4f,
+    @location(2) patches: vec4f,
 };
 
 // The vertex stage of a bake: the tile placed as vs_terrain places it, at the morph of its cell,
@@ -1050,9 +1190,20 @@ struct TerrainBakeOut {
     return o;
 }
 
-// The fragment stage of a bake: the material of the texel as fs_terrain shades it in full, on
-// the normal of the Catmull-Rom heights of the tile, with the light of the sun and the ambient
-// occlusion the heights of the terrain let through.
+// The shares of the density of the far fields of the Grasses on the materials of a control
+// (BlendMaterial.grass), Grass k in component k.
+fn terrain_control_grass(c: PaletteControl) -> vec4f {
+    var share = vec4f(0.0);
+    for (var k = 0u; k < 4u; k++) {
+        share += c.w[k] * unpack4x8unorm(blending.materials[min(c.ids[k], 63u)].grass);
+    }
+    return share;
+}
+
+// The fragment stage of a bake: the light of the sun and the ambient occlusion the heights of
+// the terrain let through at the texel, on the Catmull-Rom heights of the tile, the shares of the
+// density of the far fields of the Grasses from the control of the texel and the dry, lush and
+// tall patches of the grass variation over the world (grass_field_variation).
 @fragment fn fs_terrain_bake(f: TerrainOut) -> TerrainBakeOut {
     let bake = terrain_bake_params;
     let texels = bake.cell.z;
@@ -1060,21 +1211,169 @@ struct TerrainBakeOut {
     let uv = clamp((f.pos.xy - bake.cell.xy - vec2f(0.5)) / (texels - 1.0), vec2f(0.0),
         vec2f(1.0));
     let g = uv * terrain_bake_steps();
-    let geometric = terrain_smooth_normal(g, rough);
-    let b = terrain_palette_layers(f, geometric);
-    var s = surface_of(f, geometric, b.layers);
-    var covered = 0.0;
-#ifdef BOX_TEXTURE_LAYERS
-    s = layered(f, s, blend_heights, 0u, b.low);
-    covered = layers_covered;
-#endif
     let h = terrain_smooth(g, rough);
     let p = bake.tile.xy + uv * bake.tile.z;
     let texel = terrain_bake_meters() / (texels - 1.0);
-    var o: TerrainBakeOut;
-    o.albedo = vec4f(sqrt(clamp(s.albedo, vec3f(0.0), vec3f(1.0))),
-        clamp(s.occlusion, 2.0 / 255.0, 1.0));
-    o.normal = vec4f(s.normal.x * 0.5 + 0.5, s.normal.z * 0.5 + 0.5, s.roughness, s.metallic);
-    o.light = vec4f(terrain_bake_sun(p, h, texel), terrain_bake_ao(p, h, texel), covered, 1.0);
-    return o;
+    let o = render_origin(view.origin);
+    let xz = f.world.xz + vec2f(o.whole.xz) + o.rest.xz;
+    let dry = grass_field_noise(xz / GRASS_FIELD_DRY, 1u) * 0.7 +
+        grass_field_noise(xz / GRASS_FIELD_DRY_DETAIL, 2u) * 0.3;
+    let lush = grass_field_noise(xz / GRASS_FIELD_LUSH, 3u);
+    let tall = grass_field_noise(xz / GRASS_FIELD_TALL, 4u) * 0.7 +
+        grass_field_noise(xz / GRASS_FIELD_TALL_DETAIL, 5u) * 0.3;
+    let d = smoothstep(0.45, 0.8, dry);
+    var out: TerrainBakeOut;
+    out.light = vec4f(terrain_bake_sun(p, h, texel), terrain_bake_ao(p, h, texel), 0.0, 1.0);
+    out.shares = terrain_control_grass(terrain_control(f));
+    out.patches = vec4f(d, smoothstep(0.45, 0.85, lush) * (1.0 - d), smoothstep(0.2, 0.75, tall),
+        1.0);
+    return out;
+}
+
+// A fragment of a page of the material cache in the scratch image (box_gpu_terrain_page_params_t
+// in terrain_bake_params): cell the pixel of the first texel of the page; tile x and z of the
+// first texel of the page without its border in meters, the edge of a texel and the border; info
+// the terrain index and the instance slot of a tile of the terrain whose frame the page takes.
+struct TerrainPageOut {
+    @builtin(position) pos: vec4f,
+    @location(0) @interpolate(flat) ground: vec4f,
+    @location(1) @interpolate(flat) m0: vec4f,
+    @location(2) @interpolate(flat) m1: vec4f,
+    @location(3) @interpolate(flat) m2: vec4f,
+    @location(4) @interpolate(flat) m3: vec4f,
+};
+
+fn terrain_fill(i: u32) -> vec4f {
+    let c = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
+    return vec4f(c * 2.0 - 1.0, 0.5, 1.0);
+}
+
+@vertex fn vs_terrain_page(@builtin(vertex_index) i: u32) -> TerrainPageOut {
+    let rep = terrain_bake_params.info.y;
+    let model = instance_model(transforms[rep], view.origin);
+    return TerrainPageOut(terrain_fill(i), surfaces[rep].p[6], model[0], model[1], model[2],
+        model[3]);
+}
+
+@vertex fn vs_terrain_fill(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+    return terrain_fill(i);
+}
+
+// What a page bake writes into the scratch images, as the pages hold it.
+struct TerrainPageBakeOut {
+    @location(0) albedo: vec4f,
+    @location(1) normal: vec4f,
+#ifdef BOX_TEXTURE_LAYERS
+    @location(2) low: vec4f,
+#endif
+};
+
+// The layers of the palette at a texel of a page (terrain_palette_layers) as the tile that draws
+// at its place gives them (terrain_index_find), on the Catmull-Rom heights of that tile with its
+// control morphed as it draws, the normal in the tangent frame of the terrain. A texel no tile
+// draws at takes plain layers.
+@fragment fn fs_terrain_page(v: TerrainPageOut) -> TerrainPageBakeOut {
+    let bake = terrain_bake_params;
+    let texel = bake.tile.z;
+    let local = v.pos.xy - bake.cell.xy - vec2f(bake.tile.w);
+    var f: TerrainOut;
+    f.pos = v.pos;
+    f.ground = bake.tile.xy + local * texel;
+    let size0 = terrain_index_size();
+    let found = terrain_index_find(f.ground / size0);
+    let steps = terrain_bake_steps();
+    var hg = vec3f(0.0);
+    var size = v.ground.z;
+    var uv = vec2f(0.5);
+    if (found.slot != 0u) {
+        size = size0 * exp2(f32(found.level));
+        uv = found.uv;
+        hg = terrain_smooth_grad(found.slot - 1u, uv * steps);
+    }
+    let step = size / steps;
+    let geometric = normalize(vec3f(-hg.y / step, 1.0, -hg.z / step));
+    let model = mat4x4f(v.m0, v.m1, v.m2, v.m3);
+    let unit = (f.ground - v.ground.xy) / max(v.ground.z, 1e-6);
+    let world = model * vec4f(unit.x, hg.x, unit.y, 1.0);
+    let o = render_origin(view.origin);
+    f.world = world.xyz;
+    f.height = world.y + f32(o.whole.y) + o.rest.y;
+    f.normal = geometric;
+    f.uv = vec4f(uv, uv);
+    f.object = vec4f(0.0, 0.0, 0.0, 1.0);
+    f.color = vec4f(1.0);
+    f.tile = vec4u(max(found.slot, 1u) - 1u, pack2x16float(found.morph.xy),
+        pack2x16float(found.morph.zw), 0u);
+    f.material = vec4u(0u);
+    f.extra = 0u;
+    let slope = model[1].y * hg.yz / step +
+        vec2f(model[0].y, model[2].y) / max(v.ground.z, 1e-6);
+    var b = terrain_palette_layers(f, geometric, slope);
+    if (found.slot == 0u) {
+        b.layers.albedo = vec4f(1.0);
+        b.layers.orm = vec3f(1.0);
+        b.layers.normal = geometric;
+        b.low = 0.5;
+    }
+    let tangent = tangent_along(vec3f(1.0, 0.0, 0.0), geometric);
+    let bitangent = tangent_along(vec3f(0.0, 0.0, -1.0), geometric);
+    let n = b.layers.normal;
+    let orm = b.layers.orm;
+    var out: TerrainPageBakeOut;
+    out.albedo = vec4f(b.layers.albedo.rgb * 0.5, orm.r);
+    out.normal = vec4f(vec2f(dot(n, tangent), dot(n, bitangent)) * 0.5 + 0.5, orm.g * 0.5,
+        orm.b);
+#ifdef BOX_TEXTURE_LAYERS
+    out.low = vec4f(clamp(b.low, 0.0, 1.0), 0.0, 0.0, 1.0);
+#endif
+    return out;
+}
+
+// The pages of the material cache the fragments of a view want, a bit per page of the window of
+// each level, level k from bit k * TERRAIN_WINDOW * TERRAIN_WINDOW, and the depth of the view
+// the fragments of the terrain are tested against. The fragments draw at a pixel of every
+// TERRAIN_FEEDBACK_SCALE by TERRAIN_FEEDBACK_SCALE pixels of the view.
+@group(3) @binding(33) var<storage, read_write> terrain_feedback: array<atomic<u32>>;
+@group(3) @binding(34) var terrain_feedback_depth: texture_depth_2d;
+
+const TERRAIN_FEEDBACK_SCALE: f32 = 4.0;
+const TERRAIN_FEEDBACK_TOLERANCE: f32 = 0.02;
+
+// Want the page of a level of the material cache at the place g.
+fn terrain_feedback_want(g: vec2f, level: u32) {
+    let s = vec2i(floor(g / (TERRAIN_PAGE * terrain_cache_texel(level)))) -
+        terrain_cache_origin(level);
+    if (any(s < vec2i(0)) || any(s >= vec2i(TERRAIN_WINDOW))) {
+        return;
+    }
+    let bit = (level * u32(TERRAIN_WINDOW) + u32(s.y)) * u32(TERRAIN_WINDOW) + u32(s.x);
+    let mask = 1u << (bit & 31u);
+    if ((atomicLoad(&terrain_feedback[bit >> 5u]) & mask) == 0u) {
+        atomicOr(&terrain_feedback[bit >> 5u], mask);
+    }
+}
+
+// A fragment of the terrain that the view shows wants the pages of the level of its footprint
+// and the next coarser level, which it reads.
+@diagnostic(off, derivative_uniformity)
+@fragment fn fs_terrain_feedback(f: TerrainOut) -> @location(0) vec4f {
+    let g = f.ground;
+    let lx = length(dpdx(g)) / TERRAIN_FEEDBACK_SCALE;
+    let ly = length(dpdy(g)) / TERRAIN_FEEDBACK_SCALE;
+    let dims = vec2i(textureDimensions(terrain_feedback_depth));
+    let at = min(vec2i(f.pos.xy * TERRAIN_FEEDBACK_SCALE), dims - vec2i(1));
+    let depth = textureLoad(terrain_feedback_depth, at, 0);
+    if (blending.cache.pool.z != 0u && f.pos.z >= depth * (1.0 - TERRAIN_FEEDBACK_TOLERANCE)) {
+        let levels = u32(blending.cache.params.w);
+        let level = min(u32(terrain_cache_lambda(lx, ly)), levels - 1u);
+        terrain_feedback_want(g, level);
+        terrain_feedback_want(g, min(level + 1u, levels - 1u));
+    }
+    return vec4f(0.0);
+}
+
+// A texel of the gust bands of the wind in the direction terrain_bake_params.sun.xz.
+@fragment fn fs_terrain_wind(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+    let u = pos.xy / TERRAIN_WIND_TEXELS;
+    return vec4f(wind_band(u, terrain_bake_params.sun.xz), 0.0, 0.0, 1.0);
 }

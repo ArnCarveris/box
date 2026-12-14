@@ -2013,6 +2013,7 @@
                 "testcases": [
                     "two_materials",
                     "bake_matches_near",
+                    "cache_follows_material",
                     "resolve_matches_reference",
                     "areas_match_reference"
                 ]

@@ -173,7 +173,7 @@ WGPURenderPipeline box_gpu_forward_pipeline(
     const box_render_batch_t *b,
     bool equal);
 
-/** Get the pipeline that bakes the tiles of a terrain batch into the bake atlas of their grid
+/** Get the pipeline that bakes the tiles of a terrain batch into the field atlas of their grid
  * mesh, created on first use in the forward cache: vs_terrain_bake and fs_terrain_bake of the
  * module of the forward pipeline of the batch, into the BOX_GPU_TERRAIN_BAKE_LAYERS layers.
  *
@@ -187,6 +187,25 @@ WGPURenderPipeline box_gpu_terrain_bake_pipeline(
     box_gpu_t *gpu,
     const box_render_batch_t *b,
     const box_gpu_layout_t *layout);
+
+/** Get a pipeline of the material cache of a terrain batch, created on first use in the forward
+ * cache, of the module of the forward pipeline of the batch.
+ *
+ * The pages are fs_terrain_page with vs_terrain_page into the albedo and the data layers, the
+ * gust bands fs_terrain_wind with vs_terrain_fill, the wanted pages fs_terrain_feedback with
+ * vs_terrain over the tiles, each into one target of its own format.
+ *
+ * @param gpu The backend
+ * @param b The batch, a TextureBlend batch of the terrain shader with surfaces
+ * @param layout The layouts of the bakes (box_gpu_terrain_bake_pipeline), or of the feedback
+ * @param kind What it draws, a box_gpu_terrain_pass_t
+ * @return The pipeline, NULL for another batch or while it is created
+ */
+WGPURenderPipeline box_gpu_terrain_page_pipeline(
+    box_gpu_t *gpu,
+    const box_render_batch_t *b,
+    const box_gpu_layout_t *layout,
+    int32_t kind);
 
 #endif
 

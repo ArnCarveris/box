@@ -26,7 +26,7 @@
 #ifdef BOX_RENDER_WGPU
 
 _Static_assert(sizeof(box_render_texture_layer_t) == 144, "TextureLayer of mesh_layers.wgsl");
-_Static_assert(sizeof(box_gpu_blend_uniforms_t) == 2592, "BlendUniforms of blend.wgsl");
+_Static_assert(sizeof(box_gpu_blend_uniforms_t) == 2768, "BlendUniforms of blend.wgsl");
 
 /** Make the bind group layouts and pipeline layouts of the layers variants, once. A scene
  * without a TextureLayers batch never makes them.
@@ -631,6 +631,14 @@ int32_t box_gpu_blend_layout_entries(
         WGPUTextureSampleType_Float, WGPUTextureViewDimension_2DArray);
     out[n ++] = box_gpu_entry_texture(BOX_GPU_BLEND_BAKE, WGPUShaderStage_Fragment,
         WGPUTextureSampleType_Float, WGPUTextureViewDimension_2DArray);
+    out[n ++] = box_gpu_entry_texture(BOX_GPU_BLEND_PAGES, WGPUShaderStage_Fragment,
+        WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D);
+    out[n ++] = box_gpu_entry_texture(BOX_GPU_BLEND_PAGE_DATA, WGPUShaderStage_Fragment,
+        WGPUTextureSampleType_Float, WGPUTextureViewDimension_2DArray);
+    out[n ++] = box_gpu_entry_texture(BOX_GPU_BLEND_PAGE_TABLE, WGPUShaderStage_Fragment,
+        WGPUTextureSampleType_Uint, WGPUTextureViewDimension_2D);
+    out[n ++] = box_gpu_entry_texture(BOX_GPU_BLEND_WIND, WGPUShaderStage_Fragment,
+        WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D);
     out[n ++] = box_gpu_entry_dynamic(BOX_GPU_DRAW_KIND_BINDING, WGPUShaderStage_Fragment,
         4 * sizeof(uint32_t));
 
@@ -779,6 +787,7 @@ int32_t box_gpu_blend_entries(
         .binding = BOX_GPU_BLEND_BAKE,
         .textureView = box_gpu_terrain_bake_view(gpu, &g->blend, &bake_layout, &bake_serial)
     };
+    n += box_gpu_terrain_cache_entries(gpu, g->cache, &out[n]);
     out[n ++] = (WGPUBindGroupEntry){
         .binding = BOX_GPU_DRAW_KIND_BINDING,
         .buffer = gpu->draw_kinds,
@@ -971,6 +980,7 @@ static void box_gpu_blend_group_free(
 
     box_gpu_layout_group_release(gpu, &g->group);
     BOX_GPU_RELEASE(g->uniforms, wgpuBufferRelease);
+    box_gpu_terrain_cache_free(gpu, g->cache);
     ecs_os_memset_t(g, 0, box_gpu_blend_group_t);
 }
 
@@ -1008,6 +1018,10 @@ static void box_gpu_blend_group_bind(
         u.materials[m].grass = g->shares[m];
     }
 
+    if (g->cache) {
+        u.cache = g->cache->written;
+    }
+
     if (terrain) {
         u.terrain = terrain->terrain->control_cells | (terrain->terrain->control_cell << 9) |
             (terrain->terrain->control.columns << 16);
@@ -1039,7 +1053,8 @@ static void box_gpu_blend_group_bind(
 
     g->mask_generation = box_gpu_blend_mask_generation(gpu, &g->blend);
     g->emissive_generation = box_gpu_blend_generation(gpu, g->emissive);
-    g->bound = gpu->blends->frame;
+    g->cache_version = g->cache ? g->cache->version : 0;
+    g->bound = ++ gpu->blends->binds;
     g->group = box_gpu_layout_group_create(gpu, &(WGPUBindGroupDescriptor){
         .layout = gpu->blend_layout,
         .entryCount = (size_t)count,
@@ -1104,7 +1119,8 @@ box_gpu_blend_group_t* box_gpu_blend_group_get(
         ecs_os_memcmp(&g->blend, r, ECS_SIZEOF(box_render_texture_blend_t)) ||
         g->mask_generation != box_gpu_blend_mask_generation(gpu, r) ||
         g->emissive_generation != box_gpu_blend_generation(gpu, emissive) ||
-        g->bake_serial != bake_serial;
+        g->bake_serial != bake_serial ||
+        g->cache_version != (g->cache ? g->cache->version : 0);
     g->blend = *r;
     g->emissive = emissive;
     g->wrap = e->desc.wrap;
@@ -1162,6 +1178,15 @@ grass:
 
 done:
     return g;
+}
+
+void box_gpu_blend_group_rebind(
+    box_gpu_t *gpu,
+    box_gpu_blend_group_t *g)
+{
+    if (g->group) {
+        box_gpu_blend_group_bind(gpu, g);
+    }
 }
 
 void box_gpu_blends_prepare(

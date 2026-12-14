@@ -540,7 +540,11 @@ typedef struct box_gpu_blend_group_t {
     uint32_t versions[BOX_RENDER_BLEND_SOURCES]; /**< Versions of the arrays it binds */
     uint32_t mask_generation;       /**< Generation of the mask it binds */
     uint32_t emissive_generation;   /**< Generation of the emissive layer it binds */
-    uint32_t bake_serial;           /**< Version of the bake atlas of a terrain blend it binds */
+    uint32_t bake_serial;           /**< Version of the field atlas of a terrain blend it
+                                     *   binds */
+    struct box_gpu_terrain_cache_t *cache; /**< Material cache of a terrain blend, NULL until
+                                     *   a view draws its tiles */
+    uint32_t cache_version;         /**< Version of the cache it binds */
     box_render_grass_far_t grass[BOX_RENDER_GRASS_FAR_MAX]; /**< Far fields of the Grasses on
                                      *   a terrain blend its uniforms hold, zero past the last */
     uint32_t shares[BOX_RENDER_BLEND_SLICES]; /**< Shares of the density of those Grasses on
@@ -549,8 +553,8 @@ typedef struct box_gpu_blend_group_t {
     WGPUBuffer uniforms;            /**< BlendUniforms of mesh.wgsl */
     WGPUBindGroup group;            /**< The bind group, NULL until made */
     int64_t checked;                /**< Frame its arrays and images were last checked */
-    int64_t bound;                  /**< Frame its bind group was last made, which the layers
-                                     *   groups that extend it compare */
+    int64_t bound;                  /**< Serial of the last making of its bind group, which
+                                     *   the layers groups that extend it compare */
     uint32_t seen_textures;         /**< Texture generation of the backend when its arrays and
                                      *   images were last compared and found current, 0 for
                                      *   never */

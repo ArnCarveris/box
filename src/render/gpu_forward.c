@@ -131,8 +131,11 @@ typedef struct box_gpu_forward_state_t {
                                      *   (fs_shadow) */
     uint64_t slice : 1;             /**< The 2D shapes are Rects with an ImageSlice (fs_slice) */
     uint64_t polygon : 1;           /**< The 2D shapes are polygons (Polygon2D) */
-    uint64_t terrain_bake : 1;      /**< The pipeline bakes the layers of terrain tiles
+    uint64_t terrain_bake : 1;      /**< The pipeline bakes the field of terrain tiles
                                      *   (box_gpu_terrain_bake_pipeline) */
+    uint64_t terrain_page : 1;      /**< The pipeline bakes the pages of a material cache or,
+                                     *   into an R8 target, the wind bands of a terrain
+                                     *   (box_gpu_terrain_page_pipeline) */
     uint64_t pooled : 1;            /**< The vertex stage pulls the vertices of a pooled draw
                                      *   (vs_pool, vs_depth_pool) */
 } box_gpu_forward_state_t;
@@ -152,7 +155,8 @@ static uint64_t box_gpu_forward_key(
         ((uint64_t)s->texture_blend << 13) |
         ((uint64_t)s->surface << 12) | ((uint64_t)s->mirrored << 11) |
         ((uint64_t)s->wind << 10) | ((uint64_t)s->layers << 9) | ((uint64_t)s->data << 8) |
-        ((uint64_t)s->range << 7) | ((uint64_t)s->impostor << 6) | ((uint64_t)s->pooled << 4) |
+        ((uint64_t)s->range << 7) | ((uint64_t)s->impostor << 6) |
+        ((uint64_t)s->terrain_page << 5) | ((uint64_t)s->pooled << 4) |
         ((uint64_t)s->box_shadow << 3) | ((uint64_t)s->slice << 2) |
         ((uint64_t)s->polygon << 1) | (uint64_t)s->terrain_bake;
 }
@@ -703,6 +707,95 @@ WGPURenderPipeline box_gpu_terrain_bake_pipeline(
             .module = shader,
             .entryPoint = { .data = "vs_terrain_bake", .length = WGPU_STRLEN },
             .bufferCount = 2,
+            .buffers = buffers
+        },
+        .primitive = {
+            .topology = WGPUPrimitiveTopology_TriangleList,
+            .frontFace = WGPUFrontFace_CCW,
+            .cullMode = WGPUCullMode_None
+        },
+        .multisample = { .count = 1, .mask = 0xFFFFFFFF },
+        .fragment = &fragment
+    };
+
+    e = box_gpu_forward_add(gpu, key, box_gpu_render_pipeline_hold(gpu, &desc, layout));
+found:
+    result = box_gpu_forward_settle(gpu, key, e);
+done:
+    return result;
+}
+
+WGPURenderPipeline box_gpu_terrain_page_pipeline(
+    box_gpu_t *gpu,
+    const box_render_batch_t *b,
+    const box_gpu_layout_t *layout,
+    int32_t kind)
+{
+    static const char *vertices[3] = { "vs_terrain_page", "vs_terrain_fill", "vs_terrain" };
+    static const char *fragments[3] = {
+        "fs_terrain_page", "fs_terrain_wind", "fs_terrain_feedback" };
+    WGPURenderPipeline result = NULL;
+    WGPUTextureFormat formats[BOX_GPU_TERRAIN_PAGE_LAYERS] = {
+        BOX_GPU_TERRAIN_PAGE_COLOR_FORMAT, BOX_GPU_TERRAIN_PAGE_FORMAT,
+        BOX_GPU_TERRAIN_PAGE_FORMAT };
+    uint32_t targets_count = box_gpu_layered(b) ? 3u : 2u, i;
+    box_gpu_pipeline_t *e;
+    WGPUShaderModule shader;
+    uint64_t key;
+    if (!box_render_is_terrain(b->pipeline) || !box_gpu_texture_blends(b) ||
+        !b->surface || !layout || kind < 0 || kind > BoxGpuTerrainPassFeedback)
+    {
+        goto done;
+    }
+
+    if (kind != BoxGpuTerrainPassPage) {
+        formats[0] = kind == BoxGpuTerrainPassWind
+            ? BOX_GPU_TERRAIN_WIND_FORMAT : BOX_GPU_TERRAIN_FEEDBACK_FORMAT;
+        targets_count = 1;
+    }
+
+    key = box_gpu_forward_key(&(box_gpu_forward_state_t){
+        .shader = b->pipeline,
+        .format = formats[0],
+        .terrain = true,
+        .depth = BOX_GPU_DEPTH_PREPASS,
+        .texture_blend = true,
+        .surface = true,
+        .layers = box_gpu_layered(b),
+        .terrain_page = true
+    });
+    e = ecs_map_get_deref(&gpu->forward, box_gpu_pipeline_t, key);
+    if (e) {
+        goto found;
+    }
+
+    shader = box_gpu_shader_get(gpu, b->pipeline);
+    if (!shader) {
+        goto done;
+    }
+
+    WGPUVertexBufferLayout buffers[3];
+    box_gpu_mesh_vertex_layout(buffers);
+    WGPUColorTargetState targets[BOX_GPU_TERRAIN_PAGE_LAYERS];
+    for (i = 0; i < targets_count; i ++) {
+        targets[i] = (WGPUColorTargetState){
+            .format = formats[i],
+            .writeMask = kind == BoxGpuTerrainPassFeedback
+                ? WGPUColorWriteMask_None : WGPUColorWriteMask_All
+        };
+    }
+
+    WGPUFragmentState fragment = {
+        .module = shader,
+        .entryPoint = { .data = fragments[kind], .length = WGPU_STRLEN },
+        .targetCount = targets_count,
+        .targets = targets
+    };
+    WGPURenderPipelineDescriptor desc = {
+        .vertex = {
+            .module = shader,
+            .entryPoint = { .data = vertices[kind], .length = WGPU_STRLEN },
+            .bufferCount = kind == BoxGpuTerrainPassFeedback ? 2u : 0u,
             .buffers = buffers
         },
         .primitive = {

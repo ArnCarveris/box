@@ -1420,7 +1420,8 @@ void box_gpu_draw_views(
             box_gpu_transmission_begin(gpu, t, packet, slot, source,
                 hdr ? BOX_GPU_HDR_FORMAT : t->format);
         WGPUBindGroup group = box_gpu_light_group(gpu, t, v, &state->group, ao, snapshot);
-        box_gpu_terrain_bake(gpu, encoder, packet, v, group, slot);
+        box_gpu_terrain_bake(gpu, encoder, packet, v, group, slot,
+            (uint32_t)t->desc.render_width, (uint32_t)t->desc.render_height);
         box_gpu_fog_volumes_inject(gpu, t, encoder, packet, v, group, slot);
         if (prepasses) {
             box_gpu_draw_prepass(gpu, t, encoder, packet, v, group, slot, false);
@@ -1459,6 +1460,8 @@ void box_gpu_draw_views(
             }
         }
 
+        box_gpu_terrain_cache_feedback(gpu, encoder, packet, group, slot, t->depth_view,
+            (uint32_t)t->desc.render_width, (uint32_t)t->desc.render_height);
         if (hdr) {
             box_gpu_effects_run(gpu, t, encoder, packet, v, slot, color);
         }

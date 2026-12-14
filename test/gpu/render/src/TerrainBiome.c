@@ -1,7 +1,8 @@
 /**
  * @file TerrainBiome.c
  * @brief Tests for the palette of a Terrain with a Biome on the GPU backend: each material shows
- * where its layer weighs the most, and the bake of a tile shades as the tile shades near.
+ * where its layer weighs the most, the material cache shades far as near, and it follows the
+ * materials of the palette when they change.
  */
 
 #include <box.h>
@@ -184,6 +185,85 @@ void TerrainBiome_bake_matches_near(void) {
         colors[2][1][0], colors[2][1][1], colors[2][1][2]);
     test_assert(worst <= 12);
     test_assert(abs((int32_t)colors[0][0][0] - (int32_t)colors[1][0][0]) > 30);
+
+    box_render_gpu_stats_t stats;
+    test_bool(box_render_gpu_stats(world, &stats), true);
+    test_int(stats.count.errors, 0);
+    ecs_fini(world);
+}
+
+void TerrainBiome_cache_follows_material(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    ecs_entity_t capture = ecs_entity(world, { .name = "capture" });
+    ecs_set(world, capture, Surface, {.width = 128, .height = 96, .resolution_scale = 1});
+    char *path = box_app_locate("test/assets/terrain/biome.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+    ecs_entity_t terrain = ecs_lookup(world, "terrain_biome.land");
+    ecs_entity_t warm = ecs_lookup(world, "terrain_biome.warm_color");
+    test_assert(terrain != 0);
+    test_assert(warm != 0);
+
+    const TerrainStatus *status = NULL;
+    int32_t i, k, c;
+    for (i = 0; i < 300; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+        status = ecs_get(world, terrain, TerrainStatus);
+        if (i > 3 && status && !status->pending && status->drawn) {
+            break;
+        }
+    }
+
+    test_assert(status != NULL);
+    test_int(status->pending, 0);
+    unsigned char colors[2][2][3];
+    const char *files[2] = { "terrain_cache_before.png", "terrain_cache_after.png" };
+    for (k = 0; k < 2; k ++) {
+        if (k) {
+            ecs_set(world, warm, TexConstant, {.value = {0.1f, 0.8f, 0.1f, 1}});
+        }
+
+        for (i = 0; i < 120; i ++) {
+            ecs_progress(world, 1.0f / 60.0f);
+            box_render_sync(world);
+        }
+
+        ecs_set(world, capture, Surface, {.width = 128, .height = 96, .resolution_scale = 1,
+            .write_to_file = ECS_CONST_CAST(char*, files[k])});
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+        path = flecs_asprintf("%s/%s", ecs_singleton_get(world, AppStatus)->tmp_dir,
+            files[k]);
+        int w = 0, h = 0, n = 0;
+        unsigned char *px = stbi_load(path, &w, &h, &n, 4);
+        ecs_os_free(path);
+        test_assert(px != NULL);
+        test_int(w, 128);
+        test_int(h, 96);
+        for (i = 0; i < 2; i ++) {
+            for (c = 0; c < 3; c ++) {
+                colors[k][i][c] = px[(48 * 128 + 32 + i * 64) * 4 + c];
+            }
+        }
+
+        stbi_image_free(px);
+    }
+
+    int32_t was = colors[0][0][0] > colors[0][0][2] ? 0 : 1, other = 1 - was;
+    test_assert(colors[0][was][0] > colors[0][was][2] + 15);
+    test_assert(colors[1][was][1] > colors[1][was][0] + 15);
+    test_assert(colors[1][was][1] > colors[1][was][2] + 15);
+    for (c = 0; c < 3; c ++) {
+        test_assert(abs((int32_t)colors[1][other][c] - (int32_t)colors[0][other][c]) <= 3);
+    }
 
     box_render_gpu_stats_t stats;
     test_bool(box_render_gpu_stats(world, &stats), true);

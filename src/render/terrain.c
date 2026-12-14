@@ -909,7 +909,8 @@ static int32_t box_render_terrain_index(
     ecs_entity_t terrain)
 {
     const box_render_terrain_index_t *indices = ecs_vec_first(&p->terrain_indices);
-    int32_t i, count = ecs_vec_count(&p->terrain_indices), tiles = 0, levels = 0, result = -1;
+    int32_t i, j, count = ecs_vec_count(&p->terrain_indices), tiles = 0, levels = 0;
+    int32_t result = -1;
     int32_t lo[BOX_TERRAIN_LEVELS][2], hi[BOX_TERRAIN_LEVELS][2];
     uint32_t words, offset = 0, cells = 0;
     for (i = 0; i < count; i ++) {
@@ -961,12 +962,13 @@ static int32_t box_render_terrain_index(
         cells += (uint32_t)((hi[i][0] - lo[i][0] + 1) * (hi[i][1] - lo[i][1] + 1));
     }
 
-    words = 4u + 4u * (uint32_t)levels + cells;
+    words = 4u + 4u * (uint32_t)levels + 5u * cells;
     uint32_t *r = box_render_packet_reserve(p, words * (uint32_t)sizeof(uint32_t), &offset);
     float size = isfinite(t->tile_size) && t->tile_size > 0.0f ? t->tile_size : 32.0f;
     ecs_os_memset(r, 0, (ecs_size_t)(words * sizeof(uint32_t)));
     r[0] = (uint32_t)levels;
     ecs_os_memcpy(&r[1], &size, ECS_SIZEOF(float));
+    r[2] = cells;
     uint32_t at = 4u + 4u * (uint32_t)levels;
     for (i = 0; i < levels; i ++) {
         int32_t nx = hi[i][0] - lo[i][0] + 1, nz = hi[i][1] - lo[i][1] + 1;
@@ -987,12 +989,33 @@ static int32_t box_render_terrain_index(
         int32_t nx = hi[l][0] - lo[l][0] + 1;
         uint32_t cell = r[7 + 4 * l] +
             (uint32_t)((tile->shape.iz - lo[l][1]) * nx + (tile->shape.ix - lo[l][0]));
+        float edge = tile->shape.size > 0.0f ? tile->shape.size : 1.0f;
+        float place[4] = { tile->shape.focus[0] / edge, tile->shape.focus[1] / edge,
+            tile->shape.morph[0] / edge, tile->shape.morph[1] / edge };
         r[cell] = (uint32_t)tile->shape.slot + 1u;
+        for (j = 0; j < 4; j ++) {
+            ecs_os_memcpy(&r[cell + cells * (uint32_t)(j + 1)], &place[j], ECS_SIZEOF(float));
+        }
+    }
+
+    float frame[3] = {0};
+    for (i = 0; i < tiles; i ++) {
+        const box_terrain_tile_t *tile = list[i];
+        if (tile->drawn && tile->shape.level >= 0 && tile->shape.level < levels) {
+            double edge = (double)size * (double)(1 << tile->shape.level);
+            frame[0] = (float)(tile->position[0] - ((double)tile->shape.ix + 0.5) * edge -
+                p->origin[0]);
+            frame[1] = (float)(tile->position[1] - p->origin[1]);
+            frame[2] = (float)(tile->position[2] - ((double)tile->shape.iz + 0.5) * edge -
+                p->origin[2]);
+            break;
+        }
     }
 
     result = count;
     *ecs_vec_append_t(NULL, &p->terrain_indices, box_render_terrain_index_t) =
-        (box_render_terrain_index_t){ .terrain = terrain, .data = offset, .count = words };
+        (box_render_terrain_index_t){ .terrain = terrain, .data = offset, .count = words,
+            .frame = { frame[0], frame[1], frame[2] } };
 done:
     return result;
 }
@@ -1023,6 +1046,7 @@ static void box_render_terrain_bakes(
             continue;
         }
 
+        float edge = tile->size > 0.0f ? tile->size : 1.0f;
         *ecs_vec_append_t(NULL, &p->terrain_bakes, box_render_terrain_bake_t) =
             (box_render_terrain_bake_t){
                 .mesh = b->key.mesh,
@@ -1032,7 +1056,11 @@ static void box_render_terrain_bakes(
                 .index = index,
                 .level = tile->level,
                 .ix = tile->ix,
-                .iz = tile->iz
+                .iz = tile->iz,
+                .low = tile->min_height,
+                .high = tile->max_height,
+                .focus = { tile->focus[0] / edge, tile->focus[1] / edge },
+                .morph = { tile->morph[0] / edge, tile->morph[1] / edge }
             };
     }
 }

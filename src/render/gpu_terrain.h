@@ -14,12 +14,180 @@
 /** Bytes of the grid of a sampled terrain without cells */
 #define BOX_GPU_TERRAIN_SAMPLE_EMPTY (16u)
 
-/** Layers of the bake atlas of a terrain grid mesh: the albedo with the occlusion, the normal
- * with the roughness and metallic, and the sun and the ambient occlusion of the heights */
+/** Layers of the field atlas of a terrain grid mesh: the sun and the ambient occlusion of the
+ * heights, the shares of the far fields of the Grasses on the terrain and the patches of their
+ * variation */
 #define BOX_GPU_TERRAIN_BAKE_LAYERS (3)
 
-/** Format of the layers of the bake atlas of a terrain grid mesh */
+/** Format of the layers of the field atlas of a terrain grid mesh */
 #define BOX_GPU_TERRAIN_BAKE_FORMAT (WGPUTextureFormat_RGBA8Unorm)
+
+/** Texels along the edge of a page of a material cache without its border (TERRAIN_PAGE of
+ * terrain.wgsl) */
+#define BOX_GPU_TERRAIN_PAGE (128u)
+
+/** Texels of the border around a page, which the anisotropic filter reads beyond its edge */
+#define BOX_GPU_TERRAIN_PAGE_BORDER (4u)
+
+/** Pages along the edge of the window of a level of a material cache (TERRAIN_WINDOW) */
+#define BOX_GPU_TERRAIN_WINDOW (128)
+
+/** Levels of a material cache at most, two per vector of the origins of its uniforms */
+#define BOX_GPU_TERRAIN_CACHE_LEVELS (16)
+
+/** Targets of a page bake: the albedo with the occlusion, and the data, with
+ * BOX_TEXTURE_LAYERS also the height the layers settle in below */
+#define BOX_GPU_TERRAIN_PAGE_LAYERS (3)
+
+/** Format of the albedo and occlusion of the pages of a material cache */
+#define BOX_GPU_TERRAIN_PAGE_COLOR_FORMAT (WGPUTextureFormat_RGBA8UnormSrgb)
+
+/** Format of the data of the pages of a material cache */
+#define BOX_GPU_TERRAIN_PAGE_FORMAT (WGPUTextureFormat_RGBA8Unorm)
+
+/** Format of the gust bands of the wind of a material cache */
+#define BOX_GPU_TERRAIN_WIND_FORMAT (WGPUTextureFormat_R8Unorm)
+
+/** Texels along the edge of the gust bands, TERRAIN_WIND_TEXELS times TERRAIN_WIND_PERIOD */
+#define BOX_GPU_TERRAIN_WIND_SIZE (512u)
+
+/** Pixels of a view along each edge of a pixel of the feedback pass of a material cache
+ * (TERRAIN_FEEDBACK_SCALE of terrain.wgsl) */
+#define BOX_GPU_TERRAIN_FEEDBACK_SCALE (4u)
+
+/** Format of the image a feedback pass draws into, which nothing reads */
+#define BOX_GPU_TERRAIN_FEEDBACK_FORMAT (WGPUTextureFormat_R16Float)
+
+/** Read backs of the wanted pages of a material cache, those in flight and one to map */
+#define BOX_GPU_TERRAIN_FEEDBACKS (4)
+
+/** Material caches a packet updates at most */
+#define BOX_GPU_TERRAIN_FEEDBACK_CACHES (8)
+
+/** Words of the wanted pages of a material cache, a bit per page of the window of each level */
+#define BOX_GPU_TERRAIN_FEEDBACK_WORDS \
+    (BOX_GPU_TERRAIN_WINDOW * BOX_GPU_TERRAIN_WINDOW * BOX_GPU_TERRAIN_CACHE_LEVELS / 32)
+
+/** Bindings of the feedback group (group 3 of fs_terrain_feedback): the wanted pages and the
+ * depth of the view */
+#define BOX_GPU_TERRAIN_FEEDBACK_BINDING (33)
+#define BOX_GPU_TERRAIN_FEEDBACK_DEPTH_BINDING (34)
+
+/** What a pipeline of the material cache of a terrain draws (box_gpu_terrain_page_pipeline) */
+typedef enum box_gpu_terrain_pass_t {
+    BoxGpuTerrainPassPage,      /**< Pages, fs_terrain_page */
+    BoxGpuTerrainPassWind,      /**< Gust bands, fs_terrain_wind */
+    BoxGpuTerrainPassFeedback   /**< Wanted pages, fs_terrain_feedback */
+} box_gpu_terrain_pass_t;
+
+/** Bindings of a material cache in the blend group (terrain.wgsl): the albedo of the pages, their
+ * data, the page table and the gust bands; its uniforms are in BlendUniforms */
+#define BOX_GPU_BLEND_PAGES (19)
+#define BOX_GPU_BLEND_PAGE_DATA (20)
+#define BOX_GPU_BLEND_PAGE_TABLE (21)
+#define BOX_GPU_BLEND_WIND (22)
+
+/** Parameters of one bake draw, TerrainBakeParams of terrain_bake.wgsl. A page of a material
+ * cache and the gust bands give them their own meaning (box_gpu_terrain_cache_bake). */
+typedef struct box_gpu_terrain_bake_params_t {
+    float cell[4];          /**< Pixel of the first texel of the cell in the scratch, texels along
+                             *   its edge, morph: 0 for the tile, 1 for the next coarser level */
+    float tile[4];          /**< Corner of the tile in tiles of level 0, x and z, its edge in
+                             *   tiles of level 0, grid steps its edge vertices move out */
+    float sun[4];           /**< Direction toward the sun, w 1 when there is one */
+    float grid[4];          /**< Slot of the tile, floats per row of the heights of a slot,
+                             *   texels per row and vertices along an edge */
+    uint32_t info[4];       /**< Word offset of the terrain index, then 0 */
+} box_gpu_terrain_bake_params_t;
+
+/** Bytes between the parameters of two bakes, the alignment of a dynamic offset */
+#define BOX_GPU_TERRAIN_BAKE_STRIDE (256u)
+
+/** The uniforms of the material cache of a terrain with a biome (TerrainCache of blend.wgsl),
+ * 176 bytes */
+typedef struct box_gpu_terrain_cache_uniforms_t {
+    int32_t origins[BOX_GPU_TERRAIN_CACHE_LEVELS / 2][4]; /**< First page of the window of each
+                             *   level, two levels per vector */
+    float params[4];        /**< Edge of a texel of level 0 in meters, bias of the level of the
+                             *   footprint, anisotropy, levels */
+    uint32_t layout[4];     /**< Border of a page, pages across the pages, 1 with pages, 0 */
+    float wind[4];          /**< Direction of the wind of the gust bands, 1 when made, 0 */
+} box_gpu_terrain_cache_uniforms_t;
+
+/** A page of the pool of a material cache */
+typedef struct box_gpu_terrain_page_t {
+    int32_t x;              /**< Column of the page in the grid of pages of its level */
+    int32_t z;              /**< Row of the page in that grid */
+    int32_t level;          /**< Level, -1 for a free page */
+    int64_t used;           /**< Frame of the last packet that wanted it */
+    bool baked;             /**< It holds its bake */
+    bool stale;             /**< What it was baked from changed, it bakes again */
+} box_gpu_terrain_page_t;
+
+/** A read back of the pages the fragments of a view wanted of a material cache, with the
+ * windows the bits of its pages were relative to */
+typedef struct box_gpu_terrain_feedback_t {
+    box_gpu_readback_t copy;        /**< The copy of the wanted pages */
+    int32_t origins[BOX_GPU_TERRAIN_CACHE_LEVELS][2]; /**< Window of each level */
+    int32_t levels;                 /**< Levels */
+    uint32_t epoch;                 /**< Start of the cache it was copied in */
+} box_gpu_terrain_feedback_t;
+
+/** The material cache of a terrain with a biome (gpu_terrain_cache.c): the layers of its palette
+ * in pages at levels of texels doubling in size from half a texel of its finest material.
+ *
+ * A pool holds the pages, and a page table with a window of pages around the camera per level
+ * the finest resident level at or above each page. */
+typedef struct box_gpu_terrain_cache_t {
+    WGPUTexture pages;      /**< Albedo of the pool, BOX_GPU_TERRAIN_PAGE_COLOR_FORMAT */
+    WGPUTextureView pages_view; /**< View of pages */
+    WGPUTexture data;       /**< Data of the pool, a layer more with TextureLayers */
+    WGPUTextureView data_view; /**< 2D array view of data */
+    uint32_t data_layers;   /**< Layers of data */
+    WGPUTexture table;      /**< Page table, R32Uint */
+    WGPUTextureView table_view; /**< View of the table */
+    WGPUTexture wind;       /**< Gust bands, NULL until a far field of a Grass needs them */
+    WGPUTextureView wind_view; /**< View of wind */
+    float wind_dir[2];      /**< Direction of the wind the gust bands were made for */
+    WGPUBuffer staging;     /**< Uniforms and table rows a packet copies from */
+    uint64_t staging_size;  /**< Bytes of staging */
+    box_gpu_terrain_cache_uniforms_t written; /**< Uniforms the cache holds */
+    box_gpu_terrain_page_t *pool; /**< The pages of the pool */
+    int32_t capacity;       /**< Pages of the pool */
+    int32_t *free;          /**< Free pages of the pool */
+    int32_t free_count;     /**< Pages in free */
+    ecs_map_t lookup;       /**< Page key (box_gpu_terrain_page_key) to its page plus one */
+    struct box_gpu_terrain_cache_tile_t *drawn; /**< The tiles that drew at the last update,
+                                     *   by key */
+    int32_t drawn_count;    /**< Tiles in drawn */
+    WGPUBuffer params;      /**< Parameters of the page bakes of a packet */
+    uint64_t params_size;   /**< Bytes of params */
+    WGPUBuffer wind_params; /**< Parameters of the bake of the gust bands */
+    WGPUBuffer feedback;    /**< Pages the fragments of the view want, a bit each */
+    box_gpu_terrain_feedback_t feedbacks[BOX_GPU_TERRAIN_FEEDBACKS]; /**< Read backs of it */
+    int32_t *requested;     /**< Level, column and row of each page the last read back wanted */
+    int32_t requested_count; /**< Pages in requested */
+    int32_t requested_size; /**< Pages requested holds */
+    uint32_t epoch;         /**< Starts of the cache, a read back of another start is dropped */
+    WGPUBuffer slots;       /**< Instance slots of the tiles the feedback pass draws */
+    uint64_t slots_size;    /**< Bytes of slots */
+    uint32_t slot_count;    /**< Tiles in slots */
+    int32_t batch;          /**< Batch of the tiles in the packet of the update */
+    uint32_t mesh;          /**< Grid mesh of the tiles */
+    int32_t view;           /**< Slot of the view that updated it */
+    uint32_t *entries;      /**< The page table on the CPU, levels windows */
+    uint32_t dirty;         /**< Levels whose rows of the table changed, a bit each */
+    int32_t origins[BOX_GPU_TERRAIN_CACHE_LEVELS][2]; /**< Window of each level */
+    int32_t levels;         /**< Levels */
+    float texel;            /**< Edge of a texel of level 0 in meters */
+    float bias;             /**< Bias of the level of the footprint while the pool is full */
+    uint64_t content;       /**< Hash of the palette the pages were baked from */
+    uint32_t version;       /**< Made again with every texture of the cache, so the blend group
+                             *   binds the new ones */
+    int64_t frame;          /**< Frame of the last packet that updated it */
+    int32_t wanted;         /**< Pages the last update wanted */
+    int32_t baked;          /**< Pages the last update baked */
+} box_gpu_terrain_cache_t;
 
 /** An atlas of the cells of the slots of a terrain grid mesh, made again with more rows when a
  * slot does not fit */
@@ -147,6 +315,21 @@ typedef struct box_gpu_terrain_t {
     WGPUTextureView scratch_layers[3]; /**< View of each layer of the scratch */
     uint32_t scratch_texels;        /**< Texels of the bakes of a cell of the scratch */
     uint32_t scratch_columns;       /**< Cells across the scratch */
+    WGPUTexture page_scratch[2];    /**< Images the pages of a packet bake into before they
+                                     *   are copied into their pools: the albedo, and the data
+                                     *   with a layer for the height of the TextureLayers */
+    WGPUTextureView page_targets[BOX_GPU_TERRAIN_PAGE_LAYERS]; /**< Targets of the page bakes */
+    WGPUBindGroupLayout feedback_layout; /**< Group 3 of the feedback passes of the material
+                                     *   caches: the wanted pages and the depth of the view */
+    const box_gpu_layout_t *feedback_layouts[2]; /**< Layouts of the feedback passes of the
+                                     *   blend and the blend layers variants */
+    WGPUTexture feedback_target;    /**< Image the feedback passes draw into, unread */
+    WGPUTextureView feedback_view;  /**< View of feedback_target */
+    uint32_t feedback_size[2];      /**< Width and height of feedback_target */
+    struct box_gpu_terrain_cache_t *caches[BOX_GPU_TERRAIN_FEEDBACK_CACHES]; /**< The caches
+                                     *   the views of the last packet updated */
+    int32_t cache_count;            /**< Caches in caches */
+    int64_t cache_frame;            /**< Frame of the packet of caches */
     WGPUTextureView bake_empty_view; /**< One texel array the terrain blends without a
                                      *   bake atlas bind */
     struct box_gpu_terrain_resolve_t *resolve; /**< The resolve of the tiles with a biome, made
@@ -259,9 +442,9 @@ void box_gpu_terrain_heights(
     box_gpu_t *gpu,
     const box_render_packet_t *packet);
 
-/** Bake the material of the terrain tiles of a packet that changed into the bake atlases of
- * their grid meshes (box_render_terrain_bake_t), once per packet, with the view group of the
- * first view that draws their scene.
+/** Bake the field of the terrain tiles of a packet that changed into the field atlases of their
+ * grid meshes (box_render_terrain_bake_t), once per packet, with the view group of the first
+ * view that draws their scene, and update their material caches (box_gpu_terrain_cache_update).
  *
  * @param gpu The backend
  * @param encoder The encoder of the frame
@@ -269,6 +452,8 @@ void box_gpu_terrain_heights(
  * @param v The view
  * @param group The bind group of the view
  * @param slot Slot of the view in the view buffer
+ * @param width Width the view renders at
+ * @param height Height the view renders at
  */
 void box_gpu_terrain_bake(
     box_gpu_t *gpu,
@@ -276,7 +461,153 @@ void box_gpu_terrain_bake(
     const box_render_packet_t *packet,
     const box_render_view_t *v,
     WGPUBindGroup group,
-    int32_t slot);
+    int32_t slot,
+    uint32_t width,
+    uint32_t height);
+
+/** Make the bind group layout of the bakes and the pipeline layouts of both variants, once.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_terrain_bake_layouts(
+    box_gpu_t *gpu);
+
+/** Make the bind group of the bakes of a grid mesh: the parameters of the bakes, the terrain
+ * indices of the packet and the surface assets of the mesh.
+ *
+ * @param gpu The backend
+ * @param m The mesh
+ * @param params Uniform buffer of the parameters, BOX_GPU_TERRAIN_BAKE_STRIDE apart
+ * @return The group, released by the caller
+ */
+WGPUBindGroup box_gpu_terrain_bake_group(
+    box_gpu_t *gpu,
+    const box_gpu_mesh_t *m,
+    WGPUBuffer params);
+
+/** Get the texels along an edge of the heights of a tile of a grid mesh with a mask or control
+ * atlas, those of its masks or of its heights.
+ *
+ * @param m The mesh
+ * @return Texels, 0 without an atlas
+ */
+uint32_t box_gpu_terrain_tile_texels(
+    const box_gpu_mesh_t *m);
+
+/** Update the material caches of the terrains of a packet in the scene of a view, once per
+ * packet with the first view that draws them, after box_gpu_terrain_bake wrote the indices.
+ *
+ * It bakes the pages the view wants and those that changed within a budget per packet that
+ * spreads its work, then copies the page table and uniforms in the order of the encoder.
+ *
+ * @param gpu The backend
+ * @param encoder The encoder of the frame
+ * @param packet The packet
+ * @param v The view
+ * @param group The bind group of the view
+ * @param slot Slot of the view in the view buffer
+ * @param bases Word offset of each terrain index in the index buffer
+ * @param width Width the view renders at
+ * @param height Height the view renders at
+ */
+void box_gpu_terrain_cache_update(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder,
+    const box_render_packet_t *packet,
+    const box_render_view_t *v,
+    WGPUBindGroup group,
+    int32_t slot,
+    const uint32_t *bases,
+    uint32_t width,
+    uint32_t height);
+
+/** Write the entries of a material cache into the entries of a blend group, the placeholders
+ * of no cache for the blends without one.
+ *
+ * @param gpu The backend
+ * @param cache The cache, NULL for none
+ * @param out Receives 4 entries
+ * @return The number of entries
+ */
+int32_t box_gpu_terrain_cache_entries(
+    box_gpu_t *gpu,
+    const box_gpu_terrain_cache_t *cache,
+    WGPUBindGroupEntry *out);
+
+/** Release a material cache.
+ *
+ * @param gpu The backend
+ * @param cache The cache, NULL for none
+ */
+void box_gpu_terrain_cache_free(
+    box_gpu_t *gpu,
+    box_gpu_terrain_cache_t *cache);
+
+/** Draw the tiles of the material caches a view updated in a packet over the depth of the view,
+ * at a pixel of every BOX_GPU_TERRAIN_FEEDBACK_SCALE pixels along each edge, so their fragments
+ * mark the pages they want, and copy the marks into a read back the next updates take.
+ *
+ * @param gpu The backend
+ * @param encoder The encoder of the frame
+ * @param packet The packet
+ * @param group The bind group of the view
+ * @param slot Slot of the view in the view buffer
+ * @param depth Depth of the view, after the passes that draw into it
+ * @param width Width the view renders at
+ * @param height Height the view renders at
+ */
+void box_gpu_terrain_cache_feedback(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder,
+    const box_render_packet_t *packet,
+    WGPUBindGroup group,
+    int32_t slot,
+    WGPUTextureView depth,
+    uint32_t width,
+    uint32_t height);
+
+/** Bind the groups of a pass of a material cache over a batch of its tiles and its pipeline
+ * (box_gpu_terrain_page_pipeline).
+ *
+ * @param gpu The backend
+ * @param pass The pass
+ * @param packet The packet
+ * @param b The batch
+ * @param m The grid mesh of its tiles
+ * @param group The bind group of the view
+ * @param view_offset Dynamic offset of the view in it
+ * @param kind What the pass draws, a box_gpu_terrain_pass_t
+ * @return Whether the pipeline and the groups exist
+ */
+bool box_gpu_terrain_cache_bind(
+    box_gpu_t *gpu,
+    WGPURenderPassEncoder pass,
+    const box_render_packet_t *packet,
+    const box_render_batch_t *b,
+    box_gpu_mesh_t *m,
+    WGPUBindGroup group,
+    uint32_t view_offset,
+    int32_t kind);
+
+/** Take the pages the fragments of the view wanted from the newest read back of a material
+ * cache that mapped, waiting for those copied in earlier packets when the packet waits for its
+ * loads (gpu_terrain_feedback.c).
+ *
+ * @param gpu The backend
+ * @param c The cache
+ * @param packet The packet
+ */
+void box_gpu_terrain_feedback_read(
+    box_gpu_t *gpu,
+    box_gpu_terrain_cache_t *c,
+    const box_render_packet_t *packet);
+
+/** Release the placeholders of no material cache and the target of the feedback passes.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_terrain_cache_fini(
+    box_gpu_t *gpu);
 
 /** Release the slots and atlases of a terrain grid mesh, when it has them.
  *
@@ -301,8 +632,8 @@ void box_gpu_terrain_init(
 void box_gpu_terrain_fini(
     box_gpu_t *gpu);
 
-/** Get the bake atlas a terrain blend binds and its layout in the BlendUniforms: the view of
- * the bake atlas of the grid mesh of the blend, else an empty one.
+/** Get the field atlas a terrain blend binds and its layout in the BlendUniforms: the view of
+ * the field atlas of the grid mesh of the blend, else an empty one.
  *
  * @param gpu The backend
  * @param blend The blend record

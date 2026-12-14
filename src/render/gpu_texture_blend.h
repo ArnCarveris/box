@@ -9,6 +9,7 @@
 #define BOX_RENDER_GPU_TEXTURE_BLEND_H
 
 #include "gpu.h"
+#include "gpu_terrain.h"
 #include "packet_terrain.h"
 #include "packet_texture_graph.h"
 
@@ -29,6 +30,7 @@ typedef struct box_gpu_blends_t {
     uint32_t serial;                /**< texture_serial when the arrays last compared the images
                                      *   of their sources */
     int64_t frame;                  /**< Packets the caches have seen */
+    int64_t binds;                  /**< Blend groups made, the serial of the last one */
     bool arrays_stale;              /**< A group let go of an array since the arrays no group
                                      *   uses were last released */
     bool retry;                     /**< An array of the packet could not be built yet, so the
@@ -49,16 +51,19 @@ typedef struct box_gpu_blends_t {
 #define BOX_GPU_BLEND_UNIFORMS (9)
 #define BOX_GPU_BLEND_HEIGHTS (10)
 
-/** Binding of the bake atlas of the grid mesh of a terrain blend (terrain_bake of
- * mesh_blend.wgsl), a one texel placeholder for the other blends */
+/** Binding of the field atlas of the grid mesh of a terrain blend (terrain_bake of
+ * terrain.wgsl), a one texel placeholder for the other blends; the bindings of the material
+ * cache of a terrain blend follow it (BOX_GPU_BLEND_PAGES) */
 #define BOX_GPU_BLEND_BAKE (18)
 
 /** Entries of the blend group that box_gpu_texture_init makes blend_layout of.
  *
  * The fragment stage of fs_blend samples 16 textures: 9 of the view group (gpu_draw.c), the
- * emissive layer, the 4 arrays, the mask and the bake atlas, which the device allows as it
- * requests the sampled textures the adapter offers. */
-#define BOX_GPU_BLEND_ENTRIES (10)
+ * emissive layer, the 4 arrays, the mask and the field atlas, which the device allows as it
+ * requests the sampled textures the adapter offers.
+ *
+ * The material cache of a terrain blend adds 4 textures only terrain.wgsl reads. */
+#define BOX_GPU_BLEND_ENTRIES (14)
 
 /** BlendUniforms flag: the mask is loaded, else layer 0 shows alone */
 #define BOX_GPU_BLEND_MASKED (1u)
@@ -98,6 +103,8 @@ typedef struct box_gpu_blend_uniforms_t {
                          *   written every packet, zero past the last */
     box_render_terrain_material_t materials[BOX_RENDER_BLEND_SLICES]; /**< The material of
                          *   each slice of the palette of a Terrain with a biome */
+    box_gpu_terrain_cache_uniforms_t cache; /**< BOX_GPU_BLEND_TERRAIN: its material cache,
+                         *   which the cache copies in the order of the encoder; else zero */
 } box_gpu_blend_uniforms_t;
 
 /** Binding of the texture array of the layer maps in the layers group of the plain variant
@@ -280,6 +287,16 @@ box_gpu_blend_group_t* box_gpu_blend_group_get(
     box_gpu_t *gpu,
     const box_render_packet_t *packet,
     const box_render_batch_t *b);
+
+/** Make the bind group of a blend group again within a packet, after its material cache made a
+ * texture again, so the draws that follow and the layers groups that extend it bind the new one.
+ *
+ * @param gpu The backend
+ * @param g The blend group, bound before
+ */
+void box_gpu_blend_group_rebind(
+    box_gpu_t *gpu,
+    box_gpu_blend_group_t *g);
 
 /** Get the layers group of the binding of a TextureLayers batch. Once per packet, when the
  * binding, a texture, its blend group or buffers changed, it checks its array and the blend
