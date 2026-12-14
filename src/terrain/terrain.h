@@ -860,6 +860,120 @@ int32_t box_terrain_scene(
     ecs_entity_t *out,
     int32_t max);
 
+/** The entities a structure derived from the world reads, and a revision raised when one of them
+ * or a component of a watched kind changes, so the structure is derived again only then.
+ *
+ * A watched entity also has its ancestors watched, whose transforms, names and hierarchy a
+ * derivation reads through it. A watched entity with DynamicTransform changes every frame.
+ */
+typedef struct box_terrain_watch_t {
+    ecs_map_t entities;     /**< Watched entity to 1 */
+    ecs_vec_t kinds;        /**< ecs_id_t, components any change of which raises the revision */
+    uint64_t revision;      /**< Raised by a change of a watched entity or kind */
+    uint64_t seen;          /**< Revision the structure was last derived at */
+    bool dynamic;           /**< A watched entity moves every frame */
+} box_terrain_watch_t;
+
+/** Start a watch of a world, which the observers of box.terrain raise until it is finished.
+ *
+ * @param world The world
+ * @param w The watch
+ */
+void box_terrain_watch_init(
+    ecs_world_t *world,
+    box_terrain_watch_t *w);
+
+/** Finish a watch.
+ *
+ * @param world The world, NULL when it is deleted
+ * @param w The watch
+ */
+void box_terrain_watch_fini(
+    ecs_world_t *world,
+    box_terrain_watch_t *w);
+
+/** Raise the revision of a watch on any change of a component.
+ *
+ * @param world The world
+ * @param w The watch
+ * @param id The component
+ */
+void box_terrain_watch_kind(
+    ecs_world_t *world,
+    box_terrain_watch_t *w,
+    ecs_id_t id);
+
+/** Raise the watches that watch an entity on a change of a component of the entity: a set or a
+ * removal of a component, an add or a removal of a tag or a pair.
+ *
+ * @param world The world
+ * @param id The component, tag or pair
+ */
+void box_terrain_watch_value(
+    ecs_world_t *world,
+    ecs_id_t id);
+
+/** Forget the entities of a watch before a derivation adds those it reads.
+ *
+ * @param w The watch
+ */
+void box_terrain_watch_clear(
+    box_terrain_watch_t *w);
+
+/** Watch an entity and its ancestors.
+ *
+ * @param world The world
+ * @param w The watch
+ * @param e The entity, 0 for none
+ */
+void box_terrain_watch_add(
+    const ecs_world_t *world,
+    box_terrain_watch_t *w,
+    ecs_entity_t e);
+
+/** Check whether a watch changed since its structure was last derived, and take the change.
+ * The first call of a world makes the observers of the components of watched entities.
+ *
+ * @param world The world
+ * @param w The watch
+ * @return Whether the structure is derived again
+ */
+bool box_terrain_watch_take(
+    ecs_world_t *world,
+    box_terrain_watch_t *w);
+
+/** Raise every watch of a world: an edit through a function changed what they derive.
+ *
+ * @param world The world
+ */
+void box_terrain_watch_touch(
+    const ecs_world_t *world);
+
+/** Get the watch of what the modifiers and the biomes of the terrains read, which the updates
+ * that gather them fill.
+ *
+ * @param world The world
+ * @return The watch, NULL without box.terrain
+ */
+box_terrain_watch_t* box_terrain_derived_watch(
+    const ecs_world_t *world);
+
+/** Get the updates of the modifiers and the biomes of the terrains since the start, which only
+ * run in frames in which something they read changed.
+ *
+ * @param world The world
+ * @return The updates
+ */
+int32_t box_terrain_derived(
+    const ecs_world_t *world);
+
+/** Register the observers of the watches, part of BoxTerrainImport.
+ *
+ * @param world The world
+ */
+void box_terrain_watch_import(
+    ecs_world_t *world);
+
 /** Register TerrainQueryStatus, the system that keeps the query tiles of every terrain and the
  * script functions of the queries, part of BoxTerrainImport after Terrain.
  *

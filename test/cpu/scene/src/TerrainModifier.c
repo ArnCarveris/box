@@ -371,3 +371,180 @@ void TerrainModifier_sculpt_save_load(void) {
     ecs_os_free(dir);
     box_render_null_free(null);
 }
+
+/** Once the modifiers settled, a frame in which nothing they read changed does not update them,
+ * nor does the camera moving over the terrain. */
+void TerrainModifier_idle_updates_nothing(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_null_t *null = box_render_null_new();
+    box_render_backend_t backend = box_render_null_backend(null);
+    box_render_set_backend(world, &backend);
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Position, {0, 20, 0});
+    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
+    ecs_add_id(world, camera, WorldFocus);
+    ecs_entity_t view = ecs_new(world);
+    ecs_set(world, view, View, {.camera = camera});
+    ecs_entity_t height = ecs_new(world);
+    ecs_set(world, height, TexConstant, {.value = {0, 0, 0, 0}});
+    ecs_entity_t terrain = ecs_new(world);
+    ecs_set(world, terrain, Terrain, {.height = height, .tile_size = 16, .resolution = 17,
+        .levels = 2, .lod_distance = 48, .budget = 1000});
+    ecs_entity_t group = ecs_new_w_pair(world, EcsChildOf, terrain);
+    ecs_set(world, group, Position, {0, 0, 0});
+    ecs_entity_t pad = ecs_new_w_pair(world, EcsChildOf, group);
+    ecs_set(world, pad, Position, {0, 5, 0});
+    ecs_set(world, pad, Rectangle, {.size = {6, 6}});
+    ecs_set(world, pad, TerrainModifier, {.target = TargetFixed, .height = 0.5f,
+        .strength = 1});
+    int32_t i;
+    for (i = 0; i < 4; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    const box_terrain_modifiers_t *mods = box_terrain_modifiers_get(world, terrain);
+    int32_t updates = mods->updates, derived = box_terrain_derived(world);
+    for (i = 0; i < 4; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    ecs_set(world, camera, Position, {5, 20, 3});
+    ecs_progress(world, 0);
+    ecs_set(world, camera, Position, {9, 20, 7});
+    ecs_progress(world, 0);
+    mods = box_terrain_modifiers_get(world, terrain);
+    test_int(mods->updates, updates);
+    test_int(box_terrain_derived(world), derived);
+    test_int(ecs_vec_count(&mods->list), 1);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+/** Each input of the modifiers updates them again: the transform of an ancestor, the value and
+ * the shape of a modifier, a modifier added under a new parent, the emitted modifiers, an anchor
+ * moved and a sculpt stroke. */
+void TerrainModifier_inputs_update_again(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_null_t *null = box_render_null_new();
+    box_render_backend_t backend = box_render_null_backend(null);
+    box_render_set_backend(world, &backend);
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Position, {0, 20, 0});
+    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
+    ecs_add_id(world, camera, WorldFocus);
+    ecs_entity_t view = ecs_new(world);
+    ecs_set(world, view, View, {.camera = camera});
+    ecs_entity_t height = ecs_new(world);
+    ecs_set(world, height, TexConstant, {.value = {0, 0, 0, 0}});
+    ecs_entity_t terrain = ecs_new(world);
+    ecs_set(world, terrain, Terrain, {.height = height, .tile_size = 16, .resolution = 17,
+        .levels = 2, .lod_distance = 48, .budget = 1000});
+    ecs_entity_t group = ecs_new_w_pair(world, EcsChildOf, terrain);
+    ecs_set(world, group, Position, {0, 0, 0});
+    ecs_entity_t pad = ecs_new_w_pair(world, EcsChildOf, group);
+    ecs_set(world, pad, Position, {0, 5, 0});
+    ecs_set(world, pad, Rectangle, {.size = {6, 6}});
+    ecs_set(world, pad, TerrainModifier, {.target = TargetFixed, .height = 0.5f,
+        .strength = 1});
+    int32_t i;
+    for (i = 0; i < 4; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    const TerrainModifierStatus *s = ecs_get(world, pad, TerrainModifierStatus);
+    test_flt(s->target, 5.0f);
+    ecs_set(world, group, Position, {0, 2, 0});
+    ecs_progress(world, 0);
+    s = ecs_get(world, pad, TerrainModifierStatus);
+    test_flt(s->target, 7.0f);
+    for (i = 0; i < 2; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    ecs_set(world, pad, TerrainModifier, {.target = TargetFixed, .height = 0.5f,
+        .strength = 1, .falloff = 3});
+    ecs_progress(world, 0);
+    const box_terrain_modifiers_t *mods = box_terrain_modifiers_get(world, terrain);
+    box_terrain_modifier_t **list = ecs_vec_first(&mods->list);
+    test_flt(list[0]->falloff, 3.0f);
+    double core = list[0]->core[2];
+    for (i = 0; i < 2; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    ecs_set(world, pad, Rectangle, {.size = {10, 10}});
+    ecs_progress(world, 0);
+    mods = box_terrain_modifiers_get(world, terrain);
+    list = ecs_vec_first(&mods->list);
+    test_assert(fabs(list[0]->core[2] - (core + 2.0)) < 1e-4);
+    for (i = 0; i < 2; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    ecs_entity_t other = ecs_new(world);
+    ecs_entity_t mound = ecs_new_w_pair(world, EcsChildOf, other);
+    ecs_set(world, mound, Rectangle, {.size = {4, 4}});
+    ecs_set(world, mound, TerrainModifier, {.op = ModifierAdd, .height = 1, .strength = 1});
+    ecs_progress(world, 0);
+    mods = box_terrain_modifiers_get(world, terrain);
+    test_int(ecs_vec_count(&mods->list), 1);
+    ecs_add_pair(world, other, EcsChildOf, group);
+    ecs_progress(world, 0);
+    mods = box_terrain_modifiers_get(world, terrain);
+    test_int(ecs_vec_count(&mods->list), 2);
+    for (i = 0; i < 2; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    ecs_entity_t heap = ecs_new(world);
+    ecs_set(world, heap, Rectangle, {.size = {4, 4}});
+    ecs_set(world, heap, TerrainModifier, {.op = ModifierAdd, .height = 1, .strength = 1});
+    ecs_add_pair(world, heap, EcsChildOf, terrain);
+    ecs_progress(world, 0);
+    mods = box_terrain_modifiers_get(world, terrain);
+    test_int(ecs_vec_count(&mods->list), 3);
+    ecs_entity_t emitted[] = { heap };
+    box_terrain_modifiers_emit(world, terrain, emitted, 1);
+    ecs_progress(world, 0);
+    mods = box_terrain_modifiers_get(world, terrain);
+    list = ecs_vec_first(&mods->list);
+    test_assert(list[2]->entity == heap);
+    test_bool(list[2]->emitted, true);
+    for (i = 0; i < 2; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    ecs_enable(world, mound, false);
+    ecs_progress(world, 0);
+    mods = box_terrain_modifiers_get(world, terrain);
+    test_int(ecs_vec_count(&mods->list), 2);
+    for (i = 0; i < 2; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    int32_t updates = mods->updates;
+    ecs_entity_t anchor = ecs_new_w_pair(world, EcsChildOf, terrain);
+    ecs_set(world, anchor, Position, {30, 0, 30});
+    ecs_set(world, anchor, TerrainAnchor, {.factor = 1});
+    ecs_progress(world, 0);
+    mods = box_terrain_modifiers_get(world, terrain);
+    test_assert(mods->updates > updates);
+    test_int(ecs_map_count(&mods->anchors), 1);
+    for (i = 0; i < 2; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    updates = box_terrain_modifiers_get(world, terrain)->updates;
+    ecs_set(world, anchor, Position, {34, 0, 30});
+    ecs_progress(world, 0);
+    test_assert(box_terrain_modifiers_get(world, terrain)->updates > updates);
+    ecs_delete(world, anchor);
+    ecs_progress(world, 0);
+    test_int(ecs_map_count(&box_terrain_modifiers_get(world, terrain)->anchors), 0);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}

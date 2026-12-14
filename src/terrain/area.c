@@ -113,21 +113,27 @@ static void box_terrain_areas_gather(
     ecs_entity_t terrain,
     ecs_vec_t *out)
 {
+    box_terrain_watch_t *watch = box_terrain_derived_watch(world);
     ecs_vec_clear(out);
     ecs_iter_t it = ecs_each_id(world, ecs_id(TerrainArea));
     while (ecs_each_next(&it)) {
         const TerrainArea *values = ecs_field(&it, TerrainArea, 0);
         int32_t i;
-        if (ecs_table_has_id(world, it.table, EcsPrefab) ||
-            ecs_table_has_id(world, it.table, EcsDisabled))
-        {
-            continue;
+        bool skip = ecs_table_has_id(world, it.table, EcsPrefab) ||
+            ecs_table_has_id(world, it.table, EcsDisabled);
+        for (i = 0; watch && i < it.count; i ++) {
+            box_terrain_watch_add(world, watch, it.entities[i]);
         }
 
-        for (i = 0; i < it.count; i ++) {
+        for (i = 0; !skip && i < it.count; i ++) {
             box_terrain_area_src_t src = { .entity = it.entities[i], .value = &values[i] };
             if (box_terrain_area_chain(world, it.entities[i], terrain, &src)) {
                 *ecs_vec_append_t(NULL, out, box_terrain_area_src_t) = src;
+                if (watch) {
+                    box_terrain_watch_add(world, watch, values[i].shape);
+                    box_terrain_watch_add(world, watch, values[i].mask);
+                    box_terrain_watch_add(world, watch, values[i].biome);
+                }
             }
         }
     }
@@ -483,8 +489,14 @@ static int32_t box_terrain_area_layers(
     const Biome *b = biome && ecs_is_alive(world, biome) ? ecs_get(world, biome, Biome) : NULL;
     const BiomeLayer *list = b ? ecs_vec_first(&b->layers) : NULL;
     int32_t i, s, count = 0, total = b ? ecs_vec_count(&b->layers) : 0;
+    box_terrain_watch_t *watch = box_terrain_derived_watch(world);
     for (i = 0; i < total && count < BOX_TERRAIN_AREA_LAYERS; i ++) {
         ecs_entity_t m = list[i].material;
+        if (watch) {
+            box_terrain_watch_add(world, watch, m);
+            box_terrain_watch_add(world, watch, list[i].weight);
+        }
+
         for (s = 0; m && s < p->count && p->materials[s] != m; s ++) { }
         if (!m || s >= p->count) {
             continue;

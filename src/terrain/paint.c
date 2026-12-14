@@ -482,6 +482,7 @@ bool box_terrain_paint_stroke(
         r[1] = z - radius - sp;
         r[2] = x + radius + sp;
         r[3] = z + radius + sp;
+        box_terrain_watch_touch(world);
     }
 
 done:

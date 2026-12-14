@@ -202,3 +202,207 @@ void TerrainArea_dirty_rects(void) {
     ecs_fini(world);
     box_render_null_free(null);
 }
+
+/** Once the areas settled, a frame in which nothing they read changed does not update the
+ * modifiers and the areas of the terrain, nor does the camera moving over it. */
+void TerrainArea_idle_derives_nothing(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_null_t *null = box_render_null_new();
+    box_render_backend_t backend = box_render_null_backend(null);
+    box_render_set_backend(world, &backend);
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Position, {0, 20, 0});
+    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
+    ecs_add_id(world, camera, WorldFocus);
+    ecs_entity_t view = ecs_new(world);
+    ecs_set(world, view, View, {.camera = camera});
+    ecs_entity_t height = ecs_new(world);
+    ecs_set(world, height, TexConstant, {.value = {0, 0, 0, 0}});
+    ecs_entity_t grass = ecs_new(world), dirt = ecs_new(world);
+    ecs_set(world, grass, TerrainMaterial, {.size = 2});
+    ecs_set(world, dirt, TerrainMaterial, {.size = 3});
+    ecs_entity_t base = ecs_new(world), ground = ecs_new(world);
+    Biome *b = ecs_ensure(world, base, Biome);
+    *ecs_vec_append_t(NULL, &b->layers, BiomeLayer) = (BiomeLayer){ .material = grass };
+    ecs_modified(world, base, Biome);
+    b = ecs_ensure(world, ground, Biome);
+    *ecs_vec_append_t(NULL, &b->layers, BiomeLayer) = (BiomeLayer){ .material = dirt };
+    ecs_modified(world, ground, Biome);
+    ecs_entity_t terrain = ecs_entity(world, { .name = "land" });
+    ecs_set(world, terrain, Terrain, {.height = height, .biome = base, .tile_size = 16,
+        .resolution = 17, .levels = 2, .lod_distance = 48, .budget = 1000});
+    ecs_entity_t patch = ecs_new_w_pair(world, EcsChildOf, terrain);
+    ecs_set(world, patch, Position, {8, 0, 8});
+    ecs_set(world, patch, Rectangle, {.size = {4, 4}});
+    ecs_set(world, patch, TerrainArea, {.biome = ground, .falloff = 1, .opacity = 1});
+    int32_t i;
+    for (i = 0; i < 4; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    int32_t derived = box_terrain_derived(world);
+    for (i = 0; i < 4; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    test_int(box_terrain_derived(world), derived);
+    ecs_set(world, camera, Position, {3, 20, 5});
+    ecs_progress(world, 0);
+    ecs_set(world, camera, Position, {6, 20, 9});
+    ecs_progress(world, 0);
+    test_int(box_terrain_derived(world), derived);
+    const TerrainPalette *p = ecs_get(world, terrain, TerrainPalette);
+    test_int(ecs_vec_count(&p->areas->list), 1);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+/** Each input of the areas updates them again: the transform of an ancestor, the shape of a
+ * shape entity, the layers of a biome, an area enabled, an area moved under the terrain and the
+ * name that orders two areas. */
+void TerrainArea_inputs_derive_again(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_null_t *null = box_render_null_new();
+    box_render_backend_t backend = box_render_null_backend(null);
+    box_render_set_backend(world, &backend);
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Position, {0, 20, 0});
+    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
+    ecs_add_id(world, camera, WorldFocus);
+    ecs_entity_t view = ecs_new(world);
+    ecs_set(world, view, View, {.camera = camera});
+    ecs_entity_t height = ecs_new(world);
+    ecs_set(world, height, TexConstant, {.value = {0, 0, 0, 0}});
+    ecs_entity_t grass = ecs_new(world), dirt = ecs_new(world);
+    ecs_set(world, grass, TerrainMaterial, {.size = 2});
+    ecs_set(world, dirt, TerrainMaterial, {.size = 3});
+    ecs_entity_t base = ecs_new(world), ground = ecs_new(world);
+    Biome *b = ecs_ensure(world, base, Biome);
+    *ecs_vec_append_t(NULL, &b->layers, BiomeLayer) = (BiomeLayer){ .material = grass };
+    ecs_modified(world, base, Biome);
+    b = ecs_ensure(world, ground, Biome);
+    *ecs_vec_append_t(NULL, &b->layers, BiomeLayer) = (BiomeLayer){ .material = dirt };
+    ecs_modified(world, ground, Biome);
+    ecs_entity_t terrain = ecs_entity(world, { .name = "land" });
+    ecs_set(world, terrain, Terrain, {.height = height, .biome = base, .tile_size = 16,
+        .resolution = 17, .levels = 2, .lod_distance = 48, .budget = 1000});
+    ecs_entity_t group = ecs_entity(world, { .name = "group", .parent = terrain });
+    ecs_set(world, group, Position, {0, 0, 0});
+    ecs_entity_t outline = ecs_new(world);
+    ecs_set(world, outline, Position, {8, 0, 8});
+    ecs_set(world, outline, Rectangle, {.size = {4, 4}});
+    ecs_entity_t b_area = ecs_entity(world, { .name = "b", .parent = group });
+    ecs_set(world, b_area, Position, {0, 0, 0});
+    ecs_set(world, b_area, TerrainArea, {.shape = outline, .biome = ground, .falloff = 1,
+        .opacity = 1});
+    ecs_entity_t c_area = ecs_entity(world, { .name = "c", .parent = group });
+    ecs_set(world, c_area, Position, {0, 0, 0});
+    ecs_set(world, c_area, Ellipse, {.radius = {2, 2}});
+    ecs_set(world, c_area, TerrainArea, {.biome = ground, .falloff = 1, .opacity = 1});
+    ecs_entity_t off = ecs_entity(world, { .name = "off", .parent = terrain });
+    ecs_set(world, off, Rectangle, {.size = {4, 4}});
+    ecs_set(world, off, TerrainArea, {.biome = ground, .falloff = 1, .opacity = 1});
+    ecs_enable(world, off, false);
+    ecs_entity_t elsewhere = ecs_new(world);
+    ecs_entity_t stray = ecs_entity(world, { .name = "stray", .parent = elsewhere });
+    ecs_set(world, stray, Rectangle, {.size = {4, 4}});
+    ecs_set(world, stray, TerrainArea, {.biome = ground, .falloff = 1, .opacity = 1});
+    int32_t i, dirty = 0;
+    for (i = 0; i < 4; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    const TerrainPalette *p = ecs_get(world, terrain, TerrainPalette);
+    test_int(ecs_vec_count(&p->areas->list), 2);
+    box_terrain_area_t **list = ecs_vec_first(&p->areas->list);
+    test_assert(list[0]->entity == b_area);
+    test_assert(list[1]->entity == c_area);
+    double b_was = list[0]->bounds[0], c_was = list[1]->bounds[0];
+
+    int32_t derived = box_terrain_derived(world);
+    ecs_set(world, group, Position, {20, 0, 0});
+    ecs_progress(world, 0);
+    test_assert(box_terrain_derived(world) > derived);
+    test_assert(box_terrain_area_dirty(world, terrain, &dirty) != NULL);
+    p = ecs_get(world, terrain, TerrainPalette);
+    list = ecs_vec_first(&p->areas->list);
+    test_assert(list[1]->entity == c_area);
+    test_assert(fabs(list[1]->bounds[0] - (c_was + 20.0)) < 1e-4);
+    for (i = 0; i < 2; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    derived = box_terrain_derived(world);
+    ecs_set(world, outline, Rectangle, {.size = {12, 12}});
+    ecs_progress(world, 0);
+    test_assert(box_terrain_derived(world) > derived);
+    p = ecs_get(world, terrain, TerrainPalette);
+    list = ecs_vec_first(&p->areas->list);
+    test_assert(list[0]->entity == b_area);
+    test_assert(list[0]->bounds[0] != b_was);
+    double b_now = list[0]->bounds[0];
+    for (i = 0; i < 2; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    derived = box_terrain_derived(world);
+    ecs_set(world, outline, Position, {2, 0, 8});
+    ecs_progress(world, 0);
+    test_assert(box_terrain_derived(world) > derived);
+    p = ecs_get(world, terrain, TerrainPalette);
+    list = ecs_vec_first(&p->areas->list);
+    test_assert(list[0]->bounds[0] != b_now);
+    for (i = 0; i < 2; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    p = ecs_get(world, terrain, TerrainPalette);
+    list = ecs_vec_first(&p->areas->list);
+    uint64_t lowering = list[0]->lowering;
+    b = ecs_ensure(world, ground, Biome);
+    *ecs_vec_append_t(NULL, &b->layers, BiomeLayer) = (BiomeLayer){ .material = grass };
+    ecs_modified(world, ground, Biome);
+    ecs_progress(world, 0);
+    p = ecs_get(world, terrain, TerrainPalette);
+    list = ecs_vec_first(&p->areas->list);
+    test_assert(list[0]->lowering != lowering);
+    for (i = 0; i < 2; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    ecs_enable(world, off, true);
+    ecs_progress(world, 0);
+    p = ecs_get(world, terrain, TerrainPalette);
+    test_int(ecs_vec_count(&p->areas->list), 3);
+
+    ecs_add_pair(world, stray, EcsChildOf, terrain);
+    ecs_progress(world, 0);
+    p = ecs_get(world, terrain, TerrainPalette);
+    test_int(ecs_vec_count(&p->areas->list), 4);
+
+    p = ecs_get(world, terrain, TerrainPalette);
+    list = ecs_vec_first(&p->areas->list);
+    int32_t b_at = -1, c_at = -1;
+    for (i = 0; i < 4; i ++) {
+        b_at = list[i]->entity == b_area ? i : b_at;
+        c_at = list[i]->entity == c_area ? i : c_at;
+    }
+
+    test_assert(b_at < c_at);
+    ecs_set_name(world, b_area, "d");
+    ecs_progress(world, 0);
+    p = ecs_get(world, terrain, TerrainPalette);
+    list = ecs_vec_first(&p->areas->list);
+    for (i = 0; i < 4; i ++) {
+        b_at = list[i]->entity == b_area ? i : b_at;
+        c_at = list[i]->entity == c_area ? i : c_at;
+    }
+
+    test_assert(b_at > c_at);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}

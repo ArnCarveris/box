@@ -318,7 +318,9 @@
                 "id": "TerrainArea",
                 "testcases": [
                     "stack_order",
-                    "dirty_rects"
+                    "dirty_rects",
+                    "idle_derives_nothing",
+                    "inputs_derive_again"
                 ]
             },
             {
@@ -327,7 +329,9 @@
                     "stack_order",
                     "dirty_tiles",
                     "target_resolution",
-                    "sculpt_save_load"
+                    "sculpt_save_load",
+                    "idle_updates_nothing",
+                    "inputs_update_again"
                 ]
             },
             {

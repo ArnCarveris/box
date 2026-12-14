@@ -98,6 +98,9 @@ typedef struct box_terrain_ctx_t {
     ecs_entity_t module;    /**< The box.terrain module */
     ecs_entity_t texture_observer; /**< The TextureStatus observer, made with the first terrain */
     bool kinds;             /**< The node kinds of the modifiers are registered */
+    box_terrain_watch_t watch; /**< What the modifiers and the biomes of the terrains read */
+    bool busy;              /**< Their last update changed something, so the next one runs */
+    int32_t derived;        /**< Updates of the modifiers and biomes since the start */
 } box_terrain_ctx_t;
 
 /** Get the edge of a tile of a level.
@@ -227,5 +230,26 @@ bool box_terrain_tile_restack(
 box_terrain_tiles_t* box_terrain_tiles_get(
     const ecs_world_t *world,
     ecs_entity_t terrain);
+
+/** Check whether the modifiers or the areas of a terrain changed something in their update, so
+ * that the next update runs too (watch.c).
+ *
+ * @param world The world
+ * @param e The terrain
+ * @return Whether they did
+ */
+bool box_terrain_derived_busy(
+    const ecs_world_t *world,
+    ecs_entity_t e);
+
+/** Take the palette of a terrain whose biome did not change into its frame, as
+ * box_terrain_biome_update writes it (watch.c).
+ *
+ * @param world The world
+ * @param f The terrain in this frame
+ */
+void box_terrain_biome_kept(
+    const ecs_world_t *world,
+    box_terrain_frame_t *f);
 
 #endif

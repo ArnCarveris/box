@@ -1620,6 +1620,7 @@ static void box_terrain_frame(
     const Terrain *value,
     box_terrain_frame_t *out)
 {
+    ecs_os_memset_t(out, 0, box_terrain_frame_t);
     out->entity = e;
     out->value = *value;
     out->scene = box_view_scene_of(world, e);
@@ -1631,14 +1632,18 @@ static void box_terrain_frame(
  * is immediate to create the textures of the tiles, and updates the terrains after the
  * iteration as it sets their status.
  *
+ * The modifiers and the biomes update only when what they read changed (the watch of the state)
+ * or their last update changed something.
+ *
  * @param it The iterator of the system
  */
 static void BoxTerrainUpdate(
     ecs_iter_t *it)
 {
     box_terrain_ctx_t *ctx = it->ctx;
+    const box_textures_t *textures = box_textures_get(it->world);
     int32_t i, count;
-    if (!ctx->kinds && box_textures_get(it->world)) {
+    if (!ctx->kinds && textures) {
         box_terrain_node_kinds(it->world);
         box_terrain_paint_node_kind(it->world);
         ctx->kinds = true;
@@ -1655,15 +1660,47 @@ static void BoxTerrainUpdate(
 
     box_terrain_frame_t *frames = ecs_vec_first(&ctx->frames);
     count = ecs_vec_count(&ctx->frames);
+    bool derive = box_terrain_watch_take(it->world, &ctx->watch) || ctx->busy;
+    if (derive) {
+        box_terrain_watch_clear(&ctx->watch);
+        ctx->busy = false;
+        ctx->derived ++;
+    }
+
     for (i = 0; i < count; i ++) {
-        box_terrain_modifiers_update(it->world, &frames[i]);
-        box_terrain_biome_update(it->world, &frames[i]);
+        if (derive) {
+            box_terrain_watch_add(it->world, &ctx->watch, frames[i].entity);
+            box_terrain_modifiers_update(it->world, &frames[i]);
+            box_terrain_biome_update(it->world, &frames[i]);
+            ctx->busy |= box_terrain_derived_busy(it->world, frames[i].entity);
+        } else {
+            box_terrain_biome_kept(it->world, &frames[i]);
+        }
+
         box_terrain_update(it->world, ctx, &frames[i]);
     }
 
     for (i = 0; i < count; i ++) {
         box_terrain_query_update(it->world, &frames[i]);
     }
+}
+
+box_terrain_watch_t* box_terrain_derived_watch(
+    const ecs_world_t *world)
+{
+    const TerrainState *state = ecs_id(TerrainState)
+        ? ecs_singleton_get(world, TerrainState) : NULL;
+
+    return state && state->state ? &state->state->watch : NULL;
+}
+
+int32_t box_terrain_derived(
+    const ecs_world_t *world)
+{
+    const TerrainState *state = ecs_id(TerrainState)
+        ? ecs_singleton_get(world, TerrainState) : NULL;
+
+    return state && state->state ? state->state->derived : 0;
 }
 
 /** Free the tiles of a terrain, without deleting entities.
@@ -1799,6 +1836,7 @@ static void box_terrain_ctx_free(
     void *ptr)
 {
     box_terrain_ctx_t *ctx = ptr;
+    box_terrain_watch_fini(NULL, &ctx->watch);
     ecs_map_fini(&ctx->textures);
     ecs_vec_fini_t(NULL, &ctx->free_slots, int32_t);
     ecs_vec_fini_t(NULL, &ctx->frames, box_terrain_frame_t);
@@ -1902,6 +1940,13 @@ void box_terrain_tiles_import(
     ecs_map_init(&ctx->textures, NULL);
     ecs_vec_init_t(NULL, &ctx->free_slots, int32_t, 0);
     ecs_vec_init_t(NULL, &ctx->frames, box_terrain_frame_t, 0);
+    box_terrain_watch_init(world, &ctx->watch);
+    ecs_id_t kinds[] = { ecs_id(Terrain), ecs_id(TerrainArea), ecs_id(TerrainModifier),
+        ecs_id(TerrainAnchor), ecs_id(Biome), ecs_id(TerrainMaterial), ecs_id(TerrainPaint),
+        ecs_id(TerrainSculpt) };
+    for (int32_t k = 0; k < (int32_t)(sizeof(kinds) / sizeof(kinds[0])); k ++) {
+        box_terrain_watch_kind(world, &ctx->watch, kinds[k]);
+    }
 
     ECS_COMPONENT_DEFINE(world, TerrainState);
     box_state_hooks(world, TerrainState, box_terrain_ctx_free);

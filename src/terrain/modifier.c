@@ -117,17 +117,20 @@ static void box_terrain_modifiers_gather(
     ecs_vec_t *out = &mods->sources;
     const ecs_entity_t *emitted = ecs_vec_first(&mods->emitted);
     int32_t i, k, emitted_count = ecs_vec_count(&mods->emitted);
+    box_terrain_watch_t *watch = box_terrain_derived_watch(world);
     ecs_vec_clear(out);
     ecs_iter_t it = ecs_each_id(world, ecs_id(TerrainModifier));
     while (ecs_each_next(&it)) {
         const TerrainModifier *values = ecs_field(&it, TerrainModifier, 0);
-        if (ecs_table_has_id(world, it.table, EcsPrefab) ||
-            ecs_table_has_id(world, it.table, EcsDisabled))
-        {
-            continue;
+        bool skip = ecs_table_has_id(world, it.table, EcsPrefab) ||
+            ecs_table_has_id(world, it.table, EcsDisabled);
+        for (i = 0; watch && i < it.count; i ++) {
+            box_terrain_watch_add(world, watch, it.entities[i]);
+            box_terrain_watch_add(world, watch, skip ? 0 : values[i].shape);
+            box_terrain_watch_add(world, watch, skip ? 0 : values[i].source);
         }
 
-        for (i = 0; i < it.count; i ++) {
+        for (i = 0; !skip && i < it.count; i ++) {
             box_terrain_modifier_src_t src = { .entity = it.entities[i], .value = &values[i] };
             for (k = 0; k < emitted_count && !src.emitted; k ++) {
                 src.emitted = emitted[k] == src.entity ? k + 1 : 0;
@@ -607,6 +610,10 @@ static bool box_terrain_modifier_probe(
 
         changed |= box_terrain_probe_read(world, &list[i]);
         known += list[i].known;
+        if (box_terrain_derived_watch(world)) {
+            box_terrain_watch_add(world, box_terrain_derived_watch(world), list[i].texture);
+        }
+
         const TextureStatus *status = list[i].known ? NULL :
             ecs_get(world, list[i].texture, TextureStatus);
         waiting |= !list[i].known && (!status || status->state != LoadFailed);
@@ -972,6 +979,10 @@ static void box_terrain_anchors_update(
         for (i = 0; i < it.count; i ++) {
             ecs_entity_t e = it.entities[i];
             WorldTransform t;
+            if (box_terrain_derived_watch(world)) {
+                box_terrain_watch_add(world, box_terrain_derived_watch(world), e);
+            }
+
             if (!box_terrain_anchor_below(world, e, mods->terrain)) {
                 continue;
             }
@@ -1135,6 +1146,13 @@ void box_terrain_modifiers_emit(
     int32_t count)
 {
     box_terrain_modifiers_t *mods = box_terrain_modifiers_ensure(world, terrain);
+    if (ecs_vec_count(&mods->emitted) != count || (count &&
+        ecs_os_memcmp(ecs_vec_first(&mods->emitted), modifiers,
+            count * ECS_SIZEOF(ecs_entity_t))))
+    {
+        box_terrain_watch_touch(world);
+    }
+
     ecs_vec_set_count_t(NULL, &mods->emitted, ecs_entity_t, count);
     ecs_os_memcpy_n(ecs_vec_first(&mods->emitted), modifiers, ecs_entity_t, count);
 }

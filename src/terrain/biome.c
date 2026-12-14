@@ -418,8 +418,14 @@ static int32_t box_terrain_biome_layers(
     uint8_t unique_slices[BOX_TERRAIN_MATERIALS] = {0};
     int32_t i, j, layers = 0, unique = 0, total = b ? ecs_vec_count(&b->layers) : 0;
     const BiomeLayer *list = b ? ecs_vec_first(&b->layers) : NULL;
+    box_terrain_watch_t *watch = box_terrain_derived_watch(world);
     for (i = 0; i < total && layers < BOX_TERRAIN_BIOME_LAYERS; i ++) {
         ecs_entity_t m = list[i].material;
+        if (watch) {
+            box_terrain_watch_add(world, watch, m);
+            box_terrain_watch_add(world, watch, list[i].weight);
+        }
+
         if (!m || !ecs_is_alive(world, m)) {
             continue;
         }
@@ -500,6 +506,11 @@ void box_terrain_biome_update(
     }
 
     p->biome = biome;
+    if (box_terrain_derived_watch(world)) {
+        box_terrain_watch_add(world, box_terrain_derived_watch(world), biome);
+        box_terrain_watch_add(world, box_terrain_derived_watch(world), frame->value.height);
+    }
+
     uint64_t problems = (biome && !b ? 1u : 0u) | (total > BOX_TERRAIN_BIOME_LAYERS ? 4u : 0u);
     box_terrain_biome_report(world, e, p, problems ? problems ^ biome : 0, total);
     count = box_terrain_biome_layers(world, e, p, b, layers, slices);

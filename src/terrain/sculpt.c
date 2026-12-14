@@ -510,6 +510,10 @@ static bool box_terrain_stroke(
         }
     }
 
+    if (result) {
+        box_terrain_watch_touch(world);
+    }
+
 done:
     return result;
 }
