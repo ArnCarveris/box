@@ -1,6 +1,6 @@
 /**
  * @file render/tonemap.c
- * @brief The Tony McMapface LUT and the C twin of its tone map operator in tonemap.wgsl.
+ * @brief The Tony McMapface LUT and the C twin of its tone map operator in include/post.wgsl.
  *
  * The LUT is read from its DDS file: a DX10 header that declares a 48^3 RGB9E5 volume, then the
  * texels. The twin maps one color as the shader does, for the tests.

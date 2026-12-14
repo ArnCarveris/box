@@ -76,7 +76,7 @@ contrast ~1.1).
   0.18 in log space and the LUT clamps), `Vignette`, `Smaa` (edges found on clamped sRGB values).
   `ChromaticAberration` works either side (before: fringes bloom more).
 - `AutoExposure` on an entity with a `Tonemap`, or referenced by `Tonemap.auto_exposure`, scales
-  the tonemap input; alone it is its own pass that scales the image. The histogram skips alpha-0
+  the tonemap input; alone it scales the image. The histogram skips alpha-0
   pixels and pixels below `min_log_luma`.
 - `Gtao` is not a chain pass: it runs between depth prepass and forward pass wherever it is listed;
   only the first enabled one counts. It needs a lit view with a perspective camera (ignored for

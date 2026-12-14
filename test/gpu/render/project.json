@@ -1016,6 +1016,8 @@
                     "vignette_center_moves_bright_spot",
                     "vignette_color_tints_edges",
                     "vignette_zero_disabled_same_entity",
+                    "chain_same_effect_twice_applies_twice",
+                    "chain_pointwise_effects_one_pass",
                     "chromatic_aberration_flat_unchanged",
                     "chromatic_aberration_edge_line_fringes",
                     "chromatic_aberration_fringe_grows_with_intensity",

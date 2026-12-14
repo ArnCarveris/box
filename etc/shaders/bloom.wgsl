@@ -1,5 +1,5 @@
-// Bloom: thresholded downsamples into a mip chain, tent upsamples, a history blend and a
-// composite of the first mip into the image.
+// Bloom: thresholded downsamples into a mip chain, tent upsamples and a history blend; the
+// resolve pass adds the first mip to the image (post.wgsl).
 #include "include/effect.wgsl"
 #include "include/downsample.wgsl"
 
@@ -88,29 +88,6 @@ fn bspline_weight(d: f32) -> f32 {
 
     let r = max(2.0 - x, 0.0);
     return r * r * r / 6.0;
-}
-
-// Cubic B-spline of an image from 4 bilinear taps, smooth across texels however much it is
-// upscaled.
-fn bspline(t: texture_2d<f32>, uv: vec2f) -> vec3f {
-    let size = vec2f(textureDimensions(t, 0));
-    let p = uv * size - 0.5;
-    let i = floor(p);
-    let f = p - i;
-    let r = 1.0 - f;
-    let w0 = r * r * r / 6.0;
-    let w3 = f * f * f / 6.0;
-    let w1 = 2.0 / 3.0 - 0.5 * f * f * (2.0 - f);
-    let w2 = 1.0 - w0 - w1 - w3;
-    let g0 = w0 + w1;
-    let g1 = w2 + w3;
-    let lo = (i - 0.5 + w1 / g0) / size;
-    let hi = (i + 1.5 + w3 / g1) / size;
-    var sum = textureSampleLevel(t, input_sampler, vec2f(lo.x, lo.y), 0.0).rgb * g0.x * g0.y;
-    sum += textureSampleLevel(t, input_sampler, vec2f(hi.x, lo.y), 0.0).rgb * g1.x * g0.y;
-    sum += textureSampleLevel(t, input_sampler, vec2f(lo.x, hi.y), 0.0).rgb * g0.x * g1.y;
-    sum += textureSampleLevel(t, input_sampler, vec2f(hi.x, hi.y), 0.0).rgb * g1.x * g1.y;
-    return sum;
 }
 
 fn downsample_first_at(pos: vec2f) -> vec3f {
@@ -232,10 +209,4 @@ fn bloom_uv(id: vec3u) -> vec2f {
     let current = textureSampleLevel(input_texture, input_sampler, v.uv, 0.0).rgb;
     let previous = textureSampleLevel(aux_texture, input_sampler, v.uv, 0.0).rgb;
     return vec4f(mix(current, previous, bloom.params.z), 1.0);
-}
-
-@fragment fn composite(v: FullscreenOut) -> @location(0) vec4f {
-    let src = textureSampleLevel(input_texture, input_sampler, v.uv, 0.0);
-    let glow = bspline(aux_texture, v.uv) * bloom.params.y;
-    return vec4f(src.rgb + glow, src.a);
 }

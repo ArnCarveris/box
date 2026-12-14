@@ -2733,9 +2733,10 @@ void FogVolume_unbounded_orthographic(void) {
 }
 
 /** A HeightFog that is the first effect of a view with fog volumes is applied by the apply draw
- * of the volumes, after them, without its pass, as its pass after the forward pass applied it:
- * on the wall through the volume, on the wall beside it and on the sky. The view renders the
- * fog first, then a vignette that changes nothing, and then the other way around. */
+ * of the volumes, after them, without its step, as the resolve pass after the forward pass
+ * applied it: on the wall through the volume, on the wall beside it and on the sky. The view
+ * renders the fog first, then a vignette that changes nothing, and then the other way around,
+ * both in one resolve pass. */
 void FogVolume_height_fog_in_apply(void) {
     // fog_volume/draw
     const char *file = "fog_height_fog.png";
@@ -2783,7 +2784,7 @@ void FogVolume_height_fog_in_apply(void) {
     printf("height fog in apply: largest difference %d, passes %d and %d\n", most,
         passes[0], passes[1]);
     test_assert(most <= 2);
-    test_int(passes[0] + 1, passes[1]);
+    test_int(passes[0], passes[1]);
 
     // The fog shows: the sky takes its color, the wall beside the volume is between
     const unsigned char *sky = fv_px(px[0], 2, 2);

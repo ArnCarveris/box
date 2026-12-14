@@ -122,7 +122,7 @@ struct FogVolume {
 @group(1) @binding(11) var history: texture_3d<f32>;
 @group(1) @binding(12) var history_sampler: sampler;
 // HeightFog of the view the apply draw applies after the volumes when Froxel.segment.y is 1,
-// and the color of the sky it takes (fog.wgsl).
+// and the color of the sky it takes (include/height_fog.wgsl).
 @group(1) @binding(13) var<uniform> height: HeightFog;
 @group(1) @binding(14) var height_sky: texture_2d<f32>;
 
@@ -169,7 +169,7 @@ fn volume_local(fog: FogVolume, p: vec3f) -> vec3f {
 // Share of the density of a volume left at a height q.y of its local frame by its
 // height_falloff: 1 at the bottom of the box, thinning out exponentially above it. An unbounded
 // volume measures it from its center as HeightFog does from its base height, growing below it,
-// the exponent clamped as fog.wgsl does.
+// the exponent clamped as include/height_fog.wgsl does.
 fn height_share(fog: FogVolume, q: vec3f) -> f32 {
     if (fog.height_falloff <= 0.0) {
         return 1.0;

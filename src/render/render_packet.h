@@ -41,8 +41,9 @@
     X(RECEIVERS, "receivers", "receivers", NULL) \
     /** The engine shader of the forward pass that draws the 2D shapes */ \
     X(SHAPE2D, "shape2d", "shape2d", NULL) \
-    /** The engine shader of the tone map and exposure passes and the effect output */ \
-    X(TONEMAP, "tonemap", "tonemap", NULL) \
+    /** The engine shader of the resolve passes of the effect chains, which apply their \
+     * pointwise steps and write the effect output */ \
+    X(RESOLVE, "resolve", "resolve", NULL) \
     /** The engine compute shader that measures and adapts the exposure */ \
     X(EXPOSURE, "exposure", "exposure", NULL) \
     /** The engine shader of the bloom passes */ \
@@ -51,18 +52,12 @@
     X(SMAA, "smaa", "smaa", NULL) \
     /** The engine shader of the FXAA pass */ \
     X(FXAA, "fxaa", "fxaa", NULL) \
-    /** The engine shader of the color grading pass */ \
-    X(GRADING, "grading", "grading", NULL) \
-    /** The engine shader of the vignette pass */ \
-    X(VIGNETTE, "vignette", "vignette", NULL) \
     /** The engine shader of the chromatic aberration pass */ \
     X(CHROMATIC_ABERRATION, "chromatic_aberration", "chromatic_aberration", NULL) \
     /** The engine shader of the depth of field passes */ \
     X(DEPTH_OF_FIELD, "depth_of_field", "depth_of_field", NULL) \
     /** The engine shader of the ambient occlusion (Gtao) passes */ \
     X(GTAO, "gtao", "gtao", NULL) \
-    /** The engine shader of the height fog pass */ \
-    X(FOG, "fog", "fog", NULL) \
     /** The engine compute shader that projects probe captures onto SH */ \
     X(BAKE, "bake_sh", "bake_sh", NULL) \
     /** The engine compute shader of the atmosphere lookup tables */ \

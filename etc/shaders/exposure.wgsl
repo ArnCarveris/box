@@ -3,9 +3,11 @@
 // averages the other bins between the low and high percentile of their total and moves the
 // exposure toward the one that brings that average into the accepted brightness range, by
 // 1 - exp(-dt * speed) of the way. The first adapt of an exposure, with ready still 0, sets
-// the target exposure at once.
+// the target exposure at once. The histogram reads the image as of the exposure, the steps of
+// the chain before it applied (post.wgsl).
 #include "include/exposure.wgsl"
 #include "include/color.wgsl"
+#include "include/post.wgsl"
 
 struct Settings {
     // min log2 luminance, log2 luminance range, low and high percentile
@@ -14,7 +16,8 @@ struct Settings {
     adapt: vec4f,
     // log2 target brightness, compensation, log2 min and max exposure
     target_ev: vec4f,
-    // x: frame delta in seconds, y: 1 with a target brightness
+    // x: frame delta in seconds, y: 1 with a target brightness, z: stride between the pixels
+    // it measures
     frame: vec4f,
 };
 
@@ -39,7 +42,9 @@ fn histogram_main(
     let stride = u32(max(settings.frame.z, 1.0));
     let pixel = gid.xy * stride + vec2u(stride / 2u);
     if (pixel.x < size.x && pixel.y < size.y) {
-        let c = textureLoad(input_texture, vec2i(pixel), 0);
+        let center = vec2f(pixel) + 0.5;
+        let c = post_apply(textureLoad(input_texture, vec2i(pixel), 0), center,
+            center / vec2f(size));
         if (c.a > 0.0) {
             let luma = luminance(max(c.rgb, vec3f(0.0)));
             var bin = 0u;

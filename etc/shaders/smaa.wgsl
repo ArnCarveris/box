@@ -1,10 +1,12 @@
 // SMAA 1x, a port of the reference SMAA shader (Jorge Jimenez et al., MIT, see
 // src/render/smaa/LICENSE) with color edge detection, diagonal and corner detection:
 // `edges` finds the edges of the image (binding 0) by the contrast of its colors, clamped to
-// 0..1 and encoded to sRGB, into an RG8 image cleared to 0; `weights` searches along those
-// edges (binding 3) for their ends and looks up the coverage of the pattern they form in the
-// area texture (binding 4), with the search texture (binding 5) to find the ends; `blend` mixes
-// every pixel with its neighbors by the weights (binding 6), in linear light, all four channels.
+// 0..1 and encoded to sRGB, or read encoded from an image in display range, into an RG8 image
+// cleared to 0, and marks the pixels with edges in the stencil; `weights`, for the marked pixels
+// alone, searches along those edges (binding 3) for their ends and looks up the coverage of the
+// pattern they form in the area texture (binding 4), with the search texture (binding 5) to find
+// the ends; `blend` mixes every pixel with its neighbors by the weights (binding 6), in linear
+// light, all four channels.
 #include "include/effect.wgsl"
 
 struct Smaa {
@@ -12,6 +14,8 @@ struct Smaa {
     metrics: vec4f,
     // x: threshold, y: search steps, z: diagonal search steps, 0 off, w: corner rounding 0..1
     params: vec4f,
+    // x: 1 when the edges read the image sRGB encoded, y, z, w: unused
+    encoded: vec4f,
 };
 
 @group(0) @binding(2) var<uniform> smaa: Smaa;
@@ -103,7 +107,12 @@ fn round_away4(x: vec4f) -> vec4f {
 fn color_point(uv: vec2f) -> vec3f {
     let size = vec2i(smaa.metrics.zw);
     let p = clamp(vec2i(floor(uv * smaa.metrics.zw)), vec2i(0), size - 1);
-    return srgb_encode(clamp(textureLoad(input_texture, p, 0).rgb, vec3f(0.0), vec3f(1.0)));
+    let c = textureLoad(input_texture, p, 0).rgb;
+    if (smaa.encoded.x > 0.0) {
+        return c;
+    }
+
+    return srgb_encode(clamp(c, vec3f(0.0), vec3f(1.0)));
 }
 
 // Largest channel difference of two colors.
@@ -345,7 +354,7 @@ fn corner_vertical(w: vec2f, uv: vec4f, d: vec2f) -> vec2f {
 }
 
 // Blending weights of the edges of the pixel, SMAA 1x (subsample indices 0): rg for its top
-// edge, ba for its left edge. Pixels without edges end right after reading them.
+// edge, ba for its left edge. Only the pixels the edges marked in the stencil run it.
 @fragment fn weights(v: WeightsOut) -> @location(0) vec4f {
     let m = smaa.metrics;
     var w = vec4f(0.0);

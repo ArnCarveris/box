@@ -1,6 +1,6 @@
 /**
  * @file render/gpu_height_fog.c
- * @brief The height fog pass of the effect chains of the webgpu backend, and the height fog the
+ * @brief The height fog step of the effect chains of the webgpu backend, and the height fog the
  * apply draw of the fog volumes applies in its place.
  */
 
@@ -76,27 +76,14 @@ static WGPUTextureView box_gpu_fx_fog_uniforms(
     return sky;
 }
 
-bool box_gpu_fx_fog(
+void box_gpu_fx_fog(
     box_gpu_t *gpu,
     const box_gpu_fx_ctx_t *ctx,
     const box_render_effect_t *e)
 {
-    box_gpu_height_fog_t u;
-    box_gpu_fx_state_t *s = box_gpu_fx_state(gpu, ctx, e->entity, (int32_t)e->kind);
-    WGPUTextureView sky = box_gpu_fx_fog_uniforms(gpu, ctx->t, ctx->packet, ctx->v, &e->fog,
-        &u);
-    box_gpu_fx_uniforms(gpu, s, &u, sizeof(u));
-
-    return box_gpu_fx_draw(gpu, ctx, &(box_gpu_fx_pass_t){
-        .shader = BOX_RENDER_SHADER_FOG,
-        .entry = "fs",
-        .input = ctx->input,
-        .aux = sky,
-        .uniforms = s->uniforms,
-        .output = ctx->output,
-        .format = ctx->format,
-        .blend = ctx->blend
-    });
+    box_gpu_fx_program_t *p = ctx->program;
+    p->sky = box_gpu_fx_fog_uniforms(gpu, ctx->t, ctx->packet, ctx->v, &e->fog, &p->u.fog);
+    box_gpu_fx_step_add(p, BOX_GPU_POST_FOG);
 }
 
 bool box_gpu_effects_height_fog(

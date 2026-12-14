@@ -138,6 +138,9 @@ typedef struct box_gpu_compute_entry_t {
     const char *entry;              /**< Entry point in the module of the shader of the set */
     const box_gpu_layout_t *groups; /**< Layouts the pipeline layout follows from, NULL for
                                      *   layout */
+    const WGPUConstantEntry *constants; /**< Override constants of the entry point, NULL for
+                                     *   none */
+    uint32_t constant_count;        /**< Override constants of the entry point */
 } box_gpu_compute_entry_t;
 
 /** The compute pipelines of entry points of one shader, made again when the shader is
@@ -182,6 +185,10 @@ typedef struct box_gpu_pass_desc_t {
     WGPUTextureFormat depth_format; /**< Format of the depth target, Undefined for
                                      *   BOX_GPU_DEPTH_FORMAT */
     bool depth_write;               /**< Whether it writes the depth target */
+    WGPUCompareFunction stencil;    /**< Test against the stencil of a stencil target of
+                                     *   depth_format, Undefined without one */
+    WGPUStencilOperation stencil_pass; /**< What a fragment that passes the stencil test writes
+                                     *   to the stencil, with the reference of the pass */
     WGPUCullMode cull;              /**< Faces culled */
     WGPUPrimitiveTopology topology; /**< Primitives, Undefined for a triangle list */
     int32_t depth_bias;             /**< Constant depth bias, in the smallest depth steps */

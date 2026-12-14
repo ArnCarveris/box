@@ -9,9 +9,9 @@
 // the reference, Henyey-Greenstein with g the Mie anisotropy clamped to 0.92 or a broad lobe,
 // whichever is larger.
 //
-// The fog pass (fog.wgsl) applies it to the image, and the apply draw of the fog volumes
-// (fog_volume.wgsl) after the volumes when the view's first effect is the fog. The includer
-// declares the View uniform as view.
+// The resolve pass of the effect chain (post.wgsl) applies it to the image, and the apply draw
+// of the fog volumes (fog_volume.wgsl) after the volumes when the view's first effect is the fog.
+// The includer declares the View uniform as view.
 #pragma once
 
 #include "view.wgsl"

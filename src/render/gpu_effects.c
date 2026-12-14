@@ -1,13 +1,13 @@
 /**
  * @file render/gpu_effects.c
- * @brief Effect passes of the webgpu backend: HDR targets, the effect chain and its state.
+ * @brief Effect passes of the webgpu backend: the images of the chains, the chain and its state.
  *
- * A view with effects renders into an HDR image; its effects run in order as fullscreen passes
- * between two HDR images and the last pass writes the target. State kept across frames, such
- * as an adapted exposure, is keyed by target, view and effect entity.
+ * A view renders into an HDR image; pointwise effects add steps one resolve pass applies to it
+ * (resolve.wgsl, post.wgsl), an auto exposure applies the steps before it to what it reads. A
+ * bloom or a pass that reads neighbors resolves the steps first, 8 bits once tone mapped.
  *
- * The history of a bloom is a pair of history textures (gpu_history.c), which a reset of the
- * view invalidates.
+ * State kept across frames, such as an adapted exposure, is keyed by target, view and effect
+ * entity; a bloom keeps a pair of history textures (gpu_history.c).
  */
 
 #include "gpu_effects.h"
@@ -251,24 +251,75 @@ static const box_gpu_fx_layout_t* box_gpu_fx_layout(
     return result;
 }
 
+/** Describe the bindings of the steps of a chain (16 to 24 of post.wgsl).
+ *
+ * @param stage Stage that reads them
+ * @param out Receives BOX_GPU_FX_POST_BINDINGS entries
+ */
+static void box_gpu_fx_post_layout(
+    WGPUShaderStage stage,
+    WGPUBindGroupLayoutEntry *out)
+{
+    out[0] = box_gpu_entry_uniform(16, stage, sizeof(box_gpu_post_uniforms_t));
+    out[1] = box_gpu_entry_sampler(17, stage, WGPUSamplerBindingType_Filtering);
+    out[2] = box_gpu_entry_texture(18, stage, WGPUTextureSampleType_Depth,
+        WGPUTextureViewDimension_2D);
+    out[3] = box_gpu_entry_texture(19, stage, WGPUTextureSampleType_Float,
+        WGPUTextureViewDimension_2D);
+    out[4] = box_gpu_entry_readonly(20, stage, 0);
+    out[5] = box_gpu_entry_texture(21, stage, WGPUTextureSampleType_Float,
+        WGPUTextureViewDimension_3D);
+    out[6] = box_gpu_entry_texture(22, stage, WGPUTextureSampleType_Float,
+        WGPUTextureViewDimension_2D);
+    out[7] = box_gpu_entry_uniform(23, stage, sizeof(box_gpu_view_uniforms_t));
+    out[8] = box_gpu_entry_texture(24, stage, WGPUTextureSampleType_Float,
+        WGPUTextureViewDimension_2D);
+}
+
+/** Create a bind group layout of entries followed by the bindings of the steps of a chain, and
+ * its pipeline layout.
+ *
+ * @param gpu The backend
+ * @param entries The bindings of the shader, room for BOX_GPU_FX_POST_BINDINGS more after them
+ * @param count Bindings of the shader
+ * @param stage Stage that reads the steps
+ * @param pipeline_layout Receives the pipeline layout
+ * @return The bind group layout
+ */
+static WGPUBindGroupLayout box_gpu_fx_post_layout_create(
+    box_gpu_t *gpu,
+    WGPUBindGroupLayoutEntry *entries,
+    uint32_t count,
+    WGPUShaderStage stage,
+    WGPUPipelineLayout *pipeline_layout)
+{
+    box_gpu_fx_post_layout(stage, entries + count);
+    WGPUBindGroupLayout result = box_gpu_bind_layout_create(gpu,
+        &(WGPUBindGroupLayoutDescriptor){
+            .entryCount = count + BOX_GPU_FX_POST_BINDINGS,
+            .entries = entries
+        });
+    *pipeline_layout = box_gpu_pipeline_layout1(gpu, result);
+
+    return result;
+}
+
 void box_gpu_effects_init(
     box_gpu_t *gpu)
 {
     box_gpu_effects_t *fx = ecs_os_calloc_t(box_gpu_effects_t);
     WGPUShaderStage frag = WGPUShaderStage_Fragment;
-    WGPUBindGroupLayoutEntry tonemap[2] = {
-        box_gpu_entry_readonly(5, frag, 0),
-        box_gpu_entry_texture(6, frag, WGPUTextureSampleType_Float, WGPUTextureViewDimension_3D)
-    };
+    WGPUShaderStage comp = WGPUShaderStage_Compute;
     WGPUBindGroupLayoutEntry smaa[4] = {
         box_gpu_entry_texture(3, frag, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
         box_gpu_entry_texture(4, frag, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
         box_gpu_entry_texture(5, frag, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
         box_gpu_entry_texture(6, frag, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D)
     };
-    box_gpu_fx_layout_t *l = fx->layouts;
-    WGPUShaderStage comp = WGPUShaderStage_Compute;
-    WGPUBindGroupLayoutEntry measure[4] = {
+    WGPUBindGroupLayoutEntry resolve[1 + BOX_GPU_FX_POST_BINDINGS] = {
+        box_gpu_entry_texture(0, frag, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D)
+    };
+    WGPUBindGroupLayoutEntry measure[4 + BOX_GPU_FX_POST_BINDINGS] = {
         box_gpu_entry_texture(0, comp, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
         box_gpu_entry_storage(1, comp),
         box_gpu_entry_storage(2, comp),
@@ -283,26 +334,24 @@ void box_gpu_effects_init(
             BOX_GPU_HDR_FORMAT, WGPUTextureViewDimension_2D),
         box_gpu_entry_uniform(6, comp, 0)
     };
+    box_gpu_fx_layout_t *l = fx->layouts;
     float unit[4] = { 0.0f, 1.0f, 0.0f, 0.0f };
-    box_gpu_fx_layout_init(gpu, l ++, BOX_RENDER_SHADER_TONEMAP, BOX_GPU_FX_AUX, frag,
-        tonemap, 2);
-    box_gpu_fx_layout_init(gpu, l ++, BOX_RENDER_SHADER_GRADING, BOX_GPU_FX_AUX, frag, NULL, 0);
-    box_gpu_fx_layout_init(gpu, l ++, BOX_RENDER_SHADER_VIGNETTE, 0, frag, NULL, 0);
     box_gpu_fx_layout_init(gpu, l ++, BOX_RENDER_SHADER_FXAA, 0, frag, NULL, 0);
     box_gpu_fx_layout_init(gpu, l ++, BOX_RENDER_SHADER_CHROMATIC_ABERRATION, 0, frag, NULL, 0);
     box_gpu_fx_layout_init(gpu, l ++, BOX_RENDER_SHADER_DEPTH_OF_FIELD,
         BOX_GPU_FX_DEPTH | BOX_GPU_FX_AUX, frag, NULL, 0);
-    box_gpu_fx_layout_init(gpu, l ++, BOX_RENDER_SHADER_FOG,
-        BOX_GPU_FX_DEPTH | BOX_GPU_FX_AUX | BOX_GPU_FX_VIEW, frag, NULL, 0);
     box_gpu_fx_layout_init(gpu, l ++, BOX_RENDER_SHADER_BLOOM, BOX_GPU_FX_AUX, frag, NULL, 0);
     box_gpu_fx_layout_init(gpu, l ++, BOX_RENDER_SHADER_SMAA, 0, frag | WGPUShaderStage_Vertex,
         smaa, 4);
     ecs_assert(l == fx->layouts + BOX_GPU_FX_LAYOUTS, ECS_INTERNAL_ERROR, NULL);
-    fx->measure_layout = box_gpu_bind_layout_create(gpu,
-        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 4, .entries = measure });
-    fx->measure_pipeline_layout = box_gpu_pipeline_layout1(gpu, fx->measure_layout);
-    fx->bloom_layout = box_gpu_bind_layout_create(gpu,
-        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 6, .entries = bloom });
+    fx->resolve_layout = box_gpu_fx_post_layout_create(gpu, resolve, 1, frag,
+        &fx->resolve_pipeline_layout);
+    fx->measure_layout = box_gpu_fx_post_layout_create(gpu, measure, 4, comp,
+        &fx->measure_pipeline_layout);
+    fx->bloom_layout = box_gpu_bind_layout_create(gpu, &(WGPUBindGroupLayoutDescriptor){
+        .entryCount = 6,
+        .entries = bloom
+    });
     fx->bloom_pipeline_layout = box_gpu_pipeline_layout1(gpu, fx->bloom_layout);
     fx->placeholder_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
         .format = BOX_GPU_HDR_FORMAT
@@ -311,9 +360,13 @@ void box_gpu_effects_init(
         .format = BOX_GPU_TONY_FORMAT,
         .dimension = WGPUTextureViewDimension_3D
     });
+    fx->placeholder_depth_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
+        .format = BOX_GPU_DEPTH_FORMAT
+    });
     fx->unit_exposure = box_gpu_fx_buffer(gpu, sizeof(unit), WGPUBufferUsage_Storage);
     box_gpu_queue_write_buffer(gpu->queue, fx->unit_exposure, 0, unit, sizeof(unit));
     ecs_vec_init_t(NULL, &fx->pipelines, box_gpu_fx_pipeline_t, 0);
+    ecs_vec_init_t(NULL, &fx->specialized, box_gpu_fx_specialized_t, 0);
     gpu->effects = fx;
 }
 
@@ -390,6 +443,25 @@ void box_gpu_fx_states_purge(
     }
 }
 
+/** Release the images of a target.
+ *
+ * @param ft The images
+ */
+static void box_gpu_fx_images_release(
+    box_gpu_fx_target_t *ft)
+{
+    int32_t i;
+    for (i = 0; i < BOX_GPU_FX_IMAGES; i ++) {
+        BOX_GPU_RELEASE(ft->encoded[i], wgpuTextureViewRelease);
+        box_gpu_texture_release(&ft->images[i], &ft->views[i]);
+    }
+
+    box_gpu_texture_release(&ft->smaa_edges, &ft->smaa_edges_view);
+    box_gpu_texture_release(&ft->smaa_weights, &ft->smaa_weights_view);
+    box_gpu_texture_release(&ft->smaa_stencil, &ft->smaa_stencil_view);
+    box_gpu_fx_dof_release(ft);
+}
+
 void box_gpu_fx_target_purge(
     box_gpu_t *gpu,
     box_gpu_target_t *t,
@@ -400,11 +472,7 @@ void box_gpu_fx_target_purge(
         goto done;
     }
 
-    box_gpu_texture_release(&ft->hdr[0], &ft->hdr_views[0]);
-    box_gpu_texture_release(&ft->hdr[1], &ft->hdr_views[1]);
-    box_gpu_texture_release(&ft->smaa_edges, &ft->smaa_edges_view);
-    box_gpu_texture_release(&ft->smaa_weights, &ft->smaa_weights_view);
-    box_gpu_fx_dof_release(ft);
+    box_gpu_fx_images_release(ft);
     box_gpu_groups_fini(&ft->groups);
     ecs_os_free(ft);
     t->effects = NULL;
@@ -428,6 +496,13 @@ static void box_gpu_fx_pipelines_free(
     ecs_vec_clear(&fx->pipelines);
     box_gpu_compute_set_release(&fx->measure);
     box_gpu_compute_set_release(&fx->bloom);
+    for (i = 0; i < ecs_vec_count(&fx->specialized); i ++) {
+        box_gpu_fx_specialized_t *sp = ecs_vec_get_t(&fx->specialized,
+            box_gpu_fx_specialized_t, i);
+        box_gpu_compute_set_release(&sp->measure);
+    }
+
+    ecs_vec_fini_t(NULL, &fx->specialized, box_gpu_fx_specialized_t);
 }
 
 void box_gpu_effects_fini(
@@ -445,6 +520,8 @@ void box_gpu_effects_fini(
     box_gpu_texture_release(&fx->smaa_area, &fx->smaa_area_view);
     box_gpu_texture_release(&fx->smaa_search, &fx->smaa_search_view);
     wgpuBufferRelease(fx->unit_exposure);
+    wgpuPipelineLayoutRelease(fx->resolve_pipeline_layout);
+    wgpuBindGroupLayoutRelease(fx->resolve_layout);
     wgpuPipelineLayoutRelease(fx->measure_pipeline_layout);
     wgpuBindGroupLayoutRelease(fx->measure_layout);
     wgpuPipelineLayoutRelease(fx->bloom_pipeline_layout);
@@ -460,30 +537,69 @@ done:
     return;
 }
 
-/** Add the output times the blend constant to the color and keep the alpha */
-static const WGPUBlendState box_gpu_fx_blend_add = {
-    .color = {
-        .operation = WGPUBlendOperation_Add,
-        .srcFactor = WGPUBlendFactor_Constant,
-        .dstFactor = WGPUBlendFactor_One
-    },
-    .alpha = {
-        .operation = WGPUBlendOperation_Add,
-        .srcFactor = WGPUBlendFactor_Zero,
-        .dstFactor = WGPUBlendFactor_One
+/** Fill the override constants of a set of steps: step0 to step7 of post.wgsl.
+ *
+ * @param steps The steps, 4 bits each, the first in the lowest bits
+ * @param out Receives BOX_GPU_POST_STEPS constants
+ */
+static void box_gpu_fx_constants(
+    uint32_t steps,
+    WGPUConstantEntry *out)
+{
+    static const char *keys[BOX_GPU_POST_STEPS] = {
+        "step0", "step1", "step2", "step3", "step4", "step5", "step6", "step7"
+    };
+    int32_t i;
+    for (i = 0; i < BOX_GPU_POST_STEPS; i ++) {
+        out[i] = (WGPUConstantEntry){
+            .key = { .data = keys[i], .length = WGPU_STRLEN },
+            .value = (double)((steps >> (4 * i)) & 15u)
+        };
     }
-};
+}
+
+/** Get the compute pipelines of the entry points that apply a set of steps, created the first
+ * time a chain applies it.
+ *
+ * @param gpu The backend
+ * @param steps The steps
+ * @return The pipelines
+ */
+static box_gpu_fx_specialized_t* box_gpu_fx_specialized(
+    box_gpu_t *gpu,
+    uint32_t steps)
+{
+    box_gpu_effects_t *fx = gpu->effects;
+    box_gpu_fx_specialized_t *result = NULL;
+    int32_t i;
+    for (i = 0; i < ecs_vec_count(&fx->specialized); i ++) {
+        result = ecs_vec_get_t(&fx->specialized, box_gpu_fx_specialized_t, i);
+        if (result->steps == steps) {
+            goto done;
+        }
+    }
+
+    result = ecs_vec_append_t(NULL, &fx->specialized, box_gpu_fx_specialized_t);
+    ecs_os_memset_t(result, 0, box_gpu_fx_specialized_t);
+    result->steps = steps;
+done:
+    return result;
+}
 
 /** Get the pipeline of an effect entry point, created on first use and again when its shader
  * was recompiled, keeping the previous one until then, with the layout of its shader.
  *
  * @param gpu The backend
  * @param pass The pass
+ * @param layout Pipeline layout of the pass
+ * @param steps The steps of a resolve pass, 0 for another pass
  * @return The pipeline, NULL while the shader has no module
  */
 static WGPURenderPipeline box_gpu_fx_pipeline(
     box_gpu_t *gpu,
-    const box_gpu_fx_pass_t *pass)
+    const box_gpu_fx_pass_t *pass,
+    WGPUPipelineLayout layout,
+    uint32_t steps)
 {
     box_gpu_effects_t *fx = gpu->effects;
     box_gpu_fx_pipeline_t *found = NULL;
@@ -491,7 +607,8 @@ static WGPURenderPipeline box_gpu_fx_pipeline(
     for (i = 0; i < ecs_vec_count(&fx->pipelines); i ++) {
         box_gpu_fx_pipeline_t *p = ecs_vec_get_t(&fx->pipelines, box_gpu_fx_pipeline_t, i);
         if (p->shader == pass->shader && p->format == pass->format &&
-            p->blend == pass->blend && !strcmp(p->entry, pass->entry))
+            p->blend == pass->blend && p->stencil == pass->stencil && p->steps == steps &&
+            !strcmp(p->entry, pass->entry))
         {
             found = p;
             break;
@@ -505,20 +622,33 @@ static WGPURenderPipeline box_gpu_fx_pipeline(
         found->entry = pass->entry;
         found->format = pass->format;
         found->blend = pass->blend;
+        found->stencil = pass->stencil;
+        found->steps = steps;
     }
+
+    WGPUConstantEntry constants[BOX_GPU_POST_STEPS];
+    box_gpu_fx_constants(steps, constants);
 
     return box_gpu_render_stage(gpu, &found->stage, &(box_gpu_pass_desc_t){
         .shader = pass->shader,
-        .layout = box_gpu_fx_layout(fx, pass->shader)->pipeline_layout,
+        .layout = layout,
         .vertex = pass->vertex,
         .fragment = pass->entry,
         .format = pass->format,
-        .blend = pass->blend == BOX_GPU_FX_OVER ? &box_gpu_blend_over
-            : pass->blend == BOX_GPU_FX_ADD ? &box_gpu_fx_blend_add : NULL
+        .blend = pass->blend == BOX_GPU_FX_OVER ? &box_gpu_blend_over : NULL,
+        .stencil = pass->stencil == BOX_GPU_FX_MARK ? WGPUCompareFunction_Always
+            : pass->stencil == BOX_GPU_FX_MASKED ? WGPUCompareFunction_Equal
+            : WGPUCompareFunction_Undefined,
+        .stencil_pass = pass->stencil == BOX_GPU_FX_MARK
+            ? WGPUStencilOperation_Replace : WGPUStencilOperation_Keep,
+        .depth_format = pass->stencil ? BOX_GPU_SMAA_STENCIL_FORMAT : WGPUTextureFormat_Undefined,
+        .constants = pass->shader == BOX_RENDER_SHADER_RESOLVE ? constants : NULL,
+        .constant_count = pass->shader == BOX_RENDER_SHADER_RESOLVE ? BOX_GPU_POST_STEPS : 0
     });
 }
 
-/** Record a fullscreen pass with its pipeline and bind group.
+/** Record a fullscreen pass with its pipeline and bind group. A pass that marks the stencil of
+ * the SMAA edges clears it first, a masked pass shades the marked pixels alone.
  *
  * @param gpu The backend
  * @param ctx The chain
@@ -533,15 +663,45 @@ static void box_gpu_fx_record(
     WGPURenderPipeline pipeline,
     WGPUBindGroup group)
 {
-    WGPUColor constant = { pass->constant, pass->constant, pass->constant, pass->constant };
-    box_gpu_fullscreen_pass(gpu, ctx->encoder, &(box_gpu_fullscreen_t){
+    const char *label = box_gpu_shader_label(gpu, box_gpu_shader_get(gpu, pass->shader));
+    if (!pass->stencil) {
+        box_gpu_fullscreen_pass(gpu, ctx->encoder, &(box_gpu_fullscreen_t){
+            .view = pass->output,
+            .load = pass->blend == BOX_GPU_FX_REPLACE ? WGPULoadOp_Clear : WGPULoadOp_Load,
+            .pipeline = pipeline,
+            .group = group,
+            .label = label
+        });
+        goto done;
+    }
+
+    bool mark = pass->stencil == BOX_GPU_FX_MARK;
+    WGPURenderPassColorAttachment color = {
         .view = pass->output,
-        .load = pass->blend == BOX_GPU_FX_REPLACE ? WGPULoadOp_Clear : WGPULoadOp_Load,
-        .pipeline = pipeline,
-        .group = group,
-        .constant = pass->blend == BOX_GPU_FX_ADD ? &constant : NULL,
-        .label = box_gpu_shader_label(gpu, box_gpu_shader_get(gpu, pass->shader))
-    });
+        .depthSlice = WGPU_DEPTH_SLICE_UNDEFINED,
+        .loadOp = WGPULoadOp_Clear,
+        .storeOp = WGPUStoreOp_Store
+    };
+    WGPURenderPassDepthStencilAttachment stencil = {
+        .view = ctx->ft->smaa_stencil_view,
+        .stencilLoadOp = mark ? WGPULoadOp_Clear : WGPULoadOp_Load,
+        .stencilStoreOp = mark ? WGPUStoreOp_Store : WGPUStoreOp_Discard,
+        .stencilClearValue = 0
+    };
+    WGPURenderPassEncoder rp = box_gpu_render_pass(gpu, ctx->encoder,
+        &(WGPURenderPassDescriptor){
+            .colorAttachmentCount = 1,
+            .colorAttachments = &color,
+            .depthStencilAttachment = &stencil
+        }, label);
+    box_gpu_pass_bind_pipeline(rp, pipeline);
+    box_gpu_pass_bind_group(rp, 0, group, 0, NULL);
+    wgpuRenderPassEncoderSetStencilReference(rp, 1);
+    box_gpu_pass_draw(rp, 3, 1, 0, 0);
+    wgpuRenderPassEncoderEnd(rp);
+    wgpuRenderPassEncoderRelease(rp);
+done:
+    return;
 }
 
 bool box_gpu_fx_draw(
@@ -551,7 +711,7 @@ bool box_gpu_fx_draw(
 {
     box_gpu_effects_t *fx = gpu->effects;
     const box_gpu_fx_layout_t *l = box_gpu_fx_layout(fx, pass->shader);
-    WGPURenderPipeline pipeline = box_gpu_fx_pipeline(gpu, pass);
+    WGPURenderPipeline pipeline = box_gpu_fx_pipeline(gpu, pass, l->pipeline_layout, 0);
     uint32_t count = 3, i;
     if (!pipeline) {
         goto done;
@@ -638,22 +798,154 @@ void box_gpu_fx_uniforms(
     box_gpu_queue_write_buffer(gpu->queue, s->uniforms, 0, data, size);
 }
 
-/** Get the exposure compute pipelines, created again when the exposure shader was recompiled;
- * the previous ones stay until both new ones exist.
+/** Get the kind bit of a step: both tone maps are of one kind.
+ *
+ * @param step The step
+ * @return The bit
+ */
+static uint32_t box_gpu_fx_step_kind(
+    box_gpu_post_step_t step)
+{
+    return 1u << (step == BOX_GPU_POST_TONY ? BOX_GPU_POST_PBR_NEUTRAL : step);
+}
+
+void box_gpu_fx_step_add(
+    box_gpu_fx_program_t *p,
+    box_gpu_post_step_t step)
+{
+    ecs_assert(p->count < BOX_GPU_POST_STEPS, ECS_INTERNAL_ERROR, NULL);
+    ecs_assert(!(p->kinds & box_gpu_fx_step_kind(step)), ECS_INTERNAL_ERROR, NULL);
+    p->steps |= (uint32_t)step << (4 * p->count);
+    p->kinds |= box_gpu_fx_step_kind(step);
+    p->count ++;
+}
+
+/** Get the state that holds the uniforms of the next resolve pass of a chain.
  *
  * @param gpu The backend
+ * @param ctx The chain
+ * @return The state
+ */
+static box_gpu_fx_state_t* box_gpu_fx_resolve_state(
+    box_gpu_t *gpu,
+    const box_gpu_fx_ctx_t *ctx)
+{
+    return box_gpu_fx_state(gpu, ctx, (ecs_entity_t)ctx->resolves, BOX_GPU_FX_RESOLVE);
+}
+
+/** Fill the bindings of the steps of a chain (16 to 24 of post.wgsl) as its steps are so far:
+ * the resources of a step it does not hold yet are placeholders, so a pass that reads the image
+ * as of a later step binds none of the resources it writes.
+ *
+ * @param gpu The backend
+ * @param ctx The chain
+ * @param out Receives BOX_GPU_FX_POST_BINDINGS entries
+ */
+static void box_gpu_fx_post_entries(
+    box_gpu_t *gpu,
+    const box_gpu_fx_ctx_t *ctx,
+    WGPUBindGroupEntry *out)
+{
+    box_gpu_effects_t *fx = gpu->effects;
+    const box_gpu_fx_program_t *p = ctx->program;
+    WGPUBuffer uniforms = box_gpu_fx_resolve_state(gpu, ctx)->uniforms;
+    WGPUBindGroupEntry entries[BOX_GPU_FX_POST_BINDINGS] = {
+        { .binding = 16, .buffer = uniforms, .size = sizeof(box_gpu_post_uniforms_t) },
+        { .binding = 17, .sampler = gpu->sampler },
+        {
+            .binding = 18,
+            .textureView = ctx->t->depth_view ? ctx->t->depth_view : fx->placeholder_depth_view
+        },
+        { .binding = 19, .textureView = p->glow ? p->glow : fx->placeholder_view },
+        {
+            .binding = 20,
+            .buffer = p->exposure ? p->exposure : fx->unit_exposure,
+            .size = 4 * sizeof(float)
+        },
+        { .binding = 21, .textureView = p->tony ? p->tony : fx->placeholder_3d_view },
+        { .binding = 22, .textureView = p->lut ? p->lut : fx->placeholder_view },
+        {
+            .binding = 23,
+            .buffer = gpu->view_buffer,
+            .offset = ctx->view_offset,
+            .size = sizeof(box_gpu_view_uniforms_t)
+        },
+        { .binding = 24, .textureView = p->sky ? p->sky : fx->placeholder_view }
+    };
+    ecs_os_memcpy_n(out, entries, WGPUBindGroupEntry, BOX_GPU_FX_POST_BINDINGS);
+}
+
+/** Record a resolve pass: the steps of a chain applied to its image, written to the output of
+ * the chain, and start the next steps empty.
+ *
+ * @param gpu The backend
+ * @param ctx The chain, the output set
+ * @return Whether the pass was recorded, false while its shader has no module
+ */
+static bool box_gpu_fx_resolve(
+    box_gpu_t *gpu,
+    box_gpu_fx_ctx_t *ctx)
+{
+    box_gpu_effects_t *fx = gpu->effects;
+    box_gpu_fx_program_t *p = ctx->program;
+    box_gpu_fx_pass_t pass = {
+        .shader = BOX_RENDER_SHADER_RESOLVE,
+        .entry = "fs",
+        .output = ctx->output,
+        .format = ctx->format,
+        .blend = ctx->blend
+    };
+    WGPURenderPipeline pipeline = box_gpu_fx_pipeline(gpu, &pass, fx->resolve_pipeline_layout,
+        p->steps);
+    WGPUBindGroupEntry entries[1 + BOX_GPU_FX_POST_BINDINGS] = {
+        { .binding = 0, .textureView = ctx->input }
+    };
+    box_gpu_fx_uniforms(gpu, box_gpu_fx_resolve_state(gpu, ctx), &p->u, sizeof(p->u));
+    if (pipeline) {
+        box_gpu_fx_post_entries(gpu, ctx, entries + 1);
+        WGPUBindGroup group = box_gpu_group_find(gpu, &ctx->ft->groups, ctx->packet->frame,
+            fx->resolve_layout, entries, 1 + BOX_GPU_FX_POST_BINDINGS);
+        box_gpu_fx_record(gpu, ctx, &pass, pipeline, group);
+    }
+
+    ecs_os_memset_t(p, 0, box_gpu_fx_program_t);
+    ctx->resolves ++;
+
+    return pipeline != NULL;
+}
+
+/** Get the exposure compute pipelines, created again when the exposure shader was recompiled;
+ * the previous ones stay until the new ones exist.
+ *
+ * @param gpu The backend
+ * @param steps The steps of the chain the histogram applies
+ * @param out Receives the pipelines that apply the steps
  * @return Whether both pipelines exist
  */
 static bool box_gpu_fx_measure_pipelines(
-    box_gpu_t *gpu)
+    box_gpu_t *gpu,
+    uint32_t steps,
+    box_gpu_fx_specialized_t **out)
 {
     box_gpu_effects_t *fx = gpu->effects;
-    box_gpu_compute_entry_t entries[2] = {
-        { fx->measure_pipeline_layout, "histogram_main" },
-        { fx->measure_pipeline_layout, "adapt_main" }
+    WGPUConstantEntry constants[BOX_GPU_POST_STEPS];
+    box_gpu_fx_constants(steps, constants);
+    box_gpu_compute_entry_t histogram = {
+        .layout = fx->measure_pipeline_layout,
+        .entry = "histogram_main",
+        .constants = constants,
+        .constant_count = BOX_GPU_POST_STEPS
     };
+    box_gpu_compute_entry_t adapt = {
+        .layout = fx->measure_pipeline_layout,
+        .entry = "adapt_main"
+    };
+    *out = box_gpu_fx_specialized(gpu, steps);
+    bool result = box_gpu_compute_set_update(gpu, &(*out)->measure, BOX_RENDER_SHADER_EXPOSURE,
+        &histogram, 1);
 
-    return box_gpu_compute_set_update(gpu, &fx->measure, BOX_RENDER_SHADER_EXPOSURE, entries, 2);
+    return box_gpu_compute_set_update(gpu, &fx->measure, BOX_RENDER_SHADER_EXPOSURE, &adapt, 1) &&
+        result;
 }
 
 /** Fill the uniforms of the exposure passes from resolved settings.
@@ -685,7 +977,8 @@ static void box_gpu_fx_measure_settings(
     out->frame[1] = a->target_brightness > 0 ? 1.0f : 0.0f;
 }
 
-/** Measure the brightness of the image and adapt the exposure of an effect.
+/** Measure the brightness of the image as of the steps of the chain and adapt the exposure of
+ * an effect.
  *
  * @param gpu The backend
  * @param ctx The chain
@@ -699,8 +992,9 @@ static WGPUBuffer box_gpu_fx_measure(
 {
     box_gpu_effects_t *fx = gpu->effects;
     box_gpu_measure_uniforms_t u;
+    box_gpu_fx_specialized_t *sp = NULL;
     WGPUBuffer result = NULL;
-    if (!box_gpu_fx_measure_pipelines(gpu)) {
+    if (!box_gpu_fx_measure_pipelines(gpu, ctx->program->steps, &sp)) {
         goto done;
     }
 
@@ -719,24 +1013,25 @@ static WGPUBuffer box_gpu_fx_measure(
     box_gpu_fx_measure_settings(&e->auto_exposure, ctx->packet->delta, &u);
     u.frame[2] = (float)stride;
     box_gpu_fx_uniforms(gpu, s, &u, sizeof(u));
-    WGPUBindGroupEntry entries[4] = {
+    WGPUBindGroupEntry entries[4 + BOX_GPU_FX_POST_BINDINGS] = {
         { .binding = 0, .textureView = ctx->input },
         { .binding = 1, .buffer = s->histogram,
             .size = BOX_GPU_EXPOSURE_BINS * sizeof(uint32_t) },
         { .binding = 2, .buffer = s->exposure, .size = 4 * sizeof(float) },
         { .binding = 3, .buffer = s->uniforms, .size = BOX_GPU_FX_UNIFORMS }
     };
+    box_gpu_fx_post_entries(gpu, ctx, entries + 4);
     WGPUBindGroup group = box_gpu_group_find(gpu, &ctx->ft->groups, ctx->packet->frame,
-        fx->measure_layout, entries, 4);
+        fx->measure_layout, entries, 4 + BOX_GPU_FX_POST_BINDINGS);
     w = (w + stride - 1) / stride;
     h = (h + stride - 1) / stride;
     WGPUComputePassEncoder cp = box_gpu_compute_pass(gpu, ctx->encoder, NULL, "auto exposure");
     box_gpu_compute_bind_group(cp, 0, group, 0, NULL);
-    box_gpu_compute_bind_pipeline(cp, box_gpu_compute_set_pipeline(&fx->measure, 0));
+    box_gpu_compute_bind_pipeline(cp, box_gpu_compute_set_pipeline(&sp->measure, 0));
     box_gpu_compute_dispatch(cp,
         (w + BOX_GPU_EXPOSURE_GROUP - 1) / BOX_GPU_EXPOSURE_GROUP,
         (h + BOX_GPU_EXPOSURE_GROUP - 1) / BOX_GPU_EXPOSURE_GROUP, 1);
-    box_gpu_compute_bind_pipeline(cp, box_gpu_compute_set_pipeline(&fx->measure, 1));
+    box_gpu_compute_bind_pipeline(cp, box_gpu_compute_set_pipeline(&fx->measure, 0));
     box_gpu_compute_dispatch(cp, 1, 1, 1);
     box_gpu_compute_pass_end(cp);
     result = s->exposure;
@@ -811,69 +1106,29 @@ static void box_gpu_fx_vignette_fill(
     u->color[2] = box_srgb8_to_linear(v->color.b);
 }
 
-/** Record a tone map or exposure pass, or a copy of the image when the pass is NULL.
+/** Add the steps of a tone map or exposure pass to the steps of a chain: the adapted exposure
+ * of the image as of the steps so far, then the tone map.
  *
  * @param gpu The backend
- * @param ctx The chain
- * @param e The pass, NULL to copy the image
- * @param grading The color grading pass it applies after the tone map, NULL for none
- * @param vignette The vignette pass it applies last, NULL for none
- * @return Whether the pass was recorded
+ * @param ctx The chain, whose steps have neither an exposure nor a tone map
+ * @param e The pass
  */
-static bool box_gpu_fx_tonemap(
+static void box_gpu_fx_tonemap(
     box_gpu_t *gpu,
     const box_gpu_fx_ctx_t *ctx,
-    const box_render_effect_t *e,
-    const box_render_effect_t *grading,
-    const box_render_effect_t *vignette)
+    const box_render_effect_t *e)
 {
-    box_gpu_tonemap_uniforms_t u;
-    WGPUBuffer exposure = e && e->exposure ? box_gpu_fx_measure(gpu, ctx, e) : NULL;
-    WGPUTextureView lut = NULL, grading_lut = NULL;
-    ecs_os_memset_t(&u, 0, box_gpu_tonemap_uniforms_t);
-    if (grading) {
-        grading_lut = box_gpu_fx_grading_fill(gpu, grading, &u.grading);
-        u.flags[2] |= BOX_GPU_TONEMAP_GRADING;
+    box_gpu_fx_program_t *p = ctx->program;
+    WGPUBuffer exposure = e->exposure ? box_gpu_fx_measure(gpu, ctx, e) : NULL;
+    if (exposure) {
+        p->exposure = exposure;
+        box_gpu_fx_step_add(p, BOX_GPU_POST_EXPOSURE);
     }
 
-    if (vignette) {
-        box_gpu_fx_vignette_fill(ctx, vignette, &u.vignette);
-        u.flags[2] |= BOX_GPU_TONEMAP_VIGNETTE;
+    if (e->kind == BOX_RENDER_EFFECT_TONEMAP) {
+        p->tony = e->tonemap == TonemapOperatorTonyMcMapface ? box_gpu_fx_tony(gpu) : NULL;
+        box_gpu_fx_step_add(p, p->tony ? BOX_GPU_POST_TONY : BOX_GPU_POST_PBR_NEUTRAL);
     }
-
-    box_gpu_fx_state_t *s = box_gpu_fx_state(gpu, ctx, e ? e->entity : 0,
-        e ? (int32_t)e->kind : BOX_GPU_FX_COPY);
-    u.flags[0] = exposure ? 1u : 0u;
-    if (e && e->kind == BOX_RENDER_EFFECT_TONEMAP) {
-        u.flags[1] = 1u;
-        if (e->tonemap == TonemapOperatorTonyMcMapface) {
-            lut = box_gpu_fx_tony(gpu);
-            u.flags[1] = lut ? 2u : 1u;
-        }
-    }
-
-    box_gpu_fx_uniforms(gpu, s, &u, sizeof(u));
-    WGPUBindGroupEntry entries[2] = {
-        {
-            .binding = 5,
-            .buffer = exposure ? exposure : gpu->effects->unit_exposure,
-            .size = 4 * sizeof(float)
-        },
-        { .binding = 6, .textureView = lut ? lut : gpu->effects->placeholder_3d_view }
-    };
-
-    return box_gpu_fx_draw(gpu, ctx, &(box_gpu_fx_pass_t){
-        .shader = BOX_RENDER_SHADER_TONEMAP,
-        .entry = "fs",
-        .input = ctx->input,
-        .aux = grading_lut,
-        .uniforms = s->uniforms,
-        .entries = entries,
-        .entry_count = 2,
-        .output = ctx->output,
-        .format = ctx->format,
-        .blend = ctx->blend
-    });
 }
 
 /** Get the blend of a bloom mip into the mip above it, following the boost of the wide mips
@@ -1150,17 +1405,17 @@ static void box_gpu_fx_bloom_dispatch(
         (height + BOX_GPU_BLOOM_GROUP - 1) / BOX_GPU_BLOOM_GROUP, 1);
 }
 
-/** Record the passes of a bloom: halve the image, downsample it through the prefilter levels
- * into the mip chain, upsample back up and add the first mip to the image.
+/** Record the passes of a bloom and add its composite to the steps of the chain: halve the
+ * image, downsample it through the prefilter levels into the mip chain and upsample back up
+ * into the first mip, which the step adds to the image.
  *
  * The first halving uses a cheaper filter when it is halved again, which smooths it further.
  *
  * @param gpu The backend
- * @param ctx The chain
+ * @param ctx The chain, without steps
  * @param e The pass
- * @return Whether the image was written to the output
  */
-static bool box_gpu_fx_bloom(
+static void box_gpu_fx_bloom(
     box_gpu_t *gpu,
     const box_gpu_fx_ctx_t *ctx,
     const box_render_effect_t *e)
@@ -1173,7 +1428,7 @@ static bool box_gpu_fx_bloom(
     int32_t i, last;
     box_gpu_history_desc_t desc;
     box_gpu_history_t h = {0};
-    bool result = false, temporal = false;
+    bool temporal = false;
     int64_t frame = ctx->packet->frame;
     box_gpu_fx_bloom_mips(gpu, ctx, s, b);
     hw = s->render_width >> 1;
@@ -1202,15 +1457,16 @@ static bool box_gpu_fx_bloom(
 
     WGPUComputePassEncoder cp = box_gpu_compute_pass(gpu, ctx->encoder, NULL, "bloom");
     if (s->prefilter_count) {
-        box_gpu_fx_bloom_dispatch(gpu, cp, frame, s, s->prefilter_count > 1 ? 1 : 0, ctx->input,
-            NULL, s->prefilter_mips[0], 0, hw, hh);
+        box_gpu_fx_bloom_dispatch(gpu, cp, frame, s, s->prefilter_count > 1 ? 1 : 0,
+            ctx->input, NULL, s->prefilter_mips[0], 0, hw, hh);
         for (i = 1; i < s->prefilter_count; i ++) {
             box_gpu_fx_bloom_dispatch(gpu, cp, frame, s, 2, s->prefilter_mips[i - 1], NULL,
                 s->prefilter_mips[i], 0, hw >> i, hh >> i);
         }
 
-        box_gpu_fx_bloom_dispatch(gpu, cp, frame, s, 3, s->prefilter_mips[s->prefilter_count - 1],
-            NULL, s->mips[0], 0, s->width, s->height);
+        box_gpu_fx_bloom_dispatch(gpu, cp, frame, s, 3,
+            s->prefilter_mips[s->prefilter_count - 1], NULL, s->mips[0], 0, s->width,
+            s->height);
     } else {
         box_gpu_fx_bloom_dispatch(gpu, cp, frame, s, 0, ctx->input, NULL, s->mips[0], 0,
             s->width, s->height);
@@ -1222,130 +1478,81 @@ static bool box_gpu_fx_bloom(
     }
 
     for (i = last; i > 0; i --) {
-        box_gpu_fx_bloom_dispatch(gpu, cp, frame, s, 4, i == last ? s->mips[i] : s->up_mips[i],
-            s->mips[i - 1], s->up_mips[i - 1], i, s->width >> (i - 1), s->height >> (i - 1));
+        box_gpu_fx_bloom_dispatch(gpu, cp, frame, s, 4,
+            i == last ? s->mips[i] : s->up_mips[i], s->mips[i - 1], s->up_mips[i - 1], i,
+            s->width >> (i - 1), s->height >> (i - 1));
     }
 
     box_gpu_compute_pass_end(cp);
 
     WGPUTextureView first = last > 0 ? s->up_mips[0] : s->mips[0];
-    WGPUTextureView glow = temporal
+    ctx->program->glow = temporal
         ? box_gpu_fx_bloom_history(gpu, ctx, s, &desc, &h, first)
         : first;
-    result = box_gpu_fx_draw(gpu, ctx, &(box_gpu_fx_pass_t){
-        .shader = BOX_RENDER_SHADER_BLOOM,
-        .entry = "composite",
-        .input = ctx->input,
-        .aux = glow,
-        .uniforms = s->uniforms,
-        .output = ctx->output,
-        .format = ctx->format,
-        .blend = ctx->blend
+    ctx->program->u.bloom[0] = u.params[1];
+    box_gpu_fx_step_add(ctx->program, BOX_GPU_POST_BLOOM);
+done:
+    return;
+}
+
+/** Check whether the images of a chain in display range can be 8 bits per channel: the target
+ * they end in is, sRGB encoded.
+ *
+ * @param format Format of the target
+ * @return Whether they can
+ */
+static bool box_gpu_fx_ldr_target(
+    WGPUTextureFormat format)
+{
+    return format == WGPUTextureFormat_BGRA8UnormSrgb ||
+        format == WGPUTextureFormat_RGBA8UnormSrgb;
+}
+
+/** Create an image of a chain: an HDR image, or one in display range with a view that renders
+ * and samples it in linear and one that reads its sRGB encoded values.
+ *
+ * @param gpu The backend
+ * @param ft The images, at their render size
+ * @param image The image
+ */
+static void box_gpu_fx_image_create(
+    box_gpu_t *gpu,
+    box_gpu_fx_target_t *ft,
+    box_gpu_fx_image_t image)
+{
+    bool ldr = image >= BOX_GPU_FX_LDR;
+    WGPUTextureFormat view_format = BOX_GPU_FX_LDR_VIEW_FORMAT;
+    ft->images[image] = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
+        .usage = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_TextureBinding |
+            (ldr ? WGPUTextureUsage_None : WGPUTextureUsage_CopySrc),
+        .dimension = WGPUTextureDimension_2D,
+        .size = { (uint32_t)ft->width, (uint32_t)ft->height, 1 },
+        .format = ldr ? BOX_GPU_FX_LDR_FORMAT : BOX_GPU_HDR_FORMAT,
+        .mipLevelCount = 1,
+        .sampleCount = 1,
+        .viewFormatCount = ldr ? 1 : 0,
+        .viewFormats = ldr ? &view_format : NULL
     });
-done:
-    return result;
-}
-
-/** Create the area and search textures of the device and the edge and weight images of the
- * target when they do not exist yet.
- *
- * @param gpu The backend
- * @param ft The images of the target, at its render size
- */
-static void box_gpu_fx_smaa_images(
-    box_gpu_t *gpu,
-    box_gpu_fx_target_t *ft)
-{
-    box_gpu_effects_t *fx = gpu->effects;
-    if (!fx->smaa_area) {
-        fx->smaa_area = box_gpu_smaa_area(gpu);
-        fx->smaa_area_view = wgpuTextureCreateView(fx->smaa_area, NULL);
-        fx->smaa_search = box_gpu_smaa_search(gpu);
-        fx->smaa_search_view = wgpuTextureCreateView(fx->smaa_search, NULL);
-    }
-
-    if (!ft->smaa_edges) {
-        ft->smaa_edges = box_gpu_fx_texture(gpu, (uint32_t)ft->width, (uint32_t)ft->height,
-            BOX_GPU_SMAA_EDGES_FORMAT, 1);
-        ft->smaa_edges_view = wgpuTextureCreateView(ft->smaa_edges, NULL);
-        ft->smaa_weights = box_gpu_fx_texture(gpu, (uint32_t)ft->width, (uint32_t)ft->height,
-            BOX_GPU_SMAA_WEIGHTS_FORMAT, 1);
-        ft->smaa_weights_view = wgpuTextureCreateView(ft->smaa_weights, NULL);
-    }
-}
-
-/** Record the passes of SMAA 1x: the color edges of the image into the edge image, the
- * blending weights of the edges into the weight image, then the image blended with its
- * neighbors by the weights into the output.
- *
- * @param gpu The backend
- * @param ctx The chain
- * @param e The pass
- * @return Whether the image was written to the output
- */
-static bool box_gpu_fx_smaa(
-    box_gpu_t *gpu,
-    const box_gpu_fx_ctx_t *ctx,
-    const box_render_effect_t *e)
-{
-    box_gpu_fx_target_t *ft = ctx->ft;
-    const Smaa *a = &e->smaa;
-    box_gpu_fx_state_t *s = box_gpu_fx_state(gpu, ctx, e->entity, (int32_t)e->kind);
-    float w = (float)(ft->width > 0 ? ft->width : 1);
-    float h = (float)(ft->height > 0 ? ft->height : 1);
-    box_gpu_smaa_uniforms_t u = {
-        .metrics = { 1.0f / w, 1.0f / h, w, h },
-        .params = { a->threshold, (float)a->max_search_steps,
-            (float)a->max_search_steps_diag, (float)a->corner_rounding / 100.0f }
-    };
-    bool result = false;
-    box_gpu_fx_uniforms(gpu, s, &u, sizeof(u));
-    box_gpu_fx_smaa_images(gpu, ft);
-    WGPUBindGroupEntry entries[4] = {
-        { .binding = 3, .textureView = gpu->effects->placeholder_view },
-        { .binding = 4, .textureView = gpu->effects->smaa_area_view },
-        { .binding = 5, .textureView = gpu->effects->smaa_search_view },
-        { .binding = 6, .textureView = gpu->effects->placeholder_view }
-    };
-    box_gpu_fx_pass_t pass = {
-        .shader = BOX_RENDER_SHADER_SMAA,
-        .vertex = "edges_vs",
-        .entry = "edges",
-        .input = ctx->input,
-        .uniforms = s->uniforms,
-        .entries = entries,
-        .entry_count = 4,
-        .output = ft->smaa_edges_view,
-        .format = BOX_GPU_SMAA_EDGES_FORMAT,
-        .blend = BOX_GPU_FX_REPLACE
-    };
-    if (!box_gpu_fx_draw(gpu, ctx, &pass)) {
+    if (!ldr) {
+        ft->views[image] = wgpuTextureCreateView(ft->images[image], NULL);
         goto done;
     }
 
-    entries[0].textureView = ft->smaa_edges_view;
-    pass.vertex = "weights_vs";
-    pass.entry = "weights";
-    pass.output = ft->smaa_weights_view;
-    pass.format = BOX_GPU_SMAA_WEIGHTS_FORMAT;
-    if (!box_gpu_fx_draw(gpu, ctx, &pass)) {
-        goto done;
-    }
-
-    entries[3].textureView = ft->smaa_weights_view;
-    pass.vertex = "blend_vs";
-    pass.entry = "blend";
-    pass.output = ctx->output;
-    pass.format = ctx->format;
-    pass.blend = ctx->blend;
-    result = box_gpu_fx_draw(gpu, ctx, &pass);
+    ft->views[image] = wgpuTextureCreateView(ft->images[image], &(WGPUTextureViewDescriptor){
+        .format = view_format,
+        .dimension = WGPUTextureViewDimension_2D,
+        .mipLevelCount = 1,
+        .arrayLayerCount = 1,
+        .aspect = WGPUTextureAspect_All
+    });
+    ft->encoded[image] = wgpuTextureCreateView(ft->images[image], NULL);
 done:
-    return result;
+    return;
 }
 
-/** Get the HDR images of a target, created or resized to its render size, and mark them as
- * used by the packet. The bind groups the passes of the last packet that used them did not use
- * are released.
+/** Get the images of a target, the HDR images created or resized to its render size, and mark
+ * them as used by the packet. The bind groups the passes of the last packet that used them did
+ * not use are released.
  *
  * @param gpu The backend
  * @param t The target
@@ -1358,7 +1565,6 @@ static box_gpu_fx_target_t* box_gpu_fx_target(
     const box_render_packet_t *packet)
 {
     box_gpu_fx_target_t *result = t->effects;
-    int32_t i;
     if (!result) {
         result = ecs_os_calloc_t(box_gpu_fx_target_t);
         ecs_vec_init_t(NULL, &result->groups, box_gpu_cached_group_t, 0);
@@ -1370,32 +1576,17 @@ static box_gpu_fx_target_t* box_gpu_fx_target(
         result->frame = packet->frame;
     }
 
-    if (result->hdr[0] && result->width == t->desc.render_width &&
+    if (result->images[BOX_GPU_FX_HDR] && result->width == t->desc.render_width &&
         result->height == t->desc.render_height)
     {
         goto done;
     }
 
-    box_gpu_texture_release(&result->hdr[0], &result->hdr_views[0]);
-    box_gpu_texture_release(&result->hdr[1], &result->hdr_views[1]);
-    box_gpu_texture_release(&result->smaa_edges, &result->smaa_edges_view);
-    box_gpu_texture_release(&result->smaa_weights, &result->smaa_weights_view);
-    box_gpu_fx_dof_release(result);
+    box_gpu_fx_images_release(result);
     result->width = t->desc.render_width;
     result->height = t->desc.render_height;
-    for (i = 0; i < 2; i ++) {
-        result->hdr[i] = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
-            .usage = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_TextureBinding |
-                WGPUTextureUsage_CopySrc,
-            .dimension = WGPUTextureDimension_2D,
-            .size = { (uint32_t)result->width, (uint32_t)result->height, 1 },
-            .format = BOX_GPU_HDR_FORMAT,
-            .mipLevelCount = 1,
-            .sampleCount = 1
-        });
-        result->hdr_views[i] = wgpuTextureCreateView(result->hdr[i], NULL);
-    }
-
+    box_gpu_fx_image_create(gpu, result, BOX_GPU_FX_HDR);
+    box_gpu_fx_image_create(gpu, result, BOX_GPU_FX_HDR_NEXT);
 done:
     return result;
 }
@@ -1415,7 +1606,7 @@ WGPUTextureView box_gpu_effects_begin(
     }
 
     fx->current = box_gpu_fx_target(gpu, t, packet);
-    result = fx->current->hdr_views[0];
+    result = fx->current->views[BOX_GPU_FX_HDR];
 done:
     return result;
 }
@@ -1425,67 +1616,111 @@ WGPUTexture box_gpu_effects_image(
 {
     box_gpu_effects_t *fx = gpu->effects;
 
-    return fx && fx->current ? fx->current->hdr[0] : NULL;
+    return fx && fx->current ? fx->current->images[BOX_GPU_FX_HDR] : NULL;
 }
 
-/** Record a color grading pass, with its strip LUT once the backend has the image.
+/** Add the step of a color grading pass to the steps of a chain, with its strip LUT once the
+ * backend has the image.
  *
  * @param gpu The backend
- * @param ctx The chain
+ * @param ctx The chain, whose steps have no grading
  * @param e The pass
- * @return Whether the pass was recorded
  */
-static bool box_gpu_fx_grading(
+static void box_gpu_fx_grading(
     box_gpu_t *gpu,
     const box_gpu_fx_ctx_t *ctx,
     const box_render_effect_t *e)
 {
-    box_gpu_grading_uniforms_t u;
-    box_gpu_fx_state_t *s = box_gpu_fx_state(gpu, ctx, e->entity, (int32_t)e->kind);
-    WGPUTextureView lut = box_gpu_fx_grading_fill(gpu, e, &u);
-    box_gpu_fx_uniforms(gpu, s, &u, sizeof(u));
-
-    return box_gpu_fx_draw(gpu, ctx, &(box_gpu_fx_pass_t){
-        .shader = BOX_RENDER_SHADER_GRADING,
-        .entry = "fs",
-        .input = ctx->input,
-        .aux = lut,
-        .uniforms = s->uniforms,
-        .output = ctx->output,
-        .format = ctx->format,
-        .blend = ctx->blend
-    });
+    box_gpu_fx_program_t *p = ctx->program;
+    p->lut = box_gpu_fx_grading_fill(gpu, e, &p->u.grading);
+    box_gpu_fx_step_add(p, BOX_GPU_POST_GRADING);
 }
 
-/** Record a vignette pass.
+/** Add the step of a vignette pass to the steps of a chain.
+ *
+ * @param ctx The chain, whose steps have no vignette
+ * @param e The pass
+ */
+static void box_gpu_fx_vignette(
+    const box_gpu_fx_ctx_t *ctx,
+    const box_render_effect_t *e)
+{
+    box_gpu_fx_vignette_fill(ctx, e, &ctx->program->u.vignette);
+    box_gpu_fx_step_add(ctx->program, BOX_GPU_POST_VIGNETTE);
+}
+
+/** Get the kinds of the steps an effect pass adds, 0 for a pass that reads the neighbors of
+ * its pixels and writes an image.
+ *
+ * @param e The pass
+ * @return Kind bits of box_gpu_fx_step_kind
+ */
+static uint32_t box_gpu_fx_effect_kinds(
+    const box_render_effect_t *e)
+{
+    uint32_t result = 0;
+    switch (e->kind) {
+    case BOX_RENDER_EFFECT_TONEMAP:
+        result = box_gpu_fx_step_kind(BOX_GPU_POST_PBR_NEUTRAL) |
+            (e->exposure ? box_gpu_fx_step_kind(BOX_GPU_POST_EXPOSURE) : 0);
+        break;
+    case BOX_RENDER_EFFECT_EXPOSURE:
+        result = box_gpu_fx_step_kind(BOX_GPU_POST_EXPOSURE);
+        break;
+    case BOX_RENDER_EFFECT_BLOOM:
+        result = box_gpu_fx_step_kind(BOX_GPU_POST_BLOOM);
+        break;
+    case BOX_RENDER_EFFECT_FOG:
+        result = box_gpu_fx_step_kind(BOX_GPU_POST_FOG);
+        break;
+    case BOX_RENDER_EFFECT_GRADING:
+        result = box_gpu_fx_step_kind(BOX_GPU_POST_GRADING);
+        break;
+    case BOX_RENDER_EFFECT_VIGNETTE:
+        result = box_gpu_fx_step_kind(BOX_GPU_POST_VIGNETTE);
+        break;
+    default:
+        break;
+    }
+
+    return result;
+}
+
+/** Add the steps of a pointwise effect pass to the steps of a chain.
  *
  * @param gpu The backend
- * @param ctx The chain
+ * @param ctx The chain, whose steps have none of the kinds of the pass, and none at all before
+ * a bloom
  * @param e The pass
- * @return Whether the pass was recorded
  */
-static bool box_gpu_fx_vignette(
+static void box_gpu_fx_steps(
     box_gpu_t *gpu,
     const box_gpu_fx_ctx_t *ctx,
     const box_render_effect_t *e)
 {
-    box_gpu_vignette_uniforms_t u;
-    box_gpu_fx_state_t *s = box_gpu_fx_state(gpu, ctx, e->entity, (int32_t)e->kind);
-    box_gpu_fx_vignette_fill(ctx, e, &u);
-    box_gpu_fx_uniforms(gpu, s, &u, sizeof(u));
-
-    return box_gpu_fx_draw(gpu, ctx, &(box_gpu_fx_pass_t){
-        .shader = BOX_RENDER_SHADER_VIGNETTE,
-        .entry = "fs",
-        .input = ctx->input,
-        .uniforms = s->uniforms,
-        .output = ctx->output,
-        .format = ctx->format,
-        .blend = ctx->blend
-    });
+    switch (e->kind) {
+    case BOX_RENDER_EFFECT_TONEMAP:
+    case BOX_RENDER_EFFECT_EXPOSURE:
+        box_gpu_fx_tonemap(gpu, ctx, e);
+        break;
+    case BOX_RENDER_EFFECT_BLOOM:
+        box_gpu_fx_bloom(gpu, ctx, e);
+        break;
+    case BOX_RENDER_EFFECT_FOG:
+        box_gpu_fx_fog(gpu, ctx, e);
+        break;
+    case BOX_RENDER_EFFECT_GRADING:
+        box_gpu_fx_grading(gpu, ctx, e);
+        break;
+    case BOX_RENDER_EFFECT_VIGNETTE:
+        box_gpu_fx_vignette(ctx, e);
+        break;
+    default:
+        break;
+    }
 }
 
-/** Record one effect pass of a chain.
+/** Record a pass that reads the neighbors of its pixels.
  *
  * @param gpu The backend
  * @param ctx The chain
@@ -1499,27 +1734,11 @@ static bool box_gpu_fx_effect(
 {
     bool result = false;
     switch (e->kind) {
-    case BOX_RENDER_EFFECT_TONEMAP:
-    case BOX_RENDER_EFFECT_EXPOSURE:
-        result = box_gpu_fx_tonemap(gpu, ctx, e, NULL, NULL);
-        break;
-    case BOX_RENDER_EFFECT_BLOOM:
-        result = box_gpu_fx_bloom(gpu, ctx, e);
-        break;
-    case BOX_RENDER_EFFECT_FOG:
-        result = box_gpu_fx_fog(gpu, ctx, e);
-        break;
     case BOX_RENDER_EFFECT_SMAA:
         result = box_gpu_fx_smaa(gpu, ctx, e);
         break;
     case BOX_RENDER_EFFECT_FXAA:
         result = box_gpu_fx_fxaa(gpu, ctx, e);
-        break;
-    case BOX_RENDER_EFFECT_GRADING:
-        result = box_gpu_fx_grading(gpu, ctx, e);
-        break;
-    case BOX_RENDER_EFFECT_VIGNETTE:
-        result = box_gpu_fx_vignette(gpu, ctx, e);
         break;
     case BOX_RENDER_EFFECT_CHROMATIC_ABERRATION:
         result = box_gpu_fx_chromatic_aberration(gpu, ctx, e);
@@ -1534,42 +1753,71 @@ static bool box_gpu_fx_effect(
     return result;
 }
 
-/** Get the color grading and vignette passes that follow a tone map pass of a view, which the
- * tone map pass applies itself.
+/** The images a chain reads and writes as it runs */
+typedef struct box_gpu_fx_run_t {
+    box_gpu_fx_ctx_t ctx;           /**< The chain */
+    box_gpu_fx_image_t image;       /**< The image so far */
+    bool display;                   /**< The chain tone mapped, so its images after the steps are
+                                     *   in display range */
+    bool ldr;                       /**< Images in display range are 8 bits per channel */
+    WGPUTextureView color;          /**< The target */
+    box_gpu_fx_blend_t final;       /**< How the last pass writes the target */
+} box_gpu_fx_run_t;
+
+/** Point a chain at the image it reads, and at the next image or the target it writes.
  *
- * @param packet The packet
- * @param v The view
- * @param i Index of the pass among the effects of the view
- * @param grading Receives the grading pass, NULL for none
- * @param vignette Receives the vignette pass, NULL for none
- * @return Passes after the pass that it applies
+ * @param gpu The backend
+ * @param r The chain
+ * @param last Whether it writes the target
+ * @param ldr Whether the image it writes is one in display range of 8 bits per channel
+ * @return The image it writes, BOX_GPU_FX_IMAGES for the target
  */
-static int32_t box_gpu_fx_fused(
-    const box_render_packet_t *packet,
-    const box_render_view_t *v,
-    int32_t i,
-    const box_render_effect_t **grading,
-    const box_render_effect_t **vignette)
+static box_gpu_fx_image_t box_gpu_fx_output(
+    box_gpu_t *gpu,
+    box_gpu_fx_run_t *r,
+    bool last,
+    bool ldr)
 {
-    const box_render_effect_t *e = ecs_vec_get_t(
-        &packet->effects, box_render_effect_t, v->effect_first + i);
-    int32_t result = 0;
-    if (e->kind != BOX_RENDER_EFFECT_TONEMAP) {
+    box_gpu_fx_ctx_t *ctx = &r->ctx;
+    box_gpu_fx_target_t *ft = ctx->ft;
+    box_gpu_fx_image_t result = BOX_GPU_FX_IMAGES;
+    ctx->input = ft->views[r->image];
+    ctx->input_encoded = ft->encoded[r->image];
+    if (last) {
+        ctx->output = r->color;
+        ctx->format = ctx->t->format;
+        ctx->blend = r->final;
         goto done;
     }
 
-    if (i + result + 1 < v->effect_count && e[result + 1].kind == BOX_RENDER_EFFECT_GRADING) {
-        result ++;
-        *grading = &e[result];
+    box_gpu_fx_image_t first = ldr ? BOX_GPU_FX_LDR : BOX_GPU_FX_HDR;
+    result = r->image == first ? (box_gpu_fx_image_t)(first + 1) : first;
+    if (!ft->images[result]) {
+        box_gpu_fx_image_create(gpu, ft, result);
     }
 
-    if (i + result + 1 < v->effect_count && e[result + 1].kind == BOX_RENDER_EFFECT_VIGNETTE) {
-        result ++;
-        *vignette = &e[result];
-    }
-
+    ctx->output = ft->views[result];
+    ctx->format = ldr ? BOX_GPU_FX_LDR_VIEW_FORMAT : BOX_GPU_HDR_FORMAT;
+    ctx->blend = BOX_GPU_FX_REPLACE;
 done:
     return result;
+}
+
+/** Resolve the steps of a chain into its next image, or into the target.
+ *
+ * @param gpu The backend
+ * @param r The chain
+ * @param last Whether it writes the target
+ */
+static void box_gpu_fx_resolve_into(
+    box_gpu_t *gpu,
+    box_gpu_fx_run_t *r,
+    bool last)
+{
+    box_gpu_fx_image_t next = box_gpu_fx_output(gpu, r, last, r->display && r->ldr);
+    if (box_gpu_fx_resolve(gpu, &r->ctx) && next != BOX_GPU_FX_IMAGES) {
+        r->image = next;
+    }
 }
 
 void box_gpu_effects_run(
@@ -1583,59 +1831,62 @@ void box_gpu_effects_run(
 {
     box_gpu_effects_t *fx = gpu->effects;
     box_gpu_fx_target_t *ft = fx ? fx->current : NULL;
-    box_gpu_fx_blend_t final = v->clear.enabled ? BOX_GPU_FX_REPLACE : BOX_GPU_FX_OVER;
-    int32_t i, current = 0;
+    box_gpu_fx_program_t program = {0};
+    int32_t i;
     bool written = false;
     if (!ft) {
         goto done;
     }
 
-    box_gpu_fx_ctx_t ctx = {
-        .t = t,
-        .ft = ft,
-        .state = box_gpu_view_state(gpu, t, v),
-        .encoder = encoder,
-        .packet = packet,
-        .v = v,
-        .view_offset = (uint64_t)slot * BOX_GPU_VIEW_STRIDE
+    box_gpu_fx_run_t r = {
+        .ctx = {
+            .t = t,
+            .ft = ft,
+            .state = box_gpu_view_state(gpu, t, v),
+            .encoder = encoder,
+            .packet = packet,
+            .v = v,
+            .view_offset = (uint64_t)slot * BOX_GPU_VIEW_STRIDE,
+            .program = &program
+        },
+        .image = BOX_GPU_FX_HDR,
+        .ldr = box_gpu_fx_ldr_target(t->format),
+        .color = color,
+        .final = v->clear.enabled ? BOX_GPU_FX_REPLACE : BOX_GPU_FX_OVER
     };
     for (i = 0; i < v->effect_count; i ++) {
         const box_render_effect_t *e = ecs_vec_get_t(
             &packet->effects, box_render_effect_t, v->effect_first + i);
         bool last = i == v->effect_count - 1;
-        const box_render_effect_t *grading = NULL, *vignette = NULL;
-        int32_t fused = box_gpu_fx_fused(packet, v, i, &grading, &vignette);
-        if (fused) {
-            last = i + fused == v->effect_count - 1;
-        }
-
-        ctx.input = ft->hdr_views[current];
-        ctx.output = last ? color : ft->hdr_views[current ^ 1];
-        ctx.format = last ? t->format : BOX_GPU_HDR_FORMAT;
-        ctx.blend = last ? final : BOX_GPU_FX_REPLACE;
+        uint32_t kinds = box_gpu_fx_effect_kinds(e);
         if (!i && e->kind == BOX_RENDER_EFFECT_FOG && box_gpu_fog_volumes_height_fog(gpu, t, v)) {
             continue;
         }
 
-        if (fused && box_gpu_fx_tonemap(gpu, &ctx, e, grading, vignette)) {
-            i += fused;
-        } else if (fused || !box_gpu_fx_effect(gpu, &ctx, e)) {
+        bool reads = !kinds || e->kind == BOX_RENDER_EFFECT_BLOOM;
+        if ((reads && program.count) || (program.kinds & kinds)) {
+            box_gpu_fx_resolve_into(gpu, &r, false);
+        }
+
+        if (kinds) {
+            r.ctx.input = ft->views[r.image];
+            r.ctx.input_encoded = ft->encoded[r.image];
+            box_gpu_fx_steps(gpu, &r.ctx, e);
+
+            r.display |= e->kind == BOX_RENDER_EFFECT_TONEMAP;
             continue;
         }
 
-        if (last) {
-            written = true;
-        } else {
-            current ^= 1;
+        bool ldr = r.image >= BOX_GPU_FX_LDR;
+        box_gpu_fx_image_t next = box_gpu_fx_output(gpu, &r, last, ldr);
+        if (box_gpu_fx_effect(gpu, &r.ctx, e)) {
+            written = last;
+            r.image = last ? r.image : next;
         }
     }
 
     if (!written) {
-        ctx.input = ft->hdr_views[current];
-        ctx.output = color;
-        ctx.format = t->format;
-        ctx.blend = final;
-        box_gpu_fx_tonemap(gpu, &ctx, NULL, NULL, NULL);
+        box_gpu_fx_resolve_into(gpu, &r, true);
     }
 
     fx->current = NULL;

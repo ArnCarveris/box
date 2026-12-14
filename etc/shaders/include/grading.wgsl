@@ -1,6 +1,12 @@
-// The color grading of grading.wgsl as a function of its uniforms, which the tone map pass
-// applies too when a grading pass follows it (tonemap.wgsl). The includer includes effect.wgsl
-// first.
+// Color grading: white balance and exposure as one matrix, contrast, saturation, vibrance,
+// lift/gamma/gain and a 2D strip LUT, in that order. A step at its default is skipped, so the
+// defaults leave the image as is. A step of the resolve pass (post.wgsl), which declares
+// post_sampler, the linear clamp sampler the LUT is read with.
+//
+// The LUT is N slices of NxN side by side: red to the right within a slice, green downward, blue
+// from slice to slice. It is sampled as stored, sRGB encoded, with bilinear filtering within the
+// two nearest slices blended by blue, on the color clamped to 0..1 and encoded, and its result is
+// decoded back to linear.
 #pragma once
 #include "color.wgsl"
 
@@ -19,7 +25,7 @@ struct Grading {
     inv_gamma: vec4f,
 };
 
-@group(0) @binding(4) var lut_texture: texture_2d<f32>;
+@group(0) @binding(22) var lut_texture: texture_2d<f32>;
 
 // Log2 of the middle grey contrast pivots around in HDR
 const LOG_GREY: f32 = -2.4739312;
@@ -34,7 +40,7 @@ fn saturate_color(c: vec3f, amount: f32) -> vec3f {
 fn lut_slice(e: vec2f, slice: f32, n: f32) -> vec3f {
     let x = (slice * n + e.x * (n - 1.0) + 0.5) / (n * n);
     let y = (e.y * (n - 1.0) + 0.5) / n;
-    return textureSampleLevel(lut_texture, input_sampler, vec2f(x, y), 0.0).rgb;
+    return textureSampleLevel(lut_texture, post_sampler, vec2f(x, y), 0.0).rgb;
 }
 
 fn lut_sample(e: vec3f, n: f32) -> vec3f {

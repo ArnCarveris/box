@@ -147,7 +147,7 @@ until every submitted packet rendered and its captures are written.
 ## Shaders
 
 Engine shaders are entities `box.shader.builtin.<name>` (`shape2d`,
-`shadow`, `cull`, `scatter`, `tonemap`, `bloom`, `smaa`, `gtao`, `fog`, `atmosphere`,
+`shadow`, `cull`, `scatter`, `resolve`, `bloom`, `smaa`, `gtao`, `atmosphere`,
 `debug_grid`, ...) with `Shader {path: "etc/shaders/<name>.wgsl"}`; the mesh shaders are
 `mesh_<hash>`, one per set of defines of `mesh.wgsl`. Most compile only once a batch uses them.
 

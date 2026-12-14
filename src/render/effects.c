@@ -67,15 +67,15 @@ typedef struct box_effects_desc_t {
 
 /** The effect components, in the order their passes run when an entity holds several */
 static const box_effects_desc_t box_effects_descs[] = {
-    { &ecs_id(HeightFog), BOX_RENDER_EFFECT_FOG, BOX_RENDER_SHADER_FOG },
+    { &ecs_id(HeightFog), BOX_RENDER_EFFECT_FOG, BOX_RENDER_SHADER_RESOLVE },
     { &ecs_id(DepthOfField), BOX_RENDER_EFFECT_DEPTH_OF_FIELD, BOX_RENDER_SHADER_DEPTH_OF_FIELD },
     { &ecs_id(Bloom), BOX_RENDER_EFFECT_BLOOM, BOX_RENDER_SHADER_BLOOM },
     { &ecs_id(AutoExposure), BOX_RENDER_EFFECT_EXPOSURE, BOX_RENDER_SHADER_EXPOSURE },
-    { &ecs_id(Tonemap), BOX_RENDER_EFFECT_TONEMAP, BOX_RENDER_SHADER_TONEMAP },
-    { &ecs_id(ColorGrading), BOX_RENDER_EFFECT_GRADING, BOX_RENDER_SHADER_GRADING },
+    { &ecs_id(Tonemap), BOX_RENDER_EFFECT_TONEMAP, BOX_RENDER_SHADER_RESOLVE },
+    { &ecs_id(ColorGrading), BOX_RENDER_EFFECT_GRADING, BOX_RENDER_SHADER_RESOLVE },
     { &ecs_id(ChromaticAberration), BOX_RENDER_EFFECT_CHROMATIC_ABERRATION,
         BOX_RENDER_SHADER_CHROMATIC_ABERRATION },
-    { &ecs_id(Vignette), BOX_RENDER_EFFECT_VIGNETTE, BOX_RENDER_SHADER_VIGNETTE },
+    { &ecs_id(Vignette), BOX_RENDER_EFFECT_VIGNETTE, BOX_RENDER_SHADER_RESOLVE },
     { &ecs_id(Smaa), BOX_RENDER_EFFECT_SMAA, BOX_RENDER_SHADER_SMAA },
     { &ecs_id(Fxaa), BOX_RENDER_EFFECT_FXAA, BOX_RENDER_SHADER_FXAA }
 };
@@ -297,7 +297,7 @@ static bool box_effects_tonemapped(
 }
 
 /** Append an effect pass to the packet and count it for its view. The packet runs the shader
- * of the pass and the tone map shader, which writes the effect output.
+ * of the pass and the resolve shader, which writes the effect output.
  *
  * @param p The packet
  * @param v The view
@@ -317,7 +317,7 @@ static box_render_effect_t* box_effects_append(
     result->entity = e;
     v->effect_count ++;
     box_render_packet_use(p, d->shader);
-    box_render_packet_use(p, BOX_RENDER_SHADER_TONEMAP);
+    box_render_packet_use(p, BOX_RENDER_SHADER_RESOLVE);
 
     return result;
 }

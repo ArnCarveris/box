@@ -1254,12 +1254,20 @@ WGPURenderPipeline box_gpu_render_stage(
         .targetCount = color ? 1 : 0,
         .targets = color ? &target : NULL
     };
+    WGPUStencilFaceState stencil = {
+        .compare = desc->stencil ? desc->stencil : WGPUCompareFunction_Always,
+        .failOp = WGPUStencilOperation_Keep,
+        .depthFailOp = WGPUStencilOperation_Keep,
+        .passOp = desc->stencil_pass ? desc->stencil_pass : WGPUStencilOperation_Keep
+    };
     WGPUDepthStencilState depth = {
         .format = desc->depth_format ? desc->depth_format : BOX_GPU_DEPTH_FORMAT,
         .depthWriteEnabled = desc->depth_write ? WGPUOptionalBool_True : WGPUOptionalBool_False,
-        .depthCompare = desc->depth,
-        .stencilFront = { .compare = WGPUCompareFunction_Always },
-        .stencilBack = { .compare = WGPUCompareFunction_Always },
+        .depthCompare = desc->depth ? desc->depth : WGPUCompareFunction_Always,
+        .stencilFront = stencil,
+        .stencilBack = stencil,
+        .stencilReadMask = desc->stencil ? 0xFF : 0,
+        .stencilWriteMask = desc->stencil_pass == WGPUStencilOperation_Replace ? 0xFF : 0,
         .depthBias = desc->depth_bias,
         .depthBiasSlopeScale = desc->depth_slope
     };
@@ -1278,7 +1286,7 @@ WGPURenderPipeline box_gpu_render_stage(
             .frontFace = WGPUFrontFace_CCW,
             .cullMode = desc->cull
         },
-        .depthStencil = desc->depth != WGPUCompareFunction_Undefined ? &depth : NULL,
+        .depthStencil = desc->depth || desc->stencil ? &depth : NULL,
         .multisample = { .count = 1, .mask = 0xFFFFFFFF },
         .fragment = color || desc->fragment ? &fragment : NULL
     }, desc->groups);
@@ -1357,7 +1365,9 @@ bool box_gpu_compute_set_update(
                 .layout = entries[i].layout,
                 .compute = {
                     .module = s->module,
-                    .entryPoint = { .data = entries[i].entry, .length = WGPU_STRLEN }
+                    .entryPoint = { .data = entries[i].entry, .length = WGPU_STRLEN },
+                    .constantCount = entries[i].constant_count,
+                    .constants = entries[i].constants
                 }
             }, entries[i].groups);
         }

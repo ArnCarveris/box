@@ -444,7 +444,7 @@ static void effects_rgb9e5_decode(
     out[2] = (float)((texel >> 18) & 0x1FFu) * scale;
 }
 
-/** Map a linear color with Tony McMapface, as etc/shaders/tonemap.wgsl does without its dither:
+/** Map a linear color with Tony McMapface, as etc/shaders/include/post.wgsl does without dither:
  * the LUT sampled with trilinear filtering at c / (c + 1), with half texel insets.
  *
  * @param lut The texels of the LUT, as box_render_tony_load returns them
@@ -2487,7 +2487,7 @@ static void grading_saturate(
     }
 }
 
-/** Grade a linear color as etc/shaders/grading.wgsl does.
+/** Grade a linear color as etc/shaders/include/grading.wgsl does.
  *
  * @param g The resolved settings
  * @param display The input is in display range, after a Tonemap
@@ -3035,6 +3035,92 @@ void Effects_vignette_zero_disabled_same_entity(void) {
     ecs_os_free(a);
     ecs_os_free(px);
     ecs_os_free(base);
+    ecs_fini(world);
+}
+
+void Effects_chain_same_effect_twice_applies_twice(void) {
+    // lighting/effects
+    ecs_entity_t camera, view;
+    ecs_world_t *world = vignette_world(&camera, &view, 64, 64, "vignette_twice.png");
+    Vignette value = vignette_defaults();
+    value.radius = 0.4f;
+    value.smoothness = 0.3f;
+    value.intensity = 0.3f;
+    ecs_entity_t first = vignette_effect(world, &value);
+    ecs_entity_t second = vignette_effect(world, &value);
+    ecs_entity_t both[2] = { first, second };
+    unsigned char *once = vignette_frame(world, view, camera, both, 1, 64, 64,
+        "vignette_twice.png");
+    unsigned char *twice = vignette_frame(world, view, camera, both, 2, 64, 64,
+        "vignette_twice.png");
+    box_render_gpu_stats_t before, after;
+    test_bool(box_render_gpu_stats(world, &before), true);
+    ecs_progress(world, 1.0f / 60);
+    box_render_sync(world);
+    test_bool(box_render_gpu_stats(world, &after), true);
+    int32_t passes_twice = after.count.api.render_passes - before.count.api.render_passes;
+    ecs_os_free(vignette_frame(world, view, camera, both, 1, 64, 64, "vignette_twice.png"));
+    test_bool(box_render_gpu_stats(world, &before), true);
+    ecs_progress(world, 1.0f / 60);
+    box_render_sync(world);
+    test_bool(box_render_gpu_stats(world, &after), true);
+    int32_t passes_once = after.count.api.render_passes - before.count.api.render_passes;
+    const int32_t corners[4][2] = {{0, 0}, {63, 0}, {0, 63}, {63, 63}};
+    int32_t i, c;
+    for (i = 0; i < 4; i ++) {
+        const unsigned char *po = vignette_px(once, 64, corners[i][0], corners[i][1]);
+        const unsigned char *pt = vignette_px(twice, 64, corners[i][0], corners[i][1]);
+        for (c = 0; c < 3; c ++) {
+            test_assert(abs((int)po[c] - effects_srgb8(0.7f)) <= 2);
+            test_assert(abs((int)pt[c] - effects_srgb8(0.49f)) <= 2);
+        }
+    }
+
+    test_assert(vignette_px(twice, 64, 32, 32)[0] >= 254);
+    test_int(passes_twice, passes_once + 1);
+
+    ecs_os_free(once);
+    ecs_os_free(twice);
+    ecs_fini(world);
+}
+
+void Effects_chain_pointwise_effects_one_pass(void) {
+    // lighting/effects
+    ecs_entity_t camera, view;
+    ecs_world_t *world = vignette_world(&camera, &view, 64, 64, "pointwise.png");
+    ecs_entity_t cube = effects_cube(world, 0, 1, 8, (Rgb){255, 255, 255});
+    Vignette value = vignette_defaults();
+    ecs_entity_t effects[5] = {
+        ecs_new(world), ecs_new(world), ecs_new(world), ecs_new(world),
+        vignette_effect(world, &value)
+    };
+    ecs_set(world, effects[0], HeightFog, {.density = 0.1f, .falloff = 0, .max_opacity = 1,
+        .color = {255, 160, 80}, .ambient_inscatter = 1});
+    ecs_set(world, effects[1], Bloom, {.intensity = 0.5f, .threshold = 1,
+        .high_pass_frequency = 1, .max_mip_dimension = 512});
+    ecs_add(world, effects[2], Tonemap);
+    ecs_set_ptr(world, effects[3], ColorGrading, (&(ColorGrading){.exposure = 0.5f,
+        .contrast = 1, .saturation = 1, .gamma = {1, 1, 1}, .gain = {1, 1, 1},
+        .lut_strength = 1}));
+    const ecs_entity_t *chains[3] = { &effects[2], &effects[1], effects };
+    int32_t counts[3] = { 1, 4, 5 };
+    int32_t passes[3], k;
+    for (k = 0; k < 3; k ++) {
+        box_render_gpu_stats_t before, after;
+        ecs_os_free(vignette_frame(world, view, camera, chains[k], counts[k], 64, 64,
+            "pointwise.png"));
+        test_bool(box_render_gpu_stats(world, &before), true);
+        ecs_progress(world, 1.0f / 60);
+        box_render_sync(world);
+        test_bool(box_render_gpu_stats(world, &after), true);
+        test_int(after.count.errors, before.count.errors);
+        passes[k] = after.count.api.render_passes - before.count.api.render_passes;
+    }
+
+    test_int(passes[0], passes[1]);
+    test_int(passes[0] + 1, passes[2]);
+
+    ecs_delete(world, cube);
     ecs_fini(world);
 }
 
