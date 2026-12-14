@@ -1,12 +1,17 @@
 // The scene of the browser check of transmission (transmission.mjs), which renders on the main
-// thread, after Transmission_first_frame_not_dark of test/gpu/render. The page opens a window
+// thread, after Transmission_glass_waits_for_snapshot of test/gpu/render. The page opens a window
 // only for a scene with a Surface; its 640x480 points fill the viewport of the check. The camera
 // at the origin looks down -Z at an emissive wall of black albedo that fills the view with one
 // bright flat color, lit by a sun that travels away from the camera. At frame 30 SetAt gives the
 // rough (roughness 1), fully transmissive glass its Box, so it is drawn and requests
-// etc/shaders/transmission.wgsl only then: the browser delivers the compile outcome after the
-// frame, so its first frame is drawn before the downsample pipeline of the snapshot exists. The
-// glass is centered in the view and tinted, which lowers the green of what it lets through.
+// etc/shaders/transmission.wgsl only then: the browser delivers the compile outcomes after the
+// frame, so the glass waits for the compute pipelines of the snapshot. The glass is centered in
+// the view and tinted, which lowers the green of what it lets through.
+//
+// At frame 120 a blue emissive cover moves in front of the glass and hides it, so its occlusion
+// query passes no fragment and no snapshot is taken; at frame 150 it moves behind the camera and
+// the glass shows again. The surface renders at half resolution until frame 180 and at full
+// resolution after, which makes the snapshot anew at the new render size.
 using box.transform
 using box.geometry
 using box.material
@@ -26,7 +31,7 @@ shaders {
 }
 
 window {
-  Surface: {width: 640, height: 480}
+  Surface: {width: 640, height: 480, resolution_scale: 2}
 }
 
 camera {
@@ -65,4 +70,27 @@ glass {
 show_glass {
   SetAt: {frame: 30, entity: glass}
   Box: {3, 3, 0.2}
+}
+
+cover {
+  Position: {0, 0, 20}
+  Box: {4, 4, 0.1}
+  Rgb: {0, 0, 0}
+  PbrMaterial: {metallic: 1, roughness: 1}
+  Emissive: {strength: 1, color: {40, 90, 230}}
+}
+
+hide_glass {
+  SetAt: {frame: 120, entity: cover}
+  Position: {0, 0, -2}
+}
+
+show_glass_again {
+  SetAt: {frame: 150, entity: cover}
+  Position: {0, 0, 20}
+}
+
+full_resolution {
+  SetAt: {frame: 180, entity: window}
+  Surface: {width: 640, height: 480, resolution_scale: 1}
 }

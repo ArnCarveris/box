@@ -66,11 +66,14 @@ struct box_gpu_snapshot_t {
     WGPUBuffer gates;               /**< Gate uniforms of each snapshot, a stride apart */
     WGPUBuffer args;                /**< Dispatch arguments of the snapshot being taken */
     WGPUBindGroup gate_groups[BOX_GPU_TRANSMISSION_SNAPSHOTS]; /**< Gate of each snapshot */
-    WGPUTexture source;             /**< Color texture copy_group reads, NULL for none */
+    WGPUTexture source;             /**< Color texture copy_group reads, held so that no other
+                                     *   texture gets its handle while it is compared, NULL for
+                                     *   none */
     WGPUTextureFormat source_format; /**< Format of the view of the color texture */
     WGPUTextureView source_view;    /**< View of the color texture */
     WGPUBindGroup copy_group;       /**< Copies the color texture into mip 0 */
-    WGPUTextureView depth_source;   /**< Depth view depth_group reads, NULL for none */
+    WGPUTextureView depth_source;   /**< Depth view depth_group reads, held as source is, NULL
+                                     *   for none */
     WGPUBindGroup depth_group;      /**< Copies the depth into the depth copy */
     WGPUTexture glass;              /**< Depth of the nearest transmissive surfaces over the
                                      *   opaque depth, which splits the fog volumes of a view;
@@ -328,8 +331,8 @@ static void box_gpu_snapshot_sources_free(
     BOX_GPU_RELEASE(s->copy_group, wgpuBindGroupRelease);
     BOX_GPU_RELEASE(s->source_view, wgpuTextureViewRelease);
     BOX_GPU_RELEASE(s->depth_group, wgpuBindGroupRelease);
-    s->source = NULL;
-    s->depth_source = NULL;
+    BOX_GPU_RELEASE(s->source, wgpuTextureRelease);
+    BOX_GPU_RELEASE(s->depth_source, wgpuTextureViewRelease);
 }
 
 /** Release a snapshot.
@@ -399,6 +402,8 @@ static void box_gpu_snapshot_sources(
     if (s->source != source || s->source_format != format) {
         BOX_GPU_RELEASE(s->copy_group, wgpuBindGroupRelease);
         BOX_GPU_RELEASE(s->source_view, wgpuTextureViewRelease);
+        BOX_GPU_RELEASE(s->source, wgpuTextureRelease);
+        wgpuTextureAddRef(source);
         s->source = source;
         s->source_format = format;
         s->source_view = box_gpu_texture_level_view(source, format, 0, 1, 0);
@@ -415,6 +420,8 @@ static void box_gpu_snapshot_sources(
 
     if (s->depth_source != depth) {
         BOX_GPU_RELEASE(s->depth_group, wgpuBindGroupRelease);
+        BOX_GPU_RELEASE(s->depth_source, wgpuTextureViewRelease);
+        wgpuTextureViewAddRef(depth);
         s->depth_source = depth;
         WGPUBindGroupEntry entries[2] = {
             { .binding = 5, .textureView = depth },

@@ -9,8 +9,9 @@ import { inflateSync } from 'node:zlib';
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 export const DELTA_TIME = '0.016666667';
 export const CHROME_DEFAULT = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-export const INVALID_WEBGPU =
-  /Invalid (ShaderModule|RenderPipeline|ComputePipeline|CommandBuffer|Buffer|BindGroup|Texture)/;
+export const INVALID_WEBGPU = new RegExp([
+  'Invalid (ShaderModule|RenderPipeline|ComputePipeline|CommandBuffer|Buffer|BindGroup|Texture)',
+  'Destroyed \\w+ .* used in a submit'].join('|'));
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm',
   '.ogg': 'audio/ogg', '.wav': 'audio/wav' };
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
