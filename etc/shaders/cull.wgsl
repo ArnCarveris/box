@@ -530,8 +530,8 @@ fn cull_scan(
 }
 
 // Writes the drawn slots of the jobs of more than one workgroup of a table at their offsets, in
-// slot order: a workgroup per workgroup of the cull_instances list of the table (scan.z, scan.w
-// of them), over each frustum of its job.
+// slot order: a workgroup per workgroup of those jobs, which the table lists after the
+// cull_instances list (scan.z, scan.w of them), over each frustum of its job.
 @compute @workgroup_size(64)
 fn cull_write(
     @builtin(local_invocation_index) local: u32,
@@ -549,7 +549,7 @@ fn cull_write(
     let job = jobs[scan_words[at]];
     let part = scan_words[at + 3u];
     let index = part * 64u + local;
-    if (job_groups == 1u || index >= job.count) {
+    if (index >= job.count) {
         return;
     }
 

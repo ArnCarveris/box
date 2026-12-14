@@ -40,6 +40,12 @@
 
 #ifdef BOX_RENDER_WGPU
 
+/** Bytes of the blocks box_gpu_write_changed compares, a multiple of 4 */
+#define BOX_GPU_WRITE_BLOCK (256)
+
+/** Unchanged bytes between changed blocks that box_gpu_write_changed writes as one */
+#define BOX_GPU_WRITE_GAP (4096)
+
 BOX_GPU_THREAD_LOCAL box_render_gpu_api_t box_gpu_api;
 BOX_GPU_THREAD_LOCAL box_gpu_api_shared_t box_gpu_api_shared;
 BOX_GPU_THREAD_LOCAL WGPUCommandEncoder box_gpu_frame_shared;
@@ -1337,6 +1343,83 @@ void box_gpu_ring_fini(
     ring->used = 0;
 }
 
+/** Find whether a block of bytes differs from the bytes written there last.
+ *
+ * @param w The bytes written last
+ * @param data The bytes
+ * @param at Byte offset of the block in data
+ * @param n Bytes of the block
+ * @return Whether the block differs, or reaches past the bytes written last
+ */
+static bool box_gpu_block_changed(
+    const box_gpu_written_t *w,
+    const uint8_t *data,
+    size_t at,
+    size_t n)
+{
+    return at + n > w->size || ecs_os_memcmp(w->data + at, data + at, (ecs_size_t)n) != 0;
+}
+
+/** Write the blocks of a range of a buffer whose bytes differ from the bytes written there last,
+ * the runs of changed blocks less than BOX_GPU_WRITE_GAP apart as one write.
+ *
+ * @param gpu The backend
+ * @param w The bytes written last at the offset of the range
+ * @param buffer The buffer
+ * @param data The bytes
+ * @param size Bytes of data
+ * @return Whether any block was written
+ */
+static bool box_gpu_write_blocks(
+    box_gpu_t *gpu,
+    const box_gpu_written_t *w,
+    WGPUBuffer buffer,
+    const uint8_t *data,
+    size_t size)
+{
+    size_t at = 0, start = 0, end = 0;
+    bool open = false, result = false;
+    while (at < size) {
+        size_t n = size - at < BOX_GPU_WRITE_BLOCK ? size - at : BOX_GPU_WRITE_BLOCK;
+        bool changed = box_gpu_block_changed(w, data, at, n);
+        if (changed && open && at - end >= BOX_GPU_WRITE_GAP) {
+            box_gpu_queue_write_buffer(gpu->queue, buffer, w->offset + start, data + start,
+                end - start);
+            open = false;
+        }
+
+        if (changed) {
+            start = open ? start : at;
+            end = at + n;
+            open = true;
+            result = true;
+        }
+
+        at += n;
+    }
+
+    if (open) {
+        box_gpu_queue_write_buffer(gpu->queue, buffer, w->offset + start, data + start,
+            end - start);
+    }
+
+    return result;
+}
+
+size_t box_gpu_written_changes(
+    const box_gpu_written_t *w,
+    const void *data,
+    size_t size)
+{
+    size_t at, result = 0;
+    for (at = 0; w->data && at < size; at += BOX_GPU_WRITE_BLOCK) {
+        size_t n = size - at < BOX_GPU_WRITE_BLOCK ? size - at : BOX_GPU_WRITE_BLOCK;
+        result += box_gpu_block_changed(w, data, at, n) ? n : 0;
+    }
+
+    return w->data ? result : size;
+}
+
 bool box_gpu_write_changed(
     box_gpu_t *gpu,
     box_gpu_written_t *w,
@@ -1346,8 +1429,12 @@ bool box_gpu_write_changed(
     const void *data,
     size_t size)
 {
-    bool result = fresh || !w->data || w->size != size || w->offset != offset ||
-        ecs_os_memcmp(w->data, data, (ecs_size_t)size);
+    bool whole = fresh || !w->data || w->offset != offset || (size % 4) != 0;
+    bool result = whole;
+    if (!whole) {
+        result = box_gpu_write_blocks(gpu, w, buffer, data, size);
+    }
+
     if (!result) {
         goto done;
     }
@@ -1361,7 +1448,10 @@ bool box_gpu_write_changed(
     ecs_os_memcpy(w->data, data, (ecs_size_t)size);
     w->size = size;
     w->offset = offset;
-    box_gpu_queue_write_buffer(gpu->queue, buffer, offset, data, size);
+    if (whole) {
+        box_gpu_queue_write_buffer(gpu->queue, buffer, offset, data, size);
+    }
+
 done:
     return result;
 }

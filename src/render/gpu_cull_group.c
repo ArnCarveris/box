@@ -1045,6 +1045,9 @@ done:
  * batch drawn whole and each run of an ordered batch, sorted by box_gpu_cull_sort_cmp. A group
  * keeps the entries it draws, in this order.
  *
+ * A packet whose batches and runs have the keys of the packet the order was sorted for keeps
+ * the order without sorting it again.
+ *
  * @param gpu The backend
  * @param packet The packet
  */
@@ -1055,31 +1058,42 @@ static void box_gpu_cull_order(
     box_gpu_cull_t *c = gpu->cull;
     const box_render_run_t *runs = ecs_vec_first(&packet->runs);
     int32_t i, batches = ecs_vec_count(&packet->batches), count = ecs_vec_count(&packet->runs);
+    int32_t kept = ecs_vec_count(&c->batch_keys);
     if (c->batch_order_mark == gpu->batches->mark) {
         goto done;
     }
 
     c->batch_order_mark = gpu->batches->mark;
-    ecs_vec_clear(&c->batch_order);
-    for (i = 0; i < batches; i ++) {
-        const box_render_batch_t *b = ecs_vec_get_t(&packet->batches, box_render_batch_t, i);
-        if (!b->ordered) {
-            box_gpu_cull_sort_key(b, i,
-                ecs_vec_append_t(NULL, &c->batch_order, box_gpu_cull_sort_t));
+    for (i = 0; i < batches + count; i ++) {
+        int32_t batch = i < batches ? i : runs[i - batches].batch;
+        const box_render_batch_t *b = ecs_vec_get_t(
+            &packet->batches, box_render_batch_t, batch);
+        if (i < batches && b->ordered) {
+            continue;
         }
+
+        box_gpu_cull_sort_t *key = ecs_vec_append_t(NULL, &c->batch_keys, box_gpu_cull_sort_t);
+        ecs_os_memset_t(key, 0, box_gpu_cull_sort_t);
+        box_gpu_cull_sort_key(b, batch, key);
+        key->run = i < batches ? -1 : i - batches;
     }
 
-    for (i = 0; i < count; i ++) {
-        box_gpu_cull_sort_t *key = ecs_vec_append_t(
-            NULL, &c->batch_order, box_gpu_cull_sort_t);
-        box_gpu_cull_sort_key(ecs_vec_get_t(&packet->batches, box_render_batch_t, runs[i].batch),
-            runs[i].batch, key);
-        key->run = i;
+    box_gpu_cull_sort_t *keys = ecs_vec_first(&c->batch_keys);
+    count = ecs_vec_count(&c->batch_keys) - kept;
+    if (count == kept && ecs_vec_count(&c->batch_order) == kept &&
+        !ecs_os_memcmp(keys, keys + kept, kept * ECS_SIZEOF(box_gpu_cull_sort_t)))
+    {
+        ecs_vec_set_count_t(NULL, &c->batch_keys, box_gpu_cull_sort_t, kept);
+        goto done;
     }
 
-    if (ecs_vec_count(&c->batch_order) > 1) {
-        qsort(ecs_vec_first(&c->batch_order), (size_t)ecs_vec_count(&c->batch_order),
-            sizeof(box_gpu_cull_sort_t), box_gpu_cull_sort_cmp);
+    ecs_os_memmove_n(keys, keys + kept, box_gpu_cull_sort_t, count);
+    ecs_vec_set_count_t(NULL, &c->batch_keys, box_gpu_cull_sort_t, count);
+    ecs_vec_set_count_t(NULL, &c->batch_order, box_gpu_cull_sort_t, count);
+    ecs_os_memcpy_n(ecs_vec_first(&c->batch_order), keys, box_gpu_cull_sort_t, count);
+    if (count > 1) {
+        qsort(ecs_vec_first(&c->batch_order), (size_t)count, sizeof(box_gpu_cull_sort_t),
+            box_gpu_cull_sort_cmp);
     }
 
 done:
@@ -1172,6 +1186,8 @@ static void box_gpu_cull_group_add(
         cv->flags = fd->flags & ~BOX_GPU_CULL_HISTORY;
         cv->counter = (uint32_t)(g->first_view + f);
         cv->report = fd->report;
+        int32_t key[4] = { fd->slot, fd->cascade, fd->index, (int32_t)fd->flags };
+        c->plan_key = box_hash_bytes(c->plan_key, key, ECS_SIZEOF(key));
         ecs_map_val_t *index = ecs_map_ensure(&c->view_index,
             BOX_GPU_CULL_VIEW_KEY(fd->slot, fd->cascade));
         if (!*index) {
@@ -1749,6 +1765,7 @@ void box_gpu_cull_reset(
     box_gpu_cull_t *c = gpu->cull;
     ecs_vec_clear(&c->views);
     ecs_map_clear(&c->view_index);
+    c->plan_key = BOX_HASH_SEED;
     ecs_vec_clear(&c->groups);
     ecs_vec_clear(&c->draws);
     ecs_vec_clear(&c->dispatches);

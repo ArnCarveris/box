@@ -342,7 +342,8 @@ void box_gpu_ring_fini(
     box_gpu_ring_t *ring);
 
 /** Write bytes to a range of a buffer that only the backend writes, unless they are the bytes
- * it wrote there last.
+ * it wrote there last. Of a range at the offset written last only the blocks that changed are
+ * written.
  *
  * @param gpu The backend
  * @param w The bytes written last, updated
@@ -359,6 +360,19 @@ bool box_gpu_write_changed(
     bool fresh,
     WGPUBuffer buffer,
     uint64_t offset,
+    const void *data,
+    size_t size);
+
+/** Count the bytes of the blocks box_gpu_write_changed would write for bytes at the offset
+ * written last.
+ *
+ * @param w The bytes written last
+ * @param data The bytes
+ * @param size Bytes of data
+ * @return Bytes of the blocks that differ, size when nothing was written
+ */
+size_t box_gpu_written_changes(
+    const box_gpu_written_t *w,
     const void *data,
     size_t size);
 

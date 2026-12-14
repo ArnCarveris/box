@@ -243,7 +243,8 @@ typedef struct box_gpu_cull_table_t {
     uint32_t uniform;               /**< Byte offset of its uniforms in the uniform buffer */
     uint32_t buffer;                /**< An instance page of its jobs, for group 1 */
     uint32_t entries;               /**< (job, frustum) entries, the workgroups of cull_scan */
-    uint32_t groups;                /**< Workgroups of its jobs, those of cull_write */
+    uint32_t groups;                /**< Workgroups of its jobs of more than one workgroup, those
+                                     *   of cull_write */
 } box_gpu_cull_table_t;
 
 /** One cull_instances dispatch over consecutive parallel jobs of a table that share an
@@ -407,23 +408,49 @@ typedef struct box_gpu_cull_readback_t {
     uint32_t args_words;            /**< Words of draw arguments copied, 0 for none */
 } box_gpu_cull_readback_t;
 
+/** Plans of the cull kept on the gpu at once. A target uploads its plan over the plan with the
+ * same jobs, else over the last plan of the same cull views, so a view whose plan alternates
+ * between a few (cascades rendered on alternate frames) uploads only what changed in each. */
+#define BOX_GPU_CULL_PLANS (4)
+
+/** Buffers of the plan of a page that the cull shader reads */
+typedef struct box_gpu_cull_page_plan_t {
+    WGPUBuffer lists;               /**< Slots of its listed jobs in draw order */
+    WGPUBuffer scan;                /**< Masks, counts and offsets of the workgroups culling it */
+    uint64_t lists_size;            /**< Bytes of the list buffer */
+    uint64_t scan_size;             /**< Bytes of the scan buffer */
+    box_gpu_written_t table_written; /**< Tables last written to the scan buffer */
+    box_gpu_written_t list_written; /**< Slot lists last written to the list buffer */
+    box_gpu_group_t group;          /**< Binds the shared buffers, those of the plan and its own */
+} box_gpu_cull_page_plan_t;
+
 /** Visible slots and slot lists of a group of draws, each bound whole as storage */
 typedef struct box_gpu_cull_page_t {
     WGPUBuffer visible;             /**< Slots of the visible instances of its draws */
-    WGPUBuffer lists;               /**< Slots of its listed jobs in draw order */
-    WGPUBuffer scan;                /**< Masks, counts and offsets of the workgroups culling it */
     uint64_t visible_size;          /**< Bytes of the visible buffer */
-    uint64_t lists_size;            /**< Bytes of the list buffer */
-    uint64_t scan_size;             /**< Bytes of the scan buffer */
     uint32_t scan_used;             /**< Scan words its parallel dispatches and tables use */
     uint32_t table_base;            /**< First scan word of its tables */
     ecs_vec_t table_data;           /**< uint32_t, its tables and workgroup lists */
     ecs_vec_t list_data;            /**< uint32_t, the slot lists of the target */
-    box_gpu_written_t table_written; /**< Tables last written to the scan buffer */
-    box_gpu_written_t list_written; /**< Slot lists last written to the list buffer */
     uint32_t used;                  /**< Visible slots its draws use in the target */
-    box_gpu_group_t group;          /**< Binds the shared buffers and its own */
+    box_gpu_cull_page_plan_t plans[BOX_GPU_CULL_PLANS]; /**< Its buffers in each plan */
 } box_gpu_cull_page_t;
+
+/** Buffers of a plan of the cull that the cull shader reads, of all pages */
+typedef struct box_gpu_cull_plan_t {
+    WGPUBuffer uniforms;            /**< box_gpu_cull_uniforms_t per dispatch */
+    WGPUBuffer jobs;                /**< box_gpu_cull_job_t */
+    WGPUBuffer args;                /**< The draw arguments before the cull, copied over the
+                                     *   argument buffer before the first dispatch */
+    uint64_t uniforms_size;         /**< Bytes of the uniform buffer */
+    uint64_t jobs_size;             /**< Bytes of the job buffer */
+    uint64_t args_size;             /**< Bytes of the argument copy */
+    box_gpu_written_t uniforms_written; /**< Uniforms last written to the uniform buffer */
+    box_gpu_written_t jobs_written; /**< Jobs last written to the job buffer */
+    box_gpu_written_t args_written; /**< Arguments last written to the argument copy */
+    uint64_t key;                   /**< Hash of the cull views of the target that last used it */
+    int64_t used;                   /**< Upload that last used it, 0 for none */
+} box_gpu_cull_plan_t;
 
 /** Slots of one page of visible slots or history words: the 128 MiB storage binding every
  * WebGPU device supports, in 4 byte words */
@@ -570,18 +597,18 @@ typedef struct box_gpu_cull_t {
     WGPUBindGroupLayout hiz_reduce_layout; /**< Binds a level and the level above it */
     WGPUPipelineLayout hiz_first_pipeline_layout; /**< Pipeline layout of the first level */
     WGPUPipelineLayout hiz_reduce_pipeline_layout; /**< Pipeline layout of the other levels */
-    WGPUBuffer uniforms;            /**< box_gpu_cull_uniforms_t per dispatch */
-    WGPUBuffer jobs;                /**< box_gpu_cull_job_t */
     WGPUBuffer args;                /**< Indexed indirect draw arguments, per draw, then the
                                      *   counters of the cull views from counter_base */
-    uint64_t uniforms_size;         /**< Bytes of the uniform buffer */
-    uint64_t jobs_size;             /**< Bytes of the job buffer */
     uint64_t args_size;             /**< Bytes of the argument buffer */
+    box_gpu_cull_plan_t plans[BOX_GPU_CULL_PLANS]; /**< Plans kept on the gpu */
+    int32_t plan;                   /**< Plan of the target uploaded last */
+    uint64_t plan_key;              /**< Hash of the cull views of the target being added */
+    int64_t uploads;                /**< Uploads of a plan so far */
+    uint64_t args_reset;            /**< Bytes to copy from the arguments of the plan before the
+                                     *   next dispatch, 0 for none */
     uint32_t counter_base;          /**< Word of the argument buffer where the counters of the
                                      *   cull views start, after the draw arguments: drawn,
                                      *   frustum culled and range culled instances per view */
-    box_gpu_written_t uniforms_written; /**< Uniforms last written to the uniform buffer */
-    box_gpu_written_t jobs_written; /**< Jobs last written to the job buffer */
     ecs_vec_t pages;                /**< box_gpu_cull_page_t, kept between targets */
     int32_t page_count;             /**< Pages the draws of the target use */
     bool bound;                     /**< A pass uploaded its buffers and bound its pages */
@@ -618,6 +645,9 @@ typedef struct box_gpu_cull_t {
     ecs_vec_t batch_order;          /**< box_gpu_cull_sort_t, every batch drawn whole and every
                                      *   run of the packet in the order of their draws, sorted
                                      *   once per packet (box_gpu_cull_order) */
+    ecs_vec_t batch_keys;           /**< box_gpu_cull_sort_t, the keys batch_order was sorted
+                                     *   from in packet order, which a packet with the same keys
+                                     *   keeps the order of */
     int64_t batch_order_mark;       /**< Resolve of the batches batch_order is sorted for
                                      *   (box_gpu_batches_t.mark), -1 for none */
     ecs_vec_t frustums;             /**< Frustums of the view being added */
