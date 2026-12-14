@@ -60,8 +60,8 @@ bool box_gpu_forward_writes_depth(
     const box_render_batch_t *b,
     bool equal);
 
-/** Check whether the instances of a batch may draw in a pooled draw: an opaque mesh batch of
- * placed records whose vertex stage pulls the vertices of a plain mesh (pool_vertex.wgsl).
+/** Check whether the instances of a batch may draw in a pooled draw: an opaque mesh batch, of
+ * plain meshes or parametric surfaces, whose vertex stage pulls its vertices (pool_vertex.wgsl).
  *
  * @param gpu The backend
  * @param b The batch

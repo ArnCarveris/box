@@ -446,6 +446,7 @@ fn cull_instances(
             atomicStore(&args[scan_words[e + 3u] * ARGS + 1u], total);
             if (total > 0u) {
                 atomicAdd(&args[scan_words[e + 5u]], total);
+                mark_seen(scan_words[e + 3u]);
             }
 
             let early = scan_words[e + 6u];
@@ -468,6 +469,14 @@ fn cull_instances(
         if (ranged > 0u) {
             atomicAdd(&args[frustums[local].flags.x + 2u], ranged);
         }
+    }
+}
+
+// Sets the bit of the draw arguments of a draw that kept an instance, in the words from
+// cull.jobs.w on in a group with a history, which the read back of its draws reads; 0 for none.
+fn mark_seen(draw: u32) {
+    if (cull.jobs.w != 0u) {
+        atomicOr(&args[cull.jobs.w + draw / 32u], 1u << (draw % 32u));
     }
 }
 
@@ -522,6 +531,10 @@ fn cull_scan(
         let total = scan_sums[255];
         atomicStore(&args[scan_words[entry + 3u] * ARGS + 1u], total);
         atomicAdd(&args[scan_words[entry + 5u]], total);
+        if (total > 0u) {
+            mark_seen(scan_words[entry + 3u]);
+        }
+
         let early = scan_words[entry + 6u];
         if (early != 0u && total > 0u) {
             atomicAdd(&args[(early - 1u) * ARGS + 1u], total);

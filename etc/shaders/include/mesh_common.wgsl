@@ -992,7 +992,6 @@ fn mesh_vertex_data(v: VertexIn, d: VertexData) -> VertexOut {
 }
 #endif
 
-#ifndef BOX_SURFACES
 // The vertex stage of a pooled draw of the forward pass (pool_vertex.wgsl).
 @vertex fn vs_pool(p: PooledIn) -> VertexOut {
     let index = pooled_index(p);
@@ -1002,7 +1001,6 @@ fn mesh_vertex_data(v: VertexIn, d: VertexData) -> VertexOut {
     return mesh_vertex(pooled_vertex(p, index));
 #endif
 }
-#endif
 #endif
 #endif
 #endif
@@ -1065,7 +1063,6 @@ fn cutout_vertex_data(v: VertexIn, d: VertexData) -> CutoutOut {
 }
 #endif
 
-#ifndef BOX_SURFACES
 // The vertex of a pooled draw of the alpha tested depth prepass (pool_vertex.wgsl).
 @vertex fn vs_depth_pool(p: PooledIn) -> CutoutOut {
     let index = pooled_index(p);
@@ -1075,7 +1072,6 @@ fn cutout_vertex_data(v: VertexIn, d: VertexData) -> CutoutOut {
     return cutout_vertex(pooled_vertex(p, index));
 #endif
 }
-#endif
 #else
 // The vertex of the depth prepass of a module without an alpha test: per vertex data is read
 // for a WindSway with pivots and for a Skin.
@@ -1092,7 +1088,6 @@ fn cutout_vertex_data(v: VertexIn, d: VertexData) -> CutoutOut {
 #endif
 }
 
-#ifndef BOX_SURFACES
 // The vertex of a pooled draw of the depth prepass (pool_vertex.wgsl).
 @vertex fn vs_depth_pool(p: PooledIn) -> DepthOut {
     let index = pooled_index(p);
@@ -1100,9 +1095,12 @@ fn cutout_vertex_data(v: VertexIn, d: VertexData) -> CutoutOut {
 #ifdef BOX_VERTEX_DATA
     vertex_data(pooled_data(p, index));
 #endif
+#ifdef BOX_SURFACES
+    return depth_out(v.slot, placed_wind(v, place(v)));
+#else
     return depth_out(v.slot, placed_wind(v, place_mesh(v)));
-}
 #endif
+}
 #endif
 #endif
 #endif

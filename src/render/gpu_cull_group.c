@@ -387,6 +387,38 @@ static void box_gpu_cull_lod_dispatches(
     }
 }
 
+/** Place the level or pool jobs a group added after its other jobs in the job data, so a change
+ * of a later group leaves them where they are, and make the dispatches it added point at them
+ * there.
+ *
+ * @param c The cull state
+ * @param jobs The jobs, box_gpu_cull_lod_job_t
+ * @param first First job of the group
+ * @param dispatches Their dispatches, box_gpu_cull_lod_t
+ * @param first_dispatch First dispatch of the group
+ */
+static void box_gpu_cull_lod_place(
+    box_gpu_cull_t *c,
+    const ecs_vec_t *jobs,
+    int32_t first,
+    ecs_vec_t *dispatches,
+    int32_t first_dispatch)
+{
+    int32_t i, count = ecs_vec_count(jobs) - first;
+    uint32_t at = (uint32_t)ecs_vec_count(&c->job_data);
+    if (count) {
+        box_gpu_cull_job_t *out = ecs_vec_grow_t(NULL, &c->job_data, box_gpu_cull_job_t, count);
+        for (i = 0; i < count; i ++) {
+            out[i] = ecs_vec_get_t(jobs, box_gpu_cull_lod_job_t, first + i)->job;
+        }
+    }
+
+    for (i = first_dispatch; i < ecs_vec_count(dispatches); i ++) {
+        box_gpu_cull_lod_t *l = ecs_vec_get_t(dispatches, box_gpu_cull_lod_t, i);
+        l->first = at + l->first - (uint32_t)first;
+    }
+}
+
 /** Start the next page of visible slots of the target.
  *
  * @param c The cull state
@@ -408,7 +440,7 @@ static box_gpu_cull_page_t* box_gpu_cull_page_next(
     ecs_vec_clear(&result->list_data);
     ecs_vec_clear(&result->table_data);
     result->used = 0;
-    result->scan_used = 0;
+    result->scan_used = result->table_room;
     c->page_count ++;
 
     return result;
@@ -483,8 +515,13 @@ static uint32_t box_gpu_cull_job(
     job->history = history;
     job->mask = mask;
     job->fixture = b->fixture ? 1u : 0u;
-    if (b->wind && b->wind_reach > 0.0f) {
-        ecs_os_memcpy(&job->reach, &b->wind_reach, ECS_SIZEOF(float));
+    if (b->wind) {
+        float reach = b->wind_reach > 0.0f ? b->wind_reach : 0.0f;
+        ecs_os_memcpy(&job->reach, &reach, ECS_SIZEOF(float));
+        *ecs_vec_append_t(NULL, &c->reach, box_gpu_cull_reach_t) = (box_gpu_cull_reach_t){
+            .job = result,
+            .batch = draw->batch
+        };
     }
 
     if (c->exclude_page && b->instances == c->exclude_page) {
@@ -778,6 +815,7 @@ static void box_gpu_cull_batch_part(
         d->levels = levels;
         d->first_level = levels > 1 && (cv->flags & BOX_GPU_CULL_CASTERS) ? 1 : 0;
         d->merged = false;
+        d->dormant = false;
         ecs_os_memset_n(d->pool, 0, uint32_t, BOX_LOD_LEVELS_MAX);
         if (levels) {
             d->lod = (uint32_t)(ecs_vec_count(&c->arg_data) / BOX_GPU_DRAW_ARGS);
@@ -981,8 +1019,8 @@ static int32_t box_gpu_cull_phase(
     return result;
 }
 
-/** Get the order of the draws of a cull group: by phase, the opaque meshes by pipeline state and
- * then by material group, else in packet order.
+/** Get the order of the draws of a cull group: by phase, the opaque meshes by pipeline state,
+ * dormant or not, material group and instance group, else in packet order.
  *
  * @param a The first batch
  * @param b The second batch
@@ -999,7 +1037,15 @@ static int box_gpu_cull_sort_cmp(
     }
 
     if (!result) {
+        result = (sa->dormant > sb->dormant) - (sa->dormant < sb->dormant);
+    }
+
+    if (!result) {
         result = (sa->material > sb->material) - (sa->material < sb->material);
+    }
+
+    if (!result) {
+        result = (sa->bind > sb->bind) - (sa->bind < sb->bind);
     }
 
     if (!result) {
@@ -1015,15 +1061,18 @@ static int box_gpu_cull_sort_cmp(
 
 /** Describe a batch a cull group draws for the order of its draws.
  *
+ * @param gpu The backend
  * @param b The batch
  * @param batch Index of the batch in the packet
  * @param out Receives the description
  */
 static void box_gpu_cull_sort_key(
+    box_gpu_t *gpu,
     const box_render_batch_t *b,
     int32_t batch,
     box_gpu_cull_sort_t *out)
 {
+    const box_gpu_batch_t *r = box_gpu_batch_at(gpu, batch);
     out->phase = box_gpu_cull_phase(b);
     out->batch = batch;
     out->run = -1;
@@ -1033,10 +1082,13 @@ static void box_gpu_cull_sort_key(
         goto done;
     }
 
-    out->state = ((uint64_t)b->pipeline << 40) | ((uint64_t)b->texture_blend << 39) |
-        ((uint64_t)b->surface << 38) | ((uint64_t)(b->back_face != BackFaceCull) << 37) |
+    out->state = ((uint64_t)b->depth << 52) | ((uint64_t)b->pipeline << 40) |
+        ((uint64_t)b->texture_blend << 39) | ((uint64_t)b->surface << 38) |
+        ((uint64_t)(b->back_face != BackFaceCull) << 37) | ((uint64_t)r->data << 36) |
         b->features;
     out->material = b->binding;
+    out->bind = ((uint64_t)b->instances << 32) | (uint32_t)(r->mesh ? r->mesh->page + 1 : 0);
+    out->dormant = box_gpu_cull_batch_dormant(gpu, batch);
 done:
     return;
 }
@@ -1046,7 +1098,8 @@ done:
  * keeps the entries it draws, in this order.
  *
  * A packet whose batches and runs have the keys of the packet the order was sorted for keeps
- * the order without sorting it again.
+ * the order without sorting it again, and one the cull draws the same as the packet before
+ * (box_gpu_cull_packet) without finding them again.
  *
  * @param gpu The backend
  * @param packet The packet
@@ -1059,11 +1112,14 @@ static void box_gpu_cull_order(
     const box_render_run_t *runs = ecs_vec_first(&packet->runs);
     int32_t i, batches = ecs_vec_count(&packet->batches), count = ecs_vec_count(&packet->runs);
     int32_t kept = ecs_vec_count(&c->batch_keys);
-    if (c->batch_order_mark == gpu->batches->mark) {
+    uint64_t serials[2] = { c->packet_serial, c->dormant_serial };
+    uint64_t serial = box_hash_bytes(BOX_HASH_SEED, serials, ECS_SIZEOF(serials));
+    if (c->batch_order_mark == gpu->batches->mark || c->batch_order_serial == serial) {
         goto done;
     }
 
     c->batch_order_mark = gpu->batches->mark;
+    c->batch_order_serial = serial;
     for (i = 0; i < batches + count; i ++) {
         int32_t batch = i < batches ? i : runs[i - batches].batch;
         const box_render_batch_t *b = ecs_vec_get_t(
@@ -1074,7 +1130,7 @@ static void box_gpu_cull_order(
 
         box_gpu_cull_sort_t *key = ecs_vec_append_t(NULL, &c->batch_keys, box_gpu_cull_sort_t);
         ecs_os_memset_t(key, 0, box_gpu_cull_sort_t);
-        box_gpu_cull_sort_key(b, batch, key);
+        box_gpu_cull_sort_key(gpu, b, batch, key);
         key->run = i < batches ? -1 : i - batches;
     }
 
@@ -1129,6 +1185,133 @@ static int32_t box_gpu_cull_runs(
     return result;
 }
 
+/** Find the frustums of a cull group that draw each batch of the packet (box_gpu_cull_t.masks)
+ * and those that skip it by its bounds (skips), and count the draws of each frustum.
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ * @param scene Scene the frustums draw
+ * @param frustums The frustums
+ * @param count Frustums
+ * @param hist The frustum with a history, which keeps a job for what it skips, -1 for none
+ * @param counts Receives the draws of each frustum, added to
+ * @param skipped Receives the batches each frustum skips, added to
+ * @param untested Receives the instances of those each frustum leaves untested, added to
+ */
+static void box_gpu_cull_group_masks(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet,
+    ecs_entity_t scene,
+    const box_gpu_cull_desc_t *frustums,
+    int32_t count,
+    int32_t hist,
+    int32_t *counts,
+    int32_t *skipped,
+    int32_t *untested)
+{
+    box_gpu_cull_t *c = gpu->cull;
+    int32_t i, f, batches = ecs_vec_count(&packet->batches);
+    ecs_vec_set_count_t(NULL, &c->masks, uint32_t, batches);
+    ecs_vec_set_count_t(NULL, &c->skips, uint32_t, batches);
+    uint32_t *masks = ecs_vec_first(&c->masks);
+    uint32_t *skips = ecs_vec_first(&c->skips);
+    for (i = 0; i < batches; i ++) {
+        const box_render_batch_t *b = ecs_vec_get_t(&packet->batches, box_render_batch_t, i);
+        uint32_t mask = 0, skip = 0;
+        for (f = 0; f < count; f ++) {
+            if (box_gpu_cull_wants(gpu, b, scene, &frustums[f])) {
+                mask |= 1u << f;
+                if (box_gpu_cull_outside(b, &frustums[f])) {
+                    skip |= 1u << f;
+                }
+            }
+        }
+
+        if (mask && !box_gpu_batch_at(gpu, i)->ready) {
+            mask = 0;
+            skip = 0;
+        }
+
+        for (f = 0; skip && f < count; f ++) {
+            if (!((skip >> f) & 1u)) {
+                continue;
+            }
+
+            skipped[f] ++;
+            if (f != hist) {
+                mask &= ~(1u << f);
+                untested[f] += (int32_t)b->instance_count;
+            }
+        }
+
+        masks[i] = mask;
+        skips[i] = skip;
+        for (f = 0; !b->ordered && f < count; f ++) {
+            counts[f] += (int32_t)(((mask | skip) >> f) & 1u);
+        }
+    }
+
+    const box_render_run_t *runs = ecs_vec_first(&packet->runs);
+    int32_t run_first, run_count = box_gpu_cull_runs(packet, scene, &run_first);
+    for (i = run_first; i < run_first + run_count; i ++) {
+        for (f = 0; f < count; f ++) {
+            counts[f] += (int32_t)((masks[runs[i].batch] >> f) & 1u);
+        }
+    }
+}
+
+void box_gpu_cull_group_frustums(
+    box_gpu_t *gpu,
+    const box_gpu_cull_desc_t *frustums,
+    int32_t count,
+    int32_t first_view,
+    int32_t hist,
+    box_gpu_cull_frustum_t *block)
+{
+    box_gpu_cull_t *c = gpu->cull;
+    int32_t f;
+    ecs_os_memset(block, 0, ECS_SIZEOF(box_gpu_cull_frustum_t) * BOX_GPU_CULL_GROUP_VIEWS);
+    for (f = 0; f < count; f ++) {
+        const box_gpu_cull_desc_t *fd = &frustums[f];
+        int32_t key[4] = { fd->slot, fd->cascade, fd->index, (int32_t)fd->flags };
+        c->plan_key = box_hash_bytes(c->plan_key, key, ECS_SIZEOF(key));
+        ecs_map_val_t *index = ecs_map_ensure(&c->view_index,
+            BOX_GPU_CULL_VIEW_KEY(fd->slot, fd->cascade));
+        if (!*index) {
+            *index = (ecs_map_val_t)(first_view + f + 1);
+        }
+
+        block[f] = fd->frustum;
+        block[f].flags[0] = 0;
+        block[f].flags[1] = (fd->flags & ~BOX_GPU_CULL_HISTORY) |
+            (f == hist ? BOX_GPU_CULL_HISTORY : 0);
+        block[f].flags[3] = 0;
+    }
+}
+
+/** Get the frustum of a cull group with an occlusion history, the first with
+ * BOX_GPU_CULL_HISTORY when the view has a history and a pyramid.
+ *
+ * @param frustums The frustums
+ * @param count Frustums
+ * @param history History of the view, NULL for none
+ * @param hiz Pyramid of the view, NULL for none
+ * @return The frustum, -1 for none
+ */
+static int32_t box_gpu_cull_group_hist(
+    const box_gpu_cull_desc_t *frustums,
+    int32_t count,
+    const box_gpu_cull_history_t *history,
+    const box_gpu_hiz_t *hiz)
+{
+    int32_t f, result = -1;
+    for (f = 0; f < count && result < 0 && history && hiz; f ++) {
+        result = (frustums[f].flags & BOX_GPU_CULL_HISTORY) ? f : -1;
+    }
+
+    return result;
+}
+
 /** Add a cull group: frustums of a scene that one pass tests together, with their cull views,
  * draws, jobs and dispatches.
  *
@@ -1162,11 +1345,23 @@ static void box_gpu_cull_group_add(
     box_gpu_cull_t *c = gpu->cull;
     box_gpu_cull_frustum_t block[BOX_GPU_CULL_GROUP_VIEWS];
     int32_t counts[BOX_GPU_CULL_GROUP_VIEWS] = {0}, filled[BOX_GPU_CULL_GROUP_VIEWS] = {0};
-    int32_t group = ecs_vec_count(&c->groups), hist = -1, total = 0, f, i;
-    int32_t batches = ecs_vec_count(&packet->batches), first = ecs_vec_count(&c->draws);
-    int32_t lod_first = ecs_vec_count(&c->lod_jobs);
+    int32_t skipped[BOX_GPU_CULL_GROUP_VIEWS] = {0}, untested[BOX_GPU_CULL_GROUP_VIEWS] = {0};
+    int32_t group = ecs_vec_count(&c->groups), total = 0, f, i;
+    int32_t hist = box_gpu_cull_group_hist(frustums, count, history, hiz);
+    int32_t first = ecs_vec_count(&c->draws);
+    int32_t lod_first = ecs_vec_count(&c->lod_jobs), lods = ecs_vec_count(&c->lods);
+    int32_t pool_first = ecs_vec_count(&c->pool_jobs), pools = ecs_vec_count(&c->pool_runs);
+    box_gpu_cull_mark_t start;
+    uint64_t key;
     ecs_assert(count > 0 && count <= BOX_GPU_CULL_GROUP_VIEWS, ECS_INTERNAL_ERROR, NULL);
-    ecs_os_memset(block, 0, (ecs_size_t)sizeof(block));
+    box_gpu_cull_packet(gpu, packet);
+    box_gpu_cull_group_masks(gpu, packet, scene, frustums, count, hist, counts, skipped,
+        untested);
+    if (box_gpu_cull_replay(gpu, packet, frustums, count, base, history, hiz, &start, &key)) {
+        goto done;
+    }
+
+    c->rebuilt = true;
     box_gpu_cull_group_t *g = ecs_vec_append_t(NULL, &c->groups, box_gpu_cull_group_t);
     ecs_os_memset_t(g, 0, box_gpu_cull_group_t);
     g->slot = frustums[0].slot;
@@ -1175,7 +1370,9 @@ static void box_gpu_cull_group_add(
     g->view_count = count;
     g->first_dispatch = ecs_vec_count(&c->dispatches);
     g->base = *base;
-    g->history = c->empty_group;
+    g->history = hist >= 0 ? box_gpu_hiz_group(gpu, history, hiz, 0) : c->empty_group;
+    g->occlusion = hist >= 0;
+    box_gpu_cull_group_frustums(gpu, frustums, count, g->first_view, hist, block);
     for (f = 0; f < count; f ++) {
         const box_gpu_cull_desc_t *fd = &frustums[f];
         box_gpu_cull_view_t *cv = ecs_vec_append_t(NULL, &c->views, box_gpu_cull_view_t);
@@ -1183,90 +1380,22 @@ static void box_gpu_cull_group_add(
         cv->view = fd->view;
         cv->slot = fd->slot;
         cv->cascade = fd->cascade;
-        cv->flags = fd->flags & ~BOX_GPU_CULL_HISTORY;
+        cv->flags = block[f].flags[1];
         cv->counter = (uint32_t)(g->first_view + f);
         cv->report = fd->report;
-        int32_t key[4] = { fd->slot, fd->cascade, fd->index, (int32_t)fd->flags };
-        c->plan_key = box_hash_bytes(c->plan_key, key, ECS_SIZEOF(key));
-        ecs_map_val_t *index = ecs_map_ensure(&c->view_index,
-            BOX_GPU_CULL_VIEW_KEY(fd->slot, fd->cascade));
-        if (!*index) {
-            *index = (ecs_map_val_t)(g->first_view + f + 1);
-        }
-
-        if ((fd->flags & BOX_GPU_CULL_HISTORY) && history && hiz && hist < 0) {
-            hist = f;
-            cv->flags |= BOX_GPU_CULL_HISTORY;
-            cv->hiz = hiz;
-            g->history = box_gpu_hiz_group(gpu, history, hiz, 0);
-            g->occlusion = true;
-        }
-
-        block[f] = fd->frustum;
-        block[f].flags[0] = 0;
-        block[f].flags[1] = cv->flags;
-        block[f].flags[3] = 0;
-    }
-
-    g->frustums = box_gpu_cull_uniform(c, block, (uint32_t)sizeof(block));
-    ecs_vec_set_count_t(NULL, &c->masks, uint32_t, batches);
-    ecs_vec_set_count_t(NULL, &c->skips, uint32_t, batches);
-    uint32_t *masks = ecs_vec_first(&c->masks);
-    uint32_t *skips = ecs_vec_first(&c->skips);
-    for (i = 0; i < batches; i ++) {
-        const box_render_batch_t *b = ecs_vec_get_t(&packet->batches, box_render_batch_t, i);
-        uint32_t mask = 0, skip = 0;
-        for (f = 0; f < count; f ++) {
-            if (box_gpu_cull_wants(gpu, b, scene, &frustums[f])) {
-                mask |= 1u << f;
-                if (box_gpu_cull_outside(b, &frustums[f])) {
-                    skip |= 1u << f;
-                }
-            }
-        }
-
-        if (mask && !box_gpu_batch_at(gpu, i)->ready) {
-            mask = 0;
-            skip = 0;
-        }
-
-        for (f = 0; skip && f < count; f ++) {
-            if (!((skip >> f) & 1u)) {
-                continue;
-            }
-
-            box_gpu_cull_view_t *cv = ecs_vec_get_t(
-                &c->views, box_gpu_cull_view_t, g->first_view + f);
-            cv->skipped ++;
-            if (f != hist) {
-                mask &= ~(1u << f);
-                cv->skipped_untested += (int32_t)b->instance_count;
-            }
-        }
-
-        masks[i] = mask;
-        skips[i] = skip;
-        for (f = 0; !b->ordered && f < count; f ++) {
-            counts[f] += (int32_t)(((mask | skip) >> f) & 1u);
-        }
-    }
-
-    const box_render_run_t *runs = ecs_vec_first(&packet->runs);
-    int32_t run_first, run_count = box_gpu_cull_runs(packet, scene, &run_first);
-    for (i = run_first; i < run_first + run_count; i ++) {
-        for (f = 0; f < count; f ++) {
-            counts[f] += (int32_t)((masks[runs[i].batch] >> f) & 1u);
-        }
-    }
-
-    for (f = 0; f < count; f ++) {
-        box_gpu_cull_view_t *cv = ecs_vec_get_t(
-            &c->views, box_gpu_cull_view_t, g->first_view + f);
+        cv->hiz = f == hist ? hiz : NULL;
+        cv->skipped = skipped[f];
+        cv->skipped_untested = untested[f];
         cv->first_draw = first + total;
         cv->draw_count = counts[f];
         total += counts[f];
     }
 
+    g->frustums = box_gpu_cull_uniform(c, block, (uint32_t)sizeof(block));
+    uint32_t *masks = ecs_vec_first(&c->masks);
+    uint32_t *skips = ecs_vec_first(&c->skips);
+    const box_render_run_t *runs = ecs_vec_first(&packet->runs);
+    int32_t run_first, run_count = box_gpu_cull_runs(packet, scene, &run_first);
     if (total) {
         ecs_vec_grow_t(NULL, &c->draws, box_gpu_cull_draw_t, total);
     }
@@ -1317,6 +1446,11 @@ static void box_gpu_cull_group_add(
 
     box_gpu_cull_lod_dispatches(c, lod_first);
     box_gpu_cull_pools_add(gpu, packet, group);
+    box_gpu_cull_lod_place(c, &c->lod_jobs, lod_first, &c->lods, lods);
+    box_gpu_cull_lod_place(c, &c->pool_jobs, pool_first, &c->pool_runs, pools);
+    box_gpu_cull_replay_record(gpu, &start, key);
+done:
+    return;
 }
 
 /** Add the frustums of a scene as cull groups of at most BOX_GPU_CULL_GROUP_VIEWS frustums,
@@ -1759,30 +1893,48 @@ void box_gpu_cull_casters_add(
     }
 }
 
-void box_gpu_cull_reset(
+void box_gpu_cull_clear(
     box_gpu_t *gpu)
 {
     box_gpu_cull_t *c = gpu->cull;
+    ecs_vec_clear(&c->reach);
     ecs_vec_clear(&c->views);
-    ecs_map_clear(&c->view_index);
-    c->plan_key = BOX_HASH_SEED;
     ecs_vec_clear(&c->groups);
     ecs_vec_clear(&c->draws);
     ecs_vec_clear(&c->dispatches);
     ecs_vec_clear(&c->entries);
     ecs_vec_clear(&c->uniform_data);
     ecs_vec_clear(&c->job_data);
-    ecs_vec_clear(&c->arg_data);
+    ecs_vec_set_count_t(NULL, &c->arg_data, uint32_t, (int32_t)c->counter_room);
+    ecs_os_memset_n(ecs_vec_first(&c->arg_data), 0, uint32_t, (int32_t)c->counter_room);
     c->page_count = 0;
-    ecs_vec_clear(&c->tables);
-    ecs_vec_clear(&c->runs);
     ecs_vec_clear(&c->lod_jobs);
-    ecs_vec_clear(&c->lod_late);
     ecs_vec_clear(&c->lods);
     ecs_vec_clear(&c->pools);
     ecs_vec_clear(&c->pool_jobs);
     ecs_vec_clear(&c->pool_runs);
+    ecs_vec_clear(&c->seen);
+}
+
+void box_gpu_cull_reset_source(
+    box_gpu_t *gpu,
+    uint64_t source)
+{
+    box_gpu_cull_t *c = gpu->cull;
+    box_gpu_cull_build_keep(gpu);
+    c->source = source;
+    box_gpu_cull_clear(gpu);
+    ecs_map_clear(&c->view_index);
+    c->plan_key = BOX_HASH_SEED;
+    c->rebuilt = true;
+    ecs_vec_clear(&c->lod_late);
     c->lod_levels = 0;
+}
+
+void box_gpu_cull_reset(
+    box_gpu_t *gpu)
+{
+    box_gpu_cull_reset_source(gpu, BOX_GPU_CULL_SOURCE_PACKET);
 }
 
 bool box_gpu_cull_capture_draws(

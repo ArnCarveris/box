@@ -628,6 +628,7 @@ WGPURenderPipeline box_gpu_forward_pipeline_mirrored(
     if (p && result && result == box_gpu_pipeline_render(e)) {
         if (p->format != format) {
             ecs_os_memset(p->forward, 0, ECS_SIZEOF(p->forward));
+            ecs_os_memset(p->pooled, 0, ECS_SIZEOF(p->pooled));
             p->format = format;
         }
 
@@ -866,14 +867,14 @@ bool box_gpu_poolable(
 {
     box_gpu_forward_state_t state = {0};
     bool result = false;
-    if (!b->placed || b->view != -1 || b->blend != Opaque || b->transmissive || b->surface ||
+    if (b->view != -1 || b->blend != Opaque || b->transmissive || b->impostor ||
         !box_render_is_mesh(b->pipeline) || box_render_is_terrain(b->pipeline))
     {
         goto done;
     }
 
     box_gpu_mesh_state(gpu, b, &state);
-    result = !state.impostor && !state.surface && !state.transmissive;
+    result = !state.impostor && !state.transmissive;
 done:
     return result;
 }
@@ -884,13 +885,16 @@ done:
  * @param state The state
  * @param shader Shader handle of its module
  * @param prepass Whether it is a depth prepass pipeline
+ * @param settled Receives whether it is the pipeline of the current module, not one kept while
+ * that one is created
  * @return The pipeline, NULL until it exists
  */
 static WGPURenderPipeline box_gpu_forward_cached(
     box_gpu_t *gpu,
     const box_gpu_forward_state_t *state,
     uint32_t shader,
-    bool prepass)
+    bool prepass,
+    bool *settled)
 {
     uint64_t key = box_gpu_forward_key(state);
     WGPURenderPipeline result = NULL;
@@ -906,6 +910,7 @@ static WGPURenderPipeline box_gpu_forward_cached(
     }
 
     result = box_gpu_forward_settle(gpu, key, e);
+    *settled = result && result == box_gpu_pipeline_render(e);
 done:
     return result;
 }
@@ -916,11 +921,19 @@ WGPURenderPipeline box_gpu_forward_pipeline_pooled(
     const box_render_batch_t *b,
     bool equal)
 {
-    WGPURenderPipeline result = NULL;
+    box_gpu_batch_t *r = box_gpu_batch_get(gpu, b);
+    box_gpu_batch_pipelines_t *p = r && r->pipelines.format == format ? &r->pipelines : NULL;
+    WGPURenderPipeline result = p ? p->pooled[equal] : NULL;
     box_gpu_forward_state_t state;
-    if (box_gpu_poolable(gpu, b) && box_gpu_forward_state(gpu, b, format, equal, false, &state)) {
+    bool settled = false;
+    if (!result && box_gpu_poolable(gpu, b) &&
+        box_gpu_forward_state(gpu, b, format, equal, false, &state))
+    {
         state.pooled = 1;
-        result = box_gpu_forward_cached(gpu, &state, b->pipeline, false);
+        result = box_gpu_forward_cached(gpu, &state, b->pipeline, false, &settled);
+        if (p && settled) {
+            p->pooled[equal] = result;
+        }
     }
 
     return result;
@@ -931,12 +944,18 @@ WGPURenderPipeline box_gpu_prepass_pipeline_pooled(
     const box_render_batch_t *b,
     WGPUTextureFormat count)
 {
-    WGPURenderPipeline result = NULL;
+    box_gpu_batch_t *r = count == WGPUTextureFormat_Undefined
+        ? box_gpu_batch_get(gpu, b) : NULL;
+    WGPURenderPipeline result = r ? r->pipelines.prepass_pooled : NULL;
     box_gpu_forward_state_t state;
-    if (box_gpu_poolable(gpu, b)) {
+    bool settled = false;
+    if (!result && box_gpu_poolable(gpu, b)) {
         box_gpu_prepass_state(gpu, b, count, &state);
         state.pooled = 1;
-        result = box_gpu_forward_cached(gpu, &state, b->depth, true);
+        result = box_gpu_forward_cached(gpu, &state, b->depth, true, &settled);
+        if (r && settled) {
+            r->pipelines.prepass_pooled = result;
+        }
     }
 
     return result;
@@ -950,8 +969,9 @@ WGPURenderPipeline box_gpu_probe_pipeline(
     box_gpu_forward_state_t state;
     box_gpu_prepass_state(gpu, b, format, &state);
     state.depth = BOX_GPU_DEPTH_PROBE;
+    bool settled;
 
-    return box_gpu_forward_cached(gpu, &state, b->depth, true);
+    return box_gpu_forward_cached(gpu, &state, b->depth, true, &settled);
 }
 
 WGPURenderPipeline box_gpu_outline_pipeline(

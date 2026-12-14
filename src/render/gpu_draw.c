@@ -230,7 +230,7 @@ static int32_t box_gpu_view_write(
     int32_t count = ecs_vec_count(&packet->views);
     ecs_vec_set_count_t(NULL, &gpu->view_data, uint8_t, count * BOX_GPU_VIEW_STRIDE);
     box_gpu_bundles_frame(gpu);
-    box_gpu_cull_begin(gpu, packet);
+    box_gpu_cull_begin(gpu, t, packet);
     box_gpu_particles_cull_begin(gpu);
     box_gpu_planar_begin(gpu);
     box_gpu_shadow_begin(gpu, packet->frame);
@@ -535,7 +535,7 @@ static bool box_gpu_draw_prepass_resolve(
     if (result) {
         out->pipeline = box_gpu_prepass_pipeline(gpu, b, *(const WGPUTextureFormat*)ctx);
         out->material = box_gpu_forward_group(gpu, packet, b);
-        out->pooled = b->placed
+        out->pooled = out->pools
             ? box_gpu_prepass_pipeline_pooled(gpu, b, *(const WGPUTextureFormat*)ctx) : NULL;
     }
 
@@ -1076,7 +1076,7 @@ static void box_gpu_draw_batches(
                 .pipeline = pipeline,
                 .material = box_gpu_forward_group(gpu, packet, b),
                 .kind = box_gpu_draw_kind(b, phase == 3),
-                .pooled = b->placed
+                .pooled = box_gpu_cull_pooled(d)
                     ? box_gpu_forward_pipeline_pooled(gpu, format, b, phase == 3) : NULL
             });
     }

@@ -17,6 +17,10 @@ typedef struct box_gpu_batch_pipelines_t {
                                      *   the first request in the packet */
     WGPURenderPipeline prepass;     /**< Depth only prepass pipeline, NULL before the first
                                      *   request in the packet */
+    WGPURenderPipeline pooled[2];   /**< Forward pipeline of pooled draws by Equal, NULL before
+                                     *   the first request in the packet */
+    WGPURenderPipeline prepass_pooled; /**< Prepass pipeline of pooled draws, NULL before the
+                                     *   first request in the packet */
 } box_gpu_batch_pipelines_t;
 
 /** A batch of the packet being rendered as the backend resolved it. The mesh, page and levels
@@ -39,6 +43,10 @@ typedef struct box_gpu_batch_t {
     box_gpu_batch_pipelines_t pipelines; /**< Its pipelines found in the packet */
     box_gpu_binding_t *binding;     /**< Its binding (box_render_batch_t.binding), NULL until
                                      *   box_gpu_batch_binding first finds it in the packet */
+    bool classified;                /**< A read back of the cull told whether a view with a
+                                     *   history drew the batch at its index */
+    int64_t seen;                   /**< Cull pass (box_gpu_cull_t.stamp) of the last read back
+                                     *   that saw it drawn */
 } box_gpu_batch_t;
 
 /** The resolved batches of the packet being rendered */

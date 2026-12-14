@@ -17,6 +17,7 @@
 #include "gpu_cull.h"
 #include "gpu_forward.h"
 #include "gpu_shadow.h"
+#include "packet_material.h"
 
 #ifdef BOX_RENDER_WGPU
 
@@ -37,6 +38,7 @@ typedef struct box_gpu_cull_pool_key_t {
     uint32_t binding;               /**< Binding of the textures of the batch */
     uint32_t instances;             /**< Instance page of the batch */
     uint32_t surface;               /**< The batch draws parametric surfaces */
+    uint32_t dormant;               /**< The draw is dormant */
     uint8_t flags[8];               /**< Cutout, wind, range, shadow, data, late phase, texture
                                      *   blend and layers of the batch */
 } box_gpu_cull_pool_key_t;
@@ -86,8 +88,8 @@ done:
 }
 
 /** Get the mesh a draw draws a level with in a pool: a draw of a placed batch of a mesh of up
- * to BOX_GPU_CULL_POOL_VERTICES indices, or any poolable draw of a cull view that draws the
- * delta casters of a kept cascade (BOX_GPU_CULL_DELTA), whose draws keep few instances.
+ * to BOX_GPU_CULL_POOL_VERTICES indices, without surfaces outside a caster view, or any poolable
+ * draw that keeps few instances: a dormant one or a delta caster (BOX_GPU_CULL_DELTA).
  *
  * @param gpu The backend
  * @param packet The packet
@@ -106,16 +108,19 @@ static const box_gpu_mesh_t* box_gpu_cull_pool_mesh(
     const box_render_batch_t *b = ecs_vec_get_t(&packet->batches, box_render_batch_t, d->batch);
     const box_gpu_batch_t *r = box_gpu_batch_at(gpu, d->batch);
     const box_gpu_mesh_t *result = NULL;
-    bool delta = (cv->flags & BOX_GPU_CULL_DELTA) != 0;
-    bool poolable = (cv->flags & BOX_GPU_CULL_CASTERS)
-        ? box_gpu_shadow_poolable(b) : box_gpu_poolable(gpu, b);
-    if (d->skip || d->args == UINT32_MAX || !r->ready || (!b->placed && !delta) || !poolable) {
+    bool casters = (cv->flags & BOX_GPU_CULL_CASTERS) != 0;
+    bool any = d->dormant || (cv->flags & BOX_GPU_CULL_DELTA);
+    bool poolable = casters
+        ? box_gpu_shadow_poolable(b) : box_gpu_cull_batch_poolable(gpu, d->batch);
+    bool placed = b->placed && (casters ||
+        (!b->surface && !(b->features & BOX_RENDER_FEATURE_SURFACES)));
+    if (d->skip || d->args == UINT32_MAX || !r->ready || (!placed && !any) || !poolable) {
         goto done;
     }
 
     result = level ? r->level_meshes[level] : r->mesh;
     if (!result || result->own_assets || !result->header ||
-        (!delta && result->index_count > BOX_GPU_CULL_POOL_VERTICES) ||
+        (!any && result->index_count > BOX_GPU_CULL_POOL_VERTICES) ||
         (r->data && !result->data_size))
     {
         result = NULL;
@@ -123,6 +128,47 @@ static const box_gpu_mesh_t* box_gpu_cull_pool_mesh(
 
 done:
     return result;
+}
+
+/** Check whether a draw of a cull view is dormant: a draw of a frustum with a history whose
+ * batch is dormant (box_gpu_cull_batch_dormant).
+ *
+ * @param gpu The backend
+ * @param cv The cull view
+ * @param d The draw
+ * @return Whether it is dormant
+ */
+static bool box_gpu_cull_pool_dormant(
+    const box_gpu_t *gpu,
+    const box_gpu_cull_view_t *cv,
+    const box_gpu_cull_draw_t *d)
+{
+    return (cv->flags & BOX_GPU_CULL_HISTORY) && !d->skip && d->args != UINT32_MAX &&
+        box_gpu_cull_batch_dormant(gpu, d->batch);
+}
+
+/** List the draws of a cull view with a history whose seen bits the read back of the target
+ * reads, those with draw arguments.
+ *
+ * @param gpu The backend
+ * @param cv The cull view
+ */
+static void box_gpu_cull_pool_seen(
+    box_gpu_t *gpu,
+    const box_gpu_cull_view_t *cv)
+{
+    box_gpu_cull_t *c = gpu->cull;
+    int32_t i;
+    for (i = cv->first_draw; i < cv->first_draw + cv->draw_count; i ++) {
+        const box_gpu_cull_draw_t *d = ecs_vec_get_t(&c->draws, box_gpu_cull_draw_t, i);
+        if (d->args != UINT32_MAX) {
+            *ecs_vec_append_t(NULL, &c->seen, box_gpu_cull_seen_t) = (box_gpu_cull_seen_t){
+                .args = d->args,
+                .late = d->late,
+                .batch = d->batch
+            };
+        }
+    }
 }
 
 /** Get the pool of a level of a draw, adding it to the pools of the target. The draws of a
@@ -166,6 +212,7 @@ static int32_t box_gpu_cull_pool_find(
     key.binding = textured ? b->binding : 0;
     key.instances = b->instances;
     key.surface = b->surface;
+    key.dormant = d->dormant;
     key.flags[0] = b->cutout;
     key.flags[1] = b->wind;
     key.flags[2] = box_render_batch_ranged(b);
@@ -184,14 +231,15 @@ static int32_t box_gpu_cull_pool_find(
         p->page = d->page;
         p->mesh = m;
         p->vertices = vertices;
+        p->dormant = d->dormant;
         *index = (ecs_map_val_t)ecs_vec_count(&c->pools);
     }
 
     return (int32_t)*index - 1;
 }
 
-/** Give the pools of a cull view with two draws or more their runs and draw arguments in the
- * page of their visible slots, and leave the others out.
+/** Give the pools of a cull view with two draws or more, or with dormant draws, their runs and
+ * draw arguments in the page of their visible slots, and leave the others out.
  *
  * @param gpu The backend
  * @param first First pool of the view
@@ -213,7 +261,9 @@ static void box_gpu_cull_pool_runs(
             total += p->capacity[mode];
         }
 
-        if (p->members < 2 || (uint64_t)pg->used + total > (window ? window : 1)) {
+        if ((p->members < 2 && !p->dormant) ||
+            (uint64_t)pg->used + total > (window ? window : 1))
+        {
             p->members = 0;
             continue;
         }
@@ -281,7 +331,7 @@ static void box_gpu_cull_pool_jobs(
                 lj->late = late || (cv->flags & BOX_GPU_CULL_DEFERRED);
                 lj->page = d->page;
                 lj->buffer = b->instances;
-                lj->delta = (cv->flags & BOX_GPU_CULL_DELTA) != 0;
+                lj->delta = p->dormant || (cv->flags & BOX_GPU_CULL_DELTA);
                 lj->job.first = first;
                 lj->job.count = count;
                 lj->job.args = args;
@@ -346,9 +396,14 @@ void box_gpu_cull_pools_add(
         int32_t view = g->first_view + f, first = ecs_vec_count(&c->pools);
         const box_gpu_cull_view_t *cv = ecs_vec_get_t(&c->views, box_gpu_cull_view_t, view);
         ecs_map_clear(&c->pool_index);
+        if (cv->flags & BOX_GPU_CULL_HISTORY) {
+            box_gpu_cull_pool_seen(gpu, cv);
+        }
+
         for (i = cv->first_draw; i < cv->first_draw + cv->draw_count; i ++) {
             box_gpu_cull_draw_t *d = ecs_vec_get_t(&c->draws, box_gpu_cull_draw_t, i);
             int32_t levels = d->levels ? d->levels : 1;
+            d->dormant = box_gpu_cull_pool_dormant(gpu, cv, d);
             ecs_os_memset_n(d->pool, 0, uint32_t, BOX_LOD_LEVELS_MAX);
             for (l = d->levels ? d->first_level : 0; l < levels; l ++) {
                 const box_gpu_mesh_t *m = box_gpu_cull_pool_mesh(gpu, packet, cv, d, l);
@@ -361,7 +416,9 @@ void box_gpu_cull_pools_add(
                 box_gpu_cull_pool_t *p = ecs_vec_get_t(&c->pools, box_gpu_cull_pool_t, index);
                 p->members ++;
                 d->pool[l] = (uint32_t)index + 1;
-                for (mode = 0; mode < BOX_GPU_CULL_POOL_MODES; mode ++) {
+                for (mode = d->dormant ? BOX_GPU_POOL_MERGED : 0;
+                    mode < BOX_GPU_CULL_POOL_MODES; mode ++)
+                {
                     uint32_t args, start, count;
                     if (box_gpu_cull_pool_source(d, l, mode, &args, &start, &count)) {
                         p->capacity[mode] += count;
@@ -403,6 +460,18 @@ void box_gpu_cull_pools_merged(
             p->merged = true;
         }
     }
+}
+
+bool box_gpu_cull_pooled(
+    const box_gpu_cull_draw_t *d)
+{
+    bool result = false;
+    int32_t l;
+    for (l = 0; l < BOX_LOD_LEVELS_MAX && !result; l ++) {
+        result = d->pool[l] != 0;
+    }
+
+    return result;
 }
 
 uint32_t box_gpu_draw_serial(
@@ -490,13 +559,15 @@ uint32_t box_gpu_cull_pool_draw(
     for (l = draw->levels ? draw->first_level : 0; l < levels; l ++) {
         box_gpu_cull_pool_t *p = draw->pool[l]
             ? ecs_vec_get_t(&c->pools, box_gpu_cull_pool_t, (int32_t)draw->pool[l] - 1) : NULL;
+        bool idle = p && p->dormant && !p->merged && !state->late;
         int32_t mode = state->late ? BOX_GPU_POOL_LATE :
             p && p->merged ? BOX_GPU_POOL_MERGED : BOX_GPU_POOL_EARLY;
-        if (!p || p->args[mode] == UINT32_MAX) {
+        mode = p && p->dormant && p->merged ? BOX_GPU_POOL_MERGED : mode;
+        if (!p || (p->args[mode] == UINT32_MAX && !idle)) {
             continue;
         }
 
-        if (p->serial != state->serial) {
+        if (!idle && p->serial != state->serial) {
             WGPUBindGroup instances = box_gpu_page_group(gpu, r->page, b->instances,
                 p->mesh, true);
             if (!instances) {
