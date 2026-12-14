@@ -147,6 +147,9 @@ fn lights_direct(s: Surface, v: vec3f, world: vec3f, cluster: u32, sides: u32,
                         visible = shadow_factor_back(at, n) * (1.0 - s.shade);
                     }
 #endif
+                    if (visible <= 0.0) {
+                        continue;
+                    }
 #ifdef BOX_COOKIES
                     visible *= light_cookie(at, l, n);
 #endif
