@@ -185,6 +185,33 @@ fn octant_distances(world: vec3f) -> vec3f {
     return fullscreen(index).pos;
 }
 
+// Where a layer of the shadow map reads the cache of the static casters of its cascade
+// (box_gpu_shadow_restore_t).
+struct Restore {
+    // x, y: texel of the cache that holds texel 0, 0 of the layer, z: layer of the cache, w: edge
+    // of a layer in texels.
+    texels: vec4u,
+    // x: depth of the layer per depth of the cache, y: depth of the layer at depth 0 of the cache.
+    depth: vec4f,
+};
+
+@group(0) @binding(1) var<uniform> restore: Restore;
+@group(0) @binding(2) var restore_cache: texture_depth_2d_array;
+
+@vertex fn vs_restore(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
+    return fullscreen(index).pos;
+}
+
+// The depth of the cache at a texel of the layer, the texels of the window wrapping around the
+// edges of the cache, in the depth range of the layer: past its far plane at 0, nearer the light
+// than its near plane at 1.
+@fragment fn fs_restore(@builtin(position) pos: vec4f) -> @builtin(frag_depth) f32 {
+    let n = restore.texels.w;
+    let t = (vec2u(pos.xy) + restore.texels.xy) % vec2u(n);
+    let depth = textureLoad(restore_cache, t, restore.texels.z, 0);
+    return clamp(depth * restore.depth.x + restore.depth.y, 0.0, 1.0);
+}
+
 // The alpha test attributes of a vertex, with the UV transformed as vs of mesh.wgsl does. Reads
 // surface_data, so the position comes first.
 fn cutout_attributes(v: VertexIn, o: ptr<function, CasterOut>) {

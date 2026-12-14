@@ -99,6 +99,16 @@ uint8_t box_draws_dynamic_kinds(
 bool box_draws_caster(
     const box_draw_batch_t *b);
 
+/** Check whether the shadow of a caster batch may change in every frame, so the cascades draw
+ * it in every frame instead of keeping it in their cache: it sways with the wind, follows a
+ * skin, moves (DynamicTransform or a mover) or fades with a DrawRange, as box_gpu_shadow_dynamic.
+ *
+ * @param b The batch
+ * @return Whether its instances are dynamic casters
+ */
+bool box_draws_dynamic_caster(
+    const box_draw_batch_t *b);
+
 /** Compute the world bounds of a slot of a batch at every transform that lies, element by
  * element, between two transforms: those of its local bounds, from its surface record for a
  * surface instance or else from the mesh of the batch. Equal transforms give one transform.

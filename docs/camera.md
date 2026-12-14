@@ -48,8 +48,8 @@ hud {
   depth: it draws nothing`).
 - Ortho UI: `ortho_scale: 1` makes positions and sizes surface points with the origin at the center,
   y up. Projection anchors (`docs/projection.md`) assume this.
-- Shadows, culling and LOD depend on the view's camera; `ShadowSettings.interval` re-renders all
-  cascades when the camera projection changes.
+- Shadows, culling and LOD depend on the view's camera; the cascades render again whole when the
+  camera projection changes.
 
 ## C API
 

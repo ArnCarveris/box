@@ -151,7 +151,7 @@ view {
   View: {
     camera: camera,
     clear: {enabled: true, color: {1, 2, 4, 255}},
-    shadows: {enabled: true, cascades: 4, resolution: 2048, max_distance: 900, interval: [1, 2, 2, 4]},
+    shadows: {enabled: true, cascades: 4, resolution: 2048, max_distance: 900},
     lighting: {reflections: true, baked: false, environment: {source: stage.sky, intensity: 0.5, background: false}},
     effects: [{effect: contact}, {effect: glare}, {effect: film}, {effect: frame}, {effect: edges}]
   }

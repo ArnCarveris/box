@@ -802,8 +802,9 @@ done:
 /** Allocate the shadow tiles of every scene and send its atlas, before the light buffers are
  * sent, since the lights hold the index of their tile records.
  *
- * Takes the regions of the shadow casters that changed since the last extract and has the
- * draw extract record them while a scene has a tile the atlas keeps.
+ * Takes the regions of the shadow casters that changed since the last extract, which the packet
+ * hands to the cascades, and has the draw extract record them while a scene has a tile the
+ * atlas keeps or a view renders shadows.
  *
  * @param world The world
  * @param l The state
@@ -815,20 +816,32 @@ void box_lights_shadows(
     box_render_packet_t *p)
 {
     int32_t i;
-    bool tiles = false;
+    bool record = false;
     l->regions = box_render_draws_shadow_regions(world);
     box_lights_collect_atlases(world, l);
     for (i = 0; i < ecs_vec_count(&l->scenes); i ++) {
         box_light_scene_t *s = ecs_vec_get_t(&l->scenes, box_light_scene_t, i);
         box_lights_shadow_tiles(world, l, p, s);
         box_lights_atlas_send(l, s, p);
-        tiles = tiles || ecs_vec_count(&s->atlas.known) > 0;
+        record = record || ecs_vec_count(&s->atlas.known) > 0;
     }
 
+    p->shadow_recorded = l->regions != NULL;
     if (l->regions) {
+        int32_t count = ecs_vec_count(l->regions);
+        if (count) {
+            ecs_os_memcpy_n(ecs_vec_grow_t(NULL, &p->shadow_regions,
+                box_render_shadow_region_t, count), ecs_vec_first(l->regions),
+                box_render_shadow_region_t, count);
+        }
+
         ecs_vec_clear(l->regions);
         l->regions = NULL;
     }
 
-    box_render_draws_shadow_record(world, tiles);
+    for (i = 0; i < ecs_vec_count(&p->views) && !record; i ++) {
+        record = ecs_vec_get_t(&p->views, box_render_view_t, i)->shadow_settings.enabled;
+    }
+
+    box_render_draws_shadow_record(world, record);
 }

@@ -416,7 +416,7 @@ done:
 }
 
 /** Record the shadow regions of the alpha tested casters that render with a slot whose cutoff,
- * UV transform or texture mapping changed, while shadow regions are recorded.
+ * VertexReveal, UV transform or texture mapping changed, while shadow regions are recorded.
  *
  * @param d The state
  * @param slot The slot
@@ -429,7 +429,10 @@ static void box_materials_shadow(
     const box_render_material_t *was,
     const box_render_material_t *record)
 {
-    if (was->cutoff != record->cutoff ||
+    uint32_t reveal = BOX_RENDER_REVEAL_PRESENT | BOX_RENDER_REVEAL_INVERT |
+        (7u << BOX_RENDER_REVEAL_CHANNEL_SHIFT) | (0xFFFFu << BOX_RENDER_REVEAL_SOFTNESS_SHIFT);
+    if (was->cutoff != record->cutoff || was->reveal_threshold != record->reveal_threshold ||
+        ((was->flags ^ record->flags) & reveal) ||
         ecs_os_memcmp(was->uv, record->uv, ECS_SIZEOF(float) * 4) ||
         was->mapping != record->mapping || was->mapping_size != record->mapping_size)
     {

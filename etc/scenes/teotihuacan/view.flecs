@@ -50,7 +50,6 @@ view {
       enabled: true,
       cascades: 4,
       resolution: 2048,
-      interval: [1, 2, 4, 8],
       max_distance: 420,
       split_lambda: 0.88,
       filter_size: 5,

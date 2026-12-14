@@ -129,8 +129,8 @@ axis {
   `ibl_update_angle`.
 - PlanetAtmosphere marches a ray per pixel of the shell, single + multi scattering.
 - Wind: the records of the `WindSway` materials pack every frame; shadow tiles with swaying
-  casters render every frame while the wind blows (and once more when it calms). Cascades keep
-  their `interval`.
+  casters render every frame while the wind blows (and once more when it calms). Cascades draw
+  swaying casters over the cache of their static casters every frame.
 
 ## Tests
 

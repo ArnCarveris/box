@@ -15,6 +15,10 @@ typedef struct box_render_cascade_t {
     mat4 matrix;            /**< World to shadow clip space, reversed Z: 1 nearest the light */
     float texel;            /**< World size of a texel of the cascade */
     float depth_range;      /**< World distance the depth of the cascade spans */
+    int32_t center[2];      /**< Center of the cascade along the light space x and y axes in
+                             *   texels, which a camera that moves shifts it by */
+    float far_;             /**< Light space depth of the far plane, farthest from the light,
+                             *   along the direction the light travels */
 } box_render_cascade_t;
 
 /** A light that asks for a tile of a shadow atlas */
@@ -41,11 +45,14 @@ typedef struct box_render_shadow_place_t {
 
 /** A region a shadow caster covered or covers after a change: it moved, was added or removed,
  * changed mesh, scale or surface, started or stopped casting, or, alpha tested, changed what its
- * alpha test reads: its alpha, the cutoff or UV transform of its material or its albedo image */
+ * alpha test reads: its alpha, the cutoff, VertexReveal or UV transform of its material or its
+ * albedo image */
 typedef struct box_render_shadow_region_t {
     ecs_entity_t scene;     /**< Scene root of the caster, 0 for the default scene */
     float min[3];           /**< Minimum corner of its world bounds */
     float max[3];           /**< Maximum corner of its world bounds */
+    bool dynamic;           /**< The caster is a dynamic caster (box_draws_dynamic_caster),
+                             *   which the cascades draw in every frame instead of caching */
 } box_render_shadow_region_t;
 
 /** Get the regions the shadow casters of a world covered before and after their changes since
@@ -54,13 +61,15 @@ typedef struct box_render_shadow_region_t {
  * The caller clears the vector once it tested the regions against the tiles.
  *
  * @param world The world
- * @return box_render_shadow_region_t, NULL without the draw extract
+ * @return box_render_shadow_region_t, NULL without the draw extract or while it does not record
+ * them (box_render_draws_shadow_record)
  */
 ecs_vec_t* box_render_draws_shadow_regions(
     const ecs_world_t *world);
 
 /** Set whether the draw extract of a world records the regions of changed shadow casters: while
- * a scene has a shadow atlas tile to keep. A tile that appears renders anyway.
+ * a scene has a shadow atlas tile to keep or a view renders shadows, whose cascades keep their
+ * static casters. A tile or a cascade that appears renders anyway.
  *
  * @param world The world
  * @param record Whether to record them
@@ -132,15 +141,15 @@ void box_render_cookie_resolve(
 void box_render_shadows_init(
     ecs_world_t *world);
 
-/** Get the cascades of a view the last shadow extract scheduled to render.
+/** Get the frames the cascades of a view take to all render again after the light direction
+ * changed: one with a budget of 0 or of every cascade; else the first cascade renders in every
+ * frame while the budget allows another and the rest of the budget goes to the others in turn.
  *
- * @param world The world
- * @param view The view entity
- * @return Mask of the cascades, bit i for cascade i, 0 for a view without cascades
+ * @param shadows The resolved shadows of the view
+ * @return The frames, 0 for a view without cascades
  */
-uint32_t box_render_shadow_rendered(
-    const ecs_world_t *world,
-    ecs_entity_t view);
+int32_t box_render_shadow_refresh_frames(
+    const box_render_view_shadows_t *shadows);
 
 /** Resolve shadow settings: every field is clamped to its valid range and an even
  * filter_size rounds up to the next odd one, other values apply as set.

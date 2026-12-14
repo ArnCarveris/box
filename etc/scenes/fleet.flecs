@@ -100,7 +100,6 @@ view {
       enabled: true,
       cascades: 3,
       resolution: 2048,
-      interval: [1, 2, 2],
       max_distance: 14000,
       filter_size: 2
     },

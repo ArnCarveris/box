@@ -359,8 +359,8 @@ ECS_STRUCT(GpuShadowStats, {
     double draws;               /**< Draw calls of the cascades and atlas tiles */
     double tiles;               /**< Atlas tiles rendered */
     double tiles_kept;          /**< Atlas tiles kept from an earlier frame */
-    double cascades;            /**< Cascades rendered */
-    double cascades_kept;       /**< Cascades kept from an earlier frame */
+    double cascades;            /**< Cascades whose cache of static casters rendered whole */
+    double cascades_kept;       /**< Cascades that kept their cache of static casters */
 });
 
 /** Texture graph work per frame and the state of their cache */

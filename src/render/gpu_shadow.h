@@ -108,34 +108,118 @@ typedef struct box_gpu_shadow_blocks_t {
     box_gpu_written_t written;      /**< Bytes last written to the buffer */
 } box_gpu_shadow_blocks_t;
 
-/** The shadow map of a view that keeps cascades between frames (box_render_view_shadows_t.reuse):
- * its own, so no other view renders into it, with the cascade each layer was rendered with */
+/** Rectangles of texels a cascade renders its static casters again in per packet at most: more,
+ * or more than half its texels, render them whole */
+#define BOX_GPU_CASCADE_RECTS (4)
+
+/** Pieces of a rectangle at most, which the wrap of the cache splits it into on each axis */
+#define BOX_GPU_CASCADE_PIECES (4 * BOX_GPU_CASCADE_RECTS)
+
+/** Index of the cull view of the static casters of a rectangle of a cascade
+ * (BOX_GPU_CULL_VIEW_KEY), past those of the cascades and of the copies of the first one */
+#define BOX_GPU_CASCADE_STATIC(cascade, rect) (64 + (cascade) * BOX_GPU_CASCADE_RECTS + (rect))
+
+/** Regions of changed casters a cascade store holds until its view renders; more render its
+ * cascades whole */
+#define BOX_GPU_CASCADE_REGIONS (1024)
+
+/** Uniforms of the pass that restores the static casters of a cascade from its cache into its
+ * layer of the shadow map, Restore of etc/shaders/shadow.wgsl */
+typedef struct box_gpu_shadow_restore_t {
+    uint32_t offset[2];             /**< Texel of the cache that holds texel 0, 0 of the layer */
+    uint32_t layer;                 /**< Layer of the cache */
+    uint32_t resolution;            /**< Edge of a layer in texels */
+    float scale;                    /**< Depth of the layer per depth of the cache */
+    float bias;                     /**< Depth of the layer at depth 0 of the cache */
+    float pad[2];                   /**< Zero */
+} box_gpu_shadow_restore_t;
+
+/** A rectangle of texels of a cascade, x0 and y0 included, x1 and y1 excluded; y grows down */
+typedef struct box_gpu_cascade_rect_t {
+    int32_t x0;                     /**< First column */
+    int32_t y0;                     /**< First row */
+    int32_t x1;                     /**< Column past the last */
+    int32_t y1;                     /**< Row past the last */
+} box_gpu_cascade_rect_t;
+
+/** A piece of a rectangle of a cascade in the texels of its cache: the part on one side of the
+ * wrap of the cache on each axis */
+typedef struct box_gpu_cascade_piece_t {
+    int32_t rect;                   /**< Index of its rectangle */
+    int32_t block;                  /**< Uniform block of its matrix, which moves the rectangle
+                                     *   onto the piece */
+    box_gpu_cascade_rect_t texels;  /**< Its texels in the cache */
+} box_gpu_cascade_piece_t;
+
+/** What a cascade of a view renders in a packet, which box_gpu_shadow_uniforms plans */
+typedef struct box_gpu_cascade_plan_t {
+    bool whole;                     /**< The static casters render whole into the cache */
+    int32_t rects;                  /**< Rectangles the static casters render in, 0 for none */
+    box_gpu_cascade_rect_t rect[BOX_GPU_CASCADE_RECTS]; /**< Those rectangles in the texels of
+                                     *   the cascade */
+    mat4 frustum[BOX_GPU_CASCADE_RECTS]; /**< World to a clip space of each rectangle, with the
+                                     *   depth of the cache, whose planes cull its casters */
+    int32_t pieces;                 /**< Pieces of the rectangles */
+    box_gpu_cascade_piece_t piece[BOX_GPU_CASCADE_PIECES]; /**< The pieces */
+    float lod;                      /**< Distance the static casters pick their levels at */
+    float pixels;                   /**< Texels per world unit of the cascade */
+    bool compose;                   /**< Its layer of the shadow map is drawn again: the cache,
+                                     *   then the dynamic casters and the grass over it */
+    bool dynamic;                   /**< Its dynamic casters draw over the cache */
+    bool grass;                     /**< The grass casts into it */
+    int32_t window;                 /**< Uniform block of the matrix of the cascade */
+    int32_t restore;                /**< Uniform block of its restore uniforms */
+} box_gpu_cascade_plan_t;
+
+/** What the cache of a cascade holds: the static casters of the light space window of the
+ * cascade with the direction it rendered with.
+ *
+ * A camera that moves scrolls the window over the cache: its texels wrap around the edges of the
+ * cache, so the texels that stay in the window keep their place and only the new ones render.
+ *
+ * The depth of the cache spans twice that of the window it rendered whole with, so the window
+ * moves along the light without the cache rendering again until it leaves that span. */
+typedef struct box_gpu_cascade_cache_t {
+    bool valid;                     /**< The cache holds the static casters of its window */
+    float direction[3];             /**< Direction toward the light it rendered with */
+    float texel;                    /**< World size of a texel */
+    int32_t anchor[2];              /**< Center of the window it last rendered whole with, in
+                                     *   texels of light space x and y, which sits at texel 0, 0
+                                     *   of the cache */
+    int32_t center[2];              /**< Center of the window of the packet in those texels */
+    float far_;                     /**< Light space depth of the far plane of the cache */
+    float range;                    /**< Depth the cache spans */
+    float window_far;               /**< Far plane of the window the shadow map layer holds */
+    bool composed;                  /**< The shadow map layer holds the cache of its window */
+    bool dynamic;                   /**< That layer holds dynamic casters or grass too */
+    int64_t refreshed;              /**< Packet that last rendered the cache whole */
+} box_gpu_cascade_cache_t;
+
+/** The cascades of a view: the shadow map the forward pass samples and the cache of the static
+ * casters of each cascade, which its layer of the shadow map is drawn from with the dynamic
+ * casters over it */
 typedef struct box_gpu_cascade_store_t {
     ecs_entity_t view;              /**< The view entity */
+    ecs_entity_t scene;             /**< Scene of the view, whose regions it takes */
     box_gpu_shadow_map_t map;       /**< The shadow map, sampled by the forward pass */
-    WGPUTexture casters;            /**< Copy of the layers the grass casts into with only the
-                                     *   casters, restored before the grass draws again */
-    box_render_cascade_t fits[BOX_RENDER_SHADOW_CASCADES]; /**< Cascade each layer rendered
-                                     *   with, or renders with in the packet, relative to the
-                                     *   render origin of the backend */
-    uint32_t valid;                 /**< Mask of the layers that hold the render of their fit */
-    uint32_t casters_valid;         /**< Mask of the layers whose casters the copy holds */
-    WGPUBuffer received;            /**< Receiver mask of each layer: the texels whose casters
-                                     *   it holds, BOX_GPU_RECEIVER_WORDS each */
-    mat4 proj;                      /**< Projection of the view the fits were made with */
-    int32_t revision;               /**< Revision of the shadow shader the layers rendered with */
+    box_gpu_shadow_map_t cache;     /**< The cache of the static casters of each cascade */
+    box_gpu_cascade_cache_t layers[BOX_RENDER_SHADOW_CASCADES]; /**< What each layer of the
+                                     *   cache holds */
+    uint64_t key;                   /**< Hash of what the static casters of the cache depend on
+                                     *   other than their window: levels of detail and culling */
+    int32_t revision;               /**< Revision of the shadow shader the cache rendered with */
     int64_t frame;                  /**< Frame of the last packet that rendered the view */
+    ecs_vec_t regions;              /**< box_render_shadow_region_t, the regions of the casters
+                                     *   of its scene that changed since its view last rendered */
+    bool overflow;                  /**< More regions changed than it holds */
+    box_gpu_group_t restore;        /**< Binds a restore block and the cache */
 } box_gpu_cascade_store_t;
 
 /** The cascades of a view of the target being drawn */
 typedef struct box_gpu_cascade_slot_t {
-    int32_t store;                  /**< Index of its cascade store, -1 for the shared map */
-    uint32_t renders;               /**< Mask of the cascades that render in the packet */
-    uint32_t live;                  /**< Mask of the cascades the grass casts into */
-    uint32_t grass;                 /**< Mask of the cascades that keep their casters, restored
-                                     *   from the copy of the store, and render only the grass */
-    uint32_t delta;                 /**< Mask of the kept cascades that add the casters of the
-                                     *   receivers their mask does not hold yet */
+    int32_t store;                  /**< Index of its cascade store, -1 for none */
+    int32_t cascades;               /**< Its cascades */
+    box_gpu_cascade_plan_t plans[BOX_RENDER_SHADOW_CASCADES]; /**< What each one renders */
 } box_gpu_cascade_slot_t;
 
 #define BOX_GPU_ATLAS_FRUSTUM(tile, octant) ((tile) * BOX_RENDER_SHADOW_OCTANTS + (octant))
@@ -161,9 +245,8 @@ typedef struct box_gpu_shadows_t {
                                      *   of each key: the plain and alpha tested ones of the
                                      *   cascades and of the point light octants once they exist,
                                      *   the others made on first use by box_gpu_shadow_variant */
-    box_gpu_pipeline_t *next[3];    /**< Held entries of the plain, alpha tested and clear
-                                     *   pipelines of the requested revision while they are
-                                     *   created, else NULL */
+    box_gpu_pipeline_t *next[4];    /**< Held entries of the plain, alpha tested, clear and
+                                     *   restore pipelines being created, else NULL */
     box_gpu_pipeline_t *point_next[2]; /**< Held entries of the plain and alpha tested point
                                      *   light pipelines of the requested variant while they are
                                      *   created, else NULL */
@@ -179,12 +262,15 @@ typedef struct box_gpu_shadows_t {
     int32_t point_requested;        /**< Revision of that variant */
     WGPUSampler sampler;            /**< Comparison sampler of the shadow lookups */
     WGPUTextureView empty_view;     /**< Shadow map bound by views without shadows */
-    box_gpu_shadow_map_t map;       /**< Shadow map the views render their cascades into */
-    ecs_vec_t cascade_stores;       /**< box_gpu_cascade_store_t, the shadow maps of the views
-                                     *   that keep cascades between frames */
+    ecs_vec_t cascade_stores;       /**< box_gpu_cascade_store_t, the cascades of the views */
     ecs_vec_t cascade_slots;        /**< box_gpu_cascade_slot_t of each view slot of a target */
-    box_gpu_shadow_blocks_t cascade_blocks; /**< Cascade matrices of the views of a target,
-                                     *   BOX_RENDER_SHADOW_CASCADES blocks per view slot */
+    box_gpu_shadow_blocks_t cascade_blocks; /**< Matrices and restore uniforms of the cascades
+                                     *   of the views of a target, as their plans number them */
+    int32_t cascade_block_count;    /**< Blocks the plans of the target use */
+    WGPUBindGroupLayout restore_layout; /**< Bind group layout of the restore pass: a restore
+                                     *   block and the cache */
+    WGPUPipelineLayout restore_pipeline_layout; /**< Pipeline layout of the restore pass */
+    box_gpu_pipeline_t *restore;    /**< Held entry of the restore pipeline */
     box_gpu_shadow_map_t capture_map; /**< Shadow map of the probe captures, one cascade */
     box_gpu_shadow_blocks_t capture_blocks; /**< Matrix of the cascade of the captures */
     ecs_map_t atlases;              /**< Handle to box_gpu_atlas_t, the shadow atlases */
@@ -249,6 +335,20 @@ WGPUBindGroup box_gpu_shadow_blocks_upload(
 void box_gpu_shadow_blocks_fini(
     box_gpu_shadow_blocks_t *blocks);
 
+/** Release a shadow map and its views.
+ *
+ * @param map The shadow map
+ */
+void box_gpu_shadow_map_free(
+    box_gpu_shadow_map_t *map);
+
+/** Release the shadow map, cache, regions and restore group of a cascade store.
+ *
+ * @param store The store
+ */
+void box_gpu_cascade_store_free(
+    box_gpu_cascade_store_t *store);
+
 /** Make a shadow map hold a resolution and a number of cascades: created again with its array
  * view and the view of each layer when either differs, which drops what its layers held.
  *
@@ -295,12 +395,12 @@ uint32_t box_gpu_shadow_key(
     bool alpha);
 
 /** Get the shadow pipelines, created again when the shadow shader was recompiled; the previous
- * ones stay until all three new ones exist.
+ * ones stay until all four new ones exist.
  *
  * @param gpu The backend
  * @return The plain pipeline, NULL while the shader has no module or the first ones are being
  * created; the alpha tested one has key BOX_GPU_SHADOW_CUTOUT, the one that clears a tile is
- * gpu->shadows->clear
+ * gpu->shadows->clear, the one that restores a cascade from its cache gpu->shadows->restore
  */
 WGPURenderPipeline box_gpu_shadow_pipeline(
     box_gpu_t *gpu);
@@ -331,10 +431,11 @@ bool box_gpu_shadow_poolable(
 /** Record the indirect draws of the shadow casters the cull pass kept in a cascade or a tile.
  *
  * Every caster binds the shading stream of its page and draws with the pipeline of its
- * box_gpu_shadow_key. Plain casters bind the material group of a batch without textures; alpha
- * tested ones the material group of their batch, whose albedo texture they sample, and with a
- * TextureBlend the blend group of their batch, whose layers they blend. Parametric surfaces and
- * casters with a WindSway wait for their pipelines.
+ * box_gpu_shadow_key. Plain casters bind the material group of a batch without textures.
+ *
+ * Alpha tested ones bind the material group of their batch, whose albedo texture they sample, and
+ * with a TextureBlend the blend group of their batch, whose layers they blend. Parametric
+ * surfaces and casters with a WindSway wait for their pipelines.
  *
  * @param gpu The backend
  * @param pass The shadow pass of the cascade or the atlas
@@ -344,8 +445,8 @@ bool box_gpu_shadow_poolable(
  * @param counted Whether the draws count in the shadow draws of the stats, false for the
  * probe captures
  * @return Whether every caster drew with its own pipeline, false when an alpha tested caster
- * with a TextureBlend drew with the plain one or a parametric surface did not draw while its
- * pipeline is being created
+ * drew with the plain one or a parametric surface did not draw while its pipeline is being
+ * created
  */
 bool box_gpu_shadow_draw(
     box_gpu_t *gpu,
@@ -369,7 +470,7 @@ void box_gpu_shadow_init(
 void box_gpu_shadow_fini(
     box_gpu_t *gpu);
 
-/** Start the cascades of the views of a target: forget the cascades of the views of the last
+/** Start the cascades of the views of a target: forget the plans of the views of the last
  * target and release the cascade stores of the views no packet rendered for
  * BOX_GPU_CASCADE_STORE_FRAMES frames.
  *
@@ -380,73 +481,86 @@ void box_gpu_shadow_begin(
     box_gpu_t *gpu,
     int64_t frame);
 
-/** Fit the cascades of a view to its projection and write the shadow members of its uniforms.
- *
- * A view that keeps cascades between frames (box_render_view_shadows_t.reuse) fits only those that
- * render in the packet: in its render mask or not held by its cascade store, all when the store was
- * (re)created or the projection or shadow shader changed. The others keep their rendered cascade.
+/** Hand the regions of the casters that changed in a packet to the cascade stores of their scene,
+ * once per packet, whether or not their views render in it; a packet without them recorded
+ * empties every cache (box_gpu_shadow_invalidate).
  *
  * @param gpu The backend
+ * @param packet The packet
+ */
+void box_gpu_shadow_regions(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet);
+
+/** Make every cascade store render its caches whole: after the render origin moved, or for a
+ * packet whose changed casters were not recorded.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_shadow_invalidate(
+    box_gpu_t *gpu);
+
+/** Check whether the shadow of a caster may change in every frame, so the cascades draw it in
+ * every frame instead of keeping it in their cache: it sways with the wind, follows a skin, moves
+ * or a DrawRange fades it with the distance to the camera (box_draws_dynamic_caster).
+ *
+ * @param b The batch of the caster
+ * @return Whether it is a dynamic caster
+ */
+bool box_gpu_shadow_dynamic(
+    const box_render_batch_t *b);
+
+/** Fit the cascades of a view to its projection, plan what each renders in the packet and write
+ * the shadow members of its uniforms.
+ *
+ * A cascade fits a window of light space around its slice of the view frustum. Its cache renders
+ * the static casters of the window whole when it is empty, its texel size, casters or shader
+ * changed, the window left its depth or the refresh budget picks it for a new light direction.
+ *
+ * Else the cache renders the strips the window moved onto and the regions of changed casters
+ * (box_gpu_shadow_regions); its layer is drawn again when it changed or has dynamic casters.
+ *
+ * @param gpu The backend
+ * @param packet The packet
  * @param v The view
  * @param proj Projection of the camera the view culls with (box_gpu_lens_t)
  * @param slot Slot of the view in the view buffer
- * @param frame Frame of the packet
- * @param live Mask of the cascades that render even when the view keeps them, those the grass
- * casts into (box_gpu_grass_cascades)
+ * @param grass Mask of the cascades the grass casts into (box_gpu_grass_cascades)
  * @param u The uniforms
  */
 void box_gpu_shadow_uniforms(
     box_gpu_t *gpu,
+    const box_render_packet_t *packet,
     const box_render_view_t *v,
     mat4 proj,
     int32_t slot,
-    int64_t frame,
-    uint32_t live,
+    uint32_t grass,
     box_gpu_view_uniforms_t *u);
 
-/** Let the kept cascades of a view with receiver masks add the casters of the receivers their
- * render did not hold, into the depth they keep: the cascades whose layer holds a render.
+/** Get what a cascade of a view renders in the packet, after box_gpu_shadow_uniforms.
  *
  * @param gpu The backend
  * @param slot Slot of the view in the view buffer
- * @return Mask of those cascades
+ * @param cascade The cascade
+ * @return The plan, NULL for a cascade the view does not have
  */
-uint32_t box_gpu_shadow_delta(
+const box_gpu_cascade_plan_t* box_gpu_shadow_plan(
     box_gpu_t *gpu,
-    int32_t slot);
-
-/** Get the receiver masks of the layers of the cascade store of a view.
- *
- * @param gpu The backend
- * @param slot Slot of the view in the view buffer
- * @return The masks, NULL for a view without a store
- */
-WGPUBuffer box_gpu_shadow_received(
-    box_gpu_t *gpu,
-    int32_t slot);
-
-/** Get the cascades of a view that render in the packet, after box_gpu_shadow_uniforms.
- *
- * @param gpu The backend
- * @param slot Slot of the view in the view buffer
- * @return Mask of the cascades, bit i for cascade i, every bit for a slot it did not write
- */
-uint32_t box_gpu_shadow_renders(
-    box_gpu_t *gpu,
-    int32_t slot);
+    int32_t slot,
+    int32_t cascade);
 
 /** Write the cascade matrices of the views of a target into the cascade buffer.
  *
  * @param gpu The backend
- * @param count Views of the target
  */
 void box_gpu_shadow_upload(
-    box_gpu_t *gpu,
-    int32_t count);
+    box_gpu_t *gpu);
 
-/** Record the shadow passes of a view: its casters into every cascade that renders in the packet;
- * the others keep their depth. A kept cascade the grass casts into is restored from the copy its
- * cascade store made of its casters, and only the grass draws into it again.
+/** Record the shadow passes of a view: the static casters of the rectangles each cascade renders
+ * into its cache, then the layers of its shadow map that are drawn again, from the cache with the
+ * dynamic casters and the grass over it.
+ *
+ * A cascade whose static casters did not all draw renders them whole in the next packet.
  *
  * @param gpu The backend
  * @param encoder The encoder of the frame
@@ -550,8 +664,8 @@ void box_gpu_shadow_request(
  *
  * @param gpu The backend
  * @param v The view
- * @return The array view of the shadow map: of its cascade store for a view that keeps
- * cascades, else the shared one, the empty one for a view without shadows
+ * @return The array view of the shadow map of its cascade store, the empty one for a view
+ * without shadows or before its store exists
  */
 WGPUTextureView box_gpu_shadow_binding(
     box_gpu_t *gpu,

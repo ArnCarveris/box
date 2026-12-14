@@ -40,7 +40,7 @@ void Cascades_off_no_pass(void) {
     ecs_set(world, view, View, {.camera = camera,
         .lighting = {.enabled = true, .depth_prepass = true},
         .shadows = {.enabled = true, .cascades = 2, .resolution = 512, .max_distance = 40,
-            .split_lambda = 1, .filter_size = 3, .interval = {1, 1}},
+            .split_lambda = 1, .filter_size = 3},
         .debug = {.cascades = false},
         .clear = {.enabled = true, .color = {0, 0, 0, 255}}});
     ecs_entity_t s = ecs_new(world);
@@ -98,7 +98,7 @@ void Cascades_tint_per_cascade(void) {
     ecs_set(world, view, View, {.camera = camera,
         .lighting = {.enabled = true, .depth_prepass = true},
         .shadows = {.enabled = true, .cascades = 2, .resolution = 512, .max_distance = 40,
-            .split_lambda = 1, .filter_size = 3, .interval = {1, 1}},
+            .split_lambda = 1, .filter_size = 3},
         .debug = {.cascades = true},
         .clear = {.enabled = true, .color = {0, 0, 0, 255}}});
     ecs_entity_t s = ecs_new(world);
@@ -159,7 +159,7 @@ void Cascades_tint_beyond_distance(void) {
     ecs_set(world, view, View, {.camera = camera,
         .lighting = {.enabled = true, .depth_prepass = true},
         .shadows = {.enabled = true, .cascades = 2, .resolution = 512, .max_distance = 40,
-            .split_lambda = 1, .filter_size = 3, .interval = {1, 1}},
+            .split_lambda = 1, .filter_size = 3},
         .debug = {.cascades = true},
         .clear = {.enabled = true, .color = {0, 0, 0, 255}}});
     ecs_entity_t s = ecs_new(world);
@@ -210,7 +210,7 @@ void Cascades_tint_removed(void) {
     ecs_set(world, view, View, {.camera = camera,
         .lighting = {.enabled = true, .depth_prepass = true},
         .shadows = {.enabled = true, .cascades = 2, .resolution = 512, .max_distance = 40,
-            .split_lambda = 1, .filter_size = 3, .interval = {1, 1}},
+            .split_lambda = 1, .filter_size = 3},
         .debug = {.cascades = true},
         .clear = {.enabled = true, .color = {0, 0, 0, 255}}});
     ecs_entity_t s = ecs_new(world);
@@ -269,7 +269,7 @@ void Cascades_background_untinted(void) {
     ecs_set(world, view, View, {.camera = camera,
         .lighting = {.enabled = true, .depth_prepass = true},
         .shadows = {.enabled = true, .cascades = 2, .resolution = 512, .max_distance = 400,
-            .split_lambda = 1, .filter_size = 3, .interval = {1, 1}},
+            .split_lambda = 1, .filter_size = 3},
         .debug = {.cascades = true},
         .clear = {.enabled = true, .color = {0, 0, 0, 255}}});
     ecs_entity_t s = ecs_new(world);
@@ -325,7 +325,7 @@ void Cascades_boxes_frozen(void) {
     ecs_set(world, view, View, {.camera = camera,
         .lighting = {.enabled = true, .depth_prepass = true},
         .shadows = {.enabled = true, .cascades = 2, .resolution = 512, .max_distance = 40,
-            .split_lambda = 1, .filter_size = 3, .interval = {1, 1}},
+            .split_lambda = 1, .filter_size = 3},
         .debug = {.cascades = true},
         .clear = {.enabled = true, .color = {0, 0, 0, 255}}});
     ecs_entity_t s = ecs_new(world);

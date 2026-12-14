@@ -214,16 +214,14 @@ done:
     return result;
 }
 
-void box_gpu_grass_shadow(
+bool box_gpu_grass_shadow(
     box_gpu_t *gpu,
-    WGPUCommandEncoder encoder,
+    WGPURenderPassEncoder pass,
     const box_render_view_t *v,
     int32_t cascade,
-    WGPUTextureView layer,
     const float *matrix)
 {
     box_gpu_grass_t *s = gpu->grass;
-    WGPURenderPassEncoder pass = NULL;
     WGPURenderPipeline pipeline = NULL;
     box_gpu_grass_frame_t frame;
     if (!s || !s->active || s->view != v) {
@@ -246,8 +244,9 @@ void box_gpu_grass_shadow(
                 goto done;
             }
 
-            pass = box_gpu_grass_shadow_pass(gpu, s, encoder, layer);
+            box_gpu_pass_bind_group(pass, 0, s->empty_group, 0, NULL);
             box_gpu_pass_bind_pipeline(pass, pipeline);
+            gpu->pending.grass_cascades ++;
         }
 
         frame = c->shadow_frame;
@@ -255,14 +254,8 @@ void box_gpu_grass_shadow(
         box_gpu_grass_cast(gpu, s, pass, c, BOX_GPU_GRASS_CASTERS, &frame);
     }
 
-    if (pass) {
-        wgpuRenderPassEncoderEnd(pass);
-        wgpuRenderPassEncoderRelease(pass);
-        gpu->pending.grass_cascades ++;
-    }
-
 done:
-    return;
+    return pipeline != NULL;
 }
 
 /** Find the view the blades of the scene of an atlas cast into its light tiles around: the

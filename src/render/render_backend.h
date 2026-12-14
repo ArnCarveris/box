@@ -165,9 +165,11 @@ typedef struct box_render_gpu_counters_t {
     int64_t shadow_draws;       /**< Draw calls recorded in the shadow passes of the cascades
                                  *   and the atlas tiles, not those of the probe captures; a
                                  *   point light tile draws each caster draw once per octant */
-    int64_t shadow_cascades;    /**< Cascades of views rendered */
-    int64_t shadow_cascades_kept; /**< Cascades of views kept from an earlier frame instead of
-                                 *   rendered, sampled with the matrix they rendered with */
+    int64_t shadow_cascades;    /**< Cascades of views whose cache of static casters rendered
+                                 *   whole */
+    int64_t shadow_cascades_kept; /**< Cascades of views that kept their cache of static
+                                 *   casters, rendering at most the strips and regions that
+                                 *   changed */
     int64_t copies_direct;      /**< Copies between buffers (box_render_copy_t) that went from
                                  *   their source buffer straight into their destination */
     int64_t copies_staged;      /**< Copies between buffers that went through the staging

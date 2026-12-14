@@ -1163,8 +1163,7 @@ void Placement_placed_shadows_lod(void) {
     ecs_set(world, view, View, {.camera = ecs_lookup(world, "place_walker"),
         .clear = {.enabled = true, .color = {20, 30, 60, 255}},
         .lighting = {.enabled = true},
-        .shadows = {.enabled = true, .cascades = 2, .resolution = 512, .max_distance = 100,
-            .interval = {1, 1}},
+        .shadows = {.enabled = true, .cascades = 2, .resolution = 512, .max_distance = 100},
         .lod = {.levels = 2, .distances = {0, 20}}});
     ecs_entity_t area = pl_area(world, terrain, "PlPosts", 160);
     box_render_placed_stats_t placed;
@@ -1200,8 +1199,7 @@ void Placement_pooled_draws(void) {
     ecs_set(world, view, View, {.camera = ecs_lookup(world, "place_walker"),
         .clear = {.enabled = true, .color = {20, 30, 60, 255}},
         .lighting = {.enabled = true},
-        .shadows = {.enabled = true, .cascades = 2, .resolution = 512, .max_distance = 100,
-            .interval = {1, 1}}});
+        .shadows = {.enabled = true, .cascades = 2, .resolution = 512, .max_distance = 100}});
     ecs_entity_t area = pl_area(world, terrain, "PlMixed", 160);
     box_render_placed_stats_t placed;
     box_render_gpu_stats_t before, after;

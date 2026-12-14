@@ -488,6 +488,13 @@ bool box_draws_caster(
         b->key.blend == Opaque && !b->key.atlas;
 }
 
+bool box_draws_dynamic_caster(
+    const box_draw_batch_t *b)
+{
+    return b->key.wind || b->key.skin || b->key.dynamic_transform || b->key.mover ||
+        b->key.range[0] > 0.0f || b->key.range[1] > 0.0f;
+}
+
 void box_draws_shadow_region(
     const ecs_world_t *world,
     box_render_draws_t *d,

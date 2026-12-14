@@ -13,6 +13,7 @@
 #include "packet_terrain.h"
 #include "packet_texture_graph.h"
 #include "packet_transition.h"
+#include "shadows.h"
 #include "packet_water.h"
 #include <stddef.h>
 #include <string.h>
@@ -47,6 +48,7 @@ static const box_render_packet_vec_t box_render_packet_vecs[BOX_RENDER_PACKET_VE
     BOX_RENDER_PACKET_VEC(particles, box_render_particle_pool_t),
     BOX_RENDER_PACKET_VEC(shadow_atlases, box_render_shadow_atlas_t),
     BOX_RENDER_PACKET_VEC(shadow_tiles, box_render_shadow_tile_t),
+    BOX_RENDER_PACKET_VEC(shadow_regions, box_render_shadow_region_t),
     BOX_RENDER_PACKET_VEC(fog_volumes, box_render_fog_volume_t),
     BOX_RENDER_PACKET_VEC(planet_atmospheres, box_render_planet_atmos_t),
     BOX_RENDER_PACKET_VEC(star_fields, box_render_star_field_t),

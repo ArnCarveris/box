@@ -14,6 +14,7 @@
 #include "packet_material.h"
 #include "packet_terrain.h"
 #include "packet_water.h"
+#include "shadows.h"
 #include <math.h>
 
 /** Frames between two sweeps of the views and targets that left the packets */
@@ -244,7 +245,6 @@ static uint64_t box_render_redraw_view_hash(
     r.debug_pose_first = 0;
     r.planar_first = 0;
     r.outline.data = 0;
-    r.shadows.render = 0;
     hash = box_render_redraw_hash(hash, &r, ECS_SIZEOF(r));
     hash = box_render_redraw_hash_slice(hash, &p->effects, ECS_SIZEOF(box_render_effect_t),
         v->effect_first, v->effect_count);
@@ -272,7 +272,8 @@ static uint64_t box_render_redraw_view_hash(
 }
 
 /** Get the frames a view draws after a change for its temporal passes to settle: the blend of
- * its Bloom, the history of its fog volumes and the interval of its shadow cascades.
+ * its Bloom, the history of its fog volumes and the frames its cascades take to all render with
+ * a new light direction under their refresh budget.
  *
  * @param p The packet
  * @param v The view
@@ -290,9 +291,8 @@ static int32_t box_render_redraw_settle(
         result = BOX_RENDER_REDRAW_FOG_FRAMES;
     }
 
-    for (i = 0; v->shadows.enabled && i < v->shadows.cascades && i < 4; i ++) {
-        result = v->shadow_settings.interval[i] > result ? v->shadow_settings.interval[i] : result;
-    }
+    int32_t frames = box_render_shadow_refresh_frames(&v->shadows);
+    result = frames > result ? frames : result;
 
     for (i = 0; i < v->effect_count; i ++) {
         int32_t index = v->effect_first + i;

@@ -1569,6 +1569,7 @@ void box_draws_batch_record(
     out->polygon = b->key.polygon;
     out->wind = b->key.wind || b->key.skin;
     out->wind_reach = b->key.wind ? b->wind_reach : 0.0f;
+    out->moving = b->key.dynamic_transform || b->key.mover;
     ecs_os_memcpy_n(out->range, b->key.range, float, 3);
     out->placed = b->key.placed;
     out->mesh = b->key.mesh;

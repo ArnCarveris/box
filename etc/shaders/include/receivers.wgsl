@@ -35,9 +35,6 @@ struct Receivers {
     info: vec4u,
     // Texels each mask grows by around a surface: the reach of the filter and the normal offset.
     grow: vec4u,
-    // 1 for a cascade that keeps its render and adds the casters of the texels its mask in
-    // receiver_kept does not hold yet, 0 for one that renders, whose mask replaces that one.
-    kept: vec4u,
     // Clip depth of each cascade per half extent, as shadow_depth of the view.
     depth: vec4f,
     // x: margin of the boxes of the cascades, y: the band a lookup blends into the next cascade

@@ -1971,7 +1971,7 @@ ecs_vec_t* box_render_draws_shadow_regions(
 {
     box_render_draws_t *d = box_draws_state(world);
 
-    return d ? &d->shadow_regions : NULL;
+    return d && d->shadow_record ? &d->shadow_regions : NULL;
 }
 
 void box_render_draws_shadow_record(

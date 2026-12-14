@@ -222,7 +222,7 @@ void MeshLod_shadow_one_level_coarser(void) {
     ecs_entity_t near = sphere_new(world, -5, 1);
     sphere_new(world, -20, 1);
     sphere_new(world, -60, 1);
-    frames(world, 2);
+    frames(world, 1);
 
     box_render_cull_stats_t stats;
     test_bool(box_render_gpu_cull_frustum(world, view, -1, &stats), true);
@@ -231,18 +231,21 @@ void MeshLod_shadow_one_level_coarser(void) {
     test_int(stats.levels[1], 1);
     test_int(stats.levels[2], 1);
 
-    test_bool(box_render_gpu_cull_frustum(world, view, 0, &stats), true);
+    // the static casters of the cascade, which keeps them in its cache wherever the camera
+    // moves, pick their levels at the distance its slice starts at, one level coarser
+    test_bool(box_render_gpu_cull_frustum(world, view, BOX_GPU_CASCADE_STATIC(0, 0), &stats),
+        true);
     test_int(stats.visible, 3);
     test_int(stats.levels[0], 0);
-    test_int(stats.levels[1], 1);
-    test_int(stats.levels[2], 2);
-    test_int(stats.indices, level_indices(world, near, 1) + 2 * level_indices(world, near, 2));
+    test_int(stats.levels[1], 3);
+    test_int(stats.levels[2], 0);
+    test_int(stats.indices, 3 * level_indices(world, near, 1));
 
     test_bool(box_render_gpu_cull_stats(world, view, &stats), true);
     test_int(stats.casters_visible, 3);
     test_int(stats.casters_levels[0], 0);
-    test_int(stats.casters_levels[1], 1);
-    test_int(stats.casters_levels[2], 2);
+    test_int(stats.casters_levels[1], 3);
+    test_int(stats.casters_levels[2], 0);
 
     ecs_fini(world);
 }

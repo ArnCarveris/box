@@ -505,12 +505,8 @@ typedef struct box_render_view_shadows_t {
     float near_;            /**< View depth the first cascade starts at */
     float splits[BOX_RENDER_SHADOW_CASCADES]; /**< View depth each cascade ends at */
     float direction[3];     /**< Direction toward the light that casts the shadows */
-    uint32_t render;        /**< Mask of the cascades that render in this frame; the others keep
-                             *   their depth and the matrix of the frame they rendered in, which
-                             *   the renderer also renders when it does not hold them */
-    bool reuse;             /**< A cascade has a ShadowSettings.interval above 1: the cascades
-                             *   live in a shadow map of the view, which no other view renders
-                             *   into, else in the one the views share */
+    int32_t refresh_budget; /**< Cascades a frame renders again whole at most while the light
+                             *   direction changes, 0 for every cascade */
     bool spots;             /**< The view samples the spot and point light tiles of the atlas
                              *   of its scene: it renders shadows and is lit; filter_size,
                              *   depth_bias and normal_offset apply, in texels of a tile */
@@ -645,8 +641,8 @@ typedef struct box_render_view_cull_t {
     float min_dimension;    /**< Projected size in pixels below which an instance is culled */
     bool bounds;            /**< Batches outside a frustum of the view, by their world bounds,
                              *   are not drawn in it; only with enabled */
-    bool receivers;         /**< The cascades leave out the casters whose shadow falls on no
-                             *   surface the view draws; only with enabled */
+    bool receivers;         /**< The cascades leave out the dynamic casters whose shadow falls
+                             *   on no surface the view draws; only with enabled */
 } box_render_view_cull_t;
 
 /** The ambient occlusion of a view, resolved from the first enabled Gtao of its effects */
@@ -1225,6 +1221,8 @@ typedef struct box_render_batch_t {
     float wind_reach;           /**< Largest world distance the WindSway of an instance moves a
                                  *   vertex in the wind of the frame, which the cull pass grows
                                  *   the world box of each instance by; 0 without wind */
+    bool moving;                /**< The instances have DynamicTransform or move with a mover,
+                                 *   so their transforms may change in every frame */
     float range[3];             /**< DrawRange near, far and fade of the instances, all 0 for none:
                                  *   the cull pass drops those out of range and the passes
                                  *   dither the fades */
@@ -1322,7 +1320,7 @@ typedef enum box_render_redraw_mode_t {
 } box_render_redraw_mode_t;
 
 /** Vectors of a packet, box_render_packet_t.vecs */
-#define BOX_RENDER_PACKET_VECS (41)
+#define BOX_RENDER_PACKET_VECS (42)
 
 /** Everything the renderer needs of one frame, filled on the main thread.
  *
@@ -1351,6 +1349,9 @@ typedef struct box_render_packet_t {
     bool startup;           /**< The startup progress shows, a panel with the tasks of progress
                              *   over the targets that are not exclusive nor textures */
     bool vsync;             /**< A window target of the frame presents with vsync */
+    bool shadow_recorded;   /**< shadow_regions holds every shadow caster that changed since
+                             *   the last packet, false when the draw extract did not record
+                             *   them, which empties the caches of the cascades */
     float refresh;          /**< Refresh rate in Hz of the display of that window, 0 unknown */
     uint32_t anisotropy;    /**< Anisotropic samples of the texture samplers, 1 to 16 */
     float transmission_roughness; /**< Largest roughness of the transmissive materials, which
@@ -1381,6 +1382,9 @@ typedef struct box_render_packet_t {
             ecs_vec_t particles;    /**< box_render_particle_pool_t, simulated after the scatters */
             ecs_vec_t shadow_atlases; /**< box_render_shadow_atlas_t, the atlases with tiles */
             ecs_vec_t shadow_tiles; /**< box_render_shadow_tile_t of those atlases */
+            ecs_vec_t shadow_regions; /**< box_render_shadow_region_t, the regions the shadow
+                                     *   casters that changed since the last packet covered
+                                     *   before and after, which the cascades render again */
             ecs_vec_t fog_volumes;  /**< box_render_fog_volume_t, the fog volumes of the views */
             ecs_vec_t planet_atmospheres; /**< box_render_planet_atmos_t, the planet atmosphere
                                      *   shells of the views */

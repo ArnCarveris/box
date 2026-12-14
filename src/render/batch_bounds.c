@@ -315,6 +315,7 @@ void box_draws_shadow_movers(
                     box_render_shadow_region_t);
                 box_draws_place_box(poses[k], d->origin, c, e, center, extent);
                 out->scene = b->key.scene;
+                out->dynamic = true;
                 for (r = 0; r < 3; r ++) {
                     out->min[r] = center[r] - extent[r];
                     out->max[r] = center[r] + extent[r];
@@ -415,6 +416,7 @@ static void box_draws_wind_region(
     box_render_shadow_region_t *out = ecs_vec_append_t(NULL, &d->shadow_regions,
         box_render_shadow_region_t);
     out->scene = b->key.scene;
+    out->dynamic = true;
     for (r = 0; r < 3; r ++) {
         out->min[r] = (float)((double)b->wind_min[r] - d->origin[r]) - reach;
         out->max[r] = (float)((double)b->wind_max[r] - d->origin[r]) + reach;
@@ -628,6 +630,7 @@ bool box_draws_shadow_bounds(
     }
 
     out->scene = b->key.scene;
+    out->dynamic = box_draws_dynamic_caster(b);
     vec3 offset_lo, offset_hi;
     box_render_transform_offset(lo, origin, offset_lo);
     box_render_transform_offset(hi, origin, offset_hi);

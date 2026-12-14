@@ -4,8 +4,9 @@
  * each, so a view of many prefabs draws many batches of few instances. The draws of meshes of
  * one page of the mesh pool with indices of one class share a pool, whose runs the cull_pool
  * jobs append the instances their runs kept to, and whose one non indexed draw pulls the
- * vertices of each instance from the page (pool_vertex.wgsl). The cull views of the delta casters
- * of kept cascades pool every poolable batch, as their draws keep few instances.
+ * vertices of each instance from the page (pool_vertex.wgsl). The cull views of the static casters
+ * a cascade renders again in rectangles pool every poolable batch, as their draws keep few
+ * instances.
  *
  * A pool belongs to one cull view and has a run per phase its draws read: the early or only
  * phase, the late phase and both. Its draws keep their runs, which the cull, the levels of
@@ -89,7 +90,7 @@ done:
 
 /** Get the mesh a draw draws a level with in a pool: a draw of a placed batch of a mesh of up
  * to BOX_GPU_CULL_POOL_VERTICES indices, without surfaces outside a caster view, or any poolable
- * draw that keeps few instances: a dormant one or a delta caster (BOX_GPU_CULL_DELTA).
+ * draw that keeps few instances: a dormant one or one of a sparse view (BOX_GPU_CULL_SPARSE).
  *
  * @param gpu The backend
  * @param packet The packet
@@ -109,7 +110,7 @@ static const box_gpu_mesh_t* box_gpu_cull_pool_mesh(
     const box_gpu_batch_t *r = box_gpu_batch_at(gpu, d->batch);
     const box_gpu_mesh_t *result = NULL;
     bool casters = (cv->flags & BOX_GPU_CULL_CASTERS) != 0;
-    bool any = d->dormant || (cv->flags & BOX_GPU_CULL_DELTA);
+    bool any = d->dormant || (cv->flags & BOX_GPU_CULL_SPARSE);
     bool poolable = casters
         ? box_gpu_shadow_poolable(b) : box_gpu_cull_batch_poolable(gpu, d->batch);
     bool placed = b->placed && (casters ||
@@ -331,7 +332,7 @@ static void box_gpu_cull_pool_jobs(
                 lj->late = late || (cv->flags & BOX_GPU_CULL_DEFERRED);
                 lj->page = d->page;
                 lj->buffer = b->instances;
-                lj->delta = p->dormant || (cv->flags & BOX_GPU_CULL_DELTA);
+                lj->sparse = p->dormant || (cv->flags & BOX_GPU_CULL_SPARSE);
                 lj->job.first = first;
                 lj->job.count = count;
                 lj->job.args = args;
@@ -344,7 +345,7 @@ static void box_gpu_cull_pool_jobs(
 }
 
 /** Add the cull_pool dispatches of the jobs from a job on: consecutive jobs of one phase and
- * page share one, those of cull views of delta casters one of a workgroup per job.
+ * page share one, those of cull views with few instances one of a workgroup per job.
  *
  * @param c The cull state
  * @param first First job
@@ -354,16 +355,16 @@ static void box_gpu_cull_pool_dispatches(
     int32_t first)
 {
     box_gpu_cull_lod_t *d = NULL;
-    bool delta = false;
+    bool sparse = false;
     int32_t i, count = ecs_vec_count(&c->pool_jobs);
     for (i = first; i < count; i ++) {
         const box_gpu_cull_lod_job_t *lj = ecs_vec_get_t(
             &c->pool_jobs, box_gpu_cull_lod_job_t, i);
         uint32_t parts = (lj->job.count + BOX_GPU_CULL_GROUP - 1) / BOX_GPU_CULL_GROUP;
         parts = parts < BOX_GPU_CULL_LOD_PARTS ? parts : BOX_GPU_CULL_LOD_PARTS;
-        parts = parts && !lj->delta ? parts : 1;
+        parts = parts && !lj->sparse ? parts : 1;
         if (!d || d->late != lj->late || d->page != lj->page || d->group != lj->group ||
-            d->count >= BOX_GPU_CULL_LOD_JOBS || delta != lj->delta)
+            d->count >= BOX_GPU_CULL_LOD_JOBS || sparse != lj->sparse)
         {
             d = ecs_vec_append_t(NULL, &c->pool_runs, box_gpu_cull_lod_t);
             ecs_os_memset_t(d, 0, box_gpu_cull_lod_t);
@@ -372,7 +373,7 @@ static void box_gpu_cull_pool_dispatches(
             d->page = lj->page;
             d->buffer = lj->buffer;
             d->first = (uint32_t)i;
-            delta = lj->delta;
+            sparse = lj->sparse;
         }
 
         d->count ++;

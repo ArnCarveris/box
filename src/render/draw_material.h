@@ -528,7 +528,7 @@ void box_draws_materials_resolve(
     box_render_draws_t *d);
 
 /** Add a slot of the material table to shadow_materials while recording shadow regions: its
- * cutoff or UV transform, which alpha tested casters read, changed.
+ * cutoff, VertexReveal or UV transform, which alpha tested casters read, changed.
  *
  * @param d The state
  * @param slot The slot

@@ -1045,16 +1045,9 @@ void Grass_reused_cascades_keep_casters(void) {
     double every = gr_bright(px);
     stbi_image_free(px);
 
-    // Cascades rendered every 4th frame: the cascades the grass casts into keep their casters
-    // between those frames and only draw the grass again, so the slab still shadows the meadow
-    View *v = ecs_get_mut(world, view, View);
-    int32_t i, cascades = v->shadows.cascades;
-    for (i = 0; i < cascades; i ++) {
-        v->shadows.interval[i] = 4;
-    }
-
-    ecs_modified(world, view, View);
-    gr_frames(world, 4);
+    // The cascades keep their casters in their caches and only draw the grass again over them,
+    // so the slab still shadows the meadow
+    int32_t i, cascades = ecs_get(world, view, View)->shadows.cascades;
     box_render_gpu_stats_t before = gr_stats(world);
     for (i = 0; i < 4; i ++) {
         char file[64];
@@ -1062,7 +1055,7 @@ void Grass_reused_cascades_keep_casters(void) {
         px = gr_capture(world, file);
         double bright = gr_bright(px);
         stbi_image_free(px);
-        printf("brightness %.2f rendering every frame, %.2f reused\n", every, bright);
+        printf("brightness %.2f first, %.2f kept\n", every, bright);
         test_assert(fabs(bright - every) < every * 0.01);
     }
 
@@ -1071,8 +1064,8 @@ void Grass_reused_cascades_keep_casters(void) {
         (int)(after.count.shadow_cascades - before.count.shadow_cascades),
         (int)(after.count.shadow_cascades_kept - before.count.shadow_cascades_kept),
         (int)(after.count.grass_cascades - before.count.grass_cascades));
-    test_int(after.count.shadow_cascades - before.count.shadow_cascades, cascades);
-    test_int(after.count.shadow_cascades_kept - before.count.shadow_cascades_kept, 3 * cascades);
+    test_int(after.count.shadow_cascades - before.count.shadow_cascades, 0);
+    test_int(after.count.shadow_cascades_kept - before.count.shadow_cascades_kept, 4 * cascades);
     test_assert(after.count.grass_cascades - before.count.grass_cascades >= 4);
 
     gr_expect_no_errors(world);

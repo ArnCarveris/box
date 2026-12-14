@@ -11,7 +11,6 @@
 @group(0) @binding(16) var receiver_depth: texture_depth_2d;
 @group(0) @binding(17) var<storage, read_write> receiver_masks: array<atomic<u32>>;
 @group(0) @binding(18) var receiver_out: texture_storage_2d<r32uint, write>;
-@group(0) @binding(19) var<storage, read_write> receiver_kept: array<u32>;
 @group(0) @binding(20) var receiver_blended: texture_depth_2d;
 @group(0) @binding(21) var<storage, read> receiver_blades: array<vec4u>;
 @group(0) @binding(22) var<storage, read> receiver_counters: array<u32, 16>;
@@ -413,22 +412,12 @@ fn receivers_wide(
     }
 }
 
-// Copy the masks of a view into its rows of the receivers texture, a word per invocation, and
-// into the masks of the layers its cascades keep. A cascade that keeps its render gets the
-// texels its kept mask does not hold yet, which the mask then adds.
+// Copy the masks of a view into its rows of the receivers texture, a word per invocation.
 @compute @workgroup_size(64)
 fn receivers_store(@builtin(global_invocation_id) id: vec3u) {
     let i = id.x;
     if (i < receiver_view.info.x * RECEIVER_WORDS) {
-        var word = atomicLoad(&receiver_masks[receiver_view.info.y + i]);
-        if (receiver_view.kept[i / RECEIVER_WORDS] != 0u) {
-            let kept = receiver_kept[i];
-            receiver_kept[i] = kept | word;
-            word &= ~kept;
-        } else {
-            receiver_kept[i] = word;
-        }
-
+        let word = atomicLoad(&receiver_masks[receiver_view.info.y + i]);
         textureStore(receiver_out, vec2u(i % RECEIVER_STRIDE,
             receiver_view.info.z + i / RECEIVER_STRIDE), vec4u(word, 0u, 0u, 0u));
     }
@@ -439,7 +428,6 @@ fn receivers_store(@builtin(global_invocation_id) id: vec3u) {
 fn receivers_fill(@builtin(global_invocation_id) id: vec3u) {
     let i = id.x;
     if (i < receiver_view.info.x * RECEIVER_WORDS) {
-        receiver_kept[i] = 0xffffffffu;
         textureStore(receiver_out, vec2u(i % RECEIVER_STRIDE,
             receiver_view.info.z + i / RECEIVER_STRIDE), vec4u(0xffffffffu, 0u, 0u, 0u));
     }

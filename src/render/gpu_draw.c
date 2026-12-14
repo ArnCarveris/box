@@ -260,7 +260,7 @@ static int32_t box_gpu_view_write(
         box_gpu_light_uniforms(gpu, v, proj, u);
         box_gpu_lens_t *lens = box_gpu_lens_write(gpu, t, v, result);
         box_gpu_lens_shadow_plane(lens->view, u->shadow_plane);
-        box_gpu_shadow_uniforms(gpu, v, lens->proj, result, packet->frame,
+        box_gpu_shadow_uniforms(gpu, packet, v, lens->proj, result,
             box_gpu_grass_cascades(gpu, packet, v), u);
         box_gpu_atlas_uniforms(gpu, v, u);
         box_gpu_atmosphere_uniforms(gpu, v, u);
@@ -300,7 +300,7 @@ static int32_t box_gpu_view_write(
     if (result) {
         box_gpu_cull_upload(gpu);
         box_gpu_particles_cull_upload(gpu);
-        box_gpu_shadow_upload(gpu, result);
+        box_gpu_shadow_upload(gpu);
         box_gpu_view_reserve(gpu, result + extra + unfogged);
         box_gpu_queue_write_buffer(gpu->queue, gpu->view_buffer, 0,
             ecs_vec_first(&gpu->view_data),

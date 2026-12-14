@@ -412,8 +412,10 @@ static uint64_t box_gpu_cull_replay_key(
     int32_t f;
     for (f = 0; f < count; f ++) {
         const box_gpu_cull_desc_t *fd = &frustums[f];
-        int64_t desc[5] = { (int64_t)fd->view, fd->slot, fd->cascade, fd->index,
-            (int64_t)fd->flags << 1 | fd->report };
+        int32_t lod;
+        ecs_os_memcpy(&lod, &fd->lod, ECS_SIZEOF(int32_t));
+        int64_t desc[6] = { (int64_t)fd->view, fd->slot, fd->cascade, fd->index,
+            (int64_t)fd->flags << 1 | fd->report, lod };
         result = box_hash_bytes(result, desc, ECS_SIZEOF(desc));
     }
 

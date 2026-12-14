@@ -111,7 +111,7 @@ player {
     box.view.View: {
       camera: player,
       clear: {enabled: true, color: {120, 150, 190, 255}},
-      shadows: {enabled: true, cascades: 3, resolution: 2048, interval: [1, 2, 2]},
+      shadows: {enabled: true, cascades: 3, resolution: 2048},
       effects: [
         {effect: player.view.gtao},
         {effect: sky},

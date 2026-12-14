@@ -42,7 +42,7 @@ const game_view =
   "  box.view.View: \{\n" +
   "    camera: @self,\n" +
   "    clear: \{enabled: true, color: \{120, 150, 190, 255}},\n" +
-  "    shadows: \{enabled: true, cascades: 3, resolution: 2048, interval: [1, 2, 2]},\n" +
+  "    shadows: \{enabled: true, cascades: 3, resolution: 2048},\n" +
   "    effects: [\{effect: gtao}, \{effect: bloom}, \{effect: tonemap}, \{effect: smaa}]\n" +
   "  }\n" +
   "}"

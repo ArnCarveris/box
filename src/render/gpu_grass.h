@@ -588,7 +588,7 @@ void box_gpu_grass_record(
     int32_t slot);
 
 /** Get the cascades of the directional light of a view the blades of the Grass entities of its
- * scene cast into, which render in every packet instead of keeping their depth.
+ * scene cast into, which draw them over their cache in every packet.
  *
  * @param gpu The backend
  * @param packet The packet
@@ -600,23 +600,22 @@ uint32_t box_gpu_grass_cascades(
     const box_render_packet_t *packet,
     const box_render_view_t *v);
 
-/** Record the render pass that draws the blades the last box_gpu_grass_record culled for a view
- * to cast into a cascade of the view, after its casters: one indirect draw per Grass casting into
- * the cascade and level, timed as grass passes. No pass when no Grass casts into it.
+/** Record the draws of the blades the last box_gpu_grass_record culled for a view that cast into
+ * a cascade of the view into the pass of its layer, after its casters: one indirect draw per
+ * Grass casting into the cascade and level, with the grass pipeline and groups.
  *
  * @param gpu The backend
- * @param encoder The encoder of the frame
+ * @param pass The pass of the layer of the cascade
  * @param v The view
  * @param cascade Index of the cascade
- * @param layer View of the layer of the cascade, which the pass loads
  * @param matrix Local world to clip space of the cascade
+ * @return Whether a Grass cast into the cascade
  */
-void box_gpu_grass_shadow(
+bool box_gpu_grass_shadow(
     box_gpu_t *gpu,
-    WGPUCommandEncoder encoder,
+    WGPURenderPassEncoder pass,
     const box_render_view_t *v,
     int32_t cascade,
-    WGPUTextureView layer,
     const float *matrix);
 
 /** Check whether a Grass of a scene casts into the spot and point light tiles of its atlas

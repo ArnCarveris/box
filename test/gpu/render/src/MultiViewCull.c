@@ -4,7 +4,8 @@
  *
  * The camera looks down -z from the origin into a 64x64 image, with four cascades up to 40 units
  * and a sun at 45 degrees. The expected counts come from the frustums worked out on the CPU: the
- * view's from its projection, each cascade's from the cascade fit of its slice of the view.
+ * view's from its projection, each cascade's from the cascade fit of its slice of the view. The
+ * boxes have a DynamicTransform, so the cascades cull them in every frame instead of caching them.
  */
 
 #include <box.h>
@@ -230,6 +231,7 @@ static void boxes_new(
                 ecs_entity_t e = ecs_new(world);
                 ecs_set(world, e, Position, {center[0], center[1], center[2]});
                 ecs_set(world, e, Box, {1, 1, 1});
+                ecs_add(world, e, DynamicTransform);
                 ecs_set(world, e, Rgb, {255, 255, 255});
                 if (!shadow) {
                     ecs_add(world, e, NoShadow);
@@ -305,6 +307,7 @@ static void row_new(
         ecs_entity_t e = ecs_new(world);
         ecs_set(world, e, Position, {(float)(i % 5) * 2 - 4, 0, -10 - (float)(i / 5) * 3});
         ecs_set(world, e, Box, {1, 1, 1});
+        ecs_add(world, e, DynamicTransform);
         ecs_set(world, e, Rgb, {255, 255, 255});
     }
 }

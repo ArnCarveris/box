@@ -796,19 +796,24 @@
             {
                 "id": "CascadeReuse",
                 "testcases": [
-                    "interval_schedule",
+                    "static_scene_renders_no_casters",
+                    "moved_caster_renders_its_region",
+                    "added_and_removed_casters",
+                    "camera_scroll_keeps_shadows",
+                    "camera_jump_keeps_shadows",
+                    "moving_light_within_budget",
                     "invalidation_renders_all",
-                    "kept_cascade_sampled_with_its_matrix",
-                    "kept_cascade_not_overwritten_by_other_view"
+                    "dynamic_casters_draw_every_frame",
+                    "cache_not_overwritten_by_other_view"
                 ]
             },
             {
                 "id": "ShadowReceivers",
                 "testcases": [
                     "occluded_casters_culled",
-                    "kept_cascade_adds_revealed_casters",
+                    "static_casters_kept_for_hidden_receivers",
                     "thin_occluders_keep_casters_behind_them",
-                    "kept_cascade_pools_revealed_casters"
+                    "region_refresh_pools_casters"
                 ]
             },
             {

@@ -66,6 +66,9 @@ struct Job {
     // instances: an instance with a surface is tested with its own bounds (p[22] and p[23] of
     // its surface), the others with those of the job.
     surfaces: u32,
+    // Distance a job of cull_lod picks the level of every instance at, the static casters of a
+    // cascade; 0 for the distance of the instance to the camera.
+    lod: f32,
 };
 
 // Words of the arguments of a draw: its indexed indirect draw arguments, the instance count the
@@ -714,7 +717,11 @@ fn cull_lod(
         let center = (m * vec4f(job.center, 1.0)).xyz;
         let scale = max(max(length(m[0].xyz), length(m[1].xyz)), length(m[2].xyz));
         let radius = length(job.extent) * scale;
-        let distance = max(length(center - cull.camera.xyz) - radius, 0.0);
+        var distance = max(length(center - cull.camera.xyz) - radius, 0.0);
+        if (job.lod > 0.0) {
+            distance = job.lod;
+        }
+
         var level = 0u;
         for (var l = 1u; l < levels; l++) {
             if (distance >= cull.lod[l]) {

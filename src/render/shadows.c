@@ -55,9 +55,19 @@ void box_render_shadow_settings(
     out->depth_bias = glm_max(settings->depth_bias, 0.0f);
     out->normal_offset = glm_max(settings->normal_offset, 0.0f);
     out->min_caster_texels = glm_max(settings->min_caster_texels, 0.0f);
-    for (int32_t i = 0; i < BOX_RENDER_SHADOW_CASCADES; i ++) {
-        out->interval[i] = settings->interval[i] > 1 ? settings->interval[i] : 1;
+    out->refresh_budget = settings->refresh_budget > 0 ? settings->refresh_budget : 0;
+}
+
+int32_t box_render_shadow_refresh_frames(
+    const box_render_view_shadows_t *shadows)
+{
+    int32_t n = shadows->enabled ? shadows->cascades : 0, b = shadows->refresh_budget;
+    int32_t result = n > 0 ? 1 : 0;
+    if (n > 1 && b > 0 && b < n) {
+        result = b > 1 ? (n - 1 + b - 2) / (b - 1) : n;
     }
+
+    return result;
 }
 
 void box_render_shadow_splits(
@@ -176,8 +186,10 @@ void box_render_shadow_cascade(
     glm_mat4_mulv3(camera, (vec3){0, 0, -depth}, 1.0f, center);
     box_shadow_axes(direction, right, up, forward);
 
-    float cx = roundf(glm_vec3_dot(right, center) / texel) * texel;
-    float cy = roundf(glm_vec3_dot(up, center) / texel) * texel;
+    float kx = roundf(glm_vec3_dot(right, center) / texel);
+    float ky = roundf(glm_vec3_dot(up, center) / texel);
+    float cx = kx * texel;
+    float cy = ky * texel;
     float cz = roundf(glm_vec3_dot(forward, center) / texel) * texel;
     float back = glm_max(distance, extent);
     float d_near = cz - extent - back;
@@ -200,154 +212,18 @@ void box_render_shadow_cascade(
     out->matrix[3][3] = 1.0f;
     out->texel = texel;
     out->depth_range = range;
-}
-
-/** What the cascades of a view were fitted to: a change renders every cascade at once */
-typedef struct box_shadows_key_t {
-    int32_t cascades;       /**< Cascades */
-    int32_t resolution;     /**< Edge of a cascade in texels */
-    float max_distance;     /**< ShadowSettings.max_distance */
-    float split_lambda;     /**< ShadowSettings.split_lambda */
-    float min_texels;       /**< ShadowSettings.min_caster_texels */
-    float near_;            /**< View depth the first cascade starts at */
-    float splits[BOX_RENDER_SHADOW_CASCADES]; /**< View depth each cascade ends at */
-    float direction[3];     /**< Direction toward the light */
-    Camera camera;          /**< Settings of the camera, its projection */
-} box_shadows_key_t;
-
-/** The cascades of a view in the earlier extracts, on the view entity */
-typedef struct RenderShadowHistory {
-    box_shadows_key_t key;  /**< What the cascades were fitted to in the last extract */
-    int64_t count;          /**< Extracts since every cascade last rendered */
-    int64_t seen;           /**< Extract that last resolved the cascades of the view */
-    uint32_t rendered;      /**< Cascades the last extract scheduled */
-} RenderShadowHistory;
-
-static ECS_COMPONENT_DECLARE(RenderShadowHistory);
-
-/** State of the shadow extract */
-typedef struct box_shadows_t {
-    int64_t extract;        /**< Extracts run */
-    int32_t rendered;       /**< Cascades the extract scheduled */
-    int32_t kept;           /**< Cascades the extract kept from an earlier frame */
-} box_shadows_t;
-
-/** Singleton that owns the state of the shadow extract */
-typedef struct RenderShadows {
-    box_shadows_t *state; /**< The state */
-} RenderShadows;
-
-static ECS_COMPONENT_DECLARE(RenderShadows);
-
-/** Check whether two cascade keys are the same.
- *
- * @param a The first key
- * @param b The second key
- * @return Whether every member is equal
- */
-static bool box_shadows_key_equal(
-    const box_shadows_key_t *a,
-    const box_shadows_key_t *b)
-{
-    int32_t i;
-    bool result = a->cascades == b->cascades && a->resolution == b->resolution &&
-        a->max_distance == b->max_distance && a->split_lambda == b->split_lambda &&
-        a->min_texels == b->min_texels && a->near_ == b->near_ &&
-        a->camera.fov == b->camera.fov && a->camera.near_ == b->camera.near_ &&
-        a->camera.far_ == b->camera.far_ && a->camera.aspect_ratio == b->camera.aspect_ratio &&
-        a->camera.ortho == b->camera.ortho && a->camera.ortho_height == b->camera.ortho_height &&
-        a->camera.ortho_scale == b->camera.ortho_scale;
-    for (i = 0; i < BOX_RENDER_SHADOW_CASCADES; i ++) {
-        result = result && a->splits[i] == b->splits[i];
-    }
-
-    for (i = 0; i < 3; i ++) {
-        result = result && a->direction[i] == b->direction[i];
-    }
-
-    return result;
-}
-
-/** Decide which cascades of a view render in this frame.
- *
- * Each cascade renders when the extracts since every cascade last rendered, plus its index,
- * are a multiple of its interval; every cascade renders when the view is new to the extract,
- * was not resolved in the last one or what its cascades are fitted to changed.
- *
- * A view gets its history with its View; one made before box.render was imported gets it at the
- * end of its first extract.
- *
- * @param world The stage of the extract
- * @param state The state of the extract
- * @param v The view, with its shadows resolved
- * @param s The resolved settings of the view
- */
-static void box_shadows_schedule(
-    ecs_world_t *world,
-    box_shadows_t *state,
-    box_render_view_t *v,
-    const ShadowSettings *s)
-{
-    box_render_view_shadows_t *out = &v->shadows;
-    RenderShadowHistory *h = ecs_get_mut(world, v->view, RenderShadowHistory);
-    box_shadows_key_t key;
-    uint32_t all = (1u << out->cascades) - 1u;
-    int32_t i;
-    ecs_os_memset_t(&key, 0, box_shadows_key_t);
-    key.cascades = out->cascades;
-    key.resolution = out->resolution;
-    key.max_distance = s->max_distance;
-    key.split_lambda = s->split_lambda;
-    key.min_texels = out->min_texels;
-    key.near_ = out->near_;
-    for (i = 0; i < out->cascades; i ++) {
-        key.splits[i] = out->splits[i];
-        out->reuse = out->reuse || s->interval[i] > 1;
-    }
-
-    glm_vec3_copy(out->direction, key.direction);
-    key.camera = *box_render_view_cull_camera(v);
-    if (!h) {
-        h = ecs_ensure(world, v->view, RenderShadowHistory);
-        ecs_os_memset_t(h, 0, RenderShadowHistory);
-        h->count = -1;
-    } else if (!h->seen || h->seen != state->extract - 1) {
-        h->count = -1;
-    }
-
-    if (h->count < 0 || !box_shadows_key_equal(&h->key, &key)) {
-        h->key = key;
-        h->count = 0;
-        out->render = all;
-    } else {
-        h->count ++;
-        for (i = 0; i < out->cascades; i ++) {
-            if ((h->count + i) % s->interval[i] == 0) {
-                out->render |= 1u << i;
-            }
-        }
-    }
-
-    h->seen = state->extract;
-    h->rendered = out->render;
-    for (i = 0; i < out->cascades; i ++) {
-        if (out->render & (1u << i)) {
-            state->rendered ++;
-        } else {
-            state->kept ++;
-        }
-    }
+    out->center[0] = (int32_t)kx;
+    out->center[1] = (int32_t)ky;
+    out->far_ = d_far;
 }
 
 /** Resolve the shadows of a view of the packet.
  *
  * @param world The stage of the extract
- * @param state The state of the extract
  * @param v The view
  */
 static void box_shadows_view(
     ecs_world_t *world,
-    box_shadows_t *state,
     box_render_view_t *v)
 {
     box_render_view_shadows_t *out = &v->shadows;
@@ -385,72 +261,33 @@ static void box_shadows_view(
     out->blend = s.blend;
     out->min_texels = s.min_caster_texels;
     out->near_ = near_;
+    out->refresh_budget = s.refresh_budget;
     box_render_shadow_splits(near_, distance, s.split_lambda, s.cascades, out->splits);
     glm_vec3_normalize_to(v->lights.sun, out->direction);
-    box_shadows_schedule(world, state, v, &s);
 done:
     return;
 }
 
-/** Resolve the shadows of every view of the packet and write the cascade counts of
- * RenderStatus.
+/** Resolve the shadows of every view of the packet.
  *
- * @param it The iterator of the system, its ctx the state of the extract
+ * @param it The iterator of the system
  */
 static void BoxRenderExtractShadows(
     ecs_iter_t *it)
 {
-    box_shadows_t *state = it->ctx;
     box_render_packet_t *p = box_render_packet(it->world);
     int32_t i, count = ecs_vec_count(&p->views);
-    state->extract ++;
-    state->rendered = 0;
-    state->kept = 0;
     for (i = 0; i < count; i ++) {
-        box_shadows_view(it->stage, state, ecs_vec_get_t(&p->views, box_render_view_t, i));
+        box_shadows_view(it->stage, ecs_vec_get_t(&p->views, box_render_view_t, i));
     }
-
-    RenderStatus *status = ecs_singleton_get_mut(it->world, RenderStatus);
-    if (status) {
-        status->shadow_cascades = state->rendered;
-        status->shadow_cascades_kept = state->kept;
-    }
-}
-
-/** Free the state of the shadow extract.
- *
- * @param ctx The state
- */
-static void box_shadows_free(
-    void *ctx)
-{
-    ecs_os_free(ctx);
-}
-
-uint32_t box_render_shadow_rendered(
-    const ecs_world_t *world,
-    ecs_entity_t view)
-{
-    const box_shadows_t *state = box_state(world, RenderShadows);
-    const RenderShadowHistory *h = state ? ecs_get(world, view, RenderShadowHistory) : NULL;
-
-    return h && h->seen == state->extract ? h->rendered : 0;
 }
 
 void box_render_shadows_init(
     ecs_world_t *world)
 {
-    box_shadows_t *state = ecs_os_calloc_t(box_shadows_t);
-    ECS_COMPONENT_DEFINE(world, RenderShadows);
-    ECS_COMPONENT_DEFINE(world, RenderShadowHistory);
-    ecs_add_pair(world, ecs_id(RenderShadowHistory), EcsOnInstantiate, EcsDontInherit);
-    ecs_add_pair(world, ecs_id(View), EcsWith, ecs_id(RenderShadowHistory));
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "extract.Shadows" }),
         .phase = RenderExtract,
-        .run = BoxRenderExtractShadows,
-        .ctx = state
+        .run = BoxRenderExtractShadows
     });
-    box_state_hooks(world, RenderShadows, box_shadows_free);
-    ecs_singleton_set(world, RenderShadows, { state });
 }
