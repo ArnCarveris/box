@@ -1,7 +1,7 @@
 /**
  * @file GpuPanel.c
  * @brief The GPU stats panel: the gpu_stats command and the GpuPanel singleton open and close
- * it below the load panel, box.fps writes GpuStats every GpuPanel.interval while it is open and
+ * it below the load panels, box.fps writes GpuStats every GpuPanel.interval while it is open and
  * its rows show them, formatted by box.fps.count and box.fps.bytes.
  */
 
@@ -39,7 +39,7 @@ void GpuPanel_command_toggles(void) {
     test_assert(ecs_has_id(world, panel, ecs_lookup(world, BOX_GPU_TEMPLATE)));
     test_assert(ecs_lookup(world, BOX_FPS_VIEW) != 0);
     test_assert(ecs_lookup(world, BOX_FPS_PANEL) == 0);
-    test_assert(ecs_lookup(world, BOX_LOAD_PANEL) == 0);
+    test_assert(ecs_lookup(world, BOX_LOAD_MAIN) == 0);
     const Text *heading = ecs_get(world, ecs_lookup(world, BOX_GPU_HEADING ".name"), Text);
     test_assert(heading != NULL);
     test_str(heading->value, "GPU stats");
@@ -75,7 +75,7 @@ void GpuPanel_below_load_panel(void) {
     ecs_progress(world, 0);
 
     ecs_entity_t fps = ecs_lookup(world, BOX_FPS_PANEL);
-    ecs_entity_t load = ecs_lookup(world, BOX_LOAD_PANEL);
+    ecs_entity_t load = ecs_lookup(world, BOX_LOAD_JOBS);
     ecs_entity_t gpu = ecs_lookup(world, BOX_GPU_PANEL);
     test_assert(fps != 0 && load != 0 && gpu != 0);
     const LayoutBounds *fb = ecs_get(world, fps, LayoutBounds);
@@ -88,7 +88,7 @@ void GpuPanel_below_load_panel(void) {
     test_assert(gb->width > fb->width);
     test_flt(gp->x + gb->width * 0.5f, 1280 * 0.5f - BOX_FPS_MARGIN);
     test_flt(fp->y + fb->height * 0.5f, 720 * 0.5f - BOX_FPS_MARGIN);
-    test_flt(lp->y + lb->height * 0.5f, fp->y - fb->height * 0.5f - BOX_FPS_MARGIN);
+    test_assert(lp->y < fp->y);
     test_flt(gp->y + gb->height * 0.5f, lp->y - lb->height * 0.5f - BOX_FPS_MARGIN);
 
     ecs_singleton_set(world, FpsPanel, { .open = false });
@@ -96,7 +96,7 @@ void GpuPanel_below_load_panel(void) {
     ecs_progress(world, 0);
     ecs_progress(world, 0);
     test_assert(ecs_lookup(world, BOX_FPS_PANEL) == 0);
-    test_assert(ecs_lookup(world, BOX_LOAD_PANEL) == 0);
+    test_assert(ecs_lookup(world, BOX_LOAD_JOBS) == 0);
     test_uint(ecs_lookup(world, BOX_GPU_PANEL), gpu);
     gp = ecs_get(world, gpu, Position);
     test_flt(gp->y + gb->height * 0.5f, 720 * 0.5f - BOX_FPS_MARGIN);

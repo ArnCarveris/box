@@ -632,6 +632,8 @@
                 "id": "LoadPanel",
                 "testcases": [
                     "command_toggles",
+                    "command_thread",
+                    "closed_in_singleton",
                     "rows",
                     "below_fps_panel",
                     "bars_follow_samples",
@@ -877,7 +879,8 @@
             {
                 "id": "FpsPanelInput",
                 "testcases": [
-                    "reaches_game"
+                    "reaches_game",
+                    "close_buttons"
                 ]
             },
             {

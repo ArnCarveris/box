@@ -3,18 +3,23 @@
 //
 // C creates the scene of the panels (fps.ui), its camera and view, and the panels in a column at
 // the top right of the surface: the fps panel (fps.ui.screen.panel), an instance of FpsWidget,
-// above the load panel (fps.ui.screen.load), an instance of LoadWidget, above the GPU stats panel
-// (fps.ui.screen.gpu), an instance of GpuWidget. Everything the panels show is defined here, in
-// the colors of the theme.
+// above a load panel per thread (fps.ui.screen.load_main, load_render, load_gpu, load_audio and
+// load_jobs), instances of LoadWidget, above the GPU stats panel (fps.ui.screen.gpu), an instance
+// of GpuWidget. Everything the panels show is defined here, in the colors of the theme.
 //
-// The panel is a heading over a chart of the last 120 frame times and a summary of the last
-// second. The summary reads Summary, which box.fps writes from FrameSamples. box.fps exports
+// Every panel has a heading with its title and a close button, an FpsClose, that runs the command
+// that closes it. The close buttons are the only Interactive elements: the pointer anywhere else
+// on a panel reaches what is under it.
+//
+// The fps panel is the heading over a chart of the last 120 frame times and a summary of the
+// last second. The summary reads Summary, which box.fps writes from FrameSamples. box.fps exports
 // the colors of the bars (green, yellow, red) and the longest frame time of a green and a yellow
 // bar (fast_ms, slow_ms) from include/box/fps.h.
 //
-// The load panel has a row per thread of box: a head with the mean and worst time the thread
-// worked per frame over the last second and its share of the frame time, which reads
-// LoadSummary, over a chart of the last 120 frames of its series of LoadSamples.
+// A load panel shows the thread of its prop thread, which box.fps sets: the heading over a chart
+// of the last 120 frames of its series of LoadSamples and a summary of the mean and worst time
+// the thread worked per frame over the last second and its share of the frame time, which reads
+// LoadSummary.
 //
 // A chart is an FpsChart: the bars are children of its bars, an FpsBars, and the reference lines
 // children of the chart over them. Neither the chart nor bars has a Layout, so a new sample lays
@@ -36,6 +41,7 @@
 
 module box.fps
 
+using flecs.script
 using flecs.script.math
 using box.app
 using box.ui
@@ -44,6 +50,9 @@ using box.geometry
 using box.material
 using box.text
 using box.transform
+using box.picking
+using box.input
+using box.spatial
 
 // Bars of the chart, their width and the width of their slots, BOX_FPS_BARS,
 // BOX_FPS_BAR_WIDTH and BOX_FPS_BAR_SLOT
@@ -91,10 +100,12 @@ template FpsBars {
 }
 
 // A chart of a series of samples: the bars bar_0 to bar_119 in bars, then the reference lines
-// at 60 and 30 fps over them, centered in a row of points
+// at 60 and 30 fps over them, centered in a row of points. Kept out of the spatial index, so a
+// bar that changes costs no spatial update.
 template FpsChart {
   const t = box.ui.theme[Theme]
 
+  Ignore
   Item: {width: {mode: Fixed, value: chart_w}, height: {mode: Fixed, value: chart_h}}
 
   bars {
@@ -122,14 +133,98 @@ template FpsChart {
   }
 }
 
+// The close button of a panel: a cross that runs a command line when clicked, the only element
+// of the panels that takes the pointer
+template FpsClose {
+  prop command: string = ""
+
+  mut hover = false
+  mut down = false
+
+  const t = box.ui.theme[Theme]
+  const size: f32 = ceil(t.font_size * 1.4)
+  const arm: f32 = round(size * 0.2)
+
+  Interactive
+  Cursor: {CursorPointer}
+  Layout: {}
+  Item: {width: {mode: Fixed, value: size}, height: {mode: Fixed, value: size}}
+  Rect: {1, 1}
+  Rgb: down ? t.pressed : hover ? t.hover : t.surface
+  Border: {radius: t.radius}
+
+  first {
+    Position: {0, 0, 0}
+    Line: {-arm, -arm, arm, arm, 1.5}
+    Rgb: hover || down ? t.text : t.text_muted
+  }
+
+  second {
+    Position: {0, 0, 0}
+    Line: {-arm, arm, arm, -arm, 1.5}
+    Rgb: hover || down ? t.text : t.text_muted
+  }
+
+  async {
+    while true {
+      await on.enter(this)
+      hover = true
+      await on.leave(this)
+      hover = false
+    }
+  }
+
+  async {
+    while true {
+      await on.press(this)
+      down = true
+      await on.release(this)
+      down = false
+    }
+  }
+
+  async {
+    while true {
+      await on.click(this)
+
+      if command != "" {
+        box.command.commands.run(command)
+      }
+    }
+  }
+}
+
+// The heading of a panel of width points: the title on the left, the close button that runs
+// command on the right
+template FpsHeading {
+  prop title: string = ""
+  prop command: string = ""
+  prop width: f32 = chart_w
+
+  const t = box.ui.theme[Theme]
+  const heading_h: f32 = ceil(t.font_size * 1.4)
+
+  Layout: {direction: Row, spacing: t.spacing, v: Middle}
+  Item: {width: {mode: Fixed, value: width}, height: {mode: Fixed, value: heading_h}}
+
+  name {
+    Item: {width: {mode: Grow}}
+    Text: {value: title, size: t.font_size, line_height: heading_h}
+    Rgb: t.text
+  }
+
+  close {
+    FpsClose: {command: command}
+  }
+}
+
 // The fps panel: the heading, the chart and the summary
 template FpsWidget {
   prop title: string = "Frame rate"
 
   const t = box.ui.theme[Theme]
 
-  // Rows of the heading and the summary, whole points so the chart stays on the pixel grid
-  const heading_h: f32 = ceil(t.font_size * 1.4)
+  // Row of the summary, whole points so the chart stays on the pixel grid
   const summary_h: f32 = ceil(t.small_font_size * 1.4)
 
   Layout: {
@@ -142,9 +237,7 @@ template FpsWidget {
   Border: {width: 1, radius: t.radius, color: {t.border.r, t.border.g, t.border.b, 255}}
 
   heading {
-    Item: {width: {mode: Fixed, value: chart_w}, height: {mode: Fixed, value: heading_h}}
-    Text: {value: title, size: t.font_size, line_height: heading_h}
-    Rgb: t.text
+    FpsHeading: {title: title, command: "fps"}
   }
 
   chart {
@@ -159,6 +252,7 @@ template FpsWidget {
       _: match sum.mean_ms > fast_ms { true: 1; _: 0 }
     }
 
+    Ignore
     Layout: {direction: Row}
     Item: {width: {mode: Fixed, value: chart_w}, height: {mode: Fixed, value: summary_h}}
 
@@ -184,146 +278,90 @@ template FpsWidget {
   }
 }
 
-// The head of a row of the load panel: the name of the thread on the left, then the mean and
-// worst time it worked per frame and, in the color of the mean, its share of the frame time
-template LoadHead {
-  prop label: string = ""
-  prop mean_ms: f64 = 0
-  prop worst_ms: f64 = 0
-  prop share: f64 = 0
-
-  const t = box.ui.theme[Theme]
-  const row_h: f32 = ceil(t.small_font_size * 1.4)
-  const level: i32 = match mean_ms > slow_ms {
-    true: 2
-    _: match mean_ms > fast_ms { true: 1; _: 0 }
-  }
-
-  Layout: {direction: Row, spacing: t.spacing}
-  Item: {width: {mode: Fixed, value: chart_w}, height: {mode: Fixed, value: row_h}}
-
-  name {
-    Item: {width: {mode: Grow}}
-    Text: {value: label, size: t.small_font_size, line_height: row_h}
-    Rgb: t.text
-  }
-
-  times {
-    Text: {
-      value: "mean {mean_ms:.1} ms, worst {worst_ms:.1} ms",
-      size: t.small_font_size,
-      line_height: row_h,
-      align: Right
-    }
-    Rgb: t.text_muted
-  }
-
-  percent {
-    Text: {
-      value: "{share:.0}%",
-      size: t.small_font_size,
-      line_height: row_h,
-      align: Right
-    }
-    Rgb: match level { 0: green; 1: yellow; _: red }
-  }
-}
-
-// The load panel: the heading and a row per thread, the head over the chart. A head reads
-// LoadSummary in a scope of its own, so a new summary evaluates the heads and not the charts.
+// A load panel: the heading, the chart of the series of LoadSamples of thread (0 main, 1 render,
+// 2 gpu, 3 audio, 4 jobs) and the summary. The summary reads LoadSummary in a scope of its own,
+// so a new summary evaluates it and not the chart; so does the heading of the job workers, which
+// shows how many there are.
 template LoadWidget {
-  prop title: string = "Thread load"
+  prop thread: i32 = 0
 
   const t = box.ui.theme[Theme]
-  const heading_h: f32 = ceil(t.font_size * 1.4)
+  const summary_h: f32 = ceil(t.small_font_size * 1.4)
+  const title: string = match thread {
+    0: "Main thread"
+    1: "Render thread"
+    2: "Render thread, waiting on the GPU"
+    3: "Audio thread"
+    _: "Job workers"
+  }
+  const command: string = match thread {
+    0: "load main"
+    1: "load render"
+    2: "load gpu"
+    3: "load audio"
+    _: "load jobs"
+  }
 
   Layout: {
     direction: Column,
     padding: {t.padding, t.padding, t.padding, t.padding},
-    spacing: t.spacing
+    spacing: t.spacing / 2
   }
   Rect: {1, 1}
   Rgb: t.surface
   Border: {width: 1, radius: t.radius, color: {t.border.r, t.border.g, t.border.b, 255}}
 
   heading {
-    Item: {width: {mode: Fixed, value: chart_w}, height: {mode: Fixed, value: heading_h}}
-    Text: {value: title, size: t.font_size, line_height: heading_h}
-    Rgb: t.text
-  }
-
-  main {
-    Layout: {direction: Column, spacing: t.spacing / 2}
-
-    head {
-      const s = LoadSummary[LoadSummary].main
-      LoadHead: {label: "Main thread", mean_ms: s.mean_ms, worst_ms: s.worst_ms, share: s.share}
-    }
-
-    chart {
-      FpsChart: {}
-    }
-  }
-
-  render {
-    Layout: {direction: Column, spacing: t.spacing / 2}
-
-    head {
-      const s = LoadSummary[LoadSummary].render
-      LoadHead: {label: "Render CPU", mean_ms: s.mean_ms, worst_ms: s.worst_ms, share: s.share}
-    }
-
-    chart {
-      FpsChart: {}
-    }
-  }
-
-  gpu {
-    Layout: {direction: Column, spacing: t.spacing / 2}
-
-    head {
-      const s = LoadSummary[LoadSummary].gpu
-      LoadHead: {
-        label: "Render GPU wait",
-        mean_ms: s.mean_ms,
-        worst_ms: s.worst_ms,
-        share: s.share
-      }
-    }
-
-    chart {
-      FpsChart: {}
-    }
-  }
-
-  audio {
-    Layout: {direction: Column, spacing: t.spacing / 2}
-
-    head {
-      const s = LoadSummary[LoadSummary].audio
-      LoadHead: {label: "Audio", mean_ms: s.mean_ms, worst_ms: s.worst_ms, share: s.share}
-    }
-
-    chart {
-      FpsChart: {}
-    }
-  }
-
-  jobs {
-    Layout: {direction: Column, spacing: t.spacing / 2}
-
-    head {
+    if thread == 4 {
       const sum = LoadSummary[LoadSummary]
-      LoadHead: {
-        label: "Jobs, busiest of {sum.workers}",
-        mean_ms: sum.jobs.mean_ms,
-        worst_ms: sum.jobs.worst_ms,
-        share: sum.jobs.share
-      }
+      FpsHeading: {title: "{title}, busiest of {sum.workers}", command: command}
+    } else {
+      FpsHeading: {title: title, command: command}
+    }
+  }
+
+  chart {
+    FpsChart: {}
+  }
+
+  // The mean and worst time per frame on the left, the share of the frame time on the right in
+  // the color of the mean
+  summary {
+    const sum = LoadSummary[LoadSummary]
+    const s = match thread {
+      0: sum.main
+      1: sum.render
+      2: sum.gpu
+      3: sum.audio
+      _: sum.jobs
+    }
+    const level: i32 = match s.mean_ms > slow_ms {
+      true: 2
+      _: match s.mean_ms > fast_ms { true: 1; _: 0 }
     }
 
-    chart {
-      FpsChart: {}
+    Ignore
+    Layout: {direction: Row, spacing: t.spacing}
+    Item: {width: {mode: Fixed, value: chart_w}, height: {mode: Fixed, value: summary_h}}
+
+    times {
+      Item: {width: {mode: Grow}}
+      Text: {
+        value: "mean {s.mean_ms:.1} ms, worst {s.worst_ms:.1} ms",
+        size: t.small_font_size,
+        line_height: summary_h
+      }
+      Rgb: t.text_muted
+    }
+
+    percent {
+      Text: {
+        value: "{s.share:.0}% of the frame",
+        size: t.small_font_size,
+        line_height: summary_h,
+        align: Right
+      }
+      Rgb: match level { 0: green; 1: yellow; _: red }
     }
   }
 }
@@ -386,11 +424,11 @@ template GpuWidget {
   Rgb: t.surface
   Border: {width: 1, radius: t.radius, color: {t.border.r, t.border.g, t.border.b, 255}}
 
-  // The title on the left, what the averages cover on the right
+  // The title on the left, what the averages cover and the close button on the right
   heading {
     const g = GpuStats[GpuStats]
 
-    Layout: {direction: Row}
+    Layout: {direction: Row, spacing: t.spacing, v: Middle}
     Item: {width: {mode: Fixed, value: width}, height: {mode: Fixed, value: heading_h}}
 
     name {
@@ -411,9 +449,14 @@ template GpuWidget {
       }
       Rgb: t.text_muted
     }
+
+    close {
+      FpsClose: {command: "gpu_stats"}
+    }
   }
 
   columns {
+    Ignore
     Layout: {direction: Row, spacing: gpu_gap}
 
     left {

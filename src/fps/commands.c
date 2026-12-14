@@ -4,7 +4,8 @@
  * frame rate cap and the timing of the recent frames.
  *
  * fps toggles FpsPanel.open, box.fps opens and closes the panel from that change, and fps <rate>
- * sets App.fps. load and gpu_stats toggle LoadPanel.open and GpuPanel.open the same way.
+ * sets App.fps. load toggles LoadPanel.open, opening every load panel, and load <thread> one load
+ * panel. gpu_stats toggles GpuPanel.open.
  *
  * frames prints FrameTiming and RenderStatus in a few lines: the rate, the cap, vsync, the delta
  * against the wall time, the presents and the late and dropped frames.
@@ -37,12 +38,71 @@ static bool box_cmd_panel_flip(
     return open[0];
 }
 
-/** The load command: show or hide the load panel.
+/** Names of the threads of the load panels, in the order of LoadSamples and LoadThreads */
+static const char *box_cmd_load_threads[] = { "main", "render", "gpu", "audio", "jobs" };
+
+/** Get the closed flag of a load panel.
+ *
+ * @param closed The closed load panels
+ * @param thread Index of the thread in the order of LoadThreads
+ * @return The flag
+ */
+static bool* box_cmd_load_closed(
+    LoadThreads *closed,
+    int32_t thread)
+{
+    bool *flags[BOX_LOAD_ROWS] = {
+        &closed->main, &closed->render, &closed->gpu, &closed->audio, &closed->jobs
+    };
+
+    return flags[thread];
+}
+
+/** Show or hide the load panel of one thread. With the load panels closed it opens them with
+ * only this one shown; closing the last one shown closes the load panels.
+ *
+ * @param panel The LoadPanel singleton
+ * @param thread Index of the thread
+ * @return Whether the panel of the thread is now shown
+ */
+static bool box_cmd_load_flip(
+    LoadPanel *panel,
+    int32_t thread)
+{
+    bool *closed = box_cmd_load_closed(&panel->closed, thread);
+    bool result, any = false;
+    int32_t i;
+    if (!panel->open) {
+        for (i = 0; i < BOX_LOAD_ROWS; i ++) {
+            *box_cmd_load_closed(&panel->closed, i) = i != thread;
+        }
+
+        panel->open = true;
+        result = true;
+        goto done;
+    }
+
+    *closed = !*closed;
+    result = !*closed;
+    for (i = 0; i < BOX_LOAD_ROWS; i ++) {
+        any = any || !*box_cmd_load_closed(&panel->closed, i);
+    }
+
+    if (!any) {
+        panel->open = false;
+        ecs_os_memset_t(&panel->closed, 0, LoadThreads);
+    }
+
+done:
+    return result;
+}
+
+/** The load command: show or hide the load panels, or the load panel of one thread.
  *
  * @param ctx The call context
  * @param argc Number of arguments
- * @param argv No arguments
- * @param result Receives whether the panel is now open
+ * @param argv The thread: main, render, gpu, audio or jobs
+ * @param result Receives whether the panels, or the panel of the thread, are now shown
  */
 static void box_cmd_load(
     const ecs_function_ctx_t *ctx,
@@ -50,10 +110,30 @@ static void box_cmd_load(
     const ecs_value_t *argv,
     ecs_value_t *result)
 {
-    (void)argc;
-    (void)argv;
-    *(bool*)result->ptr = box_cmd_panel_flip(ctx->world, ecs_id(LoadPanel),
-        sizeof(LoadPanel), offsetof(LoadPanel, open));
+    const char *name = argc > 0 ? *(const char**)argv[0].ptr : NULL;
+    LoadPanel *panel;
+    int32_t thread = -1, i;
+    for (i = 0; name && i < BOX_LOAD_ROWS; i ++) {
+        thread = ecs_os_strcmp(name, box_cmd_load_threads[i]) ? thread : i;
+    }
+
+    if (name && thread < 0) {
+        ecs_err("unknown thread '%s', expected main, render, gpu, audio or jobs", name);
+        goto done;
+    }
+
+    panel = ecs_singleton_ensure(ctx->world, LoadPanel);
+    if (thread < 0) {
+        panel->open = !panel->open;
+        ecs_os_memset_t(&panel->closed, 0, LoadThreads);
+        *(bool*)result->ptr = panel->open;
+    } else {
+        *(bool*)result->ptr = box_cmd_load_flip(panel, thread);
+    }
+
+    ecs_singleton_modified(ctx->world, LoadPanel);
+done:
+    return;
 }
 
 /** The gpu_stats command: show or hide the GPU stats panel.
@@ -241,10 +321,15 @@ void box_fps_commands_init(
         });
 
     box_command_register(world,
-        "Show or hide the load panel: the time per frame of every thread",
+        "Show or hide the load panels: the time per frame of every thread",
         (ecs_function_desc_t){
             .name = "load",
             .return_type = ecs_id(ecs_bool_t),
+            .params = {
+                { .name = "thread", .type = ecs_id(ecs_string_t), .optional = true,
+                  .brief = "Show or hide one panel: main, render, gpu, audio or jobs "
+                    "(default: every panel)" }
+            },
             .callback = box_cmd_load
         });
 

@@ -3,7 +3,7 @@
  * @brief Registers the box.fps module: the FpsPanel, LoadPanel and GpuPanel singletons, the
  * summaries of the last second of frame and thread samples, the renderer stats and the system
  * that opens and closes the panels, in a scene and view of their own, each an instance of a
- * template of etc/fps/fps.flecs.
+ * template of etc/fps/fps.flecs: the fps panel, a load panel per thread and the GPU stats panel.
  *
  * The script draws everything the panels show. The Overlay of the module in box.ui creates the
  * scene, camera, screen and view and loads the script; C opens the panels at the top right of
@@ -46,15 +46,19 @@ typedef struct box_fps_chart_t {
     bool ready;                 /**< The bars, their parent and what was written are current */
 } box_fps_chart_t;
 
-/** A panel in the screen: the fps, load or GPU stats panel */
+/** A panel in the screen: the fps panel, a load panel or the GPU stats panel */
 typedef struct box_fps_panel_t {
     const char *name;           /**< Name of the panel in the screen */
     const char *tmpl;           /**< Path of the template of the script it instantiates */
+    int32_t thread;             /**< Series of LoadSamples a load panel shows, else -1 */
     ecs_entity_t entity;        /**< The panel while it is shown, else 0 */
-    int32_t chart_count;        /**< Charts of the panel */
+    bool charted;               /**< The panel has a chart */
     double refreshed;           /**< Time the samples last reached the panel, 0 before */
-    box_fps_chart_t charts[BOX_LOAD_ROWS]; /**< Its charts, in the order of their samples */
+    box_fps_chart_t chart;      /**< Its chart */
 } box_fps_panel_t;
+
+/** Panels of the screen, from the top: the fps panel, the load panels, the GPU stats panel */
+#define BOX_FPS_PANELS (BOX_LOAD_ROWS + 2)
 
 /** State of the panels of a world, owned by the module */
 typedef struct box_fps_t {
@@ -62,8 +66,8 @@ typedef struct box_fps_t {
     ecs_entity_t screen;        /**< Screen of the overlay the panels are in, 0 for none */
     int32_t loads;              /**< OverlayStatus.loads the panels were found for */
     box_fps_panel_t fps;        /**< The fps panel */
-    box_fps_panel_t load;       /**< The load panel */
-    box_fps_panel_t gpu;        /**< The GPU stats panel, which has no charts */
+    box_fps_panel_t load[BOX_LOAD_ROWS]; /**< The load panels, in the order of LoadSamples */
+    box_fps_panel_t gpu;        /**< The GPU stats panel, which has no chart */
     bool dirty;                 /**< A panel singleton or the overlay changed since the last
                                  *   update */
     int32_t settle;             /**< Frames the update still runs after the last change */
@@ -76,7 +80,12 @@ typedef struct FpsState {
 
 static ECS_COMPONENT_DECLARE(FpsState);
 
-/** Paths of the parents of the bars of the load panel, in the order of LoadSamples */
+/** Names of the load panels in the screen, in the order of LoadSamples */
+static const char *box_load_names[BOX_LOAD_ROWS] = {
+    "load_main", "load_render", "load_gpu", "load_audio", "load_jobs"
+};
+
+/** Paths of the parents of the bars of the load panels, in the order of LoadSamples */
 static const char *box_load_bars[BOX_LOAD_ROWS] = {
     BOX_LOAD_MAIN ".chart.bars",
     BOX_LOAD_RENDER ".chart.bars",
@@ -84,6 +93,70 @@ static const char *box_load_bars[BOX_LOAD_ROWS] = {
     BOX_LOAD_AUDIO ".chart.bars",
     BOX_LOAD_JOBS ".chart.bars"
 };
+
+/** Get a panel of the screen by its place in the column.
+ *
+ * @param fps The panel state
+ * @param i The place, 0 for the fps panel, BOX_FPS_PANELS - 1 for the GPU stats panel
+ * @return The panel
+ */
+static box_fps_panel_t* box_fps_panel_at(
+    box_fps_t *fps,
+    int32_t i)
+{
+    box_fps_panel_t *result = &fps->gpu;
+    if (i == 0) {
+        result = &fps->fps;
+    } else if (i <= BOX_LOAD_ROWS) {
+        result = &fps->load[i - 1];
+    }
+
+    return result;
+}
+
+/** Get a series of LoadSamples by its index.
+ *
+ * @param samples The samples, NULL for none
+ * @param thread Index of the series in the order of the members
+ * @return The series, NULL without samples
+ */
+static const FrameSamples* box_load_series(
+    const LoadSamples *samples,
+    int32_t thread)
+{
+    const FrameSamples *series[BOX_LOAD_ROWS] = {0};
+    if (samples) {
+        series[0] = &samples->main;
+        series[1] = &samples->render;
+        series[2] = &samples->gpu;
+        series[3] = &samples->audio;
+        series[4] = &samples->jobs;
+    }
+
+    return series[thread];
+}
+
+/** Whether a load panel is shown: the panels are open and this one is not closed.
+ *
+ * @param panel The LoadPanel singleton, NULL for none
+ * @param thread Index of the series the panel shows
+ * @return Whether it is shown
+ */
+static bool box_load_shown(
+    const LoadPanel *panel,
+    int32_t thread)
+{
+    bool closed[BOX_LOAD_ROWS] = {0};
+    if (panel) {
+        closed[0] = panel->closed.main;
+        closed[1] = panel->closed.render;
+        closed[2] = panel->closed.gpu;
+        closed[3] = panel->closed.audio;
+        closed[4] = panel->closed.jobs;
+    }
+
+    return panel && panel->open && !closed[thread];
+}
 
 void box_fps_summarize(
     const FrameSamples *samples,
@@ -452,51 +525,44 @@ done:
     return;
 }
 
-/** Make the charts of a panel show their samples, the frame samples for the fps panel and the
- * series of LoadSamples for the load panel.
+/** Make the chart of a panel show its samples, the frame samples for the fps panel and a
+ * series of LoadSamples for a load panel.
  *
  * @param world The world
- * @param fps The panel state
  * @param panel The panel
- * @param stale Only the charts whose bars were not found or are gone
+ * @param stale Only when its bars were not found or are gone
  */
 static void box_fps_panel_bars_sync(
     ecs_world_t *world,
-    box_fps_t *fps,
     box_fps_panel_t *panel,
     bool stale)
 {
-    const LoadSamples *load = ecs_singleton_get(world, LoadSamples);
-    const FrameSamples *series[BOX_LOAD_ROWS] = {0};
-    int32_t i;
-    if (panel == &fps->fps) {
-        series[0] = ecs_singleton_get(world, FrameSamples);
-    } else if (load) {
-        series[0] = &load->main;
-        series[1] = &load->render;
-        series[2] = &load->gpu;
-        series[3] = &load->audio;
-        series[4] = &load->jobs;
+    const FrameSamples *series;
+    if (!panel->entity || !panel->charted ||
+        (stale && box_fps_bars_valid(world, &panel->chart)))
+    {
+        goto done;
     }
 
-    for (i = 0; panel->entity && i < panel->chart_count; i ++) {
-        if (!stale || !box_fps_bars_valid(world, &panel->charts[i])) {
-            box_fps_bars_sync(world, &panel->charts[i], series[i]);
-        }
+    if (panel->thread < 0) {
+        series = ecs_singleton_get(world, FrameSamples);
+    } else {
+        series = box_load_series(ecs_singleton_get(world, LoadSamples), panel->thread);
     }
+
+    box_fps_bars_sync(world, &panel->chart, series);
+done:
+    return;
 }
 
-/** Forget what was written to the charts of a panel, so they are found and written again.
+/** Forget what was written to the chart of a panel, so it is found and written again.
  *
  * @param panel The panel
  */
 static void box_fps_panel_reset(
     box_fps_panel_t *panel)
 {
-    int32_t i;
-    for (i = 0; i < panel->chart_count; i ++) {
-        panel->charts[i].ready = false;
-    }
+    panel->chart.ready = false;
 }
 
 /** FrameSamples was set or notified: while the fps panel is open and its interval passed,
@@ -515,7 +581,7 @@ static void box_fps_samples_on_set(
             !samples || samples->hold))
         {
             box_fps_summary_sync(it->world);
-            box_fps_panel_bars_sync(it->world, fps, &fps->fps, false);
+            box_fps_panel_bars_sync(it->world, &fps->fps, false);
         }
     }
 }
@@ -523,18 +589,18 @@ static void box_fps_samples_on_set(
 /** Whether a panel singleton is open, closed when the event removes it.
  *
  * @param it Iterator of the observer of the event
- * @param panel The open member of the singleton, NULL when there is none
+ * @param open Whether the singleton shows a panel
  * @param component The singleton
  * @return Whether it is open
  */
 static bool box_fps_panel_open(
     const ecs_iter_t *it,
-    const bool *panel,
+    bool open,
     ecs_entity_t component)
 {
     bool removed = it->event == EcsOnRemove && it->event_id == component;
 
-    return panel && *panel && !removed;
+    return open && !removed;
 }
 
 /** A panel singleton was set or removed: open the overlay while a panel is open, and let the
@@ -551,9 +617,15 @@ static void box_fps_panel_on_set(
     const LoadPanel *l = ecs_singleton_get(world, LoadPanel);
     const GpuPanel *g = ecs_singleton_get(world, GpuPanel);
     const Overlay *o;
-    bool open = box_fps_panel_open(it, f ? &f->open : NULL, ecs_id(FpsPanel)) ||
-        box_fps_panel_open(it, l ? &l->open : NULL, ecs_id(LoadPanel)) ||
-        box_fps_panel_open(it, g ? &g->open : NULL, ecs_id(GpuPanel));
+    bool load = false, open;
+    int32_t i;
+    for (i = 0; i < BOX_LOAD_ROWS; i ++) {
+        load = load || box_load_shown(l, i);
+    }
+
+    open = box_fps_panel_open(it, f && f->open, ecs_id(FpsPanel)) ||
+        box_fps_panel_open(it, load, ecs_id(LoadPanel)) ||
+        box_fps_panel_open(it, g && g->open, ecs_id(GpuPanel));
     fps->dirty = true;
     if (ecs_is_fini(world) || !ecs_is_alive(world, fps->overlay)) {
         goto done;
@@ -580,9 +652,9 @@ static void box_fps_overlay_on_set(
     fps->dirty = true;
 }
 
-/** LoadSamples was set or notified, which the engine does every interval of the load panel
- * while it is open: summarize them again and write the samples of the bars that changed while
- * the load panel is open.
+/** LoadSamples was set or notified, which the engine does every interval of the load panels
+ * while they are open: summarize them again and write the samples of the bars that changed of
+ * the load panels that are shown.
  *
  * @param it Iterator of the observer
  */
@@ -590,9 +662,18 @@ static void box_fps_load_on_set(
     ecs_iter_t *it)
 {
     box_fps_t *fps = it->ctx;
-    if (fps->load.entity) {
+    bool shown = false;
+    int32_t i;
+    for (i = 0; i < BOX_LOAD_ROWS; i ++) {
+        shown = shown || fps->load[i].entity != 0;
+    }
+
+    if (shown) {
         box_fps_load_summary_sync(it->world);
-        box_fps_panel_bars_sync(it->world, fps, &fps->load, false);
+    }
+
+    for (i = 0; i < BOX_LOAD_ROWS; i ++) {
+        box_fps_panel_bars_sync(it->world, &fps->load[i], false);
     }
 }
 
@@ -614,7 +695,8 @@ static ecs_entity_t box_fps_element(
     return result;
 }
 
-/** Make a panel an instance of its template of the script, which the script defines.
+/** Make a panel an instance of its template of the script, which the script defines. A load
+ * panel sets the prop thread of the template to the series it shows, when the template has it.
  *
  * A template that loaded again with a new entity is not on the panel anymore, so it is added
  * again; one that was redefined in place updates the panel itself.
@@ -627,12 +709,24 @@ static void box_fps_template(
     box_fps_panel_t *panel)
 {
     ecs_entity_t tmpl = ecs_lookup(world, panel->tmpl);
-    if (tmpl && ecs_has(world, tmpl, EcsComponent) && !ecs_has_id(world, panel->entity, tmpl)) {
+    const ecs_member_t *thread;
+    if (!tmpl || !ecs_has(world, tmpl, EcsComponent) || ecs_has_id(world, panel->entity, tmpl)) {
+        goto done;
+    }
+
+    thread = panel->thread >= 0 ?
+        box_fps_member(world, tmpl, 1, "thread", ecs_id(ecs_i32_t)) : NULL;
+    if (thread) {
+        ecs_set_id(world, panel->entity, tmpl, sizeof(int32_t), &panel->thread);
+    } else {
         ecs_add_id(world, panel->entity, tmpl);
     }
+
+done:
+    return;
 }
 
-/** Put the open panels of the screen in their order: the fps panel above the load panel above
+/** Put the open panels of the screen in their order: the fps panel above the load panels above
  * the GPU stats panel.
  *
  * @param world The world
@@ -642,14 +736,13 @@ static void box_fps_panels_order(
     ecs_world_t *world,
     box_fps_t *fps)
 {
-    ecs_entity_t order[3];
-    int32_t count = 0;
-    order[count] = fps->fps.entity;
-    count += order[count] != 0;
-    order[count] = fps->load.entity;
-    count += order[count] != 0;
-    order[count] = fps->gpu.entity;
-    count += order[count] != 0;
+    ecs_entity_t order[BOX_FPS_PANELS];
+    int32_t i, count = 0;
+    for (i = 0; i < BOX_FPS_PANELS; i ++) {
+        order[count] = box_fps_panel_at(fps, i)->entity;
+        count += order[count] != 0;
+    }
+
     if (count > 1) {
         ecs_set_child_order(world, fps->screen, order, count);
     }
@@ -689,19 +782,19 @@ static void box_fps_panel_sync(
         box_fps_panels_order(world, fps);
         if (panel == &fps->fps) {
             box_fps_summary_sync(world);
-        } else if (panel == &fps->load) {
+        } else if (panel->thread >= 0) {
             box_fps_load_summary_sync(world);
         }
     }
 
     box_fps_template(world, panel);
-    box_fps_panel_bars_sync(world, fps, panel, true);
+    box_fps_panel_bars_sync(world, panel, true);
 done:
     return;
 }
 
 /** Whether the entities of a panel that is shown are alive: the panel and the first bar and the
- * parent of the bars of every chart that was found.
+ * parent of the bars of its chart when it was found.
  *
  * @param world The world
  * @param panel The panel
@@ -711,12 +804,10 @@ static bool box_fps_panel_alive(
     const ecs_world_t *world,
     const box_fps_panel_t *panel)
 {
+    const box_fps_chart_t *chart = &panel->chart;
     bool result = !panel->entity || ecs_is_alive(world, panel->entity);
-    int32_t i;
-    for (i = 0; panel->entity && result && i < panel->chart_count; i ++) {
-        const box_fps_chart_t *chart = &panel->charts[i];
-        result = !chart->ready || (ecs_is_alive(world, chart->bars[0]) &&
-            ecs_is_alive(world, chart->parent));
+    if (panel->entity && result && panel->charted && chart->ready) {
+        result = ecs_is_alive(world, chart->bars[0]) && ecs_is_alive(world, chart->parent);
     }
 
     return result;
@@ -734,9 +825,9 @@ static bool box_fps_update_due(
     box_fps_t *fps)
 {
     bool changed = fps->dirty;
-    if (fps->screen && !changed) {
-        changed = !box_fps_panel_alive(world, &fps->fps) ||
-            !box_fps_panel_alive(world, &fps->load) || !box_fps_panel_alive(world, &fps->gpu);
+    int32_t i;
+    for (i = 0; fps->screen && !changed && i < BOX_FPS_PANELS; i ++) {
+        changed = !box_fps_panel_alive(world, box_fps_panel_at(fps, i));
     }
 
     if (changed) {
@@ -762,22 +853,22 @@ static void box_fps_overlay_sync(
     box_fps_t *fps,
     const OverlayStatus *s)
 {
+    int32_t i;
     if (s->screen != fps->screen) {
         fps->screen = s->screen;
-        fps->fps.entity = 0;
-        fps->load.entity = 0;
-        fps->gpu.entity = 0;
-        fps->fps.refreshed = 0;
-        fps->load.refreshed = 0;
-        fps->gpu.refreshed = 0;
+        for (i = 0; i < BOX_FPS_PANELS; i ++) {
+            box_fps_panel_at(fps, i)->entity = 0;
+            box_fps_panel_at(fps, i)->refreshed = 0;
+        }
+
         fps->loads = -1;
     }
 
     if (s->loads != fps->loads) {
         fps->loads = s->loads;
-        box_fps_panel_reset(&fps->fps);
-        box_fps_panel_reset(&fps->load);
-        box_fps_panel_reset(&fps->gpu);
+        for (i = 0; i < BOX_FPS_PANELS; i ++) {
+            box_fps_panel_reset(box_fps_panel_at(fps, i));
+        }
     }
 }
 
@@ -798,6 +889,7 @@ static void BoxFpsUpdate(
     const LoadPanel *load_panel;
     const GpuPanel *gpu_panel;
     const OverlayStatus *status;
+    int32_t i;
     if (!box_fps_update_due(world, fps)) {
         goto done;
     }
@@ -813,7 +905,10 @@ static void BoxFpsUpdate(
     load_panel = ecs_singleton_get(world, LoadPanel);
     gpu_panel = ecs_singleton_get(world, GpuPanel);
     box_fps_panel_sync(world, fps, &fps->fps, fps_panel && fps_panel->open);
-    box_fps_panel_sync(world, fps, &fps->load, load_panel && load_panel->open);
+    for (i = 0; i < BOX_LOAD_ROWS; i ++) {
+        box_fps_panel_sync(world, fps, &fps->load[i], box_load_shown(load_panel, i));
+    }
+
     box_fps_panel_sync(world, fps, &fps->gpu, gpu_panel && gpu_panel->open);
 done:
     return;
@@ -897,6 +992,7 @@ void BoxFpsImport(
     ECS_META_COMPONENT(world, FpsSummary);
     ecs_add_id(world, ecs_id(FpsSummary), RuntimeState);
     ecs_set_name_prefix(world, NULL);
+    ECS_META_COMPONENT(world, LoadThreads);
     ECS_META_COMPONENT(world, LoadPanel);
     ECS_META_COMPONENT(world, LoadSamples);
     ECS_META_COMPONENT(world, LoadStat);
@@ -935,17 +1031,20 @@ void BoxFpsImport(
     int32_t i;
     fps->fps.name = "panel";
     fps->fps.tmpl = BOX_FPS_TEMPLATE;
-    fps->fps.chart_count = 1;
-    fps->fps.charts[0].path = BOX_FPS_CHART_BARS;
-    fps->load.name = "load";
-    fps->load.tmpl = BOX_LOAD_TEMPLATE;
-    fps->load.chart_count = BOX_LOAD_ROWS;
+    fps->fps.thread = -1;
+    fps->fps.charted = true;
+    fps->fps.chart.path = BOX_FPS_CHART_BARS;
     for (i = 0; i < BOX_LOAD_ROWS; i ++) {
-        fps->load.charts[i].path = box_load_bars[i];
+        fps->load[i].name = box_load_names[i];
+        fps->load[i].tmpl = BOX_LOAD_TEMPLATE;
+        fps->load[i].thread = i;
+        fps->load[i].charted = true;
+        fps->load[i].chart.path = box_load_bars[i];
     }
 
     fps->gpu.name = "gpu";
     fps->gpu.tmpl = BOX_GPU_TEMPLATE;
+    fps->gpu.thread = -1;
     fps->overlay = ecs_entity(world, { .name = "overlay" });
     ecs_set(world, fps->overlay, Overlay, {
         .scope = ECS_CONST_CAST(char*, BOX_FPS_SCOPE),
@@ -957,8 +1056,7 @@ void BoxFpsImport(
             .h = AlignRight,
             .v = VAlignTop
         },
-        .order = BOX_VIEW_ORDER_FPS,
-        .pass_through = true
+        .order = BOX_VIEW_ORDER_FPS
     });
 
     ecs_singleton_set(world, FpsState, { fps });

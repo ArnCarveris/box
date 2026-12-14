@@ -565,7 +565,9 @@ void FpsPanel_no_input(void) {
     test_assert(!ecs_has(world, ecs_lookup(world, BOX_FPS_CHART), InputBlocker));
     test_assert(!ecs_has(world, fps_bar(world, 0), Interactive));
     test_assert(!ecs_has(world, ecs_lookup(world, FPS_RATE), Interactive));
-    test_assert(ecs_has(world, ecs_lookup(world, BOX_FPS_UI), SpatialIgnore));
+    test_assert(!ecs_has(world, ecs_lookup(world, BOX_FPS_HEADING), Interactive));
+    test_assert(ecs_has(world, ecs_lookup(world, BOX_FPS_PANEL ".heading.close"), Interactive));
+    test_assert(ecs_has(world, ecs_lookup(world, BOX_FPS_CHART), SpatialIgnore));
 
     ecs_fini(world);
 }

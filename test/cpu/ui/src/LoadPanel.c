@@ -1,8 +1,8 @@
 /**
  * @file LoadPanel.c
- * @brief The load panel: the load command and the LoadPanel singleton open and close it below
- * the fps panel, its rows show LoadSamples and LoadSummary, and the engine samples the time the
- * threads worked every frame.
+ * @brief The load panels: the load command and the LoadPanel singleton open and close a panel per
+ * thread below the fps panel, the panels show LoadSamples and LoadSummary, and the engine samples
+ * the time the threads worked every frame.
  */
 
 #include <box.h>
@@ -41,7 +41,7 @@ void LoadPanel_command_toggles(void) {
     ECS_IMPORT(world, Box);
     ecs_progress(world, 0);
     test_bool(ecs_singleton_get(world, LoadPanel)->open, false);
-    test_assert(ecs_lookup(world, BOX_LOAD_PANEL) == 0);
+    test_assert(ecs_lookup(world, BOX_LOAD_MAIN) == 0);
     test_assert(ecs_lookup(world, BOX_FPS_VIEW) == 0);
     test_assert(ecs_lookup(world, BOX_FPS_UI) == 0);
 
@@ -56,14 +56,17 @@ void LoadPanel_command_toggles(void) {
     ecs_progress(world, 0);
     ecs_progress(world, 0);
 
-    ecs_entity_t panel = ecs_lookup(world, BOX_LOAD_PANEL);
-    test_assert(panel != 0);
-    test_assert(ecs_has_id(world, panel, ecs_lookup(world, BOX_LOAD_TEMPLATE)));
+    const char *panels[BOX_LOAD_ROWS] = {
+        BOX_LOAD_MAIN, BOX_LOAD_RENDER, BOX_LOAD_GPU, BOX_LOAD_AUDIO, BOX_LOAD_JOBS
+    };
+    for (int32_t i = 0; i < BOX_LOAD_ROWS; i ++) {
+        ecs_entity_t panel = ecs_lookup(world, panels[i]);
+        test_assert(panel != 0);
+        test_assert(ecs_has_id(world, panel, ecs_lookup(world, BOX_LOAD_TEMPLATE)));
+    }
+
     test_assert(ecs_lookup(world, BOX_FPS_VIEW) != 0);
     test_assert(ecs_lookup(world, BOX_FPS_PANEL) == 0);
-    const Text *heading = ecs_get(world, ecs_lookup(world, BOX_LOAD_HEADING), Text);
-    test_assert(heading != NULL);
-    test_str(heading->value, "Thread load");
     test_assert(ecs_get(world, ecs_lookup(world, BOX_FPS_SCRIPT), EcsScript)->error == NULL);
 
     out = box_command_run(world, s, "load", &error);
@@ -71,13 +74,122 @@ void LoadPanel_command_toggles(void) {
     test_str(out, "false");
     ecs_os_free(out);
     ecs_progress(world, 0);
-    test_assert(ecs_lookup(world, BOX_LOAD_PANEL) == 0);
+    for (int32_t i = 0; i < BOX_LOAD_ROWS; i ++) {
+        test_assert(ecs_lookup(world, panels[i]) == 0);
+    }
+
     test_assert(ecs_lookup(world, BOX_FPS_VIEW) == 0);
 
     out = box_command_run(world, s, "help load", NULL);
     test_assert(out != NULL);
-    test_assert(strstr(out, "load panel") != NULL);
+    test_assert(strstr(out, "load panels") != NULL);
     ecs_os_free(out);
+
+    ecs_fini(world);
+}
+
+void LoadPanel_command_thread(void) {
+    // fps/load
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_progress(world, 0);
+    ecs_entity_t s = ecs_shell_session_init(world, NULL);
+    bool error = true;
+
+    char *out = box_command_run(world, s, "load gpu", &error);
+    test_bool(error, false);
+    test_str(out, "true");
+    ecs_os_free(out);
+    const LoadPanel *p = ecs_singleton_get(world, LoadPanel);
+    test_bool(p->open, true);
+    test_bool(p->closed.main, true);
+    test_bool(p->closed.render, true);
+    test_bool(p->closed.gpu, false);
+    test_bool(p->closed.audio, true);
+    test_bool(p->closed.jobs, true);
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_assert(ecs_lookup(world, BOX_LOAD_GPU) != 0);
+    test_assert(ecs_lookup(world, BOX_LOAD_MAIN) == 0);
+    test_assert(ecs_lookup(world, BOX_LOAD_JOBS) == 0);
+
+    out = box_command_run(world, s, "load main", &error);
+    test_bool(error, false);
+    test_str(out, "true");
+    ecs_os_free(out);
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_assert(ecs_lookup(world, BOX_LOAD_GPU) != 0);
+    test_assert(ecs_lookup(world, BOX_LOAD_MAIN) != 0);
+
+    out = box_command_run(world, s, "load gpu", &error);
+    test_bool(error, false);
+    test_str(out, "false");
+    ecs_os_free(out);
+    ecs_progress(world, 0);
+    test_bool(ecs_singleton_get(world, LoadPanel)->open, true);
+    test_assert(ecs_lookup(world, BOX_LOAD_GPU) == 0);
+    test_assert(ecs_lookup(world, BOX_LOAD_MAIN) != 0);
+
+    out = box_command_run(world, s, "load main", &error);
+    test_bool(error, false);
+    test_str(out, "false");
+    ecs_os_free(out);
+    ecs_progress(world, 0);
+    p = ecs_singleton_get(world, LoadPanel);
+    test_bool(p->open, false);
+    test_bool(p->closed.main, false);
+    test_bool(p->closed.gpu, false);
+    test_assert(ecs_lookup(world, BOX_LOAD_MAIN) == 0);
+    test_assert(ecs_lookup(world, BOX_FPS_VIEW) == 0);
+
+    out = box_command_run(world, s, "load gpu", &error);
+    ecs_os_free(out);
+    out = box_command_run(world, s, "load", &error);
+    test_bool(error, false);
+    test_str(out, "false");
+    ecs_os_free(out);
+    out = box_command_run(world, s, "load", &error);
+    test_bool(error, false);
+    test_str(out, "true");
+    ecs_os_free(out);
+    p = ecs_singleton_get(world, LoadPanel);
+    test_bool(p->closed.main, false);
+    test_bool(p->closed.render, false);
+    test_bool(p->closed.audio, false);
+    test_bool(p->closed.jobs, false);
+
+    int32_t level = ecs_log_set_level(-4);
+    out = box_command_run(world, s, "load nope", &error);
+    ecs_log_set_level(level);
+    test_bool(error, true);
+    ecs_os_free(out);
+    test_bool(ecs_singleton_get(world, LoadPanel)->open, true);
+
+    ecs_fini(world);
+}
+
+void LoadPanel_closed_in_singleton(void) {
+    // fps/load
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_singleton_set(world, LoadPanel, {
+        .open = true, .closed = { .main = true, .render = true, .gpu = true, .audio = true }
+    });
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_assert(ecs_lookup(world, BOX_LOAD_JOBS) != 0);
+    test_assert(ecs_lookup(world, BOX_LOAD_MAIN) == 0);
+    test_assert(ecs_lookup(world, BOX_LOAD_AUDIO) == 0);
+
+    ecs_singleton_set(world, LoadPanel, {
+        .open = true,
+        .closed = { .main = true, .render = true, .gpu = true, .audio = true, .jobs = true }
+    });
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_assert(ecs_lookup(world, BOX_LOAD_JOBS) == 0);
+    test_assert(ecs_lookup(world, BOX_FPS_VIEW) == 0);
 
     ecs_fini(world);
 }
@@ -94,14 +206,18 @@ void LoadPanel_rows(void) {
         BOX_LOAD_MAIN, BOX_LOAD_RENDER, BOX_LOAD_GPU, BOX_LOAD_AUDIO, BOX_LOAD_JOBS
     };
     const char *names[BOX_LOAD_ROWS] = {
-        "Main thread", "Render CPU", "Render GPU wait", "Audio", "Jobs, busiest of"
+        "Main thread", "Render thread", "Render thread, waiting on the GPU", "Audio thread",
+        "Job workers, busiest of"
     };
     char path[256];
     for (int32_t i = 0; i < BOX_LOAD_ROWS; i ++) {
-        snprintf(path, sizeof(path), "%s.head.name", rows[i]);
+        snprintf(path, sizeof(path), "%s.heading.name", rows[i]);
         const Text *name = ecs_get(world, ecs_lookup(world, path), Text);
         test_assert(name != NULL);
         test_assert(strncmp(name->value, names[i], strlen(names[i])) == 0);
+
+        snprintf(path, sizeof(path), "%s.heading.close", rows[i]);
+        test_assert(ecs_has(world, ecs_lookup(world, path), Interactive));
 
         snprintf(path, sizeof(path), "%s.chart", rows[i]);
         ecs_entity_t chart = ecs_lookup(world, path);
@@ -136,7 +252,7 @@ void LoadPanel_below_fps_panel(void) {
     ecs_progress(world, 0);
 
     ecs_entity_t fps = ecs_lookup(world, BOX_FPS_PANEL);
-    ecs_entity_t load = ecs_lookup(world, BOX_LOAD_PANEL);
+    ecs_entity_t load = ecs_lookup(world, BOX_LOAD_MAIN);
     test_assert(fps != 0);
     test_assert(load != 0);
     const LayoutBounds *fb = ecs_get(world, fps, LayoutBounds);
@@ -154,7 +270,7 @@ void LoadPanel_below_fps_panel(void) {
     ecs_progress(world, 0);
     ecs_progress(world, 0);
     test_assert(ecs_lookup(world, BOX_FPS_PANEL) == 0);
-    test_uint(ecs_lookup(world, BOX_LOAD_PANEL), load);
+    test_uint(ecs_lookup(world, BOX_LOAD_MAIN), load);
     test_assert(ecs_lookup(world, BOX_FPS_VIEW) != 0);
     lp = ecs_get(world, load, Position);
     test_flt(lp->y + lb->height * 0.5f, 720 * 0.5f - BOX_FPS_MARGIN);
@@ -238,11 +354,12 @@ void LoadPanel_summary_text(void) {
     test_flt(sum->gpu.share, 90);
     test_flt(sum->render.mean_ms, 0);
 
-    const Text *times = ecs_get(world, ecs_lookup(world, BOX_LOAD_MAIN ".head.times"), Text);
-    const Text *percent = ecs_get(world, ecs_lookup(world, BOX_LOAD_MAIN ".head.percent"), Text);
+    const Text *times = ecs_get(world, ecs_lookup(world, BOX_LOAD_MAIN ".summary.times"), Text);
+    const Text *percent = ecs_get(world,
+        ecs_lookup(world, BOX_LOAD_MAIN ".summary.percent"), Text);
     test_str(times->value, "mean 5.1 ms, worst 11.0 ms");
-    test_str(percent->value, "26%");
-    const Rgb *color = ecs_get(world, ecs_lookup(world, BOX_LOAD_GPU ".head.percent"), Rgb);
+    test_str(percent->value, "26% of the frame");
+    const Rgb *color = ecs_get(world, ecs_lookup(world, BOX_LOAD_GPU ".summary.percent"), Rgb);
     test_int(color->r, BOX_FPS_YELLOW.r);
     test_int(color->g, BOX_FPS_YELLOW.g);
 
