@@ -491,7 +491,7 @@ bool box_draws_caster(
 bool box_draws_dynamic_caster(
     const box_draw_batch_t *b)
 {
-    return b->key.wind || b->key.skin || b->key.dynamic_transform || b->key.mover ||
+    return b->key.skin || b->key.dynamic_transform || b->key.mover ||
         b->key.range[0] > 0.0f || b->key.range[1] > 0.0f;
 }
 

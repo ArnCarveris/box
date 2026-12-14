@@ -100,8 +100,10 @@ bool box_draws_caster(
     const box_draw_batch_t *b);
 
 /** Check whether the shadow of a caster batch may change in every frame, so the cascades draw
- * it in every frame instead of keeping it in their cache: it sways with the wind, follows a
- * skin, moves (DynamicTransform or a mover) or fades with a DrawRange, as box_gpu_shadow_dynamic.
+ * it in every frame instead of keeping it in their cache: it follows a skin, moves
+ * (DynamicTransform or a mover) or fades with a DrawRange, as box_gpu_shadow_dynamic.
+ *
+ * A batch with a WindSway is not: each cascade compares its reach with its own calm reach.
  *
  * @param b The batch
  * @return Whether its instances are dynamic casters
@@ -164,8 +166,8 @@ void box_draws_shadow_movers(
     box_render_draws_t *d);
 
 /** Follow the Wind of this extract in the batches with a WindSway (box_draw_key_t.wind): compute
- * the reach of each ready wind batch (with pivots over the world box diameter of a slot), record
- * caster regions while it blows so their shadow tiles render again.
+ * the reach of each wind batch (with pivots over the world box diameter of a slot), record caster
+ * regions while it blows so their shadow tiles render again, and when their reach changed.
  *
  * @param world The world
  * @param d The state

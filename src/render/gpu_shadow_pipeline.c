@@ -63,15 +63,17 @@ uint32_t box_gpu_shadow_key(
     box_gpu_t *gpu,
     const box_render_batch_t *b,
     bool point,
-    bool alpha)
+    bool alpha,
+    bool rest)
 {
     bool cutout = b->cutout && alpha;
+    bool wind = b->wind && !rest;
     uint32_t result = point ? BOX_GPU_SHADOW_POINT : 0;
     result |= cutout ? BOX_GPU_SHADOW_CUTOUT : 0;
     result |= cutout && box_gpu_texture_blends(b) ? BOX_GPU_SHADOW_BLEND : 0;
     result |= b->surface ? BOX_GPU_SHADOW_SURFACE : 0;
-    result |= b->wind ? BOX_GPU_SHADOW_WIND : 0;
-    result |= (cutout || b->wind) && box_gpu_vertex_data(gpu, b) ? BOX_GPU_SHADOW_DATA : 0;
+    result |= wind ? BOX_GPU_SHADOW_WIND : 0;
+    result |= (cutout || wind) && box_gpu_vertex_data(gpu, b) ? BOX_GPU_SHADOW_DATA : 0;
     result |= !point && box_render_batch_ranged(b) ? BOX_GPU_SHADOW_RANGE : 0;
     result |= !point && b->impostor ? BOX_GPU_SHADOW_IMPOSTOR : 0;
 
@@ -392,7 +394,10 @@ void box_gpu_shadow_request(
         if (b->shadow && b->view == -1 && b->blend == Opaque &&
             box_render_is_mesh(b->pipeline))
         {
-            box_gpu_shadow_variant(gpu, box_gpu_shadow_key(gpu, b, false, true));
+            box_gpu_shadow_variant(gpu, box_gpu_shadow_key(gpu, b, false, true, false));
+            if (b->wind && !b->moving) {
+                box_gpu_shadow_variant(gpu, box_gpu_shadow_key(gpu, b, false, true, true));
+            }
         }
     }
 
@@ -404,6 +409,7 @@ done:
 typedef struct box_gpu_shadow_run_t {
     bool alpha;                     /**< Whether the alpha tested pipeline exists */
     bool point;                     /**< Whether it renders a face of a point light */
+    bool rest;                      /**< Whether the casters draw at rest, into a cache */
     WGPUBindGroup untextured;       /**< Material group of the meshes not alpha tested */
     bool complete;                  /**< Every variant pipeline the draws need exists */
 } box_gpu_shadow_run_t;
@@ -431,7 +437,7 @@ static bool box_gpu_shadow_resolve(
         goto done;
     }
 
-    uint32_t key = box_gpu_shadow_key(gpu, b, run->point, run->alpha);
+    uint32_t key = box_gpu_shadow_key(gpu, b, run->point, run->alpha, run->rest);
     out->pipeline = box_gpu_shadow_variant(gpu, key);
     if (!box_gpu_shadow_base(key) || (b->cutout && !run->alpha)) {
         run->complete = run->complete && out->pipeline != NULL && (run->alpha || !b->cutout);
@@ -464,9 +470,10 @@ done:
 }
 
 bool box_gpu_shadow_dynamic(
-    const box_render_batch_t *b)
+    const box_render_batch_t *b,
+    float calm)
 {
-    return b->wind || b->moving || box_render_batch_ranged(b);
+    return b->moving || box_render_batch_ranged(b) || (b->wind && b->wind_reach > calm);
 }
 
 bool box_gpu_shadow_poolable(
@@ -488,6 +495,7 @@ bool box_gpu_shadow_draw(
     box_gpu_shadow_run_t run = {
         .alpha = box_gpu_pipeline_render(gpu->shadows->pipelines[cutout]) != NULL,
         .point = point,
+        .rest = (cv->flags & BOX_GPU_CULL_STATIC) != 0,
         .complete = true
     };
     box_gpu_draw_state_t state = { .material_group = 2, .instance_group = 1 };

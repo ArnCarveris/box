@@ -109,7 +109,7 @@ bool box_gpu_cull_wants(
     result = casters ? (b->view == -1 && b->blend == Opaque && b->shadow)
         : (b->view == -1 || b->view == f->index);
     if (result && (f->flags & (BOX_GPU_CULL_STATIC | BOX_GPU_CULL_DYNAMIC))) {
-        result = box_gpu_shadow_dynamic(b) == ((f->flags & BOX_GPU_CULL_DYNAMIC) != 0);
+        result = box_gpu_shadow_dynamic(b, f->calm) == ((f->flags & BOX_GPU_CULL_DYNAMIC) != 0);
     }
 
 done:

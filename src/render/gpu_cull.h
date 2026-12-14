@@ -380,6 +380,8 @@ typedef struct box_gpu_cull_desc_t {
                                      *   _SPARSE, _DEFERRED, _STATIC, _DYNAMIC */
     float lod;                      /**< Distance its casters pick their levels of detail at, 0
                                      *   for their distance to the camera */
+    float calm;                     /**< Calm reach of the cascade of a frustum of its static or
+                                     *   dynamic casters (box_gpu_shadow_dynamic) */
     bool report;                    /**< Its counts become the CullStatus of the view */
     box_gpu_cull_frustum_t frustum; /**< Its planes and smallest size */
 } box_gpu_cull_desc_t;

@@ -214,7 +214,8 @@ prefab Grass { Quad: {0.3, 0.8}; PbrTextures: {albedo: blade}; AlphaCutoff: {}
   shader moves scroll offsets and phases on from a per-frame clock (`DynamicMaterial` and
   transitions pack every frame).
 - `WindSway` costs a material read and the sway math per vertex in every pass of its batches,
-  and re-renders the shadow tiles and cascades of its casters every frame while the wind blows.
+  and re-renders the shadow tiles of its casters every frame while the wind blows, and the
+  cascades whose texels its sway is not small against.
 - Put materials on prefabs so instances share them; avoid `DynamicMaterial` unless values truly
   change every frame.
 - `PbrTextures` and `texture.Blend` are part of the batch, not the material table: every distinct

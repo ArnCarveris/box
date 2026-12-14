@@ -50,8 +50,12 @@ typedef struct box_render_shadow_region_t {
     ecs_entity_t scene;     /**< Scene root of the caster, 0 for the default scene */
     float min[3];           /**< Minimum corner of its world bounds */
     float max[3];           /**< Maximum corner of its world bounds */
-    bool dynamic;           /**< The caster is a dynamic caster (box_draws_dynamic_caster),
-                             *   which the cascades draw in every frame instead of caching */
+    bool dynamic;           /**< The caster is a dynamic caster (box_draws_dynamic_caster), or
+                             *   the region is where its wind moves it, which the cascades
+                             *   draw in every frame instead of caching */
+    float reach[2];         /**< Calm reaches of the cascades that cache the change, from [0]
+                             *   up to [1] (box_gpu_shadow_dynamic): from the wind reach of the
+                             *   caster, or between its old and new one when that changed */
     int8_t change;          /**< 1 when the caster appeared in the region, -1 when it left it,
                              *   0 when it changed there */
     uint64_t caster;        /**< Hash of the shadow the caster casts in the region, 0 when no

@@ -130,7 +130,8 @@ axis {
 - PlanetAtmosphere marches a ray per pixel of the shell, single + multi scattering.
 - Wind: the records of the `WindSway` materials pack every frame; shadow tiles with swaying
   casters render every frame while the wind blows (and once more when it calms). Cascades draw
-  swaying casters over the cache of their static casters every frame.
+  swaying casters over the cache of their static casters every frame, and cache at rest those
+  whose sway reaches less than a quarter of a texel of the cascade.
 
 ## Tests
 

@@ -14,6 +14,7 @@ enable clip_distances;
 #include "include/octant.wgsl"
 #include "include/place_local.wgsl"
 #include "include/fullscreen_triangle.wgsl"
+#include "include/receivers.wgsl"
 #include "include/pool_vertex.wgsl"
 
 // The casters of a WindSway material move by the Wind (MeshShader.wind) as the mesh shaders move
@@ -192,14 +193,51 @@ struct Restore {
     // of a layer in texels.
     texels: vec4u,
     // x: depth of the layer per depth of the cache, y: depth of the layer at depth 0 of the cache.
-    depth: vec4f,
+    depth: vec2f,
+    // First word of the receiver mask of the cascade in restore_receivers plus one, 0 for none.
+    mask: u32,
+    pad: u32,
 };
 
 @group(0) @binding(1) var<uniform> restore: Restore;
 @group(0) @binding(2) var restore_cache: texture_depth_2d_array;
+@group(0) @binding(3) var restore_receivers: texture_2d<u32>;
 
-@vertex fn vs_restore(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
-    return fullscreen(index).pos;
+// Tiles of a layer along each axis a restore by the receiver mask draws, an instance each: a tile
+// covers RECEIVER_TEXELS / RESTORE_TILES texels of the mask on each axis, a byte of a word of each
+// of its rows.
+const RESTORE_TILES: u32 = 32u;
+
+// The corners of the two triangles of a tile.
+const RESTORE_CORNERS = array<vec2f, 6>(vec2f(0.0, 0.0), vec2f(1.0, 0.0), vec2f(0.0, 1.0),
+    vec2f(0.0, 1.0), vec2f(1.0, 0.0), vec2f(1.0, 1.0));
+
+// The layer whole for an instance past the tiles, else a tile of the layer: its two triangles
+// when the receiver mask of the cascade marks one of its texels, a point outside the layer when
+// no surface the view draws reads it.
+@vertex fn vs_restore(@builtin(vertex_index) index: u32,
+    @builtin(instance_index) tile: u32) -> @builtin(position) vec4f {
+    if (tile >= RESTORE_TILES * RESTORE_TILES) {
+        return fullscreen(index).pos;
+    }
+
+    let t = vec2u(tile % RESTORE_TILES, tile / RESTORE_TILES);
+    let rows = RECEIVER_TEXELS / RESTORE_TILES;
+    var marked = 0u;
+    for (var r = 0u; r < rows; r++) {
+        let word = restore.mask - 1u + (t.y * rows + r) * RECEIVER_ROW + t.x * rows / 32u;
+        let bits = textureLoad(restore_receivers,
+            vec2u(word % RECEIVER_STRIDE, word / RECEIVER_STRIDE), 0).x;
+        marked |= (bits >> ((t.x * rows) % 32u)) & ((1u << rows) - 1u);
+    }
+
+    var result = vec4f(2.0, 2.0, 0.0, 1.0);
+    if (marked != 0u) {
+        let corner = (vec2f(t) + RESTORE_CORNERS[index]) / f32(RESTORE_TILES);
+        result = vec4f(corner * 2.0 - 1.0, 0.0, 1.0);
+    }
+
+    return result;
 }
 
 // The depth of the cache at a texel of the layer, the texels of the window wrapping around the

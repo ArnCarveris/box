@@ -3,8 +3,8 @@
  * @brief Tests that the cascades keep their static casters in a cache, with the GPU backend: a
  * still scene renders none after its first frame, a caster that moves, appears or goes renders
  * only its region, a camera that moves renders only the strips its cascades scroll onto, a light
- * that turns renders the cascades again within the refresh budget, and dynamic casters draw in
- * every frame.
+ * that turns renders the cascades again within the refresh budget, dynamic casters draw in every
+ * frame and casters the wind moves by less than a fraction of a texel stay in the cache.
  *
  * The camera looks straight down from 10 units above a white floor lit by a sun that shines
  * straight down, into a 64x64 image: with the camera above x = 0, world x = -3 lands on pixel
@@ -392,7 +392,7 @@ void CascadeReuse_camera_scroll_keeps_shadows(void) {
             int32_t dark = (int32_t)((slab - x + half) / (2.0f * half) * REUSE_SIZE);
             int32_t lit = (int32_t)((slab + 2.0f - x + half) / (2.0f * half) * REUSE_SIZE);
             if (dark >= 2 && dark < REUSE_SIZE - 2) {
-                test_assert(px[(32 * REUSE_SIZE + dark) * 4] < 30);
+        test_assert(px[(32 * REUSE_SIZE + dark) * 4] < 30);
             }
 
             if (lit >= 2 && lit < REUSE_SIZE - 2) {
@@ -437,7 +437,7 @@ void CascadeReuse_camera_jump_keeps_shadows(void) {
             int32_t dark = (int32_t)((slab - x + half) / (2.0f * half) * REUSE_SIZE);
             int32_t lit = (int32_t)((slab + 2.0f - x + half) / (2.0f * half) * REUSE_SIZE);
             if (dark >= 2 && dark < REUSE_SIZE - 2) {
-                test_assert(px[(32 * REUSE_SIZE + dark) * 4] < 30);
+        test_assert(px[(32 * REUSE_SIZE + dark) * 4] < 30);
             }
 
             if (lit >= 2 && lit < REUSE_SIZE - 2) {
@@ -613,6 +613,122 @@ void CascadeReuse_cache_not_overwritten_by_other_view(void) {
         reuse_frame_to(&s, "reuse_other.png", &px);
         test_assert(px[(32 * REUSE_SIZE + 48) * 4] > 200);
         test_assert(px[(32 * REUSE_SIZE + 15) * 4] < 30);
+        stbi_image_free(px);
+    }
+
+    ecs_fini(s.world);
+}
+
+void CascadeReuse_calm_wind_casters_stay_cached(void) {
+    // lighting/shadows
+    reuse_scene_t s;
+    unsigned char *px = NULL;
+    int32_t i, phase;
+    ShadowSettings settings = reuse_settings(1, 2);
+    reuse_scene(&settings, &s);
+    ecs_set(s.world, ecs_new(s.world), MeshShader, {.wind = true});
+    ecs_entity_t pole = ecs_new(s.world);
+    ecs_set(s.world, pole, Position, {3, 1.5f, 0});
+    ecs_set(s.world, pole, Box, {1.5f, 3, 1.5f});
+    ecs_set(s.world, pole, WindSway, {.bend = 0.05f, .height = 3, .base = 0});
+
+    // a breeze moves the block by millimetres, less than a fraction of a texel: the cascade keeps
+    // it in its cache; a strong wind moves it by decimetres: it draws in every frame; then the
+    // breeze again: its region renders it back into the cache
+    for (phase = 0; phase < 3; phase ++) {
+        float speed = phase == 1 ? 10.0f : 0.04f;
+        ecs_singleton_set(s.world, Wind, {.direction = {1, 0}, .speed = speed, .gust = 0,
+            .gust_scale = 20});
+        reuse_frame_t f = reuse_frame_to(&s, "reuse_calm.png", &px);
+        test_int(f.whole, phase ? 0 : 1);
+        test_assert(phase == 1 || f.draws > 0);
+        test_assert(px[(32 * REUSE_SIZE + 48) * 4] < 30);
+        test_assert(px[(32 * REUSE_SIZE + 32) * 4] > 200);
+        stbi_image_free(px);
+        for (i = 0; i < 3; i ++) {
+            box_render_cull_stats_t one = {0};
+            f = reuse_frame_to(&s, "reuse_calm.png", &px);
+            test_int(f.whole, 0);
+            test_int(f.kept, 1);
+            test_assert(px[(32 * REUSE_SIZE + 48) * 4] < 30);
+            test_assert(px[(32 * REUSE_SIZE + 32) * 4] > 200);
+            stbi_image_free(px);
+            bool dynamic = box_render_gpu_cull_frustum(s.world, s.view, 0, &one);
+            test_bool(dynamic, phase == 1);
+            if (phase == 1) {
+                test_int(one.visible, 1);
+                test_assert(f.draws > 0);
+            } else {
+                test_int(f.draws, 0);
+            }
+        }
+    }
+
+    ecs_fini(s.world);
+}
+
+void CascadeReuse_dynamic_caster_moves_with_still_camera(void) {
+    // lighting/shadows
+    reuse_scene_t s;
+    unsigned char *px = NULL;
+    int32_t i, step;
+    ShadowSettings settings = reuse_settings(1, 2);
+    reuse_scene(&settings, &s);
+    ecs_add(s.world, s.caster, DynamicTransform);
+    for (i = 0; i < 3; i ++) {
+        reuse_frame(&s);
+    }
+
+    // the slab moves along x in every frame under a camera that does not, far enough from the
+    // camera that it does not hide its shadow: the shadow is where the slab is now, and the floor
+    // it left is lit
+    float half = 10.0f * tanf(glm_rad(30));
+    for (step = 0; step < 8; step ++) {
+        box_render_cull_stats_t one = {0};
+        float x = step < 4 ? -4.5f + 0.75f * (float)step : 2.25f + 0.75f * (float)(step - 4);
+        float lit = x < 0 ? x + 4.0f : x - 4.0f;
+        ecs_set(s.world, s.caster, Position, {x, 5, 0});
+        reuse_frame_t f = reuse_frame_to(&s, "reuse_dynamic.png", &px);
+        test_int(f.whole, 0);
+        test_int(f.kept, 1);
+        test_bool(box_render_gpu_cull_frustum(s.world, s.view, 0, &one), true);
+        test_int(one.visible, 1);
+        int32_t dark = (int32_t)((x + half) / (2.0f * half) * REUSE_SIZE);
+        int32_t light = (int32_t)((lit + half) / (2.0f * half) * REUSE_SIZE);
+        test_assert(px[(32 * REUSE_SIZE + dark) * 4] < 30);
+        test_assert(px[(32 * REUSE_SIZE + light) * 4] > 200);
+        stbi_image_free(px);
+    }
+
+    ecs_fini(s.world);
+}
+
+void CascadeReuse_unseen_caster_casts_into_refreshed_cache(void) {
+    // lighting/shadows
+    reuse_scene_t s;
+    unsigned char *px = NULL;
+    int32_t i;
+    ShadowSettings settings = reuse_settings(1, 2);
+    reuse_scene(&settings, &s);
+
+    // a ball above the camera, which the view never draws, shadows the floor below it
+    ecs_entity_t ball = ecs_new(s.world);
+    ecs_set(s.world, ball, Position, {3, 11, 0});
+    ecs_set(s.world, ball, Sphere, {.radius = 0.75f});
+    for (i = 0; i < 80; i ++) {
+        reuse_frame(&s);
+    }
+
+    // long after the view last drew it, the cache renders whole again and still holds it
+    View *v = ecs_get_mut(s.world, s.view, View);
+    v->shadows.max_distance = 35;
+    ecs_modified(s.world, s.view, View);
+    for (i = 0; i < 3; i ++) {
+        reuse_frame_t f = reuse_frame_to(&s, "reuse_unseen.png", &px);
+        test_int(f.whole, i ? 0 : 1);
+        test_assert(px[(32 * REUSE_SIZE + 48) * 4] < 30);
+        test_assert(px[(32 * REUSE_SIZE + 15) * 4] < 30);
+        test_assert(px[(32 * REUSE_SIZE + 32) * 4] > 200);
         stbi_image_free(px);
     }
 

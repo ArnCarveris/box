@@ -806,7 +806,10 @@
                     "moving_light_within_budget",
                     "invalidation_renders_all",
                     "dynamic_casters_draw_every_frame",
-                    "cache_not_overwritten_by_other_view"
+                    "cache_not_overwritten_by_other_view",
+                    "calm_wind_casters_stay_cached",
+                    "dynamic_caster_moves_with_still_camera",
+                    "unseen_caster_casts_into_refreshed_cache"
                 ]
             },
             {
@@ -816,6 +819,7 @@
                     "static_casters_kept_for_hidden_receivers",
                     "thin_occluders_keep_casters_behind_them",
                     "region_refresh_pools_casters",
+                    "masked_restore_keeps_static_shadows",
                     "small_casters_over_grazing_receivers_kept"
                 ]
             },

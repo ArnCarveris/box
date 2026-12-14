@@ -1221,8 +1221,8 @@ typedef struct box_render_batch_t {
     float wind_reach;           /**< Largest world distance the WindSway of an instance moves a
                                  *   vertex in the wind of the frame, which the cull pass grows
                                  *   the world box of each instance by; 0 without wind */
-    bool moving;                /**< The instances have DynamicTransform or move with a mover,
-                                 *   so their transforms may change in every frame */
+    bool moving;                /**< The instances have DynamicTransform, move with a mover or
+                                 *   follow a skin, so they may change in every frame */
     float range[3];             /**< DrawRange near, far and fade of the instances, all 0 for none:
                                  *   the cull pass drops those out of range and the passes
                                  *   dither the fades */

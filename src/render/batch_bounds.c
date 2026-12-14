@@ -396,18 +396,21 @@ done:
 }
 
 /** Record the region of the casters of a wind batch, the box around the world box of every slot
- * grown by its reach, so the shadow tiles it reaches render again.
+ * grown by its reach: where the wind moves them, so the shadow tiles it reaches render again, or
+ * where the cascades whose calm reach it crossed cache them or stop caching them.
  *
  * @param d The state
- * @param b The batch, a ready caster batch with a WindSway
+ * @param b The batch, a caster batch with a WindSway
  * @param cache The mesh cache
  * @param reach Distance to grow the box by
+ * @param range The reach before and after a change of it, NULL for where the wind moves them
  */
 static void box_draws_wind_region(
     box_render_draws_t *d,
     box_draw_batch_t *b,
     box_mesh_cache_t *cache,
-    float reach)
+    float reach,
+    const float *range)
 {
     int32_t r;
     box_draws_wind_box(d, b, cache);
@@ -418,7 +421,9 @@ static void box_draws_wind_region(
     box_render_shadow_region_t *out = ecs_vec_append_t(NULL, &d->shadow_regions,
         box_render_shadow_region_t);
     out->scene = b->key.scene;
-    out->dynamic = true;
+    out->dynamic = range == NULL;
+    out->reach[0] = range ? glm_min(range[0], range[1]) : 0.0f;
+    out->reach[1] = range ? glm_max(range[0], range[1]) : FLT_MAX;
     out->change = 0;
     out->caster = 0;
     for (r = 0; r < 3; r ++) {
@@ -507,13 +512,17 @@ void box_draws_wind(
             b->reach_sways = d->sways;
         }
 
-        float reach = b->wind_reach;
-        if (!b->ready || !(moved || b->key.skin) || !box_draws_caster(b)) {
+        float reach = b->wind_reach, range[2] = { was, reach };
+        if (!d->shadow_record || !box_draws_caster(b)) {
             continue;
         }
 
-        if (d->shadow_record) {
-            box_draws_wind_region(d, b, cache, glm_max(was, reach));
+        if (was != reach && !box_draws_dynamic_caster(b)) {
+            box_draws_wind_region(d, b, cache, glm_max(was, reach), range);
+        }
+
+        if (b->ready && (moved || b->key.skin)) {
+            box_draws_wind_region(d, b, cache, glm_max(was, reach), NULL);
         }
     }
 }
@@ -635,6 +644,8 @@ bool box_draws_shadow_bounds(
 
     out->scene = b->key.scene;
     out->dynamic = box_draws_dynamic_caster(b);
+    out->reach[0] = b->key.wind ? b->wind_reach : 0.0f;
+    out->reach[1] = FLT_MAX;
     out->change = 0;
     out->caster = 0;
     vec3 offset_lo, offset_hi;

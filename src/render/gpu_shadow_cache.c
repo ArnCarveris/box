@@ -335,10 +335,12 @@ static void box_gpu_cascade_strips(
 }
 
 /** Get the texels of a cascade a region of a changed caster covers, a texel beyond on each side,
- * when its depth overlaps that of the cache.
+ * when its depth overlaps that of the cache and the cache keeps the change: the calm reach of the
+ * cascade is in the reach of the region.
  *
  * @param m World to the clip space of the window with the depth of the cache
  * @param n Edge of the cascade in texels
+ * @param calm Calm reach of the cascade (box_gpu_shadow_dynamic)
  * @param region The region
  * @param out Receives the texels
  * @return Whether the region covers a texel of the cascade
@@ -346,11 +348,17 @@ static void box_gpu_cascade_strips(
 static bool box_gpu_cascade_region(
     mat4 m,
     int32_t n,
+    float calm,
     const box_render_shadow_region_t *region,
     box_gpu_cascade_rect_t *out)
 {
     float c[3], e[3], lo[3], hi[3];
     int32_t i, k;
+    bool result = false;
+    if (calm < region->reach[0] || calm >= region->reach[1]) {
+        goto done;
+    }
+
     for (k = 0; k < 3; k ++) {
         c[k] = 0.5f * (region->min[k] + region->max[k]);
         e[k] = 0.5f * (region->max[k] - region->min[k]);
@@ -372,8 +380,9 @@ static bool box_gpu_cascade_region(
     out->x1 = (int32_t)glm_clamp(ceilf((hi[0] * 0.5f + 0.5f) * size) + 1.0f, 0.0f, size);
     out->y0 = (int32_t)glm_clamp(floorf((0.5f - hi[1] * 0.5f) * size) - 1.0f, 0.0f, size);
     out->y1 = (int32_t)glm_clamp(ceilf((0.5f - lo[1] * 0.5f) * size) + 1.0f, 0.0f, size);
-
-    return out->x0 < out->x1 && out->y0 < out->y1 && hi[2] >= 0.0f && lo[2] <= 1.0f;
+    result = out->x0 < out->x1 && out->y0 < out->y1 && hi[2] >= 0.0f && lo[2] <= 1.0f;
+done:
+    return result;
 }
 
 /** Reduce the rectangles of a cascade to BOX_GPU_CASCADE_RECTS: drop those another holds, then
@@ -521,12 +530,14 @@ static void box_gpu_cascade_pieces(
  * @param packet The packet
  * @param scene The scene of the view
  * @param m World to the clip space of the window
+ * @param calm Calm reach of the cascade
  * @return Whether one can
  */
 static bool box_gpu_cascade_dynamic(
     const box_render_packet_t *packet,
     ecs_entity_t scene,
-    mat4 m)
+    mat4 m,
+    float calm)
 {
     bool result = false;
     int32_t b, i, k;
@@ -535,7 +546,7 @@ static bool box_gpu_cascade_dynamic(
         bool inside = true;
         if (batch->scene != scene || batch->view != -1 || batch->blend != Opaque ||
             !batch->shadow || !batch->instance_count || !box_render_is_mesh(batch->pipeline) ||
-            !box_gpu_shadow_dynamic(batch))
+            !box_gpu_shadow_dynamic(batch, calm))
         {
             continue;
         }
@@ -565,6 +576,7 @@ static bool box_gpu_cascade_dynamic(
  * @param store The store
  * @param m World to the clip space of the window with the depth of the cache
  * @param n Edge of the cascade in texels
+ * @param calm Calm reach of the cascade
  * @param rects The rectangles, appended to
  * @param count Rectangles, raised by those added
  * @return Whether the runs fit in BOX_GPU_CASCADE_CANDIDATES rectangles
@@ -573,6 +585,7 @@ static bool box_gpu_cascade_cells(
     const box_gpu_cascade_store_t *store,
     mat4 m,
     int32_t n,
+    float calm,
     box_gpu_cascade_rect_t *rects,
     int32_t *count)
 {
@@ -581,7 +594,7 @@ static bool box_gpu_cascade_cells(
     bool result = true;
     for (i = 0; i < ecs_vec_count(&store->regions); i ++) {
         box_gpu_cascade_rect_t r;
-        if (!box_gpu_cascade_region(m, n, ecs_vec_get_t(&store->regions,
+        if (!box_gpu_cascade_region(m, n, calm, ecs_vec_get_t(&store->regions,
             box_render_shadow_region_t, i), &r))
         {
             continue;
@@ -636,7 +649,7 @@ done:
  * BOX_GPU_CASCADE_CANDIDATES mark cells (box_gpu_cascade_cells) instead.
  *
  * @param store The store
- * @param plan The plan of the cascade, which receives the rectangles
+ * @param plan The plan of the cascade with its calm reach, which receives the rectangles
  * @param m World to the clip space of the window with the depth of the cache
  * @param n Edge of the cascade in texels
  * @param dx Texels the window moved along light space x since the last packet
@@ -657,12 +670,12 @@ static bool box_gpu_cascade_rects(
     bool result = true;
     box_gpu_cascade_strips(n, dx, dy, rects, &count);
     if (regions > BOX_GPU_CASCADE_CANDIDATES) {
-        if (!box_gpu_cascade_cells(store, m, n, rects, &count)) {
+        if (!box_gpu_cascade_cells(store, m, n, plan->calm, rects, &count)) {
             goto done;
         }
     } else {
         for (i = 0; i < regions; i ++) {
-            count += box_gpu_cascade_region(m, n, ecs_vec_get_t(&store->regions,
+            count += box_gpu_cascade_region(m, n, plan->calm, ecs_vec_get_t(&store->regions,
                 box_render_shadow_region_t, i), &rects[count]) ? 1 : 0;
         }
     }
@@ -776,6 +789,7 @@ static void box_gpu_cascade_plan(
     plan->rects = 0;
     whole = whole || fit->texel != l->texel || fit->far_ > l->far_ ||
         fit->far_ - fit->depth_range < l->far_ - l->range || abs(dx) >= n || abs(dy) >= n;
+    plan->calm = BOX_GPU_CASCADE_CALM * fit->texel;
     if (!whole) {
         box_gpu_cascade_static(l, fit, m);
         whole = box_gpu_cascade_rects(store, plan, m, n, dx, dy);
@@ -785,6 +799,7 @@ static void box_gpu_cascade_plan(
         if (!current) {
             box_render_shadow_cascade(camera, proj, near_, s->splits[cascade], s->direction,
                 n, distance, fit);
+            plan->calm = BOX_GPU_CASCADE_CALM * fit->texel;
         }
 
         glm_vec3_copy(ECS_CONST_CAST(float*, s->direction), l->direction);
@@ -809,9 +824,11 @@ static void box_gpu_cascade_plan(
     plan->pixels = 0.5f * (float)n / glm_max(0.5f * fit->texel * (float)n, 1e-6f);
     box_gpu_cascade_pieces(gpu, plan, m, n, ((fit->center[0] - l->anchor[0]) % n + n) % n,
         ((l->anchor[1] - fit->center[1]) % n + n) % n);
-    plan->dynamic = box_gpu_cascade_dynamic(packet, v->scene, fit->matrix);
+    plan->dynamic = box_gpu_cascade_dynamic(packet, v->scene, fit->matrix, plan->calm);
     plan->grass = grass;
-    plan->compose = !l->composed || plan->rects || moved || plan->dynamic || grass || l->dynamic;
+    plan->compose = !l->composed || plan->rects || moved || plan->dynamic || grass ||
+        l->dynamic || l->partial;
+    plan->mask = 0;
     plan->window = box_gpu_cascade_block(gpu, fit->matrix);
     plan->restore = box_gpu_cascade_restore(gpu, l, fit, cascade, n);
     l->center[0] = fit->center[0];
@@ -869,6 +886,19 @@ void box_gpu_shadow_uniforms(
         s->resolution);
 done:
     return;
+}
+
+void box_gpu_shadow_mask(
+    box_gpu_t *gpu,
+    int32_t slot,
+    int32_t cascade,
+    uint32_t mask)
+{
+    box_gpu_cascade_plan_t *plan = &box_gpu_cascade_slot(gpu, slot)->plans[cascade];
+    box_gpu_shadow_restore_t *restore = (box_gpu_shadow_restore_t*)box_gpu_shadow_block(
+        &gpu->shadows->cascade_blocks, plan->restore);
+    plan->mask = mask;
+    restore->mask = mask;
 }
 
 void box_gpu_shadow_upload(
@@ -939,8 +969,8 @@ static bool box_gpu_cascade_refresh(
     return result;
 }
 
-/** Draw the layer of a cascade of the shadow map: the cache with the depth of the window, then
- * the dynamic casters and the grass over it.
+/** Draw the layer of a cascade of the shadow map: the cache with the depth of the window, whole
+ * or in the tiles its receiver mask marks, then the dynamic casters and the grass over it.
  *
  * @param gpu The backend
  * @param encoder The encoder of the frame
@@ -950,6 +980,7 @@ static bool box_gpu_cascade_refresh(
  * @param plan The plan of the cascade
  * @param slot Slot of the view in the view buffer
  * @param cascade The cascade
+ * @param partial Whether only the tiles its receiver mask marks restore
  * @return Whether the dynamic casters or the grass drew into it
  */
 static bool box_gpu_cascade_compose(
@@ -960,15 +991,18 @@ static bool box_gpu_cascade_compose(
     box_gpu_cascade_store_t *store,
     const box_gpu_cascade_plan_t *plan,
     int32_t slot,
-    int32_t cascade)
+    int32_t cascade,
+    bool partial)
 {
     box_gpu_shadow_blocks_t *blocks = &gpu->shadows->cascade_blocks;
     uint32_t window = (uint32_t)(plan->window * BOX_GPU_CASCADE_STRIDE);
     uint32_t restore = (uint32_t)(plan->restore * BOX_GPU_CASCADE_STRIDE);
+    uint32_t tiles = BOX_GPU_SHADOW_RESTORE_TILES * BOX_GPU_SHADOW_RESTORE_TILES;
     bool result = false;
-    WGPUBindGroupEntry entries[2] = {
+    WGPUBindGroupEntry entries[3] = {
         { .binding = 1, .buffer = blocks->buffer, .size = sizeof(box_gpu_shadow_restore_t) },
-        { .binding = 2, .textureView = store->cache.array }
+        { .binding = 2, .textureView = store->cache.array },
+        { .binding = 3, .textureView = gpu->cull->receivers.view }
     };
     WGPURenderPassDepthStencilAttachment depth = {
         .view = store->map.layers[cascade],
@@ -980,8 +1014,13 @@ static bool box_gpu_cascade_compose(
     WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, encoder, &desc, "shadow atlas");
     box_gpu_pass_bind_pipeline(pass, box_gpu_pipeline_render(gpu->shadows->restore));
     box_gpu_pass_bind_group(pass, 0, box_gpu_group_get(gpu, &store->restore,
-        gpu->shadows->restore_layout, entries, 2), 1, &restore);
-    box_gpu_pass_draw(pass, 3, 1, 0, 0);
+        gpu->shadows->restore_layout, entries, 3), 1, &restore);
+    if (partial) {
+        box_gpu_pass_draw(pass, 6, tiles, 0, 0);
+    } else {
+        box_gpu_pass_draw(pass, 3, 1, 0, tiles);
+    }
+
     const box_gpu_cull_view_t *cv = plan->dynamic ? box_gpu_cull_view(gpu, slot, cascade) : NULL;
     if (cv) {
         box_gpu_pass_bind_group(pass, 0, blocks->group.group, 1, &window);
@@ -1005,7 +1044,8 @@ void box_gpu_shadow_render(
     WGPUCommandEncoder encoder,
     const box_render_packet_t *packet,
     int32_t index,
-    int32_t slot)
+    int32_t slot,
+    bool masked)
 {
     const box_render_view_t *v = ecs_vec_get_t(&packet->views, box_render_view_t, index);
     const box_gpu_cascade_slot_t *cs = box_gpu_cascade_slot(gpu, slot);
@@ -1033,7 +1073,9 @@ void box_gpu_shadow_render(
 
         l->valid = l->valid && !revised;
         if (plan->compose) {
-            l->dynamic = box_gpu_cascade_compose(gpu, encoder, packet, v, store, plan, slot, i);
+            l->partial = masked && plan->mask && plan->dynamic;
+            l->dynamic = box_gpu_cascade_compose(gpu, encoder, packet, v, store, plan, slot, i,
+                l->partial);
             l->composed = true;
         }
 

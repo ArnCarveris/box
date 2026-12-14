@@ -1424,7 +1424,7 @@ void box_gpu_draw_views(
         box_gpu_grass_record(gpu, encoder, packet, v, slot);
 
         if (!masked) {
-            box_gpu_shadow_render(gpu, encoder, packet, i, slot);
+            box_gpu_shadow_render(gpu, encoder, packet, i, slot, false);
         }
 
         box_gpu_planar_render(gpu, t, encoder, packet, v, slot);
@@ -1455,7 +1455,7 @@ void box_gpu_draw_views(
             }
 
             if (masked) {
-                box_gpu_shadow_render(gpu, encoder, packet, i, slot);
+                box_gpu_shadow_render(gpu, encoder, packet, i, slot, true);
             }
 
             if (ao) {

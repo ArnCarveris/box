@@ -21,10 +21,13 @@ void box_gpu_shadow_init(
     WGPUBindGroupLayoutEntry entry = box_gpu_entry_dynamic(0,
         WGPUShaderStage_Vertex | WGPUShaderStage_Fragment, BOX_GPU_SHADOW_UNIFORM_SIZE);
     WGPUBindGroupLayoutDescriptor layout = { .entryCount = 1, .entries = &entry };
-    WGPUBindGroupLayoutEntry restore[2] = {
-        box_gpu_entry_dynamic(1, WGPUShaderStage_Fragment, sizeof(box_gpu_shadow_restore_t)),
+    WGPUBindGroupLayoutEntry restore[3] = {
+        box_gpu_entry_dynamic(1, WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
+            sizeof(box_gpu_shadow_restore_t)),
         box_gpu_entry_texture(2, WGPUShaderStage_Fragment, WGPUTextureSampleType_Depth,
-            WGPUTextureViewDimension_2DArray)
+            WGPUTextureViewDimension_2DArray),
+        box_gpu_entry_texture(3, WGPUShaderStage_Vertex, WGPUTextureSampleType_Uint,
+            WGPUTextureViewDimension_2D)
     };
     WGPUSamplerDescriptor sampler = {
         .addressModeU = WGPUAddressMode_ClampToEdge,
@@ -47,7 +50,7 @@ void box_gpu_shadow_init(
     gpu->shadows->clear_layout = box_gpu_pipeline_layout_create(gpu,
         &(WGPUPipelineLayoutDescriptor){ .bindGroupLayoutCount = 0 });
     gpu->shadows->restore_layout = box_gpu_bind_layout_create(gpu,
-        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 2, .entries = restore });
+        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 3, .entries = restore });
     gpu->shadows->restore_pipeline_layout = box_gpu_pipeline_layout1(gpu,
         gpu->shadows->restore_layout);
     gpu->shadows->sampler = box_gpu_sampler(gpu, &sampler);

@@ -258,6 +258,7 @@ static void box_gpu_cull_cascade(
         box_gpu_cull_desc_init(f, v->view, slot, BOX_GPU_CASCADE_STATIC(cascade, r), index,
             BOX_GPU_CULL_CASTERS | BOX_GPU_CULL_STATIC | (plan->whole ? 0 : BOX_GPU_CULL_SPARSE));
         f->lod = plan->lod;
+        f->calm = plan->calm;
         if (v->cull.enabled) {
             f->flags |= bounds;
             box_gpu_cull_desc_project(f, m, plan->pixels, v->shadows.min_texels, false);
@@ -269,11 +270,13 @@ static void box_gpu_cull_cascade(
         vec4 *m = ECS_CONST_CAST(vec4*, u->shadow_matrix[cascade]);
         box_gpu_cull_desc_init(f, v->view, slot, cascade, index, BOX_GPU_CULL_CASTERS |
             BOX_GPU_CULL_DYNAMIC | (receivers >= 0 ? BOX_GPU_CULL_DEFERRED : 0));
+        f->calm = plan->calm;
         if (v->cull.enabled) {
             f->flags |= bounds;
             box_gpu_cull_desc_project(f, m, plan->pixels, v->shadows.min_texels, false);
             if (receivers >= 0) {
                 box_gpu_cull_receiver_axes(f, m, receivers, cascade);
+                box_gpu_shadow_mask(gpu, slot, cascade, f->frustum.flags[2]);
             }
         }
     }
