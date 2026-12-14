@@ -65,6 +65,9 @@ typedef struct box_gpu_cull_history_t {
     int64_t stamp;                  /**< Cull pass the view was last culled in */
     int64_t serial;                 /**< box_gpu_cull_t.history_serial as its pages or ranges
                                      *   last changed */
+    ecs_vec_t outside;              /**< bool per batch: a job of the view found the batch outside
+                                     *   its frustum and cleared its words since */
+    uint64_t outside_serial;        /**< box_gpu_cull_t.packet_serial of the batches of outside */
 } box_gpu_cull_history_t;
 
 /** Frustums of a cull group at most, one bit each of the u32 mask of a job */
@@ -197,9 +200,8 @@ typedef struct box_gpu_cull_draw_t {
                                      *   both phases kept */
     uint32_t pool[BOX_LOD_LEVELS_MAX]; /**< Pool plus one each level, or the mesh without levels,
                                      *   draws in, 0 for none (box_gpu_cull_pool_t) */
-    bool dormant;                   /**< A draw of a frustum with a history whose batch the last
-                                     *   read back did not see drawn (box_gpu_cull_batch_dormant):
-                                     *   it draws what both phases kept in a pool after the late
+    bool dormant;                   /**< Its batch is dormant (box_gpu_cull_batch_dormant): it
+                                     *   draws what both phases kept in a pool after the late
                                      *   phase only */
 } box_gpu_cull_draw_t;
 
@@ -496,6 +498,8 @@ typedef struct box_gpu_cull_plan_t {
     box_gpu_written_t args_written; /**< Arguments last written to the argument copy */
     uint64_t key;                   /**< Hash of the cull views of the target that last used it */
     int64_t used;                   /**< Upload that last used it, 0 for none */
+    uint64_t jobs_serial;           /**< box_gpu_cull_t.jobs_serial of the jobs it holds, 0 for
+                                     *   none */
 } box_gpu_cull_plan_t;
 
 /** Slots of one page of visible slots or history words: the 128 MiB storage binding every
@@ -720,6 +724,7 @@ typedef struct box_gpu_cull_build_t {
     ecs_vec_t pool_runs;            /**< box_gpu_cull_lod_t */
     ecs_vec_t seen;                 /**< box_gpu_cull_seen_t */
     ecs_vec_t reach;                /**< box_gpu_cull_reach_t */
+    uint64_t jobs_serial;           /**< box_gpu_cull_t.jobs_serial of its jobs */
     ecs_vec_t tables;               /**< box_gpu_cull_table_t */
     ecs_vec_t runs;                 /**< box_gpu_cull_run_t */
     box_gpu_cull_tabled_t tabled;   /**< What its tables were added for */
@@ -818,6 +823,10 @@ typedef struct box_gpu_cull_t {
                                      *   being added leave out, 0 for none */
     uint32_t exclude_slot;          /**< Its slot in the page */
     ecs_vec_t reach;                /**< box_gpu_cull_reach_t, the jobs of batches with wind */
+    uint64_t jobs_serial;           /**< Serial of the jobs of the target: the same while every
+                                     *   group replayed, so that only the wind reach of the jobs
+                                     *   can differ from the jobs last uploaded with it */
+    uint64_t jobs_serials;          /**< Serials handed out to jobs */
     box_gpu_cull_tabled_t tabled;   /**< What the tables of the target were added for */
     bool rebuilt;                   /**< A group of the target was added, not replayed */
     box_gpu_cull_build_t builds[BOX_GPU_CULL_BUILDS]; /**< Builds kept for other sources */
@@ -1753,6 +1762,16 @@ bool box_gpu_cull_replay(
     box_gpu_hiz_t *hiz,
     box_gpu_cull_mark_t *start,
     uint64_t *key);
+
+/** Write the wind reach of the jobs that differs from the jobs the plan holds, which hold the
+ * jobs of the same serial otherwise.
+ *
+ * @param gpu The backend
+ * @param plan The plan
+ */
+void box_gpu_cull_reach_upload(
+    box_gpu_t *gpu,
+    box_gpu_cull_plan_t *plan);
 
 /** Keep the tables the last upload of the build added, when the target replayed every group of
  * the build and their counters and seen bits stay where they were: their uniforms take the

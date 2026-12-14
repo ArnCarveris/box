@@ -61,6 +61,9 @@ static void box_gpu_cull_build_swap(
     box_gpu_cull_vec_swap(&c->pool_runs, &b->pool_runs);
     box_gpu_cull_vec_swap(&c->seen, &b->seen);
     box_gpu_cull_vec_swap(&c->reach, &b->reach);
+    uint64_t serial = c->jobs_serial;
+    c->jobs_serial = b->jobs_serial;
+    b->jobs_serial = serial;
     box_gpu_cull_vec_swap(&c->tables, &b->tables);
     box_gpu_cull_vec_swap(&c->runs, &b->runs);
     box_gpu_cull_tabled_t tabled = c->tabled;
@@ -693,6 +696,30 @@ bool box_gpu_cull_tables_kept(
 
 done:
     return result;
+}
+
+void box_gpu_cull_reach_upload(
+    box_gpu_t *gpu,
+    box_gpu_cull_plan_t *plan)
+{
+    box_gpu_cull_t *c = gpu->cull;
+    box_gpu_cull_job_t *held = plan->jobs_written.data;
+    const box_gpu_cull_job_t *jobs = ecs_vec_first(&c->job_data);
+    int32_t i, lo = INT32_MAX, hi = -1;
+    for (i = 0; i < ecs_vec_count(&c->reach); i ++) {
+        int32_t job = (int32_t)ecs_vec_get_t(&c->reach, box_gpu_cull_reach_t, i)->job;
+        if (ecs_os_memcmp_t(&held[job], &jobs[job], box_gpu_cull_job_t)) {
+            held[job] = jobs[job];
+            lo = job < lo ? job : lo;
+            hi = job > hi ? job : hi;
+        }
+    }
+
+    if (hi >= lo) {
+        box_gpu_queue_write_buffer(gpu->queue, plan->jobs,
+            (uint64_t)lo * sizeof(box_gpu_cull_job_t), &jobs[lo],
+            (size_t)(hi - lo + 1) * sizeof(box_gpu_cull_job_t));
+    }
 }
 
 bool box_gpu_cull_batch_dormant(

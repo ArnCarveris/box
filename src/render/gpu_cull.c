@@ -827,17 +827,26 @@ static void box_gpu_cull_counters(
 }
 
 /** Select the plan the target uploads over: the plan holding the jobs of the target, else the
- * plan last used by the same cull views, else the one used least recently.
+ * plan last used by the same cull views, else the one used least recently. A plan holds the jobs
+ * of a target that replayed every group when it holds jobs of the same serial.
  *
  * @param c The cull state
+ * @return Whether the plan holds the jobs by their serial, all but their wind reach
  */
-static void box_gpu_cull_plan_select(
+static bool box_gpu_cull_plan_select(
     box_gpu_cull_t *c)
 {
     const void *data = ecs_vec_first(&c->job_data);
     size_t jobs = (size_t)ecs_vec_count(&c->job_data) * sizeof(box_gpu_cull_job_t);
     int32_t p, result = 0, keyed = -1;
-    bool same = false;
+    bool same = false, serial = false;
+    for (p = 0; p < BOX_GPU_CULL_PLANS && !c->rebuilt && !same; p ++) {
+        const box_gpu_cull_plan_t *plan = &c->plans[p];
+        same = plan->jobs_serial == c->jobs_serial && plan->jobs_written.size == jobs;
+        result = same ? p : result;
+    }
+
+    serial = same;
     for (p = 0; p < BOX_GPU_CULL_PLANS && !same; p ++) {
         const box_gpu_cull_plan_t *plan = &c->plans[p];
         const box_gpu_written_t *w = &plan->jobs_written;
@@ -854,6 +863,8 @@ static void box_gpu_cull_plan_select(
     c->plan = same || keyed == -1 ? result : keyed;
     c->plans[c->plan].used = ++ c->uploads;
     c->plans[c->plan].key = c->plan_key;
+
+    return serial;
 }
 
 void box_gpu_cull_upload(
@@ -870,7 +881,8 @@ void box_gpu_cull_upload(
     box_gpu_cull_tables(gpu);
     box_gpu_cull_lod_upload(gpu, &c->lods);
     box_gpu_cull_lod_upload(gpu, &c->pool_runs);
-    box_gpu_cull_plan_select(c);
+    c->jobs_serial = c->rebuilt ? ++ c->jobs_serials : c->jobs_serial;
+    bool held = box_gpu_cull_plan_select(c);
     box_gpu_cull_plan_t *plan = &c->plans[c->plan];
     uint64_t uniforms = (uint64_t)ecs_vec_count(&c->uniform_data);
     size_t jobs = (size_t)ecs_vec_count(&c->job_data) * sizeof(box_gpu_cull_job_t);
@@ -893,8 +905,14 @@ void box_gpu_cull_upload(
     if (ecs_vec_count(&c->dispatches)) {
         box_gpu_write_changed(gpu, &plan->uniforms_written, uniforms_new, plan->uniforms, 0,
             ecs_vec_first(&c->uniform_data), (size_t)uniforms);
-        box_gpu_write_changed(gpu, &plan->jobs_written, jobs_new, plan->jobs, 0,
-            ecs_vec_first(&c->job_data), jobs);
+        if (held && !jobs_new) {
+            box_gpu_cull_reach_upload(gpu, plan);
+        } else {
+            box_gpu_write_changed(gpu, &plan->jobs_written, jobs_new, plan->jobs, 0,
+                ecs_vec_first(&c->job_data), jobs);
+        }
+
+        plan->jobs_serial = c->jobs_serial;
     }
 
     box_gpu_write_changed(gpu, &plan->args_written, args_new, plan->args, 0,

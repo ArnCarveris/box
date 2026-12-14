@@ -157,6 +157,7 @@ static void box_gpu_hiz_history_free(
 {
     box_gpu_hiz_pages_release(h);
     ecs_vec_fini_t(NULL, &h->pages, box_gpu_hiz_page_t);
+    ecs_vec_fini_t(NULL, &h->outside, bool);
     ecs_map_fini(&h->ranges);
     ecs_os_free(h);
 }
@@ -353,6 +354,7 @@ box_gpu_cull_history_t* box_gpu_hiz_history(
     if (!result) {
         result = ecs_os_calloc_t(box_gpu_cull_history_t);
         ecs_vec_init_t(NULL, &result->pages, box_gpu_hiz_page_t, 0);
+        ecs_vec_init_t(NULL, &result->outside, bool, 0);
         ecs_map_init(&result->ranges, NULL);
         result->serial = ++ gpu->cull->history_serial;
         state->history = result;

@@ -1183,7 +1183,9 @@ static int32_t box_gpu_cull_runs(
  * @param scene Scene the frustums draw
  * @param frustums The frustums
  * @param count Frustums
- * @param hist The frustum with a history, which keeps a job for what it skips, -1 for none
+ * @param hist The frustum with a history, which keeps a job for what it skips until the job
+ *   cleared the history words of the batch once, -1 for none
+ * @param history The history of the frustum, NULL for none
  * @param counts Receives the draws of each frustum, added to
  * @param skipped Receives the batches each frustum skips, added to
  * @param untested Receives the instances of those each frustum leaves untested, added to
@@ -1196,6 +1198,7 @@ static void box_gpu_cull_group_masks(
     const box_gpu_cull_desc_t *frustums,
     int32_t count,
     int32_t hist,
+    box_gpu_cull_history_t *history,
     int32_t *counts,
     int32_t *skipped,
     int32_t *untested,
@@ -1203,6 +1206,19 @@ static void box_gpu_cull_group_masks(
 {
     box_gpu_cull_t *c = gpu->cull;
     int32_t i, f, batches = ecs_vec_count(&packet->batches);
+    bool *outside = NULL;
+    if (history && hist >= 0) {
+        if (history->outside_serial != c->packet_serial ||
+            ecs_vec_count(&history->outside) != batches)
+        {
+            ecs_vec_set_count_t(NULL, &history->outside, bool, batches);
+            ecs_os_memset_n(ecs_vec_first(&history->outside), 0, bool, batches);
+            history->outside_serial = c->packet_serial;
+        }
+
+        outside = ecs_vec_first(&history->outside);
+    }
+
     ecs_vec_set_count_t(NULL, &c->masks, uint32_t, batches);
     ecs_vec_set_count_t(NULL, &c->skips, uint32_t, batches);
     uint32_t *masks = ecs_vec_first(&c->masks);
@@ -1231,10 +1247,14 @@ static void box_gpu_cull_group_masks(
             }
 
             skipped[f] ++;
-            if (f != hist) {
+            if (f != hist || (outside && outside[i])) {
                 mask &= ~(1u << f);
                 untested[f] += (int32_t)b->instance_count;
             }
+        }
+
+        if (outside) {
+            outside[i] = ((skip & mask) >> hist) & 1u || (outside[i] && ((skip >> hist) & 1u));
         }
 
         masks[i] = mask;
@@ -1368,8 +1388,8 @@ static void box_gpu_cull_group_add(
     uint64_t key;
     ecs_assert(count > 0 && count <= BOX_GPU_CULL_GROUP_VIEWS, ECS_INTERNAL_ERROR, NULL);
     box_gpu_cull_packet(gpu, packet);
-    box_gpu_cull_group_masks(gpu, packet, scene, frustums, count, hist, counts, skipped,
-        untested, &unready);
+    box_gpu_cull_group_masks(gpu, packet, scene, frustums, count, hist, history, counts,
+        skipped, untested, &unready);
     if (box_gpu_cull_replay(gpu, packet, frustums, count, base, history, hiz, &start, &key)) {
         box_gpu_cull_unready(c, start.groups, unready);
         goto done;
