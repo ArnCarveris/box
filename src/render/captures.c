@@ -11,6 +11,8 @@
  */
 
 #include "render.h"
+#include "captures.h"
+#include "portals.h"
 #include "stats.h"
 #include <math.h>
 
@@ -212,7 +214,7 @@ static void box_render_capture_send(
 
     view.clear = d->clear;
     view.target = handle;
-    box_render_view_t *v = box_render_packet_view(p);
+    box_render_view_t *v = box_render_packet_append_t(p, views, box_render_view_t);
     *v = view;
     box_render_packet_view_use(p, v);
 

@@ -746,3 +746,132 @@ void Module_component_defaults(void) {
 
     ecs_fini(world);
 }
+
+void Module_member_ranges(void) {
+    // audio/module
+    ecs_world_t *world = audio_world();
+    ecs_entity_t threshold = ecs_lookup_child(world, ecs_id(Compressor), "threshold");
+    ecs_entity_t frequency = ecs_lookup_child(world, ecs_id(AudioEqBand), "frequency");
+    ecs_entity_t depth = ecs_lookup_child(world, ecs_id(Chorus), "depth");
+    ecs_entity_t stages = ecs_lookup_child(world, ecs_id(Phaser), "stages");
+    ecs_entity_t steps = ecs_lookup_child(world, ecs_id(PatternGate), "steps");
+    ecs_entity_t sync = ecs_lookup_child(world, ecs_id(Delay), "sync");
+    ecs_entity_t ping_pong = ecs_lookup_child(world, ecs_id(Delay), "ping_pong");
+    ecs_entity_t mode = ecs_lookup_child(world, ecs_id(Saturator), "mode");
+    test_assert(threshold && frequency && depth && stages && steps && sync && ping_pong && mode);
+
+    const EcsMemberRanges *r = ecs_get(world, threshold, EcsMemberRanges);
+    test_assert(r != NULL);
+    test_flt(r->value.min, BOX_AUDIO_COMPRESSOR_THRESHOLD_MIN);
+    test_flt(r->value.max, 0);
+    test_uint(ecs_get(world, threshold, EcsMember)->unit, EcsDeciBel);
+
+    r = ecs_get(world, frequency, EcsMemberRanges);
+    test_assert(r != NULL);
+    test_flt(r->value.min, BOX_AUDIO_EQ_FREQUENCY_MIN);
+    test_flt(r->value.max, BOX_AUDIO_EQ_NYQUIST * 48000.0f);
+    test_uint(ecs_get(world, frequency, EcsMember)->unit, EcsHertz);
+
+    r = ecs_get(world, depth, EcsMemberRanges);
+    test_assert(r != NULL);
+    test_flt(r->value.max, BOX_AUDIO_CHORUS_DEPTH_MAX);
+    test_uint(ecs_get(world, depth, EcsMember)->unit, EcsMilliSeconds);
+
+    r = ecs_get(world, stages, EcsMemberRanges);
+    test_assert(r != NULL);
+    test_flt(r->value.min, BOX_AUDIO_PHASER_STAGES_MIN);
+    test_flt(r->value.max, BOX_AUDIO_PHASER_STAGES_MAX);
+    test_uint(ecs_get(world, stages, EcsMember)->unit, 0);
+
+    r = ecs_get(world, steps, EcsMemberRanges);
+    test_assert(r != NULL);
+    test_flt(r->value.min, 0);
+    test_flt(r->value.max, 1);
+
+    r = ecs_get(world, sync, EcsMemberRanges);
+    test_assert(r != NULL);
+    test_flt(r->value.max, BOX_AUDIO_DELAY_MAX * BOX_AUDIO_TEMPO_MAX / 60.0f);
+
+    test_assert(!ecs_has(world, ping_pong, EcsMemberRanges));
+    test_assert(!ecs_has(world, mode, EcsMemberRanges));
+
+    ecs_entity_t attack = ecs_lookup_child(world, ecs_id(SynthEnvelope), "attack");
+    ecs_entity_t voices = ecs_lookup_child(world, ecs_id(SynthUnison), "voices");
+    ecs_entity_t channel = ecs_lookup_child(world, ecs_id(SynthGlide), "channel");
+    test_assert(attack && voices && channel);
+
+    r = ecs_get(world, attack, EcsMemberRanges);
+    test_assert(r != NULL);
+    test_flt(r->value.min, 0);
+    test_flt(r->value.max, BOX_AUDIO_SYNTH_LENGTH_MAX);
+    test_uint(ecs_get(world, attack, EcsMember)->unit, EcsSeconds);
+
+    r = ecs_get(world, voices, EcsMemberRanges);
+    test_assert(r != NULL);
+    test_flt(r->value.min, 1);
+    test_flt(r->value.max, BOX_AUDIO_SYNTH_UNISON_MAX);
+
+    test_assert(!ecs_has(world, channel, EcsMemberRanges));
+
+    ecs_entity_t follow = ecs_lookup_child(world, ecs_id(AudioModulator), "attack");
+    ecs_entity_t depth_mod = ecs_lookup_child(world, ecs_id(AudioModulator), "depth");
+    test_assert(follow && depth_mod);
+
+    r = ecs_get(world, follow, EcsMemberRanges);
+    test_assert(r != NULL);
+    test_flt(r->value.min, BOX_AUDIO_MOD_FOLLOW_MIN);
+    test_flt(r->value.max, BOX_AUDIO_MOD_FOLLOW_MAX);
+    test_uint(ecs_get(world, follow, EcsMember)->unit, EcsSeconds);
+    test_assert(!ecs_has(world, depth_mod, EcsMemberRanges));
+
+    ecs_entity_t tempo = ecs_lookup_child(world, ecs_id(Transport), "tempo");
+    ecs_entity_t timing = ecs_lookup_child(world, ecs_id(TrackHumanize), "timing");
+    ecs_entity_t offset = ecs_lookup_child(world, ecs_id(AudioClip), "offset");
+    test_assert(tempo && timing && offset);
+
+    r = ecs_get(world, tempo, EcsMemberRanges);
+    test_assert(r != NULL);
+    test_flt(r->value.min, BOX_AUDIO_TEMPO_MIN);
+    test_flt(r->value.max, BOX_AUDIO_TEMPO_MAX);
+
+    r = ecs_get(world, timing, EcsMemberRanges);
+    test_assert(r != NULL);
+    test_flt(r->value.max, BOX_AUDIO_SEQ_TIMING_MAX);
+    test_uint(ecs_get(world, timing, EcsMember)->unit, EcsMilliSeconds);
+
+    test_assert(!ecs_has(world, offset, EcsMemberRanges));
+    test_uint(ecs_get(world, offset, EcsMember)->unit, EcsSeconds);
+
+    ecs_entity_t width = ecs_lookup_child(world, ecs_id(AudioBus), "width");
+    ecs_entity_t interval = ecs_lookup_child(world, ecs_id(AudioEmitter), "interval_max");
+    ecs_entity_t radius = ecs_lookup_child(world, ecs_id(AudioEmitter), "radius");
+    test_assert(width && interval && radius);
+
+    r = ecs_get(world, width, EcsMemberRanges);
+    test_assert(r != NULL);
+    test_flt(r->value.min, 0);
+    test_flt(r->value.max, BOX_AUDIO_WIDTH_MAX);
+
+    r = ecs_get(world, interval, EcsMemberRanges);
+    test_assert(r != NULL);
+    test_flt(r->value.min, BOX_AUDIO_EMITTER_INTERVAL_MIN);
+    test_flt(r->value.max, BOX_AUDIO_EMITTER_INTERVAL_MAX);
+    test_uint(ecs_get(world, interval, EcsMember)->unit, EcsSeconds);
+
+    test_assert(!ecs_has(world, radius, EcsMemberRanges));
+    test_uint(ecs_get(world, radius, EcsMember)->unit, EcsMeters);
+
+    const EcsStruct *st = ecs_get(world, ecs_id(Compressor), EcsStruct);
+    const ecs_member_t *members = ecs_vec_first_t(&st->members, ecs_member_t);
+    int32_t i, found = 0;
+    for (i = 0; i < ecs_vec_count(&st->members); i ++) {
+        if (members[i].member == threshold) {
+            test_flt(members[i].range.min, BOX_AUDIO_COMPRESSOR_THRESHOLD_MIN);
+            test_uint(members[i].unit, EcsDeciBel);
+            found ++;
+        }
+    }
+    test_int(found, 1);
+
+    ecs_fini(world);
+}

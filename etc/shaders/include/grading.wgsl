@@ -2,6 +2,7 @@
 // applies too when a grading pass follows it (tonemap.wgsl). The includer includes effect.wgsl
 // first.
 #pragma once
+#include "color.wgsl"
 
 struct Grading {
     // Rows of the white balance matrix times the exposure, w unused
@@ -22,14 +23,6 @@ struct Grading {
 
 // Log2 of the middle grey contrast pivots around in HDR
 const LOG_GREY: f32 = -2.4739312;
-
-fn srgb_encode(c: vec3f) -> vec3f {
-    return select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c <= vec3f(0.0031308));
-}
-
-fn srgb_decode(c: vec3f) -> vec3f {
-    return select(pow((c + 0.055) / 1.055, vec3f(2.4)), c / 12.92, c <= vec3f(0.04045));
-}
 
 // Blend toward the luminance (0) or away from it, clamped at 0.
 fn saturate_color(c: vec3f, amount: f32) -> vec3f {

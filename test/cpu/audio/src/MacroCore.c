@@ -77,7 +77,8 @@ static void mc_modulator(
 static box_audio_core_t* mc_core(void)
 {
     box_audio_core_t *core = audio_new();
-    box_audio_route_t routes[] = { AUDIO_ROUTE(1, 0, 2), AUDIO_OUT(2, 0), AUDIO_MASTER };
+    box_audio_route_t routes[] = { BOX_AUDIO_ROUTE(1, 0, 2), BOX_AUDIO_ROUTE_OUT(2, 0),
+        BOX_AUDIO_ROUTE_MASTER };
     float params[BOX_AUDIO_EFFECT_PARAMS] = { BOX_AUDIO_SYNTH_LOWPASS, 1000, 0.2f, 0, 1, 0 };
     uint8_t bytes[512];
     box_audio_writer_t w;
@@ -127,7 +128,7 @@ void MacroCore_value(void) {
 void MacroCore_scheduled(void) {
     // audio/macros
     box_audio_core_t *core = audio_new();
-    box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_MASTER };
+    box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_MASTER };
     box_audio_cmd_macro_map_t volume = { .slot = 5, .macro = 0,
         .target = BOX_AUDIO_MOD_TARGET_BUS, .index = 1, .param = BOX_AUDIO_PARAM_VOLUME,
         .min = 0, .max = 1 };
@@ -173,7 +174,8 @@ void MacroCore_scheduled(void) {
 static box_audio_core_t* mc_core_busy(void)
 {
     box_audio_core_t *core = audio_new();
-    box_audio_route_t routes[] = { AUDIO_OUT(2, 0), AUDIO_OUT(1, 0), AUDIO_MASTER };
+    box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(2, 0), BOX_AUDIO_ROUTE_OUT(1, 0),
+        BOX_AUDIO_ROUTE_MASTER };
     float params[BOX_AUDIO_EFFECT_PARAMS] = { BOX_AUDIO_SYNTH_LOWPASS, 1000, 0.2f, 0, 1, 0 };
     box_audio_cmd_macro_map_t map;
     box_audio_cmd_modulator_t m;

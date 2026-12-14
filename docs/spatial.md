@@ -55,7 +55,7 @@ design framing and bake change regions) and a declarative layout solver (`Fit`, 
 ## Ignore
 
 `Ignore` (`SpatialIgnore`) keeps an entity and all its `ChildOf` descendants out of the index: no
-index item, no `SpatialPose`, zero per frame index work.
+index item, zero per frame index work.
 
 ```flecs
 using box.spatial

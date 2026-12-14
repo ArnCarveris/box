@@ -8,6 +8,7 @@
  */
 
 #include "gpu.h"
+#include "gpu_batch.h"
 #include "gpu_cull.h"
 #include "gpu_texture.h"
 
@@ -25,7 +26,7 @@
 void box_gpu_hiz_init(
     box_gpu_t *gpu)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     WGPUBindGroupLayoutEntry first[2 + BOX_GPU_HIZ_STEP] = {
         box_gpu_entry_texture(8, WGPUShaderStage_Compute, WGPUTextureSampleType_Depth,
             WGPUTextureViewDimension_2D),
@@ -105,7 +106,6 @@ void box_gpu_hiz_init(
         .entryCount = 2,
         .entries = entries
     });
-    ecs_map_init(&c->histories, NULL);
     ecs_map_init(&c->pyramids, NULL);
     ecs_map_init(&c->frozen, NULL);
 }
@@ -164,7 +164,7 @@ static void box_gpu_hiz_history_free(
 void box_gpu_hiz_fini(
     box_gpu_t *gpu)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     ecs_map_iter_t it = ecs_map_iter(&c->pyramids);
     while (ecs_map_next(&it)) {
         box_gpu_hiz_free(ecs_map_ptr(&it));
@@ -175,16 +175,8 @@ void box_gpu_hiz_fini(
         box_gpu_hiz_free(ecs_map_ptr(&it));
     }
 
-    it = ecs_map_iter(&c->histories);
-    while (ecs_map_next(&it)) {
-        box_gpu_hiz_history_free(ecs_map_ptr(&it));
-    }
-
     ecs_map_fini(&c->pyramids);
     ecs_map_fini(&c->frozen);
-    ecs_map_fini(&c->histories);
-    BOX_GPU_RELEASE(c->hiz_first, wgpuComputePipelineRelease);
-    BOX_GPU_RELEASE(c->hiz_reduce, wgpuComputePipelineRelease);
     wgpuBindGroupRelease(c->empty_group);
     for (int32_t i = 0; i < BOX_GPU_HIZ_STEP - 1; i ++) {
         wgpuTextureViewRelease(c->hiz_spares[i]);
@@ -199,19 +191,6 @@ void box_gpu_hiz_fini(
     wgpuBindGroupLayoutRelease(c->history_layout);
     c->empty_group = NULL;
     c->history_layout = NULL;
-}
-
-void box_gpu_hiz_pipelines(
-    box_gpu_t *gpu,
-    WGPUShaderModule module,
-    WGPUComputePipeline *next,
-    WGPUComputePipeline **current)
-{
-    box_gpu_cull_t *c = &gpu->cull;
-    current[0] = &c->hiz_first;
-    current[1] = &c->hiz_reduce;
-    next[0] = box_gpu_compute_entry(gpu, c->hiz_first_pipeline_layout, module, "hiz_first");
-    next[1] = box_gpu_compute_entry(gpu, c->hiz_reduce_pipeline_layout, module, "hiz_reduce");
 }
 
 /** Get the largest power of two that is not larger than a size.
@@ -266,7 +245,7 @@ static box_gpu_hiz_t* box_gpu_hiz_create(
     uint32_t width,
     uint32_t height)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     box_gpu_hiz_t *hiz = ecs_os_calloc_t(box_gpu_hiz_t);
     uint32_t i, size = width > height ? width : height;
     hiz->width = width;
@@ -318,7 +297,7 @@ box_gpu_hiz_t* box_gpu_hiz_get(
     int32_t width,
     int32_t height)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     uint32_t w = box_gpu_hiz_floor_pow2(width > 0 ? (uint32_t)width : 1);
     uint32_t h = box_gpu_hiz_floor_pow2(height > 0 ? (uint32_t)height : 1);
     uint64_t key = ((uint64_t)w << 32) | h;
@@ -340,7 +319,7 @@ box_gpu_hiz_t* box_gpu_hiz_frozen(
     int32_t width,
     int32_t height)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     bool first = v->freeze.frame == frame;
     box_gpu_hiz_t *result = ecs_map_get_deref(&c->frozen, box_gpu_hiz_t, v->view);
     if (result && (result->freeze != v->freeze.frame || (!first && !result->built))) {
@@ -365,58 +344,20 @@ box_gpu_hiz_t* box_gpu_hiz_frozen(
 
 box_gpu_cull_history_t* box_gpu_hiz_history(
     box_gpu_t *gpu,
-    ecs_entity_t view,
-    uint32_t target)
+    box_gpu_target_t *t,
+    const box_render_view_t *v)
 {
-    box_gpu_cull_t *c = &gpu->cull;
-    uint64_t key = (uint64_t)view ^ ((uint64_t)target * 0x9E3779B97F4A7C15ull);
-    box_gpu_cull_history_t *result = ecs_map_get_deref(
-        &c->histories, box_gpu_cull_history_t, key);
+    box_gpu_view_state_t *state = box_gpu_view_state(gpu, t, v);
+    box_gpu_cull_history_t *result = state->history;
     if (!result) {
         result = ecs_os_calloc_t(box_gpu_cull_history_t);
         ecs_vec_init_t(NULL, &result->pages, box_gpu_hiz_page_t, 0);
         ecs_map_init(&result->ranges, NULL);
-        ecs_map_insert_ptr(&c->histories, key, result);
+        state->history = result;
     }
 
-    result->stamp = c->stamp;
+    result->stamp = gpu->cull->stamp;
 
-    return result;
-}
-
-/** Get the history words the instance page of a batch needs, one per slot it holds.
- *
- * Many batches share a page, so a page counts once per mark: the first batch of the page in
- * a pass with that mark gets its words, the others none.
- *
- * @param gpu The backend
- * @param packet The packet
- * @param index Index of the view in the packet
- * @param b The batch
- * @param mark Pass that counts the pages
- * @return The words, 0 when the view does not draw the batch with a history or the page was
- * counted in this pass
- */
-static uint32_t box_gpu_hiz_words(
-    box_gpu_t *gpu,
-    const box_render_packet_t *packet,
-    int32_t index,
-    const box_render_batch_t *b,
-    int64_t mark)
-{
-    const box_render_view_t *v = ecs_vec_get_t(&packet->views, box_render_view_t, index);
-    uint32_t result = 0;
-    if (b->view != -1 || b->scene != v->scene || !box_render_is_mesh(b->pipeline)) {
-        goto done;
-    }
-
-    box_gpu_buffer_t *inst = ecs_map_get_deref(&gpu->buffers, box_gpu_buffer_t, b->instances);
-    if (inst && (inst->usage & BOX_RENDER_BUFFER_STORAGE) && inst->counted != mark) {
-        inst->counted = mark;
-        result = (uint32_t)(inst->size / sizeof(box_render_transform_t));
-    }
-
-done:
     return result;
 }
 
@@ -500,17 +441,21 @@ void box_gpu_hiz_ranges(
     const box_render_packet_t *packet,
     int32_t index)
 {
-    int32_t i, count = ecs_vec_count(&packet->batches);
+    const box_render_view_t *v = ecs_vec_get_t(&packet->views, box_render_view_t, index);
+    const ecs_vec_t *pages = &gpu->batches->pages;
+    const box_gpu_batch_page_t *list = ecs_vec_first(pages);
+    int32_t i, count = ecs_vec_count(pages);
     uint64_t missing = 0, total = 0;
-    int64_t mark = ++ gpu->cull.counting;
     box_gpu_hiz_page_t *page = ecs_vec_count(&h->pages) ? ecs_vec_last_t(
         &h->pages, box_gpu_hiz_page_t) : NULL;
     for (i = 0; i < count; i ++) {
-        const box_render_batch_t *b = ecs_vec_get_t(&packet->batches, box_render_batch_t, i);
-        uint32_t words = box_gpu_hiz_words(gpu, packet, index, b, mark);
-        total += words;
-        if (words && !box_gpu_hiz_fits(h, b->instances, words)) {
-            missing += words;
+        if (list[i].scene != v->scene) {
+            continue;
+        }
+
+        total += list[i].words;
+        if (!box_gpu_hiz_fits(h, list[i].handle, list[i].words)) {
+            missing += list[i].words;
         }
     }
 
@@ -520,11 +465,9 @@ void box_gpu_hiz_ranges(
         missing = total;
     }
 
-    mark = ++ gpu->cull.counting;
     for (i = 0; i < count; i ++) {
-        const box_render_batch_t *b = ecs_vec_get_t(&packet->batches, box_render_batch_t, i);
-        uint32_t words = box_gpu_hiz_words(gpu, packet, index, b, mark);
-        if (!words || box_gpu_hiz_fits(h, b->instances, words)) {
+        uint32_t words = list[i].words;
+        if (list[i].scene != v->scene || box_gpu_hiz_fits(h, list[i].handle, words)) {
             continue;
         }
 
@@ -532,7 +475,7 @@ void box_gpu_hiz_ranges(
             page = box_gpu_hiz_page_new(gpu, h, missing, words);
         }
 
-        ecs_map_ensure(&h->ranges, b->instances)[0] = box_gpu_hiz_range(
+        ecs_map_ensure(&h->ranges, list[i].handle)[0] = box_gpu_hiz_range(
             (uint32_t)ecs_vec_count(&h->pages) - 1, page->used, words);
         page->used += words;
         missing -= words;
@@ -569,7 +512,7 @@ WGPUBindGroup box_gpu_hiz_group(
         { .binding = 1, .textureView = hiz->view }
     };
 
-    return box_gpu_group_get(gpu, &p->group, gpu->cull.history_layout, entries, 2);
+    return box_gpu_group_get(gpu, &p->group, gpu->cull->history_layout, entries, 2);
 }
 
 /** Record one dispatch of a pyramid shader over the texels of a level.
@@ -593,9 +536,9 @@ static void box_gpu_hiz_dispatch(
     uint32_t tile = BOX_GPU_HIZ_GROUP * texels;
     w = w ? w : 1;
     h = h ? h : 1;
-    wgpuComputePassEncoderSetPipeline(pass, pipeline);
-    wgpuComputePassEncoderSetBindGroup(pass, 0, group, 0, NULL);
-    wgpuComputePassEncoderDispatchWorkgroups(pass, (w + tile - 1) / tile, (h + tile - 1) / tile, 1);
+    box_gpu_compute_bind_pipeline(pass, pipeline);
+    box_gpu_compute_bind_group(pass, 0, group, 0, NULL);
+    box_gpu_compute_dispatch(pass, (w + tile - 1) / tile, (h + tile - 1) / tile, 1);
 }
 
 void box_gpu_hiz_build(
@@ -604,9 +547,11 @@ void box_gpu_hiz_build(
     box_gpu_hiz_t *hiz,
     WGPUTextureView depth)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     uint32_t i;
-    if (!c->hiz_first || !c->hiz_reduce) {
+    WGPUComputePipeline first = box_gpu_compute_set_pipeline(&c->pipelines, BOX_GPU_HIZ_FIRST);
+    WGPUComputePipeline reduce = box_gpu_compute_set_pipeline(&c->pipelines, BOX_GPU_HIZ_REDUCE);
+    if (!first) {
         goto done;
     }
 
@@ -615,17 +560,16 @@ void box_gpu_hiz_build(
         { .binding = 14, .sampler = c->hiz_sampler }
     };
     box_gpu_hiz_targets(c, hiz, 0, &entries[2]);
-    WGPUBindGroup first = box_gpu_group_get(gpu, &hiz->first, c->hiz_first_layout, entries,
+    WGPUBindGroup group = box_gpu_group_get(gpu, &hiz->first, c->hiz_first_layout, entries,
         2 + BOX_GPU_HIZ_STEP);
 
     WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL, "hiz");
-    box_gpu_hiz_dispatch(pass, c->hiz_first, first, hiz, 0, 2);
+    box_gpu_hiz_dispatch(pass, first, group, hiz, 0, 2);
     for (i = BOX_GPU_HIZ_STEP; i < hiz->levels; i += BOX_GPU_HIZ_STEP) {
-        box_gpu_hiz_dispatch(pass, c->hiz_reduce, hiz->reduce[i], hiz, i, 1);
+        box_gpu_hiz_dispatch(pass, reduce, hiz->reduce[i], hiz, i, 1);
     }
 
-    wgpuComputePassEncoderEnd(pass);
-    wgpuComputePassEncoderRelease(pass);
+    box_gpu_compute_pass_end(pass);
     hiz->built = true;
 done:
     return;
@@ -634,7 +578,7 @@ done:
 void box_gpu_hiz_purge(
     box_gpu_t *gpu)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     ecs_map_iter_t it = ecs_map_iter(&c->pyramids);
     while (ecs_map_next(&it)) {
         box_gpu_hiz_t *hiz = ecs_map_ptr(&it);
@@ -654,15 +598,17 @@ void box_gpu_hiz_purge(
             it = ecs_map_iter(&c->frozen);
         }
     }
+}
 
-    it = ecs_map_iter(&c->histories);
-    while (ecs_map_next(&it)) {
-        box_gpu_cull_history_t *h = ecs_map_ptr(&it);
-        if (c->stamp - h->stamp > BOX_GPU_HIZ_IDLE) {
-            box_gpu_hiz_history_free(h);
-            ecs_map_remove(&c->histories, ecs_map_key(&it));
-            it = ecs_map_iter(&c->histories);
-        }
+void box_gpu_hiz_history_purge(
+    box_gpu_t *gpu,
+    box_gpu_view_state_t *s,
+    bool all)
+{
+    box_gpu_cull_history_t *h = s->history;
+    if (h && (all || gpu->cull->stamp - h->stamp > BOX_GPU_HIZ_IDLE)) {
+        box_gpu_hiz_history_free(h);
+        s->history = NULL;
     }
 }
 

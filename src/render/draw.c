@@ -20,9 +20,19 @@
 #include "draw_order.h"
 #include "draw_store.h"
 #include "draw_text.h"
+#include "atmosphere.h"
+#include "shadows.h"
+#include "textures.h"
+#include "transitions.h"
+#include "wind.h"
+#include "packet_light.h"
+#include "packet_material.h"
+#include "packet_texture_graph.h"
+#include "packet_water.h"
 #include "stats.h"
 #include "../terrain/terrain.h"
 #include "../portal/portal.h"
+#include "portals.h"
 
 ECS_COMPONENT_DECLARE(DrawSlot);
 
@@ -825,7 +835,7 @@ void box_draws_key(
         ecs_get(world, e, WindSway) != NULL;
     key->skin = !shape2d && kind == (float)BOX_SKIN_SURFACE;
     if (!shape2d) {
-        box_draws_range_of(world, d, e, key->range);
+        box_draws_range(world, d, e, key->range);
     }
 
     key->transmissive = !shape2d && (key->features & BOX_RENDER_FEATURE_TRANSMISSION) &&
@@ -1325,7 +1335,7 @@ static void BoxRenderExtractDraws(
     }
 
     d->tick ++;
-    box_render_origin(world, d->origin);
+    box_dvec3_copy(p->origin, d->origin);
     d->stats.processed = 0;
     d->stats.scattered = 0;
     d->stats.scatters = 0;

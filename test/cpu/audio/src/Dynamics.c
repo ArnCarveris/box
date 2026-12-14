@@ -182,7 +182,7 @@ static void dy_play(
 static box_audio_core_t* dy_core(void)
 {
     box_audio_core_t *core = audio_new();
-    box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_MASTER };
+    box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_MASTER };
     audio_order(core, routes, 2);
 
     return core;
@@ -340,7 +340,8 @@ static box_audio_core_t* dy_duck(
 
 void Dynamics_sidechain_duck(void) {
     // audio/dynamics
-    box_audio_route_t routes[] = { AUDIO_OUT(2, 0), AUDIO_OUT(1, 0), AUDIO_MASTER };
+    box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(2, 0), BOX_AUDIO_ROUTE_OUT(1, 0),
+        BOX_AUDIO_ROUTE_MASTER };
     const int32_t start = AUDIO_RATE * 3 / 10, end = AUDIO_RATE * 6 / 10;
     box_audio_core_t *core = dy_duck(routes, 3, dy_comp(-15, 10, 0.001f, 0.05f, 0, 0, 1));
     double dry = dy_l[start - 1], key, duck, expected, early, late;
@@ -362,8 +363,9 @@ void Dynamics_sidechain_duck(void) {
 
 void Dynamics_key_after_own_input(void) {
     // audio/dynamics
-    box_audio_route_t after[] = { AUDIO_OUT(1, 0), AUDIO_OUT(2, 0), AUDIO_MASTER };
-    box_audio_route_t gone[] = { AUDIO_OUT(1, 0), AUDIO_MASTER };
+    box_audio_route_t after[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_OUT(2, 0),
+        BOX_AUDIO_ROUTE_MASTER };
+    box_audio_route_t gone[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_MASTER };
     box_audio_compressor_params_t p = dy_comp(-15, 10, 0.001f, 0.05f, 0, 0, 1);
     const int32_t end = AUDIO_RATE * 6 / 10;
     box_audio_core_t *core = dy_duck(after, 3, p);
@@ -524,7 +526,8 @@ static void dy_sizes(
     int32_t size)
 {
     box_audio_core_t *core = audio_new();
-    box_audio_route_t routes[] = { AUDIO_OUT(2, 0), AUDIO_OUT(1, 0), AUDIO_MASTER };
+    box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(2, 0), BOX_AUDIO_ROUTE_OUT(1, 0),
+        BOX_AUDIO_ROUTE_MASTER };
     box_audio_gate_params_t g = dy_gate(-30, 0.002f, 0.02f, 0.03f, -40);
     int32_t at = 0, k = 0;
     audio_order(core, routes, 3);

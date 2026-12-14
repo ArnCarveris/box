@@ -132,6 +132,7 @@ static void animator_track_set(
         .curve = { .kind = CurveLinear }
     };
     int32_t i;
+    ecs_vec_init_t(NULL, &t.curve.keys, CurveKey, 0);
     for (i = 0; i < count; i ++) {
         *ecs_vec_append_t(NULL, &t.curve.keys, CurveKey) = keys[i];
     }

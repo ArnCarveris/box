@@ -17,6 +17,8 @@
 #include "draw_order.h"
 #include "draw_text.h"
 #include "../portal/portal.h"
+#include "transitions.h"
+#include "packet_material.h"
 
 ECS_COMPONENT_DECLARE(TextSlots);
 
@@ -504,8 +506,9 @@ static void box_draws_text_fill(
         box_draw_material_t material = { .fade = 1.0f };
         const TextSpans *spans = NULL;
         WorldTransform buf;
-        const WorldTransform *t = box_transform_world_field(it->world, it, transforms, i,
-            spread, &buf);
+        const WorldTransform *t = spread
+            ? box_transform_spread_world(it->world, it->entities[i], &buf)
+            : &transforms[i];
         if (kinds & BOX_DRAW_SHADING) {
             spans = box_draws_text_glyph_material(
                 it->world, it->entities[i], g, count, &tint, &material, &length);

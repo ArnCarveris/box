@@ -40,16 +40,16 @@ ecs_entity_t ore_building_place(
     int32_t col)
 {
     const OrePlacement *pl = ecs_singleton_get(world, OrePlacement);
-    ore_grid_t grid = ore_grid_get(world);
+    const OreMapConfig *grid = ecs_singleton_get(world, OreMapConfig);
     ecs_entity_t root = pl && pl->root && ecs_is_alive(world, pl->root) ? pl->root : 0;
     ecs_entity_t e = root ? ecs_new_w_pair(world, EcsChildOf, root) : ecs_new(world);
     int32_t w, h;
     ore_footprint(world, prefab, &w, &h);
     ecs_add_pair(world, e, EcsIsA, prefab);
     ecs_set(world, e, Position, {
-        ore_tile_x(&grid, col) + (float)(w - 1) * grid.tile * 0.5f,
+        ore_tile_x(grid, col) + (float)(w - 1) * grid->tile * 0.5f,
         0,
-        ore_tile_z(&grid, row) + (float)(h - 1) * grid.tile * 0.5f
+        ore_tile_z(grid, row) + (float)(h - 1) * grid->tile * 0.5f
     });
     ecs_set(world, e, OreBuilding, { .row = row, .col = col });
 
@@ -143,11 +143,11 @@ static void OreBuildingRegister(
 {
     const OreBuilding *b = ecs_field(it, OreBuilding, 0);
     OreMap *map = ecs_singleton_get_mut(it->world, OreMap);
-    ore_grid_t grid = ore_grid_get(it->world);
+    const OreMapConfig *grid = ecs_singleton_get(it->world, OreMapConfig);
     int32_t i, r, c, w, h;
     ecs_entity_t *cell;
     if (map) {
-        ore_map_fit(map, &grid);
+        ore_map_fit(map, grid);
     }
 
     for (i = 0; map && i < it->count; i ++) {
@@ -308,7 +308,7 @@ static void ore_connector_sync(
     const ecs_world_t *world,
     ecs_world_t *stage,
     OreMap *map,
-    const ore_grid_t *grid,
+    const OreMapConfig *grid,
     ecs_entity_t root,
     int32_t row,
     int32_t col,
@@ -360,7 +360,7 @@ done:
 void ore_connectors_sync(
     ecs_world_t *world,
     OreMap *map,
-    const ore_grid_t *grid,
+    const OreMapConfig *grid,
     const int32_t *tiles,
     int32_t count)
 {
@@ -379,19 +379,21 @@ void ore_connectors_sync(
 }
 
 /** Delete the buildings whose health dropped to 0 or below. Each goes up in an explosion, the
- * original's oreDamageBuilding: BoomBurst cfg.wreckBlastY above the ground at its position, at
- * scale cfg.wreckBlastScale.
+ * original's oreDamageBuilding: BoomBurst OreCombatConfig.wreck_blast_y above the ground at its
+ * position, at scale OreCombatConfig.wreck_blast_scale.
  *
- * @param it Iterator over the buildings with their own health, while playing
+ * @param it Iterator over the buildings with their own health, with OreCombatConfig, while
+ * playing
  */
 static void OreBuildingDestroy(
     ecs_iter_t *it)
 {
     const OreHealth *health = ecs_field(it, OreHealth, 1);
     const Position *p = ecs_field(it, Position, 2);
+    const OreCombatConfig *cfg = ecs_field(it, OreCombatConfig, 4);
     const OreEffects *fx = ecs_singleton_get(it->world, OreEffects);
-    float y = ORE_CFG(it->world, "wreckBlastY");
-    float scale = ORE_CFG(it->world, "wreckBlastScale");
+    float y = cfg->wreck_blast_y;
+    float scale = cfg->wreck_blast_scale;
     int32_t i;
     for (i = 0; i < it->count; i ++) {
         if (health[i].value <= 0) {
@@ -470,7 +472,8 @@ void ore_buildings_import(
             { .id = ecs_id(OreBuilding), .src.id = EcsSelf, .inout = EcsInOutNone },
             { .id = ecs_id(OreHealth), .src.id = EcsSelf, .inout = EcsIn },
             { .id = ecs_id(Position), .src.id = EcsSelf, .inout = EcsIn },
-            { .id = playing, .src.id = state }
+            { .id = playing, .src.id = state },
+            { .id = ecs_id(OreCombatConfig), .src.id = ecs_id(OreCombatConfig), .inout = EcsIn }
         },
         .callback = OreBuildingDestroy
     });

@@ -20,6 +20,9 @@
 #include "draw_text.h"
 #include "draw_transition.h"
 #include "draw_water.h"
+#include "shadows.h"
+#include "packet_material.h"
+#include "packet_transition.h"
 #include <string.h>
 
 ECS_TAG_DECLARE(TransitionTransform);
@@ -35,19 +38,16 @@ ecs_entity_t box_transitions_id(
 }
 
 bool box_render_transition_component(
+    const box_render_transitions_t *s,
     ecs_entity_t component,
     box_render_transition_component_t *out)
 {
-    bool result = false;
-    int32_t c;
-    for (c = 0; c < BOX_RENDER_TRANSITION_COMPONENTS && !result; c ++) {
-        if (component && box_transitions_id((box_render_transition_component_t)c) == component) {
-            *out = (box_render_transition_component_t)c;
-            result = true;
-        }
+    const ecs_map_val_t *c = ecs_map_get(&s->components, component);
+    if (c) {
+        *out = (box_render_transition_component_t)*c;
     }
 
-    return result;
+    return c != NULL;
 }
 
 box_transition_node_t* box_transitions_node_state(
@@ -192,44 +192,50 @@ static void box_transition_walk(
     }
 }
 
-void box_transitions_keep(
+ecs_map_val_t* box_transitions_keep(
     box_render_transitions_t *s,
-    ecs_map_t *tagged,
+    ecs_map_t *kept,
     ecs_entity_t e)
 {
-    ecs_map_val_t *stamp = ecs_map_ensure(tagged, e);
-    if (!*stamp) {
+    ecs_map_val_t *v = ecs_map_ensure(kept, e);
+    if (!*v) {
         *ecs_vec_append_t(NULL, &s->tag_add, ecs_entity_t) = e;
+        *v = 1;
     }
 
-    *stamp = (ecs_map_val_t)s->stamp;
+    return v;
 }
 
 void box_transitions_retag(
     ecs_world_t *world,
     box_render_transitions_t *s,
-    ecs_map_t *tagged,
+    ecs_map_t *kept,
+    ecs_query_t *tagged,
     ecs_entity_t tag)
 {
     int32_t i;
-    ecs_map_iter_t mit = ecs_map_iter(tagged);
-    while (ecs_map_next(&mit)) {
-        if (ecs_map_value(&mit) != (ecs_map_val_t)s->stamp) {
-            *ecs_vec_append_t(NULL, &s->tag_remove, ecs_entity_t) =
-                (ecs_entity_t)ecs_map_key(&mit);
+    ecs_iter_t it = ecs_query_iter(world, tagged);
+    while (ecs_query_next(&it)) {
+        for (i = 0; i < it.count; i ++) {
+            if (!ecs_map_count(kept) || !ecs_map_get(kept, it.entities[i])) {
+                *ecs_vec_append_t(NULL, &s->tag_remove, ecs_entity_t) = it.entities[i];
+            }
         }
     }
 
     for (i = 0; i < ecs_vec_count(&s->tag_remove); i ++) {
-        ecs_entity_t e = *ecs_vec_get_t(&s->tag_remove, ecs_entity_t, i);
-        ecs_map_remove(tagged, e);
-        if (ecs_is_alive(world, e)) {
-            ecs_remove_id(world, e, tag);
-        }
+        ecs_remove_id(world, *ecs_vec_get_t(&s->tag_remove, ecs_entity_t, i), tag);
     }
 
     for (i = 0; i < ecs_vec_count(&s->tag_add); i ++) {
-        ecs_add_id(world, *ecs_vec_get_t(&s->tag_add, ecs_entity_t, i), tag);
+        ecs_entity_t e = *ecs_vec_get_t(&s->tag_add, ecs_entity_t, i);
+        if (!ecs_has_id(world, e, tag)) {
+            ecs_add_id(world, e, tag);
+        }
+    }
+
+    if (ecs_map_count(kept)) {
+        ecs_map_clear(kept);
     }
 
     ecs_vec_clear(&s->tag_add);
@@ -256,10 +262,10 @@ static void box_transition_tag(
             continue;
         }
 
-        box_transitions_keep(s, &s->tagged, e);
+        box_transitions_keep(s, &s->kept, e);
     }
 
-    box_transitions_retag(world, s, &s->tagged, TransitionTransform);
+    box_transitions_retag(world, s, &s->kept, s->tagged, TransitionTransform);
 }
 
 /** Find the entities the active transform transitions move in this frame, nodes first and
@@ -283,7 +289,7 @@ static void box_transition_affect(
         ecs_map_clear(&s->moving);
     }
 
-    if (!s->node_count && !ecs_map_count(&s->tagged)) {
+    if (!s->node_count && !ecs_query_is_true(s->tagged)) {
         goto done;
     }
 
@@ -363,7 +369,7 @@ static void box_transition_material_visit(
     double time)
 {
     uint32_t mask = box_transitions_table_shading(t, shape);
-    box_transition_material_t item = { .entity = e };
+    box_transition_material_t item = { .entity = e, .fade = -1 };
     if (t->claims && !box_draws_material_owns(d, e)) {
         box_draws_material_id(world, d, e, true, false);
     }
@@ -381,7 +387,8 @@ static void box_transition_material_visit(
 
     if (mask && box_transitions_table_nodes(s, t, own, mask, time, item.nodes)) {
         *ecs_vec_append_t(NULL, &s->shadings, box_transition_material_t) = item;
-        box_transitions_keep(s, &s->tagged_material, e);
+        *box_transitions_keep(s, &s->kept_material, e) =
+            (ecs_map_val_t)ecs_vec_count(&s->shadings);
     }
 }
 
@@ -486,7 +493,7 @@ static void box_transition_border_add(
     double time)
 {
     box_transition_table_t t;
-    box_transition_material_t item = { .entity = e };
+    box_transition_material_t item = { .entity = e, .fade = -1 };
     uint32_t mask;
     if (ecs_map_get(&s->visited, e)) {
         goto done;
@@ -500,7 +507,8 @@ static void box_transition_border_add(
             item.nodes))
     {
         *ecs_vec_append_t(NULL, &s->shadings, box_transition_material_t) = item;
-        box_transitions_keep(s, &s->tagged_material, e);
+        *box_transitions_keep(s, &s->kept_material, e) =
+            (ecs_map_val_t)ecs_vec_count(&s->shadings);
     }
 done:
     return;
@@ -561,10 +569,6 @@ static void box_transition_fades(
         ecs_map_clear(&s->fading);
     }
 
-    if (ecs_map_count(&s->fade_index)) {
-        ecs_map_clear(&s->fade_index);
-    }
-
     for (r = 0; p && r < count; r ++) {
         const box_transition_node_t *node = box_transitions_running(s, r, &i);
         if (node->entity && box_transition_fading(s, (uint32_t)i, p->time) &&
@@ -594,13 +598,18 @@ static void box_transition_fades(
         item->opacity = (up && up->opacity) || (item->is_node &&
             box_render_transitions_active(s, item->node, BOX_RENDER_TRANSITION_OPACITY,
                 p->time));
-        ecs_map_insert(&s->fade_index, e, (ecs_map_val_t)(i + 1));
+        const ecs_map_val_t *listed = ecs_map_count(&s->kept_material)
+            ? ecs_map_get(&s->kept_material, e) : NULL;
+        if (listed) {
+            ecs_vec_get_t(&s->shadings, box_transition_material_t,
+                (int32_t)*listed - 1)->fade = i;
+            continue;
+        }
+
         if (!box_transition_drawn(world, e)) {
             continue;
         }
 
-        const ecs_map_val_t *stamp = ecs_map_get(&s->tagged_material, e);
-        bool listed = stamp && *stamp == (ecs_map_val_t)s->stamp;
         const ecs_table_t *table = ecs_get_table(world, e);
         if (table != t.table) {
             box_transitions_table_resolve(world, s, table, &t);
@@ -608,12 +617,14 @@ static void box_transition_fades(
 
         uint32_t mask = box_transitions_table_shading(
             &t, box_transitions_table_shape(world, &t, e));
-        box_transitions_keep(s, &s->tagged_material, e);
-        if (!listed && mask) {
-            box_transition_material_t shading = { .entity = e };
+        ecs_map_val_t *kept = box_transitions_keep(s, &s->kept_material, e);
+        *kept = BOX_TRANSITION_UNSHADED;
+        if (mask) {
+            box_transition_material_t shading = { .entity = e, .fade = i };
             box_transitions_table_nodes(s, &t, box_render_transitions_node(s, e), mask, p->time,
                 shading.nodes);
             *ecs_vec_append_t(NULL, &s->shadings, box_transition_material_t) = shading;
+            *kept = (ecs_map_val_t)ecs_vec_count(&s->shadings);
         }
     }
 }
@@ -636,12 +647,13 @@ static void box_transition_fade_tag(
         const box_transition_item_t *item = ecs_vec_get_t(
             &s->fade_items, box_transition_item_t, i);
         if (item->opacity && box_transition_drawn(world, item->entity)) {
-            box_transitions_keep(s, &s->tagged_opacity, item->entity);
+            box_transitions_keep(s, &s->kept_opacity, item->entity);
         }
     }
 
-    if (ecs_map_count(&s->tagged_opacity)) {
-        box_transitions_retag(world, s, &s->tagged_opacity, TransitionOpacity);
+    if (ecs_map_count(&s->kept_opacity) || ecs_query_is_true(s->tagged_opacity)) {
+        box_transitions_retag(world, s, &s->kept_opacity, s->tagged_opacity,
+            TransitionOpacity);
     }
 }
 
@@ -728,8 +740,9 @@ static void box_transition_materials(
     box_transition_material_slots_changed(s, d);
 
     box_transition_fades(world, s, p);
-    if (ecs_map_count(&s->tagged_material)) {
-        box_transitions_retag(world, s, &s->tagged_material, TransitionMaterial);
+    if (ecs_map_count(&s->kept_material) || ecs_query_is_true(s->tagged_material)) {
+        box_transitions_retag(world, s, &s->kept_material, s->tagged_material,
+            TransitionMaterial);
     }
 
     box_transition_fade_tag(world, s);
@@ -1176,13 +1189,12 @@ bool box_transitions_shading_data(
 
 void box_transitions_fade_target(
     const box_render_transitions_t *s,
-    ecs_entity_t e,
+    int32_t fade,
     double time,
     box_draw_transition_material_t *target)
 {
-    const ecs_map_val_t *found = ecs_map_get(&s->fade_index, e);
-    const box_transition_item_t *item = found ? ecs_vec_get_t(
-        &s->fade_items, box_transition_item_t, (int32_t)*found - 1) : NULL;
+    const box_transition_item_t *item = fade >= 0 ? ecs_vec_get_t(
+        &s->fade_items, box_transition_item_t, fade) : NULL;
     if (!item) {
         goto done;
     }
@@ -1215,15 +1227,16 @@ done:
  * @param s The state of the extract
  * @param d The state of the batches
  * @param p The packet
- * @param e The entity
+ * @param fade The item of the entity in the walk of Tint and Opacity
  */
 static void box_transition_send_mesh(
     ecs_world_t *world,
     const box_render_transitions_t *s,
     box_render_draws_t *d,
     box_render_packet_t *p,
-    ecs_entity_t e)
+    int32_t fade)
 {
+    ecs_entity_t e = ecs_vec_get_t(&s->fade_items, box_transition_item_t, fade)->entity;
     const DrawSlot *ds = ecs_get(world, e, DrawSlot);
     box_draw_transition_material_t target;
     box_draw_material_t material;
@@ -1236,7 +1249,7 @@ static void box_transition_send_mesh(
 
     box_draws_shape_material(world, e, ds, &material);
     box_draws_transition_target(&target, &material, BOX_DRAW_TRANSITION_MESH);
-    box_transitions_fade_target(s, e, p->time, &target);
+    box_transitions_fade_target(s, fade, p->time, &target);
     box_transition_send_material(s, p, BOX_RENDER_TRANSITION_SHADING, &target, offset);
     box_draw_batch_t *b = box_draws_batch(d, ds->batch);
     if (d->shadow_record && b->key.cutout && box_draws_caster(b)) {
@@ -1302,7 +1315,7 @@ static void box_transition_send_fades(
             box_draws_transition_fade_own(world, item->entity, &rel->tint, &rel->alpha);
         }
 
-        box_transition_send_mesh(world, s, d, p, item->entity);
+        box_transition_send_mesh(world, s, d, p, i);
     }
 }
 
@@ -1346,7 +1359,7 @@ static void box_transition_send_glyphs(
     box_draws_text_material(world, item->entity, &tint, &material);
     box_draws_transition_target(&base, &material, BOX_DRAW_TRANSITION_GLYPH);
     ecs_os_memcpy(base.nodes, item->nodes, ECS_SIZEOF(base.nodes));
-    box_transitions_fade_target(s, item->entity, p->time, &base);
+    box_transitions_fade_target(s, item->fade, p->time, &base);
     for (i = 0; i < count; i ++) {
         const box_draw_glyph_slot_t *at = ecs_vec_get_t(&ts->slots, box_draw_glyph_slot_t, i);
         const box_text_glyph_t *g = ecs_vec_get_t(&tg->glyphs, box_text_glyph_t, i);
@@ -1389,7 +1402,7 @@ done:
  * @param s The state of the extract
  * @param d The state of the batches
  * @param p The packet
- * @param e The entity
+ * @param item The shading of the shape
  * @param ds The DrawSlot of the entity
  * @param material Material components of its shape
  */
@@ -1398,14 +1411,16 @@ static void box_transition_send_box_shadow(
     const box_render_transitions_t *s,
     box_render_draws_t *d,
     box_render_packet_t *p,
-    ecs_entity_t e,
+    const box_transition_material_t *item,
     const DrawSlot *ds,
     const box_draw_material_t *material)
 {
-    const BoxShadowSlot *bs = d->box_shadows ? ecs_get(world, e, BoxShadowSlot) : NULL;
+    ecs_entity_t e = item->entity;
+    const BoxShadowSlot *bs = d->box_shadows && item->fade >= 0
+        ? ecs_get(world, e, BoxShadowSlot) : NULL;
     box_draw_transition_material_t target;
     uint32_t offset;
-    if (!bs || bs->batch < 0 || !ecs_map_get(&s->fade_index, e) ||
+    if (!bs || bs->batch < 0 ||
         box_transitions_box_shadow_of(s, e) ||
         !box_transitions_shading_data(d, p, bs->batch, bs->slot, &offset) ||
         !box_draws_box_shadow_target(world, d, e, ds, material, &target))
@@ -1413,7 +1428,7 @@ static void box_transition_send_box_shadow(
         goto done;
     }
 
-    box_transitions_fade_target(s, e, p->time, &target);
+    box_transitions_fade_target(s, item->fade, p->time, &target);
     if (target.fade_node) {
         box_transition_send_material(s, p, BOX_RENDER_TRANSITION_SHADING, &target, offset);
     }
@@ -1476,9 +1491,9 @@ static void box_transition_send_materials(
             box_draws_shape_material(world, item->entity, ds, &material);
             box_draws_transition_target(&target, &material, BOX_DRAW_TRANSITION_SHAPE);
             ecs_os_memcpy(target.nodes, item->nodes, ECS_SIZEOF(target.nodes));
-            box_transitions_fade_target(s, item->entity, p->time, &target);
+            box_transitions_fade_target(s, item->fade, p->time, &target);
             box_transition_send_material(s, p, BOX_RENDER_TRANSITION_SHADING, &target, offset);
-            box_transition_send_box_shadow(world, s, d, p, item->entity, ds, &material);
+            box_transition_send_box_shadow(world, s, d, p, item, ds, &material);
         }
 
         box_transition_send_glyphs(world, s, d, p, item);
@@ -1589,6 +1604,27 @@ done:
     return;
 }
 
+/** Create the query of the entities with a private tag of the transition extract, disabled
+ * and prefab ones included, so every one the extract no longer keeps loses it.
+ *
+ * @param world The world
+ * @param name Name of the query entity, in the current scope
+ * @param tag The tag
+ * @return The query
+ */
+static ecs_query_t* box_transitions_tagged(
+    ecs_world_t *world,
+    const char *name,
+    ecs_entity_t tag)
+{
+    return ecs_query(world, {
+        .entity = ecs_entity(world, { .name = name }),
+        .terms = {{ .id = tag, .src.id = EcsSelf, .inout = EcsInOutNone }},
+        .flags = EcsQueryMatchDisabled | EcsQueryMatchPrefab,
+        .cache_kind = EcsQueryCacheAuto
+    });
+}
+
 /** Free the state of the transition extract.
  *
  * @param ctx The state
@@ -1604,14 +1640,14 @@ static void box_transitions_free(
     }
 
     ecs_map_fini(&s->moving);
-    ecs_map_fini(&s->tagged);
-    ecs_map_fini(&s->tagged_material);
+    ecs_map_fini(&s->kept);
+    ecs_map_fini(&s->kept_material);
     ecs_map_fini(&s->visited);
     ecs_map_fini(&s->fading);
-    ecs_map_fini(&s->fade_index);
-    ecs_map_fini(&s->tagged_opacity);
+    ecs_map_fini(&s->components);
+    ecs_map_fini(&s->kept_opacity);
     ecs_map_fini(&s->box_shadow_index);
-    ecs_map_fini(&s->tagged_box_shadow);
+    ecs_map_fini(&s->kept_box_shadow);
     ecs_map_fini(&s->light_index);
     ecs_vec_fini_t(NULL, &s->lights, box_render_light_transition_t);
     ecs_vec_fini_t(NULL, &s->box_shadows, box_transition_box_shadow_t);
@@ -1672,33 +1708,12 @@ bool box_render_transitions_active(
         box_render_transition_running(slot->start, slot->delay, slot->duration, time);
 }
 
-bool box_render_transitions_node_active(
-    const box_render_transitions_t *s,
-    uint32_t node,
-    double time)
-{
-    const box_transition_node_t *n = box_transitions_node_state(s, node);
-    bool result = false;
-    int32_t c;
-    for (c = 0; n && n->live && c < BOX_RENDER_TRANSITION_COMPONENTS && !result; c ++) {
-        result = box_render_transitions_active(
-            s, node, (box_render_transition_component_t)c, time);
-    }
-
-    return result;
-}
-
-int32_t box_render_transitions_material_visited(
-    const box_render_transitions_t *s)
-{
-    return ecs_map_count(&s->visited);
-}
-
 void box_render_transitions_init(
     ecs_world_t *world)
 {
     box_render_transitions_t *s = ecs_os_calloc_t(box_render_transitions_t);
     ecs_entity_t scope = ecs_get_scope(world);
+    int32_t c;
     ecs_entity_t transition = ecs_entity(world, { .name = "transition", .parent = scope });
     ecs_add_id(world, transition, EcsModule);
     ecs_set_scope(world, transition);
@@ -1711,6 +1726,10 @@ void box_render_transitions_init(
     ecs_add_pair(world, TransitionOpacity, EcsOnInstantiate, EcsDontInherit);
     ECS_TAG_DEFINE(world, TransitionBoxShadow);
     ecs_add_pair(world, TransitionBoxShadow, EcsOnInstantiate, EcsDontInherit);
+    s->tagged = box_transitions_tagged(world, "Transformed", TransitionTransform);
+    s->tagged_material = box_transitions_tagged(world, "Shaded", TransitionMaterial);
+    s->tagged_opacity = box_transitions_tagged(world, "Faded", TransitionOpacity);
+    s->tagged_box_shadow = box_transitions_tagged(world, "Shadowed", TransitionBoxShadow);
     box_transitions_node_define(world);
     ecs_set_name_prefix(world, "RenderTransition");
     ECS_COMPONENT_DEFINE(world, RenderTransitionState);
@@ -1719,14 +1738,14 @@ void box_render_transitions_init(
     s->world = world;
     flecs_allocator_init(&s->allocator);
     ecs_map_init(&s->moving, &s->allocator);
-    ecs_map_init(&s->tagged, &s->allocator);
-    ecs_map_init(&s->tagged_material, &s->allocator);
+    ecs_map_init(&s->kept, &s->allocator);
+    ecs_map_init(&s->kept_material, &s->allocator);
     ecs_map_init(&s->visited, &s->allocator);
     ecs_map_init(&s->fading, &s->allocator);
-    ecs_map_init(&s->fade_index, &s->allocator);
-    ecs_map_init(&s->tagged_opacity, &s->allocator);
+    ecs_map_init(&s->components, &s->allocator);
+    ecs_map_init(&s->kept_opacity, &s->allocator);
     ecs_map_init(&s->box_shadow_index, &s->allocator);
-    ecs_map_init(&s->tagged_box_shadow, &s->allocator);
+    ecs_map_init(&s->kept_box_shadow, &s->allocator);
     ecs_map_init(&s->light_index, &s->allocator);
     ecs_vec_init_t(NULL, &s->lights, box_render_light_transition_t, 0);
     ecs_vec_init_t(NULL, &s->box_shadows, box_transition_box_shadow_t, 0);
@@ -1752,6 +1771,16 @@ void box_render_transitions_init(
     ecs_vec_init_t(NULL, &s->casting, bool, 0);
     ecs_vec_init_t(NULL, &s->shadow_regions, box_render_shadow_region_t, 0);
     ecs_vec_init_t(NULL, &s->shadow_last, box_render_shadow_region_t, 0);
+    for (c = 0; c < BOX_RENDER_TRANSITION_COMPONENTS; c ++) {
+        box_render_transition_component_t component = (box_render_transition_component_t)c;
+        ecs_entity_t id = box_transitions_id(component);
+        ecs_map_insert(&s->components, id, (ecs_map_val_t)c);
+        ecs_set(world, id, Transitionable, {
+            .on_add = box_render_transition_animates(component, false),
+            .on_remove = box_render_transition_animates(component, true)
+        });
+    }
+
     box_state_hooks(world, RenderTransitionState, box_transitions_free);
     ecs_singleton_set(world, RenderTransitionState, { .state = s });
     box_transitions_tracking(world, s);

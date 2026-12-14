@@ -1,7 +1,8 @@
 /**
  * @file audio/core/dsp.h
  * @brief Constants and small building blocks of the signal processing of the core: the math
- * functions, the equal power pan and the white noise.
+ * functions, the gain of a level in dB, the pole of a smoother, the equal power pan, the white
+ * noise and the delay line.
  *
  * The math functions need no libm, so the wasm of the core needs no imports: the sine, exp2 and
  * log2 are polynomials, the square root and floor the instructions of wasm.
@@ -215,6 +216,56 @@ static inline float box_audio_exp2f(
     return p * v.f;
 }
 
+/** Linear gain of a level in dB.
+ *
+ * @param db The level
+ * @return The gain
+ */
+static inline double box_audio_db_gain(
+    double db)
+{
+    return box_audio_exp2(db * BOX_AUDIO_DB_OCTAVES);
+}
+
+/** Linear gain of a level in dB in single precision.
+ *
+ * @param db The level
+ * @return The gain, within 1e-6 relative
+ */
+static inline float box_audio_db_gainf(
+    float db)
+{
+    return box_audio_exp2f((float)(db * BOX_AUDIO_DB_OCTAVES));
+}
+
+/** Share of its value a one pole smoother keeps per step for a time constant:
+ * e^(-1 / (seconds rate)).
+ *
+ * @param seconds The time constant, above 0
+ * @param rate Steps per second
+ * @return The share, 0..1
+ */
+static inline double box_audio_decay(
+    double seconds,
+    double rate)
+{
+    return box_audio_exp2(-BOX_AUDIO_LOG2E / (seconds * rate));
+}
+
+/** Share of the distance to its target a one pole smoother moves per step for a time
+ * constant: 1 - box_audio_decay.
+ *
+ * @param seconds The time constant, above 0
+ * @param rate Steps per second
+ * @return The share, 0..1
+ */
+static inline double box_audio_pole(
+    double seconds,
+    double rate)
+{
+    return 1 - box_audio_decay(seconds, rate);
+}
+
 /** Equal power gains of a pan, 1 for both channels at the center and sqrt 2 at a side.
  *
  * @param pan Pan, -1..1
@@ -258,6 +309,160 @@ static inline float box_audio_noise(
     *state = x;
 
     return (float)(int32_t)x * (1.0f / 2147483648.0f);
+}
+
+/** Write head of a delay line, a ring of frames, shared by the lines of the channels of an
+ * effect. Frames older than the ones written since it was cleared read as silence, so the memory
+ * of a line needs no clearing. */
+typedef struct box_audio_line_t {
+    int32_t length;           /**< Frames of a line */
+    int32_t pos;              /**< Frame the next input is written to */
+    int32_t valid;            /**< Frames written since it was cleared, at most length */
+} box_audio_line_t;
+
+/** Clear a write head: it writes at the first frame and holds no frames.
+ *
+ * @param head The write head
+ */
+static inline void box_audio_line_clear(
+    box_audio_line_t *head)
+{
+    head->pos = 0;
+    head->valid = 0;
+}
+
+/** Move a write head on by a frame, after the input was written at its position.
+ *
+ * @param head The write head
+ */
+static inline void box_audio_line_advance(
+    box_audio_line_t *head)
+{
+    head->pos = head->pos + 1 < head->length ? head->pos + 1 : 0;
+    head->valid = head->valid < head->length ? head->valid + 1 : head->valid;
+}
+
+/** Read a line frames back from its write head with linear interpolation, from the
+ * whole frames back and the fraction toward the frame before.
+ *
+ * @param head The write head
+ * @param line The line
+ * @param whole Whole frames back, 1..length - 2
+ * @param frac Fraction toward the frame before, 0..1
+ * @return The sample
+ */
+static inline float box_audio_line_linear(
+    const box_audio_line_t *head,
+    const float *line,
+    int32_t whole,
+    float frac)
+{
+    int32_t i0 = head->pos - whole, i1 = i0 - 1;
+    float a, b;
+    i0 += i0 < 0 ? head->length : 0;
+    i1 += i1 < 0 ? head->length : 0;
+    a = whole <= head->valid ? line[i0] : 0.0f;
+    b = whole < head->valid ? line[i1] : 0.0f;
+
+    return a + frac * (b - a);
+}
+
+/** Read a line frames back from its write head with linear interpolation.
+ *
+ * @param head The write head
+ * @param line The line
+ * @param back Frames back, 1..length - 2
+ * @return The sample
+ */
+static inline float box_audio_line_read(
+    const box_audio_line_t *head,
+    const float *line,
+    double back)
+{
+    int32_t whole = (int32_t)back;
+
+    return box_audio_line_linear(head, line, whole, (float)(back - (double)whole));
+}
+
+/** Catmull-Rom interpolation of four points at a fraction between the middle two; a fraction
+ * of 0 gives y1, and the gain is at most 1 at any fraction.
+ *
+ * @param y0 The point before y1
+ * @param y1 The point the fraction starts at
+ * @param y2 The point the fraction moves to
+ * @param y3 The point after y2
+ * @param t The fraction, 0..1
+ * @return The value
+ */
+static inline float box_audio_cubic(
+    float y0,
+    float y1,
+    float y2,
+    float y3,
+    float t)
+{
+    float c1 = 0.5f * (y2 - y0);
+    float c2 = y0 - 2.5f * y1 + 2.0f * y2 - 0.5f * y3;
+    float c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2);
+
+    return ((c3 * t + c2) * t + c1) * t + y1;
+}
+
+/** Read a line frames back from its write head with Catmull-Rom interpolation between
+ * the frames either side, which keeps the highs that a linear read damps. Under 2 frames back
+ * the frame on the near side is not written yet, and it reads as box_audio_line_read.
+ *
+ * @param head The write head
+ * @param line The line
+ * @param back Frames back, 1..length - 2
+ * @return The sample
+ */
+static inline float box_audio_line_cubic(
+    const box_audio_line_t *head,
+    const float *line,
+    double back)
+{
+    int32_t whole = (int32_t)back, length = head->length, valid = head->valid;
+    int32_t i0, i1, i2, i3;
+    float result;
+    if (whole < 2 || whole + 2 > length - 1) {
+        result = box_audio_line_read(head, line, back);
+    } else {
+        i1 = head->pos - whole;
+        i1 += i1 < 0 ? length : 0;
+        i0 = i1 + 1 < length ? i1 + 1 : 0;
+        i2 = i1 > 0 ? i1 - 1 : length - 1;
+        i3 = i2 > 0 ? i2 - 1 : length - 1;
+        result = box_audio_cubic(whole - 1 <= valid ? line[i0] : 0.0f,
+            whole <= valid ? line[i1] : 0.0f, whole + 1 <= valid ? line[i2] : 0.0f,
+            whole + 2 <= valid ? line[i3] : 0.0f, (float)(back - (double)whole));
+    }
+
+    return result;
+}
+
+/** Read a line of a power of 2 frames at a fractional delay by a 3rd order Lagrange
+ * interpolation of the 4 frames around it.
+ *
+ * @param line The line
+ * @param mask Frames of the line less 1
+ * @param write Index the next frame is written to
+ * @param delay Frames back, at least 2
+ * @return The sample
+ */
+static inline float box_audio_lagrange(
+    const float *line,
+    int32_t mask,
+    int32_t write,
+    double delay)
+{
+    int32_t d = (int32_t)delay, at = write - d;
+    float f = (float)(delay - (double)d), fm = f - 1, fm2 = f - 2, fp = f + 1;
+
+    return -f * fm * fm2 * (1.0f / 6) * line[(at + 1) & mask] +
+        fp * fm * fm2 * 0.5f * line[at & mask] -
+        fp * f * fm2 * 0.5f * line[(at - 1) & mask] +
+        fp * f * fm * (1.0f / 6) * line[(at - 2) & mask];
 }
 
 #endif

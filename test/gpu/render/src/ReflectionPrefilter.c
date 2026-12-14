@@ -8,7 +8,9 @@
 #include <math.h>
 #include "render.h"
 #include "reflect.h"
+#include "packet_probe.h"
 #include "render_test.h"
+#include "gpu_probes.h"
 
 /** E_00 of a uniform radiance of 1: pi times the integral of Y_00, 2 sqrt(pi) */
 #define BAND0 (GLM_PI * 2.0 * 1.7724538509)
@@ -174,7 +176,7 @@ void ReflectionPrefilter_uniform_emissive_matches_uniform_environment(void) {
 
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
 
     ecs_fini(world);
 }
@@ -208,7 +210,7 @@ void ReflectionPrefilter_empty_scene_matches_hemisphere_ambient(void) {
 
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
 
     ecs_fini(world);
 }

@@ -13,6 +13,8 @@ using oreelse
 
 const rng: Rng = {seed: oreelse.seed(1)}
 const centerRng: Rng = {seed: oreelse.seed(2)}
+const mining = OreMiningConfig[OreMiningConfig]
+const grid = OreMapConfig[OreMapConfig]
 
 // The look of each ore: the tint of the chunks, the tint of the pad and the slabs, the glow
 const ironTint: Rgb = {155, 194, 234}
@@ -25,14 +27,14 @@ const luminiteTint: Rgb = {155, 248, 237}
 const luminitePad: Rgb = {122, 141, 145}
 
 deposits {
-  OreRunScript
+  box.app.Restartable
 
   for j in 0..4 {
     const col = 23 + j % 2
     const row = 23 + floor(j / 2)
 
     "luminite_{j}" {
-      Position: {cfg.x0 + col * cfg.tile, 0, cfg.z0 + row * cfg.tile}
+      Position: {grid.x0 + col * grid.tile, 0, grid.z0 + row * grid.tile}
       Rotation: {0, centerRng.f(6.28), 0}
       DepositSparkle: {}
       Ore: {
@@ -41,7 +43,7 @@ deposits {
         chunks: 10, chunkSize: 0.2, chunkTall: 2.2, spread: 0.5
       }
       OreDeposit: {
-        resource: items.Luminite, amount: cfg.depositAmount, capacity: cfg.depositAmount
+        resource: items.Luminite, amount: mining.deposit_amount, capacity: mining.deposit_amount
       }
       OreTile: {layer: Deposit, row: row, col: col}
     }
@@ -58,7 +60,7 @@ deposits {
       const row = cr + floor(j / 3) - 1
 
       "iron_{i}_{j}" {
-        Position: {cfg.x0 + col * cfg.tile, 0, cfg.z0 + row * cfg.tile}
+        Position: {grid.x0 + col * grid.tile, 0, grid.z0 + row * grid.tile}
         Rotation: {0, rng.f(6.28), 0}
         Ore: {
           tint: ironTint, padTint: ironPad, glow: 0.25,
@@ -66,7 +68,7 @@ deposits {
           chunks: 12, chunkSize: 0.28, spread: 0.62
         }
         OreDeposit: {
-          resource: items.Iron, amount: cfg.depositAmount, capacity: cfg.depositAmount
+          resource: items.Iron, amount: mining.deposit_amount, capacity: mining.deposit_amount
         }
         OreTile: {layer: Deposit, row: row, col: col}
       }
@@ -84,7 +86,7 @@ deposits {
       const row = cr + floor(j / 3) - 1
 
       "copper_{i}_{j}" {
-        Position: {cfg.x0 + col * cfg.tile, 0, cfg.z0 + row * cfg.tile}
+        Position: {grid.x0 + col * grid.tile, 0, grid.z0 + row * grid.tile}
         Rotation: {0, rng.f(6.28), 0}
         Ore: {
           tint: copperTint, padTint: copperPad, glow: 0.25,
@@ -92,7 +94,7 @@ deposits {
           chunks: 12, chunkSize: 0.28, spread: 0.62
         }
         OreDeposit: {
-          resource: items.Copper, amount: cfg.depositAmount, capacity: cfg.depositAmount
+          resource: items.Copper, amount: mining.deposit_amount, capacity: mining.deposit_amount
         }
         OreTile: {layer: Deposit, row: row, col: col}
       }
@@ -110,7 +112,7 @@ deposits {
       const row = cr + floor(j / 3) - 1
 
       "stone_{i}_{j}" {
-        Position: {cfg.x0 + col * cfg.tile, 0, cfg.z0 + row * cfg.tile}
+        Position: {grid.x0 + col * grid.tile, 0, grid.z0 + row * grid.tile}
         Rotation: {0, rng.f(6.28), 0}
         Ore: {
           tint: stoneTint, padTint: stonePad, glow: 0.25,
@@ -118,7 +120,7 @@ deposits {
           chunks: 13, chunkSize: 0.34, chunkTall: 0.85, spread: 0.66
         }
         OreDeposit: {
-          resource: items.Stone, amount: cfg.depositAmount, capacity: cfg.depositAmount
+          resource: items.Stone, amount: mining.deposit_amount, capacity: mining.deposit_amount
         }
         OreTile: {layer: Deposit, row: row, col: col}
       }

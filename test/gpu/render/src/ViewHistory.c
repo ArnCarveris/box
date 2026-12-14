@@ -12,6 +12,7 @@
 #include <string.h>
 #include "render.h"
 #include "render_test.h"
+#include "gpu_probes.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC

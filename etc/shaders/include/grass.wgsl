@@ -10,6 +10,7 @@
 #pragma once
 
 #include "grass_wind.wgsl"
+#include "math.wgsl"
 
 // Levels of detail (BOX_GRASS_LODS)
 const GRASS_LODS: u32 = 3u;
@@ -92,16 +93,9 @@ fn grass_vertices(lod: u32) -> u32 {
     return 2u * grass_segments(lod) + 1u;
 }
 
-// Hash of a word (PCG).
-fn grass_hash(x: u32) -> u32 {
-    let state = x * 747796405u + 2891336453u;
-    let word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
-    return (word >> 22u) ^ word;
-}
-
 // Hash of an absolute cell with a salt and a seed.
 fn grass_cell_hash(c: vec2i, salt: u32, seed: u32) -> u32 {
-    return grass_hash(bitcast<u32>(c.x) ^ grass_hash(bitcast<u32>(c.y) ^ grass_hash(salt ^ seed)));
+    return hash_pcg(bitcast<u32>(c.x) ^ hash_pcg(bitcast<u32>(c.y) ^ hash_pcg(salt ^ seed)));
 }
 
 // Bits of the wind of a blade in the high byte of its tint: the phase of its clump in sixteenths
@@ -143,7 +137,7 @@ fn grass_wind_bend(b: GrassBlade) -> vec4f {
     let bits = b.tint >> 24u;
     let stiffness = f32(bits & 15u) / 15.0;
     let clump = f32(bits >> 4u) / 16.0;
-    let own = grass_unit(grass_hash(bitcast<u32>(b.yaw)));
+    let own = grass_unit(hash_pcg(bitcast<u32>(b.yaw)));
     let free = mix(1.0, WIND_STIFF, stiffness);
     let full = clamp(w.strength.x / GRASS_WIND_FULL, 0.0, 1.0);
     let a = GRASS_WIND_TAU * w.time.x;

@@ -15,6 +15,7 @@
 #include "draw_batch.h"
 #include "draw_clip.h"
 #include "draw_order.h"
+#include "packet_material.h"
 #include <stdlib.h>
 
 /** Most slots one 2D draw holds, so the ordered cull pass splits long runs over workgroups */

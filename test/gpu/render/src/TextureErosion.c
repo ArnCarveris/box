@@ -10,6 +10,7 @@
 #include <math.h>
 #include <string.h>
 #include "render.h"
+#include "texture_read.h"
 
 /** Frames a test waits at most for an outcome */
 #define TE_FRAMES (60)
@@ -108,10 +109,10 @@ static float* te_read(
                 test_assert(r->texels != NULL);
                 test_int(r->width, size);
                 test_int(r->height, size);
-                result = r->texels;
-            } else {
-                ecs_os_free(r->texels);
+                result = texture_read_floats(r);
             }
+
+            ecs_os_free(r->texels);
         }
     }
 

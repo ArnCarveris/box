@@ -11,9 +11,14 @@
  */
 
 #include "gpu_bake.h"
+#include "gpu_batch.h"
 #include "../app/load.h"
 #include "gpu_cull.h"
 #include "gpu_draw.h"
+#include "reflect.h"
+#include "shadows.h"
+#include "packet_light.h"
+#include "packet_probe.h"
 #include "gpu_forward.h"
 #include "gpu_light.h"
 #include "gpu_material.h"
@@ -200,6 +205,7 @@ static void box_gpu_bake_state_free(
     for (i = 0; i < BOX_GPU_BAKE_KINDS; i ++) {
         box_gpu_bake_atlas_free(&b->sets[i]);
         box_gpu_bake_bundles_free(&b->sets[i]);
+        box_gpu_group_release(&b->sets[i].project_group);
         ecs_vec_fini_t(NULL, &b->sets[i].key_draws, box_gpu_bake_draw_t);
         ecs_vec_fini_t(NULL, &b->captured[i], box_render_bake_result_t);
     }
@@ -207,11 +213,9 @@ static void box_gpu_bake_state_free(
     ecs_vec_fini_t(NULL, &b->view_data, uint8_t);
     ecs_vec_fini_t(NULL, &b->light_data, uint32_t);
     box_gpu_bake_queries_fini(b);
-    BOX_GPU_RELEASE(b->project, wgpuComputePipelineRelease);
-    BOX_GPU_RELEASE(b->cull, wgpuComputePipelineRelease);
-    BOX_GPU_RELEASE(b->bounds, wgpuComputePipelineRelease);
-    BOX_GPU_RELEASE(b->cull_group, wgpuBindGroupRelease);
-    BOX_GPU_RELEASE(b->bounds_group, wgpuBindGroupRelease);
+    box_gpu_compute_set_release(&b->pipelines);
+    box_gpu_group_release(&b->cull_group);
+    box_gpu_group_release(&b->bounds_group);
 
     WGPUBuffer buffers[7] = {
         b->jobs, b->runs, b->blocks, b->block_bounds, b->slots, b->args, b->lists
@@ -320,9 +324,8 @@ static box_gpu_bake_t* box_gpu_bake_state_new(
     return b;
 }
 
-/** Get the projection pipeline, created again with the cull pipeline and the reflection store
- * and mip pipelines when the bake shader was recompiled; the previous ones stay until every
- * new one exists.
+/** Get the projection pipeline, created again with the cull and bounds pipelines when the bake
+ * shader was recompiled; the previous ones stay until every new one exists.
  *
  * @param gpu The backend
  * @param b The capture state
@@ -332,25 +335,15 @@ static WGPUComputePipeline box_gpu_bake_pipeline(
     box_gpu_t *gpu,
     box_gpu_bake_t *b)
 {
-    box_gpu_shader_t *s = ecs_map_get_deref(
-        &gpu->shaders, box_gpu_shader_t, BOX_RENDER_SHADER_BAKE);
-    if (!s || !s->module || (b->project && b->revision == s->revision)) {
-        goto done;
-    }
-
-    WGPUComputePipeline next[6] = {
-        box_gpu_compute_entry(gpu, b->pipeline_layout, s->module, "project"),
-        box_gpu_compute_entry(gpu, b->cull_pipeline_layout, s->module, "cull"),
-        box_gpu_compute_entry(gpu, b->bounds_pipeline_layout, s->module, "cull_bounds")
+    box_gpu_compute_entry_t entries[BOX_GPU_BAKE_PIPELINES] = {
+        [BOX_GPU_BAKE_PROJECT] = { b->pipeline_layout, "project" },
+        [BOX_GPU_BAKE_CULL] = { b->cull_pipeline_layout, "cull" },
+        [BOX_GPU_BAKE_BOUNDS] = { b->bounds_pipeline_layout, "cull_bounds" }
     };
-    WGPUComputePipeline *current[6] = { &b->project, &b->cull, &b->bounds };
-    box_gpu_reflect_pipelines(gpu, s->module, &next[3], &current[3]);
-    if (box_gpu_compute_pipelines_swap(current, next, 6)) {
-        b->revision = s->revision;
-    }
+    bool ready = box_gpu_compute_set_update(gpu, &b->pipelines, BOX_RENDER_SHADER_BAKE, entries,
+        BOX_GPU_BAKE_PIPELINES);
 
-done:
-    return s && s->module && b->cull ? b->project : NULL;
+    return ready ? box_gpu_compute_set_pipeline(&b->pipelines, BOX_GPU_BAKE_PROJECT) : NULL;
 }
 
 /** Write the cull job of every batch, the batches of an instance page next to each other, and the
@@ -406,7 +399,7 @@ static void box_gpu_bake_jobs(
 
             const box_render_batch_t *rb = ecs_vec_get_t(
                 &packet->batches, box_render_batch_t, draw->batch);
-            box_gpu_mesh_t *m = ecs_map_get_deref(&gpu->meshes, box_gpu_mesh_t, rb->mesh);
+            const box_gpu_mesh_t *m = box_gpu_batch_at(gpu, draw->batch)->mesh;
             box_gpu_bake_job_t *job = ecs_vec_get_t(&b->job_data, box_gpu_bake_job_t,
                 (int32_t)written);
             ecs_os_memset_t(job, 0, box_gpu_bake_job_t);
@@ -468,7 +461,8 @@ static void box_gpu_bake_draws(
             ? box_gpu_cull_carried_draws(gpu, rb, scene)
             : box_gpu_cull_capture_draws(gpu, rb, scene, -1);
         if (draws) {
-            box_gpu_mesh_t *m = ecs_map_get_deref(&gpu->meshes, box_gpu_mesh_t, rb->mesh);
+            const box_gpu_batch_t *r = box_gpu_batch_at(gpu, i);
+            const box_gpu_mesh_t *m = r->mesh;
             *ecs_vec_append_t(NULL, &b->draws, box_gpu_bake_draw_t) = (box_gpu_bake_draw_t){
                 .batch = i,
                 .region = b->stride,
@@ -476,8 +470,9 @@ static void box_gpu_bake_draws(
                 .pipeline = box_gpu_forward_pipeline(gpu, BOX_GPU_HDR_FORMAT, rb, false),
                 .material = box_gpu_forward_group(gpu, packet, rb),
                 .kind = box_gpu_draw_kind(rb, false),
-                .instances = box_gpu_instance_group(gpu, rb->instances, rb->mesh, m, true),
-                .page = box_gpu_instance_group(gpu, rb->instances, 0, NULL, false),
+                .instances = box_gpu_page_group(gpu, r->page, rb->instances, rb->mesh, m,
+                    true),
+                .page = box_gpu_page_group(gpu, r->page, rb->instances, 0, NULL, false),
                 .buffer = m->buffer,
                 .mesh = m->id,
                 .vertex_offset = m->offset,
@@ -514,56 +509,38 @@ static void box_gpu_bake_draws(
     grown |= box_gpu_buffer_reserve(gpu, &b->lists, &b->lists_size,
         (uint64_t)glm_max(lists, 1) * sizeof(uint32_t), WGPUBufferUsage_Storage, 256);
     if (draws) {
-        wgpuQueueWriteBuffer(gpu->queue, b->jobs, 0, ecs_vec_first(&b->job_data),
+        box_gpu_queue_write_buffer(gpu->queue, b->jobs, 0, ecs_vec_first(&b->job_data),
             (size_t)draws * sizeof(box_gpu_bake_job_t));
-        wgpuQueueWriteBuffer(gpu->queue, b->runs, 0, ecs_vec_first(&b->run_data),
+        box_gpu_queue_write_buffer(gpu->queue, b->runs, 0, ecs_vec_first(&b->run_data),
             (size_t)runs * BOX_GPU_BAKE_RUN_STRIDE);
-        wgpuQueueWriteBuffer(gpu->queue, b->blocks, 0, ecs_vec_first(&b->block_data),
+        box_gpu_queue_write_buffer(gpu->queue, b->blocks, 0, ecs_vec_first(&b->block_data),
             (size_t)blocks * sizeof(box_gpu_bake_block_t));
     }
 
     if (lists) {
-        wgpuQueueWriteBuffer(gpu->queue, b->lists, 0, ecs_vec_first(&b->list_data),
+        box_gpu_queue_write_buffer(gpu->queue, b->lists, 0, ecs_vec_first(&b->list_data),
             (size_t)lists * sizeof(uint32_t));
     }
 
-    if (grown && b->cull_group) {
-        wgpuBindGroupRelease(b->cull_group);
-        wgpuBindGroupRelease(b->bounds_group);
-        b->cull_group = NULL;
-        b->bounds_group = NULL;
-    }
-
     b->bounds_stale = grown;
-
-    if (!b->cull_group) {
-        WGPUBindGroupEntry entries[7] = {
-            { .binding = 0, .buffer = b->params, .size = sizeof(box_gpu_bake_params_t) },
-            { .binding = 5, .buffer = b->runs, .size = sizeof(box_gpu_bake_run_uniforms_t) },
-            { .binding = 6, .buffer = b->slots, .size = b->slots_size },
-            { .binding = 7, .buffer = b->args, .size = b->args_size },
-            { .binding = 8, .buffer = b->lists, .size = b->lists_size },
-            { .binding = 18, .buffer = b->jobs, .size = b->jobs_size },
-            { .binding = 21, .buffer = b->block_bounds, .size = b->block_bounds_size }
-        };
-        b->cull_group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-            .layout = b->cull_layout,
-            .entryCount = 7,
-            .entries = entries
-        });
-        WGPUBindGroupEntry bounds[5] = {
-            entries[1],
-            entries[4],
-            entries[5],
-            { .binding = 19, .buffer = b->blocks, .size = b->blocks_size },
-            { .binding = 20, .buffer = b->block_bounds, .size = b->block_bounds_size }
-        };
-        b->bounds_group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-            .layout = b->bounds_layout,
-            .entryCount = 5,
-            .entries = bounds
-        });
-    }
+    WGPUBindGroupEntry entries[7] = {
+        { .binding = 0, .buffer = b->params, .size = sizeof(box_gpu_bake_params_t) },
+        { .binding = 5, .buffer = b->runs, .size = sizeof(box_gpu_bake_run_uniforms_t) },
+        { .binding = 6, .buffer = b->slots, .size = b->slots_size },
+        { .binding = 7, .buffer = b->args, .size = b->args_size },
+        { .binding = 8, .buffer = b->lists, .size = b->lists_size },
+        { .binding = 18, .buffer = b->jobs, .size = b->jobs_size },
+        { .binding = 21, .buffer = b->block_bounds, .size = b->block_bounds_size }
+    };
+    WGPUBindGroupEntry bounds[5] = {
+        entries[1],
+        entries[4],
+        entries[5],
+        { .binding = 19, .buffer = b->blocks, .size = b->blocks_size },
+        { .binding = 20, .buffer = b->block_bounds, .size = b->block_bounds_size }
+    };
+    box_gpu_group_get(gpu, &b->cull_group, b->cull_layout, entries, 7);
+    box_gpu_group_get(gpu, &b->bounds_group, b->bounds_layout, bounds, 5);
 }
 
 /** Record the cull of the faces of a chunk: a dispatch per instance page, a workgroup per probe
@@ -593,28 +570,29 @@ static bool box_gpu_bake_cull(
     WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, writes, "bake");
     if (first && b->bounds_stale) {
         b->bounds_stale = false;
-        wgpuComputePassEncoderSetPipeline(pass, b->bounds);
+        box_gpu_compute_bind_pipeline(pass,
+            box_gpu_compute_set_pipeline(&b->pipelines, BOX_GPU_BAKE_BOUNDS));
         for (r = 0; r < ecs_vec_count(&b->cull_runs); r ++) {
             const box_gpu_bake_run_t *run = ecs_vec_get_t(&b->cull_runs, box_gpu_bake_run_t, r);
             uint32_t offset = (uint32_t)(r * BOX_GPU_BAKE_RUN_STRIDE);
-            wgpuComputePassEncoderSetBindGroup(pass, 0, b->bounds_group, 1, &offset);
-            wgpuComputePassEncoderSetBindGroup(pass, 1, run->page, 0, NULL);
-            wgpuComputePassEncoderDispatchWorkgroups(pass, run->blocks, 1, 1);
+            box_gpu_compute_bind_group(pass, 0, b->bounds_group.group, 1, &offset);
+            box_gpu_compute_bind_group(pass, 1, run->page, 0, NULL);
+            box_gpu_compute_dispatch(pass, run->blocks, 1, 1);
         }
     }
 
-    wgpuComputePassEncoderSetPipeline(pass, b->cull);
+    box_gpu_compute_bind_pipeline(pass,
+        box_gpu_compute_set_pipeline(&b->pipelines, BOX_GPU_BAKE_CULL));
     for (r = 0; r < ecs_vec_count(&b->cull_runs); r ++) {
         const box_gpu_bake_run_t *run = ecs_vec_get_t(&b->cull_runs, box_gpu_bake_run_t, r);
         uint32_t offset = (uint32_t)(r * BOX_GPU_BAKE_RUN_STRIDE);
-        wgpuComputePassEncoderSetBindGroup(pass, 0, b->cull_group, 1, &offset);
-        wgpuComputePassEncoderSetBindGroup(pass, 1, run->page, 0, NULL);
+        box_gpu_compute_bind_group(pass, 0, b->cull_group.group, 1, &offset);
+        box_gpu_compute_bind_group(pass, 1, run->page, 0, NULL);
         gpu->pending.instance_binds ++;
-        wgpuComputePassEncoderDispatchWorkgroups(pass, (uint32_t)count, run->count, 1);
+        box_gpu_compute_dispatch(pass, (uint32_t)count, run->count, 1);
     }
 
-    wgpuComputePassEncoderEnd(pass);
-    wgpuComputePassEncoderRelease(pass);
+    box_gpu_compute_pass_end(pass);
 done:
     return draws > 0;
 }
@@ -784,7 +762,7 @@ static void box_gpu_bake_lights(
         b->clusters = box_gpu_bake_buffer(gpu, bytes * 2, WGPUBufferUsage_Storage);
     }
 
-    wgpuQueueWriteBuffer(gpu->queue, b->clusters, 0, words, (size_t)bytes);
+    box_gpu_queue_write_buffer(gpu->queue, b->clusters, 0, words, (size_t)bytes);
 }
 
 /** Check whether two lists of the batches the faces draw bind and draw the same.
@@ -838,8 +816,8 @@ static WGPURenderBundle box_gpu_bake_bundle(
     uint32_t kind = 0;
     uint32_t offset = (uint32_t)(face * BOX_GPU_VIEW_STRIDE);
     int32_t d, draws = ecs_vec_count(&b->draws);
-    wgpuRenderBundleEncoderSetBindGroup(e, 0, s->faces_group, 1, &offset);
-    wgpuRenderBundleEncoderSetBindGroup(e, 3, s->key.ambient, 0, NULL);
+    box_gpu_bundle_bind_group(e, 0, s->faces_group, 1, &offset);
+    box_gpu_bundle_bind_group(e, 3, s->key.ambient, 0, NULL);
     for (d = 0; d < draws; d ++) {
         const box_gpu_bake_draw_t *draw = ecs_vec_get_t(&b->draws, box_gpu_bake_draw_t, d);
         uint64_t first = (uint64_t)face * b->stride + draw->region;
@@ -849,35 +827,35 @@ static WGPURenderBundle box_gpu_bake_bundle(
         }
 
         if (draw->pipeline != pipeline) {
-            wgpuRenderBundleEncoderSetPipeline(e, draw->pipeline);
+            box_gpu_bundle_bind_pipeline(e, draw->pipeline);
             pipeline = draw->pipeline;
         }
 
         if (draw->material != material || draw->kind != kind) {
-            wgpuRenderBundleEncoderSetBindGroup(e, 1, draw->material, 1, &draw->kind);
+            box_gpu_bundle_bind_group(e, 1, draw->material, 1, &draw->kind);
             material = draw->material;
             kind = draw->kind;
         }
 
         if (draw->instances != instances) {
-            wgpuRenderBundleEncoderSetBindGroup(e, 2, draw->instances, 0, NULL);
+            box_gpu_bundle_bind_group(e, 2, draw->instances, 0, NULL);
             gpu->pending.instance_binds ++;
             instances = draw->instances;
         }
 
-        wgpuRenderBundleEncoderSetVertexBuffer(
+        box_gpu_bundle_bind_vertices(
             e, 0, draw->buffer, draw->vertex_offset, draw->vertex_size);
         if (draw->data_size) {
-            wgpuRenderBundleEncoderSetVertexBuffer(
+            box_gpu_bundle_bind_vertices(
                 e, 2, draw->buffer, draw->data_offset, draw->data_size);
             gpu->pending.data_binds ++;
         }
 
-        wgpuRenderBundleEncoderSetVertexBuffer(e, 1, b->slots, first * sizeof(uint32_t),
+        box_gpu_bundle_bind_vertices(e, 1, b->slots, first * sizeof(uint32_t),
             (uint64_t)draw->count * sizeof(uint32_t));
-        wgpuRenderBundleEncoderSetIndexBuffer(
+        box_gpu_bundle_bind_indices(
             e, draw->buffer, WGPUIndexFormat_Uint32, draw->index_offset, draw->index_size);
-        wgpuRenderBundleEncoderDrawIndexedIndirect(e, b->args,
+        box_gpu_bundle_draw_indexed_indirect(e, b->args,
             args * BOX_GPU_DRAW_ARGS * sizeof(uint32_t));
     }
 
@@ -1005,7 +983,7 @@ static void box_gpu_bake_faces_render(
         wgpuRenderPassEncoderSetViewport(pass, (float)x, (float)y, (float)size, (float)size,
             0.0f, 1.0f);
         wgpuRenderPassEncoderSetScissorRect(pass, x, y, size, size);
-        wgpuRenderPassEncoderExecuteBundles(pass, 1, &s->bundles[i]);
+        box_gpu_pass_execute_bundles(pass, 1, &s->bundles[i]);
         for (d = 0; d < draws; d ++) {
             gpu->pending.draws ++;
         }
@@ -1061,7 +1039,7 @@ static void box_gpu_bake_params(
         glm_vec3_copy(ECS_CONST_CAST(float*, probes[i].axes[2]), params.axes[i * 3 + 2]);
     }
 
-    wgpuQueueWriteBuffer(gpu->queue, b->params, 0, &params, sizeof(params));
+    box_gpu_queue_write_buffer(gpu->queue, b->params, 0, &params, sizeof(params));
 }
 
 /** Where the projection of a chunk writes: the SH and visibility of probes indexed by
@@ -1072,7 +1050,7 @@ typedef struct box_gpu_bake_target_t {
                                      *   BOX_GPU_PROBE_SIZE for the L2 SH of cubemap slots */
     WGPUBuffer visibility;          /**< BOX_GPU_VISIBILITY_SIZE per probe */
     uint32_t count;                 /**< Probes both buffers hold */
-    WGPUBuffer lights;              /**< Baked lights, gpu->no_lights for none */
+    WGPUBuffer lights;              /**< Baked lights, gpu->lights->none for none */
     uint64_t lights_size;           /**< Bytes of the light buffer */
 } box_gpu_bake_target_t;
 
@@ -1098,7 +1076,7 @@ static void box_gpu_bake_project_record(
     int32_t count,
     const WGPUPassTimestampWrites *writes)
 {
-    const box_gpu_bake_set_t *s = &b->sets[kind];
+    box_gpu_bake_set_t *s = &b->sets[kind];
     WGPUBindGroupEntry entries[6] = {
         { .binding = 0, .buffer = b->params, .size = sizeof(box_gpu_bake_params_t) },
         { .binding = 1, .textureView = s->color_view },
@@ -1115,19 +1093,13 @@ static void box_gpu_bake_project_record(
             .size = (uint64_t)target->count * BOX_GPU_VISIBILITY_SIZE
         }
     };
-    WGPUBindGroup group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-        .layout = b->layout,
-        .entryCount = 6,
-        .entries = entries
-    });
+    WGPUBindGroup group = box_gpu_group_get(gpu, &s->project_group, b->layout, entries, 6);
     WGPUComputePassEncoder cpass = box_gpu_compute_pass(gpu, encoder, writes,
         "bake");
-    wgpuComputePassEncoderSetPipeline(cpass, pipeline);
-    wgpuComputePassEncoderSetBindGroup(cpass, 0, group, 0, NULL);
-    wgpuComputePassEncoderDispatchWorkgroups(cpass, (uint32_t)count, 1, 1);
-    wgpuComputePassEncoderEnd(cpass);
-    wgpuComputePassEncoderRelease(cpass);
-    wgpuBindGroupRelease(group);
+    box_gpu_compute_bind_pipeline(cpass, pipeline);
+    box_gpu_compute_bind_group(cpass, 0, group, 0, NULL);
+    box_gpu_compute_dispatch(cpass, (uint32_t)count, 1, 1);
+    box_gpu_compute_pass_end(cpass);
 }
 
 /** Record the projection of the faces of a chunk onto the SH of its probes.
@@ -1163,11 +1135,11 @@ static void box_gpu_bake_project(
             .stride = BOX_GPU_VOLUME_PROBE_SIZE,
             .visibility = volume->visibility,
             .count = volume->count,
-            .lights = baked ? baked->buffer : gpu->no_lights,
+            .lights = baked ? baked->buffer : gpu->lights->none,
             .lights_size = baked ? baked->size : sizeof(box_render_light_t)
         }, count, writes);
     ecs_os_mutex_lock(gpu->lock);
-    gpu->stats.probes += count;
+    gpu->stats.count.probes += count;
     for (i = 0; i < count; i ++) {
         *ecs_vec_append_t(NULL, &b->captured[BOX_GPU_BAKE_PROBES], box_render_bake_result_t) =
             (box_render_bake_result_t){
@@ -1221,7 +1193,7 @@ static bool box_gpu_bake_store(
             .stride = BOX_GPU_PROBE_SIZE,
             .visibility = cube->visibility,
             .count = cube->cubes,
-            .lights = gpu->no_lights,
+            .lights = gpu->lights->none,
             .lights_size = sizeof(box_render_light_t)
         }, count, writes);
 
@@ -1356,13 +1328,13 @@ static void box_gpu_bake_chunk_capture(
         box_gpu_cull_upload(gpu);
     }
 
-    wgpuQueueWriteBuffer(gpu->queue, b->uniforms, 0, ecs_vec_first(&b->view_data),
+    box_gpu_queue_write_buffer(gpu->queue, b->uniforms, 0, ecs_vec_first(&b->view_data),
         (size_t)faces * BOX_GPU_VIEW_STRIDE);
     WGPUPassTimestampWrites begin, end;
     bool timed = timer->readback != -1;
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
     if (pass->environment) {
-        wgpuCommandEncoderCopyBufferToBuffer(encoder, pass->environment->chain.sh, 0, b->params,
+        box_gpu_encoder_copy_buffer(encoder, pass->environment->chain.sh, 0, b->params,
             offsetof(box_gpu_bake_params_t, environment), BOX_GPU_PROBE_SIZE);
     }
 
@@ -1375,13 +1347,13 @@ static void box_gpu_bake_chunk_capture(
     }
 
     if (caster) {
-        box_gpu_cull_record_all(gpu, encoder, NULL);
+        box_gpu_cull_record_all(gpu, encoder);
         *shadow = box_gpu_shadow_capture(gpu, encoder, packet, 0, cascade);
     }
 
     timed = timed && timer->begun && last;
     box_gpu_bake_faces_render(gpu, b, &b->sets[pass->kind], encoder, &pass->rv, faces,
-        *shadow ? *shadow : gpu->shadow_empty_view, pass->ambient);
+        *shadow ? *shadow : gpu->shadows->empty_view, pass->ambient);
     if (pass->bake) {
         box_gpu_bake_project(gpu, b, encoder, pipeline, pass, probes, count,
             timed ? box_gpu_bake_writes(b, timer->readback, false, true, &end) : NULL);
@@ -1458,18 +1430,18 @@ static void box_gpu_bake_pass_probes(
     out->bake = batch;
     out->scene = batch->scene;
     out->size = batch->size;
-    out->volume = ecs_map_get_deref(&gpu->volumes, box_gpu_volume_t, batch->volume);
+    out->volume = ecs_map_get_deref(&gpu->probe_volumes->map, box_gpu_volume_t, batch->volume);
     out->spacing = out->volume ? out->volume->spacing : 1.0f;
     out->probes = ecs_vec_get_t(&packet->probes, box_render_probe_capture_t, batch->first);
     out->count = batch->count;
     out->carried = batch->area;
     if (out->volume && batch->area) {
         out->ambient = batch->source == BOX_RENDER_BAKE_BLACK
-            ? gpu->no_volume->group[0]
+            ? gpu->probe_volumes->none->group[0]
             : box_gpu_volume_pair(gpu, NULL, 0, out->volume, (uint32_t)batch->source);
     } else if (out->volume) {
         out->ambient = batch->source == BOX_RENDER_BAKE_BLACK
-            ? gpu->no_volume->group[0]
+            ? gpu->probe_volumes->none->group[0]
             : out->volume->group[batch->source];
     }
 
@@ -1500,21 +1472,21 @@ static void box_gpu_bake_pass_reflect(
     box_gpu_bake_pass_t *out)
 {
     box_gpu_volume_t *volume = batch->volume
-        ? ecs_map_get_deref(&gpu->volumes, box_gpu_volume_t, batch->volume)
+        ? ecs_map_get_deref(&gpu->probe_volumes->map, box_gpu_volume_t, batch->volume)
         : NULL;
     ecs_os_memset_t(out, 0, box_gpu_bake_pass_t);
     out->kind = BOX_GPU_BAKE_REFLECT;
     out->reflect = batch;
     out->scene = batch->scene;
     out->size = batch->size;
-    out->cube = ecs_map_get_deref(&gpu->reflections, box_gpu_reflect_t, batch->texture);
+    out->cube = ecs_map_get_deref(&gpu->reflections->map, box_gpu_reflect_t, batch->texture);
     out->spacing = 1.0f;
     out->probes = ecs_vec_get_t(&packet->probes, box_render_probe_capture_t, batch->first);
     out->count = batch->count;
     out->carried = batch->carried;
     out->ambient = volume && batch->volume_buffer < 2
         ? volume->group[batch->volume_buffer]
-        : gpu->no_volume->group[0];
+        : gpu->probe_volumes->none->group[0];
     if (volume && batch->carried) {
         out->ambient = box_gpu_volume_pair(gpu, NULL, 0, volume, batch->volume_buffer);
     }
@@ -1619,7 +1591,7 @@ static void box_gpu_bake_shadow_keep(
     WGPUTextureView shadow)
 {
     if (shadow && shadow != before) {
-        b->kept_shadow = pass->bake && shadow != gpu->shadow_empty_view ? shadow : NULL;
+        b->kept_shadow = pass->bake && shadow != gpu->shadows->empty_view ? shadow : NULL;
         if (b->kept_shadow) {
             b->kept_volume = pass->bake->volume;
             b->kept_generation = pass->bake->generation;

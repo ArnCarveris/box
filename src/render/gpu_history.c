@@ -12,27 +12,19 @@
  */
 
 #include "gpu.h"
-#include "render_test.h"
 #include "gpu_history.h"
 
 #ifdef BOX_RENDER_WGPU
 
-/** A ping-pong pair of history textures of a temporal pass */
-typedef struct box_gpu_history_pair_t {
-    box_gpu_history_desc_t desc;    /**< Key and shape, with the usage resolved */
-    WGPUTexture textures[2];        /**< The two textures */
-    WGPUTextureView views[2];       /**< Their views */
-    int64_t written[2];             /**< Packet frame whose image each texture holds, -1 none */
-    int32_t write;                  /**< Texture the current frame writes */
-    bool valid;                     /**< The read texture held the previous frame of the view */
-    int64_t frame;                  /**< Packet frame the pair was last used in */
-} box_gpu_history_pair_t;
-
 void box_gpu_history_init(
     box_gpu_t *gpu)
 {
-    ecs_vec_init_t(NULL, &gpu->histories, box_render_history_t, 0);
-    ecs_vec_init_t(NULL, &gpu->history_pairs, box_gpu_history_pair_t*, 0);
+    box_gpu_histories_t *h = ecs_os_calloc_t(box_gpu_histories_t);
+    ecs_vec_init_t(NULL, &h->views, box_render_history_t, 0);
+    ecs_vec_init_t(NULL, &h->pairs, box_gpu_history_pair_t*, 0);
+    ecs_os_mutex_lock(gpu->lock);
+    gpu->histories = h;
+    ecs_os_mutex_unlock(gpu->lock);
 }
 
 /** Release the textures of a pair.
@@ -54,16 +46,26 @@ static void box_gpu_history_pair_release(
 void box_gpu_history_fini(
     box_gpu_t *gpu)
 {
+    box_gpu_histories_t *h = gpu->histories;
     int32_t i;
-    for (i = 0; i < ecs_vec_count(&gpu->history_pairs); i ++) {
-        box_gpu_history_pair_t *p = *ecs_vec_get_t(
-            &gpu->history_pairs, box_gpu_history_pair_t*, i);
+    if (!h) {
+        goto done;
+    }
+
+    for (i = 0; i < ecs_vec_count(&h->pairs); i ++) {
+        box_gpu_history_pair_t *p = *ecs_vec_get_t(&h->pairs, box_gpu_history_pair_t*, i);
         box_gpu_history_pair_release(p);
         ecs_os_free(p);
     }
 
-    ecs_vec_fini_t(NULL, &gpu->history_pairs, box_gpu_history_pair_t*);
-    ecs_vec_fini_t(NULL, &gpu->histories, box_render_history_t);
+    ecs_vec_fini_t(NULL, &h->pairs, box_gpu_history_pair_t*);
+    ecs_vec_fini_t(NULL, &h->views, box_render_history_t);
+    ecs_os_mutex_lock(gpu->lock);
+    gpu->histories = NULL;
+    ecs_os_mutex_unlock(gpu->lock);
+    ecs_os_free(h);
+done:
+    return;
 }
 
 void box_gpu_history_uniforms(
@@ -74,7 +76,7 @@ void box_gpu_history_uniforms(
     const mat4 proj,
     box_gpu_view_uniforms_t *u)
 {
-    const box_render_temporal_t *h = box_render_history_update(&gpu->histories, t->handle, v,
+    const box_render_temporal_t *h = box_render_history_update(&gpu->histories->views, t->handle, v,
         packet->origin, packet->frame, t->desc.render_width, t->desc.render_height, proj);
     glm_mat4_copy(ECS_CONST_CAST(vec4*, h->prev_view_proj), u->prev_view_proj);
     u->temporal[0] = h->frame_index;
@@ -96,7 +98,7 @@ static const box_render_temporal_t* box_gpu_history_view(
     ecs_entity_t view)
 {
     const box_render_history_t *h = target
-        ? box_render_history_find(&gpu->histories, target, view)
+        ? box_render_history_find(&gpu->histories->views, target, view)
         : NULL;
 
     return h ? &h->current : NULL;
@@ -114,9 +116,9 @@ static box_gpu_history_pair_t* box_gpu_history_find(
 {
     box_gpu_history_pair_t *result = NULL;
     int32_t i;
-    for (i = 0; i < ecs_vec_count(&gpu->history_pairs) && !result; i ++) {
+    for (i = 0; i < ecs_vec_count(&gpu->histories->pairs) && !result; i ++) {
         box_gpu_history_pair_t *p = *ecs_vec_get_t(
-            &gpu->history_pairs, box_gpu_history_pair_t*, i);
+            &gpu->histories->pairs, box_gpu_history_pair_t*, i);
         if (p->desc.target == desc->target && p->desc.view == desc->view &&
             p->desc.consumer == desc->consumer && p->desc.entity == desc->entity)
         {
@@ -193,7 +195,7 @@ bool box_gpu_history_acquire(
     p = box_gpu_history_find(gpu, &shape);
     if (!p) {
         p = ecs_os_calloc_t(box_gpu_history_pair_t);
-        *ecs_vec_append_t(NULL, &gpu->history_pairs, box_gpu_history_pair_t*) = p;
+        *ecs_vec_append_t(NULL, &gpu->histories->pairs, box_gpu_history_pair_t*) = p;
     } else if (p->frame == packet->frame) {
         goto found;
     }
@@ -238,98 +240,17 @@ void box_gpu_history_sweep(
     const box_render_packet_t *packet)
 {
     int32_t i;
-    for (i = ecs_vec_count(&gpu->history_pairs) - 1; i >= 0; i --) {
+    for (i = ecs_vec_count(&gpu->histories->pairs) - 1; i >= 0; i --) {
         box_gpu_history_pair_t *p = *ecs_vec_get_t(
-            &gpu->history_pairs, box_gpu_history_pair_t*, i);
+            &gpu->histories->pairs, box_gpu_history_pair_t*, i);
         if (packet->frame - p->frame >= BOX_GPU_HISTORY_IDLE) {
             box_gpu_history_pair_release(p);
             ecs_os_free(p);
-            ecs_vec_remove_t(&gpu->history_pairs, box_gpu_history_pair_t*, i);
+            ecs_vec_remove_t(&gpu->histories->pairs, box_gpu_history_pair_t*, i);
         }
     }
 
-    box_render_history_sweep(&gpu->histories, packet->frame);
-}
-
-bool box_render_gpu_view_history(
-    ecs_world_t *world,
-    ecs_entity_t view,
-    box_render_history_t *out)
-{
-    box_render_gpu_device_t device;
-    const box_render_history_t *h = NULL;
-    ecs_os_memset_t(out, 0, box_render_history_t);
-    if (box_render_gpu_device(world, &device) && device.ready) {
-        box_gpu_t *gpu = box_render_gpu(world);
-        h = box_render_history_find(&gpu->histories, 0, view);
-    }
-
-    if (h) {
-        *out = *h;
-    }
-
-    return h != NULL;
-}
-
-int32_t box_render_gpu_history_pairs(
-    ecs_world_t *world,
-    box_render_gpu_history_pair_t *out,
-    int32_t capacity)
-{
-    box_render_gpu_device_t device;
-    int32_t i, result = 0;
-    box_gpu_t *gpu = NULL;
-    if (box_render_gpu_device(world, &device) && device.ready) {
-        gpu = box_render_gpu(world);
-        result = ecs_vec_count(&gpu->history_pairs);
-    }
-
-    for (i = 0; out && i < result && i < capacity; i ++) {
-        const box_gpu_history_pair_t *p = *ecs_vec_get_t(
-            &gpu->history_pairs, box_gpu_history_pair_t*, i);
-        out[i] = (box_render_gpu_history_pair_t){
-            .target = p->desc.target,
-            .view = p->desc.view,
-            .consumer = p->desc.consumer,
-            .entity = p->desc.entity,
-            .width = p->desc.width,
-            .height = p->desc.height,
-            .depth = p->desc.depth,
-            .format = (uint32_t)p->desc.format,
-            .read = p->views[p->write ^ 1],
-            .write = p->views[p->write],
-            .valid = p->valid,
-            .frame = p->frame
-        };
-    }
-
-    return result;
-}
-
-#else
-
-bool box_render_gpu_view_history(
-    ecs_world_t *world,
-    ecs_entity_t view,
-    box_render_history_t *out)
-{
-    (void)world;
-    (void)view;
-    ecs_os_memset_t(out, 0, box_render_history_t);
-
-    return false;
-}
-
-int32_t box_render_gpu_history_pairs(
-    ecs_world_t *world,
-    box_render_gpu_history_pair_t *out,
-    int32_t capacity)
-{
-    (void)world;
-    (void)out;
-    (void)capacity;
-
-    return 0;
+    box_render_history_sweep(&gpu->histories->views, packet->frame);
 }
 
 #endif

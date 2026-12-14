@@ -10,8 +10,10 @@
 #include <string.h>
 #include "render.h"
 #include "reflect.h"
+#include "packet_probe.h"
 #include "render_test.h"
 #include "stats.h"
+#include "gpu_probes.h"
 
 /** Create a world that renders with the GPU, optionally headless and on the main thread.
  *
@@ -192,7 +194,7 @@ void ReflectionCapture_converges_headless(void) {
 
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
 
     ecs_fini(world);
 }
@@ -225,7 +227,7 @@ void ReflectionCapture_converges_with_light_bake(void) {
 
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
 
     ecs_fini(world);
 }

@@ -11,8 +11,11 @@
  */
 
 #include "gpu.h"
+#include "packet_light.h"
+#include "packet_terrain.h"
 #include "wind.h"
 #include "gpu_grass.h"
+#include "gpu_shadow.h"
 #include <math.h>
 
 #ifdef BOX_RENDER_WGPU
@@ -48,8 +51,6 @@ void box_gpu_grass_entity_shadows(
         goto done;
     }
 
-    BOX_GPU_RELEASE(e->shadow_place_group, wgpuBindGroupRelease);
-    BOX_GPU_RELEASE(e->shadow_draw_group, wgpuBindGroupRelease);
     BOX_GPU_RELEASE(e->shadow_blades, wgpuBufferRelease);
     BOX_GPU_RELEASE(e->shadow_counters, wgpuBufferRelease);
     e->shadow_capacity = capacity;
@@ -67,92 +68,28 @@ done:
     return;
 }
 
-/** Create a shadow pipeline: the blades that cast as triangle strips, both sides, depth only into
- * a shadow map with reversed Z, as the shadow pipelines of the casters write it.
+/** Get a shadow pipeline: the blades that cast as triangle strips, both sides, depth only into a
+ * shadow map with reversed Z, as the shadow pipelines of the casters write it.
  *
  * @param gpu The backend
- * @param module The module of the draw shader
  * @param point Whether it draws into an octant of a point light tile, discarding outside it
- * @return The pipeline, NULL while it is created
- */
-static WGPURenderPipeline box_gpu_grass_shadow_create(
-    box_gpu_t *gpu,
-    WGPUShaderModule module,
-    bool point)
-{
-    WGPUFragmentState fragment = {
-        .module = module,
-        .entryPoint = { .data = "fs_shadow_point", .length = WGPU_STRLEN },
-        .targetCount = 0
-    };
-    WGPUDepthStencilState depth = {
-        .format = BOX_GPU_SHADOW_FORMAT,
-        .depthWriteEnabled = WGPUOptionalBool_True,
-        .depthCompare = WGPUCompareFunction_Greater,
-        .stencilFront = { .compare = WGPUCompareFunction_Always },
-        .stencilBack = { .compare = WGPUCompareFunction_Always }
-    };
-    WGPURenderPipelineDescriptor desc = {
-        .layout = gpu->grass->shadow_pipeline_layout,
-        .vertex = {
-            .module = module,
-            .entryPoint = {
-                .data = point ? "vs_shadow_point" : "vs_shadow",
-                .length = WGPU_STRLEN
-            }
-        },
-        .primitive = {
-            .topology = WGPUPrimitiveTopology_TriangleStrip,
-            .frontFace = WGPUFrontFace_CCW,
-            .cullMode = WGPUCullMode_None
-        },
-        .depthStencil = &depth,
-        .multisample = { .count = 1, .mask = 0xFFFFFFFF },
-        .fragment = point ? &fragment : NULL
-    };
-
-    return box_gpu_render_pipeline(gpu, &desc);
-}
-
-/** Get a shadow pipeline, created on first use and again after the draw shader recompiled.
- *
- * @param gpu The backend
- * @param point Whether it draws into an octant of a point light tile
  * @return The pipeline, NULL without a draw shader or while it is created
  */
 static WGPURenderPipeline box_gpu_grass_shadow_pipeline(
     box_gpu_t *gpu,
     bool point)
 {
-    box_gpu_grass_t *s = gpu->grass;
-    box_gpu_shader_t *shader = ecs_map_get_deref(
-        &gpu->shaders, box_gpu_shader_t, BOX_RENDER_SHADER_GRASS);
-    WGPURenderPipeline result = NULL;
-    if (!shader || !shader->module) {
-        goto done;
-    }
-
-    if (s->draw_revision != shader->revision) {
-        box_gpu_grass_draw_reset(s);
-        s->draw_revision = shader->revision;
-    }
-
-    if (point) {
-        if (!s->shadow_point) {
-            s->shadow_point = box_gpu_grass_shadow_create(gpu, shader->module, true);
-        }
-
-        result = s->shadow_point;
-    } else {
-        if (!s->shadow) {
-            s->shadow = box_gpu_grass_shadow_create(gpu, shader->module, false);
-        }
-
-        result = s->shadow;
-    }
-
-done:
-    return result;
+    return box_gpu_pipeline_set_get(gpu, &gpu->grass->shadows, point, &(box_gpu_pass_desc_t){
+        .shader = BOX_RENDER_SHADER_GRASS,
+        .layout = gpu->grass->shadow_pipeline_layout,
+        .vertex = point ? "vs_shadow_point" : "vs_shadow",
+        .fragment = point ? "fs_shadow_point" : NULL,
+        .depth = WGPUCompareFunction_Greater,
+        .depth_format = BOX_GPU_SHADOW_FORMAT,
+        .depth_write = true,
+        .cull = WGPUCullMode_None,
+        .topology = WGPUPrimitiveTopology_TriangleStrip
+    });
 }
 
 /** Make params of a Grass place the blades that cast shadows: out to its shadow distance, at
@@ -188,7 +125,7 @@ static void box_gpu_grass_cast_params(
 }
 
 /** Begin a render pass that draws the blades that cast shadows into a shadow map, which it
- * loads, timed with the grass passes when there is room for its timestamps.
+ * loads, whose GPU time the profile adds to the grass time.
  *
  * @param gpu The backend
  * @param s The grass passes
@@ -202,19 +139,18 @@ static WGPURenderPassEncoder box_gpu_grass_shadow_pass(
     WGPUCommandEncoder encoder,
     WGPUTextureView target)
 {
-    WGPUPassTimestampWrites writes;
     WGPURenderPassDepthStencilAttachment depth = {
         .view = target,
         .depthLoadOp = WGPULoadOp_Load,
         .depthStoreOp = WGPUStoreOp_Store
     };
     WGPURenderPassDescriptor desc = {
-        .depthStencilAttachment = &depth,
-        .timestampWrites = box_gpu_grass_writes(s, &writes)
+        .depthStencilAttachment = &depth
     };
+    box_gpu_profile_sum(gpu, &gpu->pending.grass_ns, &gpu->pending.grass_timed);
     WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, encoder, &desc,
         "grass shadow");
-    wgpuRenderPassEncoderSetBindGroup(pass, 0, s->empty_group, 0, NULL);
+    box_gpu_pass_bind_group(pass, 0, s->empty_group, 0, NULL);
 
     return pass;
 }
@@ -238,16 +174,16 @@ static bool box_gpu_grass_cast(
 {
     bool result = false;
     uint32_t l;
-    if (s->params_used >= s->params_capacity || !e->shadow_draw_group) {
+    if (s->params_used >= s->params_capacity || !e->shadow_draw_group.group) {
         goto done;
     }
 
     uint32_t offset = s->params_used * BOX_GPU_GRASS_PARAMS_STRIDE;
     s->params_used ++;
-    wgpuQueueWriteBuffer(gpu->queue, s->params, offset, params, sizeof(*params));
-    wgpuRenderPassEncoderSetBindGroup(pass, 1, e->shadow_draw_group, 1, &offset);
+    box_gpu_queue_write_buffer(gpu->queue, s->params, offset, params, sizeof(*params));
+    box_gpu_pass_bind_group(pass, 1, e->shadow_draw_group.group, 1, &offset);
     for (l = 0; l < BOX_GRASS_LODS; l ++) {
-        wgpuRenderPassEncoderDrawIndirect(pass, e->shadow_counters, (uint64_t)l * 16u);
+        box_gpu_pass_draw_indirect(pass, e->shadow_counters, (uint64_t)l * 16u);
         gpu->pending.shadow_draws ++;
     }
 
@@ -268,7 +204,7 @@ void box_gpu_grass_place_shadows(
 {
     box_gpu_grass_params_t params;
     uint32_t offset = 0;
-    if (!e->shadow_place_group || !box_render_grass_cascades(&e->grass, &v->shadows)) {
+    if (!e->shadow_place_group.group || !box_render_grass_cascades(&e->grass, &v->shadows)) {
         goto done;
     }
 
@@ -279,7 +215,9 @@ void box_gpu_grass_place_shadows(
     ecs_os_memcpy_n(params.view_proj, lens->view_proj, float, 16);
     box_gpu_grass_pixel(v, lens, u, params.pixel);
     box_gpu_grass_cast_params(e, light, reach, &params);
-    if (box_gpu_grass_dispatch(gpu, s, pass, e, &params, n, e->shadow_place_group, &offset)) {
+    if (box_gpu_grass_dispatch(gpu, s, pass, e, &params, n, e->shadow_place_group.group,
+        &offset))
+    {
         e->shadow_recorded = s->recording;
         e->shadow_params = params;
     }
@@ -343,7 +281,7 @@ void box_gpu_grass_shadow(
             }
 
             pass = box_gpu_grass_shadow_pass(gpu, s, encoder, layer);
-            wgpuRenderPassEncoderSetPipeline(pass, pipeline);
+            box_gpu_pass_bind_pipeline(pass, pipeline);
         }
 
         params = e->shadow_params;
@@ -448,19 +386,19 @@ static bool box_gpu_grass_atlas_place(
     while (ecs_map_next(&it)) {
         box_gpu_grass_entity_t *e = ecs_map_ptr(&it);
         if (e->frame != packet->frame || e->grass.scene != scene ||
-            !e->grass.shadow_lights || !e->shadow_place_group)
+            !e->grass.shadow_lights || !e->shadow_place_group.group)
         {
             continue;
         }
 
         if (!pass) {
-            pass = box_gpu_grass_pass(gpu, s, encoder);
+            pass = box_gpu_grass_pass(gpu, encoder);
         }
 
         uint32_t n = box_gpu_grass_params(packet, e, camera, e->grass.shadow,
             e->shadow_capacity, &params);
         box_gpu_grass_cast_params(e, up, 0.0f, &params);
-        if (box_gpu_grass_dispatch(gpu, s, pass, e, &params, n, e->shadow_place_group,
+        if (box_gpu_grass_dispatch(gpu, s, pass, e, &params, n, e->shadow_place_group.group,
             &offset))
         {
             e->shadow_recorded = s->recording;
@@ -470,8 +408,7 @@ static bool box_gpu_grass_atlas_place(
     }
 
     if (pass) {
-        wgpuComputePassEncoderEnd(pass);
-        wgpuComputePassEncoderRelease(pass);
+        box_gpu_compute_pass_end(pass);
     }
 
 done:
@@ -506,7 +443,7 @@ static bool box_gpu_grass_tile(
         goto done;
     }
 
-    wgpuRenderPassEncoderSetPipeline(pass, octahedral ? point : spot);
+    box_gpu_pass_bind_pipeline(pass, octahedral ? point : spot);
     ecs_map_iter_t it = ecs_map_iter(&s->entities);
     while (ecs_map_next(&it)) {
         box_gpu_grass_entity_t *e = ecs_map_ptr(&it);

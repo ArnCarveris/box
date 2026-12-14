@@ -347,13 +347,13 @@ void Capture_frame_completes_while_pending(void) {
 
     box_render_gpu_stats_t stats;
     test_bool(box_render_gpu_stats(world, &stats), true);
-    test_assert(stats.frames >= 1);
-    test_int(stats.captures, 0);
+    test_assert(stats.count.frames >= 1);
+    test_int(stats.count.captures, 0);
 
     box_render_sync(world);
     box_render_gpu_stats(world, &stats);
-    test_int(stats.captures, 1);
-    test_int(stats.errors, 0);
+    test_int(stats.count.captures, 1);
+    test_int(stats.count.errors, 0);
 
     char *path = flecs_asprintf("%s/pending.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
     int w = 0, h = 0, n = 0, i, wrong = 0;
@@ -395,13 +395,13 @@ void Capture_completes_while_frames_run(void) {
 
     box_render_gpu_stats_t stats = {0};
     int32_t frames;
-    for (frames = 0; frames < 200 && !stats.captures; frames ++) {
+    for (frames = 0; frames < 200 && !stats.count.captures; frames ++) {
         ecs_progress(world, 0);
         box_render_gpu_stats(world, &stats);
     }
 
-    test_int(stats.captures, 1);
-    test_int(stats.errors, 0);
+    test_int(stats.count.captures, 1);
+    test_int(stats.count.errors, 0);
 
     char *path = flecs_asprintf("%s/running.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
     int w = 0, h = 0, n = 0, i, wrong = 0;

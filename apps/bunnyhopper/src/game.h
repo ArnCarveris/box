@@ -2,7 +2,7 @@
  * @file game.h
  * @brief The bunnyhopper module: components of the endless runner and its import function.
  *
- * The scene (apps/bunnyhopper/etc) holds the constants cfg.*, the assets, the BunnyGame
+ * The scene (apps/bunnyhopper/etc) holds the BunnyConfig singleton, the assets, the BunnyGame
  * singleton and the state of the run; the systems of EcsOnUpdate play the game.
  */
 
@@ -16,6 +16,27 @@
 #else
 #define ECS_META_IMPL EXTERN
 #endif
+
+/** Constants of the game, a singleton config.flecs sets. Scripts read it as
+ * `BunnyConfig[BunnyConfig]`.
+ */
+ECS_STRUCT(BunnyConfig, {
+    float ground_y;              /**< Height of the ground the bunny runs on and carrots grow
+                                  *   from */
+    float spawn_x;               /**< Carrots spawn at this x */
+    float despawn_x;             /**< Carrots below this x are deleted and counted */
+    float gravity;               /**< Vertical acceleration of the bunny */
+    float jump_velocity;         /**< Vertical velocity of a jump or bounce */
+    float hard_landing_velocity; /**< Downward speed above which a landing is hard */
+    int32_t max_jumps;           /**< Jumps before the bunny has to land, 2 is a double jump */
+    float invuln_time;           /**< Seconds a hit bunny cannot be hit again */
+    float dead_angle;            /**< The dead bunny lies on its back, rolled this angle */
+    float dead_height;           /**< Height of the dead bunny's origin above the ground */
+    float large_carrot_chance;   /**< Chance that a carrot is large once 5 carrots passed */
+    int32_t max_lives;           /**< Lives of a new run */
+    float initial_speed;         /**< Speed of a new run */
+    uint64_t seed;               /**< Seed of the scenery layout and of the carrot generator */
+});
 
 /** State of a run, an exclusive relationship on its own singleton entity: scripts test it with
  * `BunnyGameState?[(BunnyGameState, Over)]`. run.flecs starts every run in Playing.

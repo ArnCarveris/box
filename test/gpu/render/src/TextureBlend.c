@@ -96,7 +96,7 @@ static void render_compare(
 
     box_render_sync(world);
     test_assert(box_render_gpu_stats(world, stats));
-    test_int(stats->errors, 0);
+    test_int(stats->count.errors, 0);
 
     char *path = flecs_asprintf("%s/%s", tmp, file);
     int w = 0, h = 0, n = 0;
@@ -141,7 +141,7 @@ void TextureBlend_layer_zero_alone(void) {
 
     box_render_gpu_stats_t stats;
     render_compare(world, "blend_alone.png", &stats);
-    test_int(stats.blend_arrays, 3);
+    test_int(stats.count.blend_arrays, 3);
 
     ecs_fini(world);
 }
@@ -241,13 +241,13 @@ void TextureBlend_arrays_shared_released(void) {
     box_render_sync(world);
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
-    test_int(stats.blend_arrays, 3);
-    test_int(stats.blend_builds, 3);
+    test_int(stats.count.errors, 0);
+    test_int(stats.count.blend_arrays, 3);
+    test_int(stats.count.blend_builds, 3);
 
     // Albedo slices of 16x16 with 5 levels, ORM and normal slices of 1x1 without sources, 2
     // slices of 4 bytes per texel
-    test_int(stats.blend_bytes, ((16 * 16 + 8 * 8 + 4 * 4 + 2 * 2 + 1) + 1 + 1) * 4 * 2);
+    test_int(stats.gauge.blend_bytes, ((16 * 16 + 8 * 8 + 4 * 4 + 2 * 2 + 1) + 1 + 1) * 4 * 2);
 
     ecs_delete(world, a);
     ecs_delete(world, b);
@@ -257,10 +257,10 @@ void TextureBlend_arrays_shared_released(void) {
 
     box_render_sync(world);
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
-    test_int(stats.blend_arrays, 0);
-    test_int(stats.blend_bytes, 0);
-    test_int(stats.blend_builds, 3);
+    test_int(stats.count.errors, 0);
+    test_int(stats.count.blend_arrays, 0);
+    test_int(stats.gauge.blend_bytes, 0);
+    test_int(stats.count.blend_builds, 3);
 
     ecs_fini(world);
 }
@@ -296,8 +296,8 @@ void TextureBlend_layer_change_rebuilds(void) {
     ecs_set(world, layer, PbrTextures, {.albedo = rgb});
     box_render_gpu_stats_t stats;
     render_compare(world, "blend_change.png", &stats);
-    test_int(stats.blend_arrays, 3);
-    test_int(stats.blend_builds, 4);
+    test_int(stats.count.blend_arrays, 3);
+    test_int(stats.count.blend_builds, 4);
 
     ecs_fini(world);
 }
@@ -335,7 +335,7 @@ void TextureBlend_height_contrast(void) {
 
     box_render_gpu_stats_t stats;
     render_compare(world, "blend_height.png", &stats);
-    test_int(stats.blend_arrays, 4);
+    test_int(stats.count.blend_arrays, 4);
 
     ecs_fini(world);
 }
@@ -364,7 +364,7 @@ static void render_read(
 
     box_render_sync(world);
     test_assert(box_render_gpu_stats(world, stats));
-    test_int(stats->errors, 0);
+    test_int(stats->count.errors, 0);
 
     char *path = flecs_asprintf("%s/%s", tmp, file);
     int w = 0, h = 0, n = 0;
@@ -412,7 +412,7 @@ void TextureBlend_flat_heights_contrast(void) {
     box_render_gpu_stats_t stats;
     int32_t left[3], right[3];
     render_read(world, "blend_flat.png", &stats, left, right);
-    test_int(stats.blend_arrays, 3);
+    test_int(stats.count.blend_arrays, 3);
 
     // Red 128 is about the same in both, green and blue are lower where the red mixes in
     printf("blend_flat.png: left (%d, %d, %d) right (%d, %d, %d)\n",
@@ -452,17 +452,17 @@ void TextureBlend_flat_heights_switch(void) {
     box_render_gpu_stats_t stats;
     int32_t left[3], right[3];
     render_read(world, "blend_flat_switch.png", &stats, left, right);
-    test_int(stats.blend_arrays, 3);
+    test_int(stats.count.blend_arrays, 3);
 
     ecs_set(world, blended, TextureBlend, {.mask = mask, .layers = {layer0, layer1},
         .heights = {red}, .contrast = 32});
     render_read(world, "blend_flat_switch.png", &stats, left, right);
-    test_int(stats.blend_arrays, 4);
+    test_int(stats.count.blend_arrays, 4);
 
     ecs_set(world, blended, TextureBlend, {.mask = mask, .layers = {layer0, layer1},
         .contrast = 32});
     render_read(world, "blend_flat_switch.png", &stats, left, right);
-    test_int(stats.blend_arrays, 3);
+    test_int(stats.count.blend_arrays, 3);
 
     ecs_fini(world);
 }

@@ -50,15 +50,6 @@
 /** Momentary loudness */
 #define BOX_PLOT_MOMENTARY (0x7A5E3A)
 
-/** Hops of a second of the loudness plot */
-#define BOX_PLOT_HOPS_PER_S (100)
-
-/** Hops of the short-term loudness window of 3 s */
-#define BOX_PLOT_SHORT_HOPS (300)
-
-/** Hops of the momentary loudness window of 400 ms */
-#define BOX_PLOT_MOMENTARY_HOPS (40)
-
 /** Shortest window of the RMS envelope of a waveform in seconds */
 #define BOX_PLOT_RMS_WINDOW (0.02)
 
@@ -1025,8 +1016,8 @@ done:
     return result;
 }
 
-/** Draw the short-term (3 s) and momentary (400 ms) loudness over time: K-weighted power
- * per hop of 10 ms, summed over the window that ends at each column.
+/** Draw the short-term (3 s) and momentary (400 ms) loudness over time: the K-weighted power
+ * of the hops of a loudness accumulator over the window that ends at each column.
  *
  * @param ctx The plot
  * @return 0 on success, -1 when out of memory
@@ -1036,51 +1027,35 @@ static int box_plot_loudness(
 {
     const box_audio_plot_desc_t *d = ctx->desc;
     box_audio_plot_t *p = ctx->p;
-    box_audio_kweight_t k[2];
-    int32_t hop = (int32_t)floorf(d->sample_rate / BOX_PLOT_HOPS_PER_S + 0.5f);
-    int32_t hops, h, c, f, x, pass, prev;
-    double *sum = NULL;
+    box_audio_loudness_acc_t acc;
+    int32_t hops, f, x, pass, prev, ch = d->channels;
     int result = -1;
-    hop = hop > 0 ? hop : 1;
-    hops = (d->frames + hop - 1) / hop;
-    sum = malloc(sizeof(double) * (size_t)(hops + 1));
-    if (!sum) {
+    box_audio_loudness_acc_init(&acc, ch, d->sample_rate);
+    for (f = 0; f < d->frames; f ++) {
+        box_audio_loudness_acc_frame(&acc, d->data[(int64_t)f * ch],
+            d->data[(int64_t)f * ch + ch - 1], NULL);
+    }
+
+    if (acc.hop_count < d->frames / acc.hop) {
         goto done;
     }
 
-    for (c = 0; c < d->channels; c ++) {
-        box_audio_kweight_init(&k[c], d->sample_rate);
-    }
-
-    sum[0] = 0;
-    for (h = 0; h < hops; h ++) {
-        double acc = 0;
-        int32_t end = (h + 1) * hop < d->frames ? (h + 1) * hop : d->frames;
-        for (f = h * hop; f < end; f ++) {
-            for (c = 0; c < d->channels; c ++) {
-                double v = box_audio_kweight(&k[c], d->data[(int64_t)f * d->channels + c]);
-                acc += v * v;
-            }
-        }
-
-        sum[h + 1] = sum[h] + acc;
-    }
+    hops = acc.hop_count + (acc.filled > 0 ? 1 : 0);
 
     box_plot_db_axis(ctx, "LUFS");
     box_plot_time_axis(ctx, BOX_PLOT_GRID, 256);
     box_plot_beats(ctx);
     for (pass = 0; pass < 2; pass ++) {
-        int32_t window = pass ? BOX_PLOT_SHORT_HOPS : BOX_PLOT_MOMENTARY_HOPS;
+        int32_t window = pass ? BOX_AUDIO_LOUDNESS_SHORT_HOPS : BOX_AUDIO_LOUDNESS_BLOCK_HOPS;
         uint32_t rgb = pass ? BOX_PLOT_SHORT : BOX_PLOT_MOMENTARY;
         prev = -1;
         for (x = 0; x < p->w; x ++) {
             int32_t e = (int32_t)floor((x + 1.0) / p->w * hops + 0.5);
-            int32_t s, frames;
+            int32_t s;
             float l;
             e = e < 1 ? 1 : e > hops ? hops : e;
             s = e - window > 0 ? e - window : 0;
-            frames = (e * hop < d->frames ? e * hop : d->frames) - s * hop;
-            l = box_audio_loudness(frames > 0 ? (sum[e] - sum[s]) / frames : 0);
+            l = box_audio_loudness(box_audio_loudness_acc_window(&acc, s, e - s));
             l = l < p->min_db ? p->min_db : l;
             box_plot_curve(ctx, p->x + x, prev, box_plot_db_y(p, l), rgb);
             prev = box_plot_db_y(p, l);
@@ -1093,7 +1068,7 @@ static int box_plot_loudness(
         p->y + 3 * ctx->s + ctx->ch, "momentary 400 ms", BOX_PLOT_MOMENTARY);
     result = 0;
 done:
-    free(sum);
+    box_audio_loudness_acc_fini(&acc);
 
     return result;
 }

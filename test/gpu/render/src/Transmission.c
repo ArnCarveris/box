@@ -243,7 +243,7 @@ static unsigned char* tr_render(
     box_render_gpu_stats_t before = tr_frames(world, 0), after;
     tr_surface(world, width, height, file);
     after = tr_frames(world, 3);
-    test_int(after.errors, before.errors);
+    test_int(after.count.errors, before.count.errors);
 
     return tr_load(world, file, width, height);
 }
@@ -830,9 +830,9 @@ static void tr_count(
     tr_surface(world, TR_SIZE, TR_SIZE, NULL);
     box_render_gpu_stats_t before = tr_frames(world, 4);
     box_render_gpu_stats_t after = tr_frames(world, 2);
-    *snapshots = after.transmission_snapshots - before.transmission_snapshots;
-    *passes = after.forward_passes - before.forward_passes;
-    test_int(after.errors, 0);
+    *snapshots = after.count.transmission_snapshots - before.count.transmission_snapshots;
+    *passes = after.count.forward_passes - before.count.forward_passes;
+    test_int(after.count.errors, 0);
 }
 
 /** A red quad at half opacity behind the glass shows through it as it does beside the glass,
@@ -908,8 +908,8 @@ void Transmission_transmissive_behind_shows(void) {
     stbi_image_free(px);
     before = after;
     after = tr_frames(world, 1);
-    test_int(after.transmission_snapshots - before.transmission_snapshots, 2);
-    test_int(after.errors, 0);
+    test_int(after.count.transmission_snapshots - before.count.transmission_snapshots, 2);
+    test_int(after.count.errors, 0);
     ecs_fini(world);
 }
 
@@ -982,7 +982,7 @@ void Transmission_layers_take_snapshots(void) {
     box_render_gpu_stats_t before = tr_frames(world, 0);
     unsigned char *px = tr_render(world, "layers.png", TR_SIZE, TR_SIZE);
     box_render_gpu_stats_t after = tr_frames(world, 0);
-    test_int(after.errors, before.errors);
+    test_int(after.count.errors, before.count.errors);
 
     int32_t half = tr_srgb(tr_lin(200) * 0.5f);
     tr_expect(tr_px(px, TR_SIZE, 32, 32), half, half, 0, 3);
@@ -992,8 +992,8 @@ void Transmission_layers_take_snapshots(void) {
 
     before = after;
     after = tr_frames(world, 2);
-    test_int(after.transmission_snapshots - before.transmission_snapshots, 4);
-    test_int(after.errors, 0);
+    test_int(after.count.transmission_snapshots - before.count.transmission_snapshots, 4);
+    test_int(after.count.errors, 0);
     ecs_fini(world);
 }
 
@@ -1031,8 +1031,8 @@ void Transmission_snapshot_budget(void) {
     tr_frames(world, 2);
     box_render_gpu_stats_t before = tr_frames(world, 0);
     box_render_gpu_stats_t after = tr_frames(world, 2);
-    test_int(after.transmission_snapshots - before.transmission_snapshots, 0);
-    test_int(after.errors, 0);
+    test_int(after.count.transmission_snapshots - before.count.transmission_snapshots, 0);
+    test_int(after.count.errors, 0);
     ecs_fini(world);
 }
 
@@ -1181,7 +1181,7 @@ void Transmission_occlusion_view_layers(void) {
         box_render_gpu_stats_t before = tr_frames(world, 0);
         images[k] = tr_render(world, file, TR_SIZE, TR_SIZE);
         box_render_gpu_stats_t after = tr_frames(world, 1);
-        test_int(after.errors, before.errors);
+        test_int(after.count.errors, before.count.errors);
         ecs_fini(world);
     }
 
@@ -1234,7 +1234,7 @@ void Transmission_diffuse_blur_behind_blended(void) {
     box_render_gpu_stats_t before = tr_frames(world, 0);
     unsigned char *px = tr_render(world, "blur_blended.png", TR_SIZE, TR_SIZE);
     box_render_gpu_stats_t after = tr_frames(world, 1);
-    test_int(after.errors, before.errors);
+    test_int(after.count.errors, before.count.errors);
 
     const unsigned char *center = tr_px(px, TR_SIZE, 32, 32);
     printf("center through the blur: %d %d %d\n", center[0], center[1], center[2]);
@@ -1323,8 +1323,8 @@ void Transmission_resize_recreates_snapshot(void) {
     px = tr_load(world, "resize_b.png", 96, 48);
     tr_expect(tr_px(px, 96, 48, 24), 200, 120, 60, 2);
     stbi_image_free(px);
-    test_int(after.errors, before.errors);
-    test_int(after.transmission_snapshots - before.transmission_snapshots, 3);
+    test_int(after.count.errors, before.count.errors);
+    test_int(after.count.transmission_snapshots - before.count.transmission_snapshots, 3);
 
     ecs_fini(world);
 }
@@ -1360,10 +1360,10 @@ void Transmission_two_views_one_target(void) {
     tr_expect(tr_px(px, TR_SIZE, 32, 32), 0, 200, 0, 3);
     tr_expect(tr_px(px, TR_SIZE, 2, 2), 0, 200, 0, 1);
     stbi_image_free(px);
-    test_int(after.errors, before.errors);
+    test_int(after.count.errors, before.count.errors);
     before = after;
     after = tr_frames(world, 1);
-    test_int(after.transmission_snapshots - before.transmission_snapshots, 2);
+    test_int(after.count.transmission_snapshots - before.count.transmission_snapshots, 2);
 
     ecs_fini(world);
 }
@@ -1454,7 +1454,7 @@ void Transmission_occlusion_view_transmits(void) {
         tr_expect(tr_px(px, TR_SIZE, 26, 32), 200, 120, 60, 2);
         int32_t x = 32 + (int32_t)(0.8f / 7.0f / 0.57735f * 32.0f);
         tr_expect(tr_px(px, TR_SIZE, x, 32), 0, 0, 200, 3);
-        test_assert(after.transmission_snapshots - before.transmission_snapshots >= 3);
+        test_assert(after.count.transmission_snapshots - before.count.transmission_snapshots >= 3);
         stbi_image_free(px);
         ecs_fini(world);
     }
@@ -1506,13 +1506,13 @@ void Transmission_two_formats_one_target(void) {
     box_render_gpu_stats_t before = tr_frames(world, 4);
     box_render_gpu_stats_t after = tr_frames(world, 3);
     printf("snapshot textures: %d after warm up, %d made in 3 frames, %d snapshots\n",
-        before.transmission_textures, after.transmission_textures -
-        before.transmission_textures, after.transmission_snapshots -
-        before.transmission_snapshots);
-    test_int(before.transmission_textures, 2);
-    test_int(after.transmission_textures - before.transmission_textures, 0);
-    test_int(after.transmission_snapshots - before.transmission_snapshots, 6);
-    test_int(after.errors, 0);
+        (int)before.count.transmission_textures,
+        (int)(after.count.transmission_textures - before.count.transmission_textures),
+        (int)(after.count.transmission_snapshots - before.count.transmission_snapshots));
+    test_int(before.count.transmission_textures, 2);
+    test_int(after.count.transmission_textures - before.count.transmission_textures, 0);
+    test_int(after.count.transmission_snapshots - before.count.transmission_snapshots, 6);
+    test_int(after.count.errors, 0);
 
     unsigned char *px = tr_load(world, "two_formats.png", TR_SIZE, TR_SIZE);
     const unsigned char *wall = tr_px(px, TR_SIZE, 2, 2);
@@ -1525,9 +1525,9 @@ void Transmission_two_formats_one_target(void) {
 
     before = after;
     after = tr_frames(world, 2);
-    test_int(after.transmission_textures - before.transmission_textures, 0);
-    test_int(after.transmission_snapshots - before.transmission_snapshots, 4);
-    test_int(after.errors, 0);
+    test_int(after.count.transmission_textures - before.count.transmission_textures, 0);
+    test_int(after.count.transmission_snapshots - before.count.transmission_snapshots, 4);
+    test_int(after.count.errors, 0);
     ecs_fini(world);
 }
 
@@ -1594,8 +1594,9 @@ void Transmission_first_frame_not_dark(void) {
     box_render_gpu_stats_t before = tr_frames(world, 0);
     tr_first_frame(world, path, first);
     printf("first frame: center %d %d %d\n", first[0], first[1], first[2]);
-    test_int(tr_frames(world, 0).transmission_snapshots - before.transmission_snapshots, 1);
-    test_int(tr_frames(world, 0).compiles, before.compiles);
+    test_int(tr_frames(world, 0).count.transmission_snapshots -
+        before.count.transmission_snapshots, 1);
+    test_int(tr_frames(world, 0).count.compiles, before.count.compiles);
 
     box_render_gpu_get_options(world, &options);
     options.compile_delivery = BOX_RENDER_COMPILE_AT_ONCE;
@@ -1610,8 +1611,8 @@ void Transmission_first_frame_not_dark(void) {
     }
 
     box_render_gpu_stats_t after = tr_frames(world, 0);
-    test_assert(after.compiles > before.compiles);
-    test_int(after.errors, 0);
+    test_assert(after.count.compiles > before.count.compiles);
+    test_int(after.count.errors, 0);
     ecs_os_free(path);
     ecs_fini(world);
 }

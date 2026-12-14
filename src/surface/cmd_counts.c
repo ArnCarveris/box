@@ -38,17 +38,18 @@ static void box_cmd_counts(
     box_render_draws_stats(world, &draws);
     box_render_gpu_stats(world, &gpu);
 
-    int64_t graph_bytes = gpu.texture_graph_cached_bytes + gpu.texture_graph_pool_bytes +
-        gpu.texture_graph_key_bytes;
-    int64_t gpu_bytes = draws.page_bytes + gpu.blend_bytes + graph_bytes;
+    int64_t graph_bytes = gpu.gauge.texture_graph_cached_bytes +
+        gpu.gauge.texture_graph_pool_bytes + gpu.gauge.texture_graph_key_bytes;
+    int64_t gpu_bytes = draws.page_bytes + gpu.gauge.blend_bytes + graph_bytes;
     *(char**)result->ptr = flecs_asprintf(
         "entities %d  meshes %d  batches %d  instances %d  slots %lld  pages %d  "
         "materials %d  graphs %d  gpu %.1f MB (pages %.1f, blend %.1f, graphs %.1f)",
         entities.alive_count, cache ? box_mesh_cache_count(cache) : 0,
         draws.batches + draws.impostor_batches, draws.instances + draws.dynamic,
-        (long long)draws.page_slots, draws.pages, draws.materials, gpu.texture_graphs,
+        (long long)draws.page_slots, draws.pages, draws.materials, gpu.gauge.texture_graphs,
         (double)gpu_bytes / BOX_CMD_COUNTS_MB, (double)draws.page_bytes / BOX_CMD_COUNTS_MB,
-        (double)gpu.blend_bytes / BOX_CMD_COUNTS_MB, (double)graph_bytes / BOX_CMD_COUNTS_MB);
+        (double)gpu.gauge.blend_bytes / BOX_CMD_COUNTS_MB,
+        (double)graph_bytes / BOX_CMD_COUNTS_MB);
 }
 
 void box_cmd_counts_init(

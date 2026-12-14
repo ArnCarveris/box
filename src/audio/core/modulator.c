@@ -362,10 +362,8 @@ static void box_audio_mod_follow_coefs(
     box_audio_mod_t *m)
 {
     double rate = (double)core->sample_rate;
-    m->env_rise = (float)(1.0 - box_audio_exp2(-BOX_AUDIO_LOG2E /
-        ((double)m->cmd.attack * rate)));
-    m->env_fall = (float)(1.0 - box_audio_exp2(-BOX_AUDIO_LOG2E /
-        ((double)m->cmd.release * rate)));
+    m->env_rise = (float)box_audio_pole((double)m->cmd.attack, rate);
+    m->env_fall = (float)box_audio_pole((double)m->cmd.release, rate);
 }
 
 /** Recompute the buses the followers measure.

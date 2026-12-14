@@ -18,6 +18,8 @@
 #include "gpu_grass.h"
 #include "gpu_cull.h"
 #include "gpu_draw.h"
+#include "packet_light.h"
+#include "packet_terrain.h"
 #include "gpu_terrain.h"
 #include "gpu_texture.h"
 #include "gpu_portal_stencil.h"
@@ -68,7 +70,7 @@ static void box_gpu_grass_layouts(
     s->draw_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 2, .entries = draw });
     WGPUBindGroupLayout place_groups[3] = {
-        gpu->terrain_sample_layout, s->place_layout, s->hiz_layout
+        gpu->terrain->sample_layout, s->place_layout, s->hiz_layout
     };
     s->place_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
         &(WGPUPipelineLayoutDescriptor){
@@ -95,8 +97,7 @@ static void box_gpu_grass_layouts(
         });
 }
 
-/** Create the timestamp queries and their resolve buffer when the device has the feature, and
- * the readbacks of the counts.
+/** Create the readbacks of the counts.
  *
  * @param gpu The backend
  * @param s The grass passes
@@ -107,19 +108,8 @@ static void box_gpu_grass_readbacks_init(
 {
     int32_t i;
     s->current = -1;
-    if (gpu->timestamps) {
-        s->queries = wgpuDeviceCreateQuerySet(gpu->device, &(WGPUQuerySetDescriptor){
-            .type = WGPUQueryType_Timestamp,
-            .count = BOX_GPU_GRASS_STAMPS * BOX_GPU_GRASS_READBACKS
-        });
-        s->resolve = box_gpu_grass_buffer(gpu,
-            BOX_GPU_GRASS_STAMP_BYTES * BOX_GPU_GRASS_READBACKS,
-            WGPUBufferUsage_QueryResolve | WGPUBufferUsage_CopySrc);
-    }
-
     for (i = 0; i < BOX_GPU_GRASS_READBACKS; i ++) {
-        s->readbacks[i].buffer = box_gpu_grass_buffer(gpu, BOX_GPU_GRASS_READBACK_BYTES,
-            WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst);
+        box_gpu_readback_reserve(gpu, &s->readbacks[i], BOX_GPU_GRASS_STATS);
     }
 }
 
@@ -151,28 +141,15 @@ static void box_gpu_grass_entity_free(
     void *ptr)
 {
     box_gpu_grass_entity_t *e = ptr;
-    BOX_GPU_RELEASE(e->place_group, wgpuBindGroupRelease);
-    BOX_GPU_RELEASE(e->draw_group, wgpuBindGroupRelease);
+    box_gpu_group_release(&e->place_group);
+    box_gpu_group_release(&e->draw_group);
     BOX_GPU_RELEASE(e->blades, wgpuBufferRelease);
     BOX_GPU_RELEASE(e->counters, wgpuBufferRelease);
-    BOX_GPU_RELEASE(e->shadow_place_group, wgpuBindGroupRelease);
-    BOX_GPU_RELEASE(e->shadow_draw_group, wgpuBindGroupRelease);
+    box_gpu_group_release(&e->shadow_place_group);
+    box_gpu_group_release(&e->shadow_draw_group);
     BOX_GPU_RELEASE(e->shadow_blades, wgpuBufferRelease);
     BOX_GPU_RELEASE(e->shadow_counters, wgpuBufferRelease);
     ecs_os_free(e);
-}
-
-void box_gpu_grass_draw_reset(
-    box_gpu_grass_t *s)
-{
-    int32_t i;
-    for (i = 0; i < s->draw_count; i ++) {
-        wgpuRenderPipelineRelease(s->draws[i].pipeline);
-    }
-
-    s->draw_count = 0;
-    BOX_GPU_RELEASE(s->shadow, wgpuRenderPipelineRelease);
-    BOX_GPU_RELEASE(s->shadow_point, wgpuRenderPipelineRelease);
 }
 
 void box_gpu_grass_fini(
@@ -190,14 +167,13 @@ void box_gpu_grass_fini(
     }
 
     ecs_map_fini(&s->entities);
-    box_gpu_grass_draw_reset(s);
+    box_gpu_pipeline_set_fini(&s->draws);
+    box_gpu_pipeline_set_fini(&s->shadows);
     box_gpu_compute_set_release(&s->place);
     for (i = 0; i < BOX_GPU_GRASS_READBACKS; i ++) {
-        BOX_GPU_RELEASE(s->readbacks[i].buffer, wgpuBufferRelease);
+        box_gpu_readback_fini(&s->readbacks[i]);
     }
 
-    BOX_GPU_RELEASE(s->queries, wgpuQuerySetRelease);
-    BOX_GPU_RELEASE(s->resolve, wgpuBufferRelease);
     BOX_GPU_RELEASE(s->no_hiz, wgpuBindGroupRelease);
     box_gpu_groups_fini(&s->hiz_groups);
     BOX_GPU_RELEASE(s->params, wgpuBufferRelease);
@@ -216,47 +192,16 @@ done:
     return;
 }
 
-/** Record the outcome of the map of a readback.
- *
- * @param status Outcome of the request
- * @param message Error text
- * @param userdata1 The box_gpu_grass_readback_t
- * @param userdata2 Unused
- */
-static void box_gpu_grass_on_map(
-    WGPUMapAsyncStatus status,
-    WGPUStringView message,
-    void *userdata1,
-    void *userdata2)
-{
-    box_gpu_grass_readback_t *r = userdata1;
-    (void)message;
-    (void)userdata2;
-    if (status != WGPUMapAsyncStatus_CallbackCancelled) {
-        r->state = status == WGPUMapAsyncStatus_Success
-            ? BOX_GPU_GRASS_MAPPED
-            : BOX_GPU_GRASS_FAILED;
-    }
-}
-
-/** Add the counts and the times of the passes of a mapped readback to the counters of the
- * backend.
+/** Add the counts of a mapped readback to the counters of the backend.
  *
  * @param gpu The backend
- * @param r The readback
+ * @param counts The mapped counts
  */
 static void box_gpu_grass_measured(
     box_gpu_t *gpu,
-    box_gpu_grass_readback_t *r)
+    const uint32_t *counts)
 {
-    const uint32_t *counts = wgpuBufferGetConstMappedRange(r->buffer, 0,
-        BOX_GPU_GRASS_READBACK_BYTES);
-    double period = box_gpu_timestamp_period(gpu);
     uint32_t i;
-    if (!counts) {
-        goto done;
-    }
-
     for (i = 0; i < BOX_GRASS_LODS; i ++) {
         gpu->pending.grass_generated[i] += counts[i];
         gpu->pending.grass_drawn[i] += counts[BOX_GRASS_LODS + i];
@@ -266,71 +211,13 @@ static void box_gpu_grass_measured(
     gpu->pending.grass_culled_blades += counts[2 * BOX_GRASS_LODS + 1];
 
     gpu->pending.grass_reads ++;
-    const uint64_t *t = (const uint64_t*)ECS_OFFSET(counts, BOX_GPU_GRASS_STATS);
-    for (i = 0; i + 1 < r->stamps; i += 2) {
-        double ns = (double)(t[i + 1] - t[i]) * period;
-        if (t[i + 1] > t[i] && ns < BOX_GPU_GRASS_MEASURE_MAX) {
-            gpu->pending.grass_ns += (int64_t)ns;
-            gpu->pending.grass_timed ++;
-        }
-    }
-
-done:
-    return;
 }
 
-/** Advance a readback by a packet: publish a mapped one, map a copied one and resolve the
- * timestamps of one the packet before wrote into it.
+/** Advance the readbacks by a packet: publish the mapped ones, map the copied ones and mark the
+ * ones the packet before wrote copied.
  *
- * Metal writes the timestamps of a pass when the pass completed, which a resolve in the same or
- * the next command buffer does not wait for, so the resolve waits for one more packet.
- *
- * @param gpu The backend
- * @param s The grass passes
- * @param i Index of the readback
- * @param encoder The encoder of the resolves, created by the first
- */
-static void box_gpu_grass_readback_step(
-    box_gpu_t *gpu,
-    box_gpu_grass_t *s,
-    int32_t i,
-    WGPUCommandEncoder *encoder)
-{
-    box_gpu_grass_readback_t *r = &s->readbacks[i];
-    uint64_t offset = (uint64_t)i * BOX_GPU_GRASS_STAMP_BYTES;
-    if (r->state == BOX_GPU_GRASS_MAPPED) {
-        box_gpu_grass_measured(gpu, r);
-        wgpuBufferUnmap(r->buffer);
-        r->state = BOX_GPU_GRASS_FREE;
-    } else if (r->state == BOX_GPU_GRASS_FAILED) {
-        r->state = BOX_GPU_GRASS_FREE;
-    } else if (r->state == BOX_GPU_GRASS_COPIED) {
-        r->state = BOX_GPU_GRASS_MAPPING;
-        wgpuBufferMapAsync(r->buffer, WGPUMapMode_Read, 0, BOX_GPU_GRASS_READBACK_BYTES,
-            (WGPUBufferMapCallbackInfo){
-                .mode = WGPUCallbackMode_AllowSpontaneous,
-                .callback = box_gpu_grass_on_map,
-                .userdata1 = r
-            });
-    } else if (r->state == BOX_GPU_GRASS_WRITTEN) {
-        if (r->stamps && s->queries) {
-            if (!*encoder) {
-                *encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
-            }
-
-            wgpuCommandEncoderResolveQuerySet(*encoder, s->queries,
-                (uint32_t)i * BOX_GPU_GRASS_STAMPS, r->stamps, s->resolve, offset);
-            wgpuCommandEncoderCopyBufferToBuffer(*encoder, s->resolve, offset, r->buffer,
-                BOX_GPU_GRASS_STATS, (uint64_t)r->stamps * sizeof(uint64_t));
-        }
-
-        r->state = BOX_GPU_GRASS_COPIED;
-    }
-}
-
-/** Advance the readbacks by a packet and pick one for the packet when it has a Grass and the
- * passes are timed (box_gpu_profile_timed): the blades are counted while the detailed stats or
- * the GPU profile are on.
+ * Pick one for the packet when it has a Grass and the passes are timed (box_gpu_profile_timed):
+ * the blades are counted while the detailed stats or the GPU profile are on.
  *
  * @param gpu The backend
  * @param s The grass passes
@@ -339,30 +226,22 @@ static void box_gpu_grass_readbacks(
     box_gpu_t *gpu,
     box_gpu_grass_t *s)
 {
-    WGPUCommandEncoder encoder = NULL;
     int32_t i;
-#ifndef __EMSCRIPTEN__
     for (i = 0; i < BOX_GPU_GRASS_READBACKS; i ++) {
-        if (s->readbacks[i].state == BOX_GPU_GRASS_MAPPING) {
-            box_gpu_poll(gpu);
-            break;
+        box_gpu_readback_t *r = &s->readbacks[i];
+        const uint32_t *counts = box_gpu_readback_poll(gpu, r);
+        if (counts) {
+            box_gpu_grass_measured(gpu, counts);
+            box_gpu_readback_free(r);
+        } else if (r->state == BOX_GPU_READBACK_WRITTEN) {
+            box_gpu_readback_copied(r, BOX_GPU_GRASS_STATS, r->frame);
         }
-    }
-#endif
-
-    for (i = 0; i < BOX_GPU_GRASS_READBACKS; i ++) {
-        box_gpu_grass_readback_step(gpu, s, i, &encoder);
-    }
-
-    if (encoder) {
-        box_gpu_submit(gpu, encoder);
     }
 
     s->current = -1;
     for (i = 0; s->active && box_gpu_profile_timed(gpu) && i < BOX_GPU_GRASS_READBACKS; i ++) {
-        if (s->readbacks[i].state == BOX_GPU_GRASS_FREE) {
-            s->readbacks[i].state = BOX_GPU_GRASS_RECORDING;
-            s->readbacks[i].stamps = 0;
+        if (s->readbacks[i].state == BOX_GPU_READBACK_FREE) {
+            s->readbacks[i].state = BOX_GPU_READBACK_RECORDING;
             s->current = i;
             break;
         }
@@ -409,54 +288,28 @@ static void box_gpu_grass_entity_groups(
     uint64_t blades = (uint64_t)e->capacity * BOX_GRASS_LODS * sizeof(box_gpu_grass_blade_t);
     uint64_t shadows = (uint64_t)e->shadow_capacity * BOX_GRASS_LODS *
         sizeof(box_gpu_grass_blade_t);
-    if (e->place_group && e->group_params == s->params &&
-        (!e->shadow_blades || e->shadow_place_group))
-    {
-        goto done;
-    }
-
-    BOX_GPU_RELEASE(e->place_group, wgpuBindGroupRelease);
-    BOX_GPU_RELEASE(e->draw_group, wgpuBindGroupRelease);
-    BOX_GPU_RELEASE(e->shadow_place_group, wgpuBindGroupRelease);
-    BOX_GPU_RELEASE(e->shadow_draw_group, wgpuBindGroupRelease);
     WGPUBindGroupEntry place[4] = {
         { .binding = 0, .buffer = s->params, .size = sizeof(box_gpu_grass_params_t) },
         { .binding = 1, .buffer = e->blades, .size = blades },
         { .binding = 2, .buffer = e->counters, .size = BOX_GPU_GRASS_COUNTERS },
         { .binding = 3, .buffer = s->stats, .size = BOX_GPU_GRASS_STATS }
     };
-    e->place_group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-        .layout = s->place_layout,
-        .entryCount = 4,
-        .entries = place
-    });
-    e->draw_group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-        .layout = s->draw_layout,
-        .entryCount = 2,
-        .entries = place
-    });
-    if (e->shadow_blades) {
-        WGPUBindGroupEntry shadow[4] = {
-            { .binding = 0, .buffer = s->params, .size = sizeof(box_gpu_grass_params_t) },
-            { .binding = 1, .buffer = e->shadow_blades, .size = shadows },
-            { .binding = 2, .buffer = e->shadow_counters, .size = BOX_GPU_GRASS_COUNTERS },
-            { .binding = 3, .buffer = s->stats, .size = BOX_GPU_GRASS_STATS }
-        };
-        e->shadow_place_group = wgpuDeviceCreateBindGroup(gpu->device,
-            &(WGPUBindGroupDescriptor){
-                .layout = s->place_layout,
-                .entryCount = 4,
-                .entries = shadow
-            });
-        e->shadow_draw_group = wgpuDeviceCreateBindGroup(gpu->device,
-            &(WGPUBindGroupDescriptor){
-                .layout = s->draw_layout,
-                .entryCount = 2,
-                .entries = shadow
-            });
+    box_gpu_group_get(gpu, &e->place_group, s->place_layout, place, 4);
+    box_gpu_group_get(gpu, &e->draw_group, s->draw_layout, place, 2);
+    if (!e->shadow_blades) {
+        box_gpu_group_release(&e->shadow_place_group);
+        box_gpu_group_release(&e->shadow_draw_group);
+        goto done;
     }
 
-    e->group_params = s->params;
+    WGPUBindGroupEntry shadow[4] = {
+        { .binding = 0, .buffer = s->params, .size = sizeof(box_gpu_grass_params_t) },
+        { .binding = 1, .buffer = e->shadow_blades, .size = shadows },
+        { .binding = 2, .buffer = e->shadow_counters, .size = BOX_GPU_GRASS_COUNTERS },
+        { .binding = 3, .buffer = s->stats, .size = BOX_GPU_GRASS_STATS }
+    };
+    box_gpu_group_get(gpu, &e->shadow_place_group, s->place_layout, shadow, 4);
+    box_gpu_group_get(gpu, &e->shadow_draw_group, s->draw_layout, shadow, 2);
 done:
     return;
 }
@@ -485,8 +338,6 @@ static void box_gpu_grass_entity(
     e->grass = *g;
     e->frame = packet->frame;
     if (!e->blades || e->capacity != capacity) {
-        BOX_GPU_RELEASE(e->place_group, wgpuBindGroupRelease);
-        BOX_GPU_RELEASE(e->draw_group, wgpuBindGroupRelease);
         BOX_GPU_RELEASE(e->blades, wgpuBufferRelease);
         e->capacity = capacity;
         e->blades = box_gpu_grass_buffer(gpu,
@@ -576,7 +427,7 @@ void box_gpu_grass_begin(
     }
 
     if (s->current != -1) {
-        wgpuQueueWriteBuffer(gpu->queue, s->stats, 0, zero, sizeof(zero));
+        box_gpu_queue_write_buffer(gpu->queue, s->stats, 0, zero, sizeof(zero));
     }
 
 done:
@@ -588,17 +439,17 @@ void box_gpu_grass_end(
     const box_render_packet_t *packet)
 {
     box_gpu_grass_t *s = gpu->grass;
-    (void)packet;
     if (!s || s->current == -1) {
         goto done;
     }
 
-    box_gpu_grass_readback_t *r = &s->readbacks[s->current];
+    box_gpu_readback_t *r = &s->readbacks[s->current];
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
-    wgpuCommandEncoderCopyBufferToBuffer(encoder, s->stats, 0, r->buffer, 0,
+    box_gpu_encoder_copy_buffer(encoder, s->stats, 0, r->buffer, 0,
         BOX_GPU_GRASS_STATS);
     box_gpu_submit(gpu, encoder);
-    r->state = BOX_GPU_GRASS_WRITTEN;
+    r->frame = packet->frame;
+    r->state = BOX_GPU_READBACK_WRITTEN;
     s->current = -1;
 done:
     return;
@@ -618,112 +469,30 @@ bool box_gpu_grass_place_pipelines(
         BOX_GPU_GRASS_PLACE_PASSES);
 }
 
-/** Create a draw pipeline: the blades as triangle strips, both sides, into a color format,
- * writing their depth.
- *
- * @param gpu The backend
- * @param module The module of the draw shader
- * @param format Format of the color target
- * @param portal Whether it tests the portal region of the stencil
- * @return The pipeline, NULL while it is created
- */
-static WGPURenderPipeline box_gpu_grass_draw_create(
-    box_gpu_t *gpu,
-    WGPUShaderModule module,
-    WGPUTextureFormat format,
-    bool portal)
-{
-    WGPUColorTargetState target = {
-        .format = format,
-        .writeMask = WGPUColorWriteMask_All
-    };
-    WGPUFragmentState fragment = {
-        .module = module,
-        .entryPoint = { .data = "fs", .length = WGPU_STRLEN },
-        .targetCount = 1,
-        .targets = &target
-    };
-    WGPUDepthStencilState depth = {
-        .format = BOX_GPU_DEPTH_FORMAT,
-        .depthWriteEnabled = WGPUOptionalBool_True,
-        .depthCompare = WGPUCompareFunction_Greater,
-        .stencilFront = { .compare = WGPUCompareFunction_Always },
-        .stencilBack = { .compare = WGPUCompareFunction_Always }
-    };
-    if (portal) {
-        depth.stencilFront = box_gpu_portal_stencil_face();
-        depth.stencilBack = box_gpu_portal_stencil_face();
-        depth.stencilReadMask = BOX_RENDER_STENCIL_REGION;
-        depth.stencilWriteMask = 0;
-    }
-
-    WGPURenderPipelineDescriptor desc = {
-        .layout = gpu->grass->draw_pipeline_layout,
-        .vertex = {
-            .module = module,
-            .entryPoint = { .data = "vs", .length = WGPU_STRLEN }
-        },
-        .primitive = {
-            .topology = WGPUPrimitiveTopology_TriangleStrip,
-            .frontFace = WGPUFrontFace_CCW,
-            .cullMode = WGPUCullMode_None
-        },
-        .depthStencil = &depth,
-        .multisample = { .count = 1, .mask = 0xFFFFFFFF },
-        .fragment = &fragment
-    };
-
-    return box_gpu_render_pipeline(gpu, &desc);
-}
-
-/** Get the draw pipeline of a color format, created on first use and again after the draw
- * shader recompiled.
+/** Get the draw pipeline of a color format: the blades as triangle strips, both sides, writing
+ * their depth.
  *
  * @param gpu The backend
  * @param format Format of the color target
  * @param portal Whether it tests the portal region of the stencil
- * @return The pipeline, NULL without a draw shader, while it is created or when too many
- * formats are in use
+ * @return The pipeline, NULL without a draw shader or while it is created
  */
 static WGPURenderPipeline box_gpu_grass_draw_pipeline(
     box_gpu_t *gpu,
     WGPUTextureFormat format,
     bool portal)
 {
-    box_gpu_grass_t *s = gpu->grass;
-    box_gpu_shader_t *shader = ecs_map_get_deref(
-        &gpu->shaders, box_gpu_shader_t, BOX_RENDER_SHADER_GRASS);
-    WGPURenderPipeline result = NULL;
-    int32_t i;
-    if (!shader || !shader->module) {
-        goto done;
-    }
-
-    if (s->draw_revision != shader->revision) {
-        box_gpu_grass_draw_reset(s);
-        s->draw_revision = shader->revision;
-    }
-
-    for (i = 0; i < s->draw_count; i ++) {
-        if (s->draws[i].format == format && s->draws[i].portal == portal) {
-            result = s->draws[i].pipeline;
-            goto done;
-        }
-    }
-
-    if (s->draw_count < BOX_GPU_GRASS_DRAWS) {
-        result = box_gpu_grass_draw_create(gpu, shader->module, format, portal);
-    }
-
-    if (result) {
-        s->draws[s->draw_count].format = format;
-        s->draws[s->draw_count].portal = portal;
-        s->draws[s->draw_count].pipeline = result;
-        s->draw_count ++;
-    }
-
-done:
-    return result;
+    return box_gpu_pipeline_set_get(gpu, &gpu->grass->draws, portal ? 1u : 0u,
+        &(box_gpu_pass_desc_t){
+            .shader = BOX_RENDER_SHADER_GRASS,
+            .layout = gpu->grass->draw_pipeline_layout,
+            .format = format,
+            .depth = WGPUCompareFunction_Greater,
+            .depth_write = true,
+            .cull = WGPUCullMode_None,
+            .portal = portal,
+            .topology = WGPUPrimitiveTopology_TriangleStrip
+        });
 }
 
 bool box_gpu_grass_drawn(
@@ -861,36 +630,14 @@ static uint32_t box_gpu_grass_view_params(
     return n;
 }
 
-const WGPUPassTimestampWrites* box_gpu_grass_writes(
-    box_gpu_grass_t *s,
-    WGPUPassTimestampWrites *writes)
-{
-    box_gpu_grass_readback_t *r = s->current != -1 ? &s->readbacks[s->current] : NULL;
-    const WGPUPassTimestampWrites *result = NULL;
-    if (r && s->queries && r->stamps + 2 <= BOX_GPU_GRASS_STAMPS) {
-        uint32_t first = (uint32_t)s->current * BOX_GPU_GRASS_STAMPS + r->stamps;
-        *writes = (WGPUPassTimestampWrites){
-            .querySet = s->queries,
-            .beginningOfPassWriteIndex = first,
-            .endOfPassWriteIndex = first + 1
-        };
-        result = writes;
-        r->stamps += 2;
-    }
-
-    return result;
-}
-
 WGPUComputePassEncoder box_gpu_grass_pass(
     box_gpu_t *gpu,
-    box_gpu_grass_t *s,
     WGPUCommandEncoder encoder)
 {
-    WGPUPassTimestampWrites writes;
     gpu->pending.grass_passes ++;
+    box_gpu_profile_sum(gpu, &gpu->pending.grass_ns, &gpu->pending.grass_timed);
 
-    return box_gpu_compute_pass(gpu, encoder,
-        box_gpu_profile_timed(gpu) ? box_gpu_grass_writes(s, &writes) : NULL, "grass");
+    return box_gpu_compute_pass(gpu, encoder, NULL, "grass");
 }
 
 bool box_gpu_grass_dispatch(
@@ -911,16 +658,16 @@ bool box_gpu_grass_dispatch(
 
     *offset = s->params_used * BOX_GPU_GRASS_PARAMS_STRIDE;
     s->params_used ++;
-    wgpuQueueWriteBuffer(gpu->queue, s->params, *offset, params, sizeof(*params));
-    wgpuComputePassEncoderSetBindGroup(pass, 0, terrain, 0, NULL);
-    wgpuComputePassEncoderSetBindGroup(pass, 1, group, 1, offset);
-    wgpuComputePassEncoderSetBindGroup(pass, 2, s->hiz ? s->hiz : s->no_hiz, 0, NULL);
-    wgpuComputePassEncoderSetPipeline(pass, s->place.pipelines[0]);
-    wgpuComputePassEncoderDispatchWorkgroups(pass, 1, 1, 1);
-    wgpuComputePassEncoderSetPipeline(pass, s->place.pipelines[1]);
-    wgpuComputePassEncoderDispatchWorkgroups(pass, n, n, 1);
-    wgpuComputePassEncoderSetPipeline(pass, s->place.pipelines[2]);
-    wgpuComputePassEncoderDispatchWorkgroups(pass, 1, 1, 1);
+    box_gpu_queue_write_buffer(gpu->queue, s->params, *offset, params, sizeof(*params));
+    box_gpu_compute_bind_group(pass, 0, terrain, 0, NULL);
+    box_gpu_compute_bind_group(pass, 1, group, 1, offset);
+    box_gpu_compute_bind_group(pass, 2, s->hiz ? s->hiz : s->no_hiz, 0, NULL);
+    box_gpu_compute_bind_pipeline(pass, box_gpu_compute_set_pipeline(&s->place, 0));
+    box_gpu_compute_dispatch(pass, 1, 1, 1);
+    box_gpu_compute_bind_pipeline(pass, box_gpu_compute_set_pipeline(&s->place, 1));
+    box_gpu_compute_dispatch(pass, n, n, 1);
+    box_gpu_compute_bind_pipeline(pass, box_gpu_compute_set_pipeline(&s->place, 2));
+    box_gpu_compute_dispatch(pass, 1, 1, 1);
     result = true;
 done:
     return result;
@@ -958,7 +705,7 @@ static void box_gpu_grass_place_blades(
         params.hiz[2] = hiz->levels;
     }
 
-    if (box_gpu_grass_dispatch(gpu, s, pass, e, &params, n, e->place_group, &offset)) {
+    if (box_gpu_grass_dispatch(gpu, s, pass, e, &params, n, e->place_group.group, &offset)) {
         e->recorded = s->recording;
         e->offset = offset;
         e->late = hiz != NULL;
@@ -1012,14 +759,14 @@ void box_gpu_grass_record(
             continue;
         }
 
-        if (late && (s->shadows_late || !e->shadow_place_group ||
+        if (late && (s->shadows_late || !e->shadow_place_group.group ||
             !box_render_grass_cascades(&e->grass, &v->shadows)))
         {
             continue;
         }
 
         if (!pass) {
-            pass = box_gpu_grass_pass(gpu, s, encoder);
+            pass = box_gpu_grass_pass(gpu, encoder);
         }
 
         if (!late) {
@@ -1030,8 +777,7 @@ void box_gpu_grass_record(
     }
 
     if (pass) {
-        wgpuComputePassEncoderEnd(pass);
-        wgpuComputePassEncoderRelease(pass);
+        box_gpu_compute_pass_end(pass);
     }
 
 done:
@@ -1064,7 +810,7 @@ void box_gpu_grass_record_late(
         }
 
         if (!pass) {
-            pass = box_gpu_grass_pass(gpu, s, encoder);
+            pass = box_gpu_grass_pass(gpu, encoder);
         }
 
         box_gpu_grass_place_blades(gpu, s, pass, packet, e, v, lens, u, cv->hiz);
@@ -1074,8 +820,7 @@ void box_gpu_grass_record_late(
     }
 
     if (pass) {
-        wgpuComputePassEncoderEnd(pass);
-        wgpuComputePassEncoderRelease(pass);
+        box_gpu_compute_pass_end(pass);
     }
 
     s->hiz = NULL;
@@ -1103,7 +848,7 @@ bool box_gpu_grass_draw(
     ecs_map_iter_t it = ecs_map_iter(&s->entities);
     while (ecs_map_next(&it)) {
         box_gpu_grass_entity_t *e = ecs_map_ptr(&it);
-        if (e->recorded != s->recording || !e->recorded || !e->draw_group ||
+        if (e->recorded != s->recording || !e->recorded || !e->draw_group.group ||
             (phase != BOX_GPU_GRASS_ALL && e->late != (phase == BOX_GPU_GRASS_LATE)))
         {
             continue;
@@ -1115,12 +860,12 @@ bool box_gpu_grass_draw(
                 goto done;
             }
 
-            wgpuRenderPassEncoderSetPipeline(pass, pipeline);
+            box_gpu_pass_bind_pipeline(pass, pipeline);
         }
 
-        wgpuRenderPassEncoderSetBindGroup(pass, 1, e->draw_group, 1, &e->offset);
+        box_gpu_pass_bind_group(pass, 1, e->draw_group.group, 1, &e->offset);
         for (l = 0; l < BOX_GRASS_LODS; l ++) {
-            wgpuRenderPassEncoderDrawIndirect(pass, e->counters, (uint64_t)l * 16u);
+            box_gpu_pass_draw_indirect(pass, e->counters, (uint64_t)l * 16u);
             gpu->pending.draws ++;
         }
 

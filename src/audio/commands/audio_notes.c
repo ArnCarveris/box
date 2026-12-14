@@ -128,9 +128,10 @@ static void box_cmd_notes_collect(
     int32_t index,
     ecs_vec_t *out)
 {
-    ecs_vec_t placed = {0};
+    ecs_vec_t placed;
     const box_audio_placed_note_t *p;
     int32_t i;
+    ecs_vec_init_t(NULL, &placed, box_audio_placed_note_t, 0);
     box_audio_track_notes(world, track, &placed, BOX_CMD_NOTES_MAX - ecs_vec_count(out));
     p = ecs_vec_first(&placed);
     for (i = 0; i < ecs_vec_count(&placed); i ++) {
@@ -272,7 +273,7 @@ static void box_cmd_notes_label(
     }
 }
 
-/** Find a track by its path from the root, else by its name.
+/** Find a track by its path from the scope of the session, else by its name.
  *
  * @param world The world
  * @param name The path or the name
@@ -282,75 +283,11 @@ static ecs_entity_t box_cmd_notes_find(
     ecs_world_t *world,
     const char *name)
 {
-    ecs_entity_t result = ecs_lookup(world, name);
-    ecs_query_t *q;
-    ecs_iter_t it;
-    const char *n;
-    int32_t i;
-    if (result && ecs_has(world, result, Track)) {
-        goto done;
-    }
-
-    result = 0;
-    q = ecs_query(world, {
-        .terms = {{ .id = ecs_id(Track), .inout = EcsIn, .src.id = EcsSelf }},
-        .flags = EcsQueryMatchDisabled
-    });
-    it = ecs_query_iter(world, q);
-    while (ecs_query_next(&it)) {
-        for (i = 0; i < it.count && !result; i ++) {
-            n = ecs_get_name(world, it.entities[i]);
-            result = n && !ecs_os_strcmp(n, name) ? it.entities[i] : 0;
-        }
-    }
-
-    ecs_query_fini(q);
+    ecs_entity_t result = box_cmd_audio_find(world, name, ecs_id(Track));
     if (!result) {
         ecs_err("no track '%s'", name);
     }
 
-done:
-    return result;
-}
-
-/** Parse bars=a..b or bars=a.
- *
- * @param arg The argument
- * @param bars Receives the bars
- * @return Zero on success, nonzero with an error logged
- */
-static int box_cmd_notes_parse_bars(
-    const char *arg,
-    box_cmd_bars_t *bars)
-{
-    const char *ptr = arg + 5;
-    char *end = NULL;
-    long a = strtol(ptr, &end, 10), b = a;
-    int result = -1;
-    if (end == ptr) {
-        goto error;
-    }
-
-    if (end[0] == '.' && end[1] == '.') {
-        ptr = end + 2;
-        b = strtol(ptr, &end, 10);
-        if (end == ptr) {
-            goto error;
-        }
-    }
-
-    if (end[0] || a < 1 || b < a || b > 100000) {
-        goto error;
-    }
-
-    bars->first = (int32_t)a;
-    bars->last = (int32_t)b;
-    bars->set = true;
-    result = 0;
-    goto done;
-error:
-    ecs_err("invalid bars '%s', expected bars=a..b with 1 <= a <= b", arg + 5);
-done:
     return result;
 }
 
@@ -594,9 +531,11 @@ char* box_cmd_audio_notes(
 
     for (i = 1; i < argc; i ++) {
         if (!ecs_os_strncmp(argv[i], "bars=", 5)) {
-            if (box_cmd_notes_parse_bars(argv[i], &bars)) {
+            if (box_cmd_option_bars(argv[i] + 5, &bars.first, &bars.last)) {
                 goto done;
             }
+
+            bars.set = true;
         } else if (!ecs_os_strcmp(argv[i], "roll")) {
             roll = true;
         } else {
@@ -681,9 +620,11 @@ static int box_cmd_chords_tracks(
     int32_t i, named = 0, result = -1;
     for (i = 0; i < argc; i ++) {
         if (!ecs_os_strncmp(argv[i], "bars=", 5)) {
-            if (box_cmd_notes_parse_bars(argv[i], bars)) {
+            if (box_cmd_option_bars(argv[i] + 5, &bars->first, &bars->last)) {
                 goto done;
             }
+
+            bars->set = true;
 
             continue;
         }

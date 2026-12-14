@@ -259,7 +259,7 @@ static void box_gpu_target_release(
     box_gpu_target_t *t)
 {
     if (t->output_view) {
-        box_gpu_materials_clear(gpu);
+        box_gpu_materials_forget(gpu, BOX_RENDER_TEXTURE_TARGET | t->handle);
     }
 
     BOX_GPU_RELEASE(t->blit_group, wgpuBindGroupRelease);
@@ -347,7 +347,7 @@ static void box_gpu_target_configure(
         t->output = box_gpu_texture(gpu, d->width, d->height, t->format, t->usage);
         if (d->texture) {
             t->output_view = wgpuTextureCreateView(t->output, NULL);
-            box_gpu_materials_clear(gpu);
+            box_gpu_materials_forget(gpu, BOX_RENDER_TEXTURE_TARGET | t->handle);
         }
     }
 
@@ -362,12 +362,10 @@ static void box_gpu_target_configure(
     t->depth_attachment = wgpuTextureCreateView(t->depth, NULL);
 
     gpu->pending.configured ++;
-    ecs_os_mutex_lock(gpu->lock);
-    gpu->stats.width = d->width;
-    gpu->stats.height = d->height;
-    gpu->stats.render_width = d->render_width;
-    gpu->stats.render_height = d->render_height;
-    ecs_os_mutex_unlock(gpu->lock);
+    gpu->gauge.width = d->width;
+    gpu->gauge.height = d->height;
+    gpu->gauge.render_width = d->render_width;
+    gpu->gauge.render_height = d->render_height;
 }
 
 #ifndef __EMSCRIPTEN__
@@ -601,9 +599,9 @@ static void box_gpu_blit(
     WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, encoder, &desc,
         "target blit");
     if (pipeline) {
-        wgpuRenderPassEncoderSetPipeline(pass, pipeline);
-        wgpuRenderPassEncoderSetBindGroup(pass, 0, t->blit_group, 0, NULL);
-        wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
+        box_gpu_pass_bind_pipeline(pass, pipeline);
+        box_gpu_pass_bind_group(pass, 0, t->blit_group, 0, NULL);
+        box_gpu_pass_draw(pass, 3, 1, 0, 0);
     }
 
     wgpuRenderPassEncoderEnd(pass);

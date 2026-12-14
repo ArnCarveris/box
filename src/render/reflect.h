@@ -9,12 +9,48 @@
 
 #include "bake.h"
 
+/** A reflection plane a view may render, for box_render_planar_select */
+typedef struct box_render_planar_plane_t {
+    float plane[4];         /**< Unit normal and minus its dot with a point of the plane,
+                             *   positive on the front side */
+} box_render_planar_plane_t;
+
+/** Texture array layers the reflection probe slots assume while no device reports its limit,
+ * the WebGPU default of maxTextureArrayLayers */
+#define BOX_RENDER_REFLECT_LAYERS (256)
+
+/** A resident reflection probe as the reflection probe buffer of its scene holds it.
+ *
+ * The buffer lists the resident probes of a scene in blend order: higher priority first, then
+ * the smaller influence box, the scene probe last. The boxes are centered on center and
+ * oriented by axes.
+ */
+typedef struct box_render_reflection_probe_t {
+    float center[3];        /**< World center of the influence and projection boxes */
+    float blend;            /**< Distance inside the influence box over which it fades out */
+    float axes[3][4];       /**< World directions of the local x, y and z axes, unit length, w
+                             *   unused */
+    float extent[3];        /**< Half size of the influence box */
+    int32_t priority;       /**< ReflectionProbe.priority, INT32_MIN for the scene probe */
+    float projection[3];    /**< Half size of the projection box, zero for no box projection */
+    uint32_t slot;          /**< Cubemap slot of the probe */
+    float capture[3];       /**< World capture point */
+    uint32_t scene;         /**< 1 for the scene probe, 0 for a ReflectionProbe */
+    uint32_t ready;         /**< 1 when views can sample the slot: its capture was reported or
+                             *   runs before the targets of this packet */
+    uint32_t previous;      /**< Slot of the previous capture of the scene probe that fades out
+                             *   after it followed the focus, valid while fade is above 0 */
+    float fade;             /**< Weight of the previous capture, 1 to 0, 0 for none */
+    uint32_t local;         /**< 1 when the cubemap of the slot looks along axes, as for a probe
+                             *   a mover carries, 0 along the world axes */
+} box_render_reflection_probe_t;
+
 /** A probe of a scene */
 typedef struct box_reflect_probe_t {
     ecs_entity_t entity;    /**< Entity with the ReflectionProbe, 0 for the scene probe */
     box_render_reflection_probe_t data; /**< Boxes and capture point, slot when resident */
     int32_t slot;           /**< Cubemap slot, -1 when the probe is not resident */
-    bool seen;              /**< The probe exists in this frame */
+    uint32_t stamp;         /**< Extract that last saw the probe, stale ones are removed */
     bool captured;          /**< The backend reported the capture of the probe into its slot */
     bool queued;            /**< A change since that capture or the one in flight queued the
                              *   probe for a new capture */
@@ -44,7 +80,6 @@ typedef struct box_reflect_scene_t {
                              *   faded out, -1 for none */
     float fade;             /**< Weight of that previous capture, 1 until the new one is ready */
     ecs_vec_t probes;       /**< box_reflect_probe_t */
-    ecs_map_t lookup;       /**< Entity of a ReflectionProbe to its index in probes */
     int32_t scene_index;    /**< Index of the scene probe in probes, -1 for none */
     ecs_vec_t slots;        /**< uint8_t per slot, 1 while a probe has it */
     int32_t resident;       /**< Probes with a slot */

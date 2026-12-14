@@ -126,6 +126,7 @@ void Design_fitted_views(void)
     ViewEffect fx = {.enabled = true, .effect = effect};
     ecs_entity_t original = ecs_new(world);
     View view = {.camera = camera};
+    ecs_vec_init_t(NULL, &view.effects, ViewEffect, 0);
     ecs_vec_append_t(NULL, &view.effects, ViewEffect)[0] = fx;
     ecs_set_ptr(world, original, View, &view);
     ecs_vec_fini_t(NULL, &view.effects, ViewEffect);

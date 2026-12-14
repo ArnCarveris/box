@@ -623,7 +623,7 @@ void ProbeCapture_scene_grows_past_chunk_of_atlas(void) {
 
     box_render_gpu_stats_t stats;
     test_bool(box_render_gpu_stats(world, &stats), true);
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
     test_bool(ecs_get(world, scene, LightBakeStatus)->converged, true);
 
     ecs_fini(world);

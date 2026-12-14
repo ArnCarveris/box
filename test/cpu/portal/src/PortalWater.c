@@ -9,6 +9,7 @@
 
 #include "portal_test.h"
 #include "render.h"
+#include "captures.h"
 #include "render_test.h"
 #include "portal_marks.h"
 

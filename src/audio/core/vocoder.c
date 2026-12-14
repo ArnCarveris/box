@@ -21,9 +21,6 @@
 /** Lowest center of a shifted carrier band in Hz */
 #define BOX_AUDIO_VOCODER_SHIFTED_MIN 10.0
 
-/** Share of the rate under which the bands stay */
-#define BOX_AUDIO_VOCODER_TOP 0.45f
-
 /** Seed of the noise, never 0 */
 #define BOX_AUDIO_VOCODER_SEED 0x9E3779B9u
 
@@ -36,59 +33,42 @@ int32_t box_audio_vocoder_floats(
         BOX_AUDIO_VOCODER_BANDS_MAX;
 }
 
-/** Clamp the params of an effect into the target of its vocoder and set the coefficients of
- * its envelopes.
- *
- * @param core The core
- * @param fx The effect
- */
-static void box_audio_vocoder_target(
+void box_audio_vocoder_derive(
     const box_audio_core_t *core,
     box_audio_effect_t *fx)
 {
     box_audio_vocoder_t *v = &fx->data.vocoder;
-    const float *p = fx->params;
-    float top = BOX_AUDIO_VOCODER_TOP * core->sample_rate;
     float span = (float)box_audio_exp2(BOX_AUDIO_VOCODER_SPAN_MIN);
-    float bands = box_audio_clamp(p[0], BOX_AUDIO_VOCODER_BANDS_MIN,
-        BOX_AUDIO_VOCODER_BANDS_MAX);
     double rate = (double)core->sample_rate;
-    v->target.bands = (float)(int32_t)(bands + 0.5f);
-    v->target.high = box_audio_clamp(p[2], BOX_AUDIO_VOCODER_FREQUENCY_MIN * span, top);
-    v->target.low = box_audio_clamp(p[1], BOX_AUDIO_VOCODER_FREQUENCY_MIN,
-        v->target.high / span);
-    v->target.q = box_audio_clamp(p[3], BOX_AUDIO_VOCODER_Q_MIN,
-        BOX_AUDIO_VOCODER_Q_MAX);
-    v->target.attack = box_audio_clamp(p[4], BOX_AUDIO_DYNAMICS_ATTACK_MIN,
-        BOX_AUDIO_DYNAMICS_ATTACK_MAX);
-    v->target.release = box_audio_clamp(p[5], BOX_AUDIO_DYNAMICS_RELEASE_MIN,
-        BOX_AUDIO_DYNAMICS_RELEASE_MAX);
-    v->target.shift = box_audio_clamp(p[6], -1, 1);
-    v->target.unvoiced = box_audio_clamp(p[7], 0, 1);
-    v->attack = (float)(1 - box_audio_exp2(-BOX_AUDIO_LOG2E /
-        ((double)v->target.attack * rate)));
-    v->release = (float)(1 - box_audio_exp2(-BOX_AUDIO_LOG2E /
-        ((double)v->target.release * rate)));
+    if (v->target.high < BOX_AUDIO_VOCODER_FREQUENCY_MIN * span) {
+        v->target.high = BOX_AUDIO_VOCODER_FREQUENCY_MIN * span;
+    }
+
+    if (v->target.low > v->target.high / span) {
+        v->target.low = v->target.high / span;
+    }
+
+    v->attack = (float)box_audio_pole((double)v->target.attack, rate);
+    v->release = (float)box_audio_pole((double)v->target.release, rate);
+    v->low.target = (float)box_audio_log2((double)v->target.low);
+    v->high.target = (float)box_audio_log2((double)v->target.high);
 }
 
 /** Set the coefficients of a bandpass stage pair from its center and its damping.
  *
- * @param c Receives a1, a2, a3 and k
+ * @param c Receives the coefficients
  * @param hz Center in Hz
  * @param k Damping, 1 / Q
  * @param rate Frames per second
  */
 static void box_audio_vocoder_stage(
-    float *c,
+    box_audio_svf_t *c,
     double hz,
     float k,
     float rate)
 {
-    float g = box_audio_svf_g(hz, rate);
-    c[0] = 1.0f / (1.0f + g * (g + k));
-    c[1] = g * c[0];
-    c[2] = g * c[1];
-    c[3] = k;
+    c->k = k;
+    box_audio_svf_coefs(c, box_audio_svf_g(hz, rate));
 }
 
 /** Get the noise equivalent width of a band as a share of half the rate: pi f / (4 Q) for two
@@ -144,8 +124,8 @@ static void box_audio_vocoder_coefs(
             v->unvoiced_from = b;
         }
 
-        box_audio_vocoder_stage(band->mod_c, fm, k, core->sample_rate);
-        box_audio_vocoder_stage(band->car_c, fc, k, core->sample_rate);
+        box_audio_vocoder_stage(&band->mod_c, fm, k, core->sample_rate);
+        box_audio_vocoder_stage(&band->car_c, fc, k, core->sample_rate);
         band->gain = (float)(box_audio_exp2(-0.5 * box_audio_log2(
             box_audio_vocoder_width(fm, q, rate))) / BOX_AUDIO_VOCODER_MEAN_ABS);
         sum += box_audio_vocoder_width(fc, q, rate);
@@ -177,31 +157,14 @@ static void box_audio_vocoder_settle(
     box_audio_vocoder_coefs(core, v);
 }
 
-/** Get the control blocks of a ramp of BOX_AUDIO_VOCODER_RAMP.
- *
- * @param core The core
- * @return Control blocks
- */
-static int32_t box_audio_vocoder_controls(
-    const box_audio_core_t *core)
-{
-    return (int32_t)(BOX_AUDIO_VOCODER_RAMP * core->sample_rate) / BOX_AUDIO_VOCODER_CONTROL;
-}
-
 void box_audio_vocoder_start(
     box_audio_core_t *core,
     box_audio_effect_t *fx)
 {
     box_audio_vocoder_t *v = &fx->data.vocoder;
-    box_audio_vocoder_target(core, fx);
     v->band = (box_audio_vocoder_band_t*)fx->memory;
     v->rng = BOX_AUDIO_VOCODER_SEED;
     v->control = 0;
-    box_audio_ramp_set(&v->low, (float)box_audio_log2((double)v->target.low));
-    box_audio_ramp_set(&v->high, (float)box_audio_log2((double)v->target.high));
-    box_audio_ramp_set(&v->q, v->target.q);
-    box_audio_ramp_set(&v->shift, v->target.shift);
-    box_audio_ramp_set(&v->unvoiced, v->target.unvoiced);
     box_audio_vocoder_settle(core, v);
 }
 
@@ -210,15 +173,6 @@ void box_audio_vocoder_command(
     box_audio_effect_t *fx)
 {
     box_audio_vocoder_t *v = &fx->data.vocoder;
-    int32_t ramp = (int32_t)(BOX_AUDIO_VOCODER_RAMP * core->sample_rate);
-    int32_t controls = box_audio_vocoder_controls(core);
-    box_audio_vocoder_target(core, fx);
-    box_audio_ramp_to(&v->low, (float)box_audio_log2((double)v->target.low), controls);
-    box_audio_ramp_to(&v->high, (float)box_audio_log2((double)v->target.high),
-        controls);
-    box_audio_ramp_to(&v->q, v->target.q, controls);
-    box_audio_ramp_to(&v->shift, v->target.shift, controls);
-    box_audio_ramp_to(&v->unvoiced, v->target.unvoiced, ramp);
     box_audio_effect_swap(core, fx, (int32_t)v->target.bands != v->bands);
 }
 
@@ -233,23 +187,20 @@ void box_audio_vocoder_reshape(
  * unity at their center.
  *
  * @param s States ic1 and ic2 of the first stage, then of the second
- * @param c a1, a2, a3 and k
+ * @param c The coefficients
  * @param x The input
  * @return The output
  */
 static inline float box_audio_vocoder_bandpass(
     float *s,
-    const float *c,
+    const box_audio_svf_t *c,
     float x)
 {
     int32_t k;
     for (k = 0; k < 4; k += 2) {
-        float v3 = x - s[k + 1];
-        float v1 = c[0] * s[k] + c[1] * v3;
-        float v2 = s[k + 1] + c[1] * s[k] + c[2] * v3;
-        s[k] = box_audio_clean(2 * v1 - s[k]);
-        s[k + 1] = box_audio_clean(2 * v2 - s[k + 1]);
-        x = c[3] * v1;
+        float v1, v2;
+        box_audio_svf_tick(c->a1, c->a2, c->a3, &s[k], &s[k + 1], x, &v1, &v2);
+        x = box_audio_svf_out(BOX_AUDIO_SYNTH_BANDPASS, c->k, x, v1, v2);
     }
 
     return x;
@@ -285,12 +236,9 @@ static void box_audio_vocoder_bands(
     for (b = 0; b < v->bands; b ++) {
         box_audio_vocoder_band_t *band = &v->band[b];
         const float *in[2];
-        float ms[2][4], cs[2][4], mc[4], cc[4], e[2], gain = band->gain;
+        box_audio_svf_t mc = band->mod_c, cc = band->car_c;
+        float ms[2][4], cs[2][4], e[2], gain = band->gain;
         int32_t k;
-        for (k = 0; k < 4; k ++) {
-            mc[k] = band->mod_c[k];
-            cc[k] = band->car_c[k];
-        }
 
         for (c = 0; c < 2; c ++) {
             in[c] = b < v->unvoiced_from ? x[c] : xn + c * BOX_AUDIO_VOCODER_CONTROL;
@@ -303,10 +251,10 @@ static void box_audio_vocoder_bands(
 
         for (j = 0; j < n; j ++) {
             for (c = 0; c < 2; c ++) {
-                float y = box_audio_vocoder_bandpass(ms[c], mc, m[c][j]);
+                float y = box_audio_vocoder_bandpass(ms[c], &mc, m[c][j]);
                 float a = y < 0 ? -y : y;
                 e[c] = box_audio_clean(e[c] + (a - e[c]) * (a > e[c] ? attack : release));
-                y = box_audio_vocoder_bandpass(cs[c], cc, in[c][j]);
+                y = box_audio_vocoder_bandpass(cs[c], &cc, in[c][j]);
                 wet[c * BOX_AUDIO_VOCODER_CONTROL + j] += y * e[c] * gain;
             }
         }
@@ -332,7 +280,7 @@ void box_audio_vocoder_render(
     float *io[2] = { l, r };
     float xn[2][BOX_AUDIO_VOCODER_CONTROL], wet[2][BOX_AUDIO_VOCODER_CONTROL];
     const float *key[2], *x[2], *m[2];
-    int32_t i, j, c, n;
+    int32_t i, j, c, n, run = box_audio_ramp_run(&v->unvoiced, frames);
     if (!box_audio_effect_key(core, fx, l, key)) {
         goto done;
     }
@@ -359,8 +307,8 @@ void box_audio_vocoder_render(
         }
 
         for (j = 0; j < n; j ++) {
-            float noise = box_audio_noise(&v->rng) * box_audio_ramp_next(&v->unvoiced) *
-                BOX_AUDIO_VOCODER_NOISE;
+            float noise = box_audio_noise(&v->rng) *
+                box_audio_ramp_at(&v->unvoiced, i + j, run) * BOX_AUDIO_VOCODER_NOISE;
             for (c = 0; c < 2; c ++) {
                 xn[c][j] = x[c][j] + noise;
             }

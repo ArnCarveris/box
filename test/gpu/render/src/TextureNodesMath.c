@@ -10,6 +10,7 @@
 #include <math.h>
 #include <string.h>
 #include "render.h"
+#include "texture_read.h"
 
 /** A swizzle of the coordinates with TexSplit, TexCombine and a remap */
 #define GRAPH_CHANNELS "test/assets/textures/graph/channels.flecs"
@@ -207,10 +208,10 @@ static float* tm_read(
                 test_uint(r->node, node);
                 test_int(r->width, width);
                 test_int(r->height, height);
-                result = r->texels;
-            } else {
-                ecs_os_free(r->texels);
+                result = texture_read_floats(r);
             }
+
+            ecs_os_free(r->texels);
         }
     }
 

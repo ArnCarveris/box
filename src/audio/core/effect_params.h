@@ -63,6 +63,9 @@ typedef struct box_audio_reverb_params_t {
 /** Lowest frequency of a band of an equalizer in Hz; the highest is 0.49 of the rate */
 #define BOX_AUDIO_EQ_FREQUENCY_MIN 10.0f
 
+/** Largest share of the rate of a frequency of a band of an equalizer */
+#define BOX_AUDIO_EQ_NYQUIST 0.49f
+
 /** Largest gain of a band of an equalizer in dB, either way */
 #define BOX_AUDIO_EQ_GAIN_MAX 24.0f
 
@@ -96,6 +99,9 @@ typedef struct box_audio_eq_band_t {
 
 /** Lowest cutoff of a filter effect in Hz; the highest is 0.49 of the rate */
 #define BOX_AUDIO_FILTER_CUTOFF_MIN 10.0f
+
+/** Largest share of the rate of the cutoff of a filter effect */
+#define BOX_AUDIO_FILTER_NYQUIST 0.49f
 
 /** Seconds in which the cutoff and the resonance of a filter effect move most of the way to a
  * new value, exponentially in frequency */
@@ -201,6 +207,9 @@ typedef struct box_audio_gate_params_t {
 /** Lowest damping of a delay in Hz; a damping at 0.49 of the rate or above leaves the repeats
  * undamped */
 #define BOX_AUDIO_DELAY_DAMPING_MIN 20.0f
+
+/** Largest damping of a delay kept in Hz, before the check against the rate */
+#define BOX_AUDIO_DELAY_DAMPING_HUGE 1000000.0f
 
 /** Seconds of the crossfade from the old to the new read position of a change of the time of
  * a delay */
@@ -451,6 +460,9 @@ typedef struct box_audio_transient_shaper_params_t {
 
 /** Lowest band of a vocoder in Hz; the highest stays under 0.45 of the rate */
 #define BOX_AUDIO_VOCODER_FREQUENCY_MIN 20.0f
+
+/** Share of the rate under which the bands of a vocoder stay */
+#define BOX_AUDIO_VOCODER_TOP 0.45f
 
 /** Fewest octaves between the lowest and the highest band of a vocoder */
 #define BOX_AUDIO_VOCODER_SPAN_MIN 1.0f

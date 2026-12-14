@@ -19,7 +19,7 @@ const queueContentZ: f32 = 3
 
 template QueueRow {
   prop row: i32 = 0
-  prop order: i32 = 0
+  prop order: entity = 0
   prop icon: entity = 0
   prop label: string = ""
   prop sub: bool = false
@@ -176,8 +176,8 @@ template QueueRow {
 }
 
 template OreQueueRows {
-  const book = OreCraftBook[OreCraftBook]
-  const rowCount = book.row_count
+  query orders { OreCraftOrder }
+  query entries { OreCraftEntry }
 
   Layout: {}
   Item: {
@@ -185,27 +185,41 @@ template OreQueueRows {
     width: {mode: Grow, content_min: false}, height: {mode: Grow, content_min: false}
   }
 
-  for i in 0..rowCount {
-    const r = book.rows[i]
-    const thing: entity = r.item
-    const itemName = thing[OreItem].name
-    const countText = "{itemName} ({r.count}x)"
-    const fullText: string = match r.full {
-      true: " - inventory full"
-      false: ""
-    }
-    const doneText: string = match r.full {
-      true: "{itemName} - inventory full"
-      false: "{itemName} - wrapping up"
-    }
-    const rowText: string = match r.sub || r.count > 0 {
-      true: "{countText}{fullText}"
-      false: doneText
-    }
+  for (o, r) in orders {
+    if r.row >= 0 {
+      const thing: entity = r.item
+      const itemName = thing[OreItem].name
+      const fullText: string = match r.full {
+        true: " - inventory full"
+        false: ""
+      }
+      const doneText: string = match r.full {
+        true: "{itemName} - inventory full"
+        false: "{itemName} - wrapping up"
+      }
+      const rowText: string = match r.count > 0 {
+        true: "{itemName} ({r.count}x){fullText}"
+        false: doneText
+      }
 
-    QueueRow "row_{r.order}_{thing.name()}"(
-      row: i, order: r.order, icon: thing[OreIcon].texture, label: rowText,
-      sub: r.sub, count: r.count, active: r.active, progress: r.progress,
-      stalled: r.stalled)
+      QueueRow(
+        row: r.row, order: o, icon: thing[OreIcon].texture, label: rowText, sub: false,
+        count: r.count, active: r.active, progress: r.progress, stalled: r.stalled)
+    }
+  }
+
+  for (e, r) in entries {
+    if r.row >= 0 {
+      const thing: entity = r.item
+      const itemName = thing[OreItem].name
+      const fullText: string = match r.full {
+        true: " - inventory full"
+        false: ""
+      }
+
+      QueueRow(
+        row: r.row, icon: thing[OreIcon].texture, label: "{itemName} ({r.count}x){fullText}",
+        sub: true, count: r.count, active: r.active, progress: r.progress, stalled: r.stalled)
+    }
   }
 }

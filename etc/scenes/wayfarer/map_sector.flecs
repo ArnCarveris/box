@@ -1,0 +1,298 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.layout
+using box.text
+using box.picking
+using box.input
+using box.transition
+using box.movement
+using box.widgets
+using box.view
+using box.camera
+using state
+using assets
+
+state {
+  fn sys_on_route(s: i32) -> bool {
+    route.any((n) -> { pois[n].sys == s })
+  }
+
+  fn planet_rank(i: i32) -> i32 {
+    mut n: i32 = 0
+
+    for (j, q) in pois {
+      if j < i && q.sys == pois[i].sys && q.kind == KIND_PLANET {
+        n += 1
+      }
+    }
+
+    n
+  }
+
+  fn sys_pois(s: i32) -> i32 {
+    pois.count((p) -> { p.sys == s && !p.hidden })
+  }
+}
+
+assets {
+  template SectorCloud {
+    prop x: f32 = 0
+    prop y: f32 = 0
+    prop size: f32 = 300
+    prop hue: Rgb = {255, 255, 255}
+    prop spin: f32 = 0.01
+    prop angle: f32 = 0
+
+    Position: {x, y, -10}
+    Rotation: {0, 0, angle}
+    Rect: {size * 1.5, size}
+    Image: {texture: tex_cloud}
+    Rgb: hue
+    BlendMode: Additive
+    AngularVelocity: {0, 0, spin}
+    box.spatial.Ignore
+  }
+
+  template JumpLine {
+    prop id: i32 = 0
+
+    const j = jumps[id]
+    const a = systems[j.a]
+    const b = systems[j.b]
+    const dx = b.x - a.x
+    const dy = b.y - a.y
+    const len = sqrt(dx * dx + dy * dy)
+    const lit = on_trail(j.ga, j.gb)
+    const dir = trail_dir(j.ga, j.gb)
+    const ux = dx / len
+    const uy = dy / len
+    const hue = lit ? c_route : c_lane
+
+    Position: {0, 0, -4}
+    box.spatial.Ignore
+
+    Seg line(x1: a.x + ux * 20, y1: a.y + uy * 20, x2: b.x - ux * 20, y2: b.y - uy * 20,
+      width: lit ? 2 : 1, color: dim(hue, lit ? 0.9 : 0.4))
+
+    if lit {
+      Seg glow(x1: a.x, y1: a.y, x2: b.x, y2: b.y, width: 7, color: dim(c_route, 0.14))
+
+      flow_path {
+        Path3D: {start: {a.x + ux * 20, a.y + uy * 20, 1},
+          segments: [{kind: Line, end: {b.x - ux * 20, b.y - uy * 20, 1}}]}
+      }
+
+      for i in 0..4 {
+        "mote_{i}" {
+          PathFollow: {path: flow_path, speed: dir * 70, distance: (len - 40) * i / 4,
+            mode: PathFollowLoop}
+          Circle: {2.4}
+          Rgb: {220, 255, 236}
+          Emissive: {strength: 2, color: c_route}
+          box.spatial.Ignore
+        }
+      }
+    }
+
+    mid {
+      Position: {(a.x + b.x) / 2, (a.y + b.y) / 2, 1}
+      Rotation: {0, 0, atan2(dy, dx) + PI / 4}
+      Rect: {6, 6}
+      Rgb: {0, 0, 0}
+      BlendMode: Additive
+      Border: {width: 1, color: {hue.r, hue.g, hue.b, 255}}
+      box.spatial.Ignore
+    }
+  }
+
+  template SectorStar : HeadlessButton {
+    prop id: i32 = 0
+
+    const s = systems[id]
+    const here = ship_sys == id
+    const routed = sys_on_route(id)
+    const viewed = view_sys == id
+    const hk = hover ? 1.25 : 1
+
+    Position: {s.x, s.y, 2}
+    Circle: {30}
+    Rgb: {0, 0, 0}
+    BlendMode: Additive
+
+    body {
+      Position: {0, 0, 0}
+      Scale: {hk, hk, 1}
+      Transition: [Scale: {duration: 0.2, timing_function: EaseOut}]
+      box.spatial.Ignore
+
+      Halo glow(size: id == 5 ? 110 : 140, color: dim(s.star, 0.5), z: -1)
+
+      spikes {
+        Position: {0, 0, 0}
+        Rect: {66, 66}
+        Image: {texture: tex_corona}
+        Rgb: dim(s.star, 0.7)
+        BlendMode: Additive
+        AngularVelocity: {0, 0, id % 2 == 0 ? 0.08 : -0.08}
+        box.spatial.Ignore
+      }
+
+      StarGlobe globe(hue: s.star, radius: id == 5 ? 4.5 : 7.5, seed: id + 3, light: 0)
+
+      for (pi, p) in pois {
+        if p.sys == id && p.kind == KIND_PLANET {
+          const k = planet_rank(pi)
+          const r = 13 + k * 5
+
+          Ring "orbit_{pi}"(radius: r, width: 0.6, color: dim(s.star, 0.35), z: 0.5)
+
+          "pivot_{pi}" {
+            Position: {0, 0, 1}
+            Rotation: {0, 0, hash(pi, 1) * 6.28}
+            AngularVelocity: {0, 0, 0.6 / (1 + k)}
+
+            dot {
+              Position: {r, 0, 0}
+              Sphere: {radius: 1.4 + p.size * 0.05, segments: 12, smooth: true}
+              Rgb: {0, 0, 0}
+              Emissive: {strength: 1, color: p.hue}
+            }
+          }
+        }
+      }
+    }
+
+    if here {
+      you {
+        Position: {0, 0, 3}
+        Rect: {62, 62}
+        Image: {texture: tex_dashes}
+        Rgb: c_route
+        Emissive: {strength: 0.6, color: c_route}
+        BlendMode: Additive
+        AngularVelocity: {0, 0, 0.5}
+        box.spatial.Ignore
+      }
+
+      Label you_tag(text: "YOU ARE HERE", size: 9, font: font_mono, color: c_route, y: 40, z: 4)
+    } else if routed {
+      Ring way(radius: 26, width: 1.5, color: c_route, z: 3)
+    }
+
+    if viewed && !here {
+      Ring view_ring(radius: 31, width: 1, color: dim(c_pale, 0.5), z: 3)
+    }
+
+    Label name(text: s.name, size: 14, font: font_display,
+      color: hover || here ? c_pale : dim(s.star, 0.9), y: -36, z: 4)
+    Label faction(text: s.faction, size: 10, font: font_mono, color: c_muted, y: -51, z: 4)
+
+    async {
+      while true {
+        await on.enter(this)
+        hover_sys = id
+        await on.leave(this)
+
+        if hover_sys == id {
+          hover_sys = -1
+        }
+      }
+    }
+
+    async {
+      while true {
+        await on.change(this)
+        emit ShowSystem(sys: id)
+      }
+    }
+  }
+
+  template SectorContent {
+    Position: {0, 0, 0}
+
+    grid {
+      Position: {0, 0, -14}
+      Rect: {1000, 700}
+      Image: {texture: tex_hex_grid}
+      Rgb: dim(c_line, 0.12)
+      BlendMode: Additive
+      box.spatial.Ignore
+    }
+
+    SectorCloud c_gloam(x: -110, y: -190, size: 260, hue: {70, 20, 46}, spin: 0.01)
+    SectorCloud c_gloam_b(x: -40, y: -130, size: 180, hue: {50, 16, 40}, spin: -0.012, angle: 1.4)
+    SectorCloud c_veyl(x: 260, y: 210, size: 240, hue: {44, 26, 72}, spin: -0.01, angle: 0.6)
+    SectorCloud c_corvane(x: -150, y: 200, size: 200, hue: {20, 36, 70}, spin: 0.008, angle: 2.1)
+    SectorCloud c_verge(x: 360, y: -60, size: 220, hue: {14, 56, 50}, spin: 0.01, angle: 0.3)
+    SectorCloud c_drift(x: 160, y: -230, size: 160, hue: {50, 36, 22}, spin: -0.01, angle: 2.6)
+
+    for (i, j) in jumps {
+      JumpLine "jump_{i}"(id: i)
+    }
+
+    for (i, s) in systems {
+      SectorStar "star_{i}"(id: i)
+    }
+  }
+
+  template SectorMap {
+    const here = map_mode == MAP_SECTOR
+    const vs = systems[view_sys]
+    const k = here ? 1 : 5
+
+    Position: {here ? 0 : 0 - vs.x * 5, here ? 0 : 0 - vs.y * 5, 0}
+    Scale: {k, k, k}
+    Opacity: {here ? 1 : 0}
+    Transition: [
+      Position: {duration: 0.9, timing_function: EaseInOut},
+      Scale: {duration: 0.9, timing_function: EaseInOut},
+      Opacity: {duration: 0.6, delay: here ? 0.2 : 0, timing_function: EaseInOut}
+    ]
+
+    if !here {
+      box.spatial.Ignore
+    }
+
+    SectorContent content()
+  }
+
+  template MapLayer {
+    Scene: {shader_features: {Extended: {blend_modes: true, fresnel: true, clear_coat: true}}}
+
+    ambient {
+      box.light.AmbientLight: {sky: {40, 50, 70}, ground: {20, 24, 34}, intensity: 0.5}
+    }
+
+    ScreenCamera camera()
+
+    root {
+      ScreenRoot: {}
+      Layout: {}
+
+      Anchor center(y: RIM_Y) {
+        SectorMap sector()
+        SystemMap system()
+      }
+    }
+
+    view {
+      bloom { box.effects.Bloom: {intensity: 0.5, threshold: 0.6, threshold_softness: 0.4} }
+      film { box.effects.Tonemap: {operator_: TonyMcMapface} }
+      fringe { box.effects.ChromaticAberration: {intensity: 0.0025} }
+
+      View: {
+        camera: camera,
+        order: 1,
+        lighting: {enabled: true, depth_prepass: false},
+        culling: {enabled: false},
+        effects: [{enabled: true, effect: bloom}, {enabled: true, effect: film},
+          {enabled: true, effect: fringe}]
+      }
+    }
+  }
+}
+
+MapLayer map()

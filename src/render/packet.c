@@ -5,6 +5,16 @@
 
 #include "render.h"
 #include "particles.h"
+#include "packet_atmosphere.h"
+#include "packet_effect.h"
+#include "packet_light.h"
+#include "packet_material.h"
+#include "packet_portal.h"
+#include "packet_probe.h"
+#include "packet_terrain.h"
+#include "packet_texture_graph.h"
+#include "packet_transition.h"
+#include "packet_water.h"
 #include <stddef.h>
 #include <string.h>
 
@@ -192,25 +202,30 @@ void box_render_packet_copy(
     }
 }
 
+void* box_render_packet_append(
+    box_render_packet_t *p,
+    ecs_vec_t *vec,
+    ecs_size_t size)
+{
+    ecs_assert(vec >= p->vecs && vec < &p->vecs[BOX_RENDER_PACKET_VECS],
+        ECS_INVALID_PARAMETER, NULL);
+    ecs_assert(box_render_packet_vecs[vec - p->vecs].size == size, ECS_INVALID_PARAMETER, NULL);
+    (void)p;
+    void *result = ecs_vec_append(NULL, vec, size);
+    ecs_os_memset(result, 0, size);
+
+    return result;
+}
+
 box_render_transition_record_t* box_render_packet_transition(
     box_render_packet_t *p,
     box_render_transition_op_t op,
     uint32_t node)
 {
-    box_render_transition_record_t *result = ecs_vec_append_t(
-        NULL, &p->transitions, box_render_transition_record_t);
-    ecs_os_memset_t(result, 0, box_render_transition_record_t);
+    box_render_transition_record_t *result = box_render_packet_append_t(
+        p, transitions, box_render_transition_record_t);
     result->op = op;
     result->node = node;
-
-    return result;
-}
-
-box_render_view_t* box_render_packet_view(
-    box_render_packet_t *p)
-{
-    box_render_view_t *result = ecs_vec_append_t(NULL, &p->views, box_render_view_t);
-    ecs_os_memset_t(result, 0, box_render_view_t);
 
     return result;
 }
@@ -218,8 +233,7 @@ box_render_view_t* box_render_packet_view(
 box_render_batch_t* box_render_packet_batch(
     box_render_packet_t *p)
 {
-    box_render_batch_t *result = ecs_vec_append_t(NULL, &p->batches, box_render_batch_t);
-    ecs_os_memset_t(result, 0, box_render_batch_t);
+    box_render_batch_t *result = box_render_packet_append_t(p, batches, box_render_batch_t);
     result->view = -1;
 
     return result;
@@ -302,8 +316,7 @@ void box_render_packet_view_use(
 box_render_scatter_t* box_render_packet_scatter(
     box_render_packet_t *p)
 {
-    box_render_scatter_t *result = ecs_vec_append_t(NULL, &p->scatters, box_render_scatter_t);
-    ecs_os_memset_t(result, 0, box_render_scatter_t);
+    box_render_scatter_t *result = box_render_packet_append_t(p, scatters, box_render_scatter_t);
     box_render_packet_use(p, BOX_RENDER_SHADER_SCATTER);
 
     return result;
@@ -312,18 +325,8 @@ box_render_scatter_t* box_render_packet_scatter(
 box_render_compose_t* box_render_packet_compose(
     box_render_packet_t *p)
 {
-    box_render_compose_t *result = ecs_vec_append_t(NULL, &p->composes, box_render_compose_t);
-    ecs_os_memset_t(result, 0, box_render_compose_t);
+    box_render_compose_t *result = box_render_packet_append_t(p, composes, box_render_compose_t);
     box_render_packet_use(p, BOX_RENDER_SHADER_COMPOSE);
-
-    return result;
-}
-
-box_render_copy_t* box_render_packet_buffer_copy(
-    box_render_packet_t *p)
-{
-    box_render_copy_t *result = ecs_vec_append_t(NULL, &p->copies, box_render_copy_t);
-    ecs_os_memset_t(result, 0, box_render_copy_t);
 
     return result;
 }
@@ -376,8 +379,7 @@ box_render_target_t* box_render_packet_target(
     uint32_t size = capture ? (uint32_t)ecs_os_strlen(capture) + 1 : 0;
     uint32_t offset = 0;
     char *path = box_render_packet_alloc(p, size, &offset);
-    box_render_target_t *result = ecs_vec_append_t(NULL, &p->targets, box_render_target_t);
-    ecs_os_memset_t(result, 0, box_render_target_t);
+    box_render_target_t *result = box_render_packet_append_t(p, targets, box_render_target_t);
     result->handle = handle;
     result->capture = offset;
     result->capture_size = size;

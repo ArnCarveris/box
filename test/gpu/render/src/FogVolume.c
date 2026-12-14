@@ -25,7 +25,9 @@
 #include "render.h"
 #include "atmosphere.h"
 #include "reflect.h"
+#include "packet_probe.h"
 #include "render_test.h"
+#include "gpu_probes.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC
@@ -285,7 +287,7 @@ static unsigned char* fv_render(
 
     fv_still(world);
     after = fv_frames(world, 1);
-    test_int(after.errors, before.errors);
+    test_int(after.count.errors, before.count.errors);
 
     return fv_load(world, file, FV_SIZE, FV_SIZE);
 }
@@ -357,6 +359,55 @@ static void fv_expect(
 /** Near plane of the cameras of the cases */
 #define FV_NEAR (0.1f)
 
+/** Get the view depth at a share of the depth of a froxel grid, froxel_depth of froxel.wgsl:
+ * exponential from the near plane for a perspective camera (BOX_FROXEL_EXPONENT), linear for an
+ * orthographic one.
+ *
+ * @param share Share of the depth of the grid, 0 at the near plane and 1 at its far end
+ * @param near_ View depth of the near plane
+ * @param far_ View depth of the far end of the grid, near_ plus the fog distance
+ * @param ortho Whether the camera is orthographic
+ * @return The view depth
+ */
+static float fv_froxel_depth(
+    float share,
+    float near_,
+    float far_,
+    bool ortho)
+{
+    float x = share;
+    if (!ortho) {
+        x = (exp2f((float)BOX_FROXEL_EXPONENT * share) - 1.0f) /
+            (exp2f((float)BOX_FROXEL_EXPONENT) - 1.0f);
+    }
+
+    return near_ + (far_ - near_) * x;
+}
+
+/** Get the share of the depth of a froxel grid of a view depth, the inverse of
+ * fv_froxel_depth, clamped to 0..1; froxel_share of froxel.wgsl.
+ *
+ * @param depth The view depth
+ * @param near_ View depth of the near plane
+ * @param far_ View depth of the far end of the grid
+ * @param ortho Whether the camera is orthographic
+ * @return The share
+ */
+static float fv_froxel_share(
+    float depth,
+    float near_,
+    float far_,
+    bool ortho)
+{
+    float x = glm_clamp((depth - near_) / glm_max(far_ - near_, 1e-6f), 0.0f, 1.0f);
+    if (!ortho) {
+        x = log2f(1.0f + x * (exp2f((float)BOX_FROXEL_EXPONENT) - 1.0f)) /
+            (float)BOX_FROXEL_EXPONENT;
+    }
+
+    return x;
+}
+
 /** Transmittance the froxel grid of a view gives at a view depth through the middle of the
  * image, for an absorbing volume with hard faces between two view depths.
  *
@@ -385,8 +436,8 @@ static float fv_grid_transmittance(
     float t[BOX_FROXEL_SLICES], tau = 0, result;
     int32_t k;
     for (k = 0; k < n; k ++) {
-        float lo = box_render_froxel_depth((float)k / n, FV_NEAR, far_, ortho);
-        float hi = box_render_froxel_depth((float)(k + 1) / n, FV_NEAR, far_, ortho);
+        float lo = fv_froxel_depth((float)k / n, FV_NEAR, far_, ortho);
+        float hi = fv_froxel_depth((float)(k + 1) / n, FV_NEAR, far_, ortho);
         int32_t j, inside = 0;
         for (j = 0; j < BOX_FROXEL_SAMPLES; j ++) {
             float c = lo + (hi - lo) * ((float)j + 0.5f) / BOX_FROXEL_SAMPLES;
@@ -399,7 +450,7 @@ static float fv_grid_transmittance(
     }
 
     float share = depth > 0
-        ? box_render_froxel_share(depth, FV_NEAR, far_, ortho) * (float)n
+        ? fv_froxel_share(depth, FV_NEAR, far_, ortho) * (float)n
         : (float)n;
     if (share <= 1) {
         result = 1 + (t[0] - 1) * share;
@@ -586,9 +637,9 @@ void FogVolume_pass_contract(void) {
 
     unsigned char *on = fv_render(world, file);
     box_render_gpu_stats_t a = fv_frames(world, 0), b = fv_frames(world, 1);
-    int32_t none = b.forward_passes - a.forward_passes;
-    test_int(b.fog_volumes - a.fog_volumes, 0);
-    test_int(b.fog_dispatches - a.fog_dispatches, 0);
+    int32_t none = b.count.forward_passes - a.count.forward_passes;
+    test_int(b.count.fog_volumes - a.count.fog_volumes, 0);
+    test_int(b.count.fog_dispatches - a.count.fog_dispatches, 0);
 
     View *v = ecs_get_mut(world, view, View);
     v->lighting.fog_volumes = false;
@@ -596,7 +647,7 @@ void FogVolume_pass_contract(void) {
     unsigned char *off = fv_render(world, file);
     a = fv_frames(world, 0);
     b = fv_frames(world, 1);
-    test_int(b.forward_passes - a.forward_passes, none);
+    test_int(b.count.forward_passes - a.count.forward_passes, none);
     test_assert(!memcmp(on, off, FV_SIZE * FV_SIZE * 4));
     stbi_image_free(on);
     stbi_image_free(off);
@@ -608,22 +659,22 @@ void FogVolume_pass_contract(void) {
     fv_frames(world, 1);
     a = fv_frames(world, 0);
     b = fv_frames(world, 1);
-    int32_t passes = b.forward_passes - a.forward_passes;
-    int32_t draws = b.draws - a.draws;
-    int32_t dispatches = b.fog_dispatches - a.fog_dispatches;
+    int32_t passes = b.count.forward_passes - a.count.forward_passes;
+    int32_t draws = b.count.draws - a.count.draws;
+    int32_t dispatches = b.count.fog_dispatches - a.count.fog_dispatches;
     printf("passes without a volume %d, with one %d, dispatches %d\n", none, passes, dispatches);
     test_int(passes, none + 1);
     test_assert(dispatches > 0);
-    test_int(b.fog_volumes - a.fog_volumes, 1);
+    test_int(b.count.fog_volumes - a.count.fog_volumes, 1);
 
     ecs_entity_t second = fv_volume(world, (float[]){1, 0, -9}, (float[]){6, 6, 3}, 0.1f, 0);
     fv_frames(world, 1);
     a = fv_frames(world, 0);
     b = fv_frames(world, 1);
-    test_int(b.forward_passes - a.forward_passes, passes);
-    test_int(b.draws - a.draws, draws);
-    test_int(b.fog_dispatches - a.fog_dispatches, dispatches);
-    test_int(b.fog_volumes - a.fog_volumes, 2);
+    test_int(b.count.forward_passes - a.count.forward_passes, passes);
+    test_int(b.count.draws - a.count.draws, draws);
+    test_int(b.count.fog_dispatches - a.count.fog_dispatches, dispatches);
+    test_int(b.count.fog_volumes - a.count.fog_volumes, 2);
 
     int32_t i;
     for (i = 0; i < 16; i ++) {
@@ -638,17 +689,17 @@ void FogVolume_pass_contract(void) {
     fv_frames(world, 1);
     a = fv_frames(world, 0);
     b = fv_frames(world, 1);
-    test_int(b.forward_passes - a.forward_passes, passes);
-    test_int(b.fog_dispatches - a.fog_dispatches, dispatches);
-    test_int(b.fog_volumes - a.fog_volumes, 2);
+    test_int(b.count.forward_passes - a.count.forward_passes, passes);
+    test_int(b.count.fog_dispatches - a.count.fog_dispatches, dispatches);
+    test_int(b.count.fog_volumes - a.count.fog_volumes, 2);
 
     ecs_entity_t panel = fv_blended_panel(world, -10, 3, FV_WALL);
     ecs_entity_t particles = fv_particles(world, ParticleAlpha);
     fv_frames(world, 1);
     a = fv_frames(world, 0);
     b = fv_frames(world, 1);
-    test_int(b.forward_passes - a.forward_passes, passes + 1);
-    test_int(b.fog_dispatches - a.fog_dispatches, dispatches);
+    test_int(b.count.forward_passes - a.count.forward_passes, passes + 1);
+    test_int(b.count.fog_dispatches - a.count.fog_dispatches, dispatches);
 
     ecs_delete(world, first);
     ecs_delete(world, second);
@@ -658,19 +709,19 @@ void FogVolume_pass_contract(void) {
     fv_frames(world, 1);
     a = fv_frames(world, 0);
     b = fv_frames(world, 1);
-    int32_t glass = b.forward_passes - a.forward_passes;
-    test_int(b.fog_volumes - a.fog_volumes, 0);
-    test_int(b.fog_dispatches - a.fog_dispatches, 0);
+    int32_t glass = b.count.forward_passes - a.count.forward_passes;
+    test_int(b.count.fog_volumes - a.count.fog_volumes, 0);
+    test_int(b.count.fog_dispatches - a.count.fog_dispatches, 0);
 
     ecs_entity_t bounded = fv_volume(world, (float[]){0, 0, -10}, (float[]){10, 10, 4}, 0.3f, 1);
     fv_frames(world, 1);
     a = fv_frames(world, 0);
     b = fv_frames(world, 1);
-    int32_t glass_fog = b.forward_passes - a.forward_passes;
-    int32_t glass_dispatches = b.fog_dispatches - a.fog_dispatches;
+    int32_t glass_fog = b.count.forward_passes - a.count.forward_passes;
+    int32_t glass_dispatches = b.count.fog_dispatches - a.count.fog_dispatches;
     printf("passes with glass %d, with glass and a volume %d\n", glass, glass_fog);
     test_assert(glass_fog > glass);
-    test_int(b.fog_volumes - a.fog_volumes, 1);
+    test_int(b.count.fog_volumes - a.count.fog_volumes, 1);
 
     ecs_delete(world, bounded);
     ecs_entity_t e = fv_volume(world, (float[]){0, 0, 0}, (float[]){1, 1, 1}, 0.05f, 1);
@@ -679,9 +730,9 @@ void FogVolume_pass_contract(void) {
     fv_frames(world, 1);
     a = fv_frames(world, 0);
     b = fv_frames(world, 1);
-    test_int(b.forward_passes - a.forward_passes, glass_fog);
-    test_int(b.fog_dispatches - a.fog_dispatches, glass_dispatches);
-    test_int(b.fog_volumes - a.fog_volumes, 1);
+    test_int(b.count.forward_passes - a.count.forward_passes, glass_fog);
+    test_int(b.count.fog_dispatches - a.count.fog_dispatches, glass_dispatches);
+    test_int(b.count.fog_volumes - a.count.fog_volumes, 1);
 
     v = ecs_get_mut(world, view, View);
     v->lighting.fog_volumes = false;
@@ -689,10 +740,10 @@ void FogVolume_pass_contract(void) {
     unsigned char *px = fv_render(world, file);
     a = fv_frames(world, 0);
     b = fv_frames(world, 1);
-    test_int(b.forward_passes - a.forward_passes, glass);
-    test_int(b.fog_volumes - a.fog_volumes, 0);
-    test_int(b.fog_dispatches - a.fog_dispatches, 0);
-    test_int(b.errors, a.errors);
+    test_int(b.count.forward_passes - a.count.forward_passes, glass);
+    test_int(b.count.fog_volumes - a.count.fog_volumes, 0);
+    test_int(b.count.fog_dispatches - a.count.fog_dispatches, 0);
+    test_int(b.count.errors, a.count.errors);
     fv_expect(fv_px(px, 4, 4), FV_WALL, 1);
     stbi_image_free(px);
 
@@ -790,7 +841,7 @@ void FogVolume_not_behind_camera(void) {
     stbi_image_free(px);
     box_render_gpu_stats_t before = fv_frames(world, 0);
     box_render_gpu_stats_t after = fv_frames(world, 1);
-    test_int(after.fog_volumes - before.fog_volumes, 0);
+    test_int(after.count.fog_volumes - before.count.fog_volumes, 0);
 
     ecs_fini(world);
 }
@@ -1098,8 +1149,8 @@ void FogVolume_resize(void) {
     unsigned char *px = fv_load(world, "fog_resize_a.png", FV_SIZE, FV_SIZE);
     int32_t small = fv_px(px, 32, 32)[1];
     stbi_image_free(px);
-    test_int(before.fog_grid[0], 8);
-    test_int(before.fog_grid[1], 8);
+    test_int(before.gauge.fog_grid[0], 8);
+    test_int(before.gauge.fog_grid[1], 8);
 
     ecs_set(world, s, Surface, {.width = 96, .height = 48,
         .write_to_file = "fog_resize_b.png", .resolution_scale = 1});
@@ -1110,9 +1161,9 @@ void FogVolume_resize(void) {
     printf("resize: %d before, %d after\n", small, large);
     test_assert(small < FV_WALL - 30);
     test_assert(abs(large - small) <= 4);
-    test_int(after.fog_grid[0], 12);
-    test_int(after.fog_grid[1], 6);
-    test_int(after.errors, before.errors);
+    test_int(after.gauge.fog_grid[0], 12);
+    test_int(after.gauge.fog_grid[1], 6);
+    test_int(after.count.errors, before.count.errors);
 
     ecs_fini(world);
 }
@@ -1140,9 +1191,9 @@ void FogVolume_two_views(void) {
 
     box_render_gpu_stats_t before = fv_frames(world, 0);
     box_render_gpu_stats_t after = fv_frames(world, 1);
-    test_int(after.fog_volumes - before.fog_volumes, 2);
-    test_int(after.fog_dispatches - before.fog_dispatches, 4);
-    test_int(after.errors, before.errors);
+    test_int(after.count.fog_volumes - before.count.fog_volumes, 2);
+    test_int(after.count.fog_dispatches - before.count.fog_dispatches, 4);
+    test_int(after.count.errors, before.count.errors);
 
     ecs_fini(world);
 }
@@ -1196,8 +1247,8 @@ void FogVolume_not_in_captures(void) {
     }
 
     test_bool(status->converged, true);
-    test_int(after.errors, before.errors);
-    test_assert(after.fog_volumes - before.fog_volumes <= frame + 1);
+    test_int(after.count.errors, before.count.errors);
+    test_assert(after.count.fog_volumes - before.count.fog_volumes <= frame + 1);
 
     int32_t i, count, slot = -1;
     const box_render_reflection_probe_t *probes = box_render_reflect_probes(
@@ -1448,7 +1499,7 @@ void FogVolume_wind_moves(void) {
         fv_still(world);
         box_render_gpu_stats_t after = fv_frames(world, 1);
         unsigned char *b = fv_load(world, "fog_wind.png", FV_SIZE, FV_SIZE);
-        test_int(after.errors, before.errors);
+        test_int(after.count.errors, before.count.errors);
         if (!k) {
             test_assert(!memcmp(a, b, FV_SIZE * FV_SIZE * 4));
         } else {
@@ -1504,7 +1555,7 @@ void FogVolume_wind_period(void) {
     box_render_sync(world);
     unsigned char *c = fv_load(world, "fog_wind_period.png", FV_SIZE, FV_SIZE);
     test_bool(box_render_gpu_stats(world, &after), true);
-    test_int(after.errors, before.errors);
+    test_int(after.count.errors, before.count.errors);
 
     double mean, deviation, neighbours;
     fv_measure(a, &mean, &deviation, &neighbours);
@@ -1954,7 +2005,7 @@ void FogVolume_history_converges(void) {
     test_assert(early > 0);
     test_assert(late * 4 < early);
     test_assert(step < 1.5);
-    test_int(fv_frames(world, 0).errors, before.errors);
+    test_int(fv_frames(world, 0).count.errors, before.count.errors);
     for (i = 0; i < 5; i ++) {
         stbi_image_free(px[i]);
     }
@@ -1996,8 +2047,8 @@ void FogVolume_history_reset(void) {
     test_bool(pair.valid, true);
     ecs_set(world, s, Surface, {.width = 96, .height = 48, .resolution_scale = 1});
     box_render_gpu_stats_t after = fv_frames(world, 1);
-    test_int(after.fog_grid[0], 12);
-    test_int(after.fog_grid[1], 6);
+    test_int(after.gauge.fog_grid[0], 12);
+    test_int(after.gauge.fog_grid[1], 6);
     test_assert(fv_history(world, view, &pair));
     test_bool(pair.valid, false);
     test_int(pair.width, 12);
@@ -2229,7 +2280,7 @@ void FogVolume_no_fog_blended_unchanged(void) {
         px[k] = fv_render(world, file);
     }
 
-    test_int(fv_frames(world, 0).fog_volumes, 0);
+    test_int(fv_frames(world, 0).count.fog_volumes, 0);
     ecs_fini(world);
 
     test_assert(!memcmp(px[0], px[1], FV_SIZE * FV_SIZE * 4));
@@ -2548,8 +2599,8 @@ void FogVolume_unbounded_geometry(void) {
     stbi_image_free(px);
     box_render_gpu_stats_t before = fv_frames(world, 0);
     box_render_gpu_stats_t after = fv_frames(world, 1);
-    test_int(after.fog_volumes - before.fog_volumes, 1);
-    test_int(after.errors, before.errors);
+    test_int(after.count.fog_volumes - before.count.fog_volumes, 1);
+    test_int(after.count.errors, before.count.errors);
 
     ecs_fini(world);
 }
@@ -2648,7 +2699,7 @@ void FogVolume_unbounded_with_bounded(void) {
     stbi_image_free(px);
     box_render_gpu_stats_t before = fv_frames(world, 0);
     box_render_gpu_stats_t after = fv_frames(world, 1);
-    test_int(after.fog_volumes - before.fog_volumes, 2);
+    test_int(after.count.fog_volumes - before.count.fog_volumes, 2);
 
     ecs_fini(world);
 }
@@ -2705,8 +2756,8 @@ void FogVolume_height_fog_in_apply(void) {
         px[k] = fv_render(world, file);
         box_render_gpu_stats_t before = fv_frames(world, 0);
         box_render_gpu_stats_t after = fv_frames(world, 1);
-        passes[k] = after.api_render_passes - before.api_render_passes;
-        test_int(after.errors, before.errors);
+        passes[k] = after.count.api.render_passes - before.count.api.render_passes;
+        test_int(after.count.errors, before.count.errors);
     }
 
     ecs_fini(world);

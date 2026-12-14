@@ -86,7 +86,7 @@ static box_audio_core_t* fl_open(
     bool loop)
 {
     box_audio_core_t *core = audio_new();
-    box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_MASTER };
+    box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_MASTER };
     audio_order(core, routes, 2);
     if (p) {
         fl_command(core, 0, 1, *p);
@@ -225,7 +225,7 @@ void EffectFilter_stable(void) {
         { BOX_AUDIO_SYNTH_LOWPASS, 10, 1, BOX_AUDIO_SYNTH_SLOPE_24, 1 }
     };
     box_audio_core_t *core = audio_new();
-    box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_MASTER };
+    box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_MASTER };
     int32_t i, block, frames = AUDIO_RATE / 4;
     float peak = 0;
     srand(13);

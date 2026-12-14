@@ -39,10 +39,26 @@ ECS_STRUCT(OreDroneBay, {
 
 /** States of a repair drone, the type of OreDrone.state */
 ECS_ENUM(OreDroneState, {
-    OreDroneStateDocked,    /**< Parked over its bay, looking for a target every cfg.droneScan */
-    OreDroneStateFlying,    /**< Flying straight to cfg.droneCruise above its target */
-    OreDroneStateRepairing, /**< Within cfg.droneArrive of its target, welding it */
-    OreDroneStateReturning  /**< Flying back to its bay, looking for a target every cfg.droneScan */
+    OreDroneStateDocked,    /**< Parked over its bay, scanning every OreDroneConfig.drone_scan */
+    OreDroneStateFlying,    /**< Flying straight to OreDroneConfig.drone_cruise above its target */
+    OreDroneStateRepairing, /**< Within OreDroneConfig.drone_arrive of its target, welding it */
+    OreDroneStateReturning  /**< Flying back to its bay, scanning every OreDroneConfig.drone_scan */
+});
+
+/** Constants of the repair drones, a singleton config.flecs sets */
+ECS_STRUCT(OreDroneConfig, {
+    float drone_speed;       /**< Units a second a drone flies */
+    float drone_cruise;      /**< Height above the ground a drone cruises at */
+    float drone_arrive;      /**< Distance to its goal a drone arrives within */
+    float drone_ease;        /**< Distance to its goal a drone slows down within */
+    float drone_repair;      /**< Hit points a second a drone repairs */
+    float drone_hp_per_iron; /**< Hit points repaired for every Iron spent */
+    float drone_scan;        /**< Seconds between two target searches of an idle drone */
+    float drone_turn;        /**< Most radians a second a drone turns */
+    float drone_bob;         /**< Height a welding drone bobs up and down */
+    float drone_bob_rate;    /**< Radians of the bob phase a second */
+    float drone_rotor;       /**< Radians a second the rotors spin in flight */
+    float drone_spin_up;     /**< Factor of drone_rotor a second the rotors gain or lose */
 });
 
 /** A repair drone of a drone pad, on the instance: a child of the pad, so it goes with it. Its
@@ -59,7 +75,7 @@ ECS_STRUCT(OreDrone, {
 });
 
 /** A rotor of a drone, on its part in RepairDrone: OreDroneRotors moves the speed of its
- * OreSpinner toward cfg.droneRotor times dir in flight and toward 0 docked
+ * OreSpinner toward OreDroneConfig.drone_rotor times dir in flight and toward 0 docked
  */
 ECS_STRUCT(OreDroneRotor, {
     float dir; /**< 1 for a rotor that spins one way, -1 for one that spins the other way */
@@ -137,12 +153,21 @@ ECS_STRUCT(OreVent, {
  */
 extern ECS_TAG_DECLARE(OreWorkEmitter);
 
+/** Constants of the lamps of the buildings, a singleton config.flecs sets */
+ECS_STRUCT(OreLampConfig, {
+    float status_lamp_light; /**< Intensity of the point light of a lit status lamp */
+    float status_lamp_range; /**< Range of the point light of a status lamp */
+    float work_light_rate;   /**< Fraction of the distance to its level a work light covers per
+                              *   second */
+});
+
 /** An emissive part of a building that glows while the building works, the original's
  * WorkLight (the factory's hot plate and work glow, the bulbs of the work lamps).
  *
  * Its level eases toward 1 while the building works (or has power, with power) and toward 0
- * hold seconds after it stops, at cfg.workLightRate; a blackout kills it at once. A blinking
- * light (blink above 0) snaps to its level and blinks blink times the work rate a second.
+ * hold seconds after it stops, at OreLampConfig.work_light_rate; a blackout kills it at once. A
+ * blinking light (blink above 0) snaps to its level and blinks blink times the work rate a
+ * second.
  *
  * Its Emissive strength is off + (on - off) * level and its PointLight light * level, the share
  * pulse of it following the stroke of the building's piston.
@@ -175,6 +200,18 @@ ECS_STRUCT(OreModelBox, {
     float w; /**< Width along x */
     float d; /**< Depth along z */
     float h; /**< Height above the ground */
+});
+
+/** Constants of the health bars (etc/ui/health_bar.flecs), a singleton config.flecs sets */
+ECS_STRUCT(OreHealthBarConfig, {
+    float hp_bar_height;    /**< Height of a bar in pixels */
+    float hp_bar_margin;    /**< Pixels above the projection of the building's model box */
+    float hp_bar_min_width; /**< Narrowest bar shown in pixels */
+    rgba hp_bar_back;       /**< Color of the plate */
+    rgba hp_bar_edge;       /**< Color of the edge of the plate */
+    Rgb hp_bar_full;        /**< Color of the fill at full health */
+    Rgb hp_bar_mid;         /**< Color of the fill at half health */
+    Rgb hp_bar_low;         /**< Color of the fill without health */
 });
 
 /** The HealthBar of a building or the astronaut (0 while undamaged), deleted with it through
@@ -280,7 +317,7 @@ bool ore_building_demolish(
 void ore_connectors_sync(
     ecs_world_t *world,
     OreMap *map,
-    const ore_grid_t *grid,
+    const OreMapConfig *grid,
     const int32_t *tiles,
     int32_t count);
 

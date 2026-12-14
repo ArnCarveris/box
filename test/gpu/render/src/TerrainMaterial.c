@@ -275,7 +275,7 @@ static void tm_expect_no_errors(
 {
     box_render_gpu_stats_t stats;
     test_bool(box_render_gpu_stats(world, &stats), true);
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
 }
 
 /** Get a pixel of an image.
@@ -697,7 +697,7 @@ static int32_t tm_bakes(
     box_render_sync(world);
     test_assert(box_render_gpu_stats(world, &after));
 
-    return after.terrain_bakes - before.terrain_bakes;
+    return after.count.terrain_bakes - before.count.terrain_bakes;
 }
 
 void TerrainMaterial_sun_turn_bakes_few(void) {
@@ -725,7 +725,7 @@ void TerrainMaterial_sun_turn_bakes_few(void) {
 
     test_int(n, 0);
     test_assert(box_render_gpu_stats(world, &stats));
-    test_assert(stats.terrain_bakes > 8);
+    test_assert(stats.count.terrain_bakes > 8);
 
     ecs_entity_t sun = ecs_lookup(world, "sun");
     ecs_set(world, sun, Rotation, {-(float)GLM_PI_2 + glm_rad(0.5f), 0, 0});

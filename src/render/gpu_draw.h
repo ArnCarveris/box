@@ -92,6 +92,20 @@ size_t box_gpu_mesh_vertex_constants(
 void box_gpu_draw_init(
     box_gpu_t *gpu);
 
+/** Create the maps of the meshes and buffers and the pages of the mesh pool.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_resources_init(
+    box_gpu_t *gpu);
+
+/** Release the meshes, the buffers and the mesh pool.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_resources_fini(
+    box_gpu_t *gpu);
+
 /** Release the meshes, buffers, pipelines and layouts of the forward pass.
  *
  * @param gpu The backend
@@ -207,6 +221,14 @@ void box_gpu_copy_init(
  */
 void box_gpu_copy_fini(
     box_gpu_t *gpu);
+
+/** Get the bytes of the staging buffer of the copies.
+ *
+ * @param gpu The backend
+ * @return The bytes, 0 without a staging buffer
+ */
+uint64_t box_gpu_copy_staging_size(
+    const box_gpu_t *gpu);
 
 /** Run the copies between buffers of a packet, after its resources and before its uploads.
  *
@@ -373,22 +395,6 @@ void box_gpu_compose(
  */
 void box_gpu_instance_groups_release(
     box_gpu_buffer_t *b);
-
-/** Copy a range of a buffer into memory, waiting for the copy.
- *
- * @param gpu The backend
- * @param buffer The buffer, with CopySrc usage
- * @param offset Byte offset in the buffer, a multiple of 4
- * @param size Bytes to copy, a multiple of 4
- * @param out Receives the bytes
- * @return Whether the bytes were copied
- */
-bool box_gpu_read(
-    box_gpu_t *gpu,
-    WGPUBuffer buffer,
-    uint32_t offset,
-    uint32_t size,
-    void *out);
 
 #endif
 

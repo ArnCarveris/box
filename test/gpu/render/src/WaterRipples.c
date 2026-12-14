@@ -14,6 +14,7 @@
 #include <string.h>
 #include "render.h"
 #include "render_test.h"
+#include "gpu_probes.h"
 
 /** Seconds of a frame */
 #define RIPPLES_DT (1.0f / 60)
@@ -100,9 +101,9 @@ static void ripples_frames(
 
     test_bool(box_render_gpu_stats(world, &after), true);
     if (started) {
-        test_int(after.errors, before.errors);
+        test_int(after.count.errors, before.count.errors);
     } else {
-        test_int(after.errors, 0);
+        test_int(after.count.errors, 0);
     }
 }
 

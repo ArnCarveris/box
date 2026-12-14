@@ -16,6 +16,8 @@
 #include "bake.h"
 #include "lights.h"
 #include "transitions.h"
+#include "packet_light.h"
+#include "packet_transition.h"
 #include "transition_test.h"
 
 /** Difference a patched float may have from the expected one */

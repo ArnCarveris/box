@@ -60,6 +60,11 @@
                 "FLECS_SCRIPT_MATH",
                 "FLECS_CREATE_MEMBER_ENTITIES"
             ],
+            "${cfg sanitize}": {
+                "defines": [
+                    "FLECS_SANITIZE"
+                ]
+            },
             "${os Windows}": {
                 "defines": [
                     "flecs_STATIC",

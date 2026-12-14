@@ -1447,8 +1447,8 @@ ECS_ENUM(TextureReadbackFormat, {
     ReadbackRGBA8 = 2,    /**< Four bytes per texel as stored, read as 0..1: GraphColor,
                            *   GraphLinear, TexturePath and TextureGen images */
     ReadbackR32Float = 3, /**< One float per texel, read as (r, 0, 0, 1): GraphFloat images */
-    ReadbackRGBA32Float = 4 /**< Four floats per texel: GraphHdr (RGBA16Float) and GraphFloat4
-                           *   images */
+    ReadbackRGBA32Float = 4, /**< Four floats per texel: GraphFloat4 images */
+    ReadbackRGBA16Float = 5 /**< Four half floats per texel: GraphHdr images */
 });
 
 /** CPU copy of the image of a texture entity (TextureGraph, TextureGen, TexturePath or

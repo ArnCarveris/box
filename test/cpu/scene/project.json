@@ -48,7 +48,8 @@
                 "testcases": [
                     "hidden_from_shape_queries",
                     "follow_bounds_and_moves",
-                    "delete_disabled_element"
+                    "delete_disabled_element",
+                    "follow_moving_mover"
                 ]
             },
             {

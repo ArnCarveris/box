@@ -9,30 +9,10 @@
 
 #include <box.h>
 #include <bake_bench.h>
+#include "../../bench.h"
 #include "render.h"
 #include "stats.h"
 #include "bench_memory.h"
-#ifdef __APPLE__
-#include <libproc.h>
-#include <unistd.h>
-#endif
-
-/** Get the instructions the process retired so far.
- *
- * @return The instructions, 0 where the platform does not count them
- */
-static uint64_t bench_extract_instructions(void)
-{
-    uint64_t result = 0;
-#ifdef __APPLE__
-    struct rusage_info_v4 info;
-    if (!proc_pid_rusage(getpid(), RUSAGE_INFO_V4, (rusage_info_t*)&info)) {
-        result = info.ri_instructions;
-    }
-#endif
-
-    return result;
-}
 
 /** Static shapes of the scene */
 #define BENCH_STATIC (100000)
@@ -42,19 +22,6 @@ static uint64_t bench_extract_instructions(void)
 
 /** Shapes per row of the grid */
 #define BENCH_ROW (300)
-
-/** Accept a packet without rendering it.
- *
- * @param ctx Unused
- * @param packet The packet
- */
-static void bench_render_drop(
-    void *ctx,
-    const box_render_packet_t *packet)
-{
-    (void)ctx;
-    (void)packet;
-}
 
 /** Run frames of a scene with static and dynamic shapes, moving a share of the static ones.
  *
@@ -74,8 +41,7 @@ static void bench_render_extract(
             .compute = true});
     }
 
-    box_render_backend_t backend = { .render = bench_render_drop };
-    box_render_set_backend(world, &backend);
+    bench_world_dropped(world);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
     ecs_entity_t view = ecs_new(world);
@@ -107,7 +73,7 @@ static void bench_render_extract(
     ecs_progress(world, 0);
     int64_t observers = 0, sets = 0;
     double frames = 0;
-    uint64_t start = bench_extract_instructions();
+    uint64_t start = bench_instructions();
     bench_set_items(b, BENCH_STATIC + BENCH_DYNAMIC);
     while (bench_iter(b)) {
         int64_t before = ecs_get_world_info(world)->observers_ran_total;
@@ -128,7 +94,7 @@ static void bench_render_extract(
     }
 
     bench_counter(b, "upload_bytes", (double)stats.upload_bytes);
-    bench_counter(b, "instructions", (double)(bench_extract_instructions() - start));
+    bench_counter(b, "instructions", (double)(bench_instructions() - start));
     bench_counter(b, "frames", frames);
     bench_counter(b, "scattered", (double)stats.scattered);
     bench_counter(b, "setup_material_bytes", (double)setup_material_bytes);
@@ -195,8 +161,7 @@ static void bench_render_fade(
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     ecs_singleton_set(world, Scene, {.shader_features.Extended.blend_modes = true});
-    box_render_backend_t backend = { .render = bench_render_drop };
-    box_render_set_backend(world, &backend);
+    bench_world_dropped(world);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
     ecs_entity_t view = ecs_new(world);

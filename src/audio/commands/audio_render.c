@@ -43,9 +43,6 @@
 /** Seconds of a stem of a scene without a song by default */
 #define BOX_CMD_AUDIO_RENDER_SCENE_SECONDS (10.0f)
 
-/** Folder of the renders in the file system of the page */
-#define BOX_CMD_AUDIO_RENDER_WEB_DIR "/tmp"
-
 /** Frames handed to a probe at once when the frames kept before the anchor are passed on */
 #define BOX_CMD_AUDIO_RENDER_PROBE_BLOCK (256)
 
@@ -241,53 +238,6 @@ static uint64_t box_cmd_audio_render_frames(
     return seconds > 0 ? (uint64_t)llround(seconds * BOX_CMD_AUDIO_RENDER_RATE) : 0;
 }
 
-/** Parse a note: a MIDI number or a name such as C2, F#3 or Bb-1, where C4 is 60.
- *
- * @param text The note
- * @param out Receives the MIDI note
- * @return 0 on success
- */
-static int box_cmd_audio_render_note(
-    const char *text,
-    float *out)
-{
-    static const int8_t semitones[] = { 9, 11, 0, 2, 4, 5, 7 };
-    char *end = NULL;
-    double value = strtod(text, &end);
-    int result = -1;
-    if (end != text && !end[0]) {
-        result = value >= 0 && value <= 127 ? 0 : -1;
-        *out = (float)value;
-        goto done;
-    }
-
-    char letter = text[0] >= 'a' && text[0] <= 'g' ? (char)(text[0] - 'a' + 'A') : text[0];
-    if (letter < 'A' || letter > 'G') {
-        goto done;
-    }
-
-    int32_t semitone = semitones[letter - 'A'];
-    const char *ptr = text + 1;
-    if (ptr[0] == '#') {
-        semitone ++;
-        ptr ++;
-    } else if (ptr[0] == 'b') {
-        semitone --;
-        ptr ++;
-    }
-
-    long octave = strtol(ptr, &end, 10);
-    if (end == ptr || end[0]) {
-        goto done;
-    }
-
-    value = (double)((octave + 1) * 12 + semitone);
-    result = value >= 0 && value <= 127 ? 0 : -1;
-    *out = (float)value;
-done:
-    return result;
-}
-
 /** Parse a range a..b of two numbers.
  *
  * @param text The range
@@ -329,31 +279,28 @@ done:
     return result;
 }
 
-/** Parse a number option.
+/** Parse a number option key=number into a float.
  *
+ * @param option The option
  * @param key Name of the option
- * @param text The value
  * @param min Smallest value
  * @param max Largest value
  * @param out Receives the value
  * @return 0 on success, nonzero with an error logged
  */
 static int box_cmd_audio_render_number(
+    const char *option,
     const char *key,
-    const char *text,
     double min,
     double max,
     float *out)
 {
-    char *end = NULL;
-    double value = strtod(text, &end);
-    int result = 0;
-    if (end == text || end[0] || !(value >= min) || !(value <= max)) {
-        ecs_err("invalid %s '%s', expected %g to %g", key, text, min, max);
-        result = -1;
+    double value = 0;
+    int result = -1;
+    if (box_cmd_option_number(option, key, min, max, &value) == BoxCmdOptionMatched) {
+        *out = (float)value;
+        result = 0;
     }
-
-    *out = (float)value;
 
     return result;
 }
@@ -368,11 +315,9 @@ static ecs_entity_t box_cmd_audio_render_bus(
     ecs_world_t *world,
     const char *name)
 {
-    ecs_entity_t result = ecs_lookup_path_w_sep(world, box_command_scope(world), name, ".",
-        NULL, true);
-    if (!result || !ecs_has(world, result, AudioBus)) {
+    ecs_entity_t result = box_cmd_audio_find(world, name, ecs_id(AudioBus));
+    if (!result) {
         ecs_err("'%s' is not a bus", name);
-        result = 0;
     }
 
     return result;
@@ -433,38 +378,35 @@ static int box_cmd_audio_render_options(
 
         if (len == 4 && !ecs_os_strncmp(options[i], "note", 4) && note) {
             job->has_note = true;
-            if (box_cmd_audio_render_note(value, &job->note)) {
+            if (!box_cmd_audio_note_parse(value, &job->note)) {
                 ecs_err("invalid note '%s', expected a name such as C2 or a MIDI number "
                     "0 to 127", value);
                 goto done;
             }
         } else if (len == 3 && !ecs_os_strncmp(options[i], "vel", 3) && note) {
-            if (box_cmd_audio_render_number("vel", value, 0, 1, &job->velocity)) {
+            if (box_cmd_audio_render_number(options[i], "vel", 0, 1, &job->velocity)) {
                 goto done;
             }
         } else if (len == 3 && !ecs_os_strncmp(options[i], "dur", 3) &&
             job->mode != BOX_CMD_AUDIO_RENDER_TIMELINE)
         {
-            if (box_cmd_audio_render_number("dur", value, 0.001,
+            if (box_cmd_audio_render_number(options[i], "dur", 0.001,
                 BOX_AUDIO_CAPTURE_MAX, &job->duration))
             {
                 goto done;
             }
         } else if (len == 4 && !ecs_os_strncmp(options[i], "tail", 4)) {
-            if (box_cmd_audio_render_number("tail", value, 0, BOX_AUDIO_CAPTURE_MAX,
+            if (box_cmd_audio_render_number(options[i], "tail", 0, BOX_AUDIO_CAPTURE_MAX,
                 &job->tail))
             {
                 goto done;
             }
         } else if (len == 4 && !ecs_os_strncmp(options[i], "bars", 4) && !note) {
-            double a = 0, b = 0;
+            int32_t a = 0, b = 0;
             const Transport *tr = ecs_singleton_get(world, Transport);
             double top = tr && tr->beats_per_bar > 0 ? tr->beats_per_bar : 4;
             double unit = tr && tr->beat_unit > 0 ? tr->beat_unit : 4;
-            if (box_cmd_audio_render_range(value, true, &a, &b) || a < 1 || a != floor(a) ||
-                b != floor(b))
-            {
-                ecs_err("invalid bars '%s', expected a..b, from bar 1 on", value);
+            if (box_cmd_option_bars(value, &a, &b)) {
                 goto done;
             }
 
@@ -514,8 +456,9 @@ static void box_cmd_audio_render_scripts(
     box_cmd_audio_render_job_t *job)
 {
     ecs_iter_t it = ecs_each(world, EcsScript);
-    ecs_vec_t entities = {0};
+    ecs_vec_t entities;
     int32_t i, j;
+    ecs_vec_init_t(NULL, &entities, ecs_entity_t, 0);
     while (ecs_each_next(&it)) {
         const EcsScript *s = ecs_field(&it, EcsScript, 0);
         for (i = 0; i < it.count; i ++) {
@@ -677,6 +620,8 @@ static box_cmd_audio_render_job_t* box_cmd_audio_render_job(
     const AudioSongStatus *status = ecs_singleton_get(world, AudioSongStatus);
     const AudioSettings *settings = ecs_singleton_get(world, AudioSettings);
     const Song *s = ecs_singleton_get(world, Song);
+    ecs_vec_init_t(NULL, &job->scripts, box_cmd_audio_render_script_t, 0);
+    ecs_vec_init_t(NULL, &job->frames, float, 0);
     job->release = UINT64_MAX;
     job->end = UINT64_MAX;
     job->start = UINT64_MAX;
@@ -737,8 +682,9 @@ static void box_cmd_audio_render_quiet(
     ecs_world_t *world)
 {
     ecs_id_t ids[] = { ecs_id(AudioSource), ecs_id(AudioStream), ecs_id(AudioEmitter) };
-    ecs_vec_t entities = {0};
+    ecs_vec_t entities;
     int32_t i, k;
+    ecs_vec_init_t(NULL, &entities, ecs_entity_t, 0);
     for (k = 0; k < 3; k ++) {
         ecs_iter_t it = ecs_each_id(world, ids[k]);
         while (ecs_each_next(&it)) {
@@ -843,7 +789,7 @@ static void box_cmd_audio_render_setup(
 }
 
 /** Run a frame of the offline world while it loads, and tell whether it is done: the song
- * no longer loads and no sound file decodes.
+ * no longer loads, no sound file decodes and every wavetable has its table.
  *
  * @param job The render
  * @param error Receives why the render fails
@@ -886,6 +832,10 @@ static bool box_cmd_audio_render_load(
                 goto done;
             }
         }
+    }
+
+    if (box_audio_wavetables_building(world)) {
+        goto done;
     }
 
     job->phase = BOX_CMD_AUDIO_RENDER_START;
@@ -1230,18 +1180,11 @@ char* box_cmd_audio_render(
         goto done;
     }
 
-#ifdef __EMSCRIPTEN__
-    static int32_t box_cmd_audio_renders;
-    job->path = flecs_asprintf("%s/audio_render_%d.wav", BOX_CMD_AUDIO_RENDER_WEB_DIR,
-        ++ box_cmd_audio_renders);
-    result = ecs_os_strdup(job->path);
-    (void)resource;
-#else
-    job->path = box_command_resource(world, "audio/wav", resource);
+    job->path = box_command_resource(world, "audio/wav", "audio_render", resource);
     if (job->path) {
-        result = ecs_os_strdup(resource->name);
+        result = box_command_resource_result(job->path, resource);
     }
-#endif
+
     if (!result) {
         box_cmd_audio_render_job_free(job);
         goto done;

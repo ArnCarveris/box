@@ -9,6 +9,8 @@
 #pragma once
 
 #include "render_origin.wgsl"
+#include "math.wgsl"
+#include "color.wgsl"
 
 struct Material {
     // Display encoded base color (Rgb), r | g << 8 | b << 16
@@ -435,11 +437,6 @@ fn mapping_rotation(c0: vec3f, c1: vec3f, c2: vec3f) -> vec4f {
     return normalize(q);
 }
 
-fn mapping_rotate(q: vec4f, v: vec3f) -> vec3f {
-    let t = 2.0 * cross(q.xyz, v);
-    return v + q.w * t + cross(q.xyz, t);
-}
-
 // What mapping_uv adds after the projection: the TextureTransform offset, and half the scale,
 // so a unit cube with a size of 1 maps as its UVs do.
 fn mapping_offset(m: Material) -> vec2f {
@@ -524,6 +521,12 @@ fn mapping_bitangent(axis: u32) -> vec3f {
     return select(vec3f(0.0, 1.0, 0.0), vec3f(1.0, 0.0, 0.0), axis == 1u);
 }
 
+// Direction of v perpendicular to the normal n, of unit length; zero along n.
+fn tangent_along(v: vec3f, n: vec3f) -> vec3f {
+    let p = v - n * dot(n, v);
+    return p * inverseSqrt(max(dot(p, p), 1e-12));
+}
+
 // Albedo alpha of an alpha tested fragment. mapped is 0 for mesh UVs, nonzero for a projected
 // mapping (uv its offset), above 1 for a triplanar blend. mapped is flat, the same for every
 // fragment of a primitive and so of a quad, so the derivatives of either branch hold.
@@ -583,7 +586,7 @@ fn water_transmittance(ray_length: f32, visibility: f32, deep: bool) -> f32 {
 // exactly 1 for a channel of 255, so a white absorption leaves the scene behind as it is.
 fn water_absorption(m: Material) -> vec3f {
     let c = unpack4x8unorm(m.water_flags).yzw;
-    return select(material_linear(c), vec3f(1.0), c >= vec3f(1.0));
+    return select(srgb_decode(c), vec3f(1.0), c >= vec3f(1.0));
 }
 
 // Tint of the scene behind a Water that shows through ray_length of its body, per channel:
@@ -664,14 +667,9 @@ fn water_shore(d: f32, reach: f32, phase: f32, deep: bool) -> f32 {
     return max(crest, band);
 }
 
-// Display encoded color to linear light.
-fn material_linear(c: vec3f) -> vec3f {
-    return select(pow((c + vec3f(0.055)) / 1.055, vec3f(2.4)), c / 12.92, c <= vec3f(0.04045));
-}
-
 // Base color of a material mixed toward a composed tint (xyz added, w kept, see
 // mesh_shading_tint) in display encoding, then converted to linear light.
 fn material_color(m: Material, tint: vec4f) -> vec3f {
     let base = unpack4x8unorm(m.color).rgb;
-    return material_linear(clamp(base * tint.w + tint.xyz, vec3f(0.0), vec3f(1.0)));
+    return srgb_decode(clamp(base * tint.w + tint.xyz, vec3f(0.0), vec3f(1.0)));
 }

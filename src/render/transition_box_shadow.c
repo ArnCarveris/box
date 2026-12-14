@@ -11,6 +11,7 @@
 #include "transitions.h"
 #include "draw_batch.h"
 #include "draw_box_shadow.h"
+#include "packet_transition.h"
 
 /** Add the entity of a node with an active BoxShadow or Border transition when it draws a
  * shadow: the cutout and the cover alpha of the shadow follow the Border of its shape.
@@ -34,9 +35,9 @@ static void box_transition_box_shadow_add(
         ecs_has(world, e, BoxShadowSlot))
     {
         *ecs_vec_append_t(NULL, &s->box_shadows, box_transition_box_shadow_t) =
-            (box_transition_box_shadow_t){ .entity = e, .node = node };
+            (box_transition_box_shadow_t){ .entity = e, .node = node, .fade = -1 };
         ecs_map_insert(&s->box_shadow_index, e, (ecs_map_val_t)ecs_vec_count(&s->box_shadows));
-        box_transitions_keep(s, &s->tagged_box_shadow, e);
+        box_transitions_keep(s, &s->kept_box_shadow, e);
     }
 }
 
@@ -65,8 +66,18 @@ void box_transitions_box_shadows(
         }
     }
 
-    if (ecs_map_count(&s->tagged_box_shadow)) {
-        box_transitions_retag(world, s, &s->tagged_box_shadow, TransitionBoxShadow);
+    for (i = 0; ecs_map_count(&s->box_shadow_index) && i < ecs_vec_count(&s->fade_items); i ++) {
+        const ecs_map_val_t *found = ecs_map_get(&s->box_shadow_index,
+            ecs_vec_get_t(&s->fade_items, box_transition_item_t, i)->entity);
+        if (found) {
+            ecs_vec_get_t(&s->box_shadows, box_transition_box_shadow_t,
+                (int32_t)*found - 1)->fade = i;
+        }
+    }
+
+    if (ecs_map_count(&s->kept_box_shadow) || ecs_query_is_true(s->tagged_box_shadow)) {
+        box_transitions_retag(world, s, &s->kept_box_shadow, s->tagged_box_shadow,
+            TransitionBoxShadow);
     }
 }
 
@@ -132,7 +143,7 @@ void box_transitions_send_box_shadows(
             continue;
         }
 
-        box_transitions_fade_target(s, item->entity, p->time, &record.material);
+        box_transitions_fade_target(s, item->fade, p->time, &record.material);
         record.material.nodes[BOX_RENDER_TRANSITION_BOX_SHADOW] = item->node;
         record.material.nodes[BOX_RENDER_TRANSITION_BORDER] = item->node;
         box_transitions_leaving_target(s, &record.material);

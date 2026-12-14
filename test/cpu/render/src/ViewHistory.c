@@ -148,7 +148,8 @@ void ViewHistory_first_frame_invalid(void) {
     // renderer/views
     box_render_null_t *null;
     ecs_entity_t camera, view;
-    ecs_vec_t histories = {0};
+    ecs_vec_t histories;
+    ecs_vec_init_t(NULL, &histories, box_render_history_t, 0);
     ecs_world_t *world = history_world(&null, &camera, &view);
     box_render_temporal_t t = history_frame(world, null, &histories, view);
     test_bool(t.valid, false);
@@ -164,7 +165,8 @@ void ViewHistory_second_frame_valid(void) {
     // renderer/views
     box_render_null_t *null;
     ecs_entity_t camera, view;
-    ecs_vec_t histories = {0};
+    ecs_vec_t histories;
+    ecs_vec_init_t(NULL, &histories, box_render_history_t, 0);
     mat4 first;
     ecs_world_t *world = history_world(&null, &camera, &view);
     history_frame(world, null, &histories, view);
@@ -188,7 +190,8 @@ void ViewHistory_frame_index_counts_frames(void) {
     // renderer/views
     box_render_null_t *null;
     ecs_entity_t camera, view;
-    ecs_vec_t histories = {0};
+    ecs_vec_t histories;
+    ecs_vec_init_t(NULL, &histories, box_render_history_t, 0);
     ecs_world_t *world = history_world(&null, &camera, &view);
     uint32_t i;
     for (i = 0; i < 20; i ++) {
@@ -204,7 +207,8 @@ void ViewHistory_same_frame_twice(void) {
     // renderer/views
     box_render_null_t *null;
     ecs_entity_t camera, view;
-    ecs_vec_t histories = {0};
+    ecs_vec_t histories;
+    ecs_vec_init_t(NULL, &histories, box_render_history_t, 0);
     ecs_world_t *world = history_world(&null, &camera, &view);
     history_frame(world, null, &histories, view);
     box_render_temporal_t a = history_frame(world, null, &histories, view);
@@ -220,7 +224,8 @@ void ViewHistory_moving_camera_keeps_history(void) {
     // renderer/views
     box_render_null_t *null;
     ecs_entity_t camera, view;
-    ecs_vec_t histories = {0};
+    ecs_vec_t histories;
+    ecs_vec_init_t(NULL, &histories, box_render_history_t, 0);
     ecs_world_t *world = history_world(&null, &camera, &view);
     history_frame(world, null, &histories, view);
     int32_t i;
@@ -239,7 +244,8 @@ void ViewHistory_resize_resets(void) {
     // renderer/views
     box_render_null_t *null;
     ecs_entity_t camera, view;
-    ecs_vec_t histories = {0};
+    ecs_vec_t histories;
+    ecs_vec_init_t(NULL, &histories, box_render_history_t, 0);
     ecs_world_t *world = history_world(&null, &camera, &view);
     history_frame(world, null, &histories, view);
     history_frame(world, null, &histories, view);
@@ -262,7 +268,8 @@ void ViewHistory_camera_entity_resets(void) {
     // renderer/views
     box_render_null_t *null;
     ecs_entity_t camera, view;
-    ecs_vec_t histories = {0};
+    ecs_vec_t histories;
+    ecs_vec_init_t(NULL, &histories, box_render_history_t, 0);
     ecs_world_t *world = history_world(&null, &camera, &view);
     history_frame(world, null, &histories, view);
     history_frame(world, null, &histories, view);
@@ -283,7 +290,8 @@ void ViewHistory_projection_change_resets(void) {
     // renderer/views
     box_render_null_t *null;
     ecs_entity_t camera, view;
-    ecs_vec_t histories = {0};
+    ecs_vec_t histories;
+    ecs_vec_init_t(NULL, &histories, box_render_history_t, 0);
     Camera changes[4] = {
         {.fov = 50, .near_ = 0.1f},
         {.fov = 50, .near_ = 0.2f},
@@ -315,7 +323,8 @@ void ViewHistory_history_reset_resets(void) {
     // renderer/views
     box_render_null_t *null;
     ecs_entity_t camera, view;
-    ecs_vec_t histories = {0};
+    ecs_vec_t histories;
+    ecs_vec_init_t(NULL, &histories, box_render_history_t, 0);
     ecs_world_t *world = history_world(&null, &camera, &view);
     history_frame(world, null, &histories, view);
     history_frame(world, null, &histories, view);
@@ -337,7 +346,8 @@ void ViewHistory_history_reset_from_script(void) {
     // renderer/views
     box_render_null_t *null;
     ecs_entity_t camera, view;
-    ecs_vec_t histories = {0};
+    ecs_vec_t histories;
+    ecs_vec_init_t(NULL, &histories, box_render_history_t, 0);
     ecs_world_t *world = history_world(&null, &camera, &view);
     ecs_set_name(world, view, "main_view");
     history_frame(world, null, &histories, view);
@@ -355,7 +365,8 @@ void ViewHistory_two_views_independent(void) {
     // renderer/views
     box_render_null_t *null;
     ecs_entity_t camera, view;
-    ecs_vec_t histories = {0};
+    ecs_vec_t histories;
+    ecs_vec_init_t(NULL, &histories, box_render_history_t, 0);
     ecs_world_t *world = history_world(&null, &camera, &view);
     ecs_entity_t other = ecs_new(world);
     ecs_set(world, other, View, {.camera = camera, .order = 1});
@@ -384,7 +395,8 @@ void ViewHistory_sweep_drops_unrendered_view(void) {
     // renderer/views
     box_render_null_t *null;
     ecs_entity_t camera, view;
-    ecs_vec_t histories = {0};
+    ecs_vec_t histories;
+    ecs_vec_init_t(NULL, &histories, box_render_history_t, 0);
     ecs_world_t *world = history_world(&null, &camera, &view);
     history_frame(world, null, &histories, view);
     history_frame(world, null, &histories, view);

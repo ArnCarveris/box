@@ -18,7 +18,7 @@
  * building in it changes, so the status lamps see what changed.
  *
  * @param it Iterator over the buildings with their drill, crafter, category and consumer, with
- * OrePowerState and OrePowerAlloc, while playing
+ * OrePowerState, OrePowerAlloc and OrePowerConfig, while playing
  */
 static void OreWorkRates(
     ecs_iter_t *it)
@@ -29,7 +29,7 @@ static void OreWorkRates(
     const OrePowerState *power = ecs_field(it, OrePowerState, 5);
     const OrePowerAlloc *alloc = ecs_field(it, OrePowerAlloc, 6);
     bool consumer = ecs_field_is_set(it, 4), changed = false;
-    float step = ORE_CFG(it->world, "powerStep");
+    float step = ecs_field(it, OrePowerConfig, 8)->power_step;
     OreWorkRate next;
     int32_t i;
     for (i = 0; i < it->count; i ++) {
@@ -326,12 +326,12 @@ static float ore_work_glow(
  *
  * A light is lit while its building works (or has power, with power) and hold seconds after,
  * never in a blackout of a consumer. A blinking light blinks blink times the work rate a second
- * of play and snaps to its level; a steady one eases toward it at cfg.workLightRate.
+ * of play and snaps to its level; a steady one eases toward it at OreLampConfig.work_light_rate.
  *
  * Its emission and point light are only written when they change.
  *
- * @param it Iterator over the work lights, with OreClock and the work rate of their building,
- * while playing
+ * @param it Iterator over the work lights, with OreClock, the work rate of their building and
+ * OreLampConfig, while playing
  */
 static void OreWorkLights(
     ecs_iter_t *it)
@@ -343,7 +343,7 @@ static void OreWorkLights(
     const OreWorkRate *rate = ecs_field(it, OreWorkRate, 4);
     ecs_entity_t owner = ecs_field_src(it, 4), e;
     bool em_self = em && ecs_field_is_self(it, 1);
-    float alpha = glm_min(it->delta_time * ORE_CFG(it->world, "workLightRate"), 1.0f);
+    float alpha = glm_min(it->delta_time * ecs_field(it, OreLampConfig, 6)->work_light_rate, 1.0f);
     float mul = rate->value, phase, want, strength, glow;
     bool starved = rate->starved, running = mul > 0, lit;
     const Emissive *cur;
@@ -419,7 +419,8 @@ void ore_building_fx_import(
               .inout = EcsInOutNone, .oper = EcsOptional },
             { .id = ecs_id(OrePowerState), .src.id = ecs_id(OrePowerState), .inout = EcsIn },
             { .id = ecs_id(OrePowerAlloc), .src.id = ecs_id(OrePowerAlloc), .inout = EcsIn },
-            { .id = playing, .src.id = state }
+            { .id = playing, .src.id = state },
+            { .id = ecs_id(OrePowerConfig), .src.id = ecs_id(OrePowerConfig), .inout = EcsIn }
         },
         .query.cache_kind = EcsQueryCacheAuto,
         .callback = OreWorkRates
@@ -506,7 +507,8 @@ void ore_building_fx_import(
               .oper = EcsOptional },
             { .id = ecs_id(OreClock), .src.id = ecs_id(OreClock), .inout = EcsIn },
             { .id = ecs_id(OreWorkRate), .src.id = EcsUp, .trav = EcsChildOf, .inout = EcsIn },
-            { .id = playing, .src.id = state }
+            { .id = playing, .src.id = state },
+            { .id = ecs_id(OreLampConfig), .src.id = ecs_id(OreLampConfig), .inout = EcsIn }
         },
         .callback = OreWorkLights
     });

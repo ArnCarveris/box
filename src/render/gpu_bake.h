@@ -8,8 +8,104 @@
 #define BOX_RENDER_GPU_BAKE_H
 
 #include "gpu_environment.h"
+#include "shadows.h"
+#include "packet_probe.h"
+
+/** Axis of a ZH3 probe: the normalized luminance (0.2126, 0.7152, 0.0722) of its band 1
+ * coefficients E1..E3 in Sloan's order (y, z, x), +z when its length is below
+ * BOX_RENDER_ZH3_AXIS_EPSILON, as zh3_axis() of etc/shaders/include/sh.wgsl.
+ *
+ * @param band1 E1, E2 and E3, linear rgb: 3 rows
+ * @param out Receives the axis
+ */
+void box_render_zh3_axis(
+    const float band1[][4],
+    float out[3]);
+
+/** Pack L2 SH irradiance into ZH3: bands 0 and 1 as they are, and per channel the projection
+ * z = sum_m E_2m y_m of band 2 onto y_m = sqrt(4 pi / 5) Y_2m(axis).
+ *
+ * @param sh The L2 coefficients, linear rgb, w unused
+ * @param out Receives the ZH3 probe
+ */
+void box_render_sh_to_zh3(
+    const float sh[BOX_RENDER_SH_COEFFICIENTS][4],
+    float out[BOX_RENDER_ZH3_VECTORS][4]);
 
 #ifdef BOX_RENDER_WGPU
+
+/** Uniforms of a probe volume, as Volume of etc/shaders/include/probes.wgsl, followed by the
+ * frame of an area grid as AreaVolume reads it */
+typedef struct box_gpu_volume_uniforms_t {
+    float origin[4];                /**< First probe, w is the spacing */
+    uint32_t size[4];               /**< Probes per axis, w is 1 when views sample the probes, 2
+                                     *   for an area grid in the frame of its rows */
+    float rows[3][4];               /**< World to grid frame rows of an area grid */
+    float area[4];                  /**< Its area in the shading block, portals, blend */
+    float portals[BOX_RENDER_AREA_PORTALS * BOX_RENDER_AREA_PORTAL][4]; /**< Its portals */
+} box_gpu_volume_uniforms_t;
+
+/** A bind group of a probe volume with an area grid that views sample with it */
+typedef struct box_gpu_volume_pair_t {
+    const struct box_gpu_volume_t *scene; /**< Volume of the scene, or the 1x1x1 volume */
+    uint32_t scene_buffer;          /**< Its probe buffer */
+    const struct box_gpu_volume_t *area; /**< The area grid */
+    uint32_t area_buffer;           /**< Its probe buffer */
+    WGPUBindGroup group;            /**< The group, as group 3 */
+} box_gpu_volume_pair_t;
+
+/** An irradiance probe volume: grid uniforms, two buffers with the SH of every probe, which
+ * the passes of a bake read and write in turn, the validity mask and the visibility maps */
+typedef struct box_gpu_volume_t {
+    WGPUBuffer grid;                /**< box_gpu_volume_uniforms_t */
+    WGPUBuffer probes[2];           /**< BOX_RENDER_ZH3_VECTORS vec4 per probe */
+    WGPUBuffer valid;               /**< A byte per cell, a bit per corner probe views sample */
+    WGPUBuffer visibility;          /**< BOX_GPU_VISIBILITY_TEXELS packed halves per probe */
+    uint32_t count;                 /**< Probes of the volume */
+    float spacing;                  /**< World units between neighbouring probes */
+    double origin[3];               /**< World position of the first probe, relative to the
+                                     *   origin of the world */
+    uint32_t size[3];               /**< Probes per axis */
+    bool turned;                    /**< An area grid in the frame of its rows, its origin in
+                                     *   that frame */
+    box_gpu_volume_uniforms_t frame; /**< rows, area and portals of an area grid */
+    WGPUBindGroup group[2];         /**< Binds the grid, a probe buffer, the mask and the
+                                     *   visibility as group 3 */
+} box_gpu_volume_t;
+
+/** The irradiance probe volumes */
+typedef struct box_gpu_probe_volumes_t {
+    WGPUBindGroupLayout layout;     /**< Binds the probe volume and the area grid a view
+                                     *   samples */
+    ecs_map_t map;                  /**< Handle to box_gpu_volume_t */
+    ecs_vec_t pairs;                /**< box_gpu_volume_pair_t, groups of a volume with an area
+                                     *   grid, released when a volume is */
+    box_gpu_volume_t *none;         /**< 1x1x1 volume of the views that use the hemisphere */
+} box_gpu_probe_volumes_t;
+
+/** The compute pipelines of the reflection cubes, in the set of box_gpu_reflections_t */
+typedef enum box_gpu_reflect_pipeline_t {
+    BOX_GPU_REFLECT_STORE,          /**< Stores the faces of an atlas into mip 0 of the cubes */
+    BOX_GPU_REFLECT_MIP,            /**< Box filters a mip level into the next */
+    BOX_GPU_REFLECT_PREFILTER,      /**< GGX prefilters the source cubes into a mip level */
+    BOX_GPU_REFLECT_PIPELINES       /**< Pipelines of the set */
+} box_gpu_reflect_pipeline_t;
+
+/** The reflection probe cubemaps and the passes that store, mip and prefilter them */
+typedef struct box_gpu_reflections_t {
+    ecs_map_t map;                  /**< Handle to box_gpu_reflect_t */
+    WGPUBindGroupLayout store_layout; /**< Binds a face atlas and mip 0 of a cube array */
+    WGPUPipelineLayout store_pipeline_layout; /**< Pipeline layout of the store */
+    WGPUBindGroupLayout mip_layout; /**< Binds two mip levels of a cube array */
+    WGPUPipelineLayout mip_pipeline_layout; /**< Pipeline layout of the mip pass */
+    WGPUBindGroupLayout prefilter_layout; /**< Binds the source cubes and a mip level */
+    WGPUPipelineLayout prefilter_pipeline_layout; /**< Pipeline layout of the prefilter */
+    box_gpu_compute_set_t pipelines; /**< Pipeline of each box_gpu_reflect_pipeline_t, of the
+                                     *   bake shader */
+    WGPUSampler sampler;            /**< Trilinear sampler of the source cubes */
+    box_gpu_reflect_t *source;      /**< Source cubes of a chunk, NULL before the first */
+    box_gpu_reflect_t *none;        /**< One black slot, bound by views without probes */
+} box_gpu_reflections_t;
 
 /** Probes captured by one command buffer at most */
 #define BOX_GPU_BAKE_CHUNK (128)
@@ -39,23 +135,9 @@ typedef enum box_gpu_bake_kind_t {
     BOX_GPU_BAKE_KINDS              /**< Kinds of captures */
 } box_gpu_bake_kind_t;
 
-/** State of a timestamp readback */
-typedef enum box_gpu_bake_readback_state_t {
-    BOX_GPU_BAKE_FREE,              /**< Unused */
-    BOX_GPU_BAKE_RECORDED,          /**< The timestamps are recorded before the captures of the
-                                     *   packet, which turn them written */
-    BOX_GPU_BAKE_WRITTEN,           /**< The timestamps are submitted, resolved once the queue
-                                     *   finished them */
-    BOX_GPU_BAKE_COPIED,            /**< The copy is submitted, mapped at the next capture */
-    BOX_GPU_BAKE_MAPPING,           /**< Waiting for the map */
-    BOX_GPU_BAKE_MAPPED,            /**< Mapped, the timestamps can be read */
-    BOX_GPU_BAKE_FAILED             /**< The map failed */
-} box_gpu_bake_readback_state_t;
-
 /** A copy of the two timestamps around the captures of a packet */
 typedef struct box_gpu_bake_readback_t {
-    WGPUBuffer buffer;              /**< Mappable copy of the resolved timestamps */
-    int32_t state;                  /**< box_gpu_bake_readback_state_t */
+    box_gpu_readback_t copy;        /**< Mappable copy of the resolved timestamps */
     bool finished;                  /**< The queue finished the commands of the timestamps */
     int32_t probes;                 /**< Probes the measured captures held, or environments
                                      *   processed */
@@ -185,6 +267,7 @@ typedef struct box_gpu_bake_set_t {
     WGPUTexture depth;              /**< Depth32float atlas of the faces */
     WGPUTextureView depth_view;     /**< View the faces render into */
     WGPUTextureView depth_read;     /**< Depth aspect view the projection reads */
+    box_gpu_group_t project_group;  /**< Binds the atlas and the probes of the projection */
 } box_gpu_bake_set_t;
 
 /** The captures of one bake or reflection batch: what their faces render and where they go */
@@ -212,17 +295,22 @@ typedef struct box_gpu_bake_pass_t {
                                      *   that covers every fragment (View.reflection.z) */
 } box_gpu_bake_pass_t;
 
+/** The compute pipelines of the bake shader the captures use, in the set of box_gpu_bake_t */
+typedef enum box_gpu_bake_pipeline_t {
+    BOX_GPU_BAKE_PROJECT,           /**< Projection */
+    BOX_GPU_BAKE_CULL,              /**< Cull */
+    BOX_GPU_BAKE_BOUNDS,            /**< Block bounds */
+    BOX_GPU_BAKE_PIPELINES          /**< Pipelines of the set */
+} box_gpu_bake_pipeline_t;
+
 struct box_gpu_bake_t {
     WGPUBindGroupLayout layout;     /**< Bind group layout of the projection */
     WGPUPipelineLayout pipeline_layout; /**< Pipeline layout of the projection */
-    WGPUComputePipeline project;    /**< Projection pipeline, NULL until the shader exists */
     WGPUBindGroupLayout cull_layout; /**< Bind group layout of the cull */
     WGPUPipelineLayout cull_pipeline_layout; /**< Pipeline layout of the cull */
-    WGPUComputePipeline cull;       /**< Cull pipeline, NULL until the shader exists */
     WGPUBindGroupLayout bounds_layout; /**< Bind group layout of the block bounds */
     WGPUPipelineLayout bounds_pipeline_layout; /**< Pipeline layout of the block bounds */
-    WGPUComputePipeline bounds;     /**< Block bounds pipeline, NULL until the shader exists */
-    int32_t revision;               /**< Revision of the shader the pipelines were made with */
+    box_gpu_compute_set_t pipelines; /**< Pipeline of each box_gpu_bake_pipeline_t */
     WGPUBuffer jobs;                /**< box_gpu_bake_job_t of the batches, page by page */
     uint64_t jobs_size;             /**< Bytes of jobs */
     WGPUBuffer runs;                /**< box_gpu_bake_run_uniforms_t of the pages, a stride apart */
@@ -237,8 +325,8 @@ struct box_gpu_bake_t {
     uint64_t args_size;             /**< Bytes of args */
     WGPUBuffer lists;               /**< Slots of the listed batches */
     uint64_t lists_size;            /**< Bytes of lists */
-    WGPUBindGroup cull_group;       /**< Binds the buffers of the cull, NULL when they changed */
-    WGPUBindGroup bounds_group;     /**< Binds the buffers of the block bounds, as cull_group */
+    box_gpu_group_t cull_group;     /**< Binds the buffers of the cull */
+    box_gpu_group_t bounds_group;   /**< Binds the buffers of the block bounds */
     bool bounds_stale;              /**< The next chunk takes the bounds of the blocks */
     uint32_t bounds_volume;         /**< Volume whose bake the bounds were taken for, 0 for none */
     uint32_t bounds_generation;     /**< Generation of that bake */
@@ -380,14 +468,15 @@ bool box_gpu_bake_ready(
     box_gpu_t *gpu,
     box_gpu_bake_t *b);
 
-/** Create the layout of the probe volumes and the volume of views without one.
+/** Create the probe volume state of the backend: the layout of the probe volumes and the
+ * volume of views without one.
  *
  * @param gpu The backend
  */
 void box_gpu_volume_init(
     box_gpu_t *gpu);
 
-/** Release the probe volumes and their layout.
+/** Release the probe volumes, their layout and the probe volume state.
  *
  * @param gpu The backend
  */
@@ -427,14 +516,15 @@ WGPUBindGroup box_gpu_volume_group(
     box_gpu_t *gpu,
     const box_render_view_t *v);
 
-/** Create the layouts of the reflection cubemap passes.
+/** Create the reflection state of the backend with the layouts of the reflection cubemap
+ * passes.
  *
  * @param gpu The backend
  */
 void box_gpu_reflect_init(
     box_gpu_t *gpu);
 
-/** Release the reflection cubemaps, their pipelines and layouts.
+/** Release the reflection cubemaps, their pipelines, layouts and the reflection state.
  *
  * @param gpu The backend
  */
@@ -467,19 +557,6 @@ void box_gpu_reflect_apply(
 const box_gpu_reflect_t* box_gpu_reflect_of(
     box_gpu_t *gpu,
     const box_render_view_t *v);
-
-/** Request the store, mip and prefilter pipelines from the module of the bake shader.
- *
- * @param gpu The backend
- * @param module The module
- * @param next Receives the store, mip and prefilter pipelines, NULL while one is created
- * @param current Receives the fields they replace
- */
-void box_gpu_reflect_pipelines(
-    box_gpu_t *gpu,
-    WGPUShaderModule module,
-    WGPUComputePipeline *next,
-    WGPUComputePipeline **current);
 
 /** Create a cube array and its views: the slots of a scene with mips down to
  * BOX_GPU_REFLECT_MIN_MIP texels and their SH, or source cubes with a full mip chain.
@@ -527,7 +604,7 @@ void box_gpu_reflect_release(
  * @return Whether the bake shader made them
  */
 bool box_gpu_reflect_ready(
-    const box_gpu_t *gpu);
+    box_gpu_t *gpu);
 
 /** Record into a compute pass the reflect_mip dispatches that box filter each mip level of a
  * cube array from the level above, level 1 to the last.

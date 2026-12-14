@@ -7,9 +7,9 @@
 // their OreDroneRotor), hull/eye (Light) and weld (OreDroneWeld, the nozzle of the arm, where the
 // WeldSparks come out while it repairs).
 //
-// A placed drone pad parks four instances as its children (its OreDroneBay), each with an
-// OreDrone; their flight and repair constants are cfg.drone* (apps/oreelse/src/drones.c). The
-// drones set the speed of the rotors' spinners (OreDroneRotors): up to cfg.droneRotor in flight,
+// A placed drone pad parks four instances as its children (its OreDroneBay), each with an OreDrone;
+// their flight and repair constants are OreDroneConfig (apps/oreelse/src/drones.c). The drones set
+// the speed of the rotors' spinners (OreDroneRotors): up to OreDroneConfig.drone_rotor in flight,
 // the odd rotors the other way, and 0 docked; the spinners turn them at the work rate of the pad.
 
 using box.transform

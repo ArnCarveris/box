@@ -298,3 +298,61 @@ void PickClip_picking_follows_clip(void) {
 
     ecs_fini(world);
 }
+
+void PickClip_picking_follows_clip_away_from_origin(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
+
+    test_assert(ecs_script(world, { .code = SF_PROBE
+        "hud {\n"
+        "  Scene: {}\n"
+        "  camera {\n"
+        "    Position: {3000, 0, 100}\n"
+        "    Camera: {ortho: true, ortho_scale: 1}\n"
+        "  }\n"
+        "  behind {\n"
+        "    Position: {3030, 0, 0}\n"
+        "    Rect: {40, 40}\n"
+        "    Interactive\n"
+        "    Probe: {}\n"
+        "  }\n"
+        "  panel {\n"
+        "    Position: {2990, 0, 0}\n"
+        "    Rect: {40, 40}\n"
+        "    ClipChildren\n"
+        "    child {\n"
+        "      Position: {0, 0, 0}\n"
+        "      Rect: {120, 20}\n"
+        "      Interactive\n"
+        "      Probe: {}\n"
+        "    }\n"
+        "  }\n"
+        "}\n"
+        "hud_view {\n"
+        "  View: {camera: hud.camera}\n"
+        "}\n" }) != 0);
+
+    ecs_entity_t behind = ecs_lookup(world, "hud.behind");
+    ecs_entity_t child = ecs_lookup(world, "hud.panel.child");
+    test_assert(behind != 0);
+    test_assert(child != 0);
+    ecs_progress(world, 0);
+
+    ecs_entity_t s = ecs_shell_session_init(world, NULL);
+    sf_click(world, s, "mouse_click left [640, 360]");
+    test_int(sf_clicks(world, child), 1);
+    test_int(sf_clicks(world, behind), 0);
+
+    sf_click(world, s, "mouse_click left [670, 360]");
+    test_int(sf_clicks(world, child), 1);
+    test_int(sf_clicks(world, behind), 1);
+
+    sf_click(world, s, "mouse_click left [580, 360]");
+    test_int(sf_clicks(world, child), 1);
+    test_int(sf_clicks(world, behind), 1);
+
+    ecs_fini(world);
+}

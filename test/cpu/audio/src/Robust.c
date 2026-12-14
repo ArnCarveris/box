@@ -73,7 +73,7 @@ void Robust_nan_stereo(void) {
 
 void Robust_nan_commands(void) {
     // audio/robust
-    box_audio_route_t routes[] = { AUDIO_ROUTE(1, 0, 0), AUDIO_MASTER };
+    box_audio_route_t routes[] = { BOX_AUDIO_ROUTE(1, 0, 0), BOX_AUDIO_ROUTE_MASTER };
     box_audio_core_t *core = audio_new();
     audio_sine(audio_sound_a, 4000, 200, 0.5f);
     test_assert(box_audio_core_sound(core, 1, audio_sound_a, 4000, 1, NAN));
@@ -188,7 +188,8 @@ void Robust_odd_frames(void) {
 
 void Robust_one_frame_at_a_time(void) {
     // audio/robust
-    box_audio_route_t routes[] = { AUDIO_ROUTE(1, 0, 2), AUDIO_OUT(2, 0), AUDIO_MASTER };
+    box_audio_route_t routes[] = { BOX_AUDIO_ROUTE(1, 0, 2), BOX_AUDIO_ROUTE_OUT(2, 0),
+        BOX_AUDIO_ROUTE_MASTER };
     box_audio_core_t *core;
     int32_t pass, i;
     audio_sine(audio_sound_a, 4800, 220, 0.6f);

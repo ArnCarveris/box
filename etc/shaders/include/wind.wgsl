@@ -40,6 +40,7 @@
 #pragma once
 
 #include "wind_gust.wgsl"
+#include "math.wgsl"
 
 // Relative amplitudes of the sway along and across the wind (BOX_RENDER_WIND_SWAY and
 // BOX_RENDER_WIND_CROSS).
@@ -115,12 +116,6 @@ struct WindMove {
     turn: vec4f,
 };
 
-// A vector turned by a unit quaternion.
-fn wind_rotate(v: vec3f, q: vec4f) -> vec3f {
-    let t = 2.0 * cross(q.xyz, v);
-    return v + q.w * t + cross(q.xyz, t);
-}
-
 // The turn by a then by b, as one unit quaternion.
 fn wind_compose(b: vec4f, a: vec4f) -> vec4f {
     return vec4f(b.w * a.xyz + a.w * b.xyz + cross(b.xyz, a.xyz), b.w * a.w - dot(b.xyz, a.xyz));
@@ -134,11 +129,8 @@ fn wind_pivots(m: Material) -> bool {
 // Phase of a branch, 0..1, hashed from the bits of its snapped object space pivot, so the
 // vertices of a branch and of its descendants (which decode the same pivot) agree.
 fn wind_branch_phase(pivot: vec3f) -> f32 {
-    var h = dot(bitcast<vec3u>(pivot), vec3u(0x8da6b343u, 0xd8163841u, 0xcb1ab31fu));
-    h = (h ^ (h >> 16u)) * 0x7feb352du;
-    h = (h ^ (h >> 15u)) * 0x846ca68bu;
-    h = h ^ (h >> 16u);
-    return f32(h >> 8u) / 16777216.0;
+    let h = dot(bitcast<vec3u>(pivot), vec3u(0x8da6b343u, 0xd8163841u, 0xcb1ab31fu));
+    return f32(hash_lowbias32(h) >> 8u) / 16777216.0;
 }
 
 // How much the local gust stirs a branch or a leaf, 0..1: the gust factor g over its top
@@ -263,7 +255,7 @@ fn wind_move(world: vec3f, model: mat4x4f, m: Material, absolute: RenderOrigin) 
             let rest = cells[k] / WIND_GRID;
             let pivot = (model * vec4f(rest, 1.0)).xyz;
             let turn = wind_turn(pivot, at, stiffness[k], wind_branch_phase(rest), g, m, w);
-            moved = pivot + wind_rotate(moved - pivot, turn);
+            moved = pivot + quat_rotate(turn, moved - pivot);
             o.turn = wind_compose(turn, o.turn);
         }
         o.offset += moved - world;

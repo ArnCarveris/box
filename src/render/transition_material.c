@@ -14,6 +14,8 @@
 #include "draw_order.h"
 #include "draw_transition.h"
 #include "transitions.h"
+#include "packet_material.h"
+#include "packet_transition.h"
 #include <stddef.h>
 
 void box_draws_transition_target(

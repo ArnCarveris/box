@@ -13,6 +13,7 @@
 
 #include "gpu_display.h"
 #include "gpu_effects.h"
+#include "packet_effect.h"
 
 void box_gpu_display_uniforms(
     box_gpu_t *gpu,
@@ -76,18 +77,21 @@ void box_gpu_display_copy(
     const box_render_view_t *v,
     int32_t slot)
 {
-    box_gpu_effects_t *fx = gpu->effects;
     ecs_entity_t exposure = box_gpu_fx_view_exposure(packet, v);
+    const box_gpu_view_state_t *vs = NULL;
     int32_t i;
-    if (!fx || !exposure || !gpu->view_buffer) {
+    for (i = 0; i < ecs_vec_count(&t->views) && !vs; i ++) {
+        const box_gpu_view_state_t *s = *ecs_vec_get_t(&t->views, box_gpu_view_state_t*, i);
+        vs = s->view == v->view ? s : NULL;
+    }
+
+    if (!vs || !exposure || !gpu->view_buffer) {
         goto done;
     }
 
-    for (i = 0; i < ecs_vec_count(&fx->states); i ++) {
-        box_gpu_fx_state_t *s = *ecs_vec_get_t(&fx->states, box_gpu_fx_state_t*, i);
-        if (s->target != t->handle || s->view != v->view || s->effect != exposure ||
-            s->kind != BOX_GPU_FX_MEASURE || !s->exposure)
-        {
+    for (i = 0; i < ecs_vec_count(&vs->effects); i ++) {
+        box_gpu_fx_state_t *s = *ecs_vec_get_t(&vs->effects, box_gpu_fx_state_t*, i);
+        if (s->effect != exposure || s->kind != BOX_GPU_FX_MEASURE || !s->exposure) {
             continue;
         }
 

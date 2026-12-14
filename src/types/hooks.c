@@ -45,7 +45,7 @@ static void box_owned_free(
     }
 }
 
-/** Zero the owned members of one value so it no longer owns them.
+/** Reset the owned members of one value to empty vecs and NULL strings that it does not own.
  *
  * @param owned The owned members of the type
  * @param value The value
@@ -59,7 +59,7 @@ static void box_owned_clear(
         const box_owned_t *m = &owned->members[i].m;
         void *ptr = ECS_OFFSET(value, m->offset);
         if (m->elem_size) {
-            ecs_os_memset_t(ptr, 0, ecs_vec_t);
+            ecs_vec_init(NULL, ptr, m->elem_size, 0);
         } else {
             *(char**)ptr = NULL;
         }
@@ -90,11 +90,30 @@ static void box_owned_dup(
             } else if (v->array) {
                 *v = ecs_vec_copy(NULL, v, m->elem_size);
             } else {
-                ecs_os_memset_t(v, 0, ecs_vec_t);
+                ecs_vec_init(NULL, v, m->elem_size, 0);
             }
         } else {
             *(char**)ptr = ecs_os_strdup(*(char**)ptr);
         }
+    }
+}
+
+/** Construct zeroed values with empty owned vecs.
+ *
+ * @param ptr The values
+ * @param count Number of values
+ * @param ti Type info
+ */
+static void box_owned_ctor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    const box_owned_hooks_t *owned = ti->hooks.lifecycle_ctx;
+    int32_t i;
+    ecs_os_memset(ptr, 0, ti->size * count);
+    for (i = 0; i < count; i ++) {
+        box_owned_clear(owned, ECS_ELEM(ptr, ti->size, i));
     }
 }
 
@@ -198,7 +217,7 @@ void box_types_owned_hooks(
     }
 
     ecs_set_hooks_id(world, component, &(ecs_type_hooks_t){
-        .ctor = flecs_default_ctor,
+        .ctor = box_owned_ctor,
         .dtor = box_owned_dtor,
         .copy = box_owned_copy,
         .move = box_owned_move,
@@ -371,12 +390,25 @@ void box_types_default_hooks(
     const void *value)
 {
     const ecs_type_info_t *ti = ecs_get_type_info(world, component);
+    void *ctx;
     ecs_assert(ti != NULL, ECS_INVALID_PARAMETER, NULL);
     ecs_assert(!ti->hooks.ctx, ECS_INVALID_OPERATION,
         "a default value needs the hooks ctx of the component");
+    ctx = ecs_os_memdup(value, ti->size);
+    if (ti->hooks.ctor == box_owned_ctor) {
+        const box_owned_hooks_t *owned = ti->hooks.lifecycle_ctx;
+        int32_t i;
+        for (i = 0; i < owned->count; i ++) {
+            const box_owned_t *m = &owned->members[i].m;
+            if (m->elem_size) {
+                ecs_vec_init_if(ECS_OFFSET(ctx, m->offset), m->elem_size);
+            }
+        }
+    }
+
     ecs_set_hooks_id(world, component, &(ecs_type_hooks_t){
         .ctor = box_default_ctor,
-        .ctx = ecs_os_memdup(value, ti->size),
+        .ctx = ctx,
         .ctx_free = box_default_free
     });
 }

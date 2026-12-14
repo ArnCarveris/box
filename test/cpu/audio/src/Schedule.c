@@ -361,7 +361,7 @@ void Schedule_stop_cancels(void) {
 static void schedule_workload(
     box_audio_core_t *core)
 {
-    box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_MASTER };
+    box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_MASTER };
     box_audio_writer_t w;
     uint32_t i;
     audio_sine(audio_sound_a, 4000, 220, 0.4f);
@@ -485,7 +485,7 @@ void Schedule_cancel_bus_set(void) {
 void Schedule_effect_params_at_frame(void) {
     // audio/schedule
     box_audio_core_t *core = schedule_core();
-    box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_MASTER };
+    box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_MASTER };
     float params[BOX_AUDIO_EFFECT_PARAMS] = {0};
     box_audio_writer_t w;
     int32_t m = 3000;

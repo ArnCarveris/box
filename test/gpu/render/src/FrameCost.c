@@ -53,13 +53,13 @@ void FrameCost_compute_passes_share_a_pass(void) {
     }
 
     test_bool(box_render_gpu_stats(world, &after), true);
-    int32_t frames = after.packets - before.packets;
+    int32_t frames = after.count.packets - before.count.packets;
     test_int(frames, 3);
-    test_int(after.api_compute_passes - before.api_compute_passes, 2 * frames);
-    test_assert(after.cull_dispatches - before.cull_dispatches >= 4 * frames);
-    test_assert(after.api_dispatches - before.api_dispatches >
-        after.api_compute_passes - before.api_compute_passes);
-    test_int(after.cull_passes - before.cull_passes, 0);
+    test_int(after.count.api.compute_passes - before.count.api.compute_passes, 2 * frames);
+    test_assert(after.count.cull_dispatches - before.count.cull_dispatches >= 4 * frames);
+    test_assert(after.count.api.dispatches - before.count.api.dispatches >
+        after.count.api.compute_passes - before.count.api.compute_passes);
+    test_int(after.count.cull_passes - before.count.cull_passes, 0);
 
     int64_t start = ecs_get_world_info(world)->frame_count_total + 3;
     const CullStatus *status = NULL;
@@ -92,11 +92,11 @@ void FrameCost_compute_passes_share_a_pass(void) {
     }
 
     test_bool(box_render_gpu_stats(world, &detail), true);
-    frames = detail.packets - before.packets;
+    frames = detail.count.packets - before.count.packets;
     test_int(frames, 3);
-    test_assert(detail.api_compute_passes - before.api_compute_passes >= 2 * frames);
-    if (detail.cull_passes > before.cull_passes) {
-        test_int(detail.api_compute_passes - before.api_compute_passes, 3 * frames);
+    test_assert(detail.count.api.compute_passes - before.count.api.compute_passes >= 2 * frames);
+    if (detail.count.cull_passes > before.count.cull_passes) {
+        test_int(detail.count.api.compute_passes - before.count.api.compute_passes, 3 * frames);
     }
 
     ecs_fini(world);
@@ -137,9 +137,9 @@ void FrameCost_target_cleared_by_first_pass(void) {
     }
 
     test_bool(box_render_gpu_stats(world, &with_view), true);
-    test_int(with_view.packets - before.packets, 4);
-    int32_t drawn = with_view.api_render_passes - before.api_render_passes;
-    test_assert(with_view.forward_passes - before.forward_passes == 4);
+    test_int(with_view.count.packets - before.count.packets, 4);
+    int32_t drawn = with_view.count.api.render_passes - before.count.api.render_passes;
+    test_assert(with_view.count.forward_passes - before.count.forward_passes == 4);
 
     ecs_delete(world, view);
     for (int32_t i = 0; i < 4; i ++) {
@@ -154,9 +154,9 @@ void FrameCost_target_cleared_by_first_pass(void) {
     }
 
     test_bool(box_render_gpu_stats(world, &without_view), true);
-    test_int(without_view.packets - before.packets, 4);
-    test_int(without_view.forward_passes - before.forward_passes, 0);
-    int32_t cleared = without_view.api_render_passes - before.api_render_passes;
+    test_int(without_view.count.packets - before.count.packets, 4);
+    test_int(without_view.count.forward_passes - before.count.forward_passes, 0);
+    int32_t cleared = without_view.count.api.render_passes - before.count.api.render_passes;
     test_assert(cleared >= 4);
     test_int(drawn, cleared);
 
@@ -208,7 +208,7 @@ void FrameCost_atmosphere_passes_only_when_changed(void) {
 
     box_render_gpu_stats_t s0, s1, s2, s3;
     test_bool(box_render_gpu_stats(world, &s0), true);
-    test_assert(s0.atmosphere_views >= 1);
+    test_assert(s0.count.atmosphere_views >= 1);
     for (int32_t i = 0; i < 4; i ++) {
         ecs_progress(world, 0);
         box_render_sync(world);
@@ -228,15 +228,16 @@ void FrameCost_atmosphere_passes_only_when_changed(void) {
     }
 
     test_bool(box_render_gpu_stats(world, &s3), true);
-    test_int(s1.packets - s0.packets, 4);
-    test_int(s2.packets - s1.packets, 4);
-    test_int(s3.packets - s2.packets, 4);
-    int32_t still = s1.api_dispatches - s0.api_dispatches;
-    int32_t moving = s2.api_dispatches - s1.api_dispatches;
-    int32_t again = s3.api_dispatches - s2.api_dispatches;
+    test_int(s1.count.packets - s0.count.packets, 4);
+    test_int(s2.count.packets - s1.count.packets, 4);
+    test_int(s3.count.packets - s2.count.packets, 4);
+    int32_t still = s1.count.api.dispatches - s0.count.api.dispatches;
+    int32_t moving = s2.count.api.dispatches - s1.count.api.dispatches;
+    int32_t again = s3.count.api.dispatches - s2.count.api.dispatches;
     test_int(moving - still, 2 * 4);
     test_int(again, still);
-    test_assert(s2.api_writes - s1.api_writes > s1.api_writes - s0.api_writes);
+    test_assert(s2.count.api.writes - s1.count.api.writes >
+        s1.count.api.writes - s0.count.api.writes);
 
     ecs_fini(world);
 }
@@ -287,10 +288,10 @@ void FrameCost_cull_uploads_only_when_changed(void) {
     }
 
     test_bool(box_render_gpu_stats(world, &s2), true);
-    test_int(s1.packets - s0.packets, 4);
-    test_int(s2.packets - s1.packets, 4);
-    int32_t still = s1.api_writes - s0.api_writes;
-    int32_t moving = s2.api_writes - s1.api_writes;
+    test_int(s1.count.packets - s0.count.packets, 4);
+    test_int(s2.count.packets - s1.count.packets, 4);
+    int32_t still = s1.count.api.writes - s0.count.api.writes;
+    int32_t moving = s2.count.api.writes - s1.count.api.writes;
     test_assert(moving >= still + 4);
 
     ecs_set(world, camera, Rotation, {0, glm_rad(76), 0});

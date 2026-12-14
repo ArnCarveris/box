@@ -462,7 +462,7 @@ box_gpu_portal_test_t* box_gpu_portal_stencil_tests(
     result = ecs_os_malloc_n(box_gpu_portal_test_t, cv->draw_count);
     for (i = 0; i < cv->draw_count; i ++) {
         const box_gpu_cull_draw_t *d = ecs_vec_get_t(
-            &gpu->cull.draws, box_gpu_cull_draw_t, cv->first_draw + i);
+            &gpu->cull->draws, box_gpu_cull_draw_t, cv->first_draw + i);
         const box_render_batch_t *b = ecs_vec_get_t(
             &packet->batches, box_render_batch_t, d->batch);
 

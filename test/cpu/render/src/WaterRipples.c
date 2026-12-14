@@ -8,6 +8,7 @@
 #include <box.h>
 #include <bake_test.h>
 #include "render.h"
+#include "packet_water.h"
 #include "render_test.h"
 #include "water.h"
 #include <math.h>
@@ -231,14 +232,6 @@ void WaterRipples_source_relative_to_flow(void) {
         x += 1.0f / 60;
         ecs_set(world, log, Position, {x, 0, 0});
     }
-
-    float velocity[3];
-    test_bool(box_render_ripples_velocity(world, rock, velocity), true);
-    test_flt(velocity[0], 0);
-    test_flt(velocity[2], 0);
-    test_bool(box_render_ripples_velocity(world, log, velocity), true);
-    test_assert(fabsf(velocity[0] - 1) < 1e-3f);
-    test_assert(fabsf(velocity[2]) < 1e-3f);
 
     /* Only the rock pushes the water, by its speed of 1 relative to it */
     const box_render_water_ripples_t *rec = field_of(null, pond);

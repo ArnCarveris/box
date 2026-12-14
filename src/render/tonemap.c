@@ -1,9 +1,9 @@
 /**
  * @file render/tonemap.c
- * @brief The Tony McMapface LUT and the C twins of the tone map operators of tonemap.wgsl.
+ * @brief The Tony McMapface LUT and the C twin of its tone map operator in tonemap.wgsl.
  *
  * The LUT is read from its DDS file: a DX10 header that declares a 48^3 RGB9E5 volume, then the
- * texels. The twins map one color as the shader does, for tests and tools.
+ * texels. The twin maps one color as the shader does, for the tests.
  */
 
 #include "render.h"
@@ -98,77 +98,3 @@ done:
     return result;
 }
 
-void box_render_rgb9e5_decode(
-    uint32_t texel,
-    float *out)
-{
-    int32_t exponent = (int32_t)(texel >> 27) - 15 - 9;
-    float scale = ldexpf(1.0f, exponent);
-    out[0] = (float)(texel & 0x1FFu) * scale;
-    out[1] = (float)((texel >> 9) & 0x1FFu) * scale;
-    out[2] = (float)((texel >> 18) & 0x1FFu) * scale;
-}
-
-void box_render_tonemap_pbr_neutral(
-    const float *in,
-    float *out)
-{
-    const float start = 0.8f - 0.04f, desaturation = 0.15f;
-    float c[3], low, offset, peak, d, new_peak, g;
-    int32_t i;
-    for (i = 0; i < 3; i ++) {
-        c[i] = glm_max(in[i], 0.0f);
-    }
-
-    low = glm_min(c[0], glm_min(c[1], c[2]));
-    offset = low < 0.08f ? low - 6.25f * low * low : 0.04f;
-    for (i = 0; i < 3; i ++) {
-        c[i] -= offset;
-    }
-
-    peak = glm_max(c[0], glm_max(c[1], c[2]));
-    if (peak >= start) {
-        d = 1.0f - start;
-        new_peak = 1.0f - d * d / (peak + d - start);
-        g = 1.0f - 1.0f / (desaturation * (peak - new_peak) + 1.0f);
-        for (i = 0; i < 3; i ++) {
-            c[i] *= new_peak / peak;
-            c[i] += (new_peak - c[i]) * g;
-        }
-    }
-
-    for (i = 0; i < 3; i ++) {
-        out[i] = c[i];
-    }
-}
-
-void box_render_tonemap_tony(
-    const uint32_t *lut,
-    const float *in,
-    float *out)
-{
-    const int32_t n = BOX_RENDER_TONY_SIZE;
-    int32_t lo[3], hi[3], i, corner;
-    float f[3];
-    for (i = 0; i < 3; i ++) {
-        float c = glm_max(in[i], 0.0f);
-        float p = glm_clamp(c / (c + 1.0f), 0.0f, 1.0f) * (float)(n - 1);
-        lo[i] = (int32_t)floorf(p);
-        hi[i] = lo[i] + 1 < n ? lo[i] + 1 : n - 1;
-        f[i] = p - (float)lo[i];
-        out[i] = 0.0f;
-    }
-
-    for (corner = 0; corner < 8; corner ++) {
-        int32_t x = corner & 1 ? hi[0] : lo[0];
-        int32_t y = corner & 2 ? hi[1] : lo[1];
-        int32_t z = corner & 4 ? hi[2] : lo[2];
-        float w = (corner & 1 ? f[0] : 1.0f - f[0]) * (corner & 2 ? f[1] : 1.0f - f[1]) *
-            (corner & 4 ? f[2] : 1.0f - f[2]);
-        float texel[3];
-        box_render_rgb9e5_decode(lut[(z * n + y) * n + x], texel);
-        for (i = 0; i < 3; i ++) {
-            out[i] += texel[i] * w;
-        }
-    }
-}

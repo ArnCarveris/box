@@ -34,9 +34,6 @@
 /** Fraction of a carrot's height that collides */
 #define BUNNY_CARROT_HIT_HEIGHT (0.9f)
 
-/** Read the float constant cfg.<name> of the scene (etc/config.flecs) */
-#define BUNNY_CFG(world, name) ecs_const_var_get_t(world, "cfg." name, ecs_f32_t)
-
 /** Check whether the run is in a state.
  *
  * @param world The world
@@ -52,26 +49,12 @@ static bool bunny_state_is(
     return ecs_has_pair(world, ecs_id(BunnyGameState), ecs_id(BunnyGameState), s);
 }
 
-/** Draw the next number of the carrot generator, a splitmix64 step of BunnyGame.seed.
- *
- * @param g The game, whose seed run.flecs sets at the start of every run
- * @return A number from 0 up to but not including 1
- */
-static float bunny_random01(
-    BunnyGame *g)
-{
-    uint64_t z = (g->seed += 0x9e3779b97f4a7c15ull);
-    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
-    z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
-
-    return (float)((z ^ (z >> 31)) >> 40) / (float)(1u << 24);
-}
-
 /** Move the bunny with gravity, land it on the ground and tilt it with its velocity while
  * playing. A landing after a jump while playing plays the dust at its feet, the high dust when it
  * was hard. The bunny template rolls a dead bunny on its back.
  *
- * @param it Iterator over the players, with BunnyGame and whether the run is playing
+ * @param it Iterator over the players, with BunnyGame, whether the run is playing and
+ * BunnyConfig
  */
 static void BunnyPhysics(
     ecs_iter_t *it)
@@ -82,9 +65,10 @@ static void BunnyPhysics(
     BunnyPlayer *pl = ecs_field(it, BunnyPlayer, 3);
     const BunnyGame *g = ecs_field(it, BunnyGame, 4);
     bool playing = ecs_field_is_set(it, 5);
-    float ground = BUNNY_CFG(it->world, "groundY");
-    float gravity = BUNNY_CFG(it->world, "gravity");
-    float hard = BUNNY_CFG(it->world, "hardLandingVelocity");
+    const BunnyConfig *cfg = ecs_field(it, BunnyConfig, 6);
+    float ground = cfg->ground_y;
+    float gravity = cfg->gravity;
+    float hard = cfg->hard_landing_velocity;
     float dt = it->delta_time;
 
     for (int32_t i = 0; i < it->count; i ++) {
@@ -152,14 +136,14 @@ static void BunnyInvulnerability(
 /** Scroll the carrots toward the bunny, delete and count those that passed it, playing the
  * sparkle where each one passed, and speed the run up every 5th carrot.
  *
- * @param it Iterator over the carrots, with BunnyGame
+ * @param it Iterator over the carrots, with BunnyGame and BunnyConfig
  */
 static void BunnyCarrotScroll(
     ecs_iter_t *it)
 {
     Position *p = ecs_field(it, Position, 0);
     BunnyGame *g = ecs_field(it, BunnyGame, 2);
-    float despawn_x = BUNNY_CFG(it->world, "despawnX");
+    float despawn_x = ecs_field(it, BunnyConfig, 4)->despawn_x;
     float step = g->speed * it->delta_time;
 
     for (int32_t i = 0; i < it->count; i ++) {
@@ -197,26 +181,26 @@ static void BunnySceneryScroll(
     }
 }
 
-/** Spawn a carrot at cfg.spawnX, as a dynamic child of the carrot parent, every time the world
- * scrolled the spawn distance. Once 5 carrots passed, some are large.
+/** Spawn a carrot at BunnyConfig.spawn_x, as a dynamic child of the carrot parent, every time
+ * the world scrolled the spawn distance. Once 5 carrots passed, some are large.
  *
- * @param it Iterator with BunnyGame
+ * @param it Iterator with BunnyGame and BunnyConfig
  */
 static void BunnySpawn(
     ecs_iter_t *it)
 {
     BunnyGame *g = ecs_field(it, BunnyGame, 0);
+    const BunnyConfig *cfg = ecs_field(it, BunnyConfig, 2);
     g->distance_since_spawn += g->speed * it->delta_time;
     if (g->distance_since_spawn >= g->next_spawn_distance) {
         bool large = g->carrots >= BUNNY_SPEED_UP_CARROTS &&
-            bunny_random01(g) < BUNNY_CFG(it->world, "largeCarrotChance");
+            box_random01(&g->seed) < cfg->large_carrot_chance;
         ecs_entity_t e = ecs_new_w_pair(it->stage, EcsChildOf, g->carrot_parent);
         ecs_add(it->stage, e, DynamicTransform);
         ecs_add_pair(it->stage, e, EcsIsA, large ? g->large_carrot : g->small_carrot);
-        ecs_set(it->stage, e, Position, {
-            BUNNY_CFG(it->world, "spawnX"), BUNNY_CFG(it->world, "groundY"), 0.0f });
+        ecs_set(it->stage, e, Position, { cfg->spawn_x, cfg->ground_y, 0.0f });
         g->distance_since_spawn = 0.0f;
-        g->next_spawn_distance = g->speed * (1.0f + bunny_random01(g));
+        g->next_spawn_distance = g->speed * (1.0f + box_random01(&g->seed));
         ecs_singleton_modified(it->stage, BunnyGame);
     }
 }
@@ -226,10 +210,12 @@ static void BunnySpawn(
  *
  * @param world The stage the changes go through
  * @param g The game
+ * @param cfg The constants of the game
  */
 static void bunny_hit(
     ecs_world_t *world,
-    const BunnyGame *g)
+    const BunnyGame *g,
+    const BunnyConfig *cfg)
 {
     const Position *p = ecs_get(world, g->player, Position);
     BunnyLives *lives = ecs_get_mut(world, g->player, BunnyLives);
@@ -241,8 +227,8 @@ static void bunny_hit(
             ecs_lookup_child(world, ecs_id(BunnyGameState), "Over"));
         ecs_set(world, g->player, Bunny, { .speed = 0.0f, .dead = true });
     } else {
-        ecs_set(world, g->player, BunnyJump, { BUNNY_CFG(world, "jumpVelocity"), 1 });
-        ecs_set(world, g->player, BunnyInvulnerable, { BUNNY_CFG(world, "invulnTime") });
+        ecs_set(world, g->player, BunnyJump, { cfg->jump_velocity, 1 });
+        ecs_set(world, g->player, BunnyInvulnerable, { cfg->invuln_time });
     }
 }
 
@@ -276,6 +262,7 @@ static void BunnyCollision(
     ecs_iter_t *it)
 {
     const BunnyGame *g = ecs_singleton_get(it->world, BunnyGame);
+    const BunnyConfig *cfg = ecs_singleton_get(it->world, BunnyConfig);
     const Position *bp = ecs_get(it->world, g->player, Position);
     bool done = ecs_has(it->world, g->player, BunnyInvulnerable);
 
@@ -287,7 +274,7 @@ static void BunnyCollision(
         }
 
         if (done) {
-            bunny_hit(it->stage, g);
+            bunny_hit(it->stage, g, cfg);
         }
     }
 
@@ -314,21 +301,7 @@ static void BunnyDrift(
     }
 }
 
-/** Complete the future of a call with a bool result.
- *
- * @param future The future
- * @param value The result
- */
-static void bunny_resolve(
-    ecs_script_future_t *future,
-    bool value)
-{
-    ecs_script_future_resolve(future, &(ecs_value_t){
-        .type = ecs_id(ecs_bool_t), .ptr = &value });
-    ecs_script_future_release(future);
-}
-
-/** Jump, or double jump in the air, while playing and below cfg.maxJumps jumps.
+/** Jump, or double jump in the air, while playing and below BunnyConfig.max_jumps jumps.
  *
  * @param ctx Call context
  * @param argc Number of arguments
@@ -343,19 +316,19 @@ static void bunny_jump(
 {
     ecs_world_t *world = ctx->world;
     ecs_entity_t player = ecs_singleton_get(world, BunnyGame)->player;
+    const BunnyConfig *cfg = ecs_singleton_get(world, BunnyConfig);
     BunnyJump *j = ecs_get_mut(world, player, BunnyJump);
-    bool result = bunny_state_is(world, "Playing") &&
-        j->jumps < ecs_const_var_get_t(world, "cfg.maxJumps", ecs_i32_t);
+    bool result = bunny_state_is(world, "Playing") && j->jumps < cfg->max_jumps;
     (void)argc;
     (void)argv;
 
     if (result) {
-        j->v = BUNNY_CFG(world, "jumpVelocity");
+        j->v = cfg->jump_velocity;
         j->jumps ++;
         ecs_modified(world, player, BunnyJump);
     }
 
-    bunny_resolve(future, result);
+    box_script_resolve_bool(future, result);
 }
 
 /** Start a new run once the game is over by reloading the script that created the carrot
@@ -374,17 +347,11 @@ static void bunny_restart(
     ecs_script_future_t *future)
 {
     ecs_world_t *world = ctx->world;
-    ecs_entity_t parent = ecs_singleton_get(world, BunnyGame)->carrot_parent;
-    bool result = bunny_state_is(world, "Over");
+    bool result = bunny_state_is(world, "Over") && box_app_restart(world) > 0;
     (void)argc;
     (void)argv;
 
-    if (result) {
-        ecs_entity_t script = ecs_get_target(world, parent, ecs_id(EcsScript), 0);
-        result = script && !ecs_script_reload(world, script, NULL);
-    }
-
-    bunny_resolve(future, result);
+    box_script_resolve_bool(future, result);
 }
 
 void BunnyhopperImport(
@@ -393,6 +360,7 @@ void BunnyhopperImport(
     ECS_MODULE(world, Bunnyhopper);
     ECS_IMPORT(world, Box);
 
+    ECS_META_COMPONENT(world, BunnyConfig);
     ECS_META_COMPONENT(world, BunnyGameState);
     ECS_META_COMPONENT(world, BunnyGame);
     ECS_META_COMPONENT(world, Bunny);
@@ -415,6 +383,7 @@ void BunnyhopperImport(
     ecs_add_pair(world, ecs_id(BunnyScenery), EcsWith, DynamicTransform);
 
     ecs_entity_t state = ecs_id(BunnyGameState), game = ecs_id(BunnyGame);
+    ecs_entity_t config = ecs_id(BunnyConfig);
     ecs_id_t playing = ecs_pair(state, ecs_lookup_child(world, state, "Playing"));
 
     ecs_system(world, {
@@ -424,7 +393,8 @@ void BunnyhopperImport(
             { .id = ecs_id(Position) }, { .id = ecs_id(Rotation) },
             { .id = ecs_id(BunnyJump) }, { .id = ecs_id(BunnyPlayer) },
             { .id = game, .src.id = game, .inout = EcsIn },
-            { .id = playing, .src.id = state, .oper = EcsOptional }
+            { .id = playing, .src.id = state, .oper = EcsOptional },
+            { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = BunnyPhysics
     });
@@ -456,7 +426,8 @@ void BunnyhopperImport(
         .query.terms = {
             { .id = ecs_id(Position), .src.id = EcsSelf },
             { .id = ecs_id(BunnyCarrot), .inout = EcsIn },
-            { .id = game, .src.id = game, .inout = EcsInOut }, { .id = playing, .src.id = state }
+            { .id = game, .src.id = game, .inout = EcsInOut }, { .id = playing, .src.id = state },
+            { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = BunnyCarrotScroll
     });
@@ -476,7 +447,8 @@ void BunnyhopperImport(
         .entity = ecs_entity(world, { .name = "BunnySpawn" }),
         .phase = EcsOnUpdate,
         .query.terms = {
-            { .id = game, .src.id = game, .inout = EcsInOut }, { .id = playing, .src.id = state }
+            { .id = game, .src.id = game, .inout = EcsInOut }, { .id = playing, .src.id = state },
+            { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = BunnySpawn
     });

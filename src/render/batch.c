@@ -18,6 +18,9 @@
 #include "draw_mover.h"
 #include "draw_order.h"
 #include "draw_store.h"
+#include "shadows.h"
+#include "packet_material.h"
+#include "packet_texture_graph.h"
 #include <math.h>
 
 /** Most slots of one blended draw, so the ordered cull pass spreads a long run over jobs */
@@ -861,7 +864,7 @@ static void box_draws_copy(
 {
     box_draw_store_t *store = box_draws_batch_store(d, b);
     uint32_t stride = store->layout.stride[stream];
-    box_render_copy_t *c = box_render_packet_buffer_copy(p);
+    box_render_copy_t *c = box_render_packet_append_t(p, copies, box_render_copy_t);
     c->src = box_draws_store_handle(store, b->from_page, stream);
     c->src_offset = b->from_first * stride;
     c->dst = box_draws_store_handle(store, b->page, stream);
@@ -1641,8 +1644,9 @@ static void box_draws_fill_transform(
         }
 
         WorldTransform buf;
-        const WorldTransform *t = box_transform_world_field(it->world, it, transforms, i,
-            spread, &buf);
+        const WorldTransform *t = spread
+            ? box_transform_spread_world(it->world, it->entities[i], &buf)
+            : &transforms[i];
         box_render_transform_t *out = box_draws_slot_transform(b, slots[i].slot);
         box_render_transform_t was = *out;
         box_draws_transform(out, t, &shapes[i]);

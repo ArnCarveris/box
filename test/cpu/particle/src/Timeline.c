@@ -15,7 +15,7 @@
 #include "render.h"
 #include "particles.h"
 #include "render_test.h"
-#include "simulate.h"
+#include "simulate_twin.h"
 #include "timeline.h"
 
 /* The curve cases call no flecs function that would set up the OS API they allocate with. */

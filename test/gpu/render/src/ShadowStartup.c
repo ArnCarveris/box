@@ -184,13 +184,13 @@ void ShadowStartup_cull_late_renders_tile(void) {
     ecs_log_set_level(-1);
     test_int(ecs_singleton_get(world, RenderStatus)->shadow_tiles, 1);
     test_assert(box_render_gpu_stats(world, &before));
-    test_assert(before.shadow_tiles >= 1);
+    test_assert(before.count.shadow_tiles >= 1);
 
     ecs_set(world, cull, Shader, {.path = orig});
     startup_frame(world);
     startup_frame(world);
     test_assert(box_render_gpu_stats(world, &after));
-    test_assert(after.shadow_tiles > before.shadow_tiles);
+    test_assert(after.count.shadow_tiles > before.count.shadow_tiles);
 
     unsigned char *px = startup_capture(world, "startup_late.png");
     test_int(ecs_singleton_get(world, RenderStatus)->shadow_tiles, 1);

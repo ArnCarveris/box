@@ -1,5 +1,6 @@
 #include "include/view.wgsl"
 #include "include/fullscreen.wgsl"
+#include "include/color.wgsl"
 
 const OVERDRAW_STOPS: u32 = 9u;
 
@@ -8,10 +9,6 @@ override mode: u32 = 1u;
 @group(0) @binding(0) var<uniform> view: View;
 
 @group(1) @binding(3) var overdraw_count: texture_2d<f32>;
-
-fn overdraw_linear(c: vec3f) -> vec3f {
-    return select(pow((c + 0.055) / 1.055, vec3f(2.4)), c / 12.92, c <= vec3f(0.04045));
-}
 
 fn overdraw_ramp(layers: f32) -> vec3f {
     var stops = array<vec3f, OVERDRAW_STOPS>(
@@ -26,7 +23,7 @@ fn overdraw_ramp(layers: f32) -> vec3f {
         vec3f(1.0, 1.0, 1.0)
     );
     let n = u32(clamp(round(layers), 0.0, f32(OVERDRAW_STOPS - 1u)));
-    return overdraw_linear(stops[n]);
+    return srgb_decode(stops[n]);
 }
 
 // The count holds the fragments of the plain meshes in red and of the alpha tested meshes in

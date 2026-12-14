@@ -3,11 +3,14 @@
  * @brief Ambient occlusion (Gtao) of the webgpu backend, a port of XeGTAO.
  *
  * Gtao is not a pass of the effect chain: its passes run between the depth prepass and the
- * forward pass of a view and write the ambient occlusion image the forward pass binds. The
- * images are kept per target and view while a view applies Gtao every frame.
+ * forward pass of a view and write the ambient occlusion image the forward pass binds.
+ *
+ * The images are part of the state of the view in its target (box_gpu_view_state_t), released
+ * by its purge when the view did not apply Gtao for BOX_GPU_FX_IDLE packets.
  */
 
 #include "gpu.h"
+#include "gpu_cull.h"
 #include "gpu_effects.h"
 #include "gpu_texture.h"
 
@@ -75,8 +78,6 @@ typedef struct box_gpu_gtao_uniforms_t {
  * the render size or half of it rounded up, except the AO image the forward pass reads at the
  * render size */
 typedef struct box_gpu_gtao_view_t {
-    uint32_t target;                /**< Handle of the target */
-    ecs_entity_t view;              /**< View entity */
     int64_t frame;                  /**< Frame of the last packet that used the images */
     WGPUBuffer uniforms;            /**< Uniforms of the passes */
     uint32_t width;                 /**< Render width */
@@ -110,7 +111,6 @@ struct box_gpu_gtao_t {
     box_gpu_render_stage_t upsample; /**< Bilateral upsample of a half resolution term */
     WGPUTextureView white_view;     /**< One texel R32Float of 1, the AO of a view without
                                      *   Gtao */
-    ecs_vec_t views;                /**< box_gpu_gtao_view_t* */
 };
 
 /** Entry point of each compute pass in etc/shaders/gtao.wgsl */
@@ -228,7 +228,6 @@ void box_gpu_gtao_init(
         .size = sizeof(float),
         .texel.f32 = { 1.0f }
     });
-    ecs_vec_init_t(NULL, &g->views, box_gpu_gtao_view_t*, 0);
     gpu->gtao = g;
 }
 
@@ -276,17 +275,22 @@ static void box_gpu_gtao_images_free(
     s->work_height = 0;
 }
 
-/** Release the ambient occlusion of a view and everything it owns.
- *
- * @param s The state
- */
-static void box_gpu_gtao_view_free(
-    box_gpu_gtao_view_t *s)
+void box_gpu_gtao_purge(
+    box_gpu_t *gpu,
+    box_gpu_view_state_t *s,
+    bool all)
 {
-    box_gpu_gtao_images_free(s);
-    BOX_GPU_RELEASE(s->uniforms, wgpuBufferRelease);
+    box_gpu_gtao_view_t *g = s->gtao;
+    if (!g || (!all && gpu->cull->frame - g->frame <= BOX_GPU_FX_IDLE)) {
+        goto done;
+    }
 
-    ecs_os_free(s);
+    box_gpu_gtao_images_free(g);
+    BOX_GPU_RELEASE(g->uniforms, wgpuBufferRelease);
+    ecs_os_free(g);
+    s->gtao = NULL;
+done:
+    return;
 }
 
 void box_gpu_gtao_fini(
@@ -298,11 +302,6 @@ void box_gpu_gtao_fini(
         goto done;
     }
 
-    for (i = 0; i < ecs_vec_count(&g->views); i ++) {
-        box_gpu_gtao_view_free(*ecs_vec_get_t(&g->views, box_gpu_gtao_view_t*, i));
-    }
-
-    ecs_vec_fini_t(NULL, &g->views, box_gpu_gtao_view_t*);
     box_gpu_compute_set_release(&g->pipelines);
     box_gpu_render_stage_release(&g->upsample);
     for (i = 0; i < BOX_GPU_GTAO_DENOISE_FINAL; i ++) {
@@ -448,30 +447,6 @@ done:
     return;
 }
 
-/** Find the ambient occlusion of a view in a target.
- *
- * @param g The Gtao state
- * @param t The target
- * @param v The view
- * @return The state, NULL when the view has none
- */
-static box_gpu_gtao_view_t* box_gpu_gtao_view_find(
-    const box_gpu_gtao_t *g,
-    const box_gpu_target_t *t,
-    const box_render_view_t *v)
-{
-    box_gpu_gtao_view_t *result = NULL;
-    int32_t i;
-    for (i = 0; i < ecs_vec_count(&g->views) && !result; i ++) {
-        box_gpu_gtao_view_t *s = *ecs_vec_get_t(&g->views, box_gpu_gtao_view_t*, i);
-        if (s->target == t->handle && s->view == v->view) {
-            result = s;
-        }
-    }
-
-    return result;
-}
-
 /** Fill the uniforms of the Gtao passes from the projection of the view: tan(fov / 2) per axis,
  * the view position of a working pixel and the view depth of a reversed Z depth, proj[3][2] /
  * (depth + proj[2][2]), for a finite far plane and for none.
@@ -539,16 +514,15 @@ WGPUTextureView box_gpu_gtao_begin(
         goto done;
     }
 
-    box_gpu_gtao_view_t *s = box_gpu_gtao_view_find(g, t, v);
+    box_gpu_view_state_t *state = box_gpu_view_state(gpu, t, v);
+    box_gpu_gtao_view_t *s = state->gtao;
     if (!s) {
         s = ecs_os_calloc_t(box_gpu_gtao_view_t);
-        s->target = t->handle;
-        s->view = v->view;
         s->uniforms = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
             .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
             .size = sizeof(box_gpu_gtao_uniforms_t)
         });
-        *ecs_vec_append_t(NULL, &g->views, box_gpu_gtao_view_t*) = s;
+        state->gtao = s;
     }
 
     s->frame = packet->frame;
@@ -666,9 +640,9 @@ static void box_gpu_gtao_dispatch(
     uint32_t x,
     uint32_t y)
 {
-    wgpuComputePassEncoderSetPipeline(cp, gpu->gtao->pipelines.pipelines[pass]);
-    wgpuComputePassEncoderSetBindGroup(cp, 0, group, 0, NULL);
-    wgpuComputePassEncoderDispatchWorkgroups(cp, x ? x : 1, y ? y : 1, 1);
+    box_gpu_compute_bind_pipeline(cp, box_gpu_compute_set_pipeline(&gpu->gtao->pipelines, pass));
+    box_gpu_compute_bind_group(cp, 0, group, 0, NULL);
+    box_gpu_compute_dispatch(cp, x ? x : 1, y ? y : 1, 1);
 }
 
 /** Record the bilateral upsample of a half resolution term into the AO image.
@@ -687,7 +661,7 @@ static void box_gpu_gtao_upsample(
     box_gpu_fullscreen_pass(gpu, encoder, &(box_gpu_fullscreen_t){
         .view = s->ao_view,
         .load = WGPULoadOp_Clear,
-        .pipeline = gpu->gtao->upsample.pipeline,
+        .pipeline = box_gpu_pipeline_render(gpu->gtao->upsample.current),
         .group = s->upsample[term],
         .label = "gtao upsample"
     });
@@ -699,7 +673,7 @@ void box_gpu_gtao_record(
     WGPUCommandEncoder encoder,
     const box_render_view_t *v)
 {
-    box_gpu_gtao_view_t *s = gpu->gtao ? box_gpu_gtao_view_find(gpu->gtao, t, v) : NULL;
+    box_gpu_gtao_view_t *s = box_gpu_view_state(gpu, t, v)->gtao;
     box_gpu_gtao_uniforms_t u;
     if (!s || !s->ao || !box_gpu_gtao_pipelines(gpu)) {
         goto done;
@@ -711,7 +685,7 @@ void box_gpu_gtao_record(
     uint32_t last_h = box_gpu_gtao_edge(wh) >> (BOX_GPU_GTAO_MIPS - 1);
     int32_t i, passes = glm_imax(v->gtao.settings.denoise_passes, 1), current = 0;
     box_gpu_gtao_settings(t, v, s, &u);
-    wgpuQueueWriteBuffer(gpu->queue, s->uniforms, 0, &u, sizeof(u));
+    box_gpu_queue_write_buffer(gpu->queue, s->uniforms, 0, &u, sizeof(u));
     box_gpu_gtao_groups(gpu, t, s);
     WGPUComputePassEncoder cp = box_gpu_compute_pass(gpu, encoder, NULL, "gtao");
     box_gpu_gtao_dispatch(gpu, cp, BOX_GPU_GTAO_PREFILTER, s->prefilter,
@@ -729,29 +703,13 @@ void box_gpu_gtao_record(
         current ^= 1;
     }
 
-    wgpuComputePassEncoderEnd(cp);
-    wgpuComputePassEncoderRelease(cp);
+    box_gpu_compute_pass_end(cp);
     if (half) {
         box_gpu_gtao_upsample(gpu, encoder, s, current);
     }
 
 done:
     return;
-}
-
-void box_gpu_gtao_sweep(
-    box_gpu_t *gpu,
-    const box_render_packet_t *packet)
-{
-    box_gpu_gtao_t *g = gpu->gtao;
-    int32_t i;
-    for (i = g ? ecs_vec_count(&g->views) - 1 : -1; i >= 0; i --) {
-        box_gpu_gtao_view_t *s = *ecs_vec_get_t(&g->views, box_gpu_gtao_view_t*, i);
-        if (s->frame != packet->frame) {
-            box_gpu_gtao_view_free(s);
-            ecs_vec_remove_t(&g->views, box_gpu_gtao_view_t*, i);
-        }
-    }
 }
 
 #endif

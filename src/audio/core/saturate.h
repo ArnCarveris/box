@@ -213,13 +213,59 @@ static inline float box_audio_oversample_down(
     return result;
 }
 
+/** Get the points of a sine of a peak at which a level compensation takes the RMS: the
+ * middles of the BOX_AUDIO_SATURATE_SINE_POINTS steps of a period, turned by a rotation.
+ *
+ * @param peak Peak of the sine
+ * @param points Receives BOX_AUDIO_SATURATE_SINE_POINTS points
+ */
+static inline void box_audio_saturate_sine(
+    float peak,
+    float *points)
+{
+    const double c = 0.99518472667219688, s = 0.098017140329560602;
+    double x = 0.99879545620517239, y = 0.049067674327418015, t;
+    int32_t i;
+    for (i = 0; i < BOX_AUDIO_SATURATE_SINE_POINTS; i ++) {
+        points[i] = peak * (float)y;
+        t = x * c - y * s;
+        y = x * s + y * c;
+        x = t;
+    }
+}
+
+/** Set a level compensation from the points of box_audio_saturate_sine through a clipper: the
+ * RMS of the sine over the RMS of the clipped points without their mean, which a DC blocker
+ * after the clipper takes off. A clipper whose output has no power leaves it.
+ *
+ * @param clipped The clipped points
+ * @param peak Peak of the sine
+ * @param comp Receives the compensation
+ */
+static inline void box_audio_saturate_comp(
+    const float *clipped,
+    float peak,
+    float *comp)
+{
+    double sum = 0, square = 0, power;
+    int32_t i;
+    for (i = 0; i < BOX_AUDIO_SATURATE_SINE_POINTS; i ++) {
+        double v = (double)clipped[i];
+        sum += v;
+        square += v * v;
+    }
+
+    sum /= BOX_AUDIO_SATURATE_SINE_POINTS;
+    power = square / BOX_AUDIO_SATURATE_SINE_POINTS - sum * sum;
+    if (power > 0) {
+        *comp = (float)((double)peak / box_audio_sqrt(2 * power));
+    }
+}
+
 /** Set the constants of the clipper for a gain and a bias, with a level compensation that
  * keeps the RMS of a sine of a peak: the RMS of the sine over the RMS of the clipped sine
- * without its mean, which a DC blocker after the clipper takes off.
- *
- * The RMS is taken over BOX_AUDIO_SATURATE_SINE_POINTS points at the middles of the steps of
- * a period, turned by a rotation. The call is
- * slower than box_audio_saturate_curve and belongs where the gain changes seldom.
+ * without its mean, from the points of box_audio_saturate_sine. The call is slower than
+ * box_audio_saturate_curve and belongs where the gain changes seldom.
  *
  * @param curve Receives the constants
  * @param gain Linear gain before the clipper, positive
@@ -232,26 +278,15 @@ static inline void box_audio_saturate_curve_sine(
     float bias,
     float peak)
 {
-    const double c = 0.99518472667219688, s = 0.098017140329560602;
-    double x = 0.99879545620517239, y = 0.049067674327418015, t, sum = 0, square = 0;
-    double power, target, root;
+    float points[BOX_AUDIO_SATURATE_SINE_POINTS];
     int32_t i;
     box_audio_saturate_curve(curve, gain, bias);
+    box_audio_saturate_sine(peak, points);
     for (i = 0; i < BOX_AUDIO_SATURATE_SINE_POINTS; i ++) {
-        double v = (double)box_audio_saturate_clip(curve, peak * (float)y);
-        sum += v;
-        square += v * v;
-        t = x * c - y * s;
-        y = x * s + y * c;
-        x = t;
+        points[i] = box_audio_saturate_clip(curve, points[i]);
     }
 
-    sum /= BOX_AUDIO_SATURATE_SINE_POINTS;
-    power = square / BOX_AUDIO_SATURATE_SINE_POINTS - sum * sum;
-    if (power > 0) {
-        root = box_audio_sqrt(2 * power);
-        curve->comp = (float)((double)peak / root);
-    }
+    box_audio_saturate_comp(points, peak, &curve->comp);
 }
 
 /** Run a sample of a channel through the clipper at twice the rate and its level
@@ -520,10 +555,7 @@ static inline void box_audio_saturate_shape(
     float bias,
     float peak)
 {
-    const double c = 0.99518472667219688, s = 0.098017140329560602;
-    double x = 0.99879545620517239, y = 0.049067674327418015, t, sum = 0, square = 0;
-    double power, target, root;
-    float d = BOX_AUDIO_SATURATE_SLOPE_STEP, slope;
+    float points[BOX_AUDIO_SATURATE_SINE_POINTS], d = BOX_AUDIO_SATURATE_SLOPE_STEP, slope;
     int32_t i;
     shape->mode = mode;
     shape->gain = gain;
@@ -540,21 +572,12 @@ static inline void box_audio_saturate_shape(
         }
     }
 
+    box_audio_saturate_sine(peak, points);
     for (i = 0; i < BOX_AUDIO_SATURATE_SINE_POINTS; i ++) {
-        double v = (double)box_audio_saturate_shape_clip(shape, peak * (float)y);
-        sum += v;
-        square += v * v;
-        t = x * c - y * s;
-        y = x * s + y * c;
-        x = t;
+        points[i] = box_audio_saturate_shape_clip(shape, points[i]);
     }
 
-    sum /= BOX_AUDIO_SATURATE_SINE_POINTS;
-    power = square / BOX_AUDIO_SATURATE_SINE_POINTS - sum * sum;
-    if (power > 0) {
-        root = box_audio_sqrt(2 * power);
-        shape->comp = (float)((double)peak / root);
-    }
+    box_audio_saturate_comp(points, peak, &shape->comp);
 }
 
 /** sin(h) / h, from its series for a small h so that it keeps its precision.

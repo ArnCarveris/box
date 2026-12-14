@@ -225,7 +225,7 @@ void box_gpu_capture_encode(
         .buffer = capture->buffer
     };
     WGPUExtent3D extent = { width, height, 1 };
-    wgpuCommandEncoderCopyTextureToBuffer(encoder, &src, &dst, &extent);
+    box_gpu_encoder_copy_texture_to_buffer(encoder, &src, &dst, &extent);
     t->capture = capture;
 done:
     return;
@@ -292,7 +292,7 @@ box_gpu_capture_t* box_gpu_capture_texture(
         .buffer = result->buffer
     };
     WGPUExtent3D extent = { width, height, 1 };
-    wgpuCommandEncoderCopyTextureToBuffer(encoder, &src, &dst, &extent);
+    box_gpu_encoder_copy_texture_to_buffer(encoder, &src, &dst, &extent);
 
     return result;
 }
@@ -369,23 +369,6 @@ void box_gpu_capture_flush(
     }
 
     ecs_os_mutex_unlock(gpu->lock);
-}
-
-bool box_gpu_capture_pending(
-    box_gpu_t *gpu,
-    const char *path)
-{
-    bool result = false;
-    int32_t i;
-    ecs_os_mutex_lock(gpu->lock);
-    for (i = 0; i < ecs_vec_count(&gpu->captures) && !result; i ++) {
-        box_gpu_capture_t *capture = ecs_vec_get_t(&gpu->captures, box_gpu_capture_t*, i)[0];
-        result = !strcmp(capture->path, path);
-    }
-
-    ecs_os_mutex_unlock(gpu->lock);
-
-    return result;
 }
 
 #endif

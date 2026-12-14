@@ -36,14 +36,15 @@ template BunnyModel {
   prop dead: bool = false
   prop hurt: bool = false
 
+  const cfg = BunnyConfig[BunnyConfig]
   const eye: Rgb = {40, 40, 40}
   const earTilt = clamp((speed - 12) * 0.05, -0.45, 0.75)
   const ease: Spec = {duration: 0.45, timing_function: EaseOut}
 
-  // The dead bunny rolls onto its back, its origin cfg.deadHeight above the ground
+  // The dead bunny rolls onto its back, its origin BunnyConfig.dead_height above the ground
   pose {
-    Position: {0, dead ? cfg.deadHeight : 0, 0}
-    Rotation: {0, 0, dead ? cfg.deadAngle : 0}
+    Position: {0, dead ? cfg.dead_height : 0, 0}
+    Rotation: {0, 0, dead ? cfg.dead_angle : 0}
     Transition: [Position: ease, Rotation: ease]
     Tint: {255, 60, 60, 0}
     Animator: {clip: bunny_hurt_blink, time: 0, speed: 1, mode: Loop, paused: !hurt}

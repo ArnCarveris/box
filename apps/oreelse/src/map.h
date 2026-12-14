@@ -42,8 +42,8 @@ ECS_ENUM(OreMapLayer, {
  * once: it registers in the cell of its layer at (row, col). On a cell another entity holds it is
  * rejected, row and col -1, and deleted by ore_map_sync; off the grid row and col become -1.
  *
- * ore_map_sync deletes a plant on a deposit's tile; a plant under a building sinks cfg.floraSink
- * below the ground until the building is gone.
+ * ore_map_sync deletes a plant on a deposit's tile; a plant under a building sinks
+ * OreMapConfig.flora_sink below the ground until the building is gone.
  */
 ECS_STRUCT(OreTile, {
     OreMapLayer layer; /**< The layer of the cell */
@@ -58,8 +58,9 @@ ECS_STRUCT(OreTile, {
  * entities empties it. Modified when ore_map_sync synced tiles whose cells changed.
  */
 ECS_STRUCT(OreMap, {
-    int32_t rows;          /**< Rows of the grid, cfg.rows once a cell was registered */
-    int32_t cols;          /**< Columns of the grid, cfg.cols once a cell was registered */
+    int32_t rows;          /**< Rows of the grid, OreMapConfig.rows once a cell was registered */
+    int32_t cols;          /**< Columns of the grid, OreMapConfig.cols once a cell was
+                            *   registered */
 ECS_PRIVATE                /**< The cells are not reflected */
     ecs_entity_t *cells;   /**< Cells of every layer, layer major: layer l of tile i (row major)
                             *   at l * rows * cols + i, 0 for none */
@@ -70,22 +71,17 @@ ECS_PRIVATE                /**< The cells are not reflected */
                             *   their edges and their plants to sync */
 });
 
-/** The geometry of the tile grid, read from cfg once per system run */
-typedef struct ore_grid_t {
-    int32_t rows; /**< Rows, cfg.rows */
-    int32_t cols; /**< Columns, cfg.cols */
-    float tile;   /**< Edge of a tile, cfg.tile */
-    float x0;     /**< X of the center of column 0, cfg.x0 */
-    float z0;     /**< Z of the center of row 0, cfg.z0 */
-} ore_grid_t;
-
-/** Read the geometry of the tile grid from cfg.
- *
- * @param world The world
- * @return The grid
- */
-ore_grid_t ore_grid_get(
-    const ecs_world_t *world);
+/** The geometry of the tile grid and the constants of the map, a singleton config.flecs sets */
+ECS_STRUCT(OreMapConfig, {
+    int32_t rows;     /**< Rows of the grid */
+    int32_t cols;     /**< Columns of the grid */
+    float tile;       /**< Edge of a tile */
+    float x0;         /**< X of the center of column 0 */
+    float z0;         /**< Z of the center of row 0 */
+    float map_clamp;  /**< The astronaut and the critters stay within it of the center on x
+                       *   and z */
+    float flora_sink; /**< Depth a plant under a building sinks to */
+});
 
 /** Get the x of the center of a column.
  *
@@ -94,7 +90,7 @@ ore_grid_t ore_grid_get(
  * @return x0 + col * tile
  */
 float ore_tile_x(
-    const ore_grid_t *grid,
+    const OreMapConfig *grid,
     int32_t col);
 
 /** Get the z of the center of a row.
@@ -104,7 +100,7 @@ float ore_tile_x(
  * @return z0 + row * tile
  */
 float ore_tile_z(
-    const ore_grid_t *grid,
+    const OreMapConfig *grid,
     int32_t row);
 
 /** Get the column of the tile an x lies in.
@@ -114,7 +110,7 @@ float ore_tile_z(
  * @return floor((x - x0) / tile + 0.5), possibly off the grid
  */
 int32_t ore_col_at(
-    const ore_grid_t *grid,
+    const OreMapConfig *grid,
     float x);
 
 /** Get the row of the tile a z lies in.
@@ -124,7 +120,7 @@ int32_t ore_col_at(
  * @return floor((z - z0) / tile + 0.5), possibly off the grid
  */
 int32_t ore_row_at(
-    const ore_grid_t *grid,
+    const OreMapConfig *grid,
     float z);
 
 /** Check whether a tile is on the grid.
@@ -135,7 +131,7 @@ int32_t ore_row_at(
  * @return Whether row and col are within the rows and columns
  */
 bool ore_on_grid(
-    const ore_grid_t *grid,
+    const OreMapConfig *grid,
     int32_t row,
     int32_t col);
 
@@ -156,11 +152,11 @@ ecs_entity_t* ore_map_cell(
 /** Give the map the cells of a grid, empty, unless it has them already.
  *
  * @param map The tile grid
- * @param grid The grid of cfg
+ * @param grid The grid
  */
 void ore_map_fit(
     OreMap *map,
-    const ore_grid_t *grid);
+    const OreMapConfig *grid);
 
 /** Mark a tile whose cells changed, so ore_map_sync syncs the connectors of its edges and its
  * plant.
@@ -198,7 +194,7 @@ void ore_map_sync(
     ecs_world_t *world);
 
 /** Sync the plants of tiles whose cells changed: delete a plant on a deposit's tile, sink one
- * under a building (cfg.floraSink below the ground) or raise it back to the ground.
+ * under a building (OreMapConfig.flora_sink below the ground) or raise it back to the ground.
  *
  * @param world The world or a stage
  * @param map The tile grid

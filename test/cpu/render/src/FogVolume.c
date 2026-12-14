@@ -14,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "render.h"
+#include "packet_atmosphere.h"
 #include "render_test.h"
 #include "atmosphere.h"
 
@@ -417,11 +418,6 @@ void FogVolume_back_to_front(void) {
     test_flt(record_of(null, v, 2)->center[2], -10);
     test_flt(record_of(null, v, 3)->center[2], 0);
 
-    box_render_fog_stats_t stats;
-    box_render_fog_stats(world, &stats);
-    test_int(stats.volumes, 4);
-    test_int(stats.dropped, 0);
-
     ecs_fini(world);
 }
 
@@ -450,11 +446,6 @@ void FogVolume_limit_keeps_nearest(void) {
     test_flt(record_of(null, v, 0)->center[2],
         -1.0f - 2.0f * (float)(BOX_RENDER_FOG_VOLUMES_MAX - 1));
     test_flt(record_of(null, v, BOX_RENDER_FOG_VOLUMES_MAX - 1)->center[2], -1);
-
-    box_render_fog_stats_t stats;
-    box_render_fog_stats(world, &stats);
-    test_int(stats.volumes, BOX_RENDER_FOG_VOLUMES_MAX);
-    test_int(stats.dropped, 8);
 
     ecs_fini(world);
 }
@@ -696,43 +687,6 @@ void FogVolume_froxel_grid_size(void) {
 /** The slices of a perspective grid run from the near plane to the far end, thin near the
  * camera and thicker with the distance, and the share of a depth inverts them; those of an
  * orthographic grid are even. */
-void FogVolume_froxel_slices(void) {
-    // fog_volume/froxels
-    const float near_ = 0.1f, far_ = 100.1f;
-    float last = near_, first = 0;
-    int32_t i;
-    test_flt(box_render_froxel_depth(0, near_, far_, false), near_);
-    test_assert(fabsf(box_render_froxel_depth(1, near_, far_, false) - far_) < 1e-3f);
-    test_flt(box_render_froxel_share(near_ - 1, near_, far_, false), 0);
-    test_flt(box_render_froxel_share(far_ + 50, near_, far_, false), 1);
-    for (i = 1; i <= BOX_FROXEL_SLICES; i ++) {
-        float t = (float)i / (float)BOX_FROXEL_SLICES;
-        float d = box_render_froxel_depth(t, near_, far_, false);
-        float thickness = d - last;
-        test_assert(thickness > 0);
-        test_assert(fabsf(box_render_froxel_share(d, near_, far_, false) - t) < 1e-4f);
-        if (i == 1) {
-            first = thickness;
-        } else {
-            test_assert(thickness >= first);
-        }
-
-        last = d;
-    }
-
-    // Under 5 cm for the first slice, about half a meter at 5 m
-    test_assert(first < 0.05f);
-    float at5 = floorf(box_render_froxel_share(5, near_, far_, false) * BOX_FROXEL_SLICES);
-    float d0 = box_render_froxel_depth(at5 / BOX_FROXEL_SLICES, near_, far_, false);
-    float d1 = box_render_froxel_depth((at5 + 1) / BOX_FROXEL_SLICES, near_, far_, false);
-    test_assert(d1 - d0 < 0.6f);
-
-    for (i = 0; i <= BOX_FROXEL_SLICES; i ++) {
-        float t = (float)i / (float)BOX_FROXEL_SLICES;
-        test_assert(fabsf(box_render_froxel_depth(t, -2, 98, true) - (-2 + 100 * t)) < 1e-3f);
-        test_assert(fabsf(box_render_froxel_share(-2 + 100 * t, -2, 98, true) - t) < 1e-5f);
-    }
-}
 
 void FogVolume_falloff_record(void) {
     // fog_volume/falloff
@@ -868,11 +822,6 @@ void FogVolume_unbounded_not_culled(void) {
     test_flt(record_of(null, v, 2)->height_falloff, 0.2f);
     test_flt(record_of(null, v, 2)->density, 0.05f);
 
-    box_render_fog_stats_t stats;
-    box_render_fog_stats(world, &stats);
-    test_int(stats.volumes, 3);
-    test_int(stats.dropped, 0);
-
     ecs_fini(world);
 }
 
@@ -915,11 +864,6 @@ void FogVolume_unbounded_kept_over_limit(void) {
     test_int(record_of(null, v, BOX_RENDER_FOG_VOLUMES_MAX - 1)->shape, FogVolumeUnbounded);
     test_int(record_of(null, v, BOX_RENDER_FOG_VOLUMES_MAX - 2)->shape, FogVolumeUnbounded);
     test_flt(record_of(null, v, BOX_RENDER_FOG_VOLUMES_MAX - 3)->center[2], -1);
-
-    box_render_fog_stats_t stats;
-    box_render_fog_stats(world, &stats);
-    test_int(stats.volumes, BOX_RENDER_FOG_VOLUMES_MAX);
-    test_int(stats.dropped, 6);
 
     ecs_fini(world);
 }

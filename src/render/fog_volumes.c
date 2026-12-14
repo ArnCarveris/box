@@ -11,6 +11,7 @@
  */
 
 #include "render.h"
+#include "packet_atmosphere.h"
 #include "atmosphere.h"
 #include <math.h>
 #include <stdlib.h>
@@ -35,7 +36,6 @@ struct box_render_fog_t {
     ecs_vec_t fog_over;     /**< ecs_entity_t, the views that saw more fog volumes than they
                              *   draw in the last frame, which were warned about */
     ecs_vec_t fog_over_next; /**< ecs_entity_t, those views of this frame */
-    box_render_fog_stats_t stats; /**< Counters of the last extract */
 };
 
 /** Singleton that owns the state of the fog volume extract */
@@ -334,9 +334,10 @@ static void box_fog_collect(
             box_fog_volume_t *f = ecs_vec_append_t(NULL, &l->fog_volumes, box_fog_volume_t);
             f->scene = box_view_scene_field(&it, 2, i);
             WorldTransform buf;
-            box_fog_record(&fogs[i],
-                box_transform_world_field(world, &it, transforms, i, spread, &buf),
-                p->time, p->origin, &f->record);
+            const WorldTransform *t = spread
+                ? box_transform_spread_world(world, it.entities[i], &buf)
+                : &transforms[i];
+            box_fog_record(&fogs[i], t, p->time, p->origin, &f->record);
         }
     }
 }
@@ -404,10 +405,8 @@ static void BoxRenderExtractFogVolumes(
     box_render_fog_t *l = it->ctx;
     ecs_world_t *world = it->world;
     box_render_packet_t *p = box_render_packet(world);
-    box_render_fog_stats_t *stats = &l->stats;
     const box_fog_volume_t *fogs = NULL;
     int32_t i, j, count = ecs_vec_count(&p->views), fog_count = 0;
-    ecs_os_memset_t(stats, 0, box_render_fog_stats_t);
     ecs_vec_clear(&l->fog_over_next);
     box_fog_collect(world, l, p);
     fogs = ecs_vec_first_t(&l->fog_volumes, box_fog_volume_t);
@@ -430,7 +429,7 @@ static void BoxRenderExtractFogVolumes(
             const box_fog_volume_t *f = &fogs[j];
             bool unbounded = f->record.shape == (uint32_t)FogVolumeUnbounded;
             if (f->scene != v->scene || (!unbounded && !box_render_frustum_sees(&v->frustum,
-                f->record.center, 0, ECS_CONST_CAST(vec4*, f->record.axes), f->record.extent)))
+                f->record.center, 0, f->record.axes, f->record.extent)))
             {
                 continue;
             }
@@ -458,7 +457,6 @@ static void BoxRenderExtractFogVolumes(
             }
 
             *ecs_vec_append_t(NULL, &l->fog_over_next, ecs_entity_t) = v->view;
-            stats->dropped += seen - BOX_RENDER_FOG_VOLUMES_MAX;
             seen = BOX_RENDER_FOG_VOLUMES_MAX;
         }
 
@@ -470,14 +468,12 @@ static void BoxRenderExtractFogVolumes(
         }
 
         v->fog_count = seen;
-        stats->volumes += seen;
     }
 
     ecs_vec_t swap = l->fog_over;
     l->fog_over = l->fog_over_next;
     l->fog_over_next = swap;
 }
-
 
 /** Free the state of the fog volume extract.
  *
@@ -529,17 +525,6 @@ void box_render_fog_init(
     ecs_singleton_set(world, RenderFog, { result });
 }
 
-void box_render_fog_stats(
-    const ecs_world_t *world,
-    box_render_fog_stats_t *stats)
-{
-    const box_render_fog_t *fog = box_state(world, RenderFog);
-    ecs_os_memset_t(stats, 0, box_render_fog_stats_t);
-    if (fog) {
-        *stats = fog->stats;
-    }
-}
-
 float box_render_fog_distance(
     float distance)
 {
@@ -560,35 +545,5 @@ void box_render_froxel_grid(
     out[0] = (width + tile - 1) / tile;
     out[1] = (height + tile - 1) / tile;
     out[2] = tile;
-}
-
-float box_render_froxel_depth(
-    float share,
-    float near_,
-    float far_,
-    bool ortho)
-{
-    float x = share;
-    if (!ortho) {
-        x = (exp2f((float)BOX_FROXEL_EXPONENT * share) - 1.0f) /
-            (exp2f((float)BOX_FROXEL_EXPONENT) - 1.0f);
-    }
-
-    return near_ + (far_ - near_) * x;
-}
-
-float box_render_froxel_share(
-    float depth,
-    float near_,
-    float far_,
-    bool ortho)
-{
-    float x = glm_clamp((depth - near_) / glm_max(far_ - near_, 1e-6f), 0.0f, 1.0f);
-    if (!ortho) {
-        x = log2f(1.0f + x * (exp2f((float)BOX_FROXEL_EXPONENT) - 1.0f)) /
-            (float)BOX_FROXEL_EXPONENT;
-    }
-
-    return x;
 }
 

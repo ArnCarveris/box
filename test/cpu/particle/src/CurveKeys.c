@@ -12,7 +12,7 @@
 #include "render.h"
 #include "particles.h"
 #include "render_test.h"
-#include "simulate.h"
+#include "simulate_twin.h"
 
 /** Tolerance of comparisons at the samples of a row */
 #define EPS (1e-5f)
@@ -166,7 +166,12 @@ static ParticleCurve hump(
     keys[1] = (CurveKey){ .time = 0.5f, .value = 1 };
     keys[2] = (CurveKey){ .time = 1, .value = 0 };
 
-    return (ParticleCurve){ kind, { .array = keys, .count = 3, .size = 3 } };
+    ParticleCurve curve = { kind, { .array = keys, .count = 3, .size = 3 } };
+#ifdef FLECS_SANITIZE
+    curve.keys.elem_size = ECS_SIZEOF(CurveKey);
+#endif
+
+    return curve;
 }
 
 void CurveKeys_uneven_keys(void) {

@@ -895,6 +895,7 @@ void BevelShapes_extrusion_path_change(void) {
     test_assert(path != NULL);
     mesh = bs_shape(world, e)->mesh;
     Path2D changed = {0};
+    ecs_vec_init_t(NULL, &changed.segments, PathSegment2D, 0);
     changed.start[0] = -1.5f;
     changed.start[1] = -0.5f;
     changed.closed = true;

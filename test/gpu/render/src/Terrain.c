@@ -18,6 +18,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include "render.h"
+#include "render_test.h"
 #include "terrain.h"
 
 #define STB_IMAGE_IMPLEMENTATION
@@ -144,7 +145,7 @@ static void terrain_expect_no_errors(
 {
     box_render_gpu_stats_t stats;
     test_bool(box_render_gpu_stats(world, &stats), true);
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
 }
 
 /** Check whether a pixel is the clear color of the bounded scene.

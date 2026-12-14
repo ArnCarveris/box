@@ -16,6 +16,8 @@
 #include "draw_material.h"
 #include "draw_mover.h"
 #include "draw_water.h"
+#include "packet_material.h"
+#include "packet_water.h"
 #include <math.h>
 
 /** Slot of the default material */
@@ -797,16 +799,13 @@ static void box_materials_transitions_end(
  *
  * An owner whose record does not depend on the origin hashes to the slot it has.
  *
- * @param world The world
- * @param d The state
+ * @param d The state, with the origin of the extract
  */
 static void box_materials_origin(
-    const ecs_world_t *world,
     box_render_draws_t *d)
 {
     box_draw_materials_t *m = &d->materials;
-    double origin[3];
-    box_render_origin(world, origin);
+    const double *origin = d->origin;
     if (origin[0] == m->origin[0] && origin[1] == m->origin[1] && origin[2] == m->origin[2]) {
         goto done;
     }
@@ -837,7 +836,7 @@ void box_draws_materials_resolve(
 {
     box_draw_materials_t *m = &d->materials;
     int32_t i;
-    box_materials_origin(world, d);
+    box_materials_origin(d);
     box_materials_transitions_end(world, d);
     for (i = 0; i < ecs_vec_count(&m->pending); i ++) {
         ecs_entity_t e = *ecs_vec_get_t(&m->pending, ecs_entity_t, i);
@@ -1312,6 +1311,10 @@ static void box_materials_upload(
     ecs_os_memcpy(dst, ecs_vec_get_t(&d->materials.records, box_render_material_t,
         (int32_t)first), (ecs_size_t)size);
     d->stats.material_bytes += size;
+    if (!first) {
+        d->materials.clock_sent = false;
+    }
+
     *ecs_vec_append_t(NULL, &d->materials.uploaded, box_draw_material_upload_t) =
         (box_draw_material_upload_t){
             .first = first,
@@ -1506,9 +1509,14 @@ void box_draws_materials_send(
     }
 
 done:
-    ecs_os_memcpy(box_render_packet_upload(p, BOX_RENDER_BUFFER_MATERIALS,
-        (uint32_t)offsetof(box_render_material_t, motion_uv),
-        (uint32_t)sizeof(box_render_material_clock_t)), &clock, ECS_SIZEOF(clock));
+    if (!m->clock_sent || ecs_os_memcmp_t(&m->clock, &clock, box_render_material_clock_t)) {
+        ecs_os_memcpy(box_render_packet_upload(p, BOX_RENDER_BUFFER_MATERIALS,
+            (uint32_t)offsetof(box_render_material_t, motion_uv),
+            (uint32_t)sizeof(box_render_material_clock_t)), &clock, ECS_SIZEOF(clock));
+        m->clock = clock;
+        m->clock_sent = true;
+    }
+
     box_draws_water_waves_upload(m, p);
     ecs_vec_clear(&m->dirty);
 }

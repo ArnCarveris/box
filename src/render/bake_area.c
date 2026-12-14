@@ -14,6 +14,8 @@
 
 #include "bake.h"
 #include "lights.h"
+#include "packet_light.h"
+#include "packet_probe.h"
 #include "../portal/portal.h"
 #include <float.h>
 #include <math.h>

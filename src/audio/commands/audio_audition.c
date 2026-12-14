@@ -26,21 +26,50 @@
 /** Most seconds of a note */
 #define BOX_CMD_AUDITION_DUR_MAX 60.0
 
-/** Look up an entity by its path relative to the scope of the session.
- *
- * @param world The world
- * @param name The path
- * @return The entity, 0 when there is none
- */
-static ecs_entity_t box_cmd_audition_lookup(
+ecs_entity_t box_cmd_audio_find(
     ecs_world_t *world,
-    const char *name)
+    const char *name,
+    ecs_id_t component)
 {
-    ecs_entity_t cwd = box_command_scope(world);
-    ecs_entity_t result = name && name[0] ?
-        ecs_lookup_path_w_sep(world, cwd, name, ".", NULL, true) : 0;
-    if (!result && name && !ecs_os_strcmp(name, "master")) {
-        result = ecs_lookup(world, "box.audio.master");
+    ecs_entity_t result = 0;
+    ecs_query_t *q = NULL;
+    ecs_iter_t it;
+    const char *n;
+    int32_t i;
+    if (!name || !name[0]) {
+        goto done;
+    }
+
+    result = ecs_lookup_path_w_sep(world, box_command_scope(world), name, ".", NULL, true);
+    if (result && (!component || ecs_has_id(world, result, component))) {
+        goto done;
+    }
+
+    result = 0;
+    if (!ecs_os_strcmp(name, "master")) {
+        result = box_audio_module_get(world)->master;
+        goto done;
+    }
+
+    if (!component) {
+        goto done;
+    }
+
+    q = ecs_query(world, {
+        .terms = {{ .id = component, .inout = EcsInOutNone, .src.id = EcsSelf }},
+        .flags = EcsQueryMatchDisabled
+    });
+    it = ecs_query_iter(world, q);
+    while (ecs_query_next(&it)) {
+        for (i = 0; i < it.count && !result; i ++) {
+            n = ecs_get_name(world, it.entities[i]);
+            result = n && !ecs_os_strcmp(n, name) ? it.entities[i] : 0;
+        }
+    }
+
+done:
+    if (q) {
+        ecs_query_fini(q);
     }
 
     return result;
@@ -57,14 +86,13 @@ static ecs_entity_t box_cmd_audition_bus(
     ecs_world_t *world,
     const char *name)
 {
-    ecs_entity_t result = box_cmd_audition_lookup(world, name);
+    ecs_entity_t master = box_audio_module_get(world)->master;
+    ecs_entity_t result = box_cmd_audio_find(world, name, 0);
     if (!name || !name[0]) {
         ecs_err("missing bus");
     } else if (!result) {
         ecs_err("unknown bus '%s'", name);
-    } else if (!ecs_has(world, result, AudioBus) &&
-        result != ecs_lookup(world, "box.audio.master"))
-    {
+    } else if (!ecs_has(world, result, AudioBus) && result != master) {
         ecs_err("'%s' is not a bus", name);
         result = 0;
     }
@@ -109,7 +137,7 @@ char* box_cmd_audio_solo(
     ecs_entity_t bus;
     AudioBus *b;
     bool solo;
-    if (name && !ecs_os_strcmp(name, "none") && !box_cmd_audition_lookup(world, name)) {
+    if (name && !ecs_os_strcmp(name, "none") && !box_cmd_audio_find(world, name, 0)) {
         result = box_cmd_audition_solo_none(world);
         goto done;
     }
@@ -119,7 +147,7 @@ char* box_cmd_audio_solo(
         goto done;
     }
 
-    if (bus == ecs_lookup(world, "box.audio.master")) {
+    if (bus == box_audio_module_get(world)->master) {
         ecs_err("the master cannot be soloed");
         goto done;
     }
@@ -171,7 +199,7 @@ char* box_cmd_audio_bypass(
     box_cmd_switch_t state)
 {
     char *result = NULL, *path = NULL;
-    ecs_entity_t e = box_cmd_audition_lookup(world, name);
+    ecs_entity_t e = box_cmd_audio_find(world, name, 0);
     bool bypass;
     if (!name || !name[0]) {
         ecs_err("missing effect");
@@ -308,7 +336,7 @@ char* box_cmd_audio_note(
     double seconds)
 {
     const Transport *tr = ecs_singleton_get(world, Transport);
-    ecs_entity_t e = box_cmd_audition_lookup(world, name), inst;
+    ecs_entity_t e = box_cmd_audio_find(world, name, 0), inst;
     double tempo;
     char *result = NULL, *path = NULL;
     float pitch = 0;

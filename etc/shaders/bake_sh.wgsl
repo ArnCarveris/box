@@ -2,6 +2,7 @@
 // irradiance of the probe (Ramamoorthi and Hanrahan).
 
 #include "include/instance.wgsl"
+#include "include/cull_instance.wgsl"
 #include "include/cube.wgsl"
 #include "include/sh.wgsl"
 #include "include/attenuation.wgsl"
@@ -24,7 +25,7 @@ struct Params {
     near: vec4f,
     // World position of each probe of the chunk
     positions: array<vec4f, 128>,
-    // L2 SH irradiance of the environment, in the basis and order of basis()
+    // L2 SH irradiance of the environment, in the basis and order of sh_basis()
     environment: array<vec4f, 9>,
     // World x, y and z axes of each probe of the chunk, three per probe, with lights.z
     axes: array<vec4f, 384>,
@@ -61,7 +62,7 @@ struct CullBounds {
 
 // The instances of one batch the cull tests.
 struct CullJob {
-    // First slot of the run of the batch in its instance page, or first entry of lists when
+    // First slot of the run of the batch in its instance page, or first entry of slot_lists when
     // list is 1
     first: u32,
     count: u32,
@@ -91,7 +92,7 @@ struct CullJob {
 @group(0) @binding(5) var<uniform> run: CullRun;
 @group(0) @binding(6) var<storage, read_write> slots: array<u32>;
 @group(0) @binding(7) var<storage, read_write> args: array<u32>;
-@group(0) @binding(8) var<storage, read> lists: array<u32>;
+@group(0) @binding(8) var<storage, read> slot_lists: array<u32>;
 @group(0) @binding(9) var<storage, read_write> visibility: array<u32>;
 @group(0) @binding(10) var cube_store: texture_storage_2d_array<rgba16float, write>;
 @group(0) @binding(11) var cube_source: texture_2d_array<f32>;
@@ -181,20 +182,6 @@ fn texel_solid_angle(x: u32, y: u32, size: u32) -> f32 {
     let u1 = u0 + step;
     let v1 = v0 + step;
     return corner(u0, v0) - corner(u0, v1) - corner(u1, v0) + corner(u1, v1);
-}
-
-// Sloan's real SH basis up to band 2, in the order of mesh.wgsl.
-fn basis(d: vec3f) -> array<f32, 9> {
-    return array<f32, 9>(
-        0.2820947918,
-        0.4886025119 * d.y,
-        0.4886025119 * d.z,
-        0.4886025119 * d.x,
-        1.0925484306 * d.x * d.y,
-        1.0925484306 * d.y * d.z,
-        0.3153915653 * (3.0 * d.z * d.z - 1.0),
-        1.0925484306 * d.x * d.z,
-        0.5462742153 * (d.x * d.x - d.y * d.y));
 }
 
 // Vector k of the ZH3 of the L2 coefficients in irradiance, as include/sh.wgsl lays it out.
@@ -312,7 +299,7 @@ fn direct(probe: u32, k: u32) -> vec3f {
             }
         }
 
-        sum += c * basis(d)[k];
+        sum += c * sh_basis(d)[k];
     }
 
     return sum;
@@ -337,7 +324,7 @@ fn project(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index)
         let d = normalize(axes[0] + right * u + axes[1] * v);
         let texel = textureLoad(captures, tile(probe, face, x, y), 0);
         let radiance = select(sky(d), texel.rgb, covered(texel)) * weight;
-        let y_lm = basis(d);
+        let y_lm = sh_basis(d);
         for (var k = 0u; k < SH_COEFFICIENTS; k++) {
             sum[k] += radiance * y_lm[k];
         }
@@ -366,28 +353,8 @@ fn project(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index)
 }
 
 // World box around an instance of a batch.
-struct CullBox {
-    center: vec3f,
-    extent: vec3f,
-};
-
-fn cull_box(job: CullJob, slot: u32) -> CullBox {
-    let m = instance_model(transforms[slot], run.origin);
-    let c0 = m[0].xyz;
-    let c1 = m[1].xyz;
-    let c2 = m[2].xyz;
-    return CullBox(
-        c0 * job.center.x + c1 * job.center.y + c2 * job.center.z + m[3].xyz,
-        abs(c0) * job.extent.x + abs(c1) * job.extent.y + abs(c2) * job.extent.z);
-}
-
-// Slot of an instance of a batch.
-fn cull_slot(job: CullJob, i: u32) -> u32 {
-    if (job.list != 0u) {
-        return lists[job.first + i];
-    }
-
-    return job.first + i;
+fn cull_box(job: CullJob, slot: u32) -> InstanceBox {
+    return instance_box(instance_model(transforms[slot], run.origin), job.center, job.extent);
 }
 
 // One invocation per block: the block is small, and the invocations share nothing.
@@ -400,7 +367,7 @@ fn cull_bounds(@builtin(global_invocation_id) id: vec3u) {
     var high = vec3f(-1e30);
     var radius = 0.0;
     for (var i = 0u; i < block.count; i++) {
-        let box = cull_box(job, cull_slot(job, block.start + i));
+        let box = cull_box(job, listed_slot(job.first, job.list, block.start + i));
         low = min(low, box.center);
         high = max(high, box.center);
         radius = max(radius, length(box.extent));
@@ -421,7 +388,7 @@ fn cull_block_small(b: CullBounds, eye: vec3f) -> bool {
 // sees along axis a = f / 2 where the depth along a is at least the distance along the other
 // two axes; the box reaches into it when it does so for each of them on its nearest corner.
 // Faces that look along the axes of the probe see the box around it in those axes.
-fn cull_faces(box: CullBox, eye: vec3f, probe: u32) -> u32 {
+fn cull_faces(box: InstanceBox, eye: vec3f, probe: u32) -> u32 {
     var e = box.extent;
     var q = box.center - eye;
     if (params.lights.z != 0u) {
@@ -476,7 +443,7 @@ fn cull(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) la
         var slot = 0u;
         var mask = 0u;
         if (i < job.count) {
-            slot = cull_slot(job, i);
+            slot = listed_slot(job.first, job.list, i);
             mask = cull_faces(cull_box(job, slot), eye, probe);
         }
 
@@ -525,7 +492,7 @@ fn cull(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) la
 // environment with params.size.z, else the hemisphere ambient.
 fn sky(d: vec3f) -> vec3f {
     if (params.size.z != 0u) {
-        let y_lm = basis(d);
+        let y_lm = sh_basis(d);
         var radiance = vec3f(0.0);
         for (var k = 0u; k < SH_COEFFICIENTS; k++) {
             radiance += params.environment[k].rgb / band(k) * y_lm[k];
@@ -667,7 +634,7 @@ fn environment_sh(@builtin(local_invocation_index) lane: u32) {
         let c = textureLoad(cube_source, texel, face, 0);
         let radiance = select(vec3f(0.0), c.rgb, covered(vec4f(c.rgb, 1.0))) *
             texel_solid_angle(texel.x, texel.y, size);
-        let y_lm = basis(d);
+        let y_lm = sh_basis(d);
         for (var k = 0u; k < SH_COEFFICIENTS; k++) {
             sum[k] += radiance * y_lm[k];
         }

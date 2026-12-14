@@ -14,6 +14,7 @@
 #include "render.h"
 #include "render_test.h"
 #include "mesh_cache.h"
+#include "gpu_probes.h"
 
 /** Levels of detail of the views with levels */
 static const LodSettings lod_three = {.levels = 3, .distances = {0, 10, 30}};

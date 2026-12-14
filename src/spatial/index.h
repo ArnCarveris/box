@@ -4,7 +4,8 @@
  *
  * A static tree with exact leaves and a dynamic tree with fat leaves per scene. A fat leaf reaches
  * ahead along the last displacement, so a mover moves in its tree once it leaves it. A mover (an
- * owner of DynamicTransform) has one leaf over the bounds of all the shapes under it.
+ * owner of DynamicTransform) has one leaf over the bounds of all the shapes under it, and places
+ * the dynamic UI elements under it, which follow it, when it moves.
  *
  * Items hold the bounds of the last update; moved static leaves catch up on the next query.
  * Entities under SpatialIgnore have no item, so they cost no update.
@@ -22,21 +23,14 @@ typedef struct SpatialProxy {
     int32_t item;       /**< Item of the entity in its scene, -1 when it is not indexed */
     int32_t mover;      /**< Mover the shape is indexed under, -1 when it is not */
     int32_t member;     /**< Slot of the shape in its mover */
+    int32_t follow;     /**< Mover the dynamic UI element follows, -1 when it does not */
+    int32_t follower;   /**< Slot of the UI element among the followers of its mover */
     bool dirty;         /**< The entity is in the list of changed entities */
     bool rescope;       /**< The scene of the entity may have changed */
 } SpatialProxy;
 
 /** Component id of SpatialProxy */
 extern ECS_COMPONENT_DECLARE(SpatialProxy);
-
-/** World transform the bounds of an indexed dynamic UI element were computed from, all zero
- * (which no world transform is) until the first update places the element */
-typedef struct SpatialPose {
-    WorldTransform t; /**< The world transform */
-} SpatialPose;
-
-/** Component id of SpatialPose */
-extern ECS_COMPONENT_DECLARE(SpatialPose);
 
 /** An indexed entity with its exact world bounds */
 typedef struct box_spatial_item_t {
@@ -72,7 +66,7 @@ typedef struct box_spatial_member_t {
 } box_spatial_member_t;
 
 /** An entity that owns DynamicTransform, one leaf of the dynamic tree over the shapes under it
- * that are not under another mover */
+ * that are not under another mover, which places the dynamic UI elements that follow it */
 typedef struct box_spatial_mover_t {
     ecs_entity_t entity; /**< The mover, 0 when the slot is free */
     ecs_entity_t frame;  /**< The mover or its nearest ancestor with a Position, 0 for none */
@@ -80,6 +74,8 @@ typedef struct box_spatial_mover_t {
     ecs_entity_t scene;  /**< Scene of the leaf */
     int32_t item;        /**< Item of the leaf in its scene, -1 when it has none */
     ecs_vec_t members;   /**< box_spatial_member_t, the shapes under the mover */
+    ecs_vec_t followers; /**< ecs_entity_t, the dynamic UI elements under the mover, each an
+                          *   item of the UI tree */
     int32_t live;        /**< Members that did not leave */
     vec3 min;            /**< Minimum corner of the bounds of the members in the frame */
     vec3 max;            /**< Maximum corner of the bounds of the members in the frame */
@@ -121,7 +117,6 @@ typedef struct box_spatial_t {
     ecs_vec_t walk;            /**< ecs_entity_t, stack of a subtree walk */
     ecs_vec_t leaves;          /**< box_bvh_leaf_t, scratch of a build */
     ecs_vec_t empty;           /**< ecs_entity_t, scenes that lost their last entity */
-    ecs_query_t *dynamic;      /**< UI elements with SpatialPose */
     ecs_vec_t movers;          /**< box_spatial_mover_t by slot */
     ecs_map_t mover_of;        /**< Mover entity to its slot */
     ecs_vec_t changed;         /**< int32_t, movers whose members changed */
@@ -365,6 +360,32 @@ void box_spatial_mover_join(
     ecs_entity_t owner,
     bool disabled);
 
+/** Make a dynamic UI element follow its mover, which places it again when it moves.
+ *
+ * @param index The index
+ * @param p The proxy of the UI element
+ * @param e The UI element
+ * @param mover The mover entity
+ */
+void box_spatial_mover_follow(
+    box_spatial_t *index,
+    SpatialProxy *p,
+    ecs_entity_t e,
+    ecs_entity_t mover);
+
+/** Stop a UI element from following its mover.
+ *
+ * @param world The world
+ * @param index The index
+ * @param p The proxy of the UI element
+ * @param e The UI element
+ */
+void box_spatial_mover_unfollow(
+    ecs_world_t *world,
+    box_spatial_t *index,
+    SpatialProxy *p,
+    ecs_entity_t e);
+
 /** Take a shape out of its mover.
  *
  * @param index The index
@@ -385,7 +406,8 @@ void box_spatial_mover_disable(
     const SpatialProxy *p,
     bool disabled);
 
-/** Refit the mover an entity moves with, after its place in the frame of the mover changed.
+/** Refit the mover an entity moves with and place its followers in the subtree of the entity,
+ * after its place in the frame of the mover changed.
  *
  * @param world The world
  * @param index The index
@@ -396,7 +418,8 @@ void box_spatial_mover_touch(
     box_spatial_t *index,
     ecs_entity_t e);
 
-/** Bound the members of the changed movers again and give them their leaves.
+/** Bound the members of the changed movers again, give them their leaves and place their
+ * followers that moved.
  *
  * @param world The world
  * @param index The index
@@ -405,7 +428,7 @@ void box_spatial_movers_refit(
     ecs_world_t *world,
     box_spatial_t *index);
 
-/** Move the leaves of the movers whose world transform changed.
+/** Move the leaves of the movers whose world transform changed and place their followers.
  *
  * @param world The world
  * @param index The index

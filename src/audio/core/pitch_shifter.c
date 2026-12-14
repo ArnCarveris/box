@@ -34,27 +34,6 @@ int32_t box_audio_pitch_shifter_floats(
     return box_audio_pitch_shifter_length(sample_rate) * 2;
 }
 
-/** Clamp the params of an effect into the target of its pitch shifter; NaN becomes the low
- * end, of the pitch 0.
- *
- * @param fx The effect
- */
-static void box_audio_pitch_shifter_target(
-    box_audio_effect_t *fx)
-{
-    box_audio_pitch_shifter_t *ps = &fx->data.pitch_shifter;
-    const float *p = fx->params;
-    ps->target.semitones = p[0] == p[0] ? box_audio_clamp(p[0],
-        -BOX_AUDIO_PITCH_SHIFTER_SEMITONES, BOX_AUDIO_PITCH_SHIFTER_SEMITONES) : 0;
-    ps->target.cents = p[1] == p[1] ? box_audio_clamp(p[1],
-        -BOX_AUDIO_PITCH_SHIFTER_CENTS, BOX_AUDIO_PITCH_SHIFTER_CENTS) : 0;
-    ps->target.stereo = box_audio_clamp(p[2], 0, 1);
-    ps->target.window = box_audio_clamp(p[3], BOX_AUDIO_PITCH_SHIFTER_WINDOW_MIN,
-        BOX_AUDIO_PITCH_SHIFTER_WINDOW_MAX);
-    ps->target.feedback = box_audio_clamp(p[4], 0,
-        BOX_AUDIO_PITCH_SHIFTER_FEEDBACK_MAX);
-}
-
 /** Get the pitch ratio of a channel at the target.
  *
  * @param ps The pitch shifter
@@ -74,19 +53,14 @@ static float box_audio_pitch_shifter_ratio(
         ((double)ps->target.semitones * 100.0 + (double)cents) / 1200.0);
 }
 
-/** Set every ramp to the target at once.
- *
- * @param core The core
- * @param ps The pitch shifter
- */
-static void box_audio_pitch_shifter_settle(
+void box_audio_pitch_shifter_derive(
     const box_audio_core_t *core,
-    box_audio_pitch_shifter_t *ps)
+    box_audio_effect_t *fx)
 {
-    box_audio_ramp_set(&ps->ratio[0], box_audio_pitch_shifter_ratio(ps, 0));
-    box_audio_ramp_set(&ps->ratio[1], box_audio_pitch_shifter_ratio(ps, 1));
-    box_audio_ramp_set(&ps->window, ps->target.window * 0.001f * core->sample_rate);
-    box_audio_ramp_set(&ps->feedback, ps->target.feedback);
+    box_audio_pitch_shifter_t *ps = &fx->data.pitch_shifter;
+    (void)core;
+    ps->ratio[0].target = box_audio_pitch_shifter_ratio(ps, 0);
+    ps->ratio[1].target = box_audio_pitch_shifter_ratio(ps, 1);
 }
 
 void box_audio_pitch_shifter_start(
@@ -95,30 +69,11 @@ void box_audio_pitch_shifter_start(
 {
     box_audio_pitch_shifter_t *ps = &fx->data.pitch_shifter;
     int32_t length = box_audio_pitch_shifter_length(core->sample_rate);
-    box_audio_pitch_shifter_target(fx);
     box_audio_shift_init(&ps->shift[0], fx->memory, length);
     box_audio_shift_init(&ps->shift[1], fx->memory + length, length);
     ps->back[0] = 0;
     ps->back[1] = 0;
     ps->still = 0;
-    box_audio_pitch_shifter_settle(core, ps);
-}
-
-void box_audio_pitch_shifter_command(
-    box_audio_core_t *core,
-    box_audio_effect_t *fx)
-{
-    box_audio_pitch_shifter_t *ps = &fx->data.pitch_shifter;
-    int32_t ramp = (int32_t)(BOX_AUDIO_PITCH_SHIFTER_RAMP * core->sample_rate);
-    box_audio_pitch_shifter_target(fx);
-    if (fx->idle) {
-        box_audio_pitch_shifter_settle(core, ps);
-    } else {
-        box_audio_ramp_to(&ps->ratio[0], box_audio_pitch_shifter_ratio(ps, 0), ramp);
-        box_audio_ramp_to(&ps->ratio[1], box_audio_pitch_shifter_ratio(ps, 1), ramp);
-        box_audio_ramp_to(&ps->window, ps->target.window * 0.001f * core->sample_rate, ramp);
-        box_audio_ramp_to(&ps->feedback, ps->target.feedback, ramp);
-    }
 }
 
 /** Run the pitch shifter over a block.
@@ -135,12 +90,15 @@ static int32_t box_audio_pitch_shifter_block(
     float *r,
     int32_t frames)
 {
-    int32_t i, still = 0;
+    int32_t i, still = 0, run = box_audio_ramp_run(&ps->feedback, frames);
+    run = box_audio_ramp_join(&ps->window, run, frames);
+    run = box_audio_ramp_join(&ps->ratio[0], run, frames);
+    run = box_audio_ramp_join(&ps->ratio[1], run, frames);
     for (i = 0; i < frames; i ++) {
-        float fb = box_audio_ramp_next(&ps->feedback);
-        double window = (double)box_audio_ramp_next(&ps->window);
-        double rl = (double)box_audio_ramp_next(&ps->ratio[0]);
-        double rr = (double)box_audio_ramp_next(&ps->ratio[1]);
+        float fb = box_audio_ramp_at(&ps->feedback, i, run);
+        double window = (double)box_audio_ramp_at(&ps->window, i, run);
+        double rl = (double)box_audio_ramp_at(&ps->ratio[0], i, run);
+        double rr = (double)box_audio_ramp_at(&ps->ratio[1], i, run);
         float wl = box_audio_shift_next(&ps->shift[0], l[i] + fb * ps->back[0], rl,
             window);
         float wr = box_audio_shift_next(&ps->shift[1], r[i] + fb * ps->back[1], rr,
@@ -175,7 +133,7 @@ int32_t box_audio_pitch_shifter_tail(
 {
     (void)core;
 
-    return fx->data.pitch_shifter.shift[0].length;
+    return fx->data.pitch_shifter.shift[0].head.length;
 }
 
 bool box_audio_pitch_shifter_decay(
@@ -183,7 +141,7 @@ bool box_audio_pitch_shifter_decay(
     box_audio_effect_t *fx)
 {
     box_audio_pitch_shifter_t *ps = &fx->data.pitch_shifter;
-    bool result = ps->still >= ps->shift[0].length;
+    bool result = ps->still >= ps->shift[0].head.length;
     (void)core;
     if (result) {
         box_audio_shift_clear(&ps->shift[0]);
@@ -196,16 +154,3 @@ bool box_audio_pitch_shifter_decay(
     return result;
 }
 
-void box_audio_pitch_shifter_rest(
-    box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    int32_t frames)
-{
-    box_audio_pitch_shifter_t *ps = &fx->data.pitch_shifter;
-    (void)core;
-    (void)frames;
-    box_audio_ramp_set(&ps->ratio[0], ps->ratio[0].target);
-    box_audio_ramp_set(&ps->ratio[1], ps->ratio[1].target);
-    box_audio_ramp_set(&ps->window, ps->window.target);
-    box_audio_ramp_set(&ps->feedback, ps->feedback.target);
-}

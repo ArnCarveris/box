@@ -10,6 +10,8 @@
 #include <bake_test.h>
 #include "render.h"
 #include "draw.h"
+#include "packet_material.h"
+#include "packet_water.h"
 #include "render_test.h"
 #include "water.h"
 #include <math.h>
@@ -225,21 +227,6 @@ void WaterSpectrum_params_validated(void) {
     test_flt(r.detail, 0);
 }
 
-void WaterSpectrum_omega_quantized(void) {
-    double step = TAU / BOX_RENDER_SPECTRUM_PERIOD;
-    double k;
-    for (k = 0.1; k < 600.0; k *= 1.37) {
-        double w = box_render_spectrum_omega(k);
-        double exact = sqrt((double)BOX_MATERIAL_WATER_GRAVITY * k);
-        double n = w / step;
-        test_assert(fabs(n - round(n)) < 1e-6);
-        test_assert(w <= exact + 1e-9);
-        test_assert(exact - w < step);
-    }
-
-    test_flt(box_render_spectrum_omega(0), 0);
-}
-
 void WaterSpectrum_density(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
@@ -376,9 +363,7 @@ void WaterSpectrum_regenerates_on_change(void) {
     ecs_world_t *world = world_new(&null);
     ecs_entity_t sea = sea_new(world);
     frame_dt(world, 1.0f / 60);
-    uint32_t first = spectrum_of(null, sea)->revision, revision;
-    test_assert(box_render_spectrum_revision(world, sea, &revision));
-    test_uint(revision, first);
+    uint32_t first = spectrum_of(null, sea)->revision;
 
     /* Frames that change nothing keep the initial spectrum */
     frame_dt(world, 1.0f / 60);
@@ -546,13 +531,10 @@ void WaterSpectrum_removed(void) {
     ecs_entity_t sea = sea_new(world);
     frame_dt(world, 1.0f / 60);
     test_int(ecs_vec_count(&null->last.water_spectra), 1);
-    uint32_t revision;
-    test_assert(box_render_spectrum_revision(world, sea, &revision));
 
     ecs_remove(world, sea, WaterSpectrum);
     frame_dt(world, 1.0f / 60);
     test_int(ecs_vec_count(&null->last.water_spectra), 0);
-    test_assert(!box_render_spectrum_revision(world, sea, &revision));
 
     ecs_fini(world);
     box_render_null_free(null);

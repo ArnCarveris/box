@@ -14,6 +14,7 @@
 
 #include <box.h>
 #include <bake_bench.h>
+#include "../../bench.h"
 #include "render.h"
 #include "particles.h"
 #include "render_test.h"
@@ -146,11 +147,7 @@ static void bench_particles(
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    bench_world_gpu(world);
 
     if (draw) {
         ecs_entity_t camera = ecs_new(world);
@@ -195,15 +192,11 @@ static void bench_particles(
     }
 
     box_render_sync(world);
-    uint32_t word = 0;
     double frames = 0;
     bench_set_items(b, BENCH_PARTICLES);
     while (bench_iter(b)) {
         ecs_progress(world, BENCH_PARTICLE_DELTA);
-        box_render_sync(world);
-        box_render_gpu_read_buffer(world, BOX_RENDER_BUFFER_PARTICLE_FIRST, 0,
-            sizeof(word), &word);
-        bench_keep(word);
+        bench_gpu_wait(world, BOX_RENDER_BUFFER_PARTICLE_FIRST);
         frames ++;
     }
 
@@ -406,11 +399,7 @@ void Particle_smoke_fill(
     // particle/bench
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    bench_world_gpu(world);
 
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 0, 6});
@@ -456,15 +445,11 @@ void Particle_smoke_fill(
     }
 
     box_render_sync(world);
-    uint32_t word = 0;
     double frames = 0;
     bench_set_items(b, BENCH_SMOKE);
     while (bench_iter(b)) {
         ecs_progress(world, BENCH_PARTICLE_DELTA);
-        box_render_sync(world);
-        box_render_gpu_read_buffer(world, BOX_RENDER_BUFFER_PARTICLE_FIRST, 0,
-            sizeof(word), &word);
-        bench_keep(word);
+        bench_gpu_wait(world, BOX_RENDER_BUFFER_PARTICLE_FIRST);
         frames ++;
     }
 
@@ -561,7 +546,7 @@ static void bench_effect_plays(
     for (i = 0; i < 240; i ++) {
         owed += BENCH_EFFECT_PLAYS * BENCH_PARTICLE_DELTA;
         for (; owed >= 1; owed -= 1, n ++) {
-            vec3 at = { (float)(n % 32), 0, (float)((n / 32) % 32) };
+            dvec3 at = { (double)(n % 32), 0, (double)((n / 32) % 32) };
             box_particle_burst_at(world, hit, at, 1.0f + (float)(n % 3) * 0.5f);
         }
 
@@ -575,7 +560,7 @@ static void bench_effect_plays(
     while (bench_iter(b)) {
         owed += BENCH_EFFECT_PLAYS * BENCH_PARTICLE_DELTA;
         for (; owed >= 1; owed -= 1, n ++) {
-            vec3 at = { (float)(n % 32), 0, (float)((n / 32) % 32) };
+            dvec3 at = { (double)(n % 32), 0, (double)((n / 32) % 32) };
             bench_keep(box_particle_burst_at(world, hit, at, 1.0f + (float)(n % 3) * 0.5f));
             plays ++;
         }

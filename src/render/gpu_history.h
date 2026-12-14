@@ -44,6 +44,24 @@ typedef struct box_gpu_history_t {
                                      *   size and format, and the history of the view is valid */
 } box_gpu_history_t;
 
+/** A ping-pong pair of history textures of a temporal pass */
+typedef struct box_gpu_history_pair_t {
+    box_gpu_history_desc_t desc;    /**< Key and shape, with the usage resolved */
+    WGPUTexture textures[2];        /**< The two textures */
+    WGPUTextureView views[2];       /**< Their views */
+    int64_t written[2];             /**< Packet frame whose image each texture holds, -1 none */
+    int32_t write;                  /**< Texture the current frame writes */
+    bool valid;                     /**< The read texture held the previous frame of the view */
+    int64_t frame;                  /**< Packet frame the pair was last used in */
+} box_gpu_history_pair_t;
+
+/** The histories of the views of the targets and the history textures of the temporal passes */
+typedef struct box_gpu_histories_t {
+    ecs_vec_t views;                /**< box_render_history_t of the views of the targets */
+    ecs_vec_t pairs;                /**< box_gpu_history_pair_t*, the history textures of the
+                                     *   temporal passes */
+} box_gpu_histories_t;
+
 /** Create the lists of the view histories and the history textures.
  *
  * @param gpu The backend

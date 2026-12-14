@@ -10,6 +10,7 @@
 #include <math.h>
 #include <string.h>
 #include "render.h"
+#include "texture_read.h"
 
 /** Frames a test waits at most for an outcome */
 #define TN_FRAMES (40)
@@ -131,10 +132,10 @@ static float* tn_read(
                 test_assert(r->texels != NULL);
                 test_int(r->width, width);
                 test_int(r->height, height);
-                result = r->texels;
-            } else {
-                ecs_os_free(r->texels);
+                result = texture_read_floats(r);
             }
+
+            ecs_os_free(r->texels);
         }
     }
 
@@ -734,8 +735,8 @@ void TextureNodesNoise_zero_gain_first_octave(void) {
     ecs_set_ptr(world, node, TexNoise, &noise);
     tn_wait(world, tex, 3);
     test_bool(box_render_gpu_stats(world, &after), true);
-    test_int(after.compiles, before.compiles);
-    test_int(after.texture_graph_programs, 1);
+    test_int(after.count.compiles, before.count.compiles);
+    test_int(after.gauge.texture_graph_programs, 1);
     test_int(ecs_get(world, tex, TextureStatus)->revision, 3);
 
     double diff = 0;

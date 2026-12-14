@@ -15,6 +15,7 @@
 #include <stdlib.h>
 #include "texture.h"
 #include "terrain.h"
+#include "../../../../src/world/world.h"
 
 /** Instances a test collects at most */
 #define SC_MAX (65536)

@@ -130,8 +130,9 @@ static const char* box_profile_resolve(
     ecs_vec_t *corners)
 {
     const char *reason = NULL;
-    ecs_vec_t samples = {0};
+    ecs_vec_t samples;
     int *flags = NULL;
+    ecs_vec_init_t(NULL, &samples, vec2, 0);
     steps = box_path_steps(steps);
     const Profile2D *profile = entity && ecs_is_alive(world, entity) ?
         ecs_get(world, entity, Profile2D) : NULL;
@@ -459,7 +460,8 @@ static const char* box_resolve_loft(
     const LoftSection *sections = ecs_vec_first(&loft->sections);
     const vec4 *points = ecs_vec_first(profile);
     int count = ecs_vec_count(profile);
-    ecs_vec_t next = {0};
+    ecs_vec_t next;
+    ecs_vec_init_t(NULL, &next, vec4, 0);
     d->p[4][0] = 24 + ecs_vec_count(data);
     for (int section = 0; !reason && section < ecs_vec_count(&loft->sections); section ++) {
         int next_outer = 0;
@@ -528,7 +530,8 @@ static const char* box_resolve_caps(
     box_surface_data_t *d)
 {
     const char *reason = NULL;
-    ecs_vec_t triangles = {0};
+    ecs_vec_t triangles;
+    ecs_vec_init_t(NULL, &triangles, int, 0);
     if (!box_triangulate(ecs_vec_first(profile), ecs_vec_count(profile), outer, &triangles)) {
         reason = "profile does not triangulate; keep holes inside the outer path and apart";
         goto done;
@@ -572,12 +575,15 @@ static const char* box_resolve(
     vec3 min,
     vec3 max)
 {
-    ecs_vec_t data = {0}, profile = {0}, corners = {0};
+    ecs_vec_t data, profile, corners;
     int outer = 0, count = 0;
     bool start = false, end = false;
     const char *reason = NULL;
     ecs_entity_t entity = 0, contour = 0;
     int steps = BOX_PATH_STEPS;
+    ecs_vec_init_t(NULL, &data, vec4, 0);
+    ecs_vec_init_t(NULL, &profile, vec4, 0);
+    ecs_vec_init_t(NULL, &corners, int, 0);
     glm_vec3_broadcast(INFINITY, min);
     glm_vec3_broadcast(-INFINITY, max);
     if (kind == 3) {
@@ -1331,7 +1337,8 @@ static void box_profile_bevel_cap(
     int outer,
     int side)
 {
-    ecs_vec_t triangles = {0};
+    ecs_vec_t triangles;
+    ecs_vec_init_t(NULL, &triangles, int, 0);
     if (box_triangulate(ring, count, outer, &triangles)) {
         int base = mesh->vertex_count;
         for (int i = 0; i < count; i ++) {

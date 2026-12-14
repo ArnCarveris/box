@@ -6,6 +6,8 @@ using box.geometry
 using box.material
 using bunnyhopper
 
+const cfg = BunnyConfig[BunnyConfig]
+
 ground {
   Position: {0, -0.5, -10}
   Box: {200, 1, 90}

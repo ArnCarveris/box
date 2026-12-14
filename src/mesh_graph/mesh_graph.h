@@ -12,6 +12,7 @@
 
 #include <box.h>
 #include "../jobs/jobs.h"
+#include "../graph/graph.h"
 
 /* Values are the same on every platform: no fused multiply-adds the compiler picks */
 #ifdef __clang__
@@ -116,11 +117,9 @@ extern ECS_COMPONENT_DECLARE(MeshGraphRecord);
 
 /** The state of the mesh graphs of a world */
 typedef struct box_mesh_graphs_t {
-    ecs_vec_t kinds;             /**< box_mg_kind_t*, by id - 1 */
-    ecs_map_t kind_index;        /**< Component to kind id */
+    box_graph_kinds_t kinds;     /**< box_mg_kind_t, the node kinds */
     ecs_map_t outputs;           /**< Output node to box_mg_output_t* */
-    ecs_map_t reached;           /**< Entity to the ecs_vec_t of the entities of the records
-                                  *   that reached it, once per time they reached it */
+    box_graph_reach_t reach;     /**< The entities the records reached, to the records */
     ecs_vec_t dirty;             /**< ecs_entity_t, the records the next build builds */
     ecs_map_t cache;             /**< Hash to box_mg_entry_t* */
     int64_t cache_bytes;         /**< Bytes of the values of the cache */
@@ -180,16 +179,6 @@ typedef struct box_mg_plan_t {
  */
 box_mesh_graphs_t* box_mesh_graphs_get(
     const ecs_world_t *world);
-
-/** Find the kind of a node component.
- *
- * @param g The state
- * @param component The component
- * @return The kind, NULL when the component is not a node kind
- */
-box_mg_kind_t* box_mesh_kind_of(
-    const box_mesh_graphs_t *g,
-    ecs_entity_t component);
 
 /** Get a kind by id.
  *
@@ -254,14 +243,6 @@ void box_mg_plan_init(
 void box_mg_plan_fini(
     box_mg_plan_t *plan);
 
-/** Outcome of the walk of a graph into a plan */
-typedef enum box_mg_walk_t {
-    BOX_MG_WALK_OK = 0,      /**< The output is a node of the plan */
-    BOX_MG_WALK_WAIT = 1,    /**< A node has no node component or a source misses its data */
-    BOX_MG_WALK_HOLD = 2,    /**< A source is loading */
-    BOX_MG_WALK_ERROR = 3    /**< The graph is invalid, the error says why */
-} box_mg_walk_t;
-
 /** Walk a graph from its output into a plan for consecutive levels of detail, dedupe its
  * nodes by hash and look them up in the cache. Each node entity is read, snapshot and captured
  * once for every level.
@@ -269,9 +250,10 @@ typedef enum box_mg_walk_t {
  * @param world The world
  * @param g The state
  * @param plan The plan
- * @param graph Name of the graph in errors
+ * @param graph The entity named in errors
  * @param output The output node
- * @param wait Wait for a node without a node component instead of failing
+ * @param wait Wait a frame for a node without a node component or a source without its data
+ * instead of failing
  * @param first The level of detail of the first level, 0 for full detail
  * @param levels Number of levels, 1 to BOX_LOD_LEVELS_MAX
  * @param reached Receives the entities the walk reached, NULL for none
@@ -279,11 +261,11 @@ typedef enum box_mg_walk_t {
  * @param error Receives why it failed, freed with ecs_os_free
  * @return The outcome
  */
-box_mg_walk_t box_mg_plan_walk(
+box_graph_walk_state_t box_mg_plan_walk(
     const ecs_world_t *world,
     box_mesh_graphs_t *g,
     box_mg_plan_t *plan,
-    const char *graph,
+    ecs_entity_t graph,
     ecs_entity_t output,
     bool wait,
     int32_t first,

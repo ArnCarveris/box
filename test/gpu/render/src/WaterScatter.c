@@ -135,9 +135,9 @@ static void scatter_frames(
 
     test_bool(box_render_gpu_stats(world, &after), true);
     if (started) {
-        test_int(after.errors, before.errors);
+        test_int(after.count.errors, before.count.errors);
     } else {
-        test_int(after.errors, 0);
+        test_int(after.count.errors, 0);
     }
 }
 

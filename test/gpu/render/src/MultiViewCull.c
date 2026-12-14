@@ -14,6 +14,7 @@
 #include "render.h"
 #include "render_test.h"
 #include "shadows.h"
+#include "gpu_probes.h"
 
 /** Cascades of the views of the tests */
 #define CASCADES (4)
@@ -270,8 +271,8 @@ static void frame_dispatches(
     ecs_progress(world, 1.0f / 60);
     box_render_sync(world);
     test_bool(box_render_gpu_stats(world, &after), true);
-    *all = after.cull_dispatches - before.cull_dispatches;
-    *instances = after.cull_instance_dispatches - before.cull_instance_dispatches;
+    *all = after.count.cull_dispatches - before.count.cull_dispatches;
+    *instances = after.count.cull_instance_dispatches - before.count.cull_instance_dispatches;
 }
 
 /** Render frames.

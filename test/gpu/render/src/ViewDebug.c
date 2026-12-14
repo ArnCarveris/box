@@ -29,8 +29,11 @@
 #include "render.h"
 #include "bake.h"
 #include "reflect.h"
+#include "captures.h"
+#include "packet_probe.h"
 #include "render_test.h"
 #include "stats.h"
+#include "gpu_probes.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC
@@ -233,8 +236,8 @@ static unsigned char* dg_render(
     box_render_gpu_stats_t before = dg_frames(world, 0), after;
     dg_surface(world, DG_SIZE, DG_SIZE, file);
     after = dg_frames(world, 3);
-    test_int(after.errors, before.errors);
-    test_int(after.shader_errors, before.shader_errors);
+    test_int(after.count.errors, before.count.errors);
+    test_int(after.count.shader_errors, before.count.shader_errors);
 
     return dg_load(world, file, DG_SIZE, DG_SIZE);
 }
@@ -378,8 +381,8 @@ static unsigned char* dg_render_down(
     unsigned char *px = dg_render(world, file);
     box_render_gpu_stats_t before = dg_frames(world, 0);
     box_render_gpu_stats_t after = dg_frames(world, 2);
-    *passes = after.debug_passes - before.debug_passes;
-    test_int(after.errors, before.errors);
+    *passes = after.count.debug_passes - before.count.debug_passes;
+    test_int(after.count.errors, before.count.errors);
     ecs_fini(world);
 
     return px;
@@ -435,8 +438,8 @@ void ViewDebug_off_records_nothing(void) {
     px[2] = dg_render(world, "debug_default.png");
     box_render_gpu_stats_t before = dg_frames(world, 0);
     box_render_gpu_stats_t after = dg_frames(world, 2);
-    passes[2] = after.debug_passes - before.debug_passes;
-    test_int(after.debug_passes, 0);
+    passes[2] = after.count.debug_passes - before.count.debug_passes;
+    test_int(after.count.debug_passes, 0);
     ecs_fini(world);
 
     test_int(passes[0], 0);
@@ -462,9 +465,9 @@ void ViewDebug_grid_lines(void) {
     dg_surface(world, DG_SIZE, DG_SIZE, "debug_grid_lines.png");
     box_render_gpu_stats_t before = dg_frames(world, 3);
     box_render_gpu_stats_t after = dg_frames(world, 2);
-    test_int(after.debug_passes - before.debug_passes, 2);
-    test_int(after.errors, 0);
-    test_int(after.shader_errors, 0);
+    test_int(after.count.debug_passes - before.count.debug_passes, 2);
+    test_int(after.count.errors, 0);
+    test_int(after.count.shader_errors, 0);
     unsigned char *px = dg_load(world, "debug_grid_lines.png", DG_SIZE, DG_SIZE);
     dg_expect_lines(px, DG_SCALE, 1);
 
@@ -525,7 +528,7 @@ void ViewDebug_grid_lines(void) {
     ecs_set(world, camera, Camera, {.ortho = true, .ortho_height = 16, .near_ = 0.1f,
         .far_ = 100});
     after = dg_frames(world, 3);
-    test_int(after.errors, 0);
+    test_int(after.count.errors, 0);
     px = dg_load(world, "debug_grid_lines.png", DG_SIZE, DG_SIZE);
     dg_expect_lines(px, 8.0f, 1);
     stbi_image_free(px);
@@ -663,7 +666,7 @@ void ViewDebug_grid_per_view(void) {
         unsigned char *px = dg_render(world, k ? "debug_views_b.png" : "debug_views_a.png");
         box_render_gpu_stats_t before = dg_frames(world, 0);
         box_render_gpu_stats_t after = dg_frames(world, 2);
-        test_int(after.debug_passes - before.debug_passes, 2);
+        test_int(after.count.debug_passes - before.count.debug_passes, 2);
         dg_expect_lines(px, DG_SCALE, 1);
         const unsigned char *top = dg_px(px, 64 + 11, 64 + 6);
         test_assert(top[0] > 100);
@@ -706,7 +709,7 @@ void ViewDebug_grid_not_tonemapped(void) {
         px[k] = dg_render(world, k ? "debug_effects_on.png" : "debug_effects_off.png");
         box_render_gpu_stats_t before = dg_frames(world, 0);
         box_render_gpu_stats_t after = dg_frames(world, 1);
-        test_int(after.debug_passes - before.debug_passes, 1);
+        test_int(after.count.debug_passes - before.count.debug_passes, 1);
         ecs_fini(world);
     }
 
@@ -795,12 +798,12 @@ static void dg_capture(
     }
 
     test_bool(status->converged, true);
-    test_int(after.errors, before.errors);
+    test_int(after.count.errors, before.count.errors);
     if (grid) {
-        test_assert(after.debug_passes - before.debug_passes > 0);
-        test_assert(after.debug_passes - before.debug_passes <= frame + 1);
+        test_assert(after.count.debug_passes - before.count.debug_passes > 0);
+        test_assert(after.count.debug_passes - before.count.debug_passes <= frame + 1);
     } else {
-        test_int(after.debug_passes - before.debug_passes, 0);
+        test_int(after.count.debug_passes - before.count.debug_passes, 0);
     }
 
     int32_t i, count, slot = -1;
@@ -871,8 +874,8 @@ static unsigned char* dg_capture_api(
     ecs_os_free(path);
     after = dg_frames(world, 3);
     test_int(box_render_captures_pending(world), 0);
-    test_int(after.errors, before.errors);
-    test_int(after.shader_errors, before.shader_errors);
+    test_int(after.count.errors, before.count.errors);
+    test_int(after.count.shader_errors, before.count.shader_errors);
 
     unsigned char *px = dg_load(world, file, DG_SIZE, DG_SIZE);
     ecs_fini(world);
@@ -946,8 +949,8 @@ void ViewDebug_grid_resize(void) {
     test_assert(red > 0.6f);
     test_assert(red < 1.8f);
     stbi_image_free(px);
-    test_int(after.errors, before.errors);
-    test_assert(after.debug_passes - before.debug_passes >= 3);
+    test_int(after.count.errors, before.count.errors);
+    test_assert(after.count.debug_passes - before.count.debug_passes >= 3);
 
     ecs_fini(world);
 }
@@ -1149,13 +1152,13 @@ static unsigned char* dp_render(
     }
 
     box_render_gpu_stats_t after = dg_frames(world, 3);
-    test_int(after.errors, before.errors);
-    test_int(after.shader_errors, before.shader_errors);
+    test_int(after.count.errors, before.count.errors);
+    test_int(after.count.shader_errors, before.count.shader_errors);
     unsigned char *px = dg_load(world, file, DG_SIZE, DG_SIZE);
     if (passes) {
         before = dg_frames(world, 0);
         after = dg_frames(world, 2);
-        *passes = after.debug_passes - before.debug_passes;
+        *passes = after.count.debug_passes - before.count.debug_passes;
     }
 
     return px;
@@ -1348,7 +1351,7 @@ void ViewDebug_probes_off_unchanged(void) {
     box_render_gpu_stats_t before = dg_frames(world, 3);
     unsigned char *px = dg_load(world, "probes_off.png", DG_SIZE, DG_SIZE);
     box_render_gpu_stats_t after = dg_frames(world, 2);
-    test_int(after.debug_passes - before.debug_passes, 0);
+    test_int(after.count.debug_passes - before.count.debug_passes, 0);
     test_assert(!memcmp(plain, px, DG_SIZE * DG_SIZE * 4));
     stbi_image_free(plain);
     stbi_image_free(px);
@@ -1557,7 +1560,7 @@ void ViewDebug_light_probes_no_volume(void) {
         box_render_gpu_stats_t before = dg_frames(world, 3);
         unsigned char *px = dg_load(world, "light_probes_none.png", DG_SIZE, DG_SIZE);
         box_render_gpu_stats_t after = dg_frames(world, 2);
-        test_int(after.debug_passes - before.debug_passes, 0);
+        test_int(after.count.debug_passes - before.count.debug_passes, 0);
         test_assert(!memcmp(plain, px, DG_SIZE * DG_SIZE * 4));
         stbi_image_free(plain);
         stbi_image_free(px);
@@ -1630,8 +1633,8 @@ void ViewDebug_reflection_probes_mirror(void) {
     dp_converge(world, scene);
     box_render_gpu_stats_t before = dg_frames(world, 0);
     box_render_gpu_stats_t after = dg_frames(world, 2);
-    test_int(after.debug_passes - before.debug_passes, 2);
-    test_int(after.errors, before.errors);
+    test_int(after.count.debug_passes - before.count.debug_passes, 2);
+    test_int(after.count.errors, before.count.errors);
     px = dg_load(world, "reflection_mirror.png", DG_SIZE, DG_SIZE);
     test_assert(!dp_gray(px, 64 + 15, 64));
     float right[3], left[3];
@@ -1734,7 +1737,7 @@ void ViewDebug_reflection_scene_probe_left_out(void) {
     box_render_gpu_stats_t before = dg_frames(world, 3);
     unsigned char *px = dg_load(world, "scene_probe.png", DG_SIZE, DG_SIZE);
     box_render_gpu_stats_t after = dg_frames(world, 2);
-    test_int(after.debug_passes - before.debug_passes, 0);
+    test_int(after.count.debug_passes - before.count.debug_passes, 0);
     test_assert(!memcmp(plain, px, DG_SIZE * DG_SIZE * 4));
     stbi_image_free(plain);
     stbi_image_free(px);
@@ -1845,7 +1848,7 @@ void ViewDebug_probe_spheres(void) {
         box_render_gpu_stats_t before = dg_frames(world, 3);
         px = dg_load(world, "probe_spheres.png", DG_SIZE, DG_SIZE);
         box_render_gpu_stats_t after = dg_frames(world, 2);
-        test_int(after.debug_passes - before.debug_passes, 2);
+        test_int(after.count.debug_passes - before.count.debug_passes, 2);
         test_assert(dp_gray(px, 64, 64));
         test_assert(dp_black(px, 64 + 20, 64));
         stbi_image_free(px);
@@ -2070,9 +2073,9 @@ static void dw_count(
 {
     box_render_gpu_stats_t before = dg_frames(world, 0);
     box_render_gpu_stats_t after = dg_frames(world, 2);
-    *draws = after.draws - before.draws;
-    *passes = after.debug_passes - before.debug_passes;
-    test_int(after.errors, before.errors);
+    *draws = after.count.draws - before.count.draws;
+    *passes = after.count.debug_passes - before.count.debug_passes;
+    test_int(after.count.errors, before.count.errors);
 }
 
 /** A view with the wireframe off, whatever its color and width, renders the pixels and records
@@ -2585,8 +2588,8 @@ void ViewDebug_wire_mesh_replaced(void) {
     box_render_gpu_stats_t before = dg_frames(world, 0);
     ecs_set(world, box, Box, {4, 4, 4});
     box_render_gpu_stats_t after = dg_frames(world, 3);
-    test_int(after.errors, before.errors);
-    test_int(after.shader_errors, before.shader_errors);
+    test_int(after.count.errors, before.count.errors);
+    test_int(after.count.shader_errors, before.count.shader_errors);
     px = dg_load(world, "wire_replaced.png", DG_SIZE, DG_SIZE);
     test_assert(dw_green_sum(px, row, (int32_t)large - 3, (int32_t)large + 3) > 0.4f);
     test_assert(dw_green_peak(px, (int32_t)small, row, 2) < 30);
@@ -2594,7 +2597,7 @@ void ViewDebug_wire_mesh_replaced(void) {
 
     ecs_set(world, box, Box, {2, 2, 2});
     after = dg_frames(world, 3);
-    test_int(after.errors, before.errors);
+    test_int(after.count.errors, before.count.errors);
     px = dg_load(world, "wire_replaced.png", DG_SIZE, DG_SIZE);
     test_assert(dw_green_sum(px, row, (int32_t)small - 3, (int32_t)small + 3) > 0.4f);
     stbi_image_free(px);
@@ -3056,7 +3059,7 @@ void ViewDebug_bvh_static_lines(void) {
         px[i] = dg_render(world, i ? "debug_bvh_on.png" : "debug_bvh_off.png");
         box_render_gpu_stats_t before = dg_frames(world, 0);
         box_render_gpu_stats_t after = dg_frames(world, 2);
-        passes[i] = after.debug_passes - before.debug_passes;
+        passes[i] = after.count.debug_passes - before.count.debug_passes;
         ecs_fini(world);
     }
 

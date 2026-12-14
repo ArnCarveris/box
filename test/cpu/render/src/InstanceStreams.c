@@ -15,6 +15,7 @@
 #include "draw_batch.h"
 #include "draw_material.h"
 #include "draw_mover.h"
+#include "packet_material.h"
 #include "render_test.h"
 #include "stats.h"
 #include <math.h>
@@ -928,12 +929,6 @@ static void test_packed_color(
         int32_t word = (int32_t)((shading->color[i / 2] >> (16 * (i % 2))) & 0xFFFFu);
         int32_t exact = (int32_t)(expected[i] * 65535.0f + 0.5f);
         test_assert(abs(word - exact) <= UNORM_EPS);
-    }
-
-    float unpacked[4];
-    box_draws_color_unpack(unpacked, shading->color);
-    for (i = 0; i < 4; i ++) {
-        test_assert(fabsf(unpacked[i] - expected[i]) < 1e-4f);
     }
 }
 

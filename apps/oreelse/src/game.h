@@ -3,8 +3,8 @@
  * @brief The oreelse module: the game flow, the components and functions every area shares and
  * the headers of the areas (map.h, player.h, ..., rocket.h, stresstest.h, look.h).
  *
- * The scene (apps/oreelse/etc) holds the constants cfg.*, the models, the items, the singletons
- * and the entities of a run.
+ * The scene (apps/oreelse/etc) holds the config singletons (OreMapConfig, OrePlayerConfig, ...),
+ * the models, the items, the singletons and the entities of a run.
  *
  * The systems of each area (flow.c, map.c, player.c, ..., power.c, critters.c, critter_fx.c,
  * buildings.c, drones.c, flora.c, placement.c, rocket.c, look.c, particles.c) play the game.
@@ -20,12 +20,6 @@
 #else
 #define ECS_META_IMPL EXTERN
 #endif
-
-/** Read the float constant cfg.<name> of the scene (etc/config.flecs) */
-#define ORE_CFG(world, name) ecs_const_var_get_t(world, "cfg." name, ecs_f32_t)
-
-/** Read the integer constant cfg.<name> of the scene (etc/config.flecs) */
-#define ORE_CFG_I32(world, name) ecs_const_var_get_t(world, "cfg." name, ecs_i32_t)
 
 /** State of the game, an exclusive relationship on its own singleton entity: scripts test it
  * with `OreGameState?[(OreGameState, Paused)]`. The game boots into Title and restart()
@@ -59,13 +53,22 @@ ECS_STRUCT(OreClock, {
     float elapsed; /**< Seconds played, the survival time of the end screen */
 });
 
+/** Constants of the game flow: the toasts and the blink signals, a singleton config.flecs sets */
+ECS_STRUCT(OreFlowConfig, {
+    float warn_toast; /**< Seconds of play a warning toast is shown */
+    float info_toast; /**< Seconds of play any other toast is shown */
+    float blink_fast; /**< Radians a second of the fast blink signal */
+    float blink_slow; /**< Radians a second of the slow blink signal */
+    float lamp_rate;  /**< Blinks a second of the lamp signal */
+});
+
 /** Blink signals of the UI and the building lamps, computed from OreClock.elapsed, so they
  * freeze while paused. Modified only when one of them flips.
  */
 ECS_STRUCT(OreBlink, {
-    bool fast; /**< sin(elapsed * cfg.blinkFast) > 0 */
-    bool slow; /**< sin(elapsed * cfg.blinkSlow) > 0 */
-    bool lamp; /**< On for the first half of every 1 / cfg.lampRate seconds */
+    bool fast; /**< sin(elapsed * OreFlowConfig.blink_fast) > 0 */
+    bool slow; /**< sin(elapsed * OreFlowConfig.blink_slow) > 0 */
+    bool lamp; /**< On for the first half of every 1 / OreFlowConfig.lamp_rate seconds */
 });
 
 /** How fast the animations of the UI run, a singleton the UI scripts read: 1 in play, 0 shows
@@ -80,7 +83,8 @@ ECS_STRUCT(OreUiMotion, {
  */
 ECS_STRUCT(OreToast, {
     char *text; /**< The message, empty when none is shown */
-    bool warn;  /**< The message is a warning, shown cfg.warnToast instead of cfg.infoToast */
+    bool warn;  /**< The message is a warning, shown OreFlowConfig.warn_toast instead of
+                 *   OreFlowConfig.info_toast */
     float age;  /**< Seconds the message was shown while playing */
 });
 
@@ -90,8 +94,8 @@ ECS_STRUCT(OreActions, {
     ecs_entity_t back;    /**< Walk toward +Z */
     ecs_entity_t left;    /**< Walk toward -X */
     ecs_entity_t right;   /**< Walk toward +X */
-    ecs_entity_t run;     /**< Run at cfg.runMultiplier times the walk speed; held at the release
-                           *   of a placement drag it fills the rectangle */
+    ecs_entity_t run;     /**< Run at OrePlayerConfig.run_multiplier times the walk speed; held at
+                           *   the release of a placement drag it fills the rectangle */
     ecs_entity_t mine;    /**< Mine the target on the hover tile, or demolish the building there */
     ecs_entity_t place;   /**< Place the selected building; its drag (ActionState.drag) tells a
                            *   click from a drag */
@@ -104,11 +108,6 @@ ECS_STRUCT(OreHealth, {
     float value; /**< Hit points left */
     float max;   /**< Hit points of the undamaged entity */
 });
-
-/** Marks an entity created by a script that sets up a run: restart() reloads the script of
- * every entity with it, which deletes the entities of the run and creates those of a new one
- */
-extern ECS_TAG_DECLARE(OreRunScript);
 
 /** Check whether the game is in a state.
  *
@@ -139,15 +138,6 @@ ecs_id_t ore_state_pair(
     const ecs_world_t *world,
     OreGameState state);
 
-/** Complete the future of an async script function with a bool result.
- *
- * @param future The future
- * @param value The result
- */
-void ore_resolve(
-    ecs_script_future_t *future,
-    bool value);
-
 /** Derive a seed for the current run from the session seed (OreSeed): run k of a session
  * draws from a seed of its own, and every stream of a run is independent.
  *
@@ -169,7 +159,8 @@ float ore_random01(
 
 /** Show a one line message at the bottom of the screen, replacing the current one.
  *
- * Warnings last cfg.warnToast seconds of play, other messages cfg.infoToast.
+ * Warnings last OreFlowConfig.warn_toast seconds of play, other messages
+ * OreFlowConfig.info_toast.
  *
  * @param world The world, or the stage of a system
  * @param warn Whether the message is a warning

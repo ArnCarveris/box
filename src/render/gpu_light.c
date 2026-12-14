@@ -12,9 +12,13 @@
  */
 
 #include "gpu.h"
+#include "gpu_cull.h"
 #include "gpu_environment.h"
 #include "gpu_atmosphere.h"
 #include "gpu_bake.h"
+#include "reflect.h"
+#include "packet_light.h"
+#include "packet_water.h"
 #include "gpu_effects.h"
 #include "gpu_fog_volume.h"
 #include "gpu_light.h"
@@ -74,7 +78,8 @@ typedef enum box_gpu_cluster_readback_t {
     BOX_GPU_CLUSTER_COPIED,     /**< The copy is recorded, mapped once a later frame starts */
     BOX_GPU_CLUSTER_MAPPING,    /**< The copy is being mapped */
     BOX_GPU_CLUSTER_MAPPED,     /**< The copy can be read */
-    BOX_GPU_CLUSTER_FAILED      /**< The map failed */
+    BOX_GPU_CLUSTER_FAILED,     /**< The map failed */
+    BOX_GPU_CLUSTER_ABANDONED   /**< Freed while mapping, the map callback frees it */
 } box_gpu_cluster_readback_t;
 
 /** Get the bytes of a cluster buffer.
@@ -165,7 +170,8 @@ static WGPUBuffer box_gpu_cluster_buffer_new(
     return wgpuDeviceCreateBuffer(gpu->device, &desc);
 }
 
-/** Release the buffers of the cluster state of a view and the state.
+/** Release the buffers of the cluster state of a view and the state, which the map callback
+ * frees instead while its read back is mapping.
  *
  * @param gpu The backend
  * @param c The state
@@ -176,12 +182,15 @@ static void box_gpu_cluster_free(
 {
     if (c->buffer) {
         wgpuBufferRelease(c->buffer);
-        gpu->cluster_entries -= c->entries;
+        gpu->gauge.cluster_entries -= (int64_t)c->entries;
     }
 
     BOX_GPU_RELEASE(c->readback, wgpuBufferRelease);
-
-    ecs_os_free(c);
+    if (c->state == BOX_GPU_CLUSTER_MAPPING) {
+        c->state = BOX_GPU_CLUSTER_ABANDONED;
+    } else {
+        ecs_os_free(c);
+    }
 }
 
 void box_gpu_light_init(
@@ -202,41 +211,44 @@ void box_gpu_light_init(
         .usage = WGPUBufferUsage_Storage,
         .size = sizeof(box_render_reflection_probe_t)
     };
-    gpu->cluster_layout = wgpuDeviceCreateBindGroupLayout(gpu->device, &layout);
-    gpu->cluster_pipeline_layout = box_gpu_pipeline_layout1(gpu, gpu->cluster_layout);
-    gpu->no_lights = wgpuDeviceCreateBuffer(gpu->device, &empty);
-    gpu->no_probes = wgpuDeviceCreateBuffer(gpu->device, &no_probes);
-    gpu->no_clips = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
+    box_gpu_lights_t *l = ecs_os_calloc_t(box_gpu_lights_t);
+    gpu->lights = l;
+    l->cluster_layout = wgpuDeviceCreateBindGroupLayout(gpu->device, &layout);
+    l->cluster_pipeline_layout = box_gpu_pipeline_layout1(gpu, l->cluster_layout);
+    l->none = wgpuDeviceCreateBuffer(gpu->device, &empty);
+    l->no_probes = wgpuDeviceCreateBuffer(gpu->device, &no_probes);
+    l->no_clips = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
         .usage = WGPUBufferUsage_Storage,
         .size = sizeof(box_render_clip_t)
     });
-    gpu->no_areas = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
+    l->no_areas = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
         .usage = WGPUBufferUsage_Uniform,
         .size = BOX_GPU_AREAS_SIZE
     });
-    ecs_vec_init_t(NULL, &gpu->area_views, const box_render_view_t*, 0);
-    ecs_map_init(&gpu->clusters, NULL);
+    ecs_vec_init_t(NULL, &l->area_views, const box_render_view_t*, 0);
 }
 
 void box_gpu_light_fini(
     box_gpu_t *gpu)
 {
-    ecs_map_iter_t it = ecs_map_iter(&gpu->clusters);
-    while (ecs_map_next(&it)) {
-        box_gpu_cluster_free(gpu, ecs_map_ptr(&it));
+    box_gpu_lights_t *l = gpu->lights;
+    if (!l) {
+        goto done;
     }
 
-    ecs_map_fini(&gpu->clusters);
-    box_gpu_compute_set_release(&gpu->cluster);
-    BOX_GPU_RELEASE(gpu->no_lights, wgpuBufferRelease);
-    BOX_GPU_RELEASE(gpu->no_clips, wgpuBufferRelease);
-    BOX_GPU_RELEASE(gpu->no_areas, wgpuBufferRelease);
-    BOX_GPU_RELEASE(gpu->area_buffer, wgpuBufferRelease);
-    gpu->area_capacity = 0;
-    ecs_vec_fini_t(NULL, &gpu->area_views, const box_render_view_t*);
-    BOX_GPU_RELEASE(gpu->no_probes, wgpuBufferRelease);
-    BOX_GPU_RELEASE(gpu->cluster_pipeline_layout, wgpuPipelineLayoutRelease);
-    BOX_GPU_RELEASE(gpu->cluster_layout, wgpuBindGroupLayoutRelease);
+    box_gpu_compute_set_release(&l->cluster);
+    BOX_GPU_RELEASE(l->none, wgpuBufferRelease);
+    BOX_GPU_RELEASE(l->no_clips, wgpuBufferRelease);
+    BOX_GPU_RELEASE(l->no_areas, wgpuBufferRelease);
+    BOX_GPU_RELEASE(l->area_buffer, wgpuBufferRelease);
+    ecs_vec_fini_t(NULL, &l->area_views, const box_render_view_t*);
+    BOX_GPU_RELEASE(l->no_probes, wgpuBufferRelease);
+    BOX_GPU_RELEASE(l->cluster_pipeline_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(l->cluster_layout, wgpuBindGroupLayoutRelease);
+    ecs_os_free(l);
+    gpu->lights = NULL;
+done:
+    return;
 }
 
 /** Get the light buffer of a view.
@@ -363,18 +375,18 @@ static bool box_gpu_cluster_runs(
  */
 static box_gpu_cluster_t* box_gpu_cluster_get(
     box_gpu_t *gpu,
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     const box_render_view_t *v)
 {
-    uint64_t key = (uint64_t)v->view ^ ((uint64_t)t->handle * 0x9E3779B97F4A7C15ull);
-    box_gpu_cluster_t *result = ecs_map_get_deref(&gpu->clusters, box_gpu_cluster_t, key);
+    box_gpu_view_state_t *state = box_gpu_view_state(gpu, t, v);
+    box_gpu_cluster_t *result = state->cluster;
     if (!result) {
         result = ecs_os_calloc_t(box_gpu_cluster_t);
         result->oversized = -1;
-        ecs_map_insert_ptr(&gpu->clusters, key, result);
+        state->cluster = result;
     }
 
-    result->stamp = gpu->cull.stamp;
+    result->stamp = gpu->cull->stamp;
 
     return result;
 }
@@ -392,13 +404,13 @@ static void box_gpu_cluster_resize(
 {
     if (c->buffer) {
         wgpuBufferRelease(c->buffer);
-        gpu->cluster_entries -= c->entries;
+        gpu->gauge.cluster_entries -= (int64_t)c->entries;
     }
 
     c->buffer = box_gpu_cluster_buffer_new(gpu, box_gpu_cluster_bytes(entries));
     c->entries = entries;
     c->oversized = -1;
-    gpu->cluster_entries += entries;
+    gpu->gauge.cluster_entries += (int64_t)entries;
     gpu->pending.cluster_resizes ++;
 }
 
@@ -418,9 +430,13 @@ static void box_gpu_cluster_on_map(
     box_gpu_cluster_t *c = userdata1;
     (void)message;
     (void)userdata2;
-    c->state = status == WGPUMapAsyncStatus_Success
-        ? BOX_GPU_CLUSTER_MAPPED
-        : BOX_GPU_CLUSTER_FAILED;
+    if (c->state == BOX_GPU_CLUSTER_ABANDONED) {
+        ecs_os_free(c);
+    } else {
+        c->state = status == WGPUMapAsyncStatus_Success
+            ? BOX_GPU_CLUSTER_MAPPED
+            : BOX_GPU_CLUSTER_FAILED;
+    }
 }
 
 /** Resize the index list of a slot to the entries its last read back pass allocated.
@@ -472,7 +488,7 @@ static void box_gpu_cluster_fit(
         c->oversized = -1;
     } else if (allocated * 4 < c->entries) {
         if (c->oversized < 0) {
-            c->oversized = gpu->cull.frame;
+            c->oversized = gpu->cull->frame;
             c->peak = 0;
         }
 
@@ -480,7 +496,7 @@ static void box_gpu_cluster_fit(
             c->peak = allocated;
         }
 
-        if (gpu->cull.frame - c->oversized >= BOX_GPU_CLUSTER_SHRINK_FRAMES) {
+        if (gpu->cull->frame - c->oversized >= BOX_GPU_CLUSTER_SHRINK_FRAMES) {
             uint64_t shrunk = box_gpu_cluster_round(c->peak * 2, limit);
             shrunk = shrunk > budget ? shrunk : budget;
             if (shrunk < c->entries) {
@@ -528,7 +544,7 @@ static void box_gpu_cluster_poll(
         box_gpu_cluster_fit(gpu, c, value, lights, probes);
     } else if (c->state == BOX_GPU_CLUSTER_FAILED) {
         c->state = BOX_GPU_CLUSTER_FREE;
-    } else if (c->state == BOX_GPU_CLUSTER_COPIED && gpu->cull.frame > c->frame) {
+    } else if (c->state == BOX_GPU_CLUSTER_COPIED && gpu->cull->frame > c->frame) {
         c->state = BOX_GPU_CLUSTER_MAPPING;
         wgpuBufferMapAsync(c->readback, WGPUMapMode_Read, 0, sizeof(uint32_t),
             (WGPUBufferMapCallbackInfo){
@@ -541,7 +557,7 @@ static void box_gpu_cluster_poll(
 
 WGPUBuffer box_gpu_cluster_buffer(
     box_gpu_t *gpu,
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     const box_render_view_t *v)
 {
     box_gpu_cluster_t *c = box_gpu_cluster_get(gpu, t, v);
@@ -564,11 +580,11 @@ WGPUBuffer box_gpu_cluster_buffer(
 static WGPUComputePipeline box_gpu_cluster_pipeline(
     box_gpu_t *gpu)
 {
-    box_gpu_compute_set_t *set = &gpu->cluster;
-    box_gpu_compute_entry_t entry = { gpu->cluster_pipeline_layout, "main" };
+    box_gpu_compute_set_t *set = &gpu->lights->cluster;
+    box_gpu_compute_entry_t entry = { gpu->lights->cluster_pipeline_layout, "main" };
 
     return box_gpu_compute_set_update(gpu, set, BOX_RENDER_SHADER_CLUSTER, &entry, 1)
-        ? set->pipelines[0] : NULL;
+        ? box_gpu_compute_set_pipeline(set, 0) : NULL;
 }
 
 void box_gpu_cookie_uniforms(
@@ -607,7 +623,7 @@ done:
  */
 static WGPUTextureView box_gpu_cookie_view(
     box_gpu_t *gpu,
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     const box_render_view_t *v)
 {
     WGPUTextureView result = t && v->lights.cookie.texture
@@ -625,7 +641,7 @@ WGPUBuffer box_gpu_light_binding(
     box_gpu_buffer_t *b = box_gpu_light_buffer(gpu, v);
     *size = b ? b->size : sizeof(box_render_light_t);
 
-    return b ? b->buffer : gpu->no_lights;
+    return b ? b->buffer : gpu->lights->none;
 }
 
 /** Record the cluster pass of a view with explicit buffers, when it has point or spot lights or
@@ -670,28 +686,27 @@ static void box_gpu_light_cluster_with(
         { .binding = 2, .buffer = clusters, .size = size },
         {
             .binding = 3,
-            .buffer = p ? p->buffer : gpu->no_probes,
+            .buffer = p ? p->buffer : gpu->lights->no_probes,
             .size = p ? p->size : sizeof(box_render_reflection_probe_t)
         }
     };
-    WGPUBindGroup group = box_gpu_group_get(gpu, slot, gpu->cluster_layout, entries, 4);
-    wgpuCommandEncoderClearBuffer(encoder, clusters, 0, sizeof(uint32_t));
+    WGPUBindGroup group = box_gpu_group_get(gpu, slot, gpu->lights->cluster_layout, entries, 4);
+    box_gpu_encoder_clear_buffer(encoder, clusters, 0, sizeof(uint32_t));
     WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL, "light clusters");
-    wgpuComputePassEncoderSetPipeline(pass, pipeline);
-    wgpuComputePassEncoderSetBindGroup(pass, 0, group, 1, &offset);
-    wgpuComputePassEncoderDispatchWorkgroups(pass,
+    box_gpu_compute_bind_pipeline(pass, pipeline);
+    box_gpu_compute_bind_group(pass, 0, group, 1, &offset);
+    box_gpu_compute_dispatch(pass,
         (BOX_GPU_CLUSTER_X + BOX_GPU_CLUSTER_GROUP - 1) / BOX_GPU_CLUSTER_GROUP,
         (BOX_GPU_CLUSTER_Y + BOX_GPU_CLUSTER_GROUP - 1) / BOX_GPU_CLUSTER_GROUP,
         (BOX_GPU_CLUSTER_Z + BOX_GPU_CLUSTER_GROUP - 1) / BOX_GPU_CLUSTER_GROUP);
-    wgpuComputePassEncoderEnd(pass);
-    wgpuComputePassEncoderRelease(pass);
+    box_gpu_compute_pass_end(pass);
 done:
     return;
 }
 
 void box_gpu_light_cluster(
     box_gpu_t *gpu,
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     WGPUCommandEncoder encoder,
     const box_render_view_t *v,
     int32_t slot,
@@ -718,10 +733,10 @@ void box_gpu_light_cluster(
         });
     }
 
-    wgpuCommandEncoderCopyBufferToBuffer(encoder, c->buffer, 0, c->readback, 0,
+    box_gpu_encoder_copy_buffer(encoder, c->buffer, 0, c->readback, 0,
         sizeof(uint32_t));
     c->state = BOX_GPU_CLUSTER_COPIED;
-    c->frame = gpu->cull.frame;
+    c->frame = gpu->cull->frame;
     c->copied = c->entries;
 done:
     return;
@@ -731,28 +746,29 @@ void box_gpu_light_areas(
     box_gpu_t *gpu,
     const box_render_packet_t *packet)
 {
-    int32_t i, count = ecs_vec_count(&gpu->area_views), capacity = gpu->area_capacity;
+    box_gpu_lights_t *l = gpu->lights;
+    int32_t i, count = ecs_vec_count(&l->area_views), capacity = l->area_capacity;
     vec4 zero = {0, 0, 0, 0};
 
-    if (count > capacity || !gpu->area_buffer) {
+    if (count > capacity || !l->area_buffer) {
         capacity = capacity ? capacity : 2;
         while (capacity < count) {
             capacity *= 2;
         }
 
-        if (gpu->area_buffer) {
-            wgpuBufferRelease(gpu->area_buffer);
+        if (l->area_buffer) {
+            wgpuBufferRelease(l->area_buffer);
         }
 
-        gpu->area_capacity = capacity;
-        gpu->area_buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
+        l->area_capacity = capacity;
+        l->area_buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
             .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
             .size = (uint64_t)capacity * BOX_GPU_AREAS_SIZE
         });
     }
 
     for (i = 0; i < count; i ++) {
-        const box_render_view_t *v = *ecs_vec_get_t(&gpu->area_views,
+        const box_render_view_t *v = *ecs_vec_get_t(&l->area_views,
             const box_render_view_t*, i);
         uint64_t offset = (uint64_t)i * BOX_GPU_AREAS_SIZE;
         bool block = v->area_count > 0 &&
@@ -760,11 +776,11 @@ void box_gpu_light_areas(
             v->area_first + v->area_count <= ecs_vec_count(&packet->areas);
 
         if (block) {
-            wgpuQueueWriteBuffer(gpu->queue, gpu->area_buffer, offset,
+            wgpuQueueWriteBuffer(gpu->queue, l->area_buffer, offset,
                 ecs_vec_get_t(&packet->areas, vec4, v->area_first),
                 (size_t)v->area_count * sizeof(vec4));
         } else {
-            wgpuQueueWriteBuffer(gpu->queue, gpu->area_buffer, offset, zero, sizeof(vec4));
+            wgpuQueueWriteBuffer(gpu->queue, l->area_buffer, offset, zero, sizeof(vec4));
         }
     }
 }
@@ -779,9 +795,10 @@ static int32_t box_gpu_light_area_slot(
     const box_gpu_t *gpu,
     const box_render_view_t *v)
 {
+    const box_gpu_lights_t *l = gpu->lights;
     int32_t i, result = -1;
-    for (i = 0; i < ecs_vec_count(&gpu->area_views) && result < 0 && gpu->area_buffer; i ++) {
-        if (*ecs_vec_get_t(&gpu->area_views, const box_render_view_t*, i) == v) {
+    for (i = 0; i < ecs_vec_count(&l->area_views) && result < 0 && l->area_buffer; i ++) {
+        if (*ecs_vec_get_t(&l->area_views, const box_render_view_t*, i) == v) {
             result = i;
         }
     }
@@ -865,7 +882,7 @@ WGPUBindGroupLayout box_gpu_light_layout(
  */
 static void box_gpu_light_entries(
     box_gpu_t *gpu,
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     const box_render_view_t *v,
     WGPUBuffer uniforms,
     WGPUBuffer clusters,
@@ -879,7 +896,7 @@ static void box_gpu_light_entries(
     WGPUBuffer lights = box_gpu_light_binding(gpu, v, &size);
     const box_gpu_reflect_t *cube = box_gpu_reflect_of(gpu, v);
     box_gpu_buffer_t *p = cube ? box_gpu_probe_buffer(gpu, v) : NULL;
-    cube = cube ? cube : gpu->no_reflection;
+    cube = cube ? cube : gpu->reflections->none;
     box_gpu_buffer_t *clips = ecs_map_get_deref(
         &gpu->buffers, box_gpu_buffer_t, BOX_RENDER_BUFFER_CLIPS);
     WGPUBuffer tiles = NULL;
@@ -892,28 +909,28 @@ static void box_gpu_light_entries(
         { .binding = 1, .buffer = lights, .size = size },
         { .binding = 2, .buffer = clusters, .size = wgpuBufferGetSize(clusters) },
         { .binding = 3, .textureView = shadow },
-        { .binding = 4, .sampler = gpu->shadow_sampler },
+        { .binding = 4, .sampler = gpu->shadows->sampler },
         {
             .binding = 5,
-            .buffer = p ? p->buffer : gpu->no_probes,
+            .buffer = p ? p->buffer : gpu->lights->no_probes,
             .size = p ? p->size : sizeof(box_render_reflection_probe_t)
         },
         { .binding = 6, .textureView = cube->cube },
-        { .binding = 7, .sampler = gpu->reflect_sampler },
+        { .binding = 7, .sampler = gpu->reflections->sampler },
         { .binding = 8, .buffer = cube->sh, .size = wgpuBufferGetSize(cube->sh) },
         [11] = {
             .binding = 11,
-            .buffer = clips ? clips->buffer : gpu->no_clips,
+            .buffer = clips ? clips->buffer : gpu->lights->no_clips,
             .size = clips ? clips->size : sizeof(box_render_clip_t)
         },
         [14] = { .binding = 14, .textureView = ao ? ao : box_gpu_gtao_white(gpu) },
         [15] = {
             .binding = 15,
-            .textureView = atlas ? atlas->view : gpu->no_atlas_view
+            .textureView = atlas ? atlas->view : gpu->shadows->no_atlas_view
         },
         [16] = {
             .binding = 16,
-            .buffer = atlas ? tiles : gpu->no_tiles,
+            .buffer = atlas ? tiles : gpu->shadows->no_tiles,
             .size = BOX_GPU_ATLAS_TILES_SIZE
         },
         [17] = { .binding = 17, .textureView = box_gpu_cookie_view(gpu, t, v) },
@@ -938,7 +955,7 @@ static void box_gpu_light_entries(
         },
         [BOX_GPU_AREAS_BINDING] = {
             .binding = BOX_GPU_AREAS_BINDING,
-            .buffer = area >= 0 ? gpu->area_buffer : gpu->no_areas,
+            .buffer = area >= 0 ? gpu->lights->area_buffer : gpu->lights->no_areas,
             .offset = area >= 0 ? (uint64_t)area * BOX_GPU_AREAS_SIZE : 0,
             .size = BOX_GPU_AREAS_SIZE
         }
@@ -956,7 +973,7 @@ static void box_gpu_light_entries(
 
 WGPUBindGroup box_gpu_light_group_with(
     box_gpu_t *gpu,
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     const box_render_view_t *v,
     WGPUBuffer uniforms,
     WGPUBuffer clusters,
@@ -979,7 +996,7 @@ WGPUBindGroup box_gpu_light_group_with(
 
 WGPUBindGroup box_gpu_light_group(
     box_gpu_t *gpu,
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     const box_render_view_t *v,
     box_gpu_group_t *slot,
     WGPUTextureView ao,
@@ -993,19 +1010,17 @@ WGPUBindGroup box_gpu_light_group(
     return box_gpu_group_get(gpu, slot, gpu->view_layout, entries, BOX_GPU_VIEW_BINDINGS);
 }
 
-void box_gpu_light_purge(
-    box_gpu_t *gpu)
+void box_gpu_cluster_purge(
+    box_gpu_t *gpu,
+    box_gpu_view_state_t *s,
+    bool all)
 {
-    ecs_map_iter_t it = ecs_map_iter(&gpu->clusters);
-    while (ecs_map_next(&it)) {
-        box_gpu_cluster_t *c = ecs_map_ptr(&it);
-        if (c->state != BOX_GPU_CLUSTER_MAPPING &&
-            gpu->cull.stamp - c->stamp > BOX_GPU_CLUSTER_IDLE)
-        {
-            box_gpu_cluster_free(gpu, c);
-            ecs_map_remove(&gpu->clusters, ecs_map_key(&it));
-            it = ecs_map_iter(&gpu->clusters);
-        }
+    box_gpu_cluster_t *c = s->cluster;
+    if (c && (all || (c->state != BOX_GPU_CLUSTER_MAPPING &&
+        gpu->cull->stamp - c->stamp > BOX_GPU_CLUSTER_IDLE)))
+    {
+        box_gpu_cluster_free(gpu, c);
+        s->cluster = NULL;
     }
 }
 

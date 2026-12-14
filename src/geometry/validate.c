@@ -25,13 +25,11 @@ static const char* box_validate_path(
     bool three,
     int32_t closed)
 {
-    ecs_vec_t points = {0};
+    ecs_size_t size = three ? ECS_SIZEOF(vec3) : ECS_SIZEOF(vec2);
+    ecs_vec_t points;
+    ecs_vec_init(NULL, &points, size, 0);
     const char *reason = box_path_check(world, entity, three, closed, 0, &points);
-    if (three) {
-        ecs_vec_fini_t(NULL, &points, vec3);
-    } else {
-        ecs_vec_fini_t(NULL, &points, vec2);
-    }
+    ecs_vec_fini(NULL, &points, size);
 
     return reason;
 }

@@ -112,11 +112,11 @@ void GpuStats_counts_triangles(void) {
     test_bool(box_render_gpu_cull_stats(world, view, &cull), true);
     test_int(cull.visible, 4);
     test_assert(cull.indices > 0);
-    test_assert(stats.triangle_reads > 0);
-    test_int(stats.view_triangles % stats.triangle_reads, 0);
-    test_int(stats.view_triangles / stats.triangle_reads, cull.indices / 3);
-    test_int(stats.view_triangles / stats.triangle_reads, 4 * 12);
-    test_int(stats.shadow_triangles, 0);
+    test_assert(stats.count.triangle_reads > 0);
+    test_int(stats.count.view_triangles % stats.count.triangle_reads, 0);
+    test_int(stats.count.view_triangles / stats.count.triangle_reads, cull.indices / 3);
+    test_int(stats.count.view_triangles / stats.count.triangle_reads, 4 * 12);
+    test_int(stats.count.shadow_triangles, 0);
 
     ecs_fini(world);
 }
@@ -165,8 +165,8 @@ void GpuStats_counts_culled_triangles(void) {
     test_bool(box_render_gpu_cull_stats(world, view, &cull), true);
     test_int(cull.tested, 6);
     test_int(cull.visible, 2);
-    test_assert(stats.triangle_reads > 0);
-    test_int(stats.view_triangles / stats.triangle_reads, 2 * 12);
+    test_assert(stats.count.triangle_reads > 0);
+    test_int(stats.count.view_triangles / stats.count.triangle_reads, 2 * 12);
 
     ecs_fini(world);
 }
@@ -202,7 +202,7 @@ void GpuStats_detail_off_when_closed(void) {
     }
 
     test_bool(box_render_gpu_stats(world, &stats), true);
-    test_int(stats.triangle_reads, 0);
+    test_int(stats.count.triangle_reads, 0);
 
     ecs_singleton_set(world, GpuPanel, { .open = true, .interval = 0 });
     for (int32_t i = 0; i < 8; i ++) {
@@ -211,7 +211,7 @@ void GpuStats_detail_off_when_closed(void) {
     }
 
     test_bool(box_render_gpu_stats(world, &stats), true);
-    test_assert(stats.triangle_reads > 0);
+    test_assert(stats.count.triangle_reads > 0);
 
     ecs_singleton_set(world, GpuPanel, { .open = false });
     for (int32_t i = 0; i < 8; i ++) {
@@ -220,14 +220,14 @@ void GpuStats_detail_off_when_closed(void) {
     }
 
     test_bool(box_render_gpu_stats(world, &stats), true);
-    int32_t reads = stats.triangle_reads;
+    int32_t reads = stats.count.triangle_reads;
     for (int32_t i = 0; i < 6; i ++) {
         ecs_progress(world, 0);
         box_render_sync(world);
     }
 
     test_bool(box_render_gpu_stats(world, &stats), true);
-    test_int(stats.triangle_reads, reads);
+    test_int(stats.count.triangle_reads, reads);
 
     ecs_fini(world);
 }

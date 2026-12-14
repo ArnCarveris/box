@@ -43,11 +43,23 @@ void ore_marker_show(
     float y,
     float z);
 
+/** Constants of mining, a singleton config.flecs sets */
+ECS_STRUCT(OreMiningConfig, {
+    float doze_time;         /**< Seconds a swing at a building takes to demolish it */
+    int32_t deposit_amount;  /**< Ore of a new deposit, its amount and its capacity */
+    float deposit_scale_min; /**< Scale of an empty deposit */
+    float mine_burst_y;      /**< Height above a deposit MineBurst plays at every yield */
+    float deposit_poof_y;    /**< Height above a used up deposit PoofBurst plays at */
+    float demolish_poof_y;   /**< Height above the tile of a demolished building PoofBurst plays
+                              *   at */
+});
+
 /** Mine 1 off a deposit into the inventory: at 0 the deposit is deleted. When its item is a
  * new kind and the inventory is full nothing is mined and the full warning shows.
  *
- * Every yield plays MineBurst cfg.mineBurstY above it and shrinks it to cfg.depositScaleMin +
- * (1 - cfg.depositScaleMin) * amount / capacity; at 0 PoofBurst plays cfg.depositPoofY above it.
+ * Every yield plays MineBurst OreMiningConfig.mine_burst_y above it and shrinks it to
+ * OreMiningConfig.deposit_scale_min + (1 - OreMiningConfig.deposit_scale_min) * amount /
+ * capacity; at 0 PoofBurst plays OreMiningConfig.deposit_poof_y above it.
  *
  * @param world The world or the stage of a system
  * @param deposit The deposit

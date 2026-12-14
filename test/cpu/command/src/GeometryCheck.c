@@ -368,7 +368,7 @@ void GeometryCheck_errors(void) {
     error = false;
     out = box_command_run(world, s, "geometry.check tolerance=-1", &error);
     test_bool(error, true);
-    test_assert(strstr(out, "invalid value in 'tolerance=-1'") != NULL);
+    test_assert(strstr(out, "invalid tolerance '-1'") != NULL);
     ecs_os_free(out);
 
     error = false;

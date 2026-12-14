@@ -19,6 +19,7 @@
 #include "gpu_cull.h"
 #include "gpu_debug.h"
 #include "gpu_draw.h"
+#include "reflect.h"
 
 #ifdef BOX_RENDER_WGPU
 
@@ -43,13 +44,6 @@ typedef struct box_gpu_probe_uniforms_t {
                                      *   unused */
 } box_gpu_probe_uniforms_t;
 
-/** Pipelines of the probe views of a color format */
-typedef struct box_gpu_probe_pipelines_t {
-    WGPURenderPipeline light;       /**< Light probe spheres */
-    WGPURenderPipeline reflection;  /**< Reflection probe spheres */
-    WGPURenderPipeline box;         /**< Influence and projection boxes */
-} box_gpu_probe_pipelines_t;
-
 /** Uniform of a grid draw, matching Grid in debug_grid.wgsl */
 typedef struct box_gpu_grid_uniforms_t {
     vec4 color;                     /**< Minor lines, linear, straight alpha */
@@ -65,23 +59,6 @@ typedef struct box_gpu_wire_uniforms_t {
     vec4 params;                    /**< Width of the lines in pixels, three unused */
 } box_gpu_wire_uniforms_t;
 
-/** Kinds of debug pipelines, the high bits of their key in the pipeline cache */
-typedef enum box_gpu_debug_kind_t {
-    BOX_GPU_DEBUG_GRID = 0,         /**< The grid */
-    BOX_GPU_DEBUG_WIRE_OVERLAY = 1, /**< Wireframe over the shaded image, WireframeOverlay */
-    BOX_GPU_DEBUG_WIRE_ONLY = 2,    /**< Wireframe on its own, WireframeOnly */
-    BOX_GPU_DEBUG_OVERDRAW_ALL = 3, /**< Heat map of the plain and alpha tested overdraw */
-    BOX_GPU_DEBUG_OVERDRAW_PLAIN = 4, /**< Heat map of the plain overdraw */
-    BOX_GPU_DEBUG_OVERDRAW_CUTOUT = 5, /**< Heat map of the alpha tested overdraw */
-    BOX_GPU_DEBUG_BVH = 6,          /**< Boxes of the spatial index trees */
-    BOX_GPU_DEBUG_WIRE_OVERLAY_WIND = 7, /**< WireframeOverlay of the batches with a WindSway */
-    BOX_GPU_DEBUG_WIRE_ONLY_WIND = 8, /**< WireframeOnly of the batches with a WindSway */
-    BOX_GPU_DEBUG_WIRE_OVERLAY_WIND_DATA = 9, /**< WireframeOverlay of the batches with a
-                                     *   WindSway whose mesh has per vertex data */
-    BOX_GPU_DEBUG_WIRE_ONLY_WIND_DATA = 10 /**< WireframeOnly of the batches with a WindSway
-                                     *   whose mesh has per vertex data */
-} box_gpu_debug_kind_t;
-
 /** Format of the texture the overdraw pass counts the fragments of a pixel in: the plain meshes
  * in red, the alpha tested meshes in green */
 #define BOX_GPU_DEBUG_OVERDRAW_FORMAT (WGPUTextureFormat_RG16Float)
@@ -92,56 +69,49 @@ typedef enum box_gpu_debug_kind_t {
 /** Slope scaled depth bias of the overlay wireframe toward the camera */
 #define BOX_GPU_DEBUG_WIRE_SLOPE_BIAS (1.0f)
 
-struct box_gpu_debug_t {
-    WGPUBindGroupLayout layout;     /**< Uniform of a grid draw */
-    WGPUPipelineLayout pipeline_layout; /**< View group and the group of a draw */
-    WGPUBindGroupLayout wire_mesh_layout; /**< Vertices and indices of a mesh, group 1 of a wire
-                                     *   draw */
-    WGPUBindGroupLayout wire_layout; /**< Uniform of the wire draws of a view, group 3 */
-    WGPUPipelineLayout wire_pipeline_layout; /**< View, mesh, depth only instance and wire
-                                     *   uniform groups */
-    WGPUBindGroupLayout wire_view_layout; /**< View uniform alone, group 0 of wire_wind_layout */
-    WGPUPipelineLayout wire_wind_layout; /**< View uniform, mesh, material_instance_layout and
-                                     *   wire groups, of the wire draws of WindSway batches */
-    WGPUBindGroupLayout wire_data_layout; /**< Vertices, indices and per vertex data of a mesh,
-                                     *   group 1 of a wire draw of vs_wind_data */
-    WGPUPipelineLayout wire_wind_data_layout; /**< wire_wind_layout with wire_data_layout as
-                                     *   group 1, of the wire draws of WindSway batches whose mesh
-                                     *   has per vertex data */
-    ecs_map_t pipelines;            /**< Kind << 32 | color format to the WGPURenderPipeline */
-    int32_t grid_revision;          /**< Revision of the grid shader of the pipelines */
-    int32_t wire_revision;          /**< Revision of the wire shader of the pipelines */
-    WGPUBuffer sequence;            /**< Index buffer 0, 1, 2, ... of the wire draws, NULL until
-                                     *   the first one */
-    uint32_t sequence_count;        /**< Indices in the sequence */
-    box_gpu_uniform_ring_t ring;    /**< Uniforms of the draws of the packet */
-    WGPUBindGroupLayout probe_layout; /**< Uniform of the probe draws, at a dynamic offset */
-    WGPUPipelineLayout probe_pipeline_layout; /**< View, probe uniform, empty group, volume */
-    ecs_map_t probe_pipelines;      /**< Color format to box_gpu_probe_pipelines_t */
-    int32_t probe_revision;         /**< Revision of the probe shader of the pipelines */
-    WGPUBuffer probe_buffer;        /**< Uniforms of the probe draws of the packet, NULL until
-                                     *   the first draw */
-    WGPUBindGroup probe_group;      /**< Binds the whole probe buffer at a dynamic offset */
-    uint64_t probe_size;            /**< Bytes of the probe buffer */
-    uint64_t probe_used;            /**< Bytes of the probe buffer the draws of the packet took */
-    WGPUBindGroupLayout overdraw_map_layout; /**< Overdraw count texture of the heat map */
-    WGPUPipelineLayout overdraw_map_pipeline_layout; /**< View and overdraw count groups */
-    int32_t overdraw_revision;      /**< Revision of the overdraw shader of the pipelines */
-    WGPUTexture overdraw;           /**< Overdraw count texture, NULL until the first one */
-    WGPUTextureView overdraw_view;  /**< View of the overdraw count texture */
-    WGPUBindGroup overdraw_group;   /**< Binds the overdraw count texture to the heat map */
-    WGPUTexture overdraw_depth;     /**< Depth of the overdraw pass, the size of the count */
-    WGPUTextureView overdraw_depth_view; /**< View of the overdraw depth texture */
-    uint32_t overdraw_width;        /**< Width of the overdraw count texture */
-    uint32_t overdraw_height;       /**< Height of the overdraw count texture */
-    WGPUBindGroupLayout bvh_layout; /**< Boxes and poses of the BVH draw of a view, group 1 */
-    WGPUPipelineLayout bvh_pipeline_layout; /**< View and box groups */
-    int32_t bvh_revision;           /**< Revision of the BVH shader of the pipelines */
-    WGPUBuffer bvh_buffer;          /**< Boxes and poses of the BVH draws of the packet, NULL
-                                     *   until the
-                                     *   first draw */
-    uint64_t bvh_size;              /**< Bytes of the box buffer */
-    uint64_t bvh_used;              /**< Bytes of the box buffer the draws of the packet took */
+/** The pipelines of a debug overlay: its shader and what its pipelines share */
+typedef struct box_gpu_debug_overlay_desc_t {
+    uint32_t shader;                /**< Handle of the shader */
+    size_t layout;                  /**< Offset of its pipeline layout in box_gpu_debug_t */
+    WGPUCompareFunction depth;      /**< Test against the depth of the view, which it does not
+                                     *   write */
+    WGPUPrimitiveTopology topology; /**< Primitives */
+    bool over;                      /**< Whether the premultiplied color and alpha blend over the
+                                     *   target, else they replace it */
+} box_gpu_debug_overlay_desc_t;
+
+/** The debug overlays. The overlay wireframe tests the depth with GreaterEqual, biased toward the
+ * camera; the BVH lines are pulled toward the camera by the shader. The probe spheres and boxes,
+ * and the overdraw heat map, which ignores the depth, replace the color. */
+static const box_gpu_debug_overlay_desc_t box_gpu_debug_overlays[BOX_GPU_DEBUG_OVERLAYS] = {
+    [BOX_GPU_DEBUG_GRID] = {
+        BOX_RENDER_SHADER_DEBUG_GRID, offsetof(box_gpu_debug_t, pipeline_layout),
+        WGPUCompareFunction_Greater, WGPUPrimitiveTopology_TriangleList, true
+    },
+    [BOX_GPU_DEBUG_WIRE] = {
+        BOX_RENDER_SHADER_DEBUG_WIRE, offsetof(box_gpu_debug_t, wire_pipeline_layout),
+        WGPUCompareFunction_GreaterEqual, WGPUPrimitiveTopology_TriangleList, true
+    },
+    [BOX_GPU_DEBUG_OVERDRAW] = {
+        BOX_RENDER_SHADER_DEBUG_OVERDRAW, offsetof(box_gpu_debug_t, overdraw_map_pipeline_layout),
+        WGPUCompareFunction_Always, WGPUPrimitiveTopology_TriangleList, false
+    },
+    [BOX_GPU_DEBUG_BVH] = {
+        BOX_RENDER_SHADER_DEBUG_BVH, offsetof(box_gpu_debug_t, bvh_pipeline_layout),
+        WGPUCompareFunction_GreaterEqual, WGPUPrimitiveTopology_LineList, true
+    },
+    [BOX_GPU_DEBUG_PROBES] = {
+        BOX_RENDER_SHADER_DEBUG_PROBES, offsetof(box_gpu_debug_t, probe_pipeline_layout),
+        WGPUCompareFunction_Greater, WGPUPrimitiveTopology_TriangleList, false
+    },
+    [BOX_GPU_DEBUG_FRUSTUM] = {
+        BOX_RENDER_SHADER_DEBUG_FRUSTUM, offsetof(box_gpu_debug_t, frustum_pipeline_layout),
+        WGPUCompareFunction_GreaterEqual, WGPUPrimitiveTopology_TriangleList, true
+    },
+    [BOX_GPU_DEBUG_CASCADES] = {
+        BOX_RENDER_SHADER_DEBUG_CASCADES, offsetof(box_gpu_debug_t, cascades_pipeline_layout),
+        WGPUCompareFunction_Always, WGPUPrimitiveTopology_TriangleList, true
+    }
 };
 
 /** Convert a display encoded color to linear light with a straight alpha.
@@ -163,7 +133,7 @@ void box_gpu_debug_init(
     box_gpu_t *gpu)
 {
     box_gpu_debug_t *d = ecs_os_calloc_t(box_gpu_debug_t);
-    WGPUBindGroupLayoutEntry entry = box_gpu_entry_uniform(0, WGPUShaderStage_Fragment,
+    WGPUBindGroupLayoutEntry entry = box_gpu_entry_dynamic(0, WGPUShaderStage_Fragment,
         sizeof(box_gpu_grid_uniforms_t));
     d->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 1, .entries = &entry });
@@ -182,7 +152,7 @@ void box_gpu_debug_init(
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 2, .entries = mesh_entries });
     d->wire_data_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 3, .entries = mesh_entries });
-    WGPUBindGroupLayoutEntry wire_entry = box_gpu_entry_uniform(0, WGPUShaderStage_Fragment,
+    WGPUBindGroupLayoutEntry wire_entry = box_gpu_entry_dynamic(0, WGPUShaderStage_Fragment,
         sizeof(box_gpu_wire_uniforms_t));
     d->wire_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 1, .entries = &wire_entry });
@@ -211,21 +181,19 @@ void box_gpu_debug_init(
             .bindGroupLayoutCount = 4,
             .bindGroupLayouts = wire_groups
         });
-    ecs_map_init(&d->pipelines, NULL);
 
     WGPUBindGroupLayoutEntry probe = box_gpu_entry_dynamic(0,
         WGPUShaderStage_Vertex | WGPUShaderStage_Fragment, sizeof(box_gpu_probe_uniforms_t));
     d->probe_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 1, .entries = &probe });
     WGPUBindGroupLayout probe_groups[4] = {
-        gpu->view_layout, d->probe_layout, gpu->prepass_empty_layout, gpu->volume_layout
+        gpu->view_layout, d->probe_layout, gpu->prepass_empty_layout, gpu->probe_volumes->layout
     };
     d->probe_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
         &(WGPUPipelineLayoutDescriptor){
             .bindGroupLayoutCount = 4,
             .bindGroupLayouts = probe_groups
         });
-    ecs_map_init(&d->probe_pipelines, NULL);
 
     WGPUBindGroupLayoutEntry map_entry = box_gpu_entry_texture(3, WGPUShaderStage_Fragment,
         WGPUTextureSampleType_UnfilterableFloat, WGPUTextureViewDimension_2D);
@@ -250,68 +218,34 @@ void box_gpu_debug_init(
             .bindGroupLayoutCount = 2,
             .bindGroupLayouts = bvh_groups
         });
+
+    WGPUBindGroupLayoutEntry depth_entry = box_gpu_entry_texture(0, WGPUShaderStage_Fragment,
+        WGPUTextureSampleType_Depth, WGPUTextureViewDimension_2D);
+    d->cascades_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 1, .entries = &depth_entry });
+    WGPUBindGroupLayout cascade_groups[2] = { gpu->view_layout, d->cascades_layout };
+    d->cascades_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
+        &(WGPUPipelineLayoutDescriptor){
+            .bindGroupLayoutCount = 2,
+            .bindGroupLayouts = cascade_groups
+        });
     gpu->debug = d;
     box_gpu_frustum_init(gpu);
-    box_gpu_cascades_init(gpu);
-}
-
-/** Release the debug pipelines of some kinds, in every format.
- *
- * A released entry stays in the cache with a NULL value, so that a pipeline of another kind
- * that a caller already holds is not touched when one shader is recompiled.
- *
- * @param d The debug state
- * @param kinds Bit 1 << kind for each kind to release
- */
-static void box_gpu_debug_pipelines_free(
-    box_gpu_debug_t *d,
-    uint32_t kinds)
-{
-    ecs_map_iter_t it = ecs_map_iter(&d->pipelines);
-    while (ecs_map_next(&it)) {
-        uint32_t kind = (uint32_t)(ecs_map_key(&it) >> 32);
-        WGPURenderPipeline pipeline = (WGPURenderPipeline)(uintptr_t)ecs_map_value(&it);
-        if (!(kinds & (1u << kind)) || !pipeline) {
-            continue;
-        }
-
-        wgpuRenderPipelineRelease(pipeline);
-        ecs_map_value(&it) = 0;
-    }
-}
-
-/** Release the probe pipelines of every format.
- *
- * @param d The debug state
- */
-static void box_gpu_debug_probe_pipelines_free(
-    box_gpu_debug_t *d)
-{
-    ecs_map_iter_t it = ecs_map_iter(&d->probe_pipelines);
-    while (ecs_map_next(&it)) {
-        box_gpu_probe_pipelines_t *p = ecs_map_ptr(&it);
-        BOX_GPU_RELEASE(p->light, wgpuRenderPipelineRelease);
-        BOX_GPU_RELEASE(p->reflection, wgpuRenderPipelineRelease);
-        BOX_GPU_RELEASE(p->box, wgpuRenderPipelineRelease);
-
-        ecs_os_free(p);
-    }
-
-    ecs_map_clear(&d->probe_pipelines);
 }
 
 void box_gpu_debug_fini(
     box_gpu_t *gpu)
 {
     box_gpu_debug_t *d = gpu->debug;
-    box_gpu_frustum_fini(gpu);
-    box_gpu_cascades_fini(gpu);
+    int32_t i;
     if (!d) {
         goto done;
     }
 
-    box_gpu_debug_pipelines_free(d, UINT32_MAX);
-    ecs_map_fini(&d->pipelines);
+    for (i = 0; i < BOX_GPU_DEBUG_OVERLAYS; i ++) {
+        box_gpu_pipeline_set_fini(&d->pipelines[i]);
+    }
+
     box_gpu_ring_fini(&d->ring);
     BOX_GPU_RELEASE(d->sequence, wgpuBufferRelease);
 
@@ -323,10 +257,12 @@ void box_gpu_debug_fini(
     wgpuBindGroupLayoutRelease(d->wire_mesh_layout);
     wgpuBindGroupLayoutRelease(d->wire_data_layout);
 
-    box_gpu_debug_probe_pipelines_free(d);
-    ecs_map_fini(&d->probe_pipelines);
-    BOX_GPU_RELEASE(d->probe_group, wgpuBindGroupRelease);
-    BOX_GPU_RELEASE(d->probe_buffer, wgpuBufferRelease);
+    box_gpu_group_release(&d->probe_group);
+    box_gpu_ring_fini(&d->probe_ring);
+    box_gpu_group_release(&d->grid_group);
+    box_gpu_group_release(&d->wire_group);
+    box_gpu_group_release(&d->wire_view_group);
+    box_gpu_groups_fini(&d->cascades_groups);
 
     wgpuPipelineLayoutRelease(d->probe_pipeline_layout);
     wgpuBindGroupLayoutRelease(d->probe_layout);
@@ -340,10 +276,16 @@ void box_gpu_debug_fini(
     wgpuPipelineLayoutRelease(d->overdraw_map_pipeline_layout);
     wgpuBindGroupLayoutRelease(d->overdraw_map_layout);
 
-    BOX_GPU_RELEASE(d->bvh_buffer, wgpuBufferRelease);
+    box_gpu_ring_fini(&d->bvh_ring);
+    box_gpu_group_release(&d->frustum_group);
+    box_gpu_ring_fini(&d->frustum_ring);
 
     wgpuPipelineLayoutRelease(d->bvh_pipeline_layout);
     wgpuBindGroupLayoutRelease(d->bvh_layout);
+    wgpuPipelineLayoutRelease(d->frustum_pipeline_layout);
+    wgpuBindGroupLayoutRelease(d->frustum_layout);
+    wgpuPipelineLayoutRelease(d->cascades_pipeline_layout);
+    wgpuBindGroupLayoutRelease(d->cascades_layout);
 
     wgpuPipelineLayoutRelease(d->pipeline_layout);
     wgpuBindGroupLayoutRelease(d->layout);
@@ -356,13 +298,15 @@ done:
 void box_gpu_debug_begin(
     box_gpu_t *gpu)
 {
-    if (gpu->debug) {
-        gpu->debug->ring.used = 0;
-        gpu->debug->probe_used = 0;
-        gpu->debug->bvh_used = 0;
+    box_gpu_debug_t *d = gpu->debug;
+    if (d) {
+        d->ring.used = 0;
+        d->probe_ring.used = 0;
+        d->bvh_ring.used = 0;
+        d->frustum_ring.used = 0;
+        d->packet ++;
+        box_gpu_groups_sweep(&d->cascades_groups, d->packet - 1);
     }
-
-    box_gpu_frustum_begin(gpu);
 }
 
 /** Check whether a view draws its light probes: it has them on and samples a volume.
@@ -398,111 +342,30 @@ bool box_gpu_debug_enabled(
         box_gpu_frustum_enabled(v) || box_gpu_cascades_enabled(v);
 }
 
-/** Key of a debug pipeline in the cache.
- *
- * @param kind The kind of pipeline
- * @param format The format of the color target
- * @return The key
- */
-static ecs_map_key_t box_gpu_debug_key(
-    box_gpu_debug_kind_t kind,
-    WGPUTextureFormat format)
-{
-    return ((ecs_map_key_t)kind << 32) | (ecs_map_key_t)(uint32_t)format;
-}
-
-/** Get the grid pipeline that draws into a color format, created on first use and again when
- * the shader was recompiled.
- *
- * It tests the depth of the view with Greater and does not write it; the premultiplied color
- * blends over the target, and so does its alpha.
- *
- * @param gpu The backend
- * @param format The format of the color target
- * @return The pipeline, NULL until the shader exists
- */
-static WGPURenderPipeline box_gpu_debug_grid_pipeline(
+WGPURenderPipeline box_gpu_debug_pipeline(
     box_gpu_t *gpu,
-    WGPUTextureFormat format)
+    box_gpu_debug_overlay_t overlay,
+    uint32_t variant,
+    const box_gpu_pass_desc_t *desc)
 {
     box_gpu_debug_t *d = gpu->debug;
-    box_gpu_shader_t *shader = ecs_map_get_deref(
-        &gpu->shaders, box_gpu_shader_t, BOX_RENDER_SHADER_DEBUG_GRID);
-    WGPURenderPipeline result = NULL;
-    ecs_map_val_t *cached;
-    ecs_map_key_t key;
-    if (!shader || !shader->module) {
-        goto done;
-    }
+    const box_gpu_debug_overlay_desc_t *o = &box_gpu_debug_overlays[overlay];
+    box_gpu_pass_desc_t full = *desc;
+    full.shader = o->shader;
+    full.layout = full.layout ? full.layout
+        : *(const WGPUPipelineLayout*)ECS_OFFSET(d, o->layout);
+    full.depth = full.depth ? full.depth : o->depth;
+    full.topology = full.topology ? full.topology : o->topology;
+    full.blend = full.blend ? full.blend : (o->over ? &box_gpu_blend_over : NULL);
+    full.cull = full.cull ? full.cull : WGPUCullMode_None;
 
-    if (d->grid_revision != shader->revision) {
-        box_gpu_debug_pipelines_free(d, 1u << BOX_GPU_DEBUG_GRID);
-        d->grid_revision = shader->revision;
-    }
-
-    key = box_gpu_debug_key(BOX_GPU_DEBUG_GRID, format);
-    cached = ecs_map_get(&d->pipelines, key);
-    if (cached && *cached) {
-        result = (WGPURenderPipeline)(uintptr_t)*cached;
-        goto done;
-    }
-
-    WGPUBlendState blend = {
-        .color = {
-            .operation = WGPUBlendOperation_Add,
-            .srcFactor = WGPUBlendFactor_One,
-            .dstFactor = WGPUBlendFactor_OneMinusSrcAlpha
-        },
-        .alpha = {
-            .operation = WGPUBlendOperation_Add,
-            .srcFactor = WGPUBlendFactor_One,
-            .dstFactor = WGPUBlendFactor_OneMinusSrcAlpha
-        }
-    };
-    WGPUColorTargetState target = {
-        .format = format,
-        .blend = &blend,
-        .writeMask = WGPUColorWriteMask_All
-    };
-    WGPUFragmentState fragment = {
-        .module = shader->module,
-        .entryPoint = { .data = "fs", .length = WGPU_STRLEN },
-        .targetCount = 1,
-        .targets = &target
-    };
-    WGPUDepthStencilState depth = {
-        .format = BOX_GPU_DEPTH_FORMAT,
-        .depthWriteEnabled = WGPUOptionalBool_False,
-        .depthCompare = WGPUCompareFunction_Greater,
-        .stencilFront = { .compare = WGPUCompareFunction_Always },
-        .stencilBack = { .compare = WGPUCompareFunction_Always }
-    };
-    result = box_gpu_render_pipeline(gpu, &(WGPURenderPipelineDescriptor){
-        .layout = d->pipeline_layout,
-        .vertex = {
-            .module = shader->module,
-            .entryPoint = { .data = "vs", .length = WGPU_STRLEN }
-        },
-        .primitive = {
-            .topology = WGPUPrimitiveTopology_TriangleList,
-            .frontFace = WGPUFrontFace_CCW,
-            .cullMode = WGPUCullMode_None
-        },
-        .depthStencil = &depth,
-        .multisample = { .count = 1, .mask = 0xFFFFFFFF },
-        .fragment = &fragment
-    });
-    *ecs_map_ensure(&d->pipelines, key) = (ecs_map_val_t)(uintptr_t)result;
-done:
-    return result;
+    return box_gpu_pipeline_set_get(gpu, &d->pipelines[overlay], variant, &full);
 }
 
-/** Get the wire pipeline of a mode that draws into a color format, created on first use and
- * again when the shader was recompiled, from the same cache as the grid.
+/** Get the wire pipeline of a mode that draws into a color format.
  *
- * The overlay tests the depth of the view with GreaterEqual, biased toward the camera, so what
- * is in front hides the lines; WireframeOnly compares Always and shows every line. Neither
- * writes the depth or culls faces; the premultiplied color and alpha blend over the target.
+ * The overlay tests the depth of the view biased toward the camera, so what is in front hides
+ * the lines; WireframeOnly compares Always and shows every line. Neither culls faces.
  *
  * The batches with a WindSway place the vertices with vs_wind as the mesh shaders do, with the
  * shading stream, or with vs_wind_data, which reads the pivots from the per vertex data in the
@@ -514,7 +377,7 @@ done:
  * @param wind Whether to get the pipeline of the batches with a WindSway
  * @param data Whether to get the pipeline of the batches with a WindSway whose mesh has per
  * vertex data; ignored without wind
- * @return The pipeline, NULL until the shader exists
+ * @return The pipeline, NULL until the shader and the pipeline exist
  */
 static WGPURenderPipeline box_gpu_debug_wire_pipeline(
     box_gpu_t *gpu,
@@ -524,37 +387,7 @@ static WGPURenderPipeline box_gpu_debug_wire_pipeline(
     bool data)
 {
     box_gpu_debug_t *d = gpu->debug;
-    box_gpu_shader_t *shader = ecs_map_get_deref(
-        &gpu->shaders, box_gpu_shader_t, BOX_RENDER_SHADER_DEBUG_WIRE);
     bool overlay = mode == WireframeOverlay;
-    WGPURenderPipeline result = NULL;
-    ecs_map_val_t *cached;
-    ecs_map_key_t key;
-    if (!shader || !shader->module) {
-        goto done;
-    }
-
-    if (d->wire_revision != shader->revision) {
-        box_gpu_debug_pipelines_free(d,
-            (1u << BOX_GPU_DEBUG_WIRE_OVERLAY) | (1u << BOX_GPU_DEBUG_WIRE_ONLY) |
-            (1u << BOX_GPU_DEBUG_WIRE_OVERLAY_WIND) | (1u << BOX_GPU_DEBUG_WIRE_ONLY_WIND) |
-            (1u << BOX_GPU_DEBUG_WIRE_OVERLAY_WIND_DATA) |
-            (1u << BOX_GPU_DEBUG_WIRE_ONLY_WIND_DATA));
-        d->wire_revision = shader->revision;
-    }
-
-    data = wind && data;
-    key = box_gpu_debug_key(data
-        ? (overlay ? BOX_GPU_DEBUG_WIRE_OVERLAY_WIND_DATA : BOX_GPU_DEBUG_WIRE_ONLY_WIND_DATA)
-        : wind
-        ? (overlay ? BOX_GPU_DEBUG_WIRE_OVERLAY_WIND : BOX_GPU_DEBUG_WIRE_ONLY_WIND)
-        : (overlay ? BOX_GPU_DEBUG_WIRE_OVERLAY : BOX_GPU_DEBUG_WIRE_ONLY), format);
-    cached = ecs_map_get(&d->pipelines, key);
-    if (cached && *cached) {
-        result = (WGPURenderPipeline)(uintptr_t)*cached;
-        goto done;
-    }
-
     WGPUVertexAttribute slot_attr = {
         .format = WGPUVertexFormat_Uint32, .offset = 0, .shaderLocation = 0
     };
@@ -564,257 +397,51 @@ static WGPURenderPipeline box_gpu_debug_wire_pipeline(
         .attributeCount = 1,
         .attributes = &slot_attr
     };
-    WGPUBlendState blend = {
-        .color = {
-            .operation = WGPUBlendOperation_Add,
-            .srcFactor = WGPUBlendFactor_One,
-            .dstFactor = WGPUBlendFactor_OneMinusSrcAlpha
-        },
-        .alpha = {
-            .operation = WGPUBlendOperation_Add,
-            .srcFactor = WGPUBlendFactor_One,
-            .dstFactor = WGPUBlendFactor_OneMinusSrcAlpha
-        }
-    };
-    WGPUColorTargetState target = {
-        .format = format,
-        .blend = &blend,
-        .writeMask = WGPUColorWriteMask_All
-    };
-    WGPUFragmentState fragment = {
-        .module = shader->module,
-        .entryPoint = { .data = "fs", .length = WGPU_STRLEN },
-        .targetCount = 1,
-        .targets = &target
-    };
-    WGPUDepthStencilState depth = {
-        .format = BOX_GPU_DEPTH_FORMAT,
-        .depthWriteEnabled = WGPUOptionalBool_False,
-        .depthCompare = overlay
-            ? WGPUCompareFunction_GreaterEqual : WGPUCompareFunction_Always,
-        .stencilFront = { .compare = WGPUCompareFunction_Always },
-        .stencilBack = { .compare = WGPUCompareFunction_Always },
-        .depthBias = overlay ? BOX_GPU_DEBUG_WIRE_BIAS : 0,
-        .depthBiasSlopeScale = overlay ? BOX_GPU_DEBUG_WIRE_SLOPE_BIAS : 0.0f
-    };
-    result = box_gpu_render_pipeline(gpu, &(WGPURenderPipelineDescriptor){
-        .layout = data ? d->wire_wind_data_layout
-            : wind ? d->wire_wind_layout : d->wire_pipeline_layout,
-        .vertex = {
-            .module = shader->module,
-            .entryPoint = {
-                .data = data ? "vs_wind_data" : wind ? "vs_wind" : "vs",
-                .length = WGPU_STRLEN
-            },
-            .bufferCount = 1,
-            .buffers = &slots
-        },
-        .primitive = {
-            .topology = WGPUPrimitiveTopology_TriangleList,
-            .frontFace = WGPUFrontFace_CCW,
-            .cullMode = WGPUCullMode_None
-        },
-        .depthStencil = &depth,
-        .multisample = { .count = 1, .mask = 0xFFFFFFFF },
-        .fragment = &fragment
-    });
-    *ecs_map_ensure(&d->pipelines, key) = (ecs_map_val_t)(uintptr_t)result;
-done:
-    return result;
+    data = wind && data;
+
+    return box_gpu_debug_pipeline(gpu, BOX_GPU_DEBUG_WIRE,
+        (uint32_t)overlay | ((uint32_t)wind << 1) | ((uint32_t)data << 2),
+        &(box_gpu_pass_desc_t){
+            .layout = data ? d->wire_wind_data_layout
+                : wind ? d->wire_wind_layout : d->wire_pipeline_layout,
+            .vertex = data ? "vs_wind_data" : wind ? "vs_wind" : "vs",
+            .format = format,
+            .depth = overlay ? WGPUCompareFunction_GreaterEqual : WGPUCompareFunction_Always,
+            .depth_bias = overlay ? BOX_GPU_DEBUG_WIRE_BIAS : 0,
+            .depth_slope = overlay ? BOX_GPU_DEBUG_WIRE_SLOPE_BIAS : 0.0f,
+            .buffers = &slots,
+            .buffer_count = 1
+        });
 }
 
-/** Get the overdraw shader, releasing the overdraw pipelines when it was recompiled.
- *
- * @param gpu The backend
- * @return The shader module, NULL until the shader exists
- */
-static WGPUShaderModule box_gpu_debug_overdraw_module(
-    box_gpu_t *gpu)
-{
-    box_gpu_debug_t *d = gpu->debug;
-    box_gpu_shader_t *shader = ecs_map_get_deref(
-        &gpu->shaders, box_gpu_shader_t, BOX_RENDER_SHADER_DEBUG_OVERDRAW);
-    WGPUShaderModule result = NULL;
-    if (!shader || !shader->module) {
-        goto done;
-    }
-
-    if (d->overdraw_revision != shader->revision) {
-        box_gpu_debug_pipelines_free(d, (1u << BOX_GPU_DEBUG_OVERDRAW_ALL) |
-            (1u << BOX_GPU_DEBUG_OVERDRAW_PLAIN) | (1u << BOX_GPU_DEBUG_OVERDRAW_CUTOUT));
-        d->overdraw_revision = shader->revision;
-    }
-
-    result = shader->module;
-done:
-    return result;
-}
-
-/** Get the pipeline that draws the heat map of an overdraw mode over a color format, created
- * on first use and again when the shader was recompiled.
- *
- * It covers the target with an opaque color, ignoring the depth of the view.
+/** Get the pipeline that draws the heat map of an overdraw mode over a color format.
  *
  * @param gpu The backend
  * @param mode The OverdrawMode, not OverdrawOff
  * @param format The format of the color target
- * @return The pipeline, NULL until the shader exists
+ * @return The pipeline, NULL until the shader and the pipeline exist
  */
 static WGPURenderPipeline box_gpu_debug_overdraw_map_pipeline(
     box_gpu_t *gpu,
     OverdrawMode mode,
     WGPUTextureFormat format)
 {
-    box_gpu_debug_t *d = gpu->debug;
-    WGPUShaderModule module = box_gpu_debug_overdraw_module(gpu);
-    WGPURenderPipeline result = NULL;
-    ecs_map_val_t *cached;
-    ecs_map_key_t key;
-    if (!module) {
-        goto done;
-    }
-
-    key = box_gpu_debug_key(
-        (box_gpu_debug_kind_t)(BOX_GPU_DEBUG_OVERDRAW_ALL + (int32_t)mode - OverdrawAll),
-        format);
-    cached = ecs_map_get(&d->pipelines, key);
-    if (cached && *cached) {
-        result = (WGPURenderPipeline)(uintptr_t)*cached;
-        goto done;
-    }
-
-    WGPUColorTargetState target = {
-        .format = format,
-        .writeMask = WGPUColorWriteMask_All
-    };
     WGPUConstantEntry constant = {
         .key = { .data = "mode", .length = WGPU_STRLEN },
         .value = (double)mode
     };
-    WGPUFragmentState fragment = {
-        .module = module,
-        .entryPoint = { .data = "fs", .length = WGPU_STRLEN },
-        .constantCount = 1,
-        .constants = &constant,
-        .targetCount = 1,
-        .targets = &target
-    };
-    WGPUDepthStencilState depth = {
-        .format = BOX_GPU_DEPTH_FORMAT,
-        .depthWriteEnabled = WGPUOptionalBool_False,
-        .depthCompare = WGPUCompareFunction_Always,
-        .stencilFront = { .compare = WGPUCompareFunction_Always },
-        .stencilBack = { .compare = WGPUCompareFunction_Always }
-    };
-    result = box_gpu_render_pipeline(gpu, &(WGPURenderPipelineDescriptor){
-        .layout = d->overdraw_map_pipeline_layout,
-        .vertex = {
-            .module = module,
-            .entryPoint = { .data = "vs", .length = WGPU_STRLEN }
-        },
-        .primitive = {
-            .topology = WGPUPrimitiveTopology_TriangleList,
-            .frontFace = WGPUFrontFace_CCW,
-            .cullMode = WGPUCullMode_None
-        },
-        .depthStencil = &depth,
-        .multisample = { .count = 1, .mask = 0xFFFFFFFF },
-        .fragment = &fragment
-    });
-    *ecs_map_ensure(&d->pipelines, key) = (ecs_map_val_t)(uintptr_t)result;
-done:
-    return result;
-}
 
-/** Get the pipeline that draws the boxes of the spatial index trees into a color format,
- * created on first use and again when the shader was recompiled.
- *
- * Its lines test the depth of the view with GreaterEqual, pulled toward the camera by the
- * shader, and do not write it; the premultiplied color and alpha blend over the target.
- *
- * @param gpu The backend
- * @param format The format of the color target
- * @return The pipeline, NULL until the shader exists
- */
-static WGPURenderPipeline box_gpu_debug_bvh_pipeline(
-    box_gpu_t *gpu,
-    WGPUTextureFormat format)
-{
-    box_gpu_debug_t *d = gpu->debug;
-    box_gpu_shader_t *shader = ecs_map_get_deref(
-        &gpu->shaders, box_gpu_shader_t, BOX_RENDER_SHADER_DEBUG_BVH);
-    WGPURenderPipeline result = NULL;
-    ecs_map_val_t *cached;
-    ecs_map_key_t key;
-    if (!shader || !shader->module) {
-        goto done;
-    }
-
-    if (d->bvh_revision != shader->revision) {
-        box_gpu_debug_pipelines_free(d, 1u << BOX_GPU_DEBUG_BVH);
-        d->bvh_revision = shader->revision;
-    }
-
-    key = box_gpu_debug_key(BOX_GPU_DEBUG_BVH, format);
-    cached = ecs_map_get(&d->pipelines, key);
-    if (cached && *cached) {
-        result = (WGPURenderPipeline)(uintptr_t)*cached;
-        goto done;
-    }
-
-    WGPUBlendState blend = {
-        .color = {
-            .operation = WGPUBlendOperation_Add,
-            .srcFactor = WGPUBlendFactor_One,
-            .dstFactor = WGPUBlendFactor_OneMinusSrcAlpha
-        },
-        .alpha = {
-            .operation = WGPUBlendOperation_Add,
-            .srcFactor = WGPUBlendFactor_One,
-            .dstFactor = WGPUBlendFactor_OneMinusSrcAlpha
-        }
-    };
-    WGPUColorTargetState target = {
-        .format = format,
-        .blend = &blend,
-        .writeMask = WGPUColorWriteMask_All
-    };
-    WGPUFragmentState fragment = {
-        .module = shader->module,
-        .entryPoint = { .data = "fs", .length = WGPU_STRLEN },
-        .targetCount = 1,
-        .targets = &target
-    };
-    WGPUDepthStencilState depth = {
-        .format = BOX_GPU_DEPTH_FORMAT,
-        .depthWriteEnabled = WGPUOptionalBool_False,
-        .depthCompare = WGPUCompareFunction_GreaterEqual,
-        .stencilFront = { .compare = WGPUCompareFunction_Always },
-        .stencilBack = { .compare = WGPUCompareFunction_Always }
-    };
-    result = box_gpu_render_pipeline(gpu, &(WGPURenderPipelineDescriptor){
-        .layout = d->bvh_pipeline_layout,
-        .vertex = {
-            .module = shader->module,
-            .entryPoint = { .data = "vs", .length = WGPU_STRLEN }
-        },
-        .primitive = {
-            .topology = WGPUPrimitiveTopology_LineList,
-            .frontFace = WGPUFrontFace_CCW,
-            .cullMode = WGPUCullMode_None
-        },
-        .depthStencil = &depth,
-        .multisample = { .count = 1, .mask = 0xFFFFFFFF },
-        .fragment = &fragment
-    });
-    *ecs_map_ensure(&d->pipelines, key) = (ecs_map_val_t)(uintptr_t)result;
-done:
-    return result;
+    return box_gpu_debug_pipeline(gpu, BOX_GPU_DEBUG_OVERDRAW, (uint32_t)mode,
+        &(box_gpu_pass_desc_t){
+            .format = format,
+            .constants = &constant,
+            .constant_count = 1
+        });
 }
 
 /** Create the bind group of the BVH draw of a view with its boxes and the poses that place
- * them, written into the box buffer of the packet, replacing the buffer with a larger one when
- * they do not fit; earlier draws keep the old one through their bind groups.
+ * them, written into the box ring of the packet; a ring replaced by a larger one stays bound to
+ * the bind groups of the earlier draws.
  *
  * @param gpu The backend
  * @param packet The packet
@@ -832,7 +459,6 @@ static WGPUBindGroup box_gpu_debug_bvh_group(
     uint64_t pose_bytes = (uint64_t)v->debug_pose_count * sizeof(mat4);
     uint64_t pose_offset = (box_bytes + align - 1) / align * align;
     uint64_t bytes = pose_offset + pose_bytes;
-    uint64_t offset = (d->bvh_used + align - 1) / align * align;
     WGPUBindGroup result = NULL;
     if (v->debug_box_first < 0 || v->debug_box_count <= 0 ||
         v->debug_box_first + v->debug_box_count > ecs_vec_count(&packet->debug_boxes) ||
@@ -842,35 +468,20 @@ static WGPUBindGroup box_gpu_debug_bvh_group(
         goto done;
     }
 
-    if (!d->bvh_buffer || offset + bytes > d->bvh_size) {
-        uint64_t size = d->bvh_size ? d->bvh_size * 2 : BOX_GPU_DEBUG_BUFFER_MIN;
-        while (size < bytes) {
-            size *= 2;
-        }
-
-        BOX_GPU_RELEASE(d->bvh_buffer, wgpuBufferRelease);
-
-        d->bvh_buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-            .usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst,
-            .size = size
-        });
-        d->bvh_size = size;
-        offset = 0;
-    }
-
-    d->bvh_used = offset + bytes;
-    wgpuQueueWriteBuffer(gpu->queue, d->bvh_buffer, offset, ecs_vec_get_t(
+    uint64_t offset = box_gpu_ring_reserve(gpu, &d->bvh_ring, bytes, WGPUBufferUsage_Storage,
+        BOX_GPU_DEBUG_BUFFER_MIN);
+    box_gpu_queue_write_buffer(gpu->queue, d->bvh_ring.buffer, offset, ecs_vec_get_t(
         &packet->debug_boxes, box_render_debug_box_t, v->debug_box_first), (size_t)box_bytes);
-    wgpuQueueWriteBuffer(gpu->queue, d->bvh_buffer, offset + pose_offset, ecs_vec_get_t(
-        &packet->debug_poses, mat4, v->debug_pose_first), (size_t)pose_bytes);
+    box_gpu_queue_write_buffer(gpu->queue, d->bvh_ring.buffer, offset + pose_offset,
+        ecs_vec_get_t(&packet->debug_poses, mat4, v->debug_pose_first), (size_t)pose_bytes);
     WGPUBindGroupEntry entries[2] = {{
         .binding = 0,
-        .buffer = d->bvh_buffer,
+        .buffer = d->bvh_ring.buffer,
         .offset = offset,
         .size = box_bytes
     }, {
         .binding = 1,
-        .buffer = d->bvh_buffer,
+        .buffer = d->bvh_ring.buffer,
         .offset = offset + pose_offset,
         .size = pose_bytes
     }};
@@ -883,111 +494,36 @@ done:
     return result;
 }
 
-/** Create a probe pipeline: triangles for the spheres, which write their own depth, or lines for
- * the boxes. Both test the depth of the view with Greater, do not write it and do not blend.
+/** Get the probe pipelines that draw into a color format: triangles for the light and the
+ * reflection probe spheres, lines for the influence and projection boxes.
  *
  * @param gpu The backend
- * @param module The probe shader
  * @param format The format of the color target
- * @param vs Vertex entry point
- * @param fs Fragment entry point
- * @param topology Primitive topology
- * @return The pipeline
+ * @param out Receives the light sphere, reflection sphere and box pipelines
+ * @return Whether the shader and all three pipelines exist
  */
-static WGPURenderPipeline box_gpu_debug_probe_pipeline_new(
+static bool box_gpu_debug_probe_pipelines(
     box_gpu_t *gpu,
-    WGPUShaderModule module,
     WGPUTextureFormat format,
-    const char *vs,
-    const char *fs,
-    WGPUPrimitiveTopology topology)
+    WGPURenderPipeline out[3])
 {
-    WGPUColorTargetState target = {
-        .format = format,
-        .writeMask = WGPUColorWriteMask_All
+    static const char *entries[3][2] = {
+        { "vs_light", "fs_light" },
+        { "vs_reflection", "fs_reflection" },
+        { "vs_box", "fs_box" }
     };
-    WGPUFragmentState fragment = {
-        .module = module,
-        .entryPoint = { .data = fs, .length = WGPU_STRLEN },
-        .targetCount = 1,
-        .targets = &target
-    };
-    WGPUDepthStencilState depth = {
-        .format = BOX_GPU_DEPTH_FORMAT,
-        .depthWriteEnabled = WGPUOptionalBool_False,
-        .depthCompare = WGPUCompareFunction_Greater,
-        .stencilFront = { .compare = WGPUCompareFunction_Always },
-        .stencilBack = { .compare = WGPUCompareFunction_Always }
-    };
-
-    return box_gpu_render_pipeline(gpu, &(WGPURenderPipelineDescriptor){
-        .layout = gpu->debug->probe_pipeline_layout,
-        .vertex = {
-            .module = module,
-            .entryPoint = { .data = vs, .length = WGPU_STRLEN }
-        },
-        .primitive = {
-            .topology = topology,
-            .frontFace = WGPUFrontFace_CCW,
-            .cullMode = WGPUCullMode_None
-        },
-        .depthStencil = &depth,
-        .multisample = { .count = 1, .mask = 0xFFFFFFFF },
-        .fragment = &fragment
-    });
-}
-
-/** Get the probe pipelines that draw into a color format, created on first use and again when
- * the shader was recompiled.
- *
- * @param gpu The backend
- * @param format The format of the color target
- * @return The pipelines, NULL until the shader and all three pipelines exist
- */
-static const box_gpu_probe_pipelines_t* box_gpu_debug_probe_pipelines(
-    box_gpu_t *gpu,
-    WGPUTextureFormat format)
-{
-    box_gpu_debug_t *d = gpu->debug;
-    box_gpu_shader_t *shader = ecs_map_get_deref(
-        &gpu->shaders, box_gpu_shader_t, BOX_RENDER_SHADER_DEBUG_PROBES);
-    box_gpu_probe_pipelines_t *result = NULL;
-    if (!shader || !shader->module) {
-        goto done;
+    bool result = true;
+    uint32_t i;
+    for (i = 0; i < 3; i ++) {
+        out[i] = box_gpu_debug_pipeline(gpu, BOX_GPU_DEBUG_PROBES, i, &(box_gpu_pass_desc_t){
+            .vertex = entries[i][0],
+            .fragment = entries[i][1],
+            .format = format,
+            .topology = i == 2 ? WGPUPrimitiveTopology_LineList : WGPUPrimitiveTopology_Undefined
+        });
+        result = result && out[i] != NULL;
     }
 
-    if (d->probe_revision != shader->revision) {
-        box_gpu_debug_probe_pipelines_free(d);
-        d->probe_revision = shader->revision;
-    }
-
-    result = ecs_map_get_deref(&d->probe_pipelines, box_gpu_probe_pipelines_t,
-        (ecs_map_key_t)format);
-    if (!result) {
-        result = ecs_os_calloc_t(box_gpu_probe_pipelines_t);
-        ecs_map_insert_ptr(&d->probe_pipelines, (ecs_map_key_t)format, result);
-    }
-
-    if (!result->light) {
-        result->light = box_gpu_debug_probe_pipeline_new(gpu, shader->module, format,
-            "vs_light", "fs_light", WGPUPrimitiveTopology_TriangleList);
-    }
-
-    if (!result->reflection) {
-        result->reflection = box_gpu_debug_probe_pipeline_new(gpu, shader->module, format,
-            "vs_reflection", "fs_reflection", WGPUPrimitiveTopology_TriangleList);
-    }
-
-    if (!result->box) {
-        result->box = box_gpu_debug_probe_pipeline_new(gpu, shader->module, format,
-            "vs_box", "fs_box", WGPUPrimitiveTopology_LineList);
-    }
-
-    if (!result->light || !result->reflection || !result->box) {
-        result = NULL;
-    }
-
-done:
     return result;
 }
 
@@ -1014,7 +550,7 @@ static uint32_t box_gpu_debug_light_count(
     const box_render_view_t *v)
 {
     const box_gpu_volume_t *volume = box_gpu_debug_light_probes(v)
-        ? ecs_map_get_deref(&gpu->volumes, box_gpu_volume_t, v->volume)
+        ? ecs_map_get_deref(&gpu->probe_volumes->map, box_gpu_volume_t, v->volume)
         : NULL;
 
     return volume ? box_gpu_debug_probe_bound(volume->count) : 0;
@@ -1052,55 +588,38 @@ static uint32_t box_gpu_debug_probe_uniform(
     const box_render_view_t *v)
 {
     box_gpu_debug_t *d = gpu->debug;
-    uint64_t offset = d->probe_used;
     box_gpu_probe_uniforms_t u;
-    if (!d->probe_buffer || offset + BOX_GPU_DEBUG_UNIFORM_STRIDE > d->probe_size) {
-        uint64_t size = d->probe_size ? d->probe_size * 2 : BOX_GPU_DEBUG_BUFFER_MIN;
-        BOX_GPU_RELEASE(d->probe_group, wgpuBindGroupRelease);
-        BOX_GPU_RELEASE(d->probe_buffer, wgpuBufferRelease);
-
-        d->probe_buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-            .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
-            .size = size
-        });
-        WGPUBindGroupEntry entry = {
-            .binding = 0,
-            .buffer = d->probe_buffer,
-            .offset = 0,
-            .size = sizeof(box_gpu_probe_uniforms_t)
-        };
-        d->probe_group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-            .layout = d->probe_layout,
-            .entryCount = 1,
-            .entries = &entry
-        });
-        d->probe_size = size;
-        offset = 0;
-    }
-
-    d->probe_used = offset + BOX_GPU_DEBUG_UNIFORM_STRIDE;
+    uint64_t offset = box_gpu_ring_reserve(gpu, &d->probe_ring, BOX_GPU_DEBUG_UNIFORM_STRIDE,
+        WGPUBufferUsage_Uniform, BOX_GPU_DEBUG_BUFFER_MIN);
+    WGPUBindGroupEntry entry = {
+        .binding = 0,
+        .buffer = d->probe_ring.buffer,
+        .size = sizeof(box_gpu_probe_uniforms_t)
+    };
+    box_gpu_group_get(gpu, &d->probe_group, d->probe_layout, &entry, 1);
     ecs_os_memset_t(&u, 0, box_gpu_probe_uniforms_t);
     u.params[0] = v->debug.probe_size > 0 ? v->debug.probe_size : 0;
-    wgpuQueueWriteBuffer(gpu->queue, d->probe_buffer, offset, &u, sizeof(u));
+    box_gpu_queue_write_buffer(gpu->queue, d->probe_ring.buffer, offset, &u, sizeof(u));
 
     return (uint32_t)offset;
 }
 
-/** Create the bind group of a grid draw with its uniform, written into the buffer of the
- * packet.
+/** Get the bind group of a grid draw with its uniform, written into the buffer of the packet.
  *
  * @param gpu The backend
  * @param s The grid settings of the view
+ * @param offset Receives the dynamic offset of the uniform
  * @return The bind group
  */
 static WGPUBindGroup box_gpu_debug_grid_group(
     box_gpu_t *gpu,
-    const GridSettings *s)
+    const GridSettings *s,
+    uint32_t *offset)
 {
     box_gpu_debug_t *d = gpu->debug;
     box_gpu_grid_uniforms_t u;
-    uint64_t offset = box_gpu_ring_reserve(gpu, &gpu->debug->ring, BOX_GPU_DEBUG_UNIFORM_STRIDE,
-        BOX_GPU_DEBUG_BUFFER_MIN);
+    uint64_t at = box_gpu_ring_reserve(gpu, &gpu->debug->ring, BOX_GPU_DEBUG_UNIFORM_STRIDE,
+        WGPUBufferUsage_Uniform, BOX_GPU_DEBUG_BUFFER_MIN);
     ecs_os_memset_t(&u, 0, box_gpu_grid_uniforms_t);
     box_gpu_debug_color(s->color, u.color);
     box_gpu_debug_color(s->major_color, u.major_color);
@@ -1110,19 +629,15 @@ static WGPUBindGroup box_gpu_debug_grid_group(
     u.params[3] = s->line_width;
     u.config[0] = (float)(s->major_every > 0 ? s->major_every : 0);
     u.config[1] = s->line_width * BOX_GPU_DEBUG_MAJOR_WIDTH;
-    wgpuQueueWriteBuffer(gpu->queue, d->ring.buffer, offset, &u, sizeof(u));
+    box_gpu_queue_write_buffer(gpu->queue, d->ring.buffer, at, &u, sizeof(u));
     WGPUBindGroupEntry entry = {
         .binding = 0,
         .buffer = d->ring.buffer,
-        .offset = offset,
         .size = sizeof(box_gpu_grid_uniforms_t)
     };
+    *offset = (uint32_t)at;
 
-    return wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-        .layout = d->layout,
-        .entryCount = 1,
-        .entries = &entry
-    });
+    return box_gpu_group_get(gpu, &d->grid_group, d->layout, &entry, 1);
 }
 
 /** Create the bind group of the wire draws of a view with its uniform, written into the buffer
@@ -1130,32 +645,30 @@ static WGPUBindGroup box_gpu_debug_grid_group(
  *
  * @param gpu The backend
  * @param s The debug settings of the view
+ * @param offset Receives the dynamic offset of the uniform
  * @return The bind group
  */
 static WGPUBindGroup box_gpu_debug_wire_group(
     box_gpu_t *gpu,
-    const ViewDebug *s)
+    const ViewDebug *s,
+    uint32_t *offset)
 {
     box_gpu_debug_t *d = gpu->debug;
     box_gpu_wire_uniforms_t u;
-    uint64_t offset = box_gpu_ring_reserve(gpu, &gpu->debug->ring, BOX_GPU_DEBUG_UNIFORM_STRIDE,
-        BOX_GPU_DEBUG_BUFFER_MIN);
+    uint64_t at = box_gpu_ring_reserve(gpu, &gpu->debug->ring, BOX_GPU_DEBUG_UNIFORM_STRIDE,
+        WGPUBufferUsage_Uniform, BOX_GPU_DEBUG_BUFFER_MIN);
     ecs_os_memset_t(&u, 0, box_gpu_wire_uniforms_t);
     box_gpu_debug_color(s->wireframe_color, u.color);
     u.params[0] = s->wireframe_width;
-    wgpuQueueWriteBuffer(gpu->queue, d->ring.buffer, offset, &u, sizeof(u));
+    box_gpu_queue_write_buffer(gpu->queue, d->ring.buffer, at, &u, sizeof(u));
     WGPUBindGroupEntry entry = {
         .binding = 0,
         .buffer = d->ring.buffer,
-        .offset = offset,
         .size = sizeof(box_gpu_wire_uniforms_t)
     };
+    *offset = (uint32_t)at;
 
-    return wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-        .layout = d->wire_layout,
-        .entryCount = 1,
-        .entries = &entry
-    });
+    return box_gpu_group_get(gpu, &d->wire_group, d->wire_layout, &entry, 1);
 }
 
 /** Get the group of a mesh with its vertices, and its indices with their edge adjacency, as the
@@ -1278,7 +791,7 @@ static bool box_gpu_debug_sequence(
         .usage = WGPUBufferUsage_Index | WGPUBufferUsage_CopyDst,
         .size = (uint64_t)size * sizeof(uint32_t)
     });
-    wgpuQueueWriteBuffer(gpu->queue, d->sequence, 0, data, (size_t)size * sizeof(uint32_t));
+    box_gpu_queue_write_buffer(gpu->queue, d->sequence, 0, data, (size_t)size * sizeof(uint32_t));
     ecs_os_free(data);
     d->sequence_count = size;
     result = true;
@@ -1303,7 +816,7 @@ static bool box_gpu_debug_view_sequence(
     int32_t i;
     for (i = 0; cv && i < cv->draw_count; i ++) {
         const box_gpu_cull_draw_t *d = ecs_vec_get_t(
-            &gpu->cull.draws, box_gpu_cull_draw_t, cv->first_draw + i);
+            &gpu->cull->draws, box_gpu_cull_draw_t, cv->first_draw + i);
         const box_render_batch_t *b = ecs_vec_get_t(
             &packet->batches, box_render_batch_t, d->batch);
         const box_gpu_mesh_t *m = box_gpu_debug_wired(b)
@@ -1346,18 +859,18 @@ static void box_gpu_debug_wire_draws(
     const box_gpu_cull_view_t *cv = box_gpu_cull_view(gpu, slot, -1);
     WGPUBindGroup instances = NULL, mesh = NULL, wire = NULL, view = NULL;
     WGPURenderPipeline bound = pipeline;
-    uint32_t offset = (uint32_t)(slot * BOX_GPU_VIEW_STRIDE);
+    uint32_t offset = (uint32_t)(slot * BOX_GPU_VIEW_STRIDE), wire_offset;
     int32_t i;
     if (!box_gpu_debug_view_sequence(gpu, packet, cv)) {
         goto done;
     }
 
-    wire = box_gpu_debug_wire_group(gpu, &v->debug);
-    wgpuRenderPassEncoderSetPipeline(pass, pipeline);
-    wgpuRenderPassEncoderSetBindGroup(pass, 3, wire, 0, NULL);
+    wire = box_gpu_debug_wire_group(gpu, &v->debug, &wire_offset);
+    box_gpu_pass_bind_pipeline(pass, pipeline);
+    box_gpu_pass_bind_group(pass, 3, wire, 1, &wire_offset);
     for (i = 0; i < cv->draw_count; i ++) {
         const box_gpu_cull_draw_t *d = ecs_vec_get_t(
-            &gpu->cull.draws, box_gpu_cull_draw_t, cv->first_draw + i);
+            &gpu->cull->draws, box_gpu_cull_draw_t, cv->first_draw + i);
         const box_render_batch_t *b = ecs_vec_get_t(
             &packet->batches, box_render_batch_t, d->batch);
         if (!box_gpu_debug_wired(b)) {
@@ -1371,10 +884,12 @@ static void box_gpu_debug_wire_draws(
             ? box_gpu_debug_wire_pipeline(gpu, v->debug.wireframe, format, true, data)
             : pipeline;
         if (b->wind && drawn && !view) {
-            view = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-                .layout = gpu->debug->wire_view_layout, .entryCount = 1,
-                .entries = &(WGPUBindGroupEntry){ .binding = 0, .buffer = gpu->view_buffer,
-                    .size = sizeof(box_gpu_view_uniforms_t) } });
+            view = box_gpu_group_get(gpu, &gpu->debug->wire_view_group,
+                gpu->debug->wire_view_layout, &(WGPUBindGroupEntry){
+                    .binding = 0,
+                    .buffer = gpu->view_buffer,
+                    .size = sizeof(box_gpu_view_uniforms_t)
+                }, 1);
         }
 
         if (!mesh_group || d->skip || !drawn) {
@@ -1382,13 +897,13 @@ static void box_gpu_debug_wire_draws(
         }
 
         if (drawn != bound) {
-            wgpuRenderPassEncoderSetPipeline(pass, drawn);
-            wgpuRenderPassEncoderSetBindGroup(pass, 0, b->wind ? view : group, 1, &offset);
+            box_gpu_pass_bind_pipeline(pass, drawn);
+            box_gpu_pass_bind_group(pass, 0, b->wind ? view : group, 1, &offset);
             bound = drawn;
         }
 
         if (mesh_group != mesh) {
-            wgpuRenderPassEncoderSetBindGroup(pass, 1, mesh_group, 0, NULL);
+            box_gpu_pass_bind_group(pass, 1, mesh_group, 0, NULL);
             mesh = mesh_group;
         }
 
@@ -1400,12 +915,9 @@ static void box_gpu_debug_wire_draws(
     }
 
     if (bound != pipeline) {
-        wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 1, &offset);
+        box_gpu_pass_bind_group(pass, 0, group, 1, &offset);
     }
 
-    BOX_GPU_RELEASE(view, wgpuBindGroupRelease);
-
-    wgpuBindGroupRelease(wire);
 done:
     return;
 }
@@ -1517,15 +1029,17 @@ void box_gpu_debug_record(
 {
     WGPURenderPipeline grid = NULL, wire = NULL, overdraw = NULL, bvh = NULL;
     WGPURenderPipeline frustum = NULL, tint = NULL, boxes = NULL;
-    const box_gpu_probe_pipelines_t *probes = NULL;
+    WGPURenderPipeline probes[3] = { NULL };
     uint32_t lights = 0, reflections = 0, probe_offset = 0;
     WGPUBindGroup grid_group = NULL, bvh_group = NULL;
+    uint32_t grid_offset = 0;
     if (!gpu->debug || !color || !t->depth_view) {
         goto done;
     }
 
     if (v->debug.grid.enabled) {
-        grid = box_gpu_debug_grid_pipeline(gpu, t->format);
+        grid = box_gpu_debug_pipeline(gpu, BOX_GPU_DEBUG_GRID, 0,
+            &(box_gpu_pass_desc_t){ .format = t->format });
     }
 
     if (v->debug.wireframe == WireframeOverlay || v->debug.wireframe == WireframeOnly) {
@@ -1535,11 +1049,7 @@ void box_gpu_debug_record(
     if (v->debug.light_probes || v->debug.reflection_probes) {
         lights = box_gpu_debug_light_count(gpu, v);
         reflections = box_gpu_debug_reflection_count(gpu, v);
-        if (lights || reflections) {
-            probes = box_gpu_debug_probe_pipelines(gpu, t->format);
-        }
-
-        if (!probes) {
+        if ((lights || reflections) && !box_gpu_debug_probe_pipelines(gpu, t->format, probes)) {
             lights = reflections = 0;
         }
     }
@@ -1552,16 +1062,20 @@ void box_gpu_debug_record(
     }
 
     if (v->debug_box_count > 0) {
-        bvh = box_gpu_debug_bvh_pipeline(gpu, t->format);
+        bvh = box_gpu_debug_pipeline(gpu, BOX_GPU_DEBUG_BVH, 0,
+            &(box_gpu_pass_desc_t){ .format = t->format });
     }
 
     if (box_gpu_frustum_enabled(v)) {
-        frustum = box_gpu_frustum_pipeline(gpu, t->format);
+        frustum = box_gpu_debug_pipeline(gpu, BOX_GPU_DEBUG_FRUSTUM, 0,
+            &(box_gpu_pass_desc_t){ .format = t->format });
     }
 
     if (box_gpu_cascades_enabled(v)) {
-        tint = box_gpu_cascades_pipeline(gpu, t->format);
-        boxes = box_gpu_frustum_pipeline(gpu, t->format);
+        tint = box_gpu_debug_pipeline(gpu, BOX_GPU_DEBUG_CASCADES, 0,
+            &(box_gpu_pass_desc_t){ .format = t->format });
+        boxes = box_gpu_debug_pipeline(gpu, BOX_GPU_DEBUG_FRUSTUM, 0,
+            &(box_gpu_pass_desc_t){ .format = t->format });
     }
 
     if (!overdraw && !grid && !wire && !lights && !reflections && !bvh && !frustum && !tint &&
@@ -1575,7 +1089,7 @@ void box_gpu_debug_record(
     }
 
     if (grid) {
-        grid_group = box_gpu_debug_grid_group(gpu, &v->debug.grid);
+        grid_group = box_gpu_debug_grid_group(gpu, &v->debug.grid, &grid_offset);
     }
 
     if (lights || reflections) {
@@ -1604,11 +1118,11 @@ void box_gpu_debug_record(
     };
     uint32_t offset = (uint32_t)(slot * BOX_GPU_VIEW_STRIDE);
     WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, encoder, &desc, "debug");
-    wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 1, &offset);
+    box_gpu_pass_bind_group(pass, 0, group, 1, &offset);
     if (overdraw) {
-        wgpuRenderPassEncoderSetPipeline(pass, overdraw);
-        wgpuRenderPassEncoderSetBindGroup(pass, 1, gpu->debug->overdraw_group, 0, NULL);
-        wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
+        box_gpu_pass_bind_pipeline(pass, overdraw);
+        box_gpu_pass_bind_group(pass, 1, gpu->debug->overdraw_group, 0, NULL);
+        box_gpu_pass_draw(pass, 3, 1, 0, 0);
         gpu->pending.draws ++;
     }
 
@@ -1617,9 +1131,9 @@ void box_gpu_debug_record(
     }
 
     if (grid) {
-        wgpuRenderPassEncoderSetPipeline(pass, grid);
-        wgpuRenderPassEncoderSetBindGroup(pass, 1, grid_group, 0, NULL);
-        wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
+        box_gpu_pass_bind_pipeline(pass, grid);
+        box_gpu_pass_bind_group(pass, 1, grid_group, 1, &grid_offset);
+        box_gpu_pass_draw(pass, 3, 1, 0, 0);
         gpu->pending.draws ++;
     }
 
@@ -1628,30 +1142,30 @@ void box_gpu_debug_record(
     }
 
     if (lights || reflections) {
-        wgpuRenderPassEncoderSetBindGroup(pass, 1, gpu->debug->probe_group, 1, &probe_offset);
-        wgpuRenderPassEncoderSetBindGroup(pass, 2, gpu->prepass_empty, 0, NULL);
-        wgpuRenderPassEncoderSetBindGroup(pass, 3, box_gpu_volume_group(gpu, v), 0, NULL);
+        box_gpu_pass_bind_group(pass, 1, gpu->debug->probe_group.group, 1, &probe_offset);
+        box_gpu_pass_bind_group(pass, 2, gpu->prepass_empty, 0, NULL);
+        box_gpu_pass_bind_group(pass, 3, box_gpu_volume_group(gpu, v), 0, NULL);
     }
 
     if (lights) {
-        wgpuRenderPassEncoderSetPipeline(pass, probes->light);
-        wgpuRenderPassEncoderDraw(pass, BOX_GPU_DEBUG_SPHERE_VERTICES, lights, 0, 0);
+        box_gpu_pass_bind_pipeline(pass, probes[0]);
+        box_gpu_pass_draw(pass, BOX_GPU_DEBUG_SPHERE_VERTICES, lights, 0, 0);
         gpu->pending.draws ++;
     }
 
     if (reflections) {
-        wgpuRenderPassEncoderSetPipeline(pass, probes->reflection);
-        wgpuRenderPassEncoderDraw(pass, BOX_GPU_DEBUG_SPHERE_VERTICES, reflections, 0, 0);
+        box_gpu_pass_bind_pipeline(pass, probes[1]);
+        box_gpu_pass_draw(pass, BOX_GPU_DEBUG_SPHERE_VERTICES, reflections, 0, 0);
         gpu->pending.draws ++;
-        wgpuRenderPassEncoderSetPipeline(pass, probes->box);
-        wgpuRenderPassEncoderDraw(pass, BOX_GPU_DEBUG_BOX_VERTICES, reflections * 2u, 0, 0);
+        box_gpu_pass_bind_pipeline(pass, probes[2]);
+        box_gpu_pass_draw(pass, BOX_GPU_DEBUG_BOX_VERTICES, reflections * 2u, 0, 0);
         gpu->pending.draws ++;
     }
 
     if (bvh_group) {
-        wgpuRenderPassEncoderSetPipeline(pass, bvh);
-        wgpuRenderPassEncoderSetBindGroup(pass, 1, bvh_group, 0, NULL);
-        wgpuRenderPassEncoderDraw(pass, BOX_GPU_DEBUG_BOX_VERTICES,
+        box_gpu_pass_bind_pipeline(pass, bvh);
+        box_gpu_pass_bind_group(pass, 1, bvh_group, 0, NULL);
+        box_gpu_pass_draw(pass, BOX_GPU_DEBUG_BOX_VERTICES,
             (uint32_t)v->debug_box_count, 0, 0);
         gpu->pending.draws ++;
     }
@@ -1666,7 +1180,6 @@ void box_gpu_debug_record(
 
     wgpuRenderPassEncoderEnd(pass);
     wgpuRenderPassEncoderRelease(pass);
-    BOX_GPU_RELEASE(grid_group, wgpuBindGroupRelease);
     BOX_GPU_RELEASE(bvh_group, wgpuBindGroupRelease);
 
     gpu->pending.debug_passes ++;

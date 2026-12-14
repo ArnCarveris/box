@@ -14,34 +14,6 @@
 #include "saturate.h"
 #include "shift.h"
 
-/** Read a delay line of an effect frames back from its write position, with linear
- * interpolation; frames older than the ones written since the line was silent read as silence,
- * so its memory needs no clearing. Shared by the chorus and the rotary.
- *
- * @param line The line
- * @param length Frames of the line
- * @param pos Frame the next input is written to
- * @param valid Frames written since the line was silent
- * @param back Frames back, 1..length - 2
- * @return The sample
- */
-static inline float box_audio_line_read(
-    const float *line,
-    int32_t length,
-    int32_t pos,
-    int32_t valid,
-    double back)
-{
-    int32_t whole = (int32_t)back, i0 = pos - whole, i1 = i0 - 1;
-    float frac = (float)(back - (double)whole), a, b;
-    i0 += i0 < 0 ? length : 0;
-    i1 += i1 < 0 ? length : 0;
-    a = whole <= valid ? line[i0] : 0.0f;
-    b = whole < valid ? line[i1] : 0.0f;
-
-    return a + frac * (b - a);
-}
-
 /** Input under this magnitude counts as silence for the effects with a tail */
 #define BOX_AUDIO_EFFECT_FLOOR 1e-9f
 
@@ -86,6 +58,8 @@ typedef struct box_audio_eq_filter_t {
 
 /** An equalizer: BOX_AUDIO_EQ_BANDS biquads in a row */
 typedef struct box_audio_eq_t {
+    box_audio_eq_band_t target[BOX_AUDIO_EQ_BANDS]; /**< Parameters of the last command,
+                               * clamped */
     box_audio_eq_filter_t band[BOX_AUDIO_EQ_BANDS]; /**< The bands */
 } box_audio_eq_t;
 
@@ -156,10 +130,7 @@ typedef struct box_audio_delay_tap_t {
 typedef struct box_audio_delay_t {
     box_audio_delay_params_t target; /**< Parameters of the last command, clamped */
     float *line[2];           /**< The lines of the left and the right channel in memory */
-    int32_t length;           /**< Frames of each line */
-    int32_t pos;              /**< Frame the next input is written to */
-    int32_t valid;            /**< Frames written since the line was last silent; older frames
-                               * read as silence, so the memory needs no clearing */
+    box_audio_line_t head;    /**< Write head of the lines */
     box_audio_delay_tap_t from; /**< Read position a crossfade leaves */
     box_audio_delay_tap_t to; /**< Read position that runs, or a crossfade reaches */
     float pending;            /**< Time the next crossfade goes to, when it differs from to */
@@ -198,10 +169,7 @@ typedef struct box_audio_phaser_t {
 typedef struct box_audio_chorus_t {
     box_audio_chorus_params_t target; /**< Parameters of the last command, clamped */
     float *line[2];           /**< The lines of the left and the right channel in memory */
-    int32_t length;           /**< Frames of each line */
-    int32_t pos;              /**< Frame the next input is written to */
-    int32_t valid;            /**< Frames written since the line was last silent; older frames
-                               * read as silence, so the memory needs no clearing */
+    box_audio_line_t head;    /**< Write head of the lines */
     int32_t voices;           /**< Taps that run */
     float gain;               /**< Gain of each tap, 1 / sqrt(voices) */
     double tap[BOX_AUDIO_CHORUS_VOICES_MAX];  /**< Frames back of each tap in this frame */
@@ -295,8 +263,8 @@ typedef struct box_audio_vocoder_band_t {
     float mod[2][4];          /**< States ic1 and ic2 of each modulator stage per channel */
     float car[2][4];          /**< States ic1 and ic2 of each carrier stage per channel */
     float env[2];             /**< Envelope of the modulator band per channel */
-    float mod_c[4];           /**< a1, a2, a3 and k of the modulator stages */
-    float car_c[4];           /**< a1, a2, a3 and k of the carrier stages */
+    box_audio_svf_t mod_c;    /**< Coefficients of the modulator stages, without state */
+    box_audio_svf_t car_c;    /**< Coefficients of the carrier stages, without state */
     float gain;               /**< Gain of the band: the normalization of its envelope and of
                                * the sum */
     float pad[3];             /**< Fills the band to 32 floats */
@@ -405,9 +373,7 @@ typedef struct box_audio_rotary_rotor_t {
 typedef struct box_audio_rotary_t {
     box_audio_rotary_params_t target; /**< Parameters of the last command, clamped */
     float *line[2];           /**< The lines of the drum and the horn in memory */
-    int32_t length;           /**< Frames of each line */
-    int32_t pos;              /**< Frame the next input is written to */
-    int32_t valid;            /**< Frames written since the lines were last silent */
+    box_audio_line_t head;    /**< Write head of the lines */
     box_audio_rotary_rotor_t rotor[2]; /**< The drum and the horn */
     box_audio_rotary_mic_t mic[2][2]; /**< The left and the right mic of each rotor */
     float center[2];          /**< Frames back of the read of each rotor at the middle */
@@ -454,11 +420,7 @@ typedef enum box_audio_beat_repeat_state_t {
 typedef struct box_audio_beat_repeat_t {
     box_audio_beat_repeat_params_t target; /**< Parameters of the last command, clamped */
     float *line[2];           /**< The lines of the left and the right channel in memory */
-    int32_t length;           /**< Frames of each line */
-    int32_t pos;              /**< Frame the next input is written to */
-    int32_t valid;            /**< Frames written in a row since the line last started to
-                               * record; older frames read as silence, so the memory needs no
-                               * clearing */
+    box_audio_line_t head;    /**< Write head of the lines */
     int32_t room;             /**< Frames the crossfades read past either end of a slice at
                                * the fastest read */
     int32_t state;            /**< A box_audio_beat_repeat_state_t */
@@ -485,10 +447,7 @@ typedef struct box_audio_beat_repeat_t {
 typedef struct box_audio_tape_stop_t {
     box_audio_tape_stop_params_t target; /**< Parameters of the last command, clamped */
     float *line[2];           /**< The lines of the left and the right channel in memory */
-    int32_t length;           /**< Frames of each line */
-    int32_t pos;              /**< Frame the next input is written to */
-    int32_t valid;            /**< Frames written since the start; older frames read as
-                               * silence */
+    box_audio_line_t head;    /**< Write head of the lines */
     double phase;             /**< Phase of the ramp, 0 at full speed, 1 at a stop */
     double down;              /**< Phase per frame of a stop */
     double up;                /**< Phase per frame of a start */
@@ -503,7 +462,8 @@ typedef struct box_audio_tape_stop_t {
     box_audio_ramp_t xfade;   /**< Share of the read at lag in the crossfade */
 } box_audio_tape_stop_t;
 
-/** State of the kinds of effects */
+/** State of the kinds of effects. The state of each kind starts with its target, the params
+ * of its last command decoded by its param table */
 typedef union box_audio_effect_data_t {
     box_audio_reverb_t reverb;  /**< BOX_AUDIO_EFFECT_REVERB */
     box_audio_eq_t eq;          /**< BOX_AUDIO_EFFECT_EQ */
@@ -534,6 +494,53 @@ typedef union box_audio_effect_data_t {
  * params */
 #define BOX_AUDIO_EFFECT_PARAM(T, member) ((int32_t)(offsetof(T, member) / sizeof(float)))
 
+/** Number of params of a kind, from the struct of its params */
+#define BOX_AUDIO_EFFECT_PARAM_COUNT(T) ((int32_t)(sizeof(T) / sizeof(float)))
+
+/** How a param of an effect command decodes, besides its range */
+typedef enum box_audio_effect_param_flags_t {
+    BOX_AUDIO_EFFECT_PARAM_RATE = 1 << 0,  /**< Its max is a share of the sample rate */
+    BOX_AUDIO_EFFECT_PARAM_NAN_ZERO = 1 << 1, /**< NaN decodes to 0 rather than to its min */
+    BOX_AUDIO_EFFECT_PARAM_ENUM = 1 << 2,  /**< A value that does not round into its range,
+                                            *   or NaN, decodes to 0 rather than clamping */
+    BOX_AUDIO_EFFECT_PARAM_SWITCH = 1 << 3 /**< Decodes to 1 from 0.5, else to 0 */
+} box_audio_effect_param_flags_t;
+
+/** A param of a kind of effect: how a float of its effect command decodes. NaN decodes to its
+ * min, a value out of range clamps to it, then a step rounds it */
+typedef struct box_audio_effect_param_t {
+    float min;                /**< Lowest value */
+    float max;                /**< Highest value, times the sample rate with RATE */
+    float step;               /**< The value rounds to the nearest multiple, 0 for none */
+    uint32_t flags;           /**< box_audio_effect_param_flags_t */
+} box_audio_effect_param_t;
+
+/** How a ramp of a kind of effect aims at its param */
+typedef enum box_audio_effect_ramp_flags_t {
+    BOX_AUDIO_EFFECT_RAMP_MS = 1 << 0,     /**< Its param is in ms and it in frames: the param
+                                            *   times the frames of a ms */
+    BOX_AUDIO_EFFECT_RAMP_MS_SECONDS = 1 << 1, /**< Its param is in ms and it in frames: the
+                                            *   param in seconds times the rate */
+    BOX_AUDIO_EFFECT_RAMP_RUN = 1 << 2     /**< A rest of its kind runs it on rather than the
+                                            *   host settling it */
+} box_audio_effect_ramp_flags_t;
+
+/** A ramp of a kind of effect, which the host aims at a param of the kind, or at the target
+ * the derive step of the kind gives it, and settles */
+typedef struct box_audio_effect_ramp_def_t {
+    int32_t at;               /**< Byte offset of the ramp in box_audio_effect_data_t */
+    int32_t param;            /**< Index of the param it aims at, -1 for the target the derive
+                               * step of its kind gives it */
+    float seconds;            /**< Seconds a change takes */
+    int32_t control;          /**< Frames of one of its steps: 1, or those of a control block of
+                               * its kind */
+    uint32_t flags;           /**< box_audio_effect_ramp_flags_t */
+} box_audio_effect_ramp_def_t;
+
+/** Byte offset of a ramp of the state of a kind, from its path in box_audio_effect_data_t */
+#define BOX_AUDIO_EFFECT_RAMP_AT(member) \
+    ((int32_t)offsetof(box_audio_effect_data_t, member))
+
 /** An effect instance of the pool of the core: a kind in an insert slot of a bus, on the
  * memory the transport gave its slot */
 typedef struct box_audio_effect_t {
@@ -547,8 +554,8 @@ typedef struct box_audio_effect_t {
     uint32_t target_index;    /**< Index of the last command */
     uint32_t target_key;      /**< Sidechain bus of the last command */
     float params[BOX_AUDIO_EFFECT_PARAMS]; /**< Parameters the kind runs at: those of the last
-                               * command, as sent, plus what the modulators add; the kind clamps
-                               * them */
+                               * command, as sent, plus what the modulators add, decoded into
+                               * the target of the kind */
     float base[BOX_AUDIO_EFFECT_PARAMS]; /**< Parameters of the last EFFECT or EFFECT_PARAMS
                                * command, without the modulators */
     float *memory;            /**< Memory of the slot, NULL until it arrives */
@@ -572,22 +579,34 @@ typedef struct box_audio_effect_t {
 } box_audio_effect_t;
 
 /** A kind of effect: a row of the table of effect.c. It renders its wet signal only; the host
- * fades its input in and mixes its output with the dry signal at its wet level */
+ * decodes its params into its target, aims and settles its ramps, fades its input in and mixes
+ * its output with the dry signal at its wet level */
 typedef struct box_audio_effect_def_t {
     bool feed;                /**< Its input fades in after a move, as it holds lines */
     float swap;               /**< Seconds its wet signal fades out before a reshape and in
                                * after it, 0 for a kind that never reshapes */
     bool swap_dry;            /**< Its wet signal fades to the dry one around a reshape rather
                                * than to silence */
+    const box_audio_effect_param_t *params; /**< How each of its params decodes */
+    int32_t param_count;      /**< Number of its params */
     int32_t mix;              /**< Index of its wet level in its params, 0..1, -1 for a kind
                                * whose output is all wet */
+    const box_audio_effect_ramp_def_t *ramps; /**< Its ramps that smooth its params */
+    int32_t ramp_count;       /**< Number of its ramps */
     int32_t (*latency)(const box_audio_effect_t *fx); /**< Frames its output lags its input,
                               * which the dry signal is delayed by, NULL for none */
     int32_t (*floats)(float sample_rate);  /**< Floats of memory it needs, NULL for none */
+    void (*derive)(const box_audio_core_t *core, box_audio_effect_t *fx); /**< Apply its own
+                              * rules to its target and derive what follows from it, after the
+                              * host decoded it and aimed its ramps at params; it sets the target
+                              * of each of its ramps without a param, which the host then aims
+                              * at it. NULL for none */
+    bool settle;              /**< Its ramps jump to a new target while it is idle */
     void (*start)(box_audio_core_t *core, box_audio_effect_t *fx); /**< Start on clear memory
-                              * at the params of fx */
-    void (*command)(box_audio_core_t *core, box_audio_effect_t *fx); /**< New params of fx
-                              * while it runs: clamp and smooth them */
+                              * at its target, its ramps at their aims */
+    void (*command)(box_audio_core_t *core, box_audio_effect_t *fx); /**< A new target while it
+                              * runs, its ramps aimed at it, NULL for a kind that needs nothing
+                              * more */
     void (*render)(box_audio_core_t*, box_audio_effect_t*, float*, float*, int32_t); /**<
                               * Render the wet signal of a block of left and right samples in
                               * place */
@@ -604,8 +623,9 @@ typedef struct box_audio_effect_def_t {
                               * structure of its target, once its wet signal faded out or while
                               * it is idle, NULL for a kind that never reshapes */
     void (*rest)(box_audio_core_t *core, box_audio_effect_t *fx, int32_t frames); /**< A block
-                              * of frames skipped while idle and the input is silent; only a
-                              * kind with a tail is skipped, NULL for any other */
+                              * of frames skipped while idle and the input is silent, its ramps
+                              * settled at their aims; only a kind with a tail is skipped, NULL
+                              * for any other or one that needs nothing more */
 } box_audio_effect_def_t;
 
 #endif

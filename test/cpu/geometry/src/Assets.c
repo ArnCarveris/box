@@ -18,6 +18,7 @@ void Assets_mixed_paths(void)
         {.kind = PathCubicBezier, .control1 = {2, 1}, .control2 = {3, 2}, .end = {4, 2}}
     };
     Path2D path = {0};
+    ecs_vec_init_t(NULL, &path.segments, PathSegment2D, 0);
     for (int i = 0; i < 2; i ++) {
         *ecs_vec_append_t(NULL, &path.segments, PathSegment2D) = segments[i];
     }
@@ -52,6 +53,7 @@ void Assets_multisegment_sweep(void)
 {
     ecs_world_t *world = assets_world();
     Path3D path = {0};
+    ecs_vec_init_t(NULL, &path.segments, PathSegment3D, 0);
     *ecs_vec_append_t(NULL, &path.segments, PathSegment3D) =
         (PathSegment3D){.kind = PathLine, .end = {0, 1, 0}};
     *ecs_vec_append_t(NULL, &path.segments, PathSegment3D) =
@@ -84,6 +86,7 @@ void Assets_large_counts(void)
     ecs_world_t *world = assets_world();
     ecs_entity_t profile = test_circle(world, 0);
     Loft loft = {.cap_start = true, .cap_end = true};
+    ecs_vec_init_t(NULL, &loft.sections, LoftSection, 0);
     for (int i = 0; i < 12; i ++) {
         *ecs_vec_append_t(NULL, &loft.sections, LoftSection) =
             (LoftSection){.profile = profile, .offset = {0, i, 0}, .scale = {1, 1}};
@@ -143,6 +146,7 @@ void Assets_loft_transform(void)
     LoftSection a = {.profile = profile, .offset = {3, 2, 1}, .rotation = {0, 0, GLM_PI_2}, .scale = {2, 3}};
     LoftSection b = {.profile = profile, .offset = {0, 6, 0}, .rotation = {0.1f, 0.2f, 0.3f}, .scale = {1, 2}};
     Loft loft = {0};
+    ecs_vec_init_t(NULL, &loft.sections, LoftSection, 0);
     *ecs_vec_append_t(NULL, &loft.sections, LoftSection) = a;
     *ecs_vec_append_t(NULL, &loft.sections, LoftSection) = b;
     ecs_entity_t e = ecs_new(world);
@@ -200,6 +204,7 @@ void Assets_invalid(void)
     test_uint(ecs_get(world, extrusion, ShapeMesh)->mesh, 0);
     ecs_entity_t a = test_circle(world, 0), b = test_circle(world, 0.5f);
     Loft loft = {0};
+    ecs_vec_init_t(NULL, &loft.sections, LoftSection, 0);
     *ecs_vec_append_t(NULL, &loft.sections, LoftSection) = (LoftSection){.profile = a, .scale = {1,1}};
     *ecs_vec_append_t(NULL, &loft.sections, LoftSection) = (LoftSection){.profile = b, .scale = {1,1}};
     ecs_entity_t l = ecs_new(world);
@@ -400,6 +405,7 @@ void Assets_shared_edits(void)
     value.profile = profile;
     ecs_set_ptr(world, sweep, Sweep, &value);
     Loft loft = {0};
+    ecs_vec_init_t(NULL, &loft.sections, LoftSection, 0);
     *ecs_vec_append_t(NULL, &loft.sections, LoftSection) = (LoftSection){.profile = profile, .scale = {1,1}};
     *ecs_vec_append_t(NULL, &loft.sections, LoftSection) = (LoftSection){.profile = profile, .scale = {1,1}, .offset = {0,2,0}};
     ecs_set_ptr(world, loft_entity, Loft, &loft);

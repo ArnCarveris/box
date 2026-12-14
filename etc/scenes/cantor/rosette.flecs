@@ -1,0 +1,23 @@
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+
+rosette {
+  Position: {0, -22, -20}
+  Rotation: {0, 0, 0}
+
+  for i in 0..40 {
+    "loop_{i}" {
+      const a = rad(i * 9)
+      Hairline: {radius: 560, color: LILAC, alpha: 13, x: 300 * cos(a), y: 300 * sin(a)}
+    }
+  }
+
+  for i in 0..30 {
+    "petal_{i}" {
+      const a = rad(i * 12 + 6)
+      Hairline: {radius: 330, color: DUSK, alpha: 30, x: 150 * cos(a), y: 150 * sin(a)}
+    }
+  }
+}

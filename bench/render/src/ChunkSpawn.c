@@ -9,6 +9,7 @@
 
 #include <box.h>
 #include <bake_bench.h>
+#include "../../bench.h"
 #include <string.h>
 #include "render.h"
 #include "stats.h"
@@ -54,19 +55,6 @@ typedef struct bench_chunk_t {
     int64_t cells;                 /**< Cells created or changed */
     int64_t deleted;               /**< Cells deleted */
 } bench_chunk_t;
-
-/** Accept a packet without rendering it.
- *
- * @param ctx Unused
- * @param packet The packet
- */
-static void bench_chunk_drop(
-    void *ctx,
-    const box_render_packet_t *packet)
-{
-    (void)ctx;
-    (void)packet;
-}
 
 /** Get the group of a system by the module it is in.
  *
@@ -120,26 +108,6 @@ static void bench_chunk_systems(
     }
 }
 
-/** Get the milliseconds a system took in the last frame, over every stage.
- *
- * @param world The world
- * @param system The system
- * @return The milliseconds
- */
-static double bench_chunk_system_ms(
-    const ecs_world_t *world,
-    ecs_entity_t system)
-{
-    const ecs_system_t *s = ecs_system_get(world, system);
-    double result = 0;
-    int32_t i;
-    for (i = 0; s && i < ecs_vec_count(&s->time_spent); i ++) {
-        result += (double)*ecs_vec_get_t(&s->time_spent, ecs_ftime_t, i);
-    }
-
-    return result * 1000.0;
-}
-
 /** Place the focus at its absolute position.
  *
  * @param c The run
@@ -164,12 +132,8 @@ static void bench_chunk_init(
     ecs_os_memset_t(c, 0, bench_chunk_t);
     ecs_world_t *world = c->world = ecs_init();
     ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-    box_render_backend_t backend = { .render = bench_chunk_drop };
-    box_render_set_backend(world, &backend);
+    bench_world_headless(world);
+    bench_world_dropped(world);
 
     char *path = box_app_locate("test/assets/world/chunk_spawn.flecs");
     if (!path || ecs_script_run_file(world, path)) {
@@ -240,7 +204,7 @@ static void bench_chunk_frame(
     for (i = 0; i < ecs_vec_count(&c->systems); i ++) {
         ecs_entity_t system = *ecs_vec_get_t(&c->systems, ecs_entity_t, i);
         int32_t group = *ecs_vec_get_t(&c->groups, int32_t, i);
-        c->group_ms[group] += bench_chunk_system_ms(world, system);
+        c->group_ms[group] += bench_system_seconds(world, system) * 1000.0;
     }
 
     const ChunkGridStatus *s = ecs_get(world, c->grid, ChunkGridStatus);

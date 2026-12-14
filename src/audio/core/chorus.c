@@ -44,26 +44,11 @@ int32_t box_audio_chorus_floats(
     return box_audio_chorus_length(sample_rate) * 2;
 }
 
-/** Clamp the params of an effect into the target of its chorus; NaN becomes the low end. Sets
- * the step of the LFO, so a change of the rate keeps its phase.
- *
- * @param core The core
- * @param fx The effect
- */
-static void box_audio_chorus_target(
+void box_audio_chorus_derive(
     const box_audio_core_t *core,
     box_audio_effect_t *fx)
 {
     box_audio_chorus_t *ch = &fx->data.chorus;
-    const float *p = fx->params;
-    float voices = box_audio_clamp(p[0], 1, BOX_AUDIO_CHORUS_VOICES_MAX);
-    ch->target.voices = (float)(int32_t)(voices + 0.5f);
-    ch->target.rate = box_audio_clamp(p[1], 0, BOX_AUDIO_MODULATION_RATE_MAX);
-    ch->target.depth = box_audio_clamp(p[2], 0, BOX_AUDIO_CHORUS_DEPTH_MAX);
-    ch->target.delay = box_audio_clamp(p[3], 0, BOX_AUDIO_CHORUS_MAX);
-    ch->target.spread = box_audio_clamp(p[5], 0, 1);
-    ch->target.feedback = p[6] == p[6] ? box_audio_clamp(p[6],
-        -BOX_AUDIO_CHORUS_FEEDBACK_MAX, BOX_AUDIO_CHORUS_FEEDBACK_MAX) : 0.0f;
     ch->step = (uint32_t)((double)ch->target.rate / (double)core->sample_rate * 4294967296.0);
 }
 
@@ -84,7 +69,7 @@ static double box_audio_chorus_tap(
     double turns = (double)(uint32_t)(phase + offset) * BOX_AUDIO_CHORUS_TURN;
     double result = (double)ch->delay.value +
         (double)ch->depth.value * box_audio_sin(turns);
-    double longest = (double)(ch->length - 2);
+    double longest = (double)(ch->head.length - 2);
     if (!(result >= 1)) {
         result = 1;
     } else if (result > longest) {
@@ -153,38 +138,19 @@ static void box_audio_chorus_settle(
     box_audio_chorus_place(ch, ch->phase);
 }
 
-/** Get the control blocks of a ramp of BOX_AUDIO_MODULATION_RAMP.
- *
- * @param core The core
- * @return Control blocks
- */
-static int32_t box_audio_chorus_controls(
-    const box_audio_core_t *core)
-{
-    return (int32_t)(BOX_AUDIO_MODULATION_RAMP * core->sample_rate) /
-        BOX_AUDIO_MODULATION_CONTROL;
-}
-
 void box_audio_chorus_start(
     box_audio_core_t *core,
     box_audio_effect_t *fx)
 {
     box_audio_chorus_t *ch = &fx->data.chorus;
-    float ms = 0.001f * core->sample_rate;
-    box_audio_chorus_target(core, fx);
-    ch->length = box_audio_chorus_length(core->sample_rate);
+    ch->head.length = box_audio_chorus_length(core->sample_rate);
     ch->line[0] = fx->memory;
-    ch->line[1] = fx->memory + ch->length;
-    ch->pos = 0;
-    ch->valid = 0;
+    ch->line[1] = fx->memory + ch->head.length;
+    box_audio_line_clear(&ch->head);
     ch->phase = 0;
     ch->control = 0;
     ch->stale = false;
     ch->still = 0;
-    box_audio_ramp_set(&ch->depth, ch->target.depth * ms);
-    box_audio_ramp_set(&ch->delay, ch->target.delay * ms);
-    box_audio_ramp_set(&ch->spread, ch->target.spread);
-    box_audio_ramp_set(&ch->feedback, ch->target.feedback);
     box_audio_chorus_settle(ch);
 }
 
@@ -193,14 +159,6 @@ void box_audio_chorus_command(
     box_audio_effect_t *fx)
 {
     box_audio_chorus_t *ch = &fx->data.chorus;
-    float ms = 0.001f * core->sample_rate;
-    int32_t ramp = (int32_t)(BOX_AUDIO_MODULATION_RAMP * core->sample_rate);
-    int32_t controls = box_audio_chorus_controls(core);
-    box_audio_chorus_target(core, fx);
-    box_audio_ramp_to(&ch->depth, ch->target.depth * ms, controls);
-    box_audio_ramp_to(&ch->delay, ch->target.delay * ms, controls);
-    box_audio_ramp_to(&ch->spread, ch->target.spread, controls);
-    box_audio_ramp_to(&ch->feedback, ch->target.feedback, ramp);
     box_audio_effect_swap(core, fx, (int32_t)ch->target.voices != ch->voices);
 }
 
@@ -210,60 +168,6 @@ void box_audio_chorus_reshape(
 {
     (void)core;
     box_audio_chorus_settle(&fx->data.chorus);
-}
-
-/** Read a line frames back, as box_audio_line_read.
- *
- * @param ch The chorus
- * @param line The line
- * @param back Frames back, 1..length - 2
- * @return The sample
- */
-static inline float box_audio_chorus_read(
-    const box_audio_chorus_t *ch,
-    const float *line,
-    double back)
-{
-    return box_audio_line_read(line, ch->length, ch->pos, ch->valid, back);
-}
-
-/** Read a line frames back for the feedback, with Catmull-Rom interpolation between the frames
- * either side; its gain is at most 1 at any fraction, and it keeps the highs that a linear read
- * would damp more on every pass through the loop.
- *
- * Under 2 frames back the frame on the near side is not written yet, and it reads with linear
- * interpolation.
- *
- * @param ch The chorus
- * @param line The line
- * @param back Frames back, 1..length - 2
- * @return The sample
- */
-static inline float box_audio_chorus_read_cubic(
-    const box_audio_chorus_t *ch,
-    const float *line,
-    double back)
-{
-    int32_t whole = (int32_t)back, i0, i1, i2, i3;
-    float t, y0, y1, y2, y3, result;
-    if (whole < 2 || whole + 2 > ch->length - 1) {
-        result = box_audio_chorus_read(ch, line, back);
-    } else {
-        t = (float)(back - (double)whole);
-        i1 = ch->pos - whole;
-        i1 += i1 < 0 ? ch->length : 0;
-        i0 = i1 + 1 < ch->length ? i1 + 1 : 0;
-        i2 = i1 > 0 ? i1 - 1 : ch->length - 1;
-        i3 = i2 > 0 ? i2 - 1 : ch->length - 1;
-        y0 = whole - 1 <= ch->valid ? line[i0] : 0.0f;
-        y1 = whole <= ch->valid ? line[i1] : 0.0f;
-        y2 = whole + 1 <= ch->valid ? line[i2] : 0.0f;
-        y3 = whole + 2 <= ch->valid ? line[i3] : 0.0f;
-        result = y1 + 0.5f * t * ((y2 - y0) + t * ((2 * y0 - 5 * y1 + 4 * y2 - y3) +
-            t * (3 * (y1 - y2) + y3 - y0)));
-    }
-
-    return result;
 }
 
 /** Start a control block: the taps reach where the last one aimed them, and aim at where they
@@ -310,9 +214,9 @@ static int32_t box_audio_chorus_block(
     int32_t frames)
 {
     float *bl = ch->line[0], *br = ch->line[1];
-    int32_t i, v, still = 0;
+    int32_t i, v, still = 0, run = box_audio_ramp_run(&ch->feedback, frames);
     for (i = 0; i < frames; i ++) {
-        float fb = box_audio_ramp_next(&ch->feedback);
+        float fb = box_audio_ramp_at(&ch->feedback, i, run);
         float wl = 0, wr = 0, xl = l[i], xr = r[i];
         if (ch->control == 0) {
             box_audio_chorus_control(ch);
@@ -322,13 +226,13 @@ static int32_t box_audio_chorus_block(
         ch->control --;
         for (v = 0; v < ch->voices; v ++) {
             const float *m = ch->pan[v];
-            float a = box_audio_chorus_read(ch, bl, ch->tap[v]);
-            float b = box_audio_chorus_read(ch, br, ch->tap[v]);
+            float a = box_audio_line_read(&ch->head, bl, ch->tap[v]);
+            float b = box_audio_line_read(&ch->head, br, ch->tap[v]);
             wl += m[0] * a + m[1] * b;
             wr += m[2] * a + m[3] * b;
             if (v == 0 && fb != 0) {
-                float c = box_audio_chorus_read_cubic(ch, bl, ch->tap[v]);
-                float d = box_audio_chorus_read_cubic(ch, br, ch->tap[v]);
+                float c = box_audio_line_cubic(&ch->head, bl, ch->tap[v]);
+                float d = box_audio_line_cubic(&ch->head, br, ch->tap[v]);
                 float sum = (c < 0 ? -c : c) + (d < 0 ? -d : d);
                 xl += fb * c;
                 xr += fb * d;
@@ -339,10 +243,9 @@ static int32_t box_audio_chorus_block(
         }
 
         still ++;
-        bl[ch->pos] = box_audio_clean(xl);
-        br[ch->pos] = box_audio_clean(xr);
-        ch->pos = ch->pos + 1 < ch->length ? ch->pos + 1 : 0;
-        ch->valid = ch->valid < ch->length ? ch->valid + 1 : ch->valid;
+        bl[ch->head.pos] = box_audio_clean(xl);
+        br[ch->head.pos] = box_audio_clean(xr);
+        box_audio_line_advance(&ch->head);
         ch->phase += ch->step;
         l[i] = wl;
         r[i] = wr;
@@ -377,7 +280,7 @@ int32_t box_audio_chorus_tail(
 {
     (void)core;
 
-    return fx->data.chorus.length;
+    return fx->data.chorus.head.length;
 }
 
 bool box_audio_chorus_decay(
@@ -385,10 +288,10 @@ bool box_audio_chorus_decay(
     box_audio_effect_t *fx)
 {
     box_audio_chorus_t *ch = &fx->data.chorus;
-    bool result = ch->still >= ch->length;
+    bool result = ch->still >= ch->head.length;
     (void)core;
     if (result) {
-        ch->valid = 0;
+        ch->head.valid = 0;
         ch->still = 0;
     }
 
@@ -406,9 +309,5 @@ void box_audio_chorus_rest(
     ch->control = ((ch->control - frames) % BOX_AUDIO_MODULATION_CONTROL +
         BOX_AUDIO_MODULATION_CONTROL) % BOX_AUDIO_MODULATION_CONTROL;
     ch->stale = true;
-    box_audio_ramp_set(&ch->depth, ch->depth.target);
-    box_audio_ramp_set(&ch->delay, ch->delay.target);
-    box_audio_ramp_set(&ch->spread, ch->spread.target);
-    box_audio_ramp_set(&ch->feedback, ch->feedback.target);
     box_audio_chorus_pan(ch);
 }

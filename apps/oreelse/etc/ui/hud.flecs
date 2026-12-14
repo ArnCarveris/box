@@ -98,13 +98,14 @@ template OreBreachAlert {
 template OreRocketLine {
   const slow = OreBlink[OreBlink].slow
   const rocketState = OreRocketState[OreRocketState]
+  const rocketCfg = OreRocketConfig[OreRocketConfig]
   const hasPad = rocketState.pad != 0
   const flying = rocketState.phase != Idle
   const valid = rocketState.valid
   const units = rocketState.units
   const engines = rocketState.engines
   const fuel = rocketState.fuel
-  const engineNeed = units * cfg.enginesPerUnit
+  const engineNeed = units * rocketCfg.engines_per_unit
 
   const fuelText = "Needs {units} fuel tanks, {fuel} installed (Y)"
   const engineText: string = match engines != engineNeed {

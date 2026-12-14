@@ -2,9 +2,11 @@
 // session starts with: a drill on every deposit, two rings of walls, a ring of turrets cycling
 // gun, laser, gun and missile turrets, the buildings of the sites each near its tile (a rocket
 // pad, two factories, two drone pads), a solar farm sized to the demand, and the stock added to
-// the starting crate. The rings and the farm are sized by cfg.stress*.
+// the starting crate. The rings and the farm are sized by OreStressConfig.
 
 using oreelse
+
+const stress = OreStressConfig[OreStressConfig]
 
 $ {
   OreStressKit: {
@@ -13,11 +15,11 @@ $ {
     solar: SolarPanel,
     turrets: [GunTurret, LaserTurret, GunTurret, MissileTurret],
     sites: [
-      {building: RocketPad, row: cfg.stressCenter + 5, col: cfg.stressCenter - 1},
-      {building: Factory, row: cfg.stressCenter - 4, col: cfg.stressCenter - 4},
-      {building: Factory, row: cfg.stressCenter - 4, col: cfg.stressCenter + 3},
-      {building: DronePad, row: cfg.stressCenter + 3, col: cfg.stressCenter + 4},
-      {building: DronePad, row: cfg.stressCenter - 1, col: cfg.stressCenter - 6}
+      {building: RocketPad, row: stress.stress_center + 5, col: stress.stress_center - 1},
+      {building: Factory, row: stress.stress_center - 4, col: stress.stress_center - 4},
+      {building: Factory, row: stress.stress_center - 4, col: stress.stress_center + 3},
+      {building: DronePad, row: stress.stress_center + 3, col: stress.stress_center + 4},
+      {building: DronePad, row: stress.stress_center - 1, col: stress.stress_center - 6}
     ],
     stock: [
       {item: items.Iron, amount: 500},

@@ -9,6 +9,7 @@
 #include <math.h>
 #include <string.h>
 #include "render.h"
+#include "packet_material.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC

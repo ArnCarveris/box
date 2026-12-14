@@ -6,6 +6,7 @@
  */
 
 #include "transitions.h"
+#include "packet_transition.h"
 
 bool box_transitions_slot_leaving(
     const box_render_transitions_t *s,

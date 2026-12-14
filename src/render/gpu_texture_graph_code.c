@@ -8,6 +8,7 @@
  */
 
 #include "gpu_texture_graph.h"
+#include "packet_texture_graph.h"
 
 #ifdef BOX_RENDER_WGPU
 

@@ -15,134 +15,6 @@ typedef struct box_console_token_t {
     bool separator; /**< The token is a ; that ends a command */
 } box_console_token_t;
 
-bool box_console_is_space(
-    char c)
-{
-    return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f';
-}
-
-bool box_console_is_digit(
-    char c)
-{
-    return c >= '0' && c <= '9';
-}
-
-bool box_console_is_alpha(
-    char c)
-{
-    unsigned char u = (unsigned char)c;
-
-    return (u >= 'a' && u <= 'z') || (u >= 'A' && u <= 'Z') || u == '_' || u >= 0x80;
-}
-
-bool box_console_is_word(
-    char c)
-{
-    return box_console_is_alpha(c) || box_console_is_digit(c) || c == '.';
-}
-
-/** Skip a string in double quotes or backticks, a string that is not closed runs to the end.
- *
- * @param text The text
- * @param at The opening quote
- * @param len Bytes of the text
- * @return The byte after the closing quote
- */
-static int32_t box_console_lex_string(
-    const char *text,
-    int32_t at,
-    int32_t len)
-{
-    char quote = text[at];
-    at ++;
-    while (at < len && text[at] != quote) {
-        at += text[at] == '\\' && at + 1 < len ? 2 : 1;
-    }
-
-    return at < len ? at + 1 : len;
-}
-
-/** Find the next lexeme of a value, JSON or flecs script.
- *
- * @param text The text
- * @param at The first byte of the lexeme
- * @param len Bytes of the text
- * @param out Receives the lexeme
- */
-static void box_console_lex_next(
-    const char *text,
-    int32_t at,
-    int32_t len,
-    box_console_lex_t *out)
-{
-    char c = text[at], next = at + 1 < len ? text[at + 1] : '\0';
-    bool after_word = at > 0 && box_console_is_word(text[at - 1]);
-    out->start = at;
-    if (c == '/' && next == '/') {
-        out->kind = BoxLexComment;
-        at = len;
-    } else if (c == '/' && next == '*') {
-        const char *end = at + 2 < len ? strstr(&text[at + 2], "*/") : NULL;
-        out->kind = BoxLexComment;
-        at = end && end - text + 2 <= len ? (int32_t)(end - text) + 2 : len;
-    } else if (c == '"' || c == '`') {
-        out->kind = BoxLexString;
-        at = box_console_lex_string(text, at, len);
-    } else if (!after_word && (box_console_is_digit(c) ||
-        ((c == '-' || c == '+' || c == '.') && box_console_is_digit(next))))
-    {
-        out->kind = BoxLexNumber;
-        at ++;
-        while (at < len && (box_console_is_word(text[at]) || ((text[at] == '-' ||
-            text[at] == '+') && (text[at - 1] == 'e' || text[at - 1] == 'E'))))
-        {
-            at ++;
-        }
-    } else if (box_console_is_alpha(c)) {
-        out->kind = BoxLexWord;
-        while (at < len && box_console_is_word(text[at])) {
-            at ++;
-        }
-    } else {
-        out->kind = BoxLexOther;
-        at ++;
-    }
-
-    out->end = at;
-}
-
-void box_console_lex(
-    const char *text,
-    int32_t at,
-    int32_t len,
-    int32_t offset,
-    ecs_vec_t *spans,
-    box_console_classify_t classify,
-    void *ctx)
-{
-    box_console_lex_t lex;
-    while (at < len) {
-        box_console_lex_next(text, at, len, &lex);
-        box_console_syntax_t kind = classify(ctx, text, len, &lex);
-        if (kind != BoxSpanNone) {
-            *ecs_vec_append_t(NULL, spans, box_console_span_t) = (box_console_span_t){
-                .start = offset + lex.start, .end = offset + lex.end, .kind = kind };
-        }
-
-        at = lex.end;
-    }
-}
-
-bool box_console_lex_is(
-    const char *text,
-    const box_console_lex_t *lex,
-    const char *word)
-{
-    int32_t len = lex->end - lex->start;
-
-    return (int32_t)strlen(word) == len && !strncmp(&text[lex->start], word, (size_t)len);
-}
-
 /** Find the next token of a line as the shell splits it.
  *
  * Three backticks group a token up to the next three backticks, double quotes up to the next
@@ -160,7 +32,7 @@ static bool box_console_syntax_scan(
     box_console_token_t *out)
 {
     int32_t depth = 0, len;
-    while (box_console_is_space(line[at])) {
+    while (box_command_is_space(line[at])) {
         at ++;
     }
 
@@ -174,13 +46,13 @@ static bool box_console_syntax_scan(
         const char *end = strstr(&line[at + 3], "```");
         at = end ? (int32_t)(end - line) + 3 : len;
     } else if (line[at] == '"') {
-        at = box_console_lex_string(line, at, len);
+        at = box_command_lex_string(line, at, len);
     } else {
         while (line[at] &&
-            (depth > 0 || (!box_console_is_space(line[at]) && line[at] != ';')))
+            (depth > 0 || (!box_command_is_space(line[at]) && line[at] != ';')))
         {
             if (line[at] == '"') {
-                at = box_console_lex_string(line, at, len);
+                at = box_command_lex_string(line, at, len);
                 continue;
             }
 
@@ -253,34 +125,39 @@ static void box_console_syntax_add(
     }
 }
 
-/** Get the color of a lexeme of a value expression: strings, numbers and booleans.
+/** Color the strings, numbers and booleans of a value expression.
  *
- * @param ctx Unused
- * @param text The command line
- * @param len End of the value expression
- * @param lex The lexeme
- * @return The color, BoxSpanNone for none
+ * @param line The command line
+ * @param at First byte of the value expression
+ * @param end Byte after the value expression
+ * @param spans The box_console_span_t of the line
  */
-static box_console_syntax_t box_console_syntax_classify(
-    void *ctx,
-    const char *text,
-    int32_t len,
-    const box_console_lex_t *lex)
+static void box_console_syntax_value(
+    const char *line,
+    int32_t at,
+    int32_t end,
+    ecs_vec_t *spans)
 {
-    box_console_syntax_t result = BoxSpanNone;
-    (void)ctx;
-    (void)len;
-    if (lex->kind == BoxLexString) {
-        result = BoxSyntaxString;
-    } else if (lex->kind == BoxLexNumber) {
-        result = BoxSyntaxNumber;
-    } else if (lex->kind == BoxLexWord && (box_console_lex_is(text, lex, "true") ||
-        box_console_lex_is(text, lex, "false")))
-    {
-        result = BoxSyntaxBoolean;
-    }
+    box_command_lex_t lex;
+    while (at < end) {
+        box_console_syntax_t kind = BoxSpanNone;
+        box_command_lex_next(line, at, end, &lex);
+        if (lex.kind == BoxLexString) {
+            kind = BoxSyntaxString;
+        } else if (lex.kind == BoxLexNumber) {
+            kind = BoxSyntaxNumber;
+        } else if (lex.kind == BoxLexWord && (box_command_lex_is(line, &lex, "true") ||
+            box_command_lex_is(line, &lex, "false")))
+        {
+            kind = BoxSyntaxBoolean;
+        }
 
-    return result;
+        if (kind != BoxSpanNone) {
+            box_console_syntax_add(spans, lex.start, lex.end, kind);
+        }
+
+        at = lex.end;
+    }
 }
 
 ecs_entity_t box_console_session_scope(
@@ -405,7 +282,7 @@ static void box_console_syntax_arg(
         box_console_syntax_add(spans, t->start, t->end, BoxSyntaxString);
     } else if (c == '{' || c == '[' || c == '(') {
         box_console_syntax_add(spans, t->start, t->end, BoxSyntaxValue);
-        box_console_lex(line, t->start, t->end, 0, spans, box_console_syntax_classify, NULL);
+        box_console_syntax_value(line, t->start, t->end, spans);
     } else if (prim && prim->kind == EcsBool) {
         box_console_syntax_add(spans, t->start, t->end, BoxSyntaxBoolean);
     } else if (prim && prim->kind != EcsString && prim->kind != EcsChar &&

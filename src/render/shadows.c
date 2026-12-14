@@ -9,6 +9,9 @@
 
 #include "render.h"
 #include "lights.h"
+#include "wind.h"
+#include "packet_light.h"
+#include "packet_texture_graph.h"
 #include "shadows.h"
 
 /** Smallest edge of a cascade in texels */

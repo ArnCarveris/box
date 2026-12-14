@@ -1,7 +1,8 @@
 /**
  * @file inventory.c
  * @brief The inventory: the player's pack of OreInventory, any amount of an item kind and at
- * most cfg.inventorySlots kinds, and the components of the items in resources.flecs.
+ * most OreInventoryConfig.inventory_slots kinds, and the components of the items in
+ * resources.flecs.
  *
  * A new kind takes the first free slot and keeps it until its count drops to 0, which frees
  * the slot. Scripts change it with oreelse.inventory_add() and oreelse.inventory_remove().
@@ -9,7 +10,8 @@
 
 #include "game.h"
 
-/** Get the most kinds the inventory holds, cfg.inventorySlots up to ORE_INVENTORY_SLOTS.
+/** Get the most kinds the inventory holds, OreInventoryConfig.inventory_slots up to
+ * ORE_INVENTORY_SLOTS.
  *
  * @param world The world or a stage
  * @return The kinds
@@ -17,7 +19,7 @@
 static int32_t ore_inventory_limit(
     const ecs_world_t *world)
 {
-    int32_t result = ORE_CFG_I32(world, "inventorySlots");
+    int32_t result = ecs_singleton_get(world, OreInventoryConfig)->inventory_slots;
 
     return result < 0 ? 0 : (result > ORE_INVENTORY_SLOTS ? ORE_INVENTORY_SLOTS : result);
 }

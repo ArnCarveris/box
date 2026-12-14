@@ -104,7 +104,8 @@ static box_audio_core_t* vc_core(
 {
     box_audio_core_t *core = audio_new();
     box_audio_route_t routes[] = {
-        AUDIO_OUT(2, 3), AUDIO_OUT(1, 0), AUDIO_OUT(3, 0), AUDIO_MASTER };
+        BOX_AUDIO_ROUTE_OUT(2, 3), BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_OUT(3, 0),
+        BOX_AUDIO_ROUTE_MASTER };
     int32_t floats = box_audio_effect_floats(BOX_AUDIO_EFFECT_VOCODER, AUDIO_RATE);
     test_assert(floats > 0);
     audio_order(core, routes, 4);

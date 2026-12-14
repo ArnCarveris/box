@@ -51,15 +51,6 @@ int32_t box_audio_ring_room(
     return (int32_t)(ring->capacity - (head - tail));
 }
 
-int32_t box_audio_ring_used(
-    const box_audio_ring_t *ring)
-{
-    size_t head = atomic_load_explicit(&ring->head, memory_order_acquire);
-    size_t tail = atomic_load_explicit(&ring->tail, memory_order_relaxed);
-
-    return (int32_t)(head - tail);
-}
-
 /** Copy bytes into the ring at an index, in two pieces when they cross the end.
  *
  * @param ring The ring

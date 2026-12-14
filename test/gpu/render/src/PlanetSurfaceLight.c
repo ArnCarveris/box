@@ -201,7 +201,7 @@ static unsigned char* ps_render(
     ecs_set(world, e, Surface, {.width = PS_SIZE, .height = PS_SIZE,
         .write_to_file = ECS_CONST_CAST(char*, file), .resolution_scale = 1});
     after = ps_frames(world, 4);
-    test_int(after.errors, before.errors);
+    test_int(after.count.errors, before.count.errors);
 
     char *path = flecs_asprintf("%s/%s", ecs_singleton_get(world, AppStatus)->tmp_dir, file);
     int w = 0, h = 0, n = 0;

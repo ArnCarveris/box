@@ -135,7 +135,7 @@ static void trans_no_errors(
 {
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
 }
 
 /** A red unit box on the floor moves from x = -2 to x = 2. Its top is 3 units below the
@@ -326,7 +326,7 @@ void Transition_shape_ends_before_scatter_shader_compiles(void) {
 
     box_render_gpu_stats_t after;
     test_assert(box_render_gpu_stats(world, &after));
-    test_assert(after.scattered > before.scattered);
+    test_assert(after.count.scattered > before.count.scattered);
     trans_no_errors(world);
     ecs_fini(world);
 }

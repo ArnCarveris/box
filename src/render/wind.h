@@ -7,6 +7,49 @@
 #define BOX_RENDER_WIND_H
 
 #include "render.h"
+#include "packet_material.h"
+#include "packet_terrain.h"
+
+/** Axis the phase of the flutter of a vertex runs along, WIND_FLUTTER_AXIS of wind.wgsl */
+#define BOX_RENDER_WIND_FLUTTER_AXIS {3.1f, 1.7f, 2.3f}
+
+/** Period the flutter offset wraps to: 20 pi, over which the three sines of the flutter, at 1,
+ * 1.3 and 0.7 times its phase, repeat */
+#define BOX_RENDER_WIND_FLUTTER_PERIOD (62.83185307179586)
+
+/** Smallest Wind.gust_scale the engine uses */
+#define BOX_RENDER_WIND_GUST_SCALE_MIN (0.01f)
+
+/** Smallest WindSway.height and flutter_reach a record keeps */
+#define BOX_RENDER_WIND_MIN (1e-3f)
+
+/** Relative amplitude of the sway of a plant around its lean, along the wind */
+#define BOX_RENDER_WIND_SWAY (0.1f)
+
+/** Relative amplitude of the sway of a plant across the wind */
+#define BOX_RENDER_WIND_CROSS (0.06f)
+
+/** Relative amplitude of the turn of a branch of a WindSway with pivots about the wind axis */
+#define BOX_RENDER_WIND_BRANCH_CROSS (0.3f)
+
+/** Frequency of the sway in Hz in a calm, and the Hz it gains per world unit per second of wind
+ * speed, up to BOX_RENDER_WIND_SWAY_MAX */
+#define BOX_RENDER_WIND_SWAY_BASE (0.25)
+
+/** Rate of the wind clock in a calm, relative to its rate at BOX_WIND_FULL_SPEED: the rate grows
+ * linearly from it to 1 at full speed, so a breeze of 2 m/s runs at a third */
+#define BOX_RENDER_WIND_CLOCK_CALM (1.0 / 6.0)
+
+/** Check whether the draw extract of this frame found shadow casters with a WindSway in a
+ * scene while the wind blows, whose shadow cascades then render every frame.
+ *
+ * @param world The world
+ * @param scene The scene, 0 for the default scene
+ * @return Whether the scene has swaying casters
+ */
+bool box_render_draws_swaying(
+    const ecs_world_t *world,
+    ecs_entity_t scene);
 
 /** Resolve the values of a Wind: the direction normalized ({1, 0} when zero or not finite), the
  * speed 0 when negative or not finite, the gust clamped to 0..1, the gust scale at least
@@ -59,10 +102,12 @@ void box_render_wind_advance(
  * the flutter axis, all wrapped in double precision, so the patterns hold across a shift.
  *
  * @param world The world
+ * @param origin Render origin of the frame (box_render_packet_t.origin)
  * @param out Receives the wind
  */
 void box_render_wind_frame(
     const ecs_world_t *world,
+    const double origin[3],
     box_render_wind_t *out);
 
 /** Pack the WindSway fields of a material record: the sway, and the flutter and branch phases

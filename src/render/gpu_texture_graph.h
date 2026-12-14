@@ -8,6 +8,7 @@
 #define BOX_RENDER_GPU_TEXTURE_GRAPH_H
 
 #include "gpu.h"
+#include "packet_texture_graph.h"
 
 #ifdef BOX_RENDER_WGPU
 
@@ -115,7 +116,7 @@ typedef struct box_gpu_tg_stage_t {
     int32_t textures[BOX_GPU_TG_TEXTURES]; /**< Those textures by index in the textures of
                                  *   the graph, binding BOX_GPU_TG_FIRST_TEXTURE + i */
     box_gpu_tg_layout_t *layout; /**< Its layouts, owned by the graph state */
-    WGPUComputePipeline pipeline; /**< Its pipeline once created */
+    box_gpu_pipeline_t *pipeline; /**< Held entry of its pipeline once its module exists */
     ecs_vec_t lines;            /**< box_gpu_tg_line_t of its code */
 } box_gpu_tg_stage_t;
 
@@ -137,6 +138,7 @@ typedef struct box_gpu_tg_program_t {
 typedef struct box_gpu_tg_pooled_t {
     WGPUTexture texture;        /**< The texture */
     WGPUTextureView view;       /**< View of its one level */
+    WGPUBindGroup blit_group;   /**< Blit group that samples view, made when first blitted */
     uint32_t width;             /**< Width */
     uint32_t height;            /**< Height */
     WGPUTextureFormat format;   /**< Format */
@@ -168,6 +170,7 @@ typedef struct box_gpu_tg_graph_t {
     box_gpu_tg_program_t *pending; /**< Program of its key being created, NULL for none */
     WGPUBuffer param_buffer;    /**< Its parameters */
     uint64_t param_capacity;    /**< Bytes of param_buffer */
+    bool params_sent;           /**< param_buffer holds the parameters of the description */
     WGPUBuffer uniforms;        /**< Its BoxTexGraphStage */
     char *invalid;              /**< Why the description cannot be evaluated, NULL when valid */
     bool dirty;                 /**< The image is older than the description */
@@ -179,6 +182,13 @@ typedef struct box_gpu_tg_graph_t {
     bool is_animated;           /**< The output depends on time */
     struct box_gpu_tg_entry_t **entries; /**< Cache entry each node of the last evaluation
                                  *   held, by node of the current program, NULL for none */
+    WGPUTextureView output_view; /**< View of the first level of the image that the output
+                                 *   stage or the crossfade writes, NULL until made */
+    uint32_t output_generation; /**< Generation of the texture of output_view */
+    box_gpu_group_t *groups;    /**< Bind group of each stage of the current program for an
+                                 *   evaluation into the image, then into key 0 and key 1 */
+    int32_t group_count;        /**< Groups in groups */
+    box_gpu_group_t blend_groups[2]; /**< Bind group of the crossfade by its older key */
     int32_t entry_count;        /**< Nodes in entries */
     int64_t sampled;            /**< Packet of the graph state whose draws last sampled the
                                  *   image, -1 for none */
@@ -233,33 +243,17 @@ typedef struct box_gpu_tg_read_t {
     box_gpu_tg_read_state_t state; /**< Where it is */
     WGPUBuffer buffer;          /**< The copy */
     uint32_t stride;            /**< Bytes of a row of the copy */
-    WGPUTextureFormat format;   /**< Format of the texels of the copy */
 } box_gpu_tg_read_t;
-
-/** Where the timestamps of an evaluation are */
-typedef enum box_gpu_tg_stamp_state_t {
-    BOX_GPU_TG_STAMP_FREE,      /**< Unused */
-    BOX_GPU_TG_STAMP_WRITTEN,   /**< A pass wrote them, resolved in the next packet */
-    BOX_GPU_TG_STAMP_COPIED,    /**< Resolved and copied into the readback */
-    BOX_GPU_TG_STAMP_MAPPING,   /**< The readback maps */
-    BOX_GPU_TG_STAMP_MAPPED,    /**< The readback mapped */
-    BOX_GPU_TG_STAMP_FAILED     /**< The map failed */
-} box_gpu_tg_stamp_state_t;
-
-/** Timestamps of the evaluations of one packet */
-typedef struct box_gpu_tg_stamp_t {
-    WGPUBuffer buffer;          /**< Readback of the two timestamps */
-    box_gpu_tg_stamp_state_t state; /**< Where it is */
-} box_gpu_tg_stamp_t;
 
 /** What an evaluation of a packet holds until its copies are recorded */
 typedef struct box_gpu_tg_eval_t {
     box_gpu_tg_graph_t *graph;  /**< The graph */
     box_gpu_tg_pooled_t **textures; /**< Intermediate of each materialized slot, by slot: the
-                                 *   nodes, then the earlier passes */
+                                 *   nodes, then the earlier passes, in eval_textures */
     box_gpu_tg_pooled_t *temp;  /**< Texture the output stage writes before a blit, or NULL */
     box_gpu_tg_entry_t **entries; /**< Cache entry of each node it reads or writes, by node,
-                                 *   which the graph holds after the evaluation */
+                                 *   in eval_entries, which the graph holds after the
+                                 *   evaluation */
     bool held;                  /**< The intermediates stay until the end of the packet */
     bool stored;                /**< The image of the handle was written */
     bool update;                /**< Only an update: the graph did not change, its animated
@@ -289,7 +283,8 @@ typedef struct box_gpu_texgraphs_t {
     int64_t frame;              /**< Packets evaluated */
     WGPUQuerySet queries;       /**< Two timestamps per readback, NULL without the feature */
     WGPUBuffer resolve;         /**< Resolved timestamps */
-    box_gpu_tg_stamp_t stamps[BOX_GPU_TG_STAMPS]; /**< Timestamp readbacks */
+    box_gpu_readback_t stamps[BOX_GPU_TG_STAMPS]; /**< Readbacks of the two timestamps of the
+                                 *   evaluations of a packet */
     ecs_map_t cache;            /**< Content hash to box_gpu_tg_entry_t* */
     box_gpu_tg_entry_t *lru_first; /**< Least recently used entry no graph holds */
     box_gpu_tg_entry_t *lru_last; /**< Most recently used entry no graph holds */
@@ -297,7 +292,9 @@ typedef struct box_gpu_texgraphs_t {
     double time;                /**< World time of the packet being evaluated */
     uint32_t blend_shaders[2];  /**< Shader handles of the crossfades of RGBA8Unorm and of
                                  *   RGBA16Float images, 0 before they are compiled */
-    WGPUComputePipeline blend_pipelines[2]; /**< Their pipelines once created */
+    box_gpu_pipeline_t *blend_pipelines[2]; /**< Held entries of their pipelines once their
+                                 *   modules exist */
+    box_gpu_tg_layout_t *blend_layouts[2]; /**< Their layouts, NULL before first use */
     uint64_t blend_prelude;     /**< Hash of the shared code they were compiled with */
     ecs_vec_t active;           /**< box_gpu_tg_graph_t*, the graphs every packet looks at */
     ecs_vec_t watchers;         /**< box_gpu_tg_graph_t*, the graphs looked at after an image
@@ -306,6 +303,14 @@ typedef struct box_gpu_texgraphs_t {
     int32_t watcher_holes;      /**< Entries of watchers a graph left, NULL until compacted */
     uint32_t serial;            /**< Serial of the last image written when the last packet was
                                  *   evaluated */
+    ecs_vec_t order;            /**< box_gpu_tg_graph_t*, the graphs the packet looks at */
+    ecs_vec_t evals;            /**< box_gpu_tg_eval_t, the evaluations of the packet */
+    ecs_vec_t eval_textures;    /**< box_gpu_tg_pooled_t*, the slots of every evaluation of
+                                 *   the packet (box_gpu_tg_eval_t.textures) */
+    ecs_vec_t eval_entries;     /**< box_gpu_tg_entry_t*, the nodes of every evaluation of the
+                                 *   packet (box_gpu_tg_eval_t.entries) */
+    ecs_vec_t computed;         /**< bool, the stages of an evaluation that need no dispatch */
+    ecs_vec_t needed;           /**< bool, the slots of an evaluation a dispatch reads */
 } box_gpu_texgraphs_t;
 
 /** Get the bytes of a texel of a format of an intermediate, a cached value or a readback.
@@ -483,6 +488,19 @@ char* box_gpu_tg_blend_code(
 void box_gpu_tg_keyframes_free(
     box_gpu_t *gpu,
     box_gpu_tg_graph_t *graph);
+
+/** Get the view of the first level of the image of a graph, made again when the texture of
+ * the image is another.
+ *
+ * @param graph The graph
+ * @param tex The texture of its image
+ * @param format Format of the view
+ * @return The view, owned by the graph
+ */
+WGPUTextureView box_gpu_tg_output_view(
+    box_gpu_tg_graph_t *graph,
+    const box_gpu_texture_t *tex,
+    WGPUTextureFormat format);
 
 /** Get a key image of an interpolated graph of the size and format its output stage writes,
  * creating it again when it has another.
@@ -740,7 +758,7 @@ void box_gpu_tg_cache_evict(
  * @param gpu The backend
  * @param tg The graph state
  * @param graph The graph
- * @param entries The entries by node, taken, may be NULL
+ * @param entries The entries by node, whose references the graph takes over, NULL for none
  * @param count Nodes in entries
  */
 void box_gpu_tg_cache_hold(
@@ -767,12 +785,23 @@ uint64_t box_gpu_tg_pooled_init(
     uint32_t height,
     WGPUTextureFormat format);
 
-/** Release the texture and the view of an intermediate, a cached value or a key image.
+/** Release the texture, the view and the blit group of an intermediate, a cached value or a
+ * key image.
  *
  * @param p The image, its texture NULL when it has none
  * @return Bytes of the released texture, 0 when it had none
  */
 uint64_t box_gpu_tg_pooled_fini(
+    box_gpu_tg_pooled_t *p);
+
+/** Get the blit group that samples the view of an intermediate, made on first use.
+ *
+ * @param gpu The backend
+ * @param p The intermediate
+ * @return The group, owned by the intermediate
+ */
+WGPUBindGroup box_gpu_tg_pooled_blit_group(
+    box_gpu_t *gpu,
     box_gpu_tg_pooled_t *p);
 
 /** Take a pooled intermediate of a size and format, creating it when none is free.
@@ -886,7 +915,7 @@ void box_gpu_tg_stamps_resolve(
     box_gpu_texgraphs_t *tg,
     WGPUCommandEncoder encoder);
 
-/** Map the readbacks and timestamps whose copies were submitted.
+/** Map the readbacks whose copies were submitted; box_gpu_tg_poll maps the timestamps.
  *
  * @param tg The graph state
  */

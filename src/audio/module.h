@@ -13,6 +13,7 @@
 #include "analyze.h"
 #include "meter_span.h"
 #include "timeline.h"
+#include "voices.h"
 #include "sound.h"
 #include "effects.h"
 #include "modulators.h"
@@ -57,6 +58,9 @@ typedef struct AudioWavetable {
                              *   built or when its sound makes none */
     int32_t table_frames;   /**< Frames of the built table */
     bool built;             /**< The table was built, also when it makes none */
+    bool building;          /**< A build of the table is in flight on box.jobs */
+    uint32_t revision;      /**< Stamp of the last build submitted, which its result must
+                             *   carry to be kept; 0 before the first */
     uint32_t id;            /**< Sound id of the table in the core, 0 when not sent */
     bool sent;              /**< The table was handed to the output, or it has none to
                              *   hand */
@@ -175,10 +179,9 @@ typedef struct box_audio_module_t {
     box_audio_meter_window_t meters[BOX_AUDIO_BUS_MAX]; /**< Levels of each bus index */
     float reduction[BOX_AUDIO_EFFECT_MAX]; /**< Gain reduction of each effect slot in the last
                                    *   frame, dB */
+    box_audio_slots_t effect_pool; /**< The owners of the effect slots of the core */
     box_audio_effect_sent_t effects[BOX_AUDIO_EFFECT_MAX]; /**< What each effect slot of the
-                                   *   core holds and got */
-    uint32_t effect_frame;        /**< Frames of the module, which tell the insert slots of
-                                   *   this frame from older ones */
+                                   *   core got */
     bool effect_beat;             /**< An effect of this frame reads the beat clock of the
                                    *   core: a pattern gate or a beat repeat */
     uint32_t serial;              /**< Serial of the output the state was sent to */
@@ -211,7 +214,8 @@ typedef struct box_audio_module_t {
     bool sound_overflow;          /**< The error of too many sounds was logged */
     uint8_t order[BOX_AUDIO_BUS_MAX]; /**< Bus indices of the last valid order, master last */
     int32_t order_count;          /**< Buses in order */
-    ecs_map_t voices;             /**< Voice handle to source entity */
+    box_audio_voices_t voices;    /**< The voice handles of the sources, of the plays the
+                                   *   timeline scheduled and of the sequencer */
     ecs_vec_t oneshots;           /**< box_audio_oneshot_t, in no order */
     ecs_map_t oneshot_index;      /**< Voice handle to the index of its one shot */
     uint64_t oneshot_age;         /**< Stamp of the last one shot added */
@@ -224,6 +228,8 @@ typedef struct box_audio_module_t {
     ecs_vec_t samples;            /**< box_audio_sample_t*, the decoded sound files */
     uint64_t next_sample;         /**< Key of the next sample */
     box_job_group_t decodes;      /**< Job group of the sound and stream decodes */
+    box_job_group_t tables;       /**< Job group of the wavetable builds */
+    uint32_t table_revision;      /**< Stamp of the last wavetable build submitted */
     ecs_query_t *sample_users;    /**< AudioSample, to update the status of its entities */
     ecs_vec_t music;              /**< box_audio_music_t*, the streams, retired ones included */
     uint64_t next_music;          /**< Key of the next stream */
@@ -558,27 +564,34 @@ float* box_audio_wavetable_load(
     int32_t *table_frames,
     int32_t *floats);
 
-/** Build the table of a Wavetable: of its kind, or from its sound when it has one. A sound
- * that fails to load, is not a sound or is shorter than one frame logs one error that names
- * the Wavetable, one of more frames than a table holds one warning.
+/** Submit the build of the table of a Wavetable to box.jobs: of its kind, or from the frames
+ * of its sound, which the job keeps or copies. Its result is kept only while the stamp it
+ * carries is the last one of the Wavetable. A sound that still decodes submits nothing; one
+ * that failed to load, is not a sound or is shorter than one frame logs one error that names
+ * the Wavetable and leaves it built without a table; one of more frames than a table holds logs
+ * one warning.
  *
  * @param world The world
+ * @param state The state
  * @param e The Wavetable entity
  * @param table Its Wavetable
- * @param w What was sent for it
- * @param frames Receives the frames of the table
- * @param floats Receives the floats of the table
- * @param loading Receives whether the sound still decodes
- * @return The floats, freed with ecs_os_free, NULL for none
+ * @param w Its table
  */
-float* box_audio_wavetable_of(
+void box_audio_wavetable_submit(
     ecs_world_t *world,
+    box_audio_module_t *state,
     ecs_entity_t e,
     const Wavetable *table,
-    AudioWavetable *w,
-    int32_t *frames,
-    int32_t *floats,
-    bool *loading);
+    AudioWavetable *w);
+
+/** Check whether a Wavetable of the world has no table yet: its build is in flight, waits for
+ * its sound or was not submitted yet.
+ *
+ * @param world The world
+ * @return Whether one is not built
+ */
+bool box_audio_wavetables_building(
+    ecs_world_t *world);
 
 /** Forget the table of a Wavetable so the next sync builds it again, and release what the
  * output has of it.
@@ -590,13 +603,16 @@ void box_audio_wavetable_reset(
     box_audio_module_t *state,
     AudioWavetable *w);
 
-/** Register the observers that build the Wavetables of a sound again when it becomes ready,
- * changes or is removed. Needs the query of the wavetables of the state.
+/** Create the job group of the wavetable builds and register the observers that build the
+ * Wavetables of a sound again when it becomes ready, changes or is removed. Needs the query of
+ * the wavetables of the state.
  *
  * @param world The world
+ * @param state The state
  */
 void box_audio_wavetable_init(
-    ecs_world_t *world);
+    ecs_world_t *world,
+    box_audio_module_t *state);
 
 /** Build a built-in wavetable by additive synthesis.
  *

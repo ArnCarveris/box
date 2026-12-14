@@ -107,7 +107,7 @@ static void sa_command(
 static box_audio_core_t* sa_core(void)
 {
     box_audio_core_t *core = audio_new();
-    box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_MASTER };
+    box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_MASTER };
     audio_order(core, routes, 2);
 
     return core;

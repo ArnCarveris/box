@@ -164,7 +164,7 @@ typedef struct box_render_particle_pool_t {
     box_render_particle_block_t block; /**< Parameters of the frame */
 } box_render_particle_pool_t;
 
-/** State of the particle extract, private to particles.c */
+/** State of the particle extract, private to particles.c and particle_pools.c */
 typedef struct box_render_particles_t box_render_particles_t;
 
 /** Register the system that keeps a particle pool for every enabled ParticleEmitter, spawns
@@ -200,11 +200,13 @@ box_render_particles_t* box_render_particles_get(
 
 /** Get the particles alive in the pool of an emitter after the last extract.
  *
+ * @param world The world
  * @param s The state of the extract, NULL for none
  * @param emitter The emitter
  * @return The particles, 0 for an emitter without a pool or with a kept one
  */
 int32_t box_render_particles_live(
+    const ecs_world_t *world,
     const box_render_particles_t *s,
     ecs_entity_t emitter);
 
@@ -310,6 +312,7 @@ box_render_particle_space_t box_render_particles_space(
  * @param space The space of the emitter
  * @param mover The mover
  * @param transform World transform of the emitter
+ * @param origin Render origin of the packet
  * @param out The block
  */
 void box_render_particles_ride(
@@ -317,6 +320,7 @@ void box_render_particles_ride(
     box_render_particle_space_t space,
     ecs_entity_t mover,
     const WorldTransform *transform,
+    const double *origin,
     box_render_particle_block_t *out);
 
 /** Move a pool to the space and mover of its emitter this frame.

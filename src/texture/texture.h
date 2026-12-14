@@ -11,6 +11,7 @@
 
 #include <box.h>
 #include "../jobs/jobs.h"
+#include "../graph/graph.h"
 
 /** Largest dimension of a texture when no surface sets a texture quality */
 #define BOX_TEXTURE_QUALITY_DEFAULT (4096)
@@ -159,7 +160,6 @@ typedef struct box_texture_readback_t {
     uint32_t requested;         /**< Image revision last requested, 0 for none */
     int32_t requested_level;    /**< Mip level last requested */
     uint32_t ticket;            /**< Ticket of the readback in flight, 0 for none */
-    TextureGraphFormat graph_format; /**< Format of the graph image in flight */
     double sent;                /**< World time the readback in flight was requested */
     bool failed;                /**< The last readback failed */
     TextureReadbackStatus status; /**< Last status written */
@@ -205,9 +205,7 @@ typedef struct box_textures_t {
                                  *   char* path of a deleted one or 0; the update generates them
                                  *   and their derived textures */
     ecs_query_t *gen_query;     /**< Entities with a TextureGen */
-    ecs_vec_t node_kinds;       /**< box_texture_node_kind_t*, the kind of id i + 1 at i */
-    ecs_map_t node_components;  /**< Component id to box_texture_node_kind_t*, the kind of the
-                                 *   nodes with the component */
+    box_graph_kinds_t node_kinds; /**< box_texture_node_kind_t, the node kinds */
     ecs_vec_t graph_queued;     /**< ecs_entity_t, textures with a compiled graph to send */
     ecs_vec_t graph_released;   /**< uint32_t, handles of sent graphs to destroy */
     ecs_vec_t reload;           /**< ecs_entity_t, textures to load at the next graph build,
@@ -215,8 +213,8 @@ typedef struct box_textures_t {
     uint32_t readback_ticket;   /**< Number of the next readback of a copy */
     uint32_t readback_serial;   /**< Bumped when the CPU copy of any texture is stored, cleared
                                  *   or freed, so its readers see when to read again */
-    ecs_map_t reach;            /**< Entity to an ecs_vec_t* of ecs_entity_t, the textures whose
-                                 *   last graph build reached it, which a change of it touches */
+    box_graph_reach_t reach;    /**< The entities the last graph builds reached, to the
+                                 *   textures, which a change of the entity touches */
     ecs_vec_t graph_build;      /**< ecs_entity_t, textures whose graph is dirty or waits: the
                                  *   graphs the next graph build looks at */
     uint32_t graph_pass;        /**< Graph build passes run */

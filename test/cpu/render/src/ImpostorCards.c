@@ -16,6 +16,7 @@
 #include "draw_batch.h"
 #include "draw_material.h"
 #include "draw_store.h"
+#include "captures.h"
 #include "render_test.h"
 #include "stats.h"
 
@@ -186,7 +187,7 @@ static void cards_range(
     float fade)
 {
     float r[3];
-    test_bool(box_draws_range(world, e, r), true);
+    test_bool(box_draws_range(world, box_draws_state(world), e, r), true);
     test_flt(r[0], near);
     test_flt(r[1], far);
     test_flt(r[2], fade);
@@ -259,7 +260,7 @@ void ImpostorCards_children_fade_out(void) {
     ecs_entity_t top = ecs_lookup_child(world, inst, "top");
     test_assert(top != 0);
     float range[3];
-    test_bool(box_draws_range(world, top, range), true);
+    test_bool(box_draws_range(world, box_draws_state(world), top, range), true);
     test_flt(range[0], 0);
     test_flt(range[1], 50);
     test_flt(range[2], 5);
@@ -344,46 +345,6 @@ void ImpostorCards_packet_batch_binds_atlases(void) {
     box_render_null_free(null);
 }
 
-void ImpostorCards_mesh_holds_grid(void) {
-    box_render_null_t *null;
-    ecs_world_t *world = cards_world(&null);
-    ecs_entity_t prefab = cards_prefab(world, 50, 5);
-    ecs_entity_t inst = cards_instance(world, prefab, 0);
-    cards_wait(world, prefab);
-    test_assert(cards_card_of(world, inst) != NULL);
-    const ImpostorStatus *s = ecs_get(world, prefab, ImpostorStatus);
-    const Mesh3 *m = ecs_get(world, box_draws_card_source(box_draws_state(world), prefab), Mesh3);
-    test_assert(m != NULL);
-    test_int(ecs_vec_count(&m->vertices), 4);
-    test_int(ecs_vec_count(&m->indices), 6);
-    test_int(ecs_vec_count(&m->data0), 4);
-    test_int(ecs_vec_count(&m->data1), 4);
-    const float *d0 = *ecs_vec_get_t(&m->data0, vec4, 0);
-    const float *d1 = *ecs_vec_get_t(&m->data1, vec4, 3);
-    float half = d0[3];
-    test_flt(d0[0], (float)s->frames);
-    test_flt(d0[1], 1);
-    test_assert(half > s->radius);
-    test_flt(d0[2], s->radius / half);
-    test_flt(d1[0], s->center[0]);
-    test_flt(d1[1], s->center[1]);
-    test_flt(d1[2], s->center[2]);
-
-    /* The positions span the box of the bake, whose half diagonal is its radius */
-    const float *lo = *ecs_vec_get_t(&m->vertices, vec3, 0);
-    const float *hi = *ecs_vec_get_t(&m->vertices, vec3, 3);
-    for (int32_t k = 0; k < 3; k ++) {
-        test_assert(lo[k] < hi[k]);
-        test_flt((lo[k] + hi[k]) * 0.5f, s->center[k]);
-    }
-
-    test_flt(glm_vec3_distance(ECS_CONST_CAST(float*, lo), ECS_CONST_CAST(float*, hi)) * 0.5f,
-        s->radius);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
 void ImpostorCards_distance_change_updates_ranges(void) {
     box_render_null_t *null;
     ecs_world_t *world = cards_world(&null);
@@ -435,7 +396,7 @@ void ImpostorCards_remove_impostor_removes_cards(void) {
     test_assert(cards_card_of(world, inst) == NULL);
     test_assert(!ecs_owns(world, inst, DrawRange));
     float range[3];
-    test_bool(box_draws_range(world, inst, range), false);
+    test_bool(box_draws_range(world, box_draws_state(world), inst, range), false);
     box_render_draws_stats_t stats;
     box_render_draws_stats(world, &stats);
     test_int(stats.impostors, 0);

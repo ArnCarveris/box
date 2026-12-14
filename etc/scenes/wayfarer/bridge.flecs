@@ -1,0 +1,307 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.layout
+using box.text
+using box.picking
+using box.input
+using box.transition
+using box.movement
+using box.particle
+using box.widgets
+using box.camera
+using box.view
+using box.ui
+using state
+using assets
+
+state {
+  fn location_text() -> string {
+    const s = systems[ship_sys].name
+    warping ? "IN JUMP TRANSIT" :
+      ship_at >= 0 ? "{s}  ·  {pois[ship_at].name}" :
+      route.count() > 0 ? "{s}  ·  en route to {pois[route[0]].name}" :
+      "{s}  ·  deep space"
+  }
+
+  fn clock_text(c: i32) -> string {
+    const h = floor(c / 3600.0)
+    const m = floor((c - h * 3600) / 60.0)
+    const s = c - h * 3600 - m * 60
+    "{pad2(h)}:{pad2(m)}:{pad2(s)}"
+  }
+}
+
+assets {
+  template MapTab : HeadlessButton {
+    prop active: bool = false
+    prop w: f32 = 150
+    prop x: f32 = 0
+
+    Position: {x, 0, 2}
+    Rect: {w, 30}
+    Rgb: {0, 0, 0}
+    BlendMode: Additive
+
+    Label caption(text: label, size: 11, font: font_display,
+      color: active ? c_pale : hover ? dim(c_pale, 0.75) : dim(c_pale, 0.4), y: 2, z: 1)
+
+    bar {
+      Position: {0, -14, 1}
+      Scale: {active ? 1 : hover ? 0.3 : 0.001, 1, 1}
+      Rect: {w - 40, 2}
+      Rgb: c_route
+      Emissive: {strength: 0.8, color: c_route}
+      Transition: [Scale: {duration: 0.3, timing_function: EaseOut}]
+      box.spatial.Ignore
+    }
+  }
+
+  template TopBar {
+    MapTab sector_tab(label: "SECTOR", active: map_mode == MAP_SECTOR, x: -70, w: 120) {
+      async {
+        while true {
+          await on.change(this)
+          emit ShowSector()
+        }
+      }
+    }
+
+    MapTab system_tab(label: systems[view_sys].name, active: map_mode == MAP_SYSTEM, x: 70, w: 150) {
+      async {
+        while true {
+          await on.change(this)
+          emit ShowSystem(sys: view_sys)
+        }
+      }
+    }
+
+    Label where(text: location_text(), size: 13, font: font_voice, color: dim(c_pale, 0.5), y: -26,
+      z: 1)
+  }
+
+  template Brand {
+    Label name(text: "WAYFARER", size: 30, font: font_stencil, color: c_pale, x: 80, y: 2,
+      width: 200, align: Left)
+  }
+
+  template Ledger {
+    Label cr_v(text: "{credits} cr", size: 24, font: font_stencil, color: lift(c_engine, 0.3),
+      x: -110, y: 2, width: 220, align: Right)
+    Label ck_v(text: "{clock_text(clock)}   ·   {systems_charted()} / {pois.count()} charted",
+      size: 10, font: font_mono, color: dim(c_pale, 0.45), x: -110, y: -20, width: 260,
+      align: Right)
+  }
+
+  template CommsLine : OneShot {
+    prop who: string = ""
+    prop text: string = ""
+    prop tone: i32 = 0
+    prop age: i32 = 0
+
+    const hue = tone_rgb(tone)
+    const a = go ? (age == 0 ? 1 : 0.4) : 0
+
+    Position: {0, go ? 0 - age * 52 : 12, 1}
+    Opacity: {a}
+    Transition: [
+      Position: {duration: 0.6, timing_function: EaseOut},
+      Opacity: {duration: 0.6, timing_function: EaseOut}
+    ]
+    box.spatial.Ignore
+
+    Label who(text: who, size: 10, font: font_display, color: hue, x: 260, y: 12, width: 520,
+      align: Left)
+    Label say(text: text, size: 15, font: font_voice, color: c_pale, x: 260, y: -6, width: 520,
+      align: Left)
+  }
+
+  template Comms {
+    for (i, msg) in comms {
+      const age = comms.count() - 1 - i
+
+      if age < 2 {
+        CommsLine "msg_{msg.serial}"(who: msg.who, text: msg.text, tone: msg.tone, age: age)
+      }
+    }
+  }
+
+  template Chip {
+    prop width: f32 = 220
+    prop height: f32 = 90
+
+    Position: {0, 0, -1}
+    Rect: {width, height}
+    Rgb: {5, 10, 18}
+    Opacity: {0.86}
+    Border: {width: 0, radius: 14}
+    BoxShadow: {blur: 24, spread: 2, color: {0, 0, 0, 160}}
+    box.spatial.Ignore
+  }
+
+  template PoiTip {
+    const d = pois[max(hover_poi, 0)]
+    const reach = d.kind == KIND_PLANET ? d.size * 1.45 : d.kind == KIND_GATE ? 17 : 13
+    const left = d.x > 120
+    const same = d.sys == ship_sys
+    const dist = sqrt(sqr(d.x - ship_x) + sqr(d.y - ship_y))
+    const tone = poi_tone(max(hover_poi, 0))
+    const is_target = target == hover_poi && hover_poi >= 0
+    const offer = offer_at(max(hover_poi, 0))
+    const where = same ? "{dist:.0} km" : systems[d.sys].name
+
+    Position: {d.x * MAP_K + (left ? 0 - 1 : 1) * (reach * MAP_K + 136), d.y * MAP_K, 20}
+    box.spatial.Ignore
+
+    Chip bg(width: 236, height: offer >= 0 ? 104 : 84)
+
+    Label t(text: d.name, size: 14, font: font_display, color: c_pale, y: offer >= 0 ? 32 : 22,
+      width: 204, align: Left)
+    Label kd(text: d.kind == KIND_GATE ? "JUMP GATE  ·  TO {systems[d.to].name}" :
+      "{kind_name(d.kind)}  ·  {where}", size: 10,
+      font: font_display, color: tone, y: offer >= 0 ? 14 : 4, width: 204, align: Left)
+    Label h(text: is_target ? "Current destination" : "Click to plot a course", size: 13,
+      font: font_voice, color: is_target ? c_route : dim(c_pale, 0.5), y: offer >= 0 ? -6 : -18,
+      width: 204, align: Left)
+
+    if offer >= 0 {
+      Label o(text: "CONTRACT  ·  {contracts[offer].reward} cr", size: 9, font: font_display,
+        color: c_engine, y: -30, width: 204, align: Left)
+    }
+  }
+
+  template SysTip {
+    const s = systems[max(hover_sys, 0)]
+
+    Position: {s.x + (s.x > 150 ? -160 : 160), s.y, 20}
+    box.spatial.Ignore
+
+    Chip bg(width: 250, height: 118)
+
+    Label t(text: s.name, size: 15, font: font_display, color: c_pale, y: 36, width: 220,
+      align: Left)
+    Label c(text: "{s.cls}  ·  {s.faction}", size: 10, font: font_display, color: s.star, y: 18,
+      width: 220, align: Left)
+    Label b(text: s.blurb, size: 13, font: font_voice, color: dim(c_pale, 0.7), y: -14,
+      width: 220, align: Left)
+  }
+
+  template Bridge {
+    const moving = autopilot && route.count() > 0 && !jump_pending && ship_at < 0
+    const out = scram ? 0.2 : 1
+    const spool = jump_pending && jump_charge < 1
+
+    SensorRim rim()
+
+    Conduit c_engine_flow(x0: -76, y0: -375, x1: -230, y1: -372, x2: -436, y2: -262,
+      x3: -514, y3: -321, hue: c_engine, power: pe * out * (moving ? 1 : 0.55), speed: 90,
+      delay: 0.5)
+    Conduit c_shield_flow(x0: -71, y0: -263, x1: -150, y1: -200, x2: -380, y2: -70,
+      x3: -450, y3: -20, hue: c_shield, power: ps * out, speed: 80, delay: 0.7)
+    Conduit c_jump_flow(x0: 76, y0: -375, x1: 230, y1: -372, x2: 436, y2: -262,
+      x3: 514, y3: -321, hue: {150, 222, 255},
+      power: jump_pending ? (spool ? (0.3 + pe * 0.7) * out : 0.5) : 0.03, speed: 120, delay: 0.9)
+
+    Reveal heart_r(delay: 0.15) {
+      Position: {HEART_X, HEART_Y, 4}
+      Heart heart()
+    }
+
+    ShipBay ship() {
+      Position: {-555, 48, 0}
+    }
+
+    Reveal helm_r(delay: 1.2) {
+      Position: {-585, -262, 2}
+      Helm helm()
+    }
+
+    Callout callout() {
+      Position: {590, 158, 0}
+    }
+
+    Course course() {
+      Position: {478, 4, 0}
+    }
+
+    Reveal drive_r(delay: 1.5) {
+      Position: {585, -262, 2}
+      Drive drive()
+    }
+
+    if target >= 0 && map_mode == MAP_SYSTEM && !warping && pois[target].sys == view_sys {
+      Leader leader() {
+        Position: {0, 0, -2}
+      }
+    }
+
+    Comms comms() {
+      Position: {-700, 300, 0}
+    }
+
+    ContractStrip contract_strip() {
+      Position: {0, 318, 3}
+    }
+  }
+
+  template BridgeLayer {
+    Scene: {}
+
+    ScreenCamera camera()
+
+    root {
+      ScreenRoot: {}
+      Layout: {}
+      FocusScope
+
+      vignette {
+        Position: {0, 0, -30}
+        Item: {width: {mode: Grow}, height: {mode: Grow}}
+        Rect: {1, 1}
+        Image: {texture: tex_vignette}
+        Rgb: {255, 255, 255}
+        box.spatial.Ignore
+      }
+
+      Anchor top(v: Top, y: -30) {
+        TopBar bar()
+      }
+
+      Anchor top_left(h: Left, v: Top, x: 40, y: -36) {
+        Brand brand()
+      }
+
+      Anchor top_right(h: Right, v: Top, x: -40, y: -36) {
+        Ledger ledger()
+      }
+
+      Anchor center() {
+        Bridge bridge()
+      }
+
+      Anchor tips(y: RIM_Y) {
+        if map_mode == MAP_SYSTEM && hover_poi >= 0 && !warping {
+          PoiTip "poi_{hover_poi}"()
+        } else if map_mode == MAP_SECTOR && hover_sys >= 0 {
+          SysTip "sys_{hover_sys}"()
+        }
+      }
+    }
+
+    view {
+      bloom { box.effects.Bloom: {intensity: 0.5, threshold: 0.55, threshold_softness: 0.35} }
+
+      View: {
+        camera: camera,
+        order: 2,
+        lighting: {enabled: false},
+        culling: {enabled: false},
+        effects: [{enabled: true, effect: bloom}]
+      }
+    }
+  }
+}
+
+BridgeLayer hud()

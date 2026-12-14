@@ -19,6 +19,8 @@
 #include "draw_order.h"
 #include "draw_text.h"
 #include "transitions.h"
+#include "packet_material.h"
+#include "packet_transition.h"
 #include "transition_test.h"
 
 /** Units of unorm16 a patched tint word may differ by from the expected one: the resolver
@@ -39,7 +41,7 @@ static float tr_channel(
     int32_t c)
 {
     float color[4];
-    box_draws_color_unpack(color, shading->color);
+    tr_color_unpack(color, shading->color);
 
     return color[c];
 }

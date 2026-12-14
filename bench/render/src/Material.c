@@ -8,30 +8,10 @@
 
 #include <box.h>
 #include <bake_bench.h>
+#include "../../bench.h"
 #include "render.h"
 #include "stats.h"
 #include "bench_memory.h"
-#ifdef __APPLE__
-#include <libproc.h>
-#include <unistd.h>
-#endif
-
-/** Get the instructions the process retired so far.
- *
- * @return The instructions, 0 where the platform does not count them
- */
-static uint64_t bench_material_instructions(void)
-{
-    uint64_t result = 0;
-#ifdef __APPLE__
-    struct rusage_info_v4 info;
-    if (!proc_pid_rusage(getpid(), RUSAGE_INFO_V4, (rusage_info_t*)&info)) {
-        result = info.ri_instructions;
-    }
-#endif
-
-    return result;
-}
 
 /** Static opaque shapes of the scene */
 #define BENCH_MATERIAL_STATIC (100000)
@@ -41,19 +21,6 @@ static uint64_t bench_material_instructions(void)
 
 /** Shapes per row of the grid */
 #define BENCH_MATERIAL_ROW (300)
-
-/** Accept a packet without rendering it.
- *
- * @param ctx Unused
- * @param packet The packet
- */
-static void bench_material_drop(
-    void *ctx,
-    const box_render_packet_t *packet)
-{
-    (void)ctx;
-    (void)packet;
-}
 
 /** Run frames of a scene with static opaque shapes and shapes with a material.
  *
@@ -66,8 +33,7 @@ static void bench_material(
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    box_render_backend_t backend = { .render = bench_material_drop };
-    box_render_set_backend(world, &backend);
+    bench_world_dropped(world);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
     ecs_entity_t view = ecs_new(world);
@@ -104,7 +70,7 @@ static void bench_material(
     int64_t setup_material_bytes = stats.material_bytes;
     ecs_progress(world, 0);
     double frames = 0;
-    uint64_t start = bench_material_instructions();
+    uint64_t start = bench_instructions();
     bench_set_items(b, BENCH_MATERIAL_SHAPES);
     while (bench_iter(b)) {
         x += 0.01f;
@@ -120,7 +86,7 @@ static void bench_material(
     bench_counter(b, "setup_material_bytes", (double)setup_material_bytes);
     bench_render_memory(b, &stats);
     box_render_sync(world);
-    bench_counter(b, "instructions", (double)(bench_material_instructions() - start));
+    bench_counter(b, "instructions", (double)(bench_instructions() - start));
     bench_counter(b, "frames", frames);
     ecs_fini(world);
 }
@@ -145,8 +111,7 @@ void Material_tint_subtree(
     // materials/tint
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    box_render_backend_t backend = { .render = bench_material_drop };
-    box_render_set_backend(world, &backend);
+    bench_world_dropped(world);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 10, -20});
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
@@ -184,7 +149,7 @@ void Material_tint_subtree(
     ecs_progress(world, 0);
     uint8_t strength = 0;
     double frames = 0;
-    uint64_t start = bench_material_instructions();
+    uint64_t start = bench_instructions();
     bench_set_items(b, BENCH_MATERIAL_SHAPES);
     while (bench_iter(b)) {
         strength ++;
@@ -196,7 +161,7 @@ void Material_tint_subtree(
     }
 
     bench_counter(b, "processed", (double)stats.processed);
-    bench_counter(b, "instructions", (double)(bench_material_instructions() - start));
+    bench_counter(b, "instructions", (double)(bench_instructions() - start));
     bench_counter(b, "frames", frames);
     bench_counter(b, "upload_bytes", (double)stats.upload_bytes);
     bench_counter(b, "setup_material_bytes", (double)setup_material_bytes);
@@ -211,8 +176,7 @@ void Material_dynamic_material_dynamic_parents(
     // core_fixes/unspread_delete_cost
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    box_render_backend_t backend = { .render = bench_material_drop };
-    box_render_set_backend(world, &backend);
+    bench_world_dropped(world);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
     ecs_entity_t view = ecs_new(world);

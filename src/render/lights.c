@@ -15,6 +15,7 @@
 #include "atmosphere.h"
 #include "shadows.h"
 #include "transitions.h"
+#include "packet_light.h"
 #include <float.h>
 #include <math.h>
 
@@ -501,8 +502,9 @@ static void box_lights_collect(
         int32_t i;
         for (i = 0; i < it.count; i ++) {
             WorldTransform buf;
-            const WorldTransform *transform = box_transform_world_field(
-                world, &it, transforms, i, spread, &buf);
+            const WorldTransform *transform = spread
+                ? box_transform_spread_world(world, it.entities[i], &buf)
+                : transforms ? &transforms[i] : NULL;
             const Rgb *rgb = colors ? &colors[i * color_step] : NULL;
             ecs_entity_t member = box_view_scene_field(&it, 3, i);
             if (!s || member != scene) {

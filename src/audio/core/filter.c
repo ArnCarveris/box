@@ -18,32 +18,16 @@
 /** Frames between two updates of the coefficients while the cutoff or the resonance moves */
 #define BOX_AUDIO_FILTER_CONTROL 8
 
-/** Largest share of the rate of a cutoff */
-#define BOX_AUDIO_FILTER_NYQUIST 0.49f
-
 /** The cutoff and the resonance snap to their targets once this close, in octaves and in
  * resonance */
 #define BOX_AUDIO_FILTER_SNAP 1e-5
 
-/** Clamp the params of an effect into the target of its filter; NaN becomes the low end.
- *
- * @param core The core
- * @param fx The effect
- */
-static void box_audio_filter_target(
+void box_audio_filter_derive(
     const box_audio_core_t *core,
     box_audio_effect_t *fx)
 {
     box_audio_filter_t *f = &fx->data.filter;
-    const float *p = fx->params;
-    float kind = box_audio_clamp(p[0], BOX_AUDIO_SYNTH_LOWPASS, BOX_AUDIO_SYNTH_NOTCH);
-    f->target.kind = (float)(int32_t)kind;
-    f->target.cutoff = box_audio_clamp(p[1], BOX_AUDIO_FILTER_CUTOFF_MIN,
-        BOX_AUDIO_FILTER_NYQUIST * core->sample_rate);
-    f->target.resonance = box_audio_clamp(p[2], 0, 1);
-    f->target.slope = p[3] >= 0.5f ? (float)BOX_AUDIO_SYNTH_SLOPE_24 :
-        (float)BOX_AUDIO_SYNTH_SLOPE_12;
-    f->target.drive = box_audio_clamp(p[5], 0, 1);
+    (void)core;
     f->octave_target = box_audio_log2((double)f->target.cutoff);
 }
 
@@ -90,16 +74,13 @@ void box_audio_filter_start(
     box_audio_effect_t *fx)
 {
     box_audio_filter_t *f = &fx->data.filter;
-    box_audio_filter_target(core, fx);
     f->octave = f->octave_target;
     f->resonance = f->target.resonance;
-    f->smooth = (float)(1 - box_audio_exp2(-BOX_AUDIO_LOG2E *
-        (double)BOX_AUDIO_FILTER_CONTROL /
-        ((double)BOX_AUDIO_FILTER_SMOOTH * (double)core->sample_rate)));
+    f->smooth = (float)box_audio_pole((double)BOX_AUDIO_FILTER_SMOOTH,
+        (double)core->sample_rate / BOX_AUDIO_FILTER_CONTROL);
     f->control = BOX_AUDIO_FILTER_CONTROL;
     f->moving = false;
     box_audio_filter_apply(core, f);
-    box_audio_ramp_set(&f->drive, f->target.drive);
 }
 
 void box_audio_filter_command(
@@ -107,11 +88,8 @@ void box_audio_filter_command(
     box_audio_effect_t *fx)
 {
     box_audio_filter_t *f = &fx->data.filter;
-    int32_t ramp = (int32_t)(BOX_AUDIO_FILTER_RAMP * core->sample_rate);
-    box_audio_filter_target(core, fx);
     f->moving = f->moving || f->octave != f->octave_target ||
         f->resonance != f->target.resonance;
-    box_audio_ramp_to(&f->drive, f->target.drive, ramp);
     box_audio_effect_swap(core, fx,
         (int32_t)f->target.kind != f->kind || (uint32_t)f->target.slope != f->slope);
 }
@@ -171,7 +149,7 @@ void box_audio_filter_render(
     int32_t frames)
 {
     box_audio_filter_t *f = &fx->data.filter;
-    int32_t i;
+    int32_t i, run = box_audio_ramp_run(&f->drive, frames);
     for (i = 0; i < frames; i ++) {
         float drive;
         if (f->moving && -- f->control <= 0) {
@@ -179,7 +157,7 @@ void box_audio_filter_render(
             box_audio_filter_smooth(core, f);
         }
 
-        drive = box_audio_ramp_next(&f->drive);
+        drive = box_audio_ramp_at(&f->drive, i, run);
         l[i] = box_audio_filter_next(f, f->svf, l[i], drive);
         r[i] = box_audio_filter_next(f, f->svf_r, r[i], drive);
     }

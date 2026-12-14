@@ -15,22 +15,16 @@ typedef struct box_mg_walk_levels_t {
     int32_t index[BOX_LOD_LEVELS_MAX]; /**< Index per level */
 } box_mg_walk_levels_t;
 
+/** Result of a node that is incomplete at every level */
+static const box_mg_walk_levels_t box_mg_walk_incomplete = {{ -1, -1, -1, -1 }};
+
 /** State of the walk of one graph */
 typedef struct box_mg_walk_ctx_t {
-    const ecs_world_t *world;    /**< The world */
+    box_graph_walk_t walk;       /**< The walk, with box_mg_walk_levels_t results */
     box_mesh_graphs_t *g;        /**< The state */
     box_mg_plan_t *plan;         /**< The plan the nodes go to */
-    const char *graph;           /**< Name of the graph */
-    ecs_map_t visit;             /**< Node entity to 0 while visited, its slot in results + 1
-                                  *   after */
-    ecs_vec_t results;           /**< box_mg_walk_levels_t of the visited node entities */
-    ecs_vec_t *reached;          /**< ecs_entity_t, the entities reached, NULL for none */
-    bool wait;                   /**< Wait for a node without a node component */
     int32_t first;               /**< Level of detail of the first level of the walk */
     int32_t levels;              /**< Levels of detail the walk produces nodes for */
-    int32_t count;               /**< Nodes visited */
-    box_mg_walk_t state;         /**< Outcome so far */
-    char *error;                 /**< Why the walk failed, NULL while it did not */
 } box_mg_walk_ctx_t;
 
 void box_mg_plan_init(
@@ -65,84 +59,10 @@ void box_mg_plan_fini(
     }
 }
 
-/** Fail a walk with an error that names the graph; the first error is kept.
- *
- * @param w The walk
- * @param fmt Format of the problem
- * @param ... Arguments of the format
- */
-static void box_mg_walk_error(
-    box_mg_walk_ctx_t *w,
-    const char *fmt,
-    ...)
-{
-    va_list args;
-    if (!w->error) {
-        va_start(args, fmt);
-        char *problem = flecs_vasprintf(fmt, args);
-        va_end(args);
-        w->error = flecs_asprintf("mesh graph '%s': %s", w->graph, problem);
-        ecs_os_free(problem);
-    }
-
-    w->state = BOX_MG_WALK_ERROR;
-}
-
-/** Note an entity the walk reached, so its changes build the graph again.
- *
- * @param w The walk
- * @param e The entity
- */
-static void box_mg_walk_reach(
-    box_mg_walk_ctx_t *w,
-    ecs_entity_t e)
-{
-    if (w->reached && e) {
-        *ecs_vec_append_t(NULL, w->reached, ecs_entity_t) = e;
-    }
-}
-
-/** Find the node kind of an entity.
- *
- * @param w The walk
- * @param e The node entity
- * @param name Name of the node in errors
- * @return The kind, NULL for none or more than one, which fails the walk
- */
-static box_mg_kind_t* box_mg_walk_kind(
-    box_mg_walk_ctx_t *w,
-    ecs_entity_t e,
-    const char *name)
-{
-    box_mg_kind_t *result = NULL;
-    const ecs_type_t *type = ecs_get_type(w->world, e);
-    int32_t i, found = 0;
-    for (i = 0; type && i < type->count; i ++) {
-        box_mg_kind_t *kind = box_mesh_kind_of(w->g, type->array[i]);
-        if (kind) {
-            result = result ? result : kind;
-            found ++;
-        }
-    }
-
-    if (found > 1) {
-        box_mg_walk_error(w, "'%s' has more than one node component", name);
-        result = NULL;
-    }
-
-    return result;
-}
-
-static void box_mg_walk_visit(
-    box_mg_walk_ctx_t *w,
-    ecs_entity_t e,
-    const char *from,
-    const char *port,
-    box_mg_walk_levels_t *out);
-
 /** Visit the input nodes of a port of a node.
  *
  * @param w The walk
+ * @param e The node entity
  * @param name Name of the node
  * @param ptr The node component
  * @param input The port
@@ -151,6 +71,7 @@ static void box_mg_walk_visit(
  */
 static int32_t box_mg_walk_port(
     box_mg_walk_ctx_t *w,
+    ecs_entity_t e,
     const char *name,
     const void *ptr,
     const box_mg_port_t *input,
@@ -168,12 +89,12 @@ static int32_t box_mg_walk_port(
     }
 
     if (!count && !input->optional) {
-        box_mg_walk_error(w, "input '%s' of '%s' has no node", input->name, name);
+        box_graph_walk_error(&w->walk, "input '%s' of '%s' has no node", input->name, name);
     }
 
-    for (i = 0; i < count && w->state != BOX_MG_WALK_ERROR; i ++) {
+    for (i = 0; i < count && w->walk.state != BOX_GRAPH_WALK_ERROR; i ++) {
         box_mg_walk_levels_t child;
-        box_mg_walk_visit(w, entities[i], name, input->name, &child);
+        box_graph_walk_visit(&w->walk, entities[i], e, input->name, &child);
         for (l = 0; l < w->levels; l ++) {
             *ecs_vec_append_t(NULL, &children[l], int32_t) = child.index[l];
         }
@@ -207,12 +128,12 @@ static MeshValueType box_mg_walk_types(
         for (i = 0; i < counts[p]; i ++) {
             const box_mg_node_t *child = &nodes[children[link ++]];
             if (want != MeshValueAny && child->type != want) {
-                box_mg_walk_error(w, "input '%s' of '%s' takes %s, '%s' outputs %s",
+                box_graph_walk_error(&w->walk, "input '%s' of '%s' takes %s, '%s' outputs %s",
                     kind->inputs[p].name, name, box_mg_type_name(want), child->name,
                     box_mg_type_name(child->type));
             } else if (want == MeshValueAny && kind->output == MeshValueAny) {
                 if (any && child->type != result) {
-                    box_mg_walk_error(w, "inputs of '%s' output %s and %s", name,
+                    box_graph_walk_error(&w->walk, "inputs of '%s' output %s and %s", name,
                         box_mg_type_name(result), box_mg_type_name(child->type));
                 }
 
@@ -223,7 +144,7 @@ static MeshValueType box_mg_walk_types(
     }
 
     if (result == MeshValueAny) {
-        box_mg_walk_error(w, "'%s' has no input to take its type from", name);
+        box_graph_walk_error(&w->walk, "'%s' has no input to take its type from", name);
     }
 
     return result;
@@ -270,16 +191,16 @@ static box_mg_value_t* box_mg_walk_capture(
     box_mg_value_t *result = box_mg_value_new(kind->output);
     ecs_entity_t source = 0;
     char *error = NULL;
-    int rc = kind->capture(w->world, e, ptr, result, &source, &error);
-    box_mg_walk_reach(w, source);
-    if (rc == BOX_MESH_CAPTURE_WAIT && w->wait) {
-        w->state = w->state == BOX_MG_WALK_OK ? BOX_MG_WALK_WAIT : w->state;
-    } else if (rc == BOX_MESH_CAPTURE_WAIT) {
-        box_mg_walk_error(w, "'%s': %s", name, error ? error : "its source is not ready");
+    int rc = kind->capture(w->walk.world, e, ptr, result, &source, &error);
+    box_graph_walk_reach(&w->walk, source);
+    if (rc == BOX_MESH_CAPTURE_WAIT && !box_graph_walk_wait(&w->walk)) {
+        box_graph_walk_error(&w->walk, "'%s': %s", name,
+            error ? error : "its source is not ready");
     } else if (rc == BOX_MESH_CAPTURE_HOLD) {
-        w->state = w->state != BOX_MG_WALK_ERROR ? BOX_MG_WALK_HOLD : w->state;
-    } else if (rc != BOX_MESH_CAPTURE_OK) {
-        box_mg_walk_error(w, "'%s': %s", name, error ? error : "its source is invalid");
+        box_graph_walk_hold(&w->walk);
+    } else if (rc != BOX_MESH_CAPTURE_WAIT && rc != BOX_MESH_CAPTURE_OK) {
+        box_graph_walk_error(&w->walk, "'%s': %s", name,
+            error ? error : "its source is invalid");
     }
 
     if (rc != BOX_MESH_CAPTURE_OK) {
@@ -343,6 +264,7 @@ static int32_t box_mg_walk_add(
  * @param w The walk
  * @param e The node entity
  * @param kind The kind, whose first input is the list of the levels
+ * @param ptr The node component
  * @param name Name of the node
  * @param out Receives the index of the picked input per level, -1 where it is incomplete
  */
@@ -350,10 +272,10 @@ static void box_mg_walk_detail(
     box_mg_walk_ctx_t *w,
     ecs_entity_t e,
     const box_mg_kind_t *kind,
+    const void *ptr,
     const char *name,
     box_mg_walk_levels_t *out)
 {
-    const void *ptr = ecs_get_id(w->world, e, kind->component);
     const box_mg_port_t *input = &kind->inputs[0];
     const ecs_entity_t *entities = NULL;
     int32_t l, count = 0;
@@ -367,14 +289,14 @@ static void box_mg_walk_detail(
     }
 
     if (!count) {
-        box_mg_walk_error(w, "input '%s' of '%s' has no node", input->name, name);
+        box_graph_walk_error(&w->walk, "input '%s' of '%s' has no node", input->name, name);
     }
 
     for (l = 0; l < w->levels && count; l ++) {
         int32_t level = w->first + l;
         box_mg_walk_levels_t child;
-        box_mg_walk_visit(w, entities[level < count ? level : count - 1], name, input->name,
-            &child);
+        box_graph_walk_visit(&w->walk, entities[level < count ? level : count - 1], e,
+            input->name, &child);
         out->index[l] = child.index[l];
     }
 }
@@ -412,6 +334,7 @@ static void* box_mg_walk_snapshot(
  * @param w The walk
  * @param e The node entity
  * @param kind The kind
+ * @param ptr The node component
  * @param name Name of the node
  * @param out Receives the index of the node per level, -1 where it is incomplete
  */
@@ -419,10 +342,10 @@ static void box_mg_walk_node(
     box_mg_walk_ctx_t *w,
     ecs_entity_t e,
     const box_mg_kind_t *kind,
+    const void *ptr,
     const char *name,
     box_mg_walk_levels_t *out)
 {
-    const void *ptr = ecs_get_id(w->world, e, kind->component);
     ecs_vec_t children[BOX_LOD_LEVELS_MAX];
     int32_t counts[BOX_MESH_NODE_INPUTS] = {0};
     int32_t p, i, l;
@@ -433,11 +356,11 @@ static void box_mg_walk_node(
         ecs_vec_init_t(NULL, &children[l], int32_t, 0);
     }
 
-    for (p = 0; p < kind->input_count && w->state != BOX_MG_WALK_ERROR; p ++) {
-        counts[p] = box_mg_walk_port(w, name, ptr, &kind->inputs[p], children);
+    for (p = 0; p < kind->input_count && w->walk.state != BOX_GRAPH_WALK_ERROR; p ++) {
+        counts[p] = box_mg_walk_port(w, e, name, ptr, &kind->inputs[p], children);
     }
 
-    if (w->state == BOX_MG_WALK_ERROR) {
+    if (w->walk.state == BOX_GRAPH_WALK_ERROR) {
         goto done;
     }
 
@@ -451,7 +374,7 @@ static void box_mg_walk_node(
     }
 
     params = box_mg_walk_params(kind, ptr);
-    for (l = 0; l < w->levels && w->state != BOX_MG_WALK_ERROR; l ++) {
+    for (l = 0; l < w->levels && w->walk.state != BOX_GRAPH_WALK_ERROR; l ++) {
         const int32_t *links = ecs_vec_first_t(&children[l], int32_t);
         int32_t link_count = ecs_vec_count(&children[l]);
         bool complete = true;
@@ -478,7 +401,7 @@ static void box_mg_walk_node(
         box_mg_node_t node = { .eval = kind->eval, .params = snapshot };
         ecs_os_memcpy_n(node.counts, counts, int32_t, BOX_MESH_NODE_INPUTS);
         node.type = box_mg_walk_types(w, kind, name, node.counts, links);
-        if (w->state == BOX_MG_WALK_ERROR) {
+        if (w->walk.state == BOX_GRAPH_WALK_ERROR) {
             ecs_os_free(snapshot);
             break;
         }
@@ -508,87 +431,38 @@ done:
     }
 }
 
-/** Visit a node entity: check it, then add it and its inputs to the plan for every level.
+/** Visit a node entity of a kind: add it and its inputs to the plan for every level.
  *
- * @param w The walk
+ * @param walk The walk
  * @param e The node entity
- * @param from Name of the node that reads it, NULL for the output
- * @param port The input of from that reads it, NULL for the output
- * @param out Receives the index of the node per level, -1 where it is incomplete or the walk
- * failed
+ * @param kind The kind
+ * @param ptr The node component
+ * @param result Receives the box_mg_walk_levels_t of the node, -1 where it is incomplete
  */
-static void box_mg_walk_visit(
-    box_mg_walk_ctx_t *w,
+static void box_mg_walk_kind(
+    box_graph_walk_t *walk,
     ecs_entity_t e,
-    const char *from,
-    const char *port,
-    box_mg_walk_levels_t *out)
+    void *kind,
+    const void *ptr,
+    void *result)
 {
-    box_mg_walk_levels_t result;
-    ecs_map_val_t *mark;
-    char *name = NULL;
-    int32_t l;
-    for (l = 0; l < BOX_LOD_LEVELS_MAX; l ++) {
-        result.index[l] = -1;
-    }
-
-    if (w->state == BOX_MG_WALK_ERROR) {
-        goto done;
-    }
-
-    if (!e || !ecs_is_alive(w->world, e)) {
-        if (from) {
-            box_mg_walk_error(w, "input '%s' of '%s' is a missing node", port, from);
-        } else {
-            box_mg_walk_error(w, "output is a missing node");
-        }
-
-        goto done;
-    }
-
-    mark = ecs_map_get(&w->visit, e);
-    if (mark) {
-        if (!*mark) {
-            name = ecs_get_path(w->world, e);
-            box_mg_walk_error(w, "'%s' is part of a cycle", name);
-        } else {
-            result = *ecs_vec_get_t(&w->results, box_mg_walk_levels_t, (int32_t)*mark - 1);
-        }
-
-        goto done;
-    }
-
-    if (++ w->count > BOX_MESH_GRAPH_NODES) {
-        box_mg_walk_error(w, "more than %d nodes", BOX_MESH_GRAPH_NODES);
-        goto done;
-    }
-
-    box_mg_walk_reach(w, e);
-    ecs_map_insert(&w->visit, e, 0);
-    name = ecs_get_path(w->world, e);
-    box_mg_kind_t *kind = box_mg_walk_kind(w, e, name);
-    if (kind && (kind->flags & BOX_MESH_NODE_DETAIL)) {
-        box_mg_walk_detail(w, e, kind, name, &result);
-    } else if (kind) {
-        box_mg_walk_node(w, e, kind, name, &result);
-    } else if (w->state != BOX_MG_WALK_ERROR && w->wait) {
-        w->state = w->state == BOX_MG_WALK_OK ? BOX_MG_WALK_WAIT : w->state;
+    box_mg_walk_ctx_t *w = (box_mg_walk_ctx_t*)walk;
+    const box_mg_kind_t *k = kind;
+    char *name = ecs_get_path(walk->world, e);
+    if (k->flags & BOX_MESH_NODE_DETAIL) {
+        box_mg_walk_detail(w, e, k, ptr, name, result);
     } else {
-        box_mg_walk_error(w, "'%s' has no node component", name);
+        box_mg_walk_node(w, e, k, ptr, name, result);
     }
 
-    *ecs_vec_append_t(NULL, &w->results, box_mg_walk_levels_t) = result;
-    ecs_map_ensure(&w->visit, e)[0] = (ecs_map_val_t)ecs_vec_count(&w->results);
-done:
     ecs_os_free(name);
-    *out = result;
 }
 
-box_mg_walk_t box_mg_plan_walk(
+box_graph_walk_state_t box_mg_plan_walk(
     const ecs_world_t *world,
     box_mesh_graphs_t *g,
     box_mg_plan_t *plan,
-    const char *graph,
+    ecs_entity_t graph,
     ecs_entity_t output,
     bool wait,
     int32_t first,
@@ -598,26 +472,27 @@ box_mg_walk_t box_mg_plan_walk(
     char **error)
 {
     box_mg_walk_ctx_t w = {
-        .world = world, .g = g, .plan = plan, .graph = graph, .reached = reached,
-        .wait = wait, .first = first, .levels = levels
+        .walk = {
+            .world = world, .kinds = &g->kinds, .what = "mesh graph", .graph = graph,
+            .node = box_mg_walk_kind, .result_size = ECS_SIZEOF(box_mg_walk_levels_t),
+            .incomplete = &box_mg_walk_incomplete, .limit = BOX_MESH_GRAPH_NODES,
+            .wait = wait, .reached = reached
+        },
+        .g = g, .plan = plan, .first = first, .levels = levels
     };
     box_mg_walk_levels_t result;
     int32_t l;
-    ecs_map_init(&w.visit, NULL);
-    ecs_vec_init_t(NULL, &w.results, box_mg_walk_levels_t, 0);
-    box_mg_walk_visit(&w, output, NULL, NULL, &result);
+    box_graph_walk_run(&w.walk, output, &result);
     for (l = 0; l < levels; l ++) {
         nodes[l] = result.index[l];
-        if (w.state == BOX_MG_WALK_OK && nodes[l] < 0) {
-            box_mg_walk_error(&w, "output is incomplete");
+        if (w.walk.state == BOX_GRAPH_WALK_OK && nodes[l] < 0) {
+            box_graph_walk_error(&w.walk, "output is incomplete");
         }
     }
 
-    ecs_vec_fini_t(NULL, &w.results, box_mg_walk_levels_t);
-    ecs_map_fini(&w.visit);
-    *error = w.error;
+    *error = w.walk.error;
 
-    return w.state;
+    return w.walk.state;
 }
 
 void box_mg_plan_need(

@@ -18,9 +18,6 @@
 /** Longest duration of a note in beats */
 #define BOX_AUDIO_NOTE_BEATS_MAX 1000000.0
 
-/** Largest exponent of the velocity in the gain of a note */
-#define BOX_AUDIO_NOTE_CURVE_MAX 16.0f
-
 /** The pitch ratio of a note, clamped to the limits of the core with one warning per
  * instrument.
  *
@@ -101,11 +98,8 @@ static float box_audio_note_spread(
 
     switch (inst->spread_mode) {
     case InstrumentSpreadRandom:
-        h = (uint64_t)instrument * 0x9E3779B97F4A7C15ull + n + 1;
-        h = (h ^ (h >> 30)) * 0xBF58476D1CE4E5B9ull;
-        h = (h ^ (h >> 27)) * 0x94D049BB133111EBull;
-        h ^= h >> 31;
-        x = (float)((double)(h >> 11) / 9007199254740992.0 * 2.0 - 1.0);
+        h = box_random_mix((uint64_t)instrument * BOX_RANDOM_GOLDEN + n + 1);
+        x = (float)(box_random_double(h) * 2.0 - 1.0);
         break;
     case InstrumentSpreadAlternate:
         x = n & 1 ? -1.0f : 1.0f;

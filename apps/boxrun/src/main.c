@@ -120,6 +120,42 @@ static void boxrun_scene_name(
     }
 }
 
+/** Send the log of the world to boxrun_log, with colors when stderr is a terminal.
+ *
+ * @param world The world
+ */
+static void boxrun_init(
+    ecs_world_t *world)
+{
+    (void)world;
+    ecs_os_api.log_ = boxrun_log;
+    ecs_log_enable_colors(isatty(STDERR_FILENO));
+}
+
+/** Set the log level of the run, quiet for a benchmark, and name the world after its scene.
+ *
+ * @param world The world
+ */
+static void boxrun_start(
+    ecs_world_t *world)
+{
+    ecs_log_set_level(ecs_singleton_get(world, App)->benchmark ? -3 : 0);
+    ecs_trace("imported box modules");
+    boxrun_scene_name(world);
+}
+
+/** Silence the log before the world is deleted.
+ *
+ * @param world The world
+ */
+static void boxrun_stop(
+    ecs_world_t *world)
+{
+    (void)world;
+    ecs_trace("shutting down");
+    ecs_log_set_level(-1);
+}
+
 /** Parse the command line into the App singleton and run the world.
  *
  * @param argc Argument count
@@ -130,25 +166,9 @@ int main(
     int argc,
     char *argv[])
 {
-    ecs_world_t *world = ecs_init();
-    int result = 0;
-
-    ecs_os_api.log_ = boxrun_log;
-    ecs_log_enable_colors(isatty(STDERR_FILENO));
-
-    ECS_IMPORT(world, Box);
-
-    result = box_app_parse(world, argc, argv);
-    ecs_log_set_level(ecs_singleton_get(world, App)->benchmark ? -3 : 0);
-    ecs_trace("imported box modules");
-    if (!result && !ecs_singleton_get(world, App)->help) {
-        boxrun_scene_name(world);
-        result = box_app_run(world);
-    }
-
-    ecs_trace("shutting down");
-    ecs_log_set_level(-1);
-    ecs_fini(world);
-
-    return result == BOX_APP_REFUSED ? BOX_APP_REFUSED : (result ? 1 : 0);
+    return box_app_main(argc, argv, &(box_app_main_desc_t){
+        .init = boxrun_init,
+        .start = boxrun_start,
+        .stop = boxrun_stop
+    });
 }

@@ -247,7 +247,7 @@ static bool box_gpu_transmission_draws(
     int32_t i;
     for (i = 0; cv && i < cv->draw_count && !result; i ++) {
         const box_gpu_cull_draw_t *d = ecs_vec_get_t(
-            &gpu->cull.draws, box_gpu_cull_draw_t, cv->first_draw + i);
+            &gpu->cull->draws, box_gpu_cull_draw_t, cv->first_draw + i);
         result = ecs_vec_get_t(&packet->batches, box_render_batch_t, d->batch)->transmissive;
     }
 
@@ -354,7 +354,7 @@ WGPUTextureView box_gpu_transmission_glass(
         s->glass_sample = box_gpu_depth_sample_view(s->glass);
     }
 
-    wgpuCommandEncoderCopyTextureToTexture(encoder,
+    box_gpu_encoder_copy_texture(encoder,
         &(WGPUTexelCopyTextureInfo){ .texture = depth, .aspect = WGPUTextureAspect_All },
         &(WGPUTexelCopyTextureInfo){ .texture = s->glass, .aspect = WGPUTextureAspect_All },
         &(WGPUExtent3D){ s->width, s->height, 1 });
@@ -373,12 +373,12 @@ void box_gpu_transmission_record(
 {
     WGPURenderPipeline pipeline = s->pipeline;
     uint32_t i;
-    wgpuCommandEncoderCopyTextureToTexture(encoder,
+    box_gpu_encoder_copy_texture(encoder,
         &(WGPUTexelCopyTextureInfo){ .texture = source, .aspect = WGPUTextureAspect_All },
         &(WGPUTexelCopyTextureInfo){ .texture = s->texture, .aspect = WGPUTextureAspect_All },
         &(WGPUExtent3D){ s->width, s->height, 1 });
     if (depth) {
-        wgpuCommandEncoderCopyTextureToTexture(encoder,
+        box_gpu_encoder_copy_texture(encoder,
             &(WGPUTexelCopyTextureInfo){ .texture = depth, .aspect = WGPUTextureAspect_All },
             &(WGPUTexelCopyTextureInfo){ .texture = s->depth, .aspect = WGPUTextureAspect_All },
             &(WGPUExtent3D){ s->width, s->height, 1 });
@@ -472,7 +472,7 @@ int32_t box_gpu_transmission_plan(
     box_gpu_transmission_visible(t, v, visible);
     for (i = 0; cv && i < cv->draw_count; i ++) {
         const box_gpu_cull_draw_t *d = ecs_vec_get_t(
-            &gpu->cull.draws, box_gpu_cull_draw_t, cv->first_draw + i);
+            &gpu->cull->draws, box_gpu_cull_draw_t, cv->first_draw + i);
         const box_render_batch_t *b = ecs_vec_get_t(
             &packet->batches, box_render_batch_t, d->batch);
         bool mesh = b->view == -1 && box_render_is_mesh(b->pipeline);

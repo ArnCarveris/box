@@ -73,6 +73,7 @@ void CatmullRom_anchors_2d(void)
     ecs_world_t *world = catmull_world();
     vec2 anchors[] = {{0, 0}, {1, 2}, {3, 1}, {4, 3}, {6, 0}};
     Path2D path = {0};
+    ecs_vec_init_t(NULL, &path.segments, PathSegment2D, 0);
     glm_vec2_copy(anchors[0], path.start);
     for (int i = 1; i < 5; i ++) {
         catmull_segment2(&path, PathCatmullRom, anchors[i][0], anchors[i][1]);
@@ -84,7 +85,8 @@ void CatmullRom_anchors_2d(void)
     }
     ecs_entity_t e = ecs_new(world);
     ecs_set_ptr(world, e, Path2D, &path);
-    ecs_vec_t samples = {0};
+    ecs_vec_t samples;
+    ecs_vec_init_t(NULL, &samples, vec2, 0);
     test_bool(box_path2_sample(world, e, &samples), true);
     test_int(ecs_vec_count(&samples), 1 + 4 * 16);
     const vec2 *points = ecs_vec_first(&samples);
@@ -101,6 +103,7 @@ void CatmullRom_anchors_3d(void)
     ecs_world_t *world = catmull_world();
     vec3 anchors[] = {{0, 0, 0}, {1, 2, -1}, {3, 1, 2}, {4, 3, 0}};
     Path3D path = {0};
+    ecs_vec_init_t(NULL, &path.segments, PathSegment3D, 0);
     glm_vec3_copy(anchors[0], path.start);
     for (int i = 1; i < 4; i ++) {
         catmull_segment3(&path, PathCatmullRom, anchors[i][0], anchors[i][1], anchors[i][2]);
@@ -112,7 +115,8 @@ void CatmullRom_anchors_3d(void)
     }
     ecs_entity_t e = ecs_new(world);
     ecs_set_ptr(world, e, Path3D, &path);
-    ecs_vec_t samples = {0};
+    ecs_vec_t samples;
+    ecs_vec_init_t(NULL, &samples, vec3, 0);
     test_bool(box_path3_sample(world, e, &samples), true);
     test_int(ecs_vec_count(&samples), 1 + 3 * 16);
     const vec3 *points = ecs_vec_first(&samples);
@@ -130,7 +134,7 @@ void CatmullRom_anchors_3d(void)
         test_bool(box_path3_evaluate(&path, (float)i / 4, p), true);
         catmull_near(p, anchors[i % 4], 3, 0.00001f);
     }
-    samples = (ecs_vec_t){0};
+    ecs_vec_init_t(NULL, &samples, vec3, 0);
     test_bool(box_path3_sample(world, e, &samples), true);
     test_int(ecs_vec_count(&samples), 4 * 16);
     points = ecs_vec_first(&samples);
@@ -146,6 +150,7 @@ void CatmullRom_slope_continuous(void)
 {
     ecs_world_t *world = catmull_world();
     Path3D path = {0};
+    ecs_vec_init_t(NULL, &path.segments, PathSegment3D, 0);
     catmull_segment3(&path, PathCatmullRom, 1, 2, 0);
     catmull_segment3(&path, PathCatmullRom, 3, 1, 1);
     catmull_segment3(&path, PathCatmullRom, 4, 4, -1);
@@ -187,6 +192,7 @@ void CatmullRom_slope_continuous_closed(void)
     ecs_world_t *world = catmull_world();
     /* Without a closing segment: the last segment ends at the start. */
     Path2D path = {.closed = true};
+    ecs_vec_init_t(NULL, &path.segments, PathSegment2D, 0);
     catmull_segment2(&path, PathCatmullRom, 2, 0);
     catmull_segment2(&path, PathCatmullRom, 2, 2);
     catmull_segment2(&path, PathCatmullRom, 0, 2);
@@ -244,6 +250,7 @@ void CatmullRom_next_to_line(void)
 {
     ecs_world_t *world = catmull_world();
     Path2D path = {0};
+    ecs_vec_init_t(NULL, &path.segments, PathSegment2D, 0);
     catmull_segment2(&path, PathLine, 1, 0);
     catmull_segment2(&path, PathCatmullRom, 2, 1);
     catmull_segment2(&path, PathLine, 3, 1);
@@ -269,7 +276,8 @@ void CatmullRom_next_to_line(void)
     /* Lines sample in one step, the Catmull-Rom in 16. */
     ecs_entity_t e = ecs_new(world);
     ecs_set_ptr(world, e, Path2D, &path);
-    ecs_vec_t samples = {0};
+    ecs_vec_t samples;
+    ecs_vec_init_t(NULL, &samples, vec2, 0);
     test_bool(box_path2_sample(world, e, &samples), true);
     test_int(ecs_vec_count(&samples), 1 + 1 + 16 + 1);
     const vec2 *points = ecs_vec_first(&samples);
@@ -286,6 +294,7 @@ void CatmullRom_next_to_bezier(void)
 {
     ecs_world_t *world = catmull_world();
     Path3D path = {0};
+    ecs_vec_init_t(NULL, &path.segments, PathSegment3D, 0);
     *ecs_vec_append_t(NULL, &path.segments, PathSegment3D) = (PathSegment3D){
         .kind = PathCubicBezier, .control1 = {0, 5, 0}, .control2 = {1, 5, 0}, .end = {1, 1, 0}};
     *ecs_vec_append_t(NULL, &path.segments, PathSegment3D) = (PathSegment3D){
@@ -319,6 +328,7 @@ void CatmullRom_evaluate_sample_pack(void)
 {
     ecs_world_t *world = catmull_world();
     Path3D path = {.start = {0, 0, 0}};
+    ecs_vec_init_t(NULL, &path.segments, PathSegment3D, 0);
     catmull_segment3(&path, PathLine, 0, 1, 0);
     catmull_segment3(&path, PathCatmullRom, 1, 2, 0.5f);
     catmull_segment3(&path, PathCatmullRom, 0.5f, 3.5f, 1);
@@ -332,7 +342,8 @@ void CatmullRom_evaluate_sample_pack(void)
     test_int(total, 5);
 
     /* Sampling agrees with evaluation at the parameters of the samples. */
-    ecs_vec_t samples = {0};
+    ecs_vec_t samples;
+    ecs_vec_init_t(NULL, &samples, vec3, 0);
     test_bool(box_path3_sample(world, route, &samples), true);
     test_int(ecs_vec_count(&samples), 1 + 1 + 16 * 4);
     const vec3 *points = ecs_vec_first(&samples);
@@ -365,6 +376,7 @@ void CatmullRom_evaluate_sample_pack(void)
 
     /* The packed lathe data agrees with evaluation of the profile. */
     Path2D profile = {.start = {0.2f, 0}};
+    ecs_vec_init_t(NULL, &profile.segments, PathSegment2D, 0);
     catmull_segment2(&profile, PathLine, 0.5f, 0.2f);
     catmull_segment2(&profile, PathCatmullRom, 0.8f, 0.9f);
     catmull_segment2(&profile, PathCatmullRom, 0.4f, 1.5f);
@@ -389,6 +401,7 @@ void CatmullRom_sweep_mesh(void)
 {
     ecs_world_t *world = catmull_world();
     Path3D route = {.start = {0, 0, 0}};
+    ecs_vec_init_t(NULL, &route.segments, PathSegment3D, 0);
     catmull_segment3(&route, PathCatmullRom, 1, 2, 0);
     catmull_segment3(&route, PathCatmullRom, 2, 1, 1);
     catmull_segment3(&route, PathCatmullRom, 3, 3, 0);
@@ -398,6 +411,7 @@ void CatmullRom_sweep_mesh(void)
 
     /* A closed Catmull-Rom profile of four anchors, closed by a Catmull-Rom segment. */
     Path2D outline = {.start = {0.25f, 0}, .closed = true};
+    ecs_vec_init_t(NULL, &outline.segments, PathSegment2D, 0);
     catmull_segment2(&outline, PathCatmullRom, 0, 0.25f);
     catmull_segment2(&outline, PathCatmullRom, -0.25f, 0);
     catmull_segment2(&outline, PathCatmullRom, 0, -0.25f);
@@ -405,7 +419,8 @@ void CatmullRom_sweep_mesh(void)
     ecs_set_ptr(world, outer, Path2D, &outline);
     ecs_vec_fini_t(NULL, &outline.segments, PathSegment2D);
     ecs_set(world, profile, Profile2D, {.outer = outer});
-    ecs_vec_t samples = {0};
+    ecs_vec_t samples;
+    ecs_vec_init_t(NULL, &samples, vec2, 0);
     test_bool(box_path2_sample(world, outer, &samples), true);
     test_int(ecs_vec_count(&samples), 4 * 16);
     ecs_vec_fini_t(NULL, &samples, vec2);
@@ -421,6 +436,7 @@ void CatmullRom_lathe_mesh(void)
 {
     ecs_world_t *world = catmull_world();
     Path2D outline = {.start = {0, 0}};
+    ecs_vec_init_t(NULL, &outline.segments, PathSegment2D, 0);
     catmull_segment2(&outline, PathLine, 0.4f, 0);
     catmull_segment2(&outline, PathCatmullRom, 0.75f, 0.6f);
     catmull_segment2(&outline, PathCatmullRom, 0.35f, 1.4f);
@@ -486,6 +502,7 @@ void CatmullRom_invalid_kind(void)
 {
     ecs_world_t *world = catmull_world();
     Path2D path = {0};
+    ecs_vec_init_t(NULL, &path.segments, PathSegment2D, 0);
     catmull_segment2(&path, PathCatmullRom, 1, 1);
     vec2 p;
     test_bool(box_path2_evaluate(&path, 0.5f, p), true);

@@ -18,6 +18,8 @@
 #include "draw_material.h"
 #include "draw_transition.h"
 #include "transitions.h"
+#include "packet_material.h"
+#include "packet_transition.h"
 #include "transition_test.h"
 #include "../../../geometry_assets.h"
 
@@ -270,7 +272,8 @@ void TransitionBorder_layout(void) {
     box_render_transition_component_t c;
     box_render_null_t *null;
     ecs_world_t *world = tr_world(&null);
-    test_assert(box_render_transition_component(ecs_id(Border), &c));
+    test_assert(box_render_transition_component(
+        box_render_transitions_get(world), ecs_id(Border), &c));
     test_int(c, BOX_RENDER_TRANSITION_BORDER);
     tr_fini(world, null);
     test_int(layout->size, ECS_SIZEOF(Border));
@@ -485,8 +488,8 @@ void TransitionBorder_with_tint_opacity(void) {
     }
 
     float ca[4], cb[4];
-    box_draws_color_unpack(ca, rendered.color);
-    box_draws_color_unpack(cb, expected.color);
+    tr_color_unpack(ca, rendered.color);
+    tr_color_unpack(cb, expected.color);
     for (i = 0; i < 4; i ++) {
         test_assert(fabsf(ca[i] - cb[i]) <= TR_BORDER_COLOR_EPS);
     }
@@ -596,8 +599,8 @@ static void tr_border_test_shadow(
     }
 
     float ca[4], cb[4];
-    box_draws_color_unpack(ca, shading.color);
-    box_draws_color_unpack(cb, expected_shading.color);
+    tr_color_unpack(ca, shading.color);
+    tr_color_unpack(cb, expected_shading.color);
     for (i = 0; i < 4; i ++) {
         test_assert(fabsf(ca[i] - cb[i]) <= TR_BORDER_SHADOW_COLOR_EPS);
     }
@@ -653,7 +656,7 @@ void TransitionBorder_prefab_instances(void) {
     for (i = 0; i < 4; i ++) {
         tr_frame(world);
         test_int(tr_ops(world, null, BOX_RENDER_TRANSITION_SHADING), 1);
-        test_int(box_render_transitions_material_visited(s), 1);
+        test_int(ecs_map_count(&s->visited), 1);
         test_assert(ecs_has_id(world, instances[0], TransitionMaterial));
         for (j = 1; j < 32; j ++) {
             test_assert(!ecs_has_id(world, instances[j], TransitionMaterial));
@@ -668,7 +671,7 @@ void TransitionBorder_prefab_instances(void) {
     for (i = 0; i < 4; i ++) {
         tr_frame(world);
         test_int(tr_ops(world, null, BOX_RENDER_TRANSITION_SHADING), 0);
-        test_int(box_render_transitions_material_visited(s), 1);
+        test_int(ecs_map_count(&s->visited), 1);
         for (j = 0; j < 32; j ++) {
             test_assert(!ecs_has_id(world, instances[j], TransitionMaterial));
             test_flt(ecs_get(world, instances[j], Border)->width, j ? 1 : 3);

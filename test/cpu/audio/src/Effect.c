@@ -95,10 +95,10 @@ static void fx_open(
     fx->core = box_audio_core_new(&desc);
     test_assert(fx->core != NULL);
     for (i = 0; i < count; i ++) {
-        routes[i] = (box_audio_route_t)AUDIO_OUT((uint8_t)(i + 1), 0);
+        routes[i] = (box_audio_route_t)BOX_AUDIO_ROUTE_OUT((uint8_t)(i + 1), 0);
     }
 
-    routes[count] = (box_audio_route_t)AUDIO_MASTER;
+    routes[count] = (box_audio_route_t)BOX_AUDIO_ROUTE_MASTER;
     audio_order(fx->core, routes, count + 1);
     for (i = 0; i < memories; i ++) {
         fx->memory[i] = calloc((size_t)floats, sizeof(float));

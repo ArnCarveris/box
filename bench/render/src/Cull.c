@@ -12,31 +12,12 @@
 
 #include <box.h>
 #include <bake_bench.h>
+#include "../../bench.h"
 #include <string.h>
-#include <unistd.h>
 #include "render.h"
 #include "stats.h"
 #include "bench_memory.h"
-#ifdef __APPLE__
-#include <libproc.h>
-#endif
-
-/** Get the instructions the process retired so far.
- *
- * @return The instructions, 0 where the platform does not count them
- */
-static uint64_t bench_cull_instructions(void)
-{
-    uint64_t result = 0;
-#ifdef __APPLE__
-    struct rusage_info_v4 info;
-    if (!proc_pid_rusage(getpid(), RUSAGE_INFO_V4, (rusage_info_t*)&info)) {
-        result = info.ri_instructions;
-    }
-#endif
-
-    return result;
-}
+#include "bench_field.h"
 
 /** Run the measured frames of a world, waiting for the GPU after each, and add the counters.
  *
@@ -55,34 +36,26 @@ static void bench_cull_frames(
     int64_t items)
 {
     box_render_gpu_stats_t before, after;
-    uint32_t word = 0;
     double frames = 0;
-    uint64_t start = bench_cull_instructions();
+    uint64_t start = bench_instructions();
     box_render_gpu_stats(world, &before);
     bench_set_items(b, items);
     while (bench_iter(b)) {
         ecs_progress(world, 0);
-        box_render_sync(world);
-        box_render_gpu_read_buffer(world, BOX_RENDER_BUFFER_FIRST, 0, sizeof(word), &word);
-        bench_keep(word);
+        bench_gpu_wait(world, BOX_RENDER_BUFFER_FIRST);
         frames ++;
     }
 
     box_render_gpu_stats(world, &after);
-    bench_counter(b, "instructions", (double)(bench_cull_instructions() - start));
+    bench_counter(b, "instructions", (double)(bench_instructions() - start));
     bench_counter(b, "frames", frames);
-    bench_counter(b, "cull_gpu_ns", (double)(after.cull_ns - before.cull_ns));
-    bench_counter(b, "cull_passes", (double)(after.cull_passes - before.cull_passes));
+    bench_counter(b, "cull_gpu_ns", (double)(after.count.cull_ns - before.count.cull_ns));
+    bench_counter(b, "cull_passes",
+        (double)(after.count.cull_passes - before.count.cull_passes));
     box_render_draws_stats_t stats = {0};
     box_render_draws_stats(world, &stats);
     bench_render_memory(b, &stats);
 }
-
-/** Boxes along x */
-#define BENCH_CULL_X (400)
-
-/** Boxes along z */
-#define BENCH_CULL_Z (250)
 
 /** Render frames of 100k boxes lit by a sun.
  *
@@ -99,55 +72,9 @@ static void bench_cull(
     bool shadows,
     float far)
 {
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
-
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 60, 160});
-    ecs_set(world, camera, Rotation, {-0.4f, 0, 0});
-    ecs_set(world, camera, Camera, {.fov = fov, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera, .clear = {.enabled = true,
-        .color = {24, 28, 36, 255}}, .lighting.enabled = true,
-        .culling = {.enabled = culled, .occlusion = culled, .min_dimension_px = 1},
-        .shadows = {.enabled = shadows, .cascades = 4, .resolution = 2048,
-            .max_distance = 200, .split_lambda = 0.7f, .depth_bias = 2,
-            .normal_offset = 2, .filter_size = 3, .fade = 0.2f, .blend = 0.1f}});
-    ecs_entity_t sun = ecs_new(world);
-    ecs_set(world, sun, Rotation, {0.5423041f, 2.3679806f, -0.4669112f});
-    ecs_set(world, sun, DirectionalLight, {.intensity = 1.5f * GLM_PIf});
-    ecs_entity_t floor = ecs_new(world);
-    ecs_set(world, floor, Position, {0, -0.1f, 0});
-    ecs_set(world, floor, Box, {204, 0.2f, 129});
-    ecs_set(world, floor, Rgb, {90, 96, 104});
-    int32_t x, z;
-    for (x = 0; x < BENCH_CULL_X; x ++) {
-        for (z = 0; z < BENCH_CULL_Z; z ++) {
-            ecs_entity_t e = ecs_new(world);
-            ecs_set(world, e, Position, {(float)x * 0.5f - 99.75f,
-                0.3f + (float)(x % 5) * 0.1f, (float)z * 0.5f - 62.25f});
-            ecs_set(world, e, Box, {0.35f, 0.6f + (float)(x % 5) * 0.2f, 0.35f});
-            ecs_set(world, e, Rgb, {200, 120, 80});
-            if (far > 0) {
-                ecs_set(world, e, DrawRange, {.far_ = far, .fade = far * 0.1f});
-            }
-        }
-    }
-
-    ecs_entity_t surface = ecs_new(world);
-    ecs_set(world, surface, Surface, {.width = 1280, .height = 720, .resolution_scale = 1});
-    int32_t i;
-    for (i = 0; i < 3; i ++) {
-        ecs_progress(world, 0);
-        box_render_sync(world);
-    }
-
-    bench_cull_frames(b, world, BENCH_CULL_X * BENCH_CULL_Z);
+    ecs_world_t *world = bench_field(&(bench_field_desc_t){
+        .fov = fov, .unculled = !culled, .shadows = shadows, .far = far });
+    bench_cull_frames(b, world, BENCH_FIELD_X * BENCH_FIELD_Z);
     ecs_fini(world);
 }
 
@@ -165,11 +92,7 @@ static void bench_city(
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    bench_world_gpu(world);
 
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 70, 190});
@@ -269,11 +192,7 @@ void Cull_many_batches_shadows(
     // render_fixes/deterministic_cull
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    bench_world_gpu(world);
 
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 40, 90});
@@ -323,11 +242,7 @@ void Cull_town(
 
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    bench_world_gpu(world);
     ecs_script(world, {
         .entity = ecs_new_from_path_w_sep(world, 0, "test/assets/town.flecs", "/", "/"),
         .filename = "test/assets/town.flecs"

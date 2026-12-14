@@ -13,6 +13,15 @@
 #include "reflect.h"
 #include "shadows.h"
 #include "transitions.h"
+#include "captures.h"
+#include "portals.h"
+#include "textures.h"
+#include "packet_light.h"
+#include "packet_material.h"
+#include "packet_probe.h"
+#include "packet_texture_graph.h"
+#include "packet_transition.h"
+#include "packet_water.h"
 #include "render_test.h"
 #include "water.h"
 #include "wind.h"
@@ -146,32 +155,16 @@ void box_render_sync(
     }
 }
 
-uint32_t box_render_transition_test_node(
-    ecs_world_t *world,
-    ecs_entity_t entity)
+box_render_transition_table_t* box_render_transition_table_get(
+    ecs_world_t *world)
 {
-    return box_render_transitions_node(box_render_transitions_get(world), entity);
-}
-
-bool box_render_transition_test_value(
-    ecs_world_t *world,
-    ecs_entity_t entity,
-    ecs_entity_t component,
-    void *out)
-{
-    box_render_transition_component_t c;
-    uint32_t node = box_render_transition_test_node(world, entity);
-    box_render_transition_table_t *t = box_render_ring_transitions(box_render_get_ring(world));
-
-    return node && box_render_transition_component(component, &c) &&
-        box_render_transition_table_value(t, node, c, out);
+    return box_render_ring_transitions(box_render_get_ring(world));
 }
 
 int32_t box_render_transition_test_active(
     ecs_world_t *world)
 {
-    return box_render_transition_table_active(
-        box_render_ring_transitions(box_render_get_ring(world)));
+    return box_render_transition_table_active(box_render_transition_table_get(world));
 }
 
 /** Wait for the packets in flight before the world is deleted, so that the captures they
@@ -418,7 +411,7 @@ bool box_render_frustum_sees(
     const box_render_frustum_t *f,
     const float *center,
     float radius,
-    const vec4 *axes,
+    const float (*axes)[4],
     const float *extent)
 {
     bool result = true;
@@ -524,7 +517,7 @@ static void box_render_extract_view(
 
     WorldTransform transform_buf;
     const WorldTransform *transform = box_transform_world(world, camera, &transform_buf);
-    box_render_view_t *v = box_render_packet_view(p);
+    box_render_view_t *v = box_render_packet_append_t(p, views, box_render_view_t);
     box_render_view_init(world, v, e, view, box_view_scene_of(world, camera));
     v->camera = camera;
     v->parent = ecs_get_parent(world, e);
@@ -606,7 +599,8 @@ static void BoxRenderExtractViews(
 static void BoxRenderExtractWind(
     ecs_iter_t *it)
 {
-    box_render_wind_frame(it->world, &box_render_packet(it->world)->wind);
+    box_render_packet_t *p = box_render_packet(it->world);
+    box_render_wind_frame(it->world, p->origin, &p->wind);
 }
 
 /** Hand the packet of the frame to the renderer and publish the ring counters.

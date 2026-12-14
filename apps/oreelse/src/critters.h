@@ -12,7 +12,9 @@
  */
 #define ORE_WAVE_TIERS (4)
 
-/** Neighbors a critter keeps for the crowd separation, the most cfg.crowdNeighbors */
+/** Neighbors a critter keeps for the crowd separation, the most of
+ * OreCritterConfig.crowd_neighbors
+ */
 #define ORE_CROWD_NEAR (12)
 
 /** Walking speed of a critter in units per second, on its prefab and copied */
@@ -74,16 +76,61 @@ ECS_STRUCT(OreArsenal, {
     ecs_entity_t embers;      /**< Template that smolders on a corpse, CorpseEmbers */
 });
 
-/** A share of every tier, the type of the style mixes cfg.mixedMix, cfg.swarmMix, cfg.eliteMix */
+/** A share of every tier, the type of the style mixes of OreWaveConfig */
 ECS_STRUCT(OreWaveMix, {
     float tier[4]; /**< Share of the tier in the wave's budget */
 });
 
+/** Constants of the waves, a singleton config.flecs sets */
+ECS_STRUCT(OreWaveConfig, {
+    float first_wave_at;       /**< Seconds into the run the first wave starts */
+    float wave_gap;            /**< Seconds from the last spawn of a wave to the next wave */
+    float wave_budget_base;    /**< Budget of the first wave */
+    float wave_budget_growth;  /**< Factor of the budget of every next wave */
+    int32_t wave_unit_cap;     /**< Most critters of a wave */
+    int32_t wave_behemoth_cap; /**< Most behemoths of a wave */
+    float swarm_chance;        /**< Chance of a swarm wave */
+    float elite_chance;        /**< Chance of an elite wave */
+    OreWaveMix mixed_mix;      /**< Shares of the tiers of a mixed wave */
+    OreWaveMix swarm_mix;      /**< Shares of the tiers of a swarm wave */
+    OreWaveMix elite_mix;      /**< Shares of the tiers of an elite wave */
+    float spawn_stagger;       /**< Most seconds between two spawns of a wave */
+    float spawn_window;        /**< Seconds all spawns of a wave fit in */
+    float edge_inset;          /**< Distance inside the edge tiles critters spawn at */
+    float edge_spawn_jitter;   /**< Most distance a spawn is off on both axes */
+});
+
+/** Constants of the critters' behavior, their crowd separation and their corpses, a singleton
+ * config.flecs sets
+ */
+ECS_STRUCT(OreCritterConfig, {
+    float aggro_range;          /**< A critter goes for the astronaut within this range */
+    float retarget_interval;    /**< Mean seconds between two target searches */
+    float critter_jitter;       /**< Factor of the heading jitter of a critter's walk */
+    float wall_probe;           /**< Distance ahead a building becomes the target */
+    float crowd_cell;           /**< Edge of a cell of the critter spatial index */
+    float crowd_push;           /**< Factor of dt of the push of the separation */
+    float crowd_max_speed;      /**< Factor of dt of the longest push */
+    int32_t crowd_neighbors;    /**< Most overlapping pairs a critter keeps */
+    int32_t crowd_bucket;       /**< Most critters of a cell looked at */
+    float critter_waddle;       /**< Radians a critter waddles about z */
+    float critter_attack_swing; /**< Share of the swing of the legs while attacking */
+    float splat_lift;           /**< Height above the feet a splat plays at */
+    float corpse_time;          /**< Seconds a corpse lies before it sinks */
+    float corpse_sink;          /**< Units a second a corpse sinks */
+    int32_t corpse_cap;         /**< Most corpses, the oldest goes first */
+    float corpse_tip;           /**< Radians a corpse is tipped about x */
+    float corpse_tip_jitter;    /**< Most radians added to the tip */
+    float corpse_roll;          /**< Range of the radians a corpse is rolled about z */
+    float corpse_squash;        /**< Share of its height a corpse keeps */
+    Tint corpse_color;          /**< Tint of the charred corpse */
+});
+
 /** Styles of a wave, one draw per wave: the mix of tiers its budget is spent on */
 ECS_ENUM(OreWaveStyle, {
-    OreWaveStyleMixed, /**< Every tier alike, cfg.mixedMix */
-    OreWaveStyleSwarm, /**< Mostly mites, cfg.swarmMix */
-    OreWaveStyleElite  /**< Mostly brutes and behemoths, cfg.eliteMix */
+    OreWaveStyleMixed, /**< Every tier alike, OreWaveConfig.mixed_mix */
+    OreWaveStyleSwarm, /**< Mostly mites, OreWaveConfig.swarm_mix */
+    OreWaveStyleElite  /**< Mostly brutes and behemoths, OreWaveConfig.elite_mix */
 });
 
 /** The waves of a run, a singleton run.flecs resets. Modified every frame of play, the HUD
@@ -94,8 +141,8 @@ ECS_STRUCT(OreWaveState, {
                           *   deletes them */
     int32_t wave;        /**< The last wave that started, 0 before the first */
     float timer;         /**< Seconds to the next wave, counted down only while left is 0 */
-    float gap;           /**< Seconds the timer started from: cfg.firstWaveAt, then
-                          *   cfg.waveGap */
+    float gap;           /**< Seconds the timer started from: OreWaveConfig.first_wave_at,
+                          *   then OreWaveConfig.wave_gap */
     float frac;          /**< Part of the gap to the next wave that passed, 1 - timer / gap,
                           *   1 while a wave spawns */
     int32_t left;        /**< Critters of the wave still to spawn */
@@ -115,7 +162,8 @@ ECS_STRUCT(OreWaveState, {
 ECS_STRUCT(OreCritter, {
     float retarget;  /**< Seconds to the next acquisition of a target */
     float jitter;    /**< Heading jitter from -1 to 1, drawn at the spawn: the critter walks
-                      *   jitter * cfg.critterJitter radians off the direction to its goal */
+                      *   jitter * OreCritterConfig.critter_jitter radians off the direction to
+                      *   its goal */
     bool attacking;  /**< Its target is in range and it chews it */
     float anim;      /**< Phase of the walk cycle in radians, drawn from U(0, 2 PI) at the spawn
                       *   and advanced while it walks (OreCritterFx) */
@@ -125,8 +173,9 @@ ECS_STRUCT(OreCritter, {
  * (no OreCritter, so no AI, no target, no separation and not in OreCritterIndex), tipped over and
  * charred, with the CorpseEmbers on it.
  *
- * It lies cfg.corpseTime seconds of play, sinks at cfg.corpseSink units a second and is deleted
- * depth below the ground; at most cfg.corpseCap corpses, the oldest goes first (OreCorpses).
+ * It lies OreCritterConfig.corpse_time seconds of play, sinks at OreCritterConfig.corpse_sink
+ * units a second and is deleted depth below the ground; at most OreCritterConfig.corpse_cap
+ * corpses, the oldest goes first (OreCorpses).
  */
 ECS_STRUCT(OreCorpse, {
     float age;   /**< Seconds of play since the critter died */
@@ -146,22 +195,23 @@ ECS_STRUCT(OreVelocity, {
     float z; /**< Along Z */
 });
 
-/** The time since the astronaut was last hurt, on the astronaut: after cfg.playerRegenDelay
- * seconds it regenerates cfg.playerRegen hit points a second
+/** The time since the astronaut was last hurt, on the astronaut: after
+ * OreCombatConfig.player_regen_delay seconds it regenerates OreCombatConfig.player_regen hit
+ * points a second
  */
 ECS_STRUCT(OreHurt, {
     float since; /**< Seconds of play since the last damage */
 });
 
 /** The critter spatial index, a singleton: the critters with hit points left in a uniform grid of
- * cells of cfg.crowdCell over the map. OreCrowd rebuilds it every frame of play after the
- * separation, so the systems after it find critters near a point (ore_critter_each).
+ * cells of OreCritterConfig.crowd_cell over the map. OreCrowd rebuilds it every frame of play
+ * after the separation, so the systems after it find critters near a point (ore_critter_each).
  */
 ECS_STRUCT(OreCritterIndex, {
     int32_t count;          /**< Critters indexed */
     int32_t dim_x;          /**< Cells along X */
     int32_t dim_z;          /**< Cells along Z */
-    float cell;             /**< Edge of a cell, cfg.crowdCell */
+    float cell;             /**< Edge of a cell, OreCritterConfig.crowd_cell */
     float x0;               /**< X of the west edge of the map, the first cell */
     float z0;               /**< Z of the north edge of the map, the first cell */
 ECS_PRIVATE                 /**< The cells are not reflected */
@@ -180,8 +230,8 @@ ECS_PRIVATE                 /**< The cells are not reflected */
 });
 
 /** Spawn a critter: an instance of its prefab under the root of OreWaveState at full health,
- * without a target, its retarget timer at cfg.retargetInterval * U(0, 1), its heading jitter
- * drawn from U(-1, 1) and its walk cycle from U(0, 2 PI).
+ * without a target, its retarget timer at OreCritterConfig.retarget_interval * U(0, 1), its
+ * heading jitter drawn from U(-1, 1) and its walk cycle from U(0, 2 PI).
  *
  * @param world The world or a stage
  * @param prefab The critter prefab (Mite, Skitter, Brute, Behemoth)
@@ -208,7 +258,8 @@ void ore_critter_kill(
 
 /** Play the death of a critter and leave its corpse (ore_corpse_spawn), the original's
  * oreDamageCritter at 0 hit points: its OreDeathBurst at its position and radius (ore_combust),
- * or OreArsenal.splat cfg.splatLift above it without one. ore_critter_kill deletes it after.
+ * or OreArsenal.splat OreCritterConfig.splat_lift above it without one. ore_critter_kill deletes
+ * it after.
  *
  * @param world The world or the stage of a system
  * @param critter The critter
@@ -219,10 +270,11 @@ void ore_critter_remains(
 
 /** Lay the corpse of a critter: a new instance of its prefab with OreCorpse under the root of
  * OreWaveState, on the ground, tipped over in the original's pose turned by the critter's heading,
- * squashed to cfg.corpseSquash and charred with the Tint cfg.corpseColor (OreCorpseChar).
+ * squashed to OreCritterConfig.corpse_squash and charred with the Tint
+ * OreCritterConfig.corpse_color (OreCorpseChar).
  *
  * An instance of OreArsenal.embers on it is scaled by its radius. Nothing is laid when
- * cfg.corpseTime is 0 or less.
+ * OreCritterConfig.corpse_time is 0 or less.
  *
  * @param world The world or the stage of a system
  * @param prefab The critter prefab

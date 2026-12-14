@@ -11,6 +11,8 @@
  */
 
 #include "gpu.h"
+#include "gpu_batch.h"
+#include "packet_light.h"
 #include "gpu_cull.h"
 #include "gpu_shadow.h"
 #include "shadows.h"
@@ -263,60 +265,6 @@ static bool box_gpu_cull_scene_bounds(
     return result;
 }
 
-/** Check whether the backend has what the cull pass of a batch needs.
- *
- * @param gpu The backend
- * @param b The batch
- * @return Whether the backend has the mesh and the storage instance page of the batch
- */
-static bool box_gpu_cull_ready(
-    box_gpu_t *gpu,
-    const box_render_batch_t *b)
-{
-    box_gpu_buffer_t *inst = ecs_map_get_deref(&gpu->buffers, box_gpu_buffer_t, b->instances);
-
-    return inst && (inst->usage & BOX_RENDER_BUFFER_STORAGE) &&
-        ecs_map_get(&gpu->meshes, b->mesh) != NULL;
-}
-
-/** Get the levels of detail a batch draws with in the group being added and their meshes.
- *
- * Only the opaque 3D batches every view draws have levels: a blended or per view draw keeps
- * the order of its slots, which the levels would not. A level the backend has no mesh for draws
- * the level before.
- *
- * @param gpu The backend
- * @param b The batch
- * @param meshes Receives the mesh of each level
- * @return The levels, those of the group, 0 when the group has none or no level of the batch
- * has another mesh than the batch
- */
-static int32_t box_gpu_cull_lod_meshes(
-    box_gpu_t *gpu,
-    const box_render_batch_t *b,
-    uint32_t *meshes)
-{
-    box_gpu_cull_t *c = &gpu->cull;
-    int32_t result = 0, l;
-    bool reduced = false;
-    if (c->lod_levels < 2 || b->view != -1 || !box_render_is_mesh(b->pipeline) ||
-        b->lods[0] != b->mesh)
-    {
-        goto done;
-    }
-
-    meshes[0] = b->mesh;
-    for (l = 1; l < c->lod_levels; l ++) {
-        uint32_t handle = b->lods[l];
-        meshes[l] = handle && ecs_map_get(&gpu->meshes, handle) ? handle : meshes[l - 1];
-        reduced |= meshes[l] != b->mesh;
-    }
-
-    result = reduced ? c->lod_levels : 0;
-done:
-    return result;
-}
-
 /** Get the visible slots a draw takes in its page.
  *
  * @param count Instances of the batch
@@ -358,7 +306,7 @@ static void box_gpu_cull_lod_add(
     bool late,
     bool casters)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     const box_render_batch_t *b = ecs_vec_get_t(&packet->batches, box_render_batch_t, d->batch);
     box_gpu_cull_lod_job_t *lj = ecs_vec_append_t(NULL, late ? &c->lod_late : &c->lod_jobs,
         box_gpu_cull_lod_job_t);
@@ -460,12 +408,14 @@ void box_gpu_batch_bounds(
     float *center,
     float *extent)
 {
+    const box_gpu_batch_t *r;
     const box_gpu_mesh_t *m;
     if (b->bounded) {
         glm_vec3_copy(ECS_CONST_CAST(float*, b->center), center);
         glm_vec3_copy(ECS_CONST_CAST(float*, b->extent), extent);
     } else {
-        m = ecs_map_get_deref(&gpu->meshes, box_gpu_mesh_t, b->mesh);
+        r = box_gpu_batch_resolved(gpu, b);
+        m = r ? r->mesh : ecs_map_get_deref(&gpu->meshes, box_gpu_mesh_t, b->mesh);
         glm_vec3_copy(ECS_CONST_CAST(float*, m->center), center);
         glm_vec3_copy(ECS_CONST_CAST(float*, m->extent), extent);
     }
@@ -504,7 +454,7 @@ static uint32_t box_gpu_cull_job(
     uint32_t history,
     uint32_t mask)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     const box_render_batch_t *b = ecs_vec_get_t(
         &packet->batches, box_render_batch_t, draw->batch);
     uint32_t result = (uint32_t)ecs_vec_count(&c->job_data);
@@ -656,7 +606,7 @@ static void box_gpu_cull_ordered(
     int32_t frustum,
     uint32_t phase)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     const box_gpu_cull_group_t *g = ecs_vec_get_t(&c->groups, box_gpu_cull_group_t, group);
     const box_gpu_cull_view_t *cv = ecs_vec_get_t(
         &c->views, box_gpu_cull_view_t, g->first_view + frustum);
@@ -735,16 +685,15 @@ static void box_gpu_cull_batch_part(
     box_gpu_cull_history_t *history,
     int32_t hist)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     int32_t batch = range->batch;
     const box_render_batch_t *b = ecs_vec_get_t(&packet->batches, box_render_batch_t, batch);
     const box_gpu_cull_group_t *g = ecs_vec_get_t(&c->groups, box_gpu_cull_group_t, group);
-    box_gpu_mesh_t *m = ecs_map_get_deref(&gpu->meshes, box_gpu_mesh_t, b->mesh);
+    const box_gpu_batch_t *r = box_gpu_batch_at(gpu, batch);
     bool view = hist >= 0 && ((mask >> hist) & 1u);
     bool late = view && b->view == -1 && box_render_is_mesh(b->pipeline);
     uint32_t skips = *ecs_vec_get_t(&c->skips, uint32_t, batch);
-    uint32_t meshes[BOX_LOD_LEVELS_MAX];
-    int32_t levels = box_gpu_cull_lod_meshes(gpu, b, meshes);
+    int32_t levels = box_gpu_batch_levels(r, c->lod_levels);
     int32_t draws[BOX_GPU_CULL_GROUP_VIEWS], first[BOX_GPU_CULL_GROUP_VIEWS];
     int32_t f, i, l, k = 0, n = 0;
     uint64_t slots = 0;
@@ -785,7 +734,7 @@ static void box_gpu_cull_batch_part(
         pg->used += range->count * (twice ? 2u : 1u);
         for (i = 0; i < (twice ? 2 : 1); i ++) {
             uint32_t *args = ecs_vec_grow_t(NULL, &c->arg_data, uint32_t, BOX_GPU_DRAW_ARGS);
-            args[0] = m->index_count;
+            args[0] = r->mesh->index_count;
             args[1] = 0;
             args[2] = 0;
             args[3] = 0;
@@ -802,7 +751,6 @@ static void box_gpu_cull_batch_part(
             d->lod_stride = range->count * (twice ? 2u : 1u);
             d->lod_base = pg->used;
             pg->used += (uint32_t)levels * (d->lod_stride + (twice ? range->count : 0));
-            ecs_os_memcpy_n(d->meshes, meshes, uint32_t, levels);
             for (i = 0; i < (twice ? 3 : 1); i ++) {
                 for (l = 0; l < levels; l ++) {
                     uint32_t *args = ecs_vec_grow_t(
@@ -813,8 +761,7 @@ static void box_gpu_cull_batch_part(
                             (uint32_t)l * d->count;
                     }
 
-                    args[0] = ecs_map_get_deref(
-                        &gpu->meshes, box_gpu_mesh_t, meshes[l])->index_count;
+                    args[0] = r->level_meshes[l]->index_count;
                     args[1] = 0;
                     args[2] = 0;
                     args[3] = 0;
@@ -885,7 +832,7 @@ static void box_gpu_cull_batch_skip(
     uint32_t mask,
     int32_t *filled)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     const box_gpu_cull_group_t *g = ecs_vec_get_t(&c->groups, box_gpu_cull_group_t, group);
     int32_t f;
     for (f = 0; f < g->view_count; f ++) {
@@ -938,14 +885,13 @@ static void box_gpu_cull_batch_add(
     box_gpu_cull_history_t *history,
     int32_t hist)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     const box_render_batch_t *b = ecs_vec_get_t(
         &packet->batches, box_render_batch_t, range->batch);
     const box_gpu_cull_group_t *g = ecs_vec_get_t(&c->groups, box_gpu_cull_group_t, group);
     bool late = hist >= 0 && ((mask >> hist) & 1u) && b->view == -1 &&
         box_render_is_mesh(b->pipeline);
-    uint32_t meshes[BOX_LOD_LEVELS_MAX];
-    int32_t levels = box_gpu_cull_lod_meshes(gpu, b, meshes);
+    int32_t levels = box_gpu_batch_levels(box_gpu_batch_at(gpu, range->batch), c->lod_levels);
     uint32_t part = 0;
     uint64_t slots = 0;
     int32_t f;
@@ -1102,6 +1048,51 @@ static uint32_t box_gpu_cull_portals(
     return result;
 }
 
+/** Order the batches of the packet once per packet for the draws of every cull group: each
+ * batch drawn whole and each run of an ordered batch, sorted by box_gpu_cull_sort_cmp. A group
+ * keeps the entries it draws, in this order.
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ */
+static void box_gpu_cull_order(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet)
+{
+    box_gpu_cull_t *c = gpu->cull;
+    const box_render_run_t *runs = ecs_vec_first(&packet->runs);
+    int32_t i, batches = ecs_vec_count(&packet->batches), count = ecs_vec_count(&packet->runs);
+    if (c->batch_order_mark == gpu->batches->mark) {
+        goto done;
+    }
+
+    c->batch_order_mark = gpu->batches->mark;
+    ecs_vec_clear(&c->batch_order);
+    for (i = 0; i < batches; i ++) {
+        const box_render_batch_t *b = ecs_vec_get_t(&packet->batches, box_render_batch_t, i);
+        if (!b->ordered) {
+            box_gpu_cull_sort_key(b, i,
+                ecs_vec_append_t(NULL, &c->batch_order, box_gpu_cull_sort_t));
+        }
+    }
+
+    for (i = 0; i < count; i ++) {
+        box_gpu_cull_sort_t *key = ecs_vec_append_t(
+            NULL, &c->batch_order, box_gpu_cull_sort_t);
+        box_gpu_cull_sort_key(ecs_vec_get_t(&packet->batches, box_render_batch_t, runs[i].batch),
+            runs[i].batch, key);
+        key->run = i;
+    }
+
+    if (ecs_vec_count(&c->batch_order) > 1) {
+        qsort(ecs_vec_first(&c->batch_order), (size_t)ecs_vec_count(&c->batch_order),
+            sizeof(box_gpu_cull_sort_t), box_gpu_cull_sort_cmp);
+    }
+
+done:
+    return;
+}
+
 /** Get the runs of the ordered batches of a scene, consecutive in the packet.
  *
  * @param packet The packet
@@ -1161,7 +1152,7 @@ static void box_gpu_cull_group_add(
     box_gpu_cull_history_t *history,
     box_gpu_hiz_t *hiz)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     box_gpu_cull_frustum_t block[BOX_GPU_CULL_GROUP_VIEWS];
     int32_t counts[BOX_GPU_CULL_GROUP_VIEWS] = {0}, filled[BOX_GPU_CULL_GROUP_VIEWS] = {0};
     int32_t group = ecs_vec_count(&c->groups), hist = -1, total = 0, f, i;
@@ -1231,7 +1222,7 @@ static void box_gpu_cull_group_add(
             }
         }
 
-        if (mask && !box_gpu_cull_ready(gpu, b)) {
+        if (mask && !box_gpu_batch_at(gpu, i)->ready) {
             mask = 0;
             skip = 0;
             unseen = 0;
@@ -1278,36 +1269,23 @@ static void box_gpu_cull_group_add(
         ecs_vec_grow_t(NULL, &c->draws, box_gpu_cull_draw_t, total);
     }
 
-    ecs_vec_clear(&c->sort);
-    for (i = 0; i < batches; i ++) {
-        const box_render_batch_t *b = ecs_vec_get_t(&packet->batches, box_render_batch_t, i);
-        if ((masks[i] | skips[i]) && !b->ordered) {
-            box_gpu_cull_sort_key(b, i, ecs_vec_append_t(NULL, &c->sort, box_gpu_cull_sort_t));
-        }
-    }
-
-    for (i = run_first; i < run_first + run_count; i ++) {
-        int32_t batch = runs[i].batch;
-        if (masks[batch]) {
-            box_gpu_cull_sort_t *key = ecs_vec_append_t(NULL, &c->sort, box_gpu_cull_sort_t);
-            box_gpu_cull_sort_key(ecs_vec_get_t(&packet->batches, box_render_batch_t, batch),
-                batch, key);
-            key->run = i;
-        }
-    }
-
-    int32_t sorted = ecs_vec_count(&c->sort);
-    box_gpu_cull_sort_t *order = ecs_vec_first(&c->sort);
-    if (sorted > 1) {
-        qsort(order, (size_t)sorted, sizeof(box_gpu_cull_sort_t), box_gpu_cull_sort_cmp);
-    }
-
+    box_gpu_cull_order(gpu, packet);
+    int32_t sorted = ecs_vec_count(&c->batch_order);
+    const box_gpu_cull_sort_t *order = ecs_vec_first(&c->batch_order);
     for (i = 0; i < sorted; i ++) {
-        int32_t batch = order[i].batch;
+        int32_t batch = order[i].batch, run = order[i].run;
         const box_render_batch_t *b = ecs_vec_get_t(&packet->batches, box_render_batch_t, batch);
         box_render_run_t whole = { batch, b->first_instance, b->instance_count };
-        if (order[i].run >= 0) {
-            box_gpu_cull_batch_add(gpu, packet, group, &runs[order[i].run], masks[batch],
+        if (run >= 0 && (run < run_first || run >= run_first + run_count || !masks[batch])) {
+            continue;
+        }
+
+        if (run < 0 && !(masks[batch] | skips[batch])) {
+            continue;
+        }
+
+        if (run >= 0) {
+            box_gpu_cull_batch_add(gpu, packet, group, &runs[run], masks[batch],
                 filled, history, hist);
             continue;
         }
@@ -1493,14 +1471,14 @@ static void box_gpu_cull_lod_end(
 
 void box_gpu_cull_add(
     box_gpu_t *gpu,
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     const box_render_packet_t *packet,
     int32_t index,
     int32_t slot,
     const box_gpu_lens_t *lens,
     const box_gpu_view_uniforms_t *u)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     const box_render_view_t *v = ecs_vec_get_t(&packet->views, box_render_view_t, index);
     box_gpu_cull_uniforms_t base;
     box_gpu_cull_desc_t view;
@@ -1536,7 +1514,7 @@ void box_gpu_cull_add(
     }
 
     if (hiz) {
-        history = box_gpu_hiz_history(gpu, v->view, t->handle);
+        history = box_gpu_hiz_history(gpu, t, v);
         box_gpu_hiz_ranges(gpu, history, packet, index);
         glm_mat4_copy(ECS_CONST_CAST(vec4*, lens->view_proj), base.view_proj);
         base.hiz[0] = hiz->width;
@@ -1592,7 +1570,7 @@ void box_gpu_cull_reflect_add(
     uint32_t exclude_page,
     uint32_t exclude_slot)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     const box_render_view_t *v = ecs_vec_get_t(&packet->views, box_render_view_t, index);
     box_gpu_cull_uniforms_t base;
     box_gpu_cull_desc_t f;
@@ -1621,7 +1599,7 @@ void box_gpu_cull_casters_add(
     const bool *renders,
     int32_t count)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     box_gpu_cull_uniforms_t base;
     uint32_t bounds = box_gpu_cull_scene_bounds(packet, scene) ? BOX_GPU_CULL_BOUNDS : 0;
     int32_t i, o;
@@ -1657,7 +1635,7 @@ void box_gpu_cull_casters_add(
 void box_gpu_cull_reset(
     box_gpu_t *gpu)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     ecs_vec_clear(&c->views);
     ecs_map_clear(&c->view_index);
     ecs_vec_clear(&c->groups);
@@ -1686,7 +1664,8 @@ bool box_gpu_cull_capture_draws(
         box_render_is_mesh(b->pipeline) && b->instance_count &&
         (cascade < 0 || b->shadow);
     if (result) {
-        result = box_gpu_cull_ready(gpu, b);
+        const box_gpu_batch_t *r = box_gpu_batch_resolved(gpu, b);
+        result = r && r->ready;
     }
 
     return result;
@@ -1700,7 +1679,8 @@ bool box_gpu_cull_carried_draws(
     bool result = b->scene == scene && b->carried && b->view == -1 && b->blend == Opaque &&
         box_render_is_mesh(b->pipeline) && b->instance_count;
     if (result) {
-        result = box_gpu_cull_ready(gpu, b);
+        const box_gpu_batch_t *r = box_gpu_batch_resolved(gpu, b);
+        result = r && r->ready;
     }
 
     return result;

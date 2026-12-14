@@ -34,8 +34,8 @@ named r, g, b, a, that are
 The scan also lists the remaining integer triplets and quads whose key it does not know, so
 they can be checked by hand. Colors computed in script cannot be converted literal by literal
 and were changed by hand: the random tints of the scenery's flora encode the original's bytes
-with oreelse.srgb() (src/look.c). The health bar is UI: it blends cfg.hpBarFull, hpBarMid and
-hpBarLow, the original's bytes, and shows the blend as it is.
+with oreelse.srgb() (src/look.c). The health bar is UI: it blends OreHealthBarConfig.hp_bar_full,
+hp_bar_mid and hp_bar_low, the original's bytes, and shows the blend as it is.
 
 apply also sets `linear: true` on every box.texture.Path except the normal and ORM maps, so the
 albedo and particle images load as the original samples them (box.texture.Path.linear in

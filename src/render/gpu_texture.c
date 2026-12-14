@@ -9,6 +9,7 @@
  */
 
 #include "gpu.h"
+#include "packet_texture_graph.h"
 #include "gpu_texture_blend.h"
 #include "gpu_material.h"
 #include "gpu_texture.h"
@@ -89,6 +90,7 @@ box_gpu_texture_t* box_gpu_texture_create(
     result->height = height;
     result->mips = mips;
     result->serial = ++ gpu->texture_serial;
+    result->generation = ++ gpu->texture_generation;
     result->single = format == BOX_GPU_TEXTURE_SINGLE;
     result->space = result->single ? BOX_GPU_MIP_LINEAR : BOX_GPU_MIP_UNKNOWN;
     result->mipped = mips == 1;
@@ -136,19 +138,83 @@ static box_gpu_texture_t* box_gpu_texture_new(
         .rowsPerImage = height
     };
     WGPUExtent3D extent = { width, height, 1 };
-    wgpuQueueWriteTexture(gpu->queue, &dst, pixels, (size_t)width * height * texel, &layout,
+    box_gpu_queue_write_texture(gpu->queue, &dst, pixels, (size_t)width * height * texel, &layout,
         &extent);
 
     return result;
 }
 
-/** Release a texture and its views.
+/** Release the views and groups of the mip chain of a texture.
+ *
+ * @param tex The texture
+ */
+static void box_gpu_texture_chain_free(
+    box_gpu_texture_t *tex)
+{
+    box_gpu_mip_chain_t *c = tex->chain;
+    uint32_t level;
+    if (!c) {
+        goto done;
+    }
+
+    for (level = 0; level < c->levels; level ++) {
+        wgpuTextureViewRelease(c->views[level]);
+        if (level + 1 < c->levels) {
+            wgpuBindGroupRelease(c->groups[level]);
+        }
+    }
+
+    ecs_os_free(c->views);
+    ecs_os_free(c->groups);
+    ecs_os_free(c);
+    tex->chain = NULL;
+done:
+    return;
+}
+
+/** Get the mip chain of a texture in a format, made again when it has another format.
+ *
+ * @param gpu The backend
+ * @param tex The texture
+ * @param format Format of the views
+ * @return The chain
+ */
+static box_gpu_mip_chain_t* box_gpu_texture_chain(
+    box_gpu_t *gpu,
+    box_gpu_texture_t *tex,
+    WGPUTextureFormat format)
+{
+    box_gpu_mip_chain_t *c = tex->chain;
+    uint32_t level;
+    if (c && c->format == format) {
+        goto done;
+    }
+
+    box_gpu_texture_chain_free(tex);
+    c = tex->chain = ecs_os_calloc_t(box_gpu_mip_chain_t);
+    c->format = format;
+    c->levels = tex->mips;
+    c->views = ecs_os_calloc_n(WGPUTextureView, (int32_t)tex->mips);
+    c->groups = ecs_os_calloc_n(WGPUBindGroup, (int32_t)tex->mips);
+    for (level = 0; level < tex->mips; level ++) {
+        c->views[level] = box_gpu_texture_level_view(tex->texture, format, level, 1, 0);
+        if (level) {
+            c->groups[level - 1] = box_gpu_texture_blit_group(gpu, c->views[level - 1]);
+        }
+    }
+
+done:
+    return c;
+}
+
+/** Release a texture, its views and its mip chain.
  *
  * @param tex The texture
  */
 static void box_gpu_texture_free(
     box_gpu_texture_t *tex)
 {
+    box_gpu_texture_chain_free(tex);
     wgpuTextureViewRelease(tex->linear);
     wgpuTextureViewRelease(tex->srgb);
     wgpuTextureRelease(tex->texture);
@@ -183,7 +249,7 @@ void box_gpu_texture_init(
         .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
         .size = sizeof(kinds)
     });
-    wgpuQueueWriteBuffer(gpu->queue, gpu->draw_kinds, 0, kinds, sizeof(kinds));
+    box_gpu_queue_write_buffer(gpu->queue, gpu->draw_kinds, 0, kinds, sizeof(kinds));
     gpu->white = box_gpu_texture_new(gpu, 1, 1, box_gpu_white, false);
     WGPUTextureViewDescriptor heights = WGPU_TEXTURE_VIEW_DESCRIPTOR_INIT;
     heights.format = BOX_GPU_TEXTURE_FORMAT;
@@ -199,9 +265,6 @@ void box_gpu_texture_init(
     ecs_map_init(&gpu->textures, NULL);
     ecs_map_init(&gpu->materials, NULL);
     ecs_vec_init_t(NULL, &gpu->mips, uint32_t, 0);
-    ecs_vec_init_t(NULL, &gpu->blend_hints, box_gpu_blend_group_t*, 0);
-    ecs_vec_init_t(NULL, &gpu->layer_hints, box_gpu_layer_group_t*, 0);
-    ecs_vec_init_t(NULL, &gpu->forward_memo, box_gpu_forward_memo_t, 0);
 }
 
 void box_gpu_texture_fini(
@@ -219,9 +282,6 @@ void box_gpu_texture_fini(
 
     ecs_map_fini(&gpu->textures);
     ecs_vec_fini_t(NULL, &gpu->mips, uint32_t);
-    ecs_vec_fini_t(NULL, &gpu->blend_hints, box_gpu_blend_group_t*);
-    ecs_vec_fini_t(NULL, &gpu->layer_hints, box_gpu_layer_group_t*);
-    ecs_vec_fini_t(NULL, &gpu->forward_memo, box_gpu_forward_memo_t);
     for (i = 0; i < ecs_vec_count(&gpu->samplers); i ++) {
         wgpuSamplerRelease(ecs_vec_get_t(&gpu->samplers, box_gpu_sampler_t, i)->sampler);
     }
@@ -298,14 +358,14 @@ static void box_gpu_texture_update(
 
     if (tex && (tex->mips != 1 || tex->width != width || tex->height != height))
     {
-        box_gpu_materials_clear(gpu);
+        box_gpu_materials_forget(gpu, handle);
         ecs_map_remove(&gpu->textures, handle);
         box_gpu_texture_free(tex);
         tex = NULL;
     }
 
     if (!tex) {
-        box_gpu_materials_clear(gpu);
+        box_gpu_materials_forget(gpu, handle);
         tex = box_gpu_texture_single(gpu, width, height);
         ecs_map_insert_ptr(&gpu->textures, handle, tex);
     }
@@ -320,7 +380,7 @@ static void box_gpu_texture_update(
         .rowsPerImage = region->height
     };
     WGPUExtent3D extent = { region->width, region->height, 1 };
-    wgpuQueueWriteTexture(gpu->queue, &dst, region + 1,
+    box_gpu_queue_write_texture(gpu->queue, &dst, region + 1,
         (size_t)region->width * region->height * 4, &layout, &extent);
     tex->serial = ++ gpu->texture_serial;
 done:
@@ -340,12 +400,13 @@ void box_gpu_texture_apply(
 
     box_gpu_texture_t *tex = ecs_map_get_deref(&gpu->textures, box_gpu_texture_t, handle);
     box_gpu_mip_space_t space = BOX_GPU_MIP_UNKNOWN;
-    box_gpu_materials_clear(gpu);
+    box_gpu_materials_forget(gpu, handle);
     if (tex) {
         space = tex->space;
         ecs_map_remove(&gpu->textures, handle);
         box_gpu_texture_free(tex);
         gpu->texture_serial ++;
+        gpu->texture_generation ++;
     }
 
     if (op == BOX_RENDER_DESTROY || !desc || !desc->width || !desc->height) {
@@ -384,7 +445,7 @@ box_gpu_texture_t* box_gpu_texture_output(
         goto done;
     }
 
-    box_gpu_materials_clear(gpu);
+    box_gpu_materials_forget(gpu, handle);
     if (result) {
         space = result->space;
         ecs_map_remove(&gpu->textures, handle);
@@ -469,22 +530,44 @@ WGPUTextureView box_gpu_texture_sampled_view(
     return result;
 }
 
-bool box_gpu_texture_output_blit(
+WGPUBindGroup box_gpu_texture_blit_group(
     box_gpu_t *gpu,
-    WGPUCommandEncoder encoder,
-    uint32_t handle,
     WGPUTextureView src)
 {
-    box_gpu_texture_t *tex = ecs_map_get_deref(&gpu->textures, box_gpu_texture_t, handle);
-    WGPURenderPipeline pipeline = tex && tex->output
-        ? box_gpu_blit_pipeline(gpu, tex->format) : NULL;
-    if (pipeline) {
-        WGPUTextureView dst = box_gpu_texture_level_view(tex->texture, tex->format, 0, 1, 0);
-        box_gpu_texture_blit(gpu, encoder, pipeline, src, dst);
-        wgpuTextureViewRelease(dst);
-    }
+    WGPUBindGroupEntry entries[2] = {
+        { .binding = 0, .textureView = src },
+        { .binding = 1, .sampler = gpu->sampler }
+    };
 
-    return pipeline != NULL;
+    return wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
+        .layout = gpu->blit_layout,
+        .entryCount = 2,
+        .entries = entries
+    });
+}
+
+/** Record a pass that renders into a view through the blit pipeline with a group.
+ *
+ * @param gpu The backend
+ * @param encoder The encoder the pass is recorded in
+ * @param pipeline The blit pipeline of the format of the destination
+ * @param group The blit group of the view sampled
+ * @param dst The view rendered into
+ */
+static void box_gpu_texture_blit_with(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder,
+    WGPURenderPipeline pipeline,
+    WGPUBindGroup group,
+    WGPUTextureView dst)
+{
+    box_gpu_fullscreen_pass(gpu, encoder, &(box_gpu_fullscreen_t){
+        .view = dst,
+        .load = WGPULoadOp_Clear,
+        .pipeline = pipeline,
+        .group = group,
+        .label = "texture mips"
+    });
 }
 
 void box_gpu_texture_blit(
@@ -494,27 +577,30 @@ void box_gpu_texture_blit(
     WGPUTextureView src,
     WGPUTextureView dst)
 {
-    WGPUBindGroupEntry entries[2] = {
-        { .binding = 0, .textureView = src },
-        { .binding = 1, .sampler = gpu->sampler }
-    };
-    WGPUBindGroupDescriptor group_desc = {
-        .layout = gpu->blit_layout,
-        .entryCount = 2,
-        .entries = entries
-    };
-    WGPUBindGroup group = wgpuDeviceCreateBindGroup(gpu->device, &group_desc);
-    box_gpu_fullscreen_pass(gpu, encoder, &(box_gpu_fullscreen_t){
-        .view = dst,
-        .load = WGPULoadOp_Clear,
-        .pipeline = pipeline,
-        .group = group,
-        .label = "texture mips"
-    });
+    WGPUBindGroup group = box_gpu_texture_blit_group(gpu, src);
+    box_gpu_texture_blit_with(gpu, encoder, pipeline, group, dst);
     wgpuBindGroupRelease(group);
 }
 
-/** Render the mip levels of a texture, each from the level above it.
+bool box_gpu_texture_output_blit(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder,
+    uint32_t handle,
+    WGPUBindGroup group)
+{
+    box_gpu_texture_t *tex = ecs_map_get_deref(&gpu->textures, box_gpu_texture_t, handle);
+    WGPURenderPipeline pipeline = tex && tex->output
+        ? box_gpu_blit_pipeline(gpu, tex->format) : NULL;
+    if (pipeline) {
+        box_gpu_texture_blit_with(gpu, encoder, pipeline, group,
+            box_gpu_texture_chain(gpu, tex, tex->format)->views[0]);
+    }
+
+    return pipeline != NULL;
+}
+
+/** Render the mip levels of a texture, each from the level above it, through its mip chain,
+ * which only an output keeps.
  *
  * The sRGB space samples and writes the levels through the sRGB view, so the filter averages
  * linear light and the result is encoded again; the linear space averages the stored values.
@@ -541,18 +627,24 @@ static void box_gpu_texture_mip_chain(
         : space == BOX_GPU_MIP_SRGB ? BOX_GPU_TEXTURE_SRGB : BOX_GPU_TEXTURE_FORMAT;
     WGPURenderPipeline pipeline = box_gpu_blit_pipeline(gpu, format);
     uint32_t level;
-    for (level = 1; pipeline && level < tex->mips; level ++) {
-        WGPUTextureView src = box_gpu_texture_level_view(tex->texture, format, level - 1, 1, 0);
-        WGPUTextureView dst = box_gpu_texture_level_view(tex->texture, format, level, 1, 0);
-        box_gpu_texture_blit(gpu, encoder, pipeline, src, dst);
-        wgpuTextureViewRelease(src);
-        wgpuTextureViewRelease(dst);
+    if (!pipeline) {
+        goto done;
     }
 
-    if (pipeline) {
-        tex->mipped = true;
-        tex->space = space;
+    box_gpu_mip_chain_t *c = box_gpu_texture_chain(gpu, tex, format);
+    for (level = 1; level < tex->mips; level ++) {
+        box_gpu_texture_blit_with(gpu, encoder, pipeline, c->groups[level - 1],
+            c->views[level]);
     }
+
+    if (!tex->output) {
+        box_gpu_texture_chain_free(tex);
+    }
+
+    tex->mipped = true;
+    tex->space = space;
+done:
+    return;
 }
 
 /** Mark the queued textures that a batch of the packet binds in a color layer.
@@ -726,7 +818,7 @@ WGPUTextureView box_gpu_placeholder_view(
         };
         WGPUTexelCopyBufferLayout layout = { .bytesPerRow = key.desc.size, .rowsPerImage = 1 };
         WGPUExtent3D extent = { 1, 1, 1 };
-        wgpuQueueWriteTexture(gpu->queue, &dst, key.desc.texel.u8, key.desc.size, &layout,
+        box_gpu_queue_write_texture(gpu->queue, &dst, key.desc.texel.u8, key.desc.size, &layout,
             &extent);
     }
 

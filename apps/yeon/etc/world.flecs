@@ -4,6 +4,8 @@ using box.geometry
 using box.material
 using yeon
 
+const cfg = YeonConfig[YeonConfig]
+
 ground {
   Position: {0, -0.5, -40}
   Box: {600, 1, 120}

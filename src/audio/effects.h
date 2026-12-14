@@ -9,6 +9,8 @@
 
 #include <box.h>
 #include "output.h"
+#include "members.h"
+#include "slots.h"
 
 typedef struct box_audio_module_t box_audio_module_t;
 
@@ -24,6 +26,7 @@ typedef struct box_audio_effect_param_desc_t {
     uint16_t offset;      /**< Offset of the member in the component */
     uint8_t value;        /**< A box_audio_effect_value_t */
     bool frequency;       /**< It is a frequency, which AudioModOctaves applies to */
+    uint8_t unit;         /**< Unit of the member, a box_audio_unit_t */
 } box_audio_effect_param_desc_t;
 
 /** An effect component: its kind in the core and the member of each of its parameters */
@@ -40,10 +43,9 @@ typedef struct box_audio_effect_desc_t {
 
 /** What box.audio did with an effect entity, one with an effect component such as Reverb */
 typedef struct AudioEffectState {
-    uint8_t slot;           /**< Slot of the effect in the core plus 1, 0 when it has none */
-    bool refused;           /**< The error that every slot of the pool is taken was logged */
+    box_audio_slot_hold_t hold; /**< Its slot of the pool of the core, looked at in the frames
+                             *   an insert slot names it, logged when every slot is taken */
     bool twice;             /**< The error that two insert slots name it was logged */
-    uint32_t frame;         /**< Frame of the module in which an insert slot named it last */
     uint32_t twice_frame;   /**< Frame in which a second insert slot named it last */
     ecs_entity_t channel;   /**< Bus entity of the insert slot that names it */
     uint8_t bus;            /**< Index of that bus in the core */
@@ -56,7 +58,6 @@ typedef struct AudioEffectState {
 
 /** What box.audio sent for an effect slot of the core */
 typedef struct box_audio_effect_sent_t {
-    ecs_entity_t entity;    /**< Effect entity of the slot, 0 for a free slot */
     bool sent;              /**< The command was sent to the output */
     int32_t floats;         /**< Floats of memory the output gave the slot, 0 for none */
     uint32_t kind;          /**< Kind sent, BOX_AUDIO_EFFECT_NONE when off or bypassed */
@@ -151,7 +152,9 @@ uint32_t box_audio_module_effect_params(
     const void *ptr,
     float *params);
 
-/** Create the observer that keeps the effect component and kind of AudioEffectState.
+/** Create the observer that keeps the effect component and kind of AudioEffectState, and set
+ * the range and unit of each member of the effect components from the param of the core it
+ * is copied to.
  *
  * @param world The world
  */

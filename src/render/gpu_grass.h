@@ -8,6 +8,8 @@
 #define BOX_RENDER_GPU_GRASS_H
 
 #include "gpu.h"
+#include "packet_light.h"
+#include "packet_terrain.h"
 
 #ifdef BOX_RENDER_WGPU
 
@@ -40,26 +42,11 @@
  * blades culled by occlusion */
 #define BOX_GPU_GRASS_STATS (32u)
 
-/** Readbacks of the counts and timestamps in flight at most */
+/** Readbacks of the counts in flight at most */
 #define BOX_GPU_GRASS_READBACKS (4)
-
-/** Timestamps of the grass passes of a packet at most, a begin and an end per pass */
-#define BOX_GPU_GRASS_STAMPS (64)
-
-/** Bytes of the resolved timestamps of a packet, a multiple of the resolve alignment */
-#define BOX_GPU_GRASS_STAMP_BYTES (BOX_GPU_GRASS_STAMPS * sizeof(uint64_t))
-
-/** Bytes of a readback: the counts, then the timestamps */
-#define BOX_GPU_GRASS_READBACK_BYTES (BOX_GPU_GRASS_STATS + BOX_GPU_GRASS_STAMP_BYTES)
-
-/** Nanoseconds above which a measured pass is dropped as a stale timestamp */
-#define BOX_GPU_GRASS_MEASURE_MAX (1e9)
 
 /** Compute pipelines of the place shader: reset, place and finish */
 #define BOX_GPU_GRASS_PLACE_PASSES (3)
-
-/** Draw pipelines, one per color format and portal stencil test */
-#define BOX_GPU_GRASS_DRAWS (BOX_GPU_BLIT_FORMATS * 2)
 
 /** The params of a Grass in a view (GrassParams of grass.wgsl) */
 typedef struct box_gpu_grass_params_t {
@@ -118,25 +105,6 @@ typedef struct box_gpu_grass_blade_t {
 
 _Static_assert(sizeof(box_gpu_grass_blade_t) == 64, "GrassBlade of grass.wgsl");
 
-/** State of a readback of the counts and timestamps of a packet */
-typedef enum box_gpu_grass_read_state_t {
-    BOX_GPU_GRASS_FREE,             /**< Unused */
-    BOX_GPU_GRASS_RECORDING,        /**< The passes of the packet being rendered write into it */
-    BOX_GPU_GRASS_WRITTEN,          /**< Its counts copied, its timestamps resolved a packet
-                                     *   later */
-    BOX_GPU_GRASS_COPIED,           /**< Resolved and copied, not yet mapping */
-    BOX_GPU_GRASS_MAPPING,          /**< Waiting for the map */
-    BOX_GPU_GRASS_MAPPED,           /**< Mapped, the counts can be read */
-    BOX_GPU_GRASS_FAILED            /**< The map failed */
-} box_gpu_grass_read_state_t;
-
-/** A readback of the counts and timestamps of a packet */
-typedef struct box_gpu_grass_readback_t {
-    WGPUBuffer buffer;              /**< Mappable copy of the counts and timestamps */
-    int32_t state;                  /**< box_gpu_grass_read_state_t */
-    uint32_t stamps;                /**< Timestamps the passes wrote */
-} box_gpu_grass_readback_t;
-
 /** The buffers of a Grass entity */
 typedef struct box_gpu_grass_entity_t {
     box_render_grass_t grass;       /**< The Grass of the last packet */
@@ -144,9 +112,8 @@ typedef struct box_gpu_grass_entity_t {
     uint32_t capacity;              /**< Blades a level holds */
     WGPUBuffer blades;              /**< Blades, a range of capacity per level */
     WGPUBuffer counters;            /**< Indirect arguments of the levels and their blades */
-    WGPUBindGroup place_group;      /**< Binds them to the place pass */
-    WGPUBindGroup draw_group;       /**< Binds the blades to the draw */
-    WGPUBuffer group_params;        /**< Params ring the groups bind */
+    box_gpu_group_t place_group;    /**< Binds them to the place pass */
+    box_gpu_group_t draw_group;     /**< Binds the blades to the draw */
     uint64_t recorded;              /**< Recording of the last view that placed its blades */
     uint32_t offset;                /**< Offset of its params in that view */
     bool late;                      /**< That view placed them after its depth pyramid, culled
@@ -155,18 +122,12 @@ typedef struct box_gpu_grass_entity_t {
                                      *   the Grass casts no shadows */
     WGPUBuffer shadow_blades;       /**< Blades that cast shadows, a range per level */
     WGPUBuffer shadow_counters;     /**< Their indirect arguments and counts */
-    WGPUBindGroup shadow_place_group; /**< Binds them to the place pass */
-    WGPUBindGroup shadow_draw_group; /**< Binds them to the shadow draws */
+    box_gpu_group_t shadow_place_group; /**< Binds them to the place pass, no group when the
+                                     *   Grass casts no shadows */
+    box_gpu_group_t shadow_draw_group; /**< Binds them to the shadow draws */
     uint64_t shadow_recorded;       /**< Recording of the last view that placed them */
     box_gpu_grass_params_t shadow_params; /**< Params they were placed with */
 } box_gpu_grass_entity_t;
-
-/** A draw pipeline of a color format */
-typedef struct box_gpu_grass_pipeline_t {
-    WGPUTextureFormat format;       /**< Format of the color target */
-    bool portal;                    /**< Tests the portal region of the stencil */
-    WGPURenderPipeline pipeline;    /**< The pipeline */
-} box_gpu_grass_pipeline_t;
 
 /** The grass passes */
 typedef struct box_gpu_grass_t {
@@ -179,12 +140,10 @@ typedef struct box_gpu_grass_t {
     box_gpu_compute_set_t place;    /**< Reset writes the vertex counts and zeroes the blades,
                                      *   place places the blades of the patches and finish
                                      *   clamps the blades and adds the counts */
-    box_gpu_grass_pipeline_t draws[BOX_GPU_GRASS_DRAWS]; /**< Draw pipelines */
-    int32_t draw_count;             /**< Draw pipelines created */
-    WGPURenderPipeline shadow;      /**< Draws the blades that cast into a cascade or a spot
-                                     *   light tile */
-    WGPURenderPipeline shadow_point; /**< Draws them into an octant of a point light tile */
-    int32_t draw_revision;          /**< Revision of the shader of the draw pipelines */
+    box_gpu_pipeline_set_t draws;   /**< Draw pipeline per color format */
+    box_gpu_pipeline_set_t shadows; /**< Draw the blades that cast into a cascade or a spot light
+                                     *   tile, variant 0, or an octant of a point light tile,
+                                     *   variant 1 */
     WGPUBindGroupLayout empty_layout; /**< Layout of the empty group 0 of the shadow draws */
     WGPUBindGroup empty_group;      /**< The empty group 0 of the shadow draws */
     WGPUPipelineLayout shadow_pipeline_layout; /**< Empty group, then draw_layout */
@@ -205,9 +164,7 @@ typedef struct box_gpu_grass_t {
     bool active;                    /**< The packet has a Grass */
     bool shadows_late;              /**< The view of the last recording places the blades that
                                      *   cast in its late compute pass */
-    WGPUQuerySet queries;           /**< Timestamps per readback, NULL without the feature */
-    WGPUBuffer resolve;             /**< Resolved timestamps */
-    box_gpu_grass_readback_t readbacks[BOX_GPU_GRASS_READBACKS]; /**< Count copies */
+    box_gpu_readback_t readbacks[BOX_GPU_GRASS_READBACKS]; /**< Copies of the counts */
     int32_t current;                /**< Readback of the packet being rendered, -1 for none */
 } box_gpu_grass_t;
 
@@ -222,13 +179,6 @@ WGPUBuffer box_gpu_grass_buffer(
     box_gpu_t *gpu,
     uint64_t size,
     WGPUBufferUsage usage);
-
-/** Release the draw pipelines, which are created again with the current draw shader.
- *
- * @param s The grass passes
- */
-void box_gpu_grass_draw_reset(
-    box_gpu_grass_t *s);
 
 /** Make the compute pipelines match the place shader, requested until each exists.
  *
@@ -257,26 +207,14 @@ uint32_t box_gpu_grass_params(
     uint32_t capacity,
     box_gpu_grass_params_t *out);
 
-/** Get the timestamp writes of a grass pass when there is room for its timestamps.
- *
- * @param s The grass passes
- * @param writes Receives the writes
- * @return writes, NULL when the pass is not timed
- */
-const WGPUPassTimestampWrites* box_gpu_grass_writes(
-    box_gpu_grass_t *s,
-    WGPUPassTimestampWrites *writes);
-
-/** Begin the compute pass of a view, timed when there is room for its timestamps.
+/** Begin the compute pass of a view, whose GPU time the profile adds to the grass time.
  *
  * @param gpu The backend
- * @param s The grass passes
  * @param encoder The encoder
  * @return The pass
  */
 WGPUComputePassEncoder box_gpu_grass_pass(
     box_gpu_t *gpu,
-    box_gpu_grass_t *s,
     WGPUCommandEncoder encoder);
 
 /** Record the reset, place and finish dispatches of a placement of the blades of a Grass.
@@ -387,8 +325,9 @@ void box_gpu_grass_begin(
     box_gpu_t *gpu,
     const box_render_packet_t *packet);
 
-/** End the grass work of a packet: copy its blade counts and the timestamps of its passes into
- * a readback, mapped a packet later.
+/** End the grass work of a packet: copy its blade counts into a readback, marked copied by the
+ * next packet and mapped by the one after, when the GPU finished the copy, so every packet
+ * reads one back.
  *
  * @param gpu The backend
  * @param packet The packet

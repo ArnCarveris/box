@@ -41,90 +41,6 @@ static void box_cmd_meter_name(
     ecs_os_free(path);
 }
 
-/** Find a bus by its path from the scope of the session, else by its name.
- *
- * @param world The world
- * @param name The path, the name or master
- * @param master The master entity
- * @return The bus, 0 with an error logged when there is none
- */
-static ecs_entity_t box_cmd_meter_find(
-    ecs_world_t *world,
-    const char *name,
-    ecs_entity_t master)
-{
-    ecs_entity_t result = 0;
-    ecs_iter_t it;
-    int32_t i;
-    if (!ecs_os_strcmp(name, "master")) {
-        result = master;
-        goto done;
-    }
-
-    result = ecs_lookup_path_w_sep(world, box_command_scope(world), name, ".", NULL, true);
-    if (result && ecs_has(world, result, AudioBus)) {
-        goto done;
-    }
-
-    result = 0;
-    it = ecs_each(world, AudioBus);
-    while (ecs_each_next(&it)) {
-        for (i = 0; i < it.count; i ++) {
-            const char *n = ecs_get_name(world, it.entities[i]);
-            if (!result && n && !ecs_os_strcmp(n, name)) {
-                result = it.entities[i];
-            }
-        }
-    }
-
-    if (!result) {
-        ecs_err("no bus '%s'", name);
-    }
-
-done:
-    return result;
-}
-
-/** Parse bars=a..b or bars=a.
- *
- * @param arg The argument
- * @param span Receives the bars
- * @return Zero on success, nonzero with an error logged
- */
-static int box_cmd_meter_bars(
-    const char *arg,
-    box_cmd_meter_span_t *span)
-{
-    const char *ptr = arg + 5;
-    char *end = NULL;
-    long a = strtol(ptr, &end, 10), b = a;
-    int result = -1;
-    if (end == ptr) {
-        goto error;
-    }
-
-    if (end[0] == '.' && end[1] == '.') {
-        ptr = end + 2;
-        b = strtol(ptr, &end, 10);
-        if (end == ptr) {
-            goto error;
-        }
-    }
-
-    if (end[0] || a < 1 || b < a || b > 100000) {
-        goto error;
-    }
-
-    span->first = (int32_t)a;
-    span->last = (int32_t)b;
-    result = 0;
-    goto done;
-error:
-    ecs_err("invalid bars '%s', expected bars=a..b with 1 <= a <= b", arg + 5);
-done:
-    return result;
-}
-
 /** Seek the transport to the first bar of a span and play, and get its seconds.
  *
  * @param world The world
@@ -183,7 +99,7 @@ static char* box_cmd_meter_start(
     const char **argv)
 {
     const box_audio_meter_job_t *job = box_audio_meter_job_get(world);
-    ecs_entity_t master = ecs_lookup(world, "box.audio.master");
+    ecs_entity_t master = box_audio_module_get(world)->master;
     ecs_entity_t channels[BOX_AUDIO_METER_JOB_MAX];
     box_cmd_meter_span_t span = {0};
     ecs_strbuf_t buf = ECS_STRBUF_INIT, section = ECS_STRBUF_INIT;
@@ -200,7 +116,7 @@ static char* box_cmd_meter_start(
 
         number = strtod(arg, &end);
         if (!ecs_os_strncmp(arg, "bars=", 5)) {
-            if (box_cmd_meter_bars(arg, &span)) {
+            if (box_cmd_option_bars(arg + 5, &span.first, &span.last)) {
                 goto error;
             }
         } else if (end != arg && !end[0]) {
@@ -213,8 +129,9 @@ static char* box_cmd_meter_start(
             span.seconds = number;
             has_seconds = true;
         } else if (count < BOX_AUDIO_METER_JOB_MAX) {
-            channels[count] = box_cmd_meter_find(world, arg, master);
+            channels[count] = box_cmd_audio_find(world, arg, ecs_id(AudioBus));
             if (!channels[count]) {
+                ecs_err("no bus '%s'", arg);
                 goto error;
             }
 
@@ -354,7 +271,7 @@ static char* box_cmd_meter_table(
     ecs_world_t *world,
     const box_audio_meter_job_t *job)
 {
-    ecs_entity_t master = ecs_lookup(world, "box.audio.master");
+    ecs_entity_t master = box_audio_module_get(world)->master;
     ecs_strbuf_t buf = ECS_STRBUF_INIT;
     ecs_entity_t loudest = 0;
     float loudest_peak = BOX_AUDIO_ANALYZE_FLOOR;

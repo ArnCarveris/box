@@ -35,6 +35,7 @@
 #include "include/grass.wgsl"
 #include "include/grass_field.wgsl"
 #include "include/math.wgsl"
+#include "include/hiz_test.wgsl"
 
 // The indirect draw arguments of each level, vertex count, instance count, first vertex and
 // first instance, then the blades placed per level (box_gpu_grass_counters_t)
@@ -180,38 +181,6 @@ fn grass_sphere_visible(planes: array<vec4f, 4>, c: vec3f, r: f32) -> bool {
     return true;
 }
 
-// Whether a rectangle of the screen (uv) whose nearest depth (the largest with reversed Z) is
-// given is behind the depth pyramid of the view, as occluded of cull.wgsl does: the finest level
-// whose texels are a third of the rectangle covers it with at most four by four texels, and it is
-// hidden when its nearest depth is farther than the farthest they hold. A rectangle in front of
-// the near plane hides nothing.
-fn grass_hidden(lo: vec2f, hi: vec2f, depth: f32) -> bool {
-    let a = clamp(lo, vec2f(0.0), vec2f(1.0));
-    let b = clamp(hi, vec2f(0.0), vec2f(1.0));
-    if (depth >= 1.0 || any(b < a)) {
-        return false;
-    }
-
-    let size = vec2f(params.hiz.xy);
-    let span = max((b.x - a.x) * size.x, (b.y - a.y) * size.y);
-    let level = min(u32(max(ceil(log2(span / 3.0)), 0.0)), params.hiz.z - 1u);
-    let dims = max(params.hiz.xy >> vec2u(level), vec2u(1u));
-    let ta = min(vec2u(a * vec2f(dims)), dims - 1u);
-    let tb = min(vec2u(b * vec2f(dims)), dims - 1u);
-    if (any(tb - ta > vec2u(3u))) {
-        return false;
-    }
-
-    var far = 1.0;
-    for (var y = ta.y; y <= tb.y; y++) {
-        for (var x = ta.x; x <= tb.x; x++) {
-            far = min(far, textureLoad(pyramid, vec2u(x, y), i32(level)).r);
-        }
-    }
-
-    return depth < far;
-}
-
 // Whether a box is behind the depth pyramid of the view: its eight corners give its screen
 // rectangle and nearest depth. A box that reaches behind the camera, or a view without a pyramid,
 // hides nothing.
@@ -236,7 +205,7 @@ fn grass_occluded(lo: vec3f, hi: vec3f) -> bool {
         depth = max(depth, ndc.z);
     }
 
-    return grass_hidden(a, b, depth);
+    return hiz_hidden(a, b, depth, params.hiz);
 }
 
 // Whether a sphere is behind the depth pyramid of the view, cheaper than the box around it: each
@@ -360,7 +329,7 @@ fn grass_clump(xz: vec2f) -> GrassClump {
         for (var x = -1; x <= 1; x++) {
             let n = cell + vec2i(x, y);
             let h = grass_cell_hash(n, SALT_CLUMP, params.config.z);
-            let center = vec2f(n) + vec2f(grass_unit(h), grass_unit(grass_hash(h)));
+            let center = vec2f(n) + vec2f(grass_unit(h), grass_unit(hash_pcg(h)));
             let d = length(q - center);
             if (d < out.distance) {
                 out = GrassClump(h, d);
@@ -392,16 +361,16 @@ fn grass_blade(at_patch: vec2i, lo: vec2f, c: vec2i, first: vec2i, k: u32,
     var out: GrassPlaced;
     let seed = params.config.z;
     let h0 = grass_cell_hash(c, SALT_PLACE, seed);
-    let h1 = grass_hash(h0);
-    let h2 = grass_hash(h1);
-    let h3 = grass_hash(h2);
-    let h4 = grass_hash(h3);
-    let h5 = grass_hash(h4);
-    let h6 = grass_hash(h5);
-    let h7 = grass_hash(h6);
-    let h8 = grass_hash(h7);
-    let h9 = grass_hash(h8);
-    let h10 = grass_hash(h9);
+    let h1 = hash_pcg(h0);
+    let h2 = hash_pcg(h1);
+    let h3 = hash_pcg(h2);
+    let h4 = hash_pcg(h3);
+    let h5 = hash_pcg(h4);
+    let h6 = hash_pcg(h5);
+    let h7 = hash_pcg(h6);
+    let h8 = hash_pcg(h7);
+    let h9 = hash_pcg(h8);
+    let h10 = hash_pcg(h9);
     let offset = (vec2f(c - first) + vec2f(grass_unit(h0), grass_unit(h1))) * params.corner.w;
     var y = params.ground.z;
     var weight = 1.0;
@@ -466,13 +435,13 @@ fn grass_blade(at_patch: vec2i, lo: vec2f, c: vec2i, first: vec2i, k: u32,
     let world = (vec2f(c) + vec2f(grass_unit(h0), grass_unit(h1))) * params.corner.w;
     let clump = grass_clump(world);
     let follow = saturate(params.shape.y);
-    let ch1 = grass_hash(clump.hash ^ SALT_CLUMP);
-    let ch2 = grass_hash(ch1);
-    let ch3 = grass_hash(ch2);
-    let ch4 = grass_hash(ch3);
-    let ch5 = grass_hash(ch4);
-    let ch6 = grass_hash(ch5);
-    let h11 = grass_hash(h10);
+    let ch1 = hash_pcg(clump.hash ^ SALT_CLUMP);
+    let ch2 = hash_pcg(ch1);
+    let ch3 = hash_pcg(ch2);
+    let ch4 = hash_pcg(ch3);
+    let ch5 = hash_pcg(ch4);
+    let ch6 = hash_pcg(ch5);
+    let h11 = hash_pcg(h10);
     let variation = grass_field_variation(world, params.shape.z);
 
     // Taller blades toward the center of a clump, all of them as tall as their clump

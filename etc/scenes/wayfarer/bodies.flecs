@@ -1,0 +1,625 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.texture
+using box.light
+using box.movement
+using box.transition
+using state
+using assets
+
+state {
+  fn lin(c: f32) -> f32 {
+    pow(c / 255.0, 2.2)
+  }
+}
+
+assets {
+  template TerranTex {
+    prop seed: i32 = 1
+    prop hue: Rgb = {90, 160, 110}
+
+    swirl { nodes.Noise: {channels: 3, frequency: 1.4, octaves: 2, seed: seed * 16 + 2} }
+    warped { nodes.Warp: {offset: swirl, amount_value: 0.9} }
+    height { nodes.Noise: {coords: warped, frequency: 1.6, octaves: 6, gain: 0.52, seed: seed * 16 + 1} }
+    land {
+      nodes.Ramp: {input: height, keys: [
+        {0.2, {8, 22, 52}}, {0.44, {14, 52, 96}}, {0.5, {36, 104, 138}},
+        {0.515, {hue.r * 0.9 + 40, hue.g * 0.8 + 40, hue.b * 0.5 + 30}},
+        {0.6, {hue.r * 0.7, hue.g * 0.75, hue.b * 0.45}},
+        {0.72, {hue.r * 0.55 + 30, hue.g * 0.5 + 28, hue.b * 0.4 + 26}},
+        {0.82, {222, 226, 232}}
+      ]}
+    }
+    lat { nodes.Split: {input: warped, channel: ChannelG} }
+    abs_lat { nodes.Abs: {input: lat} }
+    polar { nodes.Smoothstep: {input: abs_lat, edge0_value: {0.78, 0, 0, 0}, edge1_value: {0.86, 0, 0, 0}} }
+    capped { nodes.Mix: {a: land, b_value: {0.86, 0.9, 0.95, 1}, factor: polar} }
+    stretch { nodes.Transform: {coords: warped, scale: {1, 2.4, 1}} }
+    vapor { nodes.Noise: {coords: stretch, frequency: 3, octaves: 5, gain: 0.6, seed: seed * 16 + 7} }
+    cover { nodes.Smoothstep: {input: vapor, edge0_value: {0.52, 0, 0, 0}, edge1_value: {0.72, 0, 0, 0}} }
+    out { nodes.Mix: {a: capped, b_value: {0.92, 0.94, 0.97, 1}, factor: cover} }
+    Graph: {output: out, width: 512, height: 256, domain: DomainSphere}
+  }
+
+  template GiantTex {
+    prop seed: i32 = 1
+    prop hue: Rgb = {200, 170, 130}
+
+    dir { nodes.Coords: {} }
+    swirl { nodes.Noise: {channels: 3, frequency: 2.5, octaves: 2, seed: seed * 16 + 5} }
+    swirled { nodes.Warp: {offset: swirl, amount_value: 0.22} }
+    lat { nodes.Split: {input: swirled, channel: ChannelG} }
+    line { nodes.Combine: {r_value: 3, g: lat, b_value: 5, a_value: 1} }
+    line_noise { nodes.Noise: {coords: line, frequency: 3, octaves: 3, seed: seed * 16 + 3} }
+    offs { nodes.Remap: {input: line_noise, from_min: 0, from_max: 1, to_min: -0.4, to_max: 0.4} }
+    band_lat { nodes.Add: {a: lat, b: offs} }
+    phase { nodes.Multiply: {a: band_lat, b_value: {13, 0, 0, 0}} }
+    wave { nodes.Sin: {input: phase} }
+    stretched { nodes.Transform: {coords: swirled, scale: {1, 5, 1}} }
+    turb { nodes.Noise: {coords: stretched, frequency: 3, octaves: 5, gain: 0.55, seed: seed * 16 + 6} }
+    eddies { nodes.Remap: {input: turb, from_min: 0.3, from_max: 0.7, to_min: -0.35, to_max: 0.35} }
+    mixed { nodes.Add: {a: wave, b: eddies} }
+    color {
+      nodes.Ramp: {input: mixed, keys: [
+        {-1, {hue.r * 0.45, hue.g * 0.38, hue.b * 0.34}},
+        {-0.4, {hue.r * 0.72, hue.g * 0.62, hue.b * 0.55}},
+        {0.1, {hue.r * 0.95, hue.g * 0.88, hue.b * 0.78}},
+        {0.6, {min(255, hue.r * 1.1 + 20), min(255, hue.g * 1.08 + 22), min(255, hue.b * 1.05 + 26)}},
+        {1.1, {240, 232, 220}}
+      ]}
+    }
+    storm_coords { nodes.Transform: {scale: {1, 2.2, 1}} }
+    cells { nodes.Cells: {coords: storm_coords, count: 40, jitter: 0.8, seed: seed * 16 + 4} }
+    cd { nodes.Split: {input: cells, channel: ChannelR} }
+    pick { nodes.Split: {input: cells, channel: ChannelB} }
+    core { nodes.Smoothstep: {input: cd, edge0_value: {0.4, 0, 0, 0}, edge1_value: {0.3, 0, 0, 0}} }
+    picked { nodes.Step: {input_value: {0.18, 0, 0, 0}, edge: pick} }
+    storm { nodes.Multiply: {a: core, b: picked} }
+    out { nodes.Mix: {a: color, b_value: {0.95, 0.82, 0.7, 1}, factor: storm} }
+    Graph: {output: out, width: 512, height: 256, domain: DomainSphere}
+  }
+
+  template BarrenTex {
+    prop seed: i32 = 1
+    prop hue: Rgb = {170, 160, 150}
+
+    base { nodes.Noise: {frequency: 3, octaves: 6, gain: 0.55, seed: seed * 16 + 1} }
+    cells { nodes.Cells: {count: 90, jitter: 1, seed: seed * 16 + 2} }
+    cd { nodes.Split: {input: cells, channel: ChannelR} }
+    rim { nodes.Smoothstep: {input: cd, edge0_value: {0.22, 0, 0, 0}, edge1_value: {0.3, 0, 0, 0}} }
+    bowl { nodes.Smoothstep: {input: cd, edge0_value: {0.3, 0, 0, 0}, edge1_value: {0.05, 0, 0, 0}} }
+    lift { nodes.Multiply: {a: rim, b_value: {0.12, 0, 0, 0}} }
+    sink { nodes.Multiply: {a: bowl, b_value: {0.2, 0, 0, 0}} }
+    h0 { nodes.Add: {a: base, b: lift} }
+    height { nodes.Subtract: {a: h0, b: sink} }
+    out {
+      nodes.Ramp: {input: height, keys: [
+        {0.1, {hue.r * 0.3, hue.g * 0.3, hue.b * 0.32}},
+        {0.4, {hue.r * 0.62, hue.g * 0.6, hue.b * 0.6}},
+        {0.62, {hue.r * 0.9, hue.g * 0.88, hue.b * 0.86}},
+        {0.85, {min(255, hue.r + 40), min(255, hue.g + 40), min(255, hue.b + 44)}}
+      ]}
+    }
+    Graph: {output: out, width: 512, height: 256, domain: DomainSphere}
+  }
+
+  template BarrenNormal {
+    prop seed: i32 = 1
+
+    base { nodes.Noise: {frequency: 3, octaves: 6, gain: 0.55, seed: seed * 16 + 1} }
+    cells { nodes.Cells: {count: 90, jitter: 1, seed: seed * 16 + 2} }
+    cd { nodes.Split: {input: cells, channel: ChannelR} }
+    rim { nodes.Smoothstep: {input: cd, edge0_value: {0.22, 0, 0, 0}, edge1_value: {0.3, 0, 0, 0}} }
+    bowl { nodes.Smoothstep: {input: cd, edge0_value: {0.3, 0, 0, 0}, edge1_value: {0.05, 0, 0, 0}} }
+    lift { nodes.Multiply: {a: rim, b_value: {0.12, 0, 0, 0}} }
+    sink { nodes.Multiply: {a: bowl, b_value: {0.2, 0, 0, 0}} }
+    h0 { nodes.Add: {a: base, b: lift} }
+    height { nodes.Subtract: {a: h0, b: sink} }
+    normal { nodes.Normal: {height: height, strength: 5} }
+    Graph: {output: normal, width: 512, height: 256, domain: DomainSphere, format: GraphLinear}
+  }
+
+  template PlasmaTex {
+    prop seed: i32 = 1
+    prop hue: Rgb = {255, 210, 150}
+
+    t { nodes.Time: {scale: 0.06} }
+    swirl { nodes.Noise: {channels: 3, frequency: 3, octaves: 2, seed: seed * 16 + 2, evolve: t} }
+    warped { nodes.Warp: {offset: swirl, amount_value: 0.5} }
+    cells { nodes.Cells: {coords: warped, count: 220, jitter: 1, seed: seed * 16 + 3} }
+    cd { nodes.Split: {input: cells, channel: ChannelR} }
+    gran { nodes.Remap: {input: cd, from_min: 0, from_max: 0.6, to_min: 1, to_max: 0.25, clamp: true} }
+    churn { nodes.Noise: {coords: warped, frequency: 6, octaves: 4, seed: seed * 16 + 5, evolve: t} }
+    heat { nodes.Multiply: {a: gran, b: churn} }
+    out {
+      nodes.Ramp: {input: heat, keys: [
+        {0, {hue.r * 0.5, hue.g * 0.28, hue.b * 0.18}},
+        {0.22, {hue.r * 0.9, hue.g * 0.6, hue.b * 0.4}},
+        {0.45, {min(255, hue.r + 30), min(255, hue.g + 20), min(255, hue.b + 10)}},
+        {0.8, {255, 250, 240}}
+      ]}
+    }
+    Graph: {output: out, width: 256, height: 128, domain: DomainSphere, rate: 20}
+  }
+
+  template SwirlTex {
+    t { nodes.Time: {scale: 0.35} }
+    uv { nodes.Coords: {} }
+    centered { nodes.Subtract: {a: uv, b_value: {0.5, 0.5, 0, 0}} }
+    flat { nodes.Multiply: {a: centered, b_value: {1, 1, 0, 0}} }
+    r { nodes.Length: {input: flat} }
+    n { nodes.Noise: {coords: uv, frequency: 5, octaves: 4, fractal: NoiseRidged, seed: 9, evolve: t} }
+    fade { nodes.Smoothstep: {input: r, edge0_value: {0.5, 0, 0, 0}, edge1_value: {0.1, 0, 0, 0}} }
+    bright { nodes.Multiply: {a: n, b: fade} }
+    out { nodes.Ramp: {input: bright, keys: [{0, {0, 0, 0}}, {0.4, {30, 90, 160}}, {0.8, {150, 220, 255}}, {1, {255, 255, 255}}]} }
+    Graph: {output: out, width: 256, height: 256, rate: 24}
+  }
+
+  template PlanetGlobe {
+    prop style: i32 = 0
+    prop seed: i32 = 1
+    prop hue: Rgb = {255, 255, 255}
+    prop radius: f32 = 10
+    prop tilt: f32 = 0.3
+
+    Position: {0, 0, 0}
+
+    tex {}
+    bump {}
+
+    if style == 0 {
+      TerranTex tex(seed: seed, hue: hue)
+    } else if style == 1 {
+      GiantTex tex(seed: seed, hue: hue)
+    } else {
+      BarrenTex tex(seed: seed, hue: hue)
+      BarrenNormal bump(seed: seed)
+    }
+
+    axis {
+      Position: {0, 0, 0}
+      Rotation: {0, 0, tilt}
+
+      globe {
+        Position: {0, 0, 0}
+        Sphere: {radius: radius, segments: 64, smooth: true}
+        Rgb: {255, 255, 255}
+        PbrMaterial: {roughness: style == 1 ? 0.75 : 0.8}
+
+        if style == 2 {
+          PbrTextures: {albedo: tex, normal: bump}
+        } else {
+          PbrTextures: {albedo: tex}
+        }
+
+        Fresnel: {
+          color: {min(255, hue.r * 0.6 + 90), min(255, hue.g * 0.7 + 90), min(255, hue.b * 0.8 + 100)},
+          strength: style == 2 ? 0.3 : 0.9,
+          power: style == 2 ? 4 : 3
+        }
+        AngularVelocity: {0, 0.12 + seed % 5 * 0.03, 0}
+      }
+
+      if style == 1 {
+        ring_far {
+          Position: {0, 0, 0}
+          Rotation: {0.32, 0, 0}
+          Tube: {segments: 96, smooth: true, length: 0.02, radius: radius * 1.95, thickness: radius * 0.55}
+          Rgb: {hue.r * 0.7, hue.g * 0.66, hue.b * 0.62}
+          PbrMaterial: {roughness: 0.9}
+          Opacity: {0.42}
+          BackFaceMode: {BackFacePlain}
+        }
+      }
+    }
+  }
+
+  template StarGlobe {
+    prop hue: Rgb = {255, 220, 160}
+    prop radius: f32 = 16
+    prop seed: i32 = 1
+    prop light: f32 = 1
+
+    Position: {0, 0, 0}
+
+    PlasmaTex plasma(seed: seed, hue: hue)
+
+    globe {
+      Position: {0, 0, 0}
+      Sphere: {radius: radius, segments: 48, smooth: true}
+      Rgb: {0, 0, 0}
+      PbrTextures: {emissive: plasma}
+      Emissive: {strength: 4, color: {255, 255, 255}}
+      AngularVelocity: {0, 0.05, 0}
+    }
+
+    if light > 0 {
+      lamp {
+        Position: {0, 0, 60}
+        PointLight: {intensity: 220000 * light, range: 4000}
+        Rgb: {min(255, hue.r * 0.5 + 128), min(255, hue.g * 0.5 + 128), min(255, hue.b * 0.5 + 128)}
+      }
+    }
+  }
+
+  template HullMetal {
+    prop tone: f32 = 1
+
+    Rgb: {150 * tone, 158 * tone, 170 * tone}
+    PbrMaterial: {metallic: 0.85, roughness: 0.34}
+  }
+
+  template StationModel {
+    prop size: f32 = 14
+    prop hue: Rgb = {220, 236, 250}
+
+    Position: {0, 0, 0}
+
+    frame {
+      Position: {0, 0, 0}
+      Rotation: {0.55, 0, 0.35}
+      Scale: {size, size, size}
+
+      wheel {
+        Position: {0, 0, 0}
+        AngularVelocity: {0, 0.35, 0}
+
+        rim {
+          Position: {0, 0, 0}
+          Torus: {segments: 48, rings: 10, smooth: true, radius: 1, tube: 0.13}
+          HullMetal: {}
+        }
+
+        lights {
+          Position: {0, 0, 0}
+          Torus: {segments: 48, rings: 6, smooth: true, radius: 1, tube: 0.06}
+          Scale: {1.02, 0.6, 1.02}
+          Rgb: hue
+          Emissive: {strength: 1.6, color: hue}
+        }
+
+        for i in 0..4 {
+          "spoke_{i}" {
+            Position: {cos(i * PI / 2) * 0.5, 0, sin(i * PI / 2) * 0.5}
+            Rotation: {0, 0 - i * PI / 2, 0}
+            Box: {1, 0.07, 0.07}
+            HullMetal: {tone: 0.8}
+          }
+        }
+      }
+
+      hub {
+        Position: {0, 0, 0}
+        Cylinder: {segments: 16, smooth: true, length: 1.5, radius: 0.2}
+        HullMetal: {tone: 1.1}
+      }
+
+      dish {
+        Position: {0, 0.86, 0}
+        Frustum: {segments: 16, smooth: true, length: 0.18, radius_bottom: 0.12, radius_top: 0.4}
+        HullMetal: {tone: 1.2}
+      }
+
+      beacon {
+        Position: {0, -0.85, 0}
+        IcoSphere: {radius: 0.11, segments: 1}
+        Rgb: {255, 120, 90}
+        Emissive: {strength: 3, color: {255, 120, 90}}
+      }
+    }
+  }
+
+  template GateModel {
+    prop size: f32 = 16
+    prop hue: Rgb = {120, 200, 255}
+    prop power: f32 = 0.3
+
+    Position: {0, 0, 0}
+
+    frame {
+      Position: {0, 0, 0}
+      Rotation: {0.62, 0, 0}
+      Scale: {size, size, size}
+
+      for i in 0..6 {
+        const a = i * PI / 3
+
+        "pylon_{i}" {
+          Position: {cos(a), 0, sin(a)}
+          Rotation: {0, 0 - a, 0}
+          Box: {0.36, 0.42, 0.34}
+          Bevel: {radius: 0.05, segments: 1}
+          HullMetal: {tone: 0.9}
+        }
+
+        "lamp_{i}" {
+          Position: {cos(a) * 0.8, 0, sin(a) * 0.8}
+          IcoSphere: {radius: 0.07, segments: 1}
+          Rgb: hue
+          Emissive: {strength: 1 + power * 3, color: hue}
+        }
+      }
+
+      hoop {
+        Position: {0, 0, 0}
+        Torus: {segments: 64, rings: 10, smooth: true, radius: 1, tube: 0.07}
+        HullMetal: {tone: 0.7}
+      }
+
+      field {
+        Position: {0, 0, 0}
+        Torus: {segments: 64, rings: 6, smooth: true, radius: 0.8, tube: 0.025}
+        Rgb: hue
+        Emissive: {strength: 1 + power * 4, color: hue}
+        Transition: [Emissive: {duration: 0.6}]
+      }
+
+      SwirlTex swirl_tex()
+
+      vortex {
+        Position: {0, 0, 0}
+        Rotation: {PI / 2, 0, 0}
+        Quad: {1.6, 1.6}
+        Rgb: {0, 0, 0}
+        PbrTextures: {emissive: swirl_tex}
+        Emissive: {strength: 0.08 + power * 1.6, color: hue}
+        BlendMode: Additive
+        BackFaceMode: {BackFacePlain}
+        AngularVelocity: {0, 0, 0.6}
+        Transition: [Emissive: {duration: 0.6}]
+      }
+    }
+  }
+
+  template DerelictModel {
+    prop size: f32 = 12
+    prop hue: Rgb = {230, 150, 90}
+
+    Position: {0, 0, 0}
+
+    tumble {
+      Position: {0, 0, 0}
+      Scale: {size, size, size}
+      AngularVelocity: {0.05, 0.11, 0.03}
+
+      keel {
+        Position: {0, 0, 0}
+        Rotation: {0.2, 0.3, 0.1}
+        Box: {0.5, 0.4, 1.7}
+        Bevel: {radius: 0.08, segments: 1}
+        HullMetal: {tone: 0.55}
+      }
+
+      bow {
+        Position: {0.1, 0.1, 1.15}
+        Rotation: {0.4, 0.2, 0.5}
+        TrianglePrism: {0.6, 0.7, 0.4}
+        HullMetal: {tone: 0.5}
+      }
+
+      shard_a {
+        Position: {0.9, -0.3, -0.4}
+        Rotation: {1.1, 0.4, 0.9}
+        Box: {0.5, 0.08, 0.7}
+        HullMetal: {tone: 0.45}
+      }
+
+      shard_b {
+        Position: {-0.8, 0.4, 0.6}
+        Rotation: {0.3, 1.4, 0.2}
+        Box: {0.3, 0.06, 0.5}
+        HullMetal: {tone: 0.5}
+      }
+
+      wound {
+        Position: {0.2, 0.05, -0.85}
+        IcoSphere: {radius: 0.2, segments: 1}
+        Rgb: hue
+        Emissive: {strength: 2.5, color: hue}
+      }
+    }
+  }
+
+  template AnomalyModel {
+    prop size: f32 = 12
+    prop hue: Rgb = {200, 140, 255}
+
+    Position: {0, 0, 0}
+
+    core {
+      Position: {0, 0, 0}
+      IcoSphere: {radius: size * 0.42, segments: 1}
+      Rgb: hue
+      Emissive: {strength: 2.2, color: hue}
+      AngularVelocity: {0.3, 0.5, 0.2}
+    }
+
+    for i in 0..3 {
+      "orbit_{i}" {
+        Position: {0, 0, 0}
+        Rotation: {0.6 + i * 1.05, i * 0.9, 0}
+        AngularVelocity: {0, 0.8 - i * 0.5, 0}
+        Torus: {segments: 48, rings: 6, smooth: true, radius: size * (0.8 + i * 0.16), tube: size * 0.03}
+        Rgb: hue
+        Emissive: {strength: 1.2, color: hue}
+      }
+    }
+  }
+
+  template LaneRing {
+    prop angle: f32 = 0
+    prop lit: f32 = 0
+    prop hue: Rgb = {120, 255, 200}
+    prop delay: f32 = 0
+
+    Rotation: {0, 0, angle}
+
+    tilt {
+      Position: {0, 0, 0}
+      Rotation: {0, 0.55, 0}
+
+      ring {
+        Position: {0, 0, 0}
+        Rotation: {0, 0, PI / 2}
+        Torus: {segments: 32, rings: 8, smooth: true, radius: 6, tube: 0.9}
+        HullMetal: {tone: 0.45}
+      }
+
+      glow {
+        Position: {0, 0, 0}
+        Rotation: {0, 0, PI / 2}
+        Torus: {segments: 32, rings: 6, smooth: true, radius: 5.1, tube: 0.4}
+        Rgb: dim(hue, 0.3 + lit * 0.7)
+        Emissive: {strength: 0.15 + lit * 2.5, color: hue}
+        Transition: [Emissive: {duration: 0.4, delay: delay}]
+      }
+    }
+  }
+
+  template Rock {
+    prop radius: f32 = 2
+    prop spin: f32 = 0.2
+    prop tone: f32 = 1
+
+    IcoSphere: {radius: radius, segments: 1}
+    Rgb: {120 * tone, 110 * tone, 102 * tone}
+    PbrMaterial: {roughness: 0.9}
+    AngularVelocity: {spin, spin * 0.7, spin * 0.3}
+  }
+
+  ship_profile {
+    Path2D: {start: {0, -1.0}, segments: [
+      {kind: Line, end: {0.13, -0.98}},
+      {kind: CatmullRom, end: {0.19, -0.62}},
+      {kind: CatmullRom, end: {0.2, -0.05}},
+      {kind: CatmullRom, end: {0.15, 0.5}},
+      {kind: CatmullRom, end: {0.07, 0.88}},
+      {kind: CatmullRom, end: {0.012, 1.08}},
+      {kind: Line, end: {0, 1.09}}
+    ]}
+  }
+
+  wing_outline {
+    Path2D: {start: {-1.0, -0.5}, closed: true, segments: [
+      {kind: Line, end: {-0.92, -0.38}},
+      {kind: Line, end: {-0.16, 0.42}},
+      {kind: Line, end: {0.16, 0.42}},
+      {kind: Line, end: {0.92, -0.38}},
+      {kind: Line, end: {1.0, -0.5}},
+      {kind: Line, end: {0.62, -0.56}},
+      {kind: Line, end: {0, -0.28}},
+      {kind: Line, end: {-0.62, -0.56}}
+    ]}
+  }
+
+  wing_profile { Profile2D: {outer: wing_outline} }
+
+  template ShipModel {
+    prop thrust: f32 = 0.5
+    prop accent: Rgb = {120, 255, 210}
+    prop flame: Rgb = {255, 170, 90}
+
+    hull {
+      Position: {0, 0, 0}
+      Rotation: {PI / 2, 0, 0}
+      Lathe: {profile: ship_profile, segments: 32, rings: 32, cap_start: true, cap_end: true}
+      Scale: {1, 1, 0.66}
+      Rgb: {70, 78, 92}
+      PbrMaterial: {metallic: 0.8, roughness: 0.3}
+      ClearCoat: {strength: 0.8, roughness: 0.1}
+    }
+
+    spine {
+      Position: {0, 0.11, -0.2}
+      Box: {0.09, 0.06, 1.05}
+      Bevel: {radius: 0.025, segments: 2}
+      Rgb: {225, 230, 236}
+      PbrMaterial: {metallic: 0.3, roughness: 0.35}
+      ClearCoat: {strength: 1, roughness: 0.05}
+    }
+
+    canopy {
+      Position: {0, 0.1, 0.42}
+      Scale: {0.1, 0.075, 0.3}
+      Sphere: {radius: 1, segments: 32, smooth: true}
+      Rgb: {10, 18, 28}
+      PbrMaterial: {metallic: 0.6, roughness: 0.04}
+      ClearCoat: {strength: 1, roughness: 0.02}
+      Emissive: {strength: 0.12, color: accent}
+    }
+
+    wings {
+      Position: {0, -0.03, -0.3}
+      ProfileExtrusion: {profile: wing_profile, depth: 0.035, cap_start: true, cap_end: true}
+      Rgb: {222, 226, 232}
+      PbrMaterial: {metallic: 0.3, roughness: 0.38}
+      ClearCoat: {strength: 1, roughness: 0.08}
+    }
+
+    for i in 0..2 {
+      const sx = i == 0 ? -1 : 1
+
+      "stripe_{i}" {
+        Position: {sx * 0.5, -0.008, -0.36}
+        Rotation: {0, 0 - sx * 0.76, 0}
+        Box: {0.035, 0.04, 0.78}
+        Rgb: accent
+        Emissive: {strength: 1.4, color: accent}
+      }
+
+      "tip_{i}" {
+        Position: {sx * 0.98, -0.01, -0.78}
+        IcoSphere: {radius: 0.035, segments: 1}
+        Rgb: i == 0 ? {255, 70, 60} : {70, 255, 120}
+        Emissive: {strength: 4, color: i == 0 ? {255, 70, 60} : {70, 255, 120}}
+      }
+
+      "pod_{i}" {
+        Position: {sx * 0.27, -0.03, -0.62}
+        Rotation: {PI / 2, 0, 0}
+        Capsule: {segments: 20, smooth: true, length: 0.5, radius: 0.085}
+        Rgb: {58, 64, 76}
+        PbrMaterial: {metallic: 0.9, roughness: 0.28}
+      }
+
+      "nozzle_{i}" {
+        Position: {sx * 0.27, -0.03, -0.98}
+        Rotation: {PI / 2, 0, 0}
+        Frustum: {segments: 20, smooth: true, length: 0.1, radius_bottom: 0.1, radius_top: 0.075}
+        Rgb: {40, 40, 44}
+        PbrMaterial: {metallic: 1, roughness: 0.4}
+      }
+
+      "glow_{i}" {
+        Position: {sx * 0.27, -0.03, -1.04}
+        Rotation: {PI / 2, 0, 0}
+        Cylinder: {segments: 20, smooth: true, length: 0.01, radius: 0.08}
+        Rgb: flame
+        Emissive: {strength: 1 + thrust * 6, color: flame}
+        Transition: [Emissive: {duration: 0.3}]
+      }
+
+      "plume_{i}" {
+        Position: {sx * 0.27, -0.03, -1.05 - (0.05 + thrust * 0.5) / 2}
+        Rotation: {0 - PI / 2, 0, 0}
+        Scale: {1, 0.05 + thrust * 0.5, 1}
+        Cone: {segments: 20, smooth: true, length: 1, radius: 0.075}
+        Rgb: {0, 0, 0}
+        Emissive: {strength: 0.5 + thrust * 3, color: flame}
+        BlendMode: Additive
+        Transition: [Scale: {duration: 0.3}, Position: {duration: 0.3}, Emissive: {duration: 0.3}]
+      }
+    }
+
+    fin {
+      Position: {0, 0.14, -0.72}
+      Rotation: {0, PI / 2, 0}
+      RightTrianglePrism: {0.34, 0.24, 0.025}
+      Rgb: {222, 226, 232}
+      PbrMaterial: {metallic: 0.3, roughness: 0.38}
+    }
+  }
+}

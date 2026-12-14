@@ -181,7 +181,7 @@ void InProgressTask_held_pipeline_blocks(void) {
 
     test_assert(box_task_find(t, BOX_TASK_SHADERS) == NULL);
     test_bool(box_render_gpu_stats(world, &before), true);
-    test_int(before.pipelines_building, 0);
+    test_int(before.count.pipelines_building, 0);
 
     test_bool(box_render_gpu_get_options(world, &options), true);
     options.compile_delivery = BOX_RENDER_COMPILE_HOLD;
@@ -192,20 +192,20 @@ void InProgressTask_held_pipeline_blocks(void) {
     ecs_set(world, cube, Rgb, {0, 255, 0});
     BlendMode blend = Additive;
     ecs_set_ptr(world, cube, BlendMode, &blend);
-    frames = before.frames;
+    frames = before.count.frames;
     for (i = 0; i < 5; i ++) {
         t = task_frame(world);
         test_bool(box_render_gpu_stats(world, &stats), true);
-        test_assert(stats.frames > frames);
-        frames = stats.frames;
-        test_assert(stats.pipelines_building >= 1);
+        test_assert(stats.count.frames > frames);
+        frames = stats.count.frames;
+        test_assert(stats.count.pipelines_building >= 1);
         if (i == 0) {
-            building = stats.pipelines_building;
+            building = stats.count.pipelines_building;
             continue;
         }
 
-        test_int(stats.pipelines_building, building);
-        test_int(stats.pipelines, before.pipelines);
+        test_int(stats.count.pipelines_building, building);
+        test_int(stats.count.pipelines, before.count.pipelines);
         const InProgressTaskItem *item = box_task_find(t, BOX_TASK_SHADERS);
         test_assert(item != NULL);
         test_bool(item->blocking, true);
@@ -223,9 +223,9 @@ void InProgressTask_held_pipeline_blocks(void) {
 
     test_assert(box_task_find(t, BOX_TASK_SHADERS) == NULL);
     test_bool(box_render_gpu_stats(world, &stats), true);
-    test_int(stats.pipelines_building, 0);
-    test_assert(stats.pipelines >= before.pipelines + building);
-    test_assert(stats.frames > frames);
+    test_int(stats.count.pipelines_building, 0);
+    test_assert(stats.count.pipelines >= before.count.pipelines + building);
+    test_assert(stats.count.frames > frames);
 
     ecs_fini(world);
 }
@@ -251,7 +251,7 @@ void InProgressTask_fini_with_held_pipeline(void) {
     task_frame(world);
     task_frame(world);
     test_bool(box_render_gpu_stats(world, &stats), true);
-    test_assert(stats.pipelines_building >= 1);
+    test_assert(stats.count.pipelines_building >= 1);
 
     ecs_fini(world);
 }
@@ -277,13 +277,13 @@ void InProgressTask_background_pipelines(void) {
     BlendMode blend = Additive;
     ecs_set_ptr(world, cube, BlendMode, &blend);
     test_bool(box_render_gpu_stats(world, &stats), true);
-    int32_t frames = stats.frames;
+    int32_t frames = stats.count.frames;
     for (i = 0; i < 4; i ++) {
         t = task_frame(world);
         test_bool(box_render_gpu_stats(world, &stats), true);
-        test_assert(stats.frames > frames);
-        frames = stats.frames;
-        test_assert(stats.pipelines_building >= 1);
+        test_assert(stats.count.frames > frames);
+        frames = stats.count.frames;
+        test_assert(stats.count.pipelines_building >= 1);
         test_assert(!i || box_task_find(t, BOX_TASK_SHADERS) != NULL);
     }
 
@@ -293,20 +293,20 @@ void InProgressTask_background_pipelines(void) {
     for (i = 0; i < 1000 && box_task_find(t, BOX_TASK_SHADERS); i ++) {
         t = task_frame(world);
         test_bool(box_render_gpu_stats(world, &stats), true);
-        test_assert(stats.frames > frames);
-        frames = stats.frames;
+        test_assert(stats.count.frames > frames);
+        frames = stats.count.frames;
     }
 
     test_assert(box_task_find(t, BOX_TASK_SHADERS) == NULL);
-    test_int(stats.pipelines_building, 0);
-    test_int(stats.errors, 0);
-    test_int(stats.shader_errors, 0);
+    test_int(stats.count.pipelines_building, 0);
+    test_int(stats.count.errors, 0);
+    test_int(stats.count.shader_errors, 0);
 
-    int32_t draws = stats.draws;
+    int32_t draws = stats.count.draws;
     task_frame(world);
     test_bool(box_render_gpu_stats(world, &stats), true);
-    test_assert(stats.draws > draws);
-    test_int(stats.pipelines_building, 0);
+    test_assert(stats.count.draws > draws);
+    test_int(stats.count.pipelines_building, 0);
 
     ecs_fini(world);
 }
@@ -353,14 +353,14 @@ void InProgressTask_failed_pipeline_ends_task(void) {
     test_assert(st->error != NULL);
     test_assert(strstr(st->error, "99") != NULL);
     test_bool(box_render_gpu_stats(world, &stats), true);
-    test_int(stats.pipelines_building, 0);
-    test_int(stats.errors, before.errors);
+    test_int(stats.count.pipelines_building, 0);
+    test_int(stats.count.errors, before.count.errors);
 
-    int32_t draws = stats.draws;
+    int32_t draws = stats.count.draws;
     task_frame(world);
     test_bool(box_render_gpu_stats(world, &stats), true);
-    test_assert(stats.draws > draws);
-    test_int(stats.errors, before.errors);
+    test_assert(stats.count.draws > draws);
+    test_int(stats.count.errors, before.count.errors);
 
     ecs_os_free(unbound);
     ecs_fini(world);

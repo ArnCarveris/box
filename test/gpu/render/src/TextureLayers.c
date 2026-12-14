@@ -123,7 +123,7 @@ static unsigned char* render(
 
     box_render_sync(world);
     test_assert(box_render_gpu_stats(world, stats));
-    test_int(stats->errors, 0);
+    test_int(stats->count.errors, 0);
 
     char *path = flecs_asprintf("%s/%s", tmp, file);
     int w = 0, h = 0, n = 0;
@@ -285,14 +285,14 @@ void TextureLayers_amount_animates(void) {
 
     box_render_gpu_stats_t stats;
     render_compare(world, "layers_animate.png", &stats);
-    int32_t pipelines = stats.pipelines;
+    int32_t pipelines = stats.count.pipelines;
 
     ecs_get_mut(world, layer, TextureLayer)->amount = 0;
     ecs_modified(world, layer, TextureLayer);
     unsigned char *img = render(world, "layers_animate.png", &stats);
     unsigned char *left = &img[(16 * 64 + 16) * 4];
     test_assert(left[2] > left[0]);
-    test_int(stats.pipelines, pipelines);
+    test_int(stats.count.pipelines, pipelines);
     stbi_image_free(img);
 
     ecs_fini(world);
@@ -323,7 +323,7 @@ void TextureLayers_flag_off(void) {
     b = render(world, "layers_on.png", &on);
     ecs_fini(world);
 
-    test_int(on.shaders, off.shaders + 1);
+    test_int(on.count.shaders, off.count.shaders + 1);
     int32_t x, y, c;
     for (y = 0; y < 32; y ++) {
         for (x = 0; x < 32; x ++) {

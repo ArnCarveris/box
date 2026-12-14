@@ -52,7 +52,7 @@ void Bus_master_default(void) {
 
 void Bus_volume(void) {
     // audio/bus
-    box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_MASTER };
+    box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_MASTER };
     box_audio_core_t *core = bus_core(1);
     float l, r;
     audio_order(core, routes, 2);
@@ -68,7 +68,7 @@ void Bus_volume(void) {
 
 void Bus_mute(void) {
     // audio/bus
-    box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_MASTER };
+    box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_MASTER };
     box_audio_core_t *core = bus_core(1);
     float l, r;
     audio_order(core, routes, 2);
@@ -85,7 +85,7 @@ void Bus_mute(void) {
 
 void Bus_pan(void) {
     // audio/bus
-    box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_MASTER };
+    box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_MASTER };
     box_audio_core_t *core = bus_core(1);
     float pans[] = { -1, -0.5f, 0, 0.5f, 1 };
     float l[5], r[5], power = 2 * BUS_LEVEL * BUS_LEVEL;
@@ -131,8 +131,8 @@ void Bus_voice_pan(void) {
 void Bus_chain(void) {
     // audio/bus
     box_audio_route_t routes[] = {
-        AUDIO_OUT(3, 2), AUDIO_OUT(2, 1),
-        AUDIO_OUT(1, 0), AUDIO_MASTER
+        BOX_AUDIO_ROUTE_OUT(3, 2), BOX_AUDIO_ROUTE_OUT(2, 1),
+        BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_MASTER
     };
     box_audio_core_t *core = bus_core(3);
     float l, r;
@@ -150,7 +150,7 @@ void Bus_chain(void) {
 void Bus_send(void) {
     // audio/bus
     box_audio_route_t routes[] = {
-        AUDIO_ROUTE(1, 0, 2), AUDIO_OUT(2, 0), AUDIO_MASTER
+        BOX_AUDIO_ROUTE(1, 0, 2), BOX_AUDIO_ROUTE_OUT(2, 0), BOX_AUDIO_ROUTE_MASTER
     };
     box_audio_core_t *core = bus_core(1);
     float l, r;
@@ -168,9 +168,9 @@ void Bus_send(void) {
 void Bus_send_zero(void) {
     // audio/bus
     static float l[4096], r[4096];
-    box_audio_route_t plain[] = { AUDIO_OUT(1, 0), AUDIO_MASTER };
+    box_audio_route_t plain[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_MASTER };
     box_audio_route_t sent[] = {
-        AUDIO_ROUTE(1, 0, 2), AUDIO_OUT(2, 0), AUDIO_MASTER
+        BOX_AUDIO_ROUTE(1, 0, 2), BOX_AUDIO_ROUTE_OUT(2, 0), BOX_AUDIO_ROUTE_MASTER
     };
     box_audio_core_t *core = bus_core(1);
     audio_sine(audio_sound_b, 4096, 300, 0.5f);
@@ -195,20 +195,20 @@ void Bus_send_zero(void) {
 
 void Bus_cycle_refused(void) {
     // audio/bus
-    box_audio_route_t good[] = { AUDIO_OUT(1, 0), AUDIO_MASTER };
+    box_audio_route_t good[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_MASTER };
     box_audio_route_t cycle[] = {
-        AUDIO_OUT(1, 2), AUDIO_OUT(2, 1), AUDIO_MASTER
+        BOX_AUDIO_ROUTE_OUT(1, 2), BOX_AUDIO_ROUTE_OUT(2, 1), BOX_AUDIO_ROUTE_MASTER
     };
-    box_audio_route_t self_send[] = { AUDIO_ROUTE(1, 0, 1), AUDIO_MASTER };
+    box_audio_route_t self_send[] = { BOX_AUDIO_ROUTE(1, 0, 1), BOX_AUDIO_ROUTE_MASTER };
     box_audio_route_t back_send[] = {
-        AUDIO_OUT(1, 2), AUDIO_ROUTE(2, 0, 1), AUDIO_MASTER
+        BOX_AUDIO_ROUTE_OUT(1, 2), BOX_AUDIO_ROUTE(2, 0, 1), BOX_AUDIO_ROUTE_MASTER
     };
-    box_audio_route_t master_first[] = { AUDIO_MASTER, AUDIO_OUT(1, 0) };
+    box_audio_route_t master_first[] = { BOX_AUDIO_ROUTE_MASTER, BOX_AUDIO_ROUTE_OUT(1, 0) };
     box_audio_route_t twice[] = {
-        AUDIO_OUT(1, 0), AUDIO_OUT(1, 0), AUDIO_MASTER
+        BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_MASTER
     };
-    box_audio_route_t master_out[] = { AUDIO_OUT(1, 0), AUDIO_OUT(0, 1) };
-    box_audio_route_t far[] = { AUDIO_OUT(200, 0), AUDIO_MASTER };
+    box_audio_route_t master_out[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_OUT(0, 1) };
+    box_audio_route_t far[] = { BOX_AUDIO_ROUTE_OUT(200, 0), BOX_AUDIO_ROUTE_MASTER };
     box_audio_core_t *core = bus_core(1);
     float l, r;
     audio_order(core, good, 2);
@@ -235,10 +235,10 @@ void Bus_cycle_refused(void) {
 void Bus_order_one_block(void) {
     // audio/bus
     box_audio_route_t direct[] = {
-        AUDIO_OUT(1, 0), AUDIO_OUT(2, 0), AUDIO_MASTER
+        BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_OUT(2, 0), BOX_AUDIO_ROUTE_MASTER
     };
     box_audio_route_t through[] = {
-        AUDIO_OUT(1, 2), AUDIO_OUT(2, 0), AUDIO_MASTER
+        BOX_AUDIO_ROUTE_OUT(1, 2), BOX_AUDIO_ROUTE_OUT(2, 0), BOX_AUDIO_ROUTE_MASTER
     };
     box_audio_core_t *core = bus_core(1);
     int32_t i;
@@ -277,7 +277,7 @@ void Bus_not_in_order_silent(void) {
 
 void Bus_voice_bus_change(void) {
     // audio/bus
-    box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_MASTER };
+    box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_MASTER };
     box_audio_core_t *core = bus_core(0);
     float l, r;
     audio_order(core, routes, 2);
@@ -301,7 +301,7 @@ void Bus_voice_bus_change(void) {
  */
 static box_audio_core_t* bus_stereo_core(void)
 {
-    box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_MASTER };
+    box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_MASTER };
     box_audio_core_t *core = audio_new();
     int32_t i;
     for (i = 0; i < 1024; i ++) {
@@ -376,8 +376,9 @@ void Bus_width_one_identical(void) {
 void Bus_four_sends(void) {
     // audio/bus
     box_audio_route_t routes[] = {
-        { 1, 6, { 2, 3, 4, 5 }, 0, 0 }, AUDIO_OUT(2, 0), AUDIO_OUT(3, 0), AUDIO_OUT(4, 0),
-        AUDIO_OUT(5, 0), AUDIO_OUT(6, 0), AUDIO_MASTER
+        { 1, 6, { 2, 3, 4, 5 }, 0, 0 }, BOX_AUDIO_ROUTE_OUT(2, 0), BOX_AUDIO_ROUTE_OUT(3, 0),
+        BOX_AUDIO_ROUTE_OUT(4, 0), BOX_AUDIO_ROUTE_OUT(5, 0), BOX_AUDIO_ROUTE_OUT(6, 0),
+        BOX_AUDIO_ROUTE_MASTER
     };
     float levels[] = { 0.1f, 0.2f, 0.3f, 0.4f };
     box_audio_core_t *core = bus_core(1);
@@ -410,9 +411,10 @@ void Bus_pre_fader_send(void) {
     // audio/bus
     box_audio_route_t pre[] = {
         { 1, 0, { 2, BOX_AUDIO_BUS_NONE, BOX_AUDIO_BUS_NONE, BOX_AUDIO_BUS_NONE }, 1, 0 },
-        AUDIO_OUT(2, 0), AUDIO_MASTER
+        BOX_AUDIO_ROUTE_OUT(2, 0), BOX_AUDIO_ROUTE_MASTER
     };
-    box_audio_route_t post[] = { AUDIO_ROUTE(1, 0, 2), AUDIO_OUT(2, 0), AUDIO_MASTER };
+    box_audio_route_t post[] = { BOX_AUDIO_ROUTE(1, 0, 2), BOX_AUDIO_ROUTE_OUT(2, 0),
+        BOX_AUDIO_ROUTE_MASTER };
     box_audio_core_t *core = bus_core(1);
     float l, r;
     audio_order(core, pre, 3);
@@ -443,19 +445,21 @@ void Bus_pre_fader_send(void) {
 
 void Bus_send_earlier_refused(void) {
     // audio/bus
-    box_audio_route_t good[] = { AUDIO_OUT(1, 0), AUDIO_OUT(2, 0), AUDIO_MASTER };
+    box_audio_route_t good[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_OUT(2, 0),
+        BOX_AUDIO_ROUTE_MASTER };
     box_audio_route_t earlier[] = {
-        AUDIO_OUT(2, 0),
+        BOX_AUDIO_ROUTE_OUT(2, 0),
         { 1, 0, { BOX_AUDIO_BUS_NONE, BOX_AUDIO_BUS_NONE, 2, BOX_AUDIO_BUS_NONE }, 0, 0 },
-        AUDIO_MASTER
+        BOX_AUDIO_ROUTE_MASTER
     };
     box_audio_route_t master_send[] = {
-        AUDIO_OUT(1, 0), { 0, BOX_AUDIO_BUS_NONE, { BOX_AUDIO_BUS_NONE, 1, BOX_AUDIO_BUS_NONE,
+        BOX_AUDIO_ROUTE_OUT(1, 0),
+        { 0, BOX_AUDIO_BUS_NONE, { BOX_AUDIO_BUS_NONE, 1, BOX_AUDIO_BUS_NONE,
             BOX_AUDIO_BUS_NONE }, 0, 0 }
     };
     box_audio_route_t far[] = {
         { 1, 0, { BOX_AUDIO_BUS_NONE, BOX_AUDIO_BUS_NONE, BOX_AUDIO_BUS_NONE, 200 }, 0, 0 },
-        AUDIO_MASTER
+        BOX_AUDIO_ROUTE_MASTER
     };
     box_audio_core_t *core = bus_core(1);
     float l, r;
@@ -485,7 +489,8 @@ void Bus_buses_64(void) {
     test_int(BOX_AUDIO_BUS_MAX, 64);
     for (i = 0; i < BOX_AUDIO_BUS_MAX; i ++) {
         uint8_t bus = (uint8_t)(BOX_AUDIO_BUS_MAX - 1 - i);
-        box_audio_route_t route = AUDIO_OUT(bus, (uint8_t)(bus ? bus - 1 : BOX_AUDIO_BUS_NONE));
+        box_audio_route_t route = BOX_AUDIO_ROUTE_OUT(bus,
+            (uint8_t)(bus ? bus - 1 : BOX_AUDIO_BUS_NONE));
         routes[i] = route;
     }
 

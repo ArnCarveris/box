@@ -11,6 +11,7 @@
 #include <math.h>
 #include <string.h>
 #include "render.h"
+#include "texture_read.h"
 
 /** Frames a test waits at most for an outcome */
 #define TW_FRAMES (60)
@@ -131,10 +132,10 @@ static float* tw_read(
                 test_assert(r->texels != NULL);
                 test_int(r->width, width);
                 test_int(r->height, height);
-                result = r->texels;
-            } else {
-                ecs_os_free(r->texels);
+                result = texture_read_floats(r);
             }
+
+            ecs_os_free(r->texels);
         }
     }
 
@@ -642,7 +643,7 @@ void TextureGraphWorld_float_material_defaults(void) {
     tw_frames(world, 3);
     box_render_gpu_stats_t stats;
     test_bool(box_render_gpu_stats(world, &stats), true);
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
 
     ecs_fini(world);
 }

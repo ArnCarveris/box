@@ -33,11 +33,11 @@ void box_render_particles_ride(
     box_render_particle_space_t space,
     ecs_entity_t mover,
     const WorldTransform *transform,
+    const double *origin,
     box_render_particle_block_t *out)
 {
     WorldTransform buf;
     mat4 turn, inverse, emitter, place, model;
-    double origin[3];
     out->local = (uint32_t)space;
     if (space != BOX_RENDER_PARTICLE_MOVER) {
         goto done;
@@ -53,7 +53,6 @@ void box_render_particles_ride(
     glm_mat4_inv(turn, inverse);
     glm_mat4_mul(inverse, emitter, place);
     ecs_os_memcpy_t(out->place, place, mat4);
-    box_render_origin(world, origin);
     box_transform_mat4(m, origin, model);
     ecs_os_memcpy_t(out->model, model, mat4);
 done:

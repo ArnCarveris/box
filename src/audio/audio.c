@@ -288,7 +288,7 @@ int32_t box_audio_module_effects(
     box_audio_module_t *state = box_audio_module_get(world);
     int32_t i, result = 0;
     for (i = 0; state && i < BOX_AUDIO_EFFECT_MAX; i ++) {
-        result += state->effects[i].entity != 0;
+        result += state->effect_pool.owner[i] != 0;
     }
 
     return result;
@@ -689,7 +689,7 @@ static void box_audio_module_free(
 {
     box_audio_module_t *state = ctx;
     ecs_os_free(state->writer.data);
-    ecs_map_fini(&state->voices);
+    box_audio_voices_fini(&state->voices);
     ecs_vec_fini_t(NULL, &state->oneshots, box_audio_oneshot_t);
     ecs_map_fini(&state->oneshot_index);
     ecs_vec_fini_t(NULL, &state->plays, box_audio_play_t);
@@ -917,6 +917,7 @@ static void box_audio_synth_register(
     ECS_META_COMPONENT(world, SynthSound);
     BOX_AUDIO_COMPONENT_NAMED(world, AudioSynth, "State");
     BOX_AUDIO_COMPONENT_NAMED(world, AudioWavetable, "WavetableState");
+    box_audio_synth_members_init(world);
     box_audio_synth_scope_pop(world, scope);
 }
 
@@ -1036,12 +1037,14 @@ static void box_audio_music_register(
     box_types_default(world, AudioModulator, { .rate = 1.0f, .step_count = 16, .attack = 0.01f,
         .release = 0.1f });
     box_audio_macro_components(world);
+    box_audio_modulator_members_init(world);
     ECS_META_COMPONENT(world, TrackSwingGrid);
     ECS_META_COMPONENT(world, TrackHumanize);
     ECS_META_COMPONENT(world, Track);
     box_types_default(world, Track, { .priority = BOX_AUDIO_TRACK_PRIORITY });
     ECS_META_COMPONENT(world, ClipPlacement);
     box_types_default(world, ClipPlacement, { .gain = 1.0f });
+    box_audio_sequencer_members_init(world);
 }
 
 /** Copy an AudioEffectState: the copy keeps the effect component and its kind, which the
@@ -1153,6 +1156,7 @@ void BoxAudioImport(
     ECS_IMPORT(world, BoxJobs);
     ECS_IMPORT(world, BoxCurve);
     ECS_IMPORT(world, BoxCommand);
+    ECS_IMPORT(world, FlecsUnits);
 
     ecs_set_name_prefix(world, "Audio");
 
@@ -1161,6 +1165,7 @@ void BoxAudioImport(
     box_audio_effects_register(world);
     box_audio_music_register(world);
     box_audio_state_register(world);
+    box_audio_mixer_members_init(world);
 
     ecs_entity_t master = ecs_entity(world, { .name = "master" });
     ecs_singleton_add(world, AudioSettings);
@@ -1170,8 +1175,9 @@ void BoxAudioImport(
     box_audio_module_t *state = ecs_os_calloc_t(box_audio_module_t);
     state->next_voice = 1;
     state->master = master;
+    box_audio_slots_init(&state->effect_pool, BOX_AUDIO_EFFECT_MAX, ecs_id(AudioEffectState));
     ecs_os_memset(state->keys, BOX_AUDIO_BUS_NONE, ECS_SIZEOF(state->keys));
-    ecs_map_init(&state->voices, NULL);
+    box_audio_voices_init(&state->voices);
     ecs_vec_init_t(NULL, &state->oneshots, box_audio_oneshot_t, 0);
     ecs_map_init(&state->oneshot_index, NULL);
     ecs_vec_init_t(NULL, &state->plays, box_audio_play_t, 0);

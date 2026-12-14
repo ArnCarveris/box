@@ -115,7 +115,8 @@ static bool box_shape2d_path3(
     ecs_vec_t *edges)
 {
     const Path3D *path = ecs_get(world, asset, Path3D);
-    ecs_vec_t samples = {0};
+    ecs_vec_t samples;
+    ecs_vec_init_t(NULL, &samples, vec3, 0);
     bool result = box_path3_sample(world, asset, &samples);
     int32_t i, count = ecs_vec_count(&samples);
     result = result && count >= (path->closed ? 3 : 2);
@@ -159,8 +160,9 @@ static bool box_shape2d_polygon_edges(
     int32_t holes = profile ? ecs_vec_count(&profile->holes) : 0;
     const ecs_entity_t *hole = profile ? ecs_vec_first(&profile->holes) : NULL;
     int32_t ring, first = ecs_vec_count(edges);
-    ecs_vec_t samples = {0};
+    ecs_vec_t samples;
     bool result = (profile || path) && (!holes || hole);
+    ecs_vec_init_t(NULL, &samples, vec2, 0);
     *open = (path && !path->closed) || (path3 && !path3->closed);
     if (path3) {
         result = box_shape2d_path3(world, asset, polygon, edges);

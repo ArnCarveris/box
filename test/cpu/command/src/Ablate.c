@@ -214,7 +214,7 @@ void Ablate_invalid_rounds(void) {
     bool error = false;
     char *out = box_command_run(world, s, "ablate rounds=10", &error);
     test_bool(error, true);
-    test_assert(strstr(out, "unknown option 'rounds=10'") != NULL);
+    test_assert(strstr(out, "invalid rounds '10'") != NULL);
     ecs_os_free(out);
 
     out = box_command_run(world, s, "ablate rounds=0", &error);

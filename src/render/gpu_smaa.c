@@ -47,7 +47,7 @@ static WGPUTexture box_gpu_smaa_upload(
     WGPUTexelCopyTextureInfo dst = { .texture = result, .aspect = WGPUTextureAspect_All };
     WGPUTexelCopyBufferLayout layout = { .bytesPerRow = pitch, .rowsPerImage = height };
     WGPUExtent3D extent = { width, height, 1 };
-    wgpuQueueWriteTexture(gpu->queue, &dst, bytes, (size_t)pitch * height, &layout, &extent);
+    box_gpu_queue_write_texture(gpu->queue, &dst, bytes, (size_t)pitch * height, &layout, &extent);
 
     return result;
 }

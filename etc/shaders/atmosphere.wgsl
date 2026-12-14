@@ -6,6 +6,7 @@
 // (CloudLayer), and so does the environment cubemap of a scene, seen from its capture point.
 #include "include/atmosphere_common.wgsl"
 #include "include/cube.wgsl"
+#include "include/fullscreen_triangle.wgsl"
 
 struct Atmosphere {
     // bottom radius, top radius, Rayleigh scale height, Mie scale height
@@ -458,10 +459,9 @@ struct SkyOut {
 };
 
 @vertex fn sky_vs(@builtin(vertex_index) i: u32) -> SkyOut {
-    let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0;
     var o: SkyOut;
-    o.pos = vec4f(p, 0.0, 1.0);
-    o.ndc = p;
+    o.pos = fullscreen(i).pos;
+    o.ndc = o.pos.xy;
     return o;
 }
 

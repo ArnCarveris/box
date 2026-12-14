@@ -7,6 +7,8 @@
 #include <box.h>
 #include <bake_test.h>
 #include "environment.h"
+#include "packet_atmosphere.h"
+#include "packet_probe.h"
 #include "render_test.h"
 #include "atmosphere.h"
 

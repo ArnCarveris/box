@@ -14,6 +14,7 @@
 #include "gpu_environment.h"
 #include "gpu_bake.h"
 #include "gpu_draw.h"
+#include "packet_probe.h"
 #include "gpu_texture.h"
 #include "gpu_portal_stencil.h"
 #include <math.h>
@@ -88,7 +89,7 @@ static box_gpu_environment_t* box_gpu_environment_new(
     box_gpu_bake_params_t *params = ecs_os_calloc_t(box_gpu_bake_params_t);
     params->size[0] = res;
     params->size[1] = 1;
-    wgpuQueueWriteBuffer(gpu->queue, e->params, 0, params, sizeof(box_gpu_bake_params_t));
+    box_gpu_queue_write_buffer(gpu->queue, e->params, 0, params, sizeof(box_gpu_bake_params_t));
     ecs_os_free(params);
 
     return e;
@@ -337,7 +338,7 @@ static void box_gpu_env_record(
 
     if (e->filter == EnvironmentFilterGgx) {
         source = box_gpu_env_source(gpu, s, e->chain.resolution);
-        wgpuCommandEncoderCopyTextureToTexture(encoder,
+        box_gpu_encoder_copy_texture(encoder,
             &(WGPUTexelCopyTextureInfo){
                 .texture = e->chain.texture, .aspect = WGPUTextureAspect_All
             },
@@ -366,11 +367,10 @@ static void box_gpu_env_record(
             { .binding = 11, .textureView = levels[level] }
         }
     });
-    wgpuComputePassEncoderSetPipeline(pass, s->sh.pipelines[0]);
-    wgpuComputePassEncoderSetBindGroup(pass, 0, group, 0, NULL);
-    wgpuComputePassEncoderDispatchWorkgroups(pass, 1, 1, 1);
-    wgpuComputePassEncoderEnd(pass);
-    wgpuComputePassEncoderRelease(pass);
+    box_gpu_compute_bind_pipeline(pass, box_gpu_compute_set_pipeline(&s->sh, 0));
+    box_gpu_compute_bind_group(pass, 0, group, 0, NULL);
+    box_gpu_compute_dispatch(pass, 1, 1, 1);
+    box_gpu_compute_pass_end(pass);
     wgpuBindGroupRelease(group);
 }
 
@@ -432,7 +432,7 @@ void box_gpu_environment_process(
     if (readback != -1) {
         b->readbacks[readback].probes = count;
         b->readbacks[readback].kind = BOX_GPU_BAKE_ENVIRONMENT;
-        b->readbacks[readback].state = BOX_GPU_BAKE_RECORDED;
+        b->readbacks[readback].copy.state = BOX_GPU_READBACK_RECORDING;
     } else if (!b->queries) {
         box_gpu_bake_done_measure(gpu, b, BOX_GPU_BAKE_ENVIRONMENT, start, count);
     }
@@ -558,132 +558,16 @@ bool box_gpu_environment_draw_background(
     WGPUBindGroupEntry entries[3] = {
         { .binding = 4, .buffer = gpu->view_buffer, .size = sizeof(box_gpu_view_uniforms_t) },
         { .binding = 5, .textureView = e->cube },
-        { .binding = 6, .sampler = gpu->reflect_sampler }
+        { .binding = 6, .sampler = gpu->reflections->sampler }
     };
     WGPUBindGroup group = box_gpu_group_get(gpu, &e->background_group, s->layout, entries, 3);
-    wgpuRenderPassEncoderSetPipeline(pass, pipeline);
-    wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 1, &offset);
-    wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
+    box_gpu_pass_bind_pipeline(pass, pipeline);
+    box_gpu_pass_bind_group(pass, 0, group, 1, &offset);
+    box_gpu_pass_draw(pass, 3, 1, 0, 0);
     gpu->pending.backgrounds ++;
 done:
 
     return result;
-}
-
-/** Get the cubemap of an environment for a read of the main thread.
- *
- * @param world The world
- * @param handle Handle of the cubemap
- * @param fn Name of the read, for the assert
- * @param gpu Receives the backend
- * @return The cubemap, NULL when the backend is not ready or has none
- */
-static const box_gpu_environment_t* box_gpu_environment_read(
-    ecs_world_t *world,
-    uint32_t handle,
-    const char *fn,
-    box_gpu_t **gpu)
-{
-    *gpu = box_gpu_inspect(world, fn);
-
-    return *gpu ? box_gpu_environment_get(*gpu, handle) : NULL;
-}
-
-bool box_render_gpu_read_environment(
-    ecs_world_t *world,
-    uint32_t handle,
-    uint32_t face,
-    float *out,
-    int32_t count)
-{
-    bool result = false;
-    box_gpu_t *gpu = NULL;
-    const box_gpu_environment_t *e = face < BOX_GPU_ENVIRONMENT_FACES
-        ? box_gpu_environment_read(world, handle, "box_render_gpu_read_environment", &gpu)
-        : NULL;
-    if (!e || !e->written || (int64_t)e->chain.resolution * e->chain.resolution * 4 > count) {
-        goto done;
-    }
-
-    result = box_gpu_read_rgba16f(gpu, e->chain.texture, (WGPUOrigin3D){ 0, 0, face },
-        e->chain.resolution, e->chain.resolution, out);
-done:
-
-    return result;
-}
-
-bool box_render_gpu_environment_state(
-    ecs_world_t *world,
-    uint32_t handle,
-    box_render_environment_state_t *out)
-{
-    box_gpu_t *gpu = NULL;
-    const box_gpu_environment_t *e = box_gpu_environment_read(world, handle,
-        "box_render_gpu_environment_state", &gpu);
-    ecs_os_memset_t(out, 0, box_render_environment_state_t);
-    if (e) {
-        out->written = e->written;
-        out->processed = e->processed;
-        out->filter = e->processed_filter;
-        out->runs = e->runs;
-    }
-
-    return e != NULL;
-}
-
-bool box_render_gpu_read_environment_sh(
-    ecs_world_t *world,
-    uint32_t handle,
-    float out[BOX_RENDER_SH_COEFFICIENTS][4])
-{
-    box_gpu_t *gpu = NULL;
-    const box_gpu_environment_t *e = box_gpu_environment_read(world, handle,
-        "box_render_gpu_read_environment_sh", &gpu);
-
-    return e && e->processed &&
-        box_gpu_read(gpu, e->chain.sh, 0, (uint32_t)BOX_GPU_PROBE_SIZE, out);
-}
-
-#else
-
-bool box_render_gpu_environment_state(
-    ecs_world_t *world,
-    uint32_t handle,
-    box_render_environment_state_t *out)
-{
-    (void)world;
-    (void)handle;
-    ecs_os_memset_t(out, 0, box_render_environment_state_t);
-
-    return false;
-}
-
-bool box_render_gpu_read_environment_sh(
-    ecs_world_t *world,
-    uint32_t handle,
-    float out[BOX_RENDER_SH_COEFFICIENTS][4])
-{
-    (void)world;
-    (void)handle;
-    (void)out;
-
-    return false;
-}
-
-bool box_render_gpu_read_environment(
-    ecs_world_t *world,
-    uint32_t handle,
-    uint32_t face,
-    float *out,
-    int32_t count)
-{
-    (void)world;
-    (void)handle;
-    (void)face;
-    (void)out;
-    (void)count;
-
-    return false;
 }
 
 #endif

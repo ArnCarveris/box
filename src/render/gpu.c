@@ -10,12 +10,20 @@
 #include "../app/load.h"
 #include "gpu_atmosphere.h"
 #include "gpu_bake.h"
+#include "gpu_batch.h"
 #include "gpu_debug.h"
 #include "gpu_draw.h"
+#include "reflect.h"
+#include "packet_atmosphere.h"
+#include "packet_light.h"
+#include "packet_probe.h"
+#include "packet_texture_graph.h"
 #include "gpu_effects.h"
 #include "gpu_fog_volume.h"
 #include "gpu_grass.h"
 #include "gpu_history.h"
+#include "gpu_light.h"
+#include "gpu_cull.h"
 #include "gpu_impostor.h"
 #include "gpu_particle.h"
 #include "gpu_planar.h"
@@ -28,7 +36,7 @@
 
 #ifdef BOX_RENDER_WGPU
 
-BOX_GPU_THREAD_LOCAL box_gpu_api_t box_gpu_api;
+BOX_GPU_THREAD_LOCAL box_render_gpu_api_t box_gpu_api;
 BOX_GPU_THREAD_LOCAL box_gpu_api_shared_t box_gpu_api_shared;
 BOX_GPU_THREAD_LOCAL WGPUCommandEncoder box_gpu_frame_shared;
 
@@ -533,7 +541,8 @@ static void box_gpu_pace(
 #endif
 }
 
-/** Count a packet and the commands of the main thread it holds.
+/** Count a packet and the commands of the main thread it holds, and start the gauges that hold
+ * what the packet did.
  *
  * @param gpu The backend
  * @param packet The packet
@@ -542,7 +551,8 @@ static void box_gpu_packet_count(
     box_gpu_t *gpu,
     const box_render_packet_t *packet)
 {
-    box_render_gpu_stats_t *p = &gpu->pending;
+    box_render_gpu_counters_t *p = &gpu->pending;
+    gpu->gauge.cull_page_slots = 0;
     p->packets ++;
     p->packet_resources += ecs_vec_count(&packet->resources);
     p->packet_uploads += ecs_vec_count(&packet->uploads);
@@ -573,9 +583,9 @@ static void box_gpu_origin(
     {
         box_dvec3_copy(packet->origin, gpu->origin);
         box_gpu_volumes_origin(gpu);
-        for (i = 0; i < ecs_vec_count(&gpu->cascade_stores); i ++) {
+        for (i = 0; i < ecs_vec_count(&gpu->shadows->cascade_stores); i ++) {
             box_gpu_cascade_store_t *store = ecs_vec_get_t(
-                &gpu->cascade_stores, box_gpu_cascade_store_t, i);
+                &gpu->shadows->cascade_stores, box_gpu_cascade_store_t, i);
             for (k = 0; k < BOX_RENDER_SHADOW_CASCADES; k ++) {
                 glm_translate(store->fits[k].matrix, moved);
             }
@@ -597,6 +607,7 @@ static void box_gpu_render(
     int32_t i, count = ecs_vec_count(&packet->resources);
     gpu->polled = false;
     gpu->forward_stamp ++;
+    box_gpu_batches_begin(gpu, packet);
     box_gpu_packet_count(gpu, packet);
     box_gpu_origin(gpu, packet);
     box_gpu_pipelines_deliver(gpu, packet);
@@ -670,6 +681,7 @@ static void box_gpu_render(
     box_gpu_upload(gpu, packet);
     box_gpu_scatter(gpu, packet);
     box_gpu_compose(gpu, packet);
+    box_gpu_batches_resolve(gpu, packet);
     box_gpu_atmosphere_build(gpu, packet);
     box_gpu_planet_lights_prepare(gpu, packet);
     box_gpu_environment_image_render(gpu, packet);
@@ -692,16 +704,16 @@ static void box_gpu_render(
     box_gpu_frame_submit(gpu);
     box_gpu_pace(gpu);
 
-    box_gpu_effects_sweep(gpu, packet);
     box_gpu_history_sweep(gpu, packet);
     box_gpu_atmosphere_sweep(gpu, packet);
     box_gpu_planar_sweep(gpu, packet);
+    box_gpu_batches_end(gpu);
     box_gpu_stats_publish(gpu);
 }
 
 /** Take the options and the device loss request of the main thread, which the ring does before
- * each packet; destroy the device when box_render_gpu_lose_device asked for it, which loses it,
- * and check whether the device was lost.
+ * each packet; destroy the device when gpu->lose asks for it, which loses it, and check whether
+ * the device was lost.
  *
  * @param ctx The backend
  * @return Whether the device was lost, so the ring recreates it
@@ -914,13 +926,20 @@ void box_gpu_groups_fini(
     ecs_vec_fini_t(NULL, cache, box_gpu_cached_group_t);
 }
 
-/** Release the groups of a view state and free it.
+/** Release the groups and parts of a view state and free it.
  *
+ * @param gpu The backend
  * @param s The state
  */
 static void box_gpu_view_state_free(
+    box_gpu_t *gpu,
     box_gpu_view_state_t *s)
 {
+    box_gpu_cluster_purge(gpu, s, true);
+    box_gpu_hiz_history_purge(gpu, s, true);
+    box_gpu_froxels_purge(gpu, s, true);
+    box_gpu_gtao_purge(gpu, s, true);
+    box_gpu_fx_states_purge(gpu, s, true);
     box_gpu_group_release(&s->group);
     box_gpu_group_release(&s->planar_group);
     box_gpu_group_release(&s->cluster_group);
@@ -948,7 +967,7 @@ box_gpu_view_state_t* box_gpu_view_state(
         ecs_vec_append_t(NULL, &t->views, box_gpu_view_state_t*)[0] = result;
     }
 
-    result->stamp = gpu->cull.stamp;
+    result->stamp = gpu->cull->stamp;
 
     return result;
 }
@@ -961,15 +980,21 @@ void box_gpu_view_states_purge(
     int32_t i = 0;
     while (i < ecs_vec_count(&t->views)) {
         box_gpu_view_state_t **s = ecs_vec_get_t(&t->views, box_gpu_view_state_t*, i);
-        if (idle >= 0 && gpu->cull.stamp - s[0]->stamp <= idle) {
+        if (idle >= 0 && gpu->cull->stamp - s[0]->stamp <= idle) {
+            box_gpu_cluster_purge(gpu, s[0], false);
+            box_gpu_hiz_history_purge(gpu, s[0], false);
+            box_gpu_froxels_purge(gpu, s[0], false);
+            box_gpu_gtao_purge(gpu, s[0], false);
+            box_gpu_fx_states_purge(gpu, s[0], false);
             i ++;
             continue;
         }
 
-        box_gpu_view_state_free(s[0]);
+        box_gpu_view_state_free(gpu, s[0]);
         ecs_vec_remove_t(&t->views, box_gpu_view_state_t*, i);
     }
 
+    box_gpu_fx_target_purge(gpu, t, idle < 0);
     if (idle < 0) {
         ecs_vec_fini_t(NULL, &t->views, box_gpu_view_state_t*);
     }
@@ -993,7 +1018,6 @@ static void box_gpu_fini(
 {
     box_gpu_t *gpu = ctx;
     box_gpu_frame_drop();
-    box_gpu_pipelines_fini(gpu);
     box_gpu_profile_fini(gpu);
     if (gpu->device) {
         box_gpu_texture_graphs_fini(gpu);
@@ -1011,6 +1035,7 @@ static void box_gpu_fini(
     }
 
     box_gpu_pipeline_set_fini(&gpu->blits);
+    box_gpu_pipelines_fini(gpu);
     BOX_GPU_RELEASE(gpu->blit_pipeline_layout, wgpuPipelineLayoutRelease);
     BOX_GPU_RELEASE(gpu->blit_layout, wgpuBindGroupLayoutRelease);
     BOX_GPU_RELEASE(gpu->queue, wgpuQueueRelease);
@@ -1072,10 +1097,10 @@ void box_gpu_submit(
     box_gpu_t *gpu,
     WGPUCommandEncoder encoder)
 {
-    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-    wgpuQueueSubmit(gpu->queue, 1, &commands);
+    WGPUCommandBuffer commands = box_gpu_encoder_finish(encoder, NULL);
+    box_gpu_queue_submit(gpu->queue, 1, &commands);
     wgpuCommandBufferRelease(commands);
-    wgpuCommandEncoderRelease(encoder);
+    box_gpu_encoder_release(encoder);
 }
 
 WGPUBindGroupLayoutEntry box_gpu_entry_uniform(
@@ -1182,7 +1207,7 @@ void box_gpu_frame_submit(
     box_gpu_t *gpu)
 {
     if (box_gpu_frame_shared) {
-        wgpuQueueSubmit(gpu->queue, 0, NULL);
+        box_gpu_queue_submit(gpu->queue, 0, NULL);
     }
 }
 
@@ -1235,12 +1260,13 @@ done:
 
 uint64_t box_gpu_ring_reserve(
     box_gpu_t *gpu,
-    box_gpu_uniform_ring_t *ring,
+    box_gpu_ring_t *ring,
     uint64_t need,
+    WGPUBufferUsage usage,
     uint64_t min)
 {
-    uint64_t offset = (ring->used + BOX_GPU_UNIFORM_ALIGN - 1) &
-        ~(uint64_t)(BOX_GPU_UNIFORM_ALIGN - 1);
+    uint64_t offset = (ring->used + BOX_GPU_RING_ALIGN - 1) &
+        ~(uint64_t)(BOX_GPU_RING_ALIGN - 1);
     if (!ring->buffer || offset + need > ring->size) {
         uint64_t size = ring->size ? ring->size : min;
         while (size < (offset + need) * 2) {
@@ -1249,7 +1275,7 @@ uint64_t box_gpu_ring_reserve(
 
         BOX_GPU_RELEASE(ring->buffer, wgpuBufferRelease);
         ring->buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-            .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
+            .usage = usage | WGPUBufferUsage_CopyDst,
             .size = size
         });
         ring->size = size;
@@ -1262,7 +1288,7 @@ uint64_t box_gpu_ring_reserve(
 }
 
 void box_gpu_ring_fini(
-    box_gpu_uniform_ring_t *ring)
+    box_gpu_ring_t *ring)
 {
     BOX_GPU_RELEASE(ring->buffer, wgpuBufferRelease);
     ring->size = 0;
@@ -1293,7 +1319,7 @@ bool box_gpu_write_changed(
     ecs_os_memcpy(w->data, data, (ecs_size_t)size);
     w->size = size;
     w->offset = offset;
-    wgpuQueueWriteBuffer(gpu->queue, buffer, offset, data, size);
+    box_gpu_queue_write_buffer(gpu->queue, buffer, offset, data, size);
 done:
     return result;
 }
@@ -1303,6 +1329,100 @@ void box_gpu_written_free(
 {
     ecs_os_free(w->data);
     ecs_os_memset_t(w, 0, box_gpu_written_t);
+}
+
+/** Record the outcome of the map of a readback.
+ *
+ * @param status Outcome of the request
+ * @param message Error text
+ * @param userdata1 The state of the box_gpu_readback_t
+ * @param userdata2 Unused
+ */
+static void box_gpu_readback_on_map(
+    WGPUMapAsyncStatus status,
+    WGPUStringView message,
+    void *userdata1,
+    void *userdata2)
+{
+    int32_t *state = userdata1;
+    (void)message;
+    (void)userdata2;
+    if (status != WGPUMapAsyncStatus_CallbackCancelled) {
+        *state = status == WGPUMapAsyncStatus_Success
+            ? BOX_GPU_READBACK_MAPPED : BOX_GPU_READBACK_FAILED;
+    }
+}
+
+void box_gpu_readback_reserve(
+    box_gpu_t *gpu,
+    box_gpu_readback_t *r,
+    uint64_t size)
+{
+    if (!r->buffer || r->size < size) {
+        BOX_GPU_RELEASE(r->buffer, wgpuBufferRelease);
+        r->buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
+            .usage = WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst,
+            .size = size
+        });
+        r->size = size;
+    }
+}
+
+void box_gpu_readback_copied(
+    box_gpu_readback_t *r,
+    uint64_t used,
+    int64_t frame)
+{
+    r->used = used;
+    r->frame = frame;
+    r->state = BOX_GPU_READBACK_COPIED;
+}
+
+const void* box_gpu_readback_poll(
+    box_gpu_t *gpu,
+    box_gpu_readback_t *r)
+{
+    const void *result = NULL;
+    if (r->state == BOX_GPU_READBACK_COPIED) {
+        r->state = BOX_GPU_READBACK_MAPPING;
+        wgpuBufferMapAsync(r->buffer, WGPUMapMode_Read, 0, (size_t)r->used,
+            (WGPUBufferMapCallbackInfo){
+                .mode = WGPUCallbackMode_AllowSpontaneous,
+                .callback = box_gpu_readback_on_map,
+                .userdata1 = &r->state
+            });
+    } else if (r->state == BOX_GPU_READBACK_MAPPING) {
+        box_gpu_poll(gpu);
+    } else if (r->state == BOX_GPU_READBACK_FAILED) {
+        r->state = BOX_GPU_READBACK_FREE;
+    }
+
+    if (r->state == BOX_GPU_READBACK_MAPPED) {
+        result = wgpuBufferGetConstMappedRange(r->buffer, 0, (size_t)r->used);
+        if (!result) {
+            box_gpu_readback_free(r);
+        }
+    }
+
+    return result;
+}
+
+void box_gpu_readback_free(
+    box_gpu_readback_t *r)
+{
+    if (r->state == BOX_GPU_READBACK_MAPPED) {
+        wgpuBufferUnmap(r->buffer);
+    }
+
+    r->state = BOX_GPU_READBACK_FREE;
+}
+
+void box_gpu_readback_fini(
+    box_gpu_readback_t *r)
+{
+    box_gpu_readback_free(r);
+    BOX_GPU_RELEASE(r->buffer, wgpuBufferRelease);
+    r->size = 0;
 }
 
 double box_gpu_timestamp_period(
@@ -1315,26 +1435,6 @@ double box_gpu_timestamp_period(
 #else
     return (double)wgpuQueueGetTimestampPeriod(gpu->queue);
 #endif
-}
-
-float box_gpu_half_to_float(
-    uint16_t h)
-{
-    uint32_t sign = (uint32_t)(h >> 15) << 31, exponent = (h >> 10) & 0x1f, mantissa = h & 0x3ff;
-    uint32_t bits;
-    float result;
-    if (!exponent) {
-        result = (float)mantissa * (1.0f / 16777216.0f);
-        result = sign ? -result : result;
-        goto done;
-    }
-
-    bits = exponent == 0x1f
-        ? sign | 0x7f800000u | (mantissa << 13)
-        : sign | ((exponent + 112) << 23) | (mantissa << 13);
-    ecs_os_memcpy(&result, &bits, ECS_SIZEOF(float));
-done:
-    return result;
 }
 
 void box_gpu_origin_split(
@@ -1361,174 +1461,45 @@ void box_gpu_origin_split(
     out[3] = (int32_t)rests;
 }
 
-/** Add the webgpu commands this thread recorded to the counters and start counting again.
+/** Add counters to counters, member by member.
  *
- * @param gpu The backend
- * @param s The counters the main thread reads, under the lock
+ * @param dst The counters added to
+ * @param src The counters to add
+ * @param size The size of both, a multiple of the size of an int64_t
  */
-static void box_gpu_api_publish(
-    box_gpu_t *gpu,
-    box_render_gpu_stats_t *s)
+static void box_gpu_counters_add(
+    void *dst,
+    const void *src,
+    ecs_size_t size)
 {
-    box_gpu_api_t *a = &box_gpu_api;
-    s->pipelines_cached = box_gpu_pipelines_cached(gpu);
-    s->api_render_passes += a->render_passes;
-    s->api_compute_passes += a->compute_passes;
-    s->api_pipelines += a->pipelines;
-    s->api_bind_groups += a->bind_groups;
-    s->api_buffer_binds += a->buffer_binds;
-    s->api_draws += a->draws;
-    s->api_triangles += a->triangles;
-    s->api_dispatches += a->dispatches;
-    s->api_workgroups += a->workgroups;
-    s->api_copies += a->copies;
-    s->api_copy_bytes += a->copy_bytes;
-    s->api_writes += a->writes;
-    s->api_write_bytes += a->write_bytes;
-    s->api_submits += a->submits;
-    s->api_command_buffers += a->command_buffers;
-    s->api_bundles += a->bundles;
-    ecs_os_memset_t(a, 0, box_gpu_api_t);
-}
-
-/** Add the counters of the packets and their triangles read back to the published counters.
- *
- * @param p The counter changes
- * @param s The counters the main thread reads, under the lock
- */
-static void box_gpu_packet_publish(
-    const box_render_gpu_stats_t *p,
-    box_render_gpu_stats_t *s)
-{
-    s->packets += p->packets;
-    s->view_triangles += p->view_triangles;
-    s->shadow_triangles += p->shadow_triangles;
-    s->triangle_reads += p->triangle_reads;
-    s->packet_resources += p->packet_resources;
-    s->packet_uploads += p->packet_uploads;
-    s->packet_scatters += p->packet_scatters;
-    s->packet_copies += p->packet_copies;
-    s->packet_composes += p->packet_composes;
-    s->packet_batches += p->packet_batches;
-    s->packet_views += p->packet_views;
-    s->packet_bytes += p->packet_bytes;
+    int64_t *d = dst;
+    const int64_t *s = src;
+    int32_t i, count = size / ECS_SIZEOF(int64_t);
+    for (i = 0; i < count; i ++) {
+        d[i] += s[i];
+    }
 }
 
 void box_gpu_stats_publish(
     box_gpu_t *gpu)
 {
-    box_render_gpu_stats_t *p = &gpu->pending;
-    box_render_gpu_stats_t *s = &gpu->stats;
-    int32_t i;
+    box_render_gpu_gauges_t *g = &gpu->gauge;
+    g->pipelines_cached = box_gpu_pipelines_cached(gpu);
+    g->copy_staging = (int64_t)box_gpu_copy_staging_size(gpu);
+    if (g->copy_staging > g->copy_staging_peak) {
+        g->copy_staging_peak = g->copy_staging;
+    }
+
+    g->texture_graph_cached_bytes = (int64_t)gpu->texture_graph_cached_bytes;
     ecs_os_mutex_lock(gpu->lock);
-    box_gpu_api_publish(gpu, s);
-    box_gpu_packet_publish(p, s);
-    s->targets += p->targets;
-    s->created += p->created;
-    s->configured += p->configured;
-    s->destroyed += p->destroyed;
-    s->frames += p->frames;
-    s->captures += p->captures;
-    s->errors += p->errors;
-    s->shaders += p->shaders;
-    s->compiles += p->compiles;
-    s->shader_errors += p->shader_errors;
-    s->meshes += p->meshes;
-    s->buffers += p->buffers;
-    s->passes += p->passes;
-    s->draws += p->draws;
-    s->prepasses += p->prepasses;
-    s->prepass_draws += p->prepass_draws;
-    s->debug_passes += p->debug_passes;
-    s->fog_volumes += p->fog_volumes;
-    s->fog_dispatches += p->fog_dispatches;
-    if (p->fog_grid[0] > 0) {
-        for (i = 0; i < 3; i ++) {
-            s->fog_grid[i] = p->fog_grid[i];
-        }
-    }
-
-    s->star_fields += p->star_fields;
-    s->sky_views += p->sky_views;
-    s->backgrounds += p->backgrounds;
-    s->terrain_bakes += p->terrain_bakes;
-
-    s->transmission_snapshots += p->transmission_snapshots;
-    s->transmission_textures += p->transmission_textures;
-    s->forward_passes += p->forward_passes;
-    s->instance_binds += p->instance_binds;
-    s->data_binds += p->data_binds;
-    s->cull_dispatches += p->cull_dispatches;
-    s->cull_instance_dispatches += p->cull_instance_dispatches;
-    if (p->cull_page_slots > 0) {
-        s->cull_page_slots = p->cull_page_slots;
-    }
-
-    s->scatters += p->scatters;
-    s->scattered += p->scattered;
-    s->cull_ns += p->cull_ns;
-    s->cull_passes += p->cull_passes;
-    s->atmosphere_luts += p->atmosphere_luts;
-    s->atmosphere_views += p->atmosphere_views;
-    s->atmosphere_builds += p->atmosphere_builds;
-    s->shadow_tiles += p->shadow_tiles;
-    s->shadow_reused += p->shadow_reused;
-    s->shadow_passes += p->shadow_passes;
-    s->shadow_draws += p->shadow_draws;
-    s->shadow_cascades += p->shadow_cascades;
-    s->shadow_cascades_kept += p->shadow_cascades_kept;
-    s->copies_direct += p->copies_direct;
-    s->copies_staged += p->copies_staged;
-    s->copy_staging = (int64_t)gpu->copy_staging_size;
-    s->blend_bytes = (int64_t)gpu->blend_bytes;
-    s->blend_arrays += p->blend_arrays;
-    s->blend_builds += p->blend_builds;
-    s->cluster_resizes += p->cluster_resizes;
-    s->cluster_entries = (int64_t)gpu->cluster_entries;
-    s->texture_graphs = gpu->texture_graph_count;
-    s->texture_graph_programs = gpu->texture_graph_programs;
-    s->texture_graph_evaluations += p->texture_graph_evaluations;
-    s->texture_graph_dispatches += p->texture_graph_dispatches;
-    s->texture_graph_texels += p->texture_graph_texels;
-    s->texture_graph_ns += p->texture_graph_ns;
-    s->texture_graph_timed += p->texture_graph_timed;
-    s->texture_graph_pool_bytes = (int64_t)gpu->texture_graph_pool_bytes;
-    s->texture_graph_key_bytes = (int64_t)gpu->texture_graph_key_bytes;
-    s->texture_graph_blends += p->texture_graph_blends;
-    s->texture_graph_reads += p->texture_graph_reads;
-    s->texture_graph_hits += p->texture_graph_hits;
-    s->texture_graph_misses += p->texture_graph_misses;
-    s->texture_graph_evictions += p->texture_graph_evictions;
-    s->texture_graph_updates += p->texture_graph_updates;
-    s->texture_graph_visits += p->texture_graph_visits;
-    s->terrain_height_scans += p->terrain_height_scans;
-    s->ripple_dispatches += p->ripple_dispatches;
-    s->texture_graph_cached_bytes = (int64_t)gpu->texture_graph_cached_bytes;
-    s->texture_graph_cached = gpu->texture_graph_cached;
-    if (s->copy_staging > s->copy_staging_peak) {
-        s->copy_staging_peak = s->copy_staging;
-    }
-
-    for (i = 0; i < BOX_RENDER_ATMOS_PASSES; i ++) {
-        s->atmosphere_ns[i] += p->atmosphere_ns[i];
-        s->atmosphere_passes[i] += p->atmosphere_passes[i];
-    }
-
-    s->grass_passes += p->grass_passes;
-    s->grass_ns += p->grass_ns;
-    s->grass_timed += p->grass_timed;
-    s->grass_cascades += p->grass_cascades;
-    s->grass_tiles += p->grass_tiles;
-    s->grass_reads += p->grass_reads;
-    s->grass_culled_patches += p->grass_culled_patches;
-    s->grass_culled_blades += p->grass_culled_blades;
-    for (i = 0; i < BOX_GRASS_LODS; i ++) {
-        s->grass_generated[i] += p->grass_generated[i];
-        s->grass_drawn[i] += p->grass_drawn[i];
-    }
-
+    box_gpu_counters_add(&gpu->stats.count, &gpu->pending,
+        ECS_SIZEOF(box_render_gpu_counters_t));
+    box_gpu_counters_add(&gpu->stats.count.api, &box_gpu_api,
+        ECS_SIZEOF(box_render_gpu_api_t));
+    gpu->stats.gauge = *g;
     ecs_os_mutex_unlock(gpu->lock);
-    ecs_os_memset_t(p, 0, box_render_gpu_stats_t);
+    ecs_os_memset_t(&gpu->pending, 0, box_render_gpu_counters_t);
+    ecs_os_memset_t(&box_gpu_api, 0, box_render_gpu_api_t);
 }
 
 box_render_backend_t box_render_gpu_backend(void)
@@ -1650,26 +1621,6 @@ int32_t box_render_gpu_timings(
     return result;
 }
 
-bool box_render_gpu_capture_pending(
-    ecs_world_t *world,
-    const char *path)
-{
-    box_gpu_t *gpu = box_render_gpu(world);
-
-    return gpu && box_gpu_capture_pending(gpu, path);
-}
-
-void box_render_gpu_lose_device(
-    ecs_world_t *world)
-{
-    box_gpu_t *gpu = box_render_gpu(world);
-    if (gpu) {
-        ecs_os_mutex_lock(gpu->lock);
-        gpu->lose = true;
-        ecs_os_mutex_unlock(gpu->lock);
-    }
-}
-
 bool box_render_gpu_shader_result(
     ecs_world_t *world,
     box_render_shader_result_t *result)
@@ -1757,22 +1708,6 @@ int32_t box_render_gpu_timings(
     (void)count;
 
     return 0;
-}
-
-bool box_render_gpu_capture_pending(
-    ecs_world_t *world,
-    const char *path)
-{
-    (void)world;
-    (void)path;
-
-    return false;
-}
-
-void box_render_gpu_lose_device(
-    ecs_world_t *world)
-{
-    (void)world;
 }
 
 bool box_render_gpu_shader_result(

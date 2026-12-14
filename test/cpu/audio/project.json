@@ -569,7 +569,8 @@
                     "master_settings",
                     "no_commands_unchanged",
                     "import_opens_no_device",
-                    "new_output_resends"
+                    "new_output_resends",
+                    "member_ranges"
                 ]
             },
             {

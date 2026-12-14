@@ -16,8 +16,10 @@
 #include <stdio.h>
 #include <string.h>
 #include "render.h"
+#include "packet_water.h"
 #include "render_test.h"
 #include "water.h"
+#include "gpu_probes.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC
@@ -123,9 +125,9 @@ static void spectrum_frames(
 
     test_bool(box_render_gpu_stats(world, &after), true);
     if (started) {
-        test_int(after.errors, before.errors);
+        test_int(after.count.errors, before.count.errors);
     } else {
-        test_int(after.errors, 0);
+        test_int(after.count.errors, 0);
     }
 }
 

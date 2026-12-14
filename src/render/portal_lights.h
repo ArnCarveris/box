@@ -12,6 +12,7 @@
 #define BOX_RENDER_PORTAL_LIGHTS_H
 
 #include "render.h"
+#include "packet_light.h"
 #include "../portal/shading.h"
 
 #ifdef __cplusplus

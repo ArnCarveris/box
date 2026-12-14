@@ -12,6 +12,7 @@
 
 #include <box.h>
 #include <bake_bench.h>
+#include "../../bench.h"
 #include "render.h"
 #include "lights.h"
 
@@ -27,19 +28,6 @@
 /** Scenes the lights of the scene case are spread over */
 #define BENCH_LIGHT_SCENES (10)
 
-/** Accept a packet without rendering it.
- *
- * @param ctx Unused
- * @param packet The packet
- */
-static void bench_light_drop(
-    void *ctx,
-    const box_render_packet_t *packet)
-{
-    (void)ctx;
-    (void)packet;
-}
-
 /** Run frames of a scene with point lights under one parent.
  *
  * @param b The benchmark
@@ -54,8 +42,7 @@ static void bench_light(
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    box_render_backend_t backend = { .render = bench_light_drop };
-    box_render_set_backend(world, &backend);
+    bench_world_dropped(world);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
     ecs_entity_t view = ecs_new(world);
@@ -108,8 +95,7 @@ static void bench_light_scenes(
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    box_render_backend_t backend = { .render = bench_light_drop };
-    box_render_set_backend(world, &backend);
+    bench_world_dropped(world);
     int32_t i, s;
     for (s = 0; s < BENCH_LIGHT_SCENES; s ++) {
         ecs_entity_t scene = ecs_new(world);
@@ -156,11 +142,7 @@ static void bench_light_clustered(
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    bench_world_gpu(world);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {40, 20, 70});
     ecs_set(world, camera, Rotation, {-0.4f, 0, 0});
@@ -191,7 +173,6 @@ static void bench_light_clustered(
 
     ecs_entity_t surface = ecs_new(world);
     ecs_set(world, surface, Surface, {.width = 1280, .height = 720, .resolution_scale = 1});
-    uint32_t word = 0;
     for (i = 0; i < 3; i ++) {
         ecs_progress(world, 0);
         box_render_sync(world);
@@ -200,9 +181,7 @@ static void bench_light_clustered(
     bench_set_items(b, BENCH_LIGHTS);
     while (bench_iter(b)) {
         ecs_progress(world, 0);
-        box_render_sync(world);
-        box_render_gpu_read_buffer(world, BOX_RENDER_BUFFER_FIRST, 0, sizeof(word), &word);
-        bench_keep(word);
+        bench_gpu_wait(world, BOX_RENDER_BUFFER_FIRST);
     }
 
     ecs_fini(world);
@@ -222,11 +201,7 @@ static void bench_light_crowded(
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    bench_world_gpu(world);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 0, 0});
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
@@ -254,7 +229,6 @@ static void bench_light_crowded(
 
     ecs_entity_t surface = ecs_new(world);
     ecs_set(world, surface, Surface, {.width = 32, .height = 18, .resolution_scale = 1});
-    uint32_t word = 0;
     for (i = 0; i < 6; i ++) {
         ecs_progress(world, 0);
         box_render_sync(world);
@@ -263,9 +237,7 @@ static void bench_light_crowded(
     bench_set_items(b, count);
     while (bench_iter(b)) {
         ecs_progress(world, 0);
-        box_render_sync(world);
-        box_render_gpu_read_buffer(world, BOX_RENDER_BUFFER_FIRST, 0, sizeof(word), &word);
-        bench_keep(word);
+        bench_gpu_wait(world, BOX_RENDER_BUFFER_FIRST);
     }
 
     ecs_fini(world);

@@ -8,6 +8,52 @@
 #define BOX_RENDER_ATMOSPHERE_H
 
 #include "render.h"
+#include "packet_atmosphere.h"
+
+/** State of the fog volume extract */
+typedef struct box_render_fog_t box_render_fog_t;
+
+/** Texels along each edge of the fog volume noise texture */
+#define BOX_RENDER_FOG_NOISE_SIZE (BOX_FROXEL_NOISE_SIZE)
+
+/** State of the star field extract */
+typedef struct box_render_stars_t box_render_stars_t;
+
+/** Radius in pixels below which a star is drawn as a point, its energy spread with a tent filter
+ * over the at most two by two pixels nearest its center */
+#define BOX_RENDER_STAR_MIN_RADIUS (0.5f)
+
+/** Relative change of the color of the sun or moon, against its brightest channel, above
+ * which the environment of an atmosphere is rendered again */
+#define BOX_RENDER_ATMOS_ENV_COLOR (0.02f)
+
+/** Fraction of the size of a CloudLayer its offset moves before the environment of its
+ * Atmosphere is rendered again */
+#define BOX_RENDER_CLOUD_ENV_MOVE (1.0f / 64.0f)
+
+/** Make the draw extract follow PlanetAtmosphere: a mesh shape whose nearest PlanetAtmosphere
+ * at or above it changes, by an added or removed PlanetAtmosphere or by a new parent, takes the
+ * planet light slot of the new one in its batch key. Called by box.atmosphere.
+ *
+ * @param world The world
+ */
+void box_render_planet_observers(
+    ecs_world_t *world);
+
+/** Get the planet light slot the mesh shapes at or below a PlanetAtmosphere entity reference in
+ * their shading, which the planet light of the entity in the packet carries.
+ *
+ * A slot is taken by the first mesh shape the draw extract keys under the entity in a scene
+ * with Scene.planet_light, the lowest free one, and given back when the entity loses its
+ * PlanetAtmosphere.
+ *
+ * @param world The world
+ * @param planet The entity with the PlanetAtmosphere
+ * @return The slot, 1 to BOX_RENDER_PLANET_LIGHT_MAX - 1, 0 for none
+ */
+uint32_t box_render_planet_light_slot(
+    const ecs_world_t *world,
+    ecs_entity_t planet);
 
 /** Create the fog volume extract, which gives every lit view with LightSettings.fog_volumes the
  * FogVolumes of the scene of its camera that may be in its frustum and the FogVolumeUnbounded
@@ -21,15 +67,6 @@
  */
 void box_render_fog_init(
     ecs_world_t *world);
-
-/** Read the counters of the fog volume extract of a world.
- *
- * @param world The world
- * @param stats Receives the counters, all zero without the extract
- */
-void box_render_fog_stats(
-    const ecs_world_t *world,
-    box_render_fog_stats_t *stats);
 
 /** Generate the texels of the fog volume noise texture, the same on every call and platform.
  *
@@ -80,37 +117,6 @@ void box_render_froxel_grid(
     int32_t height,
     int32_t *out);
 
-/** Get the view depth at a share of the depth of a froxel grid, froxel_depth of froxel.wgsl:
- * exponential from the near plane for a perspective camera (BOX_FROXEL_EXPONENT), linear for an
- * orthographic one.
- *
- * @param share Share of the depth of the grid, 0 at the near plane and 1 at its far end
- * @param near_ View depth of the near plane
- * @param far_ View depth of the far end of the grid, near_ plus the fog distance
- * @param ortho Whether the camera is orthographic
- * @return The view depth
- */
-float box_render_froxel_depth(
-    float share,
-    float near_,
-    float far_,
-    bool ortho);
-
-/** Get the share of the depth of a froxel grid of a view depth, the inverse of
- * box_render_froxel_depth, clamped to 0..1; froxel_share of froxel.wgsl.
- *
- * @param depth The view depth
- * @param near_ View depth of the near plane
- * @param far_ View depth of the far end of the grid
- * @param ortho Whether the camera is orthographic
- * @return The share
- */
-float box_render_froxel_share(
-    float depth,
-    float near_,
-    float far_,
-    bool ortho);
-
 /** Get the offset the wind of a FogVolume moves its noise by at a time: its wind times the time
  * on each axis, computed in double precision and wrapped to [0, BOX_RENDER_FOG_NOISE_PERIOD
  * times its noise_scale), the distance over which both noise samples of the shader repeat.
@@ -146,35 +152,6 @@ void box_render_star_record(
     const WorldTransform *transform,
     ecs_entity_t entity,
     box_render_star_field_t *out);
-
-/** Hash a 32 bit integer, the hash of etc/shaders/star_field.wgsl.
- *
- * @param x The integer
- * @return The hash
- */
-uint32_t box_render_star_hash(
-    uint32_t x);
-
-/** Get the display encoded blackbody color of a temperature, the fit of Tanner Helland that the
- * planet scene uses: the brightest channel is 255.
- *
- * @param kelvin The temperature, clamped to 1000..40000
- * @param out Receives r, g and b from 0 to 255
- */
-void box_render_star_blackbody(
-    float kelvin,
-    float *out);
-
-/** Generate a star of a star field as the shader does.
- *
- * @param field The record of the star field
- * @param index Index of the star, 0 to count - 1
- * @param out Receives the star
- */
-void box_render_star_sample(
-    const box_render_star_field_t *field,
-    uint32_t index,
-    box_render_star_t *out);
 
 /** Register the system that keeps the transmittance and multi scattering LUTs of every scene
  * with a valid Atmosphere, a BOX_RENDER_ATMOSPHERE per scene.
@@ -231,55 +208,6 @@ int32_t box_render_atmosphere_version(
     ecs_entity_t scene,
     ecs_entity_t entity,
     int32_t current);
-
-/** Get the handle of the atmosphere LUTs of a scene.
- *
- * @param world The world
- * @param scene The scene, 0 for the default scene
- * @return Handle of its BOX_RENDER_ATMOSPHERE, 0 when the scene has no valid Atmosphere
- */
-uint32_t box_render_atmosphere_handle(
-    const ecs_world_t *world,
-    ecs_entity_t scene);
-
-/** Get where the transmittance LUT holds a radius and a direction, as atmosphere.wgsl maps them.
- *
- * @param bottom Radius of the ground in km
- * @param top Radius of the top of the atmosphere in km
- * @param r Radius of the start of the ray in km
- * @param mu Cosine of the angle between the ray and the up direction
- * @param uv Receives the texture coordinates, 0 to 1, v 0 at the first row
- */
-void box_render_atmos_transmittance_uv(
-    float bottom,
-    float top,
-    float r,
-    float mu,
-    float *uv);
-
-/** Get the coverage of a CloudLayer from a texture value, as atmosphere.wgsl remaps it:
- * saturate((t - threshold) / (2 * softness) + 0.5), with a ramp of at least
- * BOX_RENDER_CLOUD_MIN_RAMP.
- *
- * @param t The texture value
- * @param threshold Value at which the coverage is one half
- * @param softness Half the range of values the coverage ramps over
- * @return The coverage, 0 to 1
- */
-float box_render_cloud_coverage(
-    float t,
-    float threshold,
-    float softness);
-
-/** Get the opacity of a CloudLayer from its coverage: saturate(coverage * density).
- *
- * @param coverage The coverage
- * @param density The density
- * @return The opacity, 0 to 1
- */
-float box_render_cloud_alpha(
-    float coverage,
-    float density);
 
 /** Check whether the offset of a CloudLayer moved far enough since the last render of the
  * environment of its Atmosphere to render it again: by more than BOX_RENDER_CLOUD_ENV_MOVE of

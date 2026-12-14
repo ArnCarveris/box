@@ -18,6 +18,7 @@ void transformDynamicChildOf(
     ecs_iter_set_group(&it, depth);
     while (ecs_query_next(&it)) {
         if (box_transform_spread(world, it.table)) {
+            ecs_iter_skip(&it);
             continue;
         }
 

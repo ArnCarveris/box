@@ -50,6 +50,9 @@
 /** Largest volume of a voice or a bus */
 #define BOX_AUDIO_VOLUME_MAX 4.0f
 
+/** Largest stereo width of a bus */
+#define BOX_AUDIO_WIDTH_MAX 2.0f
+
 /** Smallest and largest pitch ratio of a voice */
 #define BOX_AUDIO_PITCH_MIN (1.0f / 64.0f)
 #define BOX_AUDIO_PITCH_MAX 16.0f
@@ -125,8 +128,14 @@
 /** Smallest curve of a segment of a synth envelope that bends it; a smaller one is linear */
 #define BOX_AUDIO_SYNTH_CURVE_MIN 0.001f
 
+/** Lowest frequency of an oscillator in Hz */
+#define BOX_AUDIO_SYNTH_FREQUENCY_MIN 1.0f
+
 /** Highest frequency of an oscillator in Hz, the top of the audible range */
 #define BOX_AUDIO_SYNTH_FREQUENCY_MAX 20000.0f
+
+/** Lowest cutoff in Hz */
+#define BOX_AUDIO_SYNTH_CUTOFF_MIN 10.0f
 
 /** Largest index of phase modulation in radians, before the limit against the frequency */
 #define BOX_AUDIO_SYNTH_INDEX_MAX 32.0f
@@ -535,6 +544,18 @@ typedef struct box_audio_route_t {
     uint8_t pre_fader; /**< Bit j set: send j is pre-fader */
     uint8_t unused;  /**< Padding, 0 */
 } box_audio_route_t;
+
+/** Initializer of a box_audio_route_t of a bus to an output with send 0 to a bus, the other sends
+ * unused */
+#define BOX_AUDIO_ROUTE(bus, output, send)\
+    { (bus), (output), { (send), BOX_AUDIO_BUS_NONE, BOX_AUDIO_BUS_NONE, BOX_AUDIO_BUS_NONE },\
+        0, 0 }
+
+/** Initializer of a box_audio_route_t of a bus to an output without sends */
+#define BOX_AUDIO_ROUTE_OUT(bus, output) BOX_AUDIO_ROUTE(bus, output, BOX_AUDIO_BUS_NONE)
+
+/** Initializer of the box_audio_route_t of the master, last in an order */
+#define BOX_AUDIO_ROUTE_MASTER BOX_AUDIO_ROUTE_OUT(0, BOX_AUDIO_BUS_NONE)
 
 /** Replace the processing order, followed by count box_audio_route_t.
  *

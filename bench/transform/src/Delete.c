@@ -11,33 +11,13 @@
 
 #include "tree.h"
 #include <bake_bench.h>
-#ifdef __APPLE__
-#include <libproc.h>
-#include <unistd.h>
-#endif
+#include "../../bench.h"
 
 /** Entities in the deleted hierarchy */
 #define BENCH_DELETE_COUNT (100000)
 
 /** Children per node of the deleted hierarchy */
 #define BENCH_DELETE_FANOUT (10)
-
-/** Get the instructions the process retired so far.
- *
- * @return The instructions, 0 where the platform does not count them
- */
-static uint64_t bench_instructions(void)
-{
-    uint64_t result = 0;
-#ifdef __APPLE__
-    struct rusage_info_v4 info;
-    if (!proc_pid_rusage(getpid(), RUSAGE_INFO_V4, (rusage_info_t*)&info)) {
-        result = info.ri_instructions;
-    }
-#endif
-
-    return result;
-}
 
 /** Delete the root of a hierarchy every iteration.
  *

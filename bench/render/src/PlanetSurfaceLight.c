@@ -12,6 +12,7 @@
 
 #include <box.h>
 #include <bake_bench.h>
+#include "../../bench.h"
 #include "render.h"
 
 /** Boxes along each side of the grid */
@@ -32,11 +33,7 @@ static void bench_surface(
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    bench_world_gpu(world);
     ecs_singleton_set(world, Scene, {.planet_light = planet_light});
 
     ecs_entity_t camera = ecs_new(world);
@@ -77,7 +74,6 @@ static void bench_surface(
 
     ecs_entity_t surface = ecs_new(world);
     ecs_set(world, surface, Surface, {.width = 1920, .height = 1080, .resolution_scale = 1});
-    uint32_t word = 0;
     for (i = 0; i < 3; i ++) {
         ecs_progress(world, 1.0f / 60);
         box_render_sync(world);
@@ -94,9 +90,7 @@ static void bench_surface(
 
         frame ++;
         ecs_progress(world, 1.0f / 60);
-        box_render_sync(world);
-        box_render_gpu_read_buffer(world, BOX_RENDER_BUFFER_FIRST, 0, sizeof(word), &word);
-        bench_keep(word);
+        bench_gpu_wait(world, BOX_RENDER_BUFFER_FIRST);
     }
 
     ecs_os_free(boxes);

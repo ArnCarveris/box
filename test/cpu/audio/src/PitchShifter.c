@@ -128,7 +128,7 @@ static void ps_open(
     bool loop)
 {
     box_audio_core_desc_t desc = { .sample_rate = AUDIO_RATE };
-    box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_MASTER };
+    box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_MASTER };
     int32_t floats = box_audio_effect_floats(kind, AUDIO_RATE);
     ps->core = box_audio_core_new(&desc);
     test_assert(ps->core != NULL);
@@ -500,7 +500,8 @@ static uint64_t ps_sized(
     int32_t size)
 {
     box_audio_core_desc_t desc = { .sample_rate = AUDIO_RATE };
-    box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_OUT(2, 0), AUDIO_MASTER };
+    box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_OUT(2, 0),
+        BOX_AUDIO_ROUTE_MASTER };
     int32_t a = box_audio_effect_floats(BOX_AUDIO_EFFECT_PITCH_SHIFTER, AUDIO_RATE);
     int32_t b = box_audio_effect_floats(BOX_AUDIO_EFFECT_REVERB, AUDIO_RATE), k;
     float *memory[2] = { malloc((size_t)a * sizeof(float)), malloc((size_t)b * sizeof(float)) };

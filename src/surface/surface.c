@@ -11,6 +11,7 @@
 #include "schedule.h"
 #include "commands.h"
 #include "../render/render.h"
+#include "../render/textures.h"
 #include "../posix.h"
 #include <math.h>
 #include <stdlib.h>

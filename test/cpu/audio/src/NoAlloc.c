@@ -344,8 +344,9 @@ void NoAlloc_effects(void) {
     // audio/noalloc
     {
         box_audio_core_t *core = noalloc_core();
-        box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_OUT(2, 0), AUDIO_MASTER };
-        box_audio_route_t fewer[] = { AUDIO_OUT(1, 0), AUDIO_MASTER };
+        box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_OUT(2, 0),
+            BOX_AUDIO_ROUTE_MASTER };
+        box_audio_route_t fewer[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_MASTER };
         int32_t floats = box_audio_effect_floats(BOX_AUDIO_EFFECT_REVERB, AUDIO_RATE);
         float *memory[4], *larger, params[BOX_AUDIO_EFFECT_PARAMS] = {0};
         uint8_t bytes[1024];
@@ -410,7 +411,7 @@ void NoAlloc_effects(void) {
         box_audio_core_t *core = noalloc_core();
         box_audio_meter_t meters[BOX_AUDIO_BUS_MAX];
         box_audio_effect_meter_t effects[BOX_AUDIO_EFFECT_MAX];
-        box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_MASTER };
+        box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_MASTER };
         int32_t i;
         audio_fill(audio_sound_a, 500, 0.1f);
         test_assert(box_audio_core_sound(core, 5, audio_sound_a, 500, 1, AUDIO_RATE));
@@ -434,7 +435,8 @@ void NoAlloc_effects(void) {
 
     {
         box_audio_core_t *core = noalloc_core();
-        box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_OUT(2, 0), AUDIO_MASTER };
+        box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_OUT(2, 0),
+            BOX_AUDIO_ROUTE_MASTER };
         float params[BOX_AUDIO_EFFECT_PARAMS] = {0};
         uint8_t bytes[1024];
         box_audio_writer_t w;
@@ -503,9 +505,10 @@ void NoAlloc_effects(void) {
 
     {
         box_audio_core_t *core = noalloc_core();
-        box_audio_route_t routes[] = { AUDIO_OUT(3, 0), AUDIO_OUT(1, 0), AUDIO_OUT(2, 0),
-            AUDIO_MASTER };
-        box_audio_route_t fewer[] = { AUDIO_OUT(1, 0), AUDIO_OUT(2, 0), AUDIO_MASTER };
+        box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(3, 0), BOX_AUDIO_ROUTE_OUT(1, 0),
+            BOX_AUDIO_ROUTE_OUT(2, 0), BOX_AUDIO_ROUTE_MASTER };
+        box_audio_route_t fewer[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_OUT(2, 0),
+            BOX_AUDIO_ROUTE_MASTER };
         box_audio_effect_meter_t meters[BOX_AUDIO_EFFECT_MAX];
         float params[BOX_AUDIO_EFFECT_PARAMS] = {0};
         uint8_t bytes[1024];
@@ -583,7 +586,8 @@ void NoAlloc_effects(void) {
 
     {
         box_audio_core_t *core = noalloc_core();
-        box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_OUT(2, 0), AUDIO_MASTER };
+        box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_OUT(2, 0),
+            BOX_AUDIO_ROUTE_MASTER };
         int32_t floats = box_audio_effect_floats(BOX_AUDIO_EFFECT_DELAY, AUDIO_RATE);
         float *memory[2], params[BOX_AUDIO_EFFECT_PARAMS] = {0};
         uint8_t bytes[1024];
@@ -649,7 +653,8 @@ void NoAlloc_effects(void) {
 
     {
         box_audio_core_t *core = noalloc_core();
-        box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_OUT(2, 0), AUDIO_MASTER };
+        box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_OUT(2, 0),
+            BOX_AUDIO_ROUTE_MASTER };
         int32_t floats = box_audio_effect_floats(BOX_AUDIO_EFFECT_PITCH_SHIFTER, AUDIO_RATE);
         int32_t reverb = box_audio_effect_floats(BOX_AUDIO_EFFECT_REVERB, AUDIO_RATE);
         float *memory[3], params[BOX_AUDIO_EFFECT_PARAMS] = {0};
@@ -733,7 +738,8 @@ void NoAlloc_effects(void) {
 
     {
         box_audio_core_t *core = noalloc_core();
-        box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_OUT(2, 0), AUDIO_MASTER };
+        box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_OUT(2, 0),
+            BOX_AUDIO_ROUTE_MASTER };
         int32_t repeat = box_audio_effect_floats(BOX_AUDIO_EFFECT_BEAT_REPEAT, AUDIO_RATE);
         int32_t stop = box_audio_effect_floats(BOX_AUDIO_EFFECT_TAPE_STOP, AUDIO_RATE);
         float *memory[4], params[BOX_AUDIO_EFFECT_PARAMS] = {0};
@@ -824,7 +830,8 @@ void NoAlloc_effects(void) {
 
     {
         box_audio_core_t *core = noalloc_core();
-        box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_OUT(2, 0), AUDIO_MASTER };
+        box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_OUT(2, 0),
+            BOX_AUDIO_ROUTE_MASTER };
         box_audio_effect_meter_t meters[BOX_AUDIO_EFFECT_MAX];
         float params[BOX_AUDIO_EFFECT_PARAMS] = {0};
         uint8_t bytes[1024];
@@ -905,7 +912,8 @@ void NoAlloc_effects(void) {
 
     {
         box_audio_core_t *core = noalloc_core();
-        box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_OUT(2, 0), AUDIO_MASTER };
+        box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_OUT(2, 0),
+            BOX_AUDIO_ROUTE_MASTER };
         float params[BOX_AUDIO_EFFECT_PARAMS] = {0};
         uint8_t bytes[1024];
         box_audio_writer_t w;
@@ -982,7 +990,8 @@ void NoAlloc_effects(void) {
     {
         box_audio_core_t *core = noalloc_core();
         box_audio_route_t routes[] = {
-            AUDIO_OUT(3, 0), AUDIO_OUT(1, 0), AUDIO_OUT(2, 0), AUDIO_MASTER };
+            BOX_AUDIO_ROUTE_OUT(3, 0), BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_OUT(2, 0),
+            BOX_AUDIO_ROUTE_MASTER };
         int32_t floats = box_audio_effect_floats(BOX_AUDIO_EFFECT_VOCODER, AUDIO_RATE);
         float *memory[2], params[BOX_AUDIO_EFFECT_PARAMS] = {0};
         uint8_t bytes[1024];
@@ -1059,7 +1068,8 @@ void NoAlloc_effects(void) {
 
     {
         box_audio_core_t *core = noalloc_core();
-        box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_OUT(2, 0), AUDIO_MASTER };
+        box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_OUT(2, 0),
+            BOX_AUDIO_ROUTE_MASTER };
         float params[BOX_AUDIO_EFFECT_PARAMS] = {0};
         uint8_t bytes[1024];
         box_audio_writer_t w;
@@ -1134,7 +1144,8 @@ void NoAlloc_effects(void) {
 
     {
         box_audio_core_t *core = noalloc_core();
-        box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_OUT(2, 0), AUDIO_MASTER };
+        box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_OUT(2, 0),
+            BOX_AUDIO_ROUTE_MASTER };
         int32_t floats = box_audio_effect_floats(BOX_AUDIO_EFFECT_ROTARY, AUDIO_RATE);
         float *memory[2], params[BOX_AUDIO_EFFECT_PARAMS] = {0};
         uint8_t bytes[1024];
@@ -1211,7 +1222,8 @@ void NoAlloc_effects(void) {
 
     {
         box_audio_core_t *core = noalloc_core();
-        box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_OUT(2, 0), AUDIO_MASTER };
+        box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_OUT(2, 0),
+            BOX_AUDIO_ROUTE_MASTER };
         box_audio_effect_meter_t meters[BOX_AUDIO_EFFECT_MAX];
         float params[BOX_AUDIO_EFFECT_PARAMS] = {0};
         uint8_t bytes[1024];
@@ -1690,7 +1702,8 @@ void NoAlloc_modulation(void) {
     // audio/noalloc
     {
         box_audio_core_t *core = noalloc_core();
-        box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_OUT(2, 0), AUDIO_MASTER };
+        box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_OUT(2, 0),
+            BOX_AUDIO_ROUTE_MASTER };
         int32_t floats = box_audio_effect_floats(BOX_AUDIO_EFFECT_CHORUS, AUDIO_RATE);
         float *memory[2], params[BOX_AUDIO_EFFECT_PARAMS] = {0};
         uint8_t bytes[1024];
@@ -1777,7 +1790,8 @@ void NoAlloc_modulation(void) {
 
     {
         box_audio_core_t *core = noalloc_core();
-        box_audio_route_t routes[] = { AUDIO_OUT(2, 0), AUDIO_OUT(1, 0), AUDIO_MASTER };
+        box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(2, 0), BOX_AUDIO_ROUTE_OUT(1, 0),
+            BOX_AUDIO_ROUTE_MASTER };
         float params[BOX_AUDIO_EFFECT_PARAMS] = { BOX_AUDIO_SYNTH_LOWPASS, 800, 0.3f, 0, 1, 0 };
         box_audio_cmd_modulator_t m;
         uint8_t bytes[512];
@@ -1853,7 +1867,8 @@ void NoAlloc_modulation(void) {
 
     {
         box_audio_core_t *core = noalloc_core();
-        box_audio_route_t routes[] = { AUDIO_OUT(2, 0), AUDIO_ROUTE(1, 0, 2), AUDIO_MASTER };
+        box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(2, 0), BOX_AUDIO_ROUTE(1, 0, 2),
+            BOX_AUDIO_ROUTE_MASTER };
         float params[BOX_AUDIO_EFFECT_PARAMS] = { BOX_AUDIO_SYNTH_LOWPASS, 800, 0.3f, 0, 1, 0 };
         box_audio_cmd_macro_map_t map;
         box_audio_cmd_modulator_t m;

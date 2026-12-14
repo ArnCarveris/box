@@ -60,9 +60,7 @@ int32_t box_audio_module_effect_slot(
     }
 
     s = ecs_get(world, e, AudioEffectState);
-    if (s && s->slot && state->effects[s->slot - 1].entity == e) {
-        result = s->slot - 1;
-    }
+    result = box_audio_slots_owned(&state->effect_pool, e, s ? &s->hold : NULL);
 
 done:
     return result;
@@ -135,21 +133,30 @@ static void box_audio_frequency_shifter_derive(
 }
 
 /** A parameter copied from a float member */
-#define BOX_AUDIO_FLOAT(T, m) { (uint16_t)offsetof(T, m), BOX_AUDIO_EFFECT_FLOAT, false }
+#define BOX_AUDIO_FLOAT(T, m) \
+    { (uint16_t)offsetof(T, m), BOX_AUDIO_EFFECT_FLOAT, false, BOX_AUDIO_UNIT_NONE }
 
-/** A parameter copied from a float member that is a frequency */
-#define BOX_AUDIO_HZ(T, m) { (uint16_t)offsetof(T, m), BOX_AUDIO_EFFECT_FLOAT, true }
+/** A parameter copied from a float member in a unit */
+#define BOX_AUDIO_UNIT(T, m, unit) \
+    { (uint16_t)offsetof(T, m), BOX_AUDIO_EFFECT_FLOAT, false, BOX_AUDIO_UNIT_##unit }
+
+/** A parameter copied from a float member that is a frequency, which AudioModOctaves applies
+ * to */
+#define BOX_AUDIO_HZ(T, m) \
+    { (uint16_t)offsetof(T, m), BOX_AUDIO_EFFECT_FLOAT, true, BOX_AUDIO_UNIT_HERTZ }
 
 /** A parameter copied from an int32_t or an enum member */
-#define BOX_AUDIO_INT(T, m) { (uint16_t)offsetof(T, m), BOX_AUDIO_EFFECT_INT, false }
+#define BOX_AUDIO_INT(T, m) \
+    { (uint16_t)offsetof(T, m), BOX_AUDIO_EFFECT_INT, false, BOX_AUDIO_UNIT_NONE }
 
 /** A parameter copied from a bool member, 1 or 0 */
-#define BOX_AUDIO_BOOL(T, m) { (uint16_t)offsetof(T, m), BOX_AUDIO_EFFECT_BOOL, false }
+#define BOX_AUDIO_BOOL(T, m) \
+    { (uint16_t)offsetof(T, m), BOX_AUDIO_EFFECT_BOOL, false, BOX_AUDIO_UNIT_NONE }
 
 /** The parameters of a band of an Equalizer */
 #define BOX_AUDIO_EQ_BAND(i) BOX_AUDIO_INT(Equalizer, bands[i].kind), \
-    BOX_AUDIO_HZ(Equalizer, bands[i].frequency), BOX_AUDIO_FLOAT(Equalizer, bands[i].gain), \
-    BOX_AUDIO_FLOAT(Equalizer, bands[i].q)
+    BOX_AUDIO_HZ(Equalizer, bands[i].frequency), \
+    BOX_AUDIO_UNIT(Equalizer, bands[i].gain, DECIBELS), BOX_AUDIO_FLOAT(Equalizer, bands[i].q)
 
 /** The parameters of four steps of a PatternGate */
 #define BOX_AUDIO_GATE_STEPS(i) BOX_AUDIO_FLOAT(PatternGate, steps[i]), \
@@ -159,8 +166,8 @@ static void box_audio_frequency_shifter_derive(
 /** The effect components, in the order an entity that has several takes the first of */
 static const box_audio_effect_desc_t box_audio_effect_table[] = {
     { &ecs_id(Reverb), BOX_AUDIO_EFFECT_REVERB, 7, {
-        BOX_AUDIO_FLOAT(Reverb, decay), BOX_AUDIO_FLOAT(Reverb, damping),
-        BOX_AUDIO_FLOAT(Reverb, predelay), BOX_AUDIO_FLOAT(Reverb, size),
+        BOX_AUDIO_UNIT(Reverb, decay, SECONDS), BOX_AUDIO_FLOAT(Reverb, damping),
+        BOX_AUDIO_UNIT(Reverb, predelay, SECONDS), BOX_AUDIO_FLOAT(Reverb, size),
         BOX_AUDIO_FLOAT(Reverb, mix), BOX_AUDIO_FLOAT(Reverb, shimmer),
         BOX_AUDIO_FLOAT(Reverb, shimmer_pitch) }, NULL, NULL },
     { &ecs_id(Equalizer), BOX_AUDIO_EFFECT_EQ, 4 * BOX_AUDIO_EQ_BANDS, {
@@ -172,57 +179,60 @@ static const box_audio_effect_desc_t box_audio_effect_table[] = {
         BOX_AUDIO_FLOAT(AudioFilter, mix), BOX_AUDIO_FLOAT(AudioFilter, drive) },
         box_audio_filter_derive, NULL },
     { &ecs_id(Compressor), BOX_AUDIO_EFFECT_COMPRESSOR, 7, {
-        BOX_AUDIO_FLOAT(Compressor, threshold), BOX_AUDIO_FLOAT(Compressor, ratio),
-        BOX_AUDIO_FLOAT(Compressor, attack), BOX_AUDIO_FLOAT(Compressor, release),
-        BOX_AUDIO_FLOAT(Compressor, knee), BOX_AUDIO_FLOAT(Compressor, makeup),
+        BOX_AUDIO_UNIT(Compressor, threshold, DECIBELS), BOX_AUDIO_FLOAT(Compressor, ratio),
+        BOX_AUDIO_UNIT(Compressor, attack, SECONDS),
+        BOX_AUDIO_UNIT(Compressor, release, SECONDS),
+        BOX_AUDIO_UNIT(Compressor, knee, DECIBELS), BOX_AUDIO_UNIT(Compressor, makeup, DECIBELS),
         BOX_AUDIO_FLOAT(Compressor, mix) }, NULL, NULL },
     { &ecs_id(Gate), BOX_AUDIO_EFFECT_GATE, 5, {
-        BOX_AUDIO_FLOAT(Gate, threshold), BOX_AUDIO_FLOAT(Gate, attack),
-        BOX_AUDIO_FLOAT(Gate, hold), BOX_AUDIO_FLOAT(Gate, release),
-        BOX_AUDIO_FLOAT(Gate, range) }, NULL, NULL },
+        BOX_AUDIO_UNIT(Gate, threshold, DECIBELS), BOX_AUDIO_UNIT(Gate, attack, SECONDS),
+        BOX_AUDIO_UNIT(Gate, hold, SECONDS), BOX_AUDIO_UNIT(Gate, release, SECONDS),
+        BOX_AUDIO_UNIT(Gate, range, DECIBELS) }, NULL, NULL },
     { &ecs_id(Delay), BOX_AUDIO_EFFECT_DELAY, 5, {
-        BOX_AUDIO_FLOAT(Delay, time), BOX_AUDIO_FLOAT(Delay, feedback),
+        BOX_AUDIO_UNIT(Delay, time, SECONDS), BOX_AUDIO_FLOAT(Delay, feedback),
         BOX_AUDIO_HZ(Delay, damping), BOX_AUDIO_BOOL(Delay, ping_pong),
         BOX_AUDIO_FLOAT(Delay, mix) }, box_audio_delay_derive, box_audio_delay_reaches },
     { &ecs_id(Phaser), BOX_AUDIO_EFFECT_PHASER, 7, {
-        BOX_AUDIO_INT(Phaser, stages), BOX_AUDIO_FLOAT(Phaser, rate),
+        BOX_AUDIO_INT(Phaser, stages), BOX_AUDIO_UNIT(Phaser, rate, HERTZ),
         BOX_AUDIO_FLOAT(Phaser, depth), BOX_AUDIO_HZ(Phaser, center),
         BOX_AUDIO_FLOAT(Phaser, feedback), BOX_AUDIO_FLOAT(Phaser, mix),
         BOX_AUDIO_FLOAT(Phaser, stereo) }, NULL, NULL },
     { &ecs_id(Chorus), BOX_AUDIO_EFFECT_CHORUS, 7, {
-        BOX_AUDIO_INT(Chorus, voices), BOX_AUDIO_FLOAT(Chorus, rate),
-        BOX_AUDIO_FLOAT(Chorus, depth), BOX_AUDIO_FLOAT(Chorus, delay),
+        BOX_AUDIO_INT(Chorus, voices), BOX_AUDIO_UNIT(Chorus, rate, HERTZ),
+        BOX_AUDIO_UNIT(Chorus, depth, MILLISECONDS), BOX_AUDIO_UNIT(Chorus, delay, MILLISECONDS),
         BOX_AUDIO_FLOAT(Chorus, mix), BOX_AUDIO_FLOAT(Chorus, spread),
         BOX_AUDIO_FLOAT(Chorus, feedback) }, NULL, NULL },
     { &ecs_id(Saturator), BOX_AUDIO_EFFECT_SATURATOR, 9, {
         BOX_AUDIO_FLOAT(Saturator, drive), BOX_AUDIO_FLOAT(Saturator, asymmetry),
         BOX_AUDIO_FLOAT(Saturator, bits), BOX_AUDIO_FLOAT(Saturator, mix),
-        BOX_AUDIO_INT(Saturator, mode), BOX_AUDIO_FLOAT(Saturator, low_cut),
-        BOX_AUDIO_FLOAT(Saturator, high_cut), BOX_AUDIO_FLOAT(Saturator, tone),
-        BOX_AUDIO_FLOAT(Saturator, rate) }, NULL, NULL },
+        BOX_AUDIO_INT(Saturator, mode), BOX_AUDIO_UNIT(Saturator, low_cut, HERTZ),
+        BOX_AUDIO_UNIT(Saturator, high_cut, HERTZ), BOX_AUDIO_FLOAT(Saturator, tone),
+        BOX_AUDIO_UNIT(Saturator, rate, HERTZ) }, NULL, NULL },
     { &ecs_id(TransientShaper), BOX_AUDIO_EFFECT_TRANSIENT_SHAPER, 2, {
         BOX_AUDIO_FLOAT(TransientShaper, attack), BOX_AUDIO_FLOAT(TransientShaper, sustain) },
         NULL, NULL },
     { &ecs_id(FrequencyShifter), BOX_AUDIO_EFFECT_FREQUENCY_SHIFTER, 5, {
-        BOX_AUDIO_FLOAT(FrequencyShifter, shift), BOX_AUDIO_INT(FrequencyShifter, mode),
+        BOX_AUDIO_UNIT(FrequencyShifter, shift, HERTZ), BOX_AUDIO_INT(FrequencyShifter, mode),
         BOX_AUDIO_FLOAT(FrequencyShifter, stereo), BOX_AUDIO_FLOAT(FrequencyShifter, feedback),
         BOX_AUDIO_FLOAT(FrequencyShifter, mix) }, box_audio_frequency_shifter_derive, NULL },
     { &ecs_id(PitchShifter), BOX_AUDIO_EFFECT_PITCH_SHIFTER, 6, {
         BOX_AUDIO_FLOAT(PitchShifter, semitones), BOX_AUDIO_FLOAT(PitchShifter, cents),
-        BOX_AUDIO_FLOAT(PitchShifter, stereo), BOX_AUDIO_FLOAT(PitchShifter, window),
+        BOX_AUDIO_FLOAT(PitchShifter, stereo),
+        BOX_AUDIO_UNIT(PitchShifter, window, MILLISECONDS),
         BOX_AUDIO_FLOAT(PitchShifter, feedback), BOX_AUDIO_FLOAT(PitchShifter, mix) },
         NULL, NULL },
     { &ecs_id(PatternGate), BOX_AUDIO_EFFECT_PATTERN_GATE, BOX_AUDIO_PATTERN_GATE_STEPS + 8, {
         BOX_AUDIO_GATE_STEPS(0), BOX_AUDIO_GATE_STEPS(4), BOX_AUDIO_GATE_STEPS(8),
         BOX_AUDIO_GATE_STEPS(12), BOX_AUDIO_INT(PatternGate, length),
         BOX_AUDIO_FLOAT(PatternGate, rate), BOX_AUDIO_FLOAT(PatternGate, swing),
-        BOX_AUDIO_FLOAT(PatternGate, attack), BOX_AUDIO_FLOAT(PatternGate, release),
-        BOX_AUDIO_FLOAT(PatternGate, gate), BOX_AUDIO_FLOAT(PatternGate, floor),
+        BOX_AUDIO_UNIT(PatternGate, attack, SECONDS),
+        BOX_AUDIO_UNIT(PatternGate, release, SECONDS),
+        BOX_AUDIO_FLOAT(PatternGate, gate), BOX_AUDIO_UNIT(PatternGate, floor, DECIBELS),
         BOX_AUDIO_FLOAT(PatternGate, mix) }, NULL, NULL },
     { &ecs_id(Rotary), BOX_AUDIO_EFFECT_ROTARY, 10, {
-        BOX_AUDIO_FLOAT(Rotary, speed), BOX_AUDIO_FLOAT(Rotary, horn_slow),
-        BOX_AUDIO_FLOAT(Rotary, horn_fast), BOX_AUDIO_FLOAT(Rotary, drum_slow),
-        BOX_AUDIO_FLOAT(Rotary, drum_fast), BOX_AUDIO_FLOAT(Rotary, acceleration),
+        BOX_AUDIO_FLOAT(Rotary, speed), BOX_AUDIO_UNIT(Rotary, horn_slow, HERTZ),
+        BOX_AUDIO_UNIT(Rotary, horn_fast, HERTZ), BOX_AUDIO_UNIT(Rotary, drum_slow, HERTZ),
+        BOX_AUDIO_UNIT(Rotary, drum_fast, HERTZ), BOX_AUDIO_UNIT(Rotary, acceleration, SECONDS),
         BOX_AUDIO_FLOAT(Rotary, balance), BOX_AUDIO_FLOAT(Rotary, spread),
         BOX_AUDIO_FLOAT(Rotary, drive), BOX_AUDIO_FLOAT(Rotary, mix) }, NULL, NULL },
     { &ecs_id(BeatRepeat), BOX_AUDIO_EFFECT_BEAT_REPEAT, 8, {
@@ -231,13 +241,13 @@ static const box_audio_effect_desc_t box_audio_effect_table[] = {
         BOX_AUDIO_FLOAT(BeatRepeat, pitch), BOX_AUDIO_FLOAT(BeatRepeat, reverse),
         BOX_AUDIO_FLOAT(BeatRepeat, gate), BOX_AUDIO_FLOAT(BeatRepeat, mix) }, NULL, NULL },
     { &ecs_id(TapeStop), BOX_AUDIO_EFFECT_TAPE_STOP, 4, {
-        BOX_AUDIO_FLOAT(TapeStop, active), BOX_AUDIO_FLOAT(TapeStop, stop_time),
-        BOX_AUDIO_FLOAT(TapeStop, start_time), BOX_AUDIO_FLOAT(TapeStop, curve) },
+        BOX_AUDIO_FLOAT(TapeStop, active), BOX_AUDIO_UNIT(TapeStop, stop_time, SECONDS),
+        BOX_AUDIO_UNIT(TapeStop, start_time, SECONDS), BOX_AUDIO_FLOAT(TapeStop, curve) },
         NULL, NULL },
     { &ecs_id(Vocoder), BOX_AUDIO_EFFECT_VOCODER, 9, {
-        BOX_AUDIO_INT(Vocoder, bands), BOX_AUDIO_FLOAT(Vocoder, low),
-        BOX_AUDIO_FLOAT(Vocoder, high), BOX_AUDIO_FLOAT(Vocoder, q),
-        BOX_AUDIO_FLOAT(Vocoder, attack), BOX_AUDIO_FLOAT(Vocoder, release),
+        BOX_AUDIO_INT(Vocoder, bands), BOX_AUDIO_UNIT(Vocoder, low, HERTZ),
+        BOX_AUDIO_UNIT(Vocoder, high, HERTZ), BOX_AUDIO_FLOAT(Vocoder, q),
+        BOX_AUDIO_UNIT(Vocoder, attack, SECONDS), BOX_AUDIO_UNIT(Vocoder, release, SECONDS),
         BOX_AUDIO_FLOAT(Vocoder, shift), BOX_AUDIO_FLOAT(Vocoder, unvoiced),
         BOX_AUDIO_FLOAT(Vocoder, mix) }, NULL, NULL }
 };
@@ -378,13 +388,36 @@ static void BoxAudioEffectKind(
     state->sidechains_dirty = true;
 }
 
+/** Set the range of each member of an effect component to the range its parameter clamps to
+ * in the core, at the default sample rate where it is a share of the rate, and its unit.
+ *
+ * @param world The world
+ * @param desc The effect component
+ */
+static void box_audio_effect_members_init(
+    ecs_world_t *world,
+    const box_audio_effect_desc_t *desc)
+{
+    int32_t i;
+    for (i = 0; i < desc->count; i ++) {
+        const box_audio_effect_param_desc_t *p = &desc->params[i];
+        float min = 0, max = 0;
+        box_audio_effect_param_range(desc->kind, i, 0, &min, &max);
+        box_audio_member_set(world, box_audio_member_at(world, *desc->component, p->offset),
+            min, max, (box_audio_unit_t)p->unit);
+    }
+}
+
 void box_audio_effect_kinds_init(
     ecs_world_t *world)
 {
     const box_audio_effect_desc_t *descs;
     int32_t i, count;
     descs = box_audio_effect_descs(&count);
+    box_audio_members(world, Delay,
+        { "sync", 0, BOX_AUDIO_DELAY_MAX * BOX_AUDIO_TEMPO_MAX / 60.0f });
     for (i = 0; i < count; i ++) {
+        box_audio_effect_members_init(world, &descs[i]);
         box_state_observer(world, AudioModuleState, {
             .query.flags = EcsQueryMatchDisabled | EcsQueryMatchPrefab,
             .query.terms = {{ .id = *descs[i].component, .src.id = EcsSelf }},
@@ -459,8 +492,8 @@ static void box_audio_effect_claims(
             continue;
         }
 
-        if (es->frame == state->effect_frame) {
-            es->twice_frame = state->effect_frame;
+        if (es->hold.frame == state->effect_pool.frame) {
+            es->twice_frame = state->effect_pool.frame;
             if (!es->twice) {
                 char *path = ecs_get_path(world, e);
                 char *first = ecs_get_path(world, es->channel);
@@ -476,7 +509,8 @@ static void box_audio_effect_claims(
             continue;
         }
 
-        es->frame = state->effect_frame;
+        es->hold.frame = state->effect_pool.frame;
+        es->hold.status = BOX_AUDIO_SLOT_RUNS;
         es->channel = channel;
         es->bus = index;
         es->index = (uint8_t)j;
@@ -486,57 +520,74 @@ static void box_audio_effect_claims(
     }
 }
 
-/** Free the effect slots whose entity was deleted, is no effect any more or no insert slot
- * names this frame; they are taken off and their tails fade out.
+/** What an effect that takes a slot of the pool needs of it */
+typedef struct box_audio_effect_need_t {
+    const box_audio_module_t *state; /**< The state */
+    int32_t floats;         /**< Floats of memory its kind needs */
+    uint64_t freed;         /**< Slots freed this frame, a bit each */
+} box_audio_effect_need_t;
+
+/** Take off the effect of a slot the sweep frees, so its tail fades out, and note that the
+ * slot was freed this frame.
  *
  * @param world The world
- * @param state The state
- * @return Slots freed, a bit each
+ * @param ctx The box_audio_effect_need_t of the frame
+ * @param slot The slot
+ * @param hold What its effect holds of it, NULL for one that is deleted
  */
-static uint64_t box_audio_effects_free(
+static void box_audio_effect_release(
     ecs_world_t *world,
-    box_audio_module_t *state)
+    void *ctx,
+    int32_t slot,
+    box_audio_slot_hold_t *hold)
 {
-    uint64_t result = 0;
-    uint32_t i;
-    for (i = 0; i < BOX_AUDIO_EFFECT_MAX; i ++) {
-        box_audio_effect_sent_t *sent = &state->effects[i];
-        ecs_entity_t e = sent->entity;
-        AudioEffectState *es = e && ecs_is_alive(world, e) ?
-            ecs_get_mut(world, e, AudioEffectState) : NULL;
-        if (!e || (es && es->slot == i + 1 && es->frame == state->effect_frame &&
-            es->kind != BOX_AUDIO_EFFECT_NONE))
-        {
-            continue;
-        }
+    box_audio_effect_need_t *need = ctx;
+    box_audio_module_t *state = (box_audio_module_t*)need->state;
+    box_audio_effect_sent_t *sent = &state->effects[slot];
+    (void)world;
+    if (sent->sent && sent->kind != BOX_AUDIO_EFFECT_NONE) {
+        box_audio_effect_send(state, (uint32_t)slot, BOX_AUDIO_EFFECT_NONE, sent->bus,
+            sent->index, BOX_AUDIO_BUS_NONE, sent->params);
+    }
 
-        if (sent->sent && sent->kind != BOX_AUDIO_EFFECT_NONE) {
-            box_audio_effect_send(state, i, BOX_AUDIO_EFFECT_NONE, sent->bus, sent->index,
-                BOX_AUDIO_BUS_NONE, sent->params);
-        }
+    if (hold) {
+        ((AudioEffectState*)hold)->twice = false;
+    }
 
-        if (es && es->slot == i + 1) {
-            es->slot = 0;
-            es->twice = false;
-        }
+    sent->sent = false;
+    need->freed |= (uint64_t)1 << slot;
+}
 
-        sent->entity = 0;
-        result |= (uint64_t)1 << i;
+/** Rank a free slot of the pool for an effect: first a slot whose memory holds its kind, then
+ * one that never had memory, then any slot that was not freed this frame, so a tail that fades
+ * out keeps its slot when it can.
+ *
+ * @param ctx The box_audio_effect_need_t of the effect
+ * @param slot The slot
+ * @return The rank
+ */
+static int32_t box_audio_effect_rank(
+    const void *ctx,
+    int32_t slot)
+{
+    const box_audio_effect_need_t *need = ctx;
+    const box_audio_effect_sent_t *sent = &need->state->effects[slot];
+    int32_t result = 3;
+    if (!(need->freed & ((uint64_t)1 << slot))) {
+        result = sent->floats > 0 && sent->floats >= need->floats ? 0 :
+            (!sent->floats ? 1 : 2);
     }
 
     return result;
 }
 
-/** Give an effect a free slot of the pool, or log once that every slot is taken. Prefers a
- * slot whose memory holds the kind, then one that never had memory, then any slot that was not
- * freed this frame, so a tail that fades out keeps its slot when it can.
+/** Give an effect its slot of the pool, or log once that every slot is taken.
  *
  * @param world The world
  * @param state The state
  * @param e The entity
  * @param es What was done for it
- * @param need Floats of memory its kind needs
- * @param freed Slots freed this frame, a bit each
+ * @param need What it needs of the slot
  * @return The slot, -1 when the pool is full
  */
 static int32_t box_audio_effect_alloc(
@@ -544,38 +595,22 @@ static int32_t box_audio_effect_alloc(
     box_audio_module_t *state,
     ecs_entity_t e,
     AudioEffectState *es,
-    int32_t need,
-    uint64_t freed)
+    const box_audio_effect_need_t *need)
 {
-    int32_t i, pass, result = -1;
-    for (pass = 0; pass < 4 && result < 0; pass ++) {
-        for (i = 0; i < BOX_AUDIO_EFFECT_MAX && result < 0; i ++) {
-            const box_audio_effect_sent_t *sent = &state->effects[i];
-            bool fresh = !(freed & ((uint64_t)1 << i));
-            bool fits = sent->floats > 0 && sent->floats >= need;
-            bool empty = !sent->floats;
-            if (sent->entity || (pass == 0 && !(fresh && fits)) ||
-                (pass == 1 && !(fresh && empty)) || (pass == 2 && !fresh))
-            {
-                continue;
-            }
-
-            result = i;
-        }
-    }
-
+    int32_t result = box_audio_slots_acquire(&state->effect_pool, e, &es->hold,
+        box_audio_effect_rank, need);
     if (result >= 0) {
-        state->effects[result].entity = e;
-        state->effects[result].sent = false;
-        es->slot = (uint8_t)(result + 1);
-        es->refused = false;
-    } else if (!es->refused) {
+        es->hold.logged = false;
+    } else if (!es->hold.logged) {
         char *path = ecs_get_path(world, e);
         ecs_err("box.audio: more than %d effects, '%s' does nothing", BOX_AUDIO_EFFECT_MAX,
             path);
         ecs_os_free(path);
-        es->refused = true;
-        es->slot = 0;
+        es->hold.logged = true;
+    }
+
+    if (result < 0) {
+        es->hold.status = BOX_AUDIO_SLOT_FULL;
     }
 
     return result;
@@ -643,12 +678,9 @@ void box_audio_effects_sync(
 {
     ecs_entity_t claimed[BOX_AUDIO_BUS_MAX * BOX_AUDIO_EFFECT_SLOTS];
     ecs_iter_t it = ecs_query_iter(world, state->buses);
+    box_audio_effect_need_t need = { .state = state };
     int32_t count = 0, i;
-    uint64_t freed;
-    state->effect_frame ++;
-    if (!state->effect_frame) {
-        state->effect_frame = 1;
-    }
+    box_audio_slots_begin(&state->effect_pool);
 
     while (ecs_query_next(&it)) {
         const AudioBus *bus = ecs_field(&it, AudioBus, 0);
@@ -663,7 +695,7 @@ void box_audio_effects_sync(
         }
     }
 
-    freed = box_audio_effects_free(world, state);
+    box_audio_slots_sweep(world, &state->effect_pool, box_audio_effect_release, &need);
     state->effect_beat = false;
     for (i = 0; i < count; i ++) {
         ecs_entity_t e = claimed[i];
@@ -671,23 +703,23 @@ void box_audio_effects_sync(
         float params[BOX_AUDIO_EFFECT_PARAMS];
         uint32_t kind = box_audio_module_effect_params(world, es->component,
             ecs_get_id(world, e, es->component), params), send, key;
-        int32_t slot, need = box_audio_effect_floats(kind, t->sample_rate);
+        int32_t slot;
         box_audio_effect_sent_t *sent;
-        if (es->twice_frame != state->effect_frame) {
+        need.floats = box_audio_effect_floats(kind, t->sample_rate);
+        if (es->twice_frame != state->effect_pool.frame) {
             es->twice = false;
         }
 
-        slot = es->slot && state->effects[es->slot - 1].entity == e ? es->slot - 1 :
-            box_audio_effect_alloc(world, state, e, es, need, freed);
+        slot = box_audio_effect_alloc(world, state, e, es, &need);
         if (slot < 0) {
             continue;
         }
 
         sent = &state->effects[slot];
-        if (need > 0 && sent->floats < need && t->sample_rate > 0 &&
-            t->effect_memory(t, (uint32_t)slot, need))
+        if (need.floats > 0 && sent->floats < need.floats && t->sample_rate > 0 &&
+            t->effect_memory(t, (uint32_t)slot, need.floats))
         {
-            sent->floats = need;
+            sent->floats = need.floats;
         }
 
         send = ecs_has_id(world, e, EcsDisabled) ? BOX_AUDIO_EFFECT_NONE : kind;

@@ -10,6 +10,7 @@
 
 #include "include/view.wgsl"
 #include "include/math.wgsl"
+#include "include/color.wgsl"
 
 // Odd constant the hash keys of a star and of its values are spread by.
 const GOLDEN: u32 = 0x9e3779b9u;
@@ -43,19 +44,9 @@ struct VsOut {
     @location(2) @interpolate(flat) color: vec3f,
 };
 
-fn star_hash(v: u32) -> u32 {
-    var x = v;
-    x = x ^ (x >> 16u);
-    x = x * 0x7feb352du;
-    x = x ^ (x >> 15u);
-    x = x * 0x846ca68bu;
-    x = x ^ (x >> 16u);
-    return x;
-}
-
 // A value of a star uniform in (0, 1].
 fn star_unit(key: u32, k: u32) -> f32 {
-    let h = star_hash(key + k * GOLDEN);
+    let h = hash_lowbias32(key + k * GOLDEN);
     return (f32(h >> 8u) + 1.0) / 16777216.0;
 }
 
@@ -71,12 +62,6 @@ fn blackbody(kelvin: f32) -> vec3f {
     return clamp(vec3f(r, g, b), vec3f(0.0), vec3f(255.0));
 }
 
-fn linear_from_srgb(c: vec3f) -> vec3f {
-    let lo = c / 12.92;
-    let hi = pow((c + 0.055) / 1.055, vec3f(2.4));
-    return select(hi, lo, c <= vec3f(0.04045));
-}
-
 @vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VsOut {
     var out: VsOut;
     out.position = vec4f(0.0, 0.0, -1.0, 1.0);
@@ -84,7 +69,7 @@ fn linear_from_srgb(c: vec3f) -> vec3f {
     out.radius = 0.0;
     out.color = vec3f(0.0);
 
-    let key = star_hash(ii ^ star_hash(draw.seed + GOLDEN));
+    let key = hash_lowbias32(ii ^ hash_lowbias32(draw.seed + GOLDEN));
     let u0 = star_unit(key, 0u);
     let u1 = star_unit(key, 1u);
     let u2 = star_unit(key, 2u);
@@ -113,7 +98,7 @@ fn linear_from_srgb(c: vec3f) -> vec3f {
     let drawn = select(radius, 0.0, point);
     let peak = select(draw.params.x * radius * radius / (radius * radius + 1.0 / 12.0),
         draw.params.x * PI * radius * radius, point);
-    let bb = linear_from_srgb(blackbody(temperature) / 255.0);
+    let bb = srgb_decode(blackbody(temperature) / 255.0);
     let color = vec3f(1.0) + (bb - vec3f(1.0)) * draw.params.w;
     if (peak <= 0.0) {
         return out;

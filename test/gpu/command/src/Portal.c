@@ -12,6 +12,7 @@
 #include <string.h>
 #include "../../../../src/posix.h"
 #include "render.h"
+#include "captures.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC
@@ -425,8 +426,8 @@ static box_render_gpu_stats_t portal_gpu_sky(
     }
 
     test_assert(box_render_gpu_stats(t->world, &after));
-    result.sky_views = after.sky_views - first.sky_views;
-    result.backgrounds = after.backgrounds - before.backgrounds;
+    result.count.sky_views = after.count.sky_views - first.count.sky_views;
+    result.count.backgrounds = after.count.backgrounds - before.count.backgrounds;
 
     return result;
 }
@@ -875,13 +876,13 @@ void Portal_unseen_outdoors_skips_sky(void) {
 
     ecs_set(t.world, t.camera, Rotation, {0, 0, 0});
     box_render_gpu_stats_t outdoors = portal_gpu_sky(&t);
-    test_assert(outdoors.sky_views > 0);
-    test_assert(outdoors.backgrounds > 0);
+    test_assert(outdoors.count.sky_views > 0);
+    test_assert(outdoors.count.backgrounds > 0);
 
     ecs_set(t.world, t.camera, Rotation, {0, GLM_PIf, 0});
     box_render_gpu_stats_t indoors = portal_gpu_sky(&t);
-    test_int(indoors.sky_views, 0);
-    test_int(indoors.backgrounds, 0);
+    test_int(indoors.count.sky_views, 0);
+    test_int(indoors.count.backgrounds, 0);
 
 
     portal_gpu_fini(&t);
@@ -895,8 +896,8 @@ void Portal_unseen_outdoors_keeps_aerial_sky(void) {
     portal_gpu_atmosphere(&t, true);
 
     box_render_gpu_stats_t indoors = portal_gpu_sky(&t);
-    test_assert(indoors.sky_views > 0);
-    test_int(indoors.backgrounds, 0);
+    test_assert(indoors.count.sky_views > 0);
+    test_int(indoors.count.backgrounds, 0);
 
     portal_gpu_fini(&t);
 }

@@ -16,7 +16,9 @@
 #include "bake.h"
 #include "lights.h"
 #include "reflect.h"
+#include "packet_probe.h"
 #include "render_test.h"
+#include "gpu_probes.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC
@@ -224,7 +226,7 @@ static void ibl_no_errors(
 {
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
 }
 
 /** Load the image a surface wrote.

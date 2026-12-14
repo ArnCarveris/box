@@ -19,12 +19,6 @@
  * find a part for each of its layers ends the quietest synth voices until it does */
 #define BOX_AUDIO_SYNTH_PARTS (BOX_AUDIO_VOICE_SLOTS * 4)
 
-/** Lowest frequency of an oscillator in Hz */
-#define BOX_AUDIO_SYNTH_FREQUENCY_MIN 1.0f
-
-/** Lowest cutoff in Hz */
-#define BOX_AUDIO_SYNTH_CUTOFF_MIN 10.0f
-
 /** Highest frequency or cutoff a patch keeps in Hz, before the clamp to the rate */
 #define BOX_AUDIO_SYNTH_HZ_MAX 1000000.0f
 
@@ -352,7 +346,7 @@ typedef struct box_audio_synth_source_t {
     uint32_t envs;        /**< Bit of each envelope a layer uses: 0 the one of the patch, 1 +
                            * layer its own */
     bool modulated;       /**< Whether a layer modulates another or itself, which renders
-                           * through the modulating mixer */
+                           * through the modulating instance of the layer kernels */
     double inc_max;       /**< Largest turns per frame of an oscillator */
     uint32_t rng;         /**< State of the noise, xorshift32, never 0 */
     float pitch;          /**< Pitch ratio of the voice, the variance of the play included */
@@ -385,7 +379,7 @@ typedef struct box_audio_synth_source_t {
     box_audio_oversample_t drive_os[2]; /**< Oversampler of the drive, left then right */
     box_audio_dc_t drive_blocker[2]; /**< DC blocker of the drive, left then right */
     bool unison;          /**< Whether a layer has unison voices, which renders through
-                           * the stereo mixer */
+                           * the stereo instance of the layer kernels */
     bool stereo;          /**< Whether a layer with unison voices has width, so the source
                            * renders a right channel too */
     double cutoff;        /**< Cutoff in Hz */
@@ -431,8 +425,6 @@ typedef struct box_audio_synth_source_t {
     int32_t ringing_free; /**< Strings of layers without an envelope still over the silence */
     int32_t bowing;       /**< Bowed strings still over the silence or under the bow, which keep
                            * the voice playing once its envelopes ended */
-    bool tables;          /**< Whether a layer plays a wavetable, whose position moves per
-                           * frame */
     double bend;          /**< Factor of the pitch from the bend of the voice, 1 without; the
                            * turns of the oscillators and the key carry it */
     double mod;           /**< Factor of the depth of the pitch of the LFOs from the mod of the
@@ -476,6 +468,42 @@ typedef struct box_audio_synth_source_t {
     float pan_l_step;     /**< Change of pan_l per frame */
     float pan_r_step;     /**< Change of pan_r per frame */
 } box_audio_synth_source_t;
+
+/** Most frames of a run of a synth source: frames it renders together, over which no control
+ * block runs after the first */
+#define BOX_AUDIO_SYNTH_RUN 32
+
+/** The buffers of a run of a synth source, frames it renders together. The core holds one for
+ * the synth source it renders */
+typedef struct box_audio_synth_run_t {
+    float levels[2 + BOX_AUDIO_SYNTH_LAYERS][BOX_AUDIO_SYNTH_RUN]; /**< Level of each envelope
+                           * for each frame, 1 for the envelope of the layers without one */
+    double inc[BOX_AUDIO_SYNTH_LAYERS][BOX_AUDIO_SYNTH_RUN]; /**< Turns per frame of the
+                           * oscillator of each layer for each frame, with its glide and its
+                           * sweep, without its vibrato */
+    double vibrato[BOX_AUDIO_SYNTH_LAYERS][BOX_AUDIO_SYNTH_RUN]; /**< Vibrato of each layer for
+                           * each frame, with LFOs */
+    double width[BOX_AUDIO_SYNTH_LAYERS][BOX_AUDIO_SYNTH_RUN]; /**< Pulse width of each layer
+                           * for each frame, with LFOs */
+    float tremolo[BOX_AUDIO_SYNTH_LAYERS][BOX_AUDIO_SYNTH_RUN]; /**< Tremolo of each layer for
+                           * each frame, with LFOs */
+    double sync[BOX_AUDIO_SYNTH_LAYERS][BOX_AUDIO_SYNTH_RUN]; /**< Ratio of hard sync of each
+                           * synced layer for each frame, with LFOs */
+    double position[BOX_AUDIO_SYNTH_LAYERS][BOX_AUDIO_SYNTH_RUN]; /**< Frames the LFOs move the
+                           * position of each wavetable layer by for each frame, with LFOs */
+    double drift[BOX_AUDIO_SYNTH_LAYERS][BOX_AUDIO_SYNTH_RUN][BOX_AUDIO_SYNTH_UNISON_MAX]; /**< Of
+                           * each unison voice of each layer for each frame, its factor of the
+                           * pitch from its drift, with drift */
+    double offset[BOX_AUDIO_SYNTH_LAYERS][BOX_AUDIO_SYNTH_RUN]; /**< Turns its modulators move
+                           * the phase of each layer by for each frame */
+    float ring[BOX_AUDIO_SYNTH_LAYERS][BOX_AUDIO_SYNTH_RUN]; /**< Factor its ring modulators
+                           * multiply each layer by for each frame */
+    float left[BOX_AUDIO_SYNTH_RUN]; /**< Left mix of the layers for each frame */
+    float right[BOX_AUDIO_SYNTH_RUN]; /**< Right mix of the layers, with unison voices */
+    float amp[BOX_AUDIO_SYNTH_RUN]; /**< Tremolo of the output for each frame, with LFOs */
+    float pan_l[BOX_AUDIO_SYNTH_RUN]; /**< Gain of the left channel for each frame, panned */
+    float pan_r[BOX_AUDIO_SYNTH_RUN]; /**< Gain of the right channel for each frame, panned */
+} box_audio_synth_run_t;
 
 /** State of the kinds of sources */
 typedef union box_audio_source_data_t {
@@ -784,6 +812,7 @@ struct box_audio_core_t {
     box_audio_stream_t streams[BOX_AUDIO_STREAM_MAX]; /**< Streams by index */
     float src_l[BOX_AUDIO_CORE_BLOCK];  /**< Left or mono output of a source */
     float src_r[BOX_AUDIO_CORE_BLOCK];  /**< Right output of a stereo source */
+    box_audio_synth_run_t synth_run; /**< Buffers of the run of the synth source it renders */
     box_audio_effect_t effects[BOX_AUDIO_EFFECT_MAX]; /**< Effects by slot */
     uint64_t bus_effects[BOX_AUDIO_BUS_MAX]; /**< Effects that run on each bus, a bit per slot */
     uint64_t effect_tails; /**< Effects whose tail fades out into the master, a bit per slot */

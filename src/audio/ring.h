@@ -53,14 +53,6 @@ void box_audio_ring_fini(
 int32_t box_audio_ring_room(
     const box_audio_ring_t *ring);
 
-/** Get the bytes the consumer may read. Consumer only.
- *
- * @param ring The ring
- * @return Bytes written and not read yet
- */
-int32_t box_audio_ring_used(
-    const box_audio_ring_t *ring);
-
 /** Write a record of up to two parts, all or nothing, without blocking. Producer only.
  *
  * @param ring The ring

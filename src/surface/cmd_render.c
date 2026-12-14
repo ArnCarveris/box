@@ -14,6 +14,7 @@
 #include "commands.h"
 #include "../geometry/shape2d.h"
 #include "../render/render.h"
+#include "../render/captures.h"
 #include "surface.h"
 #include <float.h>
 #include <math.h>
@@ -80,7 +81,7 @@ static char* box_cmd_render_file(
     (void)resource;
     ecs_err("captures are not available in the browser");
 #else
-    path = box_command_resource(ctx->world, "image/png", resource);
+    path = box_command_resource(ctx->world, "image/png", "capture", resource);
 #endif
 
     return path;

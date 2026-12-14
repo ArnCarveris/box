@@ -65,12 +65,6 @@ typedef struct box_audio_timeline_hook_t {
     void *ctx;              /**< Context of the callbacks */
 } box_audio_timeline_hook_t;
 
-/** A play the timeline scheduled ahead, which a stop or a seek cancels */
-typedef struct box_audio_scheduled_t {
-    uint32_t handle;        /**< Voice handle */
-    uint64_t when;          /**< Frame it starts at */
-} box_audio_scheduled_t;
-
 /** Counters of the timeline, for the tests */
 typedef struct box_audio_timeline_stats_t {
     int64_t clicks;         /**< Clicks of the metronome scheduled */
@@ -94,7 +88,6 @@ typedef struct box_audio_timeline_t {
                              *   the later ones up to window_end */
     uint64_t window_end;    /**< Frame the next window starts at */
     ecs_vec_t segments;     /**< box_audio_segment_t, the window of the frame */
-    ecs_vec_t scheduled;    /**< box_audio_scheduled_t, plays that may not have started */
     box_audio_timeline_hook_t hooks[BOX_AUDIO_TIMELINE_HOOKS]; /**< Users of the window */
     int32_t hook_count;     /**< Hooks in hooks */
     uint32_t click;         /**< Sound id of the click of the metronome, 0 before it is sent */
@@ -150,6 +143,13 @@ void box_audio_timeline_update(
 /** Largest beat of the position, the loop and a placement, so beats times frames per beat
  * stays well inside int64 and below 2^53, where doubles still count whole beats */
 #define BOX_AUDIO_BEAT_MAX 2147483648.0
+
+/** Shortest and longest lookahead in seconds */
+#define BOX_AUDIO_LOOKAHEAD_MIN 0.05
+#define BOX_AUDIO_LOOKAHEAD_MAX 0.5
+
+/** Largest top and bottom of a time signature */
+#define BOX_AUDIO_SIGNATURE_MAX 64
 
 /** Beats two segments may differ by at their seam and still follow each other */
 #define BOX_AUDIO_SEAM 1e-9

@@ -20,6 +20,8 @@
 #include <emscripten.h>
 #endif
 
+ECS_TAG_DECLARE(Restartable);
+
 /** Samples of one series of FrameTiming, the most recent BOX_FRAME_WINDOW frames */
 typedef struct box_app_series_t {
     double values[BOX_FRAME_WINDOW];    /**< Samples in milliseconds, a ring */
@@ -250,67 +252,6 @@ typedef struct SetAtWritten {
 } SetAtWritten;
 
 static ECS_COMPONENT_DECLARE(SetAtWritten);
-
-/** Destruct SetAtWritten components.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_app_set_at_written_dtor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    SetAtWritten *w = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        ecs_vec_fini_t(NULL, &w[i].written, ecs_id_t);
-        ecs_vec_fini_t(NULL, &w[i].before, ecs_id_t);
-    }
-}
-
-/** Move SetAtWritten components.
- *
- * @param dst The destination components
- * @param src The source components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_app_set_at_written_move(
-    void *dst,
-    void *src,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    box_app_set_at_written_dtor(dst, count, ti);
-    ecs_os_memcpy(dst, src, ti->size * count);
-    ecs_os_memset(src, 0, ti->size * count);
-}
-
-/** Copy SetAtWritten components, as when a prefab with SetAt is instantiated.
- *
- * @param dst The destination components
- * @param src The source components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_app_set_at_written_copy(
-    void *dst,
-    const void *src,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    SetAtWritten *d = dst;
-    const SetAtWritten *s = src;
-    int32_t i;
-    box_app_set_at_written_dtor(dst, count, ti);
-    for (i = 0; i < count; i ++) {
-        d[i].written = ecs_vec_copy_t(NULL, &s[i].written, ecs_id_t);
-        d[i].before = ecs_vec_copy_t(NULL, &s[i].before, ecs_id_t);
-    }
-}
 
 /** Check whether a list of ids holds an id.
  *
@@ -741,8 +682,9 @@ static void BoxAppSetAt(
     ecs_world_t *world = it->world;
     const AppStatus *status = ecs_singleton_get(world, AppStatus);
     int32_t frame = status ? status->frame : 0;
-    ecs_vec_t due = {0};
+    ecs_vec_t due;
     int32_t i, count;
+    ecs_vec_init_t(NULL, &due, ecs_entity_t, 0);
     while (ecs_query_next(it)) {
         const SetAt *s = ecs_field(it, SetAt, 0);
         for (i = 0; i < it->count; i ++) {
@@ -1156,6 +1098,98 @@ done:
     return result;
 }
 
+int box_app_main(
+    int argc,
+    char *argv[],
+    const box_app_main_desc_t *desc)
+{
+    static const box_app_main_desc_t none = {0};
+    ecs_world_t *world = ecs_init();
+    int result = 0;
+    desc = desc ? desc : &none;
+    if (desc->init) {
+        desc->init(world);
+    }
+
+    ECS_IMPORT(world, Box);
+    if (desc->module) {
+        ecs_import_c(world, desc->module, desc->module_name);
+    }
+
+    if (desc->scene) {
+        App *app = ecs_singleton_get_mut(world, App);
+        ecs_os_free(app->scene);
+        app->scene = ecs_os_strdup(desc->scene);
+        ecs_singleton_modified(world, App);
+    }
+
+    if (desc->parse) {
+        result = desc->parse(world, &argc, argv);
+    }
+
+    if (!result) {
+        result = box_app_parse(world, argc, argv);
+    }
+
+    if (!result && !ecs_singleton_get(world, App)->help) {
+        if (desc->start) {
+            desc->start(world);
+        }
+
+        result = box_app_run(world);
+    }
+
+    if (desc->stop) {
+        desc->stop(world);
+    }
+
+    ecs_fini(world);
+
+    return result == BOX_APP_REFUSED ? BOX_APP_REFUSED : (result ? 1 : 0);
+}
+
+int32_t box_app_restart(
+    ecs_world_t *world)
+{
+    ecs_vec_t scripts;
+    ecs_iter_t it = ecs_each_id(world, Restartable);
+    int32_t i, j, result = 0;
+    ecs_vec_init_t(NULL, &scripts, ecs_entity_t, 0);
+    while (ecs_each_next(&it)) {
+        for (i = 0; i < it.count; i ++) {
+            ecs_entity_t s = ecs_get_target(world, it.entities[i], ecs_id(EcsScript), 0);
+            for (j = 0; s && j < ecs_vec_count(&scripts); j ++) {
+                s = *ecs_vec_get_t(&scripts, ecs_entity_t, j) == s ? 0 : s;
+            }
+
+            if (s) {
+                *ecs_vec_append_t(NULL, &scripts, ecs_entity_t) = s;
+            }
+        }
+    }
+
+    for (i = 0; i < ecs_vec_count(&scripts); i ++) {
+        if (ecs_script_reload(world, *ecs_vec_get_t(&scripts, ecs_entity_t, i), NULL)) {
+            result = -1;
+        } else if (result >= 0) {
+            result ++;
+        }
+    }
+
+    ecs_vec_fini_t(NULL, &scripts, ecs_entity_t);
+
+    return result;
+}
+
+void box_script_resolve_bool(
+    ecs_script_future_t *future,
+    bool value)
+{
+    ecs_script_future_resolve(future, &(ecs_value_t){
+        .type = ecs_id(ecs_bool_t), .ptr = &value });
+    ecs_script_future_release(future);
+}
+
 void BoxAppImport(
     ecs_world_t *world)
 {
@@ -1167,6 +1201,7 @@ void BoxAppImport(
     ECS_META_COMPONENT(world, AppStatus);
     ecs_set_name_prefix(world, NULL);
     ECS_META_COMPONENT(world, FrameRange);
+    ECS_TAG_DEFINE(world, Restartable);
     ECS_META_COMPONENT(world, FrameTiming);
     ECS_META_COMPONENT(world, FrameSamples);
     ecs_set_hooks(world, FrameSamples, { .ctor = flecs_default_ctor });
@@ -1178,12 +1213,8 @@ void BoxAppImport(
     box_owned_hooks(world, FileWatchStatus, BOX_OWNED_STR(FileWatchStatus, last));
     ECS_META_COMPONENT(world, SetAt);
     ECS_COMPONENT_DEFINE(world, SetAtWritten);
-    ecs_set_hooks(world, SetAtWritten, {
-        .ctor = flecs_default_ctor,
-        .dtor = box_app_set_at_written_dtor,
-        .move = box_app_set_at_written_move,
-        .copy = box_app_set_at_written_copy
-    });
+    box_owned_hooks(world, SetAtWritten, BOX_OWNED_VEC(SetAtWritten, written, ecs_id_t),
+        BOX_OWNED_VEC(SetAtWritten, before, ecs_id_t));
     ecs_add_pair(world, ecs_id(SetAt), EcsWith, EcsDisabled);
     ecs_add_pair(world, ecs_id(SetAt), EcsWith, ecs_id(SetAtWritten));
 
@@ -1211,6 +1242,7 @@ void BoxAppImport(
 
     box_app_set_at_t *set_at = ecs_os_calloc_t(box_app_set_at_t);
     set_at->module = ecs_id(BoxApp);
+    ecs_vec_init_t(NULL, &set_at->ids, ecs_id_t, 0);
     ecs_observer(world, {
         .entity = ecs_entity(world, { .name = "SetAtOnAdd" }),
         .query = {

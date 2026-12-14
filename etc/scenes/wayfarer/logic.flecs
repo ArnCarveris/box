@@ -1,0 +1,451 @@
+using flecs.script
+using flecs.script.math
+using box.app
+using box.input
+using state
+using assets
+
+state {
+  export mut clock: i32 = 6 * 3600 + 42 * 60
+
+  actions {
+    ToggleMap { Action: {description: "Toggle sector chart"}; Binding: {key: M} }
+    Engage { Action: {description: "Engage or halt autopilot"}; Binding: {key: Space} }
+    JumpKey { Action: {description: "Hold to jump"}; Binding: {key: J} }
+  }
+
+  fn wrap_angle(a: f32) -> f32 {
+    atan2(sin(a), cos(a))
+  }
+
+  fn waypoints_text(n: i32) -> string {
+    n == 1 ? "1 waypoint" : "{n} waypoints"
+  }
+
+  fn arrive_line(n: i32) -> string {
+    const p = pois[n]
+
+    match p.kind {
+      0: "Docking ring locked. Welcome to {p.name}, Wayfarer."
+      1: "Clearance granted. Berth assigned, fuel lines connected."
+      2: "Gate beacon acquired. Holding at the ring."
+      3: "Salvage scan complete. Logged to the Guild registry."
+      _: "Instruments saturated. Recording everything we can."
+    }
+  }
+
+  fn arrive(n: i32) {
+    ship_at = n
+    leg_from = n
+    const rest = route.count() > 1 ? route[1..route.count()] : []
+    set_route(rest)
+    say(pois[n].name, arrive_line(n), TONE_GOOD)
+
+    if contract >= 0 && contracts[contract].to == n {
+      const pay = contract_pay()
+      credits += pay
+      contracts_done[contract] = true
+      say(pois[n].name, "{contracts[contract].cargo} received. {pay} cr transferred. Pleasure, Wayfarer.", TONE_GOOD)
+      contract = -1
+    }
+
+    if route.count() == 0 {
+      autopilot = false
+    }
+  }
+}
+
+async {
+  while true {
+    const e = await Power
+    const v0x = TRI_S[0] - TRI_E[0]
+    const v0y = TRI_S[1] - TRI_E[1]
+    const v1x = TRI_X[0] - TRI_E[0]
+    const v1y = TRI_X[1] - TRI_E[1]
+    const v2x = e.x - TRI_E[0]
+    const v2y = e.y - TRI_E[1]
+    const d00 = v0x * v0x + v0y * v0y
+    const d01 = v0x * v1x + v0y * v1y
+    const d11 = v1x * v1x + v1y * v1y
+    const d20 = v2x * v0x + v2y * v0y
+    const d21 = v2x * v1x + v2y * v1y
+    const den = d00 * d11 - d01 * d01
+    const ws = max(0, (d11 * d20 - d01 * d21) / den)
+    const wx = max(0, (d00 * d21 - d01 * d20) / den)
+    const we = max(0, 1 - (d11 * d20 - d01 * d21) / den - (d00 * d21 - d01 * d20) / den)
+    const sum = ws + wx + we
+    pe = we / sum
+    ps = ws / sum
+    px = wx / sum
+  }
+}
+
+async {
+  await delay(0.3)
+  say("Halden Control", "Wayfarer, you are cleared for departure. Fly safe.", TONE_INFO)
+  await delay(1.6)
+  say("Nav", "Pick a destination on the system map. Press M for the sector chart.", TONE_INFO)
+  await delay(1.6)
+  say("Halden Control", "There's a courier job on the board, if you want it. Medical crates for the Reach.", TONE_INFO)
+}
+
+async {
+  while true {
+    const e = await Accept
+
+    if e.id >= 0 && contract < 0 {
+      contract = e.id
+      say("Helm", "Contract accepted. {contracts[e.id].cargo} stowed for {pois[contracts[e.id].to].name}.", TONE_GOOD)
+      emit Plot(dest: contracts[e.id].to)
+    }
+  }
+}
+
+async {
+  while true {
+    await delay(0.1)
+
+    if scram {
+      await delay(5)
+      heat = 0.62
+      scram = false
+      say("Reactor", "Core stable. Power restored to all systems.", TONE_GOOD)
+    }
+  }
+}
+
+async {
+  while true {
+    await delay(1)
+    clock += 1
+  }
+}
+
+async {
+  while true {
+    const e = await Plot
+    target = e.dest
+    const moving = ship_at < 0 && route.count() > 0
+    const from = moving ? route[0] : ship_at
+
+    if from == e.dest {
+      set_route(moving ? [from] : [])
+    } else {
+      mut r = plot_route(from, e.dest)
+
+      if r.count() == 0 {
+        say("Nav", "No known route to {pois[e.dest].name}.", TONE_WARN)
+      } else {
+        if moving {
+          r.insert(0, from)
+        }
+
+        set_route(r)
+        if pois[e.dest].sys != ship_sys {
+          say("Nav", "Course to {pois[e.dest].name}, {systems[pois[e.dest].sys].name}: {waypoints_text(r.count())}.", TONE_INFO)
+        } else {
+          say("Nav", "Course to {pois[e.dest].name}: {waypoints_text(r.count())}.", TONE_INFO)
+        }
+      }
+    }
+  }
+}
+
+async {
+  while true {
+    await Engage
+
+    if route.count() > 0 {
+      autopilot = true
+      say("Helm", "Autopilot engaged.", TONE_GOOD)
+    }
+  }
+}
+
+async {
+  while true {
+    await Halt
+    autopilot = false
+    say("Helm", "Autopilot disengaged. Holding position.", TONE_WARN)
+  }
+}
+
+async {
+  while true {
+    await on.pressed(state.actions.ToggleMap)
+    hover_poi = -1
+    hover_sys = -1
+    map_mode = map_mode == MAP_SYSTEM ? MAP_SECTOR : MAP_SYSTEM
+  }
+}
+
+async {
+  while true {
+    await on.pressed(state.actions.Engage)
+
+    if autopilot {
+      emit Halt()
+    } else {
+      emit Engage()
+    }
+  }
+}
+
+async {
+  while true {
+    const e = await ShowSystem
+    hover_sys = -1
+    hover_poi = -1
+    view_sys = e.sys
+    map_mode = MAP_SYSTEM
+  }
+}
+
+async {
+  while true {
+    await ShowSector
+    hover_poi = -1
+    map_mode = MAP_SECTOR
+  }
+}
+
+async {
+  while true {
+    await delay(HOP)
+
+    if autopilot && route.count() > 0 && !warping {
+      const n = route[0]
+      const p = pois[n]
+
+      if p.sys != ship_sys {
+        if !jump_pending {
+          jump_pending = true
+          say("Jump Drive", "Spooling for {systems[p.sys].name}. Engine power speeds the charge.", TONE_INFO)
+        }
+      } else {
+        const dx = p.x - ship_x
+        const dy = p.y - ship_y
+        const d = sqrt(dx * dx + dy * dy)
+        const kind = link_kind(leg_from, n)
+        const spd = leg_speed(kind, fuel > 0 ? throttle : 0.08, pe)
+        const step = spd * HOP
+
+        if d > 0.01 {
+          ship_heading = ship_heading + wrap_angle(atan2(dy, dx) - ship_heading)
+        }
+
+        fuel = max(0, fuel - min(d, step) * 0.00028 * (0.4 + drive(throttle, pe)))
+        distance_flown += min(d, step)
+
+        if d <= step {
+          ship_x = p.x
+          ship_y = p.y
+          arrive(n)
+        } else {
+          if ship_at >= 0 {
+            say(pois[ship_at].name, "Undocking. Safe travels, Wayfarer.", TONE_INFO)
+          }
+
+          ship_at = -1
+          ship_x = ship_x + dx / d * step
+          ship_y = ship_y + dy / d * step
+        }
+      }
+    }
+  }
+}
+
+async {
+  while true {
+    await delay(2.6)
+    scan_serial += 1
+  }
+}
+
+async {
+  mut tick: i32 = 0
+
+  while true {
+    await delay(0.1)
+    tick += 1
+    const z = zone_at(ship_sys, ship_x, ship_y)
+    const moving = autopilot && route.count() > 0 && !jump_pending && ship_at < 0
+
+    if z != in_zone {
+      if z >= 0 {
+        say("Hazard", "Entering {zones[z].name}. Shields under strain.", TONE_ALERT)
+      } else if in_zone >= 0 {
+        say("Hazard", "Clear of {zones[in_zone].name}.", TONE_GOOD)
+      }
+
+      in_zone = z
+    }
+
+    const out = output()
+    const spool = jump_pending && jump_charge < 1
+    mut s: f32 = shield + (0.012 + ps * 0.09) * 0.1 * (scram ? 0 : 1)
+    const strain = z >= 0 && shield < 1 ? ps * 0.55 : 0
+    const burn = moving ? sqr(drive(throttle, pe)) * 1.3 : 0
+    const load = burn + (spool ? 0.3 + pe * 0.95 : 0) + strain
+
+    if !scram {
+      heat = clamp(heat + (load - 0.68) * 0.05, 0, 1)
+
+      if heat >= 1 {
+        scram = true
+        scram_serial += 1
+        say("Reactor", "Core temperature critical. Emergency scram, all systems on reserve.", TONE_ALERT)
+      } else if heat > 0.8 && heat - (load - 0.68) * 0.05 <= 0.8 {
+        say("Reactor", "Core running hot. Ease the throttle or the reactor will scram.", TONE_WARN)
+      }
+    }
+
+    if z >= 0 {
+      s -= (zones[z].kind == 0 ? 0.16 : moving ? 0.12 : 0.03) * 0.1
+
+      if zones[z].kind == 1 && moving && hash(tick, 3.7) < 0.08 {
+        s -= 0.06
+        shield_hit_serial += 1
+      }
+    }
+
+    if s < 0 {
+      hull = max(0.05, hull + s * 0.6)
+      s = 0
+    }
+
+    s = clamp(s, 0, 1)
+
+    if abs(s - shield) > 0.0004 {
+      shield = s
+    }
+
+    if jump_pending && jump_charge < 1 && !scram {
+      jump_charge = min(1, jump_charge + (0.06 + pe * 0.42) * 0.1)
+
+      if jump_charge >= 1 {
+        say("Jump Drive", "Charged. Hold JUMP to cross.", TONE_GOOD)
+      }
+    }
+
+    if ship_at >= 0 && (pois[ship_at].kind == KIND_STATION || pois[ship_at].kind == KIND_PLANET) {
+      if fuel < 1 {
+        fuel = min(1, fuel + 0.02)
+      }
+
+      if hull < 1 {
+        hull = min(1, hull + 0.006)
+      }
+    }
+
+    const range = scan_range(px, z)
+    mut near: i32 = -1
+    mut best: f32 = 1000000
+
+    for (i, p) in pois {
+      if p.sys == ship_sys && !revealed[i] {
+        const d2 = sqr(p.x - ship_x) + sqr(p.y - ship_y)
+
+        if d2 < sqr(range) && d2 < best {
+          best = d2
+          near = i
+        }
+      }
+    }
+
+    if near != scan_poi {
+      scan_poi = near
+      scan_p = 0
+
+      if near >= 0 {
+        say("Sensors", "Unresolved signal at the edge of range. More sensor power will resolve it.", TONE_INFO)
+      }
+    }
+
+    if scan_poi >= 0 {
+      const damp = z >= 0 && zones[z].kind == 0 ? 0.35 : 1
+      scan_p = min(1, scan_p + (0.003 + px * 0.034) * damp * out)
+
+      if scan_p >= 1 {
+        const p = pois[scan_poi]
+        revealed[scan_poi] = true
+        reveal_poi = scan_poi
+        reveal_serial += 1
+        credits += 1500
+        say("Sensors", "Signal resolved: {p.name}. {p.info}", TONE_GOOD)
+        scan_poi = -1
+        scan_p = 0
+      }
+    }
+  }
+}
+
+async {
+  while true {
+    await JumpPress
+
+    if jump_pending && jump_charge >= 1 && !warping {
+      jump_holding = true
+      jump_hold_serial += 1
+      emit JumpHeld(serial: jump_hold_serial, until: box.app.Status[box.app.Status].elapsed + HOLD_SECONDS)
+    }
+  }
+}
+
+async {
+  while true {
+    await on.pressed(state.actions.JumpKey)
+    emit JumpPress()
+    await on.released(state.actions.JumpKey)
+    jump_holding = false
+  }
+}
+
+async {
+  while true {
+    const e = await JumpHeld
+    await delay(e.until - box.app.Status[box.app.Status].elapsed)
+
+    if jump_holding && e.serial == jump_hold_serial {
+      jump_holding = false
+      emit JumpNow()
+    }
+  }
+}
+
+async {
+  while true {
+    await JumpNow
+
+    if jump_pending && jump_charge >= 1 && route.count() > 0 && !warping {
+      const n = route[0]
+      const p = pois[n]
+      warping = true
+      warp_hue = systems[p.sys].star
+      warp_serial += 1
+      warp_phase = 1
+      say("Jump Drive", "Crossing to {systems[p.sys].name}.", TONE_INFO)
+      await delay(1.1)
+      warp_phase = 2
+      ship_sys = p.sys
+      hover_poi = -1
+      view_sys = p.sys
+      map_mode = MAP_SYSTEM
+      ship_x = p.x
+      ship_y = p.y
+      in_zone = -1
+      jump_pending = false
+      jump_charge = 0
+      arrive(n)
+
+      if route.count() > 0 {
+        autopilot = true
+      }
+
+      await delay(1.2)
+      warp_phase = 0
+      warping = false
+      say("{systems[p.sys].name} Traffic", "Welcome to {systems[p.sys].name}, Wayfarer. {systems[p.sys].faction} space.", TONE_INFO)
+    }
+  }
+}

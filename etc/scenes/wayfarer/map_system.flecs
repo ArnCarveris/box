@@ -1,0 +1,551 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.layout
+using box.text
+using box.picking
+using box.input
+using box.transition
+using box.movement
+using box.particle
+using box.widgets
+using state
+using assets
+
+state {
+  fn hash(i: f32, k: f32) -> f32 {
+    const v = sin(i * 12.9898 + k * 78.233) * 43758.5453
+    v - floor(v)
+  }
+
+  fn trail_dir(a: i32, b: i32) -> f32 {
+    mut d: f32 = 0
+
+    for i in 0..trail.count() - 1 {
+      if trail[i] == a && trail[i + 1] == b {
+        d = 1
+      } else if trail[i] == b && trail[i + 1] == a {
+        d = -1
+      }
+    }
+
+    d
+  }
+
+  fn route_end() -> i32 {
+    route.count() > 0 ? route[route.count() - 1] : -1
+  }
+}
+
+assets {
+  template StarCore {
+    prop hue: Rgb = {255, 255, 255}
+    prop size: f32 = 18
+
+    Position: {0, 0, 1}
+    box.spatial.Ignore
+
+    Halo glow(size: size * 22, color: dim(hue, 0.42), z: -2)
+    Halo heat(size: size * 7, color: dim(hue, 0.9), z: -1)
+
+    corona {
+      Position: {0, 0, 0}
+      Rect: {size * 9, size * 9}
+      Image: {texture: tex_corona}
+      Rgb: dim(hue, 0.8)
+      BlendMode: Additive
+      AngularVelocity: {0, 0, 0.05}
+      box.spatial.Ignore
+    }
+
+    corona_b {
+      Position: {0, 0, 0}
+      Rotation: {0, 0, 0.4}
+      Rect: {size * 7, size * 7}
+      Image: {texture: tex_corona}
+      Rgb: dim(hue, 0.6)
+      BlendMode: Additive
+      AngularVelocity: {0, 0, -0.08}
+      box.spatial.Ignore
+    }
+
+    StarGlobe globe(hue: hue, radius: size * 1.2, seed: view_sys + 3)
+  }
+
+  template NebulaZone {
+    prop id: i32 = 0
+
+    const z = zones[id]
+
+    Position: {z.x, z.y, -8}
+    box.spatial.Ignore
+
+    if z.kind == 0 {
+      for i in 0..9 {
+        const a = hash(id, i) * 6.283
+        const r = sqrt(hash(id + 3, i)) * 0.62
+        const s = (0.7 + hash(id + 7, i) * 0.6) * min(z.rx, z.ry) * 1.7
+
+        "puff_{i}" {
+          Position: {cos(a) * r * z.rx, sin(a) * r * z.ry, i * 0.01}
+          Rotation: {0, 0, hash(id, i + 20) * 6.28}
+          Rect: {s * 1.4, s}
+          Image: {texture: tex_cloud}
+          Rgb: dim(z.hue, 0.26 + hash(id + 9, i) * 0.14)
+          BlendMode: Additive
+          AngularVelocity: {0, 0, (hash(id + 11, i) - 0.5) * 0.06}
+          box.spatial.Ignore
+        }
+      }
+    } else {
+      Halo dust(size: z.rx * 2.2, color: dim(z.hue, 0.12)) {
+        Scale: {1, z.ry / z.rx, 1}
+      }
+
+      for i in 0..70 {
+        const a = hash(id, i) * 6.283
+        const r = sqrt(hash(id + 5, i))
+        const s = 0.6 + sqr(hash(id + 2, i)) * 3.2
+
+        Rock "rock_{i}"(radius: s * 0.9, spin: (hash(id + 6, i) - 0.5) * 1.2,
+          tone: 0.6 + hash(id + 4, i) * 0.6) {
+          Position: {cos(a) * r * z.rx, sin(a) * r * z.ry, 0.5}
+          Rotation: {hash(id, i + 3) * 6, hash(id, i + 4) * 6, 0}
+          box.spatial.Ignore
+        }
+      }
+    }
+
+    Label name(text: z.name, size: 12, font: font_display, color: dim(z.hue, 0.95),
+      y: 0 - z.ry * 0.62 - 4, z: 1)
+    Label tag(text: z.kind == 0 ? "NEBULA  ·  SHIELD DRAIN, SENSORS DAMPED" : "DEBRIS  ·  SHIELD DRAIN",
+      size: 9, font: font_mono, color: dim(z.hue, 0.7), y: 0 - z.ry * 0.62 - 18, z: 1)
+  }
+
+  template LaneView {
+    prop id: i32 = 0
+
+    const l = links[id]
+    const a = pois[l.a]
+    const b = pois[l.b]
+    const dx = b.x - a.x
+    const dy = b.y - a.y
+    const len = sqrt(dx * dx + dy * dy)
+    const ux = dx / len
+    const uy = dy / len
+    const lit = on_trail(l.a, l.b)
+    const dir = trail_dir(l.a, l.b)
+    const hue = lit ? c_route : c_lane
+    const k = lit ? 0.9 : 0.34
+    const rings = floor(len / 30)
+    const nx = 0 - uy * 3
+    const ny = ux * 3
+
+    Position: {0, 0, -4}
+    box.spatial.Ignore
+
+    Seg rail_a(x1: a.x + nx, y1: a.y + ny, x2: b.x + nx, y2: b.y + ny, width: 1, color: dim(hue, k))
+    Seg rail_b(x1: a.x - nx, y1: a.y - ny, x2: b.x - nx, y2: b.y - ny, width: 1, color: dim(hue, k))
+
+    if lit {
+      Seg glow(x1: a.x, y1: a.y, x2: b.x, y2: b.y, width: 5, color: dim(c_route, 0.16))
+    }
+
+    for i in 1..rings {
+      const t = i / rings
+
+      LaneRing "ring_{i}"(angle: atan2(dy, dx), lit: lit ? 1 : 0, hue: lit ? c_route : c_lane,
+        delay: i * 0.05) {
+        Position: {a.x + dx * t, a.y + dy * t, 1}
+        box.spatial.Ignore
+      }
+    }
+
+    if lit {
+      flow_path {
+        Path3D: {start: {a.x, a.y, 2}, segments: [{kind: Line, end: {b.x, b.y, 2}}]}
+      }
+
+      for i in 0..3 {
+        "mote_{i}" {
+          PathFollow: {path: flow_path, speed: dir * 120, distance: len * i / 3, mode: PathFollowLoop}
+          Circle: {2.2}
+          Rgb: {220, 255, 236}
+          Emissive: {strength: 2, color: c_route}
+          box.spatial.Ignore
+        }
+      }
+    }
+  }
+
+  template FreeLinkView {
+    prop id: i32 = 0
+
+    const l = links[id]
+    const a = pois[l.a]
+    const b = pois[l.b]
+    const dx = b.x - a.x
+    const dy = b.y - a.y
+    const len = sqrt(dx * dx + dy * dy)
+    const lit = on_trail(l.a, l.b)
+    const dots = floor(len / 9)
+
+    Position: {0, 0, -4}
+    box.spatial.Ignore
+
+    for i in 1..dots {
+      const t = i / dots
+
+      "dot_{i}" {
+        Position: {a.x + dx * t, a.y + dy * t, 0}
+        Circle: {lit ? 1.6 : 1}
+        Rgb: lit ? c_route : dim(b.hue, 0.5)
+        box.spatial.Ignore
+      }
+    }
+  }
+
+  template PlanetBody {
+    prop p: i32 = 0
+
+    const d = pois[p]
+    const s = d.size * 1.45
+
+    Position: {0, 0, 0}
+    box.spatial.Ignore
+
+    Halo atmo(size: s * 3.4, color: dim(d.hue, 0.22), z: -6)
+
+    PlanetGlobe globe(style: d.style, seed: p + 1, hue: d.hue, radius: s,
+      tilt: (hash(p, 2) - 0.5) * 0.7)
+  }
+
+  template PoiView : HeadlessButton {
+    prop id: i32 = 0
+
+    const d = pois[id]
+    const is_target = target == id
+    const is_end = route_end() == id
+    const docked = ship_at == id && ship_sys == d.sys
+    const hk = hover ? 1.18 : 1
+    const tone = d.kind == KIND_GATE ? c_shield : d.kind == KIND_STATION ? c_pale : d.hue
+    const reach = d.kind == KIND_PLANET ? d.size * 1.45 : d.kind == KIND_GATE ? 17 : 13
+
+    Position: {d.x, d.y, 2}
+    Circle: {reach + 8}
+    Rgb: {0, 0, 0}
+    BlendMode: Additive
+
+    if reveal_poi == id {
+      Shock found(hue: d.hue, size: 160, time: 1.2)
+      Pop flash(hue: d.hue, size: 140)
+    }
+
+    body {
+      Position: {0, 0, 0}
+      Scale: {hk, hk, 1}
+      Transition: [Scale: {duration: 0.18, timing_function: EaseOut}]
+      box.spatial.Ignore
+
+      if d.kind == KIND_PLANET {
+        PlanetBody planet(p: id)
+      } else if d.kind == KIND_GATE {
+        const hot = jump_pending && route.count() > 0 && ship_at == id
+        Halo glow(size: 90, color: dim(c_shield, hot ? 0.5 : 0.22), z: -6)
+        GateModel model(size: 15, hue: {120, 200, 255}, power: hot ? jump_charge : 0.2)
+      } else if d.kind == KIND_STATION {
+        Halo glow(size: 60, color: dim(c_pale, 0.14), z: -6)
+        StationModel model(size: 12, hue: {255, 226, 170})
+      } else if d.kind == KIND_DERELICT {
+        Halo glow(size: 60, color: dim(d.hue, 0.25), z: -6)
+        DerelictModel model(size: 9, hue: d.hue)
+      } else {
+        Halo glow(size: 90, color: dim(d.hue, 0.35), z: -6)
+        AnomalyModel model(size: 13, hue: d.hue)
+      }
+    }
+
+    if is_target || hover {
+      lock {
+        Position: {0, 0, 3}
+        Rect: {(reach + 12) * 2, (reach + 12) * 2}
+        Image: {texture: tex_reticle}
+        Rgb: is_target ? c_route : c_pale
+        Emissive: {strength: is_target ? 0.8 : 0.2, color: is_target ? c_route : c_pale}
+        BlendMode: Additive
+        AngularVelocity: {0, 0, is_target ? 0.7 : 0.25}
+        box.spatial.Ignore
+      }
+    }
+
+    if docked {
+      Ring berth(radius: reach + 6, width: 1.2, color: dim(c_route, 0.8), z: 2)
+    }
+
+    Label name(
+      text: d.name,
+      size: d.kind == KIND_PLANET ? 12 : 11,
+      font: font_display,
+      color: hover || is_target ? c_pale : dim(tone, 0.85),
+      y: 0 - reach - 13,
+      z: 4
+    )
+
+    Label kind(
+      text: d.kind == KIND_GATE ? "JUMP  >  {systems[d.to].name}" : kind_name(d.kind),
+      size: 9,
+      font: font_mono,
+      color: d.kind == KIND_GATE ? dim(c_shield, 0.8) : c_muted,
+      y: 0 - reach - 26,
+      z: 4
+    )
+
+    async {
+      while true {
+        await on.enter(this)
+        hover_poi = id
+        await on.leave(this)
+
+        if hover_poi == id {
+          hover_poi = -1
+        }
+      }
+    }
+
+    async {
+      while true {
+        await on.change(this)
+        emit Plot(dest: id)
+      }
+    }
+  }
+
+  template ShipMarker {
+    const z = zone_at(ship_sys, ship_x, ship_y)
+    const scan = scan_range(px, z)
+    const moving = autopilot && route.count() > 0 && !jump_pending
+    const thrust = drive(throttle, pe)
+
+    Position: {ship_x, ship_y, 8}
+    Transition: [Position: {duration: HOP, timing_function: Linear}]
+    box.spatial.Ignore
+
+    sweep {
+      Position: {0, 0, -1}
+      Scale: {scan * 2, scan * 2, 1}
+      Rect: {1, 1}
+      Image: {texture: tex_dashes}
+      Rgb: dim(c_sensor, 0.3)
+      BlendMode: Additive
+      AngularVelocity: {0, 0, 0.12}
+      Transition: [Scale: {duration: 0.5, timing_function: EaseOut}]
+      box.spatial.Ignore
+    }
+
+    field {
+      Position: {0, 0, -2}
+      Scale: {scan * 2.3, scan * 2.3, 1}
+      Rect: {1, 1}
+      Image: {texture: tex_halo}
+      Rgb: dim(c_sensor, 0.12)
+      BlendMode: Additive
+      Transition: [Scale: {duration: 0.5, timing_function: EaseOut}]
+      box.spatial.Ignore
+    }
+
+    hull {
+      Position: {0, 0, 1}
+      Rotation: {0, 0, ship_heading - PI / 2}
+      Transition: [Rotation: {duration: 0.35, timing_function: EaseOut}]
+      box.spatial.Ignore
+
+      Halo burn(size: moving ? 40 + thrust * 30 : 24, color: dim(c_engine, moving ? 0.8 : 0.3), y: -9)
+      model {
+        Position: {0, 0, 4}
+        Scale: {15, 15, 15}
+        Rotation: {0, 0, PI}
+
+        level {
+          Position: {0, 0, 0}
+          Rotation: {PI / 2, 0, 0}
+
+          ShipModel art(thrust: moving ? thrust : 0)
+        }
+      }
+
+      exhaust {
+        Position: {0, -9, 0}
+        Emitter: {
+          max: 300,
+          rate: moving ? 20 + thrust * 50 : 0,
+          shape: EmitterPoint,
+          direction: {0, -1, 0},
+          spread: 10,
+          speed: {10, 26},
+          lifetime: {0.6, 1.4},
+          size: {1, 2.4},
+          color: {c_engine.r, c_engine.g, c_engine.b},
+          color_variance: {20, 30, 20},
+          opacity: {0.5, 1},
+          seed: 7
+        }
+        Forces: {gravity: {0, 0, 0}, drag: 1.2}
+        Appearance: {shape: Circle, blend: Additive}
+        Curves: {
+          opacity: {keys: [{0, 1}, {0.5, 0.6}, {1, 0}]}
+          size: {keys: [{0, 1}, {1, 0.3}]}
+        }
+      }
+    }
+
+    Halo self(size: 60, color: dim(c_route, 0.3))
+    Ring mark(radius: 19, width: 1.2, color: c_route, z: 2)
+
+    for i in 0..4 {
+      const a = i * PI / 2 + PI / 4
+
+      "notch_{i}" {
+        Position: {cos(a) * 24, sin(a) * 24, 2}
+        Rotation: {0, 0, a}
+        Rect: {7, 1.6}
+        Rgb: c_route
+        Emissive: {strength: 1, color: c_route}
+        box.spatial.Ignore
+      }
+    }
+
+    Label tag(text: "WAYFARER", size: 9, font: font_mono, color: c_route, y: 32, z: 6)
+  }
+
+  template ScanPulse : OneShot {
+    prop radius: f32 = 100
+
+    const k = go ? radius * 2 : 4
+    const a = go ? 0 : 0.9
+
+    Position: {ship_x, ship_y, 7}
+    Scale: {k, k, 1}
+    Opacity: {a}
+    Circle: {0.5}
+    Rgb: {0, 0, 0}
+    BlendMode: Additive
+    Border: {width: 0.012, color: {c_sensor.r, c_sensor.g, c_sensor.b, 255}}
+    Transition: [
+      Scale: {duration: 1.6, timing_function: EaseOut},
+      Opacity: {duration: 1.6, timing_function: EaseIn}
+    ]
+    box.spatial.Ignore
+  }
+
+  template SignalBlip {
+    const p = pois[max(scan_poi, 0)]
+
+    Position: {p.x, p.y, 8}
+    box.spatial.Ignore
+
+    Halo glow(size: 70, color: dim(c_sensor, 0.35 + scan_p * 0.4), z: -1)
+
+    pulse {
+      Position: {0, 0, 0}
+      Rect: {44, 44}
+      Image: {texture: tex_dashes}
+      Rgb: c_sensor
+      Emissive: {strength: 0.8, color: c_sensor}
+      BlendMode: Additive
+      AngularVelocity: {0, 0, 1.2}
+      box.spatial.Ignore
+    }
+
+    Arc progress(radius: 26, width: 2.5, start: PI / 2 - scan_p * PI * 2, span: scan_p * PI * 2,
+      color: lift(c_sensor, 0.4), glow: 1.4, z: 1)
+
+    Label q(text: "?", size: 16, font: font_display, color: lift(c_sensor, 0.5), z: 2)
+    Label t(text: "SIGNAL  {scan_p * 100:.0}%", size: 9, font: font_display, color: c_sensor,
+      y: -40, z: 2)
+  }
+
+  template SystemContent {
+    prop sys: i32 = 0
+
+    const s = systems[sys]
+
+    Position: {0, 0, 0}
+
+
+    for i in 1..4 {
+      Ring "grid_{i}"(radius: i * 90, width: 1, color: dim(c_line, 0.12), z: -11)
+    }
+
+    for i in 0..12 {
+      const a = i * PI / 6
+      Seg "spoke_{i}"(x1: cos(a) * 40, y1: sin(a) * 40, x2: cos(a) * 300, y2: sin(a) * 300,
+        width: 1, color: dim(c_line, 0.08), z: -11)
+    }
+
+    StarCore star(hue: s.star, size: sys == 5 ? 9 : 16)
+
+    for (i, p) in pois {
+      if p.sys == sys && p.kind == KIND_PLANET {
+        Ring "orbit_{i}"(radius: sqrt(p.x * p.x + p.y * p.y), width: 1, color: dim(c_line, 0.3),
+          z: -10)
+      }
+    }
+
+    for (i, z) in zones {
+      if z.sys == sys {
+        NebulaZone "zone_{i}"(id: i)
+      }
+    }
+
+    for (i, l) in links {
+      if pois[l.a].sys == sys && l.kind == LINK_LANE {
+        LaneView "lane_{i}"(id: i)
+      } else if pois[l.a].sys == sys && l.kind == LINK_FREE && revealed[l.b] {
+        FreeLinkView "free_{i}"(id: i)
+      }
+    }
+
+    for (i, p) in pois {
+      if p.sys == sys && revealed[i] {
+        PoiView "poi_{i}"(id: i)
+      }
+    }
+
+    if ship_sys == sys {
+      ShipMarker ship()
+
+      if scan_serial > 0 {
+        ScanPulse "pulse_{scan_serial}"(radius: scan_range(px, zone_at(ship_sys, ship_x, ship_y)))
+      }
+    }
+  }
+
+  template SystemMap {
+    const here = map_mode == MAP_SYSTEM
+    const vs = systems[view_sys]
+    const rush = warp_phase == 1
+    const k = here ? (rush ? 3 : MAP_K) : 0.16
+    const t = rush ? 1.1 : warp_phase == 2 ? 1.3 : 0.9
+
+    Position: {here ? 0 : vs.x, here ? 0 : vs.y, 0}
+    Scale: {k, k, k}
+    Opacity: {here && !rush ? 1 : 0}
+    Transition: [
+      Position: {duration: t, timing_function: EaseInOut},
+      Scale: {duration: t, timing_function: rush ? EaseIn : EaseOut},
+      Opacity: {duration: rush ? 0.9 : 0.6, delay: here && !rush ? 0.2 : 0, timing_function: EaseInOut}
+    ]
+
+    if !here {
+      box.spatial.Ignore
+    }
+
+    SystemContent "sys_{view_sys}"(sys: view_sys)
+
+    if scan_poi >= 0 && pois[scan_poi].sys == view_sys {
+      SignalBlip "signal_{scan_poi}"()
+    }
+  }
+}

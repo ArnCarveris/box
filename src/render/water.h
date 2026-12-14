@@ -7,6 +7,12 @@
 #define BOX_RENDER_WATER_H
 
 #include "render.h"
+#include "packet_water.h"
+
+/** Repeats the projection of the render origin of a Water record wraps to in the shaders
+ * (WATER_ORIGIN_PERIOD of material.wgsl): foam UVs scaled by Water.foam_scale and a rotated 1.63
+ * (0.8, 0.6) stay whole repeats over this many for foam scales of a few binary decimals */
+#define BOX_RENDER_WATER_ORIGIN_PERIOD (5000.0)
 
 /** Register the system that steps the fields of WaterRipples on the main thread: the water
  * frame of each field, its window, its steps and its sources, appended to the packet for the
@@ -125,19 +131,6 @@ void box_render_ripples_foam(
     float *keep,
     float *crest);
 
-/** Get the world velocity of a RippleSource the last ripple extract computed from the change of
- * its world position, for tests.
- *
- * @param world The world
- * @param source The entity with RippleSource
- * @param out Receives the velocity, X, Y and Z
- * @return Whether the extract knows the entity
- */
-bool box_render_ripples_velocity(
-    const ecs_world_t *world,
-    ecs_entity_t source,
-    float *out);
-
 /** Register the system that appends the spectra of WaterSpectrum on the main thread: the
  * parameters of the spectrum of each scene, the time wrapped to its period and its water frame,
  * appended to the packet for the backend (gpu_spectrum.c), after the views.
@@ -186,16 +179,6 @@ bool box_render_spectrum_same(
     const box_render_water_spectrum_t *a,
     const box_render_water_spectrum_t *b);
 
-/** Get the angular frequency of a wave of a WaterSpectrum: the deep water dispersion
- * sqrt(g k) rounded down to a multiple of 2 pi / BOX_RENDER_SPECTRUM_PERIOD, as evolved
- * computes it in water_spectrum.wgsl.
- *
- * @param k Wave number, radians per world unit
- * @return Radians per second
- */
-double box_render_spectrum_omega(
-    double k);
-
 /** Get the directional wave spectrum of a record at a wave vector, the C twin of spectrum_density
  * of water_spectrum.wgsl: height variance per wave vector area (JONSWAP of a fully developed sea,
  * spread by directionality, damped below BOX_RENDER_SPECTRUM_SHORTEST, times amplitude squared).
@@ -223,17 +206,5 @@ double box_render_spectrum_variance(
     const box_render_water_spectrum_t *s,
     int32_t cascade,
     bool slope);
-
-/** Get the revision of the spectrum of a WaterSpectrum the last extract appended, for tests.
- *
- * @param world The world
- * @param water The entity that owns the WaterSpectrum
- * @param out Receives the revision
- * @return Whether the extract knows the spectrum
- */
-bool box_render_spectrum_revision(
-    const ecs_world_t *world,
-    ecs_entity_t water,
-    uint32_t *out);
 
 #endif

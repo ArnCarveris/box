@@ -8,6 +8,7 @@
  */
 
 #include "gpu.h"
+#include "packet_texture_graph.h"
 #include "gpu_texture_blend.h"
 #include "gpu_texture.h"
 
@@ -20,7 +21,7 @@ void box_gpu_blend_array_release(
     BOX_GPU_RELEASE(a->view, wgpuTextureViewRelease);
     BOX_GPU_RELEASE(a->texture, wgpuTextureRelease);
 
-    gpu->blend_bytes -= a->bytes;
+    gpu->gauge.blend_bytes -= (int64_t)a->bytes;
     a->bytes = 0;
 }
 
@@ -96,7 +97,7 @@ static void box_gpu_blend_array_build(
             a->bytes += (w ? w : 1) * (h ? h : 1) * 4 * a->count;
         }
 
-        gpu->blend_bytes += a->bytes;
+        gpu->gauge.blend_bytes += (int64_t)a->bytes;
         a->version ++;
     }
 
@@ -215,6 +216,29 @@ box_gpu_blend_array_t* box_gpu_array_get(
     a->used = gpu->blend_frame;
 
     return a;
+}
+
+void box_gpu_blend_arrays_refresh(
+    box_gpu_t *gpu)
+{
+    box_gpu_blend_array_t *a;
+    uint32_t s;
+    for (a = gpu->blend_arrays; a; a = a->next) {
+        uint32_t dirty = 0, version = a->version;
+        for (s = 0; a->refs > 0 && s < a->count; s ++) {
+            if (box_gpu_blend_serial(gpu, a->sources[s]) != a->serials[s]) {
+                dirty |= 1u << s;
+            }
+        }
+
+        if (dirty) {
+            box_gpu_blend_array_build(gpu, a, dirty);
+        }
+
+        if (a->version != version) {
+            gpu->texture_generation ++;
+        }
+    }
 }
 
 box_gpu_blend_array_t* box_gpu_blend_array(

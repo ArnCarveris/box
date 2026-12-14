@@ -3,10 +3,10 @@
 // center of the block. The pad turns each clamp by yaw to face the rocket.
 //
 // tilt swings the clamp out: the original turns it by (tx * tilt, yaw, tz * tilt) in the X Y Z
-// order of flecs-engine, which OreRocket sets to cfg.clampTilt at the launch. Box turns in the
-// Y X Z order, so the angles here are the same rotation converted to that order: with the
-// original's matrix M = Rx(a) Ry(b) Rz(c), x = asin(-M12), y = atan2(M02, M22) and
-// z = atan2(M10, M11). At tilt 0 that is {0, yaw, 0}.
+// order of flecs-engine, which OreRocket sets to OreRocketConfig.clamp_tilt at the launch. Box
+// turns in the Y X Z order, so the angles here are the same rotation converted to that order: with
+// the original's matrix M = Rx(a) Ry(b) Rz(c), x = asin(-M12), y = atan2(M02, M22) and z =
+// atan2(M10, M11). At tilt 0 that is {0, yaw, 0}.
 
 using flecs.script.math
 using box.transform

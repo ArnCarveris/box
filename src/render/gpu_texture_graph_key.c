@@ -24,7 +24,7 @@ void box_gpu_tg_keyframes_free(
     int32_t i;
     for (i = 0; i < 2; i ++) {
         box_gpu_tg_pooled_t *p = &graph->keys[i];
-        gpu->texture_graph_key_bytes -= box_gpu_tg_pooled_fini(p);
+        gpu->gauge.texture_graph_key_bytes -= (int64_t)box_gpu_tg_pooled_fini(p);
         ecs_os_memset_t(p, 0, box_gpu_tg_pooled_t);
         BOX_GPU_RELEASE(graph->key_uniforms[i], wgpuBufferRelease);
     }
@@ -56,8 +56,9 @@ box_gpu_tg_pooled_t* box_gpu_tg_keyframe(
         goto done;
     }
 
-    gpu->texture_graph_key_bytes -= box_gpu_tg_pooled_fini(result);
-    gpu->texture_graph_key_bytes += box_gpu_tg_pooled_init(gpu, result, w, h, format);
+    gpu->gauge.texture_graph_key_bytes -= (int64_t)box_gpu_tg_pooled_fini(result);
+    gpu->gauge.texture_graph_key_bytes += (int64_t)box_gpu_tg_pooled_init(gpu, result, w, h,
+        format);
 done:
     return result;
 }
@@ -73,13 +74,33 @@ void box_gpu_tg_blend_release(
 {
     int32_t i;
     for (i = 0; i < 2; i ++) {
-        BOX_GPU_RELEASE(tg->blend_pipelines[i], wgpuComputePipelineRelease);
+        box_gpu_pipelines_release(&tg->blend_pipelines[i], 1);
 
         if (tg->blend_shaders[i]) {
             box_gpu_shader_apply(gpu, BOX_RENDER_DESTROY, tg->blend_shaders[i], NULL);
             tg->blend_shaders[i] = 0;
         }
     }
+}
+
+/** Get the layouts of the crossfade into an image of a format, found on first use.
+ *
+ * @param gpu The backend
+ * @param tg The graph state
+ * @param format Format of the image, RGBA8Unorm or RGBA16Float
+ * @return The layouts
+ */
+static box_gpu_tg_layout_t* box_gpu_tg_blend_layout(
+    box_gpu_t *gpu,
+    box_gpu_texgraphs_t *tg,
+    WGPUTextureFormat format)
+{
+    int32_t i = format == WGPUTextureFormat_RGBA16Float ? 1 : 0;
+    if (!tg->blend_layouts[i]) {
+        tg->blend_layouts[i] = box_gpu_tg_layout(gpu, tg, 2, 0, format);
+    }
+
+    return tg->blend_layouts[i];
 }
 
 /** Get the pipeline of the crossfade of the keys of an interpolated graph into an image of a
@@ -118,9 +139,9 @@ static WGPUComputePipeline box_gpu_tg_blend_pipeline(
     if (!tg->blend_pipelines[i]) {
         module = box_gpu_shader_get(gpu, tg->blend_shaders[i]);
         if (module) {
-            tg->blend_pipelines[i] = box_gpu_compute_pipeline(gpu,
+            tg->blend_pipelines[i] = box_gpu_compute_pipeline_hold(gpu,
                 &(WGPUComputePipelineDescriptor){
-                    .layout = box_gpu_tg_layout(gpu, tg, 2, 0, format)->pipeline,
+                    .layout = box_gpu_tg_blend_layout(gpu, tg, format)->pipeline,
                     .compute = {
                         .module = module,
                         .entryPoint = { .data = "main", .length = WGPU_STRLEN }
@@ -129,7 +150,7 @@ static WGPUComputePipeline box_gpu_tg_blend_pipeline(
         }
     }
 
-    result = tg->blend_pipelines[i];
+    result = box_gpu_pipeline_compute(tg->blend_pipelines[i]);
 done:
     return result;
 }
@@ -237,7 +258,6 @@ void box_gpu_tg_blend(
     float f = (float)(frac < 0 ? 0 : frac > 1 ? 1 : frac);
     uint32_t uniforms[16];
     box_gpu_texture_t *tex;
-    WGPUTextureView out;
     WGPUBindGroup group;
     if (!pipeline || !graph->keys[0].texture || !graph->keys[1].texture ||
         !graph->param_buffer)
@@ -254,39 +274,24 @@ void box_gpu_tg_blend(
         });
     }
 
-    wgpuQueueWriteBuffer(gpu->queue, graph->blend_uniforms, 0, uniforms, sizeof(uniforms));
+    box_gpu_queue_write_buffer(gpu->queue, graph->blend_uniforms, 0, uniforms, sizeof(uniforms));
     tex = box_gpu_texture_output(gpu, graph->handle, w, h, image,
         graph->desc.format == GraphColor);
-    out = wgpuTextureCreateView(tex->texture, &(WGPUTextureViewDescriptor){
-        .format = image,
-        .dimension = WGPUTextureViewDimension_2D,
-        .baseMipLevel = 0,
-        .mipLevelCount = 1,
-        .baseArrayLayer = 0,
-        .arrayLayerCount = 1,
-        .aspect = WGPUTextureAspect_All
-    });
-    group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-        .layout = box_gpu_tg_layout(gpu, tg, 2, 0, image)->group,
-        .entryCount = 6,
-        .entries = (WGPUBindGroupEntry[]){
-            { .binding = 0, .buffer = graph->param_buffer, .size = graph->param_capacity },
-            { .binding = 1, .buffer = graph->blend_uniforms,
-                .size = BOX_GPU_TG_UNIFORM_SIZE },
-            { .binding = 2, .textureView = out },
-            { .binding = 3, .textureView = tg->none_view },
-            { .binding = BOX_GPU_TG_FIRST_INPUT, .textureView = graph->keys[lo].view },
-            { .binding = BOX_GPU_TG_FIRST_INPUT + 1,
-                .textureView = graph->keys[1 - lo].view }
-        }
-    });
-    wgpuComputePassEncoderSetPipeline(pass, pipeline);
-    wgpuComputePassEncoderSetBindGroup(pass, 0, group, 0, NULL);
-    wgpuComputePassEncoderDispatchWorkgroups(pass,
+    WGPUBindGroupEntry entries[6] = {
+        { .binding = 0, .buffer = graph->param_buffer, .size = graph->param_capacity },
+        { .binding = 1, .buffer = graph->blend_uniforms, .size = BOX_GPU_TG_UNIFORM_SIZE },
+        { .binding = 2, .textureView = box_gpu_tg_output_view(graph, tex, image) },
+        { .binding = 3, .textureView = tg->none_view },
+        { .binding = BOX_GPU_TG_FIRST_INPUT, .textureView = graph->keys[lo].view },
+        { .binding = BOX_GPU_TG_FIRST_INPUT + 1, .textureView = graph->keys[1 - lo].view }
+    };
+    group = box_gpu_group_get(gpu, &graph->blend_groups[lo],
+        box_gpu_tg_blend_layout(gpu, tg, image)->group, entries, 6);
+    box_gpu_compute_bind_pipeline(pass, pipeline);
+    box_gpu_compute_bind_group(pass, 0, group, 0, NULL);
+    box_gpu_compute_dispatch(pass,
         (w + BOX_GPU_TG_GROUP - 1) / BOX_GPU_TG_GROUP,
         (h + BOX_GPU_TG_GROUP - 1) / BOX_GPU_TG_GROUP, 1);
-    wgpuBindGroupRelease(group);
-    wgpuTextureViewRelease(out);
     box_gpu_texture_output_written(gpu, graph->handle);
     graph->blended = tg->time;
     ev->stored = true;

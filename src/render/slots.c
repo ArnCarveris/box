@@ -14,6 +14,8 @@
 #include "draw_mover.h"
 #include "draw_order.h"
 #include "draw_store.h"
+#include "transitions.h"
+#include "packet_light.h"
 
 /** The card of an instance: its slot in the card batch of its impostor */
 typedef struct box_draw_card_t {
@@ -552,16 +554,6 @@ const DrawSlot* box_draws_card(
     const box_draw_card_t *c = box_draws_card_get(d, inst);
 
     return c ? &c->slot : NULL;
-}
-
-ecs_entity_t box_draws_card_source(
-    const box_render_draws_t *d,
-    ecs_entity_t impostor)
-{
-    const box_draw_impostor_t *imp = d
-        ? ecs_map_get_deref(&d->impostors, box_draw_impostor_t, impostor) : NULL;
-
-    return imp ? imp->card : 0;
 }
 
 bool box_render_draws_instance(

@@ -50,55 +50,6 @@ int32_t box_audio_rotary_floats(
     return box_audio_rotary_length(sample_rate) * 2;
 }
 
-/** Get the share of the way to its target a rotor moves per control block.
- *
- * @param seconds Time constant
- * @param sample_rate Frames per second
- * @return The share, 0..1
- */
-static double box_audio_rotary_coef(
-    double seconds,
-    float sample_rate)
-{
-    double blocks = seconds * (double)sample_rate / BOX_AUDIO_MODULATION_CONTROL;
-
-    return 1.0 - box_audio_exp2(-BOX_AUDIO_LOG2E / blocks);
-}
-
-/** Clamp the params of an effect into the target of its rotary, and aim the rotors at the
- * rates of the speed.
- *
- * @param core The core
- * @param fx The effect
- */
-static void box_audio_rotary_target(
-    const box_audio_core_t *core,
-    box_audio_effect_t *fx)
-{
-    box_audio_rotary_t *rt = &fx->data.rotary;
-    box_audio_rotary_params_t *t = &rt->target;
-    const float *p = fx->params;
-    double tau;
-    t->speed = box_audio_clamp(p[0], 0, 1);
-    t->horn_slow = box_audio_clamp(p[1], 0, BOX_AUDIO_MODULATION_RATE_MAX);
-    t->horn_fast = box_audio_clamp(p[2], 0, BOX_AUDIO_MODULATION_RATE_MAX);
-    t->drum_slow = box_audio_clamp(p[3], 0, BOX_AUDIO_MODULATION_RATE_MAX);
-    t->drum_fast = box_audio_clamp(p[4], 0, BOX_AUDIO_MODULATION_RATE_MAX);
-    t->acceleration = box_audio_clamp(p[5], BOX_AUDIO_ROTARY_ACCELERATION_MIN,
-        BOX_AUDIO_ROTARY_ACCELERATION_MAX);
-    t->balance = box_audio_clamp(p[6], -1, 1);
-    t->spread = box_audio_clamp(p[7], 0, 1);
-    t->drive = box_audio_clamp(p[8], 0, 1);
-    rt->rotor[BOX_AUDIO_ROTARY_DRUM].target = (double)t->drum_slow +
-        (double)t->speed * (double)(t->drum_fast - t->drum_slow);
-    rt->rotor[BOX_AUDIO_ROTARY_HORN].target = (double)t->horn_slow +
-        (double)t->speed * (double)(t->horn_fast - t->horn_slow);
-    tau = (double)t->acceleration / BOX_AUDIO_ROTARY_CONSTANTS;
-    rt->rotor[BOX_AUDIO_ROTARY_HORN].coef = box_audio_rotary_coef(tau, core->sample_rate);
-    rt->rotor[BOX_AUDIO_ROTARY_DRUM].coef = box_audio_rotary_coef(
-        tau * BOX_AUDIO_ROTARY_DRUM_INERTIA, core->sample_rate);
-}
-
 /** Set the preamp for a drive: a gain of up to BOX_AUDIO_ROTARY_DRIVE_DB and a bias of up to
  * BOX_AUDIO_ROTARY_BIAS.
  *
@@ -130,6 +81,26 @@ static void box_audio_rotary_balance(
     *horn = balance < 0 ? 1 + balance : 1.0f;
 }
 
+void box_audio_rotary_derive(
+    const box_audio_core_t *core,
+    box_audio_effect_t *fx)
+{
+    box_audio_rotary_t *rt = &fx->data.rotary;
+    box_audio_rotary_params_t *t = &rt->target;
+    double tau;
+    rt->rotor[BOX_AUDIO_ROTARY_DRUM].target = (double)t->drum_slow +
+        (double)t->speed * (double)(t->drum_fast - t->drum_slow);
+    rt->rotor[BOX_AUDIO_ROTARY_HORN].target = (double)t->horn_slow +
+        (double)t->speed * (double)(t->horn_fast - t->horn_slow);
+    tau = (double)t->acceleration / BOX_AUDIO_ROTARY_CONSTANTS;
+    rt->rotor[BOX_AUDIO_ROTARY_HORN].coef = box_audio_pole(tau,
+        (double)core->sample_rate / BOX_AUDIO_MODULATION_CONTROL);
+    rt->rotor[BOX_AUDIO_ROTARY_DRUM].coef = box_audio_pole(
+        tau * BOX_AUDIO_ROTARY_DRUM_INERTIA,
+        (double)core->sample_rate / BOX_AUDIO_MODULATION_CONTROL);
+    box_audio_rotary_balance(t->balance, &rt->drum.target, &rt->horn.target);
+}
+
 /** Get where a mic of a rotor reads, its gain and the share of its lowpass, at a phase of the
  * rotor and a spread. The left mic sits a quarter turn times the spread one way, the right one
  * as far the other way; the drum turns the other way than the horn.
@@ -158,7 +129,7 @@ static void box_audio_rotary_aim(
     float facing = (float)box_audio_cos(turn);
     float away = 0.5f * (1.0f - facing);
     double back = (double)rt->center[r] - (double)rt->depth[r] * (double)facing;
-    double longest = (double)(rt->length - 2);
+    double longest = (double)(rt->head.length - 2);
     if (!(back >= 1)) {
         back = 1;
     } else if (back > longest) {
@@ -249,7 +220,7 @@ static void box_audio_rotary_clear(
         }
     }
 
-    rt->valid = 0;
+    rt->head.valid = 0;
 }
 
 /** Sum the levels left in the preamp, the crossover and the mics, and add the peak of the
@@ -276,7 +247,7 @@ static float box_audio_rotary_level(
         }
     }
 
-    for (i = 0; i < rt->length; i ++) {
+    for (i = 0; i < rt->head.length; i ++) {
         float d = box_audio_rotary_abs(rt->line[BOX_AUDIO_ROTARY_DRUM][i]);
         float h = box_audio_rotary_abs(rt->line[BOX_AUDIO_ROTARY_HORN][i]);
         peak = d > peak ? d : peak;
@@ -291,13 +262,12 @@ void box_audio_rotary_start(
     box_audio_effect_t *fx)
 {
     box_audio_rotary_t *rt = &fx->data.rotary;
-    float ms = 0.001f * core->sample_rate, g, drum, horn;
+    float ms = 0.001f * core->sample_rate, g;
     int32_t i;
-    box_audio_rotary_target(core, fx);
-    rt->length = box_audio_rotary_length(core->sample_rate);
+    rt->head.length = box_audio_rotary_length(core->sample_rate);
     rt->line[0] = fx->memory;
-    rt->line[1] = fx->memory + rt->length;
-    rt->pos = 0;
+    rt->line[1] = fx->memory + rt->head.length;
+    rt->head.pos = 0;
     rt->control = 0;
     rt->stale = false;
     rt->center[BOX_AUDIO_ROTARY_DRUM] = BOX_AUDIO_ROTARY_DRUM_DELAY * ms;
@@ -323,29 +293,8 @@ void box_audio_rotary_start(
     box_audio_rotary_clear(rt);
     rt->dc_coef = (float)(1.0 - BOX_AUDIO_ROTARY_TAU *
         (double)BOX_AUDIO_SATURATOR_DC / (double)core->sample_rate);
-    box_audio_rotary_balance(rt->target.balance, &drum, &horn);
-    box_audio_ramp_set(&rt->drive, rt->target.drive);
-    box_audio_ramp_set(&rt->spread, rt->target.spread);
-    box_audio_ramp_set(&rt->drum, drum);
-    box_audio_ramp_set(&rt->horn, horn);
     box_audio_rotary_curve(rt, rt->target.drive);
     box_audio_rotary_place(rt);
-}
-
-void box_audio_rotary_command(
-    box_audio_core_t *core,
-    box_audio_effect_t *fx)
-{
-    box_audio_rotary_t *rt = &fx->data.rotary;
-    int32_t ramp = (int32_t)(BOX_AUDIO_MODULATION_RAMP * core->sample_rate);
-    int32_t controls = ramp / BOX_AUDIO_MODULATION_CONTROL;
-    float drum, horn;
-    box_audio_rotary_target(core, fx);
-    box_audio_rotary_balance(rt->target.balance, &drum, &horn);
-    box_audio_ramp_to(&rt->drive, rt->target.drive, ramp);
-    box_audio_ramp_to(&rt->spread, rt->target.spread, controls);
-    box_audio_ramp_to(&rt->drum, drum, ramp);
-    box_audio_ramp_to(&rt->horn, horn, ramp);
 }
 
 /** Start a control block: the rotors turn on, the mics reach where the last one aimed them and
@@ -390,7 +339,7 @@ static inline float box_audio_rotary_mic(
     int32_t m)
 {
     box_audio_rotary_mic_t *mic = &rt->mic[r][m];
-    float s = box_audio_line_read(rt->line[r], rt->length, rt->pos, rt->valid, mic->tap);
+    float s = box_audio_line_read(&rt->head, rt->line[r], mic->tap);
     float result;
     mic->lp = box_audio_clean(mic->lp + rt->tone[r] * (s - mic->lp));
     result = (s + mic->dull * (mic->lp - s)) * mic->gain;
@@ -418,9 +367,11 @@ static void box_audio_rotary_block(
 {
     float *drum_line = rt->line[BOX_AUDIO_ROTARY_DRUM];
     float *horn_line = rt->line[BOX_AUDIO_ROTARY_HORN];
-    int32_t i;
+    int32_t i, run = box_audio_ramp_run(&rt->drive, frames);
+    run = box_audio_ramp_join(&rt->drum, run, frames);
+    run = box_audio_ramp_join(&rt->horn, run, frames);
     for (i = 0; i < frames; i ++) {
-        float drive = box_audio_ramp_next(&rt->drive);
+        float drive = box_audio_ramp_at(&rt->drive, i, run);
         float x = 0.5f * (l[i] + r[i]), d, y, pre, low, high, dg, hg, wl, wr;
         uint32_t at = rt->dry_pos & 15, from = (rt->dry_pos + 1) & 15;
         if (rt->control == 0) {
@@ -444,16 +395,15 @@ static void box_audio_rotary_block(
             box_audio_svf_next(&rt->low[0], BOX_AUDIO_SYNTH_LOWPASS, pre));
         high = box_audio_svf_next(&rt->high[1], BOX_AUDIO_SYNTH_HIGHPASS,
             box_audio_svf_next(&rt->high[0], BOX_AUDIO_SYNTH_HIGHPASS, pre));
-        dg = box_audio_ramp_next(&rt->drum);
-        hg = box_audio_ramp_next(&rt->horn);
+        dg = box_audio_ramp_at(&rt->drum, i, run);
+        hg = box_audio_ramp_at(&rt->horn, i, run);
         wl = dg * box_audio_rotary_mic(rt, BOX_AUDIO_ROTARY_DRUM, 0) +
             hg * box_audio_rotary_mic(rt, BOX_AUDIO_ROTARY_HORN, 0);
         wr = dg * box_audio_rotary_mic(rt, BOX_AUDIO_ROTARY_DRUM, 1) +
             hg * box_audio_rotary_mic(rt, BOX_AUDIO_ROTARY_HORN, 1);
-        drum_line[rt->pos] = box_audio_clean(low);
-        horn_line[rt->pos] = box_audio_clean(high);
-        rt->pos = rt->pos + 1 < rt->length ? rt->pos + 1 : 0;
-        rt->valid = rt->valid < rt->length ? rt->valid + 1 : rt->valid;
+        drum_line[rt->head.pos] = box_audio_clean(low);
+        horn_line[rt->head.pos] = box_audio_clean(high);
+        box_audio_line_advance(&rt->head);
         l[i] = wl;
         r[i] = wr;
     }
@@ -481,7 +431,7 @@ int32_t box_audio_rotary_tail(
 {
     int32_t quiet = (int32_t)(BOX_AUDIO_ROTARY_QUIET * core->sample_rate);
 
-    return quiet > fx->data.rotary.length ? quiet : fx->data.rotary.length;
+    return quiet > fx->data.rotary.head.length ? quiet : fx->data.rotary.head.length;
 }
 
 bool box_audio_rotary_decay(
@@ -518,8 +468,4 @@ void box_audio_rotary_rest(
     }
 
     rt->stale = true;
-    box_audio_ramp_set(&rt->drive, rt->drive.target);
-    box_audio_ramp_set(&rt->spread, rt->spread.target);
-    box_audio_ramp_set(&rt->drum, rt->drum.target);
-    box_audio_ramp_set(&rt->horn, rt->horn.target);
 }

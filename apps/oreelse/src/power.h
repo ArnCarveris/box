@@ -13,6 +13,13 @@
 /** Levels of a category of the power allocation, the bars of its column */
 #define ORE_POWER_LEVELS (4)
 
+/** Constants of the power, a singleton config.flecs sets */
+ECS_STRUCT(OrePowerConfig, {
+    int32_t power_bars; /**< Most bars of the allocation in total */
+    float power_step;   /**< Multiplier of a level of a category */
+    float drill_speed;  /**< Mining time a drill adds a second at multiplier 1 */
+});
+
 /** Power a building draws all the time it stands, on its prefab and inherited (OrePower) */
 ECS_STRUCT(OrePowerConsumer, {
     float watts; /**< Watts it draws */
@@ -36,7 +43,7 @@ ECS_STRUCT(OrePowerCategory, {
 });
 
 /** The power allocation, a singleton run.flecs sets to [2, 2, 2]: the level of every category,
- * 0 to ORE_POWER_LEVELS, at most cfg.powerBars in total. Modified when a level changes.
+ * 0 to ORE_POWER_LEVELS, at most OrePowerConfig.power_bars in total. Modified when a level changes.
  */
 ECS_STRUCT(OrePowerAlloc, {
     int32_t level[3]; /**< Level of Mining, Weapons and Construction, indexed by OrePowerKind */
@@ -47,7 +54,8 @@ ECS_STRUCT(OrePowerAlloc, {
  */
 ECS_STRUCT(OrePowerState, {
     float production; /**< Watts the producers generate */
-    float demand;     /**< Watts of the consumers times the bars assigned / cfg.powerBars */
+    float demand;     /**< Watts of the consumers times the bars assigned /
+                       *   OrePowerConfig.power_bars */
     float ratio;      /**< production / demand capped at 1, 1 without demand */
     bool blackout;    /**< demand above 0 and production below it: every consumer stops */
 });
@@ -88,11 +96,11 @@ int32_t ore_power_kind_level(
     const OrePowerCategory *cat);
 
 /** Get the multiplier of a power category: its level times step. A system over many
- * buildings reads OrePowerAlloc and cfg.powerStep once.
+ * buildings reads OrePowerAlloc and OrePowerConfig.power_step once.
  *
  * @param alloc The allocation, NULL for none
  * @param cat The category of a building, NULL for none
- * @param step Multiplier of a level, cfg.powerStep
+ * @param step Multiplier of a level, OrePowerConfig.power_step
  * @return The level times step, 1 without a category, 0 at level 0
  */
 float ore_power_kind_mul(

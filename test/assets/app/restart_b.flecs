@@ -1,0 +1,10 @@
+// Two run roots of one script and an entity without the tag, for the Restart tests
+root_b {
+  box.app.Restartable
+}
+
+root_c {
+  box.app.Restartable
+}
+
+other_b {}

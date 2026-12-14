@@ -4,10 +4,11 @@
  *
  * The first request of a descriptor starts the creation, on a worker thread natively (wgpu-native
  * does not implement the asynchronous calls) and with the asynchronous calls in the browser.
- * Requests get NULL until the outcome is delivered at the start of a packet, then a reference.
+ * The pipeline of the held entry is NULL until the outcome is delivered at the start of a packet.
  *
- * A created pipeline stays in the cache BOX_GPU_PIPELINE_KEEP packets after its last request,
- * a failed one until fini, so it is neither created nor reported again.
+ * The cache owns the pipelines. A holder keeps its entry until it releases it; a created pipeline
+ * stays in the cache BOX_GPU_PIPELINE_KEEP packets after its last hold ends, a failed one until
+ * fini, so it is neither created nor reported again.
  */
 
 #include "gpu.h"
@@ -19,19 +20,17 @@
  * the others */
 #define BOX_GPU_PIPELINE_WORKERS (4)
 
-/** Packets a created pipeline stays in the cache after its last request */
+/** Packets a created pipeline stays in the cache after its last hold ended */
 #define BOX_GPU_PIPELINE_KEEP (120)
 
 /** Packets between two sweeps of the cache for pipelines whose time is up */
 #define BOX_GPU_PIPELINE_SWEEP (30)
 
-typedef struct box_gpu_pipeline_t box_gpu_pipeline_t;
-
 /** Where the creation of a pipeline of the cache is */
 typedef enum box_gpu_pipeline_state_t {
     BOX_GPU_PIPELINE_BUILDING,      /**< Being created, its outcome was not delivered */
-    BOX_GPU_PIPELINE_READY,         /**< Created, every request gets a reference */
-    BOX_GPU_PIPELINE_FAILED         /**< The creation failed, every request gets NULL */
+    BOX_GPU_PIPELINE_READY,         /**< Created, every holder reads the pipeline */
+    BOX_GPU_PIPELINE_FAILED         /**< The creation failed, every holder reads NULL */
 } box_gpu_pipeline_state_t;
 
 /** A pipeline of the cache with the copy of the descriptor it is created from */
@@ -58,7 +57,8 @@ struct box_gpu_pipeline_t {
     double seconds;                 /**< Time the creation took */
     bool failed;                    /**< The creation failed */
     bool arrived;                   /**< The outcome arrived and waits for its delivery */
-    int64_t used;                   /**< Packet of the last request */
+    int64_t used;                   /**< Packet of the last request or end of a hold */
+    int32_t holds;                  /**< Holders of the entry, a held pipeline is not swept */
 };
 
 /** The pipelines of a backend and the workers that create them */
@@ -895,8 +895,8 @@ static void box_gpu_pipeline_count(
     bool created)
 {
     ecs_os_mutex_lock(gpu->lock);
-    gpu->stats.pipelines_building += start ? 1 : -1;
-    gpu->stats.pipelines += created ? 1 : 0;
+    gpu->stats.count.pipelines_building += start ? 1 : -1;
+    gpu->stats.count.pipelines += created ? 1 : 0;
     ecs_os_mutex_unlock(gpu->lock);
 }
 
@@ -973,7 +973,7 @@ static box_gpu_pipeline_t* box_gpu_pipeline_find(
     return result;
 }
 
-/** Find or start the pipeline of a descriptor, see box_gpu_render_pipeline.
+/** Find or start the pipeline of a descriptor, see box_gpu_render_pipeline_hold.
  *
  * @param gpu The backend
  * @param render The descriptor of a render pipeline, NULL for a compute pipeline
@@ -1027,32 +1027,83 @@ done:
     return p;
 }
 
-WGPURenderPipeline box_gpu_render_pipeline(
+box_gpu_pipeline_t* box_gpu_render_pipeline_hold(
     box_gpu_t *gpu,
     const WGPURenderPipelineDescriptor *desc)
 {
-    box_gpu_pipeline_t *p = box_gpu_pipeline_request(gpu, desc, NULL);
-    WGPURenderPipeline result = NULL;
-    if (p->state == BOX_GPU_PIPELINE_READY) {
-        result = p->render_pipeline;
-        wgpuRenderPipelineAddRef(result);
-    }
+    box_gpu_pipeline_t *result = box_gpu_pipeline_request(gpu, desc, NULL);
+    result->holds ++;
 
     return result;
 }
 
-WGPUComputePipeline box_gpu_compute_pipeline(
+box_gpu_pipeline_t* box_gpu_compute_pipeline_hold(
     box_gpu_t *gpu,
     const WGPUComputePipelineDescriptor *desc)
 {
-    box_gpu_pipeline_t *p = box_gpu_pipeline_request(gpu, NULL, desc);
-    WGPUComputePipeline result = NULL;
-    if (p->state == BOX_GPU_PIPELINE_READY) {
-        result = p->compute_pipeline;
-        wgpuComputePipelineAddRef(result);
-    }
+    box_gpu_pipeline_t *result = box_gpu_pipeline_request(gpu, NULL, desc);
+    result->holds ++;
 
     return result;
+}
+
+void box_gpu_pipeline_release(
+    box_gpu_pipeline_t *p)
+{
+    if (p) {
+        ecs_assert(p->holds > 0, ECS_INTERNAL_ERROR, NULL);
+        p->holds --;
+        p->used = p->cache->packets;
+    }
+}
+
+void box_gpu_pipelines_release(
+    box_gpu_pipeline_t **p,
+    int32_t count)
+{
+    int32_t i;
+    for (i = 0; i < count; i ++) {
+        box_gpu_pipeline_release(p[i]);
+        p[i] = NULL;
+    }
+}
+
+WGPURenderPipeline box_gpu_pipeline_render(
+    const box_gpu_pipeline_t *p)
+{
+    return p && p->state == BOX_GPU_PIPELINE_READY ? p->render_pipeline : NULL;
+}
+
+WGPUComputePipeline box_gpu_pipeline_compute(
+    const box_gpu_pipeline_t *p)
+{
+    return p && p->state == BOX_GPU_PIPELINE_READY ? p->compute_pipeline : NULL;
+}
+
+bool box_gpu_pipelines_swap(
+    box_gpu_pipeline_t **const *current,
+    box_gpu_pipeline_t **next,
+    int32_t count)
+{
+    bool delivered = true, created = true;
+    int32_t i;
+    for (i = 0; i < count; i ++) {
+        delivered = delivered && next[i] && next[i]->state != BOX_GPU_PIPELINE_BUILDING;
+        created = created && next[i] && next[i]->state == BOX_GPU_PIPELINE_READY;
+    }
+
+    for (i = 0; delivered && i < count; i ++) {
+        if (created) {
+            box_gpu_pipeline_release(*current[i]);
+            *current[i] = next[i];
+        } else {
+            box_gpu_pipeline_release(next[i]);
+        }
+
+        next[i] = NULL;
+    }
+
+    return delivered && created;
 }
 
 int32_t box_gpu_pipelines_building(
@@ -1065,56 +1116,6 @@ int32_t box_gpu_pipelines_cached(
     const box_gpu_t *gpu)
 {
     return gpu->pipelines ? gpu->pipelines->count : 0;
-}
-
-bool box_gpu_render_pipelines_swap(
-    WGPURenderPipeline *const *current,
-    WGPURenderPipeline *next,
-    int32_t count)
-{
-    bool result = true;
-    int32_t i;
-    for (i = 0; i < count; i ++) {
-        result = result && next[i] != NULL;
-    }
-
-    for (i = 0; i < count; i ++) {
-        WGPURenderPipeline release = result ? *current[i] : next[i];
-        BOX_GPU_RELEASE(release, wgpuRenderPipelineRelease);
-
-        if (result) {
-            *current[i] = next[i];
-        }
-
-        next[i] = NULL;
-    }
-
-    return result;
-}
-
-bool box_gpu_compute_pipelines_swap(
-    WGPUComputePipeline *const *current,
-    WGPUComputePipeline *next,
-    int32_t count)
-{
-    bool result = true;
-    int32_t i;
-    for (i = 0; i < count; i ++) {
-        result = result && next[i] != NULL;
-    }
-
-    for (i = 0; i < count; i ++) {
-        WGPUComputePipeline release = result ? *current[i] : next[i];
-        BOX_GPU_RELEASE(release, wgpuComputePipelineRelease);
-
-        if (result) {
-            *current[i] = next[i];
-        }
-
-        next[i] = NULL;
-    }
-
-    return result;
 }
 
 const WGPUBlendState box_gpu_blend_over = {
@@ -1163,10 +1164,11 @@ WGPURenderPipeline box_gpu_render_stage(
 {
     const box_gpu_shader_t *s = ecs_map_get_deref(
         &gpu->shaders, box_gpu_shader_t, desc->shader);
-    if (!s || !s->module || (stage->pipeline && stage->revision == s->revision)) {
-        goto done;
+    if (!s || !s->module || stage->requested == s->revision) {
+        goto swap;
     }
 
+    bool color = desc->format != WGPUTextureFormat_Undefined;
     WGPUColorTargetState target = {
         .format = desc->format,
         .blend = desc->blend,
@@ -1175,50 +1177,59 @@ WGPURenderPipeline box_gpu_render_stage(
     WGPUFragmentState fragment = {
         .module = s->module,
         .entryPoint = { .data = desc->fragment ? desc->fragment : "fs", .length = WGPU_STRLEN },
-        .targetCount = 1,
-        .targets = &target
+        .constantCount = desc->constant_count,
+        .constants = desc->constants,
+        .targetCount = color ? 1 : 0,
+        .targets = color ? &target : NULL
     };
     WGPUDepthStencilState depth = {
-        .format = BOX_GPU_DEPTH_FORMAT,
-        .depthWriteEnabled = WGPUOptionalBool_False,
+        .format = desc->depth_format ? desc->depth_format : BOX_GPU_DEPTH_FORMAT,
+        .depthWriteEnabled = desc->depth_write ? WGPUOptionalBool_True : WGPUOptionalBool_False,
         .depthCompare = desc->depth,
         .stencilFront = { .compare = WGPUCompareFunction_Always },
-        .stencilBack = { .compare = WGPUCompareFunction_Always }
+        .stencilBack = { .compare = WGPUCompareFunction_Always },
+        .depthBias = desc->depth_bias,
+        .depthBiasSlopeScale = desc->depth_slope
     };
     if (desc->portal) {
         depth.stencilFront = depth.stencilBack = box_gpu_portal_stencil_face();
         depth.stencilReadMask = BOX_RENDER_STENCIL_REGION;
     }
 
-    WGPURenderPipeline *current = &stage->pipeline;
-    WGPURenderPipeline next = box_gpu_render_pipeline(gpu, &(WGPURenderPipelineDescriptor){
+    box_gpu_pipeline_release(stage->next);
+    stage->requested = s->revision;
+    stage->next = box_gpu_render_pipeline_hold(gpu, &(WGPURenderPipelineDescriptor){
         .layout = desc->layout,
         .vertex = {
             .module = s->module,
-            .entryPoint = { .data = desc->vertex ? desc->vertex : "vs", .length = WGPU_STRLEN }
+            .entryPoint = { .data = desc->vertex ? desc->vertex : "vs", .length = WGPU_STRLEN },
+            .bufferCount = desc->buffer_count,
+            .buffers = desc->buffers
         },
         .primitive = {
-            .topology = WGPUPrimitiveTopology_TriangleList,
+            .topology = desc->topology ? desc->topology : WGPUPrimitiveTopology_TriangleList,
             .frontFace = WGPUFrontFace_CCW,
             .cullMode = desc->cull
         },
         .depthStencil = desc->depth != WGPUCompareFunction_Undefined ? &depth : NULL,
         .multisample = { .count = 1, .mask = 0xFFFFFFFF },
-        .fragment = &fragment
+        .fragment = color || desc->fragment ? &fragment : NULL
     });
-    if (box_gpu_render_pipelines_swap(&current, &next, 1)) {
-        stage->revision = s->revision;
+swap:
+    if (stage->next) {
+        box_gpu_pipeline_t **current = &stage->current;
+        box_gpu_pipelines_swap(&current, &stage->next, 1);
     }
 
-done:
-    return s && s->module ? stage->pipeline : NULL;
+    return s && s->module ? box_gpu_pipeline_render(stage->current) : NULL;
 }
 
 void box_gpu_render_stage_release(
     box_gpu_render_stage_t *stage)
 {
-    BOX_GPU_RELEASE(stage->pipeline, wgpuRenderPipelineRelease);
-    stage->revision = 0;
+    box_gpu_pipeline_release(stage->current);
+    box_gpu_pipeline_release(stage->next);
+    *stage = (box_gpu_render_stage_t){0};
 }
 
 WGPURenderPipeline box_gpu_pipeline_set_get(
@@ -1256,21 +1267,6 @@ done:
     return;
 }
 
-WGPUComputePipeline box_gpu_compute_entry(
-    box_gpu_t *gpu,
-    WGPUPipelineLayout layout,
-    WGPUShaderModule module,
-    const char *entry)
-{
-    return box_gpu_compute_pipeline(gpu, &(WGPUComputePipelineDescriptor){
-        .layout = layout,
-        .compute = {
-            .module = module,
-            .entryPoint = { .data = entry, .length = WGPU_STRLEN }
-        }
-    });
-}
-
 bool box_gpu_compute_set_update(
     box_gpu_t *gpu,
     box_gpu_compute_set_t *set,
@@ -1279,41 +1275,55 @@ bool box_gpu_compute_set_update(
     int32_t count)
 {
     const box_gpu_shader_t *s = ecs_map_get_deref(&gpu->shaders, box_gpu_shader_t, shader);
-    WGPUComputePipeline next[BOX_GPU_COMPUTE_SET_MAX];
-    WGPUComputePipeline *current[BOX_GPU_COMPUTE_SET_MAX];
+    box_gpu_pipeline_t **current[BOX_GPU_COMPUTE_SET_MAX];
     int32_t i;
     ecs_assert(count <= BOX_GPU_COMPUTE_SET_MAX, ECS_INTERNAL_ERROR, NULL);
-    if (!s || !s->module || (set->pipelines[0] && set->revision == s->revision)) {
+    if (!s || !s->module) {
         goto done;
     }
 
-    for (i = 0; i < count; i ++) {
-        current[i] = &set->pipelines[i];
-        next[i] = box_gpu_compute_entry(gpu, entries[i].layout, s->module, entries[i].entry);
+    if (set->requested != s->revision) {
+        box_gpu_pipelines_release(set->next, count);
+        set->requested = s->revision;
+        for (i = 0; i < count; i ++) {
+            set->next[i] = box_gpu_compute_pipeline_hold(gpu, &(WGPUComputePipelineDescriptor){
+                .layout = entries[i].layout,
+                .compute = {
+                    .module = s->module,
+                    .entryPoint = { .data = entries[i].entry, .length = WGPU_STRLEN }
+                }
+            });
+        }
     }
 
-    if (box_gpu_compute_pipelines_swap(current, next, count)) {
-        set->revision = s->revision;
+    if (set->next[0]) {
+        for (i = 0; i < count; i ++) {
+            current[i] = &set->current[i];
+        }
+
+        if (box_gpu_pipelines_swap(current, set->next, count)) {
+            set->revision = set->requested;
+        }
     }
 
 done:
-    return s && s->module && set->pipelines[0];
+    return s && s->module && set->current[0];
 }
 
 void box_gpu_compute_set_release(
     box_gpu_compute_set_t *set)
 {
-    box_gpu_compute_pipelines_release(set->pipelines, BOX_GPU_COMPUTE_SET_MAX);
+    box_gpu_pipelines_release(set->current, BOX_GPU_COMPUTE_SET_MAX);
+    box_gpu_pipelines_release(set->next, BOX_GPU_COMPUTE_SET_MAX);
+    set->revision = 0;
+    set->requested = 0;
 }
 
-void box_gpu_compute_pipelines_release(
-    WGPUComputePipeline *pipelines,
-    int32_t count)
+WGPUComputePipeline box_gpu_compute_set_pipeline(
+    const box_gpu_compute_set_t *set,
+    int32_t index)
 {
-    int32_t i;
-    for (i = 0; i < count; i ++) {
-        BOX_GPU_RELEASE(pipelines[i], wgpuComputePipelineRelease);
-    }
+    return box_gpu_pipeline_compute(set->current[index]);
 }
 
 #ifndef __EMSCRIPTEN__
@@ -1335,7 +1345,7 @@ static bool box_gpu_pipelines_captures(
 }
 #endif
 
-/** Remove the pipelines whose time in the cache is up: created ones not requested for
+/** Remove the pipelines whose time in the cache is up: created ones not held for
  * BOX_GPU_PIPELINE_KEEP packets. Failed ones stay, so they are not created and reported again.
  *
  * @param c The cache
@@ -1353,7 +1363,7 @@ static void box_gpu_pipelines_sweep(
         box_gpu_pipeline_t **tail = &kept;
         while (p) {
             box_gpu_pipeline_t *next = p->next;
-            if (p->state == BOX_GPU_PIPELINE_READY &&
+            if (p->state == BOX_GPU_PIPELINE_READY && !p->holds &&
                 c->packets - p->used > BOX_GPU_PIPELINE_KEEP)
             {
                 box_gpu_pipeline_free(p);
@@ -1468,7 +1478,7 @@ void box_gpu_pipelines_fini(
     ecs_os_free(c);
     gpu->pipelines = NULL;
     ecs_os_mutex_lock(gpu->lock);
-    gpu->stats.pipelines_building -= building;
+    gpu->stats.count.pipelines_building -= building;
     ecs_os_mutex_unlock(gpu->lock);
 done:
     return;

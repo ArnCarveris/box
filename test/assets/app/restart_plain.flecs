@@ -1,0 +1,4 @@
+// A script without run roots, for the Restart tests
+plain_d {
+  box.transform.Position: {4, 5, 6}
+}

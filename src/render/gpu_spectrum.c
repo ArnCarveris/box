@@ -12,7 +12,7 @@
 
 #include "gpu_water.h"
 #include "gpu_draw.h"
-#include "render_test.h"
+#include "packet_water.h"
 #include "gpu_texture.h"
 #include <math.h>
 
@@ -21,52 +21,8 @@
 /** Invocations of a workgroup of the spectrum and mip passes along X and Y */
 #define BOX_GPU_SPECTRUM_GROUP (8u)
 
-/** Mips of a texture array of the largest resolution, log2 of
- * BOX_MATERIAL_SPECTRUM_RESOLUTION_MAX plus one */
-#define BOX_GPU_SPECTRUM_MIPS (9)
-
 /** Format of the texture arrays of the spectra */
 #define BOX_GPU_SPECTRUM_FORMAT WGPUTextureFormat_RGBA16Float
-
-/** Params of water_spectrum.wgsl */
-typedef struct box_gpu_spectrum_params_t {
-    uint32_t grid[4];               /**< Texels per side, cascades, log2 of the texels per
-                                     *   side, 1 to transform the initial spectrum as is */
-    uint32_t seed[4];               /**< Seed, three unused */
-    float sizes[4];                 /**< World units of the tile of each cascade, time */
-    float cuts[4];                  /**< Wave numbers between the cascades */
-    float wind[4];                  /**< Wind direction X and Z, wind speed, directionality */
-    float shape[4];                 /**< Amplitude, three unused */
-} box_gpu_spectrum_params_t;
-
-/** The spectrum members of View of view.wgsl (spectrum_a, spectrum_b, spectrum_c) */
-typedef struct box_gpu_spectrum_record_t {
-    float a[4];                     /**< World XZ offset of the tiles, detail, height scale */
-    float b[4];                     /**< 1 / world units of the tile of each cascade, unused */
-    uint32_t c[4];                  /**< Cascades, 0 without a spectrum, three unused */
-} box_gpu_spectrum_record_t;
-
-/** A spectrum of the backend */
-typedef struct box_gpu_spectrum_t {
-    box_gpu_water_entry_t entry;    /**< Owner of the WaterSpectrum and scene root of the
-                                     *   shapes, the key */
-    uint32_t resolution;            /**< Texels per side */
-    uint32_t cascades;              /**< Layers of the texture array */
-    uint32_t mips;                  /**< Mips of the texture array */
-    uint32_t revision;              /**< Revision of the initial spectrum in the buffer */
-    bool generated;                 /**< The initial spectrum of revision was drawn */
-    bool evolved;                   /**< The texture array holds the waves of a frame */
-    WGPUBuffer params;              /**< box_gpu_spectrum_params_t, uniform */
-    WGPUBuffer initial;             /**< h0(k) and h0(-k) of every texel, vec4f */
-    WGPUBuffer transformed;         /**< The rows transformed, vec4f per texel */
-    WGPUTexture texture;            /**< The texture array */
-    WGPUTextureView view;           /**< Its 2D array view of every mip, which the views bind */
-    WGPUTextureView levels[BOX_GPU_SPECTRUM_MIPS]; /**< 2D array view of each mip */
-    WGPUBindGroup group;            /**< Group of the spectrum, rows and columns passes */
-    WGPUBindGroup mip_groups[BOX_GPU_SPECTRUM_MIPS]; /**< mip_groups[l] reads levels[l - 1] and
-                                     *   writes levels[l], from 1 */
-    box_gpu_spectrum_record_t record; /**< Record the views of its scene take */
-} box_gpu_spectrum_t;
 
 /** The entry point of a pass of a spectrum */
 typedef enum box_gpu_spectrum_pass_t {
@@ -76,18 +32,6 @@ typedef enum box_gpu_spectrum_pass_t {
     BoxGpuSpectrumMip,              /**< mip, averages a mip into the next */
     BOX_GPU_SPECTRUM_PASSES         /**< Number of entry points */
 } box_gpu_spectrum_pass_t;
-
-struct box_gpu_spectra_t {
-    WGPUBindGroupLayout layout;     /**< Params, initial, transformed, mip 0 written */
-    WGPUPipelineLayout pipeline_layout; /**< Pipeline layout of the spectrum, rows and columns
-                                     *   passes */
-    WGPUBindGroupLayout mip_layout; /**< Mip read, mip written */
-    WGPUPipelineLayout mip_pipeline_layout; /**< Pipeline layout of the mip pass */
-    box_gpu_compute_set_t pipelines; /**< Pipeline of each box_gpu_spectrum_pass_t */
-    WGPUTextureView none_view;      /**< One texel zero array of one layer, bound by views
-                                     *   without a spectrum */
-    box_gpu_water_registry_t spectra; /**< box_gpu_spectrum_t by owner and scene */
-};
 
 /** Create a texture array of the spectra.
  *
@@ -140,11 +84,7 @@ static WGPUTextureView box_gpu_spectrum_view(
     return wgpuTextureCreateView(texture, &desc);
 }
 
-/** Release the buffers, textures and groups of a spectrum.
- *
- * @param f The spectrum
- */
-static void box_gpu_spectrum_release(
+void box_gpu_spectrum_release(
     box_gpu_spectrum_t *f)
 {
     int32_t i;
@@ -228,13 +168,7 @@ done:
     return;
 }
 
-/** Make the compute pipelines match the shader; the previous ones stay until every new one
- * exists.
- *
- * @param gpu The backend
- * @return Whether they exist
- */
-static bool box_gpu_spectra_pipelines(
+bool box_gpu_spectra_pipelines(
     box_gpu_t *gpu)
 {
     box_gpu_spectra_t *s = gpu->spectra;
@@ -249,14 +183,7 @@ static bool box_gpu_spectra_pipelines(
         entries, BOX_GPU_SPECTRUM_PASSES);
 }
 
-/** Create the buffers, the texture array and the groups of a spectrum of a size.
- *
- * @param gpu The backend
- * @param f The spectrum, released first
- * @param resolution Texels per side, a power of two
- * @param cascades Layers
- */
-static void box_gpu_spectrum_create(
+void box_gpu_spectrum_create(
     box_gpu_t *gpu,
     box_gpu_spectrum_t *f,
     uint32_t resolution,
@@ -338,13 +265,7 @@ static uint32_t box_gpu_spectrum_log2(
     return result;
 }
 
-/** Fill the params of a record of a packet.
- *
- * @param rec The record
- * @param raw Whether the passes transform the initial spectrum as is
- * @param out The params
- */
-static void box_gpu_spectrum_params(
+void box_gpu_spectrum_params(
     const box_render_water_spectrum_t *rec,
     bool raw,
     box_gpu_spectrum_params_t *out)
@@ -372,15 +293,7 @@ static void box_gpu_spectrum_params(
     out->shape[0] = rec->amplitude;
 }
 
-/** Record the passes that transform a spectrum into its texture array: the initial spectrum
- * when asked, the rows, the columns and the mips.
- *
- * @param s The state
- * @param pass The compute pass
- * @param f The spectrum
- * @param generate Whether to draw the initial spectrum first
- */
-static void box_gpu_spectrum_dispatch(
+void box_gpu_spectrum_dispatch(
     const box_gpu_spectra_t *s,
     WGPUComputePassEncoder pass,
     const box_gpu_spectrum_t *f,
@@ -388,23 +301,26 @@ static void box_gpu_spectrum_dispatch(
 {
     uint32_t n = f->resolution, l;
     uint32_t groups = (n + BOX_GPU_SPECTRUM_GROUP - 1) / BOX_GPU_SPECTRUM_GROUP;
-    wgpuComputePassEncoderSetBindGroup(pass, 0, f->group, 0, NULL);
+    box_gpu_compute_bind_group(pass, 0, f->group, 0, NULL);
     if (generate) {
-        wgpuComputePassEncoderSetPipeline(pass,
-            s->pipelines.pipelines[BoxGpuSpectrumInitial]);
-        wgpuComputePassEncoderDispatchWorkgroups(pass, groups, groups, f->cascades);
+        box_gpu_compute_bind_pipeline(pass,
+            box_gpu_compute_set_pipeline(&s->pipelines, BoxGpuSpectrumInitial));
+        box_gpu_compute_dispatch(pass, groups, groups, f->cascades);
     }
 
-    wgpuComputePassEncoderSetPipeline(pass, s->pipelines.pipelines[BoxGpuSpectrumRows]);
-    wgpuComputePassEncoderDispatchWorkgroups(pass, n, f->cascades, 1);
-    wgpuComputePassEncoderSetPipeline(pass, s->pipelines.pipelines[BoxGpuSpectrumColumns]);
-    wgpuComputePassEncoderDispatchWorkgroups(pass, n, f->cascades, 1);
-    wgpuComputePassEncoderSetPipeline(pass, s->pipelines.pipelines[BoxGpuSpectrumMip]);
+    box_gpu_compute_bind_pipeline(pass,
+        box_gpu_compute_set_pipeline(&s->pipelines, BoxGpuSpectrumRows));
+    box_gpu_compute_dispatch(pass, n, f->cascades, 1);
+    box_gpu_compute_bind_pipeline(pass,
+        box_gpu_compute_set_pipeline(&s->pipelines, BoxGpuSpectrumColumns));
+    box_gpu_compute_dispatch(pass, n, f->cascades, 1);
+    box_gpu_compute_bind_pipeline(pass,
+        box_gpu_compute_set_pipeline(&s->pipelines, BoxGpuSpectrumMip));
     for (l = 1; l < f->mips; l ++) {
         uint32_t size = n >> l;
         uint32_t mip_groups = (size + BOX_GPU_SPECTRUM_GROUP - 1) / BOX_GPU_SPECTRUM_GROUP;
-        wgpuComputePassEncoderSetBindGroup(pass, 0, f->mip_groups[l], 0, NULL);
-        wgpuComputePassEncoderDispatchWorkgroups(pass, mip_groups, mip_groups, f->cascades);
+        box_gpu_compute_bind_group(pass, 0, f->mip_groups[l], 0, NULL);
+        box_gpu_compute_dispatch(pass, mip_groups, mip_groups, f->cascades);
     }
 }
 
@@ -476,7 +392,7 @@ void box_gpu_spectra_evolve(
             box_gpu_spectrum_params_t params;
             bool generate = !f->generated || f->revision != rec->revision;
             box_gpu_spectrum_params(rec, false, &params);
-            wgpuQueueWriteBuffer(gpu->queue, f->params, 0, &params, sizeof(params));
+            box_gpu_queue_write_buffer(gpu->queue, f->params, 0, &params, sizeof(params));
             if (!encoder) {
                 encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
                 pass = box_gpu_compute_pass(gpu, encoder, NULL, "water spectra");
@@ -492,8 +408,7 @@ void box_gpu_spectra_evolve(
     }
 
     if (encoder) {
-        wgpuComputePassEncoderEnd(pass);
-        wgpuComputePassEncoderRelease(pass);
+        box_gpu_compute_pass_end(pass);
         box_gpu_submit(gpu, encoder);
     }
 
@@ -548,170 +463,6 @@ void box_gpu_spectra_uniforms(
     ecs_os_memcpy_n(u->spectrum_a, r->a, float, 4);
     ecs_os_memcpy_n(u->spectrum_b, r->b, float, 4);
     ecs_os_memcpy_n(u->spectrum_c, r->c, uint32_t, 4);
-}
-
-/** Copy mip 0 of a layer of a texture array into memory as floats, four per texel.
- *
- * @param gpu The backend
- * @param texture The texture array
- * @param resolution Texels per side
- * @param layer The layer
- * @param out Receives four times resolution squared floats
- * @return Whether it was copied
- */
-static bool box_gpu_spectrum_copy(
-    box_gpu_t *gpu,
-    WGPUTexture texture,
-    uint32_t resolution,
-    uint32_t layer,
-    float *out)
-{
-    uint32_t row = resolution * 4 * (uint32_t)sizeof(uint16_t), x, z, c;
-    uint32_t stride = (row + BOX_GPU_ROW_ALIGN - 1) / BOX_GPU_ROW_ALIGN * BOX_GPU_ROW_ALIGN;
-    WGPUBuffer buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-        .usage = WGPUBufferUsage_CopySrc | WGPUBufferUsage_CopyDst,
-        .size = (uint64_t)stride * resolution
-    });
-    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
-    wgpuCommandEncoderCopyTextureToBuffer(encoder,
-        &(WGPUTexelCopyTextureInfo){
-            .texture = texture,
-            .mipLevel = 0,
-            .origin = { 0, 0, layer },
-            .aspect = WGPUTextureAspect_All
-        },
-        &(WGPUTexelCopyBufferInfo){
-            .layout = { .bytesPerRow = stride, .rowsPerImage = resolution },
-            .buffer = buffer
-        },
-        &(WGPUExtent3D){ resolution, resolution, 1 });
-    box_gpu_submit(gpu, encoder);
-    uint16_t *texels = ecs_os_malloc((ecs_size_t)(stride * resolution));
-    bool result = box_gpu_read(gpu, buffer, 0, stride * resolution, texels);
-    wgpuBufferRelease(buffer);
-    for (z = 0; result && z < resolution; z ++) {
-        const uint16_t *line = texels + (size_t)z * (stride / sizeof(uint16_t));
-        for (x = 0; x < resolution; x ++) {
-            for (c = 0; c < 4; c ++) {
-                out[((size_t)z * resolution + x) * 4 + c] =
-                    box_gpu_half_to_float(line[x * 4 + c]);
-            }
-        }
-    }
-
-    ecs_os_free(texels);
-
-    return result;
-}
-
-bool box_render_gpu_read_spectrum(
-    ecs_world_t *world,
-    ecs_entity_t water,
-    int32_t cascade,
-    int32_t *resolution,
-    float *out,
-    int32_t count)
-{
-    bool result = false;
-    box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_read_spectrum");
-    const box_gpu_spectrum_t *f = gpu && gpu->spectra
-        ? (const box_gpu_spectrum_t*)box_gpu_water_find(&gpu->spectra->spectra, water, 0, true)
-        : NULL;
-
-    if (!f || !f->texture || !f->evolved || cascade < 0 || cascade >= (int32_t)f->cascades) {
-        goto done;
-    }
-
-    if (resolution) {
-        *resolution = (int32_t)f->resolution;
-    }
-
-    if (!out) {
-        result = true;
-        goto done;
-    }
-
-    if ((int64_t)f->resolution * f->resolution * 4 > count) {
-        goto done;
-    }
-
-    result = box_gpu_spectrum_copy(gpu, f->texture, f->resolution, (uint32_t)cascade, out);
-done:
-    return result;
-}
-
-bool box_render_gpu_spectrum_fft(
-    ecs_world_t *world,
-    int32_t resolution,
-    const float *in,
-    float *out)
-{
-    bool result = false;
-    box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_spectrum_fft");
-    box_gpu_spectrum_t f = {0};
-    if (!gpu || !gpu->spectra || resolution < BOX_MATERIAL_SPECTRUM_RESOLUTION_MIN ||
-        resolution > BOX_MATERIAL_SPECTRUM_RESOLUTION_MAX ||
-        (resolution & (resolution - 1)) || !box_gpu_spectra_pipelines(gpu))
-    {
-        goto done;
-    }
-
-    box_render_water_spectrum_t rec = {
-        .resolution = (uint32_t)resolution,
-        .cascades = 1,
-        .sizes = { 1.0f },
-        .cuts = { 0.0f, BOX_RENDER_SPECTRUM_K_MAX }
-    };
-    box_gpu_spectrum_params_t params;
-    box_gpu_spectrum_create(gpu, &f, (uint32_t)resolution, 1);
-    box_gpu_spectrum_params(&rec, true, &params);
-    wgpuQueueWriteBuffer(gpu->queue, f.params, 0, &params, sizeof(params));
-    wgpuQueueWriteBuffer(gpu->queue, f.initial, 0, in,
-        (size_t)resolution * (size_t)resolution * 4 * sizeof(float));
-    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
-    WGPUComputePassEncoder pass = wgpuCommandEncoderBeginComputePass(encoder, NULL);
-    box_gpu_spectrum_dispatch(gpu->spectra, pass, &f, false);
-    wgpuComputePassEncoderEnd(pass);
-    wgpuComputePassEncoderRelease(pass);
-    box_gpu_submit(gpu, encoder);
-    result = box_gpu_spectrum_copy(gpu, f.texture, (uint32_t)resolution, 0, out);
-    box_gpu_spectrum_release(&f);
-done:
-    return result;
-}
-
-#else
-
-bool box_render_gpu_read_spectrum(
-    ecs_world_t *world,
-    ecs_entity_t water,
-    int32_t cascade,
-    int32_t *resolution,
-    float *out,
-    int32_t count)
-{
-    (void)world;
-    (void)water;
-    (void)cascade;
-    (void)resolution;
-    (void)out;
-    (void)count;
-
-    return false;
-}
-
-bool box_render_gpu_spectrum_fft(
-    ecs_world_t *world,
-    int32_t resolution,
-    const float *in,
-    float *out)
-{
-    (void)world;
-    (void)resolution;
-    (void)in;
-    (void)out;
-
-    return false;
 }
 
 #endif

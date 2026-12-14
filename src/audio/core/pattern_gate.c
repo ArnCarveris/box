@@ -20,33 +20,12 @@
 /** Index of the length in the params, after the steps */
 #define BOX_AUDIO_PATTERN_GATE_LENGTH BOX_AUDIO_PATTERN_GATE_STEPS
 
-/** Clamp the params of an effect into the target of its pattern gate and set its edges.
- *
- * @param core The core
- * @param fx The effect
- */
-static void box_audio_pattern_gate_target(
+void box_audio_pattern_gate_derive(
     const box_audio_core_t *core,
     box_audio_effect_t *fx)
 {
     box_audio_pattern_gate_t *g = &fx->data.pattern_gate;
     box_audio_pattern_gate_params_t *t = &g->target;
-    const float *p = fx->params + BOX_AUDIO_PATTERN_GATE_LENGTH;
-    int32_t i;
-    for (i = 0; i < BOX_AUDIO_PATTERN_GATE_STEPS; i ++) {
-        t->steps[i] = box_audio_clamp(fx->params[i], 0, 1);
-    }
-
-    t->length = box_audio_clamp(p[0], 1, BOX_AUDIO_PATTERN_GATE_STEPS);
-    t->rate = box_audio_clamp(p[1], BOX_AUDIO_PATTERN_GATE_RATE_MIN,
-        BOX_AUDIO_PATTERN_GATE_RATE_MAX);
-    t->swing = box_audio_clamp(p[2], 0, BOX_AUDIO_PATTERN_GATE_SWING_MAX);
-    t->attack = box_audio_clamp(p[3], BOX_AUDIO_PATTERN_GATE_EDGE_MIN,
-        BOX_AUDIO_PATTERN_GATE_EDGE_MAX);
-    t->release = box_audio_clamp(p[4], BOX_AUDIO_PATTERN_GATE_EDGE_MIN,
-        BOX_AUDIO_PATTERN_GATE_EDGE_MAX);
-    t->gate = box_audio_clamp(p[5], BOX_AUDIO_PATTERN_GATE_GATE_MIN, 1);
-    t->floor = box_audio_clamp(p[6], BOX_AUDIO_PATTERN_GATE_FLOOR_MIN, 0);
     g->length = (int32_t)(t->length + 0.5f);
     g->rate = (double)t->rate;
     g->swing = (double)t->swing;
@@ -54,17 +33,7 @@ static void box_audio_pattern_gate_target(
     g->second = 1.0 / (1.0 - g->swing);
     g->up = (float)(1.0 / ((double)t->attack * (double)core->sample_rate));
     g->down = (float)(1.0 / ((double)t->release * (double)core->sample_rate));
-}
-
-/** Linear gain of the floor of the target.
- *
- * @param g The pattern gate
- * @return The gain
- */
-static float box_audio_pattern_gate_floor_gain(
-    const box_audio_pattern_gate_t *g)
-{
-    return (float)box_audio_exp2((double)g->target.floor * BOX_AUDIO_DB_OCTAVES);
+    g->floor.target = (float)box_audio_db_gain((double)t->floor);
 }
 
 /** Get the openness a pattern gate moves to at a step: the level of the step while it is
@@ -115,10 +84,10 @@ static float box_audio_pattern_gate_run(
     double steps = box_audio_core_beat(core, core->now) / g->rate;
     double per = core->beat_tempo / ((double)core->sample_rate * g->rate);
     float least = 1;
-    int32_t i;
+    int32_t i, run = box_audio_ramp_run(&g->floor, frames);
     for (i = 0; i < frames; i ++) {
         float to = box_audio_pattern_gate_level(g, steps + (double)i * per);
-        float low = box_audio_ramp_next(&g->floor);
+        float low = box_audio_ramp_at(&g->floor, i, run);
         float gain;
         if (g->open < to) {
             g->open += g->up;
@@ -144,20 +113,8 @@ void box_audio_pattern_gate_start(
     box_audio_effect_t *fx)
 {
     box_audio_pattern_gate_t *g = &fx->data.pattern_gate;
-    box_audio_pattern_gate_target(core, fx);
     g->open = box_audio_pattern_gate_level(g,
         box_audio_core_beat(core, core->now) / g->rate);
-    box_audio_ramp_set(&g->floor, box_audio_pattern_gate_floor_gain(g));
-}
-
-void box_audio_pattern_gate_command(
-    box_audio_core_t *core,
-    box_audio_effect_t *fx)
-{
-    box_audio_pattern_gate_t *g = &fx->data.pattern_gate;
-    int32_t ramp = (int32_t)(BOX_AUDIO_PATTERN_GATE_RAMP * core->sample_rate);
-    box_audio_pattern_gate_target(core, fx);
-    box_audio_ramp_to(&g->floor, box_audio_pattern_gate_floor_gain(g), ramp);
 }
 
 void box_audio_pattern_gate_render(

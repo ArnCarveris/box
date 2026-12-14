@@ -357,7 +357,8 @@ prefab CombustBurst {
 
   // The flash light of oreCombust at the center of the body, acid green: it starts at its peak
   // and fades linearly to 0 over 1 / 7 s. ore_combust sets the peak of a play to
-  // cfg.combustPeak * sqrt(r) and its range to cfg.combustRange + cfg.combustRangeRadius * r
+  // OreBlastConfig.combust_peak * sqrt(r) and its range to OreBlastConfig.combust_range +
+  // OreBlastConfig.combust_range_radius * r
   light {
     Position: {0, 0, 0}
     Rgb: {212, 255, 180}

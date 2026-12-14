@@ -13,8 +13,10 @@
 #include "draw.h"
 #include "draw_batch.h"
 #include "draw_store.h"
+#include "packet_material.h"
 #include "render_test.h"
 #include "stats.h"
+#include "gpu_probes.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC
@@ -155,7 +157,7 @@ void InstanceStore_moved_run_and_grown_page_keep_records(void) {
     box_render_draws_stats(world, &stats);
     test_int(stats.copies, BOX_RENDER_INSTANCE_STREAMS_PLAIN);
     test_int(stats.kept_pages, BOX_RENDER_INSTANCE_STREAMS_PLAIN);
-    test_int(after.errors, 0);
+    test_int(after.count.errors, 0);
     batch_matches(world, a[0]);
     batch_matches(world, b[0]);
 
@@ -169,7 +171,7 @@ void InstanceStore_moved_run_and_grown_page_keep_records(void) {
     }
 
     after = frames(world, 1);
-    test_int(after.errors, 0);
+    test_int(after.count.errors, 0);
 
     /* Moved again, to a run of 192 slots, with a changed instance among the copied ones, which
      * scatters over the copy, and a change of the second batch in the same frame */
@@ -186,12 +188,12 @@ void InstanceStore_moved_run_and_grown_page_keep_records(void) {
     box_render_draws_stats(world, &stats);
     test_int(stats.copies, BOX_RENDER_INSTANCE_STREAMS_PLAIN);
     test_int(stats.scattered, 2);
-    test_int(after.errors, 0);
+    test_int(after.count.errors, 0);
     batch_matches(world, a[0]);
     batch_matches(world, b[0]);
 
     after = frames(world, 2);
-    test_int(after.errors, 0);
+    test_int(after.count.errors, 0);
     batch_matches(world, a[0]);
     batch_matches(world, b[0]);
     ecs_fini(world);
@@ -257,13 +259,13 @@ void InstanceStore_moved_run_reused_in_same_frame(void) {
     test_uint(box_draws_batch(d, ecs_get(world, c, DrawSlot)->batch)->first, 0);
     test_int(stats.copies, BOX_RENDER_INSTANCE_STREAMS_PLAIN);
     test_int(stats.scattered, 1);
-    test_int(after.errors, 0);
+    test_int(after.count.errors, 0);
     batch_matches(world, a[0]);
     batch_matches(world, b[0]);
     batch_matches(world, c);
 
     after = frames(world, 2);
-    test_int(after.errors, 0);
+    test_int(after.count.errors, 0);
     batch_matches(world, a[0]);
     batch_matches(world, b[0]);
     batch_matches(world, c);
@@ -291,7 +293,7 @@ void InstanceStore_run_moved_to_other_page_copies_directly(void) {
     box_draw_batch_t *bb = box_draws_batch(d, ecs_get(world, b[0], DrawSlot)->batch);
     test_int(ba->page, 0);
     test_int(bb->page, 0);
-    test_int(before.copy_staging, 0);
+    test_int(before.gauge.copy_staging, 0);
     batch_matches_in(world, a[0], 0);
     batch_matches_in(world, b[0], 0);
 
@@ -316,16 +318,17 @@ void InstanceStore_run_moved_to_other_page_copies_directly(void) {
     box_render_draws_stats_t stats;
     box_render_draws_stats(world, &stats);
     test_int(stats.copies, BOX_RENDER_INSTANCE_STREAMS_PLAIN);
-    test_int(after.errors, 0);
-    test_int(after.copies_direct - before.copies_direct, BOX_RENDER_INSTANCE_STREAMS_PLAIN);
-    test_int(after.copies_staged - before.copies_staged, 0);
-    test_int(after.copy_staging, 0);
-    test_int(after.copy_staging_peak, 0);
+    test_int(after.count.errors, 0);
+    test_int(after.count.copies_direct - before.count.copies_direct,
+        BOX_RENDER_INSTANCE_STREAMS_PLAIN);
+    test_int(after.count.copies_staged - before.count.copies_staged, 0);
+    test_int(after.gauge.copy_staging, 0);
+    test_int(after.gauge.copy_staging_peak, 0);
     batch_matches_in(world, a[0], 1);
     batch_matches_in(world, b[0], 0);
 
     after = frames(world, 2);
-    test_int(after.errors, 0);
+    test_int(after.count.errors, 0);
     batch_matches_in(world, a[0], 1);
     batch_matches_in(world, b[0], 0);
     ecs_fini(world);
@@ -358,17 +361,17 @@ static void copy_script_overlap(
     box_render_packet_t *p)
 {
     /* Within COPY_A, reading words 0 to 16, which the next copy writes */
-    box_render_copy_t *c = box_render_packet_buffer_copy(p);
+    box_render_copy_t *c = box_render_packet_append_t(p, copies, box_render_copy_t);
     *c = (box_render_copy_t){.src = COPY_A, .src_offset = 0, .dst = COPY_A,
         .dst_offset = 128, .size = 64};
 
     /* Into the other buffer, reading words 0 to 16 of COPY_B, which the next copy writes */
-    c = box_render_packet_buffer_copy(p);
+    c = box_render_packet_append_t(p, copies, box_render_copy_t);
     *c = (box_render_copy_t){.src = COPY_B, .src_offset = 0, .dst = COPY_A,
         .dst_offset = 0, .size = 64};
 
     /* Reads words 16 to 32 of COPY_A, which no copy writes: direct */
-    c = box_render_packet_buffer_copy(p);
+    c = box_render_packet_append_t(p, copies, box_render_copy_t);
     *c = (box_render_copy_t){.src = COPY_A, .src_offset = 64, .dst = COPY_B,
         .dst_offset = 0, .size = 64};
 }
@@ -397,11 +400,11 @@ static void CopyScript(ecs_iter_t *it) {
     } else if (script->frame == 1 && !script->big) {
         copy_script_overlap(p);
     } else if (script->frame == 1) {
-        box_render_copy_t *c = box_render_packet_buffer_copy(p);
+        box_render_copy_t *c = box_render_packet_append_t(p, copies, box_render_copy_t);
         *c = (box_render_copy_t){.src = COPY_A, .src_offset = 0, .dst = COPY_A,
             .dst_offset = script->big, .size = script->big};
     } else if (script->small) {
-        box_render_copy_t *c = box_render_packet_buffer_copy(p);
+        box_render_copy_t *c = box_render_packet_append_t(p, copies, box_render_copy_t);
         *c = (box_render_copy_t){.src = COPY_A, .src_offset = 0, .dst = COPY_A,
             .dst_offset = 64, .size = 64};
     }
@@ -462,10 +465,10 @@ void InstanceStore_staged_copies_read_old_bytes(void) {
      * writes */
     box_render_gpu_stats_t after = frames(world, 1);
     test_int(script.frame, 2);
-    test_int(after.errors, 0);
-    test_int(after.copies_staged - before.copies_staged, 2);
-    test_int(after.copies_direct - before.copies_direct, 1);
-    test_int(after.copy_staging, 64 * 1024);
+    test_int(after.count.errors, 0);
+    test_int(after.count.copies_staged - before.count.copies_staged, 2);
+    test_int(after.count.copies_direct - before.count.copies_direct, 1);
+    test_int(after.gauge.copy_staging, 64 * 1024);
     copy_read(world, COPY_A, a);
     copy_read(world, COPY_B, b);
     for (i = 0; i < 16; i ++) {
@@ -495,14 +498,14 @@ void InstanceStore_changed_and_moved_runs_match(void) {
     }
 
     box_render_gpu_stats_t after = frames(world, 3);
-    test_int(after.errors, 0);
+    test_int(after.count.errors, 0);
     batch_matches(world, a[0]);
     batch_matches(world, b[0]);
 
     ecs_set(world, a[1], Position, {-9, 1, 0});
     ecs_set(world, b[2], Position, {-8, 5, 0});
     after = frames(world, 1);
-    test_int(after.errors, 0);
+    test_int(after.count.errors, 0);
     batch_matches(world, a[0]);
     batch_matches(world, b[0]);
 
@@ -514,13 +517,13 @@ void InstanceStore_changed_and_moved_runs_match(void) {
 
         ecs_set(world, burst % 2 ? a[3] : b[3], Position, {(float)burst, 9, 0});
         after = frames(world, 1);
-        test_int(after.errors, 0);
+        test_int(after.count.errors, 0);
         batch_matches(world, a[0]);
         batch_matches(world, b[0]);
     }
 
     after = frames(world, 3);
-    test_int(after.errors, 0);
+    test_int(after.count.errors, 0);
     batch_matches(world, a[0]);
     batch_matches(world, b[0]);
     ecs_fini(world);
@@ -609,7 +612,7 @@ void InstanceStore_plain_pages_bind_no_surface_buffer(void) {
     ecs_set(world, s, Surface, {.width = 64, .height = 64, .resolution_scale = 1,
         .write_to_file = "surface_mesh.png"});
     box_render_gpu_stats_t stats = frames(world, 4);
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
 
     /* The 2D page and the plain mesh page have their transform and shading buffers, and no
      * surface buffer; the page of the torus has all three */

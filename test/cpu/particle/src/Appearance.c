@@ -10,7 +10,7 @@
 #include "render.h"
 #include "particles.h"
 #include "render_test.h"
-#include "simulate.h"
+#include "simulate_twin.h"
 #include "mesh_cache.h"
 
 /** Frame delta of the tests, a fixed clock */

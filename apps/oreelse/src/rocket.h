@@ -10,8 +10,8 @@
 /** Phases of a rocket on the pad, the type of OreRocketState.phase */
 ECS_ENUM(OreLaunchPhase, {
     OreLaunchPhaseIdle,     /**< On the pad: parts can be installed, Luminite loaded */
-    OreLaunchPhaseIgnition, /**< Launched, the engines fire for cfg.ignitionTime seconds */
-    OreLaunchPhaseAscent    /**< Climbing, cfg.launchAccel faster every second, to arrival */
+    OreLaunchPhaseIgnition, /**< Launched, the engines fire for OreRocketConfig.ignition_time */
+    OreLaunchPhaseAscent    /**< Climbing, OreRocketConfig.launch_accel faster every second */
 });
 
 /** The launch pad of a rocket, on the RocketPad prefab and inherited */
@@ -39,12 +39,26 @@ ECS_STRUCT(OreRocketParts, {
     bool life_support; /**< A rocket life support */
 });
 
+/** Constants of the rocket and its launch, a singleton config.flecs sets */
+ECS_STRUCT(OreRocketConfig, {
+    int32_t cargo_capacity;   /**< Luminite a cargo bay holds */
+    int32_t max_cargo_bays;   /**< Cargo bays a rocket takes */
+    int32_t max_life_support; /**< Life supports a rocket takes */
+    int32_t engines_per_unit; /**< Engines and fuel storages a unit needs */
+    float ignition_time;      /**< Seconds the engines fire before the climb */
+    float launch_accel;       /**< Units a second the climb speeds up every second */
+    float launch_altitude;    /**< Height the rocket arrives at */
+    float launch_shake;       /**< Radians the rocket shakes during the ignition */
+    float launch_fx_interval; /**< Seconds between two flames and smokes of the flight */
+    float clamp_tilt;         /**< Radians the clamps of the pad swing out in flight */
+});
+
 /** The rocket on the pad and the score, a singleton run.flecs resets. Modified when a value
  * changes: every frame of a flight, else when a part, the Luminite, the pad or what can be done
  * changes. The UI formats every text from it; launch.flecs keeps the Rocket model in step.
  *
- * A unit is a cargo bay or the life support; a rocket is valid with units, cfg.enginesPerUnit
- * engines and one fuel storage per unit.
+ * A unit is a cargo bay or the life support; a rocket is valid with units,
+ * OreRocketConfig.engines_per_unit engines and one fuel storage per unit.
  */
 ECS_STRUCT(OreRocketState, {
     ecs_entity_t pad;     /**< The rocket pad, 0 without one */
@@ -58,7 +72,8 @@ ECS_STRUCT(OreRocketState, {
     int32_t held;         /**< Luminite in the inventory, which the status bar shows */
     bool aboard;          /**< The astronaut rides the rocket: launched with life support */
     int32_t units;        /**< cargo + life_support */
-    int32_t capacity;     /**< Luminite the cargo bays hold, cfg.cargoCapacity per bay */
+    int32_t capacity;     /**< Luminite the cargo bays hold, OreRocketConfig.cargo_capacity
+                           *   per bay */
     bool valid;           /**< The rocket can launch */
     OreRocketParts install;   /**< The part can be installed now */
     OreRocketParts uninstall; /**< The part can be uninstalled now */

@@ -9,28 +9,8 @@
 
 #include <box.h>
 #include <bake_bench.h>
+#include "../../bench.h"
 #include "render.h"
-#ifdef __APPLE__
-#include <libproc.h>
-#include <unistd.h>
-#endif
-
-/** Get the instructions the process retired so far.
- *
- * @return The instructions, 0 where the platform does not count them
- */
-static uint64_t bench_large_instructions(void)
-{
-    uint64_t result = 0;
-#ifdef __APPLE__
-    struct rusage_info_v4 info;
-    if (!proc_pid_rusage(getpid(), RUSAGE_INFO_V4, (rusage_info_t*)&info)) {
-        result = info.ri_instructions;
-    }
-#endif
-
-    return result;
-}
 
 /** Render frames of a number of static boxes of one key.
  *
@@ -43,11 +23,7 @@ static void bench_large(
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    bench_world_gpu(world);
 
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 0, 1200});
@@ -83,19 +59,16 @@ static void bench_large(
         box_render_sync(world);
     }
 
-    uint32_t word = 0;
     double frames = 0;
-    uint64_t start = bench_large_instructions();
+    uint64_t start = bench_instructions();
     bench_set_items(b, count);
     while (bench_iter(b)) {
         ecs_progress(world, 1.0f / 60);
-        box_render_sync(world);
-        box_render_gpu_read_buffer(world, BOX_RENDER_BUFFER_FIRST, 0, sizeof(word), &word);
-        bench_keep(word);
+        bench_gpu_wait(world, BOX_RENDER_BUFFER_FIRST);
         frames ++;
     }
 
-    bench_counter(b, "instructions", (double)(bench_large_instructions() - start));
+    bench_counter(b, "instructions", (double)(bench_instructions() - start));
     bench_counter(b, "frames", frames);
     ecs_fini(world);
 }

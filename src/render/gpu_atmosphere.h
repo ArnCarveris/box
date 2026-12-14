@@ -7,6 +7,7 @@
 #define BOX_RENDER_GPU_ATMOSPHERE_H
 
 #include "gpu.h"
+#include "packet_atmosphere.h"
 
 #ifdef BOX_RENDER_WGPU
 

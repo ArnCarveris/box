@@ -132,6 +132,7 @@ void Polygon2D_curved_samples(void)
 {
     ecs_world_t *world = polygon_world();
     Path2D path = {.start = {-2, 0}, .closed = true};
+    ecs_vec_init_t(NULL, &path.segments, PathSegment2D, 0);
     *ecs_vec_append_t(NULL, &path.segments, PathSegment2D) =
         (PathSegment2D){.kind = PathLine, .end = {2, 0}};
     *ecs_vec_append_t(NULL, &path.segments, PathSegment2D) =
@@ -157,6 +158,7 @@ void Polygon2D_catmull_rom_closed(void)
 {
     ecs_world_t *world = polygon_world();
     Path2D path = {.start = {2, 0}, .closed = true};
+    ecs_vec_init_t(NULL, &path.segments, PathSegment2D, 0);
     vec2 ends[3] = {{0, 2}, {-2, 0}, {0, -2}};
     for (int i = 0; i < 3; i ++) {
         PathSegment2D *s = ecs_vec_append_t(NULL, &path.segments, PathSegment2D);

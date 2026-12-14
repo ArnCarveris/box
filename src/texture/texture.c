@@ -10,6 +10,7 @@
 #define BOX_TEXTURE_IMPL
 #include "texture.h"
 #include "../render/render.h"
+#include "../render/textures.h"
 #include <math.h>
 #include <stdarg.h>
 
@@ -317,6 +318,7 @@ static void box_texture_entry_ctor(
     (void)ti;
     for (i = 0; i < count; i ++) {
         entries[i].texture = ecs_os_calloc_t(box_texture_t);
+        ecs_vec_init_t(NULL, &entries[i].texture->reached, ecs_entity_t, 0);
     }
 }
 
@@ -1423,6 +1425,7 @@ void BoxTextureImport(
     ecs_add_pair(world, ecs_id(TextureGraph), EcsWith, ecs_id(TextureEntry));
     ecs_add_pair(world, ecs_id(TexturePixels), EcsWith, ecs_id(TextureEntry));
     box_render_texture_observers(world);
+    box_render_texture_previews_import(world);
     box_owned_hooks(world, TexturePath, BOX_OWNED_STR(TexturePath, path));
     box_owned_hooks(world, TextureGen, BOX_OWNED_VEC(TextureGen, layers, TextureGenLayer),
         BOX_OWNED_VEC(TextureGen, colors, TextureGenKey),

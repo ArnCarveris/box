@@ -12,6 +12,10 @@
  */
 
 #include "gpu.h"
+#include "gpu_bake.h"
+#include "gpu_batch.h"
+#include "packet_terrain.h"
+#include "packet_texture_graph.h"
 #include "wind.h"
 #include "gpu_texture_blend.h"
 #include "gpu_material.h"
@@ -61,7 +65,7 @@ static void box_gpu_layer_layouts(
             .entries = blend
         });
     WGPUBindGroupLayout groups[4] = {
-        gpu->view_layout, gpu->layer_layout, gpu->instance_layout, gpu->volume_layout
+        gpu->view_layout, gpu->layer_layout, gpu->instance_layout, gpu->probe_volumes->layout
     };
     gpu->layer_mesh_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
         &(WGPUPipelineLayoutDescriptor){
@@ -79,7 +83,7 @@ static void box_gpu_layer_layouts(
         .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
         .size = sizeof(box_render_texture_layer_t)
     });
-    wgpuQueueWriteBuffer(gpu->queue, gpu->layer_none, 0, &none, sizeof(none));
+    box_gpu_queue_write_buffer(gpu->queue, gpu->layer_none, 0, &none, sizeof(none));
 done:
     return;
 }
@@ -128,14 +132,14 @@ static WGPUBuffer box_gpu_layer_buffer(
             .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
             .size = sizeof(box_render_texture_layer_t)
         });
-        wgpuQueueWriteBuffer(gpu->queue, l->buffer, 0, values, sizeof(*values));
+        box_gpu_queue_write_buffer(gpu->queue, l->buffer, 0, values, sizeof(*values));
         l->values = *values;
         l->used = -1;
         l->next = gpu->layer_buffers;
         gpu->layer_buffers = l;
         gpu->blend_alive ++;
     } else if (ecs_os_memcmp(&l->values, values, ECS_SIZEOF(*values))) {
-        wgpuQueueWriteBuffer(gpu->queue, l->buffer, 0, values, sizeof(*values));
+        box_gpu_queue_write_buffer(gpu->queue, l->buffer, 0, values, sizeof(*values));
         l->values = *values;
     }
 
@@ -159,7 +163,7 @@ static void box_gpu_layer_group_free(
 {
     gpu->blend_alive --;
     gpu->blend_arrays_stale = true;
-    ecs_vec_clear(&gpu->layer_hints);
+    box_gpu_batches_forget(gpu, false);
     if (g->array) {
         g->array->refs --;
     }
@@ -201,7 +205,7 @@ static void box_gpu_layer_group_bind(
             .textureView = g->array->view
         };
         for (i = 0; i < BOX_GPU_MATERIAL_TEXTURES; i ++) {
-            g->serials[i] = box_gpu_blend_serial(gpu, g->key.textures[i]);
+            g->generations[i] = box_gpu_blend_generation(gpu, g->key.textures[i]);
         }
     }
 
@@ -278,9 +282,8 @@ WGPUBindGroup box_gpu_layer_group(
     ecs_os_memcpy(key.maps, l->maps, ECS_SIZEOF(key.maps));
     key.count = l->count < 1 ? 1 : l->count > BOX_RENDER_LAYERS ? BOX_RENDER_LAYERS : l->count;
     key.quality = l->quality;
-    box_gpu_layer_group_t **hint = (box_gpu_layer_group_t**)box_gpu_batch_hint(
-        &gpu->layer_hints, packet, b);
-    g = hint ? *hint : NULL;
+    box_gpu_batch_t *rec = box_gpu_batch_get(gpu, b);
+    g = rec ? rec->layers : NULL;
     if (g && !ecs_os_memcmp(&g->key, &key, ECS_SIZEOF(key))) {
         goto found;
     }
@@ -301,8 +304,8 @@ WGPUBindGroup box_gpu_layer_group(
         gpu->blend_alive ++;
     }
 
-    if (hint) {
-        *hint = g;
+    if (rec) {
+        rec->layers = g;
     }
 
 found:
@@ -316,7 +319,7 @@ found:
     }
 
     g->checked = gpu->blend_frame;
-    if (g->group && g->seen_textures == gpu->texture_serial &&
+    if (g->group && g->seen_textures == gpu->texture_generation &&
         (!bg || bg->bound == g->base) &&
         !ecs_os_memcmp(buffers, g->buffers, ECS_SIZEOF(buffers)))
     {
@@ -338,7 +341,7 @@ found:
         (bg && bg->bound != g->base) ||
         ecs_os_memcmp(buffers, g->buffers, ECS_SIZEOF(buffers));
     for (i = 0; !bg && !stale && i < BOX_GPU_MATERIAL_TEXTURES; i ++) {
-        stale = box_gpu_blend_serial(gpu, key.textures[i]) != g->serials[i];
+        stale = box_gpu_blend_generation(gpu, key.textures[i]) != g->generations[i];
     }
 
     if (a != g->array) {
@@ -351,7 +354,7 @@ found:
         g->array = a;
     }
 
-    g->seen_textures = gpu->blend_retry ? 0 : gpu->texture_serial;
+    g->seen_textures = gpu->blend_retry ? 0 : gpu->texture_generation;
     if (stale) {
         ecs_os_memcpy(g->buffers, buffers, ECS_SIZEOF(buffers));
         box_gpu_layer_group_bind(gpu, g, bg);
@@ -366,24 +369,14 @@ WGPUBindGroup box_gpu_forward_group(
     const box_render_packet_t *packet,
     const box_render_batch_t *b)
 {
-    const box_render_batch_t *first = ecs_vec_first(&packet->batches);
-    int32_t count = ecs_vec_count(&packet->batches);
-    box_gpu_forward_memo_t *memo = NULL;
+    box_gpu_batch_t *rec = box_gpu_batch_get(gpu, b);
     WGPUBindGroup result = NULL;
     int32_t i;
-    if (first && b >= first && b < first + count) {
-        int32_t have = ecs_vec_count(&gpu->forward_memo);
-        if (have < count) {
-            ecs_vec_set_count_t(NULL, &gpu->forward_memo, box_gpu_forward_memo_t, count);
-            ecs_os_memset_n(ecs_vec_get_t(&gpu->forward_memo, box_gpu_forward_memo_t, have), 0,
-                box_gpu_forward_memo_t, count - have);
-        }
-
-        memo = ecs_vec_get_t(&gpu->forward_memo, box_gpu_forward_memo_t, (int32_t)(b - first));
-        if (memo->stamp == gpu->forward_stamp && memo->rendering == gpu->rendering) {
-            result = memo->group;
-            goto found;
-        }
+    if (rec && rec->material_stamp == gpu->forward_stamp &&
+        rec->material_rendering == gpu->rendering)
+    {
+        result = rec->material;
+        goto found;
     }
 
     if (!box_gpu_layered(b)) {
@@ -401,11 +394,10 @@ WGPUBindGroup box_gpu_forward_group(
 
     result = box_gpu_layer_group(gpu, packet, b);
 done:
-    if (memo) {
-        memo = ecs_vec_get_t(&gpu->forward_memo, box_gpu_forward_memo_t, (int32_t)(b - first));
-        memo->stamp = gpu->forward_stamp;
-        memo->rendering = gpu->rendering;
-        memo->group = result;
+    if (rec) {
+        rec->material_stamp = gpu->forward_stamp;
+        rec->material_rendering = gpu->rendering;
+        rec->material = result;
     }
 
 found:
@@ -445,7 +437,8 @@ uint64_t box_gpu_forward_content(
         const box_gpu_blend_group_t *bg = box_gpu_blend_group_get(gpu, packet, b);
         result = box_gpu_content_hash(result, &bg->blend, sizeof(bg->blend));
         result = box_gpu_content_hash(result, bg->versions, sizeof(bg->versions));
-        result = box_gpu_content_hash(result, &bg->emissive_serial, sizeof(uint32_t));
+        uint32_t emissive = box_gpu_blend_serial(gpu, bg->emissive);
+        result = box_gpu_content_hash(result, &emissive, sizeof(uint32_t));
         result = box_gpu_content_hash(result, &bg->wrap, sizeof(uint32_t));
         result = box_gpu_content_hash(result, &bg->anisotropy, sizeof(uint32_t));
     }
@@ -527,6 +520,37 @@ void box_gpu_layer_layouts_fini(
     BOX_GPU_RELEASE(gpu->layer_layout, wgpuBindGroupLayoutRelease);
     BOX_GPU_RELEASE(gpu->blend_layer_layout, wgpuBindGroupLayoutRelease);
     BOX_GPU_RELEASE(gpu->layer_none, wgpuBufferRelease);
+}
+
+void box_gpu_materials_forget(
+    box_gpu_t *gpu,
+    uint32_t handle)
+{
+    ecs_map_iter_t it = ecs_map_iter(&gpu->materials);
+    while (ecs_map_next(&it)) {
+        ecs_map_val_t *head = &ecs_map_value(&it);
+        box_gpu_material_t *prev = NULL, *m = (box_gpu_material_t*)(uintptr_t)*head;
+        while (m) {
+            box_gpu_material_t *next = m->next;
+            int32_t i;
+            for (i = 0; i < BOX_GPU_MATERIAL_TEXTURES && m->textures[i] != handle; i ++) { }
+            if (i == BOX_GPU_MATERIAL_TEXTURES) {
+                prev = m;
+            } else {
+                if (prev) {
+                    prev->next = next;
+                } else {
+                    *head = (ecs_map_val_t)(uintptr_t)next;
+                }
+
+                wgpuBindGroupRelease(m->group);
+                gpu->forward_stamp ++;
+                ecs_os_free(m);
+            }
+
+            m = next;
+        }
+    }
 }
 
 void box_gpu_materials_clear(
@@ -870,6 +894,15 @@ uint32_t box_gpu_blend_serial(
     return tex ? tex->serial : 0;
 }
 
+uint32_t box_gpu_blend_generation(
+    box_gpu_t *gpu,
+    uint32_t handle)
+{
+    box_gpu_texture_t *tex = box_gpu_blend_source(gpu, handle);
+
+    return tex ? tex->generation : 0;
+}
+
 /** Get the grid mesh whose mask atlas a terrain blend binds.
  *
  * @param gpu The backend
@@ -883,24 +916,24 @@ static box_gpu_mesh_t* box_gpu_blend_terrain(
     box_gpu_mesh_t *result = blend->terrain
         ? ecs_map_get_deref(&gpu->meshes, box_gpu_mesh_t, blend->terrain) : NULL;
 
-    return result && result->terrain_mask_view ? result : NULL;
+    return result && result->terrain && result->terrain->masks.view ? result : NULL;
 }
 
-/** Get the serial of the mask a blend group binds: the version of the mask atlas of a terrain
- * blend, else the serial of the image of the mask.
+/** Get the generation of the mask a blend group binds: the version of the mask atlas of a
+ * terrain blend, else the generation of the texture of the mask.
  *
  * @param gpu The backend
  * @param blend The blend record
- * @return The serial, 0 for none
+ * @return The generation, 0 for none
  */
-static uint32_t box_gpu_blend_mask_serial(
+static uint32_t box_gpu_blend_mask_generation(
     box_gpu_t *gpu,
     const box_render_texture_blend_t *blend)
 {
     box_gpu_mesh_t *m = box_gpu_blend_terrain(gpu, blend);
 
-    return blend->terrain ? (m ? m->terrain_mask_version : 0)
-        : box_gpu_blend_serial(gpu, blend->mask);
+    return blend->terrain ? (m ? m->terrain->masks.version : 0)
+        : box_gpu_blend_generation(gpu, blend->mask);
 }
 
 WGPUTextureView box_gpu_blend_mask_view(
@@ -910,7 +943,7 @@ WGPUTextureView box_gpu_blend_mask_view(
     box_gpu_mesh_t *m = box_gpu_blend_terrain(gpu, blend);
     box_gpu_texture_t *mask = blend->terrain ? NULL : box_gpu_blend_source(gpu, blend->mask);
 
-    return m ? m->terrain_mask_view : mask ? mask->linear : gpu->white->linear;
+    return m ? m->terrain->masks.view : mask ? mask->linear : gpu->white->linear;
 }
 
 /** Release a blend group and its references to its arrays, and forget the groups the batches
@@ -926,7 +959,7 @@ static void box_gpu_blend_group_free(
     int32_t m;
     gpu->blend_alive --;
     gpu->blend_arrays_stale = true;
-    ecs_vec_clear(&gpu->blend_hints);
+    box_gpu_batches_forget(gpu, true);
     for (m = 0; m < BOX_RENDER_BLEND_SOURCES; m ++) {
         if (g->arrays[m]) {
             g->arrays[m]->refs --;
@@ -978,7 +1011,7 @@ static void box_gpu_blend_group_bind(
     u.strata_fold = g->blend.strata_fold;
     u.grass = g->grass;
     u.terrain = terrain
-        ? terrain->terrain_mask_texels | (terrain->terrain_mask_columns << 16) : 0;
+        ? terrain->terrain->masks.texels | (terrain->terrain->masks.columns << 16) : 0;
     box_gpu_terrain_bake_view(gpu, &g->blend, &u.bake, &g->bake_serial);
     for (m = 0; g->arrays[BOX_RENDER_BLEND_HEIGHT] && m < (int32_t)u.count; m ++) {
         uint32_t serial = g->arrays[BOX_RENDER_BLEND_HEIGHT]->serials[m];
@@ -994,7 +1027,7 @@ static void box_gpu_blend_group_bind(
         });
     }
 
-    wgpuQueueWriteBuffer(gpu->queue, g->uniforms, 0, &u, sizeof(u));
+    box_gpu_queue_write_buffer(gpu->queue, g->uniforms, 0, &u, sizeof(u));
     box_gpu_material_mips(gpu, textures);
     WGPUBindGroupEntry entries[BOX_GPU_BLEND_ENTRIES];
     int32_t count = box_gpu_blend_entries(gpu, g, g->arrays[BOX_RENDER_BLEND_HEIGHT]
@@ -1003,36 +1036,14 @@ static void box_gpu_blend_group_bind(
         g->versions[m] = g->arrays[m] ? g->arrays[m]->version : 0;
     }
 
-    g->mask_serial = box_gpu_blend_mask_serial(gpu, &g->blend);
-    g->emissive_serial = box_gpu_blend_serial(gpu, g->emissive);
+    g->mask_generation = box_gpu_blend_mask_generation(gpu, &g->blend);
+    g->emissive_generation = box_gpu_blend_generation(gpu, g->emissive);
     g->bound = gpu->blend_frame;
     g->group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
         .layout = gpu->blend_layout,
         .entryCount = (size_t)count,
         .entries = entries
     });
-}
-
-void** box_gpu_batch_hint(
-    ecs_vec_t *hints,
-    const box_render_packet_t *packet,
-    const box_render_batch_t *b)
-{
-    const box_render_batch_t *first = ecs_vec_first(&packet->batches);
-    int32_t count = ecs_vec_count(&packet->batches), have = ecs_vec_count(hints);
-    void **result = NULL;
-    if (!first || b < first || b >= first + count) {
-        goto done;
-    }
-
-    if (have < count) {
-        ecs_vec_set_count_t(NULL, hints, void*, count);
-        ecs_os_memset_n(ecs_vec_get_t(hints, void*, have), 0, void*, count - have);
-    }
-
-    result = ecs_vec_get_t(hints, void*, (int32_t)(b - first));
-done:
-    return result;
 }
 
 /** Get the blend group of a TextureBlend batch, created on first use. Once per packet it writes
@@ -1060,9 +1071,8 @@ box_gpu_blend_group_t* box_gpu_blend_group_get(
     box_render_grass_far_t grass;
     bool heights = false;
     bool stale, moved;
-    box_gpu_blend_group_t **hint = (box_gpu_blend_group_t**)box_gpu_batch_hint(
-        &gpu->blend_hints, packet, b);
-    g = hint ? *hint : NULL;
+    box_gpu_batch_t *rec = box_gpu_batch_get(gpu, b);
+    g = rec ? rec->blend : NULL;
     if (g && g->emissive == emissive && g->wrap == b->wrap &&
         g->anisotropy == packet->anisotropy &&
         !ecs_os_memcmp(&g->blend, r, ECS_SIZEOF(box_render_texture_blend_t)))
@@ -1092,8 +1102,8 @@ box_gpu_blend_group_t* box_gpu_blend_group_get(
         gpu->blend_alive ++;
     }
 
-    if (hint) {
-        *hint = g;
+    if (rec) {
+        rec->blend = g;
     }
 
 found:
@@ -1110,7 +1120,7 @@ found:
     box_render_grass_far_of(packet, r->terrain, &grass);
     moved = ecs_os_memcmp(&grass, &g->grass, ECS_SIZEOF(box_render_grass_far_t)) != 0;
     g->grass = grass;
-    if (g->group && g->seen_textures == gpu->texture_serial &&
+    if (g->group && g->seen_textures == gpu->texture_generation &&
         g->seen_meshes == gpu->mesh_serial)
     {
         goto grass;
@@ -1122,8 +1132,8 @@ found:
 
     uint32_t bake_layout, bake_serial;
     box_gpu_terrain_bake_view(gpu, r, &bake_layout, &bake_serial);
-    stale = !g->group || g->mask_serial != box_gpu_blend_mask_serial(gpu, r) ||
-        g->emissive_serial != box_gpu_blend_serial(gpu, emissive) ||
+    stale = !g->group || g->mask_generation != box_gpu_blend_mask_generation(gpu, r) ||
+        g->emissive_generation != box_gpu_blend_generation(gpu, emissive) ||
         g->bake_serial != bake_serial;
     for (m = 0; m < BOX_RENDER_BLEND_SOURCES; m ++) {
         box_gpu_blend_array_t *a = m < BOX_RENDER_BLEND_MAPS || heights
@@ -1145,7 +1155,7 @@ found:
         stale |= a && g->versions[m] != a->version;
     }
 
-    g->seen_textures = gpu->blend_retry ? 0 : gpu->texture_serial;
+    g->seen_textures = gpu->blend_retry ? 0 : gpu->texture_generation;
     g->seen_meshes = gpu->mesh_serial;
     if (stale) {
         box_gpu_blend_group_bind(gpu, g);
@@ -1154,7 +1164,7 @@ found:
 
 grass:
     if (moved && g->uniforms) {
-        wgpuQueueWriteBuffer(gpu->queue, g->uniforms,
+        box_gpu_queue_write_buffer(gpu->queue, g->uniforms,
             offsetof(box_gpu_blend_uniforms_t, grass), &g->grass,
             sizeof(box_render_grass_far_t));
     }
@@ -1189,6 +1199,11 @@ void box_gpu_blends_prepare(
     gpu->blend_frame ++;
     gpu->blend_marks = 0;
     gpu->blend_retry = false;
+    if (gpu->blend_serial != gpu->texture_serial) {
+        gpu->blend_serial = gpu->texture_serial;
+        box_gpu_blend_arrays_refresh(gpu);
+    }
+
     for (i = 0; i < count; i ++) {
         const box_render_batch_t *b = &batches[i];
         if (!b->texture_blend && !b->texture_layers) {

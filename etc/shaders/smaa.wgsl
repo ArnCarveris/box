@@ -103,9 +103,7 @@ fn round_away4(x: vec4f) -> vec4f {
 fn color_point(uv: vec2f) -> vec3f {
     let size = vec2i(smaa.metrics.zw);
     let p = clamp(vec2i(floor(uv * smaa.metrics.zw)), vec2i(0), size - 1);
-    let c = clamp(textureLoad(input_texture, p, 0).rgb, vec3f(0.0), vec3f(1.0));
-    let high = 1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055;
-    return select(high, c * 12.92, c <= vec3f(0.0031308));
+    return srgb_encode(clamp(textureLoad(input_texture, p, 0).rgb, vec3f(0.0), vec3f(1.0)));
 }
 
 // Largest channel difference of two colors.

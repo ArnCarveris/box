@@ -12,7 +12,7 @@
 #include "particles.h"
 #include "render_test.h"
 #include "wind.h"
-#include "simulate.h"
+#include "simulate_twin.h"
 
 /** Frame delta of the tests, a power of two so the clock is exact */
 #define DELTA (1.0f / 64.0f)
@@ -137,7 +137,9 @@ static void check_global(
     float share)
 {
     box_render_wind_t w;
-    box_render_wind_frame(world, &w);
+    double wind_origin[3];
+    box_render_origin(world, wind_origin);
+    box_render_wind_frame(world, wind_origin, &w);
     test_flt(b->global_wind[0], 0.6f * 10 * share);
     test_flt(b->global_wind[1], 0.8f * 10 * share);
     test_flt(b->global_wind[2], 0.25f);

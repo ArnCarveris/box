@@ -334,7 +334,7 @@ void VertexData_draws_same_without(void) {
     data_frames(world, 3);
     unsigned char *data = data_render(world, "vertex_data_with.png");
     test_assert(!memcmp(plain, data, DATA_SIZE * DATA_SIZE * 4));
-    test_int(data_stats(world).errors, 0);
+    test_int(data_stats(world).count.errors, 0);
 
     stbi_image_free(plain);
     stbi_image_free(data);
@@ -358,9 +358,9 @@ void VertexData_no_data_binds_nothing(void) {
     px = data_render(world, "vertex_data_reveal_without.png");
     stbi_image_free(px);
     box_render_gpu_stats_t after = data_stats(world);
-    test_assert(after.draws > before.draws);
-    test_int(after.data_binds, 0);
-    test_int(after.errors, 0);
+    test_assert(after.count.draws > before.count.draws);
+    test_int(after.count.data_binds, 0);
+    test_int(after.count.errors, 0);
 
     data_cards_set(world, cards, true);
     data_frames(world, 3);
@@ -368,8 +368,8 @@ void VertexData_no_data_binds_nothing(void) {
     px = data_render(world, "vertex_data_reveal_with.png");
     stbi_image_free(px);
     after = data_stats(world);
-    test_assert(after.data_binds > before.data_binds);
-    test_int(after.errors, 0);
+    test_assert(after.count.data_binds > before.count.data_binds);
+    test_int(after.count.errors, 0);
     ecs_fini(world);
 }
 
@@ -397,7 +397,7 @@ void VertexData_reveal_thresholds(void) {
         stbi_image_free(px);
     }
 
-    test_int(data_stats(world).errors, 0);
+    test_int(data_stats(world).count.errors, 0);
     ecs_fini(world);
 }
 
@@ -425,7 +425,7 @@ void VertexData_reveal_channel_invert(void) {
     data_expect(px, 0xC);
     stbi_image_free(px);
 
-    test_int(data_stats(world).errors, 0);
+    test_int(data_stats(world).count.errors, 0);
     ecs_fini(world);
 }
 
@@ -489,7 +489,7 @@ void VertexData_reveal_soft_edge(void) {
     test_int(bands[0], 0);
     test_int(bands[2], 100);
     test_assert(bands[1] > 15 && bands[1] < 85);
-    test_int(data_stats(world).errors, 0);
+    test_int(data_stats(world).count.errors, 0);
     stbi_image_free(px);
     ecs_fini(world);
 }

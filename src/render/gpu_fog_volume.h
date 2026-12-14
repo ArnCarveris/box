@@ -24,9 +24,19 @@ void box_gpu_fog_volumes_init(
 void box_gpu_fog_volumes_fini(
     box_gpu_t *gpu);
 
+/** Release the froxel grid of a view when it drew no fog volumes for a while.
+ *
+ * @param gpu The backend
+ * @param s The state of the view
+ * @param all Release it whether or not it was used
+ */
+void box_gpu_froxels_purge(
+    box_gpu_t *gpu,
+    box_gpu_view_state_t *s,
+    bool all);
+
 /** Start the fog volume passes of a packet, which fill the buffer of the passes from its start,
- * write the fog volume records of the packet once, and release the grids of views that drew
- * no fog volumes for a while.
+ * and write the fog volume records of the packet once.
  *
  * @param gpu The backend
  * @param packet The packet
@@ -60,7 +70,7 @@ bool box_gpu_fog_volumes_ready(
  */
 void box_gpu_fog_volumes_inject(
     box_gpu_t *gpu,
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     WGPUCommandEncoder encoder,
     const box_render_packet_t *packet,
     const box_render_view_t *v,
@@ -78,7 +88,7 @@ void box_gpu_fog_volumes_inject(
  */
 void box_gpu_fog_volumes_uniforms(
     box_gpu_t *gpu,
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     const box_render_view_t *v,
     box_gpu_view_uniforms_t *u);
 
@@ -93,7 +103,7 @@ void box_gpu_fog_volumes_uniforms(
  */
 WGPUTextureView box_gpu_fog_volumes_grid_view(
     box_gpu_t *gpu,
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     const box_render_view_t *v);
 
 /** Append a copy of the uniforms of each view whose blended draws fog themselves, without its
@@ -165,7 +175,7 @@ typedef struct box_gpu_height_fog_t {
 bool box_gpu_fog_volumes_draw(
     box_gpu_t *gpu,
     WGPURenderPassEncoder pass,
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     WGPUTextureFormat format,
     const box_render_packet_t *packet,
     const box_render_view_t *v,
@@ -183,7 +193,7 @@ bool box_gpu_fog_volumes_draw(
  */
 bool box_gpu_fog_volumes_height_fog(
     box_gpu_t *gpu,
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     const box_render_view_t *v);
 
 #endif

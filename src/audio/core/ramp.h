@@ -83,4 +83,38 @@ static inline int32_t box_audio_ramp_run(
     return ramp->left < frames ? ramp->left : frames;
 }
 
+/** Widen the ramping run of a block to the frames over which another ramp still moves, for a
+ * loop that advances several ramps by every frame.
+ *
+ * @param ramp The ramp
+ * @param run Ramping run of the other ramps
+ * @param frames Frames of the block
+ * @return Frames of the block until every one of the ramps reaches its target
+ */
+static inline int32_t box_audio_ramp_join(
+    const box_audio_ramp_t *ramp,
+    int32_t run,
+    int32_t frames)
+{
+    int32_t own = box_audio_ramp_run(ramp, frames);
+
+    return own > run ? own : run;
+}
+
+/** Get the value of a ramp at a frame of a block that advances it by every frame: the next
+ * value in the ramping run of the block, the target it reached after it.
+ *
+ * @param ramp The ramp
+ * @param frame The frame of the block
+ * @param run Ramping run of the block, from box_audio_ramp_run or box_audio_ramp_join
+ * @return Its value for the frame
+ */
+static inline float box_audio_ramp_at(
+    box_audio_ramp_t *ramp,
+    int32_t frame,
+    int32_t run)
+{
+    return frame < run ? box_audio_ramp_next(ramp) : ramp->value;
+}
+
 #endif

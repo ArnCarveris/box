@@ -1018,21 +1018,6 @@ void box_bvh_build(
     }
 }
 
-float box_bvh_cost(
-    const box_bvh_t *tree)
-{
-    int32_t i, count = ecs_vec_count(&tree->nodes);
-    float result = 0, area = tree->root != BOX_BVH_NULL ? box_bvh_area(tree->min, tree->max) : 0;
-    for (i = 0; i < count && area > 0; i ++) {
-        const box_bvh_node_t *n = box_bvh_get(tree, i);
-        if (n->height > 0) {
-            result += box_bvh_union_area(n->min[0], n->max[0], n->min[1], n->max[1]) / area;
-        }
-    }
-
-    return result;
-}
-
 bool box_bvh_box_box(
     const vec3 a_min,
     const vec3 a_max,
@@ -1110,7 +1095,6 @@ bool box_bvh_ray_box(
 
     return result;
 }
-
 
 /** Visit the box of a child of a hierarchy, then the boxes below it.
  *

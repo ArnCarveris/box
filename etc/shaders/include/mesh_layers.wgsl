@@ -5,6 +5,7 @@
 // modules of the batches without TextureLayers are unchanged. The includer includes
 // mesh_common.wgsl and mesh_surface.wgsl first.
 #pragma once
+#include "math.wgsl"
 
 // The values of one TextureLayer, box_render_texture_layer_t: color.a is the amount (0 does
 // nothing), direction.w the facing, coverage the cavity, edge width, normal and porosity,
@@ -126,7 +127,7 @@ fn layer_taps(maps: texture_2d_array<f32>, first: u32, flags: u32, want: u32, uv
 {
     if ((want & LAYER_HAS_ALBEDO) != 0u) {
         if ((flags & LAYER_HAS_ALBEDO) != 0u) {
-            (*o).albedo += w * material_linear(layer_tap(maps, first, uv, gx, gy).rgb);
+            (*o).albedo += w * srgb_decode(layer_tap(maps, first, uv, gx, gy).rgb);
         } else {
             (*o).albedo += vec3f(w);
         }
@@ -168,10 +169,7 @@ struct LayerTile {
 fn layer_tile_hash(cell: vec2i) -> u32 {
     let period = LAYER_PERIOD * i32(LAYER_CELLS);
     let c = vec2u(((cell % period) + period) % period);
-    var h = (c.x * 0x8da6b343u) ^ (c.y * 0xd8163841u);
-    h = (h ^ (h >> 16u)) * 0x7feb352du;
-    h = (h ^ (h >> 15u)) * 0x846ca68bu;
-    return h ^ (h >> 16u);
+    return hash_lowbias32((c.x * 0x8da6b343u) ^ (c.y * 0xd8163841u));
 }
 
 fn layer_tile(uv: vec2f) -> LayerTile {

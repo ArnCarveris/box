@@ -10,6 +10,7 @@
 #include "gpu_draw.h"
 #include "gpu_forward.h"
 #include "gpu_material.h"
+#include "packet_material.h"
 #include "gpu_portal_stencil.h"
 #include "../portal/portal.h"
 
@@ -33,7 +34,7 @@ bool box_gpu_draw_prepasses(
     cv = box_gpu_cull_view(gpu, slot, -1);
     for (i = 0; cv && i < cv->draw_count && !result; i ++) {
         const box_gpu_cull_draw_t *d = ecs_vec_get_t(
-            &gpu->cull.draws, box_gpu_cull_draw_t, cv->first_draw + i);
+            &gpu->cull->draws, box_gpu_cull_draw_t, cv->first_draw + i);
         result = box_gpu_prepass_draws(ecs_vec_get_t(
             &packet->batches, box_render_batch_t, d->batch));
     }
@@ -74,7 +75,7 @@ static void box_gpu_draw_prepass_draws(
     int32_t slot,
     bool late,
     WGPUTextureFormat count,
-    int32_t *counter)
+    int64_t *counter)
 {
     const box_gpu_cull_view_t *cv = box_gpu_cull_view(gpu, slot, -1);
     bool depth = count == WGPUTextureFormat_Undefined;
@@ -84,8 +85,8 @@ static void box_gpu_draw_prepass_draws(
     box_gpu_draw_state_t state = { .material_group = 1, .instance_group = 2, .late = late };
     uint32_t offset = (uint32_t)(slot * BOX_GPU_VIEW_STRIDE);
     int32_t i, level;
-    wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 1, &offset);
-    wgpuRenderPassEncoderSetBindGroup(pass, 3, box_gpu_volume_group(gpu, v), 0, NULL);
+    box_gpu_pass_bind_group(pass, 0, group, 1, &offset);
+    box_gpu_pass_bind_group(pass, 3, box_gpu_volume_group(gpu, v), 0, NULL);
     for (level = 0; level < levels; level ++) {
         if (ordered && box_gpu_portal_stencil_draw(gpu, pass, count, packet, v, level)) {
             box_gpu_draw_state_reset(&state);
@@ -93,7 +94,7 @@ static void box_gpu_draw_prepass_draws(
 
         for (i = 0; cv && i < cv->draw_count; i ++) {
             const box_gpu_cull_draw_t *d = ecs_vec_get_t(
-                &gpu->cull.draws, box_gpu_cull_draw_t, cv->first_draw + i);
+                &gpu->cull->draws, box_gpu_cull_draw_t, cv->first_draw + i);
             const box_render_batch_t *b = ecs_vec_get_t(
                 &packet->batches, box_render_batch_t, d->batch);
             box_gpu_portal_test_t test = box_gpu_portal_stencil_of(tests, i);

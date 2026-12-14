@@ -26,7 +26,9 @@ ECS_STRUCT(OreQuality, {
     OreRenderQuality tier; /**< The tier the look applies */
 });
 
-/** The settings of every render quality tier (cfg.quality), indexed by OreRenderQuality */
+/** The settings of every render quality tier, a singleton config.flecs sets, indexed by
+ * OreRenderQuality
+ */
 ECS_STRUCT(OreQualityTiers, {
     float resolution_scale[3];    /**< Surface.resolution_scale of the surfaces */
     int32_t shadow_resolution[3]; /**< ShadowSettings.resolution of the world view */
@@ -48,7 +50,7 @@ ECS_STRUCT(OreLook, {
 /** The cloud shadows of the original, on the sun next to its LightCookie (oreelse.flecs).
  *
  * OreCloudShadowApply sets the cookie's strength to strength at the tiers with cloud_shadows in
- * cfg.quality and to 0 at the others, and its offset to velocity times OreClock.elapsed, so the
+ * OreQualityTiers and to 0 at the others, and its offset to velocity times OreClock.elapsed, so the
  * clouds drift with the game's clock and stand still while paused, as the original's did.
  */
 ECS_STRUCT(OreCloudShadow, {

@@ -21,6 +21,15 @@
 /** Largest workgroup count of one dispatch dimension */
 #define BOX_GPU_COMPOSE_GROUPS_MAX (65535)
 
+/** Layouts, pipeline and sink of the compose pass */
+typedef struct box_gpu_compose_t {
+    WGPUBindGroupLayout layout;     /**< Bind group layout of the compose pass */
+    WGPUPipelineLayout pipeline_layout; /**< Pipeline layout of the compose pass */
+    box_gpu_compute_set_t set;      /**< Compose pipeline */
+    WGPUBuffer sink;                /**< One writable record, the frame output of the compose of
+                                     *   a mover page without the frame stream */
+} box_gpu_compose_t;
+
 /** Create a storage buffer the compose pass writes.
  *
  * @param gpu The backend
@@ -55,19 +64,29 @@ void box_gpu_compose_init(
         };
     }
 
-    gpu->compose_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    gpu->compose = ecs_os_calloc_t(box_gpu_compose_t);
+    gpu->compose->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 6, .entries = entries });
-    gpu->compose_pipeline_layout = box_gpu_pipeline_layout1(gpu, gpu->compose_layout);
-    gpu->compose_sink = box_gpu_compose_buffer(gpu, sizeof(box_render_transform_t));
+    gpu->compose->pipeline_layout = box_gpu_pipeline_layout1(gpu, gpu->compose->layout);
+    gpu->compose->sink = box_gpu_compose_buffer(gpu, sizeof(box_render_transform_t));
 }
 
 void box_gpu_compose_fini(
     box_gpu_t *gpu)
 {
-    box_gpu_compute_set_release(&gpu->compose);
-    BOX_GPU_RELEASE(gpu->compose_pipeline_layout, wgpuPipelineLayoutRelease);
-    BOX_GPU_RELEASE(gpu->compose_layout, wgpuBindGroupLayoutRelease);
-    BOX_GPU_RELEASE(gpu->compose_sink, wgpuBufferRelease);
+    box_gpu_compose_t *c = gpu->compose;
+    if (!c) {
+        goto done;
+    }
+
+    box_gpu_compute_set_release(&c->set);
+    BOX_GPU_RELEASE(c->pipeline_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(c->layout, wgpuBindGroupLayoutRelease);
+    BOX_GPU_RELEASE(c->sink, wgpuBufferRelease);
+    ecs_os_free(c);
+    gpu->compose = NULL;
+done:
+    return;
 }
 
 /** Get the compose pipeline, created again when the compose shader was recompiled; the previous
@@ -79,11 +98,11 @@ void box_gpu_compose_fini(
 static WGPUComputePipeline box_gpu_compose_pipeline(
     box_gpu_t *gpu)
 {
-    box_gpu_compute_set_t *set = &gpu->compose;
-    box_gpu_compute_entry_t entry = { gpu->compose_pipeline_layout, "main" };
+    box_gpu_compute_set_t *set = &gpu->compose->set;
+    box_gpu_compute_entry_t entry = { gpu->compose->pipeline_layout, "main" };
 
     return box_gpu_compute_set_update(gpu, set, BOX_RENDER_SHADER_COMPOSE, &entry, 1)
-        ? set->pipelines[0] : NULL;
+        ? box_gpu_compute_set_pipeline(set, 0) : NULL;
 }
 
 /** Make the buffer of the world records of a stream of a mover page, the size of the stream.
@@ -152,14 +171,14 @@ static void box_gpu_compose_one(
         },
         {
             .binding = 5,
-            .buffer = frames ? frames->composed : gpu->compose_sink,
+            .buffer = frames ? frames->composed : gpu->compose->sink,
             .size = frames ? frames->size : sizeof(box_render_transform_t)
         }
     };
-    WGPUBindGroup group = box_gpu_group_get(gpu, &locals->compose_group, gpu->compose_layout,
+    WGPUBindGroup group = box_gpu_group_get(gpu, &locals->compose_group, gpu->compose->layout,
         entries, 6);
-    wgpuComputePassEncoderSetBindGroup(pass, 0, group, 0, NULL);
-    wgpuComputePassEncoderDispatchWorkgroups(pass, groups, 1, 1);
+    box_gpu_compute_bind_group(pass, 0, group, 0, NULL);
+    box_gpu_compute_dispatch(pass, groups, 1, 1);
 done:
     return;
 }
@@ -183,14 +202,13 @@ void box_gpu_compose(
 
     WGPUCommandEncoder encoder = box_gpu_frame_encoder(gpu);
     WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL, "compose");
-    wgpuComputePassEncoderSetPipeline(pass, pipeline);
+    box_gpu_compute_bind_pipeline(pass, pipeline);
     for (i = 0; i < count; i ++) {
         box_gpu_compose_one(gpu, pass, movers,
             ecs_vec_get_t(&packet->composes, box_render_compose_t, i));
     }
 
-    wgpuComputePassEncoderEnd(pass);
-    wgpuComputePassEncoderRelease(pass);
+    box_gpu_compute_pass_end(pass);
 done:
     return;
 }

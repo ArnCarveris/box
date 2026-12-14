@@ -12,6 +12,7 @@
 
 #include <box.h>
 #include <bake_bench.h>
+#include "../../bench.h"
 #include "render.h"
 #include "stats.h"
 
@@ -169,11 +170,7 @@ static void bench_polygon2d(
     };
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    bench_world_gpu(world);
     char *script = flecs_asprintf("%s%s", BENCH_POLYGON2D_PRELUDE, content[scene]);
     int result = ecs_script_run(world, "polygons", script, NULL);
     ecs_os_free(script);
@@ -183,7 +180,6 @@ static void bench_polygon2d(
 
     ecs_entity_t surface = ecs_new(world);
     ecs_set(world, surface, Surface, {.width = 1280, .height = 720, .resolution_scale = 1});
-    uint32_t word = 0;
     int32_t i;
     for (i = 0; i < 3; i ++) {
         ecs_progress(world, 1.0f / 60);
@@ -198,9 +194,7 @@ static void bench_polygon2d(
         x = x > 0 ? -0.25f : 0.25f;
         ecs_set(world, camera, Position, {x, 0, 100});
         ecs_progress(world, 1.0f / 60);
-        box_render_sync(world);
-        box_render_gpu_read_buffer(world, BOX_RENDER_BUFFER_FIRST_2D, 0, sizeof(word), &word);
-        bench_keep(word);
+        bench_gpu_wait(world, BOX_RENDER_BUFFER_FIRST_2D);
     }
 
     box_render_draws_stats(world, &stats);

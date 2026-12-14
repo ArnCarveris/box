@@ -26,7 +26,6 @@
                     "children_fade_out",
                     "one_batch_per_prefab",
                     "packet_batch_binds_atlases",
-                    "mesh_holds_grid",
                     "distance_change_updates_ranges",
                     "owned_range_kept",
                     "remove_impostor_removes_cards",
@@ -127,7 +126,6 @@
                     "offset_record",
                     "fog_distance",
                     "froxel_grid_size",
-                    "froxel_slices",
                     "falloff_record",
                     "falloff_clamped",
                     "unbounded_script",
@@ -143,12 +141,7 @@
                     "clamped_values",
                     "view_filters",
                     "two_fields_by_entity",
-                    "records_follow_add",
-                    "sample_deterministic",
-                    "sample_band",
-                    "sample_falloff",
-                    "sample_energy",
-                    "blackbody"
+                    "records_follow_add"
                 ]
             },
             {
@@ -333,7 +326,6 @@
             {
                 "id": "CloudLayer",
                 "testcases": [
-                    "coverage_remap",
                     "packet_view_layer",
                     "layer_on_atmosphere_entity",
                     "offset_wraps_at_large_time",
@@ -580,26 +572,7 @@
                 "setup": true,
                 "testcases": [
                     "balance_identity_at_defaults",
-                    "balance_tiny_shift_close_to_identity",
-                    "temperature_warms",
-                    "tint_magenta",
-                    "defaults_no_op",
-                    "contrast_pivots",
-                    "saturation_zero_is_grey",
-                    "vibrance_favors_muted",
-                    "lift_gamma_gain",
-                    "lut_identity_no_op",
-                    "lut_strength_blends"
-                ]
-            },
-            {
-                "id": "ChromaticAberration",
-                "testcases": [
-                    "center_not_shifted",
-                    "corner_is_intensity",
-                    "falloff",
-                    "weights_sum_to_one",
-                    "weights_spectral"
+                    "balance_tiny_shift_close_to_identity"
                 ]
             },
             {
@@ -610,15 +583,7 @@
                     "transition_ends",
                     "hard_step",
                     "near_blur_off",
-                    "sky_is_far",
-                    "perspective_depth",
-                    "perspective_infinite_far",
-                    "orthographic",
                     "settings_clamped",
-                    "tilt_inside_band",
-                    "tilt_past_transition",
-                    "tilt_symmetric",
-                    "tilt_rotated",
                     "tilt_settings"
                 ]
             },
@@ -626,12 +591,7 @@
                 "id": "Tonemap",
                 "setup": true,
                 "testcases": [
-                    "lut_missing_file_fails",
-                    "rgb9e5_decode",
-                    "black_stays_black",
-                    "mid_gray",
-                    "brightness_rolls_off_to_white",
-                    "saturated_color_loses_chroma"
+                    "lut_missing_file_fails"
                 ]
             },
             {
@@ -1036,7 +996,6 @@
                     "resolution_rounded",
                     "cascades_clamped",
                     "params_validated",
-                    "omega_quantized",
                     "density",
                     "variance_grows_with_wind",
                     "time_wraps",

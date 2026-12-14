@@ -9,6 +9,8 @@
 #define BOX_RENDER_GPU_H
 
 #include "gpu_types.h"
+#include "gpu_api.h"
+#include "packet_probe.h"
 
 #ifdef BOX_RENDER_WGPU
 
@@ -106,7 +108,9 @@ box_gpu_view_state_t* box_gpu_view_state(
     box_gpu_target_t *t,
     const box_render_view_t *v);
 
-/** Free the states of the views of a target, or only the ones not used for idle cull passes.
+/** Free the states of the views of a target and its effect images, or only the states not used
+ * for idle cull passes and the parts of the others and the effect images that went unused for
+ * the idle time of their kind.
  *
  * @param gpu The backend
  * @param t The target
@@ -154,7 +158,7 @@ void box_gpu_shader_report(
 
 /** Get the command encoder the stages of a packet share, created on first use after a submit.
  *
- * Every submit on the queue of the thread submits it first (box_gpu_api_submit), so the commands
+ * Every submit on the queue of the thread submits it first (box_gpu_queue_submit), so the commands
  * of a stage with an encoder of its own still run after the ones recorded here before it.
  *
  * Queue writes made before that submit apply before all its commands: record here only passes that
@@ -312,28 +316,30 @@ bool box_gpu_buffer_reserve(
     WGPUBufferUsage usage,
     uint64_t min);
 
-/** Take the next bytes of a uniform ring for a draw, at an offset aligned to
- * BOX_GPU_UNIFORM_ALIGN. A ring that runs out is created again at least twice as large as what
- * the packet took so far, from offset 0, so the next packet fits.
+/** Take the next bytes of a ring for a draw, at an offset aligned to BOX_GPU_RING_ALIGN. A
+ * ring that runs out is created again at least twice as large as what the packet took so far,
+ * from offset 0, so the next packet fits.
  *
  * @param gpu The backend
  * @param ring The ring
  * @param need Bytes of the draw
+ * @param usage Usage of the buffer besides CopyDst, Uniform or Storage, the same every call
  * @param min Bytes of the first buffer
  * @return Byte offset of the draw in ring->buffer
  */
 uint64_t box_gpu_ring_reserve(
     box_gpu_t *gpu,
-    box_gpu_uniform_ring_t *ring,
+    box_gpu_ring_t *ring,
     uint64_t need,
+    WGPUBufferUsage usage,
     uint64_t min);
 
-/** Release the buffer of a uniform ring.
+/** Release the buffer of a ring.
  *
  * @param ring The ring
  */
 void box_gpu_ring_fini(
-    box_gpu_uniform_ring_t *ring);
+    box_gpu_ring_t *ring);
 
 /** Write bytes to a range of a buffer that only the backend writes, unless they are the bytes
  * it wrote there last.
@@ -363,6 +369,53 @@ bool box_gpu_write_changed(
 void box_gpu_written_free(
     box_gpu_written_t *w);
 
+/** Make the buffer of a readback that is not in flight hold at least a number of bytes.
+ *
+ * @param gpu The backend
+ * @param r The readback
+ * @param size Bytes it must hold
+ */
+void box_gpu_readback_reserve(
+    box_gpu_t *gpu,
+    box_gpu_readback_t *r,
+    uint64_t size);
+
+/** Mark a readback copied once the copy into it is recorded; box_gpu_readback_poll maps it.
+ *
+ * @param r The readback
+ * @param used Bytes copied into it from its start
+ * @param frame Frame of the packet
+ */
+void box_gpu_readback_copied(
+    box_gpu_readback_t *r,
+    uint64_t used,
+    int64_t frame);
+
+/** Advance a readback: map a copied one, poll the device while it maps and free a failed one.
+ * A map the backend cancels leaves it mapping.
+ *
+ * @param gpu The backend
+ * @param r The readback, which must outlive its map
+ * @return Its mapped bytes once mapped, until box_gpu_readback_free; NULL before
+ */
+const void* box_gpu_readback_poll(
+    box_gpu_t *gpu,
+    box_gpu_readback_t *r);
+
+/** Unmap a mapped readback and make it free for the next copy.
+ *
+ * @param r The readback
+ */
+void box_gpu_readback_free(
+    box_gpu_readback_t *r);
+
+/** Unmap a readback and release its buffer.
+ *
+ * @param r The readback
+ */
+void box_gpu_readback_fini(
+    box_gpu_readback_t *r);
+
 /** Get the nanoseconds of one tick of the timestamps.
  *
  * @param gpu The backend
@@ -371,38 +424,79 @@ void box_gpu_written_free(
 double box_gpu_timestamp_period(
     box_gpu_t *gpu);
 
-/** Convert a half float to a float.
- *
- * @param h The bits of the half
- * @return The value
- */
-float box_gpu_half_to_float(
-    uint16_t h);
-
 /** Request a render pipeline, created in the background and counted in the stats while it is
- * created and once it exists.
+ * created and once it exists, and hold its entry in the cache until box_gpu_pipeline_release,
+ * which keeps the sweep from removing it. The cache owns the pipeline, which the holder reads with
+ * box_gpu_pipeline_render.
  *
- * The first request of a descriptor starts the creation; requests get NULL until the outcome is
- * delivered at the start of a packet, then a reference, or NULL when it failed. A headless or
- * capturing packet creates it at once unless box_render_gpu_options_t.compile_delivery holds.
+ * The first request of a descriptor starts the creation; the outcome is delivered at the start of
+ * a packet. A headless or capturing packet creates it at once unless
+ * box_render_gpu_options_t.compile_delivery holds.
  *
  * @param gpu The backend
  * @param desc The pipeline
- * @return A reference the caller releases, NULL while the pipeline is created or when it failed
+ * @return The held entry
  */
-WGPURenderPipeline box_gpu_render_pipeline(
+box_gpu_pipeline_t* box_gpu_render_pipeline_hold(
     box_gpu_t *gpu,
     const WGPURenderPipelineDescriptor *desc);
 
-/** Request a compute pipeline, created in the background like box_gpu_render_pipeline.
+/** Request a compute pipeline and hold its entry like box_gpu_render_pipeline_hold.
  *
  * @param gpu The backend
  * @param desc The pipeline
- * @return A reference the caller releases, NULL while the pipeline is created or when it failed
+ * @return The held entry
  */
-WGPUComputePipeline box_gpu_compute_pipeline(
+box_gpu_pipeline_t* box_gpu_compute_pipeline_hold(
     box_gpu_t *gpu,
     const WGPUComputePipelineDescriptor *desc);
+
+/** End a hold of an entry of the cache, which the sweep removes BOX_GPU_PIPELINE_KEEP packets
+ * after its last hold or request ends. Every hold ends before the cache is released.
+ *
+ * @param p The held entry, NULL for none
+ */
+void box_gpu_pipeline_release(
+    box_gpu_pipeline_t *p);
+
+/** Release held entries of the cache, the ones that are not NULL.
+ *
+ * @param p The held entries, set to NULL
+ * @param count Entries
+ */
+void box_gpu_pipelines_release(
+    box_gpu_pipeline_t **p,
+    int32_t count);
+
+/** Get the render pipeline of a held entry, owned by the cache.
+ *
+ * @param p The held entry, NULL for none
+ * @return The pipeline, NULL while it is created, when it failed or without an entry
+ */
+WGPURenderPipeline box_gpu_pipeline_render(
+    const box_gpu_pipeline_t *p);
+
+/** Get the compute pipeline of a held entry, owned by the cache.
+ *
+ * @param p The held entry, NULL for none
+ * @return The pipeline, NULL while it is created, when it failed or without an entry
+ */
+WGPUComputePipeline box_gpu_pipeline_compute(
+    const box_gpu_pipeline_t *p);
+
+/** Replace held entries once the outcome of every entry that replaces them was delivered: when
+ * each of them was created the current ones are released and replaced, else the next ones are
+ * released, so the current ones stay when one of them failed.
+ *
+ * @param current The held entries, released and replaced when every next one was created
+ * @param next The held entries that replace them, set to NULL once every one was delivered
+ * @param count Entries
+ * @return Whether they were replaced
+ */
+bool box_gpu_pipelines_swap(
+    box_gpu_pipeline_t **const *current,
+    box_gpu_pipeline_t **next,
+    int32_t count);
 
 /** Get the pipelines being created: requested, and their outcome not delivered yet.
  *
@@ -419,31 +513,6 @@ int32_t box_gpu_pipelines_building(
  */
 int32_t box_gpu_pipelines_cached(
     const box_gpu_t *gpu);
-
-/** Replace a group of render pipelines once every pipeline that replaces them was created, so
- * the group keeps its previous pipelines until then and when one of them failed.
- *
- * @param current The pipelines of the group, released and replaced when every next one exists
- * @param next The pipelines that replace them, released when one is NULL, set to NULL
- * @param count Pipelines of the group
- * @return Whether the group was replaced
- */
-bool box_gpu_render_pipelines_swap(
-    WGPURenderPipeline *const *current,
-    WGPURenderPipeline *next,
-    int32_t count);
-
-/** Replace a group of compute pipelines like box_gpu_render_pipelines_swap.
- *
- * @param current The pipelines of the group, released and replaced when every next one exists
- * @param next The pipelines that replace them, released when one is NULL, set to NULL
- * @param count Pipelines of the group
- * @return Whether the group was replaced
- */
-bool box_gpu_compute_pipelines_swap(
-    WGPUComputePipeline *const *current,
-    WGPUComputePipeline *next,
-    int32_t count);
 
 /** Premultiplied alpha over the color target */
 extern const WGPUBlendState box_gpu_blend_over;
@@ -468,7 +537,7 @@ WGPURenderPipeline box_gpu_render_stage(
     box_gpu_render_stage_t *stage,
     const box_gpu_pass_desc_t *desc);
 
-/** Release a render pipeline.
+/** Release the entries a render stage holds.
  *
  * @param stage The pipeline
  */
@@ -490,29 +559,15 @@ WGPURenderPipeline box_gpu_pipeline_set_get(
     uint32_t variant,
     const box_gpu_pass_desc_t *desc);
 
-/** Release the pipelines of a set, which can be used again after.
+/** Release the entries the stages of a set hold, which can be used again after.
  *
  * @param set The set
  */
 void box_gpu_pipeline_set_fini(
     box_gpu_pipeline_set_t *set);
 
-/** Request the compute pipeline of an entry point of a module (box_gpu_compute_pipeline).
- *
- * @param gpu The backend
- * @param layout The pipeline layout
- * @param module The module
- * @param entry The entry point
- * @return A reference the caller releases, NULL while the pipeline is created or when it failed
- */
-WGPUComputePipeline box_gpu_compute_entry(
-    box_gpu_t *gpu,
-    WGPUPipelineLayout layout,
-    WGPUShaderModule module,
-    const char *entry);
-
 /** Make the compute pipelines of a set match the module of its shader: when the shader was
- * recompiled, request the pipelines of the new module and replace the set once every one of them
+ * recompiled, hold the pipelines of the new module and replace the set once every one of them
  * exists, so the set keeps its previous pipelines until then and when one of them failed.
  *
  * @param gpu The backend
@@ -529,21 +584,22 @@ bool box_gpu_compute_set_update(
     const box_gpu_compute_entry_t *entries,
     int32_t count);
 
-/** Release the pipelines of a set.
+/** Release the entries a set holds.
  *
  * @param set The set
  */
 void box_gpu_compute_set_release(
     box_gpu_compute_set_t *set);
 
-/** Release requested compute pipelines that are not used, the ones that are not NULL.
+/** Get a compute pipeline of a set.
  *
- * @param pipelines The pipelines, set to NULL
- * @param count Pipelines
+ * @param set The set
+ * @param index The pipeline, an index of the entries of box_gpu_compute_set_update
+ * @return The pipeline, NULL until the first ones exist
  */
-void box_gpu_compute_pipelines_release(
-    WGPUComputePipeline *pipelines,
-    int32_t count);
+WGPUComputePipeline box_gpu_compute_set_pipeline(
+    const box_gpu_compute_set_t *set,
+    int32_t index);
 
 /** Deliver the pipelines whose creation finished at the start of a packet, unless
  * box_render_gpu_options_t.compile_delivery holds them. A packet that waits for its pipelines
@@ -583,7 +639,8 @@ void box_gpu_error_capture_end(void);
 bool box_gpu_error_capture_take(
     WGPUStringView message);
 
-/** Add the pending counters to the counters the main thread reads, under the lock once.
+/** Add the pending counters to the counters the main thread reads and copy the gauges to it,
+ * under the lock once.
  *
  * @param gpu The backend
  */
@@ -724,7 +781,8 @@ WGPURenderPipeline box_gpu_blit_pipeline(
 #define BOX_GPU_VISIBILITY_OPEN (0x44004000u)
 
 /** Get the timestamp writes of a pass to measure with the GPU profile (gpu_profile.c), on
- * when the BOX_GPU_PROFILE environment variable is set or box_render_gpu_options_t.timing is on.
+ * when the BOX_GPU_PROFILE environment variable is set or box_render_gpu_options_t.timing is on,
+ * and for a pass that adds to a stat (box_gpu_profile_sum) while .stats_detail is on.
  *
  * @param gpu The backend
  * @param label Label of the pass, a string that outlives the backend
@@ -748,12 +806,25 @@ void box_gpu_profile_borrow(
     const char *label,
     const WGPUPassTimestampWrites *writes);
 
-/** Check whether the passes that time themselves write timestamps: while the detailed stats
- * (box_render_gpu_options_t.stats_detail) or the GPU profile are on. A timed pass is a pass of its
- * own, so without them the compute passes of a frame share one (box_gpu_api_compute_pass).
+/** Add the GPU time of the next pass the profile measures to a stat of the backend, once the
+ * profile reads its timestamps back. Nothing is added when the profile does not measure the pass.
  *
  * @param gpu The backend
- * @return Whether the cull, atmosphere and grass compute passes are timed
+ * @param ns Nanoseconds the pass adds to, a member of gpu->pending
+ * @param timed Passes ns holds, a member of gpu->pending
+ */
+void box_gpu_profile_sum(
+    box_gpu_t *gpu,
+    int64_t *ns,
+    int64_t *timed);
+
+/** Check whether the GPU profile measures the passes: while the detailed stats
+ * (box_render_gpu_options_t.stats_detail), the timing or BOX_GPU_PROFILE are on. A timed pass is
+ * a pass of its own, so without them the compute passes of a frame share one
+ * (box_gpu_compute_pass_begin).
+ *
+ * @param gpu The backend
+ * @return Whether the passes are timed
  */
 bool box_gpu_profile_timed(
     box_gpu_t *gpu);
@@ -867,23 +938,33 @@ box_gpu_t* box_gpu_inspect(
     ecs_world_t *world,
     const char *fn);
 
-/** Copy a region of one layer of an RGBA16Float texture into floats, waiting for the copy.
+/** Copy a range of a buffer into memory, waiting for the copy.
  *
  * @param gpu The backend
- * @param texture The texture, with CopySrc usage
- * @param origin Texel and layer of the region
- * @param width Width of the region
- * @param height Height of the region
- * @param out Receives width * height * 4 floats, row by row
- * @return Whether the texels were copied
+ * @param buffer The buffer, with CopySrc usage
+ * @param offset Byte offset in the buffer, a multiple of 4
+ * @param size Bytes to copy, a multiple of 4
+ * @param out Receives the bytes
+ * @return Whether the bytes were copied
  */
-bool box_gpu_read_rgba16f(
+bool box_gpu_read(
     box_gpu_t *gpu,
-    WGPUTexture texture,
-    WGPUOrigin3D origin,
-    uint32_t width,
-    uint32_t height,
-    float *out);
+    WGPUBuffer buffer,
+    uint32_t offset,
+    uint32_t size,
+    void *out);
+
+/** Map a MapRead buffer, waiting for the map.
+ *
+ * @param gpu The backend
+ * @param staging The buffer, its copies submitted
+ * @param size Bytes to map from its start
+ * @return The mapped bytes, until the buffer is unmapped; NULL when the map failed
+ */
+const void* box_gpu_map_wait(
+    box_gpu_t *gpu,
+    WGPUBuffer staging,
+    uint64_t size);
 
 /** Record a copy of a presented image into the readback buffer of its target.
  *
@@ -951,16 +1032,6 @@ void box_gpu_capture_fini(
  */
 void box_gpu_capture_flush(
     void *ctx);
-
-/** Check whether the capture of a file is still mapping, so the file may still be written.
- *
- * @param gpu The backend
- * @param path The file
- * @return Whether a capture of the file is mapping
- */
-bool box_gpu_capture_pending(
-    box_gpu_t *gpu,
-    const char *path);
 
 #endif
 

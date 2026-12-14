@@ -10,6 +10,7 @@
  */
 
 #include "gpu_texture_graph.h"
+#include "gpu_texture_blend.h"
 
 #ifdef BOX_RENDER_WGPU
 
@@ -76,7 +77,7 @@ box_gpu_tg_entry_t* box_gpu_tg_cache_take(
     result->bytes = box_gpu_tg_pooled_init(gpu, &result->value, w, h, format);
     ecs_map_insert_ptr(&tg->cache, hash, result);
     gpu->texture_graph_cached_bytes += result->bytes;
-    gpu->texture_graph_cached ++;
+    gpu->gauge.texture_graph_cached ++;
     gpu->pending.texture_graph_misses ++;
     *computed = false;
 done:
@@ -132,7 +133,7 @@ void box_gpu_tg_entry_free(
     ecs_map_remove(&tg->cache, e->hash);
     box_gpu_tg_pooled_fini(&e->value);
     gpu->texture_graph_cached_bytes -= e->bytes;
-    gpu->texture_graph_cached --;
+    gpu->gauge.texture_graph_cached --;
     ecs_os_free(e);
 }
 
@@ -160,9 +161,16 @@ void box_gpu_tg_cache_hold(
         box_gpu_tg_cache_release(gpu, tg, graph->entries[i]);
     }
 
-    ecs_os_free(graph->entries);
-    graph->entries = entries;
-    graph->entry_count = entries ? count : 0;
+    count = entries ? count : 0;
+    if (count != graph->entry_count) {
+        ecs_os_free(graph->entries);
+        graph->entries = count ? ecs_os_malloc_n(box_gpu_tg_entry_t*, count) : NULL;
+        graph->entry_count = count;
+    }
+
+    if (count) {
+        ecs_os_memcpy_n(graph->entries, entries, box_gpu_tg_entry_t*, count);
+    }
 }
 
 uint64_t box_gpu_tg_pooled_init(
@@ -195,11 +203,23 @@ uint64_t box_gpu_tg_pooled_fini(
     uint64_t result = 0;
     if (p->texture) {
         result = (uint64_t)p->width * p->height * box_gpu_tg_texel_size(p->format);
+        BOX_GPU_RELEASE(p->blit_group, wgpuBindGroupRelease);
         BOX_GPU_RELEASE(p->view, wgpuTextureViewRelease);
         BOX_GPU_RELEASE(p->texture, wgpuTextureRelease);
     }
 
     return result;
+}
+
+WGPUBindGroup box_gpu_tg_pooled_blit_group(
+    box_gpu_t *gpu,
+    box_gpu_tg_pooled_t *p)
+{
+    if (!p->blit_group) {
+        p->blit_group = box_gpu_texture_blit_group(gpu, p->view);
+    }
+
+    return p->blit_group;
 }
 
 box_gpu_tg_pooled_t* box_gpu_tg_pool_take(
@@ -220,8 +240,8 @@ box_gpu_tg_pooled_t* box_gpu_tg_pool_take(
 
     if (!result) {
         result = ecs_os_calloc_t(box_gpu_tg_pooled_t);
-        gpu->texture_graph_pool_bytes += box_gpu_tg_pooled_init(gpu, result, width, height,
-            format);
+        gpu->gauge.texture_graph_pool_bytes += (int64_t)box_gpu_tg_pooled_init(gpu, result,
+            width, height, format);
         *ecs_vec_append_t(NULL, &tg->pool, box_gpu_tg_pooled_t*) = result;
     }
 
@@ -248,7 +268,7 @@ void box_gpu_tg_pool_sweep(
     for (i = 0; i < count; i ++) {
         box_gpu_tg_pooled_t *p = *ecs_vec_get_t(&tg->pool, box_gpu_tg_pooled_t*, i);
         if (!p->used && (all || tg->frame - p->last > BOX_GPU_TG_POOL_KEEP)) {
-            gpu->texture_graph_pool_bytes -= box_gpu_tg_pooled_fini(p);
+            gpu->gauge.texture_graph_pool_bytes -= (int64_t)box_gpu_tg_pooled_fini(p);
             ecs_os_free(p);
             continue;
         }

@@ -101,23 +101,19 @@ const WorldTransform* box_transform_world(
     ecs_entity_t e,
     WorldTransform *buf);
 
-/** Get the world transform of a row of a query result with a WorldTransform field owned by its
- * entities: the field, or box_transform_world when the table keeps none.
+/** Get the world transform of an entity of a table whose WorldTransform is not kept
+ * (box_transform_spread): the transform of its nearest ancestor with one times its local
+ * transform. A query loop tests box_transform_spread once per table and reads the field of
+ * the other tables.
  *
  * @param world The world
- * @param it The query result
- * @param field The WorldTransform field, NULL when it is not set
- * @param row The row
- * @param spread box_transform_spread of the table of the result, evaluated once per table
- * @param buf Receives the transform when it is computed
- * @return The world transform, NULL when the field is not set
+ * @param e The entity
+ * @param buf Receives the transform
+ * @return buf
  */
-const WorldTransform* box_transform_world_field(
+const WorldTransform* box_transform_spread_world(
     const ecs_world_t *world,
-    const ecs_iter_t *it,
-    const WorldTransform *field,
-    int32_t row,
-    bool spread,
+    ecs_entity_t e,
     WorldTransform *buf);
 
 /** Test whether the entities of a table are dynamic.

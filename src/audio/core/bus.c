@@ -148,7 +148,8 @@ void box_audio_bus_gains_to(
         volume = box_audio_clamp(volume + add[BOX_AUDIO_MOD_BUS_VOLUME], 0,
             BOX_AUDIO_VOLUME_MAX);
         pan = box_audio_clamp(pan + add[BOX_AUDIO_MOD_BUS_PAN], -1, 1);
-        width = box_audio_clamp(width + add[BOX_AUDIO_MOD_BUS_WIDTH], 0, 2);
+        width = box_audio_clamp(width + add[BOX_AUDIO_MOD_BUS_WIDTH], 0,
+            BOX_AUDIO_WIDTH_MAX);
     }
 
     volume = b->mute ? 0.0f : volume;
@@ -193,7 +194,7 @@ void box_audio_cmd_bus_set(
         b->send_level[cmd->param - BOX_AUDIO_PARAM_SEND_1 + 1] =
             box_audio_clamp(value, 0, BOX_AUDIO_VOLUME_MAX);
     } else if (cmd->param == BOX_AUDIO_PARAM_WIDTH) {
-        b->width = box_audio_clamp(value, 0, 2);
+        b->width = box_audio_clamp(value, 0, BOX_AUDIO_WIDTH_MAX);
     } else if (cmd->param == BOX_AUDIO_PARAM_LOUDNESS) {
         box_audio_core_loudness(b, value != 0 && value == value);
         known = false;

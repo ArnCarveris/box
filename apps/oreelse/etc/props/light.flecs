@@ -4,12 +4,13 @@
 //
 // The bulb glows in color while on, and is the part the game drives: a status lamp (status) is
 // the power lamp of its building, which OrePower colors live, ok, warn or dead and blinks with
-// the lamp signal of OreBlink (cfg.lampRate, the original's blink) while dead, through the
-// OreStatusLamp of its bulb; a work lamp (work) lights while its building works, blinking at
-// blink per second if blink is above 0, through the OreWorkLight of its bulb. Standing still
-// both show color at strength. A status lamp lights its surroundings with a small point light
-// of cfg.statusLampLight and cfg.statusLampRange, retuned for box's falloff, which is much
-// brighter than the original's within a unit of the light; OrePower blinks it with the bulb.
+// the lamp signal of OreBlink (OreFlowConfig.lamp_rate, the original's blink) while dead,
+// through the OreStatusLamp of its bulb; a work lamp (work) lights while its building works,
+// blinking at blink per second if blink is above 0, through the OreWorkLight of its bulb.
+// Standing still both show color at strength. A status lamp lights its surroundings with a small
+// point light of OreLampConfig.status_lamp_light and status_lamp_range, retuned for box's
+// falloff, which is much brighter than the original's within a unit of the light; OrePower
+// blinks it with the bulb.
 // Any other lamp with light above 0 lights them with a point light of that intensity and range.
 
 using box.transform
@@ -61,13 +62,15 @@ template Light {
 
     // OrePower colors the bulb of a status lamp and its light by the power of its building
     if status {
+      const lamps = oreelse.OreLampConfig[oreelse.OreLampConfig]
+
       if on {
-        PointLight: {intensity: cfg.statusLampLight, range: cfg.statusLampRange}
+        PointLight: {intensity: lamps.status_lamp_light, range: lamps.status_lamp_range}
       }
 
       oreelse.OreStatusLamp: {
         live: color, dead: dead, warn: warn, ok: ok, strength: strength,
-        light: cfg.statusLampLight
+        light: lamps.status_lamp_light
       }
     } else {
       if on && light > 0 {

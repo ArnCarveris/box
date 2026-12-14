@@ -1,0 +1,20 @@
+include ui/widgets
+include wayfarer/state
+include wayfarer/assets
+include wayfarer/kit
+include wayfarer/bodies
+include wayfarer/holo
+include wayfarer/bridge_kit
+include wayfarer/sky
+include wayfarer/map_system
+include wayfarer/map_sector
+include wayfarer/bridge_ship
+include wayfarer/bridge_nav
+include wayfarer/bridge
+include wayfarer/fx
+include wayfarer/logic
+
+$ {
+  box.app.FpsTarget: {60}
+  box.view.Scene: {shader_features: {Extended: {blend_modes: true}}}
+}

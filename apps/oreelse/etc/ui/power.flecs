@@ -127,7 +127,8 @@ template PowerColumn {
 
 template PowerFree {
   const alloc = OrePowerAlloc[OrePowerAlloc]
-  const freeBars = cfg.powerBars - alloc.level[0] - alloc.level[1] - alloc.level[2]
+  const bars = OrePowerConfig[OrePowerConfig].power_bars
+  const freeBars = bars - alloc.level[0] - alloc.level[1] - alloc.level[2]
 
   Layout: {direction: Row, spacing: 3, v: Middle}
   Item: {h: Right, v: Top, x: -12, y: -12}
@@ -138,7 +139,7 @@ template PowerFree {
     Item: {width: {mode: Fixed, value: 4}}
   }
 
-  for i in 0..cfg.powerBars {
+  for i in 0..bars {
     "pip_{i}" {
       const on = i < freeBars
       Item: {width: {mode: Fixed, value: 5}, height: {mode: Fixed, value: 10}}

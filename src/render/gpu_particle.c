@@ -64,9 +64,6 @@ _Static_assert(sizeof(box_render_particle_block_t) <= BOX_GPU_PARTICLE_STRIDE,
 /** Workgroups of one dispatch at most, the default maxComputeWorkgroupsPerDimension */
 #define BOX_GPU_PARTICLE_DISPATCH_MAX (65535u)
 
-/** Draw pipelines, one per color format and ParticleBlend */
-#define BOX_GPU_PARTICLE_DRAWS (BOX_GPU_BLIT_FORMATS * 2)
-
 /** The draw of a pool in the views of its scene, valid for the packet that simulated it */
 typedef struct box_gpu_particle_draw_t {
     ecs_entity_t scene;             /**< Scene root of the pool */
@@ -86,19 +83,6 @@ typedef struct box_gpu_particle_dispatch_t {
     bool spawn;                     /**< The spawn entry point, else integrate */
     ecs_entity_t terrain;           /**< Sampled terrain of its pools, 0 for none */
 } box_gpu_particle_dispatch_t;
-
-/** The draw group of a sprite, kept until a buffer it binds is replaced */
-typedef struct box_gpu_particle_group_t {
-    WGPUTextureView texture;        /**< Sprite it binds */
-    WGPUBindGroup group;            /**< The group */
-} box_gpu_particle_group_t;
-
-/** A draw pipeline of a color format and a blend */
-typedef struct box_gpu_particle_pipeline_t {
-    WGPUTextureFormat format;       /**< Format of the color target */
-    uint32_t blend;                 /**< ParticleBlend */
-    WGPURenderPipeline pipeline;    /**< The pipeline */
-} box_gpu_particle_pipeline_t;
 
 /** A draw of a view in the order it is recorded */
 typedef struct box_gpu_particle_order_t {
@@ -157,9 +141,7 @@ struct box_gpu_particles_t {
     WGPUBindGroupLayout depth_layout; /**< Depth of the view a soft particle reads, lights and
                                      *   clusters of the view */
     WGPUPipelineLayout draw_pipeline_layout; /**< View uniforms, the draw, the depth */
-    box_gpu_particle_pipeline_t draws[BOX_GPU_PARTICLE_DRAWS]; /**< Draw pipelines */
-    int32_t draw_count;             /**< Draw pipelines created */
-    int32_t draw_revision;          /**< Revision of the shader the draw pipelines use */
+    box_gpu_pipeline_set_t draws;   /**< Draw pipeline per ParticleBlend and color format */
     WGPUBuffer blocks;              /**< box_render_particle_block_t per pool of the packet */
     uint64_t blocks_size;           /**< Bytes of the block buffer */
     WGPUBuffer slots;               /**< Spawn slots of every pool of the packet */
@@ -192,8 +174,7 @@ struct box_gpu_particles_t {
     WGPUBuffer visible;             /**< Chunk times BOX_GPU_PARTICLE_CHUNK plus the slot in it
                                      *   of every particle kept, from that of the run on */
     uint64_t visible_size;          /**< Bytes of the visible buffer */
-    WGPUBindGroup cull_group;       /**< Binds the buffers of the cull, NULL when one of them
-                                     *   was replaced */
+    box_gpu_group_t cull_group;     /**< Binds the buffers of the cull */
     WGPUBuffer no_table;            /**< Mesh tables and curve table of a packet without */
     WGPUTextureView no_depth_view;  /**< Depth bound while the view writes its depth */
     WGPUBuffer arena;               /**< Particle arena of the packet */
@@ -202,12 +183,11 @@ struct box_gpu_particles_t {
     uint64_t tables_size;           /**< Bytes of the mesh tables */
     WGPUBuffer curves;              /**< Curve table of the packet, no_table without */
     uint64_t curves_size;           /**< Bytes of the curve table */
-    WGPUBindGroup sim_group;        /**< Binds the buffers of the simulation, NULL when one of
-                                     *   them was replaced */
+    box_gpu_group_t sim_group;      /**< Binds the buffers of the simulation */
     ecs_vec_t depth_groups;         /**< box_gpu_cached_group_t, the depth, lights and clusters
                                      *   groups of the views that draw particles */
-    ecs_vec_t groups;               /**< box_gpu_particle_group_t, the draw groups, cleared
-                                     *   when a buffer they bind is replaced */
+    ecs_vec_t draw_groups;          /**< box_gpu_cached_group_t, the draw groups of the
+                                     *   sprites */
     ecs_vec_t block_data;           /**< Bytes of the blocks of the packet */
     ecs_vec_t slot_data;            /**< uint32_t, the spawn slots of the packet */
     ecs_vec_t work_data;            /**< uint32_t, the work items of the packet */
@@ -244,25 +224,8 @@ static WGPUBuffer box_gpu_particle_buffer(
     return wgpuDeviceCreateBuffer(gpu->device, &desc);
 }
 
-/** Forget the bind groups, after a buffer they bind was replaced.
- *
- * @param s The particle state
- */
-static void box_gpu_particle_groups_clear(
-    box_gpu_particles_t *s)
-{
-    int32_t i;
-    for (i = 0; i < ecs_vec_count(&s->groups); i ++) {
-        wgpuBindGroupRelease(ecs_vec_get_t(&s->groups, box_gpu_particle_group_t, i)->group);
-    }
-
-    ecs_vec_clear(&s->groups);
-    BOX_GPU_RELEASE(s->sim_group, wgpuBindGroupRelease);
-    BOX_GPU_RELEASE(s->cull_group, wgpuBindGroupRelease);
-}
-
-/** Make a buffer hold a number of bytes, growing it in powers of two and forgetting the bind
- * groups that bound the buffer it replaces.
+/** Make a buffer hold a number of bytes, growing it in powers of two and forgetting the
+ * writes sent to the buffer it replaces.
  *
  * @param gpu The backend
  * @param buffer The buffer, replaced when it is too small
@@ -282,7 +245,6 @@ static void box_gpu_particle_reserve(
         goto done;
     }
 
-    box_gpu_particle_groups_clear(gpu->particles);
     for (i = 0; i < 3; i ++) {
         gpu->particles->sent[i].buffer = NULL;
     }
@@ -390,7 +352,6 @@ void box_gpu_particles_init(
     box_gpu_particle_draw_init(gpu, s);
     box_gpu_particle_cull_init(gpu, s);
     s->no_table = box_gpu_particle_buffer(gpu, 32, WGPUBufferUsage_Storage);
-    ecs_vec_init_t(NULL, &s->groups, box_gpu_particle_group_t, 0);
     ecs_vec_init_t(NULL, &s->block_data, uint8_t, 0);
     ecs_vec_init_t(NULL, &s->slot_data, uint32_t, 0);
     ecs_vec_init_t(NULL, &s->work_data, uint32_t, 0);
@@ -404,21 +365,6 @@ void box_gpu_particles_init(
     ecs_vec_init_t(NULL, &s->draws_of_packet, box_gpu_particle_draw_t, 0);
     ecs_vec_init_t(NULL, &s->order, box_gpu_particle_order_t, 0);
     gpu->particles = s;
-}
-
-/** Release the draw pipelines, which are created again with the current draw shader.
- *
- * @param s The particle state
- */
-static void box_gpu_particle_draw_reset(
-    box_gpu_particles_t *s)
-{
-    int32_t i;
-    for (i = 0; i < s->draw_count; i ++) {
-        wgpuRenderPipelineRelease(s->draws[i].pipeline);
-    }
-
-    s->draw_count = 0;
 }
 
 /** Release the pipelines, layouts, buffers and lists of the cull.
@@ -452,9 +398,11 @@ void box_gpu_particles_fini(
         goto done;
     }
 
-    box_gpu_particle_groups_clear(s);
+    box_gpu_group_release(&s->sim_group);
+    box_gpu_group_release(&s->cull_group);
+    box_gpu_groups_fini(&s->draw_groups);
     box_gpu_groups_fini(&s->depth_groups);
-    box_gpu_particle_draw_reset(s);
+    box_gpu_pipeline_set_fini(&s->draws);
     box_gpu_compute_set_release(&s->sim);
     box_gpu_particle_cull_fini(s);
     BOX_GPU_RELEASE(s->sim_pipeline_layout, wgpuPipelineLayoutRelease);
@@ -468,7 +416,6 @@ void box_gpu_particles_fini(
     BOX_GPU_RELEASE(s->batches, wgpuBufferRelease);
     BOX_GPU_RELEASE(s->chunks, wgpuBufferRelease);
     BOX_GPU_RELEASE(s->no_table, wgpuBufferRelease);
-    ecs_vec_fini_t(NULL, &s->groups, box_gpu_particle_group_t);
     ecs_vec_fini_t(NULL, &s->block_data, uint8_t);
     ecs_vec_fini_t(NULL, &s->slot_data, uint32_t);
     ecs_vec_fini_t(NULL, &s->work_data, uint32_t);
@@ -500,7 +447,7 @@ static void box_gpu_particle_sim_layout(
         goto done;
     }
 
-    WGPUBindGroupLayout layouts[2] = { s->sim_layout, gpu->terrain_sample_layout };
+    WGPUBindGroupLayout layouts[2] = { s->sim_layout, gpu->terrain->sample_layout };
     s->sim_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
         &(WGPUPipelineLayoutDescriptor){
             .bindGroupLayoutCount = 2,
@@ -549,20 +496,19 @@ static bool box_gpu_particle_cull_pipelines(
         BOX_GPU_PARTICLE_CULLS);
 }
 
-/** Create the draw pipeline of a color format and a blend.
+/** Get the draw pipeline of a color format and a blend, made again when the draw shader was
+ * recompiled. It tests the depth of the view with Greater and does not write it.
  *
  * Alpha blends the color by its opacity over the image; additive adds the color the shader
  * premultiplied by its opacity and keeps the alpha of the image.
  *
  * @param gpu The backend
- * @param module The module of the draw shader
  * @param format The format of the color target
  * @param blend_mode The ParticleBlend
- * @return The pipeline
+ * @return The pipeline, NULL until the draw shader and the pipeline exist
  */
-static WGPURenderPipeline box_gpu_particle_draw_create(
+static WGPURenderPipeline box_gpu_particle_draw_pipeline(
     box_gpu_t *gpu,
-    WGPUShaderModule module,
     WGPUTextureFormat format,
     uint32_t blend_mode)
 {
@@ -578,31 +524,6 @@ static WGPURenderPipeline box_gpu_particle_draw_create(
             .dstFactor = WGPUBlendFactor_OneMinusSrcAlpha
         }
     };
-    if (blend_mode == ParticleAdditive) {
-        blend.color.srcFactor = WGPUBlendFactor_One;
-        blend.color.dstFactor = WGPUBlendFactor_One;
-        blend.alpha.srcFactor = WGPUBlendFactor_Zero;
-        blend.alpha.dstFactor = WGPUBlendFactor_One;
-    }
-
-    WGPUColorTargetState target = {
-        .format = format,
-        .blend = &blend,
-        .writeMask = WGPUColorWriteMask_All
-    };
-    WGPUFragmentState fragment = {
-        .module = module,
-        .entryPoint = { .data = "fs", .length = WGPU_STRLEN },
-        .targetCount = 1,
-        .targets = &target
-    };
-    WGPUDepthStencilState depth = {
-        .format = BOX_GPU_DEPTH_FORMAT,
-        .depthWriteEnabled = WGPUOptionalBool_False,
-        .depthCompare = WGPUCompareFunction_Greater,
-        .stencilFront = { .compare = WGPUCompareFunction_Always },
-        .stencilBack = { .compare = WGPUCompareFunction_Always }
-    };
     WGPUVertexAttribute item = { .format = WGPUVertexFormat_Uint32 };
     WGPUVertexBufferLayout visible = {
         .stepMode = WGPUVertexStepMode_Instance,
@@ -610,83 +531,26 @@ static WGPURenderPipeline box_gpu_particle_draw_create(
         .attributeCount = 1,
         .attributes = &item
     };
-    WGPURenderPipelineDescriptor desc = {
-        .layout = gpu->particles->draw_pipeline_layout,
-        .vertex = {
-            .module = module,
-            .entryPoint = { .data = "vs", .length = WGPU_STRLEN },
-            .bufferCount = 1,
-            .buffers = &visible
-        },
-        .primitive = {
-            .topology = WGPUPrimitiveTopology_TriangleList,
-            .frontFace = WGPUFrontFace_CCW,
-            .cullMode = WGPUCullMode_None
-        },
-        .depthStencil = &depth,
-        .multisample = { .count = 1, .mask = 0xFFFFFFFF },
-        .fragment = &fragment
-    };
 
-    return box_gpu_render_pipeline(gpu, &desc);
+    return box_gpu_pipeline_set_get(gpu, &gpu->particles->draws, blend_mode,
+        &(box_gpu_pass_desc_t){
+            .shader = BOX_RENDER_SHADER_PARTICLE_DRAW,
+            .layout = gpu->particles->draw_pipeline_layout,
+            .format = format,
+            .blend = blend_mode == ParticleAdditive ? &box_gpu_blend_add : &blend,
+            .depth = WGPUCompareFunction_Greater,
+            .cull = WGPUCullMode_None,
+            .buffers = &visible,
+            .buffer_count = 1
+        });
 }
 
-/** Get the draw pipeline of a color format and a blend, created on first use and again after
- * the draw shader recompiled.
- *
- * @param gpu The backend
- * @param format The format of the color target
- * @param blend The ParticleBlend
- * @return The pipeline, NULL without a draw shader or when too many formats are in use
- */
-static WGPURenderPipeline box_gpu_particle_draw_pipeline(
-    box_gpu_t *gpu,
-    WGPUTextureFormat format,
-    uint32_t blend)
-{
-    box_gpu_particles_t *s = gpu->particles;
-    box_gpu_shader_t *shader = ecs_map_get_deref(
-        &gpu->shaders, box_gpu_shader_t, BOX_RENDER_SHADER_PARTICLE_DRAW);
-    WGPURenderPipeline result = NULL;
-    int32_t i;
-    if (!shader || !shader->module) {
-        goto done;
-    }
-
-    if (s->draw_revision != shader->revision) {
-        box_gpu_particle_draw_reset(s);
-        s->draw_revision = shader->revision;
-    }
-
-    for (i = 0; i < s->draw_count; i ++) {
-        if (s->draws[i].format == format && s->draws[i].blend == blend) {
-            result = s->draws[i].pipeline;
-            goto done;
-        }
-    }
-
-    if (s->draw_count < BOX_GPU_PARTICLE_DRAWS) {
-        result = box_gpu_particle_draw_create(gpu, shader->module, format, blend);
-    }
-
-    if (result) {
-        s->draws[s->draw_count].format = format;
-        s->draws[s->draw_count].blend = blend;
-        s->draws[s->draw_count].pipeline = result;
-        s->draw_count ++;
-    }
-
-done:
-    return result;
-}
-
-/** Get a buffer of the packet that the passes bind, forgetting the bind groups when it is not
- * the one they bound.
+/** Get a buffer of the packet that the passes bind.
  *
  * @param gpu The backend
  * @param handle Handle of the buffer
- * @param buffer The buffer the groups bound, replaced
- * @param size Its bytes, replaced
+ * @param buffer Receives the buffer
+ * @param size Receives its bytes
  */
 static void box_gpu_particle_bound(
     box_gpu_t *gpu,
@@ -696,37 +560,9 @@ static void box_gpu_particle_bound(
 {
     box_gpu_particles_t *s = gpu->particles;
     const box_gpu_buffer_t *b = ecs_map_get_deref(&gpu->buffers, box_gpu_buffer_t, handle);
-    WGPUBuffer next = b ? b->buffer : (handle == BOX_RENDER_BUFFER_PARTICLE_FIRST
+    *buffer = b ? b->buffer : (handle == BOX_RENDER_BUFFER_PARTICLE_FIRST
         ? NULL : s->no_table);
-    uint64_t next_size = b ? b->size : 32;
-    if (next != *buffer || next_size != *size) {
-        box_gpu_particle_groups_clear(s);
-        *buffer = next;
-        *size = next_size;
-    }
-}
-
-/** Forget the bind groups when a packet creates or destroys a texture, whose views a draw group
- * may bind.
- *
- * @param gpu The backend
- * @param packet The packet
- */
-static void box_gpu_particle_textures_changed(
-    box_gpu_t *gpu,
-    const box_render_packet_t *packet)
-{
-    int32_t i;
-    for (i = 0; i < ecs_vec_count(&packet->resources); i ++) {
-        const box_render_resource_t *r = ecs_vec_get_t(
-            &packet->resources, box_render_resource_t, i);
-        if ((r->kind == BOX_RENDER_TEXTURE || r->kind == BOX_RENDER_BUFFER) &&
-            r->op != BOX_RENDER_UPDATE)
-        {
-            box_gpu_particle_groups_clear(gpu->particles);
-            break;
-        }
-    }
+    *size = b ? b->size : 32;
 }
 
 /** Add the work items of a pool, one per chunk of BOX_GPU_PARTICLE_GROUP.
@@ -873,7 +709,7 @@ static void box_gpu_particle_write(
     sent->buffer = buffer;
     ecs_vec_set_count_t(NULL, &sent->bytes, uint8_t, (int32_t)size);
     ecs_os_memcpy(ecs_vec_first(&sent->bytes), data, (ecs_size_t)size);
-    wgpuQueueWriteBuffer(gpu->queue, buffer, 0, data, (size_t)size);
+    box_gpu_queue_write_buffer(gpu->queue, buffer, 0, data, (size_t)size);
 done:
     return;
 }
@@ -967,7 +803,7 @@ static void box_gpu_particle_upload(
         WGPUBufferUsage_Storage);
     box_gpu_particle_reserve(gpu, &s->batches, &s->batches_size, batch_bytes,
         WGPUBufferUsage_Uniform);
-    wgpuQueueWriteBuffer(gpu->queue, s->blocks, 0, ecs_vec_first(&s->block_data),
+    box_gpu_queue_write_buffer(gpu->queue, s->blocks, 0, ecs_vec_first(&s->block_data),
         (size_t)count * BOX_GPU_PARTICLE_STRIDE);
     box_gpu_particle_write(gpu, &s->sent[0], s->slots, ecs_vec_first(&s->slot_data),
         slot_bytes);
@@ -977,7 +813,7 @@ static void box_gpu_particle_upload(
         batch_bytes);
 }
 
-/** Get the bind group of the simulation, created again after a buffer it binds was replaced.
+/** Get the bind group of the simulation, created again when a buffer it binds was replaced.
  *
  * @param gpu The backend
  * @return The group
@@ -986,24 +822,17 @@ static WGPUBindGroup box_gpu_particle_sim_group(
     box_gpu_t *gpu)
 {
     box_gpu_particles_t *s = gpu->particles;
-    if (!s->sim_group) {
-        WGPUBindGroupEntry entries[7] = {
-            { .binding = 0, .buffer = s->blocks, .offset = 0, .size = s->blocks_size },
-            { .binding = 1, .buffer = s->arena, .offset = 0, .size = s->arena_size },
-            { .binding = 2, .buffer = s->slots, .offset = 0, .size = s->slots_size },
-            { .binding = 3, .buffer = s->tables, .offset = 0, .size = s->tables_size },
-            { .binding = 8, .buffer = s->curves, .offset = 0, .size = s->curves_size },
-            { .binding = 9, .buffer = s->work, .offset = 0, .size = s->work_size },
-            { .binding = 10, .buffer = s->batches, .offset = 0, .size = 16 }
-        };
-        s->sim_group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-            .layout = s->sim_layout,
-            .entryCount = 7,
-            .entries = entries
-        });
-    }
+    WGPUBindGroupEntry entries[7] = {
+        { .binding = 0, .buffer = s->blocks, .offset = 0, .size = s->blocks_size },
+        { .binding = 1, .buffer = s->arena, .offset = 0, .size = s->arena_size },
+        { .binding = 2, .buffer = s->slots, .offset = 0, .size = s->slots_size },
+        { .binding = 3, .buffer = s->tables, .offset = 0, .size = s->tables_size },
+        { .binding = 8, .buffer = s->curves, .offset = 0, .size = s->curves_size },
+        { .binding = 9, .buffer = s->work, .offset = 0, .size = s->work_size },
+        { .binding = 10, .buffer = s->batches, .offset = 0, .size = 16 }
+    };
 
-    return s->sim_group;
+    return box_gpu_group_get(gpu, &s->sim_group, s->sim_layout, entries, 7);
 }
 
 void box_gpu_particles_simulate(
@@ -1025,7 +854,6 @@ void box_gpu_particles_simulate(
         goto done;
     }
 
-    box_gpu_particle_textures_changed(gpu, packet);
     box_gpu_particle_bound(gpu, BOX_RENDER_BUFFER_PARTICLE_FIRST, &s->arena, &s->arena_size);
     box_gpu_particle_bound(gpu, BOX_RENDER_BUFFER_PARTICLE_TABLE_FIRST, &s->tables,
         &s->tables_size);
@@ -1041,7 +869,7 @@ void box_gpu_particles_simulate(
             &packet->particles, box_render_particle_pool_t, i);
         uint64_t size = (uint64_t)pool->capacity * BOX_RENDER_PARTICLE_SIZE;
         if (pool->clear && s->arena && pool->offset + size <= s->arena_size) {
-            wgpuCommandEncoderClearBuffer(encoder, s->arena, pool->offset, size);
+            box_gpu_encoder_clear_buffer(encoder, s->arena, pool->offset, size);
         }
     }
 
@@ -1056,14 +884,14 @@ void box_gpu_particles_simulate(
             terrain = box_gpu_terrain_sample_group(gpu, 0);
         }
 
-        wgpuComputePassEncoderSetBindGroup(pass, 0, group, 1, &offset);
-        wgpuComputePassEncoderSetBindGroup(pass, 1, terrain, 0, NULL);
-        wgpuComputePassEncoderSetPipeline(pass, s->sim.pipelines[d->spawn ? 1 : 0]);
-        wgpuComputePassEncoderDispatchWorkgroups(pass, d->groups, 1, 1);
+        box_gpu_compute_bind_group(pass, 0, group, 1, &offset);
+        box_gpu_compute_bind_group(pass, 1, terrain, 0, NULL);
+        box_gpu_compute_bind_pipeline(pass,
+            box_gpu_compute_set_pipeline(&s->sim, d->spawn ? 1 : 0));
+        box_gpu_compute_dispatch(pass, d->groups, 1, 1);
     }
 
-    wgpuComputePassEncoderEnd(pass);
-    wgpuComputePassEncoderRelease(pass);
+    box_gpu_compute_pass_end(pass);
 done:
     return;
 }
@@ -1153,7 +981,7 @@ static int32_t box_gpu_particle_order(
     return ecs_vec_count(&s->order);
 }
 
-/** Get the draw group of a sprite, created on first use after the buffers it binds changed.
+/** Get the draw group of a sprite, created when the sprite or a buffer it binds is new.
  *
  * @param gpu The backend
  * @param texture The sprite
@@ -1164,16 +992,6 @@ static WGPUBindGroup box_gpu_particle_draw_group(
     WGPUTextureView texture)
 {
     box_gpu_particles_t *s = gpu->particles;
-    WGPUBindGroup result = NULL;
-    int32_t i;
-    for (i = 0; i < ecs_vec_count(&s->groups); i ++) {
-        box_gpu_particle_group_t *g = ecs_vec_get_t(&s->groups, box_gpu_particle_group_t, i);
-        if (g->texture == texture) {
-            result = g->group;
-            goto done;
-        }
-    }
-
     WGPUBindGroupEntry entries[6] = {
         { .binding = 0, .buffer = s->blocks, .offset = 0, .size = s->blocks_size },
         { .binding = 1, .buffer = s->arena, .offset = 0, .size = s->arena_size },
@@ -1182,16 +1000,9 @@ static WGPUBindGroup box_gpu_particle_draw_group(
         { .binding = 5, .sampler = box_gpu_texture_sampler(gpu, WrapClamp, 1) },
         { .binding = 6, .buffer = s->curves, .offset = 0, .size = s->curves_size }
     };
-    box_gpu_particle_group_t *g = ecs_vec_append_t(NULL, &s->groups, box_gpu_particle_group_t);
-    g->texture = texture;
-    g->group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-        .layout = s->draw_layout,
-        .entryCount = 6,
-        .entries = entries
-    });
-    result = g->group;
-done:
-    return result;
+
+    return box_gpu_group_find(gpu, &s->draw_groups, gpu->cull->frame, s->draw_layout,
+        entries, 6);
 }
 
 /** Add the chunks of the draws of a view and the runs of them its draws read, one per blend and
@@ -1257,7 +1068,8 @@ void box_gpu_particles_cull_begin(
         ecs_vec_clear(&s->cull_data);
         ecs_vec_clear(&s->run_data);
         ecs_vec_clear(&s->arg_data);
-        box_gpu_groups_sweep(&s->depth_groups, gpu->cull.frame - 1);
+        box_gpu_groups_sweep(&s->depth_groups, gpu->cull->frame - 1);
+        box_gpu_groups_sweep(&s->draw_groups, gpu->cull->frame - 1);
     }
 }
 
@@ -1328,17 +1140,19 @@ void box_gpu_particles_cull_upload(
     box_gpu_particle_reserve(gpu, &s->visible, &s->visible_size,
         chunks * BOX_GPU_PARTICLE_CHUNK * sizeof(uint32_t),
         WGPUBufferUsage_Storage | WGPUBufferUsage_Vertex);
-    wgpuQueueWriteBuffer(gpu->queue, s->chunks, 0, ecs_vec_first(&s->chunk_data),
+    box_gpu_queue_write_buffer(gpu->queue, s->chunks, 0, ecs_vec_first(&s->chunk_data),
         (size_t)chunk_bytes);
-    wgpuQueueWriteBuffer(gpu->queue, s->runs, 0, ecs_vec_first(&s->run_data), (size_t)run_bytes);
-    wgpuQueueWriteBuffer(gpu->queue, s->args, 0, ecs_vec_first(&s->arg_data), (size_t)arg_bytes);
-    wgpuQueueWriteBuffer(gpu->queue, s->cull_uniforms, 0, ecs_vec_first(&s->cull_data),
+    box_gpu_queue_write_buffer(gpu->queue, s->runs, 0, ecs_vec_first(&s->run_data),
+        (size_t)run_bytes);
+    box_gpu_queue_write_buffer(gpu->queue, s->args, 0, ecs_vec_first(&s->arg_data),
+        (size_t)arg_bytes);
+    box_gpu_queue_write_buffer(gpu->queue, s->cull_uniforms, 0, ecs_vec_first(&s->cull_data),
         (size_t)uniform_bytes);
 done:
     return;
 }
 
-/** Get the bind group of the cull, created again after a buffer it binds was replaced.
+/** Get the bind group of the cull, created again when a buffer it binds was replaced.
  *
  * @param gpu The backend
  * @return The group
@@ -1347,26 +1161,19 @@ static WGPUBindGroup box_gpu_particle_cull_group(
     box_gpu_t *gpu)
 {
     box_gpu_particles_t *s = gpu->particles;
-    if (!s->cull_group) {
-        WGPUBindGroupEntry entries[9] = {
-            { .binding = 0, .buffer = s->cull_uniforms, .size = sizeof(box_gpu_particle_cull_t) },
-            { .binding = 1, .buffer = s->blocks, .size = s->blocks_size },
-            { .binding = 2, .buffer = s->arena, .size = s->arena_size },
-            { .binding = 3, .buffer = s->chunks, .size = s->chunks_size },
-            { .binding = 4, .buffer = s->curves, .size = s->curves_size },
-            { .binding = 5, .buffer = s->runs, .size = s->runs_size },
-            { .binding = 6, .buffer = s->scan, .size = s->scan_size },
-            { .binding = 7, .buffer = s->args, .size = s->args_size },
-            { .binding = 8, .buffer = s->visible, .size = s->visible_size }
-        };
-        s->cull_group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-            .layout = s->cull_layout,
-            .entryCount = 9,
-            .entries = entries
-        });
-    }
+    WGPUBindGroupEntry entries[9] = {
+        { .binding = 0, .buffer = s->cull_uniforms, .size = sizeof(box_gpu_particle_cull_t) },
+        { .binding = 1, .buffer = s->blocks, .size = s->blocks_size },
+        { .binding = 2, .buffer = s->arena, .size = s->arena_size },
+        { .binding = 3, .buffer = s->chunks, .size = s->chunks_size },
+        { .binding = 4, .buffer = s->curves, .size = s->curves_size },
+        { .binding = 5, .buffer = s->runs, .size = s->runs_size },
+        { .binding = 6, .buffer = s->scan, .size = s->scan_size },
+        { .binding = 7, .buffer = s->args, .size = s->args_size },
+        { .binding = 8, .buffer = s->visible, .size = s->visible_size }
+    };
 
-    return s->cull_group;
+    return box_gpu_group_get(gpu, &s->cull_group, s->cull_layout, entries, 9);
 }
 
 /** Get the particle cull of a slot of the view buffer.
@@ -1405,7 +1212,7 @@ static void box_gpu_particle_dispatch_rows(
     uint32_t rows = (count + BOX_GPU_PARTICLE_DISPATCH_MAX - 1u) / BOX_GPU_PARTICLE_DISPATCH_MAX;
     uint32_t columns = count < BOX_GPU_PARTICLE_DISPATCH_MAX
         ? count : BOX_GPU_PARTICLE_DISPATCH_MAX;
-    wgpuComputePassEncoderDispatchWorkgroups(pass, columns, rows, 1);
+    box_gpu_compute_dispatch(pass, columns, rows, 1);
 }
 
 void box_gpu_particles_cull_record(
@@ -1420,23 +1227,22 @@ void box_gpu_particles_cull_record(
     }
 
     WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL, "particle cull");
-    wgpuComputePassEncoderSetBindGroup(pass, 0, box_gpu_particle_cull_group(gpu), 1,
+    box_gpu_compute_bind_group(pass, 0, box_gpu_particle_cull_group(gpu), 1,
         &cv->uniform);
-    wgpuComputePassEncoderSetPipeline(pass, s->culls.pipelines[0]);
+    box_gpu_compute_bind_pipeline(pass, box_gpu_compute_set_pipeline(&s->culls, 0));
     box_gpu_particle_dispatch_rows(pass, cv->count);
-    wgpuComputePassEncoderSetPipeline(pass, s->culls.pipelines[1]);
+    box_gpu_compute_bind_pipeline(pass, box_gpu_compute_set_pipeline(&s->culls, 1));
     box_gpu_particle_dispatch_rows(pass, (uint32_t)cv->run_count);
-    wgpuComputePassEncoderSetPipeline(pass, s->culls.pipelines[2]);
+    box_gpu_compute_bind_pipeline(pass, box_gpu_compute_set_pipeline(&s->culls, 2));
     box_gpu_particle_dispatch_rows(pass, cv->count);
-    wgpuComputePassEncoderEnd(pass);
-    wgpuComputePassEncoderRelease(pass);
+    box_gpu_compute_pass_end(pass);
 done:
     return;
 }
 
 bool box_gpu_particles_draw(
     box_gpu_t *gpu,
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     WGPURenderPassEncoder pass,
     WGPUTextureFormat format,
     const box_render_view_t *v,
@@ -1466,22 +1272,22 @@ bool box_gpu_particles_draw(
                 { .binding = 1, .buffer = lights, .size = size },
                 { .binding = 2, .buffer = clusters, .size = wgpuBufferGetSize(clusters) }
             };
-            depth_group = box_gpu_group_find(gpu, &s->depth_groups, gpu->cull.frame,
+            depth_group = box_gpu_group_find(gpu, &s->depth_groups, gpu->cull->frame,
                 s->depth_layout, entries, 3);
-            wgpuRenderPassEncoderSetBindGroup(pass, 2, depth_group, 0, NULL);
+            box_gpu_pass_bind_group(pass, 2, depth_group, 0, NULL);
         }
 
         if (pipeline != bound) {
-            wgpuRenderPassEncoderSetPipeline(pass, pipeline);
+            box_gpu_pass_bind_pipeline(pass, pipeline);
             bound = pipeline;
         }
 
         uint64_t stride = BOX_GPU_PARTICLE_CHUNK * sizeof(uint32_t);
-        wgpuRenderPassEncoderSetBindGroup(pass, 1,
+        box_gpu_pass_bind_group(pass, 1,
             box_gpu_particle_draw_group(gpu, run->texture), 0, NULL);
-        wgpuRenderPassEncoderSetVertexBuffer(pass, 0, s->visible, run->first * stride,
+        box_gpu_pass_bind_vertices(pass, 0, s->visible, run->first * stride,
             run->count * stride);
-        wgpuRenderPassEncoderDrawIndirect(pass, s->args,
+        box_gpu_pass_draw_indirect(pass, s->args,
             (uint64_t)(cv->first_run + i) * BOX_GPU_PARTICLE_ARGS * sizeof(uint32_t));
         gpu->pending.draws ++;
         result = true;

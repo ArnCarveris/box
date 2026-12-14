@@ -624,11 +624,7 @@ char* box_console_exec(
     ecs_os_free(prompt);
     if (cmd) {
         char *text = cmd->run(world, con, args, &failed);
-        if (failed) {
-            box_console_out_error(&out, text);
-        } else {
-            box_console_out_ansi(&out, BoxSpanNone, text, -1);
-        }
+        box_console_out_message(world, &out, text, failed);
 
         ecs_os_free(text);
     }

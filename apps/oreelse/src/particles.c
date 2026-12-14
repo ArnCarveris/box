@@ -62,9 +62,9 @@ ecs_entity_t ore_explosion(
     float scale)
 {
     ecs_world_t *w = ore_particles_world(world);
-    const ecs_world_t *real = ecs_get_world(w);
-    float peak = ORE_CFG(real, "explosionPeak");
-    float range = ORE_CFG(real, "explosionRange");
+    const OreBlastConfig *cfg = ecs_singleton_get(w, OreBlastConfig);
+    float peak = cfg->explosion_peak;
+    float range = cfg->explosion_range;
     ecs_entity_t result;
     scale = scale > 0 ? scale : 1.0f;
 
@@ -85,16 +85,15 @@ ecs_entity_t ore_combust(
     float radius)
 {
     ecs_world_t *w = ore_particles_world(world);
-    const ecs_world_t *real = ecs_get_world(w);
-    float r = glm_clamp(radius,
-        ORE_CFG(real, "combustRadiusMin"), ORE_CFG(real, "combustRadiusMax"));
+    const OreBlastConfig *cfg = ecs_singleton_get(w, OreBlastConfig);
+    float r = glm_clamp(radius, cfg->combust_radius_min, cfg->combust_radius_max);
     float s = sqrtf(r);
-    vec3 at = { position[0], position[1] + ORE_CFG(real, "combustLift") * r, position[2] };
+    vec3 at = { position[0], position[1] + cfg->combust_lift * r, position[2] };
     ecs_entity_t result = ore_burst(w, effect, at, r);
     if (result) {
         ecs_set(w, result, OreBlastFlash, {
-            .peak = ORE_CFG(real, "combustPeak") * s / (r * r),
-            .range = (ORE_CFG(real, "combustRange") + ORE_CFG(real, "combustRangeRadius") * r) / r
+            .peak = cfg->combust_peak * s / (r * r),
+            .range = (cfg->combust_range + cfg->combust_range_radius * r) / r
         });
     }
 

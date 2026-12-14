@@ -663,7 +663,7 @@ void Freeze_camera_drawn(void) {
         ecs_progress(world, 0);
         box_render_sync(world);
         box_render_gpu_stats(world, &after);
-        test_int(after.debug_passes - before.debug_passes, 1);
+        test_int(after.count.debug_passes - before.count.debug_passes, 1);
 
         char *path = flecs_asprintf("%s/camera_drawn.png",
             ecs_singleton_get(world, AppStatus)->tmp_dir);
@@ -747,7 +747,7 @@ void Freeze_camera_hidden(void) {
     ecs_progress(world, 0);
     box_render_sync(world);
     box_render_gpu_stats(world, &after);
-    test_int(after.debug_passes - before.debug_passes, 1);
+    test_int(after.count.debug_passes - before.count.debug_passes, 1);
 
     char *path = flecs_asprintf("%s/camera_hidden.png",
         ecs_singleton_get(world, AppStatus)->tmp_dir);
@@ -806,7 +806,7 @@ void Freeze_camera_unmoved(void) {
     ecs_progress(world, 0);
     box_render_sync(world);
     box_render_gpu_stats(world, &after);
-    test_int(after.debug_passes - before.debug_passes, 1);
+    test_int(after.count.debug_passes - before.count.debug_passes, 1);
 
     char *path = flecs_asprintf("%s/camera_unmoved.png",
         ecs_singleton_get(world, AppStatus)->tmp_dir);
@@ -876,7 +876,7 @@ void Freeze_camera_thaw(void) {
     ecs_progress(world, 0);
     box_render_sync(world);
     box_render_gpu_stats(world, &after);
-    test_int(after.debug_passes - before.debug_passes, 0);
+    test_int(after.count.debug_passes - before.count.debug_passes, 0);
 
     char *path = flecs_asprintf("%s/camera_thaw.png",
         ecs_singleton_get(world, AppStatus)->tmp_dir);

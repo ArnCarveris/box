@@ -8,6 +8,7 @@
  */
 
 #include "gpu_bake.h"
+#include "gpu_cull.h"
 #include "environment.h"
 
 #ifdef BOX_RENDER_WGPU
@@ -35,10 +36,7 @@ void box_gpu_bake_queries_init(
         .size = 2 * BOX_GPU_BAKE_RESOLVE_ALIGN * BOX_GPU_BAKE_READBACKS
     });
     for (i = 0; i < BOX_GPU_BAKE_READBACKS; i ++) {
-        b->readbacks[i].buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-            .usage = WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst,
-            .size = 2 * sizeof(uint64_t)
-        });
+        box_gpu_readback_reserve(gpu, &b->readbacks[i].copy, 2 * sizeof(uint64_t));
     }
 
 done:
@@ -54,39 +52,11 @@ void box_gpu_bake_queries_fini(
 {
     int32_t i;
     for (i = 0; i < BOX_GPU_BAKE_READBACKS; i ++) {
-        box_gpu_bake_readback_t *r = &b->readbacks[i];
-        if (r->state == BOX_GPU_BAKE_MAPPED) {
-            wgpuBufferUnmap(r->buffer);
-        }
-
-        BOX_GPU_RELEASE(r->buffer, wgpuBufferRelease);
+        box_gpu_readback_fini(&b->readbacks[i].copy);
     }
 
     BOX_GPU_RELEASE(b->queries, wgpuQuerySetRelease);
     BOX_GPU_RELEASE(b->resolve, wgpuBufferRelease);
-}
-
-/** Record the outcome of the map of a timestamp readback.
- *
- * @param status Outcome of the request
- * @param message Error text
- * @param userdata1 The box_gpu_bake_readback_t
- * @param userdata2 Unused
- */
-static void box_gpu_bake_on_map(
-    WGPUMapAsyncStatus status,
-    WGPUStringView message,
-    void *userdata1,
-    void *userdata2)
-{
-    box_gpu_bake_readback_t *r = userdata1;
-    (void)message;
-    (void)userdata2;
-    if (status != WGPUMapAsyncStatus_CallbackCancelled) {
-        r->state = status == WGPUMapAsyncStatus_Success
-            ? BOX_GPU_BAKE_MAPPED
-            : BOX_GPU_BAKE_FAILED;
-    }
 }
 
 /** Add a measurement of the captures of a packet to the time the main thread takes.
@@ -163,7 +133,7 @@ void box_gpu_bake_readback_written(
     box_gpu_t *gpu,
     box_gpu_bake_readback_t *r)
 {
-    r->state = BOX_GPU_BAKE_WRITTEN;
+    r->copy.state = BOX_GPU_READBACK_WRITTEN;
     r->finished = false;
     wgpuQueueOnSubmittedWorkDone(gpu->queue, (WGPUQueueWorkDoneCallbackInfo){
         .mode = WGPUCallbackMode_AllowSpontaneous,
@@ -184,9 +154,7 @@ void box_gpu_bake_readback_poll(
     int32_t i;
 #ifndef __EMSCRIPTEN__
     for (i = 0; i < BOX_GPU_BAKE_READBACKS; i ++) {
-        if (b->readbacks[i].state == BOX_GPU_BAKE_MAPPING || b->done[i].probes ||
-            b->readbacks[i].state == BOX_GPU_BAKE_WRITTEN)
-        {
+        if (b->done[i].probes || b->readbacks[i].copy.state == BOX_GPU_READBACK_WRITTEN) {
             wgpuDevicePoll(gpu->device, false, NULL);
             break;
         }
@@ -195,26 +163,14 @@ void box_gpu_bake_readback_poll(
 
     for (i = 0; i < BOX_GPU_BAKE_READBACKS; i ++) {
         box_gpu_bake_readback_t *r = &b->readbacks[i];
-        if (r->state == BOX_GPU_BAKE_MAPPED) {
-            const uint64_t *t = wgpuBufferGetConstMappedRange(r->buffer, 0,
-                2 * sizeof(uint64_t));
-            if (t && t[1] > t[0]) {
+        const uint64_t *t = box_gpu_readback_poll(gpu, &r->copy);
+        if (t) {
+            if (t[1] > t[0]) {
                 box_gpu_bake_measured(gpu, b, r->kind, r->probes,
                     (double)(t[1] - t[0]) * box_gpu_timestamp_period(gpu) * 1e-6);
             }
 
-            wgpuBufferUnmap(r->buffer);
-            r->state = BOX_GPU_BAKE_FREE;
-        } else if (r->state == BOX_GPU_BAKE_FAILED) {
-            r->state = BOX_GPU_BAKE_FREE;
-        } else if (r->state == BOX_GPU_BAKE_COPIED) {
-            r->state = BOX_GPU_BAKE_MAPPING;
-            wgpuBufferMapAsync(r->buffer, WGPUMapMode_Read, 0, 2 * sizeof(uint64_t),
-                (WGPUBufferMapCallbackInfo){
-                    .mode = WGPUCallbackMode_AllowSpontaneous,
-                    .callback = box_gpu_bake_on_map,
-                    .userdata1 = r
-                });
+            box_gpu_readback_free(&r->copy);
         }
     }
 }
@@ -246,7 +202,7 @@ int32_t box_gpu_bake_readback(
 {
     int32_t i, result = -1;
     for (i = 0; b->queries && i < BOX_GPU_BAKE_READBACKS; i ++) {
-        if (b->readbacks[i].state == BOX_GPU_BAKE_FREE) {
+        if (b->readbacks[i].copy.state == BOX_GPU_READBACK_FREE) {
             result = i;
             break;
         }
@@ -274,7 +230,7 @@ void box_gpu_bake_resolve(
     for (r = 0; r < BOX_GPU_BAKE_READBACKS; r ++) {
         box_gpu_bake_readback_t *rb = &b->readbacks[r];
         uint64_t offset = (uint64_t)r * 2 * BOX_GPU_BAKE_RESOLVE_ALIGN;
-        if (rb->state != BOX_GPU_BAKE_WRITTEN || !rb->finished) {
+        if (rb->copy.state != BOX_GPU_READBACK_WRITTEN || !rb->finished) {
             continue;
         }
 
@@ -283,19 +239,19 @@ void box_gpu_bake_resolve(
         }
 
         for (i = 0; i < 2; i ++) {
-            wgpuCommandEncoderResolveQuerySet(encoder, b->queries,
+            box_gpu_encoder_resolve_queries(encoder, b->queries,
                 (uint32_t)r * BOX_GPU_BAKE_QUERIES + i * (BOX_GPU_BAKE_QUERIES - 1), 1,
                 b->resolve, offset + i * BOX_GPU_BAKE_RESOLVE_ALIGN);
-            wgpuCommandEncoderCopyBufferToBuffer(encoder, b->resolve,
-                offset + i * BOX_GPU_BAKE_RESOLVE_ALIGN, rb->buffer,
+            box_gpu_encoder_copy_buffer(encoder, b->resolve,
+                offset + i * BOX_GPU_BAKE_RESOLVE_ALIGN, rb->copy.buffer,
                 i * sizeof(uint64_t), sizeof(uint64_t));
         }
 
-        rb->state = BOX_GPU_BAKE_COPIED;
+        box_gpu_readback_copied(&rb->copy, 2 * sizeof(uint64_t), gpu->cull->frame);
     }
 
     for (r = 0; r < BOX_GPU_BAKE_READBACKS; r ++) {
-        if (b->readbacks[r].state == BOX_GPU_BAKE_RECORDED) {
+        if (b->readbacks[r].copy.state == BOX_GPU_READBACK_RECORDING) {
             box_gpu_bake_readback_written(gpu, &b->readbacks[r]);
         }
     }

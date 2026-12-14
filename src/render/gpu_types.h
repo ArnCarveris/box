@@ -9,6 +9,10 @@
 #define BOX_RENDER_GPU_TYPES_H
 
 #include "render.h"
+#include "shadows.h"
+#include "packet_light.h"
+#include "packet_terrain.h"
+#include "packet_texture_graph.h"
 
 #ifdef BOX_RENDER_WGPU
 
@@ -18,388 +22,6 @@
 #include <webgpu.h>
 #include <wgpu.h>
 #endif
-
-#if defined(_MSC_VER)
-/** Storage of a variable of which every thread has its own */
-#define BOX_GPU_THREAD_LOCAL __declspec(thread)
-#else
-/** Storage of a variable of which every thread has its own */
-#define BOX_GPU_THREAD_LOCAL _Thread_local
-#endif
-
-/** Commands a thread recorded through the webgpu API since box_gpu_stats_publish last took
- * them on that thread. The macros below count every call of the backend sources, which include
- * this header, so a new call site counts without changes. */
-typedef struct box_gpu_api_t {
-    int32_t render_passes;          /**< wgpuCommandEncoderBeginRenderPass */
-    int32_t compute_passes;         /**< wgpuCommandEncoderBeginComputePass */
-    int32_t pipelines;              /**< SetPipeline of passes and bundles */
-    int32_t bind_groups;            /**< SetBindGroup of passes and bundles */
-    int32_t buffer_binds;           /**< SetVertexBuffer and SetIndexBuffer */
-    int32_t draws;                  /**< Draw calls, direct and indirect */
-    int64_t triangles;              /**< Vertices or indices of direct draws times their
-                                     *   instances, over 3 */
-    int32_t dispatches;             /**< Dispatches, direct and indirect */
-    int64_t workgroups;             /**< Workgroups of direct dispatches */
-    int32_t copies;                 /**< Copies of command encoders */
-    int64_t copy_bytes;             /**< Bytes of buffer to buffer copies */
-    int32_t writes;                 /**< wgpuQueueWriteBuffer and wgpuQueueWriteTexture */
-    int64_t write_bytes;            /**< Bytes of those writes */
-    int32_t submits;                /**< wgpuQueueSubmit */
-    int32_t command_buffers;        /**< Command buffers submitted */
-    int32_t bundles;                /**< Render bundles executed */
-} box_gpu_api_t;
-
-/** The webgpu commands this thread recorded, defined in gpu.c */
-extern BOX_GPU_THREAD_LOCAL box_gpu_api_t box_gpu_api;
-
-/** The command encoder the stages of a packet share (box_gpu_frame_encoder), NULL while none
- * recorded into it since the last submit, defined in gpu.c */
-extern BOX_GPU_THREAD_LOCAL WGPUCommandEncoder box_gpu_frame_shared;
-
-/** The compute pass the untimed compute passes recorded one after the other into a command
- * encoder share, as every pass costs the backend two command buffers and its resource tracking.
- *
- * Each dispatch of a compute pass is a usage scope of its own, so a dispatch reads what the
- * one before it wrote as it would in a pass of its own. */
-typedef struct box_gpu_api_shared_t {
-    WGPUCommandEncoder encoder;     /**< Encoder of the open pass, NULL for none */
-    WGPUComputePassEncoder pass;    /**< The open pass */
-} box_gpu_api_shared_t;
-
-/** The shared compute pass open on this thread, defined in gpu.c */
-extern BOX_GPU_THREAD_LOCAL box_gpu_api_shared_t box_gpu_api_shared;
-
-/** End the shared compute pass of a command encoder, before the encoder records anything else.
- *
- * @param encoder The encoder
- */
-static inline void box_gpu_api_flush(
-    WGPUCommandEncoder encoder)
-{
-    if (box_gpu_api_shared.pass && box_gpu_api_shared.encoder == encoder) {
-        wgpuComputePassEncoderEnd(box_gpu_api_shared.pass);
-        wgpuComputePassEncoderRelease(box_gpu_api_shared.pass);
-        box_gpu_api_shared.pass = NULL;
-        box_gpu_api_shared.encoder = NULL;
-    }
-}
-
-/** Begin a compute pass, or continue the shared compute pass of the encoder for a pass
- * without timestamps, and count the passes begun.
- *
- * A pass with timestamps is a pass of its own. So is a pass of an encoder other than the one
- * of the shared pass while that one is open, as its user may still record into it.
- *
- * @param encoder The encoder
- * @param desc The pass, NULL for an untimed pass
- * @return The pass
- */
-static inline WGPUComputePassEncoder box_gpu_api_compute_pass(
-    WGPUCommandEncoder encoder,
-    WGPUComputePassDescriptor const *desc)
-{
-    box_gpu_api_shared_t *s = &box_gpu_api_shared;
-    WGPUComputePassEncoder result = NULL;
-    bool plain = !desc || (!desc->timestampWrites && !desc->nextInChain && !desc->label.length);
-    if (plain && s->pass && s->encoder == encoder) {
-        result = s->pass;
-        goto done;
-    }
-
-    box_gpu_api_flush(encoder);
-    box_gpu_api.compute_passes ++;
-    result = wgpuCommandEncoderBeginComputePass(encoder, desc);
-    if (plain && !s->pass) {
-        s->encoder = encoder;
-        s->pass = result;
-    }
-
-done:
-    return result;
-}
-
-/** End a compute pass; the shared pass stays open until its encoder records anything else.
- *
- * @param pass The pass
- */
-static inline void box_gpu_api_compute_end(
-    WGPUComputePassEncoder pass)
-{
-    if (pass != box_gpu_api_shared.pass) {
-        wgpuComputePassEncoderEnd(pass);
-    }
-}
-
-/** Release a compute pass; the shared pass is released when it ends.
- *
- * @param pass The pass
- */
-static inline void box_gpu_api_compute_release(
-    WGPUComputePassEncoder pass)
-{
-    if (pass != box_gpu_api_shared.pass) {
-        wgpuComputePassEncoderRelease(pass);
-    }
-}
-
-/** Count a direct draw of a render pass and record it.
- *
- * @param pass The render pass
- * @param vertices Vertices per instance
- * @param instances Instances
- * @param first_vertex First vertex
- * @param first_instance First instance
- */
-static inline void box_gpu_api_draw(
-    WGPURenderPassEncoder pass,
-    uint32_t vertices,
-    uint32_t instances,
-    uint32_t first_vertex,
-    uint32_t first_instance)
-{
-    box_gpu_api.draws ++;
-    box_gpu_api.triangles += (int64_t)vertices * instances / 3;
-    wgpuRenderPassEncoderDraw(pass, vertices, instances, first_vertex, first_instance);
-}
-
-/** Count a direct draw of a render bundle and record it.
- *
- * @param bundle The render bundle encoder
- * @param vertices Vertices per instance
- * @param instances Instances
- * @param first_vertex First vertex
- * @param first_instance First instance
- */
-static inline void box_gpu_api_bundle_draw(
-    WGPURenderBundleEncoder bundle,
-    uint32_t vertices,
-    uint32_t instances,
-    uint32_t first_vertex,
-    uint32_t first_instance)
-{
-    box_gpu_api.draws ++;
-    box_gpu_api.triangles += (int64_t)vertices * instances / 3;
-    wgpuRenderBundleEncoderDraw(bundle, vertices, instances, first_vertex, first_instance);
-}
-
-/** Count a direct indexed draw of a render pass and record it.
- *
- * @param pass The render pass
- * @param indices Indices per instance
- * @param instances Instances
- * @param first_index First index
- * @param base_vertex Added to every index
- * @param first_instance First instance
- */
-static inline void box_gpu_api_draw_indexed(
-    WGPURenderPassEncoder pass,
-    uint32_t indices,
-    uint32_t instances,
-    uint32_t first_index,
-    int32_t base_vertex,
-    uint32_t first_instance)
-{
-    box_gpu_api.draws ++;
-    box_gpu_api.triangles += (int64_t)indices * instances / 3;
-    wgpuRenderPassEncoderDrawIndexed(pass, indices, instances, first_index, base_vertex,
-        first_instance);
-}
-
-/** Count a direct dispatch and record it.
- *
- * @param pass The compute pass
- * @param x Workgroups across
- * @param y Workgroups down
- * @param z Workgroups deep
- */
-static inline void box_gpu_api_dispatch(
-    WGPUComputePassEncoder pass,
-    uint32_t x,
-    uint32_t y,
-    uint32_t z)
-{
-    box_gpu_api.dispatches ++;
-    box_gpu_api.workgroups += (int64_t)x * y * z;
-    wgpuComputePassEncoderDispatchWorkgroups(pass, x, y, z);
-}
-
-/** Count a submit and make it. The commands the stages of the packet recorded into their shared
- * encoder (box_gpu_frame_encoder) are submitted with it, before its command buffers, so they
- * run in the order they were recorded.
- *
- * @param queue The queue
- * @param count Command buffers
- * @param buffers The command buffers
- */
-static inline void box_gpu_api_submit(
-    WGPUQueue queue,
-    size_t count,
-    WGPUCommandBuffer const *buffers)
-{
-    WGPUCommandEncoder shared = box_gpu_frame_shared;
-    WGPUCommandBuffer both[2];
-    box_gpu_api.submits ++;
-    box_gpu_api.command_buffers += (int32_t)count;
-    if (!shared) {
-        wgpuQueueSubmit(queue, count, buffers);
-        goto done;
-    }
-
-    box_gpu_frame_shared = NULL;
-    box_gpu_api.command_buffers ++;
-    box_gpu_api_flush(shared);
-    both[0] = wgpuCommandEncoderFinish(shared, NULL);
-    if (count == 1) {
-        both[1] = buffers[0];
-        wgpuQueueSubmit(queue, 2, both);
-    } else {
-        wgpuQueueSubmit(queue, 1, both);
-        if (count) {
-            box_gpu_api.submits ++;
-            wgpuQueueSubmit(queue, count, buffers);
-        }
-    }
-
-    wgpuCommandBufferRelease(both[0]);
-    wgpuCommandEncoderRelease(shared);
-done:
-    return;
-}
-
-/** Count a buffer write and make it.
- *
- * @param queue The queue
- * @param buffer The buffer
- * @param offset Byte offset in the buffer
- * @param data The bytes
- * @param size Bytes to write
- */
-static inline void box_gpu_api_write_buffer(
-    WGPUQueue queue,
-    WGPUBuffer buffer,
-    uint64_t offset,
-    void const *data,
-    size_t size)
-{
-    box_gpu_api.writes ++;
-    box_gpu_api.write_bytes += (int64_t)size;
-    wgpuQueueWriteBuffer(queue, buffer, offset, data, size);
-}
-
-/** Count a texture write and make it.
- *
- * @param queue The queue
- * @param dst The texture region written
- * @param data The bytes
- * @param size Bytes of data
- * @param layout Layout of the bytes
- * @param extent Texels written
- */
-static inline void box_gpu_api_write_texture(
-    WGPUQueue queue,
-    WGPUTexelCopyTextureInfo const *dst,
-    void const *data,
-    size_t size,
-    WGPUTexelCopyBufferLayout const *layout,
-    WGPUExtent3D const *extent)
-{
-    box_gpu_api.writes ++;
-    box_gpu_api.write_bytes += (int64_t)size;
-    wgpuQueueWriteTexture(queue, dst, data, size, layout, extent);
-}
-
-/** Count a copy between buffers and record it.
- *
- * @param encoder The command encoder
- * @param src The source buffer
- * @param src_offset Byte offset in the source
- * @param dst The destination buffer
- * @param dst_offset Byte offset in the destination
- * @param size Bytes to copy
- */
-static inline void box_gpu_api_copy_buffer(
-    WGPUCommandEncoder encoder,
-    WGPUBuffer src,
-    uint64_t src_offset,
-    WGPUBuffer dst,
-    uint64_t dst_offset,
-    uint64_t size)
-{
-    box_gpu_api.copies ++;
-    box_gpu_api.copy_bytes += (int64_t)size;
-    box_gpu_api_flush(encoder);
-    wgpuCommandEncoderCopyBufferToBuffer(encoder, src, src_offset, dst, dst_offset, size);
-}
-
-/** Count a pass, a bind, a draw or a copy whose arguments are not counted, then call the API */
-#define BOX_GPU_API_COUNT(field, call) (box_gpu_api.field ++, call)
-
-/** End the shared compute pass of an encoder, count a command of the encoder and record it */
-#define BOX_GPU_API_ENCODER(encoder, field, call) \
-    (box_gpu_api_flush(encoder), box_gpu_api.field ++, call)
-
-#define wgpuCommandEncoderBeginRenderPass(encoder, ...) \
-    BOX_GPU_API_ENCODER(encoder, render_passes, \
-        wgpuCommandEncoderBeginRenderPass(encoder, __VA_ARGS__))
-#define wgpuCommandEncoderBeginComputePass box_gpu_api_compute_pass
-#define wgpuComputePassEncoderEnd box_gpu_api_compute_end
-#define wgpuComputePassEncoderRelease box_gpu_api_compute_release
-#define wgpuCommandEncoderFinish(encoder, ...) \
-    (box_gpu_api_flush(encoder), wgpuCommandEncoderFinish(encoder, __VA_ARGS__))
-#define wgpuCommandEncoderRelease(encoder) \
-    (box_gpu_api_flush(encoder), wgpuCommandEncoderRelease(encoder))
-#define wgpuCommandEncoderClearBuffer(encoder, ...) \
-    (box_gpu_api_flush(encoder), wgpuCommandEncoderClearBuffer(encoder, __VA_ARGS__))
-#define wgpuCommandEncoderResolveQuerySet(encoder, ...) \
-    (box_gpu_api_flush(encoder), wgpuCommandEncoderResolveQuerySet(encoder, __VA_ARGS__))
-#define wgpuRenderPassEncoderSetPipeline(...) \
-    BOX_GPU_API_COUNT(pipelines, wgpuRenderPassEncoderSetPipeline(__VA_ARGS__))
-#define wgpuRenderBundleEncoderSetPipeline(...) \
-    BOX_GPU_API_COUNT(pipelines, wgpuRenderBundleEncoderSetPipeline(__VA_ARGS__))
-#define wgpuComputePassEncoderSetPipeline(...) \
-    BOX_GPU_API_COUNT(pipelines, wgpuComputePassEncoderSetPipeline(__VA_ARGS__))
-#define wgpuRenderPassEncoderSetBindGroup(...) \
-    BOX_GPU_API_COUNT(bind_groups, wgpuRenderPassEncoderSetBindGroup(__VA_ARGS__))
-#define wgpuRenderBundleEncoderSetBindGroup(...) \
-    BOX_GPU_API_COUNT(bind_groups, wgpuRenderBundleEncoderSetBindGroup(__VA_ARGS__))
-#define wgpuComputePassEncoderSetBindGroup(...) \
-    BOX_GPU_API_COUNT(bind_groups, wgpuComputePassEncoderSetBindGroup(__VA_ARGS__))
-#define wgpuRenderPassEncoderSetVertexBuffer(...) \
-    BOX_GPU_API_COUNT(buffer_binds, wgpuRenderPassEncoderSetVertexBuffer(__VA_ARGS__))
-#define wgpuRenderPassEncoderSetIndexBuffer(...) \
-    BOX_GPU_API_COUNT(buffer_binds, wgpuRenderPassEncoderSetIndexBuffer(__VA_ARGS__))
-#define wgpuRenderBundleEncoderSetVertexBuffer(...) \
-    BOX_GPU_API_COUNT(buffer_binds, wgpuRenderBundleEncoderSetVertexBuffer(__VA_ARGS__))
-#define wgpuRenderBundleEncoderSetIndexBuffer(...) \
-    BOX_GPU_API_COUNT(buffer_binds, wgpuRenderBundleEncoderSetIndexBuffer(__VA_ARGS__))
-#define wgpuRenderPassEncoderDraw box_gpu_api_draw
-#define wgpuRenderBundleEncoderDraw box_gpu_api_bundle_draw
-#define wgpuRenderPassEncoderDrawIndexed box_gpu_api_draw_indexed
-#define wgpuRenderPassEncoderDrawIndirect(...) \
-    BOX_GPU_API_COUNT(draws, wgpuRenderPassEncoderDrawIndirect(__VA_ARGS__))
-#define wgpuRenderPassEncoderDrawIndexedIndirect(...) \
-    BOX_GPU_API_COUNT(draws, wgpuRenderPassEncoderDrawIndexedIndirect(__VA_ARGS__))
-#define wgpuRenderBundleEncoderDrawIndexedIndirect(...) \
-    BOX_GPU_API_COUNT(draws, wgpuRenderBundleEncoderDrawIndexedIndirect(__VA_ARGS__))
-#define wgpuComputePassEncoderDispatchWorkgroups box_gpu_api_dispatch
-#define wgpuComputePassEncoderDispatchWorkgroupsIndirect(...) \
-    BOX_GPU_API_COUNT(dispatches, wgpuComputePassEncoderDispatchWorkgroupsIndirect(__VA_ARGS__))
-#define wgpuRenderPassEncoderExecuteBundles(...) \
-    BOX_GPU_API_COUNT(bundles, wgpuRenderPassEncoderExecuteBundles(__VA_ARGS__))
-#define wgpuQueueSubmit box_gpu_api_submit
-#define wgpuQueueWriteBuffer box_gpu_api_write_buffer
-#define wgpuQueueWriteTexture box_gpu_api_write_texture
-#define wgpuCommandEncoderCopyBufferToBuffer box_gpu_api_copy_buffer
-#define wgpuCommandEncoderCopyBufferToTexture(encoder, ...) \
-    BOX_GPU_API_ENCODER(encoder, copies, \
-        wgpuCommandEncoderCopyBufferToTexture(encoder, __VA_ARGS__))
-#define wgpuCommandEncoderCopyTextureToBuffer(encoder, ...) \
-    BOX_GPU_API_ENCODER(encoder, copies, \
-        wgpuCommandEncoderCopyTextureToBuffer(encoder, __VA_ARGS__))
-#define wgpuCommandEncoderCopyTextureToTexture(encoder, ...) \
-    BOX_GPU_API_ENCODER(encoder, copies, \
-        wgpuCommandEncoderCopyTextureToTexture(encoder, __VA_ARGS__))
 
 /** Color format of offscreen targets */
 #define BOX_GPU_OFFSCREEN_FORMAT (WGPUTextureFormat_RGBA8UnormSrgb)
@@ -455,38 +77,6 @@ static inline void box_gpu_api_copy_buffer(
 /** Storage buffers the fragment stage of the forward pass binds */
 #define BOX_GPU_FORWARD_STORAGE (11u)
 
-/** Bytes between the matrices of two cascades, the dynamic offset alignment of webgpu */
-#define BOX_GPU_CASCADE_STRIDE (256)
-
-/** Bytes of the uniforms of one cascade, tile or octant of the shadow pass, Cascade of
- * etc/shaders/shadow.wgsl: the matrix, the light of a point light tile and its octant, its near
- * and far plane, then the render origin (BOX_GPU_SHADOW_ORIGIN) */
-#define BOX_GPU_SHADOW_UNIFORM_SIZE (sizeof(mat4) + 3 * sizeof(vec4))
-
-/** Byte offset of the render origin in the uniforms of a cascade, tile
- * or octant, as box_gpu_origin_split packs it */
-#define BOX_GPU_SHADOW_ORIGIN (sizeof(mat4) + 2 * sizeof(vec4))
-
-/** Depth format of the shadow maps, cleared to 0 and compared with greater for reversed Z */
-#define BOX_GPU_SHADOW_FORMAT (WGPUTextureFormat_Depth32Float)
-
-/** Shadow pipelines made on first use per kind of tile (box_gpu_shadow_variant): the alpha
- * tested one with a TextureBlend and the three of the parametric surfaces, then the same six of
- * the casters with a WindSway (plain, alpha tested, with a TextureBlend, of meshes then of
- * surfaces).
- *
- * Then those twelve of the casters with a DrawRange (draw_range).
- *
- * Then the alpha tested ones of the meshes with per vertex data, which read it for a
- * VertexReveal (with and without a TextureBlend, of meshes then of surfaces, without then with
- * a WindSway), without then with a DrawRange.
- *
- * Then the plain ones of the swaying meshes with per vertex data, which read it for the pivots of
- * a WindSway (of meshes then of surfaces, without then with a DrawRange).
- *
- * Then those of the impostor cards, without then with a DrawRange */
-#define BOX_GPU_SHADOW_VARIANTS (44)
-
 /** Color format of the HDR target a view with effects renders into */
 #define BOX_GPU_HDR_FORMAT (WGPUTextureFormat_RGBA16Float)
 
@@ -508,13 +98,6 @@ typedef struct box_gpu_snapshot_t box_gpu_snapshot_t;
 /** Opaque snapshots a target keeps, one per color format its views render in: the format of
  * the target for views without effects, BOX_GPU_HDR_FORMAT for views with effects */
 #define BOX_GPU_SNAPSHOT_FORMATS (2)
-
-/** Edge in texels of the shadow map of the probe captures */
-#define BOX_GPU_CAPTURE_SHADOW_RESOLUTION (2048)
-
-/** Texels the capture cascade reaches beyond the bounding sphere of the static bounds, at least
- * the filter footprint and normal offset of the capture lookup (box_gpu_shadow_margin) */
-#define BOX_GPU_CAPTURE_SHADOW_MARGIN (8)
 
 /** Textures, pipelines and timing of the probe captures */
 typedef struct box_gpu_bake_t box_gpu_bake_t;
@@ -544,15 +127,14 @@ typedef struct box_gpu_planets_t box_gpu_planets_t;
 typedef struct box_gpu_debug_t box_gpu_debug_t;
 
 /** Frozen cameras of the debug passes (gpu_debug_frustum.c) */
-typedef struct box_gpu_frustum_t box_gpu_frustum_t;
-
-typedef struct box_gpu_cascades_t box_gpu_cascades_t;
-
 /** Images of the planar reflections of the views, per target, view and plane slot */
 typedef struct box_gpu_planar_t box_gpu_planar_t;
 
 /** A capture on its way from the GPU to its PNG file */
 typedef struct box_gpu_capture_t box_gpu_capture_t;
+
+/** A render or compute pipeline of the pipeline cache, which owns it (gpu_pipeline.c) */
+typedef struct box_gpu_pipeline_t box_gpu_pipeline_t;
 
 /** Most compute pipelines of a box_gpu_compute_set_t */
 #define BOX_GPU_COMPUTE_SET_MAX (8)
@@ -564,18 +146,25 @@ typedef struct box_gpu_compute_entry_t {
 } box_gpu_compute_entry_t;
 
 /** The compute pipelines of entry points of one shader, made again when the shader is
- * recompiled (box_gpu_compute_set_update) */
+ * recompiled (box_gpu_compute_set_update). It holds their entries in the pipeline cache. */
 typedef struct box_gpu_compute_set_t {
-    int32_t revision;               /**< Revision of the shader the pipelines were made with */
-    WGPUComputePipeline pipelines[BOX_GPU_COMPUTE_SET_MAX]; /**< Pipeline of each entry, NULL
-                                     *   until the first ones exist */
+    box_gpu_pipeline_t *current[BOX_GPU_COMPUTE_SET_MAX]; /**< Held entry of each pipeline,
+                                     *   created, NULL until the first ones exist */
+    box_gpu_pipeline_t *next[BOX_GPU_COMPUTE_SET_MAX]; /**< Held entries of the pipelines of
+                                     *   the requested revision while they are created, else
+                                     *   NULL */
+    int32_t revision;               /**< Revision of the shader of the current pipelines */
+    int32_t requested;              /**< Revision of the shader of the last request */
 } box_gpu_compute_set_t;
 
 /** A render pipeline of a shader, made again when the shader is recompiled
- * (box_gpu_render_stage) */
+ * (box_gpu_render_stage). It holds its entry in the pipeline cache. */
 typedef struct box_gpu_render_stage_t {
-    WGPURenderPipeline pipeline;    /**< The pipeline, NULL until the first one exists */
-    int32_t revision;               /**< Revision of the shader the pipeline was made with */
+    box_gpu_pipeline_t *current;    /**< Held entry of the pipeline, created, NULL until the
+                                     *   first one exists */
+    box_gpu_pipeline_t *next;       /**< Held entry of the pipeline of the requested revision
+                                     *   while it is created, else NULL */
+    int32_t requested;              /**< Revision of the shader of the last request */
 } box_gpu_render_stage_t;
 
 /** The render pipelines of variants and color formats of a shader */
@@ -583,17 +172,27 @@ typedef struct box_gpu_pipeline_set_t {
     ecs_map_t stages;               /**< Variant << 32 | format to box_gpu_render_stage_t */
 } box_gpu_pipeline_set_t;
 
-/** A render pipeline that draws one triangle list into one color target */
+/** A render pipeline that draws into one color target, a depth target or both */
 typedef struct box_gpu_pass_desc_t {
     uint32_t shader;                /**< Handle of the shader */
     WGPUPipelineLayout layout;      /**< Pipeline layout */
     const char *vertex;             /**< Vertex entry point, NULL for vs */
-    const char *fragment;           /**< Fragment entry point, NULL for fs */
-    WGPUTextureFormat format;       /**< Format of the color target */
+    const char *fragment;           /**< Fragment entry point, NULL for fs, or for no fragment
+                                     *   stage without a color target */
+    WGPUTextureFormat format;       /**< Format of the color target, Undefined for none */
     const WGPUBlendState *blend;    /**< Blend of the color target, NULL to replace it */
-    WGPUCompareFunction depth;      /**< Test against a depth target it does not write,
-                                     *   Undefined without a depth target */
+    WGPUCompareFunction depth;      /**< Test against the depth target, Undefined without one */
+    WGPUTextureFormat depth_format; /**< Format of the depth target, Undefined for
+                                     *   BOX_GPU_DEPTH_FORMAT */
+    bool depth_write;               /**< Whether it writes the depth target */
     WGPUCullMode cull;              /**< Faces culled */
+    WGPUPrimitiveTopology topology; /**< Primitives, Undefined for a triangle list */
+    int32_t depth_bias;             /**< Constant depth bias, in the smallest depth steps */
+    float depth_slope;              /**< Slope scaled depth bias */
+    const WGPUVertexBufferLayout *buffers; /**< Vertex buffers, NULL for none */
+    size_t buffer_count;            /**< Vertex buffers */
+    const WGPUConstantEntry *constants; /**< Constants of the fragment stage, NULL for none */
+    size_t constant_count;          /**< Constants of the fragment stage */
     bool portal;                    /**< Draw only where the stencil holds the portal region of
                                      *   the reference (box_gpu_portal_stencil_face) */
 } box_gpu_pass_desc_t;
@@ -608,16 +207,16 @@ typedef struct box_gpu_fullscreen_t {
     const char *label;              /**< Label of the pass, a string that outlives the backend */
 } box_gpu_fullscreen_t;
 
-/** Alignment of the offsets of the uniform rings */
-#define BOX_GPU_UNIFORM_ALIGN (256)
+/** Alignment of the offsets of the rings, which uniform and storage bindings accept */
+#define BOX_GPU_RING_ALIGN (256)
 
-/** A uniform buffer that the draws of a packet take their uniforms from in order, from offset
- * 0 each packet (box_gpu_ring_reserve) */
-typedef struct box_gpu_uniform_ring_t {
+/** A uniform or storage buffer that the draws of a packet take their data from in order, from
+ * offset 0 each packet (box_gpu_ring_reserve) */
+typedef struct box_gpu_ring_t {
     WGPUBuffer buffer;              /**< The buffer, NULL before the first draw */
     uint64_t size;                  /**< Bytes of the buffer */
     uint64_t used;                  /**< Bytes the draws of the packet took */
-} box_gpu_uniform_ring_t;
+} box_gpu_ring_t;
 
 /** A bind group kept across packets, made again when its layout or one of its entries changes */
 typedef struct box_gpu_group_t {
@@ -641,6 +240,14 @@ typedef struct box_gpu_view_state_t {
     box_gpu_group_t group;          /**< View group of its passes (view_layout) */
     box_gpu_group_t planar_group;   /**< View group of its planar reflection passes */
     box_gpu_group_t cluster_group;  /**< Group of its light cluster pass (cluster_layout) */
+    struct box_gpu_cluster_t *cluster; /**< Light index list of its cluster pass, NULL until
+                                     *   the view is lit by point or spot lights or probes */
+    struct box_gpu_cull_history_t *history; /**< Visibility history of its occlusion culling,
+                                     *   NULL until it culls against a depth pyramid */
+    struct box_gpu_froxels_t *froxels; /**< Froxel grid of its fog volumes, NULL until it draws
+                                     *   fog volumes */
+    struct box_gpu_gtao_view_t *gtao; /**< Ambient occlusion images, NULL until it applies Gtao */
+    ecs_vec_t effects;              /**< box_gpu_fx_state_t* of the effects of its chain */
 } box_gpu_view_state_t;
 
 /** A surface on the GPU: the image it presents and the image views render into */
@@ -666,6 +273,8 @@ typedef struct box_gpu_target_t {
                                      *   format of the target, then of BOX_GPU_HDR_FORMAT, NULL
                                      *   until a view draws a transmissive shape in that format */
     ecs_vec_t views;                /**< box_gpu_view_state_t* of the views it renders */
+    struct box_gpu_fx_target_t *effects; /**< HDR images of the effect chains of its views,
+                                     *   NULL until a view runs effects */
 } box_gpu_target_t;
 
 /** A compiled shader module */
@@ -704,54 +313,9 @@ typedef struct box_gpu_mesh_t {
     bool wire_reported;             /**< The error of a mesh that is not wireable was logged */
     float center[3];                /**< Center of the box around the vertex positions */
     float extent[3];                /**< Half size of the box around the vertex positions */
-    uint32_t *terrain_serials;      /**< Grid mesh of terrain tiles: serials of the heights and
-                                     *   of the rough heights copied into each slot of its
-                                     *   surface assets, two per slot, 0 for none */
-    int32_t terrain_slots;          /**< Slots its surface assets hold */
-    uint64_t terrain_slot_size;     /**< Bytes of a slot */
-    WGPUTexture terrain_masks;      /**< Grid mesh of terrain tiles with masks: the mask atlas,
-                                     *   a cell per slot (box_render_terrain_height_t), NULL
-                                     *   until a tile has masks */
-    WGPUTextureView terrain_mask_view; /**< View of the mask atlas */
-    uint32_t *terrain_mask_serials; /**< Serials of the masks and the coarse masks copied into
-                                     *   each cell, two per slot, 0 for none */
-    uint32_t terrain_mask_texels;   /**< Texels along an edge of the masks of a tile, the height
-                                     *   of a cell, half its width */
-    uint32_t terrain_mask_columns;  /**< Cells across the atlas */
-    uint32_t terrain_mask_rows;     /**< Cells down the atlas */
-    WGPUTextureFormat terrain_mask_format; /**< Format of the atlas, that of the masks */
-    uint32_t terrain_mask_version;  /**< Texture serial taken when the atlas is made again, so
-                                     *   the blend groups that bound it bind the new one */
-    WGPUTexture terrain_bake;       /**< Grid mesh of terrain tiles with masks: the bake atlas,
-                                     *   BOX_GPU_TERRAIN_BAKE_LAYERS layers, a cell per slot
-                                     *   (box_render_terrain_bake_t), NULL until a tile bakes */
-    WGPUTextureView terrain_bake_view; /**< Array view of the bake atlas */
-    struct box_gpu_terrain_bake_key_t *terrain_bake_keys; /**< What each cell was baked from,
-                                     *   one per slot */
-    uint32_t terrain_bake_texels;   /**< Texels along an edge of the bake of a tile, the height
-                                     *   of a cell; the coarse bake right of it has half as many
-                                     *   intervals */
-    uint32_t terrain_bake_columns;  /**< Cells across the bake atlas */
-    uint32_t terrain_bake_rows;     /**< Cells down the bake atlas */
-    uint32_t terrain_bake_version;  /**< Texture serial taken when the bake atlas is made again,
-                                     *   so the blend groups that bound it bind the new one */
+    struct box_gpu_terrain_mesh_t *terrain; /**< Slots and atlases of a grid mesh of terrain
+                                     *   tiles, NULL for other meshes (gpu_terrain.h) */
 } box_gpu_mesh_t;
-
-/** Layers of the bake atlas of a terrain grid mesh: the albedo with the occlusion, the normal
- * with the roughness and metallic, and the sun and the ambient occlusion of the heights */
-#define BOX_GPU_TERRAIN_BAKE_LAYERS (3)
-
-/** Format of the layers of the bake atlas of a terrain grid mesh */
-#define BOX_GPU_TERRAIN_BAKE_FORMAT (WGPUTextureFormat_RGBA8Unorm)
-
-/** What a cell of the bake atlas of a terrain grid mesh was baked from */
-typedef struct box_gpu_terrain_bake_key_t {
-    uint32_t serials[4];            /**< Serials of the heights, the rough heights, the masks
-                                     *   and the coarse masks copied into the slot */
-    uint64_t material;              /**< Hash of the material group and the layer values */
-    uint32_t sun;                   /**< Quantized direction of the sun, 0 for none */
-    uint32_t baked;                 /**< 1 once the cell holds a bake */
-} box_gpu_terrain_bake_key_t;
 
 /** Frames the CPU may submit before it waits for the GPU to finish the oldest */
 #define BOX_GPU_FRAMES_IN_FLIGHT (2)
@@ -812,6 +376,15 @@ typedef enum box_gpu_mip_space_t {
                                      *   layers */
 } box_gpu_mip_space_t;
 
+/** The views and blit groups that render the mip levels of a texture, each from the level
+ * above it, in one format */
+typedef struct box_gpu_mip_chain_t {
+    WGPUTextureFormat format;       /**< Format of the views */
+    uint32_t levels;                /**< Levels of the texture */
+    WGPUTextureView *views;         /**< View of each level */
+    WGPUBindGroup *groups;          /**< Blit group that samples each level, but the last */
+} box_gpu_mip_chain_t;
+
 /** A sampled texture with its mip chain and the two views the layers bind */
 typedef struct box_gpu_texture_t {
     WGPUTexture texture;            /**< The texture */
@@ -823,8 +396,11 @@ typedef struct box_gpu_texture_t {
     uint32_t width;                 /**< Width of the first level */
     uint32_t height;                /**< Height of the first level */
     uint32_t mips;                  /**< Mip levels of the texture */
-    uint32_t serial;                /**< Serial of the image it holds, unique across textures,
-                                     *   which the blend arrays and groups compare */
+    uint32_t serial;                /**< Serial of the image it holds, unique across textures
+                                     *   and changed by every write, which the consumers of its
+                                     *   pixels compare */
+    uint32_t generation;            /**< Generation of the texture object, unique across
+                                     *   textures, which the bind groups compare */
     box_gpu_mip_space_t space;      /**< Space of the generated levels or of the layer that
                                      *   binds it */
     bool mipped;                    /**< The levels below the first were generated */
@@ -832,6 +408,8 @@ typedef struct box_gpu_texture_t {
                                      *   values */
     bool output;                    /**< The output of a texture graph (box_gpu_texture_output),
                                      *   not an uploaded image */
+    box_gpu_mip_chain_t *chain;     /**< Views and groups of its levels, kept for an output,
+                                     *   whose levels are rendered again after every write */
 } box_gpu_texture_t;
 
 /** Textures of the key of a material group: the layers, then the foam texture of a water batch */
@@ -889,8 +467,8 @@ typedef struct box_gpu_blend_group_t {
     box_gpu_blend_array_t *arrays[BOX_RENDER_BLEND_SOURCES]; /**< Its arrays, referenced, the
                                      *   heights NULL with a contrast of 0 */
     uint32_t versions[BOX_RENDER_BLEND_SOURCES]; /**< Versions of the arrays it binds */
-    uint32_t mask_serial;           /**< Serial of the image of the mask it binds */
-    uint32_t emissive_serial;       /**< Serial of the image of the emissive layer it binds */
+    uint32_t mask_generation;       /**< Generation of the mask it binds */
+    uint32_t emissive_generation;   /**< Generation of the emissive layer it binds */
     uint32_t bake_serial;           /**< Version of the bake atlas of a terrain blend it binds */
     box_render_grass_far_t grass;   /**< Far field of the Grass on a terrain blend its uniforms
                                      *   hold, all zero without one */
@@ -900,7 +478,7 @@ typedef struct box_gpu_blend_group_t {
     int64_t checked;                /**< Frame its arrays and images were last checked */
     int64_t bound;                  /**< Frame its bind group was last made, which the layers
                                      *   groups that extend it compare */
-    uint32_t seen_textures;         /**< Texture serial of the backend when its arrays and
+    uint32_t seen_textures;         /**< Texture generation of the backend when its arrays and
                                      *   images were last compared and found current, 0 for
                                      *   never */
     uint32_t seen_meshes;           /**< Mesh serial of the backend at that check */
@@ -944,14 +522,15 @@ typedef struct box_gpu_layer_group_t {
     int64_t base;                   /**< Frame the blend group whose entries it binds was
                                      *   bound (box_gpu_blend_group_t.bound), 0 for the plain
                                      *   variant */
-    uint32_t serials[BOX_GPU_MATERIAL_TEXTURES]; /**< Serials of the images of the textures of
-                                     *   the plain variant it binds */
+    uint32_t generations[BOX_GPU_MATERIAL_TEXTURES]; /**< Generations of the textures of the
+                                     *   plain variant it binds */
     WGPUBuffer buffers[BOX_RENDER_LAYERS]; /**< Layer buffers it binds */
     WGPUBindGroup group;            /**< The bind group, NULL until made */
     int64_t used;                   /**< Frame of the last packet that drew with it */
     int64_t checked;                /**< Frame it was last checked */
-    uint32_t seen_textures;         /**< Texture serial of the backend when its array and images
-                                     *   were last compared and found current, 0 for never */
+    uint32_t seen_textures;         /**< Texture generation of the backend when its array and
+                                     *   images were last compared and found current, 0 for
+                                     *   never */
     struct box_gpu_layer_group_t *next; /**< Next group */
 } box_gpu_layer_group_t;
 
@@ -981,412 +560,39 @@ typedef struct box_gpu_buffer_t {
     WGPUBindGroup transforms;       /**< The same without the shading stream, for the passes
                                      *   that read no material (transform_layout) */
     WGPUBindGroup materials;        /**< The same without the frame stream, for the wire draws
-                                     *   of the batches with a WindSway (material_instance_layout) */
+                                     *   of the batches with a WindSway
+                                     *   (material_instance_layout) */
     ecs_vec_t mesh_groups;          /**< box_gpu_instance_group_t, binds the page with the
                                      *   surface assets of a mesh that has them, made on use */
-    int64_t counted;                /**< History ranges pass that last counted its words */
+    int64_t counted;                /**< Resolve of the batches that last listed the page
+                                     *   (box_gpu_batches_t.mark) */
     uint64_t version;               /**< Write that last changed it, unique across buffers */
     WGPUBuffer composed;            /**< World records the compose pass writes from a transform
                                      *   or frame stream of a mover page, which the passes bind in
                                      *   place of the stream; NULL for any other buffer */
     box_gpu_group_t compose_group;  /**< Binds the streams of its mover page to the compose pass,
                                      *   kept on its transform stream */
-    uint8_t *mirror;                /**< The bytes the uploads wrote into a buffer of at most
-                                     *   BOX_GPU_UPLOAD_MIRROR bytes, so an upload of the bytes
-                                     *   it holds is not written; NULL until its first upload */
-    uint32_t *mirror_known;         /**< Bit per 4 bytes of mirror: an upload wrote them */
-    uint64_t mirror_version;        /**< version after the last upload: a later write of
-                                     *   another kind makes the mirror unknown again */
 } box_gpu_buffer_t;
 
-/** Bytes of the largest buffer whose uploads are mirrored on the CPU (box_gpu_upload) */
-#define BOX_GPU_UPLOAD_MIRROR ((uint64_t)1 << 20)
+/** State of a readback of the backend: a mappable copy of what its passes wrote */
+typedef enum box_gpu_readback_state_t {
+    BOX_GPU_READBACK_FREE,          /**< Unused */
+    BOX_GPU_READBACK_RECORDING,     /**< The passes of the packet being rendered write into it */
+    BOX_GPU_READBACK_WRITTEN,       /**< Submitted, resolved or copied a packet later */
+    BOX_GPU_READBACK_COPIED,        /**< The copy is recorded, mapped once it was submitted */
+    BOX_GPU_READBACK_MAPPING,       /**< Waiting for the map (box_gpu_readback_poll) */
+    BOX_GPU_READBACK_MAPPED,        /**< Mapped, the copy can be read */
+    BOX_GPU_READBACK_FAILED         /**< The map failed */
+} box_gpu_readback_state_t;
 
-/** How box_gpu_copy runs a copy of a packet */
-typedef enum box_gpu_copy_mode_t {
-    BOX_GPU_COPY_SKIP,              /**< Invalid or empty, not run */
-    BOX_GPU_COPY_DIRECT,            /**< From the source buffer into the destination buffer */
-    BOX_GPU_COPY_STAGED             /**< Through the staging buffer: source and destination are
-                                     *   the same buffer, or another copy of the packet writes a
-                                     *   range of the source it reads */
-} box_gpu_copy_mode_t;
-
-/** Range a copy of a packet writes, sorted by buffer and offset to find the copies whose source
- * another copy writes */
-typedef struct box_gpu_copy_write_t {
-    uint32_t buffer;                /**< Handle of the buffer written */
-    uint64_t start;                 /**< First byte written */
-    uint64_t end;                   /**< Byte past the last one written, then the largest end
-                                     *   of the ranges of the buffer up to this one */
-} box_gpu_copy_write_t;
-
-/** Levels of a depth pyramid at most, enough for a 16384 pixel axis */
-#define BOX_GPU_HIZ_LEVELS (15)
-
-/** Levels of a depth pyramid one dispatch of the pyramid shader writes */
-#define BOX_GPU_HIZ_STEP (4)
-
-/** Depth pyramid of a render size: power of two levels, each texel the farthest depth below it.
- *
- * The views of every target of that render size share it; a view builds it from its own depth
- * right before its late cull phase reads it.
- */
-typedef struct box_gpu_hiz_t {
-    uint32_t width;                 /**< Width of the first level, a power of two */
-    uint32_t height;                /**< Height of the first level, a power of two */
-    uint32_t levels;                /**< Levels down to one texel */
-    int64_t stamp;                  /**< Cull pass the pyramid was last used in */
-    int64_t freeze;                 /**< Frame that captured the camera of the frozen view whose
-                                     *   pyramid it is, which is built once, 0 for the others */
-    bool built;                     /**< The pyramid was built */
-    WGPUTexture texture;            /**< R32Float texture with every level */
-    WGPUTextureView view;           /**< View of every level, read by the cull pass */
-    WGPUTextureView mips[BOX_GPU_HIZ_LEVELS]; /**< View of each level */
-    WGPUBindGroup reduce[BOX_GPU_HIZ_LEVELS]; /**< Reduces the level below into each level */
-    box_gpu_group_t first;          /**< Reduces the depth into its first levels, made on use */
-} box_gpu_hiz_t;
-
-/** A buffer of history words, at most one storage binding window large */
-typedef struct box_gpu_hiz_page_t {
-    WGPUBuffer buffer;              /**< The words, zero when created */
-    uint32_t capacity;              /**< Words of the buffer */
-    uint32_t used;                  /**< Words handed out to ranges */
-    box_gpu_group_t group;          /**< Binds the words and the pyramid for the cull pass */
-} box_gpu_hiz_page_t;
-
-/** Which instances a view drew in its previous frame, one word per instance slot.
- *
- * Each instance page the view draws from has a range of words indexed by page slot, 0 for an
- * instance that was drawn, which grows with the page.
- *
- * A range is only a guess for the early phase: after a slot moved, a run of a batch moved to
- * other slots (it reads the words those slots had) or a page was replaced, the late phase still
- * tests and draws every instance the early phase missed.
- */
-typedef struct box_gpu_cull_history_t {
-    ecs_vec_t pages;                /**< box_gpu_hiz_page_t, each bound whole as storage */
-    ecs_map_t ranges;               /**< Instance page handle to page, offset and words */
-    int64_t stamp;                  /**< Cull pass the view was last culled in */
-} box_gpu_cull_history_t;
-
-/** Frustums of a cull group at most, one bit each of the u32 mask of a job */
-#define BOX_GPU_CULL_GROUP_VIEWS (32)
-
-/** Flag of a frustum that draws only shadow casters: opaque mesh batches that cast shadows */
-#define BOX_GPU_CULL_CASTERS (1u << 0)
-
-/** Flag of a frustum that tests the smallest projected size */
-#define BOX_GPU_CULL_SIZE (1u << 1)
-
-/** Flag of a frustum with an occlusion history, culled in an early and a late phase */
-#define BOX_GPU_CULL_HISTORY (1u << 2)
-
-/** Flag of a frustum of probe captures: the batches baked into the captures */
-#define BOX_GPU_CULL_BAKE (1u << 3)
-
-/** Flag of a frustum that draws nothing, a camera without a depth range */
-#define BOX_GPU_CULL_EMPTY (1u << 4)
-
-/** Flag of a frustum of a planar reflection: the 3D meshes of the scene and of its view that
- * are not transmissive, without occlusion */
-#define BOX_GPU_CULL_REFLECT (1u << 5)
-
-/** Flag of a frustum that skips the batches whose world bounds (box_render_batch_t.bounds) are
- * outside it or too small in it, CullSettings.bounds */
-#define BOX_GPU_CULL_BOUNDS (1u << 6)
-
-/** Bytes between the uniforms of two dispatches, the dynamic offset alignment of webgpu */
-#define BOX_GPU_CULL_STRIDE (256)
-
-/** Invocations of a workgroup of the cull shader */
-#define BOX_GPU_CULL_GROUP (64)
-
-/** Words of the indexed indirect draw arguments of one draw */
-#define BOX_GPU_DRAW_ARGS (5)
-
-/** Scan words of a workgroup of a parallel dispatch: two mask words and its count or offset */
-#define BOX_GPU_CULL_SCAN_WORDS (3)
-
-/** Phase of a dispatch without occlusion: draw what is in the frustum */
-#define BOX_GPU_CULL_PHASE_ALL (0)
-
-/** Phase that draws what is in the frustum and was drawn the previous frame */
-#define BOX_GPU_CULL_PHASE_EARLY (1)
-
-/** Phase that draws what is in the frustum, not hidden and not drawn early */
-#define BOX_GPU_CULL_PHASE_LATE (2)
-
-/** Bytes of the frustums of a cull group in the uniforms, a multiple of the uniform stride */
-#define BOX_GPU_CULL_FRUSTUMS_SIZE \
-    ((uint32_t)sizeof(box_gpu_cull_frustum_t) * BOX_GPU_CULL_GROUP_VIEWS)
-
-/** vec4 of the portal visibility blocks of a cull group in the uniforms, as the portals array
- * of cull.wgsl; the first is unused, so 0 stands for a frustum without a block */
-#define BOX_GPU_CULL_PORTALS (2048)
-
-/** Bytes of the portal visibility blocks of a cull group, a multiple of the uniform stride */
-#define BOX_GPU_CULL_PORTALS_SIZE ((uint32_t)sizeof(vec4) * BOX_GPU_CULL_PORTALS)
-
-/** A frustum the cull pass tests instances against: a view, or a cascade of its shadows */
-typedef struct box_gpu_cull_view_t {
-    ecs_entity_t view;              /**< Entity of the view */
-    int32_t slot;                   /**< Slot of the view in the view buffer */
-    int32_t cascade;                /**< Cascade of its shadow map, -1 for the view itself */
-    int32_t first_draw;             /**< First of its draws */
-    int32_t draw_count;             /**< Batches it draws */
-    uint32_t flags;                 /**< BOX_GPU_CULL_CASTERS, _SIZE, _HISTORY, _BAKE, _EMPTY */
-    uint32_t counter;               /**< Index of its counters */
-    box_gpu_hiz_t *hiz;             /**< Pyramid of a view that culls by occlusion, else NULL */
-    bool report;                    /**< Its counts become the CullStatus, false for captures */
-    int32_t skipped;                /**< Batches it does not draw by their bounds */
-    int32_t skipped_untested;       /**< Instances of those without a job, which count as tested
-                                     *   and frustum culled; the job of the frustum with a
-                                     *   history still runs, so the GPU counts those */
-} box_gpu_cull_view_t;
-
-/** Key of a cull view in box_gpu_cull_t::view_index, by its slot and cascade */
-#define BOX_GPU_CULL_VIEW_KEY(slot, cascade) \
-    (((uint64_t)(uint32_t)(slot) << 32) | (uint64_t)(uint32_t)(cascade))
-
-/** A batch a cull view draws: where its visible instances and its draw arguments are */
-typedef struct box_gpu_cull_draw_t {
-    int32_t batch;                  /**< Index of the batch in the packet */
-    uint32_t args;                  /**< Index of its indexed indirect draw arguments */
-    uint32_t late;                  /**< Arguments of its late phase, UINT32_MAX for none */
-    uint32_t page;                  /**< Page that holds its visible slots */
-    uint32_t base;                  /**< First of its entries in the visible slots of the page */
-    uint32_t first;                 /**< First slot of the instances it tests in the instance
-                                     *   page, unused when its batch is listed */
-    uint32_t count;                 /**< Instances it tests */
-    bool skip;                      /**< Its cull view skips the batch by its bounds: a pass
-                                     *   records no draw but requests its pipelines, as when it
-                                     *   draws no instance. Only the frustum with a history has
-                                     *   arguments for it, else args and late are UINT32_MAX */
-    uint32_t lod;                   /**< First draw arguments of its levels of detail,
-                                     *   UINT32_MAX for a draw at level 0 only: levels for the
-                                     *   early or only phase, then with a late phase levels for
-                                     *   the late phase and levels for both (merged) */
-    uint32_t lod_base;              /**< First entry of its levels in the visible slots of the
-                                     *   page: levels runs of lod_stride entries for the early
-                                     *   or only phase, then with a late phase levels runs of
-                                     *   count entries for the late phase */
-    uint32_t lod_stride;            /**< Entries of a run of the early or only phase, count, or
-                                     *   twice count with a late phase, which appends to it */
-    int32_t levels;                 /**< Levels it draws, 0 for none */
-    bool merged;                    /**< The late phase ran, so the merged arguments draw what
-                                     *   both phases kept */
-    uint32_t meshes[BOX_LOD_LEVELS_MAX]; /**< Mesh handle of each of its levels */
-} box_gpu_cull_draw_t;
-
-/** A dispatch of the cull pass: the parallel job of a batch of a group and phase, with the
- * frustums that draw it, or an ordered dispatch over the jobs of one instance page */
-typedef struct box_gpu_cull_dispatch_t {
-    uint32_t buffer;                /**< Handle of the instance page */
-    uint32_t groups;                /**< Workgroups to dispatch */
-    bool ordered;                   /**< One invocation per job keeps the order of its slots */
-    bool late;                      /**< Runs after the early draw, against the pyramid */
-    uint32_t page;                  /**< Page that holds the visible slots of its jobs */
-    WGPUBindGroup history;          /**< History page and pyramid, NULL for those of the group */
-    uint32_t first;                 /**< Its job */
-    uint32_t uniform;               /**< Byte offset of the uniforms of an ordered dispatch */
-    uint32_t mask;                  /**< Frustums of the group that draw a parallel job */
-    int32_t first_entry;            /**< First of the draws of its frustums in entries, in the
-                                     *   order of their bits */
-    uint32_t scan;                  /**< First scan word of a parallel job, then those of each
-                                     *   of its frustums in the order of their bits */
-} box_gpu_cull_dispatch_t;
-
-/** The parallel jobs of one cull group, phase and page that one cull_scan and one cull_write
- * dispatch finish, per (job, frustum) entry */
-typedef struct box_gpu_cull_table_t {
-    int32_t group;                  /**< Index of the cull group */
-    bool late;                      /**< Phase of its jobs */
-    uint32_t page;                  /**< Page of its jobs */
-    uint32_t uniform;               /**< Byte offset of its uniforms in the uniform buffer */
-    uint32_t buffer;                /**< An instance page of its jobs, for group 1 */
-    uint32_t entries;               /**< (job, frustum) entries, the workgroups of cull_scan */
-    uint32_t groups;                /**< Workgroups of its jobs, those of cull_write */
-} box_gpu_cull_table_t;
-
-/** One cull_instances dispatch over consecutive parallel jobs of a table that share an
- * instance page and a history */
-typedef struct box_gpu_cull_run_t {
-    int32_t group;                  /**< Index of the cull group */
-    bool late;                      /**< Phase of its jobs */
-    uint32_t page;                  /**< Page of its jobs */
-    uint32_t uniform;               /**< Its part of the workgroup list, then the byte offset of
-                                     *   its uniforms */
-    uint32_t buffer;                /**< Instance page of its jobs, bound as group 1 */
-    WGPUBindGroup history;          /**< History page and pyramid, NULL for those of the group */
-    uint32_t groups;                /**< Workgroups of its jobs */
-} box_gpu_cull_run_t;
-
-/** Range of instances of one batch the cull shader tests, as in Job of cull.wgsl */
-typedef struct box_gpu_cull_job_t {
-    uint32_t first;                 /**< First slot in the instance page */
-    uint32_t count;                 /**< Slots to test */
-    uint32_t args;                  /**< Draw arguments of an ordered job */
-    uint32_t base;                  /**< First entry an ordered job writes in the visible slots */
-    float center[3];                /**< Center of the mesh bounds */
-    uint32_t history;               /**< First history word of its page, UINT32_MAX for none */
-    float extent[3];                /**< Half size of the mesh bounds */
-    uint32_t list;                  /**< 1 when first indexes the slot lists, 0 for a range */
-    uint32_t mask;                  /**< Frustums of its group that draw a parallel job */
-    uint32_t fixture;               /**< 1 for a batch of LightFixture shapes: a frustum with a
-                                     *   light inside the world box of an instance skips it */
-    uint32_t exclude;               /**< Page slot plus one of the instance no frustum of the
-                                     *   group draws, the shape of a planar reflection, 0 for
-                                     *   none */
-    uint32_t reach;                 /**< Bits of the float world distance the vertices of a
-                                     *   batch with a WindSway move at most, which the world box
-                                     *   of each instance grows by; 0 for other batches */
-    float range[4];                 /**< DrawRange near, far and fade of the batch, all 0 for
-                                     *   none: the instances out of range from the camera of the
-                                     *   uniforms are culled; w the owner code of the batch
-                                     *   (box_render_batch_t.area), in a level job the levels it
-                                     *   adds to the level the camera picks, without a crossfade */
-} box_gpu_cull_job_t;
-
-/** Workgroups along x of a cull_lod dispatch at most; each one strides over the instances */
-#define BOX_GPU_CULL_LOD_PARTS (256)
-
-/** Jobs of a cull_lod dispatch at most, its workgroups along y: the WebGPU dispatch size limit */
-#define BOX_GPU_CULL_LOD_JOBS (65535)
-
-/** A job of the cull_lod dispatch: sorts the instances one draw of a cull view kept in a phase
- * into the runs of its levels (cull_lod of cull.wgsl). Uses the fields of a job as follows.
- *
- * first is the first visible entry of the draw, count its instances at most, args its draw
- * arguments, center and extent the bounds of its mesh, mask its levels; base is the first
- * visible entry of its level runs, history the entries of a run and list the first draw
- * arguments of its levels. fixture is the first merged arguments plus one, 0 for none, and for
- * a late job exclude is the first entry of the early runs plus one and reach their entries, which
- * it appends to at the merged count. range is the DrawRange of a batch with one, whose passes
- * dither, so its instances crossfade between levels (LodSettings.fade); 0 for the others. */
-typedef struct box_gpu_cull_lod_job_t {
-    box_gpu_cull_job_t job;         /**< The job as the shader reads it */
-    int32_t group;                  /**< Index of its cull group */
-    bool late;                      /**< Runs after the late cull phase */
-    uint32_t page;                  /**< Page that holds the visible slots of the draw */
-    uint32_t buffer;                /**< Handle of the instance page of the draw */
-} box_gpu_cull_lod_job_t;
-
-/** One cull_lod dispatch over consecutive level jobs of a cull group and phase that share a
- * page and an instance page */
-typedef struct box_gpu_cull_lod_t {
-    int32_t group;                  /**< Index of the cull group */
-    bool late;                      /**< Phase of its jobs */
-    uint32_t page;                  /**< Page of its jobs */
-    uint32_t buffer;                /**< Instance page of its jobs, bound as group 1 */
-    uint32_t first;                 /**< Its first job in lod_jobs */
-    uint32_t count;                 /**< Its jobs, the workgroups along y */
-    uint32_t parts;                 /**< Workgroups along x */
-    uint32_t uniform;               /**< Byte offset of its uniforms */
-} box_gpu_cull_lod_t;
-
-/** A frustum of a cull group in the uniforms, as in Frustum of cull.wgsl */
-typedef struct box_gpu_cull_frustum_t {
-    vec4 planes[6];                 /**< World space planes, inside where non negative */
-    vec4 clip_w;                    /**< Row of the view projection that gives clip w */
-    vec4 size;                      /**< Pixels per unit at w 1, smallest size, w guard, unused */
-    uint32_t flags[4];              /**< Index of its counters, its flags, the first vec4 of
-                                     *   its portal visibility block in the portals of the
-                                     *   group (0 for none), one unused */
-    vec4 light;                     /**< World position of the light of a shadow tile, w 1, w 0
-                                     *   for a frustum without a light */
-} box_gpu_cull_frustum_t;
-
-/** A frustum a cull group is built with */
-typedef struct box_gpu_cull_desc_t {
-    ecs_entity_t view;              /**< Entity of the view it culls for, 0 for captures */
-    int32_t slot;                   /**< Slot of the view in the view buffer */
-    int32_t cascade;                /**< Cascade of its shadow map, -1 for the view itself */
-    int32_t index;                  /**< Index of the view in the packet, whose own batches it
-                                     *   draws, -1 for none */
-    uint32_t flags;                 /**< BOX_GPU_CULL_CASTERS, _SIZE, _HISTORY, _BAKE, _EMPTY */
-    bool report;                    /**< Its counts become the CullStatus of the view */
-    box_gpu_cull_frustum_t frustum; /**< Its planes and smallest size */
-    const vec4 *portals;            /**< Portal visibility block of a view that culls by
-                                     *   portals, in the packet, NULL for none */
-    int32_t portal_count;           /**< vec4 of that block */
-    const bool *sunlit;             /**< Per area of the portal index whether the sun lights it,
-                                     *   for a cascade of a view that does not see the outdoors,
-                                     *   whose casters of other areas it skips; NULL for none */
-    int32_t sunlit_count;           /**< Areas of those flags */
-} box_gpu_cull_desc_t;
-
-/** Uniforms of one cull dispatch, as in Cull of cull.wgsl; the frustums of its group are
- * bound next to them */
-typedef struct box_gpu_cull_uniforms_t {
-    uint32_t jobs[4];               /**< First job, jobs, phase, frustum of an ordered dispatch */
-    mat4 view_proj;                 /**< World to clip space of the view */
-    uint32_t hiz[4];                /**< Pyramid width, height and levels, 0 levels for none */
-    uint32_t scan[4];               /**< Table entries, their count, workgroup list, workgroups */
-    float camera[4];                /**< World position of the camera that picks the levels of
-                                     *   detail and that the draw ranges are measured from, w 1,
-                                     *   w 0 for a group without a camera, which culls no
-                                     *   instance by its range */
-    float lod[4];                   /**< LodSettings.fade, then the distance at which level i
-                                     *   starts for levels 1 to 3, LodSettings.distances */
-    int32_t origin[4];              /**< The render origin, which the world positions are
-                                     *   relative to, as box_gpu_origin_split packs it */
-} box_gpu_cull_uniforms_t;
-
-/** The frustums one pass of the cull shader tests together: a view of a target and the
- * cascades of its shadows, frustum 0 being the view, or the frustum of probe captures */
-typedef struct box_gpu_cull_group_t {
-    int32_t slot;                   /**< Slot of its view in the view buffer */
-    int32_t first_view;             /**< First of its cull views */
-    int32_t view_count;             /**< Its cull views, at most BOX_GPU_CULL_GROUP_VIEWS */
-    int32_t first_dispatch;         /**< First of its dispatches */
-    int32_t dispatch_count;         /**< Its dispatches, parallel jobs and ordered ones */
-    uint32_t frustums;              /**< Byte offset of its frustums in the uniform buffer */
-    uint32_t portals;               /**< Byte offset of the portal visibility blocks of its
-                                     *   frustums in the uniform buffer, 0 without any */
-    bool occlusion;                 /**< A frustum has a history: an early and a late phase */
-    box_gpu_cull_uniforms_t base;   /**< Uniforms of its view: view projection and pyramid */
-    WGPUBindGroup history;          /**< History and pyramid of its view, or the empty ones */
-} box_gpu_cull_group_t;
-
-/** What a view culled in a target, kept until its counters are read back */
-typedef struct box_gpu_cull_record_t {
-    ecs_entity_t view;              /**< Entity of the view */
-    int32_t tested;                 /**< Instances it tested */
-    int32_t untested;               /**< Instances of the batches it skipped by their bounds
-                                     *   without testing them, frustum culled */
-    int32_t skipped;                /**< Batches it skipped by their bounds */
-    int32_t casters_skipped;        /**< Batches its cascades skipped by their bounds */
-    uint32_t counter;               /**< Index of its counters */
-} box_gpu_cull_record_t;
-
-/** The transmissive instances of a view in a frame and how many of them its cull pass kept */
-typedef struct box_gpu_cull_glass_t {
-    ecs_entity_t view;              /**< Entity of the view */
-    int64_t frame;                  /**< Frame of the packet */
-    int32_t tested;                 /**< Transmissive instances the view tested */
-    int32_t visible;                /**< Those its cull pass drew */
-    int32_t first;                  /**< First of its draw arguments in glass_args of a copy */
-    int32_t count;                  /**< Its draw arguments there */
-} box_gpu_cull_glass_t;
-
-/** A copy of the cull counters of a target on its way back to the main thread */
-typedef struct box_gpu_cull_readback_t {
-    WGPUBuffer buffer;              /**< Mappable copy of the counters */
+/** A mappable copy of what passes of the backend wrote, on its way back to the main thread */
+typedef struct box_gpu_readback_t {
+    WGPUBuffer buffer;              /**< The MapRead and CopyDst copy */
     uint64_t size;                  /**< Bytes of the buffer */
-    uint64_t used;                  /**< Bytes copied into it */
-    int32_t state;                  /**< Free, copied, mapping, mapped or failed */
-    int64_t frame;                  /**< Frame of the packet */
-    ecs_vec_t records;              /**< box_gpu_cull_record_t of the views */
-    uint64_t stamp_offset;          /**< Byte offset of the timestamps after the counters */
-    uint32_t stamps;                /**< Timestamp pairs of its cull passes, 0 for none */
-    ecs_vec_t view_args;            /**< uint32_t, draw arguments the views drew with */
-    ecs_vec_t shadow_args;          /**< uint32_t, draw arguments the cascades drew with */
-    ecs_vec_t glass;                /**< box_gpu_cull_glass_t of the views with transmissive
-                                     *   draws, visible not yet counted */
-    ecs_vec_t glass_args;           /**< uint32_t, draw arguments of those draws, by view */
-    uint64_t args_offset;           /**< Byte offset of the draw arguments after the timestamps */
-    uint32_t args_words;            /**< Words of draw arguments copied, 0 for none */
-} box_gpu_cull_readback_t;
+    uint64_t used;                  /**< Bytes copied into it, the bytes mapped */
+    int32_t state;                  /**< box_gpu_readback_state_t */
+    int64_t frame;                  /**< Frame of the packet it was copied in */
+} box_gpu_readback_t;
 
 /** The cluster buffer of a view in a target and the read back of the entries its pass allocated */
 typedef struct box_gpu_cluster_t {
@@ -1405,13 +611,6 @@ typedef struct box_gpu_cluster_t {
                                      *   fewer lights or probes than reach, warned once */
 } box_gpu_cluster_t;
 
-/** The material group of a batch found earlier in a packet (box_gpu_forward_group) */
-typedef struct box_gpu_forward_memo_t {
-    uint64_t stamp;                 /**< gpu->forward_stamp when it was found */
-    uint32_t rendering;             /**< Target being rendered then, whose image no batch samples */
-    WGPUBindGroup group;            /**< The group */
-} box_gpu_forward_memo_t;
-
 /** The bytes the backend last wrote to a range of a buffer that only it writes, kept so that
  * writing the same bytes again is skipped: every write on the queue allocates a staging buffer */
 typedef struct box_gpu_written_t {
@@ -1420,132 +619,6 @@ typedef struct box_gpu_written_t {
     uint64_t capacity;              /**< Bytes data holds */
     uint64_t offset;                /**< Byte offset of the range in the buffer */
 } box_gpu_written_t;
-
-/** Visible slots and slot lists of a group of draws, each bound whole as storage */
-typedef struct box_gpu_cull_page_t {
-    WGPUBuffer visible;             /**< Slots of the visible instances of its draws */
-    WGPUBuffer lists;               /**< Slots of its listed jobs in draw order */
-    WGPUBuffer scan;                /**< Masks, counts and offsets of the workgroups culling it */
-    uint64_t visible_size;          /**< Bytes of the visible buffer */
-    uint64_t lists_size;            /**< Bytes of the list buffer */
-    uint64_t scan_size;             /**< Bytes of the scan buffer */
-    uint32_t scan_used;             /**< Scan words its parallel dispatches and tables use */
-    uint32_t table_base;            /**< First scan word of its tables */
-    ecs_vec_t table_data;           /**< uint32_t, its tables and workgroup lists */
-    ecs_vec_t list_data;            /**< uint32_t, the slot lists of the target */
-    box_gpu_written_t table_written; /**< Tables last written to the scan buffer */
-    box_gpu_written_t list_written; /**< Slot lists last written to the list buffer */
-    uint32_t used;                  /**< Visible slots its draws use in the target */
-    WGPUBindGroup group;            /**< Binds the shared buffers and its own */
-} box_gpu_cull_page_t;
-
-/** Slots of one page of visible slots or history words: the 128 MiB storage binding every
- * WebGPU device supports, in 4 byte words */
-#define BOX_GPU_CULL_WINDOW ((uint32_t)((128u << 20) / sizeof(uint32_t)))
-
-/** Copies of the cull counters in flight at most */
-#define BOX_GPU_CULL_READBACKS (4)
-
-/** A batch of the packet in the order a cull group adds its draws */
-typedef struct box_gpu_cull_sort_t {
-    int32_t phase;                  /**< Phase of the batch, see box_gpu_cull_phase */
-    int32_t batch;                  /**< Index of the batch in the packet */
-    int32_t run;                    /**< Index of the run of an ordered batch in the packet, -1
-                                     *   for a batch drawn whole */
-    uint64_t state;                 /**< Pipeline state of an opaque mesh batch, else 0 */
-    uint64_t material;              /**< Hash of its material group, else 0 */
-} box_gpu_cull_sort_t;
-
-/** Cull pass state: the frustums, draws and buffers of the target being rendered */
-typedef struct box_gpu_cull_t {
-    WGPUBindGroupLayout layout;     /**< Bind group layout of the cull pass */
-    WGPUBindGroupLayout history_layout; /**< Binds the history and pyramid of a cull view */
-    WGPUPipelineLayout pipeline_layout; /**< Pipeline layout of the cull pass */
-    WGPUComputePipeline parallel;   /**< Tests one instance per invocation, NULL without shader */
-    WGPUComputePipeline ordered;    /**< Tests one job per invocation, keeping slot order */
-    WGPUComputePipeline scan;       /**< Turns the workgroup counts of a dispatch into offsets */
-    WGPUComputePipeline write;      /**< Writes the drawn slots of a dispatch at their offsets */
-    WGPUComputePipeline lod;        /**< Sorts the drawn slots of a draw into its levels */
-    WGPUBindGroupLayout hiz_first_layout; /**< Binds the depth and the first level */
-    WGPUSampler hiz_sampler;        /**< Nearest, clamping sampler the depth is gathered with */
-    WGPUBindGroupLayout hiz_reduce_layout; /**< Binds a level and the level above it */
-    WGPUPipelineLayout hiz_first_pipeline_layout; /**< Pipeline layout of the first level */
-    WGPUPipelineLayout hiz_reduce_pipeline_layout; /**< Pipeline layout of the other levels */
-    WGPUComputePipeline hiz_first;  /**< Reduces the depth into the first level */
-    WGPUComputePipeline hiz_reduce; /**< Reduces a level into the next */
-    int32_t revision;               /**< Revision of the shader the pipelines were made with */
-    WGPUBuffer uniforms;            /**< box_gpu_cull_uniforms_t per dispatch */
-    WGPUBuffer jobs;                /**< box_gpu_cull_job_t */
-    WGPUBuffer args;                /**< Indexed indirect draw arguments, per draw */
-    WGPUBuffer counters;            /**< Drawn and frustum culled instances per cull view */
-    uint64_t uniforms_size;         /**< Bytes of the uniform buffer */
-    uint64_t jobs_size;             /**< Bytes of the job buffer */
-    uint64_t args_size;             /**< Bytes of the argument buffer */
-    uint64_t counters_size;         /**< Bytes of the counter buffer */
-    box_gpu_written_t uniforms_written; /**< Uniforms last written to the uniform buffer */
-    box_gpu_written_t jobs_written; /**< Jobs last written to the job buffer */
-    ecs_vec_t pages;                /**< box_gpu_cull_page_t, kept between targets */
-    int32_t page_count;             /**< Pages the draws of the target use */
-    bool bound;                     /**< A pass uploaded its buffers and bound its pages */
-    WGPUBuffer empty_history;       /**< History of the cull views without occlusion */
-    WGPUTextureView empty_hiz_view; /**< Pyramid of the cull views without occlusion */
-    WGPUTexture hiz_spare;          /**< Layers written instead of the levels past the last of a
-                                     *   pyramid by a dispatch of BOX_GPU_HIZ_STEP levels */
-    WGPUTextureView hiz_spares[BOX_GPU_HIZ_STEP - 1]; /**< View of each spare layer */
-    WGPUBindGroup empty_group;      /**< Binds the empty history and pyramid */
-    ecs_map_t histories;            /**< View and target key to box_gpu_cull_history_t */
-    ecs_map_t pyramids;             /**< Render size to box_gpu_hiz_t */
-    ecs_map_t frozen;               /**< Frozen view to its box_gpu_hiz_t */
-    int64_t stamp;                  /**< Cull passes begun, ages histories and pyramids */
-    box_gpu_cull_readback_t readbacks[BOX_GPU_CULL_READBACKS]; /**< Counter copies */
-    int64_t triangle_frame;         /**< Frame of the last read back whose triangles counted */
-    ecs_vec_t status;               /**< box_render_cull_status_t, under the lock of the gpu */
-    ecs_vec_t glass;                /**< box_gpu_cull_glass_t, the last counts read back of each
-                                     *   view with transmissive draws (box_gpu_cull_glass_hidden) */
-    int64_t frame;                  /**< Frame of the packet of the target being rendered */
-    ecs_vec_t views;                /**< box_gpu_cull_view_t of the target */
-    ecs_map_t view_index;           /**< Index plus one in views of the first view of each
-                                     *   slot and cascade, by BOX_GPU_CULL_VIEW_KEY */
-    ecs_vec_t draws;                /**< box_gpu_cull_draw_t of the target */
-    ecs_vec_t dispatches;           /**< box_gpu_cull_dispatch_t of the target */
-    ecs_vec_t uniform_data;         /**< Bytes of the uniforms of the dispatches */
-    ecs_vec_t job_data;             /**< box_gpu_cull_job_t of the target */
-    ecs_vec_t arg_data;             /**< uint32_t, the draw arguments before culling */
-    ecs_vec_t order;                /**< uint64_t, instance page and draw of blended draws */
-    ecs_vec_t tables;               /**< box_gpu_cull_table_t of the target */
-    ecs_vec_t runs;                 /**< box_gpu_cull_run_t of the target */
-    ecs_vec_t groups;               /**< box_gpu_cull_group_t of the target */
-    ecs_vec_t entries;              /**< int32_t, the draw of each frustum of a parallel job */
-    ecs_vec_t masks;                /**< uint32_t, the frustums of the group being added that
-                                     *   draw each batch of the packet */
-    ecs_vec_t skips;                /**< uint32_t, the frustums of the group being added that
-                                     *   skip each batch of the packet by its bounds */
-    ecs_vec_t sort;                 /**< box_gpu_cull_sort_t, the batches of the group being
-                                     *   added in the order of their draws */
-    ecs_vec_t frustums;             /**< Frustums of the view being added */
-    ecs_vec_t lod_jobs;             /**< box_gpu_cull_lod_job_t of the target, by group */
-    ecs_vec_t lod_late;             /**< box_gpu_cull_lod_job_t of the late phase of the group
-                                     *   being added, appended after its other jobs */
-    ecs_vec_t lods;                 /**< box_gpu_cull_lod_t of the target */
-    int32_t lod_levels;             /**< Levels of detail of the group being added, 0 for none */
-    uint32_t exclude_page;          /**< Instance page of the instance the jobs of the group
-                                     *   being added leave out, 0 for none */
-    uint32_t exclude_slot;          /**< Its slot in the page */
-    int64_t counting;               /**< History ranges passes, marks the pages counted */
-    WGPUQuerySet stamps;            /**< Begin and end of the cull passes of a target, NULL
-                                     *   without timestamp queries */
-    WGPUBuffer stamp_resolve;       /**< Resolved timestamps, copied into the readback */
-    uint32_t stamp_count;           /**< Timestamps the passes of the target wrote */
-    WGPURenderPassEncoder mesh_pass; /**< Pass the mesh buffers below were bound in */
-    WGPUBuffer mesh_vertices;       /**< Vertex buffer bound at slot 0 of mesh_pass */
-    uint64_t mesh_vertex_offset;    /**< Its offset */
-    WGPUBuffer mesh_visible;        /**< Visible slots bound whole in mesh_pass on a device with
-                                     *   indirect-first-instance, NULL for none */
-    WGPUBuffer mesh_data;           /**< Per vertex data bound at slot 2 of mesh_pass */
-    uint64_t mesh_data_offset;      /**< Its offset */
-    WGPUBuffer mesh_indices;        /**< Index buffer bound in mesh_pass */
-    uint64_t mesh_index_offset;     /**< Its offset */
-} box_gpu_cull_t;
 
 /** Uniforms of a view, written per target because the projection follows its size.
  *
@@ -1648,83 +721,6 @@ typedef struct box_gpu_lens_t {
 _Static_assert(sizeof(box_gpu_view_uniforms_t) <= BOX_GPU_VIEW_STRIDE,
     "the uniforms of a view fit in its stride");
 
-/** The shadow atlas of a scene: the depth texture its spot and point light tiles render into */
-typedef struct box_gpu_atlas_t {
-    WGPUTexture texture;            /**< BOX_GPU_SHADOW_FORMAT, resolution squared */
-    WGPUTextureView view;           /**< 2D view, sampled by the forward pass and rendered into */
-    int32_t resolution;             /**< Edge of the atlas in texels */
-    bool valid;                     /**< Every tile of the last pass rendered, so the tiles that
-                                     *   did not change may be kept; false once created */
-    int32_t revision;               /**< Revision of the shadow shader its tiles rendered with */
-    uint32_t point_shader;          /**< Shadow shader variant its point light tiles rendered
-                                     *   with, 0 for none */
-    int32_t point_revision;         /**< Revision of that variant */
-} box_gpu_atlas_t;
-
-/** Packets a cascade store outlives the last packet that rendered its view */
-#define BOX_GPU_CASCADE_STORE_FRAMES (16)
-
-/** A shadow map: a BOX_GPU_SHADOW_FORMAT texture with a layer per cascade */
-typedef struct box_gpu_shadow_map_t {
-    WGPUTexture texture;            /**< The texture, NULL before it exists */
-    WGPUTextureView array;          /**< Array view, which the shadow lookups sample */
-    WGPUTextureView layers[BOX_RENDER_SHADOW_CASCADES]; /**< View of each layer, which the
-                                     *   casters render into */
-    int32_t resolution;             /**< Edge of a layer in texels, 0 before it exists */
-    int32_t cascades;               /**< Layers */
-} box_gpu_shadow_map_t;
-
-/** Uniform blocks of BOX_GPU_CASCADE_STRIDE bytes the shadow passes bind one of through
- * shadow_layout at a dynamic offset (box_gpu_shadow_blocks_upload) */
-typedef struct box_gpu_shadow_blocks_t {
-    WGPUBuffer buffer;              /**< The blocks, NULL before the first upload */
-    box_gpu_group_t group;          /**< Binds a block of the buffer */
-    ecs_vec_t data;                 /**< uint8_t, the bytes of the blocks of the packet */
-    int32_t capacity;               /**< Blocks the buffer holds */
-    box_gpu_written_t written;      /**< Bytes last written to the buffer */
-} box_gpu_shadow_blocks_t;
-
-/** The shadow map of a view that keeps cascades between frames (box_render_view_shadows_t.reuse):
- * its own, so no other view renders into it, with the cascade each layer was rendered with */
-typedef struct box_gpu_cascade_store_t {
-    ecs_entity_t view;              /**< The view entity */
-    box_gpu_shadow_map_t map;       /**< The shadow map, sampled by the forward pass */
-    WGPUTexture casters;            /**< Copy of the layers the grass casts into with only the
-                                     *   casters, restored before the grass draws again */
-    box_render_cascade_t fits[BOX_RENDER_SHADOW_CASCADES]; /**< Cascade each layer rendered
-                                     *   with, or renders with in the packet, relative to the
-                                     *   render origin of the backend */
-    uint32_t valid;                 /**< Mask of the layers that hold the render of their fit */
-    uint32_t casters_valid;         /**< Mask of the layers whose casters the copy holds */
-    mat4 proj;                      /**< Projection of the view the fits were made with */
-    int32_t revision;               /**< Revision of the shadow shader the layers rendered with */
-    uint32_t sunlit;                /**< Key of the areas whose casters the layers rendered
-                                     *   (box_render_view_t.sunlit_key) */
-    int64_t frame;                  /**< Frame of the last packet that rendered the view */
-} box_gpu_cascade_store_t;
-
-/** The cascades of a view of the target being drawn */
-typedef struct box_gpu_cascade_slot_t {
-    int32_t store;                  /**< Index of its cascade store, -1 for the shared map */
-    uint32_t renders;               /**< Mask of the cascades that render in the packet */
-    uint32_t live;                  /**< Mask of the cascades the grass casts into */
-    uint32_t grass;                 /**< Mask of the cascades that keep their casters, restored
-                                     *   from the copy of the store, and render only the grass */
-} box_gpu_cascade_slot_t;
-
-#define BOX_GPU_ATLAS_FRUSTUM(tile, octant) ((tile) * BOX_RENDER_SHADOW_OCTANTS + (octant))
-
-/** A draw of the casters of a tile of the last packet, read by box_render_gpu_cull_tile */
-typedef struct box_gpu_atlas_read_t {
-    int32_t tile;                   /**< Index of the tile in the shadow tiles of the packet */
-    uint32_t args;                  /**< Index of its draw arguments */
-    uint32_t count;                 /**< Instances it tested */
-} box_gpu_atlas_read_t;
-
-/** Bytes of the tile records of a shadow atlas, the uniform array the forward pass binds */
-#define BOX_GPU_ATLAS_TILES_SIZE \
-    ((uint64_t)BOX_RENDER_SHADOW_TILES * sizeof(box_render_shadow_record_t))
-
 /** Binding of the planet light table in the view group, PlanetLight of planet_light.wgsl per
  * planet light slot */
 #define BOX_GPU_PLANET_LIGHTS_BINDING (22)
@@ -1744,22 +740,28 @@ typedef struct box_gpu_atlas_read_t {
 #define BOX_GPU_RIPPLES_FOAM_BINDING (26)
 
 /** Binding of the view group of the velocity of the field of WaterRipples of the scene of the
- * view, a read-only rgba32float storage texture in the addressing of the heights, water_ripple_flow of
- * mesh_extended.wgsl: the world velocity of the water of a cell (xy) and its velocity relative
- * to the frame of the field (zw); the 1x1 zero texture without one. */
+ * view, a read-only rgba32float storage texture in the addressing of the heights,
+ * water_ripple_flow of mesh_extended.wgsl.
+ *
+ * The world velocity of the water of a cell (xy) and its velocity relative to the frame of the
+ * field (zw); the 1x1 zero texture without one. */
 #define BOX_GPU_RIPPLES_FLOW_BINDING (27)
 
 /** Binding of the view group of the slopes of the spectrum of WaterSpectrum of the scene of the
  * view, an rgba16float 2D array with mips sampled through the cookie sampler (binding 18),
- * water_spectrum of mesh_extended.wgsl: a layer per cascade of the slope along X and Z, the
- * height and the square of the slope; a 1x1 zero array without one. Its record is in the View
- * uniform (spectrum_a, spectrum_b, spectrum_c). */
+ * water_spectrum of mesh_extended.wgsl.
+ *
+ * A layer per cascade of the slope along X and Z, the height and the square of the slope; a 1x1
+ * zero array without one. Its record is in the View uniform (spectrum_a, spectrum_b,
+ * spectrum_c). */
 #define BOX_GPU_SPECTRUM_BINDING (28)
 
 /** Binding of the view group of the integrated froxel grid of the fog volumes of the view
  * (gpu_fog_volume.c), a 3D texture sampled through the aerial perspective sampler (binding 10),
- * fog_grid of fog_blend.wgsl, which blended draws fog themselves with; a texel of no light and
- * full transmittance without one. Its slicing is in the View uniform (fog_grid, fog_range). */
+ * fog_grid of fog_blend.wgsl, which blended draws fog themselves with.
+ *
+ * A texel of no light and full transmittance without one. Its slicing is in the View uniform
+ * (fog_grid, fog_range). */
 #define BOX_GPU_FOG_GRID_BINDING (29)
 
 /** Bindings of the view group, the highest binding plus one */
@@ -1791,127 +793,6 @@ typedef struct box_gpu_planet_light_t {
 #define BOX_GPU_PLANET_LIGHTS_SIZE \
     ((uint64_t)BOX_RENDER_PLANET_LIGHT_MAX * sizeof(box_gpu_planet_light_t))
 
-/** Uniforms of a probe volume, as Volume of etc/shaders/include/probes.wgsl, followed by the
- * frame of an area grid as AreaVolume reads it */
-typedef struct box_gpu_volume_uniforms_t {
-    float origin[4];                /**< First probe, w is the spacing */
-    uint32_t size[4];               /**< Probes per axis, w is 1 when views sample the probes, 2
-                                     *   for an area grid in the frame of its rows */
-    float rows[3][4];               /**< World to grid frame rows of an area grid */
-    float area[4];                  /**< Its area in the shading block, portals, blend */
-    float portals[BOX_RENDER_AREA_PORTALS * BOX_RENDER_AREA_PORTAL][4]; /**< Its portals */
-} box_gpu_volume_uniforms_t;
-
-/** A bind group of a probe volume with an area grid that views sample with it */
-typedef struct box_gpu_volume_pair_t {
-    const struct box_gpu_volume_t *scene; /**< Volume of the scene, or the 1x1x1 volume */
-    uint32_t scene_buffer;          /**< Its probe buffer */
-    const struct box_gpu_volume_t *area; /**< The area grid */
-    uint32_t area_buffer;           /**< Its probe buffer */
-    WGPUBindGroup group;            /**< The group, as group 3 */
-} box_gpu_volume_pair_t;
-
-/** An irradiance probe volume: grid uniforms, two buffers with the SH of every probe, which
- * the passes of a bake read and write in turn, the validity mask and the visibility maps */
-typedef struct box_gpu_volume_t {
-    WGPUBuffer grid;                /**< box_gpu_volume_uniforms_t */
-    WGPUBuffer probes[2];           /**< BOX_RENDER_ZH3_VECTORS vec4 per probe */
-    WGPUBuffer valid;               /**< A byte per cell, a bit per corner probe views sample */
-    WGPUBuffer visibility;          /**< BOX_GPU_VISIBILITY_TEXELS packed halves per probe */
-    uint32_t count;                 /**< Probes of the volume */
-    float spacing;                  /**< World units between neighbouring probes */
-    double origin[3];               /**< World position of the first probe, relative to the
-                                     *   origin of the world */
-    uint32_t size[3];               /**< Probes per axis */
-    bool turned;                    /**< An area grid in the frame of its rows, its origin in
-                                     *   that frame */
-    box_gpu_volume_uniforms_t frame; /**< rows, area and portals of an area grid */
-    WGPUBindGroup group[2];         /**< Binds the grid, a probe buffer, the mask and the
-                                     *   visibility as group 3 */
-} box_gpu_volume_t;
-
-/** Format of the reflection probe cubemaps, the smallest one that is filterable and writable
- * as a storage texture on core WebGPU everywhere */
-#define BOX_GPU_REFLECT_FORMAT (WGPUTextureFormat_RGBA16Float)
-
-/** Face edge in texels of the last prefiltered mip level of a reflection cubemap at least */
-#define BOX_GPU_REFLECT_MIN_MIP (4)
-
-/** What a cube array is created with */
-typedef struct box_gpu_reflect_desc_t {
-    uint32_t resolution;            /**< Face edge of mip 0 in texels */
-    uint32_t cubes;                 /**< Cubemap slots */
-    bool source;                    /**< A full mip chain down to 1 texel, else down to
-                                     *   BOX_GPU_REFLECT_MIN_MIP texels */
-    uint64_t sh_size;               /**< Bytes of the SH buffer, 0 for none */
-    WGPUBufferUsage sh_usage;       /**< Usage of the SH buffer */
-    uint64_t visibility_size;       /**< Bytes of the visibility buffer, 0 for none */
-} box_gpu_reflect_desc_t;
-
-/** Cubemap array of the reflection probes of a scene: 6 layers per slot, mip 0 the mirror and
- * each higher mip level down to BOX_GPU_REFLECT_MIN_MIP texels the GGX prefiltered radiance of
- * a rougher surface, with the L2 SH irradiance of each slot.
- *
- * The source cubes the prefilter of a chunk samples are one too, with a full box filtered mip
- * chain and no SH. */
-typedef struct box_gpu_reflect_t {
-    WGPUTexture texture;            /**< The texture, BOX_GPU_REFLECT_FORMAT */
-    WGPUTextureView cube;           /**< Cube array view of every mip level */
-    WGPUTextureView *levels;        /**< 2D array view of every layer of each mip level */
-    WGPUBuffer sh;                  /**< BOX_RENDER_SH_COEFFICIENTS vec4 per slot, in the basis
-                                     *   and order of mesh.wgsl, NULL for source cubes */
-    WGPUBuffer visibility;          /**< Visibility maps the projection writes besides the SH,
-                                     *   unused, NULL for source cubes */
-    uint32_t resolution;            /**< Face edge of mip 0 in texels */
-    uint32_t cubes;                 /**< Cubemap slots */
-    uint32_t mips;                  /**< Mip levels */
-} box_gpu_reflect_t;
-
-/** A level of the uniforms of a sampled terrain (TerrainSampleLevel of terrain_sample.wgsl),
- * 32 bytes */
-typedef struct box_gpu_terrain_sample_level_t {
-    int32_t whole[2];               /**< Absolute x and z of the corner of the window of the
-                                     *   level, whole meters */
-    float rest[2];                  /**< The rest of the corner below a meter */
-    float size;                     /**< Edge of a tile of the level in meters */
-    float morph[2];                 /**< Distances of the focus from the center of a tile where
-                                     *   its morph starts and ends */
-    uint32_t first;                 /**< Index of the first cell of the level in the grid */
-} box_gpu_terrain_sample_level_t;
-
-/** The uniforms of a sampled terrain (TerrainSampleParams of terrain_sample.wgsl), 640 bytes */
-typedef struct box_gpu_terrain_sample_params_t {
-    uint32_t counts[4];             /**< Levels, cells along an edge of a window, vertices along
-                                     *   an edge of a tile, foci */
-    uint32_t layout[4];             /**< Floats of a row of the heights of a slot, floats of a
-                                     *   slot, texels along an edge of the masks of a tile (0
-                                     *   without masks), cells across the mask atlas */
-    int32_t origin_whole[4];        /**< World x and z of the frame of the terrain, whole
-                                     *   meters, then 1 when the terrain is bounded */
-    float origin[4];                /**< The rest of x and z, the extent of a bounded terrain and
-                                     *   the y of the frame of the terrain relative to the render
-                                     *   origin */
-    float foci[4][4];               /**< Two foci per vec4, x and z relative to the corner of the
-                                     *   window of level 0 */
-    box_gpu_terrain_sample_level_t levels[BOX_RENDER_TERRAIN_LEVELS]; /**< The levels */
-} box_gpu_terrain_sample_params_t;
-
-/** The bindings of a terrain with TerrainSampled (box_gpu_terrain_samples) */
-typedef struct box_gpu_terrain_sample_t {
-    WGPUBuffer params;              /**< Uniform buffer of the params */
-    WGPUBuffer grid;                /**< Storage buffer of the cells */
-    uint64_t grid_size;             /**< Bytes of grid */
-    box_gpu_terrain_sample_params_t written; /**< The params params holds */
-    uint32_t *cells;                /**< The cells grid holds */
-    int32_t cell_count;             /**< Cells in cells */
-    WGPUBindGroup group;            /**< The bind group of terrain_sample_layout */
-    WGPUBuffer group_heights;       /**< Surface assets the group binds, a reference held so
-                                     *   a buffer made again never has its address */
-    WGPUTextureView group_masks;    /**< Mask atlas view the group binds, a reference held */
-    WGPUBuffer group_grid;          /**< Grid the group binds, a reference held */
-    int64_t frame;                  /**< Frame of the last packet that sampled the terrain */
-} box_gpu_terrain_sample_t;
-
 /** The webgpu backend: device, shared objects and targets */
 typedef struct box_gpu_t {
     WGPUInstance instance;          /**< The instance */
@@ -1938,6 +819,10 @@ typedef struct box_gpu_t {
     ecs_map_t materials;            /**< Key hash to the first box_gpu_material_t */
     ecs_vec_t mips;                 /**< uint32_t, textures whose mip levels are not generated */
     uint32_t texture_serial;        /**< Serial of the last image written into a texture */
+    uint32_t texture_generation;    /**< Generation of the last texture object created or
+                                     *   destroyed, which the bind group caches compare */
+    uint32_t blend_serial;          /**< texture_serial when the blend arrays last compared the
+                                     *   images of their sources */
     WGPUBindGroupLayout blend_layout; /**< Bind group layout of the texture_blend variant */
     WGPUTextureView blend_flat_heights; /**< One slice array view of white, the heights a blend
                                      *   with a contrast of 0 binds and does not sample */
@@ -1952,37 +837,11 @@ typedef struct box_gpu_t {
     WGPUPipelineLayout layer_mesh_layout; /**< mesh_layout with layer_layout */
     WGPUPipelineLayout blend_layer_mesh_layout; /**< mesh_layout with blend_layer_layout */
     WGPUBuffer layer_none;          /**< Zero TextureLayer of the slots without a layer */
-    WGPUBindGroupLayout terrain_bake_layout; /**< Group 3 of the terrain bake pipelines: the
-                                     *   terrain indices and the parameters of a bake, made on
-                                     *   first use */
-    WGPUPipelineLayout terrain_bake_layouts[2]; /**< Pipeline layouts of the terrain bakes of
-                                     *   the blend and the blend layers variants */
-    WGPUBuffer terrain_bake_params; /**< Parameters of the bakes of a packet, one per draw at
-                                     *   a dynamic offset */
-    uint64_t terrain_bake_params_size; /**< Bytes of terrain_bake_params */
-    WGPUBuffer terrain_bake_index;  /**< Terrain indices of the bakes of a packet */
-    uint64_t terrain_bake_index_size; /**< Bytes of terrain_bake_index */
-    WGPUBuffer terrain_bake_slots;  /**< Instance slots of the bakes of a packet */
-    uint64_t terrain_bake_slots_size; /**< Bytes of terrain_bake_slots */
-    WGPUTexture terrain_bake_scratch; /**< Image the bakes of a packet render into before
-                                     *   they are copied into the bake atlases, which the
-                                     *   material groups of the bakes sample */
-    WGPUTextureView terrain_bake_scratch_layers[3]; /**< View of each layer of the scratch */
-    uint32_t terrain_bake_scratch_texels; /**< Texels of the bakes of a cell of the scratch */
-    uint32_t terrain_bake_scratch_columns; /**< Cells across the scratch */
-    WGPUTextureView terrain_bake_empty_view; /**< One texel array the terrain blends without a
-                                              *   bake atlas bind */
     box_gpu_layer_buffer_t *layer_buffers; /**< Buffers of the layer entities */
     box_gpu_layer_group_t *layer_groups; /**< Bind groups of the TextureLayers batches */
-    uint64_t blend_bytes;           /**< Bytes of the blend arrays */
     int64_t blend_frame;            /**< Packets the blend caches have seen */
-    ecs_vec_t blend_hints;          /**< box_gpu_blend_group_t*, the blend group the batch at
-                                     *   each index of the last packets drew with, compared
-                                     *   before the groups are searched */
-    ecs_vec_t layer_hints;          /**< box_gpu_layer_group_t*, the same for the layers groups */
-    ecs_vec_t forward_memo;         /**< box_gpu_forward_memo_t per batch of the packet: the
-                                     *   group box_gpu_forward_group found for it, valid while its
-                                     *   stamp is forward_stamp */
+    struct box_gpu_batches_t *batches; /**< What the batches of the packet resolved to, with
+                                     *   the groups they drew with (gpu_batch.h) */
     uint64_t forward_stamp;         /**< Changes with every packet and whenever a material, blend
                                      *   or layers group is released or bound again */
     int32_t blend_alive;            /**< Blend groups, layers groups and layer buffers alive */
@@ -1994,111 +853,41 @@ typedef struct box_gpu_t {
                                      *   groups keep checking their arrays */
     uint32_t mesh_serial;           /**< Mesh creates, replacements and destroys applied, which
                                      *   the caches keyed on a mesh compare */
-    box_render_terrain_height_t *terrain_tiles; /**< The terrain tiles of the last packet whose
-                                     *   heights and masks were walked (box_gpu_terrain_heights) */
-    int32_t terrain_tile_count;     /**< Tiles in terrain_tiles, -1 before the first walk */
-    uint32_t terrain_tile_textures; /**< Texture serial of the backend after that walk */
-    uint32_t terrain_tile_meshes;   /**< Mesh serial of the backend at that walk */
     WGPUPipelineLayout mesh_layout; /**< Pipeline layout of the forward pass */
     WGPUBindGroupLayout prepass_empty_layout; /**< An empty bind group layout */
     WGPUBindGroup prepass_empty;    /**< The empty bind group of prepass_empty_layout */
-    WGPUBindGroupLayout volume_layout; /**< Binds the probe volume and the area grid a view
-                                     *   samples */
-    ecs_map_t volumes;              /**< Handle to box_gpu_volume_t */
-    ecs_vec_t volume_pairs;         /**< box_gpu_volume_pair_t, groups of a volume with an area
-                                     *   grid, released when a volume is */
-    box_gpu_volume_t *no_volume;    /**< 1x1x1 volume of the views that use the hemisphere */
-    ecs_map_t reflections;          /**< Handle to box_gpu_reflect_t */
-    WGPUBindGroupLayout reflect_store_layout; /**< Binds a face atlas and mip 0 of a cube array */
-    WGPUPipelineLayout reflect_store_pipeline_layout; /**< Pipeline layout of the store */
-    WGPUComputePipeline reflect_store; /**< Store pipeline, NULL until the bake shader exists */
-    WGPUBindGroupLayout reflect_mip_layout; /**< Binds two mip levels of a cube array */
-    WGPUPipelineLayout reflect_mip_pipeline_layout; /**< Pipeline layout of the mip pass */
-    WGPUComputePipeline reflect_mip; /**< Mip pipeline, NULL until the bake shader exists */
-    WGPUBindGroupLayout reflect_prefilter_layout; /**< Binds the source cubes and a mip level */
-    WGPUPipelineLayout reflect_prefilter_pipeline_layout; /**< Pipeline layout of the prefilter */
-    WGPUComputePipeline reflect_prefilter; /**< Prefilter pipeline, NULL until the bake shader
-                                            *   exists */
-    WGPUSampler reflect_sampler;    /**< Trilinear sampler of the source cubes */
-    box_gpu_reflect_t *reflect_source; /**< Source cubes of a chunk, NULL before the first */
-    box_gpu_reflect_t *no_reflection; /**< One black slot, bound by views without probes */
-    ecs_map_t forward;              /**< Forward and depth prepass pipelines by shader, format,
-                                     *   blend, back face, alpha test, texture blend and depth
-                                     *   mode (box_gpu_forward_key) */
-    ecs_map_t forward_previous;     /**< Forward pipelines of the modules a recompile replaced,
-                                     *   by the same key, drawn with until the pipeline of the
-                                     *   new module of their key exists */
+    struct box_gpu_terrain_t *terrain; /**< Terrain sampling, walks and bakes (gpu_terrain.h) */
+    struct box_gpu_probe_volumes_t *probe_volumes; /**< Irradiance probe volumes (gpu_bake.h) */
+    struct box_gpu_reflections_t *reflections; /**< Reflection probe cubemaps and their passes
+                                     *   (gpu_bake.h) */
+    ecs_map_t forward;              /**< Held box_gpu_pipeline_t, the forward and depth prepass
+                                     *   pipelines by shader, format, blend, back face, alpha
+                                     *   test, texture blend and depth mode
+                                     *   (box_gpu_forward_key), kept from their first request so
+                                     *   a key that is created or failed is not described again */
+    ecs_map_t forward_prewarmed;    /**< Format, scene features and prepass flag of the views
+                                     *   whose pipelines box_gpu_draw_prewarm requested since
+                                     *   the last box_gpu_forward_reset */
+    ecs_map_t forward_previous;     /**< Held box_gpu_pipeline_t, the forward pipelines of the
+                                     *   modules a recompile replaced, by the same key, drawn
+                                     *   with until the pipeline of the new module of their key
+                                     *   exists */
+    struct box_gpu_lights_t *lights; /**< Cluster pass and the light bindings of the views
+                                     *   without lights (gpu_light.h) */
     WGPUBuffer view_buffer;         /**< Uniforms of the views of a target */
     int32_t view_capacity;          /**< Views the view buffer holds */
-    WGPUBindGroupLayout cluster_layout; /**< Bind group layout of the cluster pass */
-    WGPUPipelineLayout cluster_pipeline_layout; /**< Pipeline layout of the cluster pass */
-    box_gpu_compute_set_t cluster;  /**< Cluster pipeline */
-    ecs_map_t clusters;             /**< View and target key to box_gpu_cluster_t */
-    uint64_t cluster_entries;       /**< Index entries of the cluster buffers alive */
-    WGPUBuffer no_lights;           /**< Light buffer of a view whose light buffer is missing */
-    WGPUBuffer no_probes;           /**< Reflection probe buffer of a cluster pass without probes */
-    WGPUBuffer no_clips;            /**< Clip buffer of the views while no element clips */
-    WGPUBuffer area_buffer;         /**< Shading blocks of the areas of the views of a target,
-                                     *   BOX_GPU_AREAS_SIZE per slot of the view buffer */
-    int32_t area_capacity;          /**< Views the area buffer holds */
-    WGPUBuffer no_areas;            /**< Zero shading block, bound by views without areas */
-    ecs_vec_t area_views;           /**< const box_render_view_t*, the view of each slot of the
-                                     *   area buffer in this target */
     ecs_vec_t view_data;            /**< Bytes of the view uniforms of a target */
     ecs_vec_t lenses;               /**< box_gpu_lens_t per view slot of the target */
-    ecs_vec_t view_unfogged;        /**< int32_t per view slot, the slot of a copy of its
-                                     *   uniforms whose blended draws are not fogged, which the
-                                     *   draws before the fog in front of its glass bind, -1 for
-                                     *   a view without fog volumes */
-    WGPUBindGroupLayout shadow_layout; /**< Bind group layout of the shadow pass */
-    WGPUPipelineLayout shadow_pipeline_layout; /**< Pipeline layout of the shadow pass: the
-                                     *   cascade, the instance and the material group */
-    WGPURenderPipeline shadow;      /**< Shadow pipeline, NULL until the shader exists */
-    WGPURenderPipeline shadow_cutout; /**< Shadow pipeline of the alpha tested casters */
-    int32_t shadow_revision;        /**< Revision of the shader the pipelines were made with */
-    WGPURenderPipeline shadow_point; /**< Pipeline of the octants of the point light tiles */
-    WGPURenderPipeline shadow_point_cutout; /**< Its pipeline of the alpha tested casters */
-    WGPUPipelineLayout shadow_blend_layout; /**< Pipeline layout of the alpha tested casters
-                                     *   with a TextureBlend: the shadow pass groups and the blend
-                                     *   group, NULL until the first one draws */
-    WGPURenderPipeline shadow_variants[2][BOX_GPU_SHADOW_VARIANTS]; /**< Pipelines made on
-                                     *   first use by box_gpu_shadow_variant, of the cascades and
-                                     *   spot tiles, then of the point light octants */
-    uint32_t shadow_point_shader;   /**< Handle of the shadow shader variant they were made
-                                     *   with, BOX_RENDER_SHADER_SHADOW_CLIP or _SHADOW */
-    int32_t shadow_point_revision;  /**< Revision of that shader */
-    WGPUSampler shadow_sampler;     /**< Comparison sampler of the shadow lookups */
-    WGPUTextureView shadow_empty_view; /**< Shadow map bound by views without shadows */
-    box_gpu_shadow_map_t shadow_map; /**< Shadow map the views render their cascades into */
-    ecs_vec_t cascade_stores;       /**< box_gpu_cascade_store_t, the shadow maps of the views
-                                     *   that keep cascades between frames */
-    ecs_vec_t cascade_slots;        /**< box_gpu_cascade_slot_t of each view slot of a target */
-    box_gpu_shadow_blocks_t cascade_blocks; /**< Cascade matrices of the views of a target,
-                                     *   BOX_RENDER_SHADOW_CASCADES blocks per view slot */
+    ecs_vec_t view_unfogged;        /**< int32_t per view slot: the slot of a copy of its uniforms
+                                     *   with unfogged blended draws, which the draws before the fog
+                                     *   in front of its glass bind; -1 without fog volumes */
     double origin[3];               /**< Render origin of the packet being rendered, which the
                                      *   world data on the GPU is relative to */
-    box_gpu_shadow_map_t capture_shadow; /**< Shadow map of the probe captures, one cascade */
-    box_gpu_shadow_blocks_t capture_blocks; /**< Matrix of the cascade of the captures */
-    ecs_map_t atlases;              /**< Handle to box_gpu_atlas_t, the shadow atlases */
-    WGPUTextureView no_atlas_view;  /**< Atlas bound by views without spot shadows */
-    WGPUBuffer no_tiles;            /**< Zero tile records bound by views without spot shadows */
-    box_gpu_shadow_blocks_t tile_blocks; /**< Tile matrices of the atlases of a packet, one
-                                     *   block per spot light tile and one per octant of a point
-                                     *   light tile */
-    ecs_vec_t atlas_blocks;         /**< int32_t, the first block of each tile of a packet */
-    ecs_vec_t atlas_renders;        /**< bool, whether each tile of a packet renders: its render
-                                     *   flag, or every tile of an atlas that cannot keep them */
-    WGPUPipelineLayout shadow_clear_layout; /**< Pipeline layout without bind groups */
-    WGPURenderPipeline shadow_clear; /**< Writes depth 0 over the viewport with compare always,
-                                     *   which clears a tile of an atlas the pass loads */
-    WGPUBuffer atlas_counts;        /**< Copy of the draw arguments the cull of the tiles of the
-                                     *   last packet wrote, for box_render_gpu_cull_tile */
-    uint64_t atlas_counts_size;     /**< Bytes of that copy */
-    ecs_vec_t atlas_reads;          /**< box_gpu_atlas_read_t, the draws of those tiles */
-    WGPUBindGroupLayout instance_layout; /**< Binds the streams of an instance page: 0
-                                     *   transforms, 1 surface assets, 2 shading, 3 surfaces,
-                                     *   4 material table, 5 frames; forward pass and alpha
-                                     *   tested casters */
+    struct box_gpu_shadows_t *shadows; /**< Shadow pass, shadow maps and atlases
+                                     *   (gpu_shadow.h) */
+    WGPUBindGroupLayout instance_layout; /**< Binds instance page streams: 0 transforms, 1 surface
+                                     *   assets, 2 shading, 3 surfaces, 4 material table, 5 frames;
+                                     *   forward pass and alpha tested casters */
     WGPUBindGroupLayout transform_layout; /**< instance_layout without the shading stream: the
                                      *   cull, the shadow casters and the capture cull */
     WGPUBindGroupLayout material_instance_layout; /**< instance_layout without the frame
@@ -2114,15 +903,9 @@ typedef struct box_gpu_t {
                                      *   the draws before the main thread sent one */
     WGPUBuffer no_water_waves;      /**< A zero wave table, bound by the view groups before
                                      *   the main thread sent one: no waves */
-    box_gpu_cull_t cull;            /**< Cull pass state */
-    WGPUBindGroupLayout scatter_layout; /**< Bind group layout of the scatter pass */
-    WGPUPipelineLayout scatter_pipeline_layout; /**< Pipeline layout of the scatter pass */
-    box_gpu_compute_set_t scatter;  /**< Scatter pipeline */
-    WGPUBindGroupLayout compose_layout; /**< Bind group layout of the compose pass */
-    WGPUPipelineLayout compose_pipeline_layout; /**< Pipeline layout of the compose pass */
-    box_gpu_compute_set_t compose;  /**< Compose pipeline */
-    WGPUBuffer compose_sink;        /**< One writable record, the frame output of the compose of
-                                     *   a mover page without the frame stream */
+    struct box_gpu_cull_t *cull;    /**< Cull pass state (gpu_cull.h) */
+    struct box_gpu_scatter_t *scatter; /**< Scatter pass (gpu_scatter.c) */
+    struct box_gpu_compose_t *compose; /**< Compose pass (gpu_compose.c) */
     ecs_map_t meshes;               /**< Handle to box_gpu_mesh_t */
     ecs_vec_t mesh_pages;           /**< box_gpu_mesh_page_t, the pages of the mesh pool */
     uint64_t mesh_ids;              /**< Last id given to a mesh */
@@ -2137,21 +920,8 @@ typedef struct box_gpu_t {
     int32_t paced_count;            /**< Frames in paced */
     int32_t paced_next;             /**< Entry of paced the next frame writes */
     ecs_map_t buffers;              /**< Handle to box_gpu_buffer_t */
-    WGPUBuffer copy_staging;        /**< Staging buffer of the staged copies of a packet, NULL
-                                     *   until one stages: the smallest power of two from 64 KiB
-                                     *   that holds them, at most BOX_RENDER_COPY_MAX.
-                                     *
-                                     *   Released after BOX_RENDER_COPY_STAGING_FRAMES packets
-                                     *   without staged copies, else shrunk at most once per that
-                                     *   many to what the most a packet among them staged needs */
-    uint64_t copy_staging_size;     /**< Bytes of copy_staging, at most BOX_RENDER_COPY_MAX */
-    uint64_t copy_staging_peak;     /**< Largest staged bytes of a packet since the last check
-                                     *   whether copy_staging shrinks */
-    int32_t copy_staging_frames;    /**< Packets since that check */
-    int32_t copy_staging_idle;      /**< Packets in a row that staged nothing, at most
-                                     *   BOX_RENDER_COPY_STAGING_FRAMES */
-    ecs_vec_t copy_writes;          /**< box_gpu_copy_write_t, scratch of box_gpu_copy */
-    ecs_vec_t copy_modes;           /**< box_gpu_copy_mode_t by copy, scratch of box_gpu_copy */
+    struct box_gpu_copier_t *copier; /**< Staging buffer and scratch of the copies between
+                                     *   buffers (gpu_copy.c) */
     ecs_map_t targets;              /**< Handle to box_gpu_target_t */
     ecs_map_t shaders;              /**< Handle to box_gpu_shader_t */
     ecs_vec_t held_compiles;        /**< box_gpu_compile_t* whose outcome arrived during a
@@ -2170,24 +940,24 @@ typedef struct box_gpu_t {
     bool profile_log;               /**< The BOX_GPU_PROFILE environment variable is set: the
                                      *   passes are timed and their means logged */
     uint64_t buffer_writes;         /**< Writes to buffers, the version of the last one */
-    box_render_gpu_stats_t stats;   /**< Counters read by the main thread */
-    box_render_gpu_stats_t pending; /**< Counter changes not yet published, render thread only */
+    box_render_gpu_stats_t stats;   /**< Counters and gauges read by the main thread */
+    box_render_gpu_counters_t pending; /**< Counter changes not yet published, render thread
+                                     *   only */
+    box_render_gpu_gauges_t gauge;  /**< Gauges not yet published, render thread only */
     ecs_os_thread_id_t thread;      /**< Thread that ran init, the only one using the device */
     uint32_t canvas;                /**< Target presented on the page canvas, 0 for none */
     box_gpu_effects_t *effects;     /**< Effect passes of the views */
     box_gpu_gtao_t *gtao;           /**< Ambient occlusion of the views */
-    ecs_vec_t histories;            /**< box_render_history_t of the views of the targets */
-    ecs_vec_t history_pairs;        /**< box_gpu_history_pair_t*, the history textures of the
-                                     *   temporal passes (gpu_history.c) */
+    struct box_gpu_histories_t *histories; /**< Histories of the views and the history
+                                     *   textures of the temporal passes (gpu_history.c) */
     box_gpu_transmission_t *transmission; /**< Opaque snapshots of transmission */
     box_gpu_portal_stencil_t *portal_stencil; /**< Portal marks of the views */
     uint32_t rendering;             /**< Target that is rendering, materials cannot sample it */
     bool timestamps;                /**< The device has timestamp queries */
     bool clip_distances;            /**< The device has clip distances */
-    bool first_instance;            /**< The device has indirect-first-instance: the arguments of
-                                     *   an indirect draw hold the first visible entry of its
-                                     *   run, so a pass binds the visible slots of a page once
-                                     *   for all its draws instead of once per draw */
+    bool first_instance;            /**< The device has indirect-first-instance: indirect draw
+                                     *   arguments hold the first visible entry of their run, so a
+                                     *   pass binds a page's visible slots once, not per draw */
     box_gpu_bake_t *bake;           /**< Probe captures, created on the first capture */
     box_gpu_atmos_t *atmosphere;    /**< Atmosphere passes */
     ecs_map_t environments;         /**< Handle to box_gpu_environment_t* */
@@ -2202,8 +972,6 @@ typedef struct box_gpu_t {
     box_gpu_star_fields_t *star_fields; /**< Star field draws */
     box_gpu_planets_t *planets;     /**< Planet atmosphere shell draws */
     box_gpu_debug_t *debug;         /**< Debug passes of the views */
-    box_gpu_frustum_t *frustum;     /**< Frozen cameras of the debug passes */
-    box_gpu_cascades_t *cascades;   /**< Shadow cascades of the debug passes */
     box_gpu_planar_t *planar;       /**< Planar reflections of the views */
     struct box_gpu_env_process_t *environment_process; /**< Processing of the environments,
                                                         *   created on first use */
@@ -2225,22 +993,10 @@ typedef struct box_gpu_t {
                                      *   requested, under the lock */
     ecs_vec_t graph_reads;          /**< box_render_texture_read_t, delivered readbacks not yet
                                      *   taken, under the lock */
-    int32_t texture_graph_count;    /**< Texture graphs alive */
-    int32_t texture_graph_programs; /**< Texture graph programs alive */
-    uint64_t texture_graph_pool_bytes; /**< Bytes of the pooled intermediates */
-    uint64_t texture_graph_key_bytes; /**< Bytes of the key images of interpolated graphs */
     uint64_t texture_graph_cached_bytes; /**< Bytes of the cached texture graph values */
-    int32_t texture_graph_cached;   /**< Cached texture graph values */
-    WGPUBindGroupLayout terrain_sample_layout; /**< Bind group layout of a sampled terrain
-                                     *   (terrain_sample.wgsl), compute, vertex and fragment */
-    ecs_map_t terrain_samples;      /**< Terrain entity to its box_gpu_terrain_sample_t, the
-                                     *   terrains the last packet sampled */
-    WGPUBuffer terrain_none_params; /**< Zero params of the sampled terrain of no terrain */
-    WGPUBuffer terrain_none_grid;   /**< Empty grid of the sampled terrain of no terrain */
-    WGPUBindGroup terrain_none;     /**< Binds them, the sampled terrain of terrain 0 */
     bool lost;                      /**< The device was lost, the ring recreates it */
-    bool lose;                      /**< box_render_gpu_lose_device asked to destroy it, under
-                                     *   the lock */
+    bool lose;                      /**< Destroy the device before the next packet, which
+                                     *   loses it as a driver reset does, under the lock */
 } box_gpu_t;
 
 /** Render and compute pipelines of the backend and the workers that create them */

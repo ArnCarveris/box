@@ -8,24 +8,8 @@
 
 #include <core.h>
 #include <bake_bench.h>
+#include "bench_audio.h"
 #include <math.h>
-
-/** A route of a bus to an output with send 0 to a bus, the other sends unused */
-#define BENCH_ROUTE(bus, output, send)\
-    { (bus), (output), { (send), BOX_AUDIO_BUS_NONE, BOX_AUDIO_BUS_NONE, BOX_AUDIO_BUS_NONE },\
-        0, 0 }
-
-/** A route of a bus to an output without sends */
-#define BENCH_OUT(bus, output) BENCH_ROUTE(bus, output, BOX_AUDIO_BUS_NONE)
-
-/** The route of the master, last in an order */
-#define BENCH_MASTER BENCH_OUT(0, BOX_AUDIO_BUS_NONE)
-
-/** Sample rate of the benchmarks */
-#define BENCH_RATE 48000
-
-/** Frames of the sounds */
-#define BENCH_SOUND 48000
 
 /** Mono sound of the benchmarks */
 static float bench_mono[BENCH_SOUND];
@@ -61,9 +45,9 @@ static box_audio_core_t* bench_core(
 {
     static uint8_t bytes[8192];
     box_audio_route_t routes[] = {
-        BENCH_ROUTE(7, 1, 6), BENCH_OUT(6, 2), BENCH_ROUTE(5, 1, 4), BENCH_OUT(4, 1),
-        BENCH_OUT(3, 2), BENCH_OUT(2, 1),
-        BENCH_OUT(1, 0), BENCH_MASTER
+        BOX_AUDIO_ROUTE(7, 1, 6), BOX_AUDIO_ROUTE_OUT(6, 2), BOX_AUDIO_ROUTE(5, 1, 4),
+        BOX_AUDIO_ROUTE_OUT(4, 1), BOX_AUDIO_ROUTE_OUT(3, 2), BOX_AUDIO_ROUTE_OUT(2, 1),
+        BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_MASTER
     };
     box_audio_core_desc_t desc = { .sample_rate = BENCH_RATE };
     box_audio_core_t *core = box_audio_core_new(&desc);
@@ -86,30 +70,6 @@ static box_audio_core_t* bench_core(
     return core;
 }
 
-/** Render quanta of a core until the benchmark ends.
- *
- * @param b The benchmark
- * @param core The core
- */
-static void bench_render(
-    bench_t *b,
-    box_audio_core_t *core)
-{
-    static float left[BOX_AUDIO_CORE_QUANTUM], right[BOX_AUDIO_CORE_QUANTUM];
-    box_audio_event_t events[64];
-    int32_t i;
-    for (i = 0; i < 64; i ++) {
-        box_audio_core_render(core, left, right, BOX_AUDIO_CORE_QUANTUM);
-    }
-
-    bench_set_items(b, BOX_AUDIO_CORE_QUANTUM);
-    while (bench_iter(b)) {
-        box_audio_core_render(core, left, right, BOX_AUDIO_CORE_QUANTUM);
-        box_audio_core_read_events(core, events, 64);
-        bench_keep(left);
-    }
-}
-
 void Mix_voices_64_buses_8(
     bench_t *b)
 {
@@ -117,7 +77,7 @@ void Mix_voices_64_buses_8(
     box_audio_core_t *core;
     bench_sounds(false);
     core = bench_core(BOX_AUDIO_VOICE_MAX);
-    bench_render(b, core);
+    bench_audio_render(b, core);
     box_audio_core_free(core);
 }
 
@@ -128,7 +88,7 @@ void Mix_silent_64_buses_8(
     box_audio_core_t *core;
     bench_sounds(true);
     core = bench_core(BOX_AUDIO_VOICE_MAX);
-    bench_render(b, core);
+    bench_audio_render(b, core);
     box_audio_core_free(core);
 }
 
@@ -139,6 +99,6 @@ void Mix_idle(
     box_audio_core_t *core;
     bench_sounds(false);
     core = bench_core(0);
-    bench_render(b, core);
+    bench_audio_render(b, core);
     box_audio_core_free(core);
 }

@@ -260,23 +260,6 @@ done:
     return;
 }
 
-/** Mix the bits of a 64 bit value (splitmix64 finalizer).
- *
- * @param h The value
- * @return The mixed value
- */
-static uint64_t box_scatter_mix(
-    uint64_t h)
-{
-    h ^= h >> 30;
-    h *= 0xBF58476D1CE4E5B9ull;
-    h ^= h >> 27;
-    h *= 0x94D049BB133111EBull;
-    h ^= h >> 31;
-
-    return h;
-}
-
 /** Hash a lattice cell of a seed for a salt.
  *
  * @param seed The seed
@@ -291,9 +274,9 @@ static uint64_t box_scatter_hash(
     int64_t iz,
     uint32_t salt)
 {
-    uint64_t h = box_scatter_mix((uint64_t)(uint32_t)seed ^ ((uint64_t)salt << 32));
-    h = box_scatter_mix(h ^ ((uint64_t)ix * 0x9E3779B97F4A7C15ull));
-    h = box_scatter_mix(h ^ ((uint64_t)iz * 0xC2B2AE3D27D4EB4Full));
+    uint64_t h = box_random_mix((uint64_t)(uint32_t)seed ^ ((uint64_t)salt << 32));
+    h = box_random_mix(h ^ ((uint64_t)ix * BOX_RANDOM_GOLDEN));
+    h = box_random_mix(h ^ ((uint64_t)iz * 0xC2B2AE3D27D4EB4Full));
 
     return h;
 }
@@ -314,7 +297,7 @@ static double box_scatter_random(
 {
     uint64_t h = box_scatter_hash(ctx->config->seed, ix, iz, salt);
 
-    return (double)(h >> 11) * (1.0 / 9007199254740992.0);
+    return box_random_double(h);
 }
 
 /** Get the position of the candidate of a lattice cell in absolute X and Z.

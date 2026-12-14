@@ -9,6 +9,8 @@
 #define BOX_RENDER_GPU_TEXTURE_BLEND_H
 
 #include "gpu.h"
+#include "packet_terrain.h"
+#include "packet_texture_graph.h"
 
 #ifdef BOX_RENDER_WGPU
 
@@ -191,6 +193,24 @@ uint32_t box_gpu_blend_serial(
     box_gpu_t *gpu,
     uint32_t handle);
 
+/** Get the generation of the texture a blend samples through a handle.
+ *
+ * @param gpu The backend
+ * @param handle Texture handle, 0 for none
+ * @return The generation, 0 for none
+ */
+uint32_t box_gpu_blend_generation(
+    box_gpu_t *gpu,
+    uint32_t handle);
+
+/** Build the slices of the arrays a group binds again whose source image changed, which leaves
+ * the bind groups of the arrays as they are unless an array is made again.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_blend_arrays_refresh(
+    box_gpu_t *gpu);
+
 /** Get a texture array of the blends and layers, created on first use and built again when an
  * image of one of its sources changed.
  *
@@ -219,19 +239,6 @@ box_gpu_blend_array_t* box_gpu_array_get(
  */
 box_gpu_blend_group_t* box_gpu_blend_group_get(
     box_gpu_t *gpu,
-    const box_render_packet_t *packet,
-    const box_render_batch_t *b);
-
-/** Get where the group the batch at an index of the last packets drew with is remembered, so a
- * batch that did not change finds its group without a search.
- *
- * @param hints The groups by batch index, grown to the batches of the packet
- * @param packet The packet
- * @param b The batch
- * @return The slot of the batch, NULL when the batch is not one of the packet
- */
-void** box_gpu_batch_hint(
-    ecs_vec_t *hints,
     const box_render_packet_t *packet,
     const box_render_batch_t *b);
 
@@ -291,6 +298,16 @@ void box_gpu_texture_blit(
     WGPURenderPipeline pipeline,
     WGPUTextureView src,
     WGPUTextureView dst);
+
+/** Make the bind group of the blit pipeline that samples a view.
+ *
+ * @param gpu The backend
+ * @param src The view sampled
+ * @return The group
+ */
+WGPUBindGroup box_gpu_texture_blit_group(
+    box_gpu_t *gpu,
+    WGPUTextureView src);
 
 /** Test whether a texture can be sampled with filtering, which a float32 texture of a texture
  * graph (GraphFloat, GraphFloat4) can not on the web.

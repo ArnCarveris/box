@@ -4,11 +4,7 @@
 // 3D lookup table at binding 6 and the View of the view (view.wgsl) at binding 7.
 #pragma once
 #include "fullscreen.wgsl"
+#include "color.wgsl"
 
 @group(0) @binding(0) var input_texture: texture_2d<f32>;
 @group(0) @binding(1) var input_sampler: sampler;
-
-// Luminance of a linear color.
-fn luminance(c: vec3f) -> f32 {
-    return dot(c, vec3f(0.2126, 0.7152, 0.0722));
-}

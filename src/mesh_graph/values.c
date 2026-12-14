@@ -7,9 +7,6 @@
 #include "mesh_graph.h"
 #include <math.h>
 
-/** Multiplier of the 64 bit hash of the values */
-#define BOX_MG_HASH_MUL (0x9E3779B97F4A7C15ull)
-
 /** Prime of the FNV-1a step of the hash */
 #define BOX_MG_HASH_PRIME (1099511628211ull)
 
@@ -414,9 +411,9 @@ uint64_t box_mg_hash(
     for (; i + 8 <= size; i += 8) {
         uint64_t word;
         ecs_os_memcpy(&word, bytes + i, 8);
-        word *= BOX_MG_HASH_MUL;
+        word *= BOX_RANDOM_GOLDEN;
         word ^= word >> 31;
-        hash = (hash ^ word) * BOX_MG_HASH_MUL;
+        hash = (hash ^ word) * BOX_RANDOM_GOLDEN;
         hash ^= hash >> 29;
     }
 
@@ -675,37 +672,18 @@ void box_mg_lod_rule_apply(
     }
 }
 
-/** Mix the bits of a 64 bit number, the SplitMix64 finalizer.
- *
- * @param x The number
- * @return The mixed number
- */
-static uint64_t box_mg_mix(
-    uint64_t x)
-{
-    x ^= x >> 30;
-    x *= 0xBF58476D1CE4E5B9ull;
-    x ^= x >> 27;
-    x *= 0x94D049BB133111EBull;
-    x ^= x >> 31;
-
-    return x;
-}
-
 void box_mg_rand_seed(
     box_mg_rand_t *rand,
     int32_t seed,
     uint32_t stream)
 {
-    rand->state = box_mg_mix(((uint64_t)(uint32_t)seed << 32) ^ stream ^ 0x5851F42D4C957F2Dull);
+    rand->state = box_random_mix(((uint64_t)(uint32_t)seed << 32) ^ stream ^ 0x5851F42D4C957F2Dull);
 }
 
 float box_mg_rand_float(
     box_mg_rand_t *rand)
 {
-    rand->state += BOX_MG_HASH_MUL;
-
-    return (float)(box_mg_mix(rand->state) >> 40) * (1.0f / 16777216.0f);
+    return box_random01(&rand->state);
 }
 
 void box_mg_sincos(
@@ -769,7 +747,7 @@ static float box_mg_grad(
     int32_t seed,
     const vec3 d)
 {
-    uint64_t h = box_mg_mix(((uint64_t)(uint32_t)x * 0x8DA6B343ull) ^
+    uint64_t h = box_random_mix(((uint64_t)(uint32_t)x * 0x8DA6B343ull) ^
         ((uint64_t)(uint32_t)y * 0xD8163841ull << 16) ^
         ((uint64_t)(uint32_t)z * 0xCB1AB31Full << 32) ^ (uint64_t)(uint32_t)seed);
     int32_t g = (int32_t)(h % 12);

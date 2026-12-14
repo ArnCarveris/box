@@ -1,0 +1,1315 @@
+/**
+ * @file command/format.c
+ * @brief Command results as text: plain for box_command_run, or laid out and styled by the type
+ * of the result like the terminal widgets of the flecs explorer, which the console shows.
+ */
+
+#include "command.h"
+#include <string.h>
+
+/** Keywords of flecs script, styled in script lines */
+static const char *box_command_script_keywords[] = {
+    "using", "module", "template", "prop", "const", "if", "else", "for", "in", "with",
+    "match", "new", "export", "default", NULL
+};
+
+/** Which part of an entity path the pattern of a command is highlighted in */
+typedef enum box_command_match_t {
+    BoxMatchNone,           /**< No part */
+    BoxMatchPath,           /**< The whole shown path, grep name matches */
+    BoxMatchName            /**< The name after the parent part, find matches */
+} box_command_match_t;
+
+/** Get the bytes of the formatted text.
+ *
+ * @param fmt The formatting state
+ * @return The length of the text
+ */
+static int32_t box_command_fmt_len(
+    box_command_fmt_t *fmt)
+{
+    return ecs_strbuf_written(&fmt->buf);
+}
+
+/** Style a range of the text, nothing for plain text.
+ *
+ * @param fmt The formatting state
+ * @param style The style, BoxStyleNone adds nothing
+ * @param start First byte
+ * @param end Byte after the range
+ */
+static void box_command_fmt_mark(
+    box_command_fmt_t *fmt,
+    box_command_style_t style,
+    int32_t start,
+    int32_t end)
+{
+    if (fmt->spans && style != BoxStyleNone && end > start) {
+        *ecs_vec_append_t(NULL, fmt->spans, box_command_span_t) = (box_command_span_t){
+            .start = start, .end = end, .style = style };
+    }
+}
+
+/** Append text in a style.
+ *
+ * @param fmt The formatting state
+ * @param style The style, BoxStyleNone for none of its own
+ * @param text The text
+ * @param len Bytes of the text, -1 for all of it
+ */
+static void box_command_fmt_add(
+    box_command_fmt_t *fmt,
+    box_command_style_t style,
+    const char *text,
+    int32_t len)
+{
+    int32_t start = box_command_fmt_len(fmt);
+    len = len < 0 ? (int32_t)strlen(text) : len;
+    if (len > 0) {
+        ecs_strbuf_appendstrn(&fmt->buf, text, len);
+        box_command_fmt_mark(fmt, style, start, start + len);
+    }
+}
+
+/** Get the style of a lexeme.
+ *
+ * @param ctx Context passed to box_command_fmt_lex
+ * @param text The text
+ * @param len Bytes of the text
+ * @param lex The lexeme
+ * @return The style, BoxStyleNone for none
+ */
+typedef box_command_style_t (*box_command_classify_t)(
+    void *ctx,
+    const char *text,
+    int32_t len,
+    const box_command_lex_t *lex);
+
+/** Style the strings, numbers, words and comments of text that was appended.
+ *
+ * @param fmt The formatting state
+ * @param text The text
+ * @param at First byte to style
+ * @param len Bytes of the text, the byte after the last byte to style
+ * @param offset Byte of the output the text starts at
+ * @param classify Gets the style of each lexeme
+ * @param ctx Context passed to classify
+ */
+static void box_command_fmt_lex(
+    box_command_fmt_t *fmt,
+    const char *text,
+    int32_t at,
+    int32_t len,
+    int32_t offset,
+    box_command_classify_t classify,
+    void *ctx)
+{
+    box_command_lex_t lex;
+    while (at < len) {
+        box_command_lex_next(text, at, len, &lex);
+        box_command_fmt_mark(fmt, classify(ctx, text, len, &lex), offset + lex.start,
+            offset + lex.end);
+        at = lex.end;
+    }
+}
+
+/** Get the color of an ANSI color code.
+ *
+ * @param code The code, 30 to 37 or 90 to 97
+ * @param kind Receives the color, unchanged for a code that is not a color
+ */
+static void box_command_ansi_color(
+    int32_t code,
+    box_command_style_t *kind)
+{
+    switch (code >= 90 ? code - 60 : code) {
+    case 30: *kind = BoxStyleGrey; break;
+    case 31: *kind = BoxStyleRed; break;
+    case 32: *kind = BoxStyleGreen; break;
+    case 33: *kind = BoxStyleYellow; break;
+    case 34: *kind = BoxStyleBlue; break;
+    case 35: *kind = BoxStyleMagenta; break;
+    case 36: *kind = BoxStyleCyan; break;
+    case 37: *kind = BoxStyleWhite; break;
+    default: break;
+    }
+}
+
+/** Read an ANSI color code: ESC[ or [[, numbers separated by ;, then m.
+ *
+ * @param text The text at the code
+ * @param len Bytes left in the text
+ * @param base What text is after a reset
+ * @param kind The current color, receives the color after the code
+ * @return Bytes of the code, 0 when the text does not start with one
+ */
+static int32_t box_command_ansi_code(
+    const char *text,
+    int32_t len,
+    box_command_style_t base,
+    box_command_style_t *kind)
+{
+    box_command_style_t next = *kind;
+    int32_t at = 2, code = 0, result = 0;
+    bool digits = false;
+    if (len < 3 || !((text[0] == '\033' || text[0] == '[') && text[1] == '[')) {
+        goto done;
+    }
+
+    while (at < len && ((text[at] >= '0' && text[at] <= '9') || text[at] == ';')) {
+        if (text[at] == ';') {
+            next = !code ? base : next;
+            box_command_ansi_color(code, &next);
+            code = 0;
+        } else {
+            code = code * 10 + (text[at] - '0');
+            digits = true;
+        }
+
+        at ++;
+    }
+
+    if (at < len && text[at] == 'm' && (digits || text[0] == '\033')) {
+        if (!code || code == 39 || code == 49) {
+            next = base;
+        }
+
+        box_command_ansi_color(code, &next);
+        *kind = next;
+        result = at + 1;
+    }
+
+done:
+    return result;
+}
+
+void box_command_fmt_ansi(
+    box_command_fmt_t *fmt,
+    box_command_style_t base,
+    const char *text,
+    int32_t len)
+{
+    box_command_style_t kind = base;
+    int32_t at = 0, from = 0, code;
+    len = len < 0 ? (int32_t)strlen(text) : len;
+    while (fmt->spans && at < len) {
+        box_command_style_t next = kind;
+        code = box_command_ansi_code(&text[at], len - at, base, &next);
+        if (code) {
+            box_command_fmt_add(fmt, kind, &text[from], at - from);
+            kind = next;
+            at += code;
+            from = at;
+        } else {
+            at ++;
+        }
+    }
+
+    box_command_fmt_add(fmt, kind, &text[from], len - from);
+}
+
+void box_command_fmt_error(
+    box_command_fmt_t *fmt,
+    const char *msg)
+{
+    int32_t prefix = (int32_t)strlen(BOX_COMMAND_ERROR), len, first;
+    const char *nl;
+    msg = msg ? msg : "";
+    if (!strncmp(msg, BOX_COMMAND_ERROR, (size_t)prefix)) {
+        msg += prefix;
+    }
+
+    box_command_fmt_add(fmt, BoxStyleError, BOX_COMMAND_ERROR, prefix);
+    len = (int32_t)strlen(msg);
+    while (len > 0 && (msg[len - 1] == '\n' || msg[len - 1] == '\r')) {
+        len --;
+    }
+
+    nl = memchr(msg, '\n', (size_t)len);
+    first = nl ? (int32_t)(nl - msg) : len;
+    while (first > 0 && msg[first - 1] == '\r') {
+        first --;
+    }
+
+    box_command_fmt_ansi(fmt, BoxStyleText, msg, first);
+    if (nl) {
+        box_command_fmt_ansi(fmt, BoxStyleDim, nl, len - (int32_t)(nl - msg));
+    }
+}
+
+/** Skip spaces.
+ *
+ * @param text The text
+ * @param at The byte to start at
+ * @param len Bytes of the text
+ * @return The first byte that is not a space or tab
+ */
+static int32_t box_command_fmt_skip(
+    const char *text,
+    int32_t at,
+    int32_t len)
+{
+    while (at < len && (text[at] == ' ' || text[at] == '\t')) {
+        at ++;
+    }
+
+    return at;
+}
+
+/** JSON that is styled, which strings that name entities are looked up in */
+typedef struct box_command_json_t {
+    const ecs_world_t *world;   /**< The world */
+    char *text;                 /**< The JSON, a copy of the appended text */
+} box_command_json_t;
+
+/** Test whether a JSON string names an entity: a plain name or path that looks up from the
+ * root. The string is looked up in place, its closing quote replaced by a terminator while it
+ * is.
+ *
+ * @param world The world
+ * @param json The JSON
+ * @param lex The string, with its quotes
+ * @return Whether it names an entity
+ */
+static bool box_command_fmt_names_entity(
+    const ecs_world_t *world,
+    char *json,
+    const box_command_lex_t *lex)
+{
+    bool result = false;
+    int32_t i, start = lex->start + 1, end = lex->end - 1;
+    if (end <= start || json[end] != '"' || !box_command_is_alpha(json[start])) {
+        goto done;
+    }
+
+    for (i = start; i < end; i ++) {
+        if (json[i] == ' ' || json[i] == '\\' || json[i] == '"') {
+            goto done;
+        }
+    }
+
+    json[end] = '\0';
+    result = ecs_lookup(world, &json[start]) != 0;
+    json[end] = '"';
+done:
+    return result;
+}
+
+/** Get the style of a lexeme of JSON: member names, numbers, strings, booleans, null and
+ * strings that name entities.
+ *
+ * @param ctx The box_command_json_t
+ * @param text The JSON
+ * @param len Bytes of the JSON
+ * @param lex The lexeme
+ * @return The style, BoxStyleNone for none
+ */
+static box_command_style_t box_command_fmt_json_classify(
+    void *ctx,
+    const char *text,
+    int32_t len,
+    const box_command_lex_t *lex)
+{
+    box_command_json_t *json = ctx;
+    box_command_style_t result = BoxStyleNone;
+    if (lex->kind == BoxLexString) {
+        int32_t after = box_command_fmt_skip(text, lex->end, len);
+        result = BoxStyleString;
+        if (after < len && text[after] == ':') {
+            result = BoxStyleKey;
+        } else if (box_command_fmt_names_entity(json->world, json->text, lex)) {
+            result = BoxStyleEntity;
+        }
+    } else if (lex->kind == BoxLexNumber) {
+        result = BoxStyleNumber;
+    } else if (lex->kind == BoxLexWord) {
+        if (box_command_lex_is(text, lex, "true") || box_command_lex_is(text, lex, "false")) {
+            result = BoxStyleBoolean;
+        } else if (box_command_lex_is(text, lex, "null")) {
+            result = BoxStyleKeyword;
+        }
+    }
+
+    return result;
+}
+
+/** Append a value as JSON, like terminal-value.vue: member names, numbers, strings, booleans,
+ * null and strings that name entities in their styles.
+ *
+ * @param fmt The formatting state
+ * @param type The type
+ * @param ptr The value
+ */
+static void box_command_fmt_json(
+    box_command_fmt_t *fmt,
+    ecs_entity_t type,
+    const void *ptr)
+{
+    box_command_json_t json = { .world = fmt->world };
+    int32_t start = box_command_fmt_len(fmt), len;
+    json.text = type && ptr ? ecs_ptr_to_json(fmt->world, type, ptr) : NULL;
+    if (!json.text) {
+        box_command_fmt_add(fmt, BoxStyleKeyword, "null", 4);
+        goto done;
+    }
+
+    len = (int32_t)strlen(json.text);
+    box_command_fmt_add(fmt, BoxStyleNone, json.text, len);
+    if (fmt->spans) {
+        box_command_fmt_lex(fmt, json.text, 0, len, start, box_command_fmt_json_classify, &json);
+    }
+
+done:
+    ecs_os_free(json.text);
+}
+
+/** Color the occurrences of the pattern of the command in text, like the match of a grep in the
+ * explorer. The case is folded for grep_i only, grep, find and script_grep compare case sensitive
+ * as their flecs commands do.
+ *
+ * @param fmt The formatting state
+ * @param text The text that is matched
+ * @param len Bytes of the text
+ * @param at Byte of the output the shown text starts at
+ * @param map Byte of the shown text each byte of the text starts at, len + 1 entries, NULL when
+ * the text is the shown text
+ */
+static void box_command_fmt_matches_map(
+    box_command_fmt_t *fmt,
+    const char *text,
+    int32_t len,
+    int32_t at,
+    const int32_t *map)
+{
+    int32_t i, j, plen = fmt->pattern ? (int32_t)strlen(fmt->pattern) : 0;
+    bool fold = fmt->command && !strcmp(fmt->command, "grep_i");
+    if (!plen || !fmt->spans) {
+        goto done;
+    }
+
+    for (i = 0; i + plen <= len; i ++) {
+        for (j = 0; j < plen; j ++) {
+            char a = text[i + j], b = fmt->pattern[j];
+            if (fold) {
+                a = a >= 'A' && a <= 'Z' ? (char)(a - 'A' + 'a') : a;
+                b = b >= 'A' && b <= 'Z' ? (char)(b - 'A' + 'a') : b;
+            }
+
+            if (a != b) {
+                break;
+            }
+        }
+
+        if (j == plen) {
+            int32_t from = map ? map[i] : i, to = map ? map[i + plen] : i + plen;
+            box_command_fmt_mark(fmt, BoxStyleMatch, at + from, at + to);
+            i += plen - 1;
+        }
+    }
+
+done:
+    return;
+}
+
+/** Color the occurrences of the pattern of the command in text that was appended.
+ *
+ * @param fmt The formatting state
+ * @param text The text
+ * @param len Bytes of the text
+ * @param at Byte of the output the text starts at
+ */
+static void box_command_fmt_matches(
+    box_command_fmt_t *fmt,
+    const char *text,
+    int32_t len,
+    int32_t at)
+{
+    box_command_fmt_matches_map(fmt, text, len, at, NULL);
+}
+
+/** Color the occurrences of the pattern in a path that was appended. The flecs commands match the
+ * names of entities, so the pattern is matched against the unescaped path: ecs_get_path writes a
+ * '.' in a name as "\.", and a match that includes such a '.' covers its backslash too.
+ *
+ * @param fmt The formatting state
+ * @param shown The path as it was appended
+ * @param len Bytes of the path
+ * @param at Byte of the output the path starts at
+ */
+static void box_command_fmt_matches_path(
+    box_command_fmt_t *fmt,
+    const char *shown,
+    int32_t len,
+    int32_t at)
+{
+    char *text;
+    int32_t *map, i, count = 0;
+    if (!fmt->spans || !memchr(shown, '\\', (size_t)len)) {
+        box_command_fmt_matches(fmt, shown, len, at);
+        goto done;
+    }
+
+    text = ecs_os_malloc(len + 1);
+    map = ecs_os_malloc_n(int32_t, len + 1);
+    for (i = 0; i < len; i ++) {
+        map[count] = i;
+        if (shown[i] == '\\' && i + 1 < len && shown[i + 1] == '.') {
+            i ++;
+        }
+
+        text[count ++] = shown[i];
+    }
+
+    map[count] = len;
+    text[count] = '\0';
+    box_command_fmt_matches_map(fmt, text, count, at, map);
+    ecs_os_free(map);
+    ecs_os_free(text);
+
+done:
+    return;
+}
+
+/** Append an entity as terminal-entity.vue shows it: its path relative to the scope of the
+ * session with the parent part dimmed and the name in the entity color.
+ *
+ * @param fmt The formatting state
+ * @param e The entity
+ * @param match The part of the path to color the occurrences of the pattern in
+ */
+static void box_command_fmt_entity(
+    box_command_fmt_t *fmt,
+    ecs_entity_t e,
+    box_command_match_t match)
+{
+    const ecs_world_t *world = fmt->world;
+    char *path = NULL;
+    const char *shown;
+    int32_t i, len, name = 0, start = box_command_fmt_len(fmt);
+    if (!e || !ecs_is_alive(world, e)) {
+        char id[32];
+        ecs_os_snprintf(id, sizeof(id), "#%u", (uint32_t)e);
+        box_command_fmt_add(fmt, BoxStyleDim, id, -1);
+        goto done;
+    }
+
+    if (fmt->scope && e != fmt->scope && ecs_is_alive(world, fmt->scope)) {
+        path = ecs_get_path_w_sep(world, fmt->scope, e, ".", NULL);
+    } else {
+        path = ecs_get_path(world, e);
+    }
+
+    shown = path;
+
+    len = (int32_t)strlen(shown);
+    for (i = 0; i < len; i ++) {
+        if (shown[i] == '\\' && i + 1 < len && shown[i + 1] == '.') {
+            i ++;
+        } else if (shown[i] == '.') {
+            name = i + 1;
+        }
+    }
+
+    box_command_fmt_add(fmt, BoxStyleDim, shown, name);
+    box_command_fmt_add(fmt, BoxStyleEntity, &shown[name], len - name);
+    if (match == BoxMatchPath) {
+        box_command_fmt_matches_path(fmt, shown, len, start);
+    } else if (match == BoxMatchName) {
+        box_command_fmt_matches_path(fmt, &shown[name], len - name, start + name);
+    }
+
+done:
+    ecs_os_free(path);
+}
+
+/** Append the name of an entity, or its id when it has no name.
+ *
+ * @param fmt The formatting state
+ * @param e The entity
+ */
+static void box_command_fmt_name(
+    box_command_fmt_t *fmt,
+    ecs_entity_t e)
+{
+    const char *name = e && ecs_is_alive(fmt->world, e) ? ecs_get_name(fmt->world, e) : NULL;
+    if (name) {
+        box_command_fmt_add(fmt, BoxStyleEntity, name, -1);
+    } else {
+        box_command_fmt_entity(fmt, e, BoxMatchNone);
+    }
+}
+
+/** Append a component or id.
+ *
+ * @param fmt The formatting state
+ * @param id The id
+ */
+static void box_command_fmt_id(
+    box_command_fmt_t *fmt,
+    ecs_id_t id)
+{
+    char *str = ecs_id_str(fmt->world, id);
+    box_command_fmt_add(fmt, BoxStyleComponent, str ? str : "0", -1);
+    ecs_os_free(str);
+}
+
+/** Append text that continues on further lines, each further line indented.
+ *
+ * @param fmt The formatting state
+ * @param kind What the text is
+ * @param text The text
+ * @param indent Spaces in front of the further lines
+ */
+static void box_command_fmt_lines(
+    box_command_fmt_t *fmt,
+    box_command_style_t kind,
+    const char *text,
+    int32_t indent)
+{
+    const char *p = text;
+    int32_t i;
+    while (p) {
+        const char *nl = strchr(p, '\n');
+        box_command_fmt_ansi(fmt, kind, p, nl ? (int32_t)(nl - p) : -1);
+        if (nl) {
+            box_command_fmt_add(fmt, BoxStyleNone, "\n", 1);
+            for (i = 0; i < indent; i ++) {
+                box_command_fmt_add(fmt, BoxStyleNone, " ", 1);
+            }
+        }
+
+        p = nl ? nl + 1 : NULL;
+    }
+}
+
+/** Get the color of a word of flecs script: keywords, booleans, components, entities and member
+ * names.
+ *
+ * @param text The code
+ * @param len Bytes of the code
+ * @param lex The word
+ * @return The color, BoxStyleNone for none
+ */
+static box_command_style_t box_command_fmt_script_word(
+    const char *text,
+    int32_t len,
+    const box_command_lex_t *lex)
+{
+    box_command_style_t result = BoxStyleNone;
+    int32_t i, after = box_command_fmt_skip(text, lex->end, len);
+    for (i = 0; box_command_script_keywords[i] && result == BoxStyleNone; i ++) {
+        if (box_command_lex_is(text, lex, box_command_script_keywords[i])) {
+            result = BoxStyleKeyword;
+        }
+    }
+
+    if (result != BoxStyleNone) {
+        goto done;
+    }
+
+    if (box_command_lex_is(text, lex, "true") || box_command_lex_is(text, lex, "false")) {
+        result = BoxStyleBoolean;
+    } else if (text[lex->start] >= 'A' && text[lex->start] <= 'Z') {
+        result = BoxStyleComponent;
+    } else if (after < len && text[after] == ':') {
+        result = BoxStyleKey;
+    } else if (after < len && text[after] == '{') {
+        result = BoxStyleEntity;
+    }
+
+done:
+    return result;
+}
+
+/** Get the color of a lexeme of flecs script: comments, strings, numbers and words.
+ *
+ * @param ctx Receives whether a block comment is not closed, NULL to ignore
+ * @param text The code
+ * @param len Bytes of the code
+ * @param lex The lexeme
+ * @return The color, BoxStyleNone for none
+ */
+static box_command_style_t box_command_fmt_script_classify(
+    void *ctx,
+    const char *text,
+    int32_t len,
+    const box_command_lex_t *lex)
+{
+    bool *comment = ctx;
+    box_command_style_t result = BoxStyleNone;
+    if (lex->kind == BoxLexComment) {
+        result = BoxStyleDim;
+        if (comment && text[lex->start + 1] == '*' && (lex->end - lex->start < 4 ||
+            strncmp(&text[lex->end - 2], "*/", 2)))
+        {
+            *comment = true;
+        }
+    } else if (lex->kind == BoxLexString) {
+        result = BoxStyleString;
+    } else if (lex->kind == BoxLexNumber) {
+        result = BoxStyleNumber;
+    } else if (lex->kind == BoxLexWord) {
+        result = box_command_fmt_script_word(text, len, lex);
+    }
+
+    return result;
+}
+
+/** Append a line of flecs script code with the colors of flecsTerminal.highlightScript: comments,
+ * strings, numbers, keywords, booleans, components, entities and member names.
+ *
+ * @param fmt The formatting state
+ * @param text The code
+ * @param comment Whether the line starts inside a block comment, receives whether the next line
+ * does, NULL for code that does not continue on a next line
+ */
+static void box_command_fmt_script(
+    box_command_fmt_t *fmt,
+    const char *text,
+    bool *comment)
+{
+    int32_t start = box_command_fmt_len(fmt), len = (int32_t)strlen(text), at = 0;
+    box_command_fmt_add(fmt, BoxStyleNone, text, len);
+    if (comment && *comment) {
+        const char *end = strstr(text, "*/");
+        at = end ? (int32_t)(end - text) + 2 : len;
+        box_command_fmt_mark(fmt, BoxStyleDim, start, start + at);
+        *comment = end == NULL;
+    }
+
+    box_command_fmt_lex(fmt, text, at, len, start, box_command_fmt_script_classify, comment);
+}
+
+/** Append a command as terminal-help.vue lists it: its name, its parameters, its description and
+ * a line for every parameter with its type and description. Optional parameters that repeat a
+ * name are listed once, as [name...].
+ *
+ * Plain text lists only the parameters with a description, as name: description.
+ *
+ * @param fmt The formatting state
+ * @param info The command
+ */
+static void box_command_fmt_info(
+    box_command_fmt_t *fmt,
+    const ecs_shell_info_t *info)
+{
+    const ecs_shell_param_info_t *params = ecs_vec_first(&info->params);
+    int32_t i, count = ecs_vec_count(&info->params);
+    box_command_fmt_add(fmt, BoxStyleCommand, info->name ? info->name : "", -1);
+    for (i = 0; i < count; i ++) {
+        if (box_command_param_repeats(params, i)) {
+            continue;
+        }
+
+        box_command_fmt_add(fmt, BoxStyleNone, " ", 1);
+        box_command_fmt_add(fmt, BoxStyleDim, params[i].optional ? "[" : "<", 1);
+        box_command_fmt_add(fmt, BoxStyleParam, params[i].name ? params[i].name : "", -1);
+        if (i + 1 < count && box_command_param_repeats(params, i + 1)) {
+            box_command_fmt_add(fmt, BoxStyleDim, "...", 3);
+        }
+
+        box_command_fmt_add(fmt, BoxStyleDim, params[i].optional ? "]" : ">", 1);
+    }
+
+    if (info->brief) {
+        box_command_fmt_add(fmt, BoxStyleNone, "  ", 2);
+        box_command_fmt_add(fmt, BoxStyleBrief, info->brief, -1);
+    }
+
+    for (i = 0; i < count; i ++) {
+        const char *type = fmt->spans && params[i].type &&
+            ecs_is_alive(fmt->world, params[i].type) ?
+            ecs_get_name(fmt->world, params[i].type) : NULL;
+        if (box_command_param_repeats(params, i) || (!fmt->spans && !params[i].brief)) {
+            continue;
+        }
+
+        box_command_fmt_add(fmt, BoxStyleNone, "\n    ", 5);
+        box_command_fmt_add(fmt, BoxStyleParam, params[i].name ? params[i].name : "", -1);
+        if (type) {
+            box_command_fmt_add(fmt, BoxStyleDim, ": ", 2);
+            box_command_fmt_add(fmt, BoxStyleType, type, -1);
+        }
+
+        if (params[i].brief) {
+            box_command_fmt_add(fmt, BoxStyleNone, fmt->spans ? "  " : ": ", 2);
+            box_command_fmt_add(fmt, BoxStyleBrief, params[i].brief, -1);
+        }
+    }
+}
+
+/** Find for every node of a tree and every depth from 1 to its own whether the ancestor of the
+ * node at that depth, or the node itself, has a next sibling.
+ *
+ * One backward pass keeps per depth whether the first later node at that depth or above is at it.
+ *
+ * @param nodes The nodes, in depth first order
+ * @param count Number of nodes
+ * @param offsets Receives for every node where its depths start in the result
+ * @return For every node and depth 1 to its depth whether there is a next sibling at the depth,
+ * free with ecs_os_free
+ */
+static bool* box_command_tree_more(
+    const ecs_shell_tree_node_t *nodes,
+    int32_t count,
+    int32_t *offsets)
+{
+    int32_t i, d, total = 0, max = 0, top = 0;
+    bool *result, *more;
+    for (i = 0; i < count; i ++) {
+        int32_t depth = nodes[i].depth > 0 ? nodes[i].depth : 0;
+        offsets[i] = total;
+        total += depth;
+        max = depth > max ? depth : max;
+    }
+
+    result = ecs_os_calloc_n(bool, total ? total : 1);
+    more = ecs_os_calloc_n(bool, max + 1);
+    for (i = count - 1; i >= 0; i --) {
+        int32_t depth = nodes[i].depth > 0 ? nodes[i].depth : 0;
+        for (d = 1; d <= depth; d ++) {
+            result[offsets[i] + d - 1] = more[d];
+        }
+
+        for (d = depth + 1; d <= top; d ++) {
+            more[d] = false;
+        }
+
+        more[depth] = true;
+        top = depth;
+    }
+
+    ecs_os_free(more);
+
+    return result;
+}
+
+/** Append a tree as terminal-tree.vue shows it (flecsTerminal.treeLines): one entity name per
+ * line under dimmed guides, the children of the scope without guides.
+ *
+ * @param fmt The formatting state
+ * @param nodes The nodes, in depth first order
+ * @param count Number of nodes
+ */
+static void box_command_fmt_tree(
+    box_command_fmt_t *fmt,
+    const ecs_shell_tree_node_t *nodes,
+    int32_t count)
+{
+    int32_t i, d;
+    int32_t *offsets = ecs_os_malloc_n(int32_t, count ? count : 1);
+    bool *more = box_command_tree_more(nodes, count, offsets);
+    for (i = 0; i < count; i ++) {
+        const bool *m = &more[offsets[i]];
+        int32_t start;
+        if (i) {
+            box_command_fmt_add(fmt, BoxStyleNone, "\n", 1);
+        }
+
+        start = box_command_fmt_len(fmt);
+        for (d = 1; d < nodes[i].depth; d ++) {
+            box_command_fmt_add(fmt, BoxStyleNone, m[d - 1] ? "|  " : "   ", 3);
+        }
+
+        if (nodes[i].depth > 0) {
+            box_command_fmt_add(fmt, BoxStyleNone,
+                m[nodes[i].depth - 1] ? "|- " : "`- ", 3);
+        }
+
+        box_command_fmt_mark(fmt, BoxStyleDim, start, box_command_fmt_len(fmt));
+        box_command_fmt_name(fmt, nodes[i].entity);
+    }
+
+    ecs_os_free(more);
+    ecs_os_free(offsets);
+}
+
+/** Append a component and its value, Component: value.
+ *
+ * @param fmt The formatting state
+ * @param cv The component and value
+ */
+static void box_command_fmt_component(
+    box_command_fmt_t *fmt,
+    const ecs_shell_component_value_t *cv)
+{
+    box_command_fmt_id(fmt, cv->id);
+    if (cv->value.type && cv->value.ptr) {
+        box_command_fmt_add(fmt, BoxStyleDim, ": ", 2);
+        box_command_fmt_json(fmt, cv->value.type, cv->value.ptr);
+    }
+}
+
+/** Append a query row as terminal-query.vue shows it: the entity, then every field with its
+ * component and value.
+ *
+ * @param fmt The formatting state
+ * @param row The row
+ */
+static void box_command_fmt_row(
+    box_command_fmt_t *fmt,
+    const ecs_shell_query_row_t *row)
+{
+    const ecs_shell_component_value_t *fields = ecs_vec_first(&row->fields);
+    int32_t i, count = ecs_vec_count(&row->fields);
+    if (row->entity) {
+        box_command_fmt_entity(fmt, row->entity, BoxMatchNone);
+    }
+
+    for (i = 0; i < count; i ++) {
+        if (i || row->entity) {
+            box_command_fmt_add(fmt, BoxStyleNone, "  ", 2);
+        }
+
+        box_command_fmt_component(fmt, &fields[i]);
+    }
+}
+
+/** Append entity information: the entity and its id, then a line for every component with its
+ * value and for every id without a value.
+ *
+ * @param fmt The formatting state
+ * @param info The entity information
+ */
+static void box_command_fmt_inspect(
+    box_command_fmt_t *fmt,
+    const ecs_shell_entity_info_t *info)
+{
+    const ecs_shell_component_value_t *cv = ecs_vec_first(&info->components);
+    const ecs_id_t *ids = ecs_vec_first(&info->ids);
+    int32_t i;
+    char id[32];
+    box_command_fmt_entity(fmt, info->entity, BoxMatchNone);
+    ecs_os_snprintf(id, sizeof(id), "  #%llu", (unsigned long long)info->id);
+    box_command_fmt_add(fmt, BoxStyleDim, id, -1);
+    for (i = 0; i < ecs_vec_count(&info->components); i ++) {
+        box_command_fmt_add(fmt, BoxStyleNone, "\n  ", 3);
+        box_command_fmt_component(fmt, &cv[i]);
+    }
+
+    for (i = 0; i < ecs_vec_count(&info->ids); i ++) {
+        box_command_fmt_add(fmt, BoxStyleNone, "\n  ", 3);
+        box_command_fmt_id(fmt, ids[i]);
+    }
+}
+
+/** Append a field of documentation, label: text, when it is set.
+ *
+ * @param fmt The formatting state
+ * @param label The label
+ * @param text The text, NULL to append nothing
+ * @param kind What the text is
+ */
+static void box_command_fmt_field(
+    box_command_fmt_t *fmt,
+    const char *label,
+    const char *text,
+    box_command_style_t kind)
+{
+    if (text) {
+        int32_t indent = (int32_t)strlen(label) + 4;
+        box_command_fmt_add(fmt, BoxStyleNone, "\n  ", 3);
+        box_command_fmt_add(fmt, BoxStyleKey, label, -1);
+        box_command_fmt_add(fmt, BoxStyleDim, ": ", 2);
+        box_command_fmt_lines(fmt, kind, text, indent);
+    }
+}
+
+/** Append documentation: the entity, then its name, brief, detail, link and color.
+ *
+ * @param fmt The formatting state
+ * @param doc The documentation
+ */
+static void box_command_fmt_doc(
+    box_command_fmt_t *fmt,
+    const ecs_shell_doc_info_t *doc)
+{
+    box_command_fmt_entity(fmt, doc->entity, BoxMatchNone);
+    box_command_fmt_field(fmt, "name", doc->name, BoxStyleNone);
+    box_command_fmt_field(fmt, "brief", doc->brief, BoxStyleNone);
+    box_command_fmt_field(fmt, "detail", doc->detail, BoxStyleNone);
+    box_command_fmt_field(fmt, "link", doc->link, BoxStyleString);
+    box_command_fmt_field(fmt, "color", doc->color, BoxStyleString);
+}
+
+/** Append a grep match: the entity, then the component and the text that matched, with the
+ * pattern of the grep highlighted.
+ *
+ * @param fmt The formatting state
+ * @param m The match
+ */
+static void box_command_fmt_grep(
+    box_command_fmt_t *fmt,
+    const ecs_shell_grep_match_t *m)
+{
+    int32_t start, len;
+    box_command_fmt_entity(fmt, m->entity, m->id ? BoxMatchNone : BoxMatchPath);
+    if (m->id) {
+        box_command_fmt_add(fmt, BoxStyleNone, "  ", 2);
+        box_command_fmt_id(fmt, m->id);
+        if (m->text) {
+            box_command_fmt_add(fmt, BoxStyleDim, ": ", 2);
+            start = box_command_fmt_len(fmt);
+            len = (int32_t)strlen(m->text);
+            box_command_fmt_add(fmt, BoxStyleNone, m->text, len);
+            box_command_fmt_matches(fmt, m->text, len, start);
+        }
+    }
+}
+
+/** Append the line number of a line of script code, dimmed and right aligned.
+ *
+ * @param fmt The formatting state
+ * @param line The line number
+ */
+static void box_command_fmt_line_number(
+    box_command_fmt_t *fmt,
+    int32_t line)
+{
+    char number[32];
+    ecs_os_snprintf(number, sizeof(number), "%*d", fmt->number_width, line);
+    box_command_fmt_add(fmt, BoxStyleDim, number, -1);
+}
+
+/** Get the digits of a number.
+ *
+ * @param n The number
+ * @return The digits, at least one
+ */
+static int32_t box_command_digits(
+    int32_t n)
+{
+    int32_t result = 1;
+    while (n >= 10 || n <= -10) {
+        n /= 10;
+        result ++;
+    }
+
+    return result;
+}
+
+/** Append a script of the scripts command: the script, its file, its lines, whether it has
+ * unsaved changes and its error.
+ *
+ * @param fmt The formatting state
+ * @param s The script
+ */
+static void box_command_fmt_script_info(
+    box_command_fmt_t *fmt,
+    const ecs_shell_script_info_t *s)
+{
+    char lines[32];
+    box_command_fmt_entity(fmt, s->script, BoxMatchNone);
+    if (s->filename) {
+        box_command_fmt_add(fmt, BoxStyleNone, "  ", 2);
+        box_command_fmt_add(fmt, BoxStyleString, s->filename, -1);
+    }
+
+    ecs_os_snprintf(lines, sizeof(lines), "%d", s->lines);
+    box_command_fmt_add(fmt, BoxStyleNone, "  ", 2);
+    box_command_fmt_add(fmt, BoxStyleNumber, lines, -1);
+    box_command_fmt_add(fmt, BoxStyleDim, s->lines == 1 ? " line" : " lines", -1);
+    if (s->unsaved) {
+        box_command_fmt_add(fmt, BoxStyleNone, "  ", 2);
+        box_command_fmt_add(fmt, BoxStyleKeyword, "unsaved", -1);
+    }
+
+    if (s->error) {
+        box_command_fmt_add(fmt, BoxStyleNone, "  ", 2);
+        box_command_fmt_error(fmt, s->error);
+    }
+}
+
+/** Append a line of script code: its dimmed line number and the code in script colors.
+ *
+ * @param fmt The formatting state
+ * @param l The line
+ */
+static void box_command_fmt_script_line(
+    box_command_fmt_t *fmt,
+    const ecs_shell_script_line_t *l)
+{
+    box_command_fmt_line_number(fmt, l->line);
+    box_command_fmt_add(fmt, BoxStyleNone, "  ", 2);
+    box_command_fmt_script(fmt, l->text ? l->text : "", &fmt->comment);
+}
+
+/** Append a script and a line of it: script:line.
+ *
+ * @param fmt The formatting state
+ * @param script The script
+ * @param line The line
+ * @param column The column, 0 for none
+ */
+static void box_command_fmt_location(
+    box_command_fmt_t *fmt,
+    ecs_entity_t script,
+    int32_t line,
+    int32_t column)
+{
+    char at[32];
+    box_command_fmt_entity(fmt, script, BoxMatchNone);
+    if (column) {
+        ecs_os_snprintf(at, sizeof(at), ":%d:%d", line, column);
+    } else {
+        ecs_os_snprintf(at, sizeof(at), ":%d", line);
+    }
+
+    box_command_fmt_add(fmt, BoxStyleDim, at, -1);
+}
+
+/** Append a script_grep match: the script and line, then the code with the pattern highlighted.
+ *
+ * @param fmt The formatting state
+ * @param m The match
+ */
+static void box_command_fmt_script_match(
+    box_command_fmt_t *fmt,
+    const ecs_shell_script_match_t *m)
+{
+    const char *text = m->text ? m->text : "";
+    int32_t start;
+    box_command_fmt_location(fmt, m->script, m->line, 0);
+    box_command_fmt_add(fmt, BoxStyleNone, "  ", 2);
+    start = box_command_fmt_len(fmt);
+    box_command_fmt_script(fmt, text, NULL);
+    box_command_fmt_matches(fmt, text, (int32_t)strlen(text), start);
+}
+
+/** Append the location of an entity statement: script:line:column, the statement in script
+ * colors and the template it is in.
+ *
+ * @param fmt The formatting state
+ * @param l The location
+ */
+static void box_command_fmt_script_location(
+    box_command_fmt_t *fmt,
+    const ecs_shell_script_location_t *l)
+{
+    box_command_fmt_location(fmt, l->script, l->line, l->column);
+    if (l->statement) {
+        box_command_fmt_add(fmt, BoxStyleNone, "  ", 2);
+        box_command_fmt_script(fmt, l->statement, NULL);
+    }
+
+    if (l->template_) {
+        box_command_fmt_add(fmt, BoxStyleNone, "\n  ", 3);
+        box_command_fmt_add(fmt, BoxStyleKey, "template", -1);
+        box_command_fmt_add(fmt, BoxStyleDim, ": ", 2);
+        box_command_fmt_entity(fmt, l->template_, BoxMatchNone);
+    }
+}
+
+/** Append a script error: the script, then the error.
+ *
+ * @param fmt The formatting state
+ * @param e The error
+ */
+static void box_command_fmt_script_error(
+    box_command_fmt_t *fmt,
+    const ecs_shell_script_error_t *e)
+{
+    box_command_fmt_entity(fmt, e->script, BoxMatchNone);
+    box_command_fmt_add(fmt, BoxStyleNone, "  ", 2);
+    box_command_fmt_error(fmt, e->error);
+}
+
+/** Test whether a string is a unified diff: the output of script_diff, or text that starts
+ * like one.
+ *
+ * @param fmt The formatting state
+ * @param str The string
+ * @return Whether to color it as a diff
+ */
+static bool box_command_fmt_is_diff(
+    const box_command_fmt_t *fmt,
+    const char *str)
+{
+    return (fmt->command && !strcmp(fmt->command, "script_diff")) ||
+        !strncmp(str, "--- ", 4) || !strncmp(str, "@@ ", 3);
+}
+
+/** Append a unified diff: added lines, removed lines and the headers of files and hunks in
+ * their colors.
+ *
+ * @param fmt The formatting state
+ * @param str The diff
+ */
+static void box_command_fmt_diff(
+    box_command_fmt_t *fmt,
+    const char *str)
+{
+    int32_t start = box_command_fmt_len(fmt);
+    const char *p = str;
+    box_command_fmt_add(fmt, BoxStyleNone, str, -1);
+    while (p[0]) {
+        const char *nl = strchr(p, '\n');
+        int32_t len = nl ? (int32_t)(nl - p) : (int32_t)strlen(p);
+        int32_t at = start + (int32_t)(p - str);
+        box_command_style_t kind = BoxStyleNone;
+        if (!strncmp(p, "+++", 3) || !strncmp(p, "---", 3) || !strncmp(p, "@@", 2)) {
+            kind = BoxStyleDim;
+        } else if (p[0] == '+') {
+            kind = BoxStyleAdded;
+        } else if (p[0] == '-') {
+            kind = BoxStyleRemoved;
+        }
+
+        box_command_fmt_mark(fmt, kind, at, at + len);
+        p += len + (nl != NULL);
+    }
+}
+
+/** Append the elements of a vector or array, one per line, a tree that is laid out for reading
+ * as a whole.
+ *
+ * @param fmt The formatting state
+ * @param type The element type
+ * @param elems The elements
+ * @param count Number of elements
+ */
+static void box_command_fmt_elements(
+    box_command_fmt_t *fmt,
+    ecs_entity_t type,
+    const void *elems,
+    int32_t count)
+{
+    const ecs_type_info_t *ti = ecs_get_type_info(fmt->world, type);
+    box_command_type_t t = box_command_type(fmt->types, type);
+    int32_t i, max = 0;
+    if (!ti || !count) {
+        goto done;
+    }
+
+    if (fmt->spans && t == BoxCommandTreeNode) {
+        box_command_fmt_tree(fmt, elems, count);
+        goto done;
+    }
+
+    if (t == BoxCommandScriptLine) {
+        const ecs_shell_script_line_t *lines = elems;
+        for (i = 0; i < count; i ++) {
+            max = lines[i].line > max ? lines[i].line : max;
+        }
+
+        fmt->number_width = box_command_digits(max);
+        fmt->comment = false;
+    }
+
+    for (i = 0; i < count; i ++) {
+        if (i) {
+            box_command_fmt_add(fmt, BoxStyleNone, "\n", 1);
+        }
+
+        box_command_fmt_value(fmt, type, ECS_ELEM(elems, ti->size, i));
+    }
+
+    fmt->comment = false;
+done:
+    return;
+}
+
+void box_command_fmt_value(
+    box_command_fmt_t *fmt,
+    ecs_entity_t type,
+    const void *ptr)
+{
+    const ecs_world_t *world = fmt->world;
+    const EcsVector *vt = ecs_get(world, type, EcsVector);
+    const EcsArray *at = ecs_get(world, type, EcsArray);
+    box_command_type_t t = box_command_type(fmt->types, type);
+    if (type == ecs_id(ecs_string_t)) {
+        const char *str = *(char* const*)ptr;
+        str = str ? str : "";
+        if (box_command_fmt_is_diff(fmt, str)) {
+            box_command_fmt_diff(fmt, str);
+        } else {
+            box_command_fmt_ansi(fmt, BoxStyleNone, str, -1);
+        }
+    } else if (type == ecs_id(ecs_entity_t)) {
+        bool find = fmt->command && !strcmp(fmt->command, "find");
+        box_command_fmt_entity(fmt, *(const ecs_entity_t*)ptr,
+            find ? BoxMatchName : BoxMatchNone);
+    } else if (vt) {
+        const ecs_vec_t *v = ptr;
+        box_command_fmt_elements(fmt, vt->type, v->array, v->count);
+    } else if (at) {
+        box_command_fmt_elements(fmt, at->type, ptr, at->count);
+    } else if (!fmt->spans && t != BoxCommandInfo) {
+        box_command_fmt_json(fmt, type, ptr);
+    } else if (type == ecs_id(ecs_id_t)) {
+        box_command_fmt_id(fmt, *(const ecs_id_t*)ptr);
+    } else if (type == ecs_id(ecs_value_t)) {
+        const ecs_value_t *v = ptr;
+        if (v->type && v->ptr) {
+            box_command_fmt_value(fmt, v->type, v->ptr);
+        } else {
+            box_command_fmt_add(fmt, BoxStyleKeyword, "null", 4);
+        }
+    } else {
+        switch (t) {
+        case BoxCommandInfo: box_command_fmt_info(fmt, ptr); break;
+        case BoxCommandTreeNode: box_command_fmt_tree(fmt, ptr, 1); break;
+        case BoxCommandComponentValue: box_command_fmt_component(fmt, ptr); break;
+        case BoxCommandEntityInfo: box_command_fmt_inspect(fmt, ptr); break;
+        case BoxCommandDocInfo: box_command_fmt_doc(fmt, ptr); break;
+        case BoxCommandQueryRow: box_command_fmt_row(fmt, ptr); break;
+        case BoxCommandGrepMatch: box_command_fmt_grep(fmt, ptr); break;
+        case BoxCommandScriptInfo: box_command_fmt_script_info(fmt, ptr); break;
+        case BoxCommandScriptLine:
+            if (!fmt->number_width) {
+                fmt->number_width = box_command_digits(
+                    ((const ecs_shell_script_line_t*)ptr)->line);
+            }
+
+            box_command_fmt_script_line(fmt, ptr);
+            break;
+        case BoxCommandScriptMatch: box_command_fmt_script_match(fmt, ptr); break;
+        case BoxCommandScriptLocation: box_command_fmt_script_location(fmt, ptr); break;
+        case BoxCommandScriptError: box_command_fmt_script_error(fmt, ptr); break;
+        case BoxCommandTypeCount:
+        default:
+            box_command_fmt_json(fmt, type, ptr);
+            break;
+        }
+    }
+}
+
+bool box_command_fmt_shell(
+    box_command_fmt_t *fmt,
+    const ecs_shell_result_t *r,
+    box_command_fmt_each_t each,
+    void *ctx)
+{
+    char **errors = ecs_vec_first(&r->errors);
+    const ecs_value_t *results = ecs_vec_first(&r->results);
+    int32_t i, count = ecs_vec_count(&r->errors);
+    int32_t result_count = count ? 0 : ecs_vec_count(&r->results);
+    for (i = 0; i < result_count; i ++) {
+        fmt->number_width = 0;
+        fmt->comment = false;
+        if (each) {
+            each(fmt, i, ctx);
+        }
+
+        if (!results[i].type || !results[i].ptr) {
+            continue;
+        }
+
+        if (box_command_fmt_len(fmt)) {
+            ecs_strbuf_appendch(&fmt->buf, '\n');
+        }
+
+        box_command_fmt_value(fmt, results[i].type, results[i].ptr);
+    }
+
+    for (i = 0; i < count; i ++) {
+        if (box_command_fmt_len(fmt)) {
+            ecs_strbuf_appendch(&fmt->buf, '\n');
+        }
+
+        box_command_fmt_error(fmt, errors[i]);
+    }
+
+    return count != 0;
+}

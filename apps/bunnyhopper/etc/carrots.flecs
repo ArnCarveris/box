@@ -1,7 +1,7 @@
-// Carrot prefabs the bunnyhopper spawn system instantiates on the ground at cfg.spawnX. A carrot
-// is a cone of its width that reaches sink below the ground, tip down, with three leaves on top.
-// Box's Cone is centered with a base radius, so a radius of 0.5 scaled by the width matches the
-// unit cone of the original.
+// Carrot prefabs the bunnyhopper spawn system instantiates on the ground at BunnyConfig.spawn_x. A
+// carrot is a cone of its width that reaches sink below the ground, tip down, with three leaves on
+// top. Box's Cone is centered with a base radius, so a radius of 0.5 scaled by the width matches
+// the unit cone of the original.
 
 using flecs.script.math
 using box.transform

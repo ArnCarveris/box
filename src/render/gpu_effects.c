@@ -11,10 +11,12 @@
  */
 
 #include "gpu_effects.h"
+#include "gpu_cull.h"
 #include "gpu_fog_volume.h"
 #include "gpu_history.h"
 #include "gpu_texture.h"
 #include "effects.h"
+#include "packet_effect.h"
 #include <math.h>
 
 #ifdef BOX_RENDER_WGPU
@@ -138,7 +140,7 @@ static WGPUTexture box_gpu_fx_volume(
         .arrayLayerCount = 1,
         .aspect = WGPUTextureAspect_All
     };
-    wgpuQueueWriteTexture(gpu->queue, &dst, texels, (size_t)size * size * size * 4, &layout,
+    box_gpu_queue_write_texture(gpu->queue, &dst, texels, (size_t)size * size * size * 4, &layout,
         &extent);
     *view = wgpuTextureCreateView(result, &view_desc);
 
@@ -175,30 +177,96 @@ done:
     return fx->tony_view;
 }
 
+/** Create the bind group and pipeline layout of the passes of an effect shader: the input image,
+ * the sampler and the uniforms, the bindings its passes fill from their chain, then its own.
+ *
+ * @param gpu The backend
+ * @param l Receives the layouts
+ * @param shader Shader handle
+ * @param bindings BOX_GPU_FX_DEPTH, BOX_GPU_FX_AUX and BOX_GPU_FX_VIEW
+ * @param uniform_stages Stages that read the uniforms
+ * @param own The bindings its passes pass themselves (box_gpu_fx_pass_t.entries)
+ * @param own_count Bindings in own
+ */
+static void box_gpu_fx_layout_init(
+    box_gpu_t *gpu,
+    box_gpu_fx_layout_t *l,
+    uint32_t shader,
+    uint32_t bindings,
+    WGPUShaderStage uniform_stages,
+    const WGPUBindGroupLayoutEntry *own,
+    uint32_t own_count)
+{
+    WGPUShaderStage frag = WGPUShaderStage_Fragment;
+    WGPUBindGroupLayoutEntry entries[8] = {
+        box_gpu_entry_texture(0, frag, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
+        box_gpu_entry_sampler(1, frag, WGPUSamplerBindingType_Filtering),
+        box_gpu_entry_uniform(2, uniform_stages, 0)
+    };
+    uint32_t count = 3, i;
+    if (bindings & BOX_GPU_FX_DEPTH) {
+        entries[count ++] = box_gpu_entry_texture(3, frag, WGPUTextureSampleType_Depth,
+            WGPUTextureViewDimension_2D);
+    }
+
+    if (bindings & BOX_GPU_FX_AUX) {
+        entries[count ++] = box_gpu_entry_texture(4, frag, WGPUTextureSampleType_Float,
+            WGPUTextureViewDimension_2D);
+    }
+
+    if (bindings & BOX_GPU_FX_VIEW) {
+        entries[count ++] = box_gpu_entry_uniform(7, frag, sizeof(box_gpu_view_uniforms_t));
+    }
+
+    ecs_assert(count + own_count <= 8, ECS_INTERNAL_ERROR, NULL);
+    for (i = 0; i < own_count; i ++) {
+        entries[count ++] = own[i];
+    }
+
+    l->shader = shader;
+    l->bindings = bindings;
+    l->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+        &(WGPUBindGroupLayoutDescriptor){ .entryCount = count, .entries = entries });
+    l->pipeline_layout = box_gpu_pipeline_layout1(gpu, l->layout);
+}
+
+/** Get the bindings of the passes of an effect shader.
+ *
+ * @param fx The effects
+ * @param shader Shader handle
+ * @return The layouts
+ */
+static const box_gpu_fx_layout_t* box_gpu_fx_layout(
+    const box_gpu_effects_t *fx,
+    uint32_t shader)
+{
+    const box_gpu_fx_layout_t *result = NULL;
+    int32_t i;
+    for (i = 0; !result && i < BOX_GPU_FX_LAYOUTS; i ++) {
+        result = fx->layouts[i].shader == shader ? &fx->layouts[i] : NULL;
+    }
+
+    ecs_assert(result != NULL, ECS_INTERNAL_ERROR, "effect shader without a layout");
+
+    return result;
+}
+
 void box_gpu_effects_init(
     box_gpu_t *gpu)
 {
     box_gpu_effects_t *fx = ecs_os_calloc_t(box_gpu_effects_t);
     WGPUShaderStage frag = WGPUShaderStage_Fragment;
-    WGPUBindGroupLayoutEntry entries[8] = {
-        box_gpu_entry_texture(0, frag, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
-        box_gpu_entry_sampler(1, frag, WGPUSamplerBindingType_Filtering),
-        box_gpu_entry_uniform(2, frag, 0),
-        box_gpu_entry_texture(3, frag, WGPUTextureSampleType_Depth, WGPUTextureViewDimension_2D),
-        box_gpu_entry_texture(4, frag, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
+    WGPUBindGroupLayoutEntry tonemap[2] = {
         box_gpu_entry_readonly(5, frag, 0),
-        box_gpu_entry_texture(6, frag, WGPUTextureSampleType_Float, WGPUTextureViewDimension_3D),
-        box_gpu_entry_uniform(7, frag, sizeof(box_gpu_view_uniforms_t))
+        box_gpu_entry_texture(6, frag, WGPUTextureSampleType_Float, WGPUTextureViewDimension_3D)
     };
-    WGPUBindGroupLayoutEntry smaa[BOX_GPU_SMAA_BINDINGS] = {
-        box_gpu_entry_texture(0, frag, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
-        box_gpu_entry_sampler(1, frag, WGPUSamplerBindingType_Filtering),
-        box_gpu_entry_uniform(2, frag | WGPUShaderStage_Vertex, 0),
+    WGPUBindGroupLayoutEntry smaa[4] = {
         box_gpu_entry_texture(3, frag, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
         box_gpu_entry_texture(4, frag, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
         box_gpu_entry_texture(5, frag, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
         box_gpu_entry_texture(6, frag, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D)
     };
+    box_gpu_fx_layout_t *l = fx->layouts;
     WGPUShaderStage comp = WGPUShaderStage_Compute;
     WGPUBindGroupLayoutEntry measure[4] = {
         box_gpu_entry_texture(0, comp, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
@@ -216,13 +284,20 @@ void box_gpu_effects_init(
         box_gpu_entry_uniform(6, comp, 0)
     };
     float unit[4] = { 0.0f, 1.0f, 0.0f, 0.0f };
-    fx->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
-        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 8, .entries = entries });
-    fx->pipeline_layout = box_gpu_pipeline_layout1(gpu, fx->layout);
-    fx->smaa_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
-        &(WGPUBindGroupLayoutDescriptor){ .entryCount = BOX_GPU_SMAA_BINDINGS,
-            .entries = smaa });
-    fx->smaa_pipeline_layout = box_gpu_pipeline_layout1(gpu, fx->smaa_layout);
+    box_gpu_fx_layout_init(gpu, l ++, BOX_RENDER_SHADER_TONEMAP, BOX_GPU_FX_AUX, frag,
+        tonemap, 2);
+    box_gpu_fx_layout_init(gpu, l ++, BOX_RENDER_SHADER_GRADING, BOX_GPU_FX_AUX, frag, NULL, 0);
+    box_gpu_fx_layout_init(gpu, l ++, BOX_RENDER_SHADER_VIGNETTE, 0, frag, NULL, 0);
+    box_gpu_fx_layout_init(gpu, l ++, BOX_RENDER_SHADER_FXAA, 0, frag, NULL, 0);
+    box_gpu_fx_layout_init(gpu, l ++, BOX_RENDER_SHADER_CHROMATIC_ABERRATION, 0, frag, NULL, 0);
+    box_gpu_fx_layout_init(gpu, l ++, BOX_RENDER_SHADER_DEPTH_OF_FIELD,
+        BOX_GPU_FX_DEPTH | BOX_GPU_FX_AUX, frag, NULL, 0);
+    box_gpu_fx_layout_init(gpu, l ++, BOX_RENDER_SHADER_FOG,
+        BOX_GPU_FX_DEPTH | BOX_GPU_FX_AUX | BOX_GPU_FX_VIEW, frag, NULL, 0);
+    box_gpu_fx_layout_init(gpu, l ++, BOX_RENDER_SHADER_BLOOM, BOX_GPU_FX_AUX, frag, NULL, 0);
+    box_gpu_fx_layout_init(gpu, l ++, BOX_RENDER_SHADER_SMAA, 0, frag | WGPUShaderStage_Vertex,
+        smaa, 4);
+    ecs_assert(l == fx->layouts + BOX_GPU_FX_LAYOUTS, ECS_INTERNAL_ERROR, NULL);
     fx->measure_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 4, .entries = measure });
     fx->measure_pipeline_layout = box_gpu_pipeline_layout1(gpu, fx->measure_layout);
@@ -237,11 +312,8 @@ void box_gpu_effects_init(
         .dimension = WGPUTextureViewDimension_3D
     });
     fx->unit_exposure = box_gpu_fx_buffer(gpu, sizeof(unit), WGPUBufferUsage_Storage);
-    fx->no_uniforms = box_gpu_fx_buffer(gpu, BOX_GPU_FX_UNIFORMS, WGPUBufferUsage_Uniform);
-    wgpuQueueWriteBuffer(gpu->queue, fx->unit_exposure, 0, unit, sizeof(unit));
+    box_gpu_queue_write_buffer(gpu->queue, fx->unit_exposure, 0, unit, sizeof(unit));
     ecs_vec_init_t(NULL, &fx->pipelines, box_gpu_fx_pipeline_t, 0);
-    ecs_vec_init_t(NULL, &fx->states, box_gpu_fx_state_t*, 0);
-    ecs_vec_init_t(NULL, &fx->targets, box_gpu_fx_target_t*, 0);
     gpu->effects = fx;
 }
 
@@ -299,13 +371,35 @@ static void box_gpu_fx_state_free(
     ecs_os_free(s);
 }
 
-/** Release the HDR images of a target.
- *
- * @param ft The images
- */
-static void box_gpu_fx_target_free(
-    box_gpu_fx_target_t *ft)
+void box_gpu_fx_states_purge(
+    box_gpu_t *gpu,
+    box_gpu_view_state_t *s,
+    bool all)
 {
+    int32_t i;
+    for (i = ecs_vec_count(&s->effects) - 1; i >= 0; i --) {
+        box_gpu_fx_state_t *fs = *ecs_vec_get_t(&s->effects, box_gpu_fx_state_t*, i);
+        if (all || gpu->cull->frame - fs->frame > BOX_GPU_FX_IDLE) {
+            box_gpu_fx_state_free(fs);
+            ecs_vec_remove_t(&s->effects, box_gpu_fx_state_t*, i);
+        }
+    }
+
+    if (all) {
+        ecs_vec_fini_t(NULL, &s->effects, box_gpu_fx_state_t*);
+    }
+}
+
+void box_gpu_fx_target_purge(
+    box_gpu_t *gpu,
+    box_gpu_target_t *t,
+    bool all)
+{
+    box_gpu_fx_target_t *ft = t->effects;
+    if (!ft || (!all && gpu->cull->frame - ft->frame <= BOX_GPU_FX_IDLE)) {
+        goto done;
+    }
+
     box_gpu_texture_release(&ft->hdr[0], &ft->hdr_views[0]);
     box_gpu_texture_release(&ft->hdr[1], &ft->hdr_views[1]);
     box_gpu_texture_release(&ft->smaa_edges, &ft->smaa_edges_view);
@@ -313,6 +407,9 @@ static void box_gpu_fx_target_free(
     box_gpu_fx_dof_release(ft);
     box_gpu_groups_fini(&ft->groups);
     ecs_os_free(ft);
+    t->effects = NULL;
+done:
+    return;
 }
 
 /** Release the effect pipelines.
@@ -342,31 +439,21 @@ void box_gpu_effects_fini(
         goto done;
     }
 
-    for (i = 0; i < ecs_vec_count(&fx->states); i ++) {
-        box_gpu_fx_state_free(*ecs_vec_get_t(&fx->states, box_gpu_fx_state_t*, i));
-    }
-
-    for (i = 0; i < ecs_vec_count(&fx->targets); i ++) {
-        box_gpu_fx_target_free(*ecs_vec_get_t(&fx->targets, box_gpu_fx_target_t*, i));
-    }
-
     box_gpu_fx_pipelines_free(fx);
     ecs_vec_fini_t(NULL, &fx->pipelines, box_gpu_fx_pipeline_t);
-    ecs_vec_fini_t(NULL, &fx->states, box_gpu_fx_state_t*);
-    ecs_vec_fini_t(NULL, &fx->targets, box_gpu_fx_target_t*);
     box_gpu_texture_release(&fx->tony, &fx->tony_view);
     box_gpu_texture_release(&fx->smaa_area, &fx->smaa_area_view);
     box_gpu_texture_release(&fx->smaa_search, &fx->smaa_search_view);
     wgpuBufferRelease(fx->unit_exposure);
-    wgpuBufferRelease(fx->no_uniforms);
-    wgpuPipelineLayoutRelease(fx->smaa_pipeline_layout);
-    wgpuBindGroupLayoutRelease(fx->smaa_layout);
     wgpuPipelineLayoutRelease(fx->measure_pipeline_layout);
     wgpuBindGroupLayoutRelease(fx->measure_layout);
     wgpuPipelineLayoutRelease(fx->bloom_pipeline_layout);
     wgpuBindGroupLayoutRelease(fx->bloom_layout);
-    wgpuPipelineLayoutRelease(fx->pipeline_layout);
-    wgpuBindGroupLayoutRelease(fx->layout);
+    for (i = 0; i < BOX_GPU_FX_LAYOUTS; i ++) {
+        wgpuPipelineLayoutRelease(fx->layouts[i].pipeline_layout);
+        wgpuBindGroupLayoutRelease(fx->layouts[i].layout);
+    }
+
     ecs_os_free(fx);
     gpu->effects = NULL;
 done:
@@ -388,8 +475,7 @@ static const WGPUBlendState box_gpu_fx_blend_add = {
 };
 
 /** Get the pipeline of an effect entry point, created on first use and again when its shader
- * was recompiled, keeping the previous one until then. The SMAA shader has a layout of its own;
- * the vertex entry point of a pass follows from its fragment entry point.
+ * was recompiled, keeping the previous one until then, with the layout of its shader.
  *
  * @param gpu The backend
  * @param pass The pass
@@ -423,9 +509,7 @@ static WGPURenderPipeline box_gpu_fx_pipeline(
 
     return box_gpu_render_stage(gpu, &found->stage, &(box_gpu_pass_desc_t){
         .shader = pass->shader,
-        .layout = pass->shader == BOX_RENDER_SHADER_SMAA
-            ? fx->smaa_pipeline_layout
-            : fx->pipeline_layout,
+        .layout = box_gpu_fx_layout(fx, pass->shader)->pipeline_layout,
         .vertex = pass->vertex,
         .fragment = pass->entry,
         .format = pass->format,
@@ -466,30 +550,46 @@ bool box_gpu_fx_draw(
     const box_gpu_fx_pass_t *pass)
 {
     box_gpu_effects_t *fx = gpu->effects;
+    const box_gpu_fx_layout_t *l = box_gpu_fx_layout(fx, pass->shader);
     WGPURenderPipeline pipeline = box_gpu_fx_pipeline(gpu, pass);
+    uint32_t count = 3, i;
     if (!pipeline) {
         goto done;
     }
 
-    WGPUBuffer uniforms = pass->uniforms ? pass->uniforms : fx->no_uniforms;
-    WGPUBuffer exposure = pass->exposure ? pass->exposure : fx->unit_exposure;
     WGPUBindGroupEntry entries[8] = {
         { .binding = 0, .textureView = pass->input },
         { .binding = 1, .sampler = gpu->sampler },
-        { .binding = 2, .buffer = uniforms, .size = BOX_GPU_FX_UNIFORMS },
-        { .binding = 3, .textureView = ctx->t->depth_view },
-        { .binding = 4, .textureView = pass->aux ? pass->aux : fx->placeholder_view },
-        { .binding = 5, .buffer = exposure, .size = 4 * sizeof(float) },
-        { .binding = 6, .textureView = pass->lut ? pass->lut : fx->placeholder_3d_view },
-        {
+        { .binding = 2, .buffer = pass->uniforms, .size = BOX_GPU_FX_UNIFORMS }
+    };
+    if (l->bindings & BOX_GPU_FX_DEPTH) {
+        entries[count ++] = (WGPUBindGroupEntry){
+            .binding = 3, .textureView = ctx->t->depth_view
+        };
+    }
+
+    if (l->bindings & BOX_GPU_FX_AUX) {
+        entries[count ++] = (WGPUBindGroupEntry){
+            .binding = 4, .textureView = pass->aux ? pass->aux : fx->placeholder_view
+        };
+    }
+
+    if (l->bindings & BOX_GPU_FX_VIEW) {
+        entries[count ++] = (WGPUBindGroupEntry){
             .binding = 7,
             .buffer = gpu->view_buffer,
             .offset = ctx->view_offset,
             .size = sizeof(box_gpu_view_uniforms_t)
-        }
-    };
+        };
+    }
+
+    ecs_assert(count + pass->entry_count <= 8, ECS_INTERNAL_ERROR, NULL);
+    for (i = 0; i < pass->entry_count; i ++) {
+        entries[count ++] = pass->entries[i];
+    }
+
     WGPUBindGroup group = box_gpu_group_find(gpu, &ctx->ft->groups, ctx->packet->frame,
-        fx->layout, entries, 8);
+        l->layout, entries, count);
     box_gpu_fx_record(gpu, ctx, pass, pipeline, group);
 done:
     return pipeline != NULL;
@@ -501,14 +601,12 @@ box_gpu_fx_state_t* box_gpu_fx_state(
     ecs_entity_t effect,
     int32_t kind)
 {
-    box_gpu_effects_t *fx = gpu->effects;
+    ecs_vec_t *states = &ctx->state->effects;
     box_gpu_fx_state_t *result = NULL;
     int32_t i;
-    for (i = 0; i < ecs_vec_count(&fx->states); i ++) {
-        box_gpu_fx_state_t *s = *ecs_vec_get_t(&fx->states, box_gpu_fx_state_t*, i);
-        if (s->target == ctx->t->handle && s->view == ctx->v->view && s->effect == effect &&
-            s->kind == kind)
-        {
+    for (i = 0; i < ecs_vec_count(states); i ++) {
+        box_gpu_fx_state_t *s = *ecs_vec_get_t(states, box_gpu_fx_state_t*, i);
+        if (s->effect == effect && s->kind == kind) {
             result = s;
             break;
         }
@@ -516,15 +614,16 @@ box_gpu_fx_state_t* box_gpu_fx_state(
 
     if (!result) {
         result = ecs_os_calloc_t(box_gpu_fx_state_t);
-        result->target = ctx->t->handle;
-        result->view = ctx->v->view;
         result->effect = effect;
         result->kind = kind;
         result->uniforms = box_gpu_fx_buffer(gpu, BOX_GPU_FX_UNIFORMS, WGPUBufferUsage_Uniform);
-        *ecs_vec_append_t(NULL, &fx->states, box_gpu_fx_state_t*) = result;
+        *ecs_vec_append_t(NULL, states, box_gpu_fx_state_t*) = result;
     }
 
-    result->frame = ctx->packet->frame;
+    if (result->frame != ctx->packet->frame) {
+        box_gpu_groups_sweep(&result->groups, result->frame);
+        result->frame = ctx->packet->frame;
+    }
 
     return result;
 }
@@ -535,7 +634,7 @@ void box_gpu_fx_uniforms(
     const void *data,
     size_t size)
 {
-    wgpuQueueWriteBuffer(gpu->queue, s->uniforms, 0, data, size);
+    box_gpu_queue_write_buffer(gpu->queue, s->uniforms, 0, data, size);
 }
 
 /** Get the exposure compute pipelines, created again when the exposure shader was recompiled;
@@ -632,15 +731,14 @@ static WGPUBuffer box_gpu_fx_measure(
     w = (w + stride - 1) / stride;
     h = (h + stride - 1) / stride;
     WGPUComputePassEncoder cp = box_gpu_compute_pass(gpu, ctx->encoder, NULL, "auto exposure");
-    wgpuComputePassEncoderSetBindGroup(cp, 0, group, 0, NULL);
-    wgpuComputePassEncoderSetPipeline(cp, fx->measure.pipelines[0]);
-    wgpuComputePassEncoderDispatchWorkgroups(cp,
+    box_gpu_compute_bind_group(cp, 0, group, 0, NULL);
+    box_gpu_compute_bind_pipeline(cp, box_gpu_compute_set_pipeline(&fx->measure, 0));
+    box_gpu_compute_dispatch(cp,
         (w + BOX_GPU_EXPOSURE_GROUP - 1) / BOX_GPU_EXPOSURE_GROUP,
         (h + BOX_GPU_EXPOSURE_GROUP - 1) / BOX_GPU_EXPOSURE_GROUP, 1);
-    wgpuComputePassEncoderSetPipeline(cp, fx->measure.pipelines[1]);
-    wgpuComputePassEncoderDispatchWorkgroups(cp, 1, 1, 1);
-    wgpuComputePassEncoderEnd(cp);
-    wgpuComputePassEncoderRelease(cp);
+    box_gpu_compute_bind_pipeline(cp, box_gpu_compute_set_pipeline(&fx->measure, 1));
+    box_gpu_compute_dispatch(cp, 1, 1, 1);
+    box_gpu_compute_pass_end(cp);
     result = s->exposure;
 done:
     return result;
@@ -755,6 +853,14 @@ static bool box_gpu_fx_tonemap(
     }
 
     box_gpu_fx_uniforms(gpu, s, &u, sizeof(u));
+    WGPUBindGroupEntry entries[2] = {
+        {
+            .binding = 5,
+            .buffer = exposure ? exposure : gpu->effects->unit_exposure,
+            .size = 4 * sizeof(float)
+        },
+        { .binding = 6, .textureView = lut ? lut : gpu->effects->placeholder_3d_view }
+    };
 
     return box_gpu_fx_draw(gpu, ctx, &(box_gpu_fx_pass_t){
         .shader = BOX_RENDER_SHADER_TONEMAP,
@@ -762,8 +868,8 @@ static bool box_gpu_fx_tonemap(
         .input = ctx->input,
         .aux = grading_lut,
         .uniforms = s->uniforms,
-        .exposure = exposure,
-        .lut = lut,
+        .entries = entries,
+        .entry_count = 2,
         .output = ctx->output,
         .format = ctx->format,
         .blend = ctx->blend
@@ -1037,9 +1143,9 @@ static void box_gpu_fx_bloom_dispatch(
 
     width = width ? width : 1;
     height = height ? height : 1;
-    wgpuComputePassEncoderSetPipeline(cp, fx->bloom.pipelines[entry]);
-    wgpuComputePassEncoderSetBindGroup(cp, 0, group, 0, NULL);
-    wgpuComputePassEncoderDispatchWorkgroups(cp,
+    box_gpu_compute_bind_pipeline(cp, box_gpu_compute_set_pipeline(&fx->bloom, entry));
+    box_gpu_compute_bind_group(cp, 0, group, 0, NULL);
+    box_gpu_compute_dispatch(cp,
         (width + BOX_GPU_BLOOM_GROUP - 1) / BOX_GPU_BLOOM_GROUP,
         (height + BOX_GPU_BLOOM_GROUP - 1) / BOX_GPU_BLOOM_GROUP, 1);
 }
@@ -1091,7 +1197,7 @@ static bool box_gpu_fx_bloom(
             box_gpu_fx_bloom_blend(b, (float)i, (float)last);
     }
 
-    wgpuQueueWriteBuffer(gpu->queue, s->steps, 0, steps,
+    box_gpu_queue_write_buffer(gpu->queue, s->steps, 0, steps,
         (size_t)s->mip_count * BOX_GPU_BLOOM_STEP);
 
     WGPUComputePassEncoder cp = box_gpu_compute_pass(gpu, ctx->encoder, NULL, "bloom");
@@ -1120,8 +1226,7 @@ static bool box_gpu_fx_bloom(
             s->mips[i - 1], s->up_mips[i - 1], i, s->width >> (i - 1), s->height >> (i - 1));
     }
 
-    wgpuComputePassEncoderEnd(cp);
-    wgpuComputePassEncoderRelease(cp);
+    box_gpu_compute_pass_end(cp);
 
     WGPUTextureView first = last > 0 ? s->up_mips[0] : s->mips[0];
     WGPUTextureView glow = temporal
@@ -1139,44 +1244,6 @@ static bool box_gpu_fx_bloom(
     });
 done:
     return result;
-}
-
-/** Record an SMAA pass, with the bindings of the SMAA layout.
- *
- * @param gpu The backend
- * @param ctx The chain
- * @param pass The pass
- * @param edges The edge image the pass reads, NULL when it writes it
- * @param weights The weight image the pass reads, NULL when it does not read it
- * @return Whether the pass was recorded, false while the shader has no module
- */
-static bool box_gpu_fx_smaa_draw(
-    box_gpu_t *gpu,
-    const box_gpu_fx_ctx_t *ctx,
-    const box_gpu_fx_pass_t *pass,
-    WGPUTextureView edges,
-    WGPUTextureView weights)
-{
-    box_gpu_effects_t *fx = gpu->effects;
-    WGPURenderPipeline pipeline = box_gpu_fx_pipeline(gpu, pass);
-    if (!pipeline) {
-        goto done;
-    }
-
-    WGPUBindGroupEntry entries[BOX_GPU_SMAA_BINDINGS] = {
-        { .binding = 0, .textureView = pass->input },
-        { .binding = 1, .sampler = gpu->sampler },
-        { .binding = 2, .buffer = pass->uniforms, .size = BOX_GPU_FX_UNIFORMS },
-        { .binding = 3, .textureView = edges ? edges : fx->placeholder_view },
-        { .binding = 4, .textureView = fx->smaa_area_view },
-        { .binding = 5, .textureView = fx->smaa_search_view },
-        { .binding = 6, .textureView = weights ? weights : fx->placeholder_view }
-    };
-    WGPUBindGroup group = box_gpu_group_find(gpu, &ctx->ft->groups, ctx->packet->frame,
-        fx->smaa_layout, entries, BOX_GPU_SMAA_BINDINGS);
-    box_gpu_fx_record(gpu, ctx, pass, pipeline, group);
-done:
-    return pipeline != NULL;
 }
 
 /** Create the area and search textures of the device and the edge and weight images of the
@@ -1234,64 +1301,72 @@ static bool box_gpu_fx_smaa(
     bool result = false;
     box_gpu_fx_uniforms(gpu, s, &u, sizeof(u));
     box_gpu_fx_smaa_images(gpu, ft);
+    WGPUBindGroupEntry entries[4] = {
+        { .binding = 3, .textureView = gpu->effects->placeholder_view },
+        { .binding = 4, .textureView = gpu->effects->smaa_area_view },
+        { .binding = 5, .textureView = gpu->effects->smaa_search_view },
+        { .binding = 6, .textureView = gpu->effects->placeholder_view }
+    };
     box_gpu_fx_pass_t pass = {
         .shader = BOX_RENDER_SHADER_SMAA,
         .vertex = "edges_vs",
         .entry = "edges",
         .input = ctx->input,
         .uniforms = s->uniforms,
+        .entries = entries,
+        .entry_count = 4,
         .output = ft->smaa_edges_view,
         .format = BOX_GPU_SMAA_EDGES_FORMAT,
         .blend = BOX_GPU_FX_REPLACE
     };
-    if (!box_gpu_fx_smaa_draw(gpu, ctx, &pass, NULL, NULL)) {
+    if (!box_gpu_fx_draw(gpu, ctx, &pass)) {
         goto done;
     }
 
+    entries[0].textureView = ft->smaa_edges_view;
     pass.vertex = "weights_vs";
     pass.entry = "weights";
     pass.output = ft->smaa_weights_view;
     pass.format = BOX_GPU_SMAA_WEIGHTS_FORMAT;
-    if (!box_gpu_fx_smaa_draw(gpu, ctx, &pass, ft->smaa_edges_view, NULL)) {
+    if (!box_gpu_fx_draw(gpu, ctx, &pass)) {
         goto done;
     }
 
+    entries[3].textureView = ft->smaa_weights_view;
     pass.vertex = "blend_vs";
     pass.entry = "blend";
     pass.output = ctx->output;
     pass.format = ctx->format;
     pass.blend = ctx->blend;
-    result = box_gpu_fx_smaa_draw(gpu, ctx, &pass, ft->smaa_edges_view,
-        ft->smaa_weights_view);
+    result = box_gpu_fx_draw(gpu, ctx, &pass);
 done:
     return result;
 }
 
-/** Get the HDR images of a target, created or resized to its render size.
+/** Get the HDR images of a target, created or resized to its render size, and mark them as
+ * used by the packet. The bind groups the passes of the last packet that used them did not use
+ * are released.
  *
  * @param gpu The backend
  * @param t The target
+ * @param packet The packet
  * @return The images
  */
 static box_gpu_fx_target_t* box_gpu_fx_target(
     box_gpu_t *gpu,
-    box_gpu_target_t *t)
+    box_gpu_target_t *t,
+    const box_render_packet_t *packet)
 {
-    box_gpu_effects_t *fx = gpu->effects;
-    box_gpu_fx_target_t *result = NULL;
+    box_gpu_fx_target_t *result = t->effects;
     int32_t i;
-    for (i = 0; i < ecs_vec_count(&fx->targets); i ++) {
-        box_gpu_fx_target_t *ft = *ecs_vec_get_t(&fx->targets, box_gpu_fx_target_t*, i);
-        if (ft->target == t->handle) {
-            result = ft;
-            break;
-        }
-    }
-
     if (!result) {
         result = ecs_os_calloc_t(box_gpu_fx_target_t);
-        result->target = t->handle;
-        *ecs_vec_append_t(NULL, &fx->targets, box_gpu_fx_target_t*) = result;
+        t->effects = result;
+    }
+
+    if (result->frame != packet->frame) {
+        box_gpu_groups_sweep(&result->groups, result->frame);
+        result->frame = packet->frame;
     }
 
     if (result->hdr[0] && result->width == t->desc.render_width &&
@@ -1338,8 +1413,7 @@ WGPUTextureView box_gpu_effects_begin(
         goto done;
     }
 
-    fx->current = box_gpu_fx_target(gpu, t);
-    fx->current->frame = packet->frame;
+    fx->current = box_gpu_fx_target(gpu, t, packet);
     result = fx->current->hdr_views[0];
 done:
     return result;
@@ -1518,6 +1592,7 @@ void box_gpu_effects_run(
     box_gpu_fx_ctx_t ctx = {
         .t = t,
         .ft = ft,
+        .state = box_gpu_view_state(gpu, t, v),
         .encoder = encoder,
         .packet = packet,
         .v = v,
@@ -1565,40 +1640,6 @@ void box_gpu_effects_run(
     fx->current = NULL;
 done:
     return;
-}
-
-void box_gpu_effects_sweep(
-    box_gpu_t *gpu,
-    const box_render_packet_t *packet)
-{
-    box_gpu_effects_t *fx = gpu->effects;
-    int32_t i;
-    if (!fx) {
-        goto done;
-    }
-
-    for (i = ecs_vec_count(&fx->states) - 1; i >= 0; i --) {
-        box_gpu_fx_state_t *s = *ecs_vec_get_t(&fx->states, box_gpu_fx_state_t*, i);
-        if (s->frame != packet->frame) {
-            box_gpu_fx_state_free(s);
-            ecs_vec_remove_t(&fx->states, box_gpu_fx_state_t*, i);
-        } else {
-            box_gpu_groups_sweep(&s->groups, packet->frame);
-        }
-    }
-
-    for (i = ecs_vec_count(&fx->targets) - 1; i >= 0; i --) {
-        box_gpu_fx_target_t *ft = *ecs_vec_get_t(&fx->targets, box_gpu_fx_target_t*, i);
-        if (ft->frame != packet->frame) {
-            box_gpu_fx_target_free(ft);
-            ecs_vec_remove_t(&fx->targets, box_gpu_fx_target_t*, i);
-        } else {
-            box_gpu_groups_sweep(&ft->groups, packet->frame);
-        }
-    }
-
-done:
-    box_gpu_gtao_sweep(gpu, packet);
 }
 
 #endif

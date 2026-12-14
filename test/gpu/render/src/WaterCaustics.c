@@ -150,9 +150,9 @@ static unsigned char* caustics_render(
 
     test_bool(box_render_gpu_stats(world, &after), true);
     if (started) {
-        test_int(after.errors, before.errors);
+        test_int(after.count.errors, before.count.errors);
     } else {
-        test_int(after.errors, 0);
+        test_int(after.count.errors, 0);
     }
 
     char *path = flecs_asprintf("%s/%s", ecs_singleton_get(world, AppStatus)->tmp_dir, file);

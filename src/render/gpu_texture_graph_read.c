@@ -28,28 +28,6 @@ static void box_gpu_tg_deliver(
     gpu->pending.texture_graph_reads ++;
 }
 
-/** Record the outcome of the map of a timestamp readback.
- *
- * @param status Outcome of the request
- * @param message Error text
- * @param userdata1 The box_gpu_tg_stamp_t
- * @param userdata2 Unused
- */
-static void box_gpu_tg_on_stamp(
-    WGPUMapAsyncStatus status,
-    WGPUStringView message,
-    void *userdata1,
-    void *userdata2)
-{
-    box_gpu_tg_stamp_t *st = userdata1;
-    (void)message;
-    (void)userdata2;
-    if (status != WGPUMapAsyncStatus_CallbackCancelled) {
-        st->state = status == WGPUMapAsyncStatus_Success
-            ? BOX_GPU_TG_STAMP_MAPPED : BOX_GPU_TG_STAMP_FAILED;
-    }
-}
-
 /** Record the outcome of the map of a readback.
  *
  * @param status Outcome of the request
@@ -72,47 +50,34 @@ static void box_gpu_tg_on_read(
     }
 }
 
-/** Turn the mapped copy of a readback into four floats per texel.
+/** Get the layout of the texels of a format of a readback.
+ *
+ * @param format The format of the texture copied
+ * @return The layout
+ */
+static TextureReadbackFormat box_gpu_tg_read_format(
+    WGPUTextureFormat format)
+{
+    return format == BOX_GPU_TEXTURE_SINGLE ? ReadbackR8
+        : format == WGPUTextureFormat_R32Float ? ReadbackR32Float
+        : format == WGPUTextureFormat_RGBA16Float ? ReadbackRGBA16Float
+        : format == WGPUTextureFormat_RGBA32Float ? ReadbackRGBA32Float : ReadbackRGBA8;
+}
+
+/** Copy the rows of the mapped copy of a readback into tightly packed texels.
  *
  * @param r The readback, mapped
  * @return The texels, freed by the caller
  */
-static float* box_gpu_tg_texels(
+static void* box_gpu_tg_texels(
     box_gpu_tg_read_t *r)
 {
-    uint32_t w = (uint32_t)r->read.width, h = (uint32_t)r->read.height, x, y;
-    const uint8_t *data = wgpuBufferGetConstMappedRange(r->buffer, 0,
-        (size_t)r->stride * h);
-    float *result = data ? ecs_os_malloc_n(float, (int32_t)(w * h * 4)) : NULL;
+    size_t h = (size_t)r->read.height, y;
+    size_t row = (size_t)r->read.width * (size_t)box_texture_copy_texel_size(r->read.format);
+    const uint8_t *data = wgpuBufferGetConstMappedRange(r->buffer, 0, (size_t)r->stride * h);
+    uint8_t *result = data ? ecs_os_malloc((ecs_size_t)(row * h)) : NULL;
     for (y = 0; result && y < h; y ++) {
-        const uint8_t *row = data + (size_t)y * r->stride;
-        for (x = 0; x < w; x ++) {
-            float *out = &result[((size_t)y * w + x) * 4];
-            if (r->format == WGPUTextureFormat_R32Float) {
-                ecs_os_memcpy(&out[0], row + x * 4, 4);
-                out[1] = 0;
-                out[2] = 0;
-                out[3] = 1;
-            } else if (r->format == WGPUTextureFormat_RGBA32Float) {
-                ecs_os_memcpy(out, row + x * 16, 16);
-            } else if (r->format == WGPUTextureFormat_RGBA16Float) {
-                const uint16_t *t = (const uint16_t*)(row + x * 8);
-                out[0] = box_gpu_half_to_float(t[0]);
-                out[1] = box_gpu_half_to_float(t[1]);
-                out[2] = box_gpu_half_to_float(t[2]);
-                out[3] = box_gpu_half_to_float(t[3]);
-            } else if (r->format == BOX_GPU_TEXTURE_SINGLE) {
-                out[0] = (float)row[x] / 255.0f;
-                out[1] = 0;
-                out[2] = 0;
-                out[3] = 1;
-            } else {
-                out[0] = (float)row[x * 4] / 255.0f;
-                out[1] = (float)row[x * 4 + 1] / 255.0f;
-                out[2] = (float)row[x * 4 + 2] / 255.0f;
-                out[3] = (float)row[x * 4 + 3] / 255.0f;
-            }
-        }
+        ecs_os_memcpy(result + y * row, data + y * r->stride, (ecs_size_t)row);
     }
 
     return result;
@@ -141,14 +106,14 @@ static void box_gpu_tg_copy(
 {
     uint32_t row = width * box_gpu_tg_texel_size(format);
     r->stride = (row + BOX_GPU_ROW_ALIGN - 1) / BOX_GPU_ROW_ALIGN * BOX_GPU_ROW_ALIGN;
-    r->format = format;
+    r->read.format = box_gpu_tg_read_format(format);
     r->read.width = (int32_t)width;
     r->read.height = (int32_t)height;
     r->buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
         .usage = WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst,
         .size = (uint64_t)r->stride * height
     });
-    wgpuCommandEncoderCopyTextureToBuffer(encoder,
+    box_gpu_encoder_copy_texture_to_buffer(encoder,
         &(WGPUTexelCopyTextureInfo){
             .texture = texture,
             .origin = { offset, offset, 0 },
@@ -188,10 +153,6 @@ void box_gpu_tg_poll(
             BOX_GPU_TG_READ_MAPPING;
     }
 
-    for (i = 0; i < BOX_GPU_TG_STAMPS; i ++) {
-        mapping = mapping || tg->stamps[i].state == BOX_GPU_TG_STAMP_MAPPING;
-    }
-
 #ifndef __EMSCRIPTEN__
     if (mapping) {
         box_gpu_poll(gpu);
@@ -219,21 +180,16 @@ void box_gpu_tg_poll(
     }
 
     for (i = 0; i < BOX_GPU_TG_STAMPS; i ++) {
-        box_gpu_tg_stamp_t *st = &tg->stamps[i];
-        if (st->state == BOX_GPU_TG_STAMP_MAPPED) {
-            const uint64_t *t = wgpuBufferGetConstMappedRange(st->buffer, 0,
-                2 * sizeof(uint64_t));
-            double ns = t && t[1] > t[0]
-                ? (double)(t[1] - t[0]) * box_gpu_timestamp_period(gpu) : 0;
-            if (ns > 0 && ns < BOX_GPU_TG_MEASURE_MAX) {
-                gpu->pending.texture_graph_ns += (int64_t)ns;
-                gpu->pending.texture_graph_timed ++;
-            }
+        const uint64_t *t = box_gpu_readback_poll(gpu, &tg->stamps[i]);
+        double ns = t && t[1] > t[0]
+            ? (double)(t[1] - t[0]) * box_gpu_timestamp_period(gpu) : 0;
+        if (ns > 0 && ns < BOX_GPU_TG_MEASURE_MAX) {
+            gpu->pending.texture_graph_ns += (int64_t)ns;
+            gpu->pending.texture_graph_timed ++;
+        }
 
-            wgpuBufferUnmap(st->buffer);
-            st->state = BOX_GPU_TG_STAMP_FREE;
-        } else if (st->state == BOX_GPU_TG_STAMP_FAILED) {
-            st->state = BOX_GPU_TG_STAMP_FREE;
+        if (t) {
+            box_gpu_readback_free(&tg->stamps[i]);
         }
     }
 }
@@ -388,10 +344,7 @@ void box_gpu_tg_stamps_init(
         .size = BOX_GPU_TG_STAMP_STRIDE * BOX_GPU_TG_STAMPS
     });
     for (i = 0; i < BOX_GPU_TG_STAMPS; i ++) {
-        tg->stamps[i].buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-            .usage = WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst,
-            .size = 2 * sizeof(uint64_t)
-        });
+        box_gpu_readback_reserve(gpu, &tg->stamps[i], 2 * sizeof(uint64_t));
     }
 
 done:
@@ -405,12 +358,12 @@ void box_gpu_tg_stamps_resolve(
     int32_t i;
     for (i = 0; tg->queries && i < BOX_GPU_TG_STAMPS; i ++) {
         uint64_t offset = (uint64_t)i * BOX_GPU_TG_STAMP_STRIDE;
-        if (tg->stamps[i].state == BOX_GPU_TG_STAMP_WRITTEN) {
-            wgpuCommandEncoderResolveQuerySet(encoder, tg->queries, (uint32_t)i * 2, 2,
+        if (tg->stamps[i].state == BOX_GPU_READBACK_WRITTEN) {
+            box_gpu_encoder_resolve_queries(encoder, tg->queries, (uint32_t)i * 2, 2,
                 tg->resolve, offset);
-            wgpuCommandEncoderCopyBufferToBuffer(encoder, tg->resolve, offset,
+            box_gpu_encoder_copy_buffer(encoder, tg->resolve, offset,
                 tg->stamps[i].buffer, 0, 2 * sizeof(uint64_t));
-            tg->stamps[i].state = BOX_GPU_TG_STAMP_COPIED;
+            box_gpu_readback_copied(&tg->stamps[i], 2 * sizeof(uint64_t), 0);
         }
     }
 }
@@ -431,18 +384,6 @@ void box_gpu_tg_map(
                 });
         }
     }
-
-    for (i = 0; i < BOX_GPU_TG_STAMPS; i ++) {
-        if (tg->stamps[i].state == BOX_GPU_TG_STAMP_COPIED) {
-            tg->stamps[i].state = BOX_GPU_TG_STAMP_MAPPING;
-            wgpuBufferMapAsync(tg->stamps[i].buffer, WGPUMapMode_Read, 0,
-                2 * sizeof(uint64_t), (WGPUBufferMapCallbackInfo){
-                    .mode = WGPUCallbackMode_AllowSpontaneous,
-                    .callback = box_gpu_tg_on_stamp,
-                    .userdata1 = &tg->stamps[i]
-                });
-        }
-    }
 }
 
 bool box_gpu_tg_busy(
@@ -451,7 +392,7 @@ bool box_gpu_tg_busy(
     bool result = false;
     int32_t i;
     for (i = 0; i < BOX_GPU_TG_STAMPS; i ++) {
-        result = result || tg->stamps[i].state == BOX_GPU_TG_STAMP_WRITTEN;
+        result = result || tg->stamps[i].state == BOX_GPU_READBACK_WRITTEN;
     }
 
     for (i = 0; i < ecs_vec_count(&tg->reads); i ++) {

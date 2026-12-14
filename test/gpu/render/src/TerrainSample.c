@@ -16,6 +16,7 @@
 #include "render.h"
 #include "render_test.h"
 #include "terrain.h"
+#include "gpu_probes.h"
 
 /** Seconds of a frame */
 #define TS_DELTA (1.0f / 60.0f)
@@ -278,7 +279,7 @@ static void ts_expect_no_errors(
 {
     box_render_gpu_stats_t stats;
     test_bool(box_render_gpu_stats(world, &stats), true);
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
 }
 
 void TerrainSample_matches_queries(void) {

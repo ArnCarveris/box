@@ -5,6 +5,9 @@
  * The shapes under a mover keep their bounds in the frame of the mover, from their local
  * transforms, so the mover only places its leaf again when its own world transform changes.
  * A change of a shape or of its place in that frame bounds the shapes of the mover again.
+ *
+ * The dynamic UI elements under a mover are UI items that follow it: the mover places them when
+ * it moves or a local transform above them changes, and in no other frame.
  */
 
 #include "index.h"
@@ -50,6 +53,7 @@ void box_spatial_movers_fini(
     int32_t i;
     for (i = 0; i < ecs_vec_count(&index->movers); i ++) {
         ecs_vec_fini_t(NULL, &box_spatial_mover(index, i)->members, box_spatial_member_t);
+        ecs_vec_fini_t(NULL, &box_spatial_mover(index, i)->followers, ecs_entity_t);
         ecs_vec_fini_t(NULL, &box_spatial_mover(index, i)->touched, ecs_entity_t);
         box_bvh_fini(&box_spatial_mover(index, i)->tree);
     }
@@ -101,6 +105,7 @@ static int32_t box_spatial_mover_ensure(
         m = ecs_vec_append_t(NULL, &index->movers, box_spatial_mover_t);
         ecs_os_memset_t(m, 0, box_spatial_mover_t);
         ecs_vec_init_t(NULL, &m->members, box_spatial_member_t, 0);
+        ecs_vec_init_t(NULL, &m->followers, ecs_entity_t, 0);
         ecs_vec_init_t(NULL, &m->touched, ecs_entity_t, 0);
     }
 
@@ -115,6 +120,7 @@ static int32_t box_spatial_mover_ensure(
     m->left = false;
     box_bvh_init(&m->tree);
     ecs_vec_clear(&m->members);
+    ecs_vec_clear(&m->followers);
     ecs_vec_clear(&m->touched);
     ecs_map_insert(&index->mover_of, e, (ecs_map_val_t)result);
 done:
@@ -172,6 +178,7 @@ static void box_spatial_mover_free(
 
     ecs_map_remove(&index->mover_of, m->entity);
     ecs_vec_clear(&m->members);
+    ecs_vec_clear(&m->followers);
     box_bvh_fini(&m->tree);
     m->built = false;
     m->entity = 0;
@@ -217,7 +224,7 @@ void box_spatial_mover_leave(
             m->left = true;
         }
 
-        if (m->live) {
+        if (m->live || ecs_vec_count(&m->followers)) {
             box_spatial_mover_mark(index, p->mover);
             box_spatial_mover_enabled(index, m);
         } else {
@@ -227,6 +234,51 @@ void box_spatial_mover_leave(
 
     p->mover = -1;
     p->member = -1;
+}
+
+void box_spatial_mover_follow(
+    box_spatial_t *index,
+    SpatialProxy *p,
+    ecs_entity_t e,
+    ecs_entity_t mover)
+{
+    int32_t slot = box_spatial_mover_ensure(index, mover);
+    box_spatial_mover_t *m = box_spatial_mover(index, slot);
+    p->follow = slot;
+    p->follower = ecs_vec_count(&m->followers);
+    *ecs_vec_append_t(NULL, &m->followers, ecs_entity_t) = e;
+    if (m->full) {
+        box_spatial_mover_mark(index, slot);
+    }
+}
+
+void box_spatial_mover_unfollow(
+    ecs_world_t *world,
+    box_spatial_t *index,
+    SpatialProxy *p,
+    ecs_entity_t e)
+{
+    box_spatial_mover_t *m = p->follow >= 0 && p->follow < ecs_vec_count(&index->movers) ?
+        box_spatial_mover(index, p->follow) : NULL;
+    ecs_entity_t *followers = m ? ecs_vec_first(&m->followers) : NULL;
+    int32_t last = m ? ecs_vec_count(&m->followers) - 1 : -1;
+    if (m && m->entity && p->follower >= 0 && p->follower <= last && followers[p->follower] == e) {
+        if (p->follower != last) {
+            SpatialProxy *moved = ecs_get_mut(world, followers[last], SpatialProxy);
+            followers[p->follower] = followers[last];
+            if (moved) {
+                moved->follower = p->follower;
+            }
+        }
+
+        ecs_vec_remove_last(&m->followers);
+        if (!m->live && last == 0) {
+            box_spatial_mover_free(index, p->follow);
+        }
+    }
+
+    p->follow = -1;
+    p->follower = -1;
 }
 
 void box_spatial_mover_disable(
@@ -467,7 +519,60 @@ static void box_spatial_member_bound(
     box_spatial_member_fit(m, member, min, max, changed);
 }
 
-/** Bound the members of a mover in the subtrees whose local transforms or shapes changed.
+/** Place a follower of a mover: bound its item again from its world transform.
+ *
+ * A follower that waits for the next update is left to it.
+ *
+ * @param world The world
+ * @param index The index
+ * @param e The follower
+ */
+static void box_spatial_follower_place(
+    const ecs_world_t *world,
+    box_spatial_t *index,
+    ecs_entity_t e)
+{
+    const SpatialProxy *p = ecs_get(world, e, SpatialProxy);
+    box_spatial_scene_t *s = p && p->item >= 0 && !p->dirty ?
+        box_spatial_scene(index, p->scene) : NULL;
+    box_spatial_item_t *item = s ? box_spatial_item(s, p->item) : NULL;
+    WorldTransform buf;
+    const WorldTransform *t = item ? box_transform_world(world, e, &buf) : NULL;
+    vec3 min, max;
+    if (!t) {
+        goto done;
+    }
+
+    index->stats.rebound ++;
+    box_transform_bounds(t, item->shape_min, item->shape_max, min, max);
+    if (!glm_vec3_eqv(min, item->min) || !glm_vec3_eqv(max, item->max)) {
+        index->stats.moved += box_spatial_item_set(s, p->item, item->tree, min, max,
+            index->frame);
+    }
+done:
+    return;
+}
+
+/** Place every follower of a mover.
+ *
+ * @param world The world
+ * @param index The index
+ * @param m The mover
+ */
+static void box_spatial_followers_place(
+    const ecs_world_t *world,
+    box_spatial_t *index,
+    const box_spatial_mover_t *m)
+{
+    const ecs_entity_t *followers = ecs_vec_first(&m->followers);
+    int32_t i, count = ecs_vec_count(&m->followers);
+    for (i = 0; i < count; i ++) {
+        box_spatial_follower_place(world, index, followers[i]);
+    }
+}
+
+/** Bound the members of a mover and place its followers in the subtrees whose local transforms
+ * or shapes changed.
  *
  * @param world The world
  * @param index The index, its walk stack empty
@@ -475,6 +580,7 @@ static void box_spatial_member_bound(
  * @param mover The slot of the mover
  * @param inv The inverse of the world transform of the frame
  * @param changed Members that changed in this refit so far, counted here
+ * @param follow Place the followers in the subtrees
  */
 static void box_spatial_mover_touched(
     const ecs_world_t *world,
@@ -482,7 +588,8 @@ static void box_spatial_mover_touched(
     box_spatial_mover_t *m,
     int32_t mover,
     const WorldTransform *inv,
-    int32_t *changed)
+    int32_t *changed,
+    bool follow)
 {
     int32_t i;
     for (i = 0; i < ecs_vec_count(&m->touched); i ++) {
@@ -501,6 +608,13 @@ static void box_spatial_mover_touched(
                 box_spatial_member_bound(world, m, inv, p->member, changed);
             }
 
+            if (follow && p && p->follow == mover && p->follower >= 0 &&
+                p->follower < ecs_vec_count(&m->followers) &&
+                *ecs_vec_get_t(&m->followers, ecs_entity_t, p->follower) == e)
+            {
+                box_spatial_follower_place(world, index, e);
+            }
+
             ecs_iter_t it = ecs_children(world, e);
             while (ecs_children_next(&it)) {
                 int32_t c;
@@ -513,7 +627,8 @@ static void box_spatial_mover_touched(
 }
 
 /** Bound the members of a mover in its frame that changed, or all of them when the frame or
- * the mover changed, and give the mover its leaf over the bounds of its members.
+ * the mover changed, and give the mover its leaf over the bounds of its members. The followers
+ * in the changed subtrees are placed, or all of them when the mover moved.
  *
  * @param world The world
  * @param index The index
@@ -537,7 +652,7 @@ static void box_spatial_mover_refit(
         m->left = false;
     }
 
-    if (!m->live || !ecs_is_alive(world, m->entity)) {
+    if ((!m->live && !ecs_vec_count(&m->followers)) || !ecs_is_alive(world, m->entity)) {
         box_spatial_mover_free(index, mover);
         goto done;
     }
@@ -556,6 +671,7 @@ static void box_spatial_mover_refit(
 
     WorldTransform buf;
     const WorldTransform *pose = box_spatial_mover_pose(world, m, &buf);
+    bool moved = m->full || !box_transform_equal(&m->pose, pose);
     m->pose = *pose;
     box_transform_inverse(pose, &inv);
     if (m->full) {
@@ -563,11 +679,25 @@ static void box_spatial_mover_refit(
             box_spatial_member_bound(world, m, &inv, i, &changed);
         }
     } else {
-        box_spatial_mover_touched(world, index, m, mover, &inv, &changed);
+        box_spatial_mover_touched(world, index, m, mover, &inv, &changed, !moved);
+    }
+
+    if (moved) {
+        box_spatial_followers_place(world, index, m);
     }
 
     m->full = false;
     ecs_vec_clear(&m->touched);
+    if (!m->live) {
+        box_spatial_scene_t *s = m->item >= 0 ? box_spatial_scene(index, m->scene) : NULL;
+        if (s) {
+            box_spatial_item_remove(index, s, m->item);
+        }
+
+        m->item = -1;
+        goto done;
+    }
+
     glm_vec3_fill(m->min, FLT_MAX);
     glm_vec3_fill(m->max, -FLT_MAX);
     const box_spatial_member_t *members = ecs_vec_first(&m->members);
@@ -603,11 +733,15 @@ int32_t box_spatial_movers_place(
     for (i = 0; i < count; i ++) {
         box_spatial_mover_t *m = box_spatial_mover(index, i);
         WorldTransform buf;
-        const WorldTransform *t = m->entity && m->item >= 0 ?
+        const WorldTransform *t = m->entity && (m->item >= 0 || ecs_vec_count(&m->followers)) ?
             box_spatial_mover_pose(world, m, &buf) : NULL;
         if (t && !box_transform_equal(&m->pose, t)) {
             m->pose = *t;
-            index->stats.moved += box_spatial_mover_leaf(index, m, i, m->scene);
+            if (m->item >= 0) {
+                index->stats.moved += box_spatial_mover_leaf(index, m, i, m->scene);
+            }
+
+            box_spatial_followers_place(world, index, m);
             result ++;
         }
     }

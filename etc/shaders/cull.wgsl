@@ -5,6 +5,8 @@
 
 #include "include/instance.wgsl"
 #include "include/draw_range.wgsl"
+#include "include/cull_instance.wgsl"
+#include "include/hiz_test.wgsl"
 
 struct Cull {
     jobs: vec4u,
@@ -57,12 +59,6 @@ struct Job {
     // job of cull_lod w is the levels it adds to the level of an instance, without a crossfade,
     // 1 for the casters of a shadow, whose texels do not resolve the finer level.
     range: vec4f,
-};
-
-// World space box around an instance.
-struct Bounds {
-    center: vec3f,
-    extent: vec3f,
 };
 
 // Words of the indexed indirect draw arguments of a draw; the instance count is the second.
@@ -129,20 +125,15 @@ var<workgroup> group_ranged: array<atomic<u32>, 32>;
 var<workgroup> scan_sums: array<u32, 256>;
 var<workgroup> hiz_tile: array<f32, 64>;
 
-// The box around the bounds of a job moved into world space by a model matrix.
-fn bounds(job: Job, m: mat4x4f) -> Bounds {
-    let local_center = job.center;
-    let local_extent = job.extent;
-    let c0 = m[0].xyz;
-    let c1 = m[1].xyz;
-    let c2 = m[2].xyz;
-    let center = c0 * local_center.x + c1 * local_center.y + c2 * local_center.z + m[3].xyz;
-    var extent = abs(c0) * local_extent.x + abs(c1) * local_extent.y + abs(c2) * local_extent.z;
+// The box around the bounds of a job moved into world space by a model matrix, grown by the
+// reach of a swaying batch.
+fn bounds(job: Job, m: mat4x4f) -> InstanceBox {
+    var result = instance_box(m, job.center, job.extent);
     if (job.reach != 0u) {
-        extent += vec3f(bitcast<f32>(job.reach));
+        result.extent += vec3f(bitcast<f32>(job.reach));
     }
 
-    return Bounds(center, extent);
+    return result;
 }
 
 // Planes of an entry of a portal visibility block, BOX_PORTAL_BLOCK_PLANES.
@@ -154,7 +145,7 @@ const PORTAL_OWNER_SECOND: u32 = 4096u;
 // Whether one of a run of entries of a portal visibility block sees a box: slot holds the
 // first vec4 of the entries, relative to the block, and their number, negative for an area
 // seen with the frustum of the camera.
-fn portal_entries_see(b: Bounds, base: u32, slot: vec4f) -> bool {
+fn portal_entries_see(b: InstanceBox, base: u32, slot: vec4f) -> bool {
     if (slot.y < 0.0) {
         return true;
     }
@@ -180,7 +171,7 @@ fn portal_entries_see(b: Bounds, base: u32, slot: vec4f) -> bool {
 
 // Whether the entries of one area of a portal visibility block see a box: area 0 is the
 // outdoors, whose entries the header holds; an area the block does not hold sees nothing.
-fn portal_area_sees(b: Bounds, base: u32, area: u32) -> bool {
+fn portal_area_sees(b: InstanceBox, base: u32, area: u32) -> bool {
     let header = portals[base];
     if (area == 0u) {
         return portal_entries_see(b, base, vec4f(header.z, header.w, 0.0, 0.0));
@@ -200,7 +191,7 @@ fn portal_area_sees(b: Bounds, base: u32, area: u32) -> bool {
 // and for a box in a portal the index plus one of its other area times PORTAL_OWNER_SECOND; the
 // box is seen when an entry of one of them sees it. A code of 0 and a frustum without a block
 // see every box.
-fn portal_visible(b: Bounds, f: u32, owner: u32) -> bool {
+fn portal_visible(b: InstanceBox, f: u32, owner: u32) -> bool {
     let base = frustums[f].flags.z;
     if (base == 0u || owner == 0u) {
         return true;
@@ -219,7 +210,7 @@ fn portal_visible(b: Bounds, f: u32, owner: u32) -> bool {
 // The size is the diameter of the sphere around the box in pixels, tested only when the box is
 // in front of the camera (w beyond the radius); size.z is 0 for orthographic projections and
 // size.y 0 for a frustum that does not test it.
-fn visible(b: Bounds, f: u32, owner: u32) -> bool {
+fn visible(b: InstanceBox, f: u32, owner: u32) -> bool {
     var result = true;
     for (var i = 0u; i < 6u; i++) {
         let p = frustums[f].planes[i];
@@ -282,30 +273,11 @@ fn occluded(job: Job, m: mat4x4f) -> bool {
         }
     }
 
-    lo = clamp(lo, vec2f(0.0), vec2f(1.0));
-    hi = clamp(hi, vec2f(0.0), vec2f(1.0));
-    if (crossed || depth >= 1.0 || any(hi < lo) || cull.hiz.z == 0u) {
+    if (crossed) {
         return false;
     }
 
-    let size = vec2f(cull.hiz.xy);
-    let span = max((hi.x - lo.x) * size.x, (hi.y - lo.y) * size.y);
-    let level = min(u32(max(ceil(log2(span / 3.0)), 0.0)), cull.hiz.z - 1u);
-    let dims = max(cull.hiz.xy >> vec2u(level), vec2u(1u));
-    let a = min(vec2u(lo * vec2f(dims)), dims - 1u);
-    let b = min(vec2u(hi * vec2f(dims)), dims - 1u);
-    if (any(b - a > vec2u(3u))) {
-        return false;
-    }
-
-    var far = 1.0;
-    for (var y = a.y; y <= b.y; y++) {
-        for (var x = a.x; x <= b.x; x++) {
-            far = min(far, textureLoad(pyramid, vec2u(x, y), i32(level)).r);
-        }
-    }
-
-    return depth < far;
+    return hiz_hidden(lo, hi, depth, cull.hiz);
 }
 
 // Thresholds of the draw range of a job for an instance seen from the camera of the group: its
@@ -326,7 +298,7 @@ fn ranged_slot(slot: u32, t: vec2u) -> u32 {
 
 // Whether the light of a frustum is inside a world space box, inclusive; false for a frustum
 // without a light.
-fn holds(b: Bounds, f: u32) -> bool {
+fn holds(b: InstanceBox, f: u32) -> bool {
     let light = frustums[f].light;
     return light.w != 0.0 && all(abs(light.xyz - b.center) <= b.extent);
 }
@@ -340,7 +312,7 @@ fn phase_of(f: u32) -> u32 {
 // Whether a frustum draws an instance in its phase, and whether it is outside the frustum. An
 // instance out of its draw range (ranged) is never drawn, the callers count it as range culled.
 // The late phase writes the history of a job that has one.
-fn decide(job: Job, slot: u32, m: mat4x4f, b: Bounds, f: u32, ranged: bool) -> vec2<bool> {
+fn decide(job: Job, slot: u32, m: mat4x4f, b: InstanceBox, f: u32, ranged: bool) -> vec2<bool> {
     let phase = phase_of(f);
     let framed = visible(b, f, u32(job.range.w)) && slot + 1u != job.exclude;
     let inside = framed && !ranged;
@@ -357,17 +329,6 @@ fn decide(job: Job, slot: u32, m: mat4x4f, b: Bounds, f: u32, ranged: bool) -> v
     }
 
     return vec2<bool>(draw, !framed);
-}
-
-// Page slot of an instance of a job: its slots in order from first, or a job that lists them
-// (list) the slot at its entry in the lists.
-fn job_slot(job: Job, index: u32) -> u32 {
-    var result = job.first + index;
-    if (job.list != 0u) {
-        result = slot_lists[job.first + index];
-    }
-
-    return result;
 }
 
 @compute @workgroup_size(64)
@@ -400,7 +361,7 @@ fn cull_instances(
 
     workgroupBarrier();
     if (index < job.count) {
-        let slot = job_slot(job, index);
+        let slot = listed_slot(job.first, job.list, index);
         let m = instance_model(transforms[slot], cull.origin);
         let b = bounds(job, m);
         var drawn = 0u;
@@ -592,7 +553,7 @@ fn cull_write(
     let scan = scan_words[at + 1u];
     let bit = local % 32u;
     let frustums = countOneBits(job.mask);
-    let slot = job_slot(job, index);
+    let slot = listed_slot(job.first, job.list, index);
     let model = instance_model(transforms[slot], cull.origin);
     let packed = ranged_slot(slot, range_at(job, model));
     for (var k = 0u; k < frustums; k++) {
@@ -643,10 +604,7 @@ fn cull_ordered(
         var packed = 0u;
         var draw = false;
         if (i < job.count) {
-            slot = job.first + i;
-            if (job.list != 0u) {
-                slot = slot_lists[job.first + i];
-            }
+            slot = listed_slot(job.first, job.list, i);
 
             let m = instance_model(transforms[slot], cull.origin);
             let range = range_at(job, m);

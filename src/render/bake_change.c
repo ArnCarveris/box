@@ -10,6 +10,7 @@
  */
 
 #include "bake.h"
+#include "packet_light.h"
 #include "../spatial/spatial.h"
 #include "../geometry/mesh_cache.h"
 #include <float.h>

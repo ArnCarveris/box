@@ -1,7 +1,8 @@
 /**
  * @file EffectFilterDrive.c
- * @brief The drive of the filter kind of effect, rendered directly on an effect outside of a
- * bus: bit-identical to the linear filter at drive 0, and bounded at resonance 1 with drive.
+ * @brief The drive of the filter kind of effect, rendered by the effects of a bus without the
+ * rest of the core: bit-identical to the linear filter at drive 0, and bounded at resonance 1
+ * with drive.
  */
 
 #include "util.h"
@@ -34,43 +35,40 @@ static box_audio_filter_params_t fl_params(
     return (box_audio_filter_params_t){ (float)kind, cutoff, resonance, (float)slope, mix };
 }
 
-/** Start a filter effect of a core outside of a bus, to render it directly.
+/** Send the parameters of a filter effect in slot 0 to the effects of a core, on bus 1.
  *
  * @param core The core
- * @param fx The effect
- * @param p The parameters
- */
-static void fl_direct(
-    box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    box_audio_filter_params_t p)
-{
-    memset(fx, 0, sizeof(*fx));
-    memcpy(fx->params, &p, sizeof(p));
-    box_audio_filter_start(core, fx);
-}
-
-/** Send new parameters to a filter effect started by fl_direct.
- *
- * @param core The core
- * @param fx The effect
  * @param p The parameters
  */
 static void fl_direct_command(
     box_audio_core_t *core,
-    box_audio_effect_t *fx,
     box_audio_filter_params_t p)
 {
-    memcpy(fx->params, &p, sizeof(p));
-    box_audio_filter_command(core, fx);
+    box_audio_cmd_effect_t cmd = { .slot = 0, .kind = BOX_AUDIO_EFFECT_FILTER, .bus = 1,
+        .key = BOX_AUDIO_BUS_NONE };
+    memcpy(cmd.params, &p, sizeof(p));
+    box_audio_effect_command(core, &cmd);
+}
+
+/** Start a filter effect on bus 1 of a new core on a frame of silence, so that it renders at
+ * once rather than blending in from the dry signal.
+ *
+ * @param core The core
+ * @param p The parameters
+ */
+static void fl_direct(
+    box_audio_core_t *core,
+    box_audio_filter_params_t p)
+{
+    float l = 0, r = 0;
+    fl_direct_command(core, p);
+    box_audio_effects_render(core, 1, &l, &r, 1);
 }
 
 /** At drive 0 the effect renders bit-identical to the linear stages of svf.h, both slopes,
  * both channels. */
 void EffectFilterDrive_zero_identical(void) {
     // audio/filter
-    box_audio_core_t *core = audio_new();
-    box_audio_effect_t *fx = calloc(1, sizeof(box_audio_effect_t));
     int32_t slope, i, s, stages;
     srand(5);
     for (i = 0; i < AUDIO_RATE / 2; i ++) {
@@ -78,6 +76,7 @@ void EffectFilterDrive_zero_identical(void) {
     }
 
     for (slope = 0; slope < 2; slope ++) {
+        box_audio_core_t *core = audio_new();
         box_audio_filter_params_t p = fl_params(BOX_AUDIO_SYNTH_BANDPASS, 900, 0.8f,
             (box_audio_synth_slope_t)slope, 1);
         box_audio_svf_t svf[2], svf_r[2];
@@ -96,8 +95,13 @@ void EffectFilterDrive_zero_identical(void) {
             fl_a_r[i] = -fl_noise[AUDIO_RATE / 2 - 1 - i];
         }
 
-        fl_direct(core, fx, p);
-        box_audio_filter_render(core, fx, fl_a_l, fl_a_r, AUDIO_RATE / 2);
+        fl_direct(core, p);
+        for (i = 0; i < AUDIO_RATE / 2; i += BOX_AUDIO_CORE_BLOCK) {
+            box_audio_effects_render(core, 1, fl_a_l + i, fl_a_r + i,
+                AUDIO_RATE / 2 - i < BOX_AUDIO_CORE_BLOCK ? AUDIO_RATE / 2 - i :
+                BOX_AUDIO_CORE_BLOCK);
+        }
+
         for (i = 0; i < AUDIO_RATE / 2; i ++) {
             float a = fl_noise[i], b = -fl_noise[AUDIO_RATE / 2 - 1 - i], ya = a, yb = b;
             if (stages > 1) {
@@ -110,10 +114,9 @@ void EffectFilterDrive_zero_identical(void) {
             test_assert(fl_a_l[i] == ya);
             test_assert(fl_a_r[i] == yb);
         }
-    }
 
-    free(fx);
-    box_audio_core_free(core);
+        box_audio_core_free(core);
+    }
 }
 
 /** At resonance 1 a loud sine at the cutoff peaks far lower with drive 1 than without, at 44.1,
@@ -121,21 +124,20 @@ void EffectFilterDrive_zero_identical(void) {
 void EffectFilterDrive_bounded(void) {
     // audio/filter
     const float rates[] = { 48000, 96000 };
-    box_audio_effect_t *fx = calloc(1, sizeof(box_audio_effect_t));
     int32_t r, slope, d, i, block;
     for (r = 0; r < 2; r ++) {
         box_audio_core_desc_t desc = { .sample_rate = rates[r] };
-        box_audio_core_t *core = box_audio_core_new(&desc);
-        test_assert(core != NULL);
         for (slope = 0; slope < 2; slope ++) {
             double peak[2];
             for (d = 0; d < 2; d ++) {
+                box_audio_core_t *core = box_audio_core_new(&desc);
                 box_audio_filter_params_t p = fl_params(BOX_AUDIO_SYNTH_LOWPASS, 800, 1,
                     (box_audio_synth_slope_t)slope, 1);
                 double w = 2 * AUDIO_PI * 800 / (double)rates[r];
                 p.drive = (float)d;
+                test_assert(core != NULL);
                 peak[d] = 0;
-                fl_direct(core, fx, p);
+                fl_direct(core, p);
                 for (block = 0; block < 8; block ++) {
                     for (i = 0; i < AUDIO_FRAMES / 4; i ++) {
                         int32_t n = block * (AUDIO_FRAMES / 4) + i;
@@ -143,7 +145,12 @@ void EffectFilterDrive_bounded(void) {
                         fl_a_r[i] = fl_a_l[i];
                     }
 
-                    box_audio_filter_render(core, fx, fl_a_l, fl_a_r, AUDIO_FRAMES / 4);
+                    for (i = 0; i < AUDIO_FRAMES / 4; i += BOX_AUDIO_CORE_BLOCK) {
+                        box_audio_effects_render(core, 1, fl_a_l + i, fl_a_r + i,
+                            AUDIO_FRAMES / 4 - i < BOX_AUDIO_CORE_BLOCK ?
+                            AUDIO_FRAMES / 4 - i : BOX_AUDIO_CORE_BLOCK);
+                    }
+
                     for (i = 0; i < AUDIO_FRAMES / 4; i ++) {
                         test_assert(isfinite(fl_a_l[i]) && isfinite(fl_a_r[i]));
                         peak[d] = fabs((double)fl_a_l[i]) > peak[d] ?
@@ -152,9 +159,11 @@ void EffectFilterDrive_bounded(void) {
 
                     if (block >= 2) {
                         p.cutoff = 20 * powf(1000, (float)(block - 2) / 5.0f);
-                        fl_direct_command(core, fx, p);
+                        fl_direct_command(core, p);
                     }
                 }
+
+                box_audio_core_free(core);
             }
 
             printf("%d dB lowpass at resonance 1, a sine of 0.5 at its cutoff and a sweep at "
@@ -164,9 +173,5 @@ void EffectFilterDrive_bounded(void) {
             test_assert(peak[1] < peak[0] * 0.5);
             test_assert(peak[1] < 2);
         }
-
-        box_audio_core_free(core);
     }
-
-    free(fx);
 }

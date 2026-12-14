@@ -9,6 +9,7 @@
 
 #include <box.h>
 #include <bake_bench.h>
+#include "../../bench.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include "spatial.h"
@@ -372,26 +373,6 @@ static ecs_entity_t bench_picking_system(
     return result;
 }
 
-/** Get the time a system spent in the last frame, over every stage.
- *
- * @param world The world
- * @param system The system
- * @return Seconds the system spent in the last frame
- */
-static double bench_picking_time(
-    ecs_world_t *world,
-    ecs_entity_t system)
-{
-    const ecs_system_t *s = ecs_system_get(world, system);
-    double result = 0;
-    int32_t i;
-    for (i = 0; s && i < ecs_vec_count(&s->time_spent); i ++) {
-        result += (double)*ecs_vec_get_t(&s->time_spent, ecs_ftime_t, i);
-    }
-
-    return result;
-}
-
 /** Run frames with a still cursor over a wave of critters of 8 parts, none Interactive, each
  * turning every frame around the point under the cursor, below a HUD with one button, and
  * report the time per frame of box.picking.Update and box.spatial.Update.
@@ -461,8 +442,8 @@ static void bench_picking_wave(
     int32_t frames = 0;
     while (bench_iter(b)) {
         ecs_progress(world, 0.016f);
-        picking_time += bench_picking_time(world, picking);
-        spatial_time += bench_picking_time(world, spatial);
+        picking_time += bench_system_seconds(world, picking);
+        spatial_time += bench_system_seconds(world, spatial);
         frames ++;
     }
 

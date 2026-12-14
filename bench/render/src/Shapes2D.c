@@ -11,6 +11,7 @@
 
 #include <box.h>
 #include <bake_bench.h>
+#include "../../bench.h"
 #include "render.h"
 #include "stats.h"
 #include "bench_memory.h"
@@ -36,31 +37,14 @@
 /** 2D shapes under the clip panels of the clipped scene */
 #define BENCH_SHAPES2D_CLIPPED (1000)
 
-/** Accept a packet without rendering it.
- *
- * @param ctx Unused
- * @param packet The packet
- */
-static void bench_shapes2d_drop(
-    void *ctx,
-    const box_render_packet_t *packet)
-{
-    (void)ctx;
-    (void)packet;
-}
-
 void Shapes2D_dynamic_material(
     bench_t *b)
 {
     // ui/shapes_2d
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-    box_render_backend_t backend = { .render = bench_shapes2d_drop };
-    box_render_set_backend(world, &backend);
+    bench_world_headless(world);
+    bench_world_dropped(world);
 
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Camera, {.ortho = true, .ortho_scale = 1, .near_ = 0.1f, .far_ = 1000});
@@ -114,12 +98,8 @@ void Shapes2D_changed_1pct(
     // ui/shapes_2d
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-    box_render_backend_t backend = { .render = bench_shapes2d_drop };
-    box_render_set_backend(world, &backend);
+    bench_world_headless(world);
+    bench_world_dropped(world);
 
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Camera, {.ortho = true, .ortho_scale = 1, .near_ = 0.1f, .far_ = 1000});
@@ -179,12 +159,8 @@ void Shapes2D_ui_tree_idle(
     // ui/screen
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-    box_render_backend_t backend = { .render = bench_shapes2d_drop };
-    box_render_set_backend(world, &backend);
+    bench_world_headless(world);
+    bench_world_dropped(world);
 
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Camera, {.ortho = true, .ortho_scale = 1, .near_ = 0.1f, .far_ = 1000});
@@ -234,12 +210,8 @@ void Shapes2D_ui_tree_add_remove(
     // ui/screen
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-    box_render_backend_t backend = { .render = bench_shapes2d_drop };
-    box_render_set_backend(world, &backend);
+    bench_world_headless(world);
+    bench_world_dropped(world);
 
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Camera, {.ortho = true, .ortho_scale = 1, .near_ = 0.1f, .far_ = 1000});
@@ -307,12 +279,8 @@ static ecs_world_t* bench_shapes2d_shadow_tree(
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-    box_render_backend_t backend = { .render = bench_shapes2d_drop };
-    box_render_set_backend(world, &backend);
+    bench_world_headless(world);
+    bench_world_dropped(world);
 
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Camera, {.ortho = true, .ortho_scale = 1, .near_ = 0.1f, .far_ = 1000});
@@ -451,12 +419,8 @@ void Shapes2D_clipped_1000_moving_clips(
     // ui/clip
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-    box_render_backend_t backend = { .render = bench_shapes2d_drop };
-    box_render_set_backend(world, &backend);
+    bench_world_headless(world);
+    bench_world_dropped(world);
 
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Camera, {.ortho = true, .ortho_scale = 1, .near_ = 0.1f, .far_ = 1000});

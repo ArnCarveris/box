@@ -11,7 +11,7 @@
  * (box_portal_frozen_placed).
  */
 
-#include "render.h"
+#include "portals.h"
 #include "portal_marks.h"
 #include "debug_portals.h"
 #include "../portal/portal.h"

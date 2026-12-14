@@ -18,6 +18,7 @@
 
 #include "gpu.h"
 #include "gpu_cull.h"
+#include "packet_portal.h"
 
 #ifdef BOX_RENDER_WGPU
 

@@ -7,6 +7,7 @@
 #define BOX_RENDER_DRAW_WATER_H
 
 #include "draw.h"
+#include "packet_water.h"
 
 /** Resolve a WaterWave to what it travels with: its normalized direction (+X for a zero or
  * non finite one), its wave number k = 2 pi / wavelength and its angular frequency, speed times

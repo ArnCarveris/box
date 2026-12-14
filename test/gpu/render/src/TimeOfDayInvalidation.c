@@ -153,7 +153,7 @@ static void no_errors(
 {
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
 }
 
 /** On one converged scene: a turn of the sun below the thresholds keeps the bakes converged, a

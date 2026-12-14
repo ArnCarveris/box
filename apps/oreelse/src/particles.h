@@ -22,6 +22,18 @@ ECS_STRUCT(OreEffects, {
     ecs_entity_t impact_dust; /**< ImpactDust, where a shot hits the ground */
 });
 
+/** Constants of the explosions and the combusts, a singleton config.flecs sets */
+ECS_STRUCT(OreBlastConfig, {
+    float explosion_peak;       /**< Peak intensity of the flash of an explosion of scale 1 */
+    float explosion_range;      /**< Range of the flash of an explosion of scale 1 */
+    float combust_radius_min;   /**< Smallest radius of a combust */
+    float combust_radius_max;   /**< Largest radius of a combust */
+    float combust_lift;         /**< Times the radius above the critter a combust plays */
+    float combust_peak;         /**< Times sqrt(r) the peak intensity of a combust's flash */
+    float combust_range;        /**< Range of the flash of a combust of radius 0 */
+    float combust_range_radius; /**< Range the flash of a combust gains per unit of radius */
+});
+
 /** The flash light of a play of an explosion or a combust, on the root of the instance.
  *
  * ore_explosion and ore_combust set it at every play, and the light of the instance (its child
@@ -81,7 +93,8 @@ ecs_entity_t ore_burst_aimed(
     float aim);
 
 /** Play an explosion at a position, the oreExplosion of the original: the effect (BoomBurst)
- * at scale, and its flash light at cfg.explosionPeak and cfg.explosionRange times the scale.
+ * at scale, and its flash light at OreBlastConfig.explosion_peak and
+ * OreBlastConfig.explosion_range times the scale.
  *
  * @param world The world, or the stage of a system before EcsPreStore
  * @param effect The effect template, BoomBurst
@@ -97,12 +110,13 @@ ecs_entity_t ore_explosion(
 
 /** Play the combust of a critter that died, the oreCombust of the original.
  *
- * The effect (CombustBurst, authored for radius 1) plays cfg.combustLift * r above the position,
- * scaled by r: its sizes, speeds, spawn volumes and offsets follow the scale of the root.
- * The radius is clamped to cfg.combustRadiusMin and cfg.combustRadiusMax.
+ * The effect (CombustBurst, authored for radius 1) plays OreBlastConfig.combust_lift * r above
+ * the position, scaled by r: its sizes, speeds, spawn volumes and offsets follow the scale of the
+ * root. The radius is clamped to OreBlastConfig.combust_radius_min and
+ * OreBlastConfig.combust_radius_max.
  *
- * Its flash light peaks at cfg.combustPeak * sqrt(r) and reaches cfg.combustRange +
- * cfg.combustRangeRadius * r.
+ * Its flash light peaks at OreBlastConfig.combust_peak * sqrt(r) and reaches
+ * OreBlastConfig.combust_range + OreBlastConfig.combust_range_radius * r.
  *
  * @param world The world, or the stage of a system before EcsPreStore
  * @param effect The effect template, CombustBurst

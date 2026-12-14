@@ -8,6 +8,7 @@
 
 #include <box.h>
 #include "../render/stats.h"
+#include "../app/timed.h"
 
 /** Target frame rate of a constructed PerfRun */
 #define BOX_PERF_FPS (60.0f)
@@ -22,7 +23,7 @@ typedef struct box_perf_t {
     float fps;            /**< Target frame rate */
     int32_t frames;       /**< Frames to measure */
     int32_t warmup;       /**< Frames before the measurement */
-    int32_t run;          /**< Frames completed since the run started */
+    box_timed_t timed;    /**< Warmup until the bakes settle and the measured frame intervals */
     double mark;          /**< Clock at the start of the previous frame of the run, 0 for none */
     double start;         /**< Wall seconds when the orbit started */
     double measure;       /**< Wall seconds when the measurement started */
@@ -32,7 +33,6 @@ typedef struct box_perf_t {
     vec3 center;          /**< Center of the bounds */
     float radius;         /**< Radius of the sphere around the bounds */
     float distance;       /**< Distance of the camera from the center */
-    ecs_vec_t intervals;  /**< Measured frame intervals in milliseconds, of double */
     int64_t cull_frame;   /**< Render frame of the last culling sample, -1 for none */
     int32_t cull_last[6]; /**< Visible, frustum culled, occlusion culled, range culled, batches
                            *   skipped and casters skipped counts of the last sample */
@@ -45,7 +45,6 @@ typedef struct box_perf_t {
     double boost_time;    /**< Perf clock of the last boost toggle of a fly run */
     vec3 last;            /**< Position of the camera in the previous measured frame */
     bool has_last;        /**< last holds a position */
-    box_render_bake_progress_t bake; /**< Progress of the bakes the warmup waits for */
     bool graph_sampled;   /**< graph_last holds the counts of a measured frame */
     int64_t graph_last[4]; /**< Texture graph hits, misses, evictions and updates the backend
                            *   statistics counted until the last measured frame */

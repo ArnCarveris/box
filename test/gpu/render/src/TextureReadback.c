@@ -249,7 +249,7 @@ void TextureReadback_r32float(void) {
 }
 
 void TextureReadback_rgba16float(void) {
-    tr_pattern(GraphHdr, ReadbackRGBA32Float, TR_TOLERANCE_16);
+    tr_pattern(GraphHdr, ReadbackRGBA16Float, TR_TOLERANCE_16);
 }
 
 void TextureReadback_rgba8(void) {

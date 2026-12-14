@@ -21,6 +21,7 @@
 
 #include "render.h"
 #include "../portal/portal.h"
+#include "packet_portal.h"
 
 #ifdef __cplusplus
 extern "C" {

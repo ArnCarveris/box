@@ -15,6 +15,10 @@
 #include "render.h"
 #include "draw.h"
 #include "draw_batch.h"
+#include "packet_material.h"
+#include "packet_probe.h"
+#include "packet_texture_graph.h"
+#include "packet_water.h"
 #include "render_test.h"
 
 void MeshShader_mapping_blend_change_moves_shape(void) {

@@ -15,6 +15,9 @@
 #define BOX_RENDER_DRAW_H
 
 #include "render.h"
+#include "packet_transition.h"
+#include "packet_material.h"
+#include "packet_water.h"
 #include "stats.h"
 #include "../geometry/shape2d.h"
 #include "../texture/texture.h"
@@ -826,6 +829,9 @@ typedef struct box_draw_materials_t {
                              *   of the frame (box_render_material_clock_t) */
     double clock_epoch;     /**< WindStatus.clock at the epoch */
     bool epoch_valid;       /**< A send set the epoch */
+    box_render_material_clock_t clock; /**< Clock record 0 holds on the GPU, valid with
+                             *   clock_sent */
+    bool clock_sent;        /**< The buffer holds clock: no upload of record 0 replaced it */
 } box_draw_materials_t;
 
 /** The root of a changed subtree and the streams the change writes for each of its entities */

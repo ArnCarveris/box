@@ -8,6 +8,7 @@
 // curves: array<f32>, BOX_PARTICLE_CURVE_SAMPLES floats per row, baked by the extract.
 #pragma once
 #include "math.wgsl"
+#include "color.wgsl"
 
 // Rows of the curves of a ParticleMotion, box_particle_motion_rows_t: two vector curves of four
 // floats per sample, x, y and z of the velocity and w the speed, and x, y and z of the force and
@@ -200,16 +201,9 @@ const CURVE_CONSTANT: u32 = 0xFFFFFFFFu;
 // Rows of the curve table a gradient takes, BOX_PARTICLE_GRADIENT_ROWS
 const GRADIENT_ROWS: u32 = 4u;
 
-// PCG hash of Jarzynski and Olano, "Hash Functions for GPU Rendering".
-fn particle_pcg(v: u32) -> u32 {
-    let state = v * 747796405u + 2891336453u;
-    let word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
-    return (word >> 22u) ^ word;
-}
-
 // Hash of the draw of one stream of one particle of an emitter.
 fn particle_hash(seed: u32, index: u32, stream: u32) -> u32 {
-    return particle_pcg(particle_pcg(seed + particle_pcg(stream)) + index);
+    return hash_pcg(hash_pcg(seed + hash_pcg(stream)) + index);
 }
 
 // A number in [0, 1) from the upper 24 bits of a hash, exact in f32.
@@ -242,11 +236,6 @@ fn particle_curve_blend(seed: u32, index: u32, curve: u32, max_row: u32) -> f32 
     return particle_blend(seed, index, curve);
 }
 
-// A display encoded color decoded to linear.
-fn particle_decode(c: vec3f) -> vec3f {
-    return select(pow((c + 0.055) / 1.055, vec3f(2.4)), c / 12.92, c <= vec3f(0.04045));
-}
-
 // The linear color of a particle, each channel drawn from its own stream around the display
 // encoded color and clamped to 0 to 1 before it is decoded.
 fn particle_color(seed: u32, index: u32, color: vec3f, variance: vec3f) -> vec3f {
@@ -254,7 +243,7 @@ fn particle_color(seed: u32, index: u32, color: vec3f, variance: vec3f) -> vec3f
         particle_unit(particle_hash(seed, index, STREAM_COLOR)),
         particle_unit(particle_hash(seed, index, STREAM_COLOR + 1u)),
         particle_unit(particle_hash(seed, index, STREAM_COLOR + 2u)));
-    return particle_decode(clamp(color + (2.0 * u - 1.0) * variance, vec3f(0.0), vec3f(1.0)));
+    return srgb_decode(clamp(color + (2.0 * u - 1.0) * variance, vec3f(0.0), vec3f(1.0)));
 }
 
 // The lifetime of a particle in microseconds, integers only.
@@ -694,12 +683,6 @@ fn particle_quat_mul(a: vec4f, b: vec4f) -> vec4f {
         a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z);
 }
 
-// A vector rotated by a unit quaternion.
-fn particle_quat_rotate(q: vec4f, v: vec3f) -> vec3f {
-    let t = 2.0 * cross(q.xyz, v);
-    return v + q.w * t + cross(q.xyz, t);
-}
-
 // Initial orientation of a card, uniform over the rotations by Shoemake's method from the first
 // three of its STREAM_CARD streams.
 fn particle_card_orientation(seed: u32, index: u32) -> vec4f {
@@ -737,7 +720,7 @@ fn particle_card_ease(seconds: f32) -> f32 {
 // A card eased toward lying flat: its normal, the z axis of the card, turned by a share of the
 // angle to the vertical on the side it faces, around the horizontal axis between the two.
 fn particle_card_flat(q: vec4f, ease: f32) -> vec4f {
-    let n = particle_quat_rotate(q, vec3f(0.0, 0.0, 1.0));
+    let n = quat_rotate(q, vec3f(0.0, 0.0, 1.0));
     let up = select(-1.0, 1.0, n.y >= 0.0);
     let len = sqrt(n.x * n.x + n.z * n.z);
     if (len < 1e-6) {

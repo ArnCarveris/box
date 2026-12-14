@@ -1,0 +1,306 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.layout
+using box.text
+using box.picking
+using box.input
+using box.transition
+using box.movement
+using box.widgets
+using state
+using assets
+
+state {
+  export const TRI_E: f32[2] = [0, -46]
+  export const TRI_S: f32[2] = [-40, 23]
+  export const TRI_X: f32[2] = [40, 23]
+
+  export const THR_A0: f32 = -0.6981317
+  export const THR_SPAN: f32 = 4.1887902
+  export const JMP_A0: f32 = -2.4434609
+  export const HOLD_SECONDS: f32 = 0.9
+
+  export const HEART_X: f32 = 0
+  export const HEART_Y: f32 = -314
+  export const RIM_Y: f32 = 18
+  export const RIM_RX: f32 = 452
+  export const RIM_RY: f32 = 292
+  export const MAP_K: f32 = 1.1
+
+  fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
+    {a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t}
+  }
+
+  fn lift(c: Rgb, k: f32) -> Rgb {
+    {c.r + (255 - c.r) * k, c.g + (255 - c.g) * k, c.b + (255 - c.b) * k}
+  }
+
+  fn tri_x(e: f32, s: f32, x: f32) -> f32 {
+    e * TRI_E[0] + s * TRI_S[0] + x * TRI_X[0]
+  }
+
+  fn tri_y(e: f32, s: f32, x: f32) -> f32 {
+    e * TRI_E[1] + s * TRI_S[1] + x * TRI_X[1]
+  }
+
+  fn thr_from(x: f32, y: f32) -> f32 {
+    const d0 = THR_A0 - atan2(y, x)
+    const d = d0 < 0 ? d0 + PI * 2 : d0
+    d > THR_SPAN + (PI * 2 - THR_SPAN) / 2 ? 0 : clamp(d / THR_SPAN, 0, 1)
+  }
+
+  fn pct(v: f32) -> string {
+    "{v * 100:.0}%"
+  }
+
+  fn pad2(v: f64) -> string {
+    v < 10 ? "0{v:.0}" : "{v:.0}"
+  }
+
+  fn reactor_gw() -> f32 {
+    0.6 + drive(throttle, pe) * 2.4 + ps * 1.2 + px * 0.8
+  }
+
+  fn speed_now() -> f32 {
+    const idle = ship_at >= 0 || !autopilot || route.count() == 0 || jump_pending
+    idle ? 0 : leg_speed(link_kind(leg_from, route[0]), fuel > 0 ? throttle : 0.08, pe)
+  }
+
+  fn flight_mode() -> string {
+    warping ? "JUMP TRANSIT" :
+      jump_pending ? "JUMP SPOOLING" :
+      ship_at >= 0 && !autopilot ? (pois[ship_at].kind == KIND_GATE ? "HOLDING AT GATE" : "DOCKED") :
+      !autopilot || route.count() == 0 ? "HOLDING" :
+      link_kind(leg_from, route[0]) == LINK_LANE ? "LANE CRUISE" : "FREE FLIGHT"
+  }
+
+  fn route_distance() -> f32 {
+    mut total: f32 = 0
+    mut x = ship_x
+    mut y = ship_y
+    mut s = ship_sys
+
+    for n in route {
+      const p = pois[n]
+
+      if p.sys == s {
+        total += sqrt(sqr(p.x - x) + sqr(p.y - y))
+      }
+
+      x = p.x
+      y = p.y
+      s = p.sys
+    }
+
+    total
+  }
+
+  fn route_jumps() -> i32 {
+    mut n: i32 = 0
+    mut s = ship_sys
+
+    for w in route {
+      if pois[w].sys != s {
+        n += 1
+      }
+
+      s = pois[w].sys
+    }
+
+    n
+  }
+
+  fn eta_text() -> string {
+    const t = route_distance() / leg_speed(LINK_LANE, throttle, pe) + route_jumps() * 4
+    const m = floor(t / 60)
+    "{m:.0}:{pad2(floor(t - m * 60))}"
+  }
+
+  fn jumps_text() -> string {
+    const n = route_jumps()
+    n == 0 ? "NO JUMPS" : n == 1 ? "1 JUMP" : "{n} JUMPS"
+  }
+
+  fn leg_name(prev: i32, n: i32) -> string {
+    match link_kind(prev, n) {
+      0: "LANE"
+      1: "FREE FLIGHT"
+      2: "JUMP"
+      _: "DIRECT"
+    }
+  }
+
+  fn next_jump() -> i32 {
+    mut found: i32 = -1
+    mut s = ship_sys
+
+    for w in route {
+      if found < 0 && pois[w].sys != s {
+        found = w
+      }
+
+      s = pois[w].sys
+    }
+
+    found
+  }
+
+  fn poi_tone(i: i32) -> Rgb {
+    const p = pois[i]
+    p.kind == KIND_GATE ? c_shield : p.kind == KIND_STATION ? c_pale : p.hue
+  }
+}
+
+assets {
+  template Arc {
+    prop radius: f32 = 100
+    prop width: f32 = 4
+    prop start: f32 = 0
+    prop span: f32 = 1
+    prop color: Rgb = {255, 255, 255}
+    prop glow: f32 = 0
+    prop z: f32 = 0
+
+    Position: {0, 0, z}
+    Rotation: {0, 0, start}
+    box.spatial.Ignore
+
+    if span > 0.004 {
+      band {
+        Position: {0, 0, 0}
+        Rotation: {0 - PI / 2, 0, 0}
+        Tube: {segments: 128, length: 0.2, radius: radius + width / 2, thickness: width, arc: span}
+        Rgb: color
+        Emissive: {strength: glow, color: color}
+        box.spatial.Ignore
+      }
+    }
+  }
+
+  template Motes {
+    prop path: entity = 0
+    prop n: i32 = 8
+    prop len: f32 = 400
+    prop speed: f32 = 80
+    prop hue: Rgb = {255, 255, 255}
+    prop size: f32 = 2.2
+
+    Position: {0, 0, 0}
+    box.spatial.Ignore
+
+    for i in 0..n {
+      "m_{i}" {
+        PathFollow: {path: path, speed: speed, distance: len * i / n, mode: PathFollowLoop}
+        Circle: {size * (i % 3 == 0 ? 1.3 : 0.8)}
+        Rgb: lift(hue, 0.55)
+        Emissive: {strength: 1.6, color: hue}
+        BlendMode: Additive
+        box.spatial.Ignore
+      }
+    }
+  }
+
+  template Conduit : OneShot {
+    prop x0: f32 = 0
+    prop y0: f32 = 0
+    prop x1: f32 = 0
+    prop y1: f32 = 0
+    prop x2: f32 = 0
+    prop y2: f32 = 0
+    prop x3: f32 = 0
+    prop y3: f32 = 0
+    prop hue: Rgb = {255, 255, 255}
+    prop power: f32 = 0.5
+    prop speed: f32 = 90
+    prop delay: f32 = 0
+
+    const len = (sqrt(sqr(x1 - x0) + sqr(y1 - y0)) + sqrt(sqr(x2 - x1) + sqr(y2 - y1)) +
+      sqrt(sqr(x3 - x2) + sqr(y3 - y2)) + sqrt(sqr(x3 - x0) + sqr(y3 - y0))) / 2
+
+    Position: {0, 0, -1}
+    Opacity: {go ? 1 : 0}
+    Transition: [Opacity: {duration: 0.9, delay: delay, timing_function: EaseOut}]
+    box.spatial.Ignore
+
+    p2 {
+      Path2D: {start: {x0, y0}, segments: [
+        {kind: CubicBezier, control1: {x1, y1}, control2: {x2, y2}, end: {x3, y3}}
+      ]}
+    }
+
+    p3 {
+      Path3D: {start: {x0, y0, 0.3}, segments: [
+        {kind: CubicBezier, control1: {x1, y1, 0.3}, control2: {x2, y2, 0.3}, end: {x3, y3, 0.3}}
+      ]}
+    }
+
+    sheath {
+      Position: {0, 0, 0}
+      Polygon2D: {path: p2, width: 13}
+      Rgb: {5, 10, 18}
+      Opacity: {0.85}
+      box.spatial.Ignore
+    }
+
+    wall {
+      Position: {0, 0, 0.05}
+      Polygon2D: {path: p2, width: 11}
+      Rgb: dim(hue, 0.07)
+      BlendMode: Additive
+      box.spatial.Ignore
+    }
+
+    glow {
+      Position: {0, 0, 0.1}
+      Polygon2D: {path: p2, width: 3 + power * 8}
+      Rgb: dim(hue, 0.12 + power * 0.3)
+      BlendMode: Additive
+      Transition: [Rgb: {duration: 0.25}]
+      box.spatial.Ignore
+    }
+
+    core {
+      Position: {0, 0, 0.2}
+      Polygon2D: {path: p2, width: 0.8 + power * 1.8}
+      Rgb: dim(lift(hue, 0.3), 0.35 + power * 0.65)
+      Emissive: {strength: 0.2 + power * 1.4, color: hue}
+      BlendMode: Additive
+      Transition: [Rgb: {duration: 0.25}, Emissive: {duration: 0.25}]
+      box.spatial.Ignore
+    }
+
+    Motes flow(path: p3, n: 10, len: len, speed: speed, hue: hue) {
+      Opacity: {0.08 + power * 0.92}
+    }
+  }
+
+  template Reveal : OneShot {
+    prop delay: f32 = 0
+
+    Opacity: {go ? 1 : 0}
+    Scale: {go ? 1 : 0.92, go ? 1 : 0.92, 1}
+    Transition: [
+      Opacity: {duration: 0.9, delay: delay, timing_function: EaseOut},
+      Scale: {duration: 1.1, delay: delay, timing_function: EaseOut}
+    ]
+  }
+
+  template Pill : HeadlessButton {
+    prop hue: Rgb = {120, 255, 196}
+    prop w: f32 = 150
+    prop x: f32 = 0
+    prop y: f32 = 0
+
+    Position: {x, y, 2}
+    Rect: {w, 26}
+    Rgb: disabled ? {6, 10, 16} : down ? dim(hue, 0.4) : hover ? dim(hue, 0.22) : dim(hue, 0.08)
+    Border: {width: 1, radius: 13, color: disabled ? {36, 50, 62, 255} : {hue.r, hue.g, hue.b, 255}}
+    Transition: [Rgb: {duration: 0.12}]
+
+    Label caption(text: label, size: 10, font: font_display,
+      color: disabled ? c_muted : hover ? lift(hue, 0.6) : hue, y: 0, z: 1)
+  }
+}

@@ -1,37 +1,39 @@
-using flecs.script.math
+using yeon
 
-cfg {
-  export const kiteX: f32 = -8
-  export const minY: f32 = 6.5
-  export const maxY: f32 = 16
-  export const fallFloorY: f32 = -3
+$ {
+  YeonConfig: {
+    kite_x: -8,
+    min_y: 6.5,
+    max_y: 16,
+    fall_floor_y: -3,
 
-  export const climbSpeed: f32 = 9
-  export const climbAccel: f32 = 6
-  export const gravity: f32 = -14
+    climb_speed: 9,
+    climb_accel: 6,
+    gravity: -14,
 
-  export const spawnX: f32 = 24
-  export const despawnX: f32 = -24
+    spawn_x: 24,
+    despawn_x: -24,
 
-  export const rivalReach: f32 = 1.35
-  export const lanternReach: f32 = 1.3
+    rival_reach: 1.35,
+    lantern_reach: 1.3,
 
-  export const rivalGapMin: f32 = 8
-  export const rivalGapMax: f32 = 16
-  export const lanternGapMin: f32 = 5
-  export const lanternGapMax: f32 = 11
+    rival_gap_min: 8,
+    rival_gap_max: 16,
+    lantern_gap_min: 5,
+    lantern_gap_max: 11,
 
-  export const playerAnchorDx: f32 = -20
-  export const rivalAnchorDx: f32 = 20
-  export const anchorY: f32 = -3
-  export const ropeSlack: f32 = 0.04
-  export const ropeGravity: f32 = -20
+    player_anchor_dx: -20,
+    rival_anchor_dx: 20,
+    anchor_y: -3,
+    rope_slack: 0.04,
+    rope_gravity: -20,
 
-  export const invulnTime: f32 = 1.2
-  export const maxLives: i32 = 3
-  export const initialSpeed: f32 = 7
-  export const speedUp: f32 = 1
-  export const speedUpLanterns: i32 = 5
+    invuln_time: 1.2,
+    max_lives: 3,
+    initial_speed: 7,
+    speed_up: 1,
+    speed_up_lanterns: 5,
 
-  export const seed: u64 = 1446
+    seed: 1446
+  }
 }

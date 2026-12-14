@@ -13,6 +13,35 @@
 
 #ifdef BOX_RENDER_WGPU
 
+/** The images of a planar reflection of a view in a target */
+typedef struct box_gpu_planar_image_t {
+    uint32_t target;                /**< Handle of the target */
+    ecs_entity_t view;              /**< View entity */
+    int32_t slot;                   /**< Slot of the plane in the view */
+    int64_t frame;                  /**< Frame of the last packet that rendered it */
+    uint32_t width;                 /**< Width in pixels */
+    uint32_t height;                /**< Height in pixels */
+    WGPUTexture color;              /**< BOX_GPU_HDR_FORMAT image of the reflection */
+    WGPUTextureView color_view;     /**< View rendered into and sampled */
+    WGPUBindGroup copy_group;       /**< Binds the color view to the copy into the pyramid */
+    WGPUTexture depth;              /**< Depth of the reflection */
+    WGPUTextureView depth_view;     /**< View rendered into */
+} box_gpu_planar_image_t;
+
+/** Images, reflection arrays, passes and pyramid pipelines of the planar reflections */
+struct box_gpu_planar_t {
+    ecs_vec_t images;               /**< box_gpu_planar_image_t* */
+    ecs_vec_t arrays;               /**< box_gpu_planar_array_t* */
+    ecs_vec_t passes;               /**< box_gpu_planar_pass_t of the target being rendered */
+    WGPUBindGroupLayout layout;     /**< Source image and sampler of a pyramid pass */
+    WGPUPipelineLayout pipeline_layout; /**< Pipeline layout of the pyramid passes */
+    WGPUSampler sampler;            /**< Linear clamp sampler of the downsample */
+    box_gpu_render_stage_t copy;    /**< Pipeline that writes mip 0 */
+    box_gpu_render_stage_t down;    /**< Pipeline that writes the mips above */
+    WGPUTextureView none_view;      /**< One texel transparent array of the views without
+                                     *   reflections */
+};
+
 /** Get the forward pipeline of box_gpu_forward_pipeline, or its variant whose front faces wind
  * clockwise, for a view that a reflection mirrors.
  *

@@ -437,6 +437,7 @@ template OreRocketBody {
   const plusX: f32 = 234
 
   const rocketState = OreRocketState[OreRocketState]
+  const rocketCfg = OreRocketConfig[OreRocketConfig]
   const held = rocketState.held
   const flying = rocketState.phase != Idle
   const units = rocketState.units
@@ -450,7 +451,7 @@ template OreRocketBody {
   const uninstall = rocketState.uninstall
   const canLoad = rocketState.load
   const canLaunch = rocketState.launch
-  const engineNeed = units * cfg.enginesPerUnit
+  const engineNeed = units * rocketCfg.engines_per_unit
 
   const loadedAmount: f32 = loaded
   const loadFill: f32 = match capacity > 0 {
@@ -496,7 +497,7 @@ template OreRocketBody {
 
   RocketSection life_section(
     label: "LIFE SUPPORT", icon: icons.rocket_life, y: sectionY,
-    count: lifeSupport, need: cfg.maxLifeSupport)
+    count: lifeSupport, need: rocketCfg.max_life_support)
   RocketStep life_minus(
     item: items.RocketLifeSupport, plus: false, enabled: uninstall.life_support,
     x: minusX, y: sectionY + stepY)
@@ -506,7 +507,7 @@ template OreRocketBody {
 
   RocketSection cargo_section(
     label: "CARGO BAYS", icon: icons.rocket_cargo, y: sectionY + sectionPitch,
-    count: cargo, need: cfg.maxCargoBays)
+    count: cargo, need: rocketCfg.max_cargo_bays)
   RocketStep cargo_minus(
     item: items.RocketCargoBay, plus: false, enabled: uninstall.cargo,
     x: minusX, y: sectionY + sectionPitch + stepY)

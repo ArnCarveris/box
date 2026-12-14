@@ -125,14 +125,14 @@ box_gpu_texture_t* box_gpu_texture_output(
  * @param gpu The backend
  * @param encoder The encoder
  * @param handle Handle of the texture, made by box_gpu_texture_output
- * @param src The view sampled, filterable
+ * @param group Blit group that samples a filterable view, made by box_gpu_texture_blit_group
  * @return Whether the pass was recorded, false while the blit pipeline does not exist
  */
 bool box_gpu_texture_output_blit(
     box_gpu_t *gpu,
     WGPUCommandEncoder encoder,
     uint32_t handle,
-    WGPUTextureView src);
+    WGPUBindGroup group);
 
 /** Queue the levels below the first of the texture of a handle whose first level was written,
  * so box_gpu_texture_mips generates them before the passes of the packet sample it.

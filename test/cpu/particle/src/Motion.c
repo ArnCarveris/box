@@ -17,7 +17,7 @@
 #include "render.h"
 #include "particles.h"
 #include "render_test.h"
-#include "simulate.h"
+#include "simulate_twin.h"
 
 /** Fixed frame delta of the twin, in seconds */
 #define DT (0.01f)

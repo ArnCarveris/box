@@ -17,6 +17,8 @@
 #include "draw_batch.h"
 #include "draw_material.h"
 #include "transitions.h"
+#include "packet_material.h"
+#include "packet_transition.h"
 #include "transition_test.h"
 
 /** Difference a patched float of a transform may have from the one of a static world */
@@ -153,8 +155,8 @@ static void tr_shadow_shading_near(
 {
     float ca[4], cb[4];
     int32_t i;
-    box_draws_color_unpack(ca, a->color);
-    box_draws_color_unpack(cb, b->color);
+    tr_color_unpack(ca, a->color);
+    tr_color_unpack(cb, b->color);
     for (i = 0; i < 4; i ++) {
         test_assert(fabsf(a->emissive[i] - b->emissive[i]) <= TR_SHADOW_EPS);
         test_assert(fabsf(a->material[i] - b->material[i]) <= TR_SHADOW_EPS);
@@ -526,7 +528,8 @@ void TransitionBoxShadow_layout(void) {
     box_render_null_t *null;
     float lo[4] = {0, 0, 0, 0}, hi[4] = {2, 4, 8, 16};
     ecs_world_t *world = tr_world(&null);
-    test_assert(box_render_transition_component(ecs_id(BoxShadow), &c));
+    test_assert(box_render_transition_component(
+        box_render_transitions_get(world), ecs_id(BoxShadow), &c));
     test_int(c, BOX_RENDER_TRANSITION_BOX_SHADOW);
     tr_fini(world, null);
     test_int(layout->size, ECS_SIZEOF(BoxShadow));
