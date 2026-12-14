@@ -843,7 +843,8 @@
                     "grazing_view_lod",
                     "steep_surface_keeps_horizontal_detail",
                     "clouds_optical_depth",
-                    "clouds_wind_matches_still"
+                    "clouds_wind_matches_still",
+                    "clouds_views_far_apart"
                 ]
             },
             {

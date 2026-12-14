@@ -1402,7 +1402,7 @@ void box_gpu_draw_views(
     WGPUTexture texture)
 {
     int32_t i, slot = 0, count = ecs_vec_count(&packet->views);
-    box_gpu_cookie_update(gpu, packet, frame, encoder);
+    box_gpu_cookie_update(gpu, t, packet, frame, encoder);
     if (!box_gpu_view_write(gpu, t, packet, frame)) {
         goto done;
     }

@@ -599,16 +599,20 @@ void box_gpu_cookie_uniforms(
     u->cookie[3] = c->softness;
     u->cookie_offset[0] = c->offset[0];
     u->cookie_offset[1] = c->offset[1];
+    const box_gpu_cookie_set_t *s = NULL;
     if (c->projection == BOX_RENDER_COOKIE_CLOUDS) {
-        const box_gpu_cookies_t *k = gpu->cookies;
         double size = 1.0 / (double)c->inv_size;
-        if (!k->active) {
+        s = box_gpu_cookie_set(gpu, v);
+        if (!s) {
             goto done;
         }
 
-        u->cookie[0] = (float)(1.0 / k->extent);
-        u->cookie_offset[0] = (float)box_wrap((double)c->tile[0] * size + c->offset[0], k->extent);
-        u->cookie_offset[1] = (float)box_wrap((double)c->tile[1] * size + c->offset[1], k->extent);
+        double extent = size * (double)(1 << (BOX_GPU_COOKIE_MIPS - 1)) /
+            (double)s->windows[0].rate;
+        u->cookie[0] = (float)(1.0 / extent);
+        u->cookie_offset[0] = (float)box_wrap((double)c->tile[0] * size + c->offset[0], extent);
+        u->cookie_offset[1] = (float)box_wrap((double)c->tile[1] * size + c->offset[1], extent);
+        box_gpu_cookie_levels(s, v, u);
     }
 
     u->cookie_offset[2] = c->strength;
@@ -634,12 +638,16 @@ static WGPUTextureView box_gpu_cookie_view(
     const box_render_view_t *v)
 {
     const box_render_view_cookie_t *c = &v->lights.cookie;
-    WGPUTextureView result = t && c->texture ? box_gpu_texture_cookie(gpu, c->texture) : NULL;
-    if (result && c->projection == BOX_RENDER_COOKIE_CLOUDS) {
-        result = gpu->cookies->active ? gpu->cookies->view : NULL;
+    WGPUTextureView result = NULL;
+    if (t && c->texture && box_gpu_texture_cookie(gpu, c->texture)) {
+        const box_gpu_cookie_set_t *s = c->projection == BOX_RENDER_COOKIE_CLOUDS
+            ? box_gpu_cookie_set(gpu, v) : NULL;
+        result = c->projection != BOX_RENDER_COOKIE_CLOUDS
+            ? box_gpu_texture_layered(box_gpu_texture_get(gpu, c->texture))
+            : s ? s->view : NULL;
     }
 
-    return result ? result : gpu->no_cookie->linear;
+    return result ? result : box_gpu_texture_layered(gpu->no_cookie);
 }
 
 WGPUBuffer box_gpu_light_binding(
@@ -782,7 +790,7 @@ WGPUBindGroupLayout box_gpu_light_layout(
             WGPUTextureViewDimension_2D),
         box_gpu_entry_uniform(16, WGPUShaderStage_Fragment, BOX_GPU_ATLAS_TILES_SIZE),
         box_gpu_entry_texture(17, WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
-            WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
+            WGPUTextureSampleType_Float, WGPUTextureViewDimension_2DArray),
         box_gpu_entry_sampler(18, WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
             WGPUSamplerBindingType_Filtering),
         box_gpu_entry_texture(19, WGPUShaderStage_Fragment, WGPUTextureSampleType_Float,

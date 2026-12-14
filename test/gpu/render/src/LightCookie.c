@@ -1057,3 +1057,102 @@ void LightCookie_clouds_wind_matches_still(void) {
     stbi_image_free(images[0]);
     stbi_image_free(images[1]);
 }
+
+/** Two views of the same clouds farther apart than a window of the cookie, each rendered by its
+ * own surface, see the clouds above them: those of a CloudLayer of the ramp evaluated directly,
+ * the shape of the ramp at the point plus the weather of its sixth level at the point rotated
+ * and scaled by CLOUD_WEATHER_M, h = (t - 0.5) / 0.5 + 0.5, density 0.5.
+ */
+void LightCookie_clouds_views_far_apart(void) {
+    // lighting/light_cookie
+    ecs_entity_t sun;
+    ecs_world_t *world = cookie_world(0, &sun);
+    ecs_entity_t ramp = cookie_texture(world, COOKIE_RAMP_PNG);
+    float far = 1000, x0[2] = {32, far};
+    int32_t i, row, col;
+    for (i = 0; i < 2; i ++) {
+        ecs_entity_t floor = ecs_new(world);
+        ecs_set(world, floor, Position, {x0[i], -0.1f, 0});
+        ecs_set(world, floor, Box, {40, 0.2f, 40});
+        ecs_set(world, floor, Rgb, {255, 255, 255});
+        ecs_set(world, floor, PbrMaterial, {.roughness = 1});
+    }
+
+    ecs_entity_t near_camera = cookie_camera(world);
+    ecs_set(world, near_camera, Position, {32, 10, 0});
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Position, {far, 10, 0});
+    ecs_set(world, camera, Rotation, {-(float)GLM_PI_2, 0, 0});
+    ecs_set(world, camera, Camera, {.ortho = true, .ortho_height = 8, .near_ = 0.1f,
+        .far_ = 100});
+    ecs_entity_t root = ecs_new(world);
+    ecs_entity_t view = ecs_new_w_pair(world, EcsChildOf, root);
+    ecs_set(world, view, View, {.camera = camera, .lighting.enabled = true,
+        .clear = {.enabled = true, .color = {0, 0, 0, 255}}});
+    ecs_entity_t surface = ecs_new(world);
+    ecs_set(world, surface, Surface, {.width = SIZE, .height = SIZE, .view_root = root,
+        .write_to_file = "clouds_far.png", .resolution_scale = 1});
+    unsigned char *none = cookie_capture(world, "clouds_near_none.png", 2);
+
+    ecs_entity_t layer = ecs_new(world);
+    ecs_add(world, layer, CloudLayer);
+    CloudLayer *l = ecs_get_mut(world, layer, CloudLayer);
+    l->texture = ramp;
+    l->size = 64;
+    l->altitude = 50;
+    l->threshold = 0.5f;
+    l->softness = 0.25f;
+    l->density = 0.5f;
+    ecs_modified(world, layer, CloudLayer);
+    ecs_add(world, sun, LightCookie);
+    ecs_get_mut(world, sun, LightCookie)->clouds = layer;
+    ecs_modified(world, sun, LightCookie);
+    unsigned char *images[2];
+    images[0] = cookie_capture(world, "clouds_near.png", 3);
+    char *path = flecs_asprintf("%s/clouds_far.png",
+        ecs_singleton_get(world, AppStatus)->tmp_dir);
+    int w = 0, h = 0, n = 0;
+    images[1] = stbi_load(path, &w, &h, &n, 4);
+    test_assert(images[1] != NULL);
+    test_int(w, SIZE);
+    test_int(h, SIZE);
+    ecs_os_free(path);
+
+    float lit = lum(none, 32, 32), lo[2] = {1, 1}, hi[2] = {0, 0};
+    test_assert(lit > 0.3f);
+    for (i = 0; i < 2; i ++) {
+        for (row = 2; row < SIZE; row += 4) {
+            for (col = 2; col < SIZE; col += 4) {
+                float x = x0[i] + ((float)col + 0.5f) / PIXELS - 4.0f;
+                float z = ((float)row + 0.5f) / PIXELS - 4.0f;
+                float u = x / 64.0f, v = z / 64.0f;
+                float p = (u - floorf(u)) * 256.0f - 0.5f;
+                float f = p - floorf(p);
+                int32_t k = (int32_t)floorf(p);
+                float shape = ((float)((k + 256) % 256) * (1 - f) +
+                    (float)((k + 257) % 256) * f) / 255.0f;
+                float wu = (u - 2.0f * v) / 32.0f;
+                p = (wu - floorf(wu)) * 8.0f - 0.5f;
+                f = p - floorf(p);
+                k = (int32_t)floorf(p);
+                float weather = ((32.0f * (float)((k + 8) % 8) + 15.5f) * (1 - f) +
+                    (32.0f * (float)((k + 9) % 8) + 15.5f) * f) / 255.0f;
+                float t = shape + weather - 0.5f;
+                float height = glm_clamp((t - 0.5f) / 0.5f + 0.5f, 0.0f, 1.5f);
+                float expect = lit * expf(-3.0f * 0.5f * height * height);
+                float got = lum(images[i], col, row);
+                test_assert(fabsf(got - expect) < 0.02f);
+                lo[i] = glm_min(lo[i], got);
+                hi[i] = glm_max(hi[i], got);
+            }
+        }
+    }
+
+    test_assert(hi[0] - lo[0] > 0.02f);
+    test_assert(hi[1] - lo[1] > 0.05f);
+
+    stbi_image_free(none);
+    stbi_image_free(images[0]);
+    stbi_image_free(images[1]);
+    ecs_fini(world);
+}

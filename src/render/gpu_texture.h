@@ -221,6 +221,15 @@ WGPUTextureView box_gpu_texture_cookie(
     box_gpu_t *gpu,
     uint32_t handle);
 
+/** Get the view of every level of a texture as stored, as an array of its one layer, which a
+ * light cookie binds.
+ *
+ * @param tex The texture
+ * @return The view, made the first time
+ */
+WGPUTextureView box_gpu_texture_layered(
+    box_gpu_texture_t *tex);
+
 /** Get the view a particle sprite samples a texture through, decoded from sRGB, and queue its
  * levels for generation in linear light.
  *

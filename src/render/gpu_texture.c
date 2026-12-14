@@ -420,6 +420,7 @@ static void box_gpu_texture_free(
     box_gpu_texture_chain_free(tex);
     wgpuTextureViewRelease(tex->linear);
     wgpuTextureViewRelease(tex->srgb);
+    BOX_GPU_RELEASE(tex->layered, wgpuTextureViewRelease);
     if (tex->page) {
         box_gpu_texture_page_give(gpu, tex->page, tex->layer);
     } else {
@@ -1176,6 +1177,24 @@ WGPUTextureView box_gpu_texture_cookie(
     box_gpu_texture_graph_sampled(gpu, handle);
 
     return tex && box_gpu_texture_filterable(tex) ? tex->linear : NULL;
+}
+
+WGPUTextureView box_gpu_texture_layered(
+    box_gpu_texture_t *tex)
+{
+    if (!tex->layered) {
+        WGPUTextureViewDescriptor desc = WGPU_TEXTURE_VIEW_DESCRIPTOR_INIT;
+        desc.format = tex->format;
+        desc.dimension = WGPUTextureViewDimension_2DArray;
+        desc.baseMipLevel = 0;
+        desc.mipLevelCount = tex->mips;
+        desc.baseArrayLayer = tex->layer;
+        desc.arrayLayerCount = 1;
+        desc.aspect = WGPUTextureAspect_All;
+        tex->layered = wgpuTextureCreateView(tex->texture, &desc);
+    }
+
+    return tex->layered;
 }
 
 #endif

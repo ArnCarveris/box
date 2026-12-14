@@ -57,6 +57,9 @@
 /** Bytes between the uniforms of two views, a multiple of the dynamic offset alignment */
 #define BOX_GPU_VIEW_STRIDE (1536)
 
+/** Windows of the baked cookie of clouds a view reads at most, finest first (gpu_cookie.c) */
+#define BOX_GPU_COOKIE_LEVELS (4)
+
 /** Sampled textures per shader stage of the WebGPU default limits, which the device raises to
  * what the adapter offers */
 #define BOX_GPU_SAMPLED_TEXTURES (16u)
@@ -442,6 +445,8 @@ typedef struct box_gpu_texture_t {
     WGPUTextureView linear;         /**< View of every mip level as stored */
     WGPUTextureView srgb;           /**< View of every mip level decoded from sRGB, as stored
                                      *   for a format without an sRGB variant */
+    WGPUTextureView layered;        /**< View of every mip level as stored, as an array of its
+                                     *   one layer, NULL until a light cookie reads it */
     WGPUTextureFormat format;       /**< Format of the texture, BOX_GPU_TEXTURE_FORMAT or
                                      *   BOX_GPU_TEXTURE_SINGLE for an uploaded image */
     uint32_t width;                 /**< Width of the first level */
@@ -772,9 +777,12 @@ typedef struct box_gpu_view_uniforms_t {
                                      *   texture repeats over, strength, density of its clouds */
     vec4 cookie_x;                  /**< Local X axis of the light, w unused */
     vec4 cookie_y;                  /**< Local Y axis of the light, w unused */
-    uint32_t cookie_config[4];      /**< 1 when the view applies the cookie and 0 when not,
-                                     *   its LightCookieProjection or BOX_RENDER_COOKIE_CLOUDS,
-                                     *   two unused */
+    uint32_t cookie_config[4];      /**< Applied, LightCookieProjection or
+                                     *   BOX_RENDER_COOKIE_CLOUDS, a byte per window of the
+                                     *   clouds (view.wgsl), windows of the clouds */
+    vec4 cookie_levels[BOX_GPU_COOKIE_LEVELS]; /**< Per window of the clouds, with c the
+                                     *   coordinate of the finest scaled to it: what c adds to
+                                     *   give its coordinate, and its place in the window */
     mat4 inv_view_proj;             /**< Inverse of view_proj, clip space of the target to
                                      *   world, which the blur of a DiffuseTransmission reads
                                      *   the depth of the opaque snapshot with */

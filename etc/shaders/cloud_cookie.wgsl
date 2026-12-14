@@ -1,7 +1,7 @@
 // The cookie of the clouds of a CloudLayer (include/cookie.wgsl, gpu_cookie.c): the optical depth
 // of its clouds, tau h^2 of the height h of the clouds over the shape and the weather of the
-// layer, over a square window of the layer that follows the camera, as a share of the depth of
-// the highest clouds. The window repeats: the texel of the layer at texel t of the window is the
+// layer, over a square window of the layer that holds what the views that read it see, as a
+// share of the depth of the highest clouds. The window repeats: the texel of the layer at texel t of the window is the
 // one congruent to t modulo the edge within the window, so a texel keeps its place as the window
 // moves and a move bakes the texels that enter it. bake draws the texels of the first level, mip
 // every level above from the four texels of the one below at twice its position.

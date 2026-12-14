@@ -81,8 +81,13 @@ struct View {
     cookie_x: vec4f,
     cookie_y: vec4f,
     // x: 1 when the view applies the cookie, y: its projection, 0 plane, 1 light and 2 the
-    // clouds of a CloudLayer, zw: unused
+    // clouds of a CloudLayer, z: per window of the clouds it reads a byte, finest in the lowest,
+    // of its layer in the low 4 bits and the halvings of its texels from the finest in the high
+    // 4, w: those windows
     cookie_config: vec4u,
+    // Per window of the clouds, with c the coordinate of the finest scaled to it: xy what c adds
+    // to give its coordinate, zw what c adds to give the place in the window, 0 to 1
+    cookie_levels: array<vec4f, 4>,
     // Inverse of view_proj, clip space of the target to world
     inv_view_proj: mat4x4f,
     // Per planar reflection slot (gpu_planar.c): x its distortion, y, z the share of the width

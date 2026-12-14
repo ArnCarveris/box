@@ -1,10 +1,11 @@
 // Light cookie of the first directional light of the scene (LightCookie), read by the forward
 // pass, the grass, the particle draw and the fog volumes: a tileable single channel texture that
 // scales the direct light of that light, diffuse and specular, together with its shadow. The
-// cookie of a CloudLayer is the optical depth of its clouds, baked with its mips into a window
-// of the layer around the camera (cloud_cookie.wgsl, gpu_cookie.c) that repeats over the
-// texture coordinates the view gives it; the light through it follows from the depth along the
-// light.
+// cookie of a CloudLayer is the optical depth of its clouds, baked with its mips into windows of
+// the layer that hold what the view sees (cloud_cookie.wgsl, gpu_cookie.c), the layers of an
+// array; the light through it follows from the depth along the light. A view reads one window,
+// or windows from fine to coarse when one cannot hold what it sees at the resolution of the
+// shape, each point from the finest that holds it.
 //
 // A fragment stage takes the cookie at its fragment once, before it lights and in uniform control
 // flow (cookie_fragment), filtered over the footprint of the pixel by the implicit derivatives of
@@ -14,11 +15,15 @@
 #pragma once
 #include "cloud_shape.wgsl"
 
-@group(0) @binding(17) var cookie_texture: texture_2d<f32>;
+@group(0) @binding(17) var cookie_texture: texture_2d_array<f32>;
 @group(0) @binding(18) var cookie_sampler: sampler;
 
 // Smallest ramp of the remap, which makes a softness of 0 a step at the threshold.
 const COOKIE_MIN_RAMP: f32 = 1e-5;
+
+// Share of a window of the clouds along its edges a point must be inside by to be read from it,
+// the BOX_GPU_COOKIE_MARGIN texels of its 2048 that its filter reads around the point.
+const COOKIE_WINDOW_MARGIN: f32 = 32.0 / 2048.0;
 
 // World steps of a pixel along the x and y of the image at the point being lit.
 var<private> cookie_dx: vec3f;
@@ -72,14 +77,51 @@ fn cookie_of(t: vec4f, l: vec3f) -> f32 {
     return mix(1.0, lit, view.cookie_offset.z);
 }
 
-// Take the cookie of the fragment at a world position and the steps of its pixel.
+// The texel of the cookie at a texture coordinate, filtered over its steps along x and y of the
+// image: from the finest window of the clouds that holds it.
+fn cookie_texel(uv: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
+    let count = max(view.cookie_config.w, 1u);
+    var i = 0u;
+    var code = 0u;
+    var at = uv;
+    var scale = 1.0;
+    loop {
+        code = (view.cookie_config.z >> (8u * i)) & 0xffu;
+        scale = exp2(-f32(code >> 4u));
+        let level = view.cookie_levels[i];
+        let inside = uv * scale + level.zw;
+        at = uv * scale + level.xy;
+        if (i + 1u >= count || (all(inside >= vec2f(COOKIE_WINDOW_MARGIN)) &&
+            all(inside <= vec2f(1.0 - COOKIE_WINDOW_MARGIN))))
+        {
+            break;
+        }
+
+        i++;
+    }
+
+    return textureSampleGrad(cookie_texture, cookie_sampler, at, code & 0xfu, dx * scale,
+        dy * scale);
+}
+
+// Take the cookie of the fragment at a world position and the steps of its pixel, with a single
+// window filtered by the implicit derivatives of its sample.
 fn cookie_fragment(world: vec3f) {
     cookie_dx = dpdx(world);
     cookie_dy = dpdy(world);
     cookie_lit = 1.0;
     if (view.cookie_config.x != 0u && view.lights.x > 0u) {
         let l = normalize(lights[0].position);
-        let t = textureSample(cookie_texture, cookie_sampler, cookie_uv(world, l));
+        let uv = cookie_uv(world, l);
+        var t: vec4f;
+        if (view.cookie_config.w <= 1u) {
+            t = textureSample(cookie_texture, cookie_sampler, uv, view.cookie_config.z & 0xfu);
+        } else {
+            let k = view.cookie.x;
+            t = cookie_texel(uv, cookie_project(cookie_dx, l) * k,
+                cookie_project(cookie_dy, l) * k);
+        }
+
         cookie_lit = select(1.0, cookie_of(t, l), cookie_applies(world, l));
     }
 }
@@ -107,8 +149,8 @@ fn light_cookie(world: vec3f, l: vec3f) -> f32 {
     var result = 1.0;
     if (view.cookie_config.x != 0u && cookie_applies(world, l)) {
         let k = view.cookie.x;
-        let t = textureSampleGrad(cookie_texture, cookie_sampler, cookie_uv(world, l),
-            cookie_project(cookie_dx, l) * k, cookie_project(cookie_dy, l) * k);
+        let t = cookie_texel(cookie_uv(world, l), cookie_project(cookie_dx, l) * k,
+            cookie_project(cookie_dy, l) * k);
         result = cookie_of(t, l);
     }
 
