@@ -830,13 +830,10 @@ fn transmission(f: VertexOut, s: Surface, v: vec3f, reflected: Lit) -> vec4f {
     let att_ratio = thickness / max(att_distance, 0.001);
     let transmittance = pow(att_color, vec3f(att_ratio));
     let albedo = select(s.albedo, vec3f(1.0), sharp);
-    let transmitted = (1.0 - fresnel) * background * transmittance * albedo;
-
     let tf = saturate(factor);
+    let passed = (1.0 - fresnel) * transmittance * albedo * tf;
     let own = reflected.diffuse * (1.0 - tf) + reflected.specular;
-    let seen = mix(background * (1.0 - fresnel), transmitted, ap.a);
-    let final_color = own * ap.a + ap.rgb * (1.0 - tf) + seen * tf;
-    return vec4f(final_color, 1.0);
+    return vec4f(seen_through(own, passed, background, ap), 1.0);
 }
 #endif
 
@@ -1601,10 +1598,11 @@ fn water_lit(f: VertexOut, shaded: Surface, height: f32) -> vec4f {
         ray = length(behind.world - f.world);
     }
 
-    var background = textureSampleLevel(opaque_snapshot, reflection_sampler, screen_uv,
+    let background = textureSampleLevel(opaque_snapshot, reflection_sampler, screen_uv,
         lod).rgb;
+    var caustics = vec3f(1.0);
     if (!deep) {
-        background *= water_caustics(f, behind.world, d, s.geometric);
+        caustics = water_caustics(f, behind.world, d, s.geometric);
     }
 
     let shallow = srgb_decode(unpack4x8unorm(m.water_shallow).rgb);
@@ -1620,7 +1618,7 @@ fn water_lit(f: VertexOut, shaded: Surface, height: f32) -> vec4f {
     let ndv = saturate(dot(s.normal, v));
     let fresnel = fresnel_schlick(ndv, vec3f(WATER_F0)).x;
     let tint = water_absorbed(water_absorption(m), ray, m.water_visibility, deep);
-    let seen = background * tint * (1.0 - fresnel) * through * (1.0 - foam);
+    let passed = caustics * tint * (1.0 - fresnel) * through * (1.0 - foam);
     var glow = body;
     let scatter = water_scatter(m);
     if (scatter > 0.0 && view.lights.z != 0u) {
@@ -1630,8 +1628,7 @@ fn water_lit(f: VertexOut, shaded: Surface, height: f32) -> vec4f {
     }
     let own = glow * (1.0 - through) * (1.0 - foam) + foam_color * reflected.diffuse * foam +
         reflected.specular;
-    let veil = 1.0 - through * (1.0 - foam);
-    return vec4f(own * ap.a + ap.rgb * veil + seen, 1.0);
+    return vec4f(seen_through(own, passed, background, ap), 1.0);
 }
 
 // Weights of the scatter of a Water (water_scatter_light): the crests seen against the sun, the

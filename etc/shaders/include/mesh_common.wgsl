@@ -1171,6 +1171,14 @@ fn fogged(color: vec3f, alpha: f32, pos: vec4f, world: vec3f) -> vec3f {
 #endif
 }
 
+// Color of a surface that lets a share (passed) of the opaque snapshot behind it through, seen
+// through the medium m in front of it (surface_medium): its own light is attenuated by m, and
+// the snapshot already holds the light behind seen through m, so the surface passes it without
+// the in scattered light of m, which covers the rest of the surface untinted.
+fn seen_through(own: vec3f, passed: vec3f, snapshot: vec3f, m: vec4f) -> vec3f {
+    return own * m.a + m.rgb + passed * max(snapshot - m.rgb, vec3f(0.0));
+}
+
 fn output(color: vec3f, alpha: f32) -> vec4f {
 #ifdef BOX_BLENDED
     switch kind.blend_mode {

@@ -1640,3 +1640,88 @@ void Transmission_soft_particles_after_snapshot(void)
     test_int(after.count.errors, 0);
     ecs_fini(world);
 }
+
+
+/** In a dense HeightFog a clear, smooth and untinted glass shows the pixel of the wall behind it
+ * as the view without the glass does: the snapshot holds the wall fogged from the camera, and
+ * the glass fogs only the light it adds itself. */
+void Transmission_height_fog_once(void) {
+    // materials/transmission
+    unsigned char *px[2];
+    int32_t k;
+    for (k = 0; k < 2; k ++) {
+        ecs_world_t *world = tr_world();
+        ecs_singleton_set(world, AmbientLight, {.sky = {60, 60, 60}, .ground = {60, 60, 60},
+            .intensity = 1});
+        ecs_entity_t view = tr_view(world, tr_camera(world, 0), true, false);
+        ecs_entity_t fog = ecs_new(world);
+        ecs_set(world, fog, HeightFog, {.density = 0.1f, .falloff = 0, .max_opacity = 1,
+            .color = {255, 255, 255}, .ambient_inscatter = 10});
+        View *v = ecs_get_mut(world, view, View);
+        *ecs_vec_append_t(NULL, &v->effects, ViewEffect) = (ViewEffect){
+            .enabled = true, .effect = fog };
+        ecs_modified(world, view, View);
+        tr_wall(world, 0, -10, 40, 40, 240, 200, 40);
+        if (k) {
+            tr_glass(world, 0, -4, 3, 3, 1, 1, 0);
+        }
+
+        px[k] = tr_render(world, k ? "fog_glass.png" : "fog_wall.png", TR_SIZE, TR_SIZE);
+        ecs_fini(world);
+    }
+
+    const unsigned char *wall = tr_px(px[0], TR_SIZE, TR_SIZE / 2, TR_SIZE / 2);
+    const unsigned char *glass = tr_px(px[1], TR_SIZE, TR_SIZE / 2, TR_SIZE / 2);
+    printf("wall %d %d %d, through the glass %d %d %d\n", wall[0], wall[1], wall[2], glass[0],
+        glass[1], glass[2]);
+    test_assert(wall[2] > 100);
+    tr_expect(glass, wall[0], wall[1], wall[2], 1);
+    stbi_image_free(px[0]);
+    stbi_image_free(px[1]);
+}
+
+/** In a dense HeightFog a green glass passes the green of the snapshot behind it, the wall
+ * fogged from the camera, and covers the rest with the fog in front of it, which it does not
+ * tint: red and blue are those of a black wall at the depth of the glass. */
+void Transmission_height_fog_in_front_untinted(void) {
+    // materials/transmission
+    unsigned char *px[3];
+    int32_t k;
+    for (k = 0; k < 3; k ++) {
+        ecs_world_t *world = tr_world();
+        ecs_singleton_set(world, AmbientLight, {.sky = {60, 60, 60}, .ground = {60, 60, 60},
+            .intensity = 1});
+        ecs_entity_t view = tr_view(world, tr_camera(world, 0), true, false);
+        ecs_entity_t fog = ecs_new(world);
+        ecs_set(world, fog, HeightFog, {.density = 0.1f, .falloff = 0, .max_opacity = 1,
+            .color = {255, 255, 255}, .ambient_inscatter = 10});
+        View *v = ecs_get_mut(world, view, View);
+        *ecs_vec_append_t(NULL, &v->effects, ViewEffect) = (ViewEffect){
+            .enabled = true, .effect = fog };
+        ecs_modified(world, view, View);
+        tr_wall(world, 0, -10, 40, 40, 240, 200, 40);
+        if (k == 1) {
+            tr_wall(world, 0, -3.95f, 3, 3, 0, 0, 0);
+        } else if (k == 2) {
+            ecs_entity_t glass = tr_glass(world, 0, -4, 3, 3, 1, 1, 0);
+            ecs_set(world, glass, Rgb, {0, 255, 0});
+        }
+
+        px[k] = tr_render(world, k == 2 ? "fog_green.png" : (k ? "fog_black.png" :
+            "fog_behind.png"), TR_SIZE, TR_SIZE);
+        ecs_fini(world);
+    }
+
+    const unsigned char *behind = tr_px(px[0], TR_SIZE, TR_SIZE / 2, TR_SIZE / 2);
+    const unsigned char *front = tr_px(px[1], TR_SIZE, TR_SIZE / 2, TR_SIZE / 2);
+    const unsigned char *green = tr_px(px[2], TR_SIZE, TR_SIZE / 2, TR_SIZE / 2);
+    printf("behind %d %d %d, fog in front %d %d %d, through the green glass %d %d %d\n",
+        behind[0], behind[1], behind[2], front[0], front[1], front[2], green[0], green[1],
+        green[2]);
+    test_assert(front[0] > 60);
+    test_assert(behind[0] > front[0] + 10);
+    tr_expect(green, front[0], behind[1], front[2], 2);
+    for (k = 0; k < 3; k ++) {
+        stbi_image_free(px[k]);
+    }
+}

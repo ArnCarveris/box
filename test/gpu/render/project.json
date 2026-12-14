@@ -1393,7 +1393,9 @@
                     "glass_waits_for_snapshot",
                     "hidden_glass_appears_refracted",
                     "hidden_snapshot_before_visible",
-                    "soft_particles_after_snapshot"
+                    "soft_particles_after_snapshot",
+                    "height_fog_once",
+                    "height_fog_in_front_untinted"
                 ]
             },
             {
