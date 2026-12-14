@@ -53,6 +53,9 @@
 /** Binding of the cloud dome of the sky draw */
 #define BOX_GPU_ATMOS_CLOUD_DOME (13)
 
+/** Binding of the sampler of the sky view LUT in the sky draw, which repeats along the azimuth */
+#define BOX_GPU_ATMOS_SKY_SAMPLER (16)
+
 /** Binding of the storage target of the environment cubemap and of the cloud dome */
 #define BOX_GPU_ATMOS_ARRAY_OUT (7)
 
@@ -147,6 +150,8 @@ struct box_gpu_atmos_t {
     WGPUPipelineLayout pipeline_layouts[BOX_RENDER_ATMOS_PASSES]; /**< Layout of each pass */
     box_gpu_compute_set_t pipelines; /**< Pipeline of each pass, revision 0 for none */
     WGPUSampler sampler;            /**< Linear clamp sampler of the LUTs */
+    WGPUSampler sky_sampler;        /**< Linear sampler of the sky view LUT in the sky draw,
+                                     *   repeating along the azimuth and clamped along the zenith */
     ecs_map_t luts;                 /**< Handle to box_gpu_atmos_luts_t */
     ecs_vec_t views;                /**< box_gpu_atmos_view_t* */
     WGPUBindGroupLayout sky_layout; /**< Bindings of the sky draw */
@@ -300,8 +305,10 @@ create:
 }
 
 /** Create the bind group layout and pipeline layout of the sky draw: the uniforms of the view
- * at 0, the transmittance LUT of the sun disk at 1, the sampler at 2 and the sky view LUT at 4,
- * as the aerial perspective pass binds them.
+ * at 0, which its vertex stage reads too, the transmittance LUT of the sun disk at 1, the sampler
+ * at 2 and the sky view LUT at 4, as the aerial perspective pass binds them.
+ *
+ * The sky view LUT is sampled through its own sampler at BOX_GPU_ATMOS_SKY_SAMPLER.
  *
  * The cloud layers add their repeating sampler at 8 and their textures from
  * BOX_GPU_ATMOS_CLOUD_BINDING.
@@ -314,8 +321,8 @@ static void box_gpu_atmos_sky_layout(
     box_gpu_atmos_t *a)
 {
     WGPUShaderStage frag = WGPUShaderStage_Fragment;
-    WGPUBindGroupLayoutEntry entries[6 + BOX_CLOUD_LAYER_MAX] = {
-        box_gpu_entry_uniform(0, frag, sizeof(box_gpu_atmos_uniforms_t)),
+    WGPUBindGroupLayoutEntry entries[7 + BOX_CLOUD_LAYER_MAX] = {
+        box_gpu_entry_uniform(0, frag | WGPUShaderStage_Vertex, sizeof(box_gpu_atmos_uniforms_t)),
         box_gpu_entry_texture(1, frag, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
         box_gpu_entry_sampler(2, frag, WGPUSamplerBindingType_Filtering),
         box_gpu_entry_texture(4, frag, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
@@ -329,8 +336,10 @@ static void box_gpu_atmos_sky_layout(
 
     entries[5 + BOX_CLOUD_LAYER_MAX] = box_gpu_entry_texture(BOX_GPU_ATMOS_CLOUD_DOME, frag,
         WGPUTextureSampleType_Float, WGPUTextureViewDimension_2DArray);
+    entries[6 + BOX_CLOUD_LAYER_MAX] = box_gpu_entry_sampler(BOX_GPU_ATMOS_SKY_SAMPLER, frag,
+        WGPUSamplerBindingType_Filtering);
     a->sky_layout = box_gpu_bind_layout_create(gpu,
-        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 6 + BOX_CLOUD_LAYER_MAX,
+        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 7 + BOX_CLOUD_LAYER_MAX,
             .entries = entries });
     a->sky_pipeline_layout = box_gpu_pipeline_layout1(gpu, a->sky_layout);
 }
@@ -346,6 +355,16 @@ void box_gpu_atmosphere_init(
 
     a->sampler = box_gpu_sampler(gpu, &(WGPUSamplerDescriptor){
         .addressModeU = WGPUAddressMode_ClampToEdge,
+        .addressModeV = WGPUAddressMode_ClampToEdge,
+        .addressModeW = WGPUAddressMode_ClampToEdge,
+        .magFilter = WGPUFilterMode_Linear,
+        .minFilter = WGPUFilterMode_Linear,
+        .mipmapFilter = WGPUMipmapFilterMode_Nearest,
+        .lodMaxClamp = 32,
+        .maxAnisotropy = 1
+    });
+    a->sky_sampler = box_gpu_sampler(gpu, &(WGPUSamplerDescriptor){
+        .addressModeU = WGPUAddressMode_Repeat,
         .addressModeV = WGPUAddressMode_ClampToEdge,
         .addressModeW = WGPUAddressMode_ClampToEdge,
         .magFilter = WGPUFilterMode_Linear,
@@ -1588,7 +1607,7 @@ static bool box_gpu_atmos_sky_record(
         goto done;
     }
 
-    WGPUBindGroupEntry entries[6 + BOX_CLOUD_LAYER_MAX] = {
+    WGPUBindGroupEntry entries[7 + BOX_CLOUD_LAYER_MAX] = {
         { .binding = 0, .buffer = uniforms, .size = sizeof(box_gpu_atmos_uniforms_t) },
         { .binding = 1, .textureView = l->transmittance_view },
         { .binding = 2, .sampler = a->sampler },
@@ -1598,9 +1617,11 @@ static bool box_gpu_atmos_sky_record(
     entries[5 + BOX_CLOUD_LAYER_MAX] = (WGPUBindGroupEntry){
         .binding = BOX_GPU_ATMOS_CLOUD_DOME,
         .textureView = s->dome.front >= 0 ? s->dome.views[s->dome.front] : a->placeholder_dome };
+    entries[6 + BOX_CLOUD_LAYER_MAX] = (WGPUBindGroupEntry){
+        .binding = BOX_GPU_ATMOS_SKY_SAMPLER, .sampler = a->sky_sampler };
 
     WGPUBindGroup group = box_gpu_group_get(gpu, slot, a->sky_layout, entries,
-        6 + BOX_CLOUD_LAYER_MAX);
+        7 + BOX_CLOUD_LAYER_MAX);
     box_gpu_pass_bind_pipeline(pass, pipeline);
     box_gpu_pass_bind_group(pass, 0, group, 0, NULL);
     box_gpu_pass_draw(pass, 3, 1, 0, 0);
