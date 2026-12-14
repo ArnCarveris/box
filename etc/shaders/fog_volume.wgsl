@@ -231,7 +231,8 @@ fn light_cell(p: vec3f) {
     cell_sun_dir = up;
     if (view.lights.x > 0u) {
         cell_sun_dir = normalize(lights[0].position);
-        cell_sun = lights[0].color / PI * light_cookie(p, cell_sun_dir, up);
+        cookie_pixel(p);
+        cell_sun = lights[0].color / PI * light_cookie(p, cell_sun_dir);
     }
 }
 

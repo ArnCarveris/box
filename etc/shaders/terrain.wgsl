@@ -1161,6 +1161,9 @@ fn terrain_lit(f: TerrainOut, shaded: Surface) -> vec4f {
 // its heights and under the far fields of the Grasses on the terrain, both from the field of its
 // tile. Where no level of the cache holds the fragment yet it shades the color of its material.
 @fragment fn fs_terrain(f: TerrainOut) -> @location(0) vec4f {
+#ifdef BOX_COOKIES
+    cookie_fragment(f.world);
+#endif
     let geometric = normalize(f.normal);
     var c = terrain_cache_layers(f, geometric);
     if (!c.valid) {
@@ -1184,6 +1187,9 @@ fn terrain_lit(f: TerrainOut, shaded: Surface) -> vec4f {
 }
 
 @fragment fn fs_terrain_plain(f: TerrainOut) -> @location(0) vec4f {
+#ifdef BOX_COOKIES
+    cookie_fragment(f.world);
+#endif
     let geometric = normalize(f.normal);
     var s = surface_of(f, geometric, terrain_plain_layers(f, geometric));
 #ifdef BOX_TEXTURE_LAYERS

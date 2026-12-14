@@ -1517,7 +1517,7 @@ fn water_caustics(f: VertexOut, world: vec3f, d: f32, n: vec3f) -> vec3f {
 
     var k = above * shadow_factor(world, n);
 #ifdef BOX_COOKIES
-    k *= light_cookie(world, l, n);
+    k *= light_cookie(world, l);
 #endif
     if (k <= 0.0) {
         return vec3f(1.0);
@@ -1656,7 +1656,7 @@ fn water_scatter_light(world: vec3f, s: Surface, v: vec3f, height: f32, ambient:
     let l = normalize(lights[0].position);
     var visible = shadow_factor(world, s.geometric);
 #ifdef BOX_COOKIES
-    visible *= light_cookie(world, l, s.geometric);
+    visible *= light_cookie(world, l);
 #endif
     let toward = pow(saturate(dot(v, -l)), 4.0);
     let away = pow(saturate(0.5 - 0.5 * dot(l, s.normal)), 3.0);
@@ -1838,6 +1838,9 @@ fn blend_surface(f: VertexOut, front: bool) -> Surface {
 // The fragment stage of the mesh shader: the module is compiled for one MeshShader, whose
 // features choose its code.
 @fragment fn fs(f: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+#ifdef BOX_COOKIES
+    cookie_fragment(f.world);
+#endif
 #ifdef BOX_WATER
     return water_fragment(f, front);
 #else

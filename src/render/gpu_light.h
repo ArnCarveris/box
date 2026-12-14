@@ -20,6 +20,35 @@ typedef struct box_gpu_lights_t {
     WGPUBuffer no_clips;            /**< Clip buffer of the views while no element clips */
 } box_gpu_lights_t;
 
+/** Mip levels of the window of the baked cookie of clouds, down to one texel */
+#define BOX_GPU_COOKIE_MIPS (12)
+
+/** The baked cookie of the clouds of a CloudLayer (gpu_cookie.c): the optical depth of its
+ * clouds over a window that follows the camera, with its mips */
+typedef struct box_gpu_cookies_t {
+    WGPUBindGroupLayout bake_layout; /**< Bind group layout of the bake */
+    WGPUBindGroupLayout mip_layout; /**< Bind group layout of the mips */
+    WGPUPipelineLayout bake_pipeline_layout; /**< Pipeline layout of the bake */
+    WGPUPipelineLayout mip_pipeline_layout; /**< Pipeline layout of the mips */
+    box_gpu_compute_set_t pipelines; /**< Bake and mip pipelines */
+    WGPUBuffer uniforms;            /**< Uniforms of the dispatches of a frame */
+    WGPUTexture texture;            /**< The window, NULL before the first bake */
+    WGPUTextureView view;           /**< View of every level of the window */
+    WGPUTextureView levels[BOX_GPU_COOKIE_MIPS]; /**< View of each level of the window */
+    box_gpu_group_t bake_group;     /**< Group of the bake */
+    box_gpu_group_t mip_groups[BOX_GPU_COOKIE_MIPS]; /**< Group of the mips of each level */
+    uint32_t serial;                /**< Serial of the image of the shape it was baked from */
+    int32_t rate;                   /**< Texels per repeat of the shape */
+    float threshold;                /**< Threshold of the clouds it was baked with */
+    float softness;                 /**< Softness of the clouds it was baked with */
+    int64_t start[2];               /**< Texel of the layer the window starts at, wrapped to
+                                     *   the repeat of the clouds */
+    int64_t frame;                  /**< Packet it was last updated for */
+    double extent;                  /**< World units the window spans */
+    bool baked;                     /**< The window holds the bake of its start */
+    bool active;                    /**< The views of the packet read the window */
+} box_gpu_cookies_t;
+
 /** Create the view group layout of the forward pass and fog grid compute (no storage textures):
  * view uniforms, lights, clusters, shadows, reflections, aerial perspective, environment, ambient
  * occlusion, cookie, opaque snapshot, planar images, planet lights, water and fog grid.
@@ -113,6 +142,35 @@ WGPUBuffer box_gpu_light_binding(
     box_gpu_t *gpu,
     const box_render_view_t *v,
     uint64_t *size);
+
+/** Create the layouts of the baked cookie of clouds.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_cookie_init(
+    box_gpu_t *gpu);
+
+/** Release the baked cookie of clouds.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_cookie_fini(
+    box_gpu_t *gpu);
+
+/** Move the window of the baked cookie of clouds to the plane point of the camera of the first
+ * view of a target with the cookie of clouds and record the bake of the texels it enters, all of
+ * them when the shape or the reach of the view changed. The other targets read the same window.
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ * @param frame The target of the frame
+ * @param encoder The encoder
+ */
+void box_gpu_cookie_update(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet,
+    const box_render_target_t *frame,
+    WGPUCommandEncoder encoder);
 
 /** Write the light cookie members of the uniforms of a view: the LightCookie of its first
  * directional light, applied when the view is lit and the backend has the image of its texture.

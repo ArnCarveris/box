@@ -151,7 +151,7 @@ fn lights_direct(s: Surface, v: vec3f, world: vec3f, cluster: u32, sides: u32,
                         continue;
                     }
 #ifdef BOX_COOKIES
-                    visible *= light_cookie(at, l, n);
+                    visible *= light_cookie(at, l);
 #endif
                 }
             } else {

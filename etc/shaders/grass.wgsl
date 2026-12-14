@@ -466,7 +466,7 @@ fn grass_light(world: vec3f, front: vec3f, n: vec3f, up: vec3f, along: f32, flat
         let l = normalize(light.position);
         var visible = shadow;
         if (i == 0u) {
-            visible *= shadow_factor(world, lit) * light_cookie(world, l, lit);
+            visible *= shadow_factor(world, lit) * light_cookie(world, l);
         }
 
         let diffuse = albedo * saturate(dot(lit, l));
@@ -484,6 +484,7 @@ fn grass_light(world: vec3f, front: vec3f, n: vec3f, up: vec3f, along: f32, flat
 
 @fragment
 fn fs(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+    cookie_fragment(in.world);
     let flat_normal = normalize(in.normal) * select(-1.0, 1.0, front);
     let n = normalize(flat_normal + in.rounding);
 

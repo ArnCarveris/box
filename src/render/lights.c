@@ -1022,6 +1022,9 @@ static void box_lights_views(
                 box_render_cookie_resolve(world,
                     *ecs_vec_first_t(&list->entities, ecs_entity_t), p->game_time,
                     p->effect_time, &out->cookie);
+                if (out->cookie.projection == BOX_RENDER_COOKIE_CLOUDS) {
+                    box_render_packet_use(p, BOX_RENDER_SHADER_CLOUD_COOKIE);
+                }
             }
         } else {
             box_lights_send_default(l, p);

@@ -766,14 +766,15 @@ typedef struct box_gpu_view_uniforms_t {
     vec4 spot_bias;                 /**< Depth bias and normal offset at grazing light in texels
                                      *   of a tile, two unused */
     vec4 cookie;                    /**< LightCookie of the first directional light: one over
-                                     *   its size, height of its plane, threshold, softness */
-    vec4 cookie_offset;             /**< Its wrapped offset in world units, strength, density of
-                                     *   its clouds */
+                                     *   the world units its texture repeats over, height of its
+                                     *   plane, threshold, softness */
+    vec4 cookie_offset;             /**< Its offset in world units wrapped to the units its
+                                     *   texture repeats over, strength, density of its clouds */
     vec4 cookie_x;                  /**< Local X axis of the light, w unused */
     vec4 cookie_y;                  /**< Local Y axis of the light, w unused */
     uint32_t cookie_config[4];      /**< 1 when the view applies the cookie and 0 when not,
                                      *   its LightCookieProjection or BOX_RENDER_COOKIE_CLOUDS,
-                                     *   its weather tile along X and Y */
+                                     *   two unused */
     mat4 inv_view_proj;             /**< Inverse of view_proj, clip space of the target to
                                      *   world, which the blur of a DiffuseTransmission reads
                                      *   the depth of the opaque snapshot with */
@@ -968,6 +969,8 @@ typedef struct box_gpu_t {
                                      *   exists */
     struct box_gpu_lights_t *lights; /**< Cluster pass and the light bindings of the views
                                      *   without lights (gpu_light.h) */
+    struct box_gpu_cookies_t *cookies; /**< Baked cookie of the clouds of a CloudLayer
+                                     *   (gpu_cookie.c) */
     WGPUBuffer view_buffer;         /**< Uniforms of the views of a target */
     int32_t view_capacity;          /**< Views the view buffer holds */
     ecs_vec_t view_data;            /**< Bytes of the view uniforms of a target */

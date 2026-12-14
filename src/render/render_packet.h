@@ -129,7 +129,10 @@
     X(PALETTE_ENCODE, "palette_encode", "palette_encode", NULL) \
     /** The shared code of the texture graph stages, which the GPU backend puts in \
      * front of the stages it generates instead of compiling it alone */ \
-    X(TEXTURE_GRAPH, "texture_graph", "texture_graph", NULL)
+    X(TEXTURE_GRAPH, "texture_graph", "texture_graph", NULL) \
+    /** The engine compute shader that bakes the cookie of the clouds of a CloudLayer \
+     * (gpu_cookie.c) */ \
+    X(CLOUD_COOKIE, "cloud_cookie", "cloud_cookie", NULL)
 
 /** Declare the handle of an engine shader of BOX_RENDER_SHADERS */
 #define BOX_RENDER_SHADER_HANDLE(id, name, file, defines) BOX_RENDER_SHADER_##id,

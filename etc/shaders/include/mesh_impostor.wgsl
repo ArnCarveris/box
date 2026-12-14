@@ -201,6 +201,9 @@ fn impostor_lit(f: ImpostorOut, c: ImpostorSurface) -> vec4f {
     let world = impostor_world(f, c);
     let n = impostor_world_normal(model, c.normal);
     let scalars = unpack2x16unorm(f.misc.z);
+#ifdef BOX_COOKIES
+    cookie_fragment(world);
+#endif
 #ifdef BOX_PLANET_LIGHT
     fragment_planet = f.misc.y & 0xFFu;
 #endif

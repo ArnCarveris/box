@@ -59,7 +59,7 @@
 #define BOX_GPU_CLUSTER_PROBES (8)
 
 /** Anisotropic samples of the cookie sampler, which filters along the long axis of the footprint
- * the analytic uv gradients of etc/shaders/include/cookie.wgsl give */
+ * of a pixel etc/shaders/include/cookie.wgsl gives */
 #define BOX_GPU_COOKIE_ANISOTROPY (16)
 
 /** Cull passes after which the cluster buffer of a view that no target rendered is released */
@@ -599,14 +599,24 @@ void box_gpu_cookie_uniforms(
     u->cookie[3] = c->softness;
     u->cookie_offset[0] = c->offset[0];
     u->cookie_offset[1] = c->offset[1];
+    if (c->projection == BOX_RENDER_COOKIE_CLOUDS) {
+        const box_gpu_cookies_t *k = gpu->cookies;
+        double size = 1.0 / (double)c->inv_size;
+        if (!k->active) {
+            goto done;
+        }
+
+        u->cookie[0] = (float)(1.0 / k->extent);
+        u->cookie_offset[0] = (float)box_wrap((double)c->tile[0] * size + c->offset[0], k->extent);
+        u->cookie_offset[1] = (float)box_wrap((double)c->tile[1] * size + c->offset[1], k->extent);
+    }
+
     u->cookie_offset[2] = c->strength;
     u->cookie_offset[3] = c->density;
     glm_vec3_copy(ECS_CONST_CAST(float*, c->axis_x), u->cookie_x);
     glm_vec3_copy(ECS_CONST_CAST(float*, c->axis_y), u->cookie_y);
     u->cookie_config[0] = 1;
     u->cookie_config[1] = c->projection;
-    u->cookie_config[2] = c->tile[0];
-    u->cookie_config[3] = c->tile[1];
 done:
     return;
 }
@@ -623,9 +633,11 @@ static WGPUTextureView box_gpu_cookie_view(
     box_gpu_target_t *t,
     const box_render_view_t *v)
 {
-    WGPUTextureView result = t && v->lights.cookie.texture
-        ? box_gpu_texture_cookie(gpu, v->lights.cookie.texture)
-        : NULL;
+    const box_render_view_cookie_t *c = &v->lights.cookie;
+    WGPUTextureView result = t && c->texture ? box_gpu_texture_cookie(gpu, c->texture) : NULL;
+    if (result && c->projection == BOX_RENDER_COOKIE_CLOUDS) {
+        result = gpu->cookies->active ? gpu->cookies->view : NULL;
+    }
 
     return result ? result : gpu->no_cookie->linear;
 }

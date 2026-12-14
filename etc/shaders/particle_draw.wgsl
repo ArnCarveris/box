@@ -207,13 +207,14 @@ fn diffuse(n: vec3f, l: vec3f) -> f32 {
 
 // Light a white particle reflects toward the eye: the directional lights, the first through its
 // shadow map and light cookie, the point and spot lights of the cluster of the vertex and the
-// ambient light. A billboard has no meaningful surface, so it passes a zero normal and the cookie
-// reads an isotropic footprint.
+// ambient light. A billboard has no meaningful surface, so the cookie reads the footprint of a
+// pixel at its distance.
 fn particle_light(world: vec3f, n: vec3f, nearest: f32) -> vec3f {
     var sum = ambient(n);
     var shadow = shadow_factor(world, n);
     if (view.lights.x > 0u) {
-        shadow *= light_cookie(world, normalize(lights[0].position), vec3f(0.0));
+        cookie_pixel(world);
+        shadow *= light_cookie(world, normalize(lights[0].position));
     }
 
     for (var i = 0u; i < view.lights.x; i++) {

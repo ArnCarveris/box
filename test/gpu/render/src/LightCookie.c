@@ -962,3 +962,98 @@ void LightCookie_steep_surface_keeps_horizontal_detail(void) {
     stbi_image_free(px);
     ecs_fini(world);
 }
+
+/** The clouds of a CloudLayer of uniform gray 128 cast lit = exp(-3 density h^2) on the floor
+ * under the sun straight above: t = 2 * 128 / 255 - 0.5 with the weather, h = (t - 0.3) / 0.4 +
+ * 0.5, density 0.5.
+ */
+void LightCookie_clouds_optical_depth(void) {
+    // lighting/light_cookie
+    ecs_entity_t sun;
+    ecs_world_t *world = cookie_world(0, &sun);
+    ecs_entity_t gray = cookie_texture(world, COOKIE_GRAY_PNG);
+    unsigned char *none = cookie_capture(world, "clouds_none.png", 2);
+    ecs_entity_t layer = ecs_new(world);
+    ecs_add(world, layer, CloudLayer);
+    CloudLayer *l = ecs_get_mut(world, layer, CloudLayer);
+    l->texture = gray;
+    l->size = 64;
+    l->altitude = 50;
+    l->threshold = 0.3f;
+    l->softness = 0.2f;
+    l->density = 0.5f;
+    ecs_modified(world, layer, CloudLayer);
+    ecs_add(world, sun, LightCookie);
+    ecs_get_mut(world, sun, LightCookie)->clouds = layer;
+    ecs_modified(world, sun, LightCookie);
+    unsigned char *clouds = cookie_capture(world, "clouds_gray.png", 3);
+
+    float t = 2.0f * 128.0f / 255.0f - 0.5f;
+    float h = (t - 0.3f) / 0.4f + 0.5f;
+    float n = lum(none, 32, 32), c = lum(clouds, 32, 32), corner = lum(clouds, 3, 60);
+    test_assert(n > 0.3f);
+    test_assert(fabsf(c - n * expf(-3.0f * 0.5f * h * h)) < 0.01f);
+    test_assert(fabsf(corner - c) < 0.005f);
+
+    stbi_image_free(none);
+    stbi_image_free(clouds);
+    ecs_fini(world);
+}
+
+/** The shadows of clouds the wind blew farther than half the window of the cookie, through the
+ * strips it baked as it moved, are those of the same clouds baked at once where the wind left
+ * them.
+ */
+void LightCookie_clouds_wind_matches_still(void) {
+    // lighting/light_cookie
+    unsigned char *images[2];
+    int32_t i, j;
+    for (i = 0; i < 2; i ++) {
+        ecs_entity_t sun;
+        ecs_world_t *world = cookie_world(0, &sun);
+        ecs_entity_t noise = cookie_texture(world, COOKIE_NOISE_PNG);
+        ecs_entity_t layer = ecs_new(world);
+        ecs_add(world, layer, CloudLayer);
+        CloudLayer *l = ecs_get_mut(world, layer, CloudLayer);
+        l->texture = noise;
+        l->size = 64;
+        l->altitude = 50;
+        l->threshold = 0.5f;
+        l->softness = 0.1f;
+        l->velocity[0] = 400;
+        l->velocity[1] = 300;
+        ecs_modified(world, layer, CloudLayer);
+        ecs_add(world, sun, LightCookie);
+        ecs_get_mut(world, sun, LightCookie)->clouds = layer;
+        ecs_modified(world, sun, LightCookie);
+        ecs_singleton_set(world, EffectTime, {0});
+        if (i == 0) {
+            stbi_image_free(cookie_capture(world, "clouds_wind_start.png", 3));
+            images[i] = cookie_capture(world, "clouds_wind.png", 60);
+        } else {
+            for (j = 0; j < 60; j ++) {
+                ecs_progress(world, DT);
+            }
+
+            images[i] = cookie_capture(world, "clouds_still.png", 3);
+        }
+
+        ecs_fini(world);
+    }
+
+    float lo = 1, hi = 0, diff = 0;
+    for (i = 0; i < SIZE; i ++) {
+        for (j = 0; j < SIZE; j ++) {
+            float a = lum(images[0], j, i);
+            lo = glm_min(lo, a);
+            hi = glm_max(hi, a);
+            diff = glm_max(diff, fabsf(a - lum(images[1], j, i)));
+        }
+    }
+
+    test_assert(hi - lo > 0.1f);
+    test_assert(diff < 0.01f);
+
+    stbi_image_free(images[0]);
+    stbi_image_free(images[1]);
+}

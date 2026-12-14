@@ -85,6 +85,7 @@ void box_gpu_draw_init(
     ecs_vec_init_t(NULL, &gpu->view_unfogged, int32_t, 0);
     box_gpu_copy_init(gpu);
     box_gpu_light_init(gpu);
+    box_gpu_cookie_init(gpu);
     box_gpu_shadow_init(gpu);
     box_gpu_effects_init(gpu);
     box_gpu_gtao_init(gpu);
@@ -154,6 +155,7 @@ void box_gpu_draw_fini(
     ecs_map_fini(&gpu->forward_previous);
     ecs_map_fini(&gpu->forward_prewarmed);
     box_gpu_light_fini(gpu);
+    box_gpu_cookie_fini(gpu);
     box_gpu_shadow_fini(gpu);
     box_gpu_cull_fini(gpu);
     box_gpu_bake_fini(gpu);
@@ -1400,6 +1402,7 @@ void box_gpu_draw_views(
     WGPUTexture texture)
 {
     int32_t i, slot = 0, count = ecs_vec_count(&packet->views);
+    box_gpu_cookie_update(gpu, packet, frame, encoder);
     if (!box_gpu_view_write(gpu, t, packet, frame)) {
         goto done;
     }
