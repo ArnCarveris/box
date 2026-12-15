@@ -1,0 +1,216 @@
+module box.editor
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.ui
+
+fn palette_spans(title: string, marks: i32[], enabled: bool) -> Span[] {
+  const cut = title.rfind(" › ")
+  mut spans: Span[] = []
+
+  if enabled && cut >= 0 {
+    spans.push({start: 0, end: cut + 5, color: solid(skin.muted)})
+  }
+
+  for m in marks {
+    spans.push({start: m, end: m + 1, color: solid(enabled ? skin.accent_soft : skin.muted),
+      bold: true})
+  }
+
+  spans
+}
+
+template PaletteLine {
+  prop row: PaletteMatch = {}
+  prop index: i32 = 0
+
+  const e = row.entry
+  const lit = index == state.palette_at
+
+  Layout: {direction: Row, v: Middle, padding: {0, 0, 8, 10}, spacing: 8}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: 26}}
+  Interactive
+
+  if e.enabled {
+    Cursor: {CursorPointer}
+  }
+
+  if lit {
+    Rect: {1, 1}
+    Rgb: e.enabled ? skin.select : skin.select_dim
+    Border: {radius: 3}
+  }
+
+  Icon glyph(
+    name: e.checked ? "check" : e.icon, size: 14,
+    color: !e.enabled ? skin.faint : e.checked ? skin.accent : lit ? skin.text : skin.muted)
+
+  caption {
+    Text: {value: e.title, size: skin.font}
+    Spans: {spans: palette_spans(e.title, row.marks, e.enabled)}
+    Rgb: e.enabled ? skin.text : skin.faint
+  }
+
+  Spring gap()
+
+  if e.keys != "" {
+    keys { Text: {value: e.keys, size: skin.small}; Rgb: skin.faint }
+  }
+
+  async {
+    while true {
+      await on.click(this)
+      box.command.commands.edit.palette_run(index)
+    }
+  }
+
+  async {
+    while true {
+      await on.move(this)
+
+      if state.palette_at != index {
+        box.command.commands.edit.palette_hover(index)
+      }
+    }
+  }
+}
+
+template CommandPalette {
+  mut back: entity = 0
+
+  const palette = this
+  const open = state.palette
+  const rows = open ? palette_list() : []
+  const count = rows.count()
+  const top = max(min(state.palette_top, count - palette_shown), 0)
+
+  Position: {0, 0, 0}
+  Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Top}
+  Layout: {}
+  Item: {width: {mode: open ? Grow : Fixed, value: open ? 1 : 0},
+    height: {mode: open ? Grow : Fixed, value: open ? 1 : 0}}
+
+  if open {
+    cover {
+      Item: {width: {mode: Grow}, height: {mode: Grow}}
+      Interactive
+
+      async {
+        while true {
+          await on.press(this)
+          box.command.commands.edit.palette_close()
+        }
+      }
+    }
+
+    dialog {
+      Position: {0, 0, 0}
+      Float: {h: Center, v: Top, anchor_h: Center, anchor_v: Top,
+        y: 0 - skin.menu_h - skin.tool_h - 16}
+      Layout: {direction: Column, padding: {6, 6, 6, 6}, spacing: 4}
+      Item: {width: {mode: Fixed, value: 560}}
+      Rect: {1, 1}
+      Rgb: skin.popup
+      Border: {width: 1, radius: 6, color: solid(skin.edge)}
+      BoxShadow: {offset_y: -8, blur: 24, color: {0, 0, 0, 170}}
+      InputBlocker
+
+      Field search(placeholder: "Search commands", icon: "search", value: state.palette_query,
+        live: true, clear: true, height: 28)
+
+      list {
+        Layout: {direction: Column}
+        Item: {width: {mode: Grow}}
+        Interactive
+
+        for k in 0..min(count - top, palette_shown) {
+          PaletteLine "row_{k}"(row: rows[top + k], index: top + k)
+        }
+
+        if count == 0 {
+          none {
+            Layout: {direction: Row, v: Middle, padding: {0, 0, 10, 10}}
+            Item: {width: {mode: Grow}, height: {mode: Fixed, value: 26}}
+            Label caption(text: "No matching commands", color: skin.faint)
+          }
+        }
+
+        async {
+          while true {
+            const ev = await on.scroll(this)
+
+            if ev.delta_y != 0 {
+              box.command.commands.edit.palette_scroll(ev.delta_y < 0 ? 1 : -1)
+            }
+          }
+        }
+      }
+
+      async {
+        back = ui.focused()
+        await focus(palette.lookup("dialog.search.input"))
+      }
+
+      async {
+        while true {
+          const ev = await on.press(this)
+
+          if !within(ev.target, palette.lookup("dialog.search")) {
+            await focus(palette.lookup("dialog.search.input"))
+          }
+        }
+      }
+
+      async {
+        while true {
+          const ev = await on.key_down(this)
+
+          if ev.key == "ArrowDown" {
+            box.command.commands.edit.palette_move(1)
+          } else if ev.key == "ArrowUp" {
+            box.command.commands.edit.palette_move(-1)
+          }
+        }
+      }
+
+      async {
+        while true {
+          const ev = await on.change(this)
+
+          if ev.widget.has(Field) {
+            box.command.commands.edit.palette_filter(ev.widget[Field.mut].current)
+          }
+        }
+      }
+
+      async {
+        while true {
+          const ev = await on.submit(this)
+
+          if ev.widget.has(Field) {
+            box.command.commands.edit.palette_run(state.palette_at)
+          }
+        }
+      }
+    }
+  }
+
+  async {
+    if !open && back != 0 {
+      const b = back
+
+      if box.std.reflect.alive(b) && ui.focused() == 0 {
+        await focus(b)
+      }
+
+      const nil: entity = 0
+      back = nil
+    }
+  }
+}

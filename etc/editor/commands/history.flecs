@@ -1,0 +1,293 @@
+// The undo history. A change of the scene is a transaction: edit.begin opens one, edit.commit
+// closes it as one step. A step keeps the code of every script it changed before and after,
+// and the command lines that redo and undo what it changed outside scripts.
+//
+// Transactions nest, so a command that calls other commands yields one step. Steps with the
+// same key merge, so a value typed digit by digit or nudged key by key undoes at once.
+
+module box.command.commands.edit
+
+using flecs.script
+using flecs.script.shell.commands.core
+using flecs.script.shell.commands.script
+using box.command.commands
+using box.std
+using box.editor
+
+// The code of a script
+fn code(s: entity) -> string {
+  script_text(s)
+}
+
+// Show a line in the status bar
+fn say(text: string) -> bool {
+  state.status = text
+  true
+}
+
+// Show a line in the status bar and fail the command with it
+fn fail(text: string) -> bool {
+  say(text)
+  core.error(text)
+}
+
+// Fail the command when a value is not one of the values it takes
+fn expect(what: string, value: string, values: string[]) -> bool {
+  if !values.contains(value) {
+    const list = str.join(values, ", ")
+    fail("Unknown {what} '{value}', expected {list}")
+  }
+
+  true
+}
+
+// Fail the command when an entity is not alive
+fn expect_alive(e: entity) -> bool {
+  if !reflect.alive(e) {
+    fail("No entity {e}")
+  }
+
+  true
+}
+
+// Fail the command when a number is not the index of a viewport
+fn expect_view(i: i32) -> bool {
+  if i < 0 || i > 3 {
+    fail("No viewport {i}, expected 0, 1, 2 or 3")
+  }
+
+  true
+}
+
+// Fail the command while a play session runs: what play changed goes back when it stops, and
+// a change of the scene made meanwhile would go with it
+fn expect_editing() -> bool {
+  if state.playing {
+    fail("The game is playing")
+  }
+
+  true
+}
+
+// Remember the selected and the expanded entities by path before a script is edited
+fn remember() -> bool {
+  state.selection_paths = state.selection.filter((e) -> { reflect.alive(e) })
+    .map((e) -> { e.path() })
+  state.expanded_paths = state.expanded.filter((e) -> { reflect.alive(e) }).map((e) -> { e.path() })
+  state.active_path = reflect.alive(state.active) ? state.active.path() : ""
+  true
+}
+
+fn changed() -> bool {
+  const root: entity = 0
+  state.selection = state.selection_paths.map((p) -> { root.lookup(p) }).filter((e) -> { e != 0 })
+  state.expanded = state.expanded_paths.map((p) -> { root.lookup(p) }).filter((e) -> { e != 0 })
+  state.active = state.active_path != "" ? root.lookup(state.active_path) : 0
+
+  if state.active == 0 && state.selection.count() > 0 {
+    state.active = state.selection.last()
+  }
+
+  run("edit.attach")
+  run("edit.asset_refresh")
+  run("edit.prefab_check")
+  true
+}
+
+// The name of a component without its module
+fn short(component: id) -> string {
+  reflect.id(component).split(".").last()
+}
+
+fn script_at(path: string) -> entity {
+  const root: entity = 0
+  const s = root.lookup(path)
+  s != 0 && s.has(flecs.script.Script) ? s : root
+}
+
+fn restore(path: string, text: string) -> bool {
+  const s = script_at(path)
+  const ok = s != 0 && code(s) != text
+
+  if ok {
+    script_write(path, text)
+  }
+
+  ok
+}
+
+// Open a transaction, returns its depth. key merges the step with the last when both have it
+fn begin(label: string, key: string) -> i32 {
+  expect_editing()
+
+  if state.txn_depth == 0 {
+    state.txn = {label: label, key: key}
+    remember()
+  }
+
+  state.txn_depth += 1
+  state.txn_depth
+}
+
+// Record the code of a script before the transaction changes it
+fn touch(s: entity) -> bool {
+  mut t = state.txn
+
+  if state.txn_depth > 0 && !t.scripts.contains(s) {
+    t.scripts.push(s)
+    t.paths.push(s.path())
+    t.before.push(code(s))
+    state.txn = t
+  }
+
+  true
+}
+
+// Record the command lines that redo and undo a change outside scripts
+fn record(redo: string, undo: string) -> bool {
+  mut t = state.txn
+
+  if state.txn_depth > 0 {
+    t.redo.push(redo)
+    t.undo.push(undo)
+    state.txn = t
+  }
+
+  true
+}
+
+// Close a transaction, returns whether it added a step to the history
+fn commit() -> bool {
+  mut added = false
+
+  if state.txn_depth > 0 {
+    state.txn_depth -= 1
+
+    if state.txn_depth == 0 {
+      mut t = state.txn
+      t.after = t.paths.map((p) -> { script_at(p) != 0 ? code(script_at(p)) : "" })
+      mut differs = t.redo.count() > 0
+
+      for i in 0..t.scripts.count() {
+        if t.before[i] != t.after[i] {
+          differs = true
+        }
+      }
+
+      if differs {
+        mut steps = state.undo
+        const merge = t.key != "" && steps.count() > 0 && steps.last().key == t.key &&
+          steps.last().redo.count() == 0 && t.redo.count() == 0 &&
+          steps.last().scripts.count() == t.scripts.count()
+
+        if merge {
+          t.before = steps.last().before
+          steps.pop()
+        }
+
+        steps.push(t)
+
+        if steps.count() > 200 {
+          steps.remove(0)
+        }
+
+        const none: Step[] = []
+        state.undo = steps
+        state.redo = none
+        added = true
+
+        if state.status != t.label {
+          say(t.label)
+        }
+      }
+
+      state.txn = {}
+      changed()
+    }
+  }
+
+  added
+}
+
+// Close a transaction and take back what it changed
+fn cancel() -> bool {
+  if state.txn_depth > 0 {
+    const t = state.txn
+
+    for j in 0..t.paths.count() {
+      const i = t.paths.count() - 1 - j
+      restore(t.paths[i], t.before[i])
+    }
+
+    for line in t.undo.reverse() {
+      run(line)
+    }
+
+    state.txn_depth = 0
+    state.txn = {}
+    changed()
+  }
+
+  true
+}
+
+// Undo the last step, returns whether there was one
+fn undo() -> bool {
+  expect_editing()
+  mut steps = state.undo
+  const any = steps.count() > 0 && state.txn_depth == 0
+
+  if any {
+    const t = steps.last()
+    steps.pop()
+    state.undo = steps
+    remember()
+
+    for j in 0..t.paths.count() {
+      const i = t.paths.count() - 1 - j
+      restore(t.paths[i], t.before[i])
+    }
+
+    for line in t.undo.reverse() {
+      run(line)
+    }
+
+    mut redone = state.redo
+    redone.push(t)
+    state.redo = redone
+    say("Undo {t.label}")
+    changed()
+  }
+
+  any
+}
+
+// Redo the step that was undone last, returns whether there was one
+fn redo() -> bool {
+  expect_editing()
+  mut steps = state.redo
+  const any = steps.count() > 0 && state.txn_depth == 0
+
+  if any {
+    const t = steps.last()
+    steps.pop()
+    state.redo = steps
+    remember()
+
+    for i in 0..t.paths.count() {
+      restore(t.paths[i], t.after[i])
+    }
+
+    for line in t.redo {
+      run(line)
+    }
+
+    mut done = state.undo
+    done.push(t)
+    state.undo = done
+    say("Redo {t.label}")
+    changed()
+  }
+
+  any
+}

@@ -1,0 +1,194 @@
+module box.editor
+
+using flecs.script
+using flecs.script.shell.commands.script
+using box.std
+using box.material
+
+export const surface_parts: string[] = [
+  "box.material.Rgb", "box.material.Opacity", "box.material.PbrMaterial", "box.material.Emissive",
+  "box.material.PbrTextures", "box.material.texture.Mapping", "box.material.texture.Transform"
+]
+
+export const texture_slots: string[] = ["albedo", "normal", "orm", "emissive"]
+
+export const default_rgb: Rgb = {204, 204, 204}
+
+fn surface_part(c: id) -> bool {
+  surface_parts.contains(reflect.id(c))
+}
+
+fn material_part(c: id) -> bool {
+  const name = reflect.id(c)
+  const root: entity = 0
+  const component = name.starts_with("box.material.") && name != "box.material.Id" ?
+    root.lookup(name) : root
+  component != 0 && reflect.value_type(c) != 0 &&
+    component.has(core.pair(flecs.core.OnInstantiate, flecs.core.Inherit))
+}
+
+// Whether an entity is a material: a prefab with material components that is not a part of
+// another prefab, such as the parts of an object prefab
+fn is_material(p: entity) -> bool {
+  const none: entity = 0
+  const parent = reflect.alive(p) ? p.parent() : none
+  const part = parent != 0 ? parent.has(flecs.core.Prefab) : false
+  reflect.alive(p) && p.has(flecs.core.Prefab) && !part &&
+    reflect.ids(p).any((c) -> { material_part(c) })
+}
+
+fn material_of(e: entity) -> entity {
+  const none: entity = 0
+  const m = reflect.alive(e) ? e.target(flecs.core.IsA) : none
+  m != 0 && is_material(m) ? m : none
+}
+
+fn has_surface(e: entity) -> bool {
+  reflect.alive(e) && (e.has(box.geometry.ShapeMesh) || is_material(e))
+}
+
+fn engine_entity(e: entity) -> bool {
+  const p = e.path()
+  p.starts_with("box.") || p.starts_with("flecs.") || p.starts_with("editor.") ||
+    p.starts_with("etc.")
+}
+
+fn material_list() -> entity[] {
+  mut keys: string[] = []
+
+  for row in shell.commands.core.query("flecs.core.Prefab") {
+    const m = row.entity
+
+    if is_material(m) && !engine_entity(m) && script_get(m, flecs.core.Identifier).script != 0 {
+      keys.push("{m.name().lower()} {m.path()}")
+    }
+  }
+
+  const root: entity = 0
+  keys.sort().map((k) -> { root.lookup(k.split(" ")[1]) })
+}
+
+fn texture_list() -> entity[] {
+  mut keys: string[] = []
+
+  for row in shell.commands.core.query(
+    "box.texture.Path || box.texture.Gen || box.texture.Graph, ?flecs.core.Prefab")
+  {
+    const t = row.entity
+
+    if !engine_entity(t) && script_get(t, flecs.core.Identifier).script != 0 {
+      keys.push(t.path())
+    }
+  }
+
+  const root: entity = 0
+  keys.sort().map((k) -> { root.lookup(k) })
+}
+
+fn slot_texture(e: entity, slot: string) -> entity {
+  const root: entity = 0
+  const path = reflect.alive(e) && e.has(PbrTextures) ? reflect.get(e, PbrTextures, slot) : ""
+  path != "" ? root.lookup(path) : root
+}
+
+fn slot_overridden(e: entity, slot: string) -> bool {
+  const m = material_of(e)
+  m != 0 && e.has(PbrTextures) && reflect.owns(e, PbrTextures) &&
+    slot_texture(e, slot) != slot_texture(m, slot)
+}
+
+struct TextureEntry(label: string, note: string, icon: string, tex: entity, image: string,
+  command: string)
+
+export const texture_row: f32 = 34
+
+fn texture_entries(e: entity, slot: string, filter: string) -> TextureEntry[] {
+  const f = filter.lower()
+  const p = e.path()
+  const nil: entity = 0
+  mut list: TextureEntry[] = []
+
+  list.push({label: "None", note: "", icon: "close", tex: nil, image: "",
+    command: "edit.texture_clear {p} {slot}"})
+  list.push({label: "New Texture Graph", note: "", icon: "plus", tex: nil, image: "",
+    command: "edit.texture_new_graph {p} {slot}"})
+
+  for t in texture_list() {
+    list.push({label: t.name(), icon: "", tex: t, image: "",
+      note: t.has(box.texture.Graph) ? "Graph" : t.has(box.texture.Gen) ? "Gen" : "",
+      command: "edit.texture_assign {p} {slot} {t.path()}"})
+  }
+
+  for a in state.asset_index {
+    if a.kind == "image" && !a.path.ends_with(".hdr") && !a.path.ends_with(".dds") {
+      list.push({label: a.name, note: a.dir, icon: "", tex: nil, image: a.path,
+        command: "edit.texture_assign_image {p} {slot} {str.quote(a.path)}"})
+    }
+  }
+
+  list.filter((x) -> { f == "" || x.label.lower().contains(f) })
+}
+
+fn texture_pick_entity() -> entity {
+  const root: entity = 0
+  const parts = state.texture_pick.split(" ")
+  parts.count() == 2 ? root.lookup(parts[0]) : root
+}
+
+fn texture_pick_slot() -> string {
+  const parts = state.texture_pick.split(" ")
+  parts.count() == 2 ? parts[1] : ""
+}
+
+fn texture_pick_entries() -> TextureEntry[] {
+  const e = texture_pick_entity()
+  const none: TextureEntry[] = []
+  e != 0 ? texture_entries(e, texture_pick_slot(), state.texture_filter) : none
+}
+
+fn surface_status(e: entity, component: id, path: string) -> string {
+  const v = script_get(e, component, path)
+  !e.has(component) ? "default" : !reflect.owns(e, component) ? "inherited" :
+    v.declared && !v.constant ? "computed" : ""
+}
+
+fn surface_color(e: entity) -> Rgb {
+  e.has(Rgb) ? e[Rgb] : default_rgb
+}
+
+fn material_name(text: string) -> string {
+  const allowed = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+  mut clean = ""
+  mut out = ""
+
+  for i in 0..text.len() {
+    const c = text.sub(i, i + 1)
+    clean = allowed.contains(c) ? "{clean}{c}" : "{clean}_"
+  }
+
+  for w in clean.split("_") {
+    if w != "" {
+      out = "{out}{w.sub(0, 1).upper()}{w.sub(1, w.len())}"
+    }
+  }
+
+  out != "" && "0123456789".contains(out.sub(0, 1)) ? "M{out}" : out
+}
+
+fn material_name_problem(name: string) -> string {
+  const title = material_name(name)
+  const root: entity = 0
+  title == "" ? "Name the material" : root.lookup(title) != 0 ? "{title} already exists" : ""
+}
+
+fn entity_name(text: string) -> string {
+  const allowed = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
+  mut out = ""
+
+  for i in 0..text.len() {
+    const c = text.sub(i, i + 1)
+    out = allowed.contains(c) ? "{out}{c}" : "{out}_"
+  }
+
+  out == "" || "0123456789".contains(out.sub(0, 1)) ? "t_{out}" : out.lower()
+}

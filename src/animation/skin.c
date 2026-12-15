@@ -54,7 +54,8 @@ static box_skin_world_t* box_skin_world(
     return w ? w->state : NULL;
 }
 
-/** Hash the parts of a Skin value a bake depends on: its rig, clips, blend and cell. Never 0.
+/** Hash the parts of a Skin value a bake depends on: its rig, clips, rate, blend and cell.
+ * Never 0.
  *
  * @param skin The skin
  * @return The hash
@@ -62,7 +63,7 @@ static box_skin_world_t* box_skin_world(
 static uint64_t box_skin_hash(
     const Skin *skin)
 {
-    float values[2] = { skin->blend, skin->cell };
+    float values[3] = { skin->rate, skin->blend, skin->cell };
     uint64_t result = box_hash_bytes(BOX_HASH_SEED, &skin->rig, ECS_SIZEOF(ecs_entity_t));
     result = box_hash_bytes(result, values, ECS_SIZEOF(values));
     if (ecs_vec_count(&skin->clips)) {
@@ -73,7 +74,13 @@ static uint64_t box_skin_hash(
     return result ? result : 1;
 }
 
-const box_skin_bake_t* box_skin_bake_of(
+/** Get the bake of a Skin value.
+ *
+ * @param world The world
+ * @param skin The skin
+ * @return The bake, NULL when the value was not baked
+ */
+static const box_skin_bake_t* box_skin_bake_of(
     const ecs_world_t *world,
     const Skin *skin)
 {
@@ -149,8 +156,8 @@ static void box_skin_value_fini(
     ecs_vec_fini_t(NULL, &skin->clips, ecs_entity_t);
 }
 
-/** Generate the mesh of a level of detail of a Skin from its bake: the bind pose, and the bones
- * and the material of each vertex as its data. Its draws read the palettes of the instances.
+/** Generate the mesh of a level of detail of a Skin from its bake: the bind pose, the bones and
+ * the material of each vertex as its data, and the poses of the clips as its surface assets.
  *
  * @param in The Skin
  * @param key The key
@@ -179,13 +186,14 @@ static void box_skin_generate(
         box_mesh_vertex_data_upper(mesh, i, d[2], d[3]);
     }
 
-    mesh->skinned = true;
+    mesh->surface_assets = ecs_os_memdup_n(bake->assets, vec4, bake->asset_count);
+    mesh->surface_asset_count = bake->asset_count;
 done:
     return;
 }
 
-/** Surface of a Skin: its kind and its bounds over every pose. The palette of an instance is
- * written into its record by the renderer.
+/** Surface of a Skin: its kind and its bounds over every pose. The animation state of an
+ * instance is written into its record by the renderer.
  *
  * @param in The Skin
  * @param data The surface
@@ -202,6 +210,8 @@ static void box_skin_surface(
     if (bake && bake->levels[0].vertex_count) {
         data->p[0][0] = BOX_SKIN_SURFACE;
         data->p[2][0] = -1.0f;
+        data->assets = ecs_os_calloc_n(vec4, 1);
+        data->asset_count = 1;
         glm_vec3_copy(ECS_CONST_CAST(float*, bake->min), min);
         glm_vec3_copy(ECS_CONST_CAST(float*, bake->max), max);
     }

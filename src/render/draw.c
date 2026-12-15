@@ -18,7 +18,6 @@
 #include "draw_clip.h"
 #include "draw_material.h"
 #include "draw_mover.h"
-#include "../animation/skin.h"
 #include "draw_order.h"
 #include "draw_store.h"
 #include "draw_text.h"
@@ -113,8 +112,8 @@ static void box_draws_free(
     ecs_vec_fini_t(NULL, &d->released, uint32_t);
     ecs_vec_fini_t(NULL, &d->blended, int32_t);
     ecs_vec_fini_t(NULL, &d->sorted, box_draw_sorted_t);
+    ecs_vec_fini_t(NULL, &d->outlines, box_render_outline_t);
     ecs_vec_fini_t(NULL, &d->shadow_regions, box_render_shadow_region_t);
-    ecs_vec_fini_t(NULL, &d->swaying, ecs_entity_t);
     ecs_vec_fini_t(NULL, &d->fit_unsupported, ecs_entity_t);
     ecs_vec_fini_t(NULL, &d->shadow_materials, uint32_t);
     ecs_vec_fini_t(NULL, &d->dirty, ecs_entity_t);
@@ -187,15 +186,15 @@ done:
     return;
 }
 
-/** Mark the entities of an observer event as changed in the surface stream: the pose of an
- * instance of a Skin got or lost its palette, so the palette of its record is written again.
+/** Mark the entities of an observer event as changed in the surface stream: the Animator of a
+ * Skin was set, seeked or removed, so the animation state of its record is written again.
  *
  * @param it The iterator of the observer
  */
 static void BoxDrawsOnSkin(
     ecs_iter_t *it)
 {
-    box_draws_on_change(it, BOX_DRAW_SURFACE);
+    box_draws_on_change(it, BOX_DRAW_SURFACE | BOX_DRAW_KEY);
 }
 
 /** Mark the entities of an observer event as changed in every stream: a change of the shape or
@@ -1427,6 +1426,7 @@ static void BoxRenderExtractDraws(
     box_render_terrain_draws(world, d);
     box_draws_send(world, d, p);
     box_render_portals_owners(world, p);
+    box_draws_send_outlines(world, d, p);
     RenderStatus *status = ecs_singleton_get_mut(world, RenderStatus);
     if (status) {
         status->upload_bytes = d->stats.upload_bytes + d->stats.material_bytes;
@@ -1592,8 +1592,8 @@ static void box_draws_observers(
     box_draws_observer(world, "DrawsOnShape", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(ShapeMesh) }},
         .events = { EcsOnSet } }, BoxDrawsOnChange);
-    box_draws_observer(world, "DrawsOnSkinPose", (ecs_observer_desc_t){
-        .query.terms = {{ .id = ecs_id(SkinPose) }},
+    box_draws_observer(world, "DrawsOnAnimator", (ecs_observer_desc_t){
+        .query.terms = {{ .id = ecs_id(Animator) }, { .id = ecs_id(Skin) }},
         .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsOnSkin);
     box_draws_observer(world, "DrawsOnShapeRemove", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(ShapeMesh) }},
@@ -1857,8 +1857,8 @@ void box_render_draws_init(
     ecs_vec_init_t(NULL, &d->released, uint32_t, 0);
     ecs_vec_init_t(NULL, &d->blended, int32_t, 0);
     ecs_vec_init_t(NULL, &d->sorted, box_draw_sorted_t, 0);
+    ecs_vec_init_t(NULL, &d->outlines, box_render_outline_t, 0);
     ecs_vec_init_t(NULL, &d->shadow_regions, box_render_shadow_region_t, 0);
-    ecs_vec_init_t(NULL, &d->swaying, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &d->fit_unsupported, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &d->shadow_materials, uint32_t, 0);
     ecs_vec_init_t(NULL, &d->planets, ecs_entity_t, 0);
@@ -1951,20 +1951,6 @@ ecs_vec_t* box_render_draws_shadow_regions(
     box_render_draws_t *d = box_draws_state(world);
 
     return d ? &d->shadow_regions : NULL;
-}
-
-bool box_render_draws_swaying(
-    const ecs_world_t *world,
-    ecs_entity_t scene)
-{
-    box_render_draws_t *d = box_draws_state(world);
-    int32_t i, count = d ? ecs_vec_count(&d->swaying) : 0;
-    bool result = false;
-    for (i = 0; i < count && !result; i ++) {
-        result = *ecs_vec_get_t(&d->swaying, ecs_entity_t, i) == scene;
-    }
-
-    return result;
 }
 
 void box_render_draws_shadow_record(

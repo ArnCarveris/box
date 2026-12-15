@@ -278,6 +278,14 @@ static bool box_layout_float_place(
             }
         }
 
+        if (y - fs[1] / 2 < lo[1]) {
+            y = lo[1] + fs[1] / 2;
+        }
+
+        if (y + fs[1] / 2 > hi[1]) {
+            y = hi[1] - fs[1] / 2;
+        }
+
         if (x + fs[0] / 2 > hi[0]) {
             x = hi[0] - fs[0] / 2;
         }

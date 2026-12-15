@@ -5,6 +5,7 @@
 
 #define BOX_CONTROLLERS_IMPL
 #include "controllers.h"
+#include "../transform/transform.h"
 
 ECS_COMPONENT_DECLARE(ControllerActionMap);
 ECS_TAG_DECLARE(Climbable);
@@ -205,10 +206,25 @@ static void box_controller_scratch_ctor(
     for (i = 0; i < count; i ++) {
         s[i] = (ControllerScratch){0};
         ecs_vec_init_t(NULL, &s[i].found, box_spatial_shape_t, 0);
+        ecs_vec_init_t(NULL, &s[i].contacts, box_collide_face_t, 0);
+        ecs_map_init(&s[i].meshes, NULL);
     }
 }
 
-/** Free the vectors of controller scratch.
+/** Drop the faces of the meshes no shape has used for a while.
+ *
+ * @param it Iterator of the system, which has no terms
+ */
+static void BoxControllerMeshesPrune(
+    ecs_iter_t *it)
+{
+    ControllerScratch *scratch = ecs_singleton_get_mut(it->world, ControllerScratch);
+    if (scratch) {
+        box_collider_meshes_prune(it->world, scratch);
+    }
+}
+
+/** Free the vectors of controller scratch and the faces of its meshes.
  *
  * @param ptr The scratch
  * @param count Number of scratch values
@@ -224,7 +240,8 @@ static void box_controller_scratch_dtor(
     (void)ti;
     for (i = 0; i < count; i ++) {
         ecs_vec_fini_t(NULL, &s[i].found, box_spatial_shape_t);
-        ecs_vec_fini_t(NULL, &s[i].triangles, box_collider_t);
+        ecs_vec_fini_t(NULL, &s[i].contacts, box_collide_face_t);
+        box_collider_meshes_fini(&s[i]);
     }
 }
 
@@ -260,6 +277,49 @@ static void box_controllers_ctor(
     });
 }
 
+/** Script function box.controllers.viewpoint: the world transform an entity views from, where
+ * its controller puts it, with the eye of a first person controller above its feet.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The entity
+ * @param result Receives the WorldTransform
+ */
+static void box_controller_viewpoint_function(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    ecs_world_t *world = ctx->world;
+    ecs_entity_t e = *(ecs_entity_t*)argv[0].ptr;
+    WorldTransform *out = result->ptr;
+    WorldTransform parent;
+    const Position *p = NULL;
+    Position eye;
+    vec3 offset, moved;
+    (void)argc;
+    box_transform_world_read(ctx, e, out);
+    if (!e || !ecs_is_alive(world, e) || ecs_has_id(world, e, ManualTransform)) {
+        goto done;
+    }
+
+    p = ecs_get(world, e, Position);
+    if (p && box_first_person_eye(world, e, &eye)) {
+        box_transform_world_read(ctx, ecs_get_parent(world, e), &parent);
+        offset[0] = (float)(eye.x - p->x);
+        offset[1] = (float)(eye.y - p->y);
+        offset[2] = (float)(eye.z - p->z);
+        glm_mat3_mulv(parent.basis, offset, moved);
+        out->position[0] += (double)moved[0];
+        out->position[1] += (double)moved[1];
+        out->position[2] += (double)moved[2];
+    }
+
+done:
+    return;
+}
+
 void BoxControllersImport(
     ecs_world_t *world)
 {
@@ -273,7 +333,6 @@ void BoxControllersImport(
     ecs_add_pair(world, Climbable, EcsOnInstantiate, EcsInherit);
     ECS_TAG_DEFINE(world, TriangleCollider);
     ecs_add_pair(world, TriangleCollider, EcsOnInstantiate, EcsInherit);
-    box_collider_triangles_init(world);
 
     ECS_COMPONENT_DEFINE(world, ControllerRest);
     ecs_set_hooks(world, ControllerRest, { .ctor = flecs_default_ctor });
@@ -309,6 +368,13 @@ void BoxControllersImport(
     box_controllers_ctor(world, ecs_id(FirstPersonController), box_first_person_controller_ctor,
         first_person->scope);
 
+    ecs_function(world, {
+        .name = "viewpoint",
+        .return_type = ecs_id(WorldTransform),
+        .params = {{ "entity", ecs_id(ecs_entity_t) }},
+        .callback = box_controller_viewpoint_function
+    });
+
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "CameraActionsActivate" }),
         .phase = EcsPreFrame,
@@ -343,6 +409,8 @@ void BoxControllersImport(
     ECS_META_COMPONENT(world, VesselMode);
     ECS_META_COMPONENT(world, Vessel);
     ECS_META_COMPONENT(world, VesselStatus);
+    ecs_add_id(world, ecs_id(VesselStatus), RuntimeState);
+    ecs_add_id(world, ecs_id(VesselStatus), GameState);
     ecs_add_pair(world, ecs_id(Vessel), EcsWith, ecs_id(VesselStatus));
     ecs_add_pair(world, ecs_id(Vessel), EcsWith, ecs_id(Position));
     ecs_add_pair(world, ecs_id(Vessel), EcsWith, ecs_id(Rotation));
@@ -381,9 +449,15 @@ void BoxControllersImport(
             { .id = ecs_id(FirstPersonController), .inout = EcsInOut },
             { .id = ecs_id(Position), .inout = EcsInOut },
             { .id = ecs_id(Rotation), .inout = EcsInOut },
-            { .id = ecs_id(ControllerRest), .inout = EcsInOut }
+            { .id = ecs_id(ControllerRest), .inout = EcsInOut },
+            { .id = UnscaledTime, .oper = EcsOptional, .inout = EcsInOutNone }
         },
         .callback = BoxFirstPersonControllerUpdate
     });
 
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "ControllerMeshesPrune" }),
+        .phase = EcsPostUpdate,
+        .run = BoxControllerMeshesPrune
+    });
 }

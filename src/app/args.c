@@ -313,6 +313,8 @@ static const box_app_option_t box_app_options[] = {
         "start a headless run even when the machine is oversubscribed" },
     { "async-loads", NULL, BoxAppOptionFlag, offsetof(App, async_loads), 0, 0, false, 0, NULL,
         "headless frames don't wait for texture, text and other loads" },
+    { "edit", NULL, BoxAppOptionFlag, offsetof(App, edit), 0, 0, false, 0, NULL,
+        "start with the editor open, as the edit command opens it" },
     { "fail-on-error", NULL, BoxAppOptionFlag, offsetof(App, fail_on_error), 0, 0, false, 0,
         NULL, "exit with 1 when an error was logged during the run" },
     { "benchmark", NULL, BoxAppOptionFlag, offsetof(App, benchmark), 0, 0, false, 0, NULL,

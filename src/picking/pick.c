@@ -26,14 +26,6 @@
  * and comes back, as in a reload or a toggle, finds it built */
 #define BOX_PICK_MESH_IDLE (600)
 
-/** The ray of a cursor in one view */
-typedef struct box_pick_ray_t {
-    ecs_entity_t scene;  /**< Scene of the camera of the view */
-    vec3 origin;         /**< Point of the cursor on the near plane */
-    vec3 dir;            /**< Unit direction into the scene */
-    float max_distance;  /**< Distance to the far plane, 0 for none */
-} box_pick_ray_t;
-
 /** Walk of a ray through the triangle hierarchy of a unit mesh */
 typedef struct box_pick_tri_walk_t {
     const box_mesh_t *mesh; /**< The unit mesh */
@@ -612,6 +604,25 @@ void box_pick_meshes_fini(
     ecs_map_fini(&st->meshes);
 }
 
+/** Check whether an element or one of its ancestors floats (LayoutFloat without clip).
+ *
+ * @param world The world
+ * @param e The element
+ * @return Whether it floats
+ */
+static bool box_pick_floats(
+    const ecs_world_t *world,
+    ecs_entity_t e)
+{
+    bool result = false;
+    for (; e && !result; e = ecs_get_parent(world, e)) {
+        const LayoutFloat *fl = ecs_get(world, e, LayoutFloat);
+        result = fl && !fl->clip;
+    }
+
+    return result;
+}
+
 /** Keep a hit of the ray being cast as a candidate.
  *
  * @param cast The cast
@@ -633,6 +644,7 @@ static void box_pick_candidate(
     c->distance = t;
     c->ui = ui;
     c->bare = bare;
+    c->floating = ui && cast->ray->ortho && box_pick_floats(cast->world, e);
 }
 
 /** Get whether a UI element is bare: it draws nothing and handles nothing, such as a layout
@@ -655,34 +667,15 @@ static bool box_pick_ui_bare(
         !ecs_has_id(world, e, Interactive) && !ecs_has_id(world, e, InputBlocker);
 }
 
-/** Check whether a hit is within the PickRange of its entity, the nearest one on the path from
- * the entity up to its root.
- *
- * @param world The world
- * @param e The entity that was hit
- * @param t Distance of the hit along the ray
- * @return Whether no PickRange limits the hit or it is within the distance
- */
-static bool box_pick_in_range(
-    const ecs_world_t *world,
-    ecs_entity_t e,
-    float t)
-{
-    ecs_entity_t holder = ecs_get_target_for(world, e, EcsChildOf, PickRange);
-    const PickRange *range = NULL;
-    if (holder) {
-        range = ecs_get(world, holder, PickRange);
-    }
-
-    return !range || range->distance <= 0 || t <= range->distance;
-}
-
 /** Narrow phase of the spatial ray: the area of a UI element, the outline of a polygon or the
  * triangles of a shape; a Terrain is hit where the spatial ray found its surface.
  *
  * Nothing outside the area of a ClipChildren ancestor, with PickThrough, disabled or no longer
  * alive is hit. A bare element (box_pick_ui_bare) is kept as a bare candidate but is no hit, so
  * it ends no walk; a hit is moved out by the tie margin, so the walk still reaches its ties.
+ *
+ * In an orthographic view a UI element that does not float does not shorten the ray either, as
+ * a floating element behind it draws over it.
  *
  * @param ctx The cast
  * @param e The entity whose bounds the ray hit
@@ -706,7 +699,8 @@ static bool box_pick_filter(
     bool bare = ui && !polygon && box_pick_ui_bare(cast->world, e);
     bool result;
     if (!alive || ecs_has_id(cast->world, e, PickThrough) ||
-        ecs_has_id(cast->world, e, EcsDisabled))
+        ecs_has_id(cast->world, e, EcsDisabled) ||
+        (ray->ignore && box_pick_under(cast->world, e, ray->ignore)))
     {
         result = false;
     } else if (terrain) {
@@ -735,6 +729,11 @@ static bool box_pick_filter(
     if (result) {
         box_pick_candidate(cast, e, t, ui, bare);
         *distance = t + BOX_PICK_TIE * (t > 1.0f ? t : 1.0f);
+        if (ui && ray->ortho && !ecs_vec_last_t(&cast->st->candidates,
+            box_pick_candidate_t)->floating)
+        {
+            *distance = ray->max_distance > 0 ? ray->max_distance : FLT_MAX;
+        }
     }
 
     return result && !bare;
@@ -890,6 +889,9 @@ bool box_pick_drawn_after(
  * The nearest wins. Of the hits as near as it, UI elements win over shapes and the element
  * drawn last wins over the others. A bare candidate is never chosen.
  *
+ * In an orthographic view floating elements draw over the rest whatever their depth, so the
+ * floating element drawn last wins over every candidate that does not float.
+ *
  * @param world The world
  * @param st The module state with the candidates
  * @param out Receives the chosen candidate
@@ -903,22 +905,25 @@ static bool box_pick_select(
     const box_pick_candidate_t *c = ecs_vec_first_t(&st->candidates, box_pick_candidate_t);
     int32_t i, count = ecs_vec_count(&st->candidates);
     float best = INFINITY;
-    bool result = false;
+    bool result = false, floats = false;
     for (i = 0; i < count; i ++) {
         if (!c[i].bare) {
             best = c[i].distance < best ? c[i].distance : best;
+            floats |= c[i].floating;
         }
     }
 
     float tie = best + BOX_PICK_TIE * (best > 1.0f ? best : 1.0f);
     for (i = 0; i < count; i ++) {
         bool take = false;
-        if (c[i].bare || c[i].distance > tie) {
+        if (c[i].bare || (floats ? !c[i].floating : c[i].distance > tie)) {
             continue;
         }
 
         if (!result) {
             take = true;
+        } else if (floats) {
+            take = box_pick_drawn_after(world, c[i].entity, out->entity);
         } else if (c[i].ui != out->ui) {
             take = c[i].ui;
         } else if (c[i].ui) {
@@ -1092,6 +1097,8 @@ static bool box_pick_view_ray(
     }
 
     ray->scene = box_view_scene_of(world, camera);
+    ray->ortho = c->ortho;
+    ray->ignore = 0;
     result = glm_vec3_norm(ray->dir) > 0;
 done:
     return result;
@@ -1115,12 +1122,13 @@ static bool box_pick_texture_surface(
     ecs_iter_t it = ecs_query_iter(world, st->surfaces);
     while (!result && ecs_query_next(&it)) {
         const Surface *s = ecs_field(&it, Surface, 0);
+        const SurfaceStatus *status = ecs_field(&it, SurfaceStatus, 1);
         int32_t i;
         for (i = 0; i < it.count && !result; i ++) {
             if (texture && s[i].texture == texture) {
                 out->view_root = s[i].view_root;
-                out->width = (float)s[i].width;
-                out->height = (float)s[i].height;
+                box_surface_point_size(&s[i], status ? &status[i] : NULL,
+                    &out->width, &out->height);
                 result = true;
             }
         }
@@ -1554,7 +1562,8 @@ static bool box_pick_inside(
     return cursor[0] >= 0 && cursor[1] >= 0 && cursor[0] <= s->width && cursor[1] <= s->height;
 }
 
-/** Pick through the views of a surface, the last rendered first.
+/** Pick through the views of a surface, the last rendered first, passing the views with
+ * PointerIgnore.
  *
  * @param world The world
  * @param st The module state
@@ -1637,7 +1646,8 @@ done:
     return result;
 }
 
-/** Pick through the views of a surface, the last rendered first.
+/** Pick through the views of a surface, the last rendered first, passing the views with
+ * PointerIgnore.
  *
  * @param world The world
  * @param st The module state
@@ -1664,7 +1674,9 @@ static bool box_pick_surface(
 
     count = box_pick_views(world, st, s, views);
     for (i = 0; i < count && !result; i ++) {
-        result = box_pick_view(world, st, views[i], s, cursor, depth, out);
+        if (!ecs_has_id(world, views[i], PointerIgnore)) {
+            result = box_pick_view(world, st, views[i], s, cursor, depth, out);
+        }
     }
 
 done:
@@ -1697,20 +1709,21 @@ static void box_pick_input_surface(
     out->height = BOX_SURFACE_HEIGHT;
     if (focused && !focused->texture) {
         out->view_root = focused->view_root;
-        out->width = (float)focused->width;
-        out->height = (float)focused->height;
+        box_surface_point_size(focused, ecs_get(world, in->surface, SurfaceStatus),
+            &out->width, &out->height);
         goto size;
     }
 
     it = ecs_query_iter(world, st->surfaces);
     while (ecs_query_next(&it)) {
         const Surface *s = ecs_field(&it, Surface, 0);
+        const SurfaceStatus *status = ecs_field(&it, SurfaceStatus, 1);
         for (i = 0; i < it.count; i ++) {
             if (!s[i].texture && (!first || it.entities[i] < first)) {
                 first = it.entities[i];
                 out->view_root = s[i].view_root;
-                out->width = (float)s[i].width;
-                out->height = (float)s[i].height;
+                box_surface_point_size(&s[i], status ? &status[i] : NULL,
+                    &out->width, &out->height);
             }
         }
     }
@@ -1743,6 +1756,113 @@ int32_t box_pick_input_views(
     box_pick_input_surface(world, st, &s);
 
     return box_pick_views(world, st, &s, out);
+}
+
+/** Find the surface a view renders to: the surface whose view root is the parent of the view,
+ * else the surface the input is on.
+ *
+ * @param world The world
+ * @param st The module state
+ * @param view The view
+ * @param s Receives the surface
+ */
+static void box_pick_view_surface(
+    const ecs_world_t *world,
+    box_pick_state_t *st,
+    ecs_entity_t view,
+    box_pick_surface_t *s)
+{
+    ecs_entity_t parent = view && ecs_is_alive(world, view) ? ecs_get_parent(world, view) : 0;
+    bool found = false;
+    ecs_iter_t it = ecs_query_iter(world, st->surfaces);
+    ecs_os_zeromem(s);
+    while (ecs_query_next(&it)) {
+        const Surface *surface = ecs_field(&it, Surface, 0);
+        const SurfaceStatus *status = ecs_field(&it, SurfaceStatus, 1);
+        int32_t i;
+        for (i = 0; i < it.count; i ++) {
+            if (!found && parent && surface[i].view_root == parent) {
+                s->view_root = parent;
+                box_surface_point_size(&surface[i], status ? &status[i] : NULL,
+                    &s->width, &s->height);
+                found = true;
+            }
+        }
+    }
+
+    if (!found) {
+        box_pick_input_surface(world, st, s);
+    }
+}
+
+void box_pick_hit(
+    const ecs_world_t *world,
+    box_pick_state_t *st,
+    const box_pick_ray_t *ray,
+    PickHit *out)
+{
+    box_pick_candidate_t hit;
+    out->valid = true;
+    glm_vec3_copy(ECS_CONST_CAST(float*, ray->origin), out->origin);
+    glm_vec3_copy(ECS_CONST_CAST(float*, ray->dir), out->dir);
+    if (box_pick_cast(world, st, ray, &hit)) {
+        out->entity = hit.entity;
+        out->distance = hit.distance;
+        glm_vec3_scale(out->dir, hit.distance, out->point);
+        glm_vec3_add(out->point, out->origin, out->point);
+    }
+}
+
+void box_pick_view_at(
+    const ecs_world_t *world,
+    box_pick_state_t *st,
+    ecs_entity_t view,
+    const vec2 point,
+    PickHit *out)
+{
+    box_pick_surface_t s;
+    box_pick_ray_t ray = {0};
+    ecs_os_zeromem(out);
+    box_pick_view_surface(world, st, view, &s);
+    if (view && ecs_is_alive(world, view) && box_pick_view_ray(world, view, &s, point, &ray)) {
+        box_pick_hit(world, st, &ray, out);
+    }
+}
+
+void box_pick_view_project(
+    const ecs_world_t *world,
+    box_pick_state_t *st,
+    ecs_entity_t view,
+    const vec3 point,
+    ScreenPoint *out)
+{
+    const View *v = view && ecs_is_alive(world, view) ? ecs_get(world, view, View) : NULL;
+    ecs_entity_t camera = v ? v->camera : 0;
+    const Camera *c = camera && ecs_is_alive(world, camera) ? ecs_get(world, camera, Camera) : 0;
+    box_pick_surface_t s;
+    mat4 transform, inverse, proj;
+    vec4 eye, clip;
+    ecs_os_zeromem(out);
+    box_pick_view_surface(world, st, view, &s);
+    if (!c || s.width <= 0 || s.height <= 0) {
+        goto done;
+    }
+
+    box_pick_transform(world, camera, transform);
+    glm_mat4_inv(transform, inverse);
+    box_camera_projection(c, s.width, s.height, proj);
+    glm_mat4_mulv(inverse, (vec4){ point[0], point[1], point[2], 1.0f }, eye);
+    glm_mat4_mulv(proj, eye, clip);
+    out->depth = -eye[2];
+    if (fabsf(clip[3]) < 1e-12f) {
+        goto done;
+    }
+
+    out->x = (clip[0] / clip[3] * 0.5f + 0.5f) * s.width;
+    out->y = (0.5f - clip[1] / clip[3] * 0.5f) * s.height;
+    out->valid = c->ortho || out->depth > 0;
+done:
+    return;
 }
 
 bool box_pick_cursor_ray(
@@ -1858,7 +1978,10 @@ void box_pick_queries_init(
 
     st->surfaces = ecs_query(world, {
         .entity = ecs_entity(world, { .name = "PickSurfaces" }),
-        .terms = {{ .id = ecs_id(Surface), .inout = EcsIn }},
+        .terms = {
+            { .id = ecs_id(Surface), .inout = EcsIn },
+            { .id = ecs_id(SurfaceStatus), .inout = EcsIn, .oper = EcsOptional }
+        },
         .cache_kind = EcsQueryCacheAuto
     });
 }

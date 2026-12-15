@@ -1,7 +1,7 @@
 /**
  * @file mesh_graph/nodes_mesh.c
- * @brief Nodes of mesh graphs that change values: Transform, Merge, Displace, Normals, Cut and
- * Strata.
+ * @brief Nodes of mesh graphs that change values: Transform, Merge, Displace, Subdivide, Normals,
+ * Cut and Strata.
  */
 
 #include "mesh_graph.h"
@@ -13,6 +13,10 @@ typedef struct box_mg_weld_t {
     vec3 position;               /**< The position */
     int32_t vertex;              /**< The vertex */
 } box_mg_weld_t;
+
+static int32_t box_mg_weld(
+    const box_mg_mesh_t *m,
+    int32_t *ids);
 
 /** Turn and normalize a normal through a rotation and the inverse of a scale.
  *
@@ -462,14 +466,45 @@ static int box_mesh_displace_eval(
     (void)error;
     box_mg_value_share(out, inputs[0]);
     box_mg_mesh_t *m = &out->mesh;
+    int32_t *ids = ecs_os_malloc_n(int32_t, m->vertex_count + 1);
+    int32_t positions = box_mg_weld(m, ids);
+    int32_t *first = ecs_os_malloc_n(int32_t, positions + 1);
+    bool *mixed = ecs_os_calloc_n(bool, positions + 1);
+    vec3 *sums = ecs_os_calloc_n(vec3, positions + 1);
+    for (i = 0; i < positions; i ++) {
+        first[i] = -1;
+    }
+
+    for (i = 0; i < m->vertex_count; i ++) {
+        int32_t id = ids[i];
+        if (first[id] < 0) {
+            first[id] = i;
+        } else if (!glm_vec3_eqv(m->normals[first[id]], m->normals[i])) {
+            mixed[id] = true;
+        }
+
+        glm_vec3_add(sums[id], m->normals[i], sums[id]);
+    }
+
     m->positions = box_mg_column_unique(m->positions);
     for (i = 0; i < m->vertex_count; i ++) {
-        vec3 q, offset;
+        vec3 q, offset, dir;
+        int32_t id = ids[i];
+        glm_vec3_copy(m->normals[i], dir);
+        if (mixed[id] && glm_vec3_norm(sums[id]) > 1e-6f) {
+            glm_vec3_normalize_to(sums[id], dir);
+        }
+
         glm_vec3_scale(m->positions[i], frequency, q);
         float n = box_mg_noise(q, octaves, d->seed);
-        glm_vec3_scale(m->normals[i], n * d->amount, offset);
+        glm_vec3_scale(dir, n * d->amount, offset);
         glm_vec3_add(m->positions[i], offset, m->positions[i]);
     }
+
+    ecs_os_free(ids);
+    ecs_os_free(first);
+    ecs_os_free(mixed);
+    ecs_os_free(sums);
 
     return 0;
 }
@@ -491,6 +526,137 @@ static void box_mesh_displace_lod(
     octaves = octaves < 1 ? 1 : octaves;
     if (octaves != (d->octaves < 1 ? 1 : d->octaves)) {
         d->octaves = octaves;
+    }
+}
+
+/** Most levels of a MeshSubdivide */
+#define BOX_MG_SUBDIVIDE_MAX (4)
+
+/** Split every triangle of a mesh into four through the midpoints of its edges, shared by the
+ * triangles that share the ends of an edge.
+ *
+ * @param mesh The mesh, replaced by the split mesh
+ */
+static void box_mg_subdivide(
+    box_mg_mesh_t *mesh)
+{
+    int32_t corners = mesh->index_count - mesh->index_count % 3, vertices = mesh->vertex_count;
+    int32_t i, k, a;
+    uint32_t *mids = ecs_os_malloc_n(uint32_t, corners + 1);
+    ecs_map_t edges;
+    ecs_map_init(&edges, NULL);
+    for (i = 0; i < corners; i ++) {
+        uint32_t v0 = mesh->indices[i], v1 = mesh->indices[i - i % 3 + (i % 3 + 1) % 3];
+        uint64_t key = v0 < v1 ? ((uint64_t)v0 << 32) | v1 : ((uint64_t)v1 << 32) | v0;
+        ecs_map_val_t *found = ecs_map_get(&edges, key);
+        if (found) {
+            mids[i] = (uint32_t)*found;
+        } else {
+            mids[i] = (uint32_t)vertices;
+            ecs_map_insert(&edges, key, (ecs_map_val_t)vertices ++);
+        }
+    }
+
+    ecs_map_fini(&edges);
+
+    box_mg_mesh_t sub = {0};
+    box_mg_mesh_resize(&sub, vertices, corners * 4);
+    for (a = 0; a < mesh->attr_count; a ++) {
+        box_mg_attr_add(sub.attrs, &sub.attr_count, mesh->attrs[a].name, vertices);
+        ecs_os_memcpy_n(sub.attrs[a].values, mesh->attrs[a].values, float, mesh->vertex_count);
+    }
+
+    ecs_os_memcpy_n(sub.positions, mesh->positions, vec3, mesh->vertex_count);
+    ecs_os_memcpy_n(sub.normals, mesh->normals, vec3, mesh->vertex_count);
+    ecs_os_memcpy_n(sub.uvs, mesh->uvs, vec2, mesh->vertex_count);
+    for (i = 0; i < corners; i ++) {
+        uint32_t v0 = mesh->indices[i], v1 = mesh->indices[i - i % 3 + (i % 3 + 1) % 3];
+        uint32_t m = mids[i];
+        vec3 n;
+        glm_vec3_center(mesh->positions[v0], mesh->positions[v1], sub.positions[m]);
+        glm_vec3_add(mesh->normals[v0], mesh->normals[v1], n);
+        if (glm_vec3_norm(n) > 1e-6f) {
+            glm_vec3_normalize_to(n, sub.normals[m]);
+        } else {
+            glm_vec3_copy(mesh->normals[v0], sub.normals[m]);
+        }
+
+        glm_vec2_lerp(mesh->uvs[v0], mesh->uvs[v1], 0.5f, sub.uvs[m]);
+        for (a = 0; a < sub.attr_count; a ++) {
+            const float *src = mesh->attrs[a].values;
+            sub.attrs[a].values[m] = (src[v0] + src[v1]) * 0.5f;
+        }
+    }
+
+    for (i = 0; i < corners; i += 3) {
+        const uint32_t *t = &mesh->indices[i], *mid = &mids[i];
+        uint32_t tris[12] = {
+            t[0], mid[0], mid[2],
+            mid[0], t[1], mid[1],
+            mid[2], mid[1], t[2],
+            mid[0], mid[1], mid[2]
+        };
+        for (k = 0; k < 12; k ++) {
+            sub.indices[i * 4 + k] = tris[k];
+        }
+    }
+
+    ecs_os_free(mids);
+    box_mg_value_t old = { .type = MeshValueMesh, .mesh = *mesh };
+    box_mg_value_clear(&old);
+    *mesh = sub;
+}
+
+/** Split every triangle of a mesh into four, levels times.
+ *
+ * @param node The MeshSubdivide
+ * @param inputs The mesh
+ * @param counts Values per port
+ * @param out The mesh
+ * @param error Unused
+ * @return 0
+ */
+static int box_mesh_subdivide_eval(
+    const void *node,
+    const box_mg_value_t *const *inputs,
+    const int32_t *counts,
+    box_mg_value_t *out,
+    char **error)
+{
+    const MeshSubdivide *d = node;
+    int32_t levels = d->levels < 0 ? 0 : d->levels, i;
+    levels = levels > BOX_MG_SUBDIVIDE_MAX ? BOX_MG_SUBDIVIDE_MAX : levels;
+    (void)counts;
+    (void)error;
+    if (!levels) {
+        box_mg_value_share(out, inputs[0]);
+    } else {
+        box_mg_value_copy(out, inputs[0]);
+    }
+
+    for (i = 0; i < levels; i ++) {
+        box_mg_subdivide(&out->mesh);
+    }
+
+    return 0;
+}
+
+/** Reduce a MeshSubdivide for a level of detail: lod_levels fewer levels per level, at least
+ * none.
+ *
+ * @param node The snapshot of the MeshSubdivide
+ * @param level The level
+ */
+static void box_mesh_subdivide_lod(
+    void *node,
+    int32_t level)
+{
+    MeshSubdivide *d = node;
+    int32_t drop = d->lod_levels > 0 ? d->lod_levels : (d->lod_levels < 0 ? 0 : 1);
+    int32_t levels = d->levels - drop * level;
+    levels = levels < 0 ? 0 : levels;
+    if (levels != d->levels) {
+        d->levels = levels;
     }
 }
 
@@ -977,6 +1143,7 @@ void box_mesh_nodes_mesh_register(
 {
     box_types_default(world, MeshTransform, { .scale = { 1.0f, 1.0f, 1.0f } });
     box_types_default(world, MeshDisplace, { .amount = 0.1f, .frequency = 1.0f, .octaves = 1 });
+    box_types_default(world, MeshSubdivide, { .levels = 1 });
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
         .component = ecs_id(MeshTransform),
         .output = MeshValueAny,
@@ -1002,6 +1169,13 @@ void box_mesh_nodes_mesh_register(
         .eval = box_mesh_displace_eval,
         .lod = box_mesh_displace_lod,
         .flags = BOX_MESH_NODE_RANDOM
+    });
+    box_mesh_node_register(world, &(box_mesh_node_desc_t){
+        .component = ecs_id(MeshSubdivide),
+        .output = MeshValueMesh,
+        .inputs = {{ "mesh", MeshValueMesh }},
+        .eval = box_mesh_subdivide_eval,
+        .lod = box_mesh_subdivide_lod
     });
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
         .component = ecs_id(MeshNormals),

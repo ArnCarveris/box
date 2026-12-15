@@ -422,7 +422,7 @@ void Fit_skips_prefab_and_disabled(void) {
     ecs_fini(world);
 }
 
-void Fit_skips_console_and_editor(void) {
+void Fit_skips_console(void) {
     // command/fit
     ecs_world_t *world = fit_world();
     char *widgets = box_app_locate("test/assets/ui/widgets.flecs");
@@ -438,14 +438,11 @@ void Fit_skips_console_and_editor(void) {
 
     ecs_singleton_get_mut(world, Console)->open = true;
     ecs_singleton_modified(world, Console);
-    ecs_singleton_get_mut(world, Editor)->open = true;
-    ecs_singleton_modified(world, Editor);
     ecs_progress(world, 0);
     ecs_progress(world, 0);
     test_assert(ecs_lookup(world, BOX_CONSOLE_VIEW) != 0);
-    test_assert(ecs_lookup(world, BOX_EDITOR_VIEW) != 0);
 
-    // The console and the editor draw meshes of their own
+    // The console draws meshes of its own
     const box_mesh_cache_t *cache = box_mesh_cache_of(world);
     int32_t meshes = 0;
     ecs_iter_t it = ecs_each(world, ShapeMesh);

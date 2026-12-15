@@ -58,12 +58,15 @@ void BoxImport(
     ECS_IMPORT(world, BoxPicking);
     ECS_IMPORT(world, BoxUi);
     ECS_IMPORT(world, BoxConsole);
-    ECS_IMPORT(world, BoxEditor);
     ECS_IMPORT(world, BoxFps);
     ECS_IMPORT(world, BoxStartup);
     ECS_IMPORT(world, BoxAtmosphere);
     ECS_IMPORT(world, BoxParticle);
     ECS_IMPORT(world, BoxTransition);
     ECS_IMPORT(world, BoxPortal);
+    ECS_IMPORT(world, BoxInteraction);
     ECS_IMPORT(world, BoxWorld);
+    ECS_IMPORT(world, BoxStd);
+    ECS_IMPORT(world, BoxAsset);
+    box_command_scripts_load(world);
 }

@@ -110,6 +110,9 @@ static box_gpu_layouts_t* box_gpu_layouts_get(
         ecs_map_init(&l->pipeline_layouts, NULL);
         ecs_map_init(&l->pipelines, NULL);
         ecs_map_init(&l->families, NULL);
+        ecs_vec_init_t(NULL, &l->layouts, box_gpu_layout_t*, 0);
+        ecs_vec_init_t(NULL, &l->cuts, box_gpu_layout_cut_t, 0);
+        ecs_vec_init_t(NULL, &l->reduced, box_gpu_layout_reduced_t*, 0);
         gpu->layouts = l;
     }
 
@@ -614,7 +617,7 @@ void box_gpu_bind_begin(
  * @param index Index of the group
  * @param group The group
  * @param count Dynamic offsets
- * @param offsets The dynamic offsets
+ * @param offsets The dynamic offsets, NULL for none: webgpu.h takes no NULL for them
  */
 static void box_gpu_bind_set(
     box_gpu_bind_kind_t kind,
@@ -624,6 +627,8 @@ static void box_gpu_bind_set(
     size_t count,
     const uint32_t *offsets)
 {
+    static const uint32_t none = 0;
+    offsets = offsets ? offsets : &none;
     box_gpu_api.bind_groups ++;
     if (kind == BOX_GPU_BIND_RENDER) {
         wgpuRenderPassEncoderSetBindGroup(encoder, index, group, count, offsets);

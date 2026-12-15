@@ -38,7 +38,12 @@
                     "mesh3_data_valid",
                     "mesh3_data0_count",
                     "mesh3_data1_count",
-                    "mesh3_colors_count"
+                    "mesh3_colors_count",
+                    "profile_of_reloaded_script",
+                    "profile_of_reloaded_script_entity",
+                    "deleted_profile",
+                    "deleted_outer_path",
+                    "profile_without_path"
                 ]
             },
             {
@@ -51,7 +56,8 @@
                     "uvs",
                     "cache_shared",
                     "scale",
-                    "lod_levels"
+                    "lod_levels",
+                    "smooth_cone_normals_continuous"
                 ]
             },
             {
@@ -110,6 +116,54 @@
                 "testcases": [
                     "zero_radius",
                     "zero_radius_normals"
+                ]
+            },
+            {
+                "id": "Arch",
+                "testcases": [
+                    "defaults",
+                    "size",
+                    "counts",
+                    "round_in_world",
+                    "pointed",
+                    "flat",
+                    "clamped",
+                    "spring_drops",
+                    "cache_key",
+                    "lod",
+                    "uv_continuous",
+                    "inner_length",
+                    "fit_faces"
+                ]
+            },
+            {
+                "id": "ArchPanel",
+                "testcases": [
+                    "defaults",
+                    "size",
+                    "counts",
+                    "opening",
+                    "fits_arch",
+                    "slices",
+                    "normals",
+                    "squashed",
+                    "end_before_start",
+                    "cache_key",
+                    "lod",
+                    "uv_continuous",
+                    "edge_length",
+                    "fit_faces"
+                ]
+            },
+            {
+                "id": "Stairs",
+                "testcases": [
+                    "defaults",
+                    "size",
+                    "counts",
+                    "steps",
+                    "soffit",
+                    "cache_key"
                 ]
             },
             {
@@ -271,7 +325,10 @@
                     "bevel_cone",
                     "bevel_tube",
                     "bevel_prism",
-                    "bevel_profile_extrusion"
+                    "bevel_profile_extrusion",
+                    "arch",
+                    "arch_panel",
+                    "stairs"
                 ]
             },
             {

@@ -754,6 +754,104 @@ void MeshNodes_displace_along_normal(void) {
     ecs_fini(world);
 }
 
+void MeshNodes_displace_hard_edges(void) {
+    ecs_world_t *world = test_world();
+    ecs_entity_t box = box_node(world, 1, 1, 1);
+    ecs_entity_t node = node_of(world, "rough", ecs_id(MeshDisplace),
+        &(MeshDisplace){ .mesh = box, .amount = 0.2f, .frequency = 3, .octaves = 2,
+            .seed = 3 });
+    box_mg_value_t *src = test_eval(world, box), *v = test_eval(world, node);
+    int32_t i, j, shared = 0, moved = 0;
+    test_int(v->mesh.vertex_count, src->mesh.vertex_count);
+    for (i = 0; i < v->mesh.vertex_count; i ++) {
+        vec3 d;
+        glm_vec3_sub(v->mesh.positions[i], src->mesh.positions[i], d);
+        moved += glm_vec3_norm(d) > 1e-4f;
+        for (j = i + 1; j < v->mesh.vertex_count; j ++) {
+            if (glm_vec3_eqv(src->mesh.positions[i], src->mesh.positions[j])) {
+                near3(v->mesh.positions[i], v->mesh.positions[j], 1e-6f);
+                shared ++;
+            }
+        }
+    }
+
+    test_assert(shared > 0);
+    test_assert(moved > 0);
+    box_mg_value_release(src);
+    box_mg_value_release(v);
+    ecs_fini(world);
+}
+
+void MeshNodes_subdivide_counts(void) {
+    ecs_world_t *world = test_world();
+    ecs_entity_t ball = sphere_node(world, "ball", true);
+    ecs_entity_t node = node_of(world, "fine", ecs_id(MeshSubdivide),
+        &(MeshSubdivide){ .mesh = ball, .levels = 2 });
+    box_mg_value_t *src = test_eval(world, ball), *v = test_eval(world, node);
+    int32_t i;
+    test_int(v->mesh.index_count, src->mesh.index_count * 16);
+    test_assert(v->mesh.vertex_count > src->mesh.vertex_count);
+    test_assert(v->mesh.vertex_count < v->mesh.index_count / 3);
+    for (i = 0; i < v->mesh.index_count; i ++) {
+        test_assert((int32_t)v->mesh.indices[i] < v->mesh.vertex_count);
+    }
+
+    for (i = 0; i < v->mesh.vertex_count; i ++) {
+        test_near(glm_vec3_norm(v->mesh.normals[i]), 1, 1e-4f);
+        test_assert(glm_vec3_norm(v->mesh.positions[i]) <= 0.5f + 1e-4f);
+    }
+
+    box_mg_value_release(src);
+    box_mg_value_release(v);
+    ecs_fini(world);
+}
+
+void MeshNodes_subdivide_keeps_shape(void) {
+    ecs_world_t *world = test_world();
+    ecs_entity_t box = box_node(world, 2, 1, 1);
+    ecs_entity_t node = node_of(world, "fine", ecs_id(MeshSubdivide),
+        &(MeshSubdivide){ .mesh = box, .levels = 1 });
+    box_mg_value_t *src = test_eval(world, box), *v = test_eval(world, node);
+    vec3 min, max;
+    int32_t i, k;
+    test_int(v->mesh.index_count, src->mesh.index_count * 4);
+    test_bounds(v->mesh.positions, v->mesh.vertex_count, min, max);
+    near3(min, (vec3){-1, -0.5f, -0.5f}, 1e-4f);
+    near3(max, (vec3){1, 0.5f, 0.5f}, 1e-4f);
+    for (i = 0; i + 2 < v->mesh.index_count; i += 3) {
+        vec3 ab, ac, n;
+        const uint32_t *t = &v->mesh.indices[i];
+        glm_vec3_sub(v->mesh.positions[t[1]], v->mesh.positions[t[0]], ab);
+        glm_vec3_sub(v->mesh.positions[t[2]], v->mesh.positions[t[0]], ac);
+        glm_vec3_cross(ab, ac, n);
+        test_assert(glm_vec3_norm(n) > 1e-6f);
+        glm_vec3_normalize(n);
+        for (k = 0; k < 3; k ++) {
+            near3(v->mesh.normals[t[k]], n, 1e-4f);
+            test_assert(v->mesh.uvs[t[k]][0] >= -1e-6f && v->mesh.uvs[t[k]][0] <= 1 + 1e-6f);
+            test_assert(v->mesh.uvs[t[k]][1] >= -1e-6f && v->mesh.uvs[t[k]][1] <= 1 + 1e-6f);
+        }
+    }
+
+    box_mg_value_release(src);
+    box_mg_value_release(v);
+    ecs_fini(world);
+}
+
+void MeshNodes_subdivide_none(void) {
+    ecs_world_t *world = test_world();
+    ecs_entity_t box = box_node(world, 1, 1, 1);
+    ecs_entity_t node = node_of(world, "same", ecs_id(MeshSubdivide),
+        &(MeshSubdivide){ .mesh = box, .levels = 0 });
+    box_mg_value_t *src = test_eval(world, box), *v = test_eval(world, node);
+    test_int(v->mesh.vertex_count, src->mesh.vertex_count);
+    test_int(v->mesh.index_count, src->mesh.index_count);
+    test_assert(box_mg_value_hash(0, v) == box_mg_value_hash(0, src));
+    box_mg_value_release(src);
+    box_mg_value_release(v);
+    ecs_fini(world);
+}
+
 void MeshNodes_normals_flat(void) {
     ecs_world_t *world = test_world();
     ecs_entity_t ball = sphere_node(world, "ball", true);

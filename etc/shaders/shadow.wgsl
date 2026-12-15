@@ -134,12 +134,14 @@ fn caster_world_mesh(slot: u32, vertex: vec3f) -> vec3f {
 
 // World position of a vertex of a caster; sets surface_data. A plain mesh page binds one zero
 // record as its surface stream, so a slot past it leaves surface_data zero (the plain mesh path).
-fn caster_world(slot: u32, vertex: vec3f) -> vec3f {
+fn caster_world(v: VertexIn) -> vec3f {
+    let slot = slot_of(v.slot);
+    surface_asset_base = v.draw.x;
     if (slot < arrayLength(&surfaces)) {
         surface_data = surfaces[slot];
     }
     let model = instance_model(transforms[slot], cascade.origin);
-    let position = place_local(vertex, vec3f(0.0, 1.0, 0.0)).position;
+    let position = place_local(v.position, vec3f(0.0, 1.0, 0.0)).position;
     return caster_wind(slot, (model * vec4f(position, 1.0)).xyz, model);
 }
 
@@ -157,8 +159,8 @@ fn caster_dither(range: u32, pos: vec4f) {
 }
 
 // Position of a vertex of a caster in the clip space of the cascade.
-fn caster_position(slot: u32, vertex: vec3f) -> vec4f {
-    return cascade.matrix * vec4f(caster_world(slot, vertex), 1.0);
+fn caster_position(v: VertexIn) -> vec4f {
+    return cascade.matrix * vec4f(caster_world(v), 1.0);
 }
 
 // Clip position of a world position in the octant of the uniforms (octant_project).
@@ -189,7 +191,7 @@ fn cutout_attributes(v: VertexIn, o: ptr<function, CasterOut>) {
     }
     if (material_mapped(material) && !material_world(material) &&
         !material_fit_uv(material) && surface_data.p[0].x == 1.0) {
-        (*o).uv = surface_sweep_lengths(v.uv, v.vertex) / material.mapping_size *
+        (*o).uv = surface_sweep_lengths(v.uv, vertex_local(v)) / material.mapping_size *
             material.uv.xy + material.uv.zw;
     }
     (*o).mapped = 0.0;
@@ -197,6 +199,10 @@ fn cutout_attributes(v: VertexIn, o: ptr<function, CasterOut>) {
     (*o).object_normal = vec3f(0.0);
     if (material_fit_uv(material)) {
         (*o).uv = mapping_fit_uv(material, v.uv, v.normal);
+    } else if (material_fit_faces(material)) {
+        (*o).uv = mapping_fit_faces(material, v.position, v.normal, v.uv,
+            cutout_scale(slot_of(v.slot),
+                instance_model(transforms[slot_of(v.slot)], cascade.origin)));
     } else if (material_mapped(material) && surface_data.p[0].x == 0.0) {
         cutout_mapping(v, material, v.position, v.normal, o);
     } else if (material_frame(material)) {
@@ -208,6 +214,16 @@ fn cutout_attributes(v: VertexIn, o: ptr<function, CasterOut>) {
     (*o).reveal = REVEAL_NONE;
 }
 
+// Scale of the instance of a slot for a mapped material: the lengths of the columns of its frame
+// record when it is under a texture frame, else of its model matrix.
+fn cutout_scale(slot: u32, model: mat4x4f) -> vec3f {
+    var scaled = model;
+    if (slot < arrayLength(&frames)) {
+        scaled = instance_frame(frames[slot], model, cascade.origin);
+    }
+    return vec3f(length(scaled[0].xyz), length(scaled[1].xyz), length(scaled[2].xyz));
+}
+
 // position and normal: the object position and normal of the vertex.
 fn cutout_mapping(v: VertexIn, material: Material, position: vec3f, normal: vec3f,
     o: ptr<function, CasterOut>) {
@@ -215,11 +231,7 @@ fn cutout_mapping(v: VertexIn, material: Material, position: vec3f, normal: vec3
     let c0 = model[0].xyz;
     let c1 = model[1].xyz;
     let c2 = model[2].xyz;
-    var scaled = model;
-    if (slot_of(v.slot) < arrayLength(&frames)) {
-        scaled = instance_frame(frames[slot_of(v.slot)], model, cascade.origin);
-    }
-    let scale = vec3f(length(scaled[0].xyz), length(scaled[1].xyz), length(scaled[2].xyz));
+    let scale = cutout_scale(slot_of(v.slot), model);
     (*o).mapped = 1.0 + material_blend(material);
     (*o).uv = mapping_offset(material);
     (*o).object = mapping_object(material, position, scale);
@@ -261,6 +273,10 @@ fn cutout_attributes_mesh(v: VertexIn, o: ptr<function, CasterOut>) {
     (*o).object_normal = vec3f(0.0);
     if (material_fit_uv(material)) {
         (*o).uv = mapping_fit_uv(material, v.uv, v.normal);
+    } else if (material_fit_faces(material)) {
+        (*o).uv = mapping_fit_faces(material, v.position, v.normal, v.uv,
+            cutout_scale(slot_of(v.slot),
+                instance_model(transforms[slot_of(v.slot)], cascade.origin)));
     } else if (material_mapped(material)) {
         cutout_mapping(v, material, v.position, v.normal, o);
     }
@@ -275,7 +291,7 @@ fn cutout_attributes_mesh(v: VertexIn, o: ptr<function, CasterOut>) {
 }
 
 @vertex fn vs_surface(v: VertexIn) -> ShadowOut {
-    return ShadowOut(caster_position(slot_of(v.slot), v.position), caster_range(v.slot));
+    return ShadowOut(caster_position(v), caster_range(v.slot));
 }
 
 fn caster_cutout(v: VertexIn) -> CasterOut {
@@ -289,7 +305,7 @@ fn caster_cutout(v: VertexIn) -> CasterOut {
 fn caster_cutout_surface(v: VertexIn) -> CasterOut {
     var o: CasterOut;
     o.range = caster_range(v.slot);
-    o.pos = caster_position(slot_of(v.slot), v.position);
+    o.pos = caster_position(v);
     cutout_attributes(v, &o);
     return o;
 }
@@ -300,10 +316,10 @@ fn caster_reveal(v: VertexIn, d: VertexData) -> f32 {
         d.data1);
 }
 
-// Make the bones and weights of a vertex of a caster with per vertex data available to
-// skin_vertex, for the casters of a Skin.
+// Make the bones and weights of a vertex of a caster with per vertex data and the clock of the
+// frame available to skin_vertex, for the casters of a Skin.
 fn caster_skin_data(d: VertexData) {
-    skin_vertex_data(d.data0, d.data1);
+    skin_vertex_data(d.data0, d.data1, vec4f(materials[0].motion[2].zw, materials[0].motion[3].xy));
 }
 
 // The plain swaying casters with per vertex data (box_gpu_vertex_data), which a WindSway with
@@ -317,7 +333,7 @@ fn caster_skin_data(d: VertexData) {
 @vertex fn vs_surface_data(v: VertexIn, d: VertexData) -> ShadowOut {
     wind_vertex_data(d.data0, d.data2, d.data3);
     caster_skin_data(d);
-    return ShadowOut(caster_position(slot_of(v.slot), v.position), caster_range(v.slot));
+    return ShadowOut(caster_position(v), caster_range(v.slot));
 }
 
 @vertex fn vs_cutout(v: VertexIn) -> CasterOut {
@@ -426,7 +442,7 @@ fn point_out(world: vec3f, c: CasterOut) -> PointOut {
 }
 
 @vertex fn vs_point_surface(v: VertexIn) -> PointShadowOut {
-    let world = caster_world(slot_of(v.slot), v.position);
+    let world = caster_world(v);
     return PointShadowOut(octant_position(world), octant_clip(world));
 }
 
@@ -438,7 +454,7 @@ fn point_cutout(v: VertexIn) -> PointOut {
 }
 
 fn point_cutout_surface(v: VertexIn) -> PointOut {
-    let world = caster_world(slot_of(v.slot), v.position);
+    let world = caster_world(v);
     var c: CasterOut;
     cutout_attributes(v, &c);
     return point_out(world, c);
@@ -453,7 +469,7 @@ fn point_cutout_surface(v: VertexIn) -> PointOut {
 @vertex fn vs_point_surface_data(v: VertexIn, d: VertexData) -> PointShadowOut {
     wind_vertex_data(d.data0, d.data2, d.data3);
     caster_skin_data(d);
-    let world = caster_world(slot_of(v.slot), v.position);
+    let world = caster_world(v);
     return PointShadowOut(octant_position(world), octant_clip(world));
 }
 

@@ -117,6 +117,24 @@ ECS_STRUCT(TextSpans, {
     ecs_vec(TextSpan) spans; /**< The spans, TextSpan, later ones over earlier ones */
 });
 
+/** Colors the value of the Text of the entity as flecs script, by token kind: the engine writes
+ * the TextSpans of the entity from ecs_script_tokenize and removes them with the TextSyntax.
+ * Tokens whose color has an alpha of 0 keep the color of the entity.
+ */
+ECS_STRUCT(TextSyntax, {
+    rgba comment;     /**< Line and block comments */
+    rgba keyword;     /**< Keywords, such as const, template and if */
+    rgba identifier;  /**< Names and paths, default alpha 0 */
+    rgba type;        /**< Names whose last path element starts upper case */
+    rgba variable;    /**< Variables, such as $x */
+    rgba constant;    /**< true and false */
+    rgba string;      /**< Strings and chars */
+    rgba number;      /**< Numbers */
+    rgba operators;   /**< Operators, default alpha 0 */
+    rgba punctuation; /**< Brackets, commas, colons, dots, default alpha 0 */
+    rgba annotation;  /**< Annotations, such as @tree */
+});
+
 /** Size of the block of lines of a Text, in logical pixels, written by the engine.
  *
  * The width is the widest line without trailing spaces, or the width a layout wraps the lines

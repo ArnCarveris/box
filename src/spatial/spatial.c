@@ -16,6 +16,7 @@
 #include "../geometry/mesh_cache.h"
 
 ECS_COMPONENT_DECLARE(SpatialProxy);
+ECS_COMPONENT_DECLARE(SpatialSubtree);
 ECS_COMPONENT_DECLARE(SpatialIndex);
 ECS_TAG_DECLARE(SpatialIgnore);
 
@@ -360,21 +361,40 @@ bool box_spatial_shape_local(
  * @param min Receives the minimum corner
  * @param max Receives the maximum corner
  * @param ui Receives whether the entity is a UI element
+ * @param ctx Script context, when recording dependencies
  * @return false when the entity has nothing to index
  */
-static bool box_spatial_local(
+bool box_spatial_local(
     const ecs_world_t *world,
     const box_mesh_cache_t *cache,
     ecs_entity_t e,
     vec3 min,
     vec3 max,
-    bool *ui)
+    bool *ui,
+    const ecs_function_ctx_t *ctx)
 {
     const ShapeMesh *shape = ecs_get(world, e, ShapeMesh);
     const LayoutBounds *lb = shape ? NULL : ecs_get(world, e, LayoutBounds);
     const TextBounds *tb = shape || lb ? NULL : ecs_get(world, e, TextBounds);
     bool result = false;
     *ui = false;
+    if (ctx) {
+        ecs_function_read(ctx, e, ecs_id(ShapeMesh));
+        ecs_function_read_has(ctx, e, ecs_id(ShapeMesh));
+        if (shape) {
+            ecs_function_read(ctx, e, ecs_id(ShapeSurface));
+            ecs_function_read_has(ctx, e, ecs_id(ShapeSurface));
+        } else {
+            ecs_function_read_has(ctx, e, ecs_id(WorldTransform));
+            ecs_function_read(ctx, e, ecs_id(LayoutBounds));
+            ecs_function_read_has(ctx, e, ecs_id(LayoutBounds));
+            if (!lb) {
+                ecs_function_read(ctx, e, ecs_id(TextBounds));
+                ecs_function_read_has(ctx, e, ecs_id(TextBounds));
+            }
+        }
+    }
+
     if (shape) {
         result = box_spatial_shape_local(box_spatial_mesh(cache, shape),
             ecs_get(world, e, ShapeSurface), shape->scale, min, max);
@@ -389,22 +409,29 @@ static bool box_spatial_local(
     return result;
 }
 
-/** Classify the solid of a shape from its shape component.
+/** Classify the solid of a shape from the shape component its mesh was generated for, so that
+ * a shape a Bevel rounds is not the plain solid of its host.
  *
  * @param world The world
+ * @param cache The mesh cache
  * @param e The shape
  * @return The solid
  */
 static box_spatial_solid_t box_spatial_solid(
     const ecs_world_t *world,
+    const box_mesh_cache_t *cache,
     ecs_entity_t e)
 {
-    box_spatial_solid_t result = BoxSpatialSolidBox;
-    if (ecs_has(world, e, Sphere) || ecs_has(world, e, IcoSphere)) {
+    const ShapeMesh *shape = ecs_get(world, e, ShapeMesh);
+    ecs_entity_t component = shape && cache ? box_mesh_cache_component(cache, shape->mesh) : 0;
+    box_spatial_solid_t result = BoxSpatialSolidMesh;
+    if (component == ecs_id(Box) || component == ecs_id(Quad)) {
+        result = BoxSpatialSolidBox;
+    } else if (component == ecs_id(Sphere) || component == ecs_id(IcoSphere)) {
         result = BoxSpatialSolidSphere;
-    } else if (ecs_has(world, e, Cylinder)) {
+    } else if (component == ecs_id(Cylinder)) {
         result = BoxSpatialSolidCylinder;
-    } else if (ecs_has(world, e, Capsule)) {
+    } else if (component == ecs_id(Capsule)) {
         result = BoxSpatialSolidCapsule;
     }
 
@@ -504,14 +531,15 @@ static void box_spatial_refresh(
     ecs_entity_t owner = 0;
     bool candidate = !ecs_has_id(world, e, EcsPrefab) && !box_spatial_ignored(world, e, &owner);
     const WorldTransform *t = candidate ? box_transform_world(world, e, &t_buf) : NULL;
-    bool indexed = t && box_spatial_local(world, cache, e, l_min, l_max, &ui);
+    bool indexed = t && box_spatial_local(world, cache, e, l_min, l_max, &ui, NULL);
     if (indexed) {
         box_transform_bounds(t, l_min, l_max, min, max);
         scene = rescope ? box_view_scene_of(world, e) : p->scene;
         dynamic = ecs_has_id(world, e, DynamicTransform);
     }
 
-    box_spatial_solid_t solid = indexed && !ui ? box_spatial_solid(world, e) : BoxSpatialSolidBox;
+    box_spatial_solid_t solid = indexed && !ui ? box_spatial_solid(world, cache, e) :
+        BoxSpatialSolidBox;
     ecs_entity_t mover = indexed && dynamic ? box_transform_mover_of(world, e) : 0;
     ecs_entity_t member_of = ui ? 0 : mover;
     ecs_entity_t follow = ui ? mover : 0;
@@ -922,12 +950,15 @@ void BoxSpatialImport(
     ecs_add_pair(world, ecs_id(ShapeMesh), EcsWith, ecs_id(SpatialProxy));
     ecs_add_pair(world, ecs_id(LayoutBounds), EcsWith, ecs_id(SpatialProxy));
     ecs_add_pair(world, ecs_id(TextBounds), EcsWith, ecs_id(SpatialProxy));
+    ECS_COMPONENT_DEFINE(world, SpatialSubtree);
+    ecs_add_id(world, ecs_id(SpatialSubtree), EcsDontFragment);
     ECS_TAG_DEFINE(world, SpatialIgnore);
     ECS_COMPONENT_DEFINE(world, SpatialIndex);
     box_state_hooks_whole(world, SpatialIndex, box_spatial_release);
     ecs_singleton_set(world, SpatialIndex, { .index = index });
 
     box_spatial_observers(world, index);
+    box_spatial_bounds_init(world);
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "Update" }),

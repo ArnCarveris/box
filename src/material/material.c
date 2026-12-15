@@ -406,6 +406,7 @@ void BoxMaterialImport(
 
     ecs_set_name_prefix(world, "Material");
     ECS_META_COMPONENT(world, MaterialId);
+    ecs_add_id(world, ecs_id(MaterialId), RuntimeState);
     ecs_set_name_prefix(world, NULL);
     ECS_META_COMPONENT(world, Rgb);
     ECS_META_COMPONENT(world, Opacity);
@@ -447,6 +448,7 @@ void BoxMaterialImport(
     ECS_META_COMPONENT(world, TextureMappingMode);
     ECS_META_COMPONENT(world, TextureMapping);
     ECS_META_COMPONENT(world, TextureFit);
+    ecs_add_id(world, ecs_id(TextureFit), RuntimeState);
     ECS_META_COMPONENT(world, TextureBlend);
     ECS_META_COMPONENT(world, TextureLayerBlend);
     ECS_META_COMPONENT(world, TextureLayer);

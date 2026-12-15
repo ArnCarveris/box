@@ -1,0 +1,440 @@
+// The items of the menus of the menu bar and of the context menus. An item runs a command line;
+// the keys it shows are the keys the keymap binds to the same command line. A menu is a function
+// of the state it shows, so that its check marks follow the state.
+
+module box.editor
+
+using flecs.script
+using box.std
+
+// An item that runs a command line
+fn item(label: string, command: string, keys: string, icon: string) -> MenuItem {
+  {label: label, command: command, keys: keys, icon: icon, checked: false, enabled: true,
+    submenu: ""}
+}
+
+// An item that runs a command line when it is enabled
+fn item_if(label: string, command: string, keys: string, icon: string, on: bool) -> MenuItem {
+  {label: label, command: command, keys: keys, icon: icon, checked: false, enabled: on,
+    submenu: ""}
+}
+
+// An item with a check mark that shows whether a setting is on
+fn check(label: string, command: string, keys: string, on: bool) -> MenuItem {
+  {label: label, command: command, keys: keys, icon: "", checked: on, enabled: true,
+    submenu: ""}
+}
+
+// An item that opens a submenu next to it, see submenu_items
+fn sub(label: string, submenu: string, icon: string) -> MenuItem {
+  {label: label, command: "", keys: "", icon: icon, checked: false, enabled: true,
+    submenu: submenu}
+}
+
+// The line between two groups of items
+fn sep() -> MenuItem {
+  {label: "-", command: "", keys: "", icon: "", checked: false, enabled: false, submenu: ""}
+}
+
+// A title over a group of items
+fn heading(label: string) -> MenuItem {
+  {label: label, command: "", keys: "", icon: "", checked: false, enabled: false, submenu: ""}
+}
+
+export const menu_titles: string[] = ["File", "Edit", "Create", "View", "Window", "Help"]
+
+fn file_menu(scene: string) -> MenuItem[] {
+  const items: MenuItem[] = [
+    item("New Scene", "edit.new_untitled", "Ctrl+N", "new"),
+    item("Open Scene...", "edit.browse_scenes", "Ctrl+O", "open"),
+    sep(),
+    item_if("Save", "edit.save", "Ctrl+S", "save", scene != ""),
+    item_if("Revert to Saved", "edit.revert", "", "reset", scene != ""),
+    sep(),
+    item_if("Edit Scene Script", "edit.scene_script", "", "script", scene != ""),
+    sep(),
+    item("Close Editor", "edit.close", "", "close")
+  ]
+  items
+}
+
+// The Edit menu: undo and redo name the step they undo and redo, an empty label when there is
+// none
+fn edit_menu(undo: string, redo: string, selected: i32, clipboard: bool) -> MenuItem[] {
+  const items: MenuItem[] = [
+    item_if(undo != "" ? "Undo {undo}" : "Undo", "edit.undo", "Ctrl+Z", "undo", undo != ""),
+    item_if(redo != "" ? "Redo {redo}" : "Redo", "edit.redo", "Ctrl+Shift+Z", "redo", redo != ""),
+    sep(),
+    item_if("Cut", "edit.cut", "Ctrl+X", "cut", selected > 0),
+    item_if("Copy", "edit.copy", "Ctrl+C", "copy", selected > 0),
+    item_if("Paste", "edit.paste", "Ctrl+V", "paste", clipboard),
+    item_if("Duplicate", "edit.duplicate", "Ctrl+D", "duplicate", selected > 0),
+    item_if("Rename", "edit.rename_selected", "F2", "rename", selected == 1),
+    item_if("Delete", "edit.delete", "Delete", "trash", selected > 0),
+    sep(),
+    item("Select All", "edit.select_all", "Ctrl+A", ""),
+    item_if("Deselect", "edit.deselect", "Esc", "", selected > 0),
+    sep(),
+    item_if("Frame Selection", "edit.frame", "F", "focus", selected > 0)
+  ]
+  items
+}
+
+// The item of a kind of entity, which creates it in front of the camera or under a parent
+fn create_item(k: CreateKind, parent: string) -> MenuItem {
+  const keys = k.kind == "empty" && parent == "" ? "Ctrl+Shift+N" : ""
+  const command = parent != "" ? "edit.create_in {k.kind} {parent}" : "edit.create_kind {k.kind}"
+  item(k.title, command, keys, k.icon)
+}
+
+// The items of the kinds of entities of a group of create_kinds, see create_menu
+fn create_group_menu(group: string, parent: string) -> MenuItem[] {
+  create_kinds.filter((k) -> { k.group == group }).map((k) -> { create_item(k, parent) })
+}
+
+// The Create menu, which creates entities in front of the camera or, with the path of a parent,
+// under the parent: the kinds without a group and the submenus of the groups of create_kinds
+fn create_menu(parent: string) -> MenuItem[] {
+  const under = parent != "" ? " {parent}" : ""
+  mut items: MenuItem[] = [create_item(create_kind_of("empty"), parent), sep()]
+
+  for g in create_groups {
+    items.push(sub(g.title, "create.{g.name}{under}", g.icon))
+  }
+
+  items.push(sep())
+
+  for k in create_kinds.filter((k) -> { k.group == "" && k.kind != "empty" }) {
+    items.push(create_item(k, parent))
+  }
+
+  items
+}
+
+// Items with a separator and more items after them
+fn with_items(items: MenuItem[], more: MenuItem[]) -> MenuItem[] {
+  mut out = items
+  out.push(sep())
+
+  for it in more {
+    out.push(it)
+  }
+
+  out
+}
+
+// The prefabs the selected entities can be replaced with an instance of
+fn prefab_replace_menu() -> MenuItem[] {
+  mut items: MenuItem[] = []
+
+  for p in prefab_list() {
+    items.push(item(p.name(), "edit.prefab_replace {p.path()}", "", "instance"))
+  }
+
+  if items.count() == 0 {
+    items.push(heading("No prefabs yet"))
+  }
+
+  items
+}
+
+// The doors that fill the opening of the Arch of an entity, see edit.arch_door
+fn door_menu(path: string) -> MenuItem[] {
+  const items: MenuItem[] = [
+    item("Single Door", "edit.arch_door {path} 1 false", "", "plus"),
+    item("Double Door", "edit.arch_door {path} 2 false", "", "plus"),
+    sep(),
+    item("Single Door with Interaction", "edit.arch_door {path} 1 true", "", "plus"),
+    item("Double Door with Interaction", "edit.arch_door {path} 2 true", "", "plus")
+  ]
+  items
+}
+
+// The items of a submenu by its key: create, or create.<group> for a group of create_kinds,
+// followed by the path of the parent of the entities they create after a space, prefabs for
+// the prefabs the selection can be replaced with, or door and the path of an Arch
+fn submenu_items(key: string) -> MenuItem[] {
+  const parts = key.split(" ")
+  const parent = parts.count() > 1 ? parts[1] : ""
+  parts[0] == "prefabs" ? prefab_replace_menu() : parts[0] == "door" ? door_menu(parent) :
+  parts[0] == "create" ? create_menu(parent) :
+    create_group_menu(parts[0].replace("create.", ""), parent)
+}
+
+// Whether a prefab can be made of an entity, or the entity replaced with an instance of one:
+// a script declares it, it is no prefab and it is not an instance or a part of one
+fn prefab_plain(e: entity) -> bool {
+  mut ok = false
+
+  if box.std.reflect.alive(e) {
+    ok = !e.has(flecs.core.Prefab) && instance_root(e) == 0 &&
+      flecs.script.shell.commands.script.script_get(e, flecs.core.Identifier).script != 0 &&
+      flecs.script.shell.commands.script.script_where(e).template == 0
+  }
+
+  ok
+}
+
+// The prefab items for an entity: making a prefab of it and replacing it with an
+// instance, or for an instance editing, selecting, reverting and unlinking its prefab
+fn prefab_items(e: entity) -> MenuItem[] {
+  const none: entity = 0
+  const alive = box.std.reflect.alive(e)
+  const inst = alive ? instance_root(e) : none
+  const p = alive ? e.path() : ""
+  const ip = inst != 0 ? inst.path() : ""
+  mut items: MenuItem[] = []
+
+  if state.prefab_edit != "" {
+    items.push(item("Done Editing Prefab", "edit.prefab_done", "Esc", "check"))
+  } else if inst != 0 {
+    items.push(item("Edit Prefab", "edit.prefab_edit {p}", "", "instance"))
+    items.push(item("Select Prefab", "edit.prefab_select {p}", "", "select"))
+    items.push(item_if("Revert to Prefab", "edit.prefab_revert_all {ip}", "", "reset",
+      prefab_overrides(inst).count() > 0))
+    items.push(item("Unlink from Prefab", "edit.prefab_unlink {ip}", "", "link"))
+  } else {
+    items.push(item_if("Make Prefab...", "edit.prefab_make_ask {p}", "", "instance",
+      prefab_plain(e)))
+    items.push(sub("Replace with Instance of", "prefabs", "instance"))
+  }
+
+  items
+}
+
+fn view_menu(tool: string, space: string, snap: bool, grid: bool, engine: bool, views: i32,
+  playing: bool, paused: bool) -> MenuItem[]
+{
+  const items: MenuItem[] = [
+    check("Select Tool", "edit.tool select", "Q", tool == "select"),
+    check("Move Tool", "edit.tool move", "W", tool == "move"),
+    check("Rotate Tool", "edit.tool rotate", "E", tool == "rotate"),
+    check("Scale Tool", "edit.tool scale", "R", tool == "scale"),
+    sep(),
+    check("Local Space", "edit.toggle_space", "X", space == "local"),
+    check("Snapping", "edit.toggle_snap", "N", snap),
+    check("Grid", "edit.toggle_grid", "G", grid),
+    sep(),
+    check("One Viewport", "edit.viewports 1", "", views == 1),
+    check("Two Viewports", "edit.viewports 2", "", views == 2),
+    check("Four Viewports", "edit.viewports 4", "", views == 4),
+    sep(),
+    check("Show Engine Entities", "edit.toggle_engine", "", engine),
+    sep(),
+    item(playing ? "Stop" : "Play", "edit.play", "Ctrl+P", playing ? "stop" : "play"),
+    item_if(paused ? "Resume" : "Pause", "edit.pause", "", paused ? "play" : "pause", playing)
+  ]
+  items
+}
+
+fn window_menu(panels: PanelSlot[]) -> MenuItem[] {
+  mut items: MenuItem[] = []
+
+  for p in panels {
+    items.push(check(p.title, "edit.panel {p.name}", "", p.open))
+  }
+
+  items.push(sep())
+  items.push(item("Reset Layout", "edit.layout_reset", "", "reset"))
+  items
+}
+
+fn help_menu() -> MenuItem[] {
+  const items: MenuItem[] = [
+    item("Command Palette...", "edit.palette", "Ctrl+Shift+P", "search"),
+    item("Keyboard Shortcuts", "edit.shortcuts", "", "keyboard"),
+    item("Show Console", "edit.panel console", "", "console")
+  ]
+  items
+}
+
+// The items of a menu of the menu bar by its title
+fn menu_items(title: string) -> MenuItem[] {
+  title == "File" ? file_menu(state.scene_file) :
+  title == "Edit" ? with_items(edit_menu(state.undo.count() > 0 ? state.undo.last().label : "",
+    state.redo.count() > 0 ? state.redo.last().label : "", state.selection.count(),
+    state.clipboard != ""), prefab_items(state.active)) :
+  title == "Create" ? create_menu("") :
+  title == "View" ? view_menu(state.tool, state.space, state.snap, state.grid, state.show_engine,
+    state.viewports, state.playing, state.paused) :
+  title == "Window" ? window_menu(state.panels) :
+  help_menu()
+}
+
+// The context menu of an entity, with the doors that fill the opening of an Arch
+fn entity_menu(e: entity) -> MenuItem[] {
+  const p = e.path()
+  mut items: MenuItem[] = [
+    item("Rename", "edit.rename_begin {p}", "F2", "rename"),
+    item("Duplicate", "edit.duplicate", "Ctrl+D", "duplicate"),
+    item("Copy", "edit.copy", "Ctrl+C", "copy"),
+    item_if("Paste as Child", "edit.paste_in {p}", "", "paste", state.clipboard != ""),
+    item("Delete", "edit.delete", "Delete", "trash"),
+    sep(),
+    sub("Create Child", "create {p}", "plus"),
+    item("Frame", "edit.frame", "F", "focus"),
+    item("Copy Path", "edit.copy_path {p}", "", "link"),
+    sep(),
+    item("Expand All", "edit.expand_all {p}", "", "chevron_down"),
+    item("Collapse All", "edit.collapse_all", "", "chevron_right")
+  ]
+
+  if e.has(box.geometry.Arch) {
+    items.insert(7, sub("Add Door", "door {p}", "plus"))
+  }
+
+  with_items(items, prefab_items(e))
+}
+
+// The context menu of the empty part of the hierarchy
+fn tree_menu() -> MenuItem[] {
+  const items: MenuItem[] = [
+    item("New Entity", "edit.create_kind empty", "Ctrl+Shift+N", "plus"),
+    item_if("Paste", "edit.paste", "Ctrl+V", "paste", state.clipboard != ""),
+    sep(),
+    check("Show Engine Entities", "edit.toggle_engine", "", state.show_engine),
+    item("Collapse All", "edit.collapse_all", "", "chevron_right")
+  ]
+  items
+}
+
+// The context menu of a component of an entity. The engine writes runtime state, which is only
+// copied
+fn component_menu(e: entity, component: id) -> MenuItem[] {
+  const p = e.path()
+  const name = box.std.reflect.id(component)
+  const edit = !runtime_state(component)
+  const items: MenuItem[] = [
+    item_if("Reset to Default", "edit.reset {p} {name}", "", "reset", edit),
+    item("Copy Value", "edit.copy_value {p} {name}", "", "copy"),
+    item_if("Paste Value", "edit.paste_value {p} {name}", "", "paste",
+      edit && state.clipboard != ""),
+    sep(),
+    item_if("Remove Component", "edit.remove {p} {name}", "", "trash", edit)
+  ]
+  const status = prefab_status(e, component)
+  const revert: MenuItem[] = [
+    item_if("Revert to Prefab", "edit.prefab_revert {p} {name}", "", "reset",
+      status == "overridden")
+  ]
+  status != "" ? with_items(items, revert) : items
+}
+
+fn material_menu(e: entity) -> MenuItem[] {
+  const p = e.path()
+  const m = material_of(e)
+  const prefab = is_material(e)
+  mut items: MenuItem[] = [
+    item_if("Edit Material", "edit.material_edit {p}", "", "material", m != 0),
+    item_if("Save as Material", "edit.material_name_begin {p}", "", "save", !prefab),
+    item_if("Unlink Material", "edit.material_unlink {p}", "", "link", m != 0)
+  ]
+
+  if !prefab {
+    items.push(sep())
+    items.push(heading("Apply Material"))
+
+    for it in material_list() {
+      mut row = item(it.name(), "edit.material_apply {p} {it.path()}", "", "material")
+      row.checked = it == m
+      items.push(row)
+    }
+  }
+
+  items
+}
+
+// The context menu of an asset
+fn asset_menu(path: string, kind: string, file: string, used: bool, includable: bool)
+  -> MenuItem[]
+{
+  const declared = kind == "template" || kind == "prefab"
+  const entity = declared || kind == "material"
+  const dir = entity ? fs.dir(file) : fs.dir(path)
+  const p = str.quote(path)
+  const items: MenuItem[] = [
+    item_if(kind == "scene" ? "Open Scene" : kind == "dir" ? "Open Folder" :
+      declared ? "Open Script" : "Open", "edit.asset_open {path} {kind}", "", "open",
+      kind == "scene" || kind == "script" || kind == "dir" || entity || kind == "shader"),
+    item_if("Open as Scene", "edit.open_scene {path}", "", "scene", kind == "script"),
+    item_if("Add to Scene", "edit.asset_drop {path} {kind} -1 -1", "", "plus", declared),
+    item_if("Apply to Selection", "edit.material_apply_selection {path}", "", "material",
+      kind == "material" && state.selection.any((e) -> { has_surface(e) && !is_material(e) })),
+    item_if("Edit Script", "edit.edit_script {path}", "", "script", kind == "material"),
+    item_if("Include in Scene", "edit.asset_include {p}", "", "link",
+      (kind == "script" || kind == "scene") && includable),
+    item_if("Show in Folder", "edit.browse {dir}", "", "folder", dir != ""),
+    sep(),
+    item_if("Rename", "edit.asset_rename_begin {p}", "", "rename", !entity && !used),
+    item_if("Duplicate", "edit.asset_duplicate {p}", "", "duplicate", !entity),
+    item_if("Delete", "edit.asset_delete_ask {p}", "", "trash", !entity && !used),
+    sep(),
+    item("Copy Path", "edit.copy_text {path}", "", "link"),
+    item_if("Copy File Path", "edit.copy_text {file}", "", "file", entity && file != ""),
+    item("Refresh", "edit.asset_scan", "", "refresh")
+  ]
+  items
+}
+
+fn asset_folder_menu(dir: string) -> MenuItem[] {
+  const d = str.quote(dir)
+  const items: MenuItem[] = [
+    item("New Script", "edit.asset_new_script {d}", "", "script"),
+    item("New Folder", "edit.asset_new_folder {d}", "", "folder"),
+    sep(),
+    item("Refresh", "edit.asset_scan", "", "refresh")
+  ]
+  items
+}
+
+fn asset_delete_menu(path: string) -> MenuItem[] {
+  const items: MenuItem[] = [
+    heading("Delete {fs.base(path)}? This cannot be undone"),
+    item("Delete", "edit.asset_delete {str.quote(path)}", "", "trash"),
+    item("Cancel", "edit.menu_close", "", "close")
+  ]
+  items
+}
+
+// The menu of the view of a viewport
+fn view_items(view: i32) -> MenuItem[] {
+  const c = view_cam(view)
+  mut items: MenuItem[] = []
+
+  for m in view_modes {
+    items.push(check(mode_title(m), "edit.view_mode {view} {m}", "", c.mode == m))
+  }
+
+  items.push(sep())
+  items.push(item("Frame Selection", "edit.frame", "F", "focus"))
+  items.push(item(state.viewports > 1 ? "Maximize" : "Restore", "edit.maximize {view}", "",
+    "maximize"))
+  items
+}
+
+// The options of a panel
+fn panel_menu(name: string) -> MenuItem[] {
+  const items: MenuItem[] = [
+    heading("Move to"),
+    item("Left Dock", "edit.dock {name} left", "", "layout_2"),
+    item("Right Dock", "edit.dock {name} right", "", "layout_2"),
+    item("Bottom Dock", "edit.dock {name} bottom", "", "layout_2v"),
+    item("Float", "edit.float_panel {name} 240 140", "", "layout_1"),
+    sep(),
+    item("Close Panel", "edit.panel {name}", "", "close"),
+    item("Reset Layout", "edit.layout_reset", "", "reset")
+  ]
+  items
+}
+
+// The scripts the script editor can show
+fn script_menu(list: entity[], current: entity) -> MenuItem[] {
+  mut items: MenuItem[] = []
+  items.push(heading("Scripts of the scene"))
+
+  for s in list {
+    items.push(check(s.name(), "edit.edit_script {s.path()}", "", s == current))
+  }
+
+  items
+}

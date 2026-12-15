@@ -1,7 +1,6 @@
 /**
  * @file animation/skin.h
- * @brief Internal API of the skinned meshes of box.animation: the bake of a Skin, the poses of
- * its instances and the bone palettes the vertex stages move their vertices by.
+ * @brief Internal API of the skinned meshes of box.animation: the bake of a Skin.
  */
 
 #ifndef BOX_ANIMATION_SKIN_H
@@ -13,10 +12,10 @@
  * with the roughness, and the metallic with whether the vertex shows textures */
 #define BOX_SKIN_DATA (4)
 
-/** Vectors of a bone in a palette: the rows of the matrix that moves a bind vertex to the pose */
+/** Vectors of a pose of a bone in the surface assets of a skinned mesh: the rows of its matrix */
 #define BOX_SKIN_ROWS (3)
 
-/** Poses per second of a clip sampled for the bounds of a bake */
+/** Poses baked per second of a clip by a Skin without a rate */
 #define BOX_SKIN_RATE (30.0f)
 
 /** Size of the cells of a fused surface of a Skin without a cell */
@@ -28,7 +27,7 @@
 /** Longest edge the reduction of a fused surface makes, in cells */
 #define BOX_SKIN_REDUCE_EDGE (6.0f)
 
-/** Poses of a clip sampled for the bounds of a bake at most */
+/** Poses of a clip at most */
 #define BOX_SKIN_FRAMES_MAX (4096)
 
 /** The mesh of a level of detail of a Skin: the level of detail of each shape of its rig */
@@ -77,28 +76,13 @@ typedef struct box_skin_bake_t {
     int32_t channel_count;  /**< Channels */
     box_skin_clip_t *clips; /**< A clip per clip of the Skin */
     int32_t clip_count;     /**< Clips */
+    vec4 *assets;           /**< The clip table and the poses of the bones, see skin.wgsl */
+    int32_t asset_count;    /**< Vectors in assets */
     vec3 min;               /**< Minimum of the bounds over the poses of the clips */
     vec3 max;               /**< Maximum of the bounds over the poses of the clips */
 } box_skin_bake_t;
 
-/** Pose of an instance of a Skin with an Animator: its palette and the fade between clips.
- * Added by the SkinAnimate system, a change of its palette is signalled with OnSet. */
-typedef struct SkinPose {
-    int32_t offset;         /**< First vector of its palette in the palettes of the world,
-                             *   -1 without one */
-    int32_t bones;          /**< Bones of its palette */
-    int32_t clip;           /**< Clip of its Skin it showed last, -1 for none */
-    float time;             /**< Time of that clip it showed last */
-    float fade;             /**< Seconds left of the fade from the pose in from */
-    float fade_total;       /**< Seconds of that fade */
-    vec3 *from;             /**< Pose of each bone the fade starts from, owned, NULL when the
-                             *   instance does not fade */
-} SkinPose;
-
-/** Id of the private pose component */
-extern ECS_COMPONENT_DECLARE(SkinPose);
-
-/** Bake a Skin: merge the shapes of its rig into one mesh and copy the channels of its clips.
+/** Bake a Skin: merge the shapes of its rig into one mesh and sample its clips into poses.
  *
  * Makes an instance of a prefab rig to read, so templates in it expand, and deletes it again:
  * the world must not be deferred.
@@ -119,74 +103,11 @@ void box_skin_bake(
 void box_skin_bake_fini(
     box_skin_bake_t *bake);
 
-/** Sample the pose of the bones of a bake at a time of one of its clips: the bind pose with
- * the values of the channels of the clip.
- *
- * @param bake The bake
- * @param clip Index of the clip, -1 for the bind pose
- * @param time Seconds from the start of the clip
- * @param pose Receives the position, rotation and scale of each bone
- * @param keyed Receives per bone whether a channel keys it, NULL to not receive it
- */
-void box_skin_sample(
-    const box_skin_bake_t *bake,
-    int32_t clip,
-    float time,
-    vec3 *pose,
-    bool *keyed);
-
-/** Compose a pose of the bones of a bake into the matrices that move a bind vertex of each
- * bone to the pose.
- *
- * @param bake The bake
- * @param pose The position, rotation and scale of each bone
- * @param keyed Per bone whether it differs from the bind pose, NULL when every bone may
- * @param model Scratch with a matrix per bone, receives the transform of each bone
- * @param out Receives BOX_SKIN_ROWS vectors per bone, the rows of each matrix
- */
-void box_skin_compose(
-    const box_skin_bake_t *bake,
-    const vec3 *pose,
-    const bool *keyed,
-    mat4 *model,
-    vec4 *out);
-
-/** Get the bake of a Skin value.
- *
- * @param world The world
- * @param skin The skin
- * @return The bake, NULL when the value was not baked
- */
-const box_skin_bake_t* box_skin_bake_of(
-    const ecs_world_t *world,
-    const Skin *skin);
-
-/** Get the bone palettes of the instances of the Skins of a world, and whether they changed
- * since the last call.
- *
- * @param world The world
- * @param count Receives the vectors of the palettes
- * @param changed Receives whether a palette was written since the last call, NULL to keep
- * the flag
- * @return The palettes, BOX_SKIN_ROWS vectors per bone of each instance, NULL for none
- */
-const vec4* box_skin_palettes(
-    const ecs_world_t *world,
-    int32_t *count,
-    bool *changed);
-
 /** Signal that a clip changed, so the system checks the bakes of the skins.
  *
  * @param world The world
  */
 void box_skin_clip_changed(
-    ecs_world_t *world);
-
-/** Register the poses of the Skin instances and the system that samples them.
- *
- * @param world The world
- */
-void box_skin_pose_import(
     ecs_world_t *world);
 
 /** Register Skin, its shape and the system that bakes it.

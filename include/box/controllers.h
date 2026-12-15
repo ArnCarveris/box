@@ -118,8 +118,8 @@ extern ECS_TAG_DECLARE(Climbable);
 
 /** A mesh shape that controllers collide with by its triangles instead of its bounding box.
  *
- * For terrains, hulls and other large or concave meshes; the triangle hierarchy of the mesh is
- * built the first time a body comes near it. Triangles block from both sides.
+ * Every shape that is not an exact box, sphere, cylinder or capsule collides by the faces of its
+ * mesh now, so the tag changes nothing; it is kept for the scenes that name it.
  */
 extern ECS_TAG_DECLARE(TriangleCollider);
 

@@ -1,0 +1,269 @@
+// The workspace: the scene of the editor UI on the window, with the menu bar, the toolbar,
+// the docks around the viewports and the status bar.
+
+module box.editor
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.camera
+using box.view
+using box.surface
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.ui
+
+query windows { Surface, !(flecs.core.ChildOf, box.editor) }
+
+// The menu bar: the menus, and the scene that is edited
+template MenuBar {
+  const unsaved = box.command.commands.edit.unsaved()
+
+  Position: {0, 0, 1}
+  Layout: {direction: Row, v: Middle, padding: {0, 0, 6, 10}, spacing: 1}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.menu_h}}
+  Rect: {1, 1}
+  Rgb: skin.window
+  InputBlocker
+
+  logo {
+    Layout: {direction: Row, h: Center, v: Middle}
+    Item: {width: {mode: Fixed, value: 26}, height: {mode: Fixed, value: skin.menu_h}}
+    Icon mark(name: "local", size: 16, color: skin.accent)
+  }
+
+  for i in 0..menu_titles.count() {
+    Menu "menu_{i}"(title: menu_titles[i])
+  }
+
+  Spring gap()
+
+  scene {
+    Layout: {direction: Row, v: Middle, spacing: 6}
+    Icon glyph(name: "scene", size: 14, color: skin.faint)
+    Label name(text: state.scene_file != "" ? state.scene_file : "No scene", color: skin.muted)
+
+    if unsaved {
+      dot {
+        Layout: {}
+        Item: {width: {mode: Fixed, value: 7}, height: {mode: Fixed, value: 7}}
+        Rect: {1, 1}
+        Rgb: skin.warn
+        Border: {radius: 3.5}
+        Tip hint(text: "Unsaved changes", keys: "Ctrl+S")
+      }
+    }
+  }
+}
+
+// The toolbar: the transform tools, the space and snapping of the gizmo, play, the viewport
+// layout and the undo history
+template ToolBar {
+  Layout: {direction: Row, v: Middle, padding: {0, 0, skin.pad, skin.pad}, spacing: 8}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.tool_h}}
+  Rect: {1, 1}
+  Rgb: skin.header
+  InputBlocker
+
+  Segment tools() {
+    IconButton select(icon: "select", tip: "Select", keys: "Q", command: "edit.tool select",
+      active: state.tool == "select")
+    IconButton move(icon: "move", tip: "Move", keys: "W", command: "edit.tool move",
+      active: state.tool == "move")
+    IconButton rotate(icon: "rotate", tip: "Rotate", keys: "E", command: "edit.tool rotate",
+      active: state.tool == "rotate")
+    IconButton scale(icon: "scale", tip: "Scale", keys: "R", command: "edit.tool scale",
+      active: state.tool == "scale")
+  }
+
+  Segment space() {
+    Button toggle(
+      icon: state.space == "world" ? "world" : "local",
+      label: state.space == "world" ? "World" : "Local", height: 26,
+      tip: "Gizmo space", keys: "X", command: "edit.toggle_space", color: skin.muted)
+  }
+
+  Segment snapping() {
+    IconButton snap(icon: "snap", tip: "Snapping", keys: "N", command: "edit.toggle_snap",
+      active: state.snap)
+    IconButton grid(icon: "grid", tip: "Grid", keys: "G", command: "edit.toggle_grid",
+      active: state.grid)
+  }
+
+  Spring gap_a()
+
+  Segment run() {
+    IconButton play(icon: state.playing ? "stop" : "play",
+      tip: state.playing ? "Stop" : "Play", keys: "Ctrl+P", command: "edit.play",
+      active: state.playing, color: state.playing ? skin.text : skin.ok)
+    IconButton pause(icon: "pause", tip: state.paused ? "Resume" : "Pause",
+      command: "edit.pause", active: state.paused, enabled: state.playing)
+  }
+
+  Spring gap_b()
+
+  Segment views() {
+    IconButton one(icon: "layout_1", tip: "One viewport", command: "edit.viewports 1",
+      active: state.viewports == 1)
+    IconButton two(icon: "layout_2", tip: "Two viewports", command: "edit.viewports 2",
+      active: state.viewports == 2)
+    IconButton four(icon: "layout_4", tip: "Four viewports", command: "edit.viewports 4",
+      active: state.viewports == 4)
+  }
+
+  Segment history() {
+    IconButton undo(icon: "undo", tip: state.undo.count() > 0 ? "Undo {state.undo.last().label}" :
+      "Undo", keys: "Ctrl+Z", command: "edit.undo", enabled: state.undo.count() > 0)
+    IconButton redo(icon: "redo", tip: state.redo.count() > 0 ? "Redo {state.redo.last().label}" :
+      "Redo", keys: "Ctrl+Shift+Z", command: "edit.redo", enabled: state.redo.count() > 0)
+  }
+}
+
+// The status bar: the last message of the editor and what is selected
+template StatusBar {
+  Layout: {direction: Row, v: Middle, padding: {0, 0, skin.pad + 2, skin.pad + 2}, spacing: 8}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.status_h}}
+  Rect: {1, 1}
+  Rgb: skin.window
+  InputBlocker
+
+  Icon glyph(name: "info", size: 13, color: skin.faint)
+  Label message(text: state.status, color: skin.muted, size: skin.small)
+  Spring gap()
+
+  if state.selection.count() > 0 {
+    KindIcon kind(e: state.active, size: 13)
+  }
+
+  Label selected(
+    text: state.selection.count() == 1 ? path_of(state.active) :
+      state.selection.count() > 1 ? "{state.selection.count()} entities selected" : "",
+    color: skin.faint, size: skin.small)
+}
+
+template Workspace {
+  prop window: entity = 0
+
+  Fill: {surface: window}
+  Layout: {direction: Column}
+  FocusScope
+  KeyCapture
+
+  // A key runs the command line the keymap has for it, a text field keeps the keys that do not
+  // run while typing
+  async {
+    while true {
+      const e = await on.key_down(this)
+      const typing = ui.focused() != 0 && ui.focused().has(TextEdit)
+      const command = key_command(e.key, e.ctrl || e.meta, e.shift, typing)
+
+      if e.key == "Escape" && (menu_open() || state.shortcuts || state.palette ||
+        state.make_prefab_target != "")
+      {
+        box.command.commands.edit.escape()
+      } else if command != "" {
+        box.command.commands.run(command)
+      }
+    }
+  }
+
+  KeyActions keys()
+
+  MenuBackdrop backdrop(open: menu_open(), top: state.menu != "" ? skin.menu_h : 0)
+
+  MenuBar menubar()
+  ToolBar toolbar()
+  Divider line()
+
+  body {
+    const left = dock_panels(state.panels, "left").count() > 0
+    const right = dock_panels(state.panels, "right").count() > 0
+    const bottom = dock_panels(state.panels, "bottom").count() > 0
+
+    Layout: {direction: Row}
+    Item: {width: {mode: Grow, content_min: false}, height: {mode: Grow, content_min: false}}
+
+    left {
+      Layout: {direction: Row}
+      Item: {width: {mode: Fixed, value: left ? state.left_w + 5 : 0}, height: {mode: Grow}}
+
+      if left {
+        Dock dock(side: "left")
+        Splitter edge(command: "edit.resize left")
+      }
+    }
+
+    center {
+      Layout: {direction: Column}
+      Item: {width: {mode: Grow, content_min: false}, height: {mode: Grow, content_min: false}}
+
+      Viewports views()
+
+      bottom {
+        Layout: {direction: Column}
+        Item: {width: {mode: Grow, content_min: false},
+          height: {mode: Fixed, value: bottom ? state.bottom_h + 5 : 0}}
+
+        if bottom {
+          Splitter edge(vertical: false, command: "edit.resize bottom")
+          Dock dock(side: "bottom")
+        }
+      }
+    }
+
+    right {
+      Layout: {direction: Row}
+      Item: {width: {mode: Fixed, value: right ? state.right_w + 5 : 0}, height: {mode: Grow}}
+
+      if right {
+        Splitter edge(command: "edit.resize right")
+        Dock dock(side: "right")
+      }
+    }
+  }
+
+  Divider line_b()
+  StatusBar status()
+
+  floats {
+    const list = dock_panels(state.panels, "float")
+
+    Position: {0, 0, 0}
+    Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Top}
+    Layout: {}
+
+    for i in 0..list.count() {
+      FloatPanel "panel_{list[i].name}"(slot: list[i], layer: i)
+    }
+  }
+
+  DropHint hint(body: this.lookup("body"), center: this.lookup("body.center"))
+  DragGhost ghost()
+  AssetGhost asset_ghost()
+  ShortcutsDialog shortcuts()
+  ContextMenu popup()
+  CommandPalette palette()
+  MakePrefabDialog make_prefab()
+}
+
+ui {
+  Scene: {}
+
+  camera {
+    Position: {0, 0, 100}
+    Camera: {ortho: true, ortho_scale: 1}
+  }
+
+  for (w, surface) in windows {
+    if !surface.texture {
+      Workspace screen(window: w)
+    }
+  }
+
+  view {
+    View: {camera: camera, lighting: {enabled: false}, culling: {enabled: false}, order: 1000000}
+  }
+}

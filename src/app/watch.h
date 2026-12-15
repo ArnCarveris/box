@@ -86,6 +86,32 @@ void* box_file_read(
     int64_t max,
     int64_t *size);
 
+/** An entry of a folder */
+typedef struct box_file_entry_t {
+    char *name;     /**< Name of the entry in its folder, owned */
+    bool dir;       /**< The entry is a folder */
+    int64_t size;   /**< Bytes of a file, 0 for a folder */
+} box_file_entry_t;
+
+/** List the entries of a folder by name, without the entries . and .. and the hidden entries
+ * whose name starts with a dot.
+ *
+ * @param path The folder
+ * @param entries An initialized vector of box_file_entry_t that receives the entries, freed
+ * with box_file_list_free
+ * @return Whether the folder was read
+ */
+bool box_file_list(
+    const char *path,
+    ecs_vec_t *entries);
+
+/** Free the entries of box_file_list and the vector.
+ *
+ * @param entries The entries
+ */
+void box_file_list_free(
+    ecs_vec_t *entries);
+
 /** Register a kind of owner, such as the textures or the shaders of a world.
  *
  * @param world The world

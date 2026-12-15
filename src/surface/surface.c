@@ -892,6 +892,8 @@ void BoxSurfaceImport(
     ECS_META_COMPONENT(world, SurfaceStatus);
     ECS_META_COMPONENT(world, SurfaceSchedule);
     ECS_META_COMPONENT(world, SurfaceScheduleStatus);
+    ecs_add_id(world, ecs_id(SurfaceScheduleStatus), RuntimeState);
+    ecs_add_id(world, ecs_id(SurfaceStatus), RuntimeState);
     ECS_COMPONENT_DEFINE(world, SurfaceImpl);
     ecs_set_name_prefix(world, NULL);
 

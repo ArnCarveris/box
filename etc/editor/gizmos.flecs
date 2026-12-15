@@ -1,0 +1,232 @@
+// The gizmos a viewport draws over the scene: the transform gizmo of the active entity and a
+// box around what of a selected entity has no outline. They live in a scene of their own per
+// viewport, so nothing of them is in the scene that is edited, and each keeps its size on the
+// screen of its view. The view of the scene outlines the meshes of the selection.
+
+module box.editor
+
+using flecs.script
+using flecs.script.math
+using box.types
+using box.transform
+using box.geometry
+using box.material
+using box.picking
+using box.ui
+
+export const gizmo_hot: Rgb = {255, 214, 80}
+export const selection_color: Rgb = {255, 210, 140}
+export const selection_active: Rgb = {255, 166, 64}
+
+// The color of a handle of an axis
+fn axis_color(axis: i32) -> Rgb {
+  axis == 0 ? skin.axis_x : axis == 1 ? skin.axis_y : axis == 2 ? skin.axis_z : {220, 224, 232}
+}
+
+// The rotation that turns the Y axis of a shape into a gizmo axis
+fn axis_turn(axis: i32) -> vec3 {
+  axis == 0 ? {0, 0, -PI / 2} : axis == 2 ? {PI / 2, 0, 0} : {0, 0, 0}
+}
+
+// A handle of the transform gizmo of a viewport. Pressing it grabs the selection, dragging it
+// changes the selection, letting go makes the change
+template Handle : Hot {
+  prop view: i32 = 0
+  prop axis: i32 = 0
+
+  Cursor: {CursorMove}
+
+  async {
+    while true {
+      await on.press(this)
+      box.command.commands.edit.grab(view, axis)
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.drag(this)
+
+      if e.delta_x != 0 || e.delta_y != 0 {
+        box.command.commands.edit.drag()
+      }
+    }
+  }
+
+  async {
+    while true {
+      await on.release(this)
+      box.command.commands.edit.drop()
+    }
+  }
+}
+
+// An arrow along an axis that moves the selection along it, or with a cube for a head that
+// scales the selection along it
+template ArrowHandle : Handle {
+  prop cube: bool = false
+
+  const hot = hover || down || state.grab_axis == axis && state.grab_view == view
+  const color = hot ? gizmo_hot : axis_color(axis)
+  const t = axis_turn(axis)
+  const d: vec3 = {axis == 0 ? 1 : 0, axis == 1 ? 1 : 0, axis == 2 ? 1 : 0}
+
+  shaft {
+    Position: {d.x * 0.5, d.y * 0.5, d.z * 0.5}
+    Rotation: {t.x, t.y, t.z}
+    Cylinder: {segments: 10, length: 0.84, radius: hot ? 0.034 : 0.024}
+    Rgb: color
+  }
+
+  if cube {
+    head {
+      Position: {d.x * 0.95, d.y * 0.95, d.z * 0.95}
+      Box: {0.11, 0.11, 0.11}
+      Rgb: color
+    }
+  } else {
+    head {
+      Position: {d.x * 0.98, d.y * 0.98, d.z * 0.98}
+      Rotation: {t.x, t.y, t.z}
+      Cone: {segments: 16, length: 0.24, radius: 0.065, smooth: true}
+      Rgb: color
+    }
+  }
+
+  grip {
+    Position: {d.x * 0.55, d.y * 0.55, d.z * 0.55}
+    Rotation: {t.x, t.y, t.z}
+    Cylinder: {segments: 6, length: 0.9, radius: 0.07}
+    Rgb: color
+    Opacity: {0}
+  }
+}
+
+// A square between two axes that moves the selection in the plane across an axis, or scales it
+// along both axes
+template PlaneHandle : Handle {
+  const hot = hover || down || state.grab_axis == axis && state.grab_view == view
+  const across = axis - 4
+  const color = hot ? gizmo_hot : axis_color(across)
+  const o: f32 = 0.3
+
+  Position: {across == 0 ? 0 : o, across == 1 ? 0 : o, across == 2 ? 0 : o}
+  Box: {across == 0 ? 0.01 : 0.2, across == 1 ? 0.01 : 0.2, across == 2 ? 0.01 : 0.2}
+  Rgb: color
+  Opacity: {hot ? 0.8 : 0.45}
+}
+
+// A ring around an axis that rotates the selection around it
+template RingHandle : Handle {
+  const hot = hover || down || state.grab_axis == axis && state.grab_view == view
+  const color = hot ? gizmo_hot : axis_color(axis)
+  const t = axis_turn(axis)
+
+  Position: {0, 0, 0}
+  Rotation: {t.x, t.y, t.z}
+
+  ring {
+    Position: {0, 0, 0}
+    Torus: {segments: 96, rings: 8, radius: 1, tube: hot ? 0.034 : 0.024}
+    Rgb: color
+  }
+
+  grip {
+    Position: {0, 0, 0}
+    Torus: {segments: 32, rings: 4, radius: 1, tube: 0.07}
+    Rgb: color
+    Opacity: {0}
+  }
+}
+
+// The center of the gizmo: moves the selection in the plane of the screen, or scales it on
+// every axis
+template CenterHandle : Handle {
+  const hot = hover || down || state.grab_axis == axis && state.grab_view == view
+  const color: Rgb = hot ? gizmo_hot : {225, 228, 236}
+
+  Position: {0, 0, 0}
+
+  if state.tool == "scale" {
+    Box: {0.15, 0.15, 0.15}
+  } else {
+    Sphere: {segments: 16, radius: 0.075, smooth: true}
+  }
+
+  Rgb: color
+}
+
+// The transform gizmo of a viewport: follows the active entity and keeps its size on the
+// screen of the viewport
+template Gizmo {
+  prop view: i32 = 0
+
+  const e = state.active
+  const live = box.std.reflect.alive(e) && (e.has(Position) || e.has(WorldTransform))
+  const pose = box.transform.world(live ? e : 0)
+  const at: vec3 = {pose.position.x, pose.position.y, pose.position.z}
+
+  const size: f32 = max(point_unit(view, at) * gizmo_points(view), 0.0001)
+  const ring = state.tool == "rotate"
+
+  Position: {at.x, at.y, at.z}
+  Scale: {size, size, size}
+
+  if gizmo_local() {
+    const turn = basis_rotation(pose.basis)
+    Rotation: {turn.x, turn.y, turn.z}
+  }
+
+  if live && state.tool == "move" {
+    ArrowHandle x(view: view, axis: 0)
+    ArrowHandle y(view: view, axis: 1)
+    ArrowHandle z(view: view, axis: 2)
+    PlaneHandle yz(view: view, axis: 4)
+    PlaneHandle xz(view: view, axis: 5)
+    PlaneHandle xy(view: view, axis: 6)
+    CenterHandle all(view: view, axis: 3)
+  } else if live && state.tool == "scale" {
+    ArrowHandle x(view: view, axis: 0, cube: true)
+    ArrowHandle y(view: view, axis: 1, cube: true)
+    ArrowHandle z(view: view, axis: 2, cube: true)
+    PlaneHandle yz(view: view, axis: 4)
+    PlaneHandle xz(view: view, axis: 5)
+    PlaneHandle xy(view: view, axis: 6)
+    CenterHandle all(view: view, axis: 3)
+  } else if live && ring {
+    RingHandle x(view: view, axis: 0)
+    RingHandle y(view: view, axis: 1)
+    RingHandle z(view: view, axis: 2)
+  }
+}
+
+// The box around what of a selected entity the outline of its viewport leaves out: its UI
+// elements, texts and 2D shapes
+template SelectionBox {
+  prop e: entity = 0
+  prop view: i32 = 0
+  prop active: bool = false
+
+  const bounds = box.spatial.flat_bounds(e)
+  const lo = bounds.min
+  const hi = bounds.max
+
+  const w: f32 = hi.x - lo.x
+  const h: f32 = hi.y - lo.y
+  const d: f32 = hi.z - lo.z
+  const t: f32 = max(point_unit(view, {(lo.x + hi.x) / 2, (lo.y + hi.y) / 2,
+    (lo.z + hi.z) / 2}) * 1.1, 0.002)
+  const color: Rgb = active ? selection_active : selection_color
+
+  Position: {(lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2}
+
+  if bounds.valid && (w > 0 || h > 0 || d > 0) {
+    for i in 0..4 {
+      const a: f32 = i % 2 == 0 ? -0.5 : 0.5
+      const b: f32 = i < 2 ? -0.5 : 0.5
+      "x_{i}" { Position: {0, a * h, b * d}; Box: {w + t, t, t}; Rgb: color }
+      "y_{i}" { Position: {a * w, 0, b * d}; Box: {t, h + t, t}; Rgb: color }
+      "z_{i}" { Position: {a * w, b * h, 0}; Box: {t, t, d + t}; Rgb: color }
+    }
+  }
+}

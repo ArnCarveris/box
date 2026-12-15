@@ -1,0 +1,52 @@
+// Scene of the hierarchy e2e tests of the editor: the entity world with nested children in the
+// order they are declared, a prefab, a disabled entity and an anonymous entity.
+
+using box.transform
+using box.geometry
+using box.camera
+using box.view
+using box.surface
+
+window {
+  Surface: {width: 1280, height: 720, vsync: true}
+}
+
+camera {
+  Position: {0, 2, 6}
+  Camera: {fov: 60, aspect_ratio: 1.7777778}
+}
+
+view {
+  View: {
+    camera: camera,
+    clear: {enabled: true, color: {20, 20, 30, 255}}
+  }
+}
+
+world {
+  OrderedChildren
+
+  a {
+    a1 {}
+
+    a2 {
+      a21 {}
+    }
+  }
+
+  b {
+    Position: {0, 0, 0}
+  }
+
+  prefab shape {
+    Box: {1, 1, 1}
+  }
+
+  off {
+    flecs.core.Disabled
+  }
+
+  _ {
+    Position: {1, 0, 0}
+  }
+}

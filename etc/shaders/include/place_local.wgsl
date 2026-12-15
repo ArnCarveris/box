@@ -1,6 +1,9 @@
 // The vertex input of the mesh pipelines and the object position and normal of a vertex of a
 // parametric surface, shared by place.wgsl and shadow.wgsl. The includer declares
 // surface_assets for skin.wgsl.
+//
+// vertex is the index of the vertex in the page of the mesh pool, draw.x the first record of the
+// surface assets of its mesh and draw.y the baseVertex of the draw, which vertex_local subtracts.
 #pragma once
 #ifndef BOX_NO_SURFACES
 #include "skin.wgsl"
@@ -12,7 +15,13 @@ struct VertexIn {
     @location(1) normal: vec3f,
     @location(2) uv: vec2f,
     @location(3) slot: u32,
+    @location(8) draw: vec2u,
 };
+
+// The index of a vertex in its mesh.
+fn vertex_local(v: VertexIn) -> u32 {
+    return v.vertex - v.draw.y;
+}
 
 #ifndef BOX_NO_SURFACES
 struct PlacedLocal {

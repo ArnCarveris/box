@@ -522,6 +522,7 @@ void BoxProjectionImport(
     ECS_META_COMPONENT(world, ProjectedAnchor);
     ECS_META_COMPONENT(world, ProjectedBox);
     ECS_META_COMPONENT(world, ProjectedBounds);
+    ecs_add_id(world, ecs_id(ProjectedBounds), RuntimeState);
     ECS_TAG_DEFINE(world, ProjectedHidden);
     ecs_set_name_prefix(world, NULL);
     ecs_add_pair(world, ecs_id(ProjectedAnchor), EcsWith, ecs_id(Position));

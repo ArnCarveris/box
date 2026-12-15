@@ -1,0 +1,28 @@
+// The kinds of entities the hierarchy tells apart by their icons. Which entities it shows
+// follows from the queries of its items (panels/hierarchy.flecs).
+
+module box.editor
+
+using flecs.script
+using box.std
+using box.material
+
+// The template an entity is an instance of, 0 when it is not an instance
+fn instance_of(e: entity) -> entity {
+  e.target(flecs.script.ScriptTemplateRoot)
+}
+
+// The tint of the icon of a kind of entity
+fn kind_tint(kind: string) -> Rgb {
+  kind == "mesh" ? tint_mesh :
+  kind == "light" || kind == "sun" ? tint_light :
+  kind == "camera" || kind == "view" ? tint_camera :
+  kind == "ui" || kind == "text" ? tint_ui :
+  kind == "instance" || kind == "template" ? tint_template :
+  kind == "script" ? tint_script :
+  kind == "sound" ? tint_sound :
+  kind == "particles" || kind == "environment" ? tint_effect :
+  kind == "terrain" ? tint_terrain :
+  kind == "module" ? tint_module :
+  skin.muted
+}

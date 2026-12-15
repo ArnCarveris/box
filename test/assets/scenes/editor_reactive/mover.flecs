@@ -1,0 +1,7 @@
+using box.transform
+using box.geometry
+
+mover {
+  Position: {1, 0, 0}
+  Box: {2, 2, 2}
+}

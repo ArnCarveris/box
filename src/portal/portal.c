@@ -49,8 +49,10 @@ void BoxPortalImport(
     ECS_META_COMPONENT(world, VisOccluder);
     ECS_META_COMPONENT(world, PortalSensor);
     ECS_META_COMPONENT(world, PortalStatus);
+    ecs_add_id(world, ecs_id(PortalStatus), RuntimeState);
     ECS_META_COMPONENT(world, PortalTreeEntry);
     ECS_META_COMPONENT(world, PortalTree);
+    ecs_add_id(world, ecs_id(PortalTree), RuntimeState);
 
     box_portal_shapes_import(world);
     box_portal_owners_import(world);

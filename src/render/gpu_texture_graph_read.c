@@ -90,6 +90,7 @@ static void* box_gpu_tg_texels(
  * @param encoder The encoder
  * @param r The readback
  * @param texture The texture, level 0 is copied
+ * @param layer Array layer copied
  * @param format Its format
  * @param offset First column and row copied
  * @param width Width copied
@@ -100,6 +101,7 @@ static void box_gpu_tg_copy(
     WGPUCommandEncoder encoder,
     box_gpu_tg_read_t *r,
     WGPUTexture texture,
+    uint32_t layer,
     WGPUTextureFormat format,
     uint32_t offset,
     uint32_t width,
@@ -117,7 +119,7 @@ static void box_gpu_tg_copy(
     box_gpu_encoder_copy_texture_to_buffer(encoder,
         &(WGPUTexelCopyTextureInfo){
             .texture = texture,
-            .origin = { offset, offset, 0 },
+            .origin = { offset, offset, layer },
             .aspect = WGPUTextureAspect_All
         },
         &(WGPUTexelCopyBufferInfo){
@@ -342,7 +344,7 @@ void box_gpu_tg_copies(
                 ? ev->textures[r->read.index] : NULL;
             if (p) {
                 uint32_t apron = graph->desc.apron;
-                box_gpu_tg_copy(gpu, encoder, r, p->texture, p->format, apron,
+                box_gpu_tg_copy(gpu, encoder, r, p->texture, p->layer, p->format, apron,
                     p->width - 2 * apron, p->height - 2 * apron);
             }
 
@@ -351,10 +353,8 @@ void box_gpu_tg_copies(
 
         tex = ev || graph->written ? box_gpu_texture_get(gpu, graph->handle) : NULL;
         if (tex) {
-            box_gpu_tg_copy(gpu, encoder, r, tex->texture,
-                box_gpu_tg_image_format(graph->desc.format), 0,
-                wgpuTextureGetWidth(tex->texture),
-                wgpuTextureGetHeight(tex->texture));
+            box_gpu_tg_copy(gpu, encoder, r, tex->texture, tex->layer,
+                box_gpu_tg_image_format(graph->desc.format), 0, tex->width, tex->height);
         }
     }
 }

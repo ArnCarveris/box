@@ -2,8 +2,9 @@
  * @file box/command.h
  * @brief Box commands for the flecs script shell, as script functions in box.command.commands.
  *
- * box.command registers the logs command; box.input, box.picking, box.surface, box.fps,
- * box.editor and box.audio import it and add their own. Sessions, parsing and builtins (ls, get,
+ * box.command registers the logs, script_load, script_unload and run commands; box.input,
+ * box.picking, box.surface, box.fps and box.audio import it and add their own. A script adds
+ * a command by declaring a function in the module box.command.commands. Sessions, parsing and builtins (ls, get,
  * set, query, ...) are the flecs shell's; box commands are searched first and override them.
  *
  * Sessions are opened with ecs_shell_session_init and run with ecs_shell_run, or remotely
@@ -24,6 +25,9 @@ extern "C" {
 
 /** Path of the scope that holds the box commands */
 #define BOX_COMMAND_SCOPE "box.command.commands"
+
+/** Width of the lines the script edit commands write values on, as the editor saves them */
+#define BOX_COMMAND_EDIT_WIDTH (100)
 
 /** Most steps of a cursor walk (mouse_sweep, mouse_drag, action_drag) */
 #define BOX_COMMAND_STEPS_MAX (1000)
@@ -146,6 +150,15 @@ char* box_command_resource_file(
 char* box_command_format(
     const ecs_world_t *world,
     const ecs_value_t *value);
+
+/** Load the scripts of etc/commands, found in the working directory or an ancestor, as managed
+ * scripts. A function such a script declares in the module box.command.commands is a command.
+ * BoxImport calls it once every module of box is imported.
+ *
+ * @param world The world
+ */
+void box_command_scripts_load(
+    ecs_world_t *world);
 
 #ifdef __cplusplus
 }

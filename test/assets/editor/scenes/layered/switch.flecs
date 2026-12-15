@@ -1,0 +1,13 @@
+// A template with state, that the template of a later include derives from
+
+using box.transform
+using box.geometry
+
+template Switch {
+  mut on: bool = false
+
+  base {
+    Position: {0, 0.05, 0}
+    Box: {0.4, 0.1, 0.4}
+  }
+}

@@ -12,6 +12,7 @@
 #include "gpu_bake.h"
 #include "gpu_batch.h"
 #include "gpu_debug.h"
+#include "gpu_outline.h"
 #include "gpu_draw.h"
 #include "reflect.h"
 #include "packet_atmosphere.h"
@@ -678,7 +679,6 @@ static void box_gpu_render(
 
     box_gpu_texture_graphs_evaluate(gpu, packet);
     box_gpu_terrain_heights(gpu, packet);
-    box_gpu_skin_palettes(gpu, packet);
     box_gpu_texture_mips(gpu, packet);
     box_gpu_terrain_samples(gpu, packet);
     box_gpu_copy(gpu, packet);
@@ -698,6 +698,7 @@ static void box_gpu_render(
     box_gpu_star_fields_begin(gpu);
     box_gpu_planets_begin(gpu);
     box_gpu_debug_begin(gpu);
+    box_gpu_outline_begin(gpu);
     box_gpu_grass_begin(gpu, packet);
     box_gpu_frame_submit(gpu);
     box_gpu_bake_capture(gpu, packet);
@@ -1050,6 +1051,7 @@ static void box_gpu_fini(
 
     box_gpu_pipeline_set_fini(&gpu->blits);
     box_gpu_pipelines_fini(gpu);
+    box_gpu_capture_writer_fini(gpu);
     box_gpu_layout_fini(gpu);
     BOX_GPU_RELEASE(gpu->blit_pipeline_layout, wgpuPipelineLayoutRelease);
     BOX_GPU_RELEASE(gpu->blit_layout, wgpuBindGroupLayoutRelease);

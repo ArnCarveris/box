@@ -449,6 +449,15 @@ void PointShadow_range_culls_casters(void) {
     ecs_entity_t light, slab;
     ecs_world_t *world = point_scene(&light, &slab);
     test_bool(box_render_shadow_cache(world, false), true);
+    ecs_iter_t vit = ecs_each(world, View);
+    while (ecs_each_next(&vit)) {
+        View *views = ecs_field(&vit, View, 0);
+        int32_t i;
+        for (i = 0; i < vit.count; i ++) {
+            views[i].culling.bounds = false;
+        }
+    }
+
     point_box(world, (vec3){40, 6, 0}, (vec3){1, 0.1f, 1});
     unsigned char *px = point_capture(world, "point_cull.png");
     test_assert(point_red(px, 32, 32) < POINT_DARK);
@@ -554,7 +563,9 @@ void PointShadow_draws_per_light(void) {
     box_render_gpu_options_t options;
     ecs_world_t *world = point_world(false);
     test_bool(box_render_shadow_cache(world, false), true);
-    point_view(world, 4, true, NULL);
+    ecs_entity_t view = point_view(world, 4, true, NULL);
+    ecs_get_mut(world, view, View)->culling.bounds = false;
+    ecs_modified(world, view, View);
     point_light(world, (vec3){0, 10, 0}, 20, 60 * GLM_PIf);
     point_box(world, (vec3){0, 6, 0}, (vec3){1, 0.1f, 1});
     point_warm(world);

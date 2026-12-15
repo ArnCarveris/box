@@ -1,0 +1,27 @@
+// A template that the scene includes and makes an instance of
+
+using box.transform
+using box.geometry
+
+template Post {
+  prop height: f32 = 2
+
+  pole {
+    Position: {0, height / 2, 0}
+    Box: {0.1, height, 0.1}
+  }
+
+  cap {
+    Position: {0, height, 0}
+    Box: {0.3, 0.1, 0.3}
+  }
+}
+
+template Fence : Post {
+  for i in 0..3 {
+    "rail_{i}" {
+      Position: {i * 0.5, height * 0.5, 0}
+      Box: {0.5, 0.05, 0.05}
+    }
+  }
+}

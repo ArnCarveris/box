@@ -1,7 +1,7 @@
 /**
  * @file Skin.c
- * @brief Tests for Skin: the bake of a rig into one mesh bound to bones, the poses of its
- * instances sampled on the CPU, the fades between clips and the fused surfaces of its shapes.
+ * @brief Tests for Skin: the bake of a rig into one mesh bound to bones, the clips sampled into
+ * poses, the fades between clips and the fused surfaces of its shapes.
  */
 
 #include <box.h>
@@ -123,8 +123,7 @@ void Skin_bakes_one_mesh(void) {
     test_int(mesh->index_count, 72);
     test_assert(mesh->data != NULL);
     test_assert(mesh->data_upper != NULL);
-    test_assert(mesh->skinned);
-    test_int(mesh->surface_asset_count, 0);
+    test_assert(mesh->surface_assets != NULL);
 
     ecs_fini(world);
 }
@@ -205,38 +204,38 @@ void Skin_bounds_cover_clips(void) {
     ecs_fini(world);
 }
 
-void Skin_pose_sampled_on_cpu(void) {
+void Skin_poses_sampled(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     test_int(ecs_script_run(world, "skin", skin_script, NULL), 0);
     ecs_progress(world, 0.1f);
-    ecs_progress(world, 0.1f);
 
-    ecs_entity_t a = ecs_lookup(world, "a");
-    ecs_entity_t b = ecs_lookup(world, "b");
-    const SkinPose *pa = ecs_get(world, a, SkinPose);
-    const SkinPose *pb = ecs_get(world, b, SkinPose);
-    test_assert(pa != NULL && pb != NULL);
-    test_assert(pa->offset >= 0 && pb->offset >= 0);
-    test_assert(pa->offset != pb->offset);
-    test_int(pa->bones, 2);
-    test_int(pb->bones, 2);
+    const ShapeMesh *sm = ecs_get(world, ecs_lookup(world, "a"), ShapeMesh);
+    const box_mesh_t *mesh = box_mesh_cache_get(box_mesh_cache_of(world), sm->mesh);
+    test_assert(mesh != NULL);
+    const vec4 *assets = mesh->surface_assets;
+    test_assert(assets[0][0] == 2.0f);
+    test_assert(assets[0][1] == 2.0f);
+    int32_t first = (int32_t)assets[1][0], frames = (int32_t)assets[1][1];
+    test_int(first, 3);
+    test_int(frames, 61);
+    test_assert(assets[1][2] == 2.0f);
+    test_int((int32_t)assets[2][0], 3 + 61 * 2 * 3);
+    test_int((int32_t)assets[2][1], 31);
+    test_assert(assets[2][2] == 1.0f);
+    test_int(mesh->surface_asset_count, 3 + 61 * 2 * 3 + 31 * 2 * 3);
 
-    int32_t count = 0;
-    const vec4 *palettes = box_skin_palettes(world, &count, NULL);
-    test_assert(palettes != NULL);
-    test_assert(count >= 2 * 2 * BOX_SKIN_ROWS);
-
-    const vec4 *ra = &palettes[pa->offset], *rb = &palettes[pb->offset];
-    float ta = ecs_get(world, a, Animator)->time, tb = ecs_get(world, b, Animator)->time;
-    test_assert(ra[0][0] == 1.0f && ra[0][3] == 0.0f);
-    test_assert(ra[1][1] == 1.0f && ra[1][3] == 0.0f);
-    test_assert(ra[2][2] == 1.0f && ra[2][3] == 0.0f);
-    test_assert(ra[3][0] == 1.0f && ra[3][3] == 0.0f);
-    test_assert(fabsf(ra[4][3] - 2.0f * ta) < 1e-4f);
-    test_assert(ra[5][2] == 1.0f && ra[5][3] == 0.0f);
-    test_assert(fabsf(rb[4][3] - 2.0f * tb) < 1e-4f);
-    test_assert(tb > ta + 0.9f);
+    int32_t f;
+    for (f = 0; f < frames; f ++) {
+        const vec4 *root = &assets[first + f * 6];
+        const vec4 *arm = &assets[first + f * 6 + 3];
+        float lift = 4.0f * (float)f / 60.0f;
+        test_assert(root[0][0] == 1.0f && root[0][3] == 0.0f);
+        test_assert(root[1][1] == 1.0f && root[1][3] == 0.0f);
+        test_assert(arm[0][0] == 1.0f && arm[0][3] == 0.0f);
+        test_assert(fabsf(arm[1][3] - lift) < 1e-4f);
+        test_assert(arm[2][2] == 1.0f && arm[2][3] == 0.0f);
+    }
 
     ecs_fini(world);
 }
@@ -262,41 +261,43 @@ void Skin_animator_writes_no_components(void) {
 
     test_int(children, 0);
 
-    ecs_remove(world, a, Animator);
-    ecs_progress(world, 0.25f);
-    test_assert(!ecs_has(world, a, SkinPose));
-    test_assert(ecs_has(world, b, SkinPose));
+    box_animator_playback_t playback;
+    test_assert(box_animator_playback(world, b, &playback));
+    test_assert(playback.clip == ecs_lookup(world, "wave"));
+    test_assert(fabsf(playback.phase - 1.5f) < 1e-5f);
+    test_assert(playback.rate == 1.0f);
+    test_assert(playback.duration == 2.0f);
+    test_assert(playback.from == 0);
 
     ecs_fini(world);
 }
 
-void Skin_fade_blends_clips(void) {
+void Skin_fade_from_clip(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     test_int(ecs_script_run(world, "skin", skin_script, NULL), 0);
     ecs_entity_t a = ecs_lookup(world, "a");
-    ecs_set(world, a, Animator, {.clip = ecs_lookup(world, "wave"), .speed = 0});
+    ecs_set(world, a, Animator, {.clip = ecs_lookup(world, "wave"), .speed = 1});
     ecs_progress(world, 0.125f);
     ecs_progress(world, 0.125f);
-
-    int32_t count = 0;
-    const SkinPose *p = ecs_get(world, a, SkinPose);
-    test_assert(p != NULL && p->offset >= 0);
-    int32_t offset = p->offset;
-    test_assert(fabsf(box_skin_palettes(world, &count, NULL)[offset + 4][3]) < 1e-5f);
+    float time = ecs_get(world, a, Animator)->time;
 
     ecs_set(world, a, Animator, {.clip = ecs_lookup(world, "hold"), .speed = 1});
     ecs_progress(world, 0.125f);
-    ecs_progress(world, 0.125f);
-    float y = box_skin_palettes(world, &count, NULL)[offset + 4][3];
-    test_assert(y > 0.2f && y < 3.8f);
-    test_assert(ecs_get(world, a, SkinPose)->from != NULL);
+    double now = box_game_time(world);
+
+    box_animator_playback_t playback;
+    test_assert(box_animator_playback(world, a, &playback));
+    test_assert(playback.clip == ecs_lookup(world, "hold"));
+    test_assert(playback.from == ecs_lookup(world, "wave"));
+    test_flt(playback.from_time, time);
+    test_assert(fabs(playback.switched - now) < 1e-6);
+    test_assert(ecs_get(world, a, Animator)->time > 0.0f);
 
     ecs_progress(world, 0.125f);
-    ecs_progress(world, 0.125f);
-    ecs_progress(world, 0.125f);
-    test_assert(fabsf(box_skin_palettes(world, &count, NULL)[offset + 4][3] - 4.0f) < 1e-4f);
-    test_assert(ecs_get(world, a, SkinPose)->from == NULL);
+    test_assert(box_animator_playback(world, a, &playback));
+    test_assert(playback.from == ecs_lookup(world, "wave"));
+    test_assert(fabs(playback.switched - now) < 1e-6);
 
     ecs_fini(world);
 }

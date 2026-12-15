@@ -17,6 +17,10 @@
 /** Most rounds of resuming tasks after the events of one call */
 #define BOX_UI_PROGRESS_MAX (16)
 
+/** Passes of the tasks a held event waits for its target to wait again, and a resolved target is
+ * held for: a task resolved in a pass resumes in that pass or the next one */
+#define BOX_UI_HELD_PASSES (2)
+
 /** What a script task waits for */
 typedef enum box_ui_wait_kind_t {
     BoxUiWaitChange,   /**< on.change */
@@ -31,6 +35,14 @@ typedef struct box_ui_wait_ctx_t {
     box_ui_state_t *st;      /**< The module state */
     box_ui_wait_kind_t kind; /**< What the function waits for */
 } box_ui_wait_ctx_t;
+
+/** An on.change or on.submit event of a target, or a target and kind an event resolved */
+typedef struct box_ui_held_t {
+    ecs_entity_t target;     /**< Entity the event is for */
+    box_ui_wait_kind_t kind; /**< What the event is */
+    UiChangeEvent event;     /**< The event, unused for a resolved target */
+    int32_t passes;          /**< Passes of the tasks it was kept through */
+} box_ui_held_t;
 
 /** A script task waiting in ui.delay */
 typedef struct box_ui_timer_t {
@@ -50,17 +62,30 @@ typedef struct box_ui_key_t {
     bool meta;   /**< A super key is held */
 } box_ui_key_t;
 
-/** Private state of a TextEdit: the parts the engine built and what the last sync saw */
+/** The undo history of a TextEdit, defined in ui/text_edit.h */
+typedef struct box_ui_edit_history_t box_ui_edit_history_t;
+
+/** Private state of a TextEdit: the parts the engine built, its undo history and what the last
+ * sync saw */
 typedef struct TextEditState {
-    ecs_entity_t content;   /**< The ClipChildren element the text scrolls in */
-    ecs_entity_t text;      /**< The Text */
-    ecs_entity_t selection; /**< The selection Rect */
-    ecs_entity_t caret;     /**< The caret Rect */
-    double blink;           /**< Frame clock seconds the caret blink last restarted */
-    bool focused;           /**< The entity had the focus at the last sync */
-    bool dirty;             /**< The entity waits in box_ui_state_t.edit_dirty for a sync */
-    bool added_layout;      /**< The engine added the Layout of the entity */
-    bool added_cursor;      /**< The engine added the Cursor of the entity */
+    ecs_entity_t content;       /**< The ClipChildren element the text scrolls in */
+    ecs_entity_t text;          /**< The Text */
+    ecs_entity_t selection;     /**< The selection Rect, of the first line of a selection of
+                                 *   several lines */
+    ecs_entity_t selection_mid; /**< The selection Rect of the lines between, 0 until the edit
+                                 *   is multiline */
+    ecs_entity_t selection_end; /**< The selection Rect of the last line, 0 until then */
+    ecs_entity_t caret;         /**< The caret Rect */
+    box_ui_edit_history_t *history; /**< Undo history, NULL before the first change */
+    double blink;               /**< Frame clock seconds the caret blink last restarted */
+    float goal_x;               /**< X of the caret where the vertical moves started */
+    float scroll_max[2];        /**< Largest scroll and scroll_y at the last sync */
+    bool goal;                  /**< The last move was vertical, so goal_x holds */
+    bool reveal;                /**< The next sync scrolls the caret into view */
+    bool focused;               /**< The entity had the focus at the last sync */
+    bool dirty;                 /**< The entity waits in box_ui_state_t.edit_dirty for a sync */
+    bool added_layout;          /**< The engine added the Layout of the entity */
+    bool added_cursor;          /**< The engine added the Cursor of the entity */
 } TextEditState;
 
 extern ECS_COMPONENT_DECLARE(TextEditState);
@@ -73,6 +98,10 @@ struct box_ui_state_t {
     ecs_query_t *focusables;     /**< Entities with Focusable */
     ecs_query_t *scopes;         /**< Entities with FocusScope */
     box_waiters_t waiters;       /**< Tasks of the on.* functions, by box_ui_wait_kind_t */
+    ecs_vec_t resolved;          /**< box_ui_held_t, the targets and kinds an event resolved a
+                                  *   waiter of in the last BOX_UI_HELD_PASSES passes */
+    ecs_vec_t held;              /**< box_ui_held_t, events that reached an ancestor of their
+                                  *   widget in resolved before its task waited again */
     ecs_vec_t timers;            /**< box_ui_timer_t of ui.delay */
     ecs_vec_t text;              /**< char of the text KeyCapture took this frame, terminated */
     ecs_vec_t paste;             /**< char of the paste KeyCapture took this frame, terminated */
@@ -99,7 +128,7 @@ struct box_ui_state_t {
     ecs_entity_t edit_press;     /**< TextEdit a held left press selects in, 0 for none */
     int32_t edit_clicks;         /**< Clicks of that press: 1, 2 for words, 3 for everything */
     int32_t edit_word[2];        /**< Byte range of the word a double click selected */
-    float edit_pointer;          /**< X of the pointer of the press in its content element */
+    vec2 edit_pointer;           /**< The pointer of the press in its content element */
     ecs_entity_t edit_click;     /**< TextEdit the last left press went to */
     double edit_click_time;      /**< Frame clock seconds of that press */
     vec2 edit_click_at;          /**< Window point of that press */
@@ -274,6 +303,17 @@ int32_t box_ui_deliver(
     ecs_entity_t type,
     const void *value);
 
+/** Deliver the held events to the targets that wait again, keep those whose task may still
+ * resume, and forget the resolved targets after BOX_UI_HELD_PASSES passes of the tasks. Only a
+ * flush after a pass counts: a flush inside a task, where no task resumes, keeps them as they are.
+ *
+ * @param st The module state
+ * @param pass Whether tasks resumed since the last flush
+ */
+void box_ui_events_flush(
+    box_ui_state_t *st,
+    bool pass);
+
 /** Resume the tasks whose futures were resolved, unless called from inside a task, and again
  * while that resumes tasks: a resumed task that calls focus() resolves on.blur and on.focus, and
  * flecs leaves the tasks they resume to the next progress inside a task.
@@ -324,14 +364,16 @@ void box_ui_activation_import(
     ecs_world_t *world,
     ecs_entity_t ui);
 
-/** Register TextEdit, TextEditStatus, their hooks, observer and update system.
+/** Register TextEdit, TextEditStatus, their hooks, observer and update system, and ui.select.
  *
  * @param world The world
  * @param st The module state
+ * @param ui The flecs.script.ui scope
  */
 void box_ui_text_edit_import(
     ecs_world_t *world,
-    box_ui_state_t *st);
+    box_ui_state_t *st,
+    ecs_entity_t ui);
 
 /** Insert the text and the paste KeyCapture took this frame into the focused TextEdit.
  *
@@ -354,6 +396,30 @@ void box_ui_text_edit_key(
     box_ui_state_t *st,
     ecs_entity_t e,
     const box_ui_key_t *evt);
+
+/** Check whether a TextEdit takes Tab, a multiline one with tab stops that is not read only.
+ *
+ * @param world The world
+ * @param e The entity, 0 for none
+ * @return Whether Tab edits it rather than moving the focus
+ */
+bool box_ui_text_edit_tabs(
+    const ecs_world_t *world,
+    ecs_entity_t e);
+
+/** Scroll the multiline TextEdit a wheel movement is over.
+ *
+ * @param world The world
+ * @param st The module state
+ * @param src The wheel event, its delta is the wheel offset
+ * @param pick The pick at the cursor of the event
+ * @return Whether it scrolled a TextEdit, which keeps the wheel from the scripts
+ */
+bool box_ui_text_edit_scroll(
+    ecs_world_t *world,
+    box_ui_state_t *st,
+    const EcsScriptMouseEvent *src,
+    const box_pick_t *pick);
 
 /** Place the caret or select in a TextEdit for a pointer event after the press focused it.
  *

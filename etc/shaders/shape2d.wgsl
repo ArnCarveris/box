@@ -473,10 +473,15 @@ fn fogged(out: vec4f, f: VertexOut) -> vec4f {
 // Depth of a fragment lifted over the coplanar elements of its tree drawn before it. The layers
 // of a group lie on one plane (plane_position), so the lift needs to clear only the precision of
 // the depth; other coplanar elements of a tree are each off by the rounding of their transform.
+// A floating element, with the top bit of its rank set, is nearest in an orthographic view, so it
+// draws over everything the view drew before it and under the floating elements drawn after it.
 fn ranked_depth(depth: f32, rank: u32) -> f32 {
+    let ortho = view.lights.w == 1u;
+    let order = rank & 0x7fffffffu;
     let slope = max(abs(dpdx(depth)), abs(dpdy(depth)));
-    let part = select(rank_depth, 0.0, view.lights.w == 1u);
-    return depth + f32(rank) * (rank_slope * slope + part * depth);
+    let part = select(rank_depth, 0.0, ortho);
+    let lifted = depth + f32(order) * (rank_slope * slope + part * depth);
+    return select(lifted, 1.0, ortho && rank >= 0x80000000u);
 }
 
 @fragment fn fs(f: VertexOut) -> FragmentOut {

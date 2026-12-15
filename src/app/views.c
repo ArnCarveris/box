@@ -171,7 +171,7 @@ static ecs_entity_t box_app_view(
                 }
             }
 
-            if (visible && ecs_is_alive(world, v[i].camera) &&
+            if (visible && v[i].camera && ecs_is_alive(world, v[i].camera) &&
                 ecs_has(world, v[i].camera, Camera) &&
                 (!fallback || box_view_compare(v[i].order, e, order, fallback) < 0))
             {

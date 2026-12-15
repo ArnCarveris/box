@@ -1,0 +1,94 @@
+// The inspector panel: the header of the active entity and a section for each of its
+// components, or the settings of the scene when the Scene row is selected.
+
+// It comes after the sections of particular components, such as the Interaction section.
+
+module box.editor
+
+using flecs.script
+using flecs.script.math
+using flecs.script.shell.commands.core
+using flecs.script.shell.commands.script
+using box.std
+using box.types
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.ui
+
+// The inspector. Besides the changes the editor makes, it follows the components that are
+// added to or removed from the entity in other ways, such as by the console. While a prefab is
+// edited it stays on the part of the prefab when a change of the prefab makes its instance again
+template InspectorPanel {
+  Layout: {direction: Column}
+  Item: {width: {mode: Grow, content_min: false}, height: {mode: Grow}}
+
+  const alive = reflect.alive(state.active)
+  const held = !alive && state.prefab_edit != "" ? edit_target_of(state.active_path) : 0
+  const e = alive ? edit_target(state.active) : held != 0 ? held : state.active
+  const shown = alive || held != 0
+
+  if state.prefab_edit != "" {
+    PrefabBanner editing()
+  }
+
+  if state.scene_selected {
+    SceneInspector scene()
+  } else if shown {
+    const ids = component_ids(e)
+    const statuses = ids.map((c) -> { prefab_status(e, c) })
+    const states: string[] = [prefab_status(e, Position), prefab_status(e, Rotation),
+      prefab_status(e, Scale)]
+    const inst = instance_root(e)
+    const def = object_prefab(e)
+
+    EntityHeader entity(e: e)
+
+    if state.prefab_edit == "" && (inst != 0 || def) {
+      PrefabInfo prefab(e: e, prefab: prefab_of(inst), part: inst != e,
+        overrides: inst == e ? prefab_overrides(e).count() : 0, users: def ? prefab_users(e) : -1)
+    }
+
+    if state.selection.count() > 1 {
+      many {
+        Layout: {direction: Row, v: Middle, padding: {0, 6, 10, 10}, spacing: 6}
+        Item: {width: {mode: Grow}}
+        Icon glyph(name: "info", size: 13, color: skin.accent_soft)
+        Label text(text: "{state.selection.count()} selected, showing the active entity",
+          size: skin.small, color: skin.muted)
+      }
+    }
+
+    Divider line_top()
+
+    ScrollArea list() {
+      if e.has(WorldTransform) || e.has(Position) {
+        TransformSection transform(e: e, states: states)
+      }
+
+      for i in 0..ids.count() {
+        if reflect.id(ids[i]) == "box.interaction.Interaction" {
+          InteractionSection "section_{i}"(e: e)
+        } else {
+          ComponentSection "section_{i}"(e: e, component: ids[i], status: statuses[i])
+        }
+      }
+
+      if has_surface(e) {
+        MaterialSection material(e: e)
+      }
+
+      ComponentAdder add(e: e)
+    }
+  } else {
+    empty {
+      Layout: {direction: Column, h: Center, padding: {40, 0, 12, 12}, spacing: 10}
+      Item: {width: {mode: Grow}}
+      Icon glyph(name: "inspector", size: 32, color: skin.edge)
+      Label hint(text: "Select an entity to inspect it", color: skin.faint)
+    }
+  }
+}

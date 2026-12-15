@@ -773,6 +773,11 @@ static void box_gpu_wgsl_reflect(
     int32_t f, g;
     ecs_map_init(&w.fn_names, NULL);
     ecs_map_init(&w.var_names, NULL);
+    ecs_vec_init_t(NULL, &w.tokens, box_gpu_wgsl_token_t, 0);
+    ecs_vec_init_t(NULL, &w.fns, box_gpu_wgsl_fn_t, 0);
+    ecs_vec_init_t(NULL, &w.vars, box_gpu_wgsl_var_t, 0);
+    ecs_vec_init_t(NULL, &w.calls, int32_t, 0);
+    ecs_vec_init_if_t(entries, box_gpu_shader_entry_t);
     box_gpu_wgsl_tokenize(&w, code);
     box_gpu_wgsl_declarations(&w);
     box_gpu_wgsl_bodies(&w);

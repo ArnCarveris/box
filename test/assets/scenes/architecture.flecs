@@ -1,0 +1,77 @@
+using box.transform
+using box.geometry
+using box.material
+using box.camera
+using box.view
+using box.light
+
+camera {
+  Position: {0, 4.2, 10.5}
+  Rotation: {-0.3, 0, 0}
+  Camera: {fov: 50}
+}
+
+main_view {
+  View: {camera: camera, clear: {enabled: true, color: {120, 160, 210, 255}},
+    shadows: {enabled: true}}
+}
+
+sun {
+  Rotation: {0.9, 2.5, 0}
+  DirectionalLight: {intensity: 3}
+  Rgb: {255, 240, 220}
+}
+
+sky {
+  AmbientLight: {intensity: 0.4}
+}
+
+ground {
+  Position: {0, -0.1, 0}
+  Box: {18, 0.2, 10}
+  Rgb: {120, 140, 100}
+}
+
+gate {
+  Position: {-4.5, 1.25, -1.5}
+  Arch: {2, 2.5, 0.6, opening: 0.6}
+  Rgb: {190, 170, 140}
+}
+
+gothic {
+  Position: {-1.5, 1.5, -1.5}
+  Arch: {2, 3, 0.6, opening: 0.55, spring: 0.45, style: ArchPointed}
+  Rgb: {170, 160, 150}
+}
+
+window {
+  Position: {1.5, 1.25, -1.5}
+  Arch: {2, 2.5, 0.4, opening: 0.4, spring: 0.6, sill: 0.35}
+  Rgb: {200, 150, 120}
+}
+
+door {
+  Position: {4.5, 1.25, -1.5}
+  Arch: {2, 2.5, 0.4, opening: 0.45, spring: 0.7, style: ArchFlat}
+  Rgb: {160, 120, 90}
+}
+
+bridge {
+  Position: {-3.5, 0.75, 2.5}
+  Arch: {5, 1.5, 1.2, opening: 0.7, spring: 0.05}
+  Rgb: {150, 150, 155}
+}
+
+steps {
+  Position: {1, 0.75, 2.5}
+  Rotation: {0, -0.5, 0}
+  Stairs: {1.5, 1.5, 2, steps: 6}
+  Rgb: {180, 175, 165}
+}
+
+flight {
+  Position: {4.5, 1, 2.5}
+  Rotation: {0, 0.6, 0}
+  Stairs: {1.2, 2, 2.5, steps: 8, soffit: true}
+  Rgb: {200, 190, 170}
+}

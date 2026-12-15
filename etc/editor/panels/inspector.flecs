@@ -1,0 +1,1379 @@
+// The inspector panel: the active entity as a header with its name and where it comes from, a
+// transform section, a section for every other component with an editor for every member, and
+// the Material section of a shape or a material.
+//
+// An edit goes to the script that declares the entity and into the undo history; a drag shows
+// its change in the world while it lasts. A value a script computes cannot be edited.
+
+module box.editor
+
+using flecs.script
+using flecs.script.math
+using flecs.script.shell.commands.core
+using flecs.script.shell.commands.script
+using box.std
+using box.types
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.ui
+
+// One row of a section: a member, a struct of up to four numbers on one row (parts), a color,
+// or the title of a nested struct (group)
+struct PropRow(path: string, label: string, depth: i32, kind: string, type: entity, parts: string[])
+
+// Whether a kind of member is a number
+fn numeric_kind(kind: string) -> bool {
+  kind == "float" || kind == "int" || kind == "uint"
+}
+
+// Whether a struct is a color: numbers named r, g and b, and maybe a
+fn color_type(type: entity) -> bool {
+  const names = reflect.members(type).map((m) -> { m.name })
+  (names.count() == 3 || names.count() == 4) && names[0] == "r" && names[1] == "g" &&
+    names[2] == "b" && reflect.members(type).all((m) -> { m.kind == "int" || m.kind == "uint" })
+}
+
+// Whether a struct is a few numbers that fit on one row, like a position
+fn prop_compact(type: entity) -> bool {
+  const members = reflect.members(type)
+  members.count() > 0 && members.count() <= 4 &&
+    members.all((m) -> { m.count <= 1 && m.name.len() <= 2 && numeric_kind(m.kind) })
+}
+
+// The kind of row for a member of a type
+fn row_kind(kind: string, type: entity) -> string {
+  kind == "struct" && color_type(type) ? "color" : kind == "struct" && prop_compact(type) ?
+    "parts" : kind
+}
+
+// Append the rows of the members of a struct
+fn prop_walk(out: PropRow[], type: entity, path: string, depth: i32) -> PropRow[] {
+  const none: string[] = []
+  mut rows = out
+
+  for m in reflect.members(type) {
+    const p = path == "" ? m.name : "{path}.{m.name}"
+    const kind = row_kind(m.kind, m.type)
+
+    if m.count > 1 && m.kind == "entity" {
+      for i in 0..m.count {
+        rows.push({path: "{p}[{i}]", label: "{m.name} {i + 1}", depth: depth, kind: "entity",
+          type: m.type, parts: none})
+      }
+    } else if m.count > 1 {
+      rows.push({path: p, label: m.name, depth: depth, kind: "expr", type: m.type, parts: none})
+    } else if kind == "parts" {
+      rows.push({path: p, label: m.name, depth: depth, kind: kind, type: m.type,
+        parts: reflect.members(m.type).map((k) -> { k.name })})
+    } else if kind == "struct" && depth < 4 {
+      rows.push({path: p, label: m.name, depth: depth, kind: "group", type: m.type, parts: none})
+      rows = prop_walk(rows, m.type, p, depth + 1)
+    } else {
+      rows.push({path: p, label: m.name, depth: depth, kind: kind, type: m.type, parts: none})
+    }
+  }
+
+  rows
+}
+
+// The rows of a component type
+fn prop_rows(type: entity) -> PropRow[] {
+  const no_parts: string[] = []
+  const kind = type != 0 ? row_kind(reflect.kind(type), type) : ""
+  mut rows: PropRow[] = []
+
+  if kind == "parts" {
+    rows.push({path: "", label: "value", depth: 0, kind: kind, type: type,
+      parts: reflect.members(type).map((k) -> { k.name })})
+  } else if kind == "struct" {
+    rows = prop_walk(rows, type, "", 0)
+  } else if kind != "" {
+    rows.push({path: "", label: "value", depth: 0, kind: kind, type: type, parts: no_parts})
+  }
+
+  rows
+}
+
+// The value of a member as text, the value it has when the component is added when the entity
+// does not have the component
+fn prop_value(e: entity, component: id, path: string) -> string {
+  !reflect.alive(e) ? "" : e.has(component) ? reflect.get(e, component, path) :
+    reflect.default(component, path)
+}
+
+// A member name as words: floorHeight and floor_height become Floor height
+fn prop_title(name: string) -> string {
+  mut out = ""
+  const spaced = name.replace("_", " ")
+
+  for i in 0..spaced.len() {
+    const c = spaced.sub(i, i + 1)
+    const upper = c != c.lower() && i > 0
+    out = i == 0 ? c.upper() : upper ? "{out} {c.lower()}" : "{out}{c}"
+  }
+
+  out
+}
+
+// Whether the inspector shows a component of an entity in a section of its own: one with a
+// value that is not bookkeeping of the engine, and not a part of the transform
+fn prop_shows(component: id) -> bool {
+  const name = reflect.id(component)
+  const type = reflect.value_type(component)
+  const kind = type != 0 ? reflect.kind(type) : ""
+  !name.starts_with("flecs.") && !name.starts_with("(") && !name.ends_with(".mut") &&
+    name != "Parent" && name != "flecs.core.Parent" &&
+    name != "box.transform.Position" && name != "box.transform.Rotation" &&
+    name != "box.transform.Scale" && !name.ends_with("WorldTransform") &&
+    !name.ends_with("WorldTransformVersion") && name != "box.material.Id" &&
+    !name.starts_with("box.render.") && !name.starts_with("box.spatial.") &&
+    name != "box.geometry.ShapeMesh" && name != "box.geometry.Shape2D" &&
+    name != "box.layout.Child" && name != "box.layout.Bounds" && kind != "opaque"
+}
+
+// The components of an entity the inspector shows a section for: its own and the ones it
+// inherits from what it is an instance of, without the ones of the Material section when it
+// has one
+fn component_ids(e: entity) -> id[] {
+  const surface = has_surface(e)
+  mut list = reflect.ids(e).filter((c) -> { prop_shows(c) })
+  const base = e.target(flecs.core.IsA)
+
+  if base != 0 {
+    for c in reflect.ids(base) {
+      if prop_shows(c) && !list.contains(c) && e.has(c) && !reflect.owns(e, c) {
+        list.push(c)
+      }
+    }
+  }
+
+  surface ? list.filter((c) -> { !surface_part(c) }) : list
+}
+
+// The icon of a component by its module
+fn component_icon(name: string) -> string {
+  name.starts_with("box.transform") ? "move" : name.starts_with("box.geometry") ? "mesh" :
+  name.starts_with("box.material") ? "material" : name.starts_with("box.light") ? "light" :
+  name.starts_with("box.camera") ? "camera" : name.starts_with("box.text") ? "text" :
+  name.starts_with("box.layout") || name.starts_with("box.ui") ? "ui" :
+  name.starts_with("box.audio") ? "sound" : name.starts_with("box.particles") ? "particles" :
+  name.starts_with("box.terrain") ? "terrain" : name.starts_with("box.texture") ? "texture" :
+  name.starts_with("box.view") || name.starts_with("box.surface") ? "view" :
+  name.starts_with("box.environment") || name.starts_with("box.sky") ? "environment" :
+  name.starts_with("box.") ? "component" : "template"
+}
+
+// The tint of the icon of a component by its module
+fn component_tint(name: string) -> Rgb {
+  name.starts_with("box.transform") ? skin.accent_soft : name.starts_with("box.geometry") ?
+    tint_mesh : name.starts_with("box.material") ? tint_material : name.starts_with("box.light") ?
+    tint_light : name.starts_with("box.camera") ? tint_camera : name.starts_with("box.") ?
+    skin.muted : tint_template
+}
+
+// Where the value of a component comes from, as a word for its section: written by the engine,
+// computed by its script, from a template, a default the engine added to an entity of a script
+// that an edit stores in the script, or of an entity no script declares
+fn origin_note(declared: bool, fixed: bool, owner: entity, src: entity, output: bool) -> string {
+  output ? "read-only" : declared && !fixed ? "computed" : owner != 0 ? "template" :
+    declared ? "" : src != 0 ? "default" : "runtime"
+}
+
+// The editor of one member: a number, a check box, a list, a color, an entity or text
+template PropEditor {
+  prop e: entity = 0
+  prop component: id = 0
+  prop path: string = ""
+  prop kind: string = ""
+  prop type: entity = 0
+  prop locked: bool = false
+  prop axis: i32 = -1
+  prop label: string = ""
+  prop degrees: bool = false
+
+  const raw = prop_value(e, component, path)
+  const shown = degrees && raw.is_number() ? str.number(raw.to_number() * 180 / PI, 3) : raw
+  const base = path == "" ? "" : "{path}."
+  const target = "{path_of(e)} {reflect.id(component)} {str.quote(path)}"
+
+  Layout: {direction: Row, v: Middle, spacing: 4}
+  Item: {width: {mode: Grow}}
+
+  if numeric_kind(kind) {
+    NumberField number(value: shown, locked: locked, axis: axis, label: label,
+      integer: kind != "float", step: degrees ? 0.5 : 0, target: target)
+  } else if kind == "bool" {
+    Checkbox check(value: raw == "true", locked: locked)
+    Spring gap()
+  } else if kind == "enum" {
+    Choice list(options: reflect.constants(type), value: raw, locked: locked, target: target)
+  } else if kind == "color" {
+    ColorField color(locked: locked, target: target, value: {
+      prop_value(e, component, "{base}r").to_number(),
+      prop_value(e, component, "{base}g").to_number(),
+      prop_value(e, component, "{base}b").to_number()})
+  } else if kind == "entity" {
+    Field field(value: raw == "#0" || raw == "0" ? "" : raw, placeholder: "None", locked: locked,
+      icon: "entity", target: target)
+    IconButton target(icon: "select", size: 24, tip: "Select", enabled: raw != "" && raw != "#0",
+      command: "edit.select_path {raw}")
+  } else {
+    Field field(value: raw, locked: locked || kind == "expr", mono: kind == "expr",
+      target: target)
+  }
+
+  async {
+    while true {
+      const ev = await on.change(this)
+      const w = ev.widget
+
+      if w == this.lookup("check") {
+        box.command.commands.run("edit.set {target} {w[Checkbox.mut].current}")
+      } else if w == this.lookup("list") {
+        box.command.commands.run("edit.set {target} {str.quote(w[Choice.mut].current)}")
+      } else if w == this.lookup("number") {
+        const v = w[NumberField.mut].current
+        box.command.commands.edit.preview(e, component, path,
+          degrees ? str.number(v.to_number() * PI / 180, 6) : v)
+      } else if w == this.lookup("color") {
+        const c = w[ColorField.mut].current
+        box.command.commands.edit.preview(e, component, "{base}r", "{c.r}")
+        box.command.commands.edit.preview(e, component, "{base}g", "{c.g}")
+        box.command.commands.edit.preview(e, component, "{base}b", "{c.b}")
+      }
+    }
+  }
+
+  async {
+    while true {
+      const ev = await on.submit(this)
+      const w = ev.widget
+
+      if w == this.lookup("number") {
+        const from = w[NumberField.mut].origin
+        const to = w[NumberField.mut].current
+        const a = degrees && from.is_number() ? str.number(from.to_number() * PI / 180, 6) : from
+        const b = degrees ? str.number(to.to_number() * PI / 180, 6) : to
+        box.command.commands.run("edit.set_from {target} {str.quote(a)} {str.quote(b)}")
+      } else if w == this.lookup("color") {
+        const o = w[ColorField.mut].origin
+        const c = w[ColorField.mut].current
+        box.command.commands.edit.preview(e, component, "{base}r", "{o.r}")
+        box.command.commands.edit.preview(e, component, "{base}g", "{o.g}")
+        box.command.commands.edit.preview(e, component, "{base}b", "{o.b}")
+        box.command.commands.run("edit.set_rgb {target} {c.r} {c.g} {c.b}")
+      } else if w == this.lookup("field") {
+        box.command.commands.run("edit.set {target} {str.quote(w[Field.mut].current)}")
+      }
+    }
+  }
+}
+
+// The name of a row
+template PropLabel {
+  prop text: string = ""
+  prop width: f32 = 96
+  prop color: Rgb = skin.muted
+
+  Layout: {direction: Row, v: Middle}
+  Item: {width: {mode: Fixed, value: width}, height: {mode: Fixed, value: skin.control}}
+  ClipChildren
+
+  caption {
+    Text: {value: text, size: skin.font, wrap: Newlines}
+    Rgb: color
+  }
+}
+
+// One row of a section
+template PropLine : Hot {
+  prop e: entity = 0
+  prop component: id = 0
+  prop row: PropRow = {}
+  prop locked: bool = false
+
+  const indent: f32 = row.depth * 12
+  const v = script_get(e, component, row.path)
+  const computed = locked || v.declared && !v.constant
+
+  Layout: {direction: Row, v: Middle, padding: {1, 1, 10 + indent, 8}, spacing: 4}
+  Item: {width: {mode: Grow}}
+  Rect: {1, 1}
+  Rgb: hover ? skin.header : skin.panel
+
+  if row.kind == "group" {
+    PropLabel caption(text: prop_title(row.label), color: skin.faint, width: 200)
+  } else {
+    PropLabel caption(text: prop_title(row.label), width: 118 - indent,
+      color: computed ? skin.faint : skin.muted)
+
+    if row.kind == "parts" {
+      for i in 0..row.parts.count() {
+        const part = row.parts[i]
+        PropEditor "part_{i}"(e: e, component: component,
+          path: row.path == "" ? part : "{row.path}.{part}", kind: "float", locked: computed,
+          axis: row.parts.count() <= 3 ? i : -1, label: part.upper())
+      }
+    } else {
+      PropEditor editor(e: e, component: component, path: row.path, kind: row.kind,
+        type: row.type, locked: computed)
+    }
+  }
+}
+
+// A row of the transform section: a component of three numbers, which the row adds when it
+// is changed and the entity does not have it
+template TransformRow : Hot {
+  prop e: entity = 0
+  prop component: id = 0
+  prop title: string = ""
+  prop degrees: bool = false
+  prop status: string = ""
+
+  const v = script_get(e, component)
+  const computed = v.declared && !v.constant
+  const has = e.has(component)
+
+  Layout: {direction: Row, v: Middle, padding: {1, 1, 10, 4}, spacing: 4}
+  Item: {width: {mode: Grow}}
+  Rect: {1, 1}
+  Rgb: hover ? skin.header : skin.panel
+
+  PropLabel caption(text: title, width: 70, color: computed ? skin.faint :
+    status == "inherited" ? tint_template : skin.muted)
+
+  for i in 0..3 {
+    const part = i == 0 ? "x" : i == 1 ? "y" : "z"
+
+    if has {
+      PropEditor "part_{i}"(e: e, component: component, path: part, kind: "float",
+        locked: computed, axis: i, label: part.upper(), degrees: degrees)
+    } else {
+      NumberField "part_{i}"(value: title == "Scale" ? "1" : "0", axis: i, label: part.upper(),
+        target: "{path_of(e)} {reflect.id(component)} {part}")
+    }
+  }
+
+  if status != "" {
+    IconButton reset(icon: "reset", size: 22, tip: "Revert {title} to the prefab",
+      enabled: status == "overridden" && !computed,
+      command: "edit.prefab_revert {path_of(e)} {reflect.id(component)}")
+  } else {
+    IconButton reset(icon: "reset", size: 22, tip: "Reset {title}", enabled: has && !computed,
+      command: "edit.reset {path_of(e)} {reflect.id(component)}")
+  }
+
+  async {
+    while true {
+      const ev = await on.submit(this)
+      const i = ev.widget == this.lookup("part_0") ? 0 : ev.widget == this.lookup("part_1") ? 1 :
+        ev.widget == this.lookup("part_2") ? 2 : -1
+
+      if !has && i >= 0 {
+        const n = ev.widget[NumberField.mut].current
+        const x = degrees ? str.number(n.to_number() * PI / 180, 6) : n
+        const axis = i == 0 ? "x" : i == 1 ? "y" : "z"
+        box.command.commands.run(
+          "edit.set_from {path_of(e)} {reflect.id(component)} {axis} \"\" {str.quote(x)}")
+      }
+    }
+  }
+}
+
+// The header of a section: folds the section, and has a menu with the commands of the
+// component
+template SectionHeader : Foldout {
+  prop e: entity = 0
+  prop component: id = 0
+  prop note: string = ""
+  prop warn: bool = false
+  prop revert: bool = false
+
+  if note != "" {
+    chip {
+      Layout: {direction: Row, v: Middle, padding: {0, 0, 6, 6}}
+      Item: {height: {mode: Fixed, value: 17}}
+      Rect: {1, 1}
+      Rgb: warn ? skin.warn : skin.field
+      Opacity: {warn ? 0.22 : 1}
+      Border: {radius: 8.5}
+      Label text(text: note, size: skin.small, color: warn ? skin.warn : skin.faint)
+    }
+  }
+
+  if revert {
+    IconButton revert(icon: "reset", size: 22, tip: "Revert to the prefab",
+      command: "edit.prefab_revert {path_of(e)} {reflect.id(component)}")
+  }
+
+  IconButton more(icon: "more_h", size: 22, tip: "Component options",
+    command: "edit.component_popup {path_of(e)} {reflect.id(component)}")
+}
+
+// The transform of the active entity: its position, its rotation in degrees and its scale
+template TransformSection {
+  prop e: entity = 0
+  prop states: string[] = []
+
+  mut open = true
+
+  Layout: {direction: Column}
+  Item: {width: {mode: Grow}}
+
+  SectionHeader header(e: e, component: Position, title: "Transform", icon: "move",
+    tint: skin.accent_soft, open: open, note: states.contains("overridden") ? "overridden" :
+    states.contains("inherited") ? "inherited" : "")
+
+  if open {
+    body {
+      Layout: {direction: Column, padding: {4, 6, 0, 0}, spacing: 2}
+      Item: {width: {mode: Grow}}
+      TransformRow position(e: e, component: Position, title: "Position", status: states[0])
+      TransformRow rotation(e: e, component: Rotation, title: "Rotation", degrees: true,
+        status: states[1])
+      TransformRow scale(e: e, component: Scale, title: "Scale", status: states[2])
+    }
+  }
+
+  Divider line()
+
+  async {
+    while true {
+      const ev = await on.click(header)
+
+      if ev.target == header || ev.target.parent() == header {
+        open = !open
+      }
+    }
+  }
+}
+
+// One component of the active entity
+template ComponentSection {
+  prop e: entity = 0
+  prop component: id = 0
+  prop status: string = ""
+
+  mut open = true
+
+  const name = reflect.id(component)
+  const type = reflect.value_type(component)
+  const source = script_get(e, component)
+  const output = runtime_state(component)
+  const computed = !output && source.declared && !source.constant
+  const inherited = !reflect.owns(e, component)
+  const rows = prop_rows(type)
+
+  Layout: {direction: Column}
+  Item: {width: {mode: Grow}}
+
+  SectionHeader header(e: e, component: component, title: prop_title(name.split(".").last()),
+    icon: component_icon(name), tint: component_tint(name), open: open && rows.count() > 0,
+    note: !computed && status != "" ? status : inherited ? "inherited" :
+      origin_note(source.declared, source.constant, source.template, source.script, output),
+    warn: computed, revert: status == "overridden" && !computed)
+
+  if open && rows.count() > 0 {
+    body {
+      Layout: {direction: Column, padding: {4, 6, 0, 0}, spacing: 2}
+      Item: {width: {mode: Grow}}
+
+      if computed {
+        formula {
+          Layout: {direction: Row, padding: {2, 4, 10, 8}, spacing: 6}
+          Item: {width: {mode: Grow}}
+          Icon glyph(name: "script", size: 13, color: skin.warn)
+          Code text(text: source.value, color: skin.warn)
+        }
+      }
+
+      for i in 0..rows.count() {
+        PropLine "row_{i}"(e: e, component: component, row: rows[i], locked: computed || output)
+      }
+    }
+  }
+
+  Divider line()
+
+  async {
+    while true {
+      const ev = await on.click(header)
+
+      if ev.target == header || ev.target.parent() == header {
+        open = !open
+      }
+    }
+  }
+}
+
+// What an entity has to do with prefabs: for an instance its prefab, with the commands to edit
+// and select it, the number of values the instance overrides with the command that takes them
+// back and the command that unlinks the instance; for a part the instance it is a part of; for
+// a prefab the number of its instances
+template PrefabInfo {
+  prop e: entity = 0
+  prop prefab: entity = 0
+  prop part: bool = false
+  prop overrides: i32 = 0
+  prop users: i32 = -1
+
+  const p_path = path_of(e)
+
+  Layout: {direction: Row, v: Middle, padding: {0, 6, 8, 8}, spacing: 4}
+  Item: {width: {mode: Grow, content_min: false}}
+
+  if prefab != 0 && !part {
+    Button base(label: name_of(prefab), icon: "instance", color: tint_template, height: 22,
+      tip: "Select the prefab", command: "edit.prefab_select {p_path}")
+    Button edit(label: "Edit", icon: "rename", height: 22, tip: "Edit the prefab in this instance",
+      command: "edit.prefab_edit {p_path}")
+    Spring gap()
+
+    if overrides > 0 {
+      Button revert(label: overrides == 1 ? "1 override" : "{overrides} overrides",
+        icon: "reset", height: 22, color: skin.muted, tip: "Revert to the prefab",
+        command: "edit.prefab_revert_all {p_path}")
+    }
+
+    IconButton unlink(icon: "link", size: 22, tip: "Unlink from the prefab",
+      command: "edit.prefab_unlink {p_path}")
+  } else if prefab != 0 {
+    Button owner(label: "Part of {name_of(prefab)}", icon: "instance", color: tint_template,
+      height: 22, tip: "Edit the prefab", command: "edit.prefab_edit {p_path}")
+  } else if users >= 0 {
+    Icon glyph(name: "template", size: 14, color: tint_template)
+    Label kind(text: users == 1 ? "Prefab, 1 instance" : "Prefab, {users} instances",
+      size: skin.small, color: skin.muted)
+  }
+}
+
+// The name of the active entity, what it is and where it comes from
+template EntityHeader {
+  prop e: entity = 0
+
+  const source = instance_of(e)
+  const owner = script_get(e, flecs.core.Identifier)
+
+  Layout: {direction: Column, padding: {8, 8, 8, 8}, spacing: 6}
+  Item: {width: {mode: Grow, content_min: false}}
+
+  name_row {
+    Layout: {direction: Row, v: Middle, spacing: 6}
+    Item: {width: {mode: Grow}}
+
+    tile {
+      Layout: {direction: Row, h: Center, v: Middle}
+      Item: {width: {mode: Fixed, value: 28}, height: {mode: Fixed, value: 28}}
+      Rect: {1, 1}
+      Rgb: skin.field
+      Border: {radius: skin.radius}
+      KindIcon glyph(e: e, size: 17)
+    }
+
+    Field name(value: name_of(e), placeholder: "Unnamed", target: path_of(e))
+    IconButton more(icon: "more", size: 26, tip: "Entity options",
+      command: "edit.entity_popup_here {path_of(e)}")
+  }
+
+  info {
+    Layout: {direction: Row, v: Middle, spacing: 6}
+    Item: {width: {mode: Grow, content_min: false}}
+
+    if source != 0 {
+      Button source_button(label: source.name(), icon: "template", color: tint_template,
+        height: 22, tip: "Edit the template", command: "edit.edit_script {source.path()}")
+    }
+
+    if owner.template != 0 {
+      Button part(label: "Part of {owner.template.name()}", icon: "lock", color: skin.faint,
+        height: 22, tip: "Edit the template", command: "edit.edit_script {owner.template.path()}")
+    }
+
+    where {
+      Layout: {direction: Row, v: Middle}
+      Item: {width: {mode: Grow, content_min: false}}
+      ClipChildren
+      Code path(text: path_of(e), color: skin.faint, size: skin.small)
+    }
+  }
+
+  async {
+    while true {
+      const ev = await on.submit(name_row)
+
+      if ev.widget.has(Field) {
+        box.command.commands.run("edit.rename {e.path()} {str.quote(ev.widget[Field.mut].current)}")
+      }
+    }
+  }
+}
+
+// The entity a path names
+fn root_lookup(path: string) -> entity {
+  const root: entity = 0
+  root.lookup(path)
+}
+
+// A row of the list of components that can be added: a component, or with an empty path the
+// title of the module of the components below it
+struct CatalogEntry(group: string, path: string)
+
+// The components that can be added whose name contains a text, under the modules they are in:
+// the modules of box first, the components of a module by name. Enums and the types of the
+// elements of vectors and arrays are values of members, not components
+fn component_catalog(filter: string) -> CatalogEntry[] {
+  const f = filter.lower()
+  const elements = reflect.element_types()
+  mut keys: string[] = []
+
+  for row in shell.commands.core.query(
+    "flecs.core.Component, flecs.meta.type, !box.types.RuntimeState")
+  {
+    const p = row.entity.path()
+    const name = row.entity.name()
+    const scope = row.entity.parent()
+    const group = scope != 0 ? scope.path() : ""
+    const own = "{group}.".starts_with("box.editor.") || "{group}.".starts_with("box.render.") ||
+      "{group}.".starts_with("box.spatial.")
+
+    const value = reflect.kind(row.entity) != "struct" || elements.contains(row.entity)
+
+    if !group.starts_with("flecs.") && group != "flecs" && !own && name != "" && name != "mut" &&
+      !value && !row.entity.has(flecs.script.Script) && (f == "" || name.lower().contains(f))
+    {
+      const rank = group.starts_with("box.") ? "0" : "1"
+      keys.push(rank + group + " " + name.lower() + " " + p)
+    }
+  }
+
+  mut list: CatalogEntry[] = []
+  mut last = " "
+
+  for key in keys.sort() {
+    const parts = key.split(" ")
+    const group = parts[0].sub(1, parts[0].len())
+
+    if group != last {
+      list.push({group: group, path: ""})
+      last = group
+    }
+
+    list.push({group: group, path: parts[2]})
+  }
+
+  list
+}
+
+// The title of a module in the list of components: the last part of its path as words
+fn group_title(group: string) -> string {
+  group != "" ? prop_title(group.split(".").last()) : "Global"
+}
+
+// The title of a module in the list of components that can be added, with its path
+template CatalogHeader {
+  prop group: string = ""
+
+  Layout: {direction: Row, v: Bottom, padding: {8, 3, 8, 8}, spacing: 6}
+  Item: {width: {mode: Grow}}
+
+  Label title(text: group_title(group), color: skin.muted)
+  Label path(text: group, size: skin.small, color: skin.faint)
+}
+
+// One component in the list of components that can be added
+template CatalogRow : Hot {
+  prop e: entity = 0
+  prop path: string = ""
+  prop owned: bool = false
+
+  Layout: {direction: Row, v: Middle, padding: {0, 0, 10, 8}, spacing: 8}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.row + 2}}
+  Rect: {1, 1}
+  Rgb: hover && !owned ? skin.select : skin.popup
+  Border: {radius: skin.radius}
+
+  if !owned {
+    Cursor: {CursorPointer}
+  }
+
+  Icon glyph(name: component_icon(path), size: 14, color: component_tint(path))
+  Label caption(text: path.split(".").last(), color: owned ? skin.faint : skin.text)
+
+  if owned {
+    Spring gap()
+    Label note(text: "added", size: skin.small, color: skin.faint)
+  }
+
+  async {
+    while true {
+      await on.click(this)
+
+      if !owned && e != 0 {
+        box.command.commands.edit.add_picked(e, path)
+      } else if !owned {
+        box.command.commands.edit.scene_add_picked(path)
+      }
+    }
+  }
+}
+
+// The button that adds a component, and the searchable list it opens
+template ComponentAdder {
+  prop e: entity = 0
+
+  const adder = this
+  const list = state.adding ? component_catalog(state.component_filter) : []
+
+  Layout: {direction: Column, padding: {10, 10, 10, 10}}
+  Item: {width: {mode: Grow}}
+
+  Button add(label: "Add Component", icon: "plus", flat: false, height: 30,
+    command: "edit.adding true")
+
+  if state.adding {
+    picker {
+      Position: {0, 0, 40}
+      Float: {h: Left, v: Bottom, anchor_h: Left, anchor_v: Top, x: 10, y: -10, flip: true}
+      Layout: {direction: Column, padding: {6, 6, 6, 6}, spacing: 4}
+      Item: {width: {mode: Fixed, value: 300}, height: {mode: Fixed, value: 340}}
+      Rect: {1, 1}
+      Rgb: skin.popup
+      Border: {width: 1, radius: 6, color: solid(skin.edge)}
+      BoxShadow: {offset_y: -8, blur: 24, color: {0, 0, 0, 160}}
+      InputBlocker
+
+      Field search(placeholder: "Search components", icon: "search",
+        value: state.component_filter, live: true, clear: true)
+
+      ScrollArea items() {
+        for i in 0..list.count() {
+          const it = list[i]
+
+          if it.path == "" {
+            CatalogHeader "head_{i}"(group: it.group)
+          } else {
+            CatalogRow "row_{i}"(e: e, path: it.path, owned: e != 0 ?
+              e.has(root_lookup(it.path)) :
+              box.command.commands.edit.scene_has(root_lookup(it.path)))
+          }
+        }
+
+        if list.count() == 0 {
+          Label none(text: "No component matches, Enter adds it by name", color: skin.faint)
+        }
+      }
+
+      async {
+        await focus(adder.lookup("picker.search.input"))
+      }
+    }
+  }
+
+  async {
+    while true {
+      const ev = await on.change(this)
+
+      if ev.widget.has(Field) {
+        box.command.commands.edit.component_filter(ev.widget[Field.mut].current)
+      }
+    }
+  }
+
+  async {
+    while true {
+      const ev = await on.submit(this)
+
+      if ev.widget.has(Field) {
+        const typed = ev.widget[Field.mut].current.trim()
+        const found = list.filter((it) -> { it.path != "" })
+
+        if found.count() > 0 && e == 0 {
+          box.command.commands.edit.scene_add_picked(found[0].path)
+        } else if found.count() > 0 {
+          box.command.commands.edit.add_picked(e, found[0].path)
+        } else if typed != "" && e == 0 {
+          box.command.commands.run("edit.scene_add_picked {str.quote(typed)}")
+        } else if typed != "" {
+          box.command.commands.run("edit.add_picked {path_of(e)} {str.quote(typed)}")
+        } else {
+          box.command.commands.edit.adding(false)
+        }
+      }
+    }
+  }
+}
+
+template SceneHeader {
+  Layout: {direction: Column, padding: {8, 8, 8, 8}, spacing: 6}
+  Item: {width: {mode: Grow, content_min: false}}
+
+  name_row {
+    Layout: {direction: Row, v: Middle, spacing: 6}
+    Item: {width: {mode: Grow}, height: {mode: Fixed, value: 28}}
+
+    tile {
+      Layout: {direction: Row, h: Center, v: Middle}
+      Item: {width: {mode: Fixed, value: 28}, height: {mode: Fixed, value: 28}}
+      Rect: {1, 1}
+      Rgb: skin.field
+      Border: {radius: skin.radius}
+      Icon glyph(name: "scene", size: 17, color: tint_effect)
+    }
+
+    Label title(text: "Scene", color: skin.text)
+  }
+
+  info {
+    Layout: {direction: Row, v: Middle}
+    Item: {width: {mode: Grow, content_min: false}}
+    ClipChildren
+    Code path(text: state.scene_file != "" ? state.scene_file : "No scene script",
+      color: skin.faint, size: skin.small)
+  }
+}
+
+template SceneInspector {
+  const ids = box.command.commands.edit.scene_settings(state.scene)
+
+  Layout: {direction: Column}
+  Item: {width: {mode: Grow, content_min: false}, height: {mode: Grow}}
+
+  SceneHeader header()
+  Divider line_top()
+
+  ScrollArea list() {
+    for i in 0..ids.count() {
+      ComponentSection "section_{i}"(e: ids[i], component: ids[i])
+    }
+
+    ComponentAdder add(e: 0)
+  }
+}
+
+fn member_type(component: id, name: string) -> entity {
+  const none: entity = 0
+  const found = reflect.members(reflect.value_type(component)).filter((m) -> { m.name == name })
+  found.count() > 0 ? found[0].type : none
+}
+
+fn material_users(m: entity) -> i32 {
+  reflect.alive(m) ? shell.commands.core.query("(flecs.core.IsA, {m.path()})").count() : 0
+}
+
+fn slot_title(slot: string) -> string {
+  slot == "orm" ? "ORM" : prop_title(slot)
+}
+
+template TextureThumb {
+  prop tex: entity = 0
+  prop image: string = ""
+  prop size: f32 = 26
+  prop tint: Rgb = {255, 255, 255}
+
+  Layout: {direction: Row, h: Center, v: Middle}
+  Item: {width: {mode: Fixed, value: size}, height: {mode: Fixed, value: size}}
+
+  if tex != 0 || image != "" {
+    checker {
+      Rect: {size, size}
+      Image: {texture: images.lookup("checker")}
+      Rgb: {90, 94, 104}
+      Border: {radius: 3}
+
+      picture {
+        Position: {0, 0, 0.1}
+        Rect: {size, size}
+        Rgb: tint
+        Border: {radius: 3}
+
+        if tex != 0 {
+          Image: {texture: tex}
+        } else {
+          texture { box.texture.Path: {path: image, width: 64} }
+          Image: {texture: texture}
+        }
+      }
+    }
+  } else {
+    Rect: {1, 1}
+    Rgb: skin.field
+    Border: {width: 1, radius: 3, color: solid(skin.line)}
+    Icon glyph(name: "texture", size: size * 0.55, color: skin.faint)
+  }
+}
+
+// The look of a material: the preview the engine renders of a shared material on a sphere once
+// it is rendered, else its color, opacity and albedo texture on a checker
+template MaterialSwatch {
+  prop e: entity = 0
+  prop size: f32 = 56
+
+  const none: entity = 0
+  const tex = slot_texture(e, "albedo")
+  const alpha = reflect.alive(e) && e.has(Opacity) ? e[Opacity].value : 1
+  const file = is_material(e) ? script_file(script_get(e, flecs.core.Identifier).script) : ""
+  const shot = file != "" ? box.asset.preview(file, e.path()) : none
+  const ready = shot != 0 && shot?[box.asset.PreviewStatus] ?
+    shot[box.asset.PreviewStatus].state == LoadReady : false
+
+  Layout: {direction: Row, h: Center, v: Middle}
+  Item: {width: {mode: Fixed, value: size}, height: {mode: Fixed, value: size}}
+
+  if ready {
+    picture {
+      Rect: {size, size}
+      Image: {texture: shot}
+      Border: {width: 1, radius: 6, color: solid(skin.line)}
+    }
+  } else {
+    checker {
+      Rect: {size, size}
+      Image: {texture: images.lookup("checker")}
+      Rgb: {90, 94, 104}
+      Border: {radius: 6}
+
+      paint {
+        Position: {0, 0, 0.1}
+        Rect: {size, size}
+        Rgb: reflect.alive(e) ? surface_color(e) : default_rgb
+        Opacity: {alpha}
+        Border: {width: 1, radius: 6, color: solid(skin.line)}
+
+        if tex != 0 {
+          Image: {texture: tex}
+        }
+      }
+    }
+  }
+}
+
+fn short_name(name: string) -> string {
+  name.split(".").last()
+}
+
+template SurfaceRow : Hot {
+  prop e: entity = 0
+  prop component: id = 0
+  prop path: string = ""
+  prop second: string = ""
+  prop label: string = ""
+  prop kind: string = "float"
+  prop type: entity = 0
+
+  const status = surface_status(e, component, path)
+  const locked = status == "computed"
+  const m = material_of(e)
+  const name = reflect.id(component)
+  const fresh = kind == "color" && name == "box.material.Rgb" && !e.has(component)
+
+  Layout: {direction: Row, v: Middle, padding: {1, 1, 10, 4}, spacing: 4}
+  Item: {width: {mode: Grow}}
+  Rect: {1, 1}
+  Rgb: hover ? skin.header : skin.panel
+
+  PropLabel caption(text: label, width: 108, color: status == "inherited" ? tint_material :
+    status == "default" || locked ? skin.faint : skin.muted)
+
+  if fresh {
+    ColorField color(value: default_rgb, target: "{path_of(e)} {name} \"\"")
+  } else if second != "" {
+    PropEditor editor(e: e, component: component, path: path, kind: kind, locked: locked,
+      label: "U")
+    PropEditor editor_v(e: e, component: component, path: second, kind: kind, locked: locked,
+      label: "V")
+  } else {
+    PropEditor editor(e: e, component: component, path: path, kind: kind, type: type,
+      locked: locked)
+  }
+
+  IconButton reset(icon: "reset", size: 20, enabled: status == "",
+    tip: m != 0 && m.has(component) ? "Use {m.name()}" : "Reset {short_name(name)}",
+    command: "edit.remove {path_of(e)} {name}")
+
+  async {
+    while true {
+      const ev = await on.submit(this)
+
+      if fresh && ev.widget == this.lookup("color") {
+        const c = ev.widget[ColorField.mut].current
+        box.command.commands.run("edit.set_rgb {path_of(e)} {name} \"\" {c.r} {c.g} {c.b}")
+      }
+    }
+  }
+}
+
+template TextureChoice : Hot {
+  prop label: string = ""
+  prop note: string = ""
+  prop icon: string = ""
+  prop tex: entity = 0
+  prop image: string = ""
+  prop index: i32 = 0
+  prop chosen: bool = false
+
+  const lit = index == state.texture_at
+
+  Layout: {direction: Row, v: Middle, padding: {0, 0, 6, 8}, spacing: 8}
+  Item: {width: {mode: Grow, content_min: false}, height: {mode: Fixed, value: texture_row}}
+  Rect: {1, 1}
+  Rgb: chosen ? skin.select : lit ? skin.hover : skin.popup
+  Border: {radius: skin.radius}
+  Cursor: {CursorPointer}
+  ClipChildren
+
+  if icon != "" {
+    Icon glyph(name: icon, size: 14, color: skin.muted)
+  } else {
+    TextureThumb thumb(tex: tex, image: image, size: 28)
+  }
+
+  Label caption(text: label, color: skin.text)
+  Spring gap()
+  Label where(text: note, size: skin.small, color: skin.faint)
+
+  async {
+    while true {
+      await on.click(this)
+      box.command.commands.edit.texture_choose(index)
+    }
+  }
+
+  async {
+    while true {
+      await on.move(this)
+      box.command.commands.edit.texture_hover(index)
+    }
+  }
+}
+
+template TextureRows {
+  prop list: TextureEntry[] = []
+  prop current: entity = 0
+  prop at: i32 = 0
+
+  mut revealed = -1
+
+  const area = this.parent()
+  const count = list.count()
+  const top: f32 = area[Content].y
+  const first = flecs.script.math.clamp(flecs.script.math.floor(top / texture_row), 0,
+    max(count - 1, 0))
+  const shown = min(ceil(area[layout.Bounds].height / texture_row) + 1, count - first)
+
+  Layout: {direction: Column}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: count * texture_row}}
+
+  async {
+    const view: f32 = area[layout.Bounds].height
+
+    if at != revealed && view > 0 {
+      revealed = at
+      const most: f32 = max(count * texture_row - view, 0)
+      const from: f32 = area[Content].y
+      const upper: f32 = at * texture_row
+      const lower: f32 = upper + texture_row
+
+      if upper < from {
+        area[ScrollArea.mut].y = flecs.script.math.clamp(upper, 0, most)
+      } else if lower > from + view {
+        area[ScrollArea.mut].y = flecs.script.math.clamp(lower - view, 0, most)
+      }
+    }
+  }
+
+  before { Item: {height: {mode: Fixed, value: first * texture_row}} }
+
+  for i in first..first + shown {
+    const x = list[i]
+    TextureChoice "choice_{i}"(label: x.label, note: x.note, icon: x.icon, tex: x.tex,
+      image: x.image, index: i, chosen: x.icon == "close" ? current == 0 :
+        x.tex != 0 && x.tex == current)
+  }
+}
+
+template TexturePicker {
+  prop e: entity = 0
+  prop slot: string = ""
+
+  const picker = this
+  const current = slot_texture(e, slot)
+  const list = texture_entries(e, slot, state.texture_filter)
+
+  Position: {0, 0, 40}
+  Float: {h: Left, v: Top, anchor_h: Left, anchor_v: Bottom, y: -4, flip: true}
+  Layout: {direction: Column, padding: {6, 6, 6, 6}, spacing: 4}
+  Item: {width: {mode: Fixed, value: 300}, height: {mode: Fixed, value: 360}}
+  Rect: {1, 1}
+  Rgb: skin.popup
+  Border: {width: 1, radius: 6, color: solid(skin.edge)}
+  BoxShadow: {offset_y: -8, blur: 24, color: {0, 0, 0, 160}}
+  InputBlocker
+
+  Field search(placeholder: "Search textures and images", icon: "search",
+    value: state.texture_filter, live: true, clear: true)
+
+  ScrollArea items(step: texture_row) {
+    TextureRows rows(list: list, current: current, at: state.texture_at)
+
+    if list.count() == 0 {
+      Label empty(text: "No matching textures", color: skin.faint)
+    }
+  }
+
+  async {
+    await focus(picker.lookup("search.input"))
+  }
+
+  async {
+    while true {
+      const ev = await on.change(this)
+
+      if ev.widget.has(Field) {
+        box.command.commands.edit.texture_filter(ev.widget[Field.mut].current)
+      }
+    }
+  }
+
+  async {
+    while true {
+      const ev = await on.key_down(this)
+
+      if ev.key == "ArrowDown" {
+        box.command.commands.edit.texture_move(1)
+      } else if ev.key == "ArrowUp" {
+        box.command.commands.edit.texture_move(-1)
+      }
+    }
+  }
+
+  async {
+    while true {
+      const ev = await on.submit(this)
+
+      if ev.widget.has(Field) {
+        box.command.commands.edit.texture_choose(state.texture_at)
+      }
+    }
+  }
+}
+
+template TextureSlot : Hot {
+  prop e: entity = 0
+  prop slot: string = ""
+
+  const p = path_of(e)
+  const m = material_of(e)
+  const tex = slot_texture(e, slot)
+  const status = surface_status(e, PbrTextures, slot)
+  const locked = status == "computed"
+  const open = state.texture_pick == "{p} {slot}"
+  const target = state.drag_asset_kind == "image" && hover
+
+  Layout: {direction: Row, v: Middle, padding: {1, 1, 10, 4}, spacing: 4}
+  Item: {width: {mode: Grow}}
+  Rect: {1, 1}
+  Rgb: target ? skin.select : hover ? skin.header : skin.panel
+
+  PropLabel caption(text: slot_title(slot), width: 108, color: status == "inherited" ?
+    tint_material : status == "default" || locked ? skin.faint : skin.muted)
+
+  Hot pick() {
+    Layout: {direction: Row, v: Middle, padding: {2, 2, 2, 6}, spacing: 6}
+    Item: {width: {mode: Grow}, height: {mode: Fixed, value: skin.control}}
+    Rect: {1, 1}
+    Rgb: locked ? skin.panel : skin.field
+    Border: {width: 1, radius: skin.radius, color: solid(open || target ? skin.accent :
+      skin.line)}
+
+    if !locked {
+      Cursor: {CursorPointer}
+    }
+
+    TextureThumb thumb(tex: tex, size: skin.control - 6)
+    Label caption(text: tex != 0 ? tex.name() : "None", color: tex != 0 ? skin.text : skin.faint)
+    Spring gap()
+    Icon chevron(name: "chevron_down", size: 12, color: skin.faint)
+
+    if open {
+      TexturePicker list(e: e, slot: slot)
+    }
+  }
+
+  IconButton clear(icon: "close", size: 20, tip: "Clear {slot_title(slot)}",
+    enabled: tex != 0 && !locked, command: "edit.texture_clear {p} {slot}")
+
+  if m != 0 {
+    IconButton reset(icon: "reset", size: 20, tip: "Use {m.name()}",
+      enabled: !locked && slot_overridden(e, slot), command: "edit.texture_revert {p} {slot}")
+  }
+
+  async {
+    while true {
+      const ev = await on.click(pick)
+
+      if !locked && !within(ev.target, pick.lookup("list")) {
+        box.command.commands.edit.texture_pick(e, slot, !open)
+      }
+    }
+  }
+}
+
+template SurfaceGroup {
+  prop text: string = ""
+
+  Layout: {direction: Row, v: Bottom, padding: {8, 2, 10, 10}}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: 24}}
+  Label caption(text: text.upper(), size: skin.small, color: skin.faint)
+}
+
+template MaterialNameField {
+  prop e: entity = 0
+
+  const path = e.path()
+
+  Layout: {direction: Row, v: Middle, padding: {0, 0, 4, 4}}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: 24}}
+  Rect: {1, 1}
+  Rgb: skin.field
+  Border: {width: 1, radius: 3, color: solid(skin.accent)}
+
+  input {
+    TextEdit: {value: state.material_proposal, size: skin.font}
+    Item: {width: {mode: Grow}}
+    Rgb: skin.text
+  }
+
+  async {
+    await focus(input)
+    ui.select(input, 0, state.material_proposal.len())
+  }
+
+  async {
+    while true {
+      const event = await on.submit(this)
+
+      if event.widget.has(TextEdit) {
+        const name = event.widget[TextEdit].value.trim()
+        const problem = material_name_problem(name)
+
+        if name == "" {
+          box.command.commands.edit.material_name_end()
+        } else if problem != "" {
+          box.command.commands.edit.say(problem)
+        } else {
+          box.command.commands.run("edit.material_save {path} {str.quote(name)}")
+        }
+      }
+    }
+  }
+
+  async {
+    while true {
+      const event = await on.blur(this)
+
+      if !within(event.related, this) {
+        box.command.commands.edit.material_name_end()
+      }
+    }
+  }
+}
+
+template MaterialSection {
+  prop e: entity = 0
+
+  mut open = true
+
+  const p = path_of(e)
+  const m = material_of(e)
+  const prefab = is_material(e)
+  const mode_type = member_type(texture.Mapping, "mode")
+
+  Layout: {direction: Column}
+  Item: {width: {mode: Grow}}
+
+  Foldout header(title: "Material", icon: "material", tint: tint_material, open: open) {
+    IconButton more(icon: "more_h", size: 22, tip: "Material options",
+      command: "edit.material_popup {p}")
+  }
+
+  if open {
+    body {
+      Layout: {direction: Column, padding: {6, 6, 0, 0}, spacing: 2}
+      Item: {width: {mode: Grow}}
+
+      top {
+        Layout: {direction: Row, v: Middle, padding: {2, 6, 10, 8}, spacing: 10}
+        Item: {width: {mode: Grow}}
+
+        MaterialSwatch swatch(e: e)
+
+        info {
+          Layout: {direction: Column, spacing: 4}
+          Item: {width: {mode: Grow, content_min: false}}
+
+          if prefab {
+            Label title(text: e.name(), color: skin.text)
+            Label users(text: "{material_users(e)} instances", size: skin.small,
+              color: skin.faint)
+          } else if m != 0 {
+            uses {
+              Layout: {direction: Row, v: Middle, spacing: 4}
+              Item: {width: {mode: Grow, content_min: false}}
+              Button material(label: m.name(), icon: "material", color: tint_material,
+                height: 24, tip: "Edit Material", command: "edit.material_edit {p}")
+              IconButton unlink(icon: "link", size: 24, tip: "Unlink Material",
+                command: "edit.material_unlink {p}")
+            }
+          } else if state.material_naming == p {
+            MaterialNameField naming(e: e)
+          } else {
+            Label none(text: "No material", color: skin.faint)
+            Button save(label: "Save as Material", icon: "save", height: 24, flat: false,
+              command: "edit.material_name_begin {p}")
+          }
+        }
+      }
+
+      SurfaceRow color(e: e, component: Rgb, label: "Color", kind: "color")
+      SurfaceRow opacity(e: e, component: Opacity, path: "value", label: "Opacity")
+      SurfaceRow metallic(e: e, component: PbrMaterial, path: "metallic", label: "Metallic")
+      SurfaceRow roughness(e: e, component: PbrMaterial, path: "roughness", label: "Roughness")
+      SurfaceRow emission(e: e, component: Emissive, path: "strength", label: "Emission")
+      SurfaceRow emission_color(e: e, component: Emissive, path: "color", label: "Emission color",
+        kind: "color")
+
+      SurfaceGroup textures_title(text: "Textures")
+
+      for slot in texture_slots {
+        TextureSlot "slot_{slot}"(e: e, slot: slot)
+      }
+
+      SurfaceGroup mapping_title(text: "Mapping")
+      SurfaceRow mapping(e: e, component: texture.Mapping, path: "mode", label: "Mode",
+        kind: "enum", type: mode_type)
+      SurfaceRow size(e: e, component: texture.Mapping, path: "size", label: "Size")
+      SurfaceRow blend(e: e, component: texture.Mapping, path: "blend", label: "Blend")
+      SurfaceRow scale(e: e, component: texture.Transform, path: "scale_x", second: "scale_y",
+        label: "Scale")
+      SurfaceRow offset(e: e, component: texture.Transform, path: "offset_x",
+        second: "offset_y", label: "Offset")
+      Gap end(size: 6)
+    }
+  }
+
+  Divider line()
+
+  async {
+    while true {
+      const ev = await on.click(header)
+
+      if ev.target == header || ev.target.parent() == header {
+        open = !open
+      }
+    }
+  }
+}

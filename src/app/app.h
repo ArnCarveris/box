@@ -26,6 +26,12 @@ void box_app_log_init(
  */
 int32_t box_app_log_errors(void);
 
+/** Get the number of messages the log tap kept since it was installed.
+ *
+ * @return The count
+ */
+int64_t box_app_log_messages(void);
+
 /** Convert a level name or number to a flecs log level.
  *
  * @param name fatal, error, warning, info, debug or a number; NULL or empty for every level

@@ -1,6 +1,6 @@
 /**
  * @file FpsPanel.c
- * @brief The fps panel renders after the editor and before the console when all three are open,
+ * @brief The fps panel renders after a view at the order of an editor and before the console,
  * in the top right corner of the surface, its bars green, yellow and red by frame time with a gap
  * between them.
  */
@@ -70,17 +70,20 @@ static ecs_world_t* fps_world(
     return world;
 }
 
-/** Open the editor over the whole surface, the console and the fps panel, in that order.
+/** Add a view at the order of an editor over the whole surface, and open the console and the
+ * fps panel, in that order.
  *
  * @param world The world
+ * @param game The game view
  */
 static void fps_open_all(
-    ecs_world_t *world)
+    ecs_world_t *world,
+    ecs_entity_t game)
 {
-    Editor *e = ecs_singleton_get_mut(world, Editor);
-    e->open = true;
-    e->width = 1;
-    ecs_singleton_modified(world, Editor);
+    ecs_entity_t editor = ecs_entity(world, { .name = "editor_view" });
+    ecs_set(world, editor, View, {.camera = ecs_get(world, game, View)->camera,
+        .order = BOX_VIEW_ORDER_EDITOR,
+        .clear = {.enabled = true, .color = {0, 255, 0, 255}}});
     ecs_progress(world, 0);
     Console *c = ecs_singleton_get_mut(world, Console);
     c->open = true;
@@ -155,7 +158,7 @@ static void fps_chart_edges(
     bottom[0] = (int32_t)(top + BOX_FPS_CHART_HEIGHT);
 }
 
-/** Check the order of the views: the game, the editor, the fps panel, the console.
+/** Check the order of the views: the game, the editor view, the fps panel, the console.
  *
  * @param world The world
  * @param game The game view
@@ -164,7 +167,7 @@ static void fps_check_order(
     ecs_world_t *world,
     ecs_entity_t game)
 {
-    ecs_entity_t editor = ecs_lookup(world, BOX_EDITOR_VIEW);
+    ecs_entity_t editor = ecs_lookup(world, "editor_view");
     ecs_entity_t fps = ecs_lookup(world, BOX_FPS_VIEW);
     ecs_entity_t console = ecs_lookup(world, BOX_CONSOLE_VIEW);
     test_assert(editor != 0);
@@ -182,7 +185,7 @@ void FpsPanel_between_editor_and_console(void) {
     // fps/panel
     ecs_entity_t game;
     ecs_world_t *world = fps_world("fps_stack.png", &game);
-    fps_open_all(world);
+    fps_open_all(world, game);
     fps_check_order(world, game);
 
     rgb red = BOX_FPS_RED;

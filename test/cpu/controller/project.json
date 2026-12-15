@@ -114,7 +114,11 @@
                     "command_action",
                     "arrows_turn",
                     "stall_clamped",
-                    "look_release_stops"
+                    "look_release_stops",
+                    "game_clock_paused",
+                    "game_clock_scale",
+                    "unscaled_time",
+                    "walk_through_gate"
                 ]
             },
             {
@@ -170,7 +174,23 @@
                     "sheared_box_gap",
                     "crowded_stretch_walls",
                     "acute_corner_still",
-                    "idle_keeps_position"
+                    "idle_keeps_position",
+                    "walk_past_beveled_prism",
+                    "arch_walk_through",
+                    "arch_pier_blocks",
+                    "arch_lintel_blocks",
+                    "arch_stand_inside",
+                    "arch_door_blocks",
+                    "arch_door_open",
+                    "stairs_walk_up",
+                    "stairs_too_steep",
+                    "ramp_prism_walk_up",
+                    "tube_stand_inside",
+                    "tube_walk_through",
+                    "torus_walk_through",
+                    "rotated_scaled_arch",
+                    "sheared_box_flush",
+                    "scaled_sphere_ellipsoid"
                 ]
             },
             {

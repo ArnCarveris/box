@@ -953,6 +953,7 @@ void BoxShaderImport(
     ECS_META_COMPONENT(world, Shader);
     ecs_set_name_prefix(world, "Shader");
     ECS_META_COMPONENT(world, ShaderStatus);
+    ecs_add_id(world, ecs_id(ShaderStatus), RuntimeState);
     ecs_set_name_prefix(world, NULL);
 
     ecs_set_hooks(world, Shader, {

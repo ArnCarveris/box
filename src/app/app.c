@@ -186,8 +186,9 @@ done:
     return;
 }
 
-/** Count the frame, start the clock on the first frame, stop the world when App says so and
- * sleep when a headless process used more than its CPU budget since the previous frame.
+/** Count the frame, set AppLog when log messages arrived, start the clock on the first frame,
+ * stop the world when App says so and sleep when a headless process used more than its CPU
+ * budget since the previous frame.
  *
  * The sleep waits to a deadline that advances from the previous one, as the virtual
  * scheduling form of a leaky bucket (GCRA) does: a wait that wakes late shortens the next one,
@@ -207,6 +208,12 @@ static void BoxAppFrame(
     double cpu = paced ? box_app_cpu_time() : 0;
     double wall = box_app_wall_time();
     double pace = wall;
+    const AppLog *log = ecs_singleton_get(it->world, AppLog);
+    int64_t messages = box_app_log_messages();
+    if (log && log->messages != messages) {
+        ecs_singleton_set(it->stage, AppLog, { messages });
+    }
+
     if (!app || !status) {
         goto done;
     }
@@ -874,7 +881,8 @@ done:
 }
 
 /** Enable the flecs addons the settings ask for: the REST API, which includes the shell
- * endpoints, and the statistics.
+ * endpoints, and the statistics. The HTTP server logs the port it listens on, the next free
+ * port when the one asked for is in use.
  *
  * The browser cannot listen on a port and has no threads for the server, so the web build
  * serves no REST API.
@@ -888,7 +896,6 @@ static void box_app_addons(
 {
 #ifndef __EMSCRIPTEN__
     if (app->enable_rest) {
-        ecs_trace("serving REST API on port %d", app->port);
         ecs_singleton_set(world, EcsRest, { .port = (uint16_t)app->port });
     }
 #endif
@@ -936,13 +943,48 @@ static void box_app_load_scene(
     }
 }
 
+/** Open the editor with the edit command for App.edit once the first frame ran, as the edit
+ * command reads the world transforms the frame computes. The errors of the command are logged
+ * and the system disables itself.
+ *
+ * @param it The iterator of the system
+ */
+static void BoxAppEdit(
+    ecs_iter_t *it)
+{
+    ecs_world_t *world = it->world;
+    const App *app = ecs_singleton_get(world, App);
+    const AppStatus *status = ecs_singleton_get(world, AppStatus);
+    if (!app || !app->edit || !status || status->frame < 1) {
+        goto done;
+    }
+
+    ecs_trace("opening the editor");
+    ecs_enable(world, it->system, false);
+    ecs_entity_t session = ecs_shell_session_init(world, NULL);
+    bool failed = false;
+    char *out = box_command_run(world, session, "edit", &failed);
+    if (failed) {
+        ecs_err("%s", out);
+    } else if (!strcmp(out, "false")) {
+        ecs_err("the edit command did not open the editor");
+    }
+
+    ecs_os_free(out);
+    ecs_delete(world, session);
+done:
+    return;
+}
+
 /** Check the settings of a run and load its scene.
  *
  * ecs_script returns the entity of a managed script also when it fails to parse or evaluate. A
  * scene that fails to load is logged and the world still runs, so a scene that waits for
  * something that does not exist yet evaluates again once it does.
  *
- * The audio output opens here and nowhere else, so a world that imports box opens no device.
+ * The audio output opens here and nowhere else, so a world that imports box opens no device. A
+ * run with the editor open starts with the GameClock paused, so the editor opens on the scene as
+ * its script made it.
  *
  * @param world The world
  * @return 0 when the world may run, BOX_APP_REFUSED when the load guard refused it, another
@@ -972,6 +1014,11 @@ static int box_app_start(
     if (app->headless && !app->unguarded && box_app_guard(app->cpu_budget)) {
         result = BOX_APP_REFUSED;
         goto done;
+    }
+
+    if (app->edit) {
+        ecs_singleton_set(world, GameClock, {
+            .paused = true, .scale = ecs_singleton_get(world, GameClock)->scale });
     }
 
     box_app_load_scene(world, app);
@@ -1038,7 +1085,8 @@ done:
 /** Check how a run ended: with App.scene set the scene must be loaded, and with
  * App.fail_on_error no error may have been logged since the world was created.
  *
- * A scene that failed to load and loaded later, once what it waited for appeared, passes.
+ * A scene that failed to load and loaded later, once what it waited for appeared, passes, and so
+ * does a scene that was unloaded, as an editor does to open another scene.
  *
  * @param world The world
  * @param clock The clock of the frame loop
@@ -1053,9 +1101,9 @@ static int box_app_end(
     int result = 0;
     if (app->scene && app->scene[0]) {
         ecs_entity_t script = clock->scene;
-        const EcsScript *loaded = script && ecs_is_alive(world, script)
-            ? ecs_get(world, script, EcsScript) : NULL;
-        if (!loaded || !loaded->script || loaded->error) {
+        bool unloaded = script && !ecs_is_alive(world, script);
+        const EcsScript *loaded = script && !unloaded ? ecs_get(world, script, EcsScript) : NULL;
+        if (!unloaded && (!loaded || !loaded->script || loaded->error)) {
             ecs_err("run ended with scene '%s' not loaded", app->scene);
             result = -1;
         }
@@ -1161,6 +1209,44 @@ int box_app_main(
     return result == BOX_APP_REFUSED ? BOX_APP_REFUSED : (result ? 1 : 0);
 }
 
+/** Delete the entities of a script and create them again from its file, when the file parses.
+ *
+ * @param world The world
+ * @param script The script
+ * @return 0 when the script ran again, -1 when it did not parse or failed
+ */
+static int box_app_rerun(
+    ecs_world_t *world,
+    ecs_entity_t script)
+{
+    const EcsScript *s = ecs_get(world, script, EcsScript);
+    char *code = s && s->filename ? box_file_read(s->filename, 0, NULL) : NULL;
+    int result = -1;
+
+    if (code) {
+        ecs_script_eval_result_t parse_result = {0};
+        ecs_script_t *parsed = ecs_script_parse(world, ecs_get_name(world, script), code,
+            &(ecs_script_eval_desc_t){ .skip_unknown = s->skip_unknown, .ir = s->ir },
+            &parse_result);
+
+        if (parsed) {
+            ecs_script_free(parsed);
+            ecs_script_clear(world, script, 0);
+            result = ecs_script_reload(world, script, code);
+        } else {
+            ecs_err("%s: %s", s->filename,
+                parse_result.error ? parse_result.error : "failed to parse");
+        }
+
+        ecs_os_free(parse_result.error);
+        ecs_os_free(code);
+    } else {
+        ecs_err("cannot read the file of script '%s'", ecs_get_name(world, script));
+    }
+
+    return result;
+}
+
 int32_t box_app_restart(
     ecs_world_t *world)
 {
@@ -1182,7 +1268,8 @@ int32_t box_app_restart(
     }
 
     for (i = 0; i < ecs_vec_count(&scripts); i ++) {
-        if (ecs_script_reload(world, *ecs_vec_get_t(&scripts, ecs_entity_t, i), NULL)) {
+        ecs_entity_t s = *ecs_vec_get_t(&scripts, ecs_entity_t, i);
+        if (box_app_rerun(world, s)) {
             result = -1;
         } else if (result >= 0) {
             result ++;
@@ -1207,15 +1294,20 @@ void BoxAppImport(
     ecs_world_t *world)
 {
     ECS_MODULE(world, BoxApp);
+    ECS_IMPORT(world, BoxTypes);
 
     ECS_META_COMPONENT(world, App);
     ECS_META_COMPONENT(world, FpsTarget);
     ecs_set_name_prefix(world, "App");
     ECS_META_COMPONENT(world, AppStatus);
+    ecs_add_id(world, ecs_id(AppStatus), RuntimeState);
+    ECS_META_COMPONENT(world, AppLog);
+    ecs_add_id(world, ecs_id(AppLog), RuntimeState);
     ecs_set_name_prefix(world, NULL);
     ECS_META_COMPONENT(world, FrameRange);
     ECS_TAG_DEFINE(world, Restartable);
     ECS_META_COMPONENT(world, FrameTiming);
+    ecs_add_id(world, ecs_id(FrameTiming), RuntimeState);
     ECS_META_COMPONENT(world, FrameSamples);
     ecs_set_hooks(world, FrameSamples, { .ctor = flecs_default_ctor });
     box_owned_hooks(world, App, BOX_OWNED_STR(App, scene), BOX_OWNED_STR(App, camera),
@@ -1223,6 +1315,7 @@ void BoxAppImport(
     box_owned_hooks(world, AppStatus, BOX_OWNED_STR(AppStatus, tmp_dir));
     ECS_META_COMPONENT(world, FileWatch);
     ECS_META_COMPONENT(world, FileWatchStatus);
+    ecs_add_id(world, ecs_id(FileWatchStatus), RuntimeState);
     box_owned_hooks(world, FileWatchStatus, BOX_OWNED_STR(FileWatchStatus, last));
     ECS_META_COMPONENT(world, SetAt);
     ECS_COMPONENT_DEFINE(world, SetAtWritten);
@@ -1235,6 +1328,7 @@ void BoxAppImport(
     box_app_log_init(world);
 
     ecs_singleton_set(world, AppStatus, {0});
+    ecs_singleton_set(world, AppLog, { box_app_log_messages() });
     ecs_singleton_set(world, FrameTiming, {0});
     ecs_singleton_add(world, FrameSamples);
     box_app_assign_init(world);
@@ -1299,6 +1393,13 @@ void BoxAppImport(
         },
         .phase = EcsPreFrame,
         .run = BoxAppSetAt,
+        .immediate = true
+    });
+
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "Edit" }),
+        .phase = EcsPreFrame,
+        .run = BoxAppEdit,
         .immediate = true
     });
 

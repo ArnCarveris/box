@@ -1,0 +1,62 @@
+// Scene of the grid of the editor over geometry on its plane: a ground whose top lies on the grid
+// plane with a cube, a pole and a wall on it, and a second ground far from the origin.
+
+using box.transform
+using box.geometry
+using box.material
+using box.camera
+using box.view
+using box.surface
+using box.light
+
+window {
+  Surface: {width: 1280, height: 720, vsync: true}
+}
+
+camera {
+  Position: {0, 4, 10}
+  Rotation: {-0.35, 0, 0}
+  Camera: {fov: 60, aspect_ratio: 1.7777778}
+}
+
+view {
+  View: {
+    camera: camera,
+    clear: {enabled: true, color: {20, 20, 30, 255}}
+  }
+}
+
+sun {
+  Rotation: {-0.9, 0.6, 0}
+  DirectionalLight: {intensity: 2}
+}
+
+ground {
+  Position: {0, -0.1, 0}
+  Box: {60, 0.2, 60}
+  Rgb: {60, 66, 72}
+}
+
+cube {
+  Position: {0, 0.5, 0}
+  Box: {1, 1, 1}
+  Rgb: {66, 185, 131}
+}
+
+pole {
+  Position: {4, 2, -2}
+  Box: {0.3, 4, 0.3}
+  Rgb: {200, 160, 120}
+}
+
+wall {
+  Position: {-4, 1, -3}
+  Box: {3, 2, 0.3}
+  Rgb: {120, 160, 200}
+}
+
+far_ground {
+  Position: {300, -0.1, -400}
+  Box: {60, 0.2, 60}
+  Rgb: {72, 66, 60}
+}

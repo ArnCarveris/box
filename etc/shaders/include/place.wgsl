@@ -61,6 +61,7 @@ fn place_mesh(v: VertexIn) -> Placed {
 
 #ifndef BOX_NO_SURFACES
 fn place(v: VertexIn) -> Placed {
+    surface_asset_base = v.draw.x;
     if (slot_of(v.slot) < arrayLength(&surfaces)) {
         surface_data = surfaces[slot_of(v.slot)];
     }

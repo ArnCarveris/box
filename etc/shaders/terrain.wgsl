@@ -66,6 +66,7 @@ fn terrain_clip(slot: u32, local: vec3f) -> vec4f {
 
 fn terrain_vertex_out(v: VertexIn) -> TerrainOut {
     let slot = slot_of(v.slot);
+    surface_asset_base = v.draw.x;
     let t = terrain_tile(slot);
     let placed = terrain_vertex_of(t, v.position);
     let model = instance_model(transforms[slot], view.origin);
@@ -114,6 +115,7 @@ fn terrain_vertex_out(v: VertexIn) -> TerrainOut {
 
 @vertex fn vs_terrain_depth(v: VertexIn) -> DepthOut {
     let slot = slot_of(v.slot);
+    surface_asset_base = v.draw.x;
     return DepthOut(terrain_clip(slot, terrain_position_of(terrain_tile(slot), v.position)),
         vertex_range(v.slot));
 }

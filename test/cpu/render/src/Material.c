@@ -869,6 +869,107 @@ void Material_texture_mapping_fit_shapes(void) {
     box_render_null_free(null);
 }
 
+/** An Arch with an opening and an ArchPanel that inherit a MappingFit get a TextureFit with the
+ * sides of their bounds whose faces fit the bounds, the repeats across their depth and along
+ * the faces around the opening or the edge, packed as mode 6; an Arch without an opening and a
+ * Stairs fit their bounds. */
+void Material_texture_mapping_fit_arch(void) {
+    // materials/texture_mapping
+    box_render_material_t record;
+    TextureMapping mapping = { .mode = MappingFit, .size = 2 };
+    TextureFit faces = { .wall_u = 2, .wall_v = 7, .bounds = 63 };
+    box_draws_material_pack(&record, &(box_draw_material_t){
+        .mapping = &mapping, .fit = &faces, .fade = 1 });
+    test_uint(record.mapping, BOX_RENDER_MAPPING_FIT_FACES |
+        (63u << BOX_RENDER_MAPPING_SIDES_SHIFT) | (0x4700u << 16));
+    test_flt(record.mapping_size, 2);
+    test_flt(record.uv[0], 1);
+    test_flt(record.uv[1], 1);
+    TextureTransform tt = { .scale_x = 2, .scale_y = 4, .offset_x = 0.5f, .offset_y = 0.25f };
+    box_draws_material_pack(&record, &(box_draw_material_t){
+        .mapping = &mapping, .fit = &faces, .uv = &tt, .fade = 1 });
+    test_uint(record.mapping >> 16, 0x4f00);
+    test_flt(record.mapping_size, 2);
+    test_flt(record.uv[0], 2);
+    test_flt(record.uv[1], 4);
+    test_flt(record.uv[2], 0.5f);
+    test_flt(record.uv[3], 0.25f);
+
+    box_render_null_t *null;
+    ecs_world_t *world = mapping_world(&null);
+    ecs_entity_t prefab = ecs_new_w_id(world, EcsPrefab);
+    ecs_set(world, prefab, Rgb, {200, 100, 50});
+    ecs_set(world, prefab, TextureMapping, {.mode = MappingFit, .size = 1});
+
+    ecs_entity_t arch = ecs_new_w_pair(world, EcsIsA, prefab);
+    ecs_set(world, arch, Position, {0, 0, 0});
+    ecs_set(world, arch, Arch, {.x = 4, .y = 3, .z = 1, .opening = 0.5f, .spring = 0.5f,
+        .segments = 16});
+    ecs_entity_t sill = ecs_new_w_pair(world, EcsIsA, prefab);
+    ecs_set(world, sill, Position, {6, 0, 0});
+    ecs_set(world, sill, Arch, {.x = 4, .y = 3, .z = 1, .opening = 0.5f, .spring = 0.5f,
+        .sill = 0.2f, .segments = 16});
+    ecs_entity_t block = ecs_new_w_pair(world, EcsIsA, prefab);
+    ecs_set(world, block, Position, {12, 0, 0});
+    ecs_set(world, block, Arch, {.x = 4, .y = 3, .z = 1, .spring = 0.5f, .segments = 16});
+    ecs_entity_t panel = ecs_new_w_pair(world, EcsIsA, prefab);
+    ecs_set(world, panel, Position, {18, 0, 0});
+    ecs_set(world, panel, ArchPanel, {.x = 2, .y = 4, .z = 0.25f, .end = 1, .segments = 16});
+    ecs_entity_t stairs = ecs_new_w_pair(world, EcsIsA, prefab);
+    ecs_set(world, stairs, Position, {24, 0, 0});
+    ecs_set(world, stairs, Stairs, {.x = 2, .y = 2, .z = 3, .steps = 6});
+    mapping_frame(world);
+    mapping_frame(world);
+
+    const TextureFit *fit = ecs_get(world, arch, TextureFit);
+    test_assert(fit != NULL);
+    test_assert(ecs_owns(world, arch, TextureFit));
+    test_flt(fit->wall_u, 1);
+    test_flt(fit->wall_v, 6);
+    test_uint(fit->caps, 0);
+    test_uint(fit->bounds, BOX_TEXTURE_FIT_POS_X | BOX_TEXTURE_FIT_NEG_X |
+        BOX_TEXTURE_FIT_POS_Y | BOX_TEXTURE_FIT_NEG_Y | BOX_TEXTURE_FIT_POS_Z |
+        BOX_TEXTURE_FIT_NEG_Z);
+    test_assert(ecs_get(world, arch, MaterialId)->value !=
+        ecs_get(world, prefab, MaterialId)->value);
+    const box_render_material_t *r = mapping_record(world, arch);
+    test_uint(r->mapping, BOX_RENDER_MAPPING_FIT_FACES | (63u << 8) | (0x4600u << 16));
+    test_flt(r->mapping_size, 1);
+    test_flt(r->uv[0], 1);
+    test_flt(r->uv[1], 1);
+    test_uint(r->color, 200u | (100u << 8) | (50u << 16));
+
+    fit = ecs_get(world, sill, TextureFit);
+    test_assert(fit != NULL);
+    test_flt(fit->wall_v, 7);
+    test_uint(fit->bounds, 63);
+
+    test_assert(!ecs_has(world, block, TextureFit));
+    test_uint(mapping_record(world, block)->mapping, BOX_RENDER_MAPPING_FIT);
+
+    fit = ecs_get(world, panel, TextureFit);
+    test_assert(fit != NULL);
+    test_flt(fit->wall_u, 0.25f);
+    test_flt(fit->wall_v, 9);
+    test_uint(fit->bounds, BOX_TEXTURE_FIT_NEG_Y | BOX_TEXTURE_FIT_POS_Z |
+        BOX_TEXTURE_FIT_NEG_Z);
+    test_uint(mapping_record(world, panel)->mapping & 0xff, BOX_RENDER_MAPPING_FIT_FACES);
+
+    test_assert(!ecs_has(world, stairs, TextureFit));
+    test_uint(mapping_record(world, stairs)->mapping, BOX_RENDER_MAPPING_FIT);
+
+    ecs_set(world, arch, Scale, {2, 2, 2});
+    mapping_frame(world);
+    mapping_frame(world);
+    fit = ecs_get(world, arch, TextureFit);
+    test_flt(fit->wall_u, 2);
+    test_flt(fit->wall_v, 12);
+    test_uint(mapping_record(world, arch)->mapping >> 16, 0x4a00);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
 /** The TextureFit follows the scale, the shape and the size of the mapping, and goes with the
  * MappingFit. */
 void Material_texture_mapping_fit_updates(void) {

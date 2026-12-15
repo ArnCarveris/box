@@ -1,0 +1,11 @@
+// A template that derives from the template of an earlier include
+
+using box.transform
+using box.geometry
+
+template Lever : Switch {
+  handle {
+    Position: {0, 0.35, 0}
+    Box: {0.05, 0.5, 0.05}
+  }
+}

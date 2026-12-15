@@ -1,0 +1,220 @@
+// The selection commands. The selection is a list of entities whose last one is the active
+// entity, the one the inspector shows and the gizmo follows.
+
+module box.command.commands.edit
+
+using flecs.script
+using box.std
+using flecs.script.math
+using box.editor
+
+// Expand the ancestors of an entity, so that the hierarchy shows it
+fn reveal(e: entity) -> bool {
+  mut list = state.expanded
+  mut p = reflect.alive(e) ? e.parent() : 0
+
+  while p != 0 {
+    if !list.contains(p) {
+      list.push(p)
+    }
+
+    p = p.parent()
+  }
+
+  if list.count() != state.expanded.count() {
+    state.expanded = list
+  }
+
+  true
+}
+
+// Select a list of entities, the last one is the active entity, whose ancestors expand so that
+// the hierarchy shows it. The context menu and the list of components to add are about the
+// entities that were selected, a change closes them
+fn select_list(list: entity[]) -> i32 {
+  const alive = list.filter((e) -> { reflect.alive(e) })
+  const nil: entity = 0
+  const last = alive.count() > 0 ? alive.last() : nil
+  const same = alive.count() == state.selection.count() && last == state.active &&
+    alive.filter((e) -> { !state.selection.contains(e) }).count() == 0
+
+  if !same || state.scene_selected {
+    popup_close()
+  }
+
+  if state.scene_selected {
+    state.scene_selected = false
+  }
+
+  state.selection = alive
+  state.active = last
+  reveal(last)
+  alive.count()
+}
+
+fn select_scene() -> bool {
+  const none: entity[] = []
+  select_list(none)
+  popup_close()
+  state.scene_selected = true
+  true
+}
+
+// Select one entity, 0 for none
+fn select(e: entity) -> entity {
+  if e != 0 {
+    expect_alive(e)
+  }
+
+  const none: entity[] = []
+  mut sel = none
+
+  if reflect.alive(e) {
+    sel.push(e)
+  }
+
+  select_list(sel)
+  state.active
+}
+
+// Add an entity to the selection, or take it out when it is selected
+fn select_toggle(e: entity) -> entity {
+  expect_alive(e)
+
+  if reflect.alive(e) && state.selection.contains(e) {
+    select_list(state.selection.filter((s) -> { s != e }))
+  } else if reflect.alive(e) {
+    mut sel = state.selection
+    sel.push(e)
+    select_list(sel)
+  }
+
+  state.active
+}
+
+// Select nothing
+fn deselect() -> bool {
+  select(0)
+  true
+}
+
+// Expand or collapse an entity in the hierarchy
+fn expand(e: entity) -> bool {
+  expect_alive(e)
+  const open = !state.expanded.contains(e)
+
+  if open {
+    mut list = state.expanded
+    list.push(e)
+    state.expanded = list
+  } else {
+    state.expanded = state.expanded.filter((s) -> { s != e })
+  }
+
+  open
+}
+
+// The entities at the root of the scene: the root entities its script declares
+fn scene_entities() -> entity[] {
+  const root: entity = 0
+  flecs.script.shell.commands.core.ls(root).filter((c) -> {
+    state.scene != 0 && flecs.script.shell.commands.script.script_get(c, flecs.core.Identifier)
+      .script == state.scene
+  })
+}
+
+// Select the entities at the root of the scene
+fn select_all() -> i32 {
+  select_list(scene_entities())
+}
+
+// Expand an entity and every entity under it in the hierarchy
+fn expand_all(e: entity) -> i32 {
+  expect_alive(e)
+  mut list = state.expanded
+  mut todo: entity[] = [e]
+
+  while todo.count() > 0 {
+    const cur = todo.last()
+    todo = todo.filter((t) -> { t != cur })
+    const kids = flecs.script.shell.commands.core.ls(cur)
+
+    if kids.count() > 0 && !list.contains(cur) {
+      list.push(cur)
+    }
+
+    for k in kids {
+      todo.push(k)
+    }
+  }
+
+  state.expanded = list
+  list.count()
+}
+
+// Collapse every entity in the hierarchy
+fn collapse_all() -> bool {
+  const none: entity[] = []
+  state.expanded = none
+  true
+}
+
+// Stop editing the name of an entity in the hierarchy
+fn rename_end() -> bool {
+  const nil: entity = 0
+  state.renaming = nil
+  true
+}
+
+// Put text on the clipboard
+fn copy_text(text: string) -> bool {
+  box.command.commands.clipboard_set(text)
+  say("Copied {text}")
+  true
+}
+
+// Put the path of an entity on the clipboard
+fn copy_path(e: entity) -> bool {
+  copy_text(e.path())
+}
+
+// Collapse the active entity, or select its parent when it is collapsed
+fn collapse_active() -> bool {
+  const e = state.active
+
+  if reflect.alive(e) && state.expanded.contains(e) {
+    expand(e)
+  } else if reflect.alive(e) && e.parent() != 0 {
+    select(e.parent())
+  }
+
+  true
+}
+
+// The row of the hierarchy a dragged row would be dropped on, 0 for none
+fn tree_drop(e: entity) -> entity {
+  if state.drop_target != e {
+    state.drop_target = e
+  }
+
+  e
+}
+
+// Select an entity by its path
+fn select_path(path: string) -> entity {
+  const root: entity = 0
+  const e = root.lookup(path)
+
+  if e == 0 {
+    fail("No entity {path}")
+  }
+
+  select(e)
+  e
+}
+
+// Select entities a command made or changed. While a prefab is edited, a part of the prefab
+// selects the part of the instance it is edited in, which the hierarchy and the viewport show
+fn select_made(list: entity[]) -> i32 {
+  select_list(list.filter((e) -> { reflect.alive(e) }).map((e) -> { edit_shown(e) }))
+}

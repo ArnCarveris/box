@@ -924,6 +924,7 @@ typedef struct box_render_draws_t {
     ecs_vec_t released;         /**< uint32_t, meshes to release this frame */
     ecs_vec_t blended;          /**< int32_t, blended batches the frame draws */
     ecs_vec_t sorted;           /**< box_draw_sorted_t, blended instances of one view */
+    ecs_vec_t outlines;         /**< box_render_outline_t, outlined instances of one view */
     box_draw_store_t stores[BOX_DRAWS_STORES]; /**< Instance pages of the batches, by layout */
     box_draw_materials_t materials; /**< The material table */
     uint32_t changes_size;      /**< Bytes of the change buffer, 0 before it is created */
@@ -963,9 +964,6 @@ typedef struct box_render_draws_t {
                                  *   render their shadows once more where they came to rest */
     uint32_t sways;             /**< Changes of a WindSway since the start, which date the
                                  *   wind_reach of the wind batches */
-    ecs_vec_t swaying;          /**< ecs_entity_t, the scenes (0 for the default one) with a
-                                 *   ready caster batch with a WindSway while the wind blows in
-                                 *   this extract, whose shadow cascades render every frame */
     int32_t box_shadows;        /**< BoxShadowSlot values with a batch, so the paths every 2D
                                  *   shape takes (the runs, the transitions) skip the lookup of
                                  *   the slot while no shadow is drawn */

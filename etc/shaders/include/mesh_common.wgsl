@@ -598,6 +598,9 @@ fn vertex_shading(v: VertexIn, shading: MeshShading, material: Material, p: Plac
     var o = vertex_base(v, shading, material);
     if (material_fit_uv(material)) {
         o.uv = mapping_fit_uv(material, v.uv, v.normal);
+    } else if (material_fit_faces(material)) {
+        o.uv = mapping_fit_faces(material, v.position, v.normal, v.uv,
+            object_scale(slot_of(v.slot), p.model, scale));
     } else if (material_mapped(material)) {
         vertex_mapping(&o, v, material, p, scale, normal);
     }
@@ -610,13 +613,16 @@ fn vertex_shading_surface(v: VertexIn, shading: MeshShading, material: Material,
     var o = vertex_base(v, shading, material);
     if (material_fit_uv(material)) {
         o.uv = mapping_fit_uv(material, v.uv, v.normal);
+    } else if (material_fit_faces(material)) {
+        o.uv = mapping_fit_faces(material, v.position, v.normal, v.uv,
+            object_scale(slot_of(v.slot), p.model, scale));
     } else if (material_mapped(material) && (surface_data.p[0].x == 0.0 ||
         surface_data.p[0].x == TERRAIN_SURFACE || material_frame(material))) {
         vertex_mapping(&o, v, material, p, scale, normal);
     }
     if (material_mapped(material) && !material_world(material) && !material_frame(material) &&
         !material_fit_uv(material) && surface_data.p[0].x == 1.0) {
-        o.uv = surface_sweep_lengths(v.uv, v.vertex) / material.mapping_size *
+        o.uv = surface_sweep_lengths(v.uv, vertex_local(v)) / material.mapping_size *
             material.uv.xy + material.uv.zw;
     }
     if (surface_data.p[0].x != 0.0) {
@@ -634,7 +640,8 @@ fn vertex_shading_surface(v: VertexIn, shading: MeshShading, material: Material,
         var material_region = 2;
         if (surface_data.p[0].x >= 1.0 && surface_data.p[0].x <= 6.0) {
             // A parametric surface is baked with the material region of each vertex
-            material_region = i32(surface_assets[v.vertex / 4u][v.vertex % 4u]);
+            let vertex = vertex_local(v);
+            material_region = i32(surface_assets[surface_asset_base + vertex / 4u][vertex % 4u]);
         } else if (region == 0 || region == 1) {
             material_region = region;
         } else if (region == 2 || region == 3 || region == 8 || region == 9) {
@@ -966,14 +973,16 @@ fn vertex_skin_shade(o: ptr<function, VertexOut>, d: VertexData) {
 
 #ifdef BOX_VERTEX_DATA
 // Make the per vertex data of a vertex available to the wind and, of a module with surfaces
-// and wind, the bones and weights to skin_vertex, for the instances of a Skin.
+// and wind, the bones and weights and the clock of the frame to skin_vertex, for the instances
+// of a Skin.
 fn vertex_data(d: VertexData) {
 #ifdef BOX_WIND
     wind_vertex_data(d.data0, d.data2, d.data3);
 #endif
 #ifdef BOX_SURFACES
 #ifdef BOX_WIND
-    skin_vertex_data(d.data0, d.data1);
+    skin_vertex_data(d.data0, d.data1,
+        vec4f(materials[0].motion[2].zw, materials[0].motion[3].xy));
 #endif
 #endif
 }
@@ -1173,6 +1182,13 @@ fn depth_cutout(f: CutoutOut) {
     depth_cutout(f);
     return vec4f(0.0, 1.0, 0.0, 0.0);
 }
+
+// Outline mask of a view (gpu_outline.c): the prepass again, adding the blend constant of the
+// draw where its fragment passes.
+@fragment fn fs_mask(f: CutoutOut) -> @location(0) vec4f {
+    depth_cutout(f);
+    return vec4f(1.0);
+}
 #else
 // Depth prepass of a lit view (box_gpu_draw_prepass) of a module without an alpha test, which
 // discards what the dither of a DrawRange drops.
@@ -1185,6 +1201,13 @@ fn depth_cutout(f: CutoutOut) {
 @fragment fn fs_count(f: DepthOut) -> @location(0) vec4f {
     range_discard(f.range, f.pos);
     return vec4f(1.0, 0.0, 0.0, 0.0);
+}
+
+// Outline mask of a view (gpu_outline.c): the prepass again, adding the blend constant of the
+// draw where its fragment passes.
+@fragment fn fs_mask(f: DepthOut) -> @location(0) vec4f {
+    range_discard(f.range, f.pos);
+    return vec4f(1.0);
 }
 #endif
 #endif

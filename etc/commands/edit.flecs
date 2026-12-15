@@ -1,0 +1,63 @@
+// The edit command, which opens and closes the editor.
+//
+// The editor is the script etc/editor/editor.flecs and the scripts it includes. Opening loads
+// them and closes the console, closing unloads the editor script, which unloads the scripts it
+// includes, so a closed editor leaves no script in the world but this command.
+
+module box.command.commands
+
+using flecs.script
+using box.std
+
+edit {
+  // Whether the editor is open
+  export mut active: bool = false
+
+  // Unload the editor script and with it the scripts it includes, also after it failed to load
+  fn unload() {
+    const root: entity = 0
+    const editor = root.lookup("etc.editor.editor\\.flecs")
+
+    if editor != 0 {
+      script_unload(editor)
+    }
+  }
+
+  // Open the editor and close the console, returns whether it is open
+  fn open() -> bool {
+    if !active {
+      const loaded = script_load("etc/editor/editor.flecs")
+      active = loaded != 0
+
+      if !active {
+        unload()
+      } else if box.console.Console[box.console.Console].open {
+        box.console.Console[box.console.Console].open = false
+      }
+    }
+
+    active
+  }
+
+  // Close the editor, returns whether it is open
+  fn close() -> bool {
+    if active {
+      run("edit.detach")
+      unload()
+      active = false
+    }
+
+    active
+  }
+}
+
+// Toggle the editor, returns whether it is open
+fn edit() -> bool {
+  if edit.active {
+    edit.close()
+  } else {
+    edit.open()
+  }
+
+  edit.active
+}

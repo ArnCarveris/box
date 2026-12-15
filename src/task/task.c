@@ -162,6 +162,7 @@ void BoxTaskImport(
     ECS_META_COMPONENT(world, InProgressTaskItem);
     box_owned_hooks(world, InProgressTaskItem, BOX_OWNED_STR(InProgressTaskItem, name));
     ECS_META_COMPONENT(world, InProgressTask);
+    ecs_add_id(world, ecs_id(InProgressTask), RuntimeState);
     box_task_hooks(world);
     ecs_singleton_set(world, InProgressTask, {0});
 }

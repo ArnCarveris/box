@@ -1,0 +1,194 @@
+module box.editor
+
+using flecs.script
+using flecs.script.math
+using box.std
+
+struct PaletteEntry(
+  title: string, command: string, keys: string, icon: string, enabled: bool, checked: bool)
+
+struct PaletteMatch(entry: PaletteEntry, score: f32, marks: i32[])
+
+export const palette_shown: i32 = 12
+
+fn palette_entry(path: string, it: MenuItem) -> PaletteEntry {
+  {title: "{path} › {it.label}", command: it.command, keys: it.keys, icon: it.icon,
+    enabled: it.enabled, checked: it.checked}
+}
+
+fn palette_leaf(title: string) -> string {
+  title.split(" › ").last().lower()
+}
+
+fn palette_entries() -> PaletteEntry[] {
+  mut out: PaletteEntry[] = []
+
+  for title in menu_titles {
+    for it in menu_items(title) {
+      if it.submenu != "" {
+        for s in submenu_items(it.submenu) {
+          if s.submenu != "" {
+            for t in submenu_items(s.submenu) {
+              if t.command != "" {
+                out.push(palette_entry("{title} › {it.label} › {s.label}", t))
+              }
+            }
+          } else if s.command != "" {
+            out.push(palette_entry("{title} › {it.label}", s))
+          }
+        }
+      } else if it.command != "" && it.command != "edit.palette" {
+        out.push(palette_entry(title, it))
+      }
+    }
+  }
+
+  for b in keymap {
+    const leaf = b.title.lower()
+    const known = out.any((e) -> { e.command == b.command || palette_leaf(e.title) == leaf })
+
+    if !known && b.command != "edit.palette" {
+      out.push({title: "{b.group} › {b.title}", command: b.command, keys: key_label(b),
+        icon: "", enabled: true, checked: false})
+    }
+  }
+
+  for a in state.asset_index {
+    if a.kind == "scene" {
+      const name = a.name.ends_with(".flecs") ? a.name.sub(0, a.name.len() - 6) : a.name
+      out.push({title: "Open Scene: {name}", command: "edit.open_scene {str.quote(a.path)}",
+        keys: "", icon: "scene", enabled: true, checked: false})
+    }
+  }
+
+  out
+}
+
+fn palette_words(t: string) -> string {
+  const w = t.replace("_", " ").replace("-", " ").replace(".", " ").replace(":", " ")
+    .replace("/", " ")
+  " {w}"
+}
+
+fn palette_seq(t: string, w: string, q: string, words: bool) -> i32[] {
+  mut marks: i32[] = []
+  mut pos = 0
+
+  for i in 0..q.len() {
+    if marks.count() == i {
+      const c = q.sub(i, i + 1)
+      const next = words && t.sub(pos, pos + 1) == c
+      const word = words ? w.sub(pos, w.len()).find(" {c}") : -1
+      const any = t.sub(pos, t.len()).find(c)
+      const at = next ? pos : word >= 0 ? pos + word : any >= 0 ? pos + any : -1
+
+      if at >= 0 {
+        marks.push(at)
+        pos = at + 1
+      }
+    }
+  }
+
+  marks
+}
+
+fn palette_marks(t: string, q: string) -> i32[] {
+  const w = palette_words(t)
+  const word = w.find(" {q}")
+  const at = word >= 0 ? word : t.find(q)
+  mut marks: i32[] = []
+
+  if at >= 0 {
+    for i in 0..q.len() {
+      marks.push(at + i)
+    }
+  } else {
+    marks = palette_seq(t, w, q, true)
+
+    if marks.count() < q.len() {
+      marks = palette_seq(t, w, q, false)
+    }
+  }
+
+  marks.count() == q.len() ? marks : []
+}
+
+fn palette_score(e: PaletteEntry, q: string, marks: i32[], recent: string[]) -> f32 {
+  const t = e.title.lower()
+  const w = palette_words(t)
+  const leaf = palette_leaf(e.title)
+  const r = recent.index_of(e.command)
+  mut s: f32 = 0
+
+  if leaf.starts_with(q) {
+    s = s + 800
+  } else if palette_words(leaf).contains(" {q}") {
+    s = s + 500
+  }
+
+  if t.starts_with(q) {
+    s = s + 300
+  } else if w.contains(" {q}") {
+    s = s + 200
+  } else if t.contains(q) {
+    s = s + 100
+  }
+
+  for i in 0..marks.count() {
+    if w.sub(marks[i], marks[i] + 1) == " " {
+      s = s + 20
+    }
+
+    if i > 0 && marks[i] == marks[i - 1] + 1 {
+      s = s + 10
+    }
+  }
+
+  if r >= 0 {
+    s = s + 40 - r * 4
+  }
+
+  if !e.enabled {
+    s = s - 1000
+  }
+
+  s - (marks.last() - marks[0]) * 0.5 - t.len() * 0.1
+}
+
+fn palette_rank(entries: PaletteEntry[], text: string, recent: string[]) -> PaletteMatch[] {
+  const q = text.lower().replace(" ", "")
+  const none: i32[] = []
+  mut rows: PaletteMatch[] = []
+
+  if q == "" {
+    for c in recent {
+      const found = entries.filter((e) -> { e.command == c })
+
+      if found.count() > 0 {
+        rows.push({entry: found[0], score: 0, marks: none})
+      }
+    }
+
+    for e in entries {
+      if !recent.contains(e.command) {
+        rows.push({entry: e, score: 0, marks: none})
+      }
+    }
+  } else {
+    for e in entries {
+      const marks = palette_marks(e.title.lower(), q)
+
+      if marks.count() > 0 {
+        rows.push({entry: e, score: palette_score(e, q, marks, recent), marks: marks})
+      }
+    }
+
+    rows = rows.sort((r) -> { 0 - r.score })
+  }
+
+  rows
+}
+
+fn palette_list() -> PaletteMatch[] {
+  palette_rank(palette_entries(), state.palette_query, state.palette_recent)
+}

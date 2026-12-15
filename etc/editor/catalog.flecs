@@ -1,0 +1,398 @@
+// The assets the asset browser shows: the files under the folder of the project, sorted into
+// kinds by their extension, and the templates and prefabs the script files declare.
+
+module box.editor
+
+using flecs.script
+using flecs.script.shell.commands.script
+using box.std
+using box.material
+
+export const asset_kinds: string[] =
+  ["scene", "template", "prefab", "material", "script", "image", "model", "font", "audio",
+   "shader"]
+
+// The kind of a file by its extension. A script in a folder named scenes is a scene
+fn file_kind(path: string) -> string {
+  const ext = fs.ext(path).lower()
+  ext == "flecs" ? (fs.base(fs.dir(path)) == "scenes" ? "scene" : "script") :
+  ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "svg" || ext == "hdr" ||
+    ext == "dds" ? "image" :
+  ext == "ttf" || ext == "otf" ? "font" :
+  ext == "wgsl" ? "shader" :
+  ext == "ogg" || ext == "wav" || ext == "mp3" ? "audio" :
+  ext == "glb" || ext == "gltf" || ext == "obj" || ext == "vox" ? "model" : "file"
+}
+
+// The title of a kind of asset, as the browser lists it
+fn kind_title(kind: string) -> string {
+  kind == "scene" ? "Scenes" : kind == "template" ? "Templates" : kind == "prefab" ? "Prefabs" :
+  kind == "material" ? "Materials" : kind == "script" ? "Scripts" :
+  kind == "image" ? "Images" : kind == "model" ? "Models" : kind == "font" ? "Fonts" :
+  kind == "audio" ? "Audio" : kind == "shader" ? "Shaders" : kind == "dir" ? "Folders" : "Files"
+}
+
+// The icon of a kind of asset
+fn asset_icon(kind: string) -> string {
+  kind == "dir" ? "folder_fill" : kind == "scene" ? "scene" : kind == "template" ? "template" :
+  kind == "prefab" ? "instance" : kind == "material" ? "material" :
+  kind == "script" ? "script" : kind == "image" ? "image" : kind == "model" ? "model" :
+  kind == "font" ? "font" : kind == "audio" ? "sound" : kind == "shader" ? "shader" : "file"
+}
+
+// The tint of the icon of a kind of asset
+fn asset_tint(kind: string) -> Rgb {
+  kind == "dir" ? tint_folder : kind == "scene" ? tint_mesh :
+  kind == "template" || kind == "prefab" ? tint_template : kind == "material" ? tint_material :
+  kind == "script" ? tint_script : kind == "image" ? tint_material : kind == "model" ? tint_ui :
+  kind == "font" ? tint_light : kind == "audio" ? tint_sound : kind == "shader" ? tint_effect :
+  tint_module
+}
+
+// Append the files under a folder and its folders, depth first
+fn scan_dir(out: Asset[], dir: string, depth: i32) -> Asset[] {
+  mut list = out
+
+  for f in fs.list(dir) {
+    if f.dir && !f.name.starts_with(".") {
+      list.push({name: f.name, path: f.path, kind: "dir", dir: dir})
+
+      if depth < 8 {
+        list = scan_dir(list, f.path, depth + 1)
+      }
+    } else if !f.dir && !f.name.starts_with(".") {
+      list.push({name: f.name, path: f.path, kind: file_kind(f.path), dir: dir})
+    }
+  }
+
+  list
+}
+
+// Whether a kind of asset is a template or prefab that a script file declares
+fn is_declared(kind: string) -> bool {
+  kind == "template" || kind == "prefab"
+}
+
+// The folders from the root of the project to a folder, the root first
+fn dir_chain(dir: string) -> string[] {
+  mut list: string[] = []
+  mut at = dir
+
+  while at != "" && at != "." && at.starts_with(state.asset_root) {
+    list.insert(0, at)
+    at = at == state.asset_root ? "" : fs.dir(at)
+  }
+
+  list
+}
+
+// The code of a script
+fn script_code(s: entity) -> string {
+  reflect.alive(s) ? script_text(s) : ""
+}
+
+// The scripts that can be edited: the scripts of the scene and the scripts it loads, not the
+// scripts of the engine and of the editor
+fn editable_scripts() -> entity[] {
+  mut list: entity[] = []
+  const root: entity = 0
+
+  for info in scripts(root) {
+    const p = info.script.path()
+
+    if !p.starts_with("box.") && !p.starts_with("flecs.") && info.filename != "" &&
+      !info.filename.starts_with("etc/editor") && !info.filename.starts_with("etc/commands")
+    {
+      list.push(info.script)
+    }
+  }
+
+  list
+}
+
+// The first error of a script, empty for none
+fn script_error(s: entity) -> string {
+  const errors = reflect.alive(s) ? script_errors().filter((e) -> { e.script == s }) : []
+  errors.count() > 0 ? errors[0].error.split("\n")[0] : ""
+}
+
+// The code the script editor shows: the code typed into it, else the code of its script or file
+fn script_shown() -> string {
+  state.script_edited ? state.script_text : reflect.alive(state.source) ?
+    script_code(state.source) : state.file_text
+}
+
+// The line an error message names, 0 for none
+fn error_line(message: string) -> i32 {
+  mut line = 0
+
+  for part in message.split(": ") {
+    if line == 0 && part.is_number() {
+      line = part.to_number()
+    }
+  }
+
+  line
+}
+
+fn loaded_script(file: string) -> entity {
+  const root: entity = 0
+  const dir = fs.dir(file).replace("/", ".")
+  const name = fs.base(file).replace(".", "\\.")
+  const s = root.lookup(dir != "" ? "{dir}.{name}" : name)
+  mut result: entity = 0
+
+  if s != 0 {
+    if s.has(flecs.script.Script) {
+      result = s
+    }
+  }
+
+  result
+}
+
+fn include_files(out: string[], file: string, depth: i32) -> string[] {
+  mut list = out
+
+  if file != "" && !list.contains(file) && depth < 16 {
+    list.push(file)
+    const s = loaded_script(file)
+    const dir = fs.dir(file)
+
+    if s != 0 {
+      for line in script_read(s) {
+        const t = line.text.trim()
+
+        if t.starts_with("include ") {
+          const name = t.sub(8, t.len()).trim()
+          const rel = name.ends_with(".flecs") ? name : "{name}.flecs"
+          list = include_files(list, dir != "" ? "{dir}/{rel}" : rel, depth + 1)
+        }
+      }
+    }
+  }
+
+  list
+}
+
+fn scene_files() -> string[] {
+  const none: string[] = []
+  include_files(none, state.scene_file, 0)
+}
+
+fn asset_in_use(path: string) -> bool {
+  scene_files().any((f) -> { f == path || f.starts_with("{path}/") })
+}
+
+fn script_file(s: entity) -> string {
+  const root: entity = 0
+  const found = scripts(root).filter((i) -> { i.script == s })
+  found.count() > 0 ? found[0].filename : ""
+}
+
+// The template or prefab of a path in the asset index, the one of a file the scene includes
+// when more files declare it. An asset without a file when none does
+fn declaration(path: string, kind: string) -> Asset {
+  const files = scene_files()
+  const found = state.asset_index.filter((a) -> { a.kind == kind && a.path == path })
+  const used = found.filter((a) -> { files.contains(a.file) })
+  const none: Asset = {}
+  used.count() > 0 ? used[0] : found.count() > 0 ? found[0] : none
+}
+
+// A prop of a template as its declaration writes it
+fn prop_text(name: string, type: string, value: string) -> string {
+  const t = type != "" ? ": {type}" : ""
+  const v = value != "" ? " = {value}" : ""
+  "{name}{t}{v}"
+}
+
+// The templates and prefabs the files of the scene, the files outside of the folder of the
+// project the world loaded scripts from and the script files under that folder declare, in
+// that order, not those of the engine and of the editor. A file the world loaded is read as
+// the code of its script
+fn scan_templates() -> Asset[] {
+  const root: entity = 0
+  mut files: string[] = scene_files()
+  mut list: Asset[] = []
+
+  for info in scripts(root) {
+    const f = info.filename
+
+    if f != "" && !f.starts_with("{state.asset_root}/") && !f.starts_with("etc/editor") &&
+      !f.starts_with("etc/commands") && !files.contains(f)
+    {
+      files.push(f)
+    }
+  }
+
+  const listed = files
+  files.push(state.asset_root)
+
+  for f in files {
+    for d in box.asset.declarations(f) {
+      const engine = d.path.starts_with("box.") || d.path.starts_with("flecs.")
+      const again = f == state.asset_root && listed.contains(d.file)
+      const material = d.kind == "prefab" && is_material(root.lookup(d.path))
+
+      if !engine && !again && !material {
+        const props = str.join(d.props.map((p) -> { prop_text(p.name, p.type, p.value) }), ", ")
+        list.push({name: d.name, path: d.path, kind: d.kind, dir: fs.dir(d.file), file: d.file,
+          line: d.line, props: props})
+      }
+    }
+  }
+
+  list
+}
+
+// The shared materials of the scene, with the script file and line that declare them
+fn scan_materials() -> Asset[] {
+  mut list: Asset[] = []
+
+  for m in material_list() {
+    const scope = m.parent()
+    const where = script_get(m, flecs.core.Identifier)
+    list.push({name: m.name(), path: m.path(), kind: "material",
+      dir: scope != 0 ? scope.path() : "", file: script_file(where.script), line: where.line})
+  }
+
+  list
+}
+
+// An asset index with the templates, prefabs and materials the scripts declare now in place of
+// the ones it has
+fn with_templates(index: Asset[]) -> Asset[] {
+  mut list: Asset[] = []
+
+  for a in index {
+    if !is_declared(a.kind) && a.kind != "material" {
+      list.push(a)
+    }
+  }
+
+  for t in scan_templates() {
+    list.push(t)
+  }
+
+  for m in scan_materials() {
+    list.push(m)
+  }
+
+  list
+}
+
+fn include_name(file: string) -> string {
+  const dir = fs.dir(state.scene_file)
+  const prefix = dir != "" ? "{dir}/" : ""
+  const ok = state.scene_file != "" && file != state.scene_file && fs.ext(file) == "flecs" &&
+    file.starts_with(prefix) && file.len() > prefix.len() + 6
+  ok ? file.sub(prefix.len(), file.len() - 6) : ""
+}
+
+fn includable(file: string) -> bool {
+  include_name(file) != "" && !scene_files().contains(file)
+}
+
+fn with_include(code: string, name: string) -> string {
+  const lines = code.split("\n")
+  mut last = -1
+  mut head = 0
+  mut leading = true
+
+  for i in 0..lines.count() {
+    const t = lines[i].trim()
+
+    if t.starts_with("include ") {
+      last = i
+    }
+
+    if leading && (t == "" || t.starts_with("//")) {
+      head = i + 1
+    } else {
+      leading = false
+    }
+  }
+
+  mut out: string[] = []
+
+  for i in 0..lines.count() {
+    if last < 0 && i == head {
+      out.push("include {name}")
+      out.push("")
+    }
+
+    out.push(lines[i])
+
+    if i == last {
+      out.push("include {name}")
+    }
+  }
+
+  if last < 0 && head >= lines.count() {
+    out.push("include {name}")
+  }
+
+  str.join(out, "\n")
+}
+
+fn file_name_problem(name: string) -> string {
+  const allowed = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-."
+  mut bad = name == "" || name.starts_with(".")
+
+  for i in 0..name.len() {
+    if !allowed.contains(name.sub(i, i + 1)) {
+      bad = true
+    }
+  }
+
+  bad ? "'{name}' is not a file name, use letters, digits, '_', '-' and '.'" : ""
+}
+
+fn asset_is_dir(path: string) -> bool {
+  fs.list(fs.dir(path)).any((f) -> { f.name == fs.base(path) && f.dir })
+}
+
+fn asset_unique(dir: string, stem: string, ext: string) -> string {
+  const suffix = ext != "" ? ".{ext}" : ""
+  mut file = "{dir}/{stem}{suffix}"
+  mut n = 1
+
+  while fs.exists(file) {
+    n += 1
+    file = "{dir}/{stem}_{n}{suffix}"
+  }
+
+  file
+}
+
+fn rename_target(path: string, name: string) -> string {
+  const ext = fs.ext(path)
+  const keep = !name.contains(".") && ext != "" && !asset_is_dir(path)
+  const dir = fs.dir(path)
+  const base = keep ? "{name}.{ext}" : name
+  dir != "" ? "{dir}/{base}" : base
+}
+
+fn asset_rename_problem(path: string, name: string) -> string {
+  const target = rename_target(path, name)
+  mut problem = file_name_problem(name)
+
+  if problem == "" && !fs.exists(path) {
+    problem = "No asset {path}"
+  } else if problem == "" && asset_in_use(path) {
+    problem = "{fs.base(path)} is used by the scene"
+  } else if problem == "" && target.lower() != path.lower() && fs.exists(target) {
+    problem = "There already is a {fs.base(target)} in {fs.dir(path)}"
+  }
+
+  problem
+}
+
+fn moved_path(p: string, from: string, to: string) -> string {
+  p == from ? to : p.starts_with("{from}/") ? "{to}{p.sub(from.len(), p.len())}" : p
+}
+
+fn gone_path(p: string, path: string) -> bool {
+  p == path || p.starts_with("{path}/")
+}

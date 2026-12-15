@@ -45,10 +45,10 @@ def capture(app, seconds=SECONDS, frames=600):
                                    binary=True)
         if status == 200 and body:
             break
-        frame = app.frame()
-        start = frame if start is None else start
-        if frame - start > frames:
-            app.fail("%s did not arrive within %d frames" % (name, frames), line, name)
+        start, spent = app.spent(start, frames, box_client.WAIT_SECONDS)
+        if spent:
+            app.fail("%s did not arrive within %d frames and %d s" %
+                     (name, frames, box_client.WAIT_SECONDS), line, name)
     if app.out:
         with open("%s/%s.%s.wav" % (app.out, app.prefix, name.replace("/", "_")), "wb") as f:
             f.write(body)
@@ -151,10 +151,10 @@ def all_features_run(app, run, frames=900):
         other.start()
         start = None
         while not os.path.isfile(wav):
-            frame = other.frame()
-            start = frame if start is None else start
-            if frame - start > frames:
-                other.fail("%s was not written within %d frames" % (wav, frames))
+            start, spent = other.spent(start, frames, box_client.WAIT_SECONDS)
+            if spent:
+                other.fail("%s was not written within %d frames and %d s" %
+                           (wav, frames, box_client.WAIT_SECONDS))
         status = parse_value(other.exec("audio"))
         other.expect("logs error", '""')
         warnings = other.exec("logs warning")

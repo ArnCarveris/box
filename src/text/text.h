@@ -70,6 +70,18 @@
 /** Font file of box.text.DefaultFontBoldItalic */
 #define BOX_TEXT_DEFAULT_FONT_BOLD_ITALIC "etc/fonts/B612-BoldItalic.ttf"
 
+/** Font file of box.text.MonoFont, monospaced */
+#define BOX_TEXT_MONO_FONT "etc/fonts/B612Mono-Regular.ttf"
+
+/** Font file of box.text.MonoFontBold */
+#define BOX_TEXT_MONO_FONT_BOLD "etc/fonts/B612Mono-Bold.ttf"
+
+/** Font file of box.text.MonoFontItalic */
+#define BOX_TEXT_MONO_FONT_ITALIC "etc/fonts/B612Mono-Italic.ttf"
+
+/** Font file of box.text.MonoFontBoldItalic */
+#define BOX_TEXT_MONO_FONT_BOLD_ITALIC "etc/fonts/B612Mono-BoldItalic.ttf"
+
 /** Seconds a headless frame waits at most for the font loads and glyph fields in flight */
 #define BOX_TEXT_HEADLESS_WAIT (10.0)
 
@@ -461,6 +473,14 @@ float box_text_wrap_to(
     ecs_world_t *world,
     ecs_entity_t e,
     float width);
+
+/** Set the default colors of TextSyntax and register the observers that write the TextSpans of
+ * the entities with it.
+ *
+ * @param world The world
+ */
+void box_text_syntax_init(
+    ecs_world_t *world);
 
 /** Lay out every Text again whose font is one of the fonts that ask for it.
  *

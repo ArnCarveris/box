@@ -1,0 +1,22 @@
+// Scene of the inspector e2e tests of the editor: an entity with a transform, a box, a color and
+// a component with a bool, an enum, a string and an integer member.
+
+using box.transform
+using box.geometry
+using box.material
+using box.surface
+
+enum InspectMode(Idle, Walk, Run)
+struct InspectProps(flag: bool, mode: InspectMode, label: string, count: i32)
+
+window {
+  Surface: {width: 1280, height: 720, vsync: true}
+}
+
+target {
+  Position: {1, 2, 3}
+  Rotation: {0, 0, 0}
+  Box: {2, 2, 2}
+  Rgb: {255, 0, 0}
+  InspectProps: {flag: false, mode: Idle, label: "old", count: 4}
+}

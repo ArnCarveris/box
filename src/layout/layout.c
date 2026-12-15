@@ -723,7 +723,7 @@ static void box_layout_marked(
     count = ecs_vec_count(&state->roots);
     qsort(roots, (size_t)count, sizeof(ecs_entity_t), box_entity_compare);
     for (i = 0; i < count; i ++) {
-        if (!i || roots[i] != roots[i - 1]) {
+        if ((!i || roots[i] != roots[i - 1]) && ecs_is_alive(world, roots[i])) {
             box_layout_tree(world, state, roots[i]);
         }
     }
@@ -815,6 +815,7 @@ void BoxLayoutImport(
     ecs_world_t *world)
 {
     ECS_MODULE(world, BoxLayout);
+    ECS_IMPORT(world, BoxTypes);
 
     ecs_set_name_prefix(world, "Layout");
 
@@ -827,9 +828,11 @@ void BoxLayoutImport(
     ECS_META_COMPONENT(world, Sizing);
     ECS_META_COMPONENT(world, LayoutItem);
     ECS_META_COMPONENT(world, LayoutBounds);
+    ecs_add_id(world, ecs_id(LayoutBounds), RuntimeState);
     ECS_META_COMPONENT(world, LayoutFill);
     ECS_META_COMPONENT(world, LayoutScroll);
     ECS_META_COMPONENT(world, LayoutContent);
+    ecs_add_id(world, ecs_id(LayoutContent), RuntimeState);
     ECS_META_COMPONENT(world, LayoutFloat);
     ECS_TAG_DEFINE(world, ClipChildren);
     box_types_default(world, LayoutItem, {

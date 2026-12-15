@@ -133,7 +133,8 @@
                     "every_frame",
                     "relative_path_written_before_exit",
                     "frame_completes_while_pending",
-                    "completes_while_frames_run"
+                    "completes_while_frames_run",
+                    "written_whole_at_exit"
                 ]
             },
             {
@@ -426,7 +427,8 @@
                 "id": "Skin",
                 "testcases": [
                     "clip_moves_vertices_and_shadow",
-                    "game_clock_pause_holds_pose"
+                    "game_clock_pause_holds_pose",
+                    "fade_mixes_clips"
                 ]
             },
             {
@@ -909,6 +911,8 @@
                     "opacity_blends",
                     "depth_with_3d_shapes",
                     "coplanar_draw_in_order",
+                    "float_over_lifted_element",
+                    "float_with_shapes_of_other_scene",
                     "coplanar_siblings_in_perspective",
                     "coplanar_sibling_over_descendants",
                     "coplanar_glyphs_in_perspective",
@@ -1456,6 +1460,7 @@
                     "grid_lines",
                     "grid_hidden_by_geometry",
                     "grid_over_geometry_below",
+                    "grid_over_coplanar_geometry",
                     "grid_fades",
                     "grid_no_edge",
                     "grid_per_view",
@@ -1931,6 +1936,26 @@
                 "testcases": [
                     "authored_color_tonemapped",
                     "fogged_tonemapped"
+                ]
+            },
+            {
+                "id": "Preview",
+                "testcases": [
+                    "template_from_unloaded_file",
+                    "image_on_disk_reused",
+                    "material_on_sphere"
+                ]
+            },
+            {
+                "id": "Outline",
+                "testcases": [
+                    "selected_box",
+                    "no_entities",
+                    "cleared",
+                    "active_color",
+                    "children",
+                    "prefab_instance",
+                    "hidden_behind"
                 ]
             }
         ]

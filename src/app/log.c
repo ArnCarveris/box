@@ -183,6 +183,16 @@ int32_t box_app_log_errors(void)
     return box_app_log_error_count;
 }
 
+int64_t box_app_log_messages(void)
+{
+    int64_t result;
+    ecs_os_mutex_lock(box_app_log_lock);
+    result = box_app_log_count;
+    ecs_os_mutex_unlock(box_app_log_lock);
+
+    return result;
+}
+
 int box_app_log_level(
     const char *name,
     int32_t *out)

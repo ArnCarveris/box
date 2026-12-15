@@ -32,7 +32,11 @@ static void box_owned_free(
         const box_owned_t *m = &owned->members[i].m;
         const ecs_type_info_t *ti = owned->members[i].ti;
         void *ptr = ECS_OFFSET(value, m->offset);
-        if (m->elem_size) {
+        if (m->elem_size == BOX_OWNED_ONE) {
+            if (ti->hooks.dtor) {
+                ti->hooks.dtor(ptr, 1, ti);
+            }
+        } else if (m->elem_size) {
             ecs_vec_t *v = ptr;
             if (ti && ti->hooks.dtor && v->count) {
                 ti->hooks.dtor(v->array, v->count, ti);
@@ -58,7 +62,9 @@ static void box_owned_clear(
     for (i = 0; i < owned->count; i ++) {
         const box_owned_t *m = &owned->members[i].m;
         void *ptr = ECS_OFFSET(value, m->offset);
-        if (m->elem_size) {
+        if (m->elem_size == BOX_OWNED_ONE) {
+            ecs_os_memset(ptr, 0, owned->members[i].ti->size);
+        } else if (m->elem_size) {
             ecs_vec_init(NULL, ptr, m->elem_size, 0);
         } else {
             *(char**)ptr = NULL;
@@ -80,7 +86,12 @@ static void box_owned_dup(
         const box_owned_t *m = &owned->members[i].m;
         const ecs_type_info_t *ti = owned->members[i].ti;
         void *ptr = ECS_OFFSET(value, m->offset);
-        if (m->elem_size) {
+        if (m->elem_size == BOX_OWNED_ONE) {
+            void *src = ecs_os_memdup(ptr, ti->size);
+            ecs_os_memset(ptr, 0, ti->size);
+            ti->hooks.copy(ptr, src, 1, ti);
+            ecs_os_free(src);
+        } else if (m->elem_size) {
             ecs_vec_t *v = ptr;
             if (v->array && ti && ti->hooks.copy_ctor) {
                 ecs_vec_t src = *v;
@@ -214,6 +225,8 @@ void box_types_owned_hooks(
             ecs_get_type_info(world, members[i].elem_type) : NULL;
         ecs_assert(!members[i].elem_type || owned->members[i].ti, ECS_INVALID_PARAMETER,
             "element component of an owned vec is not registered");
+        ecs_assert(members[i].elem_size != BOX_OWNED_ONE || owned->members[i].ti,
+            ECS_INVALID_PARAMETER, "component of an owned value is not registered");
     }
 
     ecs_set_hooks_id(world, component, &(ecs_type_hooks_t){
@@ -416,7 +429,7 @@ void box_types_default_hooks(
         int32_t i;
         for (i = 0; i < owned->count; i ++) {
             const box_owned_t *m = &owned->members[i].m;
-            if (m->elem_size) {
+            if (m->elem_size > 0) {
                 ecs_vec_init_if(ECS_OFFSET(ctx, m->offset), m->elem_size);
             }
         }

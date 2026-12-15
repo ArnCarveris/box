@@ -50,6 +50,20 @@ extern ECS_TAG_DECLARE(Interactive);
  */
 extern ECS_TAG_DECLARE(InputBlocker);
 
+/** Event that box.picking emits on the entity that handles a click of the left mouse button:
+ * the button went down on it and came up over it, as an ActionTriggerClick taps. C observers of
+ * the event match it with the term Interactive, or InputBlocker for a handler without it. */
+extern ECS_DECLARE(Clicked);
+
+/** Added to a View entity, the pointer events at the cursor pass by its scene to the views
+ * rendered before it, as if it was not there; nothing in its scene is hovered, pressed or clicked.
+ *
+ * The view still renders, and box.picking.pick and box_pick_cursor_ray still cast rays in it, as
+ * an editor does that shows a scene in a viewport and selects what a click hits instead of letting
+ * the scene handle the click.
+ */
+extern ECS_TAG_DECLARE(PointerIgnore);
+
 /** Added to the entity the pointer events go to while the cursor is over it.
  *
  * While a button holds a capture it stays on the captured entity, whatever is under the cursor. */
@@ -128,6 +142,43 @@ ECS_STRUCT(PickStatus, {
     PointerCursor shape;  /**< Shape of the pointer cursor, from the Cursor on the path of target */
 });
 
+/** What a ray through a point of a view hits, the result of the script function
+ * box.picking.pick(view, x, y).
+ *
+ * The point is in points of the surface the view renders to, origin at the top left, also for
+ * a surface that renders into a texture. The ray stops at nothing but the scene of the view: it
+ * ignores InputBlockers and the other views of the surface.
+ */
+ECS_STRUCT(PickHit, {
+    bool valid;          /**< Whether the view has a ray through the point */
+    ecs_entity_t entity; /**< Nearest entity the ray hits, 0 for none */
+    vec3 point;          /**< Where the ray hits entity, in the scene of the view */
+    float distance;      /**< Distance of point along the ray */
+    vec3 origin;         /**< Point on the near plane of the camera the ray starts at */
+    vec3 dir;            /**< Unit direction of the ray into the scene */
+});
+
+/** Where a point of the scene of a view is on its surface, the result of the script function
+ * box.picking.project(view, point). The inverse of box.picking.pick, which gives the ray
+ * through a point of the surface.
+ */
+ECS_STRUCT(ScreenPoint, {
+    bool valid;  /**< Whether the view has a camera and the point is in front of it */
+    float x;     /**< Points from the left of the surface, outside 0 to its width when the point
+                  *   is outside the view */
+    float y;     /**< Points from the top of the surface */
+    float depth; /**< Distance of the point in front of the camera along its view direction */
+});
+
+/** Where a ray meets a plane, the result of the script function
+ * box.picking.ray_plane(origin, dir, point, normal).
+ */
+ECS_STRUCT(RayPlaneHit, {
+    bool valid;     /**< Whether the ray meets the plane in front of its origin */
+    vec3 point;     /**< Where it meets the plane */
+    float distance; /**< Distance of point along the ray */
+});
+
 /** Get the world space ray through the cursor in a view, the ray picking casts in it.
  *
  * It follows only the camera of the view and the cursor of its surface (PickStatus.cursor), not
@@ -151,6 +202,28 @@ bool box_view_cursor_ray(
     ecs_entity_t view,
     vec3 origin,
     vec3 dir);
+
+/** Find what a ray hits in a scene as picking finds it: shapes by their triangles, UI elements
+ * by their area, disabled entities and the subtree of ignore passed through.
+ *
+ * @param world The world
+ * @param scene The scene, 0 for the default scene
+ * @param origin Origin of the ray in world space
+ * @param dir Direction of the ray, need not be normalized
+ * @param max_distance Longest distance that counts, 0 for no limit
+ * @param ignore Entity whose subtree the ray passes through, such as the body of a player, 0
+ * for none
+ * @param out Receives the hit; valid is false when the ray has no direction
+ * @return Whether the ray hit an entity
+ */
+bool box_pick_ray(
+    const ecs_world_t *world,
+    ecs_entity_t scene,
+    const vec3 origin,
+    const vec3 dir,
+    float max_distance,
+    ecs_entity_t ignore,
+    PickHit *out);
 
 /** Register the box.picking module.
  *

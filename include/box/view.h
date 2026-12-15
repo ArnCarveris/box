@@ -98,9 +98,6 @@ ECS_STRUCT(ShadowSettings, {
                           *   Every cascade renders at once on the first frame and when the
                           *   light direction, camera projection, resolution, cascades,
                           *   max_distance, split_lambda or min_caster_texels change */
-    int32_t sway_interval[4]; /**< Most frames each cascade uses one render for while casters
-                          *   with a WindSway sway in the scene, whatever its interval: 1 (or 0)
-                          *   renders every frame so shadows never lag, 2 every other. Default 1 */
 });
 
 /** Culling settings of a view, applied as specified: all zero draws every instance.
@@ -114,7 +111,7 @@ ECS_STRUCT(CullSettings, {
     float min_dimension_px; /**< Projected size in pixels below which an instance is culled */
     bool bounds;            /**< Skip whole batches in a frustum (the view, a cascade) whose
                              *   instance box is outside it or too small there, before GPU
-                             *   tests; needs enabled, same image, default false */
+                             *   tests; needs enabled, same image, default true */
     bool portals;           /**< In a scene with areas (VisArea), draw only the instances in the
                              *   areas the camera sees from its area through open portals
                              *   (box.portal); needs enabled and a perspective camera */
@@ -329,6 +326,28 @@ ECS_STRUCT(ViewFreeze, {
     int64_t frame;            /**< Frame of the capture */
     Camera settings;          /**< Its Camera, with the aspect ratio of the surface of the view */
     WorldTransform transform; /**< Its WorldTransform */
+});
+
+/** Outline a view draws around entities, added to a View entity (script name Outline): a line of
+ * constant width on the screen around the silhouette of the 3D meshes of each entity and its
+ * descendants, drawn over the image after the effects and the debug drawing of the view.
+ *
+ * The meshes of all entities make one shape with the line outside it, in active_color around
+ * the meshes under active, else in color, with the hidden opacity where geometry is in front.
+ *
+ * 2D shapes, text, particles, grass and terrain are not outlined. No entities or a width of 0
+ * draw nothing, and record no pass.
+ */
+ECS_STRUCT(ViewOutline, {
+    ecs_vec(ecs_entity_t) entities; /**< Entities outlined with their descendants */
+    ecs_entity_t active;            /**< Entity whose meshes, with those of its descendants, are
+                                     *   outlined in active_color, 0 for none */
+    rgba color;                     /**< Color of the line, default {230, 128, 32, 255} */
+    rgba active_color;              /**< Color of the line around active, default
+                                     *   {255, 186, 76, 255} */
+    float width;                    /**< Width of the line in points, default 2 */
+    float hidden;                   /**< Opacity of the line where other geometry is in front of
+                                     *   the meshes, 0 hides it there, default 0.35 */
 });
 
 /** Material features of the terrain shader of a scene, which always draws the tiles of a

@@ -1,0 +1,117 @@
+// The command that fills the opening of an Arch with a door. Each leaf is an ArchPanel slice of
+// the opening under a hinge at its outer edge, at the back of the Arch, so that turning the
+// Rotation of the hinge about Y swings the leaf open behind the Arch.
+
+module box.command.commands.edit
+
+using flecs.script
+using flecs.script.shell.commands.core
+using flecs.script.shell.commands.script
+using box.command.commands
+using box.std
+using box.editor
+
+// The members of an ArchPanel that cut the slice from start to end, empty for the whole panel
+fn door_slice(start: f32, end: f32) -> string {
+  const from = start > 0 ? ", start: {str.number(start, 4)}" : ""
+  const to = end < 1 ? ", end: {str.number(end, 4)}" : ""
+  "{from}{to}"
+}
+
+// The statements of a hinge at x and its leaf, the slice from start to end of the panel, whose
+// Rotation animates when the door opens on a click
+fn door_hinge(name: string, x: f32, start: f32, end: f32, panel: string, depth: f32,
+  animate: bool) -> string
+{
+  const turn = animate ?
+    "  box.transition.Transition: [box.transform.Rotation: \{duration: 0.8}]\n" : ""
+  "{name} \{\n" +
+  "  box.transform.Position: \{{str.number(x, 4)}, 0, 0}\n" +
+  "  box.transform.Rotation: \{0, 0, 0}\n" +
+  turn +
+  "  leaf \{\n" +
+  "    box.transform.Position: \{{str.number(0 - x, 4)}, 0, {str.number(depth / 2, 4)}}\n" +
+  "    box.geometry.ArchPanel: \{{panel}{door_slice(start, end)}}\n" +
+  "    box.material.Rgb: \{130, 90, 55}\n" +
+  "  }\n" +
+  "}"
+}
+
+// The set effect of a state of a door that turns a hinge to an angle about Y
+fn door_turn(hinge: string, angle: f32) -> string {
+  "      \{path: \"{hinge}\", value: \{box.transform.Rotation: \{0, {str.number(angle, 4)}, 0}}}"
+}
+
+// The Interaction of a door that a click opens and closes: the hinges turn a quarter turn back
+fn door_interaction(hinges: string[], signs: f32[]) -> string {
+  mut closed: string[] = []
+  mut open: string[] = []
+
+  for i in 0..hinges.count() {
+    closed.push(door_turn(hinges[i], 0))
+    open.push(door_turn(hinges[i], signs[i] * 1.5708))
+  }
+
+  const shut = str.join(closed, ",\n")
+  const wide = str.join(open, ",\n")
+  "box.interaction.Interaction: \{\n" +
+  "  triggers: [\{event: InteractionClick}],\n" +
+  "  states: [\n" +
+  "    \{name: \"closed\", set: [\n{shut}\n    ]},\n" +
+  "    \{name: \"open\", set: [\n{wide}\n    ]}\n" +
+  "  ]\n" +
+  "}"
+}
+
+// Fill the opening of an Arch with a door of one or two leaves as a child of the Arch, in one
+// step of the undo history, and select it. A door of one leaf hinges at the left of the
+// opening, the leaves of a double door at both sides. With opens a click opens and closes it
+fn arch_door(e: entity, leaves: i32, opens: bool) -> entity {
+  expect_alive(e)
+
+  if !e.has(box.geometry.Arch) {
+    fail("{e.path()} is not an Arch")
+  }
+
+  if leaves != 1 && leaves != 2 {
+    fail("A door has 1 or 2 leaves, not {leaves}")
+  }
+
+  const o = box.geometry.arch_opening(e)
+
+  if !o.valid {
+    fail("The Arch {e.path()} has no opening")
+  }
+
+  const arch = e[box.geometry.Arch]
+  const depth = arch.z * 0.2
+  const style = reflect.get(e, box.geometry.Arch, "style")
+  const detail = arch.segments != 16 ? ", segments: {arch.segments}" : ""
+  const panel = "{str.number(o.x, 4)}, {str.number(o.y, 4)}, {str.number(depth, 4)}, " +
+    "style: {style}{detail}"
+  const half = o.x / 2
+  mut hinges: string[] = []
+  hinges.push(leaves == 2 ? "left" : "hinge")
+
+  if leaves == 2 {
+    hinges.push("right")
+  }
+
+  const signs: f32[] = [1, -1]
+  const at = "box.transform.Position: \{{str.number(o.position.x, 4)}, " +
+    "{str.number(o.position.y, 4)}, {str.number(0 - arch.z / 2, 4)}}"
+  const parts = leaves == 2 ?
+    door_hinge("left", 0 - half, 0, 0.5, panel, depth, opens) + "\n" +
+    door_hinge("right", half, 0.5, 1, panel, depth, opens) :
+    door_hinge("hinge", 0 - half, 0, 1, panel, depth, opens)
+  const body = opens ? "{at}\n{parts}\n{door_interaction(hinges, signs)}" : "{at}\n{parts}"
+  begin(leaves == 2 ? "Add Double Door to {e.name()}" : "Add Door to {e.name()}", "")
+  const door = create(e, "door", body)
+  commit()
+
+  if door != 0 {
+    select(door)
+  }
+
+  door
+}

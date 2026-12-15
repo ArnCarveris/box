@@ -164,11 +164,13 @@ void BoxWorldImport(
     ECS_TAG_DEFINE(world, WorldFocus);
     ECS_META_COMPONENT(world, ChunkGrid);
     ECS_META_COMPONENT(world, ChunkGridStatus);
+    ecs_add_id(world, ecs_id(ChunkGridStatus), RuntimeState);
     ECS_META_COMPONENT(world, ChunkGridCell);
     ECS_META_COMPONENT(world, ScatterMode);
     ECS_META_COMPONENT(world, ScatterItem);
     ECS_META_COMPONENT(world, Scatter);
     ECS_META_COMPONENT(world, ScatterStatus);
+    ecs_add_id(world, ecs_id(ScatterStatus), RuntimeState);
 
     box_world_chunk_import(world);
     box_world_scatter_import(world);

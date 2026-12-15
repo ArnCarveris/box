@@ -88,7 +88,9 @@
                     "warn_script",
                     "module_child_fini",
                     "module_child_text_fini",
-                    "fixed_size_boundary"
+                    "fixed_size_boundary",
+                    "root_deleted_during_layout",
+                    "rect_removed_during_layout"
                 ]
             },
             {
@@ -197,7 +199,9 @@
                     "disabled_shape_not_picked",
                     "deleted_disabled_shape",
                     "deleted_disabled_element",
-                    "beveled_extrusion_rim"
+                    "beveled_extrusion_rim",
+                    "script_pick_and_project",
+                    "script_ray_plane_and_axis"
                 ]
             },
             {
@@ -220,7 +224,8 @@
                     "clip_overlay_over_siblings",
                     "clip_overlay_not_picked_outside_clips",
                     "float_picked_outside_clips",
-                    "float_hidden_while_anchor_clipped"
+                    "float_hidden_while_anchor_clipped",
+                    "float_over_lifted_element"
                 ]
             },
             {
@@ -256,6 +261,11 @@
                     "span_change_no_relayout",
                     "script_sets_spans",
                     "copy_owns_spans",
+                    "syntax_writes_spans",
+                    "syntax_follows_text",
+                    "syntax_default_colors",
+                    "syntax_remove_removes_spans",
+                    "syntax_component_is_not_a_system",
                     "bold_grows_bounds",
                     "bold_wraps_earlier",
                     "bold_moves_carets",
@@ -327,6 +337,7 @@
                     "flip_right_edge",
                     "flip_left_edge",
                     "flip_against_root",
+                    "flip_shifts_inside_when_no_side_fits",
                     "follows_moving_anchor",
                     "follows_scrolling_anchor",
                     "follows_resizing_anchor",
@@ -420,6 +431,8 @@
                     "change_on_widget_and_ancestor",
                     "submit_on_widget_and_ancestor",
                     "change_once_per_report",
+                    "change_relayed_by_ancestor",
+                    "submit_relayed_after_focused_widget_deleted",
                     "focus_blur_target_related",
                     "key_down_once_on_widget_and_parents"
                 ]
@@ -466,6 +479,8 @@
                     "home_end",
                     "shift_selection",
                     "select_all",
+                    "select_range",
+                    "select_from_script",
                     "backspace_repeat",
                     "click_placement",
                     "drag_select",
@@ -489,7 +504,19 @@
                     "placeholder",
                     "caret_blink",
                     "unfocused_sync",
-                    "word_move_function"
+                    "word_move_function",
+                    "multiline_enter_keeps_indent",
+                    "multiline_up_down",
+                    "multiline_home_end",
+                    "multiline_tab_stops",
+                    "multiline_indent_lines",
+                    "multiline_brackets",
+                    "undo_redo",
+                    "undo_dropped_by_set",
+                    "multiline_scroll",
+                    "multiline_selection_rects",
+                    "spans_color_value",
+                    "syntax_colors_value"
                 ]
             },
             {
@@ -562,28 +589,6 @@
                     "script_block_comment",
                     "multi_results",
                     "multi_cd_scope"
-                ]
-            },
-            {
-                "id": "Editor",
-                "testcases": [
-                    "open_creates_view_and_content",
-                    "close_removes_view",
-                    "reopen",
-                    "open_from_script",
-                    "open_from_command",
-                    "docks_right",
-                    "width_and_side",
-                    "rebuilt_after_delete",
-                    "close_clears_focus",
-                    "view_order_with_console",
-                    "follows_window_resize",
-                    "inspector_empty_without_selection",
-                    "select_entity_from_tree",
-                    "select_child_shows_parent_path",
-                    "chevron_does_not_select",
-                    "delete_selected_clears_selection",
-                    "select_unnamed_entity"
                 ]
             },
             {
@@ -821,7 +826,9 @@
                     "focus_click_without_move",
                     "refocus_press_drag_zero_delta",
                     "press_new_target_drag_zero_delta",
-                    "action_through_texture"
+                    "action_through_texture",
+                    "pointer_ignore_view",
+                "view_root_window_resized"
                 ]
             },
             {
@@ -863,13 +870,6 @@
                     "console_over_key_capture",
                     "render_to_texture",
                     "tab_views_of_focused_surface"
-                ]
-            },
-            {
-                "id": "EditorPick",
-                "testcases": [
-                    "pick_panel_and_console",
-                    "panel_blocks_game"
                 ]
             },
             {

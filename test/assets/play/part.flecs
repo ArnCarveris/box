@@ -1,0 +1,6 @@
+// Part of the scene of the Play tests of test/cpu/core
+using box.transform
+
+crate {
+  Position: {4, 0, 0}
+}

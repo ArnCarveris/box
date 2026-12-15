@@ -129,12 +129,18 @@ typedef struct box_gpu_planets_t box_gpu_planets_t;
 /** Pipelines and the uniform buffer of the debug passes of the views */
 typedef struct box_gpu_debug_t box_gpu_debug_t;
 
+/** Masks, pipelines and buffers of the outlines of the views (gpu_outline.c) */
+typedef struct box_gpu_outline_t box_gpu_outline_t;
+
 /** Frozen cameras of the debug passes (gpu_debug_frustum.c) */
 /** Images of the planar reflections of the views, per target, view and plane slot */
 typedef struct box_gpu_planar_t box_gpu_planar_t;
 
 /** A capture on its way from the GPU to its PNG file */
 typedef struct box_gpu_capture_t box_gpu_capture_t;
+
+/** Thread that writes the PNG files of the captures (capture.c) */
+typedef struct box_gpu_capture_writer_t box_gpu_capture_writer_t;
 
 /** A render or compute pipeline of the pipeline cache, which owns it (gpu_pipeline.c) */
 typedef struct box_gpu_pipeline_t box_gpu_pipeline_t;
@@ -299,16 +305,30 @@ typedef struct box_gpu_shader_t {
     int32_t revision;               /**< Times the module was compiled under its handle */
 } box_gpu_shader_t;
 
-/** Vertex and index buffers of a mesh */
+/** Vertex and index buffers of a mesh.
+ *
+ * The range of a mesh in its page of the mesh pool holds its surface assets, its vertices, its
+ * per vertex data and its indices. Its draws bind the page as the vertex and index buffer and
+ * the surface assets of every mesh of the page in one instance group, and find their own with
+ * firstIndex, baseVertex and asset_base, which the cull pass writes next to each visible slot. */
 typedef struct box_gpu_mesh_t {
-    WGPUBuffer surface_assets;      /**< Surface assets the shaders read, one vec4 without any */
-    uint64_t surface_asset_size;    /**< Bytes of the surface assets */
-    bool assets;                    /**< The mesh has surface assets, so its draws bind them */
-    bool skinned;                   /**< A mesh of a Skin: its draws bind the bone palettes
-                                     *   (box_gpu_t.skin_palettes) as their surface assets */
+    WGPUBuffer surface_assets;      /**< Buffer the shaders read the surface assets from: the
+                                     *   page buffer, or the buffer of the mesh (own_assets) */
+    uint64_t surface_asset_size;    /**< Bytes of the surface assets, one zero vec4 without any */
+    uint32_t asset_base;            /**< First vec4 of the surface assets in surface_assets */
+    bool own_assets;                /**< surface_assets is a buffer of the mesh, released with
+                                     *   it: the heights of a grid mesh of terrain tiles */
+    bool assets;                    /**< The mesh has surface assets */
     WGPUBuffer buffer;              /**< Mesh pool page buffer with the vertices and indices */
     int32_t page;                   /**< Page of the mesh pool */
+    uint64_t range;                 /**< Offset of its range in the page buffer */
     uint64_t offset;                /**< Offset of the vertices in the page buffer */
+    uint64_t vertex_bind;           /**< Offset its draws bind the page at as the vertex stream:
+                                     *   0, or offset for a mesh with per vertex data, whose data
+                                     *   stream its baseVertex can not index */
+    uint32_t base_vertex;           /**< baseVertex of its draws: its first vertex in the page
+                                     *   bound at vertex_bind */
+    uint32_t first_index;           /**< firstIndex of its draws: its first index in the page */
     uint64_t alloc_size;            /**< Bytes allocated from the page */
     uint64_t vertex_size;           /**< Bytes of the vertices */
     uint64_t index_offset;          /**< Offset of the indices in the page buffer */
@@ -335,6 +355,15 @@ typedef struct box_gpu_mesh_t {
     struct box_gpu_terrain_mesh_t *terrain; /**< Slots and atlases of a grid mesh of terrain
                                      *   tiles, NULL for other meshes (gpu_terrain.h) */
 } box_gpu_mesh_t;
+
+/** A visible entry of a mesh draw, its vertex stream at slot 1: the slot of an instance with the
+ * surface asset base and baseVertex of the mesh of the draw, which the cull pass copies from
+ * the arguments of the draw (BOX_GPU_DRAW_ARGS) */
+typedef struct box_gpu_visible_t {
+    uint32_t slot;                  /**< Page slot of the instance, with its dither code */
+    uint32_t asset_base;            /**< box_gpu_mesh_t.asset_base */
+    uint32_t base_vertex;           /**< box_gpu_mesh_t.base_vertex */
+} box_gpu_visible_t;
 
 /** Frames the CPU may submit before it waits for the GPU to finish the oldest */
 #define BOX_GPU_FRAMES_IN_FLIGHT (2)
@@ -404,9 +433,25 @@ typedef struct box_gpu_mip_chain_t {
     WGPUBindGroup *groups;          /**< Blit group that samples each level, but the last */
 } box_gpu_mip_chain_t;
 
+/** A page of small textures of one size, format, mip count and usage: a 2D array texture whose
+ * layers hold them, so they do not each add a texture to the device */
+typedef struct box_gpu_texture_page_t {
+    WGPUTexture texture;            /**< The array texture */
+    WGPUTextureUsage usage;         /**< Usage of the array texture */
+    WGPUTextureFormat format;       /**< Format of its layers */
+    uint32_t width;                 /**< Width of the first level */
+    uint32_t height;                /**< Height of the first level */
+    uint32_t mips;                  /**< Mip levels */
+    uint32_t layers;                /**< Layers it holds */
+    uint32_t used;                  /**< Layers in use */
+    bool *taken;                    /**< Whether each layer is in use */
+} box_gpu_texture_page_t;
+
 /** A sampled texture with its mip chain and the two views the layers bind */
 typedef struct box_gpu_texture_t {
-    WGPUTexture texture;            /**< The texture */
+    WGPUTexture texture;            /**< The texture, the array texture of its page for a layer */
+    box_gpu_texture_page_t *page;   /**< Page whose layer it is, NULL for a texture of its own */
+    uint32_t layer;                 /**< Its layer in the page, 0 for a texture of its own */
     WGPUTextureView linear;         /**< View of every mip level as stored */
     WGPUTextureView srgb;           /**< View of every mip level decoded from sRGB, as stored
                                      *   for a format without an sRGB variant */
@@ -560,11 +605,11 @@ typedef enum box_gpu_instance_binds_t {
     BOX_GPU_INSTANCE_MATERIALS = 2  /**< material_instance_layout: all but the frame stream */
 } box_gpu_instance_binds_t;
 
-/** Bind group of an instance page with the surface assets of a mesh that has them */
+/** Bind group of an instance page with a buffer of surface assets: a page of the mesh pool, which
+ * holds those of its meshes, or the buffer of a mesh with its own */
 typedef struct box_gpu_instance_group_t {
-    uint32_t mesh;                  /**< Handle of the mesh */
+    WGPUBuffer assets;              /**< The surface assets it binds, held */
     int32_t binds;                  /**< box_gpu_instance_binds_t, the layout it is made for */
-    WGPUBuffer assets;              /**< Surface assets of the mesh it binds, held */
     WGPUBindGroup group;            /**< The bind group */
 } box_gpu_instance_group_t;
 
@@ -581,8 +626,8 @@ typedef struct box_gpu_buffer_t {
     WGPUBindGroup materials;        /**< The same without the frame stream, for the wire draws
                                      *   of the batches with a WindSway
                                      *   (material_instance_layout) */
-    ecs_vec_t mesh_groups;          /**< box_gpu_instance_group_t, binds the page with the
-                                     *   surface assets of a mesh that has them, made on use */
+    ecs_vec_t asset_groups;         /**< box_gpu_instance_group_t, binds the page with a buffer
+                                     *   of surface assets, made on use */
     int64_t counted;                /**< Resolve of the batches that last listed the page
                                      *   (box_gpu_batches_t.mark) */
     uint64_t version;               /**< Write that last changed it, unique across buffers */
@@ -846,6 +891,7 @@ typedef struct box_gpu_t {
     box_gpu_texture_t *no_cookie;   /**< 1x1 white R8 texture bound as the light cookie of the
                                      *   views without one */
     ecs_map_t textures;             /**< Handle to box_gpu_texture_t */
+    ecs_vec_t texture_pages;        /**< box_gpu_texture_page_t*, the pages of small textures */
     ecs_map_t bindings;             /**< BOX_RENDER_BINDING handle to box_gpu_binding_t */
     box_gpu_binding_t binding_none; /**< Binding of the batches that bind no textures */
     ecs_vec_t mips;                 /**< uint32_t, textures whose mip levels are not generated */
@@ -912,9 +958,6 @@ typedef struct box_gpu_t {
                                      *   whose wire mesh group leaves no room for more */
     WGPUBuffer no_assets;           /**< One zero vec4, the surface assets of the draws of
                                      *   meshes without any */
-    WGPUBuffer skin_palettes;       /**< The bone palettes of the Skin instances, the surface
-                                     *   assets of the draws of the skinned meshes */
-    uint64_t skin_palette_size;     /**< Bytes of skin_palettes */
     WGPUBuffer no_surfaces;         /**< One zero box_render_surface_t, the surface stream of
                                      *   the pages without one, the plain mesh and 2D pages */
     WGPUBuffer no_frames;           /**< One zero box_render_transform_t, the frame stream of
@@ -996,6 +1039,7 @@ typedef struct box_gpu_t {
     box_gpu_star_fields_t *star_fields; /**< Star field draws */
     box_gpu_planets_t *planets;     /**< Planet atmosphere shell draws */
     box_gpu_debug_t *debug;         /**< Debug passes of the views */
+    box_gpu_outline_t *outline;     /**< Outlines of the views */
     box_gpu_planar_t *planar;       /**< Planar reflections of the views */
     struct box_gpu_env_process_t *environment_process; /**< Processing of the environments,
                                                         *   created on first use */
@@ -1005,6 +1049,8 @@ typedef struct box_gpu_t {
                                      *   without an environment */
     WGPUBuffer no_environment_sh;   /**< Zero SH uniform of views without an environment */
     ecs_vec_t captures;             /**< box_gpu_capture_t* whose readback is mapping */
+    box_gpu_capture_writer_t *capture_writer; /**< Writer of the PNG files of the captures,
+                                     *   started by the first capture */
     box_gpu_layouts_t *layouts;     /**< Bind group and pipeline layouts, created on first use */
     struct box_gpu_pipelines_t *pipelines; /**< Render and compute pipelines created in the
                                      *   background, created by the first request */

@@ -113,6 +113,7 @@ typedef struct box_move_t {
 /** Context of a ray that searches the ground below a body */
 typedef struct box_move_ray_t {
     const ecs_world_t *world;          /**< The world */
+    ControllerScratch *scratch;        /**< Scratch that keeps the faces of the meshes */
     const box_controller_body_t *body; /**< The body */
     dvec3 feet;                        /**< World position of the feet, the origin of the ray
                                         *   is relative to it */
@@ -184,30 +185,6 @@ static bool box_move_overlap(
         amax[1] >= bmin[1] && amin[2] <= bmax[2] && amax[2] >= bmin[2];
 }
 
-/** Add a collider to the shapes a move tests, with the world bounds of its frame.
- *
- * @param m The move, its shapes are written
- * @param c The collider
- */
-static void box_move_add(
-    box_move_t *m,
-    const box_collider_t *c)
-{
-    box_move_shape_t s = { .collider = *c };
-    int32_t j, k;
-    for (j = 0; j < 3; j ++) {
-        float ext = 0;
-        for (k = 0; k < 3; k ++) {
-            ext += fabsf(s.collider.axis[k][j]) * s.collider.half[k];
-        }
-
-        s.min[j] = s.collider.center[j] - ext;
-        s.max[j] = s.collider.center[j] + ext;
-    }
-
-    *ecs_vec_append_t(NULL, &m->shapes, box_move_shape_t) = s;
-}
-
 /** Read the shapes overlapping a box from the index of the scene, replacing the ones read.
  *
  * @param m The move, its shapes and region are written
@@ -223,8 +200,7 @@ static bool box_move_gather(
     int32_t crowd)
 {
     ecs_vec_t *found = &m->scratch->found;
-    ecs_vec_t *triangles = &m->scratch->triangles;
-    int32_t i, j, count, shapes;
+    int32_t i, count;
     bool result = false;
     vec3 world_min, world_max;
     ecs_vec_clear(found);
@@ -235,39 +211,31 @@ static bool box_move_gather(
         world_max[i] = nextafterf(world_max[i], INFINITY);
     }
 
-    shapes = box_spatial_overlap_shapes(m->world, m->body->scene, world_min, world_max, found);
-    if (shapes > crowd) {
+    count = box_spatial_overlap_shapes(m->world, m->body->scene, world_min, world_max, found);
+    if (count > crowd) {
         goto done;
     }
 
     if (m->borrowed) {
-        ecs_vec_init_t(NULL, &m->shapes, box_move_shape_t, shapes);
+        ecs_vec_init_t(NULL, &m->shapes, box_move_shape_t, count);
         m->borrowed = false;
     }
 
     ecs_vec_clear(&m->shapes);
-    for (i = 0; i < shapes; i ++) {
+    for (i = 0; i < count; i ++) {
         const box_spatial_shape_t *shape = ecs_vec_get_t(found, box_spatial_shape_t, i);
-        ecs_entity_t e = shape->entity;
-        box_collider_t c;
-        if (shape->owner == m->body->entity || !box_collider_solid(m->world, e)) {
+        box_move_shape_t s;
+        if ((shape->owner && shape->owner == m->body->entity) ||
+            !box_collider_solid(m->world, shape->entity) ||
+            !box_move_area_admits(m->world, &m->area, shape->entity))
+        {
             continue;
         }
 
-        if (!box_move_area_admits(m->world, &m->area, e)) {
-            continue;
-        }
-
-        if (box_collider_has_triangles(m->world, e)) {
-            ecs_vec_clear(triangles);
-            count = box_collider_triangles(m->world, e, m->origin, min, max, triangles);
-            for (j = 0; j < count; j ++) {
-                box_move_add(m, ecs_vec_get_t(triangles, box_collider_t, j));
-            }
-        } else {
-            box_collider_resolve(m->world, shape, m->origin, &c);
-            box_move_add(m, &c);
-        }
+        box_collider_resolve(m->world, m->scratch, shape, m->origin, &s.collider);
+        glm_vec3_copy(s.collider.min, s.min);
+        glm_vec3_copy(s.collider.max, s.max);
+        *ecs_vec_append_t(NULL, &m->shapes, box_move_shape_t) = s;
     }
 
     glm_vec3_copy(ECS_CONST_CAST(float*, min), m->region_min);
@@ -691,6 +659,46 @@ static bool box_move_terrain_push(
     return result;
 }
 
+/** The deepest contact of the capsule at a position and the steep ones */
+typedef struct box_move_contacts_t {
+    const box_move_t *m;         /**< The move */
+    const box_move_shape_t *s;   /**< Shape the contacts are of, NULL for a terrain */
+    box_collider_contact_t *out; /**< The deepest contact */
+    float *steep;                /**< Sum of the normals of the steep contacts */
+    float depth;                 /**< Depth of the deepest contact, 0 when there is none */
+    ecs_entity_t found;          /**< Shape of the deepest contact, 0 for a terrain or none */
+} box_move_contacts_t;
+
+/** Count a contact of the capsule: keep it when it is the deepest, add it to the steep ones.
+ *
+ * A contact the body rests on by overhanging a round shape holds it only while the whole shape
+ * is below the step from where the step started.
+ *
+ * @param contact The contact
+ * @param ctx The contacts, box_move_contacts_t
+ */
+static void box_move_contact(
+    const box_collider_contact_t *contact,
+    void *ctx)
+{
+    box_move_contacts_t *c = ctx;
+    const box_move_t *m = c->m;
+    box_collider_contact_t touch = *contact;
+    if (touch.round && c->s && c->s->max[1] > m->floor + m->body->step + BOX_MOVE_FIT) {
+        glm_vec3_copy(touch.normal, touch.surface);
+    }
+
+    if (box_move_steep(m, touch.normal)) {
+        glm_vec3_add(c->steep, touch.normal, c->steep);
+    }
+
+    if (touch.depth > c->depth) {
+        c->depth = touch.depth;
+        c->found = c->s ? c->s->collider.entity : 0;
+        *c->out = touch;
+    }
+}
+
 /** Find the deepest contact of the capsule at a position.
  *
  * @param m The move
@@ -709,58 +717,32 @@ static float box_move_deepest(
 {
     const box_move_shape_t *s = ecs_vec_first_t(&m->shapes, box_move_shape_t);
     int32_t i, count = ecs_vec_count(&m->shapes);
-    float result = 0;
-    ecs_entity_t found = 0;
     vec3 a, b, min, max, still = { 0, 0, 0 };
+    box_move_contacts_t c = { .m = m, .out = out, .steep = steep };
     glm_vec3_zero(steep);
     box_move_segment(m->body, pos, a, b);
     box_move_sweep(m->body, pos, still, BOX_MOVE_EPS, min, max);
     for (i = 0; i < count; i ++) {
-        box_collider_contact_t contact;
-        if (!box_move_overlap(min, max, s[i].min, s[i].max) ||
-            !box_collider_push(&s[i].collider, a, b, m->body->radius, m->back, m->support,
-                &contact))
-        {
-            continue;
-        }
-
-        if (contact.round && s[i].max[1] > m->floor + m->body->step + BOX_MOVE_FIT) {
-            glm_vec3_copy(contact.normal, contact.surface);
-        }
-
-        if (box_move_steep(m, contact.normal)) {
-            glm_vec3_add(steep, contact.normal, steep);
-        }
-
-        if (contact.depth > result) {
-            result = contact.depth;
-            *out = contact;
-            found = s[i].collider.entity;
+        if (box_move_overlap(min, max, s[i].min, s[i].max)) {
+            c.s = &s[i];
+            box_collider_push(&s[i].collider, a, b, m->body->radius, m->back, m->support,
+                box_move_contact, &c);
         }
     }
 
+    c.s = NULL;
     for (i = 0; i < m->terrain_count; i ++) {
         box_collider_contact_t contact;
-        if (!box_move_terrain_push(m, &m->terrains[i], a, &contact)) {
-            continue;
-        }
-
-        if (box_move_steep(m, contact.normal)) {
-            glm_vec3_add(steep, contact.normal, steep);
-        }
-
-        if (contact.depth > result) {
-            result = contact.depth;
-            *out = contact;
-            found = 0;
+        if (box_move_terrain_push(m, &m->terrains[i], a, &contact)) {
+            box_move_contact(&contact, &c);
         }
     }
 
     if (shape) {
-        *shape = found;
+        *shape = c.found;
     }
 
-    return result;
+    return c.depth;
 }
 
 /** Push the capsule out of the shapes it reaches into, the deepest contact first.
@@ -831,9 +813,9 @@ static void box_move_push(
 
 /** Find how far the capsule can move along a direction before it can touch a shape.
  *
- * Conservative advancement: the capsule and each shape are convex, so the capsule cannot reach
- * a shape before it crosses the plane that separates them, which it approaches at the speed of
- * the direction along the normal of that plane.
+ * Conservative advancement (box_collider_clearance): the capsule cannot reach a convex shape,
+ * or a face of a mesh, before it crosses the plane that separates them, which it approaches
+ * at the speed of the direction along the normal of that plane.
  *
  * A shape the capsule already touches limits the move only while it moves into it, by as much
  * as a push can undo.
@@ -860,16 +842,9 @@ static float box_move_clearance(
     glm_vec3_scale(ECS_CONST_CAST(float*, dir), reach, motion);
     box_move_sweep(m->body, pos, motion, BOX_MOVE_EPS, min, max);
     for (i = 0; i < count && result > 0; i ++) {
-        float gap, approach;
-        if (!box_move_overlap(min, max, s[i].min, s[i].max)) {
-            continue;
-        }
-
-        gap = box_collider_separation(&s[i].collider, a, b, m->body->radius, m->back, n);
-        approach = -glm_vec3_dot(ECS_CONST_CAST(float*, dir), n);
-        gap = gap > 0 ? gap : fmaxf(gap + limit, 0);
-        if (approach > 0 && gap < result * approach) {
-            result = gap / approach;
+        if (box_move_overlap(min, max, s[i].min, s[i].max)) {
+            result = fminf(result, box_collider_clearance(&s[i].collider, a, b, m->body->radius,
+                m->back, dir, limit, fminf(reach, result)));
         }
     }
 
@@ -1514,7 +1489,8 @@ static bool box_move_ground_filter(
     box_spatial_shape_t shape;
     vec3 down = { 0, -1, 0 };
 
-    return box_spatial_shape_of(r->world, e, &shape) && shape.owner != r->body->entity &&
+    return box_spatial_shape_of(r->world, e, &shape) &&
+        (!shape.owner || shape.owner != r->body->entity) &&
         box_collider_solid(r->world, e) && box_move_area_admits(r->world, &r->area, e) &&
         box_collider_cast(r->world, e, r->feet, r->origin, down, FLT_MAX, distance, NULL);
 }
@@ -1570,6 +1546,7 @@ ecs_entity_t box_controller_ground_shape(
     box_spatial_hit_t hit = { 0 };
     box_move_ray_t ctx = {
         .world = world,
+        .scratch = ecs_singleton_get_mut(world, ControllerScratch),
         .body = body,
         .feet = { feet->x, feet->y, feet->z },
         .origin = { 0, body->radius, 0 }

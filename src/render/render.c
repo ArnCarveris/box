@@ -637,13 +637,16 @@ void BoxRenderImport(
     ecs_set_name_prefix(world, "Render");
     ECS_META_COMPONENT(world, RenderSettings);
     ECS_META_COMPONENT(world, RenderStatus);
+    ecs_add_id(world, ecs_id(RenderStatus), RuntimeState);
     ECS_COMPONENT_DEFINE(world, RenderRing);
     ecs_set_name_prefix(world, NULL);
     ECS_META_COMPONENT(world, CullStatus);
+    ecs_add_id(world, ecs_id(CullStatus), RuntimeState);
     ECS_META_COMPONENT(world, DrawRange);
     ecs_add_pair(world, ecs_id(DrawRange), EcsOnInstantiate, EcsInherit);
     ECS_META_COMPONENT(world, Impostor);
     ECS_META_COMPONENT(world, ImpostorStatus);
+    ecs_add_id(world, ecs_id(ImpostorStatus), RuntimeState);
     ECS_META_COMPONENT(world, ImpostorBudget);
     ECS_META_COMPONENT(world, ImpostorChannel);
 
@@ -707,7 +710,6 @@ void BoxRenderImport(
     box_render_water_ripples_init(world);
     box_render_water_spectrum_init(world);
     box_render_terrain_init(world);
-    box_render_skin_init(world);
     box_render_bake_init(world);
     box_render_reflect_init(world);
     box_render_shadows_init(world);

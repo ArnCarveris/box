@@ -1,0 +1,191 @@
+// A town square with an entity for every trigger and effect of an Interaction: a door, a lantern,
+// a well, a windmill, a bell, a drawbridge with its chain and a sign.
+
+// The player is a first-person controller, so the scene plays in boxrun.
+using box.transform
+using box.geometry
+using box.material
+using box.camera
+using box.view
+using box.light
+using box.controllers
+using box.animation
+using box.curve
+using box.transition
+using box.interaction
+
+sun {
+  Rotation: {-0.9, 0.6, 0}
+  DirectionalLight: {intensity: 3}
+}
+
+player {
+  Position: {0, 1.7, 12}
+  Camera: {fov: 70, near_: 0.05, far_: 1000}
+  FirstPersonController: {}
+}
+
+main_view {
+  View: {camera: player, clear: {enabled: true, color: {120, 160, 210, 255}}}
+}
+
+ground {
+  Position: {0, -0.5, 0}
+  Box: {60, 1, 60}
+  Rgb: {90, 110, 70}
+}
+
+door {
+  Position: {-6, 1, 0}
+  Rotation: {0, 0, 0}
+  Box: {1, 2, 0.2}
+  Rgb: {120, 80, 40}
+  Transition: [Rotation: {duration: 0.6}]
+  Interaction: {
+    triggers: [{event: InteractionClick}],
+    states: [
+      {name: "closed", set: [{value: {Rotation: {0, 0, 0}}}]},
+      {name: "open", set: [{value: {Rotation: {0, 1.5, 0}}}]}
+    ]
+  }
+}
+
+lantern {
+  Position: {-2, 1, 0}
+  Box: {0.3, 0.6, 0.3}
+  Rgb: {40, 40, 40}
+  flame {
+    Position: {0, 0.5, 0}
+    PointLight: {intensity: 5, range: 6}
+    Rgb: {255, 180, 90}
+  }
+
+  Interaction: {
+    initial: "lit",
+    triggers: [{event: InteractionUse, radius: 3}],
+    states: [
+      {name: "dark", enable: [{path: "flame", enabled: false}]},
+      {name: "lit", enable: [{path: "flame", enabled: true}]}
+    ]
+  }
+}
+
+well {
+  Position: {2, 0.5, 0}
+  Box: {1.5, 1, 1.5}
+  Rgb: {130, 130, 130}
+  bucket {
+    Position: {0, 1, 0}
+    Box: {0.3, 0.3, 0.3}
+    Rgb: {150, 100, 50}
+    Transition: [Position: {duration: 1}]
+  }
+
+  Interaction: {
+    triggers: [
+      {event: InteractionUse, radius: 4, look: true, from: "up", to: "down"},
+      {event: InteractionTimer, from: "down", to: "up", delay: 2}
+    ],
+    states: [
+      {name: "up", set: [{path: "bucket", value: {Position: {0, 1, 0}}}]},
+      {name: "down", set: [{path: "bucket", value: {Position: {0, -0.5, 0}}}]}
+    ]
+  }
+}
+
+spin {
+  Clip: {duration: 4}
+  turn {
+    Track: {component: Rotation, member: "z",
+      curve: {kind: CurveLinear, keys: [{0, 0}, {4, 6.2831853}]}}
+  }
+}
+
+windmill {
+  Position: {8, 3, -4}
+  Box: {2, 6, 2}
+  Rgb: {200, 190, 170}
+  sails {
+    Position: {0, 2, 1.2}
+    Rotation: {0, 0, 0}
+    Box: {6, 0.4, 0.1}
+    Rgb: {240, 240, 230}
+    Animator: {clip: spin, paused: true}
+  }
+
+  Interaction: {
+    triggers: [{event: InteractionClick}],
+    states: [
+      {name: "still",
+        set: [{path: "sails", component: Animator, member: "paused", value: true}]},
+      {name: "turning",
+        set: [{path: "sails", component: Animator, member: "paused", value: false}]}
+    ]
+  }
+}
+
+bell {
+  Position: {-8, 4, -6}
+  Box: {0.8, 0.8, 0.8}
+  Rgb: {200, 170, 60}
+  Interaction: {
+    triggers: [
+      {event: InteractionClick, from: "rest", to: "ringing"},
+      {event: InteractionTimer, from: "ringing", to: "rest", delay: 1}
+    ],
+    states: [
+      {name: "rest"},
+      {name: "ringing", sounds: [{file: "test/assets/audio/kick.wav", volume: 0.8}]}
+    ]
+  }
+}
+
+chain {
+  Position: {0, 3, -13}
+  Box: {0.2, 3, 0.2}
+  Rgb: {80, 80, 80}
+  Interaction: {
+    initial: "taut",
+    states: [
+      {name: "taut", set: [{component: Rgb, member: "r", value: 80}]},
+      {name: "slack", set: [{component: Rgb, member: "r", value: 160}]}
+    ]
+  }
+}
+
+drawbridge {
+  Position: {0, 0.1, -10}
+  Rotation: {1.2, 0, 0}
+  Box: {3, 0.2, 6}
+  Rgb: {110, 75, 40}
+  Transition: [Rotation: {duration: 1.5}]
+  Interaction: {
+    initial: "raised",
+    triggers: [
+      {event: InteractionEnter, extent: {6, 4, 6}, to: "lowered"},
+      {event: InteractionLeave, extent: {6, 4, 6}, to: "raised"}
+    ],
+    states: [
+      {name: "raised", set: [{value: {Rotation: {1.2, 0, 0}}}],
+        send: [{target: chain, state: "taut"}]},
+      {name: "lowered", set: [{value: {Rotation: {0, 0, 0}}}],
+        send: [{target: chain, state: "slack"}]}
+    ]
+  }
+}
+
+sign {
+  Position: {5, 2, 6}
+  Box: {1.5, 0.8, 0.1}
+  Rgb: {60, 90, 160}
+  Interaction: {
+    triggers: [
+      {event: InteractionHover, to: "lit"},
+      {event: InteractionUnhover, to: "dark"}
+    ],
+    states: [
+      {name: "dark", remove: [{component: Emissive}]},
+      {name: "lit", set: [{value: {Emissive: {strength: 2, color: {255, 255, 255}}}}]}
+    ]
+  }
+}

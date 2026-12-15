@@ -1,0 +1,20 @@
+// Scene of the Play tests of test/cpu/core, with a part it includes
+include part
+
+using box.transform
+using box.geometry
+using box.movement
+
+ground {
+  Position: {0, 0, 0}
+  Box: {10, 1, 10}
+}
+
+windmill {
+  Position: {1, 2, 3}
+
+  sails {
+    Rotation: {0, 0, 0.5}
+    AngularVelocity: {0, 0, 2}
+  }
+}

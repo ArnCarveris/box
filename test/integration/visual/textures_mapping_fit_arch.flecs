@@ -1,0 +1,70 @@
+using box.transform
+using box.geometry
+using box.material
+using box.texture
+using box.camera
+using box.view
+using box.light
+
+// texture.Mapping MappingFit on the Arch and the ArchPanel: every shape inherits one material
+// with a tile texture and a size of 0.5. The faces on the bounds of a shape fit its bounds as a
+// Box does; the faces around an opening and along the edge of a panel run whole tiles across
+// the depth and along their length, from the bottom of one jamb to the bottom of the other.
+//
+// Left to right: a round Arch turned to show its opening, a pointed Arch with a sill whose faces
+// around the opening close a loop, and a round door of two leaves, the right one opened on its
+// hinge to show its edge. In front, a flat Arch stretched by a Scale and a pointed panel slice.
+camera {
+  Position: {0, 2.2, 7.4}
+  Rotation: {-0.12, 0, 0}
+  Camera: {fov: 60}
+}
+
+main_view {
+  View: {camera: camera, clear: {enabled: true, color: {26, 30, 40, 255}}, shadows: {enabled: true}}
+}
+
+$ {
+  AmbientLight: {sky: {150, 170, 200}, ground: {70, 64, 56}, intensity: 0.8}
+}
+
+sun {
+  Rotation: {0.9, 0.5, 0}
+  DirectionalLight: {intensity: 3}
+  Rgb: {255, 248, 236}
+}
+
+tile {
+  Path: {path: "test/integration/visual/assets/letter.png"}
+}
+
+prefab Tiles {
+  Rgb: {255, 255, 255}
+  PbrMaterial: {roughness: 0.8}
+  PbrTextures: {albedo: tile}
+  texture.Mapping: {mode: MappingFit, size: 0.5}
+}
+
+floor {
+  Position: {0, -0.1, 0}
+  Box: {24, 0.2, 16}
+  Rgb: {90, 94, 104}
+  PbrMaterial: {roughness: 0.9}
+}
+
+round : Tiles { Position: {-3.4, 1.5, -1}; Rotation: {0, 0.75, 0}; Arch: {3, 3, 1.2, opening: 0.6, spring: 0.45} }
+pointed : Tiles { Position: {0.2, 1.5, -1.6}; Rotation: {0, -0.45, 0}; Arch: {2.6, 3, 0.8, opening: 0.55, spring: 0.35, sill: 0.15, style: ArchPointed} }
+flat : Tiles { Position: {-1.6, 0.5, 2.6}; Rotation: {0, 0.35, 0}; Scale: {1.5, 1, 1}; Arch: {1.2, 1, 0.5, opening: 0.5, spring: 0.6, style: ArchFlat} }
+
+door {
+  Position: {3.6, 1.1, -0.6}
+  Rotation: {0, -0.35, 0}
+  left : Tiles { Position: {0, 0, 0}; ArchPanel: {1.8, 2.2, 0.3, end: 0.5} }
+  hinge {
+    Position: {0.9, 0, 0}
+    Rotation: {0, 1.1, 0}
+    right : Tiles { Position: {-0.9, 0, 0}; ArchPanel: {1.8, 2.2, 0.3, start: 0.5} }
+  }
+}
+
+slice : Tiles { Position: {1.6, 0.6, 2.8}; Rotation: {0, -0.6, 0}; ArchPanel: {0.9, 1.2, 0.4, start: 0.2, end: 0.8, style: ArchPointed} }

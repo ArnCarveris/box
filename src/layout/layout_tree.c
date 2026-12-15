@@ -869,7 +869,7 @@ static void box_layout_resolve_all(
  *
  * The layout runs immediately, so the observers of an earlier write run before this one: an
  * element they deleted, such as the scroll bar a scroll view removes when its content fits, is
- * skipped.
+ * skipped, and a Rect they removed is not added again.
  *
  * @param world The world
  * @param state The state of the layout module
@@ -895,7 +895,7 @@ static void box_layout_write(
 
     if (n->has_rect && !n->rect_input) {
         const Rect *r = ecs_get(world, n->e, Rect);
-        if (r->width != n->size[0] || r->height != n->size[1]) {
+        if (r && (r->width != n->size[0] || r->height != n->size[1])) {
             state->writing_rect = n->e;
             ecs_set(world, n->e, Rect, { n->size[0], n->size[1] });
             state->writing_rect = 0;

@@ -5,6 +5,7 @@
 
 #define BOX_TYPES_IMPL
 #include <box.h>
+#include "play.h"
 
 /* cglm only takes its wasm SIMD path when the compiler targets SIMD128 */
 #if defined(__EMSCRIPTEN__) && !defined(CGLM_SIMD_WASM)
@@ -18,6 +19,8 @@ ECS_COMPONENT_DECLARE(mat3);
 ECS_COMPONENT_DECLARE(mat4);
 ECS_COMPONENT_DECLARE(dvec3);
 ECS_TAG_DECLARE(UnscaledTime);
+ECS_TAG_DECLARE(RuntimeState);
+ECS_TAG_DECLARE(GameState);
 
 int box_entity_compare(
     const void *a,
@@ -157,16 +160,27 @@ void BoxTypesImport(
 
     ECS_META_COMPONENT(world, rgb);
     ECS_META_COMPONENT(world, rgba);
+    ECS_TAG_DEFINE(world, RuntimeState);
+    ECS_TAG_DEFINE(world, GameState);
     ECS_META_COMPONENT(world, LoadState);
     ECS_META_COMPONENT(world, LoadStatus);
+    ecs_add_id(world, ecs_id(LoadStatus), RuntimeState);
     box_owned_hooks(world, LoadStatus, BOX_OWNED_STR(LoadStatus, error));
 
     ECS_META_COMPONENT(world, GameClock);
     ECS_META_COMPONENT(world, GameTime);
+    ecs_add_id(world, ecs_id(GameTime), RuntimeState);
     box_types_default(world, GameClock, { .scale = 1.0f });
     ecs_singleton_add(world, GameClock);
     ecs_singleton_add(world, GameTime);
     ECS_TAG_DEFINE(world, UnscaledTime);
+
+    ECS_META_COMPONENT(world, Play);
+    ECS_META_COMPONENT(world, PlayStatus);
+    box_types_status(world, ecs_id(Play), ecs_id(PlayStatus));
+    ecs_add_id(world, ecs_id(PlayStatus), RuntimeState);
+    ecs_singleton_add(world, Play);
+    box_types_play_init(world);
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "BoxGameClock" }),
@@ -206,6 +220,7 @@ void box_types_load_status(
     }
 
     ecs_struct_init(world, &desc);
+    ecs_add_id(world, component, RuntimeState);
     box_types_owned_hooks(world, component,
         &(const box_owned_t)BOX_OWNED_STR(LoadStatus, error), 1);
 }

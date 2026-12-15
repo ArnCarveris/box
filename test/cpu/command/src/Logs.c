@@ -137,3 +137,42 @@ void Logs_no_color_codes(void) {
     ecs_os_free(out);
     ecs_fini(world);
 }
+
+void Logs_reactive(void) {
+    // command/terminal
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t text = ecs_struct(world, {
+        .entity = ecs_entity(world, { .name = "Text" }),
+        .members = {{ "value", ecs_id(ecs_string_t) }}
+    });
+
+    ecs_err("first");
+    ecs_progress(world, 0);
+
+    ecs_entity_t s = ecs_script(world, {
+        .entity = ecs_entity(world, { .name = "view" }),
+        .code = "out { Text: {box.command.commands.logs(\"error\", 1)} }\n"
+    });
+    test_assert(s != 0);
+
+    ecs_entity_t out = ecs_lookup(world, "out");
+    test_assert(out != 0);
+    test_str(*(char**)ecs_get_id(world, out, text), "error: first");
+
+    ecs_err("second");
+    test_str(*(char**)ecs_get_id(world, out, text), "error: first");
+
+    ecs_progress(world, 0);
+    test_str(*(char**)ecs_get_id(world, out, text), "error: second");
+
+    const AppLog *log = ecs_singleton_get(world, AppLog);
+    test_assert(log != NULL);
+    int64_t messages = log->messages;
+    ecs_progress(world, 0);
+    test_int(ecs_singleton_get(world, AppLog)->messages, messages);
+    test_str(*(char**)ecs_get_id(world, out, text), "error: second");
+
+    ecs_fini(world);
+}

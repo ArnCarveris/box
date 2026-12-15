@@ -519,7 +519,8 @@ static ecs_entity_t box_text_default_font(
     return result;
 }
 
-/** Create the registry of a world and box.text.DefaultFont with its variants.
+/** Create the registry of a world, box.text.DefaultFont and box.text.MonoFont with their
+ * variants.
  *
  * @param world The world
  * @param quads The glyph quad counts the hooks of TextGlyphs own
@@ -563,6 +564,12 @@ static void box_text_state_init(
             BOX_TEXT_DEFAULT_FONT_ITALIC),
         .bold_italic = box_text_default_font(world, "DefaultFontBoldItalic",
             BOX_TEXT_DEFAULT_FONT_BOLD_ITALIC)
+    });
+    ecs_set(world, box_text_default_font(world, "MonoFont", BOX_TEXT_MONO_FONT), FontVariants, {
+        .bold = box_text_default_font(world, "MonoFontBold", BOX_TEXT_MONO_FONT_BOLD),
+        .italic = box_text_default_font(world, "MonoFontItalic", BOX_TEXT_MONO_FONT_ITALIC),
+        .bold_italic = box_text_default_font(world, "MonoFontBoldItalic",
+            BOX_TEXT_MONO_FONT_BOLD_ITALIC)
     });
 }
 
@@ -687,13 +694,16 @@ void BoxTextImport(
     ECS_META_COMPONENT(world, TextWrap);
     ECS_META_COMPONENT(world, Text);
     ECS_META_COMPONENT(world, TextBounds);
+    ecs_add_id(world, ecs_id(TextBounds), RuntimeState);
     ECS_META_COMPONENT(world, TextCaret);
     ECS_META_COMPONENT(world, TextSpan);
     ECS_META_COMPONENT(world, TextSpans);
+    ECS_META_COMPONENT(world, TextSyntax);
     box_owned_hooks(world, Font, BOX_OWNED_STR(Font, path));
     box_types_default(world, Font, { .atlas_pages = BOX_TEXT_ATLAS_PAGES_DEFAULT });
     box_owned_hooks(world, Text, BOX_OWNED_STR(Text, value));
     box_owned_hooks(world, TextSpans, BOX_OWNED_VEC(TextSpans, spans, TextSpan));
+    box_text_syntax_init(world);
 
     box_text_quads_t *quads = ecs_os_calloc_t(box_text_quads_t);
     ecs_map_init(&quads->pages, NULL);

@@ -12,7 +12,7 @@ it enables). Rendering itself lives in `box.render`.
 | `clear` | `ClearSettings {enabled, color}` | off |
 | `lighting` | `LightSettings` | enabled, baked, reflections, depth_prepass, atmosphere, fog_volumes on; environment intensity 1 |
 | `shadows` | `ShadowSettings` | **disabled**; cascades 4, resolution 2048, max_distance 200, split_lambda 0.7, depth_bias 2, normal_offset 2, filter_size 3, fade 0.2, blend 0.1, interval {1,1,1,1} |
-| `culling` | `CullSettings {enabled, occlusion, min_dimension_px, bounds}` | enabled, occlusion, 1 px, bounds false |
+| `culling` | `CullSettings {enabled, occlusion, min_dimension_px, bounds}` | enabled, occlusion, 1 px, bounds |
 | `effects` | `[{enabled, effect}]` | empty; entries are enabled by default, applied in list order |
 | `debug` | `ViewDebug` | nothing drawn |
 | `order` | i32 | 0 |

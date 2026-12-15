@@ -41,6 +41,135 @@ ECS_MOVE(TransformWorldCache, dst, src, {
     src->cache = NULL;
 })
 
+void box_transform_rotation(
+    const mat3 m,
+    Rotation *out)
+{
+    float s = glm_clamp(-m[2][1], -1.0f, 1.0f);
+    out->x = asinf(s);
+    if (fabsf(s) < 0.99999f) {
+        out->y = atan2f(m[2][0], m[2][2]);
+        out->z = atan2f(m[0][1], m[1][1]);
+    } else {
+        out->y = atan2f(-m[0][2], m[0][0]);
+        out->z = 0;
+    }
+}
+
+void box_transform_turn(
+    const Rotation *r,
+    const vec3 axis,
+    float angle,
+    Rotation *out)
+{
+    mat4 m, turn;
+    mat3 basis;
+    vec3 a;
+    Rotation result = *r;
+    glm_vec3_copy(ECS_CONST_CAST(float*, axis), a);
+    if (glm_vec3_norm(a) <= 0.0f) {
+        goto done;
+    }
+
+    glm_vec3_normalize(a);
+    glm_euler_yxz((vec3){ r->x, r->y, r->z }, m);
+    glm_rotate_make(turn, angle, a);
+    glm_mat4_mul(turn, m, m);
+    glm_mat4_pick3(m, basis);
+    box_transform_rotation(basis, &result);
+done:
+    *out = result;
+}
+
+void box_transform_turn_local(
+    const Rotation *r,
+    const vec3 axis,
+    float angle,
+    Rotation *out)
+{
+    mat4 m, turn;
+    mat3 basis;
+    vec3 a;
+    Rotation result = *r;
+    glm_vec3_copy(ECS_CONST_CAST(float*, axis), a);
+    if (glm_vec3_norm(a) <= 0.0f) {
+        goto done;
+    }
+
+    glm_vec3_normalize(a);
+    glm_euler_yxz((vec3){ r->x, r->y, r->z }, m);
+    glm_rotate_make(turn, angle, a);
+    glm_mat4_mul(m, turn, m);
+    glm_mat4_pick3(m, basis);
+    box_transform_rotation(basis, &result);
+done:
+    *out = result;
+}
+
+/** The script function box.transform.rotate(rotation, axis, angle), box_transform_turn.
+ *
+ * @param ctx The function context
+ * @param argc Number of arguments
+ * @param argv The rotation, the axis and the angle
+ * @param result Receives the turned rotation
+ */
+static void box_transform_rotate_function(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    (void)ctx;
+    (void)argc;
+    box_transform_turn(argv[0].ptr, argv[1].ptr, *(const float*)argv[2].ptr, result->ptr);
+}
+
+/** The script function box.transform.rotate_local(rotation, axis, angle),
+ * box_transform_turn_local.
+ *
+ * @param ctx The function context
+ * @param argc Number of arguments
+ * @param argv The rotation, the axis of its own space and the angle
+ * @param result Receives the turned rotation
+ */
+static void box_transform_rotate_local_function(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    (void)ctx;
+    (void)argc;
+    box_transform_turn_local(argv[0].ptr, argv[1].ptr, *(const float*)argv[2].ptr,
+        result->ptr);
+}
+
+/** The script function box.transform.basis_rotation(basis): the Euler angles of a basis of
+ * rotation and scale, such as the basis of a WorldTransform, its columns normalized.
+ *
+ * @param ctx The function context
+ * @param argc Number of arguments
+ * @param argv The basis
+ * @param result Receives the rotation
+ */
+static void box_transform_basis_rotation_function(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    (void)ctx;
+    (void)argc;
+    mat3 m;
+    int32_t i;
+    glm_mat3_copy(*(mat3*)argv[0].ptr, m);
+    for (i = 0; i < 3; i ++) {
+        glm_vec3_normalize(m[i]);
+    }
+
+    box_transform_rotation(m, result->ptr);
+}
+
 void box_transform_local(
     const Position *p,
     const Rotation *r,
@@ -462,6 +591,66 @@ const WorldTransform* box_transform_world(
     return result;
 }
 
+bool box_transform_world_read(
+    const ecs_function_ctx_t *ctx,
+    ecs_entity_t e,
+    WorldTransform *out)
+{
+    const ecs_world_t *world = ctx->world;
+    bool found = false;
+    const ecs_entity_t root = e;
+    *out = (WorldTransform){ .basis = GLM_MAT3_IDENTITY_INIT };
+    while (e && ecs_is_alive(world, e)) {
+        ecs_function_read_has(ctx, e, ManualTransform);
+        ecs_function_read_has(ctx, e, ecs_id(Position));
+        const Position *p = ecs_get(world, e, Position);
+        if (ecs_has_id(world, e, ManualTransform) || !p) {
+            ecs_function_read_has(ctx, e, ecs_id(WorldTransform));
+            const WorldTransform *t = ecs_get(world, e, WorldTransform);
+            if (t) {
+                ecs_function_read(ctx, e, ecs_id(WorldTransform));
+                box_transform_mul(t, out, out);
+                found |= e == root;
+                break;
+            }
+        } else {
+            WorldTransform local;
+            ecs_function_read(ctx, e, ecs_id(Position));
+            ecs_function_read(ctx, e, ecs_id(Rotation));
+            ecs_function_read_has(ctx, e, ecs_id(Rotation));
+            ecs_function_read(ctx, e, ecs_id(Scale));
+            ecs_function_read_has(ctx, e, ecs_id(Scale));
+            box_transform_local(p, ecs_get(world, e, Rotation), ecs_get(world, e, Scale), &local);
+            box_transform_mul(&local, out, out);
+            found |= e == root;
+        }
+
+        ecs_function_read_has(ctx, e, ecs_childof(EcsWildcard));
+        ecs_function_read(ctx, e, ecs_id(EcsParent));
+        ecs_function_read_has(ctx, e, ecs_id(EcsParent));
+        e = ecs_get_parent(world, e);
+    }
+
+    return found;
+}
+
+/** Read an entity's world pose for a script.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv The entity
+ * @param result Receives the world transform
+ */
+static void box_transform_world_function(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    (void)argc;
+    box_transform_world_read(ctx, *(ecs_entity_t*)argv[0].ptr, result->ptr);
+}
+
 const WorldTransform* transformGetParentWorldTransform(
     const ecs_world_t *world,
     ecs_entity_t parent,
@@ -560,6 +749,8 @@ void BoxTransformImport(
     ECS_META_COMPONENT(world, Scale);
     ECS_META_COMPONENT(world, WorldTransform);
     ECS_META_COMPONENT(world, WorldTransformVersion);
+    ecs_add_id(world, ecs_id(WorldTransform), RuntimeState);
+    ecs_add_id(world, ecs_id(WorldTransformVersion), RuntimeState);
 
     ECS_TAG_DEFINE(world, DynamicTransform);
     ECS_TAG_DEFINE(world, ManualTransform);
@@ -567,6 +758,41 @@ void BoxTransformImport(
     DynamicTransformSpread = ecs_entity(world, { .name = "DynamicTransformSpread" });
     ecs_add_id(world, DynamicTransformSpread, EcsPrefab);
     ecs_add(world, DynamicTransformSpread, DynamicTransform);
+
+    ecs_function(world, {
+        .name = "rotate",
+        .return_type = ecs_id(Rotation),
+        .params = {
+            { "rotation", ecs_id(Rotation) }, { "axis", ecs_id(vec3) },
+            { "angle", ecs_id(ecs_f32_t) }
+        },
+        .callback = box_transform_rotate_function
+    });
+
+    ecs_function(world, {
+        .name = "rotate_local",
+        .return_type = ecs_id(Rotation),
+        .params = {
+            { "rotation", ecs_id(Rotation) }, { "axis", ecs_id(vec3) },
+            { "angle", ecs_id(ecs_f32_t) }
+        },
+        .callback = box_transform_rotate_local_function
+    });
+
+    ecs_function(world, {
+        .name = "basis_rotation",
+        .return_type = ecs_id(Rotation),
+        .params = {{ "basis", ecs_id(mat3) }},
+        .callback = box_transform_basis_rotation_function
+    });
+
+    ecs_function(world, {
+        .name = "world",
+        .return_type = ecs_id(WorldTransform),
+        .params = {{ "entity", ecs_id(ecs_entity_t) }},
+        .callback = box_transform_world_function,
+        .reactive = true
+    });
 
     ecs_add_pair(world, ecs_id(WorldTransform), EcsWith, ecs_id(WorldTransformVersion));
     ecs_add_pair(world, ecs_id(Position), EcsWith, ecs_id(WorldTransform));

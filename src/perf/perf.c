@@ -837,6 +837,7 @@ void BoxPerfImport(
     ecs_world_t *world)
 {
     ECS_MODULE(world, BoxPerf);
+    ECS_IMPORT(world, BoxTypes);
 
     ecs_set_name_prefix(world, "Perf");
     ECS_META_COMPONENT(world, PerfState);
@@ -847,6 +848,7 @@ void BoxPerfImport(
     ECS_META_COMPONENT(world, PerfGrass);
     ECS_META_COMPONENT(world, PerfRun);
     ECS_META_COMPONENT(world, PerfStatus);
+    ecs_add_id(world, ecs_id(PerfStatus), RuntimeState);
     ecs_set_name_prefix(world, NULL);
     box_owned_hooks(world, PerfRun, BOX_OWNED_STR(PerfRun, report));
     box_types_default(world, PerfRun, {

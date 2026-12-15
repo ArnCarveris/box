@@ -735,9 +735,11 @@ static void box_mesh_register(
     ecs_set_name_prefix(world, NULL);
     BOX_MESH_COMPONENT(world, MeshGraph, "Graph");
     BOX_MESH_COMPONENT(world, MeshGraphStatus, "Status");
+    ecs_add_id(world, ecs_id(MeshGraphStatus), RuntimeState);
     BOX_MESH_COMPONENT(world, MeshGraphCache, "Cache");
     BOX_MESH_COMPONENT(world, MeshNodePort, "Port");
     BOX_MESH_COMPONENT(world, MeshNodeKind, "NodeKind");
+    ecs_add_id(world, ecs_id(MeshNodeKind), RuntimeState);
 
     ecs_set_scope(world, nodes);
     ecs_set_name_prefix(world, "Mesh");
@@ -752,6 +754,7 @@ static void box_mesh_register(
     ECS_META_COMPONENT(world, MeshPointsOnMesh);
     ECS_META_COMPONENT(world, MeshInstanceOnPoints);
     ECS_META_COMPONENT(world, MeshDisplace);
+    ECS_META_COMPONENT(world, MeshSubdivide);
     ECS_META_COMPONENT(world, MeshNormals);
     ECS_META_COMPONENT(world, MeshStem);
     ECS_META_COMPONENT(world, MeshBranches);

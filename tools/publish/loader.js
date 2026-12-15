@@ -122,7 +122,7 @@
         fail('The WebGPU device was lost.', info.message);
       }
     });
-    var args = [game.scene];
+    var args = [game.scene].concat(game.args || []);
     if (location.hash.length > 1) {
       decodeURIComponent(location.hash.slice(1)).split(' ').forEach(function (a) {
         if (a.length) {

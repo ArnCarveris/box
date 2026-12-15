@@ -43,7 +43,7 @@ void Shell_commands_are_script_functions(void) {
         "mouse_sweep", "mouse_release", "mouse_button", "mouse_click", "mouse_drag",
         "mouse_scroll", "action_press", "action_down", "action_up", "action_drag",
         "action_list", "input_reset", "input_focus", "input_wait", "clipboard_set",
-        "clipboard_get", "capture", "render", "fps", "frames", "edit", "logs"
+        "clipboard_get", "capture", "render", "fps", "frames", "logs"
     };
 
     int32_t i;
@@ -371,12 +371,6 @@ void Shell_help_lists_box_commands(void) {
     test_assert(strstr(out, "\naudio.plot <wav> [options...]  Draw a PNG resource") != NULL);
     test_assert(strstr(out, "\naudio.mute [state]  Set or toggle the mute") != NULL);
     test_assert(strstr(out, "\nls [scope]  ") != NULL);
-    ecs_os_free(out);
-
-    out = box_command_run(world, s, "help edit", &error);
-    test_bool(error, false);
-    test_str(out, "edit [state]  Open or close the editor, toggle without a state\n"
-        "    state: Switch  on or off (default: toggle)");
     ecs_os_free(out);
 
     const char *usage[][2] = {

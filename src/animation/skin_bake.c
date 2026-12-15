@@ -1,7 +1,7 @@
 /**
  * @file animation/skin_bake.c
  * @brief Bake of a Skin: the shapes below its rig merged into one mesh in the bind pose, each
- * vertex bound to its bones, the bones and a copy of the channels of the clips.
+ * vertex bound to its bones, and the clips sampled into the poses of the bones.
  */
 
 #include "skin_fuse.h"
@@ -507,17 +507,19 @@ static void box_skin_grow(
     }
 }
 
-/** Poses of a clip sampled for the bounds of a bake.
+/** Poses a clip of a Skin is baked into.
  *
  * @param duration The duration of the clip
+ * @param rate Poses per second
  * @return The poses, 1 for a clip without a duration
  */
 static int32_t box_skin_frames(
-    float duration)
+    float duration,
+    float rate)
 {
     int32_t result = 1;
     if (duration > 0.0f && isfinite(duration)) {
-        float frames = ceilf(duration * BOX_SKIN_RATE) + 1.0f;
+        float frames = ceilf(duration * rate) + 1.0f;
         result = frames < 2.0f ? 2
             : frames > (float)BOX_SKIN_FRAMES_MAX ? BOX_SKIN_FRAMES_MAX : (int32_t)frames;
     }
@@ -599,33 +601,110 @@ static void box_skin_export_clips(
     out->channel_count = at;
 }
 
-/** Grow the bounds of a bake by the poses of its clips, sampled at BOX_SKIN_RATE.
+/** Sample the pose of the bones of a bake at a time of one of its clips: the bind pose with
+ * the values of the channels of the clip.
+ *
+ * @param bake The bake
+ * @param clip Index of the clip
+ * @param time Seconds from the start of the clip
+ * @param pose Receives the position, rotation and scale of each bone
+ */
+static void box_skin_sample(
+    const box_skin_bake_t *bake,
+    int32_t clip,
+    float time,
+    vec3 *pose)
+{
+    const box_skin_clip_t *c = &bake->clips[clip];
+    int32_t i;
+    for (i = 0; i < bake->bone_count; i ++) {
+        ecs_os_memcpy(&pose[i * 3], bake->bones[i].pose, ECS_SIZEOF(vec3) * 3);
+    }
+
+    for (i = c->first; i < c->first + c->count; i ++) {
+        const box_skin_channel_t *ch = &bake->channels[i];
+        pose[ch->bone * 3 + ch->part][ch->axis] = box_curve_value(&ch->curve, time, 0.0f);
+    }
+}
+
+/** Compose a pose of the bones of a bake into the matrices that move a bind vertex of each
+ * bone to the pose.
+ *
+ * @param bake The bake
+ * @param pose The position, rotation and scale of each bone
+ * @param model Scratch with a matrix per bone, receives the transform of each bone
+ * @param out Receives BOX_SKIN_ROWS vectors per bone, the rows of each matrix
+ */
+static void box_skin_compose(
+    const box_skin_bake_t *bake,
+    vec3 *pose,
+    mat4 *model,
+    vec4 *out)
+{
+    int32_t i, r;
+    for (i = 0; i < bake->bone_count; i ++) {
+        const box_skin_bone_t *b = &bake->bones[i];
+        mat4 local, rel, skin;
+        box_skin_local(&pose[i * 3], local);
+        glm_mat4_mul(ECS_CONST_CAST(vec4*, b->rel), local, rel);
+        if (b->parent >= 0) {
+            glm_mat4_mul(model[b->parent], rel, model[i]);
+        } else {
+            glm_mat4_copy(rel, model[i]);
+        }
+
+        glm_mat4_mul(model[i], ECS_CONST_CAST(vec4*, b->inverse), skin);
+        for (r = 0; r < BOX_SKIN_ROWS; r ++) {
+            glm_vec4_copy((vec4){ skin[0][r], skin[1][r], skin[2][r], skin[3][r] },
+                out[i * BOX_SKIN_ROWS + r]);
+        }
+    }
+}
+
+/** Bake the clips of a Skin into the surface assets of its mesh, and grow the bounds of the
+ * bake by every pose.
+ *
+ * The assets are a header with the clips and the bones, a record per clip with its first
+ * vector, its poses and its duration, then per pose the rows of the matrix of each bone.
  *
  * @param rig The rig, the bones of the bake
- * @param out The bake
+ * @param skin The skin
+ * @param out The bake, its bones and clips exported
  */
-static void box_skin_bounds(
+static void box_skin_poses(
     const skin_rig_t *rig,
+    const Skin *skin,
     box_skin_bake_t *out)
 {
-    int32_t c, f, count = out->bone_count;
+    int32_t c, f, count = out->bone_count, stride = count * BOX_SKIN_ROWS;
+    int32_t at = 1 + out->clip_count, total = at;
+    float rate = skin->rate > 0.0f ? skin->rate : BOX_SKIN_RATE;
     vec3 *pose = ecs_os_malloc_n(vec3, count * 3);
     mat4 *model = ecs_os_malloc_n(mat4, count);
-    vec4 *rows = ecs_os_malloc_n(vec4, count * BOX_SKIN_ROWS);
+    for (c = 0; c < out->clip_count; c ++) {
+        total += box_skin_frames(out->clips[c].duration, rate) * stride;
+    }
+
+    out->assets = ecs_os_calloc_n(vec4, total);
+    out->asset_count = total;
+    out->assets[0][0] = (float)out->clip_count;
+    out->assets[0][1] = (float)count;
     for (c = 0; c < out->clip_count; c ++) {
         float duration = out->clips[c].duration;
-        int32_t frames = box_skin_frames(duration);
-        for (f = 0; f < frames; f ++) {
+        int32_t frames = box_skin_frames(duration, rate);
+        out->assets[1 + c][0] = (float)at;
+        out->assets[1 + c][1] = (float)frames;
+        out->assets[1 + c][2] = frames > 1 ? duration : 0.0f;
+        for (f = 0; f < frames; f ++, at += stride) {
             box_skin_sample(out, c,
-                frames > 1 ? duration * (float)f / (float)(frames - 1) : 0.0f, pose, NULL);
-            box_skin_compose(out, pose, NULL, model, rows);
-            box_skin_grow(rig, rows, out->min, out->max);
+                frames > 1 ? duration * (float)f / (float)(frames - 1) : 0.0f, pose);
+            box_skin_compose(out, pose, model, &out->assets[at]);
+            box_skin_grow(rig, &out->assets[at], out->min, out->max);
         }
     }
 
     ecs_os_free(pose);
     ecs_os_free(model);
-    ecs_os_free(rows);
 }
 
 void box_skin_bake_fini(
@@ -646,9 +725,12 @@ void box_skin_bake_fini(
     ecs_os_free(bake->bones);
     ecs_os_free(bake->channels);
     ecs_os_free(bake->clips);
+    ecs_os_free(bake->assets);
     bake->bones = NULL;
     bake->channels = NULL;
     bake->clips = NULL;
+    bake->assets = NULL;
+    bake->asset_count = 0;
     bake->bone_count = 0;
     bake->channel_count = 0;
     bake->clip_count = 0;
@@ -801,7 +883,7 @@ void box_skin_bake(
 
         box_skin_export_bones(&rig, out);
         box_skin_export_clips(world, &rig, skin, out);
-        box_skin_bounds(&rig, out);
+        box_skin_poses(&rig, skin, out);
         for (i = 1; i < BOX_LOD_LEVELS_MAX; i ++) {
             box_skin_merge(world, &rig, i, &out->levels[i]);
         }

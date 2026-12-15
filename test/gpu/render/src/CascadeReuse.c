@@ -207,8 +207,8 @@ static ShadowSettings reuse_settings(
         .filter_size = 3, .interval = {first, second}};
 }
 
-/** Add a pole that sways in a wind that blows, with the wind feature of the scene, so the
- * cascades of the scene cap their intervals at their ShadowSettings.sway_interval.
+/** Add a pole that sways in a wind that blows, with the wind feature of the scene, whose
+ * cascades still keep their intervals.
  *
  * @param s The scene
  */
@@ -237,9 +237,6 @@ void CascadeReuse_interval_schedule(void) {
     staggered.cascades = 4;
     staggered.interval[2] = 2;
     staggered.interval[3] = 2;
-    ShadowSettings swaying = reuse_settings(4, 4);
-    swaying.sway_interval[0] = 2;
-    swaying.sway_interval[1] = 8;
     struct {
         ShadowSettings settings;
         bool sway;
@@ -251,11 +248,10 @@ void CascadeReuse_interval_schedule(void) {
         {reuse_settings(0, 0), false, 3, {3, 3}, {3, 3}, 2},
         {reuse_settings(1, 3), false, 6, {6, 1}, {6, 3}, 2},
         {staggered, false, 6, {2, 2, 2, 2}, {4, 4, 4, 4}, 3},
-        {reuse_settings(4, 4), true, 4, {4, 4}, {4, 4}, 2},
-        {swaying, true, 8, {3, 1}, {5, 3}, 2}
+        {reuse_settings(4, 4), true, 8, {1, 1}, {3, 3}, 2}
     };
 
-    for (i = 0; i < 5; i ++) {
+    for (i = 0; i < 4; i ++) {
         int32_t cascades = steps[i].settings.cascades;
         uint32_t all = (1u << cascades) - 1;
         if (steps[i].sway && !steps[i - 1].sway) {
@@ -287,7 +283,7 @@ void CascadeReuse_interval_schedule(void) {
             test_assert(count[c] <= steps[i].max[c]);
         }
 
-        if (i == 1 || i == 4) {
+        if (i == 1) {
             test_assert(count[1] < count[0]);
         }
     }

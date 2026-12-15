@@ -295,6 +295,16 @@ ECS_ENUM(LoadState, {
     LoadFailed = 2   /**< The last load failed, error says why */
 });
 
+/** Tag of a component entity: marks a component whose value the engine writes and applications
+ * only read, such as a status, a load outcome or a measured size. Tools show it as read-only
+ * runtime state and do not write it into scripts. */
+extern ECS_TAG_DECLARE(RuntimeState);
+
+/** Tag of a RuntimeState component entity whose value is state of the game rather than a copy of
+ * other components or of something outside the world, such as where a state machine is. A Play
+ * session that stops puts it back, as it does other components and not RuntimeState. */
+extern ECS_TAG_DECLARE(GameState);
+
 /** Outcome of the loads of a resource, written by the engine and read only for applications.
  * TextureStatus and FontStatus are a LoadStatus; MeshGraphStatus and SoundStatus hold one in
  * their load member. */
@@ -333,6 +343,27 @@ ECS_STRUCT(Expires, {
  * the game is paused and ignore GameClock.scale, as the motion of a menu does. */
 extern ECS_TAG_DECLARE(UnscaledTime);
 
+/** A play session, a singleton. Setting playing runs the game from the entities of the scene
+ * script and the scripts it includes as they are; clearing it puts them back the way they were.
+ * The session starts and stops at the start of the next frame.
+ *
+ * A stop deletes the entities of the scene that play created, makes those it deleted again and
+ * puts back the parent, name, tags and components play changed, but not RuntimeState that is not
+ * GameState. An entity made again whose id was taken gets a new id the scene then points at. */
+ECS_STRUCT(Play, {
+    bool playing;       /**< A session runs, default false */
+    ecs_entity_t scene; /**< Script of the scene the session puts back */
+});
+
+/** What the last start and stop of a Play session did, a singleton written by the engine */
+ECS_STRUCT(PlayStatus, {
+    bool playing;     /**< A session runs: the scene was kept at its start */
+    int32_t entities; /**< Entities of the scene the session kept */
+    int32_t changed;  /**< Entities the last stop put back */
+    int32_t created;  /**< Entities the last stop made again, which play deleted */
+    int32_t deleted;  /**< Entities the last stop deleted, which play created */
+});
+
 /** Get the seconds the game advances this frame: the delta of the frame times GameClock.scale,
  * 0 while GameClock.paused, GameTime.delta_time.
  *
@@ -353,10 +384,14 @@ double box_game_time(
 /** Member of a component that owns heap memory. */
 typedef struct box_owned_t {
     ecs_size_t offset;      /**< Offset of the member in the component */
-    ecs_size_t elem_size;   /**< Element size of an ecs_vec_t member, 0 for a char* member */
+    ecs_size_t elem_size;   /**< Element size of an ecs_vec_t member, 0 for a char* member,
+                             *   BOX_OWNED_ONE for one value of elem_type */
     ecs_entity_t elem_type; /**< Component of the elements whose hooks copy and free them, 0
                              *   for trivially copyable elements */
 } box_owned_t;
+
+/** Element size of an owned member that holds one value of its elem_type */
+#define BOX_OWNED_ONE (-1)
 
 /** Owned char* member of component T */
 #define BOX_OWNED_STR(T, member) { (ecs_size_t)offsetof(T, member), 0, 0 }
@@ -368,6 +403,11 @@ typedef struct box_owned_t {
  * the hooks of E */
 #define BOX_OWNED_VEC_OF(T, member, E)\
     { (ecs_size_t)offsetof(T, member), ECS_SIZEOF(E), ecs_id(E) }
+
+/** Owned member of component T that holds one value of component E, constructed zeroed and
+ * copied and freed with the hooks of E, such as an ecs_value_t */
+#define BOX_OWNED_ONE_OF(T, member, E)\
+    { (ecs_size_t)offsetof(T, member), BOX_OWNED_ONE, ecs_id(E) }
 
 /** Elements in a literal array of type T */
 #define BOX_VEC_LITERAL_COUNT(T, ...) ((int32_t)(sizeof((T[]){ __VA_ARGS__ }) / sizeof(T)))
@@ -530,8 +570,8 @@ void box_types_status(
     ecs_entity_t component,
     ecs_entity_t status);
 
-/** Give a component the layout, reflection and hooks of LoadStatus, for the status component
- * of a kind of resource whose C type is LoadStatus.
+/** Give a component the layout, reflection, hooks and RuntimeState of LoadStatus, for the status
+ * component of a kind of resource whose C type is LoadStatus.
  *
  * Must be called before the component is used.
  *

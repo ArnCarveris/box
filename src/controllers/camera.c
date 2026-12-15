@@ -162,12 +162,12 @@ void BoxCameraControllerUpdate(
         }
 
         if (box_camera_turn(&cc[i], &in, &r[i], dt)) {
-            ecs_modified(it->world, e, Rotation);
+            ecs_modified(it->stage, e, Rotation);
         }
 
         box_camera_accelerate(&cc[i], &in, &r[i], dt);
         if (box_camera_move(it->world, e, &cc[i], &p[i], dt)) {
-            ecs_modified(it->world, e, Position);
+            ecs_modified(it->stage, e, Position);
         }
     }
 }

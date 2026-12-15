@@ -1,0 +1,100 @@
+module box.command.commands.edit
+
+using flecs.script
+using flecs.script.math
+using box.std
+using box.editor
+
+fn palette() -> bool {
+  if !state.palette {
+    menu_close()
+    state.shortcuts = false
+    state.palette_query = ""
+    state.palette_at = 0
+    state.palette_top = 0
+    state.palette = true
+  }
+
+  true
+}
+
+fn palette_close() -> bool {
+  const open = state.palette
+
+  if open {
+    state.palette = false
+  }
+
+  open
+}
+
+fn palette_filter(text: string) -> string {
+  if text != state.palette_query {
+    state.palette_query = text
+    state.palette_at = 0
+    state.palette_top = 0
+  }
+
+  text
+}
+
+fn palette_move(step: i32) -> i32 {
+  const count = palette_list().count()
+
+  if count > 0 {
+    const n = state.palette_at + step
+    const at = n < 0 ? count - 1 : n >= count ? 0 : n
+    state.palette_at = at
+
+    if at < state.palette_top {
+      state.palette_top = at
+    } else if at >= state.palette_top + palette_shown {
+      state.palette_top = at - palette_shown + 1
+    }
+  }
+
+  state.palette_at
+}
+
+fn palette_hover(at: i32) -> i32 {
+  if at != state.palette_at && at >= 0 && at < palette_list().count() {
+    state.palette_at = at
+  }
+
+  state.palette_at
+}
+
+fn palette_scroll(rows: i32) -> i32 {
+  const most = max(palette_list().count() - palette_shown, 0)
+  const want = state.palette_top + rows
+  const top = want < 0 ? 0 : want > most ? most : want
+
+  if top != state.palette_top {
+    state.palette_top = top
+  }
+
+  state.palette_top
+}
+
+fn palette_run(at: i32) -> bool {
+  const list = palette_list()
+  const ok = at >= 0 && at < list.count() && list[at].entry.enabled
+
+  if ok {
+    const line = list[at].entry.command
+    mut recent: string[] = []
+    recent.push(line)
+
+    for c in state.palette_recent {
+      if c != line && recent.count() < 8 {
+        recent.push(c)
+      }
+    }
+
+    state.palette_recent = recent
+    state.palette = false
+    menu_pick(line)
+  }
+
+  ok
+}

@@ -568,6 +568,25 @@ static void box_first_person_turn_velocity(
     fp->velocity[2] = z * c - x * s;
 }
 
+bool box_first_person_eye(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    Position *out)
+{
+    const FirstPersonController *fp = ecs_get(world, e, FirstPersonController);
+    const Position *p = ecs_get(world, e, Position);
+    FirstPersonController settled;
+    ControllerRest rest = { 0 };
+    bool result = fp && p;
+    if (result) {
+        settled = *fp;
+        *out = *p;
+        box_first_person_step(world, e, &settled, &rest, out, false, 0);
+    }
+
+    return result;
+}
+
 void BoxFirstPersonControllerUpdate(
     ecs_iter_t *it)
 {
@@ -578,7 +597,8 @@ void BoxFirstPersonControllerUpdate(
     const ControllerActionMap *maps = ecs_singleton_get(it->world, ControllerActionMap);
     const box_controller_map_t *map = &maps->maps[BoxControllerFirstPerson];
     box_controller_input_t in = { 0 };
-    float dt = fminf(it->delta_time, BOX_CONTROLLER_DT_MAX);
+    float dt = fminf(ecs_field_is_set(it, 4) ? it->delta_time : box_game_delta(it->world),
+        BOX_CONTROLLER_DT_MAX);
     bool read = false;
     int32_t i;
     for (i = 0; dt > 0 && i < it->count; i ++) {
@@ -589,7 +609,7 @@ void BoxFirstPersonControllerUpdate(
         }
 
         if (box_first_person_turn(&fp[i], &in, &r[i], dt)) {
-            ecs_modified(it->world, e, Rotation);
+            ecs_modified(it->stage, e, Rotation);
         }
 
         vec3 up;
@@ -599,14 +619,14 @@ void BoxFirstPersonControllerUpdate(
         box_first_person_crouch(it->world, e, &fp[i], &in, &p[i]);
         box_first_person_accelerate(&fp[i], &in, r[i].y, top, up, below, dt);
         if (box_first_person_step(it->world, e, &fp[i], &rest[i], &p[i], top, dt)) {
-            ecs_modified(it->world, e, Position);
+            ecs_modified(it->stage, e, Position);
         }
 
         float yaw = r[i].y;
         if (box_controller_ride(it->world, &fp[i].carrier, fp[i].carrier_pose, &p[i], &r[i])) {
             box_first_person_turn_velocity(&fp[i], r[i].y - yaw);
-            ecs_modified(it->world, e, Position);
-            ecs_modified(it->world, e, Rotation);
+            ecs_modified(it->stage, e, Position);
+            ecs_modified(it->stage, e, Rotation);
         }
     }
 }

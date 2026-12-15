@@ -1,0 +1,299 @@
+// The state of the editor that its panels, tools and commands share: exported mut variables
+// of box.editor.state that only the edit.* commands assign and the UI reads reactively, so
+// every change of the editor can be made from the console and a key as well as from the UI.
+
+module box.editor
+
+using flecs.script.math
+using box.types
+
+// One step of the undo history: the code of every script the step changed by its path, before
+// and after it, and the command lines that redo and undo what it changed outside scripts
+struct Step(
+  label: string, key: string,
+  scripts: entity[], paths: string[], before: string[], after: string[],
+  redo: string[], undo: string[])
+
+// An item of a menu or a context menu: a label "-" is a separator. The keys are the keys the
+// keymap binds to the same command line, the icon is drawn before the label, a checked item
+// shows a check mark and an item that is not enabled cannot be chosen.
+//
+// An item with a submenu opens submenu_items(submenu) next to it instead of running a command
+struct MenuItem(
+  label: string, command: string, keys: string, icon: string, checked: bool, enabled: bool,
+  submenu: string)
+
+// A panel of the workspace: its name, the title of its tab, the dock it is in (left, right,
+// bottom or float), whether it is open, and its place and size in the window while it floats
+struct PanelSlot(
+  name: string, title: string, dock: string, open: bool, x: f32, y: f32, w: f32, h: f32)
+
+// The camera of a viewport: perspective, or one of the orthographic views top, bottom, front,
+// back, right and left. It orbits a pivot: yaw and pitch in radians, distance in world units,
+// which is also the height of an orthographic view
+struct ViewCam(mode: string, pivot: vec3, yaw: f32, pitch: f32, distance: f32)
+
+// An asset of the asset browser: its name, its path, its kind and the folder it is in. A template
+// or prefab has the path of its entity, the script file and line that declare it and its props
+struct Asset(name: string, path: string, kind: string, dir: string, file: string, line: i32,
+  props: string)
+
+// Where a viewport is in the window, in points
+struct ViewRect(x: f32, y: f32, w: f32, h: f32)
+
+// The last n elements of a list of strings, from an element on
+fn tail(list: string[], from: i32) -> string[] {
+  mut out: string[] = []
+
+  for i in from..list.count() {
+    out.push(list[i])
+  }
+
+  out
+}
+
+export const default_cams: ViewCam[] = [
+  {"perspective", {0, 0, 0}, 0.6, -0.45, 12},
+  {"top", {0, 0, 0}, 0, -1.5707, 24},
+  {"front", {0, 0, 0}, 0, 0, 24},
+  {"right", {0, 0, 0}, 1.5708, 0, 24}
+]
+
+export const default_panels: PanelSlot[] = [
+  {"hierarchy", "Hierarchy", "left", true, 80, 110, 300, 440},
+  {"inspector", "Inspector", "right", true, 820, 110, 340, 480},
+  {"assets", "Assets", "bottom", true, 300, 300, 620, 320},
+  {"script", "Script", "right", true, 340, 220, 640, 380},
+  {"console", "Console", "bottom", true, 360, 240, 640, 300}
+]
+
+state {
+  // The script of the scene that new entities are added to, 0 for none
+  export mut scene: entity = 0
+  export mut scene_file: string = ""
+
+  // The scene file edit.open_scene loads in the next frame, empty for none
+  export mut pending_scene: string = ""
+
+  // Whether a play session runs the game from the scene, and whether it holds the game
+  export mut playing: bool = false
+  export mut paused: bool = false
+
+  // Whether a play session stopped and the selection is found again once the scene is back
+  export mut stopped: bool = false
+
+  // Selected entities, the last one is the active entity the inspector shows
+  export mut selection: entity[] = []
+  export mut active: entity = 0
+  export mut scene_selected: bool = false
+
+  // The paths of the selected and of the expanded entities while a script is edited: an edit
+  // evaluates the script again, which makes new entities for the statements of the script
+  export mut selection_paths: string[] = []
+  export mut expanded_paths: string[] = []
+  export mut active_path: string = ""
+
+  // Transform tool (select, move, rotate, scale), gizmo space (world, local) and snapping
+  export mut tool: string = "move"
+  export mut space: string = "world"
+  export mut snap: bool = false
+  export mut snap_move: f32 = 0.5
+  export mut snap_rotate: f32 = 15
+  export mut snap_scale: f32 = 0.1
+  export mut grid: bool = true
+
+  // The drag of a gizmo handle: the entities it changes, three numbers for each with the
+  // value the drag started from, and how far the pointer went along the handle.
+  //
+  // A ring of the rotate tool keeps the axis each entity turns about, the pointer where the
+  // drag started, the direction on the screen that turns the ring forward and its radius
+  export mut grab_entities: entity[] = []
+  export mut grab_values: f32[] = []
+  export mut grab_axes: f32[] = []
+  export mut grab_cursor: vec2 = {0, 0}
+  export mut grab_tangent: vec2 = {0, 0}
+  export mut grab_radius: f32 = 1
+  export mut grab_total: f32 = 0
+  export mut grab_delta: vec3 = {0, 0, 0}
+  export mut grab_start: vec3 = {0, 0, 0}
+  export mut grab_origin: vec3 = {0, 0, 0}
+  export mut grab_axis: i32 = -1
+  export mut grab_view: i32 = 0
+
+  // The undo history and the transaction that is open
+  export mut undo: Step[] = []
+  export mut redo: Step[] = []
+  export mut txn: Step = {}
+  export mut txn_depth: i32 = 0
+
+  // The line the status bar shows
+  export mut status: string = "Ready"
+
+  // The cameras of the viewports, where the viewports are, and the viewport that was used
+  // last, which frame and the commands that create entities follow
+  export mut cams: ViewCam[] = default_cams
+  export mut rects: ViewRect[] = [{0, 0, 640, 360}, {0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}]
+  export mut view: i32 = 0
+
+  // The view and camera of the game the viewport takes its settings from, 0 for none
+  export mut game_view: entity = 0
+  export mut game_camera: entity = 0
+
+  // Their paths when a play session started, to find them again when the game deleted them
+  export mut game_view_path: string = ""
+  export mut game_camera_path: string = ""
+
+
+  // Panels: where each one is, the tab every dock shows, the widths of the side docks and
+  // the height of the bottom dock
+  export mut panels: PanelSlot[] = default_panels
+  export mut tab_left: string = "hierarchy"
+  export mut tab_right: string = "inspector"
+  export mut tab_bottom: string = "assets"
+  export mut left_w: f32 = 280
+  export mut right_w: f32 = 320
+  export mut bottom_h: f32 = 240
+
+  // The panel that is dragged by its tab or header, where the pointer is in the window and
+  // the place the panel goes to when it is dropped there: left, right, bottom or float
+  export mut drag_panel: string = ""
+  export mut drag_zone: string = ""
+  export mut drag_x: f32 = 0
+  export mut drag_y: f32 = 0
+
+  // Hierarchy: expanded entities and the name filter
+  export mut expanded: entity[] = []
+  export mut filter: string = ""
+
+  // Asset browser: the folder of the project it shows the assets under, the folder it shows
+  // and the name filter
+  export mut asset_root: string = "etc"
+  export mut asset_dir: string = "etc"
+  export mut asset_filter: string = ""
+  export mut asset: string = ""
+  export mut asset_kind: string = "all"
+  export mut asset_list_view: bool = false
+  export mut asset_index: Asset[] = []
+  export mut asset_open: string[] = ["etc"]
+  export mut drag_asset: string = ""
+  export mut drag_asset_kind: string = ""
+  export mut asset_renaming: string = ""
+
+  // Script editor: the script it shows, or the file it shows when no script of the world was
+  // loaded from it
+  export mut source: entity = 0
+  export mut source_file: string = ""
+
+  // The menu of the menu bar that is open, empty for none
+  export mut menu: string = ""
+
+  // The submenus that are open in the open menu, the one of its first level first
+  export mut submenus: string[] = []
+
+  // The context menu that is open: its items, and where it is in the window
+  export mut popup: MenuItem[] = []
+  export mut popup_x: f32 = 0
+  export mut popup_y: f32 = 0
+
+  export mut texture_pick: string = ""
+  export mut texture_filter: string = ""
+  export mut texture_at: i32 = 0
+  export mut material_naming: string = ""
+  export mut material_proposal: string = ""
+
+  // Whether the list of keyboard shortcuts is open
+  export mut shortcuts: bool = false
+
+  // The prefab that is edited and the instance it is edited in, by path, empty for none
+  export mut prefab_edit: string = ""
+  export mut prefab_host: string = ""
+
+  // The dialog that makes a prefab of an entity: the path of the entity, empty while it is
+  // closed, the name of the prefab and the file it is declared in
+  export mut make_prefab_target: string = ""
+  export mut make_prefab_name: string = ""
+  export mut make_prefab_file: string = ""
+
+  export mut palette: bool = false
+  export mut palette_query: string = ""
+  export mut palette_at: i32 = 0
+  export mut palette_top: i32 = 0
+  export mut palette_recent: string[] = []
+
+  // Whether the hierarchy shows the entities of the engine, flecs and box
+  export mut show_engine: bool = false
+
+  // The entity whose name is edited in the hierarchy, 0 for none
+  export mut renaming: entity = 0
+
+  // The entity a dragged row of the hierarchy is over, 0 for none
+  export mut drop_target: entity = 0
+
+  // The code of the entities that were copied, empty for none
+  export mut clipboard: string = ""
+
+  // How many viewports the center shows: 1, 2 or 4, and the one that is maximized, -1 for none
+  // The console: the levels it shows, its search, what was cleared, the command lines that
+  // were run and their output
+  export mut console_view: string = "log"
+  export mut console_level: string = "all"
+  export mut console_filter: string = ""
+  export mut console_cleared: string = ""
+  export mut console_history: string[] = []
+  export mut console_output: string[] = []
+
+  // The code in the script editor, whether it was typed into the editor and not yet applied, and
+  // the code of the file the editor shows as it was read or saved. The editor selects the line
+  // script_goto and resets it to 0
+  export mut script_text: string = ""
+  export mut script_edited: bool = false
+  export mut file_text: string = ""
+  export mut script_goto: i32 = 0
+
+  // Whether the list of components that can be added is open, and the text it is filtered with
+  export mut adding: bool = false
+  export mut component_filter: string = ""
+
+  export mut viewports: i32 = 1
+  export mut focus_view: i32 = 0
+  export mut restore_views: i32 = 4
+}
+
+// The size of the workspace of the editor in points, the size of the window it fills
+fn screen_size() -> box.layout.Bounds {
+  const root: entity = 0
+  const screen = root.lookup("box.editor.ui.screen")
+  mut size: box.layout.Bounds = {}
+
+  if screen != 0 && screen.has(box.layout.Bounds) {
+    size = screen[box.layout.Bounds]
+  }
+
+  size
+}
+
+// Where a panel that floats with its top left corner at a point goes in a window of a size:
+// the nearest place that keeps the corner and part of its header in the window
+fn float_spot(x: f32, y: f32, screen: box.layout.Bounds) -> vec2 {
+  {flecs.script.math.clamp(x, 0, max(screen.width - 80, 0)), flecs.script.math.clamp(y, 0, max(screen.height - 40, 0))}
+}
+
+// Whether the transform gizmo has the axes of the active entity: in local space, and for the
+// scale tool in either space, as an entity scales along its own axes
+fn gizmo_local() -> bool {
+  state.space == "local" || state.tool == "scale"
+}
+
+// Whether a menu, a context menu, the list of components to add or the list of textures of a
+// slot is open. A press outside of it closes it
+fn menu_open() -> bool {
+  state.menu != "" || state.popup.count() > 0 || state.adding || state.texture_pick != ""
+}
+
+// Whether the engine writes a component and applications only read it, which the inspector
+// shows as read-only runtime state and never writes into a script
+fn runtime_state(component: id) -> bool {
+  const root: entity = 0
+  const c = root.lookup(box.std.reflect.id(component))
+  c != 0 && c.has(box.types.RuntimeState)
+}

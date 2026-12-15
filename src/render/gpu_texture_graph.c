@@ -1242,7 +1242,7 @@ WGPUTextureView box_gpu_tg_output_view(
             .dimension = WGPUTextureViewDimension_2D,
             .baseMipLevel = 0,
             .mipLevelCount = 1,
-            .baseArrayLayer = 0,
+            .baseArrayLayer = tex->layer,
             .arrayLayerCount = 1,
             .aspect = WGPUTextureAspect_All
         });
@@ -1347,7 +1347,7 @@ static void box_gpu_tg_record(
     int32_t s, k;
     bool key = ev->key >= 0;
     box_gpu_texture_t *tex = key ? NULL : box_gpu_texture_output(gpu, graph->handle, w, h,
-        image, graph->desc.format == GraphColor);
+        image, graph->desc.format == GraphColor, true);
     WGPUBuffer *uniforms = key ? &graph->key_uniforms[ev->key] : &graph->uniforms;
     ecs_vec_set_count_t(NULL, &tg->computed, bool, program->stage_count);
     ecs_vec_set_count_t(NULL, &tg->needed, bool, program->slot_count);

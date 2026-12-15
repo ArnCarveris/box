@@ -837,6 +837,7 @@ static void box_audio_mixer_register(
     ECS_META_COMPONENT(world, SoundFile);
     box_owned_hooks(world, SoundFile, BOX_OWNED_STR(SoundFile, path));
     ECS_META_COMPONENT(world, SoundStatus);
+    ecs_add_id(world, ecs_id(SoundStatus), RuntimeState);
     box_owned_hooks(world, SoundStatus, BOX_OWNED_STR(SoundStatus, load.error));
     ECS_META_COMPONENT(world, AudioSource);
     box_types_default(world, AudioSource, { .volume = 1.0f, .pitch = 1.0f, .playing = true });
@@ -845,6 +846,7 @@ static void box_audio_mixer_register(
     box_types_default(world, AudioStream, { .volume = 1.0f, .loop = true, .playing = true });
     ECS_META_COMPONENT(world, AudioStreamState);
     ECS_META_COMPONENT(world, AudioStreamStatus);
+    ecs_add_id(world, ecs_id(AudioStreamStatus), RuntimeState);
     box_owned_hooks(world, AudioStreamStatus, BOX_OWNED_STR(AudioStreamStatus, error));
     ECS_TAG_DEFINE(world, AudioListener);
     ECS_META_COMPONENT(world, AudioSpatial);
@@ -1002,6 +1004,7 @@ static void box_audio_music_register(
     ECS_META_COMPONENT(world, AudioSettings);
     box_types_default(world, AudioSettings, { .master_volume = 1.0f });
     ECS_META_COMPONENT(world, AudioStatus);
+    ecs_add_id(world, ecs_id(AudioStatus), RuntimeState);
     ECS_META_COMPONENT(world, Transport);
     ECS_META_COMPONENT(world, AudioQuantize);
     box_types_default(world, Transport, {
@@ -1011,6 +1014,7 @@ static void box_audio_music_register(
     BOX_AUDIO_META_COMPONENT_NAMED(world, AudioSong, "SongFile");
     ECS_META_COMPONENT(world, SongState);
     ECS_META_COMPONENT(world, AudioSongStatus);
+    ecs_add_id(world, ecs_id(AudioSongStatus), RuntimeState);
     box_audio_song_hooks(world);
     ECS_META_COMPONENT(world, InstrumentSpreadMode);
     ECS_META_COMPONENT(world, Instrument);

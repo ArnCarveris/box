@@ -1,0 +1,25 @@
+// Scene of the script editor e2e tests of the editor: it includes a script of its own folder,
+// next to a script that no scene loads.
+
+include scripted/lamp
+
+using box.transform
+using box.camera
+using box.view
+using box.surface
+
+window {
+  Surface: {width: 1280, height: 720, vsync: true}
+}
+
+camera {
+  Position: {0, 2, 6}
+  Camera: {fov: 60, aspect_ratio: 1.7777778}
+}
+
+view {
+  View: {
+    camera: camera,
+    clear: {enabled: true, color: {20, 20, 30, 255}}
+  }
+}

@@ -759,7 +759,8 @@ void box_mg_mesh_facet(
 void box_mesh_nodes_source_register(
     ecs_world_t *world);
 
-/** Register the node kinds that change meshes: Transform, Merge, Detail, Displace and Normals.
+/** Register the node kinds that change meshes: Transform, Merge, Detail, Displace, Subdivide,
+ * Normals, Cut and Strata.
  *
  * @param world The world
  */

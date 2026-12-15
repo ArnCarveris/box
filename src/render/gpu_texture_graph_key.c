@@ -24,7 +24,7 @@ void box_gpu_tg_keyframes_free(
     int32_t i;
     for (i = 0; i < 2; i ++) {
         box_gpu_tg_pooled_t *p = &graph->keys[i];
-        gpu->gauge.texture_graph_key_bytes -= (int64_t)box_gpu_tg_pooled_fini(p);
+        gpu->gauge.texture_graph_key_bytes -= (int64_t)box_gpu_tg_pooled_fini(gpu, p);
         ecs_os_memset_t(p, 0, box_gpu_tg_pooled_t);
         BOX_GPU_RELEASE(graph->key_uniforms[i], wgpuBufferRelease);
     }
@@ -56,7 +56,7 @@ box_gpu_tg_pooled_t* box_gpu_tg_keyframe(
         goto done;
     }
 
-    gpu->gauge.texture_graph_key_bytes -= (int64_t)box_gpu_tg_pooled_fini(result);
+    gpu->gauge.texture_graph_key_bytes -= (int64_t)box_gpu_tg_pooled_fini(gpu, result);
     gpu->gauge.texture_graph_key_bytes += (int64_t)box_gpu_tg_pooled_init(gpu, result, w, h,
         format);
 done:
@@ -276,7 +276,7 @@ void box_gpu_tg_blend(
 
     box_gpu_queue_write_buffer(gpu->queue, graph->blend_uniforms, 0, uniforms, sizeof(uniforms));
     tex = box_gpu_texture_output(gpu, graph->handle, w, h, image,
-        graph->desc.format == GraphColor);
+        graph->desc.format == GraphColor, true);
     WGPUBindGroupEntry entries[6] = {
         { .binding = 0, .buffer = graph->param_buffer, .size = graph->param_capacity },
         { .binding = 1, .buffer = graph->blend_uniforms, .size = BOX_GPU_TG_UNIFORM_SIZE },

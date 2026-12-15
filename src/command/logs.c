@@ -21,7 +21,6 @@ static void box_log_command(
     const ecs_value_t *argv,
     ecs_value_t *result)
 {
-    (void)ctx;
     const char *name = argc > 0 ? *(char**)argv[0].ptr : NULL;
     int32_t count = argc > 1 ? *(ecs_i32_t*)argv[1].ptr : 0;
     int32_t level;
@@ -30,6 +29,7 @@ static void box_log_command(
         goto done;
     }
 
+    ecs_function_read(ctx, ecs_id(AppLog), ecs_id(AppLog));
     *(char**)result->ptr = box_app_log_list(level, count > 0 ? count : BOX_LOGS_DEFAULT);
 done:
     return;
@@ -48,6 +48,7 @@ void box_logs_init(
                 { .name = "count", .type = ecs_id(ecs_i32_t), .optional = true,
                   .brief = "Messages to show (default: 20)" }
             },
-            .callback = box_log_command
+            .callback = box_log_command,
+            .reactive = true
         });
 }

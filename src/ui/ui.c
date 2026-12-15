@@ -28,6 +28,8 @@ static void box_ui_state_free(
     }
 
     box_waiters_fini(&st->waiters);
+    ecs_vec_fini_t(NULL, &st->resolved, box_ui_held_t);
+    ecs_vec_fini_t(NULL, &st->held, box_ui_held_t);
     ecs_vec_fini_t(NULL, &st->timers, box_ui_timer_t);
     ecs_vec_fini_t(NULL, &st->text, char);
     ecs_vec_fini_t(NULL, &st->paste, char);
@@ -96,14 +98,17 @@ void BoxUiImport(
     ECS_TAG_DEFINE(world, FocusScope);
     ECS_TAG_DEFINE(world, KeyCapture);
     ECS_META_COMPONENT(world, FocusStatus);
+    ecs_add_id(world, ecs_id(FocusStatus), RuntimeState);
     ecs_set_name_prefix(world, "Ui");
     ECS_META_COMPONENT(world, UiChangeEvent);
     ECS_META_COMPONENT(world, UiTheme);
     ecs_set_name_prefix(world, NULL);
     ECS_META_COMPONENT(world, TextEdit);
     ECS_META_COMPONENT(world, TextEditStatus);
+    ecs_add_id(world, ecs_id(TextEditStatus), RuntimeState);
     ECS_META_COMPONENT(world, Overlay);
     ECS_META_COMPONENT(world, OverlayStatus);
+    ecs_add_id(world, ecs_id(OverlayStatus), RuntimeState);
     ecs_set_hooks(world, FocusStatus, { .ctor = flecs_default_ctor });
     ecs_set_hooks(world, UiChangeEvent, { .ctor = flecs_default_ctor });
     ecs_set_name_prefix(world, "Ui");
@@ -114,6 +119,8 @@ void BoxUiImport(
     box_ui_state_t *st = ecs_os_calloc_t(box_ui_state_t);
     int32_t i;
     box_waiters_init(&st->waiters);
+    ecs_vec_init_t(NULL, &st->resolved, box_ui_held_t, 0);
+    ecs_vec_init_t(NULL, &st->held, box_ui_held_t, 0);
     ecs_vec_init_t(NULL, &st->timers, box_ui_timer_t, 0);
     ecs_vec_init_t(NULL, &st->text, char, 0);
     ecs_vec_init_t(NULL, &st->paste, char, 0);
@@ -140,7 +147,7 @@ void BoxUiImport(
     box_ui_keys_import(world, st);
     box_ui_events_import(world, st, on, ui);
     box_ui_activation_import(world, ui);
-    box_ui_text_edit_import(world, st);
+    box_ui_text_edit_import(world, st, ui);
     box_ui_overlay_import(world, st);
     box_ui_widgets_import(world, ui);
     st->theme = ecs_lookup(world, "box.ui.theme");

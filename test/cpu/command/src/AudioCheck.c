@@ -119,39 +119,6 @@ static const char *check_static_lines[] = {
     NULL
 };
 
-void AudioCheck_problems(void) {
-    ecs_entity_t s;
-    ecs_world_t *world = check_problems(&s);
-    char *out = check_ok(world, s, "audio.check");
-    int32_t i;
-    for (i = 0; check_static_lines[i]; i ++) {
-        if (!strstr(out, check_static_lines[i])) {
-            printf("missing: %s\n%s\n", check_static_lines[i], out);
-        }
-
-        test_assert(strstr(out, check_static_lines[i]) != NULL);
-    }
-
-    if (!strstr(out, "warning track-silent track check_silent: ")) {
-        printf("%s\n", out);
-    }
-
-    test_assert(strstr(out, "warning track-silent track check_silent: ") != NULL);
-    test_assert(strstr(out, "track-silent track check_dup:") == NULL);
-    test_assert(strstr(out, "note-overlap track check_glide") == NULL);
-    test_assert(strstr(out, "note-range track check_dup") == NULL);
-    test_assert(strstr(out, "effect-unused effect check_eq:") == NULL);
-    const char *last = check_last(out);
-    test_assert(strstr(last, " errors, ") != NULL);
-    test_assert(strstr(last, "; played bars 1..4: peak ") != NULL);
-
-    char *again = check_ok(world, s, "audio.check");
-    test_str(again, out);
-    ecs_os_free(again);
-    ecs_os_free(out);
-    ecs_fini(world);
-}
-
 void AudioCheck_static(void) {
     ecs_entity_t s;
     ecs_world_t *world = check_problems(&s);
@@ -172,27 +139,6 @@ void AudioCheck_static(void) {
     test_assert(strstr(out, "track check_high") == NULL);
     test_assert(strstr(out, "track check_dup") == NULL);
     test_assert(strstr(out, "error bus-send bus check_send_bus: ") != NULL);
-    ecs_os_free(out);
-    ecs_fini(world);
-}
-
-void AudioCheck_clean(void) {
-    ecs_entity_t s;
-    ecs_world_t *world = check_world(&s, "test/assets/audio/songs/check_clean.flecs");
-    char *out = check_ok(world, s, "audio.check");
-    const char *last = check_last(out);
-    if (strncmp(last, "no problems", 11)) {
-        printf("%s\n", out);
-    }
-
-    test_assert(strncmp(last, "no problems", 11) == 0);
-    test_assert(strstr(out, "error ") == NULL);
-    test_assert(strstr(out, "warning ") == NULL);
-    test_assert(strstr(last, "; played bars 1..2: peak ") != NULL);
-    ecs_os_free(out);
-
-    out = check_ok(world, s, "audio.check static");
-    test_str(out, "no problems (static checks only)");
     ecs_os_free(out);
     ecs_fini(world);
 }

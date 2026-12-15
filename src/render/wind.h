@@ -40,17 +40,6 @@
  * linearly from it to 1 at full speed, so a breeze of 2 m/s runs at a third */
 #define BOX_RENDER_WIND_CLOCK_CALM (1.0 / 6.0)
 
-/** Check whether the draw extract of this frame found shadow casters with a WindSway in a
- * scene while the wind blows, whose shadow cascades then render every frame.
- *
- * @param world The world
- * @param scene The scene, 0 for the default scene
- * @return Whether the scene has swaying casters
- */
-bool box_render_draws_swaying(
-    const ecs_world_t *world,
-    ecs_entity_t scene);
-
 /** Resolve the values of a Wind: the direction normalized ({1, 0} when zero or not finite), the
  * speed 0 when negative or not finite, the gust clamped to 0..1, the gust scale at least
  * BOX_RENDER_WIND_GUST_SCALE_MIN.

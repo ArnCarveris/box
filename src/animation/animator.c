@@ -35,8 +35,15 @@ typedef struct AnimatorState {
     bool built;             /**< The bindings were built at least once */
     bool started;           /**< The clip played at least one frame */
     bool dirty;             /**< The hierarchy under the entity changed or a target died */
-    bool skinned;           /**< The entity draws a Skin: its pose is sampled by SkinAnimate
-                             *   and no track is bound */
+    bool skinned;           /**< The entity draws a Skin: the clip plays in the vertex stages and
+                             *   no track is bound */
+    bool paused;            /**< Animator.paused of the previous frame */
+    bool unscaled;          /**< The entity had UnscaledTime in the previous frame */
+    float speed;            /**< Animator.speed of the previous frame */
+    AnimationMode mode;     /**< Animator.mode of the previous frame */
+    ecs_entity_t from;      /**< Clip a skinned entity played before it switched to its clip */
+    float from_time;        /**< Time of that clip when it switched */
+    double switched;        /**< Time of its clock when it switched */
     ecs_vec_t bindings;     /**< animator_binding_t, the valid tracks with a target */
     ecs_vec_t previous;     /**< animator_binding_t, the bindings before the last build */
     ecs_vec_t groups;       /**< animator_group_t, the bindings by target and component */
@@ -487,6 +494,7 @@ static void box_animator_dynamic(
  * @param a Its animator
  * @param s Its state
  * @param dt The delta time of the frame
+ * @param unscaled The entity has UnscaledTime, dt is the delta of the world
  */
 static void box_animator_play(
     const ecs_world_t *world,
@@ -494,13 +502,21 @@ static void box_animator_play(
     ecs_entity_t e,
     Animator *a,
     AnimatorState *s,
-    float dt)
+    float dt,
+    bool unscaled)
 {
     ecs_entity_t clip = a->clip;
     if (clip && ecs_is_alive(world, clip) && ecs_has(world, clip, AnimationClip)) {
         uint32_t version = box_animation_clip_version(world, clip);
         bool rebuild = !s->built || s->clip != clip || s->version != version || s->dirty;
         bool changed = false;
+        if (s->skinned && s->started && s->clip && s->clip != clip) {
+            s->from = s->clip;
+            s->from_time = s->time;
+            s->switched = unscaled ? (double)ecs_get_world_info(world)->world_time_total
+                : box_game_time(world);
+        }
+
         if (rebuild) {
             changed = box_animator_build(world, e, a, s, version);
             box_animator_dynamic(world, stage, s);
@@ -516,6 +532,16 @@ static void box_animator_play(
             time = box_animator_advance(a, s, time, dt * a->speed);
         }
 
+        if (s->skinned && (write || a->speed != s->speed || a->mode != s->mode ||
+            a->paused != s->paused || unscaled != s->unscaled))
+        {
+            ecs_modified(stage, e, Animator);
+        }
+
+        s->speed = a->speed;
+        s->mode = a->mode;
+        s->paused = a->paused;
+        s->unscaled = unscaled;
         write = write || time != s->time;
         a->time = time;
         a->finished = box_animator_finished(a, s->duration);
@@ -526,6 +552,33 @@ static void box_animator_play(
         s->time = time;
         s->started = true;
     }
+}
+
+bool box_animator_playback(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    box_animator_playback_t *out)
+{
+    const Animator *a = ecs_get(world, e, Animator);
+    const AnimatorState *s = a ? ecs_get(world, e, AnimatorState) : NULL;
+    bool result = a && a->clip && ecs_is_alive(world, a->clip) &&
+        ecs_has(world, a->clip, AnimationClip);
+    if (result) {
+        float d = box_animation_clip_duration(world, a->clip);
+        float t = glm_clamp(a->time, 0.0f, d);
+        bool back = s && s->clip == a->clip && s->back;
+        out->clip = a->clip;
+        out->mode = a->mode;
+        out->duration = d;
+        out->phase = a->mode == AnimationPingPong && back ? 2.0f * d - t : t;
+        out->rate = a->paused ? 0.0f : a->speed;
+        out->unscaled = ecs_owns_id(world, e, UnscaledTime);
+        out->from = s && s->clip == a->clip ? s->from : 0;
+        out->from_time = s ? s->from_time : 0.0f;
+        out->switched = s ? s->switched : 0.0;
+    }
+
+    return result;
 }
 
 /** Play every animator for one frame by the game delta, or the world delta with UnscaledTime.
@@ -542,7 +595,8 @@ static void BoxAnimatorPlay(
     int32_t i;
     for (i = 0; i < it->count; i ++) {
         if (s) {
-            box_animator_play(it->world, it->stage, it->entities[i], &a[i], &s[i], dt);
+            box_animator_play(it->world, it->stage, it->entities[i], &a[i], &s[i], dt,
+                unscaled);
         } else {
             ecs_add(it->stage, it->entities[i], AnimatorState);
         }

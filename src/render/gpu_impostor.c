@@ -135,7 +135,7 @@ static void box_gpu_impostor_copy(
     bool albedo = b->channel == BOX_RENDER_IMPOSTOR_ALBEDO;
     uint32_t size = wgpuTextureGetWidth(frame->texture);
     box_gpu_texture_t *atlas = box_gpu_texture_output(gpu, b->atlas, b->atlas_size,
-        b->atlas_size, BOX_GPU_TEXTURE_FORMAT, albedo);
+        b->atlas_size, BOX_GPU_TEXTURE_FORMAT, albedo, false);
     box_gpu_impostor_params_t params = {
         .cell = { (int32_t)b->x, (int32_t)b->y, (int32_t)b->dilate, 0 }
     };

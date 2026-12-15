@@ -1,0 +1,248 @@
+// The script editor: the code of a script in a monospaced multiline field, colored as flecs
+// script, with line numbers and the indentation of a code editor.
+//
+// Ctrl+Enter or the apply button replaces the code as one step of the undo history, or writes
+// the file of a script that the world did not load. A script with errors keeps its code and
+// shows the error and its line.
+
+module box.editor
+
+using flecs.script
+using flecs.script.math
+using flecs.script.shell.commands.script
+using box.std
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.ui
+
+// The line numbers next to the code, which scroll with it. Only the numbers that can be seen
+// are made
+template Gutter {
+  prop lines: i32 = 1
+  prop scroll: f32 = 0
+  prop line_height: f32 = 17
+  prop caret: i32 = 0
+  prop error: i32 = 0
+  prop height: f32 = 200
+
+  const lh = max(line_height, 1)
+  const first: i32 = flecs.script.math.clamp(flecs.script.math.floor(scroll / lh), 0, max(lines - 1, 0))
+  const count: i32 = min(ceil(height / lh) + 2, lines - first)
+  const width: f32 = max(str.number(lines, 0).len() * 8 + 26, 44)
+
+  Layout: {direction: Column, padding: {6, 0, 0, 10}}
+  Item: {width: {mode: Fixed, value: width}, height: {mode: Grow}}
+  Rect: {1, 1}
+  Rgb: skin.header
+  ClipChildren
+  Scroll: {y: scroll - first * lh, vertical: true}
+
+  for i in 0..count {
+    const n = first + i
+    "line_{i}" {
+      Layout: {direction: Row, h: Right, v: Middle, spacing: 4}
+      Item: {width: {mode: Grow}, height: {mode: Fixed, value: lh}}
+
+      if n + 1 == error {
+        mark {
+          Item: {width: {mode: Fixed, value: 6}, height: {mode: Fixed, value: 6}}
+          Rect: {1, 1}
+          Rgb: skin.danger
+          Border: {radius: 3}
+        }
+      }
+
+      Code number(text: "{n + 1}", color: n == caret ? skin.text : n + 1 == error ?
+        skin.danger : skin.faint)
+    }
+  }
+}
+
+// The code of the script the editor shows, with its line numbers. The line state.script_goto is
+// selected and scrolled into view
+template CodeArea {
+  prop code: string = ""
+  prop error: i32 = 0
+
+  Layout: {direction: Row}
+  Item: {width: {mode: Grow, content_min: false}, height: {mode: Grow, content_min: false}}
+  Rect: {1, 1}
+  Rgb: skin.code_bg
+
+  gutter {}
+
+  edge {
+    Item: {width: {mode: Fixed, value: 1}, height: {mode: Grow}}
+    Rect: {1, 1}
+    Rgb: skin.line
+  }
+
+  body {
+    Layout: {direction: Row, padding: {6, 6, 8, 4}}
+    Item: {width: {mode: Grow, content_min: false}, height: {mode: Grow, content_min: false}}
+    ClipChildren
+
+    input {
+      TextEdit: {value: code, size: skin.code, font: box.text.MonoFont, multiline: true,
+        tab_size: 2}
+      Syntax: {}
+      Item: {width: {mode: Grow, content_min: false}, height: {mode: Grow, content_min: false}}
+      Rgb: skin.text
+    }
+  }
+
+  const status = body.input[TextEditStatus]
+
+  Gutter gutter(lines: status.lines, scroll: status.scroll_y,
+    line_height: status.line_height > 0 ? status.line_height : 17, caret: status.line,
+    error: error, height: this[layout.Bounds].height)
+
+  async {
+    while true {
+      if state.script_goto > 0 {
+        await next_frame()
+        const lines = body.input[TextEdit].value.split("\n")
+        const n = min(state.script_goto, lines.count())
+        mut at = 0
+
+        for i in 0..n - 1 {
+          at += lines[i].len() + 1
+        }
+
+        ui.select(body.input, at, n > 0 ? at + lines[n - 1].len() : at)
+        state.script_goto = 0
+      }
+
+      await on.assign(state)
+    }
+  }
+}
+
+// The button that shows the script the editor shows, and opens the list of scripts
+template ScriptPicker : Hot {
+  prop s: entity = 0
+  prop file: string = ""
+
+  Layout: {direction: Row, v: Middle, padding: {0, 0, 8, 8}, spacing: 6}
+  Item: {height: {mode: Fixed, value: skin.control - 2}}
+  Rect: {1, 1}
+  Rgb: hover ? skin.hover : skin.field
+  Border: {width: 1, radius: skin.radius, color: solid(skin.line)}
+  Cursor: {CursorPointer}
+
+  Icon glyph(name: "script", size: 13, color: skin.accent_soft)
+  Label caption(text: reflect.alive(s) ? s.name() : file != "" ? fs.base(file) : "No script",
+    color: skin.text)
+  Icon arrow(name: "chevron_down", size: 11, color: skin.faint)
+
+  async {
+    while true {
+      await on.click(this)
+      box.command.commands.edit.script_popup()
+    }
+  }
+}
+
+template ScriptEditor {
+  const s = state.source
+  const file = state.source_file
+  const alive = reflect.alive(s)
+  const open = alive || file != ""
+  const error = script_error(s)
+  const line = error_line(error)
+  const code = script_shown()
+  const dirty = code != (alive ? script_code(s) : state.file_text)
+
+  Layout: {direction: Column}
+  Item: {width: {mode: Grow, content_min: false}, height: {mode: Grow, content_min: false}}
+
+  bar {
+    Layout: {direction: Row, v: Middle, padding: {4, 4, 6, 6}, spacing: 2}
+    Item: {width: {mode: Grow, content_min: false}}
+
+    ScriptPicker picker(s: s, file: file)
+    problem {
+      Layout: {direction: Row, v: Middle, padding: {0, 0, 8, 0}, spacing: 4}
+
+      if line > 0 {
+        Icon fail(name: "error", size: 13, color: skin.danger)
+        Label at(text: "Error on line {line}", size: skin.small, color: skin.danger)
+      }
+    }
+
+    Spring gap()
+    Button revert(label: "Revert", icon: "undo", enabled: open && dirty, height: 24,
+      tip: "Show the code of the script again", command: "edit.script_revert")
+    Button apply(label: alive || !open ? "Apply" : "Save", icon: "check", primary: open && dirty,
+      enabled: open && dirty, height: 24,
+      tip: alive || !open ? "Apply the code to the script" : "Write the code to the file",
+      keys: "Ctrl+Enter", command: "edit.script_apply_editor")
+  }
+
+  Divider line_top()
+
+  if open {
+    CodeArea area(code: code, error: line)
+  } else {
+    empty {
+      Layout: {direction: Column, h: Center, padding: {40, 0, 12, 12}, spacing: 10}
+      Item: {width: {mode: Grow}, height: {mode: Grow}}
+      Icon glyph(name: "script", size: 32, color: skin.edge)
+      Label hint(text: "Open a script from the assets, or the script of an entity",
+        color: skin.faint)
+    }
+  }
+
+  footer {
+    Layout: {direction: Row, v: Middle, padding: {0, 0, 10, 10}, spacing: 12}
+    Item: {width: {mode: Grow, content_min: false}, height: {mode: Fixed, value: 22}}
+    Rect: {1, 1}
+    Rgb: error != "" ? {74, 36, 40} : skin.header
+    ClipChildren
+
+    status {
+      Layout: {direction: Row, v: Middle, spacing: 6}
+      Item: {width: {mode: Grow, content_min: false}}
+      ClipChildren
+
+      if error != "" {
+        Icon fail(name: "error", size: 13, color: skin.danger)
+        Label message(text: error, size: skin.small, color: {255, 190, 190})
+      } else {
+        Icon ok_mark(name: open ? "check" : "info", size: 13,
+          color: open ? skin.ok : skin.faint)
+        Label message_ok(text: !open ? "" : dirty ? "Modified, Ctrl+Enter applies" :
+          alive ? "No errors" : "Not loaded in the scene", size: skin.small, color: skin.faint)
+      }
+    }
+
+    Label position(text: alive ? s.name() : fs.base(file), size: skin.small, color: skin.faint)
+  }
+
+  async {
+    while true {
+      const e = await on.change(this)
+
+      if e.widget.has(TextEdit) && e.widget[TextEdit].multiline {
+        state.script_text = e.widget[TextEdit].value
+        state.script_edited = true
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.submit(this)
+
+      if e.widget.has(TextEdit) && e.widget[TextEdit].multiline {
+        state.script_text = e.widget[TextEdit].value
+        state.script_edited = true
+        box.command.commands.edit.script_apply_editor()
+      }
+    }
+  }
+}

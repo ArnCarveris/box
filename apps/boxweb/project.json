@@ -13,7 +13,8 @@
                 "../../etc/environments",
                 "../../etc/assets",
                 "../../etc/fps",
-                "../../etc/editor"
+                "../../etc/editor",
+                "../../etc/commands"
             ],
             "ldflags": ["-sEXPORTED_RUNTIME_METHODS=cwrap,FS"]
         }

@@ -108,14 +108,14 @@ template FpsChart {
   }
 
   line_60 {
-    Position: {0, floor(-chart_h / 2 + 1000.0 / 60 / top_ms * chart_h) + 0.5, 0}
+    Position: {0, flecs.script.math.floor(-chart_h / 2 + 1000.0 / 60 / top_ms * chart_h) + 0.5, 0}
     Line: {-chart_w / 2, 0, chart_w / 2, 0, 1}
     Rgb: t.text_muted
     Opacity: {0.5}
   }
 
   line_30 {
-    Position: {0, floor(-chart_h / 2 + 1000.0 / 30 / top_ms * chart_h) + 0.5, 0}
+    Position: {0, flecs.script.math.floor(-chart_h / 2 + 1000.0 / 30 / top_ms * chart_h) + 0.5, 0}
     Line: {-chart_w / 2, 0, chart_w / 2, 0, 1}
     Rgb: t.text_muted
     Opacity: {0.5}

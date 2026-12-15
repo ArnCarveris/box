@@ -123,13 +123,13 @@ static void box_view_ctor(
             .filter_size = 3,
             .fade = 0.2f,
             .blend = 0.1f,
-            .interval = {1, 1, 1, 1},
-            .sway_interval = {1, 1, 1, 1}
+            .interval = {1, 1, 1, 1}
         };
         values[i].culling = (CullSettings){
             .enabled = true,
             .occlusion = true,
             .min_dimension_px = 1.0f,
+            .bounds = true,
             .portals = true
         };
         values[i].debug.grid = (GridSettings){
@@ -194,5 +194,15 @@ void BoxViewImport(
     ECS_TAG_DEFINE(world, HistoryReset);
     ECS_META_COMPONENT(world, ViewFreeze);
     ecs_set_hooks(world, ViewFreeze, { .ctor = flecs_default_ctor });
+    ecs_set_name_prefix(world, "View");
+    ECS_META_COMPONENT(world, ViewOutline);
+    ecs_set_name_prefix(world, NULL);
+    box_owned_hooks(world, ViewOutline, BOX_OWNED_VEC(ViewOutline, entities, ecs_entity_t));
+    box_types_default(world, ViewOutline, {
+        .color = {230, 128, 32, 255},
+        .active_color = {255, 186, 76, 255},
+        .width = 2.0f,
+        .hidden = 0.35f
+    });
     box_view_scenes_init(world);
 }

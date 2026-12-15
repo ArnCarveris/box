@@ -75,7 +75,8 @@
                     "run_async_error",
                     "run_async_error_fail_on_error",
                     "run_errors_counted_from_start",
-                    "run_scene_loaded_later"
+                    "run_scene_loaded_later",
+                    "run_scene_unloaded"
                 ]
             },
             {
@@ -135,7 +136,10 @@
                     "worker_count",
                     "group_completes_past_other_group",
                     "newer_request_skips_completion",
-                    "cancel_skips_completion"
+                    "cancel_skips_completion",
+                    "cancel_taken_job_keeps_work",
+                    "cancel_skips_work_in_requests_group",
+                    "resubmit_after_skip_runs_work"
                 ]
             },
             {
@@ -254,6 +258,7 @@
                     "camera_with_parent",
                     "raises_far",
                     "named_camera",
+                    "view_without_camera",
                     "first_person_flies",
                     "large_world",
                     "unknown_entity",
@@ -707,9 +712,9 @@
                     "vertices_bound_to_bones",
                     "material_per_vertex",
                     "bounds_cover_clips",
-                    "pose_sampled_on_cpu",
+                    "poses_sampled",
                     "animator_writes_no_components",
-                    "fade_blends_clips",
+                    "fade_from_clip",
                     "fused_surface_bends_at_joint",
                     "fused_reach_follows_bones_inside"
                 ]
@@ -732,10 +737,36 @@
                 ]
             },
             {
+                "id": "RuntimeState",
+                "testcases": [
+                    "resolves_by_path",
+                    "engine_written_components",
+                    "user_authored_components"
+                ]
+            },
+            {
                 "id": "Restart",
                 "testcases": [
                     "reloads_scripts_of_roots",
-                    "without_roots"
+                    "without_roots",
+                    "deletes_runtime_children",
+                    "parse_error_keeps_run"
+                ]
+            },
+            {
+                "id": "Play",
+                "testcases": [
+                    "stop_puts_back_values",
+                    "stop_deletes_entities_play_created",
+                    "stop_makes_deleted_entities_again",
+                    "stop_points_at_entities_made_with_new_id",
+                    "stop_puts_back_components_and_tags",
+                    "stop_puts_back_game_state",
+                    "stop_puts_back_parent_and_name",
+                    "play_again_after_stop",
+                    "scene_deleted_ends_session",
+                    "fini_while_playing",
+                    "engine_state_is_runtime_state"
                 ]
             }
         ]

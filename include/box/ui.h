@@ -113,15 +113,12 @@ ECS_STRUCT(UiTheme, {
     float caret_blink;      /**< Seconds of one on or off phase of the caret, 0 for steady */
 });
 
-/** A single line text field whose caret, selection, clipboard and scrolling the engine edits.
+/** A text field of one line or of many whose caret, selection, clipboard, undo and scrolling
+ * the engine edits; value is the source of truth, written with ecs_modified and reported with
+ * on.change. A value set from script or C keeps the caret, unreported, and drops the undo.
  *
- * value is the source of truth. An edit writes it with ecs_modified and reports on.change on the
- * entity; typed text and pastes replace the selection, control characters are dropped and
- * newlines and tabs become spaces. A value set from script or C keeps the caret, unreported.
- *
- * Adding it adds Focusable, KeyCapture, TextEditStatus, Cursor {CursorText} and a Layout unless
- * it has them, removing it removes them. Private children colored from UiTheme draw it and pass
- * picks to it; it is one line high and as wide as its LayoutItem makes it.
+ * It adds Focusable, KeyCapture, TextEditStatus, Cursor and a Layout unless it has them. Private
+ * children colored from UiTheme, and from the TextSpans of the entity, draw it.
  */
 ECS_STRUCT(TextEdit, {
     char *value;         /**< The text, UTF-8 */
@@ -131,23 +128,25 @@ ECS_STRUCT(TextEdit, {
     ecs_entity_t font;   /**< Entity with a Font, default box.text.DefaultFont */
     bool password;       /**< Every character is drawn as U+2022, copy and cut do nothing */
     bool read_only;      /**< The text can be selected and copied only */
+    bool multiline;      /**< Lines break at newlines and the text scrolls both ways */
+    int32_t tab_size;    /**< Columns of a tab stop of a multiline field, 0 leaves Tab to move
+                          *   the focus */
 });
 
-/** Where the caret of a TextEdit is, written by the engine and read only for applications.
- *
- * Keys repeat: Left and Right move by character, by word with Ctrl (Alt on macOS); Home, End, Up
- * and Down to the ends (also Cmd+Left/Right on macOS); Shift extends. Backspace and Delete erase
- * (a word with Ctrl), Ctrl+A/C/X (Cmd on macOS) select all, copy, cut; Escape blurs, Enter submits.
- *
- * A press places the caret, a drag selects and scrolls past an edge, a double click selects a
- * word, a triple click all (within 0.5 s of the frame clock and 4 points), shift extends. The
- * caret blinks with UiTheme.caret_blink and restarts on edits; unfocused, caret and selection hide.
+/** Where the caret of a TextEdit is and how far its text scrolled, written by the engine and
+ * read only for applications.
  */
 ECS_STRUCT(TextEditStatus, {
-    int32_t caret;  /**< Byte offset of the caret in value */
-    int32_t anchor; /**< Byte offset of the other end of the selection, caret when none */
-    float scroll;   /**< Logical pixels the text is shifted left to keep the caret in view */
-    bool focused;   /**< The entity has the focus, so the caret and the selection show */
+    int32_t caret;      /**< Byte offset of the caret in value */
+    int32_t anchor;     /**< Byte offset of the other end of the selection, caret when none */
+    float scroll;       /**< Logical pixels the text is shifted left to keep the caret in view */
+    bool focused;       /**< The entity has the focus, so the caret and the selection show */
+    float scroll_y;     /**< Logical pixels a multiline text is shifted up, to keep the caret in
+                         *   view or by the wheel */
+    int32_t line;       /**< Line of the caret, 0 for the first */
+    int32_t column;     /**< Characters between the start of the line of the caret and it */
+    int32_t lines;      /**< Lines of value, one more than its newlines */
+    float line_height;  /**< Logical pixels between two lines, 0 while the font loads */
 });
 
 /** A UI on the main surface: a scene of its own, drawn over the game by a view of its own.
@@ -219,6 +218,23 @@ void BoxUiImport(
 bool box_ui_focus(
     ecs_world_t *world,
     ecs_entity_t entity);
+
+/** Select a range of the value of a TextEdit from C, as ui.select(entity, anchor, caret) does
+ * from a script, and scroll the caret into view.
+ *
+ * Offsets past the end of the value go to its end, offsets inside a character to its start.
+ *
+ * @param world The world
+ * @param entity The entity with the TextEdit
+ * @param anchor Byte offset of the end of the selection the caret is not at
+ * @param caret Byte offset of the caret
+ * @return Whether the entity has a TextEdit
+ */
+bool box_ui_select(
+    ecs_world_t *world,
+    ecs_entity_t entity,
+    int32_t anchor,
+    int32_t caret);
 
 /** Get the text that KeyCapture took from Input.text this frame.
  *

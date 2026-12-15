@@ -1,0 +1,155 @@
+using box.transform
+using box.geometry
+using box.material
+using box.camera
+using box.view
+using box.light
+
+camera {
+  Position: {1.2, 2.9, 8.2}
+  Rotation: {-0.2, 0.12, 0}
+  Camera: {fov: 50}
+}
+
+main_view {
+  View: {
+    camera: camera,
+    clear: {enabled: true, color: {38, 44, 56, 255}},
+    shadows: {enabled: true}
+  }
+}
+
+sun {
+  Rotation: {0.75, 2.3, 0}
+  DirectionalLight: {intensity: 2 * flecs.script.math.PI}
+}
+
+$ {
+  AmbientLight: {sky: {150, 175, 210}, ground: {65, 60, 55}, intensity: 0.7}
+}
+
+floor {
+  Position: {0, -0.1, 1}
+  Box: {16, 0.2, 9}
+  Rgb: {150, 150, 160}
+}
+
+// A round Arch closed by a double door, each leaf a slice of the opening
+gate {
+  Position: {-4.6, 1.75, 0}
+  Arch: {3, 3.5, 0.6, opening: 0.6, spring: 0.45}
+  Rgb: {190, 170, 140}
+  door {
+    Position: {0, -0.5126953, -0.3}
+    left {
+      Position: {-0.9001465, 0, 0}
+      leaf {
+        Position: {0.9001465, 0, 0.06}
+        ArchPanel: {1.800293, 2.4746094, 0.12, end: 0.5}
+        Rgb: {130, 90, 55}
+      }
+    }
+    right {
+      Position: {0.9001465, 0, 0}
+      leaf {
+        Position: {-0.9001465, 0, 0.06}
+        ArchPanel: {1.800293, 2.4746094, 0.12, start: 0.5}
+        Rgb: {110, 75, 45}
+      }
+    }
+  }
+}
+
+// A pointed Arch with a double door, the left leaf swung open behind it
+chapel {
+  Position: {-1.4, 2, 0}
+  Arch: {2.6, 4, 0.6, opening: 0.55, spring: 0.4, style: ArchPointed}
+  Rgb: {170, 160, 150}
+  door {
+    Position: {0, -0.5810547, -0.3}
+    left {
+      Position: {-0.7150635, 0, 0}
+      Rotation: {0, 1.2, 0}
+      leaf {
+        Position: {0.7150635, 0, 0.06}
+        ArchPanel: {1.4301269, 2.8378906, 0.12, end: 0.5, style: ArchPointed}
+        Rgb: {130, 90, 55}
+      }
+    }
+    right {
+      Position: {0.7150635, 0, 0}
+      leaf {
+        Position: {-0.7150635, 0, 0.06}
+        ArchPanel: {1.4301269, 2.8378906, 0.12, start: 0.5, style: ArchPointed}
+        Rgb: {110, 75, 45}
+      }
+    }
+  }
+}
+
+// A flat Arch with a single door half open
+doorway {
+  Position: {1.6, 1.5, 0}
+  Arch: {2.4, 3, 0.5, opening: 0.5, spring: 0.75, style: ArchFlat}
+  Rgb: {160, 120, 90}
+  door {
+    Position: {0, -0.375, -0.25}
+    hinge {
+      Position: {-0.6, 0, 0}
+      Rotation: {0, 0.8, 0}
+      leaf {
+        Position: {0.6, 0, 0.05}
+        ArchPanel: {1.2, 2.25, 0.1, style: ArchFlat}
+        Rgb: {90, 110, 130}
+      }
+    }
+  }
+}
+
+// A round window above a sill, its opening filled by three panes
+window {
+  Position: {4.6, 1.4, 0}
+  Arch: {2.2, 2.8, 0.4, opening: 0.55, spring: 0.6, sill: 0.3}
+  Rgb: {200, 150, 120}
+  panes {
+    Position: {0, 0.1626953, 0}
+    left {
+      Position: {0, 0, 0}
+      ArchPanel: {1.2101074, 1.4451171, 0.06, end: 0.3}
+      Rgb: {120, 170, 200}
+    }
+    middle {
+      Position: {0, 0, 0}
+      ArchPanel: {1.2101074, 1.4451171, 0.06, start: 0.3, end: 0.7}
+      Rgb: {90, 140, 180}
+    }
+    right {
+      Position: {0, 0, 0}
+      ArchPanel: {1.2101074, 1.4451171, 0.06, start: 0.7}
+      Rgb: {120, 170, 200}
+    }
+  }
+}
+
+// Loose panels: a round one turned to show its curved top, a pointed middle slice, and a panel
+// lower than its curve, which squashes the curve
+round_panel {
+  Position: {-3, 0.6, 3}
+  Rotation: {0, 0.7, 0}
+  ArchPanel: {0.8, 1.2, 0.3}
+  Rgb: {200, 190, 170}
+}
+
+pointed_slice {
+  Position: {0.1, 0.7, 3.2}
+  Rotation: {0, -0.4, 0}
+  ArchPanel: {1.2, 1.4, 0.25, start: 0.25, end: 0.75, style: ArchPointed, segments: 24}
+  Rgb: {180, 190, 200}
+}
+
+squashed {
+  Position: {3.2, 0.3, 3}
+  Rotation: {0, 0.3, 0}
+  ArchPanel: {1.8, 0.6, 0.25, segments: 24}
+  Rgb: {190, 175, 200}
+}

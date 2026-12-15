@@ -49,6 +49,16 @@ typedef struct box_pick_t {
     vec2 surface_cursor;   /**< Cursor of the pick in points of surface */
 } box_pick_t;
 
+/** The ray of a cursor in one view, or a ray a module casts into a scene */
+typedef struct box_pick_ray_t {
+    ecs_entity_t scene;  /**< Scene of the camera of the view */
+    vec3 origin;         /**< Point of the cursor on the near plane */
+    vec3 dir;            /**< Unit direction into the scene */
+    float max_distance;  /**< Distance to the far plane, 0 for none */
+    bool ortho;          /**< The camera is orthographic: floating elements draw over the rest */
+    ecs_entity_t ignore; /**< Entity whose subtree the ray passes through, 0 for none */
+} box_pick_ray_t;
+
 /** The entity a held button captured, whose events it keeps until the button is released */
 typedef struct box_pick_capture_t {
     ecs_entity_t target;        /**< Entity the press went to, 0 when nothing is captured */
@@ -67,6 +77,7 @@ typedef struct box_pick_candidate_t {
     float distance;      /**< Distance along the ray */
     bool ui;             /**< A UI element hit by its bounds, drawn over shapes it ties with */
     bool bare;           /**< A bare UI element, which only narrows the target of a hit */
+    bool floating;       /**< A floating UI element in an orthographic view, over the rest */
 } box_pick_candidate_t;
 
 /** The triangle hierarchy of a unit mesh that picks test, which holds a reference to the mesh
@@ -134,6 +145,22 @@ typedef void (*box_pick_pointer_t)(
     uint32_t released,
     void *ctx);
 
+/** Take a wheel movement before the scripts waiting for one on the path of its pick.
+ *
+ * @param world The world
+ * @param st The module state
+ * @param src The wheel event, its delta is the wheel offset
+ * @param pick The pick at the cursor of the event
+ * @param ctx Context of the hook
+ * @return Whether the hook took it, so no script sees it
+ */
+typedef bool (*box_pick_scroll_t)(
+    ecs_world_t *world,
+    box_pick_state_t *st,
+    const EcsScriptMouseEvent *src,
+    const box_pick_t *pick,
+    void *ctx);
+
 /** Decide which entity gets the flecs focus, the to_focus hook of flecs.script.input that
  * box.picking sets together with its to_local.
  *
@@ -161,6 +188,7 @@ typedef struct box_pick_hook_t {
     box_pick_begin_t begin;     /**< Called before the events of a frame, NULL for none */
     box_pick_key_t key;         /**< Takes each keyboard event, NULL sends it to flecs */
     box_pick_pointer_t pointer; /**< Called after each pointer event, NULL for none */
+    box_pick_scroll_t scroll;   /**< Takes each wheel movement first, NULL for none */
     box_pick_focus_t focus;     /**< Decides each focus change, NULL accepts what flecs asks */
     void *ctx;                  /**< Passed to the callbacks */
 } box_pick_hook_t;
@@ -183,6 +211,7 @@ struct box_pick_state_t {
     uint32_t buttons;       /**< Buttons held at the last pointer event */
     bool has_cursor;        /**< A pointer event arrived, so the cursor is known */
     ecs_entity_t clicks[BOX_PICK_BUTTONS]; /**< Click trigger a press of a button went to */
+    ecs_entity_t press;     /**< Handler the press of the left button went to, 0 for none */
     box_pick_hold_t holds[BOX_PICK_BUTTONS]; /**< Hold trigger of each button */
     box_pick_hook_t hook;   /**< Follows the delivered events */
     const box_pick_t *sending; /**< Pick of the event being delivered, NULL between events */
@@ -210,6 +239,31 @@ void box_pick_at(
     box_pick_state_t *st,
     const vec2 cursor,
     box_pick_t *out);
+
+/** Cast a ray into its scene and describe what it hits first.
+ *
+ * @param world The world
+ * @param st The module state
+ * @param ray The ray
+ * @param out Receives the hit, valid set
+ */
+void box_pick_hit(
+    const ecs_world_t *world,
+    box_pick_state_t *st,
+    const box_pick_ray_t *ray,
+    PickHit *out);
+
+/** Check whether an entity is an entity or one of its descendants.
+ *
+ * @param world The world
+ * @param e The entity
+ * @param root The entity it may be under
+ * @return Whether e is root or under it
+ */
+bool box_pick_under(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    ecs_entity_t root);
 
 /** Pick the entities under a cursor like box_pick_at, except that while a button holds a
  * capture the target, handler and view are the captured ones wherever the cursor is.
@@ -255,6 +309,37 @@ bool box_pick_cursor_ray(
     ecs_entity_t view,
     vec3 origin,
     vec3 dir);
+
+/** Cast the ray through a point of a view into its scene.
+ *
+ * @param world The world
+ * @param st The module state
+ * @param view The view
+ * @param point The point in points of the surface of the view, origin at the top left
+ * @param out Receives the ray and what it hits
+ */
+void box_pick_view_at(
+    const ecs_world_t *world,
+    box_pick_state_t *st,
+    ecs_entity_t view,
+    const vec2 point,
+    PickHit *out);
+
+/** Project a point of the scene of a view to its surface.
+ *
+ * @param world The world
+ * @param st The module state
+ * @param view The view
+ * @param point The point in the scene of the view
+ * @param out Receives where the point is on the surface, not valid when the view has no
+ * camera or the point is behind a perspective camera
+ */
+void box_pick_view_project(
+    const ecs_world_t *world,
+    box_pick_state_t *st,
+    ecs_entity_t view,
+    const vec3 point,
+    ScreenPoint *out);
 
 /** Check whether one element is drawn after another in the hierarchy order of 2D drawing.
  *
@@ -386,5 +471,18 @@ void BoxPickingUpdate(
  */
 void box_picking_commands_init(
     ecs_world_t *world);
+
+/** Check whether a hit is within the PickRange of its entity, the nearest one on the path from
+ * the entity up to its root (picking/range.c).
+ *
+ * @param world The world
+ * @param e The entity that was hit
+ * @param t Distance of the hit along the ray
+ * @return Whether no PickRange limits the hit or it is within the distance
+ */
+bool box_pick_in_range(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    float t);
 
 #endif

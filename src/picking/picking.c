@@ -15,9 +15,11 @@
 ECS_COMPONENT_DECLARE(PickingState);
 ECS_TAG_DECLARE(Interactive);
 ECS_TAG_DECLARE(InputBlocker);
+ECS_TAG_DECLARE(PointerIgnore);
 ECS_TAG_DECLARE(Hovered);
 ECS_TAG_DECLARE(Pressed);
 ECS_TAG_DECLARE(PickThrough);
+ECS_DECLARE(Clicked);
 
 /** Free the state of the module with the futures still waiting for a wheel movement.
  *
@@ -431,6 +433,8 @@ static void box_pick_send(
  * movement that waits for one. The path goes past an Interactive handler, so a button inside a
  * scroll view does not keep the wheel from the view, and ends at the first InputBlocker.
  *
+ * The scroll hook takes the movement first, and no script sees one it took.
+ *
  * @param world The world
  * @param st The module state
  * @param src The wheel event, its delta is the wheel offset
@@ -444,6 +448,10 @@ static void box_pick_scroll(
 {
     ecs_entity_t e = pick->target ? pick->target : st->screen;
     int32_t resolved = 0;
+    if (st->hook.scroll && st->hook.scroll(world, st, src, pick, st->hook.ctx)) {
+        e = 0;
+    }
+
     for (; e && !resolved && ecs_is_alive(world, e);
         e = pick->target && !ecs_has_id(world, e, InputBlocker) ? ecs_get_parent(world, e) : 0)
     {
@@ -642,6 +650,103 @@ static void box_pick_scroll_cancel(
     box_waiters_cancel(&st->waiters, future);
 }
 
+/** The pick script function: cast the ray through a point of a view into its scene.
+ *
+ * @param ctx Call context, whose ctx is the module state
+ * @param argc Number of arguments
+ * @param argv The view and the x and y of the point in points of its surface
+ * @param result Receives the PickHit
+ */
+static void box_pick_function(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    vec2 point = { *(float*)argv[1].ptr, *(float*)argv[2].ptr };
+    (void)argc;
+    box_pick_view_at(ctx->world, ctx->ctx, *(ecs_entity_t*)argv[0].ptr, point, result->ptr);
+}
+
+/** The project script function: where a point of the scene of a view is on its surface.
+ *
+ * @param ctx The call context, with the module state
+ * @param argc Number of arguments
+ * @param argv The view and the point
+ * @param result Receives the ScreenPoint
+ */
+static void box_pick_project_function(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    (void)argc;
+    box_pick_view_project(
+        ctx->world, ctx->ctx, *(ecs_entity_t*)argv[0].ptr, argv[1].ptr, result->ptr);
+}
+
+/** The ray_plane script function: where a ray meets a plane.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv Origin and direction of the ray, a point of the plane and its normal
+ * @param result Receives the RayPlaneHit
+ */
+static void box_pick_ray_plane_function(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    const float *origin = argv[0].ptr, *dir = argv[1].ptr, *point = argv[2].ptr;
+    const float *normal = argv[3].ptr;
+    RayPlaneHit *out = result->ptr;
+    vec3 to;
+    float along = glm_vec3_dot(ECS_CONST_CAST(float*, dir), ECS_CONST_CAST(float*, normal));
+    (void)ctx;
+    (void)argc;
+    ecs_os_zeromem(out);
+    glm_vec3_sub(ECS_CONST_CAST(float*, point), ECS_CONST_CAST(float*, origin), to);
+    if (fabsf(along) > 1e-6f) {
+        float t = glm_vec3_dot(to, ECS_CONST_CAST(float*, normal)) / along;
+        if (t >= 0) {
+            out->valid = true;
+            out->distance = t;
+            glm_vec3_scale(ECS_CONST_CAST(float*, dir), t, out->point);
+            glm_vec3_add(out->point, ECS_CONST_CAST(float*, origin), out->point);
+        }
+    }
+}
+
+/** The ray_axis script function: how far along an axis the point of the axis nearest to a ray
+ * is, in lengths of the direction of the axis. 0 when the ray runs along the axis.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv Origin and direction of the ray, origin and direction of the axis
+ * @param result Receives the distance along the axis
+ */
+static void box_pick_ray_axis_function(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    float *origin = ECS_CONST_CAST(float*, argv[0].ptr);
+    float *dir = ECS_CONST_CAST(float*, argv[1].ptr);
+    float *axis_origin = ECS_CONST_CAST(float*, argv[2].ptr);
+    float *axis = ECS_CONST_CAST(float*, argv[3].ptr);
+    vec3 w;
+    (void)ctx;
+    (void)argc;
+    glm_vec3_sub(axis_origin, origin, w);
+    float a = glm_vec3_dot(axis, axis), b = glm_vec3_dot(axis, dir), c = glm_vec3_dot(dir, dir);
+    float d = glm_vec3_dot(axis, w), e = glm_vec3_dot(dir, w);
+    float denom = a * c - b * b;
+    *(float*)result->ptr = fabsf(denom) > 1e-9f ? (b * e - c * d) / denom : 0;
+}
+
 void BoxPickingImport(
     ecs_world_t *world)
 {
@@ -662,14 +767,20 @@ void BoxPickingImport(
 
     ECS_TAG_DEFINE(world, Interactive);
     ECS_TAG_DEFINE(world, InputBlocker);
+    ECS_TAG_DEFINE(world, PointerIgnore);
     ECS_TAG_DEFINE(world, Hovered);
     ECS_TAG_DEFINE(world, Pressed);
     ECS_TAG_DEFINE(world, PickThrough);
+    ECS_TAG_DEFINE(world, Clicked);
     ECS_META_COMPONENT(world, ActionTriggerMode);
     ECS_META_COMPONENT(world, ActionTrigger);
     ECS_META_COMPONENT(world, Cursor);
     ECS_META_COMPONENT(world, PickRange);
     ECS_META_COMPONENT(world, PickStatus);
+    ecs_add_id(world, ecs_id(PickStatus), RuntimeState);
+    ECS_META_COMPONENT(world, PickHit);
+    ECS_META_COMPONENT(world, ScreenPoint);
+    ECS_META_COMPONENT(world, RayPlaneHit);
     ecs_set_name_prefix(world, "Picking");
     ECS_COMPONENT_DEFINE(world, PickingState);
     ecs_set_name_prefix(world, NULL);
@@ -707,6 +818,44 @@ void BoxPickingImport(
         .callback = box_pick_scroll_wait,
         .cancel = box_pick_scroll_cancel,
         .ctx = st
+    });
+
+    ecs_function(world, {
+        .name = "pick",
+        .return_type = ecs_id(PickHit),
+        .params = {
+            { "view", ecs_id(ecs_entity_t) }, { "x", ecs_id(ecs_f32_t) }, { "y", ecs_id(ecs_f32_t) }
+        },
+        .callback = box_pick_function,
+        .ctx = st
+    });
+
+    ecs_function(world, {
+        .name = "project",
+        .return_type = ecs_id(ScreenPoint),
+        .params = {{ "view", ecs_id(ecs_entity_t) }, { "point", ecs_id(vec3) }},
+        .callback = box_pick_project_function,
+        .ctx = st
+    });
+
+    ecs_function(world, {
+        .name = "ray_plane",
+        .return_type = ecs_id(RayPlaneHit),
+        .params = {
+            { "origin", ecs_id(vec3) }, { "dir", ecs_id(vec3) },
+            { "point", ecs_id(vec3) }, { "normal", ecs_id(vec3) }
+        },
+        .callback = box_pick_ray_plane_function
+    });
+
+    ecs_function(world, {
+        .name = "ray_axis",
+        .return_type = ecs_id(ecs_f32_t),
+        .params = {
+            { "origin", ecs_id(vec3) }, { "dir", ecs_id(vec3) },
+            { "axis_origin", ecs_id(vec3) }, { "axis_dir", ecs_id(vec3) }
+        },
+        .callback = box_pick_ray_axis_function
     });
 
     box_picking_commands_init(world);

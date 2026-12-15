@@ -38,12 +38,14 @@ typedef struct box_spatial_hit_t {
     float distance;      /**< Distance from the ray origin at which the ray enters its bounds */
 } box_spatial_hit_t;
 
-/** Solid the shape component of an indexed shape makes it, classified when it is indexed */
+/** Solid the shape component of an indexed shape makes it, classified when it is indexed from
+ * the shape its mesh was generated for */
 typedef enum box_spatial_solid_t {
-    BoxSpatialSolidBox,      /**< Box, also every shape that is not round */
+    BoxSpatialSolidBox,      /**< Box or Quad, also a UI element */
     BoxSpatialSolidSphere,   /**< Sphere or IcoSphere */
     BoxSpatialSolidCylinder, /**< Cylinder */
-    BoxSpatialSolidCapsule   /**< Capsule */
+    BoxSpatialSolidCapsule,  /**< Capsule */
+    BoxSpatialSolidMesh      /**< Every other shape, which collides by the triangles of its mesh */
 } box_spatial_solid_t;
 
 /** An indexed shape with the local bounds and the solid the index holds for it */
@@ -238,6 +240,17 @@ bool box_spatial_movers_overlap_box(
     const vec3 min,
     const vec3 max);
 
+struct box_mesh_cache_t;
+
+bool box_spatial_local(
+    const ecs_world_t *world,
+    const struct box_mesh_cache_t *cache,
+    ecs_entity_t e,
+    vec3 min,
+    vec3 max,
+    bool *ui,
+    const ecs_function_ctx_t *ctx);
+
 /** Get the bounds the index holds for an entity: for a shape under a mover its bounds from its
  * world transform, for a mover without a shape the bounds of the shapes under it.
  *
@@ -387,5 +400,13 @@ void box_spatial_layout_stats(
 #ifdef __cplusplus
 }
 #endif
+
+/** Register the script function box.spatial.bounds and the observers that notify its reactive
+ * calls of changes under the entities they read.
+ *
+ * @param world The world
+ */
+void box_spatial_bounds_init(
+    ecs_world_t *world);
 
 #endif

@@ -137,6 +137,15 @@ ECS_STRUCT(AttachmentFrame, {
     vec3 rotation; /**< Rotation in the space of the parent */
 });
 
+/** The box around the shapes of an entity and of everything under it in world space, the
+ * result of the script function box.spatial.bounds(entity). An entity without shapes under it
+ * has the point of its world transform as its box. */
+ECS_STRUCT(WorldBounds, {
+    bool valid; /**< Whether the entity has shapes or a world transform */
+    vec3 min;   /**< Minimum corner */
+    vec3 max;   /**< Maximum corner */
+});
+
 /** Bounds of an entity managed by the layout, before Fit scales it */
 ECS_STRUCT(IntrinsicBounds, {
     vec3 min; /**< Minimum in local space */

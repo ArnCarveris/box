@@ -103,6 +103,7 @@ bool box_controller_ladder(
     ecs_vec_t shapes;
     int32_t i, count;
     bool result = false;
+    ControllerScratch *scratch = ecs_singleton_get_mut(world, ControllerScratch);
     ecs_vec_init_t(NULL, &shapes, ecs_entity_t, 0);
     count = box_controller_near(world, body->scene, min, max, &shapes);
     for (i = 0; i < count; i ++) {
@@ -116,7 +117,7 @@ bool box_controller_ladder(
             continue;
         }
 
-        box_collider_resolve(world, &shape, (double[3]){ 0, 0, 0 }, &c);
+        box_collider_resolve(world, scratch, &shape, (double[3]){ 0, 0, 0 }, &c);
         if (!box_climb_reach(&c, feet, reach, &at)) {
             continue;
         }

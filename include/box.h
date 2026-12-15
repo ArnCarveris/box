@@ -38,7 +38,6 @@
 #include "box/picking.h"
 #include "box/ui.h"
 #include "box/console.h"
-#include "box/editor.h"
 #include "box/fps.h"
 #include "box/startup.h"
 #include "box/atmosphere.h"
@@ -46,7 +45,10 @@
 #include "box/grass.h"
 #include "box/transition.h"
 #include "box/portal.h"
+#include "box/interaction.h"
 #include "box/world.h"
+#include "box/std.h"
+#include "box/asset.h"
 
 #ifdef __cplusplus
 extern "C" {

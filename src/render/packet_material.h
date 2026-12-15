@@ -193,6 +193,14 @@ typedef struct box_render_shading_t {
 /** First bit of the box_texture_fit_cap_t of a BOX_RENDER_MAPPING_FIT_UV material */
 #define BOX_RENDER_MAPPING_CAPS_SHIFT (8)
 
+/** Mode of a MappingFit material with a TextureFit with bounds: the faces on the sides from
+ * BOX_RENDER_MAPPING_SIDES_SHIFT fit the bounds over mapping_size as BOX_RENDER_MAPPING_FIT does,
+ * the others scale their UVs by the repeats across the depth and the half float from bit 16. */
+#define BOX_RENDER_MAPPING_FIT_FACES (6u)
+
+/** First bit of the box_texture_fit_side_t of a BOX_RENDER_MAPPING_FIT_FACES material */
+#define BOX_RENDER_MAPPING_SIDES_SHIFT (8)
+
 /** A record of the material table (BOX_RENDER_BUFFER_MATERIALS), Material of material.wgsl: the
  * material of a prefab or of a shape that owns material components, slot 0 the default one */
 typedef struct box_render_material_t {
@@ -253,7 +261,7 @@ typedef struct box_render_material_t {
     };
     uint32_t mapping;       /**< TextureMapping.mode in the low byte | blend << 16, a unorm16
                              *   clamped to 0..1; MappingUv (0) without one. For a MappingFit
-                             *   see BOX_RENDER_MAPPING_FIT and BOX_RENDER_MAPPING_FIT_UV */
+                             *   see the BOX_RENDER_MAPPING_FIT modes */
     float mapping_size;     /**< TextureMapping.size of a projected mapping, 1 when it is
                              *   not positive and finite; 0 for MappingUv. For a MappingFit see
                              *   BOX_RENDER_MAPPING_FIT and BOX_RENDER_MAPPING_FIT_UV */
@@ -391,7 +399,11 @@ typedef struct box_render_material_clock_t {
     float wind_gust;        /**< box_render_wind_t.gust of the frame */
     float wind_frequency;   /**< box_render_wind_t.frequency of the frame */
     float wind_sway;        /**< box_render_wind_t.sway of the frame */
-    float pad[6];           /**< 0 */
+    float skin_clock[2];    /**< Game time (box_game_time) the clips of the Skin instances
+                             *   play by, as box_render_skin_clock splits it */
+    float skin_world_clock[2]; /**< Time of the world the clips of the Skin instances with
+                                *   UnscaledTime play by, split the same way */
+    float pad[2];           /**< 0 */
 } box_render_material_clock_t;
 
 /** Seconds after which the material table starts a new epoch and packs its moving records for

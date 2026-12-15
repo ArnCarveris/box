@@ -31,6 +31,7 @@ void box_spatial_layout_types(
     ECS_META_COMPONENT(world, Array);
     ECS_META_COMPONENT(world, Distribute);
     ECS_META_COMPONENT(world, AttachmentFrame);
+    ECS_META_COMPONENT(world, WorldBounds);
     ECS_META_COMPONENT(world, IntrinsicBounds);
     ECS_META_COMPONENT(world, ResolvedBounds);
     ECS_META_COMPONENT(world, ResolvedBox);

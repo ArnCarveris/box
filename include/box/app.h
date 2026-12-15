@@ -90,6 +90,9 @@ ECS_STRUCT(App, {
     bool enable_rest;   /**< Serve the REST API, which includes the command endpoints, by
                          *   --enable-rest */
     bool enable_stats;  /**< Collect flecs statistics, by --enable-stats */
+    bool edit;          /**< The run starts with the editor open: the edit command runs after
+                         *   the first frame, which computes the transforms of the scene, by
+                         *   --edit */
     bool help;          /**< The usage was printed by --help or -h, the app exits with 0 */
 });
 
@@ -121,6 +124,14 @@ ECS_STRUCT(AppStatus, {
     char *tmp_dir;      /**< Folder for temporary files of a headless process, else NULL */
     bool running;       /**< box_app_run is stepping the world */
     int32_t errors;     /**< Messages of error level logged since the world was created */
+});
+
+/** The log of the process as the log tap of box.app keeps it, written by the engine at the start
+ * of the frame after a message arrived. Scripts that show the log follow it, and read the
+ * messages with the logs command.
+ */
+ECS_STRUCT(AppLog, {
+    int64_t messages;   /**< Messages the tap kept since it was installed */
 });
 
 /** Range of a frame time over the recent frames, in milliseconds */

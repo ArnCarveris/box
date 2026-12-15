@@ -1,0 +1,305 @@
+// The commands of the viewport: moving the editor camera and picking entities in the scene.
+
+module box.command.commands.edit
+
+using flecs.script
+using flecs.script.math
+using flecs.script.shell.commands.script
+using box.std
+using box.types
+using box.editor
+
+// Replace the camera of a viewport
+fn cam_put(i: i32, c: ViewCam) -> bool {
+  mut next = state.cams
+  next[flecs.script.math.clamp(i, 0, 3)] = c
+  state.cams = next
+  true
+}
+
+// Make a viewport the one the editor follows, the one that was used last
+fn view_use(i: i32) -> i32 {
+  expect_view(i)
+
+  if state.view != i {
+    state.view = i
+  }
+
+  state.view
+}
+
+// Turn the camera of a viewport around its pivot by a movement of the pointer in points. An
+// orthographic view turns into a perspective view
+fn orbit(i: i32, dx: f32, dy: f32) -> bool {
+  expect_view(i)
+  const c = view_cam(i)
+  cam_put(i, {mode: "perspective", pivot: c.pivot, yaw: c.yaw - dx * 0.006,
+    pitch: flecs.script.math.clamp(c.pitch - dy * 0.006, -1.55, 1.55), distance: c.distance})
+}
+
+// Move the pivot of the camera of a viewport across the screen by a movement of the pointer,
+// so that what is under the pointer stays under it
+fn pan(i: i32, dx: f32, dy: f32) -> bool {
+  expect_view(i)
+  const c = view_cam(i)
+  const unit = view_unit(i)
+  const r = cam_right(c)
+  const u = cam_up(c)
+  const p = c.pivot
+  cam_put(i, {mode: c.mode, pivot: {
+    p.x - (r.x * dx - u.x * dy) * unit,
+    p.y - (r.y * dx - u.y * dy) * unit,
+    p.z - (r.z * dx - u.z * dy) * unit},
+    yaw: c.yaw, pitch: c.pitch, distance: c.distance})
+}
+
+// Move the camera of a viewport to or from its pivot by steps of the wheel
+fn zoom(i: i32, steps: f32) -> f32 {
+  expect_view(i)
+  const c = view_cam(i)
+  const d = flecs.script.math.clamp(c.distance * pow(0.88, steps), 0.05, 20000)
+  cam_put(i, {mode: c.mode, pivot: c.pivot, yaw: c.yaw, pitch: c.pitch, distance: d})
+  d
+}
+
+// Look at the pivot of a viewport from a view: perspective, top, bottom, front, back, right
+// or left
+fn view_mode(i: i32, mode: string) -> string {
+  expect_view(i)
+  expect("view", mode, ["perspective", "top", "bottom", "front", "back", "right", "left"])
+  const c = view_cam(i)
+  const persp = mode == "perspective"
+  cam_put(i, {mode: mode, pivot: c.pivot,
+    yaw: persp ? (cam_ortho(c) ? 0.6 : c.yaw) : mode_yaw(mode),
+    pitch: persp ? (cam_ortho(c) ? -0.45 : c.pitch) : mode_pitch(mode), distance: c.distance})
+  mode
+}
+
+// Look at the pivot of the active viewport along a world axis: 0 for x, 1 for y, 2 for z,
+// from the negative side when back is set
+fn view_axis(i: i32, axis: i32, back: bool) -> string {
+  if axis < 0 || axis > 2 {
+    fail("No axis {axis}, expected 0 for x, 1 for y or 2 for z")
+  }
+
+  const mode = axis == 0 ? (back ? "left" : "right") : axis == 1 ? (back ? "bottom" : "top") :
+    (back ? "back" : "front")
+  view_mode(i, mode)
+}
+
+// The distance from the center of a box at which the camera of a viewport looking along its
+// view sees all corners of the box, with a margin around them
+fn frame_distance(i: i32, c: ViewCam, center: vec3, lo: vec3, hi: vec3) -> f32 {
+  const r = cam_right(c)
+  const u = cam_up(c)
+  const f = cam_forward(c)
+  const rect = state.rects[flecs.script.math.clamp(i, 0, 3)]
+  const aspect: f32 = max(rect.w, 1) / max(rect.h, 1)
+  const cam = scene_camera_of(i)
+  const fov: f32 = cam != 0 && cam.has(box.camera.Camera) ? cam[box.camera.Camera].fov : 50
+  const fill: f32 = 0.85
+  const ty: f32 = tan(fov * PI / 360) * fill
+  const tx: f32 = ty * aspect
+  mut d: f32 = 0.5
+
+  for k in 0..8 {
+    const p: vec3 = {k % 2 == 0 ? lo.x : hi.x, k % 4 >= 2 ? hi.y : lo.y, k >= 4 ? hi.z : lo.z}
+    const o: vec3 = {p.x - center.x, p.y - center.y, p.z - center.z}
+    const x: f32 = abs(dot(o, r))
+    const y: f32 = abs(dot(o, u))
+    const z: f32 = dot(o, f)
+
+    if cam_ortho(c) {
+      d = max(d, max(2 * y / fill, 2 * x / (fill * aspect)))
+    } else {
+      d = max(d, max(max(x / tx - z, y / ty - z), 0.2 - z))
+    }
+  }
+
+  d
+}
+
+// Put the selection in the middle of every viewport, at a distance that shows all of it
+fn frame() -> bool {
+  mut any = false
+  mut lo: vec3 = {0, 0, 0}
+  mut hi: vec3 = {0, 0, 0}
+
+  for e in state.selection {
+    const b = box.spatial.bounds(e)
+
+    if b.valid {
+      lo = any ? {min(lo.x, b.min.x), min(lo.y, b.min.y), min(lo.z, b.min.z)} : b.min
+      hi = any ? {max(hi.x, b.max.x), max(hi.y, b.max.y), max(hi.z, b.max.z)} : b.max
+      any = true
+    } else if reflect.alive(e) && e.has(box.transform.WorldTransform) {
+      const p = e[box.transform.WorldTransform].position
+      lo = any ? {min(lo.x, p.x - 0.5), min(lo.y, p.y - 0.5), min(lo.z, p.z - 0.5)} :
+        {p.x - 0.5, p.y - 0.5, p.z - 0.5}
+      hi = any ? {max(hi.x, p.x + 0.5), max(hi.y, p.y + 0.5), max(hi.z, p.z + 0.5)} :
+        {p.x + 0.5, p.y + 0.5, p.z + 0.5}
+      any = true
+    }
+  }
+
+  if any {
+    const center: vec3 = {(lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2}
+    mut next = state.cams
+
+    for k in 0..next.count() {
+      const c = next[k]
+      next[k] = {mode: c.mode, pivot: center, yaw: c.yaw, pitch: c.pitch,
+        distance: frame_distance(k, c, center, lo, hi)}
+    }
+
+    state.cams = next
+  }
+
+  any
+}
+
+// Select what is at a point of a viewport, in points from its top left corner. A click on a
+// part of a template instance selects the instance, a click on a part of the active instance
+// selects the part. A click on a part of an instance of a prefab selects the instance, unless
+// the instance or one of its parts is active. While a prefab is edited only the instance it is
+// edited in can be picked. toggle adds to the selection or takes out of it
+fn pick(i: i32, x: f32, y: f32, toggle: bool) -> entity {
+  expect_view(i)
+  const hit = box.picking.pick(scene_view_of(i), x, y).entity
+  const nil: entity = 0
+  mut target = hit
+
+  while target != 0 && target.parent() != 0 &&
+    script_get(target, flecs.core.Identifier).template != 0 {
+    target = target.parent()
+  }
+
+  if target != hit && (target == state.active || state.selection.contains(hit)) {
+    target = hit
+  }
+
+  mut outer = instance_root(target)
+
+  while outer != 0 && instance_root(outer.parent()) != 0 {
+    outer = instance_root(outer.parent())
+  }
+
+  const current = reflect.alive(state.active) ? state.active.path() : ""
+
+  if state.prefab_host != "" {
+    target = target != 0 && path_within(target.path(), state.prefab_host) ? target : nil
+  } else if outer != 0 && !path_within(current, outer.path()) {
+    target = outer
+  }
+
+  if toggle {
+    if target != 0 {
+      select_toggle(target)
+    }
+  } else {
+    select(target)
+  }
+
+  target
+}
+
+// How far above the point where it is created an entity of a kind hangs
+fn kind_lift(kind: string) -> f32 {
+  kind == "point_light" || kind == "spot_light" || kind == "reflection_probe" ? 2.5 :
+  kind == "player" ? 1.7 : kind == "fog_volume" ? 1 : 0
+}
+
+fn scene_sun() -> string {
+  mut sun = ""
+
+  for row in shell.commands.core.query("box.light.DirectionalLight") {
+    if sun == "" && settings_script(script_get(row.entity, flecs.core.Identifier).script) {
+      sun = row.entity.path()
+    }
+  }
+
+  sun
+}
+
+fn sky_body() -> string {
+  const sun = scene_sun()
+  sun != "" ? "box.atmosphere.Atmosphere: \{sun: {sun}}" :
+    "box.transform.Rotation: \{0.8, 0.5, 0}\nbox.light.DirectionalLight: \{intensity: 8}\n" +
+    "box.material.Rgb: \{255, 246, 228}\nbox.atmosphere.Atmosphere: \{sun: @self}"
+}
+
+// The statements of a new entity of a kind of create_kinds at a position
+fn kind_body(kind: string, at: string) -> string {
+  const body = kind == "sky" ? sky_body() : create_kind_of(kind).body
+  const pos = kind == "sky" ? "" : at
+  pos != "" && body != "" ? "{pos}\n{body}" : pos != "" ? pos : body
+}
+
+// The base name of a new entity of a kind
+fn kind_name(kind: string) -> string {
+  kind == "box" ? "cube" : kind == "empty" ? "entity" : kind
+}
+
+// Fail the command when there is no kind of entity with a name
+fn kind_known(kind: string) -> bool {
+  expect("kind of entity", kind, create_kinds.map((k) -> { k.kind }))
+}
+
+fn create_made(kind: string, e: entity) -> entity {
+  if e != 0 && kind == "reflection_probe" {
+    scene_set(box.view.Scene, "reflections", "true")
+    scene_require(box.light.ReflectionBake)
+  }
+
+  e
+}
+
+// Create an entity of a kind where the middle of the active viewport meets the scene, lifted by
+// the lift of its kind, see create_kinds. A game camera takes the place of the editor camera
+fn create_kind(kind: string) -> entity {
+  mut e: entity = 0
+
+  if kind_known(kind) {
+    const c = view_cam(state.view)
+    const r = state.rects[flecs.script.math.clamp(state.view, 0, 3)]
+    const p = scene_point(state.view, r.w / 2, r.h / 2)
+    const eye = cam_position(c)
+    const y = p.y + kind_lift(kind)
+    const xyz = "{str.number(p.x, 2)}, {str.number(y, 2)}, {str.number(p.z, 2)}"
+    const from = "{str.number(eye.x, 2)}, {str.number(eye.y, 2)}, {str.number(eye.z, 2)}"
+    const turn = "{str.number(c.pitch, 4)}, {str.number(c.yaw, 4)}, 0"
+    const at = kind == "game_camera" ?
+      "box.transform.Position: \{{from}}\nbox.transform.Rotation: \{{turn}}" :
+      kind == "player" ?
+      "box.transform.Position: \{{xyz}}\nbox.transform.Rotation: \{0, {str.number(c.yaw, 4)}, 0}" :
+      "box.transform.Position: \{{xyz}}"
+    begin("Create {unique(0, kind_name(kind))}", "")
+    e = create_made(kind, create(0, kind_name(kind), kind_body(kind, at)))
+    commit()
+
+    if e != 0 {
+      select_made([e])
+    }
+  }
+
+  e
+}
+
+// Create an entity of a kind as a child of a parent, at the origin of the parent
+fn create_in(kind: string, parent: entity) -> entity {
+  mut e: entity = 0
+
+  if kind_known(kind) {
+    const at = "box.transform.Position: \{0, 0, 0}"
+    scope_script(parent)
+    begin("Create {unique(parent, kind_name(kind))}", "")
+    e = create_made(kind, create(parent, kind_name(kind), kind_body(kind, at)))
+    commit()
+
+    if e != 0 {
+      select_made([e])
+    }
+  }
+
+  e
+}

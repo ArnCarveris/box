@@ -1,0 +1,855 @@
+// The commands that change the scene. An entity a script declares is changed in the code of
+// that script, so that saving the script saves the change; any other entity is changed in the
+// world. Every command runs in a transaction of the undo history.
+//
+// A value is only written to a script when the script writes it with literals. A value a
+// script computes, from a variable, a prop of a template or another component, is left alone
+// and the command says so: writing a literal over it would lose the computation.
+
+module box.command.commands.edit
+
+using flecs.script
+using flecs.script.shell.commands.core
+using flecs.script.shell.commands.script
+using box.command.commands
+using box.std
+using box.editor
+
+// Whether a member of a component of an entity can be edited, an empty member for the whole
+// value: the engine does not write it and no script computes it. A member is judged on its own,
+// so a computed member does not lock the members next to it
+fn editable_member(e: entity, component: id, member: string) -> bool {
+  const v = script_get(e, component, member)
+  !runtime_state(component) && (!v.declared || v.constant)
+}
+
+// Whether a component of an entity can be edited as a whole
+fn editable(e: entity, component: id) -> bool {
+  editable_member(e, component, "")
+}
+
+// Change a member of a component in the world only, to show a change that is still being
+// made. Returns false and changes nothing when the value is computed
+fn preview(e: entity, component: id, member: string, value: string) -> bool {
+  const ok = !state.playing && reflect.alive(e) && editable_member(e, component, member)
+
+  if ok {
+    reflect.set(e, component, member, value)
+  }
+
+  ok
+}
+
+// The text a script writes for the value a member has in the world
+fn member_text(e: entity, component: id, member: string) -> string {
+  reflect.changed(e, component, member)
+}
+
+fn changed_text(e: entity, component: id) -> string {
+  reflect.changed(e, component, "")
+}
+
+// Set a component of a part of an instance of a prefab in the statement of the instance, in
+// the open transaction: a statement in blocks with the names of the parts down to it, which go
+// into the statement of the instance or of the nearest part it declares
+fn prefab_declare(e: entity, statement: string) -> bool {
+  mut at = e
+  mut names: string[] = []
+
+  while at != 0 && script_get(at, flecs.core.Identifier).script == 0 {
+    names.insert(0, at.name())
+    at = at.parent()
+  }
+
+  mut text = statement
+
+  for i in 0..names.count() {
+    const k = names.count() - 1 - i
+    const inner = str.join(text.split("\n").map((l) -> { "  {l}" }), "\n")
+    text = "{names[k]} \{\n{inner}\n}"
+  }
+
+  touch(script_get(at, flecs.core.Identifier).script)
+  script_insert(at, text)
+  true
+}
+
+// Set a member of a component of the entity an edit changes, see assign
+fn assign_to(e: entity, component: id, member: string, value: string, key: string) -> bool {
+  const name = reflect.id(component)
+  const title = short(component)
+  const v = script_get(e, component, member)
+  const what = member == "" ? name : member
+  const part = v.script == 0 && prefab_part(e)
+
+  if runtime_state(component) {
+    fail("{title} of {e.path()} is written by the engine")
+  }
+
+  if v.declared && !v.constant {
+    fail("{what} of {e.path()} is computed by its script: {v.value}")
+  }
+
+  const had = e.has(component)
+  const before = reflect.get(e, component, "")
+  const inherited = had && !reflect.owns(e, component)
+
+  if !had {
+    shell.commands.core.add(e, component)
+  }
+
+  const entity = reflect.kind(reflect.type(e, component, member)) == "entity"
+  const none = entity && value.trim() == ""
+  const id = entity && value.trim().is_number() && value.trim() != "0"
+
+  if id || !reflect.set(e, component, member, none ? "0" : value) {
+    if !had {
+      shell.commands.core.rm(e, component)
+    }
+
+    fail(id ? "{value.trim()} is not an entity" : "Cannot set {what} to {value}")
+  }
+
+  if part {
+    const after = reflect.get(e, component, "")
+    begin("Set {title}", key)
+    const short_name = prefab_short_name(script_get(instance_root(e), flecs.core.Identifier).script,
+      name)
+    prefab_declare(e, "{short_name}: {after}")
+    commit()
+  } else if v.script != 0 {
+    begin("Set {title}", key)
+    touch(v.script)
+
+    if !script_get(e, component).declared {
+      script_insert(e, "{prefab_short_name(v.script, name)}: {changed_text(e, component)}")
+    } else if member == "" {
+      script_set(e, component, reflect.get(e, component, ""))
+    } else if member.contains("[") && !v.declared {
+      const top = member.split("[")[0].split(".")[0]
+      script_set_member(e, component, top, member_text(e, component, top))
+    } else {
+      script_set_member(e, component, member, member_text(e, component, member))
+    }
+
+    commit()
+  } else {
+    const after = reflect.get(e, component, "")
+    begin("Set {title}", key)
+    record("set {e.path()} {name} {after}",
+      inherited || !had ? "rm {e.path()} {name}" : "set {e.path()} {name} {before}")
+    commit()
+  }
+
+  true
+}
+
+// Set a member of a component, an empty member for the whole value. In a script only the
+// text of that member changes, unless the script does not write the component, which then gets
+// its whole value: a missing component is added in the same step, and an inherited one is
+// overridden with the values it inherits. key merges the step with the last step that has the
+// same key. A value set for a part of an instance of a prefab overrides the value of the
+// prefab in the statement of the instance, and while a prefab is edited a value set for the
+// instance it is edited in changes the prefab
+fn assign(e: entity, component: id, member: string, value: string, key: string) -> bool {
+  expect_editing()
+  expect_alive(e)
+  assign_to(edit_target(e), component, member, value, key)
+}
+
+// Set a member of a component
+fn set(e: entity, component: id, member: string, value: string) -> bool {
+  assign(e, component, member, value, "")
+}
+
+// Set a member of a component after a change that was shown with preview: the world goes
+// back to the value the change started from, so that undo returns to it. A missing component
+// is added first
+fn set_from(e: entity, component: id, member: string, from: string, value: string) -> bool {
+  expect_editing()
+
+  if from != "" && reflect.alive(e) && e.has(component) {
+    reflect.set(e, component, member, from)
+  }
+
+  assign(e, component, member, value, "")
+}
+
+// Set the red, green and blue of a color member, as one step of the undo history
+fn set_rgb(e: entity, component: id, member: string, r: f32, g: f32, b: f32) -> bool {
+  const base = member == "" ? "" : "{member}."
+  const am = "{base}a"
+  const a = reflect.members(reflect.type(e, component, member)).any((m) -> { m.name == "a" })
+  const av = a ? reflect.get(e, component, am) : ""
+  const alpha = a ? ", a: {av}" : ""
+  assign(e, component, member, "\{r: {r}, g: {g}, b: {b}{alpha}}", "")
+}
+
+// Add a component to the entity an edit changes, see add
+fn add_to(e: entity, component: id) -> bool {
+  if e.has(component) {
+    fail("{e.path()} already has {short(component)}")
+  }
+
+  if runtime_state(component) {
+    fail("{short(component)} is written by the engine")
+  }
+
+  const name = reflect.id(component)
+  const part = script_get(e, component).script == 0 && prefab_part(e)
+  const owner = script_get(e, component).script
+  begin("Add {short(component)}", "")
+
+  if part {
+    shell.commands.core.add(e, component)
+    const short_name = prefab_short_name(script_get(instance_root(e), flecs.core.Identifier).script,
+      name)
+    const value = changed_text(e, component)
+    prefab_declare(e, reflect.value_type(component) != 0 ? "{short_name}: {value}" : short_name)
+  } else if owner != 0 {
+    touch(owner)
+    shell.commands.core.add(e, component)
+    script_insert(e, reflect.value_type(component) != 0 ?
+      "{prefab_short_name(owner, name)}: {changed_text(e, component)}" :
+      prefab_short_name(owner, name))
+  } else {
+    shell.commands.core.add(e, component)
+    record("add {e.path()} {name}", "rm {e.path()} {name}")
+  }
+
+  commit()
+  true
+}
+
+// Add a component with its default value
+fn add(e: entity, component: id) -> bool {
+  expect_alive(e)
+  add_to(edit_target(e), component)
+}
+
+// Add a component by name: its path, or its name in one of the modules of the engine
+fn add_named(e: entity, name: string) -> bool {
+  const root: entity = 0
+  mut found = root.lookup(name)
+
+  if found == 0 {
+    for m in ls(root.lookup("box")) {
+      if found == 0 && m.lookup(name) != 0 {
+        found = m.lookup(name)
+      }
+    }
+  }
+
+  if found == 0 || reflect.kind(found) == "" {
+    fail("No component named {name}")
+  }
+
+  add(e, found)
+}
+
+// Add a component from the list of components to add, by name, and close the list
+fn add_picked(e: entity, name: string) -> bool {
+  adding(false)
+  add_named(e, name)
+}
+
+// Remove a component from the entity an edit changes, see remove
+fn remove_from(e: entity, component: id) -> bool {
+  if !e.has(component) {
+    fail("{e.path()} has no {short(component)}")
+  }
+
+  const name = reflect.id(component)
+  const v = script_get(e, component)
+  const d = def_of(e)
+
+  if runtime_state(component) {
+    fail("{short(component)} of {e.path()} is written by the engine")
+  }
+
+  if d != 0 && d.has(component) {
+    fail("{short(component)} of {e.name()} comes from {prefab_of(instance_root(e)).name()}, " +
+      "edit the prefab to remove it")
+  } else if !v.declared && v.script != 0 {
+    fail("{name} of {e.path()} is not set by its script")
+  }
+
+  begin("Remove {short(component)}", "")
+
+  if v.declared {
+    touch(v.script)
+    script_remove(e, component)
+
+    if e.path() == name && e.has(component) {
+      rm(e, component)
+      record("rm {name} {name}", "add {name} {name}")
+    }
+  } else {
+    const before = reflect.get(e, component, "")
+    rm(e, component)
+    record("rm {e.path()} {name}", "set {e.path()} {name} {before}")
+  }
+
+  commit()
+  true
+}
+
+// Remove a component. A part of an instance cannot lose a component its prefab has
+fn remove(e: entity, component: id) -> bool {
+  expect_alive(e)
+  remove_from(edit_target(e), component)
+}
+
+// A name no child of a parent has: the base name, or the base name with a number
+fn unique(parent: entity, base: string) -> string {
+  const root: entity = 0
+  const scope = parent != 0 ? "{parent.path()}." : ""
+  mut name = base
+  mut n = 1
+
+  while root.lookup("{scope}{name}") != 0 {
+    n += 1
+    name = "{base}_{n}"
+  }
+
+  name
+}
+
+// The script that declares the scope of a parent, the scene script for parent 0. Fails the
+// command when no script does
+fn scope_script(parent: entity) -> entity {
+  if parent != 0 {
+    expect_alive(parent)
+  }
+
+  const declared = parent != 0 ? script_get(parent, flecs.core.Identifier).script : state.scene
+  const owner = declared == 0 && prefab_part(parent) ?
+    script_get(instance_root(parent), flecs.core.Identifier).script : declared
+
+  if owner == 0 {
+    fail(parent != 0 ? "{parent.path()} is not declared by a script" : "No scene script")
+  }
+
+  owner
+}
+
+// Insert statements in the scope of a parent the scene declares, or in the scene script for
+// parent 0. Returns the script the code went to
+fn insert(parent: entity, code: string) -> entity {
+  const owner = scope_script(parent)
+  touch(owner)
+  if parent != 0 && script_get(parent, flecs.core.Identifier).script == 0 {
+    prefab_declare(parent, code)
+  } else {
+    script_insert(parent != 0 ? parent : owner, code)
+  }
+
+  owner
+}
+
+// Create an entity under the entity an edit changes, see create
+fn create_under(parent: entity, base: string, body: string) -> entity {
+  scope_script(parent)
+  const root: entity = 0
+  const name = unique(parent, base)
+  const lines = body.replace("@self", name).split("\n").filter((l) -> { l != "" })
+    .map((l) -> { "  {l}" })
+  const scope = str.join(lines, "\n")
+  const path = parent != 0 ? "{parent.path()}.{name}" : name
+  mut e: entity = 0
+  begin("Create {name}", "")
+
+  if insert(parent, "{name} \{\n{scope}\n}") != 0 {
+    e = root.lookup(path)
+  }
+
+  commit()
+
+  if e != 0 {
+    select_made([e])
+  }
+
+  e
+}
+
+// Create an entity from statements for its scope under a parent, 0 for the root of the scene,
+// and select it
+fn create(parent: entity, base: string, body: string) -> entity {
+  create_under(edit_target(parent), base, body)
+}
+
+// Create an instance of a template or prefab under the entity an edit changes, see instantiate
+fn instantiate_under(kind: entity, parent: entity, x: f32, y: f32, z: f32) -> entity {
+  expect_alive(kind)
+  scope_script(parent)
+  const root: entity = 0
+  const name = unique(parent, kind.name().lower())
+  const at = "{str.number(x, 3)}, {str.number(y, 3)}, {str.number(z, 3)}"
+  const path = parent != 0 ? "{parent.path()}.{name}" : name
+  const head = kind?[flecs.core.Prefab] ? "{name} : {kind.path()}" : "{kind.path()} {name}"
+  mut e: entity = 0
+  begin("Create {name}", "")
+
+  if insert(parent, "{head} \{\n  box.transform.Position: \{{at}}\n}") != 0 {
+    e = root.lookup(path)
+  }
+
+  commit()
+
+  if e != 0 {
+    select_made([e])
+  }
+
+  e
+}
+
+// Create an instance of a template or prefab under a parent at a position, and select it
+fn instantiate(kind: entity, parent: entity, x: f32, y: f32, z: f32) -> entity {
+  instantiate_under(kind, edit_target(parent), x, y, z)
+}
+
+// Delete the selected entities
+fn delete() -> i32 {
+  const list = state.selection
+  mut count = 0
+
+  if list.count() > 0 {
+    begin(list.count() == 1 ? "Delete {list[0].name()}" : "Delete {list.count()} entities", "")
+    const root: entity = 0
+    const paths = list.filter((e) -> { reflect.alive(e) }).map((e) -> { edit_target(e).path() })
+
+    for path in paths {
+      const e = root.lookup(path)
+
+      if e != 0 {
+        const owner = script_get(e, flecs.core.Identifier).script
+
+        if def_of(e) != 0 && prefab_part(e) {
+          say("{e.name()} is a part of {prefab_of(instance_root(e)).name()}, edit the prefab " +
+            "to delete it")
+        } else if owner != 0 {
+          touch(owner)
+          script_delete(e)
+          count += 1
+        } else {
+          say("{e.path()} is not declared by a script")
+        }
+      }
+    }
+
+    commit()
+  }
+
+  count
+}
+
+// Duplicate the selected entities next to themselves and select the copies
+fn duplicate() -> i32 {
+  const root: entity = 0
+  const none: string[] = []
+  const list = state.selection.filter((e) -> { reflect.alive(e) })
+    .map((e) -> { edit_target(e).path() })
+  mut copies = none
+
+  if list.count() > 0 {
+    begin("Duplicate", "")
+
+    for source_path in list {
+      const e = root.lookup(source_path)
+      const owner = reflect.alive(e) ? script_get(e, flecs.core.Identifier).script : 0
+      const where = owner != 0 ? script_where(e) : {}
+
+      if owner != 0 && where.template == 0 && !(def_of(e) != 0 && prefab_part(e)) {
+        const parent = e.parent()
+        const name = unique(parent, e.name())
+        const source = script_source(e)
+        const head = source.split("\n")[0]
+        const at = head.rfind(e.name())
+        const renamed = "{head.sub(0, at)}{name}{head.sub(at + e.name().len(), head.len())}"
+        const code = "{renamed}{source.sub(head.len(), source.len())}"
+        const declared = parent != 0 && script_get(parent, flecs.core.Identifier).script != 0
+        const path = parent != 0 ? "{parent.path()}.{name}" : name
+        touch(owner)
+        script_insert(declared ? parent : owner, code)
+        copies.push(path)
+      }
+    }
+
+    commit()
+    const made = copies.map((p) -> { root.lookup(p) }).filter((c) -> { c != 0 })
+
+    if made.count() > 0 {
+      select_made(made)
+    }
+  }
+
+  copies.count()
+}
+
+// Rename the entity an edit changes, see rename
+fn rename_entity(e: entity, name: string) -> bool {
+  const root: entity = 0
+  const owner = script_get(e, flecs.core.Identifier).script
+  const scope = e.parent() != 0 ? "{e.parent().path()}." : ""
+
+  if name == "" || name.contains(" ") || name.contains(".") {
+    fail("'{name}' is not a name, a name has no spaces or dots")
+  } else if name != e.name() && root.lookup("{scope}{name}") != 0 {
+    fail("There already is an entity {scope}{name}")
+  } else if owner == 0 {
+    fail("{e.path()} is not declared by a script")
+  } else if script_where(e).template != 0 {
+    fail("{e.path()} is declared by a template")
+  } else if def_of(e) != 0 && prefab_part(e) {
+    fail("{e.name()} is a part of {prefab_of(instance_root(e)).name()}, edit the prefab to " +
+      "rename it")
+  } else if name != e.name() && object_prefab(e) && prefab_users(e) > 0 {
+    fail("{e.name()} has instances that use its name")
+  }
+
+  mut ok = name == e.name()
+
+  if !ok {
+    const parent = e.parent()
+    const source = script_source(e)
+    const head = source.split("\n")[0]
+    const at = head.rfind(e.name())
+    const renamed = "{head.sub(0, at)}{name}{head.sub(at + e.name().len(), head.len())}"
+    const selected = state.selection.any((s) -> { edit_target(s) == e })
+    const path = parent != 0 ? "{parent.path()}.{name}" : name
+    const parent_path = parent != 0 ? parent.path() : ""
+    const declared = parent != 0 && script_get(parent, flecs.core.Identifier).script != 0
+    begin("Rename {e.name()}", "")
+    touch(owner)
+    script_delete(e)
+    script_insert(declared ? root.lookup(parent_path) : owner,
+      "{renamed}{source.sub(head.len(), source.len())}")
+    commit()
+    const moved = root.lookup(path)
+
+    if selected && moved != 0 {
+      select_made([moved])
+    }
+
+    ok = moved != 0
+  }
+
+  ok
+}
+
+// Rename an entity
+fn rename(e: entity, name: string) -> bool {
+  expect_alive(e)
+  rename_entity(edit_target(e), name)
+}
+
+// The script that declares an entity, 0 when no script does
+fn declared_by(e: entity) -> entity {
+  const none: entity = 0
+  reflect.alive(e) ? script_get(e, flecs.core.Identifier).script : none
+}
+
+// Whether an entity can be moved to the scope of another parent, 0 for the root: the script
+// that declares the entity declares the parent too, and the parent is not inside the entity
+fn movable(e: entity, parent: entity) -> bool {
+  const owner = declared_by(e)
+  mut inside = e == parent
+  mut p = parent
+
+  while p != 0 {
+    inside = inside || p == e
+    p = p.parent()
+  }
+
+  owner != 0 && !inside && e.parent() != parent && script_where(e).template == 0 &&
+    (parent == 0 || declared_by(parent) == owner)
+}
+
+// Move the entity an edit changes under another, see reparent
+fn reparent_to(e: entity, parent: entity) -> bool {
+  const owner = declared_by(e)
+
+  if def_of(e) != 0 && prefab_part(e) {
+    fail("{e.name()} is a part of {prefab_of(instance_root(e)).name()}, edit the prefab to " +
+      "move it")
+  }
+
+  mut ok = false
+
+  if owner == 0 {
+    fail("{e.path()} is not declared by a script")
+  } else if script_where(e).template != 0 {
+    fail("{e.path()} is declared by a template")
+  } else if parent != 0 && declared_by(parent) != owner {
+    fail("{e.name()} is declared in {owner.name()}, {parent.name()} is not")
+  } else if !movable(e, parent) && e.parent() != parent {
+    fail("{e.name()} cannot be moved into itself")
+  }
+
+  if movable(e, parent) {
+    const root: entity = 0
+    const name = e.name()
+    const source = script_source(e)
+    const parent_path = parent != 0 ? parent.path() : ""
+    const path = parent != 0 ? "{parent_path}.{name}" : name
+    begin("Move {name}", "")
+    touch(owner)
+    script_delete(e)
+    insert(parent != 0 ? root.lookup(parent_path) : 0, source)
+    commit()
+    const moved = root.lookup(path)
+    select_made([moved])
+    ok = true
+  }
+
+  ok
+}
+
+// Move an entity to the scope of another parent, 0 for the root of the scene
+fn reparent(e: entity, parent: entity) -> bool {
+  expect_alive(e)
+
+  if parent != 0 {
+    expect_alive(parent)
+  }
+
+  reparent_to(edit_target(e), edit_target(parent))
+}
+
+// The code of the selected entities that a script declares, one statement after the other
+fn selection_code() -> string {
+  const list = state.selection.filter((e) -> {
+    reflect.alive(e) && script_get(e, flecs.core.Identifier).script != 0 &&
+      script_where(e).template == 0
+  })
+  str.join(list.map((e) -> { script_source(e) }), "\n\n")
+}
+
+// Put the code of the selected entities on the clipboard
+fn copy() -> i32 {
+  const code = selection_code()
+
+  if code != "" {
+    box.command.commands.clipboard_set(code)
+    state.clipboard = code
+    say(state.selection.count() == 1 ? "Copied {state.active.name()}" :
+      "Copied {state.selection.count()} entities")
+  }
+
+  code.len()
+}
+
+// Put the code of the selected entities on the clipboard and delete them
+fn cut() -> i32 {
+  const copied = copy()
+
+  if copied > 0 {
+    delete()
+  }
+
+  copied
+}
+
+// The name of the entity the first statement of code declares
+fn block_name(code: string) -> string {
+  const head = code.split("\n")[0]
+  const words = head.replace("\{", " ").trim().split(" ").filter((w) -> { w != "" })
+  words.count() > 0 ? words.last().split("(")[0] : ""
+}
+
+// Rename the first statement of code to a name no child of a parent has
+fn paste_rename(code: string, parent: entity) -> string {
+  const head = code.split("\n")[0]
+  const old = block_name(code)
+  const name = old != "" ? unique(parent, old) : ""
+  const at = old != "" ? head.rfind(old) : -1
+  const rest = code.sub(head.len(), code.len())
+  at >= 0 && name != old ?
+    "{head.sub(0, at)}{name}{head.sub(at + old.len(), head.len())}{rest}" :
+    code
+}
+
+// Paste under the entity an edit changes, see paste_in
+fn paste_under(parent: entity) -> bool {
+  const text = box.command.commands.clipboard_get()
+  const blocks = text.split("\n\n").filter((b) -> { b.trim() != "" })
+  const root: entity = 0
+  const scope = parent != 0 ? "{parent.path()}." : ""
+  mut names: string[] = []
+
+  if blocks.count() > 0 {
+    scope_script(parent)
+    begin("Paste", "")
+
+    for b in blocks {
+      const code = paste_rename(b, parent)
+
+      if insert(parent, code) != 0 {
+        names.push(block_name(code))
+      }
+    }
+
+    commit()
+    select_made(names.map((n) -> { root.lookup("{scope}{n}") }))
+    say(names.count() > 0 ? "Pasted" : "Nothing to paste")
+  }
+
+  names.count() > 0
+}
+
+// Insert the code on the clipboard under a parent, 0 for the root of the scene, and select
+// the entities it declares
+fn paste_in(parent: entity) -> bool {
+  paste_under(edit_target(parent))
+}
+
+// Insert the code on the clipboard next to the active entity
+fn paste() -> bool {
+  paste_in(reflect.alive(state.active) ? state.active.parent() : 0)
+}
+
+// Set a component back to its default value
+fn reset(e: entity, component: id) -> bool {
+  expect_editing()
+  expect_alive(e)
+
+  if !e.has(component) {
+    fail("{e.path()} has no {short(component)}")
+  }
+
+  const v = script_get(e, component)
+
+  if runtime_state(component) {
+    fail("{short(component)} of {e.path()} is written by the engine")
+  }
+
+  if v.declared && !v.constant {
+    fail("{short(component)} of {e.path()} is computed by its script")
+  }
+
+  const before = reflect.get(e, component, "")
+  rm(e, component)
+  shell.commands.core.add(e, component)
+  const value = reflect.get(e, component, "")
+  reflect.set(e, component, "", before)
+  assign(e, component, "", value, "")
+}
+
+// Put the value of a component on the clipboard
+fn copy_value(e: entity, component: id) -> bool {
+  expect_alive(e)
+
+  if !e.has(component) {
+    fail("{e.path()} has no {short(component)}")
+  }
+
+  const value = reflect.get(e, component, "")
+
+  if value != "" {
+    box.command.commands.clipboard_set(value)
+    state.clipboard = value
+    say("Copied {short(component)}")
+  }
+
+  value != ""
+}
+
+// Set a component to the value on the clipboard
+fn paste_value(e: entity, component: id) -> bool {
+  set(e, component, "", box.command.commands.clipboard_get().trim())
+}
+
+fn settings_script(s: entity) -> bool {
+  mut ok = false
+
+  if s != 0 {
+    const p = s.path()
+    ok = !p.starts_with("etc.editor.") && !p.starts_with("etc.commands.") &&
+      !p.starts_with("box.") && !p.starts_with("flecs.")
+  }
+
+  ok
+}
+
+fn scene_has(c: entity) -> bool {
+  reflect.alive(c) && c.has(c) && settings_script(script_get(c, c).script)
+}
+
+fn scene_settings(scene: entity) -> entity[] {
+  const lines = reflect.alive(scene) ? script_read(scene).count() : 0
+  mut list: entity[] = []
+
+  for row in shell.commands.core.query("flecs.core.Component") {
+    if lines >= 0 && row.entity.has(row.entity) && scene_has(row.entity) {
+      list.push(row.entity)
+    }
+  }
+
+  list
+}
+
+fn scene_add(component: id) -> bool {
+  const root: entity = 0
+  const name = reflect.id(component)
+  const c = root.lookup(name)
+
+  if !reflect.alive(state.scene) {
+    fail("No scene script")
+  } else if scene_has(c) {
+    fail("The scene already has {short(component)}")
+  }
+
+  const had = c.has(component)
+  const value = had ? reflect.get(c, component, "") : "\{}"
+  const statement = reflect.kind(c) != "" ? "{name}: {value}" : name
+  begin("Add {short(component)}", "")
+  touch(state.scene)
+  script_insert(state.scene, "$ \{\n  {statement}\n}")
+
+  if !had {
+    record("add {name} {name}", "rm {name} {name}")
+  }
+
+  commit()
+  true
+}
+
+fn scene_add_named(name: string) -> bool {
+  const root: entity = 0
+  mut found = root.lookup(name)
+
+  if found == 0 {
+    for m in ls(root.lookup("box")) {
+      if found == 0 && m.lookup(name) != 0 {
+        found = m.lookup(name)
+      }
+    }
+  }
+
+  if found == 0 || reflect.kind(found) == "" {
+    fail("No component named {name}")
+  }
+
+  scene_add(found)
+}
+
+fn scene_add_picked(name: string) -> bool {
+  adding(false)
+  scene_add_named(name)
+}
+
+fn scene_require(component: id) -> bool {
+  const root: entity = 0
+
+  if !scene_has(root.lookup(reflect.id(component))) {
+    scene_add(component)
+  }
+
+  true
+}
+
+fn scene_set(component: id, member: string, value: string) -> bool {
+  const root: entity = 0
+  scene_require(component)
+  assign(root.lookup(reflect.id(component)), component, member, value, "")
+}

@@ -103,6 +103,7 @@ void BoxParticleImport(
     ECS_META_COMPONENT(world, ParticleBlend);
     ECS_META_COMPONENT(world, ParticleAppearance);
     ECS_META_COMPONENT(world, ParticleStats);
+    ecs_add_id(world, ecs_id(ParticleStats), RuntimeState);
     ecs_singleton_set(world, ParticleStats, {0});
     ECS_META_COMPONENT(world, EffectOverflow);
     ECS_META_COMPONENT(world, ParticleSettings);

@@ -439,3 +439,128 @@ void CursorRay_beveled_extrusion_rim(void) {
 
     ecs_fini(world);
 }
+
+void CursorRay_script_pick_and_project(void) {
+    // ui/picking
+    ecs_world_t *world = ray_world(
+        "camera {\n"
+        "  Position: {0, 0, 10}\n"
+        "  Camera: {}\n"
+        "}\n"
+        "view {\n"
+        "  View: {camera: camera}\n"
+        "}\n"
+        "cube {\n"
+        "  Position: {0, 0, 0}\n"
+        "  Box: {2, 2, 2}\n"
+        "}\n");
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+
+    ecs_value_t v = {0};
+    test_assert(ecs_expr_run(world, "box.picking.pick(view, 640, 360)", &v, NULL) != NULL);
+    test_assert(v.type == ecs_id(PickHit));
+    const PickHit *hit = v.ptr;
+    test_bool(hit->valid, true);
+    test_assert(hit->entity == ecs_lookup(world, "cube"));
+    test_assert(fabsf(hit->point[2] - 1.0f) < 0.001f);
+    test_assert(fabsf(hit->dir[2] + 1.0f) < 0.001f);
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    v = (ecs_value_t){0};
+    test_assert(ecs_expr_run(world, "box.picking.pick(view, 10, 10)", &v, NULL) != NULL);
+    hit = v.ptr;
+    test_bool(hit->valid, true);
+    test_assert(hit->entity == 0);
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    v = (ecs_value_t){0};
+    test_assert(ecs_expr_run(world, "box.picking.project(view, {0, 0, 0})", &v, NULL) != NULL);
+    test_assert(v.type == ecs_id(ScreenPoint));
+    const ScreenPoint *sp = v.ptr;
+    test_bool(sp->valid, true);
+    test_assert(fabsf(sp->x - 640) < 0.01f);
+    test_assert(fabsf(sp->y - 360) < 0.01f);
+    test_assert(fabsf(sp->depth - 10) < 0.001f);
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    v = (ecs_value_t){0};
+    test_assert(ecs_expr_run(world, "box.picking.project(view, {1, 1, 0})", &v, NULL) != NULL);
+    sp = v.ptr;
+    test_bool(sp->valid, true);
+    test_assert(sp->x > 640);
+    test_assert(sp->y < 360);
+    float x = sp->x, y = sp->y;
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    char *expr = flecs_asprintf("box.picking.pick(view, %f, %f)", (double)x, (double)y);
+    v = (ecs_value_t){0};
+    test_assert(ecs_expr_run(world, expr, &v, NULL) != NULL);
+    hit = v.ptr;
+    float t = -hit->origin[2] / hit->dir[2];
+    test_assert(fabsf(hit->origin[0] + hit->dir[0] * t - 1) < 0.001f);
+    test_assert(fabsf(hit->origin[1] + hit->dir[1] * t - 1) < 0.001f);
+    ecs_ptr_free(world, v.type, v.ptr);
+    ecs_os_free(expr);
+
+    v = (ecs_value_t){0};
+    test_assert(ecs_expr_run(world, "box.picking.project(view, {0, 0, 20})", &v, NULL) != NULL);
+    sp = v.ptr;
+    test_bool(sp->valid, false);
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    ecs_fini(world);
+}
+
+void CursorRay_script_ray_plane_and_axis(void) {
+    // ui/picking
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_value_t v = {0};
+    test_assert(ecs_expr_run(world,
+        "box.picking.ray_plane({1, 5, 2}, {0, -1, 0}, {0, 1, 0}, {0, 1, 0})", &v, NULL) != NULL);
+    test_assert(v.type == ecs_id(RayPlaneHit));
+    const RayPlaneHit *hit = v.ptr;
+    test_bool(hit->valid, true);
+    test_flt(hit->distance, 4);
+    test_flt(hit->point[0], 1);
+    test_flt(hit->point[1], 1);
+    test_flt(hit->point[2], 2);
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    v = (ecs_value_t){0};
+    test_assert(ecs_expr_run(world,
+        "box.picking.ray_plane({1, 5, 2}, {0, 1, 0}, {0, 1, 0}, {0, 1, 0})", &v, NULL) != NULL);
+    hit = v.ptr;
+    test_bool(hit->valid, false);
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    v = (ecs_value_t){0};
+    test_assert(ecs_expr_run(world,
+        "box.picking.ray_plane({1, 5, 2}, {1, 0, 0}, {0, 1, 0}, {0, 1, 0})", &v, NULL) != NULL);
+    hit = v.ptr;
+    test_bool(hit->valid, false);
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    v = (ecs_value_t){0};
+    test_assert(ecs_expr_run(world,
+        "box.picking.ray_axis({3, 5, 1}, {0, -1, 0}, {0, 0, 0}, {1, 0, 0})", &v, NULL) != NULL);
+    test_assert(v.type == ecs_id(ecs_f32_t));
+    test_flt(*(float*)v.ptr, 3);
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    v = (ecs_value_t){0};
+    test_assert(ecs_expr_run(world,
+        "box.picking.ray_axis({3, 5, 1}, {0, -1, 0}, {1, 0, 0}, {2, 0, 0})", &v, NULL) != NULL);
+    test_flt(*(float*)v.ptr, 1);
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    v = (ecs_value_t){0};
+    test_assert(ecs_expr_run(world,
+        "box.picking.ray_axis({3, 5, 1}, {1, 0, 0}, {0, 0, 0}, {1, 0, 0})", &v, NULL) != NULL);
+    test_flt(*(float*)v.ptr, 0);
+    ecs_ptr_free(world, v.type, v.ptr);
+
+    ecs_fini(world);
+}

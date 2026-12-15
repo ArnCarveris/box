@@ -83,9 +83,7 @@
             {
                 "id": "AudioCheck",
                 "testcases": [
-                    "problems",
                     "static",
-                    "clean",
                     "voice_steals",
                     "clipping",
                     "errors"
@@ -124,7 +122,8 @@
                     "default_all_levels",
                     "numeric_level",
                     "unknown_level",
-                    "no_color_codes"
+                    "no_color_codes",
+                    "reactive"
                 ]
             },
             {
@@ -160,18 +159,6 @@
                     "action_drag",
                     "action_list",
                     "not_imported"
-                ]
-            },
-            {
-                "id": "Edit",
-                "testcases": [
-                    "toggle",
-                    "on_off",
-                    "keeps_other_members",
-                    "invalid_state",
-                    "default_editor",
-                    "set_from_script",
-                    "from_console"
                 ]
             },
             {
@@ -225,7 +212,7 @@
                     "skips_other_scene",
                     "skips_camera_children",
                     "skips_prefab_and_disabled",
-                    "skips_console_and_editor",
+                    "skips_console",
                     "orthographic",
                     "camera_with_parent",
                     "camera_controller",
@@ -291,6 +278,38 @@
                     "render_session_closed",
                     "names_unique",
                     "resources_in_tmp_dir"
+                ]
+            },
+            {
+                "id": "Std",
+                "testcases": [
+                    "string_methods",
+                    "reflect_get",
+                    "reflect_owns",
+                    "reflect_find",
+                    "reflect_ancestors",
+                    "reflect_children",
+                    "reflect_inline_array",
+                    "reflect_default",
+                    "reflect_set",
+                    "reflect_set_template",
+                    "reflect_value_member",
+                    "reflect_element_types",
+                    "reflect_changed",
+                    "reflect_reactive",
+                    "reflect_find_reactive",
+                    "reflect_ancestors_reactive",
+                    "fs",
+                    "fs_mkdir",
+                    "fs_rename",
+                    "fs_copy",
+                    "fs_remove",
+                    "spatial_bounds",
+                    "world_transform_reactive",
+                    "spatial_bounds_reactive",
+                    "spatial_flat_bounds",
+                    "spatial_bounds_reactive_descendants",
+                    "spatial_bounds_reactive_reads"
                 ]
             }
         ]
