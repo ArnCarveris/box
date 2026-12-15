@@ -24,6 +24,9 @@
                 "testcases": [
                     "network_sample",
                     "network_edit",
+                    "network_spatial_batches",
+                    "network_city_blocks",
+                    "network_city_camera",
                     "network_draw",
                     "network_wall_pick",
                     "network_controls",

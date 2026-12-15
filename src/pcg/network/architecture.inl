@@ -642,21 +642,28 @@ static void frame_bays(Batch *m, Plan *p, Site *s, Facade *f, int side, VColor w
                 float w = a.hi - a.lo;
                 Frame b = face(s, side, a.lo);
                 if (!pass) {
-                    block(m, b, w / 2, y, .02f, w, .105f, .13f, wood);
+                    trim_block(m, b, w / 2, y, .02f, w, .105f, .13f, wood);
                     continue;
                 }
                 int n = ceilf(w / fmaxf(.05f, rule->spacing));
                 for (int k = 0; k <= n; k++) {
                     float x = w * k / n;
                     if (a.lo + x > .2f && a.lo + x < f->length - .2f) {
-                        block(m, b, x, (lo + hi) / 2, .02f, .078f, hi - lo, .12f, wood);
+                        trim_block(m, b, x, (lo + hi) / 2, .02f, .078f, hi - lo, .12f, wood);
                     }
                     if (!k || w / n < .73f) {
                         continue;
                     }
                     bool left = (x + a.lo) * 2 - w / n < f->length;
-                    beam(m, at(b, left ? x - w / n : x, lo, .025f),
-                         at(b, left ? x : x - w / n, lo + (hi - lo) * .72f, .025f), .056f, wood);
+                    V start = at(b, left ? x - w / n : x, lo, .025f);
+                    V end = at(b, left ? x : x - w / n, lo + (hi - lo) * .72f, .025f);
+                    if (m->flat_trim) {
+                        V offset = vm(unit3(vc(vs(end, start), b.n)), .028f);
+                        quad(m, vs(start, offset), vs(end, offset), va(end, offset),
+                             va(start, offset), wood);
+                    } else {
+                        beam(m, start, end, .056f, wood);
+                    }
                 }
             }
             ecs_vec_fini_t(NULL, &spans, Interval);
@@ -958,6 +965,16 @@ static void gallery_entries(Batch *m, Plan *p, Site *s, float top, ecs_vec_t *en
         }
     }
 }
+static void roof_trim(Batch *m, V a, V b, float radius, VColor color)
+{
+    if (m->flat_trim) {
+        V drop = up(-2 * radius);
+        quad(m, a, b, va(b, drop), va(a, drop), color);
+    } else {
+        beam(m, a, b, radius, color);
+    }
+}
+
 static void shelter(Batch *m, Plan *p, Site *s, VColor tile, VColor wood)
 {
     Frame f = basis(s);
@@ -1030,16 +1047,16 @@ static void shelter(Batch *m, Plan *p, Site *s, VColor tile, VColor wood)
                         quad(m, L, R, T, U, shade(tile, .72f));
                         if (i == rows - 1) {
                             V inset = vm(unit3(vc(vs(R, L), vs(U, L))), -.065f);
-                            beam(m, va(L, inset), va(R, inset), .075f, wood);
+                            roof_trim(m, va(L, inset), va(R, inset), .075f, wood);
                         }
                         if (!i && k > 0) {
-                            beam(m, U, T, .095f, tile);
+                            roof_trim(m, U, T, .095f, tile);
                         }
                         if (!j) {
-                            beam(m, L, U, .075f, wood);
+                            roof_trim(m, L, U, .075f, wood);
                         }
                         if (j == cols - 1) {
-                            beam(m, R, T, .075f, wood);
+                            roof_trim(m, R, T, .075f, wood);
                         }
                     }
                 }
@@ -1049,11 +1066,11 @@ static void shelter(Batch *m, Plan *p, Site *s, VColor tile, VColor wood)
                 continue;
             }
             panel(m, l, r, v, u, tile, 3, 0, d + .23f, 2 * w + .48f, 0);
-            beam(m, l, r, .112f, wood);
-            beam(m, l, u, .095f, wood);
-            beam(m, r, v, .095f, wood);
+            roof_trim(m, l, r, .112f, wood);
+            roof_trim(m, l, u, .095f, wood);
+            roof_trim(m, r, v, .095f, wood);
             if (k > 0) {
-                beam(m, u, v, .106f, shade(tile, 1.1f));
+                roof_trim(m, u, v, .106f, shade(tile, 1.1f));
             }
         }
     } else {
@@ -1083,10 +1100,10 @@ static void shelter(Batch *m, Plan *p, Site *s, VColor tile, VColor wood)
                     V inset = vm(normal, normal.y < 0 ? .075f : -.075f);
                     float shrink = fminf(.95f, gap(inset, up(0)) / lo);
                     V trim = vm(vs(r, l), shrink * .5f);
-                    beam(m, va(va(l, inset), trim), vs(va(r, inset), trim), .075f, wood);
+                    roof_trim(m, va(va(l, inset), trim), vs(va(r, inset), trim), .075f, wood);
                 }
                 if (!s->round) {
-                    beam(m, l, u, .055f, tile);
+                    roof_trim(m, l, u, .055f, tile);
                 }
             }
         }

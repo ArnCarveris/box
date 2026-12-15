@@ -9,8 +9,7 @@ typedef struct pcg_network_curve {
     int last[32];
     float tangent[33];
     bool profiled;
-    ecs_entity_t mesh;
-    int first_index, end_index;
+    ecs_vec_t ranges;
     int count;
     float length;
 } Route;
@@ -549,6 +548,7 @@ static void layout3(Plan *p, PcgNetwork *v)
 static void release3(Plan *p)
 {
     for (int i = 0; i < p->curves; i++) {
+        ecs_vec_fini_t(NULL, &p->paths[i].ranges, RouteRange);
         ecs_os_free(p->paths[i].points);
         ecs_os_free(p->paths[i].station);
     }

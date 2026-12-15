@@ -117,12 +117,72 @@ static Frame local3(Frame f, float x, float y, float z)
     return f;
 }
 
+typedef struct pcg_network_range {
+    ecs_entity_t mesh;
+    int first_index, end_index;
+} RouteRange;
+
+typedef struct pcg_network_grid {
+    ecs_world_t *world;
+    ecs_entity_t root;
+    ecs_map_t cells;
+    ecs_vec_t *outputs;
+    float size;
+    int count;
+} MeshGrid;
+
 typedef struct pcg_network_mesh {
     Finish colors;
     Mesh3 mesh;
     float cut;
-    int triangles;
+    MeshGrid *grid;
+    ecs_entity_t entity;
+    ecs_vec_t *ranges;
+    int range;
+    bool flat_trim;
 } Batch;
+
+static Batch grid_batch(MeshGrid *grid, ecs_world_t *w, ecs_entity_t root,
+                        ecs_vec_t *outputs, float cut)
+{
+    grid->world = w;
+    grid->root = root;
+    grid->outputs = outputs;
+    grid->count = 0;
+    ecs_map_init(&grid->cells, NULL);
+    return (Batch){.grid = grid, .cut = cut};
+}
+
+static Batch *mesh_cell(Batch *b, V point)
+{
+    MeshGrid *grid = b->grid;
+    if (!grid) {
+        return b;
+    }
+    int32_t x = (int32_t)floorf(point.x / grid->size + .5f);
+    int32_t z = (int32_t)floorf(point.z / grid->size + .5f);
+    uint64_t key = ((uint64_t)(uint32_t)x << 32) | (uint32_t)z;
+    Batch *cell = ecs_map_get_deref(&grid->cells, Batch, key);
+    if (!cell) {
+        cell = ecs_os_calloc_t(Batch);
+        ecs_map_insert_ptr(&grid->cells, key, cell);
+        cell->cut = b->cut;
+        cell->entity = grid->root;
+        if (key) {
+            ecs_vec_t *outputs = grid->outputs;
+            if (grid->count == ecs_vec_count(outputs)) {
+                *ecs_vec_append_t(NULL, outputs, ecs_entity_t) = 0;
+            }
+            ecs_entity_t *id = ecs_vec_get_t(outputs, ecs_entity_t, grid->count++);
+            if (!*id || !ecs_is_alive(grid->world, *id)) {
+                *id = ecs_new_w_pair(grid->world, EcsChildOf, grid->root);
+                ecs_set(grid->world, *id, Position, {0});
+            }
+            cell->entity = *id;
+        }
+    }
+    return cell;
+}
 
 static void vertex(Batch *b, V p, V n, VColor c, int mat, float u, float v)
 {
@@ -145,7 +205,7 @@ static void vertex(Batch *b, V p, V n, VColor c, int mat, float u, float v)
     a[3] = mat;
 }
 
-static void panel(Batch *m, V a, V b, V c, V d, VColor color, int mat, float u, float v, float r,
+static void mesh_panel(Batch *m, V a, V b, V c, V d, VColor color, int mat, float u, float v, float r,
                   float t)
 {
     if (m->cut > 0 && fminf(fminf(a.y, b.y), fminf(c.y, d.y)) > m->cut) {
@@ -180,7 +240,6 @@ static void panel(Batch *m, V a, V b, V c, V d, VColor color, int mat, float u, 
             *ecs_vec_append_t(NULL, &m->mesh.indices, uint32_t) = i;
             *ecs_vec_append_t(NULL, &m->mesh.indices, uint32_t) = j - 1;
             *ecs_vec_append_t(NULL, &m->mesh.indices, uint32_t) = j;
-            m->triangles++;
         }
         return;
     }
@@ -195,7 +254,23 @@ static void panel(Batch *m, V a, V b, V c, V d, VColor color, int mat, float u, 
     for (int k = 0; k < count; k++) {
         *ecs_vec_append_t(NULL, &m->mesh.indices, uint32_t) = i + indices[k];
     }
-    m->triangles += count / 3;
+}
+
+static void panel(Batch *m, V a, V b, V c, V d, VColor color, int mat, float u, float v, float r,
+                  float t)
+{
+    Batch *cell = mesh_cell(m, vm(va(va(a, b), va(c, d)), .25f));
+    int first = ecs_vec_count(&cell->mesh.indices);
+    mesh_panel(cell, a, b, c, d, color, mat, u, v, r, t);
+    if (m->ranges && ecs_vec_count(&cell->mesh.indices) > first) {
+        if (cell->ranges != m->ranges || !ecs_vec_count(m->ranges)) {
+            cell->ranges = m->ranges;
+            cell->range = ecs_vec_count(m->ranges);
+            *ecs_vec_append_t(NULL, m->ranges, RouteRange) = (RouteRange){cell->entity, first, 0};
+        }
+        ecs_vec_get_t(m->ranges, RouteRange, cell->range)->end_index =
+            ecs_vec_count(&cell->mesh.indices);
+    }
 }
 
 static void quad(Batch *m, V a, V b, V c, V d, VColor col)
@@ -218,6 +293,18 @@ static void block(Batch *m, Frame f, float x, float y, float z, float w, float h
     quad(m, b, a, A, B, col);
     quad(m, a, d, D, A, col);
     quad(m, c, b, B, C, col);
+}
+
+static void trim_block(Batch *m, Frame f, float x, float y, float z, float w, float h,
+                       float depth, VColor col)
+{
+    if (!m->flat_trim) {
+        block(m, f, x, y, z, w, h, depth, col);
+        return;
+    }
+    V a = at(f, x - w / 2, y - h / 2, z + depth / 2);
+    V b = va(a, vm(f.d, w));
+    quad(m, a, b, va(b, up(h)), va(a, up(h)), col);
 }
 
 static void tube(Batch *m, V a, V b, float r, float s, VColor col, int sides)
@@ -314,19 +401,19 @@ static void lancet(Batch *m, Frame f, float w, float h, bool pointed)
             Frame a = local3(f, k * (w + bar) * .25f, h - rise, .059f);
             arch_trim(m, a, opening - edge, sub, sub, edge, .046f, edge * .55f, ArchRound, trim);
         }
-        block(m, f, 0, h * .5f, .055f, bar, h, .07f, trim);
+        trim_block(m, f, 0, h * .5f, .055f, bar, h, .07f, trim);
     } else {
         for (int k = -1; k <= 1; k += 2) {
-            block(m, f, k * w * .5f, h / 2, .06f, .098f, h, .14f, trim);
+            trim_block(m, f, k * w * .5f, h / 2, .06f, .098f, h, .14f, trim);
         }
         int panes = fmaxf(2, roundf(w / .44f));
         for (int j = 1; j < panes; j++) {
-            block(m, f, w * ((float)j / panes - .5f), h / 2, .046f, .048f, h, .07f, trim);
+            trim_block(m, f, w * ((float)j / panes - .5f), h / 2, .046f, .048f, h, .07f, trim);
         }
-        block(m, f, 0, h, .051f, w + .1f, .094f, .13f, trim);
-        block(m, f, 0, h / 2, .041f, w, .048f, .074f, trim);
+        trim_block(m, f, 0, h, .051f, w + .1f, .094f, .13f, trim);
+        trim_block(m, f, 0, h / 2, .041f, w, .048f, .074f, trim);
     }
-    block(m, f, 0, -.043f, .09f, w + .22f, .09f, .26f,
+    trim_block(m, f, 0, -.043f, .09f, w + .22f, .09f, .26f,
           pointed ? m->colors.board : m->colors.trim_color);
 }
 
@@ -355,6 +442,38 @@ static void publish(ecs_world_t *world, ecs_entity_t e, Batch *b, bool water)
         ecs_modified(world, e, Mesh3);
     } else {
         ecs_remove(world, e, Mesh3);
+    }
+    *b = (Batch){0};
+}
+
+static void publish_grid(Batch *b)
+{
+    MeshGrid *grid = b->grid;
+    ecs_world_t *w = grid->world;
+    if (!ecs_map_get(&grid->cells, 0)) {
+        ecs_remove(w, grid->root, Mesh3);
+    }
+    ecs_map_iter_t it = ecs_map_iter(&grid->cells);
+    while (ecs_map_next(&it)) {
+        Batch *cell = ecs_map_ptr(&it);
+        ecs_entity_t entity = cell->entity;
+        publish(w, entity, cell, false);
+        if (entity != grid->root && ecs_has(w, grid->root, Emissive)) {
+            if (ecs_owns(w, entity, Mesh3)) {
+                ecs_add_pair(w, entity, EcsIsA, grid->root);
+            } else {
+                ecs_remove_pair(w, entity, EcsIsA, grid->root);
+            }
+        }
+        ecs_os_free(cell);
+    }
+    ecs_map_fini(&grid->cells);
+    while (ecs_vec_count(grid->outputs) > grid->count) {
+        ecs_entity_t stale = *ecs_vec_last_t(grid->outputs, ecs_entity_t);
+        if (ecs_is_alive(w, stale)) {
+            ecs_delete(w, stale);
+        }
+        ecs_vec_remove_last(grid->outputs);
     }
     *b = (Batch){0};
 }

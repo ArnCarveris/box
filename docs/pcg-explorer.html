@@ -1,0 +1,756 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Box PCG Explorer</title>
+<style>
+:root {
+  color-scheme: light;
+  --paper: #f4f1e9;
+  --panel: #fcfaf5;
+  --ink: #222720;
+  --muted: #596154;
+  --line: #d9d7ca;
+  --accent: #51408a;
+  --tint: #ede8f7;
+  --green: #30483a;
+  --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.48 system-ui, sans-serif; }
+main { width: min(1320px, 100% - 64px); margin: 0 auto; padding-bottom: 35px; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 21px 0; border-bottom: 1px solid var(--line); }
+.brand { display: flex; gap: 11px; align-items: center; font-weight: 720; }
+.brand-mark { display: grid; place-items: center; width: 32px; height: 32px; color: white; background: var(--green); border-radius: 7px; font: 20px/1 var(--mono); }
+header a, .sources a { color: var(--green); text-underline-offset: 3px; }
+.intro { margin: 32px 0 26px; }
+h1 { margin: 0; font: 500 clamp(40px, 6vw, 76px)/0.99 Georgia, serif; letter-spacing: -.06em; }
+.intro p { margin: 10px 0 0; color: var(--muted); }
+.workspace { display: grid; grid-template-columns: minmax(0, 1fr) 340px; align-items: start; gap: 24px; }
+.stage-card, .inspector { min-width: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); overflow: hidden; }
+.stage-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 15px; flex-wrap: wrap; }
+button, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.scene-select { display: flex; align-items: center; gap: 8px; font-weight: 650; }
+select, .seed button { background: var(--panel); border: 1px solid var(--line); border-radius: 7px; min-height: 34px; padding: 4px 9px; }
+.seed { display: flex; align-items: center; gap: 8px; color: var(--muted); font: 12px var(--mono); }
+.seed button { font: 13px system-ui, sans-serif; color: var(--ink); }
+.viewport { background: #e7e9dc; position: relative; border-block: 1px solid var(--line); }
+canvas { display: block; width: 100%; aspect-ratio: 1.65; }
+.scene-key { position: absolute; left: 12px; top: 12px; border-radius: 6px; padding: 5px 8px; background: #f7f7edec; color: var(--green); font: 11px var(--mono); pointer-events: none; }
+.scene-key::before { content: "● "; color: var(--accent); }
+.stages { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; padding: 8px; }
+.stages button, .catalog button { border: 1px solid transparent; background: transparent; border-radius: 7px; }
+.stages button { min-height: 44px; padding: 4px; font-size: 13px; color: var(--muted); }
+.stages button span { display: block; font: 10px var(--mono); margin-bottom: 2px; }
+.stages button[aria-pressed=true], .catalog button[aria-pressed=true] { background: var(--tint); color: var(--accent); border-color: #d9cdef; }
+.stages button:hover, .catalog button:hover { border-color: var(--line); }
+.stage-foot { border-top: 1px solid var(--line); padding: 10px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 13px; }
+.stage-foot label { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+input { accent-color: var(--accent); }
+.inspector { padding: 18px; }
+h2 { margin: 0; font: 500 26px/1.1 Georgia, serif; letter-spacing: -.02em; }
+.detail h3 { margin: 5px 0 6px; font: 650 20px/1.2 var(--mono); color: var(--accent); }
+.detail p { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+.kind, .control output, .catalog h3 { font: 650 11px/1.3 var(--mono); color: var(--muted); }
+.control { margin: 12px 0; }
+.control label { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; font-size: 13px; font-weight: 650; }
+.control input { width: 100%; margin: 5px 0 0; }
+pre { margin: 12px 0 0; padding: 12px; background: #25362d; color: #edf2e6; border-radius: 8px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.56 var(--mono); }
+.catalog { margin-top: 19px; padding-top: 14px; border-top: 1px solid var(--line); }
+.catalog section { margin-top: 11px; }
+.catalog h3 { margin: 0 0 5px; }
+.catalog section div { display: flex; flex-wrap: wrap; gap: 3px; }
+.catalog button { padding: 4px 6px; min-height: 30px; font: 12px var(--mono); }
+.sources { display: flex; flex-wrap: wrap; gap: 5px 15px; margin-top: 17px; color: var(--muted); font-size: 13px; }
+@media (max-width: 960px) {
+  main { width: calc(100% - 32px); }
+  .workspace { grid-template-columns: minmax(0, 1fr) 280px; gap: 12px; }
+  .inspector { padding: 13px; }
+}
+@media (max-width: 740px) {
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+  .intro { margin: 23px 0 18px; }
+  .stage-foot { flex-wrap: wrap; }
+  .catalog button { min-height: 40px; }
+}
+@media (max-width: 420px) {
+  .stage-toolbar { padding: 8px; gap: 5px; }
+  .stage-toolbar label { font-size: 12px; }
+  .stage-toolbar select { font-size: 13px; }
+  .stages button { font-size: 11px; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="brand"><span class="brand-mark" aria-hidden="true">◇</span> Box / Procedural generation</div>
+    <a href="../include/box/pcg.h">Box API ↗</a>
+  </header>
+  <div class="intro">
+    <h1>PCG Explorer</h1>
+    <p>Step through a scene, then select a primitive to see how its inputs change the result.</p>
+  </div>
+  <div class="workspace">
+    <section class="stage-card" aria-label="Interactive scene">
+      <div class="stage-toolbar">
+        <label class="scene-select" for="preset">Scene
+          <select id="preset">
+            <option value="village">Riverside village</option>
+            <option value="outpost">Utility outpost</option>
+          </select>
+        </label>
+        <div class="seed"><span>Seed <output id="seed">31</output></span><button id="reseed" type="button">Next seed</button></div>
+      </div>
+      <div class="viewport">
+        <canvas id="view" role="img" aria-label="Isometric procedural scene"></canvas>
+        <span class="scene-key" id="key">Assembled scene</span>
+      </div>
+      <nav class="stages" id="stages" aria-label="Construction stages"></nav>
+      <div class="stage-foot">
+        <span id="stage-note" aria-live="polite"></span>
+        <label><input id="inspect" type="checkbox"> Highlight primitive</label>
+      </div>
+    </section>
+    <aside class="inspector" aria-label="Primitive reference">
+      <div class="detail">
+        <span class="kind" id="kind"></span>
+        <h3 id="name"></h3>
+        <p id="description"></p>
+        <div class="control" id="parameter">
+          <label for="value"><span id="parameter-name"></span><output id="value-label"></output></label>
+          <input id="value" type="range">
+        </div>
+        <pre><code id="example"></code></pre>
+      </div>
+      <nav class="catalog" id="catalog" aria-label="Primitives"><h2>Primitive catalog</h2></nav>
+    </aside>
+  </div>
+  <footer class="sources">
+    <span>Browser simulation with illustrative Flecs Script fragments.</span>
+    <a href="../include/box/pcg.h">Placement grammar</a>
+    <a href="../include/box/network.inl">Native network types</a>
+    <a href="geometry.md">Geometry reference</a>
+    <a href="../etc/scenes/pcg-medieval/cfg/kit.flecs">Medieval kit</a>
+  </footer>
+</main>
+<script>
+"use strict";
+
+const byId = id => document.getElementById(id);
+
+const stages = [
+  ["Site", "Start with a bounded region and an authored route."],
+  ["Layout", "Derive frontage lots, split off yards, grade the pads and stamp a surface."],
+  ["Placement", "Resolve paths, scatter candidates, and choose prefabs."],
+  ["Geometry", "Build the roofs, steps, profiles and meshes used by the prefabs."],
+  ["Assembly", "Resolve contacts and place details at typed sockets."]
+];
+
+const groups = {
+  "Rule and region": ["Area", "Rule", "Band", "Lots", "Split", "Inset", "Stamp", "Grade"],
+  "Placement": ["Scatter", "Cluster", "Along", "Choice", "Place", "When", "Kind", "At"],
+  "Native network": ["Network", "Contact", "Sockets"],
+  "Geometry": ["Path3D", "Profile2D", "Sweep", "Loft", "Lathe", "ProfileExtrusion", "Roof", "Arch", "ArchPanel", "Stairs", "SurfaceAttachment"]
+};
+
+const primitives = {};
+function primitive(name, stage, category, description, example, parameter) {
+  primitives[name] = {stage, category, description, example, parameter};
+}
+
+primitive("Area", 0, "Placement grammar", "Runs a rule over a region. An area can refer to a shape or use the shape on its own entity.", "box.terrain.Rectangle: {size: {VALUE, 70}}\npcg.Area: {rule: Scene, seed: SEED}", ["Site width", 78, 100, 100, 1, " m"]);
+primitive("Rule", 2, "Placement grammar", "Groups ordered productions. A production can emit another rule or a prefab.", "Scene {\n  pcg.Rule\n  cover { pcg.Scatter: {\n    density: 0.65, emit: Cover\n  } }\n}");
+primitive("Band", 1, "Placement grammar", "Selects a strip between two distances inside a region's edge. A rule can dress the strip independently.", "pcg.Band: {from: 0,\n  to: VALUE, emit: EdgeCover}", ["Band width", 2, 12, 5, 1, " m"]);
+primitive("Lots", 1, "Placement grammar", "Fits oriented rectangles along a road or region edge. Lots must stay in the region and clear the road and earlier lots.", "pcg.Lots: {along: [road],\n  width: {VALUE, VALUE}, gap: 2,\n  depth: {15, 15}, setback: 2,\n  emit: Lot}", ["Frontage width", 10, 24, 18, 1, " m"]);
+primitive("Split", 1, "Placement grammar", "Divides an oriented rectangle along its width or depth. Here the front becomes a building pad and the rest becomes a yard.", "pcg.Split: {axis: Depth, parts: [\n  {size: VALUE, emit: Pad},\n  {emit: Yard}\n]}", ["Pad depth", 5, 12, 9, 1, " m"]);
+primitive("Inset", 1, "Placement grammar", "Shrinks a region from its boundary. For rectangles, front, back and sides can receive additional setbacks.", "pcg.Inset: {margin: VALUE,\n  emit: Pad}", ["Margin", 0, 2.2, 1, 0.1, " m"]);
+primitive("Stamp", 1, "Placement grammar", "Emits a terrain area with a biome. Grass around a village pad and gravel around a utility pad can use the same operation.", "pcg.Stamp: {biome: SURFACE,\n  grow: VALUE, falloff: 1}", ["Stamp growth", 0, 2, 0.4, 0.1, " m"]);
+primitive("Grade", 1, "Placement grammar", "Shapes terrain before dressing. The preview raises each pad so later geometry can sit on it.", "pcg.Grade: {op: ModifierFlatten,\n  target: TargetGround,\n  height: VALUE, falloff: 2}", ["Pad height", 0, 3, 0.7, 0.1, " m"]);
+primitive("Scatter", 2, "Placement grammar", "Proposes deterministic points over a region. Box uses density and spacing, while the seed keeps a layout repeatable.", "pcg.Scatter: {density: VALUE,\n  spacing: 3, seed: SEED,\n  emit: Cover}", ["Points per 100 m²", 0.15, 1.45, 0.65, 0.05, ""]);
+primitive("Cluster", 2, "Placement grammar", "Generates multiple points around an existing point. Use it for groves, rubble piles or grouped props.", "pcg.Cluster: {count: {2, 3},\n  radius: VALUE, emit: Cover}", ["Cluster radius", 1, 6, 3, 0.5, " m"]);
+primitive("Along", 2, "Placement grammar", "Follows an edge or open path. It can place at a fixed spacing, fit items end to end or emit joints.", "pcg.Along: {spacing: VALUE,\n  items: [{EdgeProp, 0, 1}]}", ["Path spacing", 3, 12, 7, 1, " m"]);
+primitive("Choice", 2, "Placement grammar", "Chooses one rule or prefab by weight. Change the mix of tall and low cover without moving the candidate points.", "pcg.Choice: {options: [\n  {TallCover, VALUE},\n  {LowCover, 35}\n]}", ["Tall cover weight", 1, 100, 65, 1, ""]);
+primitive("Place", 2, "Placement grammar", "Places a prefab instance at a point. The scale range, orientation and kind tags can vary independently of the geometry.", "pcg.Place: {items: [{Cover, 1}],\n  scale: {0.75, VALUE}}", ["Maximum scale", 0.8, 2, 1.15, 0.05, "×"]);
+primitive("When", 2, "Placement grammar", "Filters a production by terrain, chance or distance to a kind. Here candidates near the road are rejected.", "pcg.When: {relations: [\n  {kind: road, min: VALUE}\n]}", ["Road clearance", 1, 14, 5, 1, " m"]);
+primitive("Kind", 2, "Placement grammar", "Turns a tag into a distance target. A relation measures from the object's disc, whose radius is set by the kind.", "Depot { pcg.Kind: {radius: VALUE} }\npcg.When: {relations: [\n  {kind: Depot, min: 2}\n]}", ["Building kind radius", 1, 10, 4, 1, " m"]);
+primitive("At", 4, "CPU socket placement", "Emits prefabs at sockets from another entity. It can apply their yaw and scale by socket width and height.", "pcg.At: {source: network,\n  kind: entrySlot, emit: Fixture,\n  orient: true, stretch: true}");
+primitive("Network", 4, "Native architectural solver", "Reads authored sites, solves relationships and publishes meshes, matches and sockets. A village gate and crossing are examples of built-in behaviors.", "pcg.Network: {rule: contacts,\n  finish: palette, terrain: ground,\n  sites: [\n    {id: 1, kind: Gable, width: 6,\n     depth: 5, height: 3}\n  ]}");
+primitive("Contact", 4, "Native architectural solver", "Tunes a built-in site interaction. A crossing can cut an opening where a strip meets a barrier.", "pcg.Contact: {op: CutOpening,\n  from: Barrier, to: Strip,\n  clearance: VALUE}", ["Opening clearance", 0, 3, 0.7, 0.1, " m"]);
+primitive("Sockets", 4, "Shared attachment data", "Stores typed attachment points with stable IDs, position, yaw, width and height. A network or another producer can supply them.", "pcg.Sockets: {points: [{\n  id: 42, kind: entrySlot,\n  position: {8, 2, 12}, yaw: 0,\n  width: 1, height: 1\n}]}");
+primitive("Path3D", 0, "Geometry", "An editable 3D route that can drive a sweep or path placement. Change the bend to see the downstream layout move.", "Path3D: {start: {0, 0, 35},\n  segments: [{kind: CubicBezier,\n  control1: {28, 0, 42},\n  control2: {65, 0, BEND_Z},\n  end: {100, 0, 35}}]}", ["Bend strength", 0, 11, 6, 1, " m"]);
+primitive("Profile2D", 3, "Geometry", "Defines a closed cross section with optional holes. The same shape can be swept, extruded or used as a loft section.", "roadOutline {\n  Path2D: {start: {0, 0}, closed: true,\n    segments: [{end: {VALUE, 0}},\n      {end: {VALUE, 0.15}},\n      {end: {0, 0.15}}]}\n}\nroadProfile { Profile2D: {outer: roadOutline} }", ["Profile width", 4, 11, 6, 0.5, " m"]);
+primitive("Sweep", 3, "Geometry", "Carries a profile or open contour along a Path3D. A road ribbon, pipe and handrail can use the same operation.", "Sweep: {path: road,\n  contour: roadSection,\n  scale: {VALUE, 1}, rings: 64}", ["Profile scale", 0.65, 1.6, 1, 0.05, "×"]);
+primitive("Loft", 3, "Geometry", "Connects corresponding rings on two or more sections. The same operation can taper a tank, tower or canopy.", "Loft: {sections: [\n  {profile: ring},\n  {profile: ring, offset: {0, 6, 0},\n  scale: {VALUE, VALUE}}\n]}", ["Top scale", 0.25, 1.2, 0.65, 0.05, "×"]);
+primitive("Lathe", 3, "Geometry", "Revolves a radius-height profile around Y. Vary the segment count to see the facets of a round well or tank.", "Lathe: {profile: vesselProfile,\n  segments: VALUE, rings: 24}", ["Radial segments", 5, 32, 16, 1, ""]);
+primitive("ProfileExtrusion", 3, "Geometry", "Extends a closed profile along Y. A predefined footprint can become a solid wall or platform.", "ProfileExtrusion: {profile: deckOutline,\n  depth: VALUE, cap_start: true,\n  cap_end: true}", ["Platform depth", 0.2, 3, 0.7, 0.1, " m"]);
+primitive("Roof", 3, "Geometry", "Generates a roof over three to six strictly convex corners. A footprint, form and pitch define the geometry.", "Roof: {form: RoofGable,\n  footprint: [{-3, -2}, {3, -2},\n    {3, 2}, {-3, 2}], pitch: VALUE}", ["Pitch", 0.15, 1.1, 0.6, 0.05, " rad"]);
+primitive("Arch", 3, "Geometry", "Creates a block with an opening. Its opening can also serve as the dimensions for a matching panel.", "Arch: {x: 4, y: 4, z: 0.8,\n  opening: VALUE, style: ArchRound}", ["Opening fraction", 0.2, 0.8, 0.56, 0.02, ""]);
+primitive("ArchPanel", 3, "Geometry", "Fills an arch opening. Start and end slice the panel to make leaves for a gate or door.", "ArchPanel: {x: 2.2, y: 3, z: 0.15,\n  start: 0, end: VALUE,\n  style: ArchRound}", ["Panel end", 0.15, 1, 0.5, 0.05, ""]);
+primitive("Stairs", 3, "Geometry", "Generates equal steps between two elevations. Here they connect the road-side approach to the pad.", "Stairs: {x: 2.5, y: 1.5, z: 3,\n  steps: VALUE}", ["Steps", 2, 12, 5, 1, ""]);
+primitive("SurfaceAttachment", 3, "Geometry", "Samples a parametric surface by region and UV, then follows its position, normal and tangent as it changes.", "SurfaceAttachment: {target: vessel,\n  region: SurfaceOuter,\n  u: VALUE, v: 0.5}", ["Surface U", 0, 1, 0.25, 0.05, ""]);
+
+const state = {
+  preset: "village",
+  stage: 4,
+  selected: "Scatter",
+  inspect: false,
+  seed: 31,
+  values: Object.fromEntries(Object.entries(primitives).filter(([, item]) => item.parameter).map(([name, item]) => [name, item.parameter[3]]))
+};
+
+const palettes = {
+  village: {
+    land: "#a7bb83", light: "#b2c58e", edge: "#7f9260", soil: "#756449", front: "#8e7a56",
+    road: "#d9ba85", roadEdge: "#b79a64", stamp: "#bfcc93", pad: "#d6c49b",
+    wall: "#f3dfb8", wallSide: "#dbc19a", roof: "#aa5848", roofSide: "#783f3b",
+    window: "#48554b", trim: "#815d41", foliage: ["#4f7148", "#688852", "#80964f"],
+    water: "#7bacac", waterEdge: "#d4d6a1", metal: "#ae8a59", lid: "#c5a276"
+  },
+  outpost: {
+    land: "#bba382", light: "#c6b091", edge: "#9b8165", soil: "#765e49", front: "#997a60",
+    road: "#777c79", roadEdge: "#9a9588", stamp: "#afada0", pad: "#d4c7ad",
+    wall: "#e2d9c5", wallSide: "#afb4ad", roof: "#618187", roofSide: "#47656b",
+    window: "#273d46", trim: "#557276", foliage: ["#687954", "#7d8a5c", "#94915e"],
+    water: "#85a4a4", waterEdge: "#c9b699", metal: "#8c9fa1", lid: "#c4d2cd"
+  }
+};
+
+const canvas = byId("view");
+const ctx = canvas.getContext("2d");
+const brandInk = "#493477";
+const val = name => state.values[name];
+const selected = (...names) => names.includes(state.selected);
+const focus = (...names) => state.inspect && selected(...names);
+const village = () => state.preset === "village";
+
+function random(index, channel) {
+  let hash = Math.imul((index + 1) ^ (state.seed * 7919), 0x45d9f3b) ^ Math.imul(channel + 1, 0x27d4eb2d);
+  hash = Math.imul(hash ^ (hash >>> 16), 0x45d9f3b);
+  return ((hash ^ (hash >>> 16)) >>> 0) / 4294967296;
+}
+
+function roadZ(x) {
+  return 34 + val("Path3D") * Math.sin(x * 0.066 - 0.6);
+}
+
+function project([x, y, z]) {
+  return [359 + 4.32 * (x - 50) - 3.02 * (z - 35), 238 + 1.63 * (x - 50) + 2.12 * (z - 35) - 5.5 * y];
+}
+
+function polygon(points, fill, stroke, width = 1, closed = true) {
+  ctx.beginPath();
+  points.map(project).forEach(([x, y], index) => index ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+  if (closed) ctx.closePath();
+  if (fill) {
+    ctx.fillStyle = fill;
+    ctx.fill();
+  }
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+}
+
+function rect(x, z, width, depth, y = 0) {
+  return [[x, y, z], [x + width, y, z], [x + width, y, z + depth], [x, y, z + depth]];
+}
+
+function box(x, z, width, depth, y, height, top, side, front) {
+  const lower = rect(x, z, width, depth, y);
+  const upper = rect(x, z, width, depth, y + height);
+  polygon([lower[1], lower[2], upper[2], upper[1]], side);
+  polygon([lower[2], lower[3], upper[3], upper[2]], front);
+  polygon(upper, top);
+}
+
+function point(x, y, z, radius, fill, stroke) {
+  const [px, py] = project([x, y, z]);
+  ctx.beginPath();
+  ctx.arc(px, py, radius, 0, Math.PI * 2);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+  }
+}
+
+function ring(x, y, z, radius, sides = 32) {
+  return Array.from({length: sides}, (_, i) => {
+    const angle = i * Math.PI * 2 / sides;
+    return [x + Math.cos(angle) * radius, y, z + Math.sin(angle) * radius];
+  });
+}
+
+function ribbon(width, zAt, center, start = 0, end = val("Area")) {
+  const count = 36;
+  const a = [], b = [];
+  for (let i = 0; i <= count; i++) {
+    const x = start + (end - start) * i / count;
+    const z = zAt(x);
+    a.push([x, center, z - width / 2]);
+    b.push([x, center, z + width / 2]);
+  }
+  return a.concat(b.reverse());
+}
+
+function terrain(p, width, roadWidth) {
+  box(0, 0, width, 70, -4, 4, p.land, p.soil, p.front);
+  for (let x = 0; x < width; x += 5) {
+    const end = Math.min(width, x + 5);
+    polygon([[x, -1.6, 70], [end, -1.6, 70]], null, "#baa17666", 0.65, false);
+  }
+  for (let index = 0; index < 920; index++) {
+    const x = random(index, 31) * width;
+    const z = random(index, 33) * 69.8;
+    point(x, 0.015, z, 0.5 + random(index, 34) * 1.2, index % 2 ? "#fcf9e921" : "#41502c19");
+  }
+  if (state.stage > 0) {
+    const stream = x => 59 + 3.3 * Math.sin(x * 0.081 + 1.1);
+    polygon(ribbon(village() ? 9 : 6, stream, 0.03), p.waterEdge);
+    polygon(ribbon(village() ? 7 : 4, stream, 0.055), p.water);
+    for (let i = 1; i < width; i += 3.4) {
+      const z = stream(i) + (random(i | 0, 17) - 0.5) * 3;
+      polygon([[i, 0.09, z], [Math.min(width, i + 1.8), 0.09, z]], null, "#e0f4e077", 0.8, false);
+    }
+    polygon(ribbon(roadWidth + 0.9, roadZ, 0.08), p.roadEdge);
+    polygon(ribbon(roadWidth, roadZ, 0.1), p.road);
+  }
+  if (state.stage < 2 || focus("Path3D", "Sweep", "Profile2D", "Along", "When")) {
+    const center = ribbon(0, roadZ, 0.21).slice(0, 37);
+    ctx.setLineDash(state.stage === 0 ? [6, 4] : [4, 5]);
+    polygon(center, null, state.stage > 1 && !village() ? "#fff7c7" : brandInk, 1.5, false);
+    ctx.setLineDash([]);
+  }
+  if (focus("When")) {
+    polygon(ribbon(roadWidth + 2 * val("When"), roadZ, 0.24), "#65509933", brandInk);
+  }
+  if (focus("Area") || focus("Band") || state.stage === 0) {
+    polygon(rect(0, 0, width, 70, 0.19), null, brandInk, 1.8);
+  }
+  if (focus("Band")) {
+    const b = val("Band");
+    for (const edge of [rect(0, 0, width, b, 0.2), rect(0, 70 - b, width, b, 0.2),
+      rect(0, b, b, 70 - b * 2, 0.2), rect(width - b, b, b, 70 - b * 2, 0.2)]) {
+      polygon(edge, "#7356af55", brandInk);
+    }
+  }
+}
+
+function lots(width, roadWidth) {
+  const output = [];
+  const lotWidth = val("Lots");
+  for (let start = 5; start + lotWidth < width - 3; start += lotWidth + 2) {
+    const x = start + lotWidth / 2;
+    const z = Math.min(roadZ(start), roadZ(x), roadZ(start + lotWidth)) - roadWidth / 2 - 2 - 15;
+    const margin = val("Inset");
+    const padDepth = val("Split");
+    output.push({x, z, start, width: lotWidth, margin, y: val("Grade"), pad: z + 15 - padDepth, padDepth});
+  }
+  return output;
+}
+
+function drawLot(lot, p) {
+  const {x, z, start, width, margin, pad, padDepth, y} = lot;
+  const growth = val("Stamp");
+  polygon(rect(start - growth, z - growth, width + growth * 2, 15 + growth * 2, 0.26),
+    p.stamp, focus("Stamp", "Lots") || state.stage === 1 ? brandInk : null);
+  if (focus("Split", "Inset") || state.stage === 1) {
+    polygon(rect(start, pad, width, padDepth, 0.29), null, brandInk);
+  }
+  box(start + margin, pad + margin, width - 2 * margin, padDepth - 2 * margin, 0.28, y + 0.05,
+    p.pad, p.edge, p.roadEdge);
+  if (focus("Grade", "Inset")) {
+    polygon(rect(start + margin, pad + margin, width - 2 * margin, padDepth - 2 * margin, y + 0.34),
+      null, brandInk, 1.7);
+  }
+  if (focus("Lots")) point(x, 0.3, z + 4, 2.4, brandInk);
+}
+
+function cover(width, roadWidth, plots) {
+  const candidates = [];
+  const accepted = [];
+  const radius = val("Cluster");
+  const useClusters = selected("Cluster");
+  for (let i = 0; i < 350; i++) {
+    if (random(i, 2) > val("Scatter") / 5.7) continue;
+    const x = 2 + random(i, 0) * (width - 4);
+    const z = 1.5 + random(i, 1) * 67;
+    const count = useClusters ? 3 : 1;
+    for (let slot = 0; slot < count; slot++) {
+      const index = i * 3 + slot;
+      const angle = random(index, 11) * Math.PI * 2;
+      const radiusAt = slot ? radius * (0.5 + random(index, 13) * 0.5) : 0;
+      const px = x + Math.cos(angle) * radiusAt;
+      const pz = z + Math.sin(angle) * radiusAt;
+      if (px < 0.5 || px > width - 0.5 || pz < 0.5 || pz > 69.5) continue;
+      const fromStream = Math.abs(pz - (59 + 3.3 * Math.sin(px * 0.081 + 1.1)));
+      if (fromStream < (village() ? 5 : 3.5)) continue;
+      const inLot = plots.some(lot => px > lot.start - 1 && px < lot.start + lot.width + 1 && pz > lot.z - 1 && pz < lot.z + 16);
+      const inKind = plots.some(lot => Math.hypot(lot.x - px, lot.pad + lot.padDepth / 2 - pz) < val("Kind") + 2);
+      const alongRoad = Math.abs(roadZ(px) - pz) < roadWidth / 2 + val("When");
+      const spaced = accepted.some(other => Math.hypot(px - other.x, pz - other.z) < 2.3);
+      const keep = !inLot && !inKind && !alongRoad && !spaced;
+      const item = {
+        x: px, z: pz, keep, parent: slot === 0,
+        scale: 0.75 + random(index, 4) * (val("Place") - 0.75),
+        tall: random(index, 5) < val("Choice") / (val("Choice") + 35)
+      };
+      candidates.push(item);
+      if (keep) accepted.push(item);
+    }
+  }
+  return {candidates, accepted};
+}
+
+function marker(p, x, z, slot) {
+  const y = 0.17;
+  const top = village() ? p.trim : "#e4bd62";
+  if (slot % 2 && village()) {
+    box(x - 0.14, z - 0.14, 0.28, 0.28, y, 1.5, top, top, p.roofSide);
+  } else {
+    box(x - 0.26, z - 0.26, 0.52, 0.52, y, 1.1, top, p.trim, top);
+    box(x - 0.3, z - 0.3, 0.6, 0.6, 0.83, 0.18, p.wall, p.trim, p.wall);
+  }
+}
+
+function tree(p, item) {
+  const {x, z, tall, scale} = item;
+  const height = (tall ? (village() ? 4.6 : 2.15) : 1.65) * scale;
+  const radius = (tall && village() ? 1.55 : 1) * scale;
+  polygon(ring(x + 0.75 * scale, 0.06, z - 0.4, radius, 8), "#34423230");
+  if (tall) box(x - 0.16, z - 0.16, 0.32, 0.32, 0.1, height * 0.6, p.trim, p.trim, p.front);
+  const base = height * (tall ? 0.50 : 0.3);
+  const perimeter = ring(x, base, z, radius, 7);
+  const peak = [x - 0.16, height, z];
+  for (let i = 0; i < perimeter.length; i++) {
+    polygon([perimeter[i], perimeter[(i + 1) % perimeter.length], peak], p.foliage[i % 3]);
+  }
+  if (focus("Choice", "Place")) point(x, height + 0.5, z, tall ? 2.8 : 2, "#fff9ee", brandInk);
+}
+
+function cylinder(p, x, z, bottom, height, radius, topScale, segments) {
+  const a = ring(x, bottom, z, radius, segments);
+  const b = ring(x, bottom + height, z, radius * topScale, segments);
+  const ordered = a.map((_, i) => i).sort((i, j) => {
+    const depth = k => (a[k][0] + a[(k + 1) % segments][0]) * 1.63 + (a[k][2] + a[(k + 1) % segments][2]) * 2.12;
+    return depth(i) - depth(j);
+  });
+  for (const i of ordered) {
+    const next = (i + 1) % segments;
+    polygon([a[i], a[next], b[next], b[i]], i < segments / 2 ? p.metal : p.roofSide);
+  }
+  polygon(b, p.lid, focus("Loft", "Lathe") ? brandInk : null);
+}
+
+function building(p, lot, index) {
+  const {x, pad, padDepth, margin, y, width} = lot;
+  const w = Math.min(width - 2 * margin - 1, village() ? 8.8 : 11.8);
+  const d = Math.max(0.5, padDepth - 2 * margin - 0.7) * 0.83;
+  const z = pad + margin + 0.2;
+  const front = z + d;
+  const h = (village() ? 3.5 : 3.8) + random(index, 7) * 1.9;
+  const ground = y + 0.36;
+  const sx = x - w / 2;
+  if (state.stage === 2) {
+    polygon(rect(sx, z, w, d, ground), "#65509933", brandInk, 1.4);
+    point(x, ground, z + d / 2, 3.2, "#fff9ee", brandInk);
+    return;
+  }
+  polygon(rect(sx + 0.5, z, w, d + 0.75, ground - 0.02), "#46463133");
+  box(sx, z, w, d, ground, h, p.wall, p.wallSide, p.wall);
+  if (village() || selected("Roof")) {
+    const low = ground + h;
+    const ridge = low + Math.tan(val("Roof")) * d / 2;
+    const ext = 0.41;
+    const left = sx - ext;
+    const right = sx + w + ext;
+    const near = front + ext;
+    const middle = z + d / 2;
+    polygon([[left, low, z - ext], [right, low, z - ext], [right, ridge, middle], [left, ridge, middle]], p.roofSide);
+    polygon([[sx + w, low, z], [sx + w, low, front], [sx + w, ridge, middle]], p.wallSide);
+    polygon([[left, ridge, middle], [right, ridge, middle], [right, low, near], [left, low, near]],
+      p.roof, focus("Roof") ? brandInk : p.roofSide, 1.3);
+    for (let line = 1; line < 5; line++) {
+      const k = line / 5;
+      const lineY = ridge + (low - ridge) * k;
+      const lineZ = middle + (near - middle) * k;
+      polygon([[left, lineY, lineZ], [right, lineY, lineZ]], null, p.roofSide, 0.55, false);
+    }
+    box(x + w * 0.24, middle - 0.75, 0.63, 0.68, ridge - 0.65, 1.5, p.wallSide, p.roofSide, p.trim);
+  } else {
+    box(sx - 0.22, z - 0.22, w + 0.44, d + 0.44, ground + h, 0.38, p.roof, p.roofSide, p.roof);
+    box(sx + w * 0.64, z + d * 0.24, w * 0.23, d * 0.5, ground + h + 0.38, 0.6, p.lid, p.roofSide, p.metal);
+  }
+  for (const offset of [-0.33, 0.33]) {
+    const pane = x + offset * w - 0.38;
+    box(pane, front, 0.76, 0.09, ground + h * 0.46, 0.86, p.trim, p.window, p.window);
+    box(pane - 0.13, front, 1.02, 0.23, ground + h * 0.46 - 0.08, 0.1, p.trim, p.trim, p.trim);
+  }
+  const frontZ = front + 0.04;
+  const door = 1.5;
+  if (selected("Arch", "ArchPanel")) {
+    const half = door * val("Arch");
+    const archY = t => ground + 1.7 + Math.sqrt(Math.max(0, 1 - t * t)) * 0.76;
+    const arch = Array.from({length: 21}, (_, i) => {
+      const t = i / 10 - 1;
+      return [x + t * half, archY(t), frontZ];
+    });
+    polygon([[x - half, ground, frontZ], ...arch, [x + half, ground, frontZ]], p.window,
+      focus("Arch", "ArchPanel") ? brandInk : null);
+    if (selected("ArchPanel")) {
+      const slice = val("ArchPanel") * 2 - 1;
+      const last = [x + slice * half, archY(slice), frontZ + 0.015];
+      polygon([[x - half, ground, frontZ], ...arch.filter(vertex => vertex[0] < last[0]), last,
+        [last[0], ground, last[2]]], p.metal, focus("ArchPanel") ? brandInk : null);
+    }
+  } else {
+    box(x - door * 0.5, frontZ, door, 0.1, ground, 2.18, p.trim, p.window, p.window);
+  }
+  if (state.stage >= 3) {
+    const steps = val("Stairs");
+    for (let step = 0; step < steps; step++) {
+      const height = ground * (steps - step) / steps;
+      box(x - door * 0.68, front + step * 0.32, door * 1.36, 0.32, 0.13,
+        Math.max(0.035, height - 0.13), p.pad, p.roadEdge, p.wallSide);
+    }
+  }
+  if (state.stage === 4) {
+    for (const side of [-1, 1]) {
+      const socketX = x + side * 1.22;
+      box(socketX - 0.12, front + 0.12, 0.24, 0.27, ground + 1.64, 0.32, "#f4df9b", p.trim, "#f5d583");
+      if (focus("At", "Sockets", "Network")) {
+        point(socketX, ground + 1.82, front + 0.42, 4.2, "#fff7ee", brandInk);
+      }
+    }
+  }
+}
+
+function crossing(p, x, roadWidth) {
+  const z = roadZ(x);
+  const lineWidth = 0.7;
+  const clearance = roadWidth / 2 + val("Contact");
+  const top = village() ? p.pad : p.metal;
+  for (let along = 6; along < 53; along += 2) {
+    if (Math.abs(along - z) <= clearance) continue;
+    box(x - lineWidth / 2, along, lineWidth, 2.02, 0.14, village() ? 1.75 : 1.1, top, p.roadEdge, p.front);
+    if (village() && along % 4 === 2) {
+      box(x - 0.39, along, 0.78, 0.92, 1.88, 0.55, top, p.roadEdge, p.front);
+    }
+  }
+  if (focus("Contact", "Network")) {
+    polygon(rect(x - 1.2, z - clearance, 2.4, clearance * 2, 0.32), "#7356af55", brandInk, 1.6);
+  }
+}
+
+function draw() {
+  const width = val("Area");
+  const p = palettes[state.preset];
+  const roadWidth = val("Profile2D") * val("Sweep");
+  const cssWidth = canvas.clientWidth;
+  if (!cssWidth) return;
+  const ratio = Math.min(devicePixelRatio || 1, 2);
+  canvas.width = Math.round(cssWidth * ratio);
+  canvas.height = Math.round(canvas.clientHeight * ratio);
+  ctx.setTransform(canvas.width / 720, 0, 0, canvas.height / 436, 0, 0);
+  ctx.lineJoin = "round";
+  terrain(p, width, roadWidth);
+  if (state.stage === 0) {
+    for (let x = 0; x <= width; x += width / 4) point(x, 0.28, roadZ(x), 3.6, "#fff9ee", brandInk);
+    return;
+  }
+
+  const plots = lots(width, roadWidth);
+  plots.forEach(lot => drawLot(lot, p));
+  if (state.stage < 2) return;
+  if (!village() && state.stage >= 3) {
+    for (let x = 2; x < width - 2; x += 3.5) {
+      polygon([[x, 0.13, roadZ(x)], [x + 1.5, 0.13, roadZ(x + 1.5)]], null, "#eece84", 1.2, false);
+    }
+  }
+
+  const {candidates, accepted} = cover(width, roadWidth, plots);
+  const objects = plots.map((lot, index) => ({
+    depth: 1.63 * lot.x + 2.12 * (lot.pad + lot.padDepth),
+    draw: () => building(p, lot, index)
+  }));
+
+  if (state.stage >= 3) {
+    const x = Math.min(width - 8, 74);
+    const z = 49;
+    const r = village() ? 2.6 : 3.1;
+    objects.push({depth: 1.63 * x + 2.12 * z, draw: () => {
+      if (selected("ProfileExtrusion")) {
+        box(x - 4, z - 2, 8, 4, 0.14, val("ProfileExtrusion"), p.pad, p.edge, p.roadEdge);
+      }
+      const bottom = selected("ProfileExtrusion") ? val("ProfileExtrusion") + 0.14 : 0.14;
+      const h = village() ? 2.4 : 5.8;
+      cylinder(p, x, z, bottom, h, r, selected("Loft") ? val("Loft") : 0.94, val("Lathe"));
+      if (selected("SurfaceAttachment")) {
+        const a = val("SurfaceAttachment") * 2 * Math.PI;
+        const sx = x + Math.cos(a) * r;
+        const sz = z + Math.sin(a) * r;
+        point(sx, bottom + h / 2, sz, 4.7, "#fff9ee", brandInk);
+        polygon([[sx, bottom + h / 2, sz], [sx + Math.cos(a) * 2, bottom + h / 2, sz + Math.sin(a) * 2]],
+          null, brandInk, 1.7, false);
+      }
+    }});
+  }
+
+  for (let x = 3, i = 0; x < width - 1; x += val("Along"), i++) {
+    const z = roadZ(x) + roadWidth / 2 + 0.65;
+    objects.push({depth: 1.63 * x + 2.12 * z, draw: () => {
+      if (state.stage >= 3) marker(p, x, z, i);
+      if (focus("Along") || state.stage === 2) point(x, 0.2, z, 2.7, "#fff9ee", brandInk);
+    }});
+  }
+
+  for (const item of accepted) {
+    objects.push({depth: 1.63 * item.x + 2.12 * item.z, draw: () => {
+      if (state.stage > 2) tree(p, item);
+      if (state.stage === 2 || focus("Scatter", "Cluster", "Rule")) {
+        const size = selected("Place") ? 3 * item.scale : item.tall && selected("Choice") ? 4 : item.parent ? 2.7 : 1.9;
+        const fill = item.tall && selected("Choice") ? p.foliage[0] : "#fff9ee";
+        point(item.x, 0.23, item.z, size, fill, brandInk);
+      }
+    }});
+  }
+
+  if (state.stage === 4) {
+    const x = plots.at(-1).start - 1;
+    objects.push({depth: 1.63 * x + 2.12 * roadZ(x), draw: () => crossing(p, x, roadWidth)});
+  }
+
+  objects.sort((a, b) => a.depth - b.depth).forEach(object => object.draw());
+  if (focus("When", "Kind")) {
+    for (const item of candidates.filter(item => !item.keep)) {
+      point(item.x, 0.3, item.z, 2.5, "#bd665c", "#fff9ee");
+    }
+  }
+  if (focus("Kind")) {
+    for (const lot of plots) polygon(ring(lot.x, lot.y + 0.44, lot.pad + lot.padDepth / 2, val("Kind")), null, brandInk, 1.5);
+  }
+}
+
+function examples() {
+  const entry = primitives[state.selected];
+  byId("example").textContent = entry.example.replaceAll("VALUE", val(state.selected))
+    .replaceAll("SEED", state.seed)
+    .replaceAll("BEND_Z", 35 - val("Path3D"))
+    .replaceAll("SURFACE", village() ? "yard_grass" : "yard_gravel");
+}
+
+function update() {
+  const entry = primitives[state.selected];
+  const stage = stages[state.stage];
+  byId("kind").textContent = entry.category;
+  byId("name").textContent = entry.category === "Geometry" ? state.selected : "pcg." + state.selected;
+  byId("description").textContent = entry.description;
+  byId("seed").value = state.seed;
+  byId("inspect").checked = state.inspect;
+  byId("key").textContent = state.inspect ? byId("name").textContent : state.stage === 4 ? "Assembled scene" : stage[0];
+  byId("stage-note").textContent = stage[1];
+  canvas.setAttribute("aria-label", byId("preset").selectedOptions[0].textContent + ". " + stage[1] +
+    (state.inspect ? " Highlighted primitive: " + state.selected + "." : ""));
+  document.querySelectorAll("[data-stage]").forEach(button => {
+    button.setAttribute("aria-pressed", Number(button.dataset.stage) === state.stage);
+  });
+  document.querySelectorAll("[data-primitive]").forEach(button => {
+    button.setAttribute("aria-pressed", button.dataset.primitive === state.selected);
+  });
+  byId("parameter").hidden = !entry.parameter;
+  if (entry.parameter) {
+    const [label, min, max, , step, unit] = entry.parameter;
+    const input = byId("value");
+    input.min = min;
+    input.max = max;
+    input.step = step;
+    input.value = val(state.selected);
+    byId("parameter-name").textContent = label;
+    byId("value-label").value = input.value + unit;
+  }
+  examples();
+  draw();
+}
+
+stages.forEach(([label], index) => {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.dataset.stage = index;
+  const number = document.createElement("span");
+  number.textContent = "0" + (index + 1);
+  number.setAttribute("aria-hidden", "true");
+  button.append(number, label);
+  button.addEventListener("click", () => {
+    state.stage = index;
+    if (index < primitives[state.selected].stage) state.inspect = false;
+    update();
+  });
+  byId("stages").append(button);
+});
+
+for (const [label, names] of Object.entries(groups)) {
+  const section = document.createElement("section");
+  const title = document.createElement("h3");
+  const buttons = document.createElement("div");
+  title.textContent = label;
+  for (const name of names) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.primitive = name;
+    button.textContent = name;
+    button.addEventListener("click", () => {
+      state.selected = name;
+      state.stage = primitives[name].stage;
+      state.inspect = true;
+      update();
+      if (matchMedia("(max-width: 740px)").matches && !button.matches(":focus-visible")) {
+        byId("preset").closest(".stage-card").scrollIntoView({block: "start"});
+      }
+    });
+    buttons.append(button);
+  }
+  section.append(title, buttons);
+  byId("catalog").append(section);
+}
+
+byId("value").addEventListener("input", event => {
+  state.values[state.selected] = event.target.valueAsNumber;
+  const {stage, parameter} = primitives[state.selected];
+  if (state.stage < stage) {
+    state.stage = stage;
+    update();
+    return;
+  }
+  byId("value-label").value = event.target.value + parameter[5];
+  examples();
+  draw();
+});
+
+byId("preset").addEventListener("change", event => {
+  state.preset = event.target.value;
+  update();
+});
+
+byId("inspect").addEventListener("change", event => {
+  state.inspect = event.target.checked;
+  if (state.inspect) state.stage = Math.max(state.stage, primitives[state.selected].stage);
+  update();
+});
+
+byId("reseed").addEventListener("click", () => {
+  state.seed++;
+  update();
+});
+
+new ResizeObserver(draw).observe(canvas);
+update();
+</script>
+</body>
+</html>

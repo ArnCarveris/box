@@ -1,0 +1,179 @@
+include cfg/marches-stage
+include cfg/kit
+include cfg/marches-camera
+
+using box.transform
+using box.camera
+using box.view
+using box.material
+using box.light
+using box.geometry
+using box.world.pcg
+using box.app
+using flecs.script.math
+
+streetscape {
+  windows { Contact: {op: RepeatBays, from: Gable, spacing: 3.2, width: 0.83, height: 1.15} }
+  timber { Contact: {op: FitFrame, spacing: 2.3} }
+}
+construction {
+  tiles { Contact: {op: TileSurface, width: 0.43, height: 0.42, spacing: 0.34, offset: 0.065, clearance: 0.026, threshold: 0.35, seed: 47} }
+  canopies { Contact: {op: FillVolume, from: Marker, count: 5, spacing: 28, width: 0.31, height: 0.38, threshold: 0.25, offset: 0.078, seed: 727} }
+}
+linden { Finish: {wall: {132, 153, 70}, frame: {88, 56, 42}, accent: {175, 187, 81}} }
+elm { Finish: {wall: {77, 113, 68}, frame: {82, 62, 41}, accent: {100, 128, 68}} }
+
+camera {
+  Position: {-31, 35, 42}
+  Rotation: {-0.59, -0.63, 0}
+  Camera: {ortho: true, ortho_height: 38, near_: 0.1, far_: 180}
+}
+view {
+  View: {
+    camera: camera, clear: {enabled: true, color: {209, 226, 234, 255}},
+    shadows: {enabled: true, cascades: 2, resolution: 2048, max_distance: 110, filter_size: 3}
+  }
+}
+
+ground {
+  Position: {0, -0.5, 0}
+  Box: {1000, 1, 1000}
+  Rgb: {151, 165, 88}
+}
+
+for axis in 0..2 {
+  for i in 0..31 {
+    const road = (i - 15) * 31.25
+    _ {
+      Position: {axis == 0 ? road : 0, -0.1 + axis * 0.005, axis == 1 ? road : 0}
+      Box: {axis == 0 ? 4.25 : 1000, 0.22, axis == 1 ? 4.25 : 1000}
+      Rgb: {188, 162, 120}
+    }
+  }
+}
+
+for style in 0..16 {
+  _ {
+    const h = 6.3 + sin(style * 4.1) * 1.8
+    const tower = style % 4 == 0
+    const warm = style % 3 == 1
+    const palette: entity = warm ? ochre : brick
+    const accent: entity = style % 3 == 0 ? slate : sand
+    nearBlock {
+      prefab structures { ShapeMesh; box.material.texture.Architectural; BackFaceMode: {BackFacePlain}; Rgb: {255,255,255} }
+      prefab routes { ShapeMesh; box.material.texture.Architectural; BackFaceMode: {BackFacePlain}; Rgb: {255,255,255} }
+      prefab spans { ShapeMesh; box.material.texture.Architectural; BackFaceMode: {BackFacePlain}; Rgb: {255,255,255} }
+      prefab volumes { ShapeMesh; box.material.texture.Architectural; BackFaceMode: {BackFacePlain}; Rgb: {255,255,255} }
+      Network: {
+        rule: construction, cell_size: 40, finish: sand,
+        sites: [
+          {id: 1, kind: Gable, x: -10, z: 10, width: 6.4, depth: 6.3, height: h, pitch: 2.6, finish: palette, bays: true, timber: true},
+          {id: 2, kind: Gable, x: -3.35, z: 10, width: 6.3, depth: 6.4, height: 7.8 - sin(style * 5), pitch: 2.1, finish: accent, bays: true},
+          {id: 3, kind: Gable, x: 3.35, z: 10, width: 6.4, depth: 6.4, height: h + 0.7, pitch: 2.5, finish: brick, timber: true, bays: true},
+          {id: 4, kind: Hip, x: 10, z: 10, width: 6.1, depth: 6.1, height: tower ? 13 + style * 0.52 : h + 1, pitch: tower ? 5 : 2.6, finish: slate, round: tower, timber: !tower, bays: true},
+          {id: 5, kind: Gable, x: -10, z: -10, width: 6.3, depth: 6.4, height: h + 1.4, pitch: 2.5, rotation: 180, finish: slate, bays: true},
+          {id: 6, kind: Gable, x: -3.35, z: -10, width: 6.5, depth: 6.3, height: 5 + cos(style * 7), pitch: 2.6, rotation: 180, finish: brick, timber: true, bays: true},
+          {id: 7, kind: Gable, x: 3.35, z: -10, width: 6.2, depth: 6.4, height: h + 1, pitch: 2.3, rotation: 180, finish: palette, bays: true},
+          {id: 8, kind: Gable, x: 10, z: -10, width: 6.3, depth: 6.4, height: 8.2 + cos(style), pitch: 3, rotation: 90, finish: accent, bays: true},
+          {id: 9, kind: Gable, x: -10, z: -3.35, width: 6.4, depth: 6.4, height: 6.8, pitch: 2.4, rotation: -90, finish: ochre, bays: true},
+          {id: 10, kind: Gable, x: -10, z: 3.35, width: 6.4, depth: 6.3, height: h - 0.4, pitch: 2.2, rotation: -90, finish: accent, timber: true, bays: true},
+          {id: 11, kind: Gable, x: 10, z: -3.35, width: 6.4, depth: 6.4, height: h + 1, pitch: 2.7, rotation: 90, finish: palette, bays: true},
+          {id: 12, kind: Gable, x: 10, z: 3.35, width: 6.4, depth: 6.4, height: 5.1, pitch: 2.4, rotation: 90, finish: brick, timber: true, bays: true},
+          {id: 13, kind: Portal, host: 1, side: 0, u: 0.5},
+          {id: 14, kind: Portal, host: 2, side: 0, u: 0.35},
+          {id: 15, kind: Portal, host: 3, side: 0, u: 0.7},
+          {id: 16, kind: Portal, host: 5, side: 0, u: 0.35},
+          {id: 17, kind: Portal, host: 6, side: 0, u: 0.5},
+          {id: 18, kind: Portal, host: 7, side: 0, u: 0.35},
+          {id: 19, kind: Portal, host: 8, side: 0, u: 0.7},
+          {id: 20, kind: Portal, host: 9, side: 0, u: 0.35},
+          {id: 21, kind: Portal, host: 10, side: 0, u: 0.5},
+          {id: 22, kind: Portal, host: 11, side: 0, u: 0.35},
+          {id: 23, kind: Portal, host: 12, side: 0, u: 0.7},
+          {id: 24, kind: Strip, width: 1.7, count: 3, knots: [{-6.9, 3}, {0, 0}, {6.9, -3}]},
+          {id: 25, kind: Railing, width: 0.22, height: 1.1, count: 3, knots: [{1, 5}, {1, 1}, {6, 1}]},
+          {id: 26, kind: Barrier, width: 0.55, height: 1.4, count: 2, knots: [{-6, -1}, {-1, -1}]},
+          {id: 27, kind: Marker, x: -3, z: -4, width: 5, height: 6, finish: elm},
+          {id: 28, kind: Marker, x: 3, z: 4, width: 4, height: 5, finish: linden}
+        ]
+      }
+    }
+    midBlock {
+      prefab structures { ShapeMesh; box.material.texture.Architectural; BackFaceMode: {BackFacePlain}; Rgb: {255,255,255} }
+      Network: {rule: streetscape, flat_trim: true, cell_size: 40, finish: sand, sites: nearBlock[Network].sites.filter((s) -> { s.id <= 12 })}
+    }
+    farBlock {
+      prefab structures { ShapeMesh; box.material.texture.Architectural; BackFaceMode: {BackFacePlain}; Rgb: {255,255,255} }
+      Network: {flat_trim: true, cell_size: 40, finish: sand, sites: nearBlock[Network].sites.filter((s) -> { s.id <= 12 })}
+    }
+    for row in 0..32 {
+      for col in 0..32 {
+        if (row * 7 + col * 11 + row * col * 2 + floor(row / 4) * 5 + floor(col / 5) * 3) % 16 == style {
+          const x = (col - 15.5) * 31.25
+          const z = (row - 15.5) * 31.25
+          const angle = ((col * 3 + row * 11 + row * col + floor(row / 5) + floor(col / 3)) % 4) * PI / 2
+          _ {
+            Position: {x, 0, z}
+            Rotation: {0, angle, 0}
+            _ : nearBlock.structures { Position: {}; box.render.DrawRange: {far_: 88, fade: 6} }
+            _ : nearBlock.routes { Position: {}; box.render.DrawRange: {far_: 88, fade: 6} }
+            _ : nearBlock.spans { Position: {}; box.render.DrawRange: {far_: 88, fade: 6} }
+            _ : nearBlock.volumes { Position: {}; box.render.DrawRange: {far_: 115, fade: 6} }
+            _ : midBlock.structures { Position: {}; box.render.DrawRange: {near_: 88, far_: 350, fade: 6} }
+            _ : farBlock.structures { Position: {}; box.render.DrawRange: {near_: 350, fade: 6} }
+            _ : LampPost { Position: {13.8, 0, 13.8}; Scale: {1.5, 1.8, 1.5} }
+            if style % 3 == 0 {
+              _ : Produce { Position: {13.8, 0, -3}; Rotation: {0, PI / 2, 0} }
+              _ : Pottery { Position: {13.8, 0, -4.5} }
+            }
+            _ : Lupine { Position: {-13.6, 0, -6.7} }
+            _ : Daisy { Position: {-13.6, 0, -6.3} }
+            _ : Handcart { Position: {-5.7, 0, 13.9}; Rotation: {0, 0.16, 0} }
+          }
+        }
+      }
+    }
+  }
+}
+
+county {
+  Position: {0, 1070, 620}
+  Rotation: {-1.046, 0, 0}
+  Camera: {ortho: true, ortho_height: 940, near_: 1, far_: 2000}
+}
+district {
+  Position: {-132, 195, 153}
+  Rotation: {-0.766, -0.712, 0}
+  Camera: {ortho: true, ortho_height: 245, near_: 1, far_: 600}
+}
+lane {
+  Position: {0, 1.7, 13}
+  Rotation: {0.08, 0.04, 0}
+  Camera: {fov: 65, near_: 0.08, far_: 570}
+}
+gate {
+  Position: {219, 1.7, -93.6}
+  Rotation: {0.12, -0.82, 0}
+  Camera: {fov: 60, near_: 0.08, far_: 500}
+}
+
+rooftops {
+  Position: {-438, 24, 438}
+  Rotation: {-0.17, -0.785, 0}
+  Camera: {fov: 65, near_: 0.1, far_: 1450}
+}
+
+const preset = App[App].camera
+if preset == "county" {
+  county { CityControls: {speed: 120} }
+} else if preset == "district" {
+  district { CityControls: {speed: 60} }
+} else if preset == "rooftops" {
+  rooftops { CityControls: {speed: 18} }
+} else if preset == "lane" {
+  lane { CityControls: {street: true} }
+} else if preset == "gate" {
+  gate { CityControls: {street: true} }
+} else {
+  camera { CityControls: {} }
+}

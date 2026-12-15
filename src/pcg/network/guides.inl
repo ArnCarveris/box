@@ -152,7 +152,7 @@ static float ray_triangle(V a, V d, V p, V q, V r)
     float t = vd(f, cross) / det;
     return t >= 0 ? t : INFINITY;
 }
-static float pick_route(Plan *p, Route *c, V a, V d)
+static float pick_range(Plan *p, const RouteRange *c, V a, V d)
 {
     const Mesh3 *m = ecs_is_alive(p->world, c->mesh) ? ecs_get(p->world, c->mesh, Mesh3) : NULL;
     if (!m || c->end_index > ecs_vec_count(&m->indices)) {
@@ -168,6 +168,14 @@ static float pick_route(Plan *p, Route *c, V a, V d)
             tri[j] = vp(v[0], v[1], v[2]);
         }
         best = fminf(best, ray_triangle(a, d, tri[0], tri[1], tri[2]));
+    }
+    return best;
+}
+static float pick_route(Plan *p, Route *c, V a, V d)
+{
+    float best = INFINITY;
+    for (int i = 0; i < ecs_vec_count(&c->ranges); i++) {
+        best = fminf(best, pick_range(p, ecs_vec_get_t(&c->ranges, RouteRange, i), a, d));
     }
     return best;
 }

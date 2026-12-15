@@ -25,6 +25,7 @@ typedef struct pcg_network_session {
     PcgEdit transform;
     ecs_entity_t tool;
     ecs_vec_t guides, samples;
+    ecs_vec_t routes, structures, spans, foliage;
     bool deferred;
     int used;
     bool dirty;
@@ -47,6 +48,10 @@ static void free_session(Session *s)
     }
     ecs_vec_fini_t(NULL, &s->guides, ecs_entity_t);
     ecs_vec_fini_t(NULL, &s->samples, V);
+    ecs_vec_fini_t(NULL, &s->routes, ecs_entity_t);
+    ecs_vec_fini_t(NULL, &s->structures, ecs_entity_t);
+    ecs_vec_fini_t(NULL, &s->spans, ecs_entity_t);
+    ecs_vec_fini_t(NULL, &s->foliage, ecs_entity_t);
     release3(&s->plan);
     ecs_os_free(s->plan.events);
     ecs_vec_fini_t(NULL, &s->plan.claims, Claim);
@@ -102,7 +107,8 @@ static void generate(ecs_world_t *w, ecs_entity_t e, PcgNetwork *v, Session *s)
     ecs_vec_clear(&p->claims);
     ecs_vec_clear(&p->joints);
     ecs_vec_clear(&p->passages);
-    Batch b = {.cut = p->cut}, water = {0}, selected = {.cut = p->cut}, selected_water = {0};
+    MeshGrid grid = {.size = v->cell_size > 0 ? v->cell_size : 6.f};
+    Batch water = {0}, selected = {.cut = p->cut}, selected_water = {0};
     const PcgEditor *editor = ecs_get(w, e, PcgEditor);
     p->selected = editor && editor->view && ecs_is_alive(w, editor->view) &&
                           ecs_has(w, editor->view, ViewOutline)
@@ -112,6 +118,7 @@ static void generate(ecs_world_t *w, ecs_entity_t e, PcgNetwork *v, Session *s)
     ecs_entity_t focused = pcg_network_child(w, e, "selected");
     ecs_entity_t liquid = pcg_network_child(w, e, "selected_water");
     ecs_entity_t routes = pcg_network_child(w, e, "routes");
+    Batch b = grid_batch(&grid, w, routes, &s->routes, p->cut);
     ecs_entity_t river =
         v->water && ecs_is_alive(w, v->water) ? v->water : pcg_network_child(w, e, "water");
     uint64_t land = box_hash_bytes(BOX_HASH_SEED, &v->terrain, sizeof(v->terrain));
@@ -143,8 +150,8 @@ static void generate(ecs_world_t *w, ecs_entity_t e, PcgNetwork *v, Session *s)
         bool chosen = c->site->id == p->selected;
         bool channel = c->site->kind == Channel;
         Batch *dest = channel ? (chosen ? &selected_water : &water) : (chosen ? &selected : &b);
-        c->mesh = channel ? (chosen ? liquid : river) : (chosen ? focused : routes);
-        c->first_index = ecs_vec_count(&dest->mesh.indices);
+        dest->entity = channel ? (chosen ? liquid : river) : (chosen ? focused : routes);
+        dest->ranges = &c->ranges;
         dest->colors = finish3(w, c->site->finish ? c->site->finish : v->finish);
         if (channel) {
             water_surface(dest, c, p->terrain ? ecs_get(w, v->terrain, Terrain) : NULL);
@@ -153,7 +160,7 @@ static void generate(ecs_world_t *w, ecs_entity_t e, PcgNetwork *v, Session *s)
         } else {
             barrier(dest, p, c);
         }
-        c->end_index = ecs_vec_count(&dest->mesh.indices);
+        dest->ranges = NULL;
     }
     for (int i = 0; i < p->count; i++) {
         Site *site = p->sites + i;
@@ -193,8 +200,9 @@ static void generate(ecs_world_t *w, ecs_entity_t e, PcgNetwork *v, Session *s)
     }
     publish(w, liquid, &selected_water, true);
     publish(w, river, &water, true);
-    publish(w, routes, &b, false);
-    b.cut = p->cut;
+    publish_grid(&b);
+    b = grid_batch(&grid, w, pcg_network_child(w, e, "structures"), &s->structures, p->cut);
+    b.flat_trim = selected.flat_trim = v->flat_trim;
     solve_contacts(&b, p);
     roof_anchors(&b, p, 0);
     roof_anchors(&b, p, 1);
@@ -212,14 +220,14 @@ static void generate(ecs_world_t *w, ecs_entity_t e, PcgNetwork *v, Session *s)
             }
         }
     }
-    publish(w, pcg_network_child(w, e, "structures"), &b, false);
-    b.cut = p->cut;
+    publish_grid(&b);
+    b = grid_batch(&grid, w, pcg_network_child(w, e, "spans"), &s->spans, p->cut);
     b.colors = finish3(w, v->finish);
     connect_ports(p, &b);
-    publish(w, pcg_network_child(w, e, "spans"), &b, false);
+    publish_grid(&b);
     const PcgContact *volume_rule = contact(p, FillVolume, Marker, SiteNone);
     const PcgContact *outcrop = contact(p, RockFace, Plateau, SiteNone);
-    uint64_t volumes = BOX_HASH_SEED;
+    uint64_t volumes = box_hash_bytes(BOX_HASH_SEED, &grid.size, sizeof(grid.size));
     if (volume_rule) {
         volumes = box_hash_bytes(volumes, volume_rule, sizeof(*volume_rule));
     }
@@ -243,6 +251,7 @@ static void generate(ecs_world_t *w, ecs_entity_t e, PcgNetwork *v, Session *s)
     volumes = box_hash_bytes(volumes, &highlighted_volume, sizeof(highlighted_volume));
     if (volumes != s->volumes) {
         s->volumes = volumes;
+        b = grid_batch(&grid, w, pcg_network_child(w, e, "volumes"), &s->foliage, 0);
         for (int i = 0; i < p->count; i++) {
             Site *a = p->sites + i;
             if (volume_rule && a->kind == Marker && !a->payload && a->width > .01f &&
@@ -255,7 +264,7 @@ static void generate(ecs_world_t *w, ecs_entity_t e, PcgNetwork *v, Session *s)
                 crags(&b, p, a, outcrop);
             }
         }
-        publish(w, pcg_network_child(w, e, "volumes"), &b, false);
+        publish_grid(&b);
     }
     if (highlighted_volume && volume_rule) {
         Site *tree = find_site(p, highlighted_volume);

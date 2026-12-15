@@ -1,0 +1,65 @@
+using flecs.script
+using box.input
+using box.camera
+using box.controllers
+using box.transform
+
+modes {
+  walk { Action: {description: "First person"}; Binding: {key: Num1} }
+  fly { Action: {description: "Perspective"}; Binding: {key: Num2} }
+  ortho { Action: {description: "Orthographic"}; Binding: {key: Num3} }
+}
+
+template CityControls {
+  prop speed: f32 = 14
+  prop street: bool = false
+
+  mut walking = street
+
+  if walking {
+    FirstPersonController: {speed: 5, run_speed: 10}
+  } else {
+    CameraController: {speed: speed}
+  }
+
+  async {
+    mut walk_pos: Position = {0, 1.7, 13}
+    mut walk_rot: Rotation = {0.08, 0.04, 0}
+    mut walk_camera: Camera = {fov: 65, near_: 0.08, far_: 570}
+    mut air_camera = this[Camera]
+    mut air_pos = this[Position]
+    mut air_rot = this[Rotation]
+    if air_camera.ortho {
+      air_camera.fov = 40
+    } else {
+      air_camera.ortho_height = 38
+    }
+    if street {
+      walk_camera = this[Camera]
+      air_camera.fov = 40
+      air_pos.y = 35
+      air_rot.x = -0.59
+    }
+    while true {
+      await next_frame()
+      if modes.walk[ActionState].pressed && !walking {
+        air_pos = this[Position]
+        air_rot = this[Rotation]
+        this[Position] = walk_pos
+        this[Rotation] = walk_rot
+        this[Camera] = walk_camera
+        walking = true
+      } else if modes.fly[ActionState].pressed || modes.ortho[ActionState].pressed {
+        if walking {
+          walk_pos = this[Position]
+          walk_rot = this[Rotation]
+          this[Position] = air_pos
+          this[Rotation] = air_rot
+          walking = false
+        }
+        air_camera.ortho = modes.ortho[ActionState].pressed
+        this[Camera] = air_camera
+      }
+    }
+  }
+}

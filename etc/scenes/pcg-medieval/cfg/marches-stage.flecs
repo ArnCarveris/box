@@ -1,0 +1,25 @@
+using box.transform
+using box.camera
+using box.view
+using box.material
+using box.light
+using box.geometry
+using box.world.pcg
+using box.controllers
+using flecs.script.math
+
+window { box.surface.Surface: {width: 1920, height: 1080, vsync: true} }
+sun {
+  box.atmosphere.TimeOfDay: {hour: 14, day_of_year: 172, latitude: 48, north: 180, sun: sun}
+  DirectionalLight: {intensity: 3}
+  Rgb: {255, 238, 206}
+}
+$ {
+  box.app.FpsTarget: {60}
+  AmbientLight: {sky: {189, 202, 218}, ground: {149, 128, 99}, intensity: 1.12}
+}
+shaders {
+  opaque { MeshShader: {} }
+  ranged { MeshShader: {architectural: true, vertex_data: true, double_sided: true, draw_range: true} }
+  village { MeshShader: {architectural: true, vertex_data: true, double_sided: true} }
+}

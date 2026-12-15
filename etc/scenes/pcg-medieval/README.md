@@ -7,11 +7,12 @@ bake3 --local-env
 bake3 run apps/boxrun --local-env -- etc/scenes/pcg-medieval/full-scene.flecs
 ```
 
-Replace the filename with any scene below. Every scene opens in the same editor. Press **H** to show or hide the controls.
+Replace the filename with any scene below. The studies below open in the same editor. Press **H** to show or hide the controls.
 
 | Scene | Source |
 | --- | --- |
-| [Full scene](full-scene.flecs) | Brookvale, the 47 objects from the demo's sampleScene plus its surrounding vegetation |
+| [Full scene](full-scene.flecs) | Threewaters, a fortified market town with eight river crossings |
+| [Brookvale](brookvale.flecs) | Brookvale, the 47 objects from the demo's sampleScene plus its surrounding vegetation |
 | [Courtyard](courtyard.flecs) | Reconstructed study |
 | [Building joints](building-joints.flecs) | Reconstructed study |
 | [Castle frontage](castle-frontage.flecs) | Reconstructed study |
@@ -27,6 +28,47 @@ Replace the filename with any scene below. Every scene opens in the same editor.
 | [Briar hill](briar-hill.flecs) | Reference 4, hanging turret and sagging ridge |
 
 The nine original study layouts were missing. Their replacement inputs use the same Box operations as the full scene. Only Brookvale has an original solver fixture.
+
+## Threewaters
+
+The full scene covers 64 × 44 m, twice Brookvale’s area. The keep overlooks a market street between the two main bridges. Follow the river west to a ford through a low wall or east to a bridge under a single arch shared by the road and river. The south garden has a closed fence with three road openings.
+
+The kit builds a timber bridge when the channel is wider than 2.15 m or the road is wider than 1.55 m at the crossing. Smaller crossings get stepping stones. The table lists site IDs for editing each combination.
+
+| Road | Channel | Where to look |
+| --- | --- | --- |
+| Narrow | Narrow | West ford (13 × 1) and south brook (15 × 3) |
+| Wide | Narrow | East water gate (14 × 1) and market street (10 × 2) |
+| Narrow | Wide | East market bridge (12 × 1) and mill drain (20 × 1) |
+| Wide | Wide | Main approach to the keep (11 × 1) |
+
+Walls 30 and 33 cross both streets and waterways at different heights. Wall 34 spans the east bridge and wall 35 leaves the ford open. The lower walls 32 and 40 break at the banks. Portals 50–53 attach to road openings and follow them as the streets move.
+
+## The Marches
+
+[The Marches](marches.flecs) is a 1 km × 1 km performance scene with 1,024 courtyard blocks and 12,288 buildings. Each 31.25 m square block has 12 buildings, with their footprints covering about 49% of the map. It uses the camera controller without the editing UI. The scene runs at 60 FPS by default.
+
+```sh
+bake3 run apps/boxrun --local-env --cfg release -- etc/scenes/pcg-medieval/marches.flecs --camera lane
+```
+
+Press **1** for first-person walking, **2** for perspective flight, or **3** for orthographic flight. Walking and flight remember separate positions and viewing directions. Switching between the two flight projections keeps the camera in place.
+
+Use **WASD** to move and hold the right mouse button to look around. Hold **Shift** to move faster. While walking, press **Space** to jump or hold **Ctrl** to crouch. In flight, use **Q** and **E** to descend and ascend.
+
+Use `camera` for a close diorama, `district` for a neighborhood, `county` for the full city, and `lane` or `gate` for street level. The `rooftops` perspective looks diagonally across the city from 24 m up. To measure 600 settled frames per view at 3840 × 2160 with the cap removed, run
+
+```sh
+for cam in camera district county lane gate rooftops; do
+  bake3 run apps/boxrun --local-env --cfg release -- --headless --benchmark etc/scenes/pcg-medieval/marches.flecs --camera "$cam"
+done
+```
+
+`Network.cell_size` sets the horizontal spacing of the mesh grid in local meters. The default is 6. Buildings, roads, fences, walls and spans group their panels by center. Each tree stays together. The renderer uses the actual vertex bounds of each mesh, so geometry can extend past a cell edge. The named output holds the cell at the origin. Other occupied cells are its children.
+
+The Marches generates 16 block designs. Each network uses a 40 m cell so each named output fits in a single mesh. Each placement inherits those meshes from the output prefabs. This lets the renderer batch repeated geometry and cull individual blocks.
+
+The three detail levels use the same building sites. `DrawRange` crossfades over 12 m at each transition. Within 88 m, the construction kit generates roof tiles, doors, windows and framing. From 88 to 350 m, the scene keeps windows and framing and uses `Network.flat_trim` to draw rectangular trim, braces and roof edges as flat strips. Beyond 350 m, the scene keeps walls, roofs and towers. To compare the cost of trim alone, set both `flat_trim` values to `false` and repeat the benchmark.
 
 ## Editing
 

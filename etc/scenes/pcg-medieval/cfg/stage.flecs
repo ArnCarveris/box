@@ -133,15 +133,16 @@ plinth {
   Rgb: {121, 104, 75}
 }
 
+const board = plinth[Box]
 for i in 0..2 {
   _ {
-    Position: {0, -1.04, (i * 2 - 1) * 15.98}
-    Box: {44, 2, 0.04}
+    Position: {0, -1.04, (i * 2 - 1) * (board.z / 2 - 0.02)}
+    Box: {board.x, 2, 0.04}
     Rgb: {140, 121, 80}
   }
   _ {
-    Position: {(i * 2 - 1) * 21.98, -1.04, 0}
-    Box: {0.04, 2, 32}
+    Position: {(i * 2 - 1) * (board.x / 2 - 0.02), -1.04, 0}
+    Box: {0.04, 2, board.z}
     Rgb: {140, 121, 80}
   }
 }

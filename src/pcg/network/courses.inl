@@ -138,6 +138,7 @@ static void volume_fill(Batch *m, Plan *p, Site *s, const PcgContact *r)
     float radius = s->width / 2;
     float height = s->height;
     V c = vy(center(s), s->elevation + grade(p, center(s)) + height);
+    m = mesh_cell(m, c);
     int seed = s->id + r->seed;
     Finish f = finish3(p->world, s->finish ? s->finish : p->finish);
     if (height > 0) {

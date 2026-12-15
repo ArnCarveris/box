@@ -178,6 +178,8 @@ ECS_STRUCT(PcgNetwork, {
     ecs_entity_t finish;
     ecs_entity_t terrain;
     ecs_entity_t water;
+    float cell_size;
+    bool flat_trim;
 });
 
 ECS_ENUM(PcgEdit, {

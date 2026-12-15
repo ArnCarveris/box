@@ -623,7 +623,7 @@ void Pcg_network_sample(void) {
     ECS_IMPORT(world, Box);
 
     network_headless(world);
-    char *path = box_app_locate("etc/scenes/pcg-medieval/full-scene.flecs");
+    char *path = box_app_locate("etc/scenes/pcg-medieval/brookvale.flecs");
     test_assert(path != NULL);
     ecs_entity_t script = ecs_script(world, {.filename = path});
     ecs_os_free(path);
@@ -716,12 +716,104 @@ void Pcg_network_edit(void) {
     ecs_fini(world);
 }
 
+void Pcg_network_spatial_batches(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_set(world, ecs_new(world), MeshShader, {
+        .architectural = true, .vertex_data = true, .double_sided = true
+    });
+    ecs_entity_t e = ecs_new(world);
+    PcgNetwork *net = ecs_ensure(world, e, PcgNetwork);
+    for (int i = 0; i < 3; i ++) {
+        *ecs_vec_append_t(NULL, &net->sites, PcgSite) = (PcgSite){
+            .id = i + 1, .kind = Gable, .x = i == 0 ? 0 : i == 1 ? -480 : 480,
+            .width = 4, .height = 3, .depth = 3, .pitch = 1.6f
+        };
+    }
+    ecs_modified(world, e, PcgNetwork);
+    ecs_progress(world, 0.016f);
+
+    ecs_entity_t root = ecs_lookup_child(world, e, "structures");
+    const Mesh3 *center = ecs_get(world, root, Mesh3);
+    test_assert(center != NULL);
+    const vec3 *points = ecs_vec_first(&center->vertices);
+    for (int i = 0; i < ecs_vec_count(&center->vertices); i ++) {
+        test_assert(fabsf(points[i][0]) < 4);
+    }
+    ecs_entity_t cells[2] = {0};
+    ecs_iter_t it = ecs_children(world, root);
+    while (ecs_children_next(&it)) {
+        for (int i = 0; i < it.count; i ++) {
+            const Mesh3 *mesh = ecs_get(world, it.entities[i], Mesh3);
+            test_assert(mesh != NULL);
+            test_assert(ecs_vec_count(&mesh->vertices) > 0);
+            points = ecs_vec_first(&mesh->vertices);
+            int side = points[0][0] > 0;
+            test_assert(!cells[side]);
+            cells[side] = it.entities[i];
+            for (int j = 0; j < ecs_vec_count(&mesh->vertices); j ++) {
+                test_assert(fabsf(points[j][0] - (side ? 480 : -480)) < 4);
+            }
+        }
+    }
+    test_assert(cells[0] && cells[1]);
+    net = ecs_get_mut(world, e, PcgNetwork);
+    ecs_vec_set_count_t(NULL, &net->sites, PcgSite, 1);
+    ecs_modified(world, e, PcgNetwork);
+    ecs_progress(world, 0.016f);
+    test_assert(!ecs_is_alive(world, cells[0]));
+    test_assert(!ecs_is_alive(world, cells[1]));
+    test_assert(ecs_has(world, root, Mesh3));
+    ecs_fini(world);
+}
+
+void Pcg_network_city_blocks(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    network_headless(world);
+    char *path = box_app_locate("etc/scenes/pcg-medieval/marches.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script(world, {.filename = path}) != 0);
+    ecs_os_free(path);
+    ecs_progress(world, 0.016f);
+
+    int blocks[3] = {0}, buildings[3] = {0};
+    int64_t triangles[3] = {0};
+    ecs_iter_t it = ecs_each(world, PcgNetwork);
+    while (ecs_each_next(&it)) {
+        const PcgNetwork *net = ecs_field(&it, PcgNetwork, 0);
+        for (int i = 0; i < it.count; i ++) {
+            ecs_entity_t base = ecs_lookup_child(world, it.entities[i], "structures");
+            const Mesh3 *mesh = ecs_get(world, base, Mesh3);
+            test_assert(mesh != NULL);
+            int level = !net[i].flat_trim ? 0 : net[i].rule ? 1 : 2;
+            int count = ecs_count_id(world, ecs_pair(EcsIsA, base));
+            blocks[level] += count;
+            triangles[level] += (int64_t)count * ecs_vec_count(&mesh->indices) / 3;
+            const PcgSite *sites = ecs_vec_first(&net[i].sites);
+            for (int j = 0; j < ecs_vec_count(&net[i].sites); j ++) {
+                if (sites[j].kind == Gable || sites[j].kind == Hip) {
+                    buildings[level] += count;
+                }
+            }
+        }
+    }
+    for (int i = 0; i < 3; i ++) {
+        test_int(blocks[i], 1024);
+        test_int(buildings[i], 12288);
+        test_assert(triangles[i] > 0);
+    }
+    test_assert(triangles[0] > triangles[1]);
+    test_assert(triangles[1] > triangles[2]);
+    ecs_fini(world);
+}
+
 void Pcg_network_draw(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
 
     network_headless(world);
-    char *path = box_app_locate("etc/scenes/pcg-medieval/full-scene.flecs");
+    char *path = box_app_locate("etc/scenes/pcg-medieval/brookvale.flecs");
     test_assert(path != NULL);
     test_assert(ecs_script(world, {.filename = path}) != 0);
     ecs_os_free(path);
@@ -762,6 +854,49 @@ static void network_ticks(ecs_world_t *world, int n) {
     for (int i = 0; i < n; i ++) {
         ecs_progress(world, 1.0f / 60.0f);
     }
+}
+
+void Pcg_network_city_camera(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    network_headless(world);
+    char *path = box_app_locate("etc/scenes/pcg-medieval/marches.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script(world, {.filename = path}) != 0);
+    ecs_os_free(path);
+    network_ticks(world, 3);
+    ecs_entity_t camera = ecs_lookup(world, "camera");
+    test_assert(ecs_get(world, camera, Camera)->ortho);
+    test_assert(ecs_has(world, camera, CameraController));
+    test_int(ecs_count(world, CameraController), 1);
+    Position air = *ecs_get(world, camera, Position);
+
+    box_input_key_press(world, KeyNum1, 1);
+    network_ticks(world, 4);
+    test_assert(!ecs_get(world, camera, Camera)->ortho);
+    test_assert(ecs_has(world, camera, FirstPersonController));
+    test_assert(!ecs_has(world, camera, CameraController));
+    box_input_key_press(world, KeyW, 5);
+    network_ticks(world, 8);
+    Position street = *ecs_get(world, camera, Position);
+    test_assert(street.z < 13);
+    test_assert(fabs(street.y - 1.7) < 0.1);
+
+    box_input_key_press(world, KeyNum2, 1);
+    network_ticks(world, 4);
+    test_assert(!ecs_get(world, camera, Camera)->ortho);
+    test_assert(!ecs_has(world, camera, FirstPersonController));
+    test_assert(ecs_has(world, camera, CameraController));
+    test_flt(ecs_get(world, camera, Position)->y, air.y);
+
+    box_input_key_press(world, KeyNum3, 1);
+    network_ticks(world, 4);
+    test_assert(ecs_get(world, camera, Camera)->ortho);
+    test_flt(ecs_get(world, camera, Camera)->ortho_height, 38);
+    box_input_key_press(world, KeyNum1, 1);
+    network_ticks(world, 4);
+    test_flt(ecs_get(world, camera, Position)->z, street.z);
+    ecs_fini(world);
 }
 
 static void network_click(ecs_world_t *world, float x, float y) {

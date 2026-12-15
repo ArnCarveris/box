@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f7ef">
+  <title>Brookvale | Procedural building playground</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="identity">
+      <div class="brand-mark"><canvas width="44" height="44" data-icon="brand" aria-hidden="true"></canvas></div>
+      <div><h1>Brookvale</h1><p>Procedural building playground</p></div>
+    </div>
+    <div class="top-actions">
+      <select id="scene" aria-label="Scene"></select>
+      <div class="history">
+        <button id="undo" class="icon-button" aria-label="Undo" title="Undo (Ctrl or Cmd Z)"><canvas width="24" height="24" data-icon="undo" aria-hidden="true"></canvas></button>
+        <button id="redo" class="icon-button" aria-label="Redo" title="Redo (Ctrl or Cmd Shift Z)"><canvas width="24" height="24" data-icon="redo" aria-hidden="true"></canvas></button>
+      </div>
+      <button id="clear" class="button quiet">New scene</button>
+      <button id="courtyard" class="button quiet">Reset scene</button>
+    </div>
+  </header>
+  <main class="workbench">
+    <section id="workspace" aria-label="Editable 3D village">
+      <canvas id="view" aria-label="3D village canvas" tabindex="0"></canvas>
+      <div id="viewport-heading">
+        <div class="viewport-name">Village view</div>
+        <div id="instruction">Select a tool to build or draw.</div>
+      </div>
+      <nav class="tools" aria-label="Building tools">
+        <div id="tools"></div>
+      </nav>
+      <div class="camera-mode" role="group" aria-label="Camera mode">
+        <button data-camera="ortho" title="Orthographic orbit (O)">Ortho</button>
+        <button data-camera="perspective" title="Perspective orbit (O)">Perspective</button>
+        <button data-camera="fps" title="First person (G)">FPS</button>
+      </div>
+      <div id="walk-help">Click to look · WASD move · Q/E down/up · Shift sprint · Esc exit</div>
+      <div class="view-nav" aria-label="Camera controls">
+        <button id="rotate" class="icon-button" aria-label="Rotate view" title="Rotate view"><canvas width="24" height="24" data-icon="orbit" aria-hidden="true"></canvas></button>
+        <button id="zoom-in" class="icon-button" aria-label="Zoom in" title="Zoom in"><canvas width="24" height="24" data-icon="plus" aria-hidden="true"></canvas></button>
+        <button id="zoom-out" class="icon-button" aria-label="Zoom out" title="Zoom out"><canvas width="24" height="24" data-icon="minus" aria-hidden="true"></canvas></button>
+        <button id="home" class="icon-button" aria-label="Reset camera" title="Reset camera"><canvas width="24" height="24" data-icon="frame" aria-hidden="true"></canvas></button>
+      </div>
+      <div id="focus-pin" hidden><span></span><strong></strong></div>
+      <canvas id="debug-map" aria-hidden="true" hidden></canvas>
+      <canvas id="route-lines" aria-hidden="true" hidden></canvas>
+      <div id="spline-handles" aria-hidden="true" hidden></div>
+      <div id="pointer" hidden></div>
+      <div class="canvas-footer">
+        <div id="tool-options" hidden>
+          <label for="tool-width">Path width</label>
+          <input type="range" id="tool-width" min="0.55" max="2.8" step="0.05" value="1.25">
+          <output for="tool-width">1.25 m</output>
+          <div id="wall-options" hidden>
+            <label for="tool-height">Height</label>
+            <input type="range" id="tool-height" min=".35" max="5.5" step=".01" value="2.48">
+            <output for="tool-height">2.48 m</output>
+            <strong id="wall-finish"></strong>
+          </div>
+        </div>
+        <div id="angle-options" hidden>
+          <label for="placement-angle">Free angle</label>
+          <input type="range" id="placement-angle" min="-180" max="180" step="5" value="0">
+          <output for="placement-angle">0°</output>
+          <label id="placement-shape-wrap" hidden>Shape
+            <select id="placement-shape">
+              <option value="round">Round</option>
+              <option value="square">Square</option>
+            </select>
+          </label>
+          <label><input type="checkbox" id="placement-roof" checked> Roof</label>
+        </div>
+        <label id="snap-control" title="Align houses to paths and towers to walls. Hold Shift to bypass.">
+          <input type="checkbox" id="snap-enabled" checked> Snap
+        </label>
+        <div id="preview-status" hidden></div>
+        <div id="view-help">Right-drag to orbit <span>·</span> Scroll to zoom</div>
+      </div>
+      <div id="renderer-message" role="status">Starting WebGPU…</div>
+    </section>
+    <aside class="sidebar" aria-label="Procedural rules and object settings">
+      <div class="panel-top">
+        <h2>Scene inspector</h2>
+        <div class="stats">
+          <div><strong id="rule-stat">0</strong><span>Active rules</span></div>
+          <div><strong id="cut-stat">0</strong><span>Shader cutouts</span></div>
+        </div>
+        <label class="detail-set">Detail set
+          <select id="kit"><option value="village">Village</option><option value="utility">Utility</option></select>
+        </label>
+        <div id="metro-controls" hidden>
+          <div class="tabs">
+            <button data-metro="edit">Edit</button>
+            <button data-metro="plan">Plan</button>
+            <button data-metro="avenue">Street</button>
+            <button data-metro="train">Rail</button>
+            <button data-metro="skyline">Skyline</button>
+          </div>
+          <label class="city-slice">Daylight
+            <input id="daylight" type="range" min="0" max="100" value="88">
+            <output for="daylight">88%</output>
+          </label>
+          <select id="metro-pick" aria-label="Inspect an object"></select>
+        </div>
+        <div class="tabs" role="tablist" aria-label="Inspector views">
+          <button id="rules-tab" role="tab" aria-selected="true" aria-controls="rules-panel">Rules</button>
+          <button id="debug-tab" role="tab" aria-selected="false" aria-controls="debug-panel">Debug</button>
+          <button id="object-tab" role="tab" aria-selected="false" aria-controls="object-panel">Object</button>
+        </div>
+      </div>
+      <section id="rules-panel" role="tabpanel" aria-labelledby="rules-tab">
+        <div class="panel-hint">Select a rule to locate an example in the scene. Drag or place elements to see rules update.</div>
+        <div id="rule-list"></div>
+      </section>
+      <section id="object-panel" role="tabpanel" aria-labelledby="object-tab" hidden>
+        <div id="object-fields"></div>
+      </section>
+      <section id="debug-panel" role="tabpanel" aria-labelledby="debug-tab" hidden>
+        <label>View
+          <select id="debug-view">
+            <option value="links">Relationships</option>
+            <option value="volume">Reservations</option>
+            <option value="reject">Conflicts</option>
+            <option value="stats">Performance</option>
+            <option value="1">Packed ORM</option>
+            <option value="2">Occlusion</option>
+            <option value="3">Roughness</option>
+            <option value="4">Metalness</option>
+          </select>
+        </label>
+        <div id="legend"></div>
+        <label>Cut height <output id="slice-value" for="slice">Off</output>
+          <input type="range" id="slice" min="0" max="260" step=".5" value="0">
+        </label>
+        <div id="regions">
+          <label>Public space<select id="zone"></select></label>
+          <div id="relation"></div>
+          <label id="override-label">Use between buildings
+            <select id="override">
+              <option value="auto">Automatic</option>
+              <option value="alley">Service alley</option>
+              <option value="yard">Vacant lot</option>
+              <option value="garden">Pocket park</option>
+              <option value="clear">Leave empty</option>
+            </select>
+          </label>
+        </div>
+        <div id="metrics"></div>
+        <div id="invalidation"></div>
+      </section>
+      <div class="panel-footer"><span id="gpu-indicator"></span><span id="gpu-status">Connecting to WebGPU</span><span id="object-stat"></span></div>
+    </aside>
+  </main>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
