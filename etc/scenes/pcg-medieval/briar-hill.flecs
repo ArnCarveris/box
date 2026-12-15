@@ -1,0 +1,98 @@
+include cfg/common
+include cfg/summer
+
+using box.world.pcg
+using box.material
+using box.light
+using box.atmosphere
+using box.grass
+
+sun {
+  LightPalette: {sunlight: 4.14, sky: {161, 180, 217}, earth: {206, 173, 139}, brightness: 1.24, backdrop: {139, 179, 223}}
+  TimeOfDay: {hour: 16.4167, day_of_year: 172, latitude: 48, north: 173.65, sun: sun}
+  Rgb: {255, 214, 158}
+}
+ground { Rgb: {133, 145, 73} }
+field {
+  Grass: {
+    terrain: ground, materials: [{grassSurface, 1}], density: 166, min_height: 0.1, max_height: 0.38,
+    min_width: 0.021, max_width: 0.04, base_color: {81, 109, 47}, tip_color: {175, 179, 77},
+    clump_size: 0.8, clump_follow: 0.72, variation: 0.72, lod: [76, 92, 108], seed: 23
+  }
+}
+
+village {
+  Editor: {actions: tools, overlay: hud.view, guides: hud.guides, view: view, target: {-0.38, 4.05, -2.7}, yaw: -0.57, tilt: 0.119, span: 10.65}
+  Network: {
+    terrain: ground, water: river, rule: construction, finish: sand,
+    sites: [
+      {id: 1, kind: Gable, x: 0, z: -4.55, width: 4.59, depth: 4.12, height: 3.67, pitch: 2.39, finish: honey, rotation: 0, masonry: true, rendered: true, elevation: 2.06, sag: 0.19},
+      {id: 2, kind: Portal, host: 1, u: 0.4, elevation: 0, side: 3},
+      {id: 3, kind: ApertureSite, host: 1, u: 0.45, elevation: 1.94, side: 0},
+      {id: 4, kind: Hip, x: 1.47, z: -2.69, width: 1.84, depth: 1.84, height: 2.17, pitch: 1.61, finish: honey, round: true, rendered: true, elevation: 4.3},
+      {id: 5, kind: ApertureSite, host: 4, u: 0.94, elevation: 1.15, side: 0},
+      {id: 6, kind: Climb, payload: slotBlossom, x: -0.47, z: -2.42},
+      {id: 7, kind: Climb, payload: slotBlossom, x: 2.45, z: -2.43},
+      {id: 8, kind: Mount, payload: slotPole, x: -2.37, z: -3.27},
+      {id: 9, kind: Strip, width: 1, count: 4, knots: [{-2.65, -4.73}, {-4, -3.66}, {-5.44, 1.33}, {-7, 3.74}], payload: pathBiome},
+      {id: 10, kind: Barrier, width: 0.44, count: 3, knots: [{-7.4, -5.8, 3.12}, {-7.3, 0.32, 1.44}, {-5.3, 2.4, 2.38}], height: 1.81, finish: honey},
+      {id: 11, kind: Barrier, width: 0.45, count: 6, knots: [{-5.3, 2.4, 2.38}, {-1.5, 2.5, 1.67}, {1.7, 1.73, 2.52}, {5.4, -0.3, 2.84}, {5.2, -4, 1.25}, {2.12, -5.2, 3.3}], height: 0.88, finish: honey},
+      {id: 12, kind: Patch, x: -2.54, z: -2.59},
+      {id: 13, kind: Patch, x: -1, z: -2.13},
+      {id: 14, kind: Patch, x: 0.18, z: -2.12},
+      {id: 15, kind: Patch, x: 2.82, z: -1.65},
+      {id: 116, kind: Plateau, x: 0, z: -4.55, width: 4.1, height: 2.06, finish: moss},
+      {id: 117, kind: Strip, width: 1.16, count: 3, knots: [{1.62, 0.24}, {1.6, 1.6}, {3.3, 5.1}], payload: pathBiome},
+      {id: 118, kind: Mount, x: -3.1, z: -2, payload: slotPole},
+      {id: 119, kind: Climb, x: -3.1, z: 2.62, payload: slotBlossom},
+      {id: 120, kind: Climb, x: 0, z: 2.32, payload: slotBlossom},
+      {id: 121, kind: Climb, x: -1.64, z: -2.2, payload: slotBlossom},
+      {id: 122, kind: ApertureSite, host: 1, side: 3, u: 0.68, elevation: 2.71},
+      {id: 123, kind: Marker, x: -6.00, z: -1.00, width: 1.26, height: 0.61, finish: willow},
+      {id: 124, kind: Marker, x: -5.00, z: -1.00, width: 1.61, height: 0.61, finish: willow},
+      {id: 125, kind: Marker, x: -4.60, z: -1.00, width: 1.67, height: 0.61, finish: willow},
+      {id: 126, kind: Marker, x: -3.56, z: -1.00, width: 1.35, height: 0.61, finish: willow},
+      {id: 127, kind: Marker, x: 2.60, z: -1.00, width: 1.26, height: 0.61, finish: willow},
+      {id: 128, kind: Marker, x: 3.10, z: -1.00, width: 1.80, height: 0.61, finish: willow},
+      {id: 129, kind: Marker, x: 4.30, z: -1.00, width: 1.66, height: 0.61, finish: willow},
+      {id: 130, kind: Marker, x: 6.00, z: -1.00, width: 1.27, height: 0.61, finish: willow},
+      {id: 131, kind: Patch, x: -3, z: 3.24, width: 0.65},
+      {id: 132, kind: Patch, x: -2, z: 3.24, width: 0.65},
+      {id: 133, kind: Patch, x: -1.36, z: 3.24, width: 0.65},
+      {id: 134, kind: Patch, x: -0.5, z: 3.24, width: 0.65},
+      {id: 135, kind: Patch, x: 0.2, z: 3.24, width: 0.65},
+      {id: 136, kind: Patch, x: 2.5, z: 3.24, width: 0.65},
+      {id: 137, kind: Patch, x: 3.3, z: 3.24, width: 0.65},
+      {id: 138, kind: Marker, x: -14.91, z: -9.15, width: 5.61, height: 3.27, finish: elder},
+      {id: 139, kind: Marker, x: -11.38, z: -9.51, width: 4.60, height: 3.37, finish: elder},
+      {id: 140, kind: Marker, x: -9.63, z: -8.66, width: 5.30, height: 3.31, finish: willow},
+      {id: 141, kind: Marker, x: -6.19, z: -8.68, width: 6.03, height: 2.70, finish: elder},
+      {id: 142, kind: Marker, x: -3.45, z: -9.24, width: 5.29, height: 3.43, finish: willow},
+      {id: 143, kind: Marker, x: -0.44, z: -9.51, width: 5.22, height: 2.56, finish: willow},
+      {id: 144, kind: Marker, x: 2.66, z: -9.04, width: 4.33, height: 3.37, finish: willow},
+      {id: 145, kind: Marker, x: 6.21, z: -9.53, width: 4.47, height: 2.86, finish: willow},
+      {id: 146, kind: Marker, x: 9.61, z: -9.19, width: 5.37, height: 3.16, finish: willow},
+      {id: 147, kind: Marker, x: 12.34, z: -9.25, width: 4.74, height: 2.61, finish: willow},
+      {id: 148, kind: Marker, x: 15.65, z: -8.76, width: 4.71, height: 3.38, finish: willow},
+      {id: 149, kind: Marker, x: -15.60, z: -13.36, width: 5.59, height: 3.38, finish: elder},
+      {id: 150, kind: Marker, x: -11.51, z: -13.11, width: 6.00, height: 2.60, finish: willow},
+      {id: 151, kind: Marker, x: -9.02, z: -12.40, width: 4.39, height: 2.80, finish: willow},
+      {id: 152, kind: Marker, x: -6.44, z: -13.55, width: 6.06, height: 2.95, finish: elder},
+      {id: 153, kind: Marker, x: -3.34, z: -13.55, width: 4.37, height: 3.22, finish: elder},
+      {id: 154, kind: Marker, x: -0.36, z: -12.91, width: 5.26, height: 3.14, finish: willow},
+      {id: 155, kind: Marker, x: 2.45, z: -11.85, width: 5.74, height: 2.62, finish: willow},
+      {id: 156, kind: Marker, x: 5.87, z: -12.12, width: 5.38, height: 3.22, finish: willow},
+      {id: 157, kind: Marker, x: 8.76, z: -12.11, width: 6.20, height: 2.80, finish: willow},
+      {id: 158, kind: Marker, x: 12.02, z: -13.38, width: 5.60, height: 2.53, finish: willow},
+      {id: 159, kind: Marker, x: 14.60, z: -12.85, width: 5.29, height: 3.03, finish: elder},
+      {id: 160, kind: Marker, x: -8.56, z: -6.00, width: 3.63, height: 2.85, finish: elder},
+      {id: 161, kind: Marker, x: -12.69, z: -4.95, width: 4.16, height: 3.86, finish: elder},
+      {id: 162, kind: Marker, x: -12.65, z: -2.55, width: 4.23, height: 4.44, finish: willow},
+      {id: 163, kind: Marker, x: -11.97, z: -0.15, width: 3.54, height: 4.51, finish: elder},
+      {id: 164, kind: Marker, x: 9.15, z: -6.00, width: 4.28, height: 3.83, finish: willow},
+      {id: 165, kind: Marker, x: 9.26, z: -3.60, width: 3.90, height: 3.87, finish: willow},
+      {id: 166, kind: Marker, x: 8.21, z: -1.20, width: 5.47, height: 3.20, finish: willow},
+      {id: 167, kind: Marker, x: 8.96, z: 1.20, width: 3.26, height: 3.09, finish: elder}
+    ]
+  }
+}

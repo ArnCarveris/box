@@ -1,0 +1,582 @@
+using box.geometry
+using box.material
+using box.transform
+using box.world
+using box.light
+using box.atmosphere
+using flecs.script.math
+
+const night = clamp((0.54 - sun[TimeOfDayStatus].daylight) * 2.6, 0, 1)
+
+village {
+  pcg.Sockets: {}
+  structures {
+    Position: {0, 0, 0}
+    Emissive: {strength: night * 1.35, color: {255, 157, 69}}
+  }
+  selected {
+    Position: {0, 0, 0}
+    Emissive: {strength: night * 1.35, color: {255, 157, 69}}
+  }
+}
+
+brick {
+  pcg.Finish: {
+    wall: {233, 206, 164}, roof: {162, 91, 73}, frame: {104, 70, 52}, board: {173, 133, 86}, stone: {167, 163, 138}, trim: {222, 198, 162}, metal: {55, 72, 74}, glass: {100, 144, 147}, accent: {237, 180, 76}
+  }
+}
+slate {
+  pcg.Finish: {
+    wall: {231, 220, 192}, roof: {104, 127, 115}, frame: {116, 80, 60}, board: {173, 133, 86}, stone: {167, 163, 138}, trim: {222, 198, 162}, metal: {55, 72, 74}, glass: {100, 144, 147}, accent: {237, 180, 76}
+  }
+}
+ochre {
+  pcg.Finish: {
+    wall: {230, 199, 158}, roof: {181, 126, 71}, frame: {108, 85, 68}, board: {173, 133, 86}, stone: {167, 163, 138}, trim: {222, 198, 162}, metal: {55, 72, 74}, glass: {100, 144, 147}, accent: {237, 180, 76}
+  }
+}
+umber {
+  pcg.Finish: {
+    wall: {230, 207, 189}, roof: {141, 101, 97}, frame: {104, 72, 57}, board: {173, 133, 86}, stone: {167, 163, 138}, trim: {222, 198, 162}, metal: {55, 72, 74}, glass: {100, 144, 147}, accent: {237, 180, 76}
+  }
+}
+sage {
+  pcg.Finish: {
+    wall: {201, 214, 170}, roof: {124, 123, 112}, frame: {145, 102, 75}, board: {173, 133, 86}, stone: {167, 163, 138}, trim: {222, 198, 162}, metal: {55, 72, 74}, glass: {100, 144, 147}, accent: {237, 180, 76}
+  }
+}
+sand {
+  pcg.Finish: {
+    wall: {215, 184, 137}, roof: {162, 91, 73}, frame: {113, 80, 57}, board: {173, 133, 86}, stone: {167, 163, 138}, trim: {222, 198, 162}, metal: {55, 72, 74}, glass: {100, 144, 147}, accent: {237, 180, 76}
+  }
+}
+
+slotSill {}
+slotJamb {}
+slotSign {
+  pcg.Pennant: {
+    width: 0.62, height: 1.6, fold: 0.06, point: 0.32,
+    cloth: [{190, 120, 111}, {106, 145, 146}, {230, 179, 78}],
+    trim: {245, 220, 147}, rod: {167, 134, 88}, bracket: {62, 81, 81}, finial: {230, 179, 78}
+  }
+}
+slotPennant {}
+slotStore {}
+slotJar {}
+slotFlue {}
+slotNest {}
+slotCart {}
+slotLamp {}
+slotPole {}
+slotVine {}
+slotBlossom {}
+slotPad {}
+slotGrass {}
+slotPebble {}
+slotBank {}
+slotRush {}
+slotSedge {}
+slotLineFlag {}
+slotLaundry {
+  pcg.Drape: {
+    spacing: 0.62, width: 0.48, height: 0.55, fold: 0.044,
+    cloth: [{199, 103, 92}, {245, 202, 100}, {119, 170, 184}, {247, 232, 200}],
+    clip: {152, 101, 63}
+  }
+}
+
+construction {
+  pcg.Rule
+  crossing { pcg.Signal: {SignalCrossing} }
+  terrainSteps { pcg.Signal: {SignalGradeChange} }
+  castleWall { pcg.Signal: {SignalCrenellation} }
+  rubble { pcg.Signal: {SignalRoughCourses} }
+  fenceJoint { pcg.Signal: {SignalRailJoint} }
+  waterArch { pcg.Signal: {SignalChannelArch} }
+  gate { pcg.Signal: {SignalGap} }
+  gateClutter { pcg.Signal: {SignalGapMount} }
+  arch { pcg.Signal: {SignalArch} }
+  archWidth { pcg.Signal: {SignalArchCrest} }
+  nest { pcg.Signal: {SignalSeamMount} }
+  seam { pcg.Signal: {SignalIntersection} }
+  corbel { pcg.Signal: {SignalBracket} }
+  supports { pcg.Signal: {SignalSupport} }
+  rooftop { pcg.Signal: {SignalRoofContact} }
+  bunting { pcg.Signal: {SignalHighSpan} }
+  laundry { pcg.Signal: {SignalLowSpan} }
+  drain { pcg.Signal: {SignalGrate} }
+  doorway { pcg.Signal: {SignalEntrance} }
+  lowWindow { pcg.Signal: {SignalThreshold} }
+  cornerWindow { pcg.Signal: {SignalCorner} }
+  merged { pcg.Signal: {SignalMerge} }
+  bays { pcg.Signal: {SignalBay} }
+  gable { pcg.Signal: {SignalGableOpening} }
+  balcony { pcg.Signal: {SignalTerrace} }
+  doorClutter { pcg.Signal: {SignalSideMount} }
+  market { pcg.Signal: {SignalWideMount} }
+  lancet { pcg.Signal: {SignalLancet} }
+  shutters { pcg.Signal: {SignalJambMount} }
+  windowClutter { pcg.Signal: {SignalSillMount} }
+  frame { pcg.Signal: {SignalFraming} }
+  banner { pcg.Signal: {SignalPanelMount} }
+  entranceSteps { pcg.Signal: {SignalEntrySteps} }
+  lookout { pcg.Signal: {SignalGallery} }
+  crown { pcg.Signal: {SignalCrown} }
+  chimney { pcg.Signal: {SignalStackOffset} }
+  dormer { pcg.Signal: {SignalRoofOpening} }
+  abutment { pcg.Signal: {SignalPier} }
+  lilies { pcg.Signal: {SignalWaterPatch} }
+  ivy { pcg.Signal: {SignalClimber} }
+  wallLantern { pcg.Signal: {SignalWallMount} }
+  seams { pcg.Contact: {op: FitJoint, width: 0.15, height: 0.24, offset: 0.18, clearance: 0.15} }
+  supports { pcg.Contact: {op: FitPost, threshold: 0.32, offset: 0.4, width: 0.21, extent: {0.95, 1.05}, spacing: 0.85, clearance: 0.28} }
+  brackets { pcg.Contact: {op: FitBracket, from: Hip, threshold: 0.32, spacing: 0.17, width: 0.68, height: 0.18} }
+  rubble { pcg.Contact: {op: FitCourses, from: Barrier, height: 0.25, threshold: 1.18, width: 0.62} }
+  links { pcg.Contact: {op: SpanSockets, threshold: 0.76, height: 1, extent: {0.75, 6.7}, offset: 0.11, clearance: 0.48, width: 2.6, socket: slotLineFlag, alternate: slotLaundry} }
+  glazing { pcg.Contact: {op: FitGlazing, width: 0.78, height: 0.96, threshold: 0.11, clearance: 0.21, spacing: 0.25} }
+  portal { pcg.Contact: {op: ConnectEntrance, to: Strip, threshold: 2.34} }
+  road_arch { pcg.Contact: {op: CutOpening, from: Barrier, extent: {1.18, 0.08}, to: Strip, clearance: 0.14, height: 1.18, threshold: 1.22, spacing: 0.62} }
+  gate { pcg.Contact: {op: CutOpening, from: Railing, to: Strip, clearance: 0.14, spacing: 0.23, socket: slotCart} }
+  water_arch { pcg.Contact: {op: CutOpening, from: Barrier, extent: {1.18, 0.08}, to: Channel, clearance: 0.14, threshold: 1.05, spacing: 0.62} }
+  bridge { pcg.Contact: {op: BuildCrossing, from: Strip, to: Channel, threshold: 2.15, width: 1.55} }
+  galleryEntry { pcg.Contact: {op: FitStairs, from: Hip, to: Strip, threshold: 1.35, height: 1.5, clearance: 0.17, width: 0.99, offset: 0.15} }
+  steps { pcg.Contact: {op: FitStairs, to: Plateau, threshold: 0.18} }
+  bays { pcg.Contact: {op: RepeatBays, from: Gable, spacing: 2.1, width: 0.72, height: 1.03} }
+  lancets { pcg.Contact: {op: RepeatBays, from: Hip, spacing: 2.1, width: 0.72, height: 1.23} }
+  attic { pcg.Contact: {op: FitArch, from: Gable, to: RoofOpening, threshold: 1.5, width: 0.64, height: 1.05, offset: 0.18} }
+  frame { pcg.Contact: {op: FitFrame, spacing: 1.62} }
+  battlements { pcg.Contact: {op: FitCrown, from: Barrier, threshold: 2.85, width: 0.68, spacing: 0.45} }
+  crown { pcg.Contact: {op: FitCrown, from: Hip, threshold: 4.65} }
+  balcony { pcg.Contact: {op: FitGallery, to: Portal, width: 0.84} }
+  planter { pcg.Contact: {op: MountSill, socket: slotSill, height: 0.31, offset: 0.24} }
+  shutters { pcg.Contact: {op: MountJamb, socket: slotJamb, width: 0.44, threshold: 4.2, offset: 0.14} }
+  market { pcg.Contact: {op: MountSide, socket: slotStore, threshold: 2.62, width: 1.36, height: 0.88, spacing: 0.18, offset: 0.56, clearance: 0.1} }
+  pots { pcg.Contact: {op: MountSide, socket: slotJar, width: 0.72, height: 0.88, spacing: 0.18, offset: 0.56, clearance: 0.1} }
+  flags { pcg.Contact: {op: MountPeak, from: Hip, threshold: 4.65, socket: slotPennant} }
+  banner { pcg.Contact: {op: MountPanel, threshold: 4.2, spacing: 0.27, width: 1.02, height: 1.17, offset: 0.19, clearance: 0.26, socket: slotSign} }
+  chimney { pcg.Contact: {op: MountRoof, to: Stack, socket: slotFlue} }
+  nests { pcg.Contact: {op: MountSeam, socket: slotNest, threshold: 1.35, clearance: 0.14} }
+  flower { pcg.Contact: {op: SamplePatch, from: Patch, to: Channel, threshold: 0.5, socket: slotPad, offset: 0.012, height: 0.231} }
+  bed { pcg.Contact: {op: SamplePatch, from: Patch, width: 0.73, spacing: 0.23, socket: slotBlossom, clearance: 0.025} }
+  ivy { pcg.Contact: {op: SampleSurface, from: Climb, socket: slotVine, clearance: 1.23, height: 1.56, threshold: 0.82, offset: 0.09} }
+  lantern { pcg.Contact: {op: SampleSurface, from: Mount, socket: slotLamp, clearance: 1.23, height: 1.56, threshold: 0.82, offset: 0.27} }
+  doorLamp { pcg.Contact: {op: SampleSurface, from: Portal, socket: slotLamp, height: 1.58, offset: 0.34, spacing: 0.39} }
+  bank { pcg.Contact: {op: SampleEdge, from: Channel, socket: slotBank, extent: {21.9, 15.9}, threshold: 0.38, height: 0.015, offset: -0.08, width: 0.25, spacing: 0.42, clearance: 0.17, seed: 56} }
+  rushes { pcg.Contact: {op: SampleEdge, from: Channel, socket: slotRush, extent: {21.8, 15.8}, threshold: 0.32, height: -0.085, offset: -0.19, width: 0.15, spacing: 0.32, clearance: 0.16, seed: 12} }
+  sedges { pcg.Contact: {op: SampleEdge, from: Channel, socket: slotSedge, extent: {21.8, 15.8}, threshold: 0.64, height: -0.018, offset: 0.015, width: 0.2, spacing: 0.24, clearance: 0.09, seed: 17} }
+  grass { pcg.Contact: {op: SampleArea, socket: slotGrass, extent: {21.6, 15.55}, count: 850, clearance: 0.14, seed: 11} }
+}
+
+prefab Planter {
+  part0 { Position: {0, 0, 0}
+    Box: {0.82, 0.18, 0.24}
+    Rgb: {113, 80, 57} }
+  part1 { Position: {-0.296, 0.145, 0.0}
+    IcoSphere: {radius: 0.107}
+    Rgb: {86, 134, 62} }
+  part2 { Position: {-0.148, 0.145, 0.04}
+    IcoSphere: {radius: 0.107}
+    Rgb: {86, 134, 62} }
+  part3 { Position: {0.0, 0.145, 0.0}
+    IcoSphere: {radius: 0.107}
+    Rgb: {86, 134, 62} }
+  part4 { Position: {0.148, 0.145, 0.04}
+    IcoSphere: {radius: 0.107}
+    Rgb: {86, 134, 62} }
+  part5 { Position: {0.296, 0.145, 0.0}
+    IcoSphere: {radius: 0.107}
+    Rgb: {86, 134, 62} }
+  part6 { Position: {-0.292, 0.241, 0}
+    IcoSphere: {radius: 0.063}
+    Rgb: {255, 243, 218} }
+  part7 { Position: {0.0, 0.241, 0}
+    IcoSphere: {radius: 0.063}
+    Rgb: {255, 243, 218} }
+  part8 { Position: {0.146, 0.241, 0}
+    IcoSphere: {radius: 0.063}
+    Rgb: {227, 135, 130} }
+}
+
+prefab Shutter {
+  part0 { Position: {-0.105, 0, 0}
+    Box: {0.097, 1, 0.07}
+    Rgb: {167, 134, 88} }
+  part1 { Position: {0.0, 0, 0}
+    Box: {0.097, 1, 0.07}
+    Rgb: {167, 134, 88} }
+  part2 { Position: {0.105, 0, 0}
+    Box: {0.097, 1, 0.07}
+    Rgb: {167, 134, 88} }
+  part3 { Position: {0, -0.34, 0.04}
+    Box: {0.32, 0.054, 0.036}
+    Rgb: {101, 64, 41} }
+  part4 { Position: {0, 0.34, 0.04}
+    Box: {0.32, 0.054, 0.036}
+    Rgb: {101, 64, 41} }
+}
+
+prefab Flag {
+  part0 { Position: {0, 0.47, 0}
+    Cylinder: {radius: 0.031, length: 0.95, segments: 8}
+    Rgb: {121, 83, 49} }
+  part1 { Position: {0, 0.97, 0}
+    IcoSphere: {radius: 0.057}
+    Rgb: {239, 195, 108} }
+  part2 { Position: {0.34, 0.74, 0}
+    Box: {0.68, 0.34, 0.044}
+    Rgb: {167, 73, 66} }
+}
+
+prefab Produce {
+  part0 { Position: {0, 0.17, 0}
+    Box: {1.22, 0.32, 0.52}
+    Rgb: {182, 133, 73} }
+  part1 { Position: {-0.465, 0.37, -0.174}
+    IcoSphere: {radius: 0.115}
+    Rgb: {220, 163, 57} }
+  part2 { Position: {-0.465, 0.37, 0.0}
+    IcoSphere: {radius: 0.115}
+    Rgb: {220, 163, 57} }
+  part3 { Position: {-0.465, 0.37, 0.174}
+    IcoSphere: {radius: 0.115}
+    Rgb: {220, 163, 57} }
+  part4 { Position: {-0.279, 0.37, -0.174}
+    IcoSphere: {radius: 0.115}
+    Rgb: {220, 163, 57} }
+  part5 { Position: {-0.279, 0.37, 0.0}
+    IcoSphere: {radius: 0.115}
+    Rgb: {220, 163, 57} }
+  part6 { Position: {-0.279, 0.37, 0.174}
+    IcoSphere: {radius: 0.115}
+    Rgb: {220, 163, 57} }
+  part7 { Position: {-0.093, 0.37, -0.174}
+    IcoSphere: {radius: 0.115}
+    Rgb: {220, 163, 57} }
+  part8 { Position: {-0.093, 0.37, 0.0}
+    IcoSphere: {radius: 0.115}
+    Rgb: {220, 163, 57} }
+  part9 { Position: {-0.093, 0.37, 0.174}
+    IcoSphere: {radius: 0.115}
+    Rgb: {220, 163, 57} }
+  part10 { Position: {0.093, 0.37, -0.174}
+    IcoSphere: {radius: 0.115}
+    Rgb: {174, 80, 64} }
+  part11 { Position: {0.093, 0.37, 0.0}
+    IcoSphere: {radius: 0.115}
+    Rgb: {174, 80, 64} }
+  part12 { Position: {0.093, 0.37, 0.174}
+    IcoSphere: {radius: 0.115}
+    Rgb: {174, 80, 64} }
+  part13 { Position: {0.279, 0.37, -0.174}
+    IcoSphere: {radius: 0.115}
+    Rgb: {174, 80, 64} }
+  part14 { Position: {0.279, 0.37, 0.0}
+    IcoSphere: {radius: 0.115}
+    Rgb: {174, 80, 64} }
+  part15 { Position: {0.279, 0.37, 0.174}
+    IcoSphere: {radius: 0.115}
+    Rgb: {174, 80, 64} }
+  part16 { Position: {0.465, 0.37, -0.174}
+    IcoSphere: {radius: 0.115}
+    Rgb: {174, 80, 64} }
+  part17 { Position: {0.465, 0.37, 0.0}
+    IcoSphere: {radius: 0.115}
+    Rgb: {174, 80, 64} }
+  part18 { Position: {0.465, 0.37, 0.174}
+    IcoSphere: {radius: 0.115}
+    Rgb: {174, 80, 64} }
+}
+
+prefab Pottery {
+  part0 { Position: {-0.18, 0.17, 0}
+    Cylinder: {radius: 0.134, length: 0.34, segments: 8}
+    Rgb: {177, 98, 76} }
+  part1 { Position: {-0.18, 0.42, 0}
+    IcoSphere: {radius: 0.205}
+    Rgb: {134, 166, 66} }
+  part2 { Position: {0.18, 0.17, 0}
+    Cylinder: {radius: 0.16, length: 0.34, segments: 8}
+    Rgb: {167, 134, 88} }
+}
+
+prefab StackBrick {}
+
+prefab BirdNest {
+  part0 { Position: {0, 0.04, 0}
+    Cylinder: {radius: 0.31, length: 0.16, segments: 8}
+    Rgb: {138, 101, 58} }
+  part1 { Position: {-0.095, 0.15, 0}
+    IcoSphere: {radius: 0.07}
+    Rgb: {247, 238, 217} }
+  part2 { Position: {0.0, 0.15, 0}
+    IcoSphere: {radius: 0.07}
+    Rgb: {247, 238, 217} }
+  part3 { Position: {0.095, 0.15, 0}
+    IcoSphere: {radius: 0.07}
+    Rgb: {247, 238, 217} }
+}
+
+prefab Handcart {
+  part0 { Position: {0, 0.33, 0}
+    Box: {0.91, 0.34, 0.51}
+    Rgb: {153, 103, 53} }
+  part1 { Position: {0, 0.58, 0}
+    Box: {0.78, 0.26, 0.45}
+    Rgb: {219, 171, 84} }
+  part2 { Position: {0, 0.24, -0.3}
+    IcoSphere: {radius: 0.22}
+    Rgb: {112, 82, 59} }
+  part3 { Position: {0, 0.24, 0.3}
+    IcoSphere: {radius: 0.22}
+    Rgb: {112, 82, 59} }
+}
+
+lanternLights {
+  for lamp in village[pcg.Sockets].points.filter((p) -> { p.kind == slotLamp || p.kind == slotPole }) {
+    _ {
+      Position: {lamp.position.x, lamp.position.y + (lamp.kind == slotPole ? 0.93 : 0), lamp.position.z}
+      Rgb: {255, 170, 93}
+      PointLight: {intensity: night * 2.85, range: 3.6}
+    }
+  }
+}
+
+prefab Sconce {
+  part0 { Position: {0, 0, 0}
+    Box: {0.19, 0.24, 0.19}
+    Rgb: {255, 180, 87}
+    Emissive: {strength: night * 5, color: {255, 168, 62}}
+  }
+  part1 { Position: {0, -0.14, 0}
+    Box: {0.24, 0.06, 0.24}
+    Rgb: {54, 72, 72} }
+  part2 { Position: {0, 0.17, 0}
+    Cone: {segments: 5, radius: 0.18, length: 0.14}
+    Rgb: {53, 69, 72} }
+  for i in 0..4 {
+    _ {
+      Position: {(i % 2 - 0.5) * 0.19, 0, (floor(i / 2) - 0.5) * 0.19}
+      Box: {0.02, 0.24, 0.02}
+      Rgb: {54, 72, 72}
+    }
+  }
+  part3 { Position: {0, 0.23, -0.17}
+    Box: {0.05, 0.05, 0.43}
+    Rgb: {54, 72, 72} }
+}
+
+prefab LampPost {
+  part0 { Position: {0, 0.93, 0}
+    Box: {0.19, 0.24, 0.19}
+    Rgb: {255, 180, 87}
+    Emissive: {strength: night * 5, color: {255, 168, 62}}
+  }
+  part1 { Position: {0, 0.79, 0}
+    Box: {0.24, 0.06, 0.24}
+    Rgb: {54, 72, 72} }
+  part2 { Position: {0, 1.1, 0}
+    Cone: {segments: 5, radius: 0.18, length: 0.14}
+    Rgb: {53, 69, 72} }
+  part3 { Position: {0, 0.45, 0}
+    Cylinder: {radius: 0.042, length: 0.9, segments: 8}
+    Rgb: {96, 71, 51} }
+}
+
+prefab Climber {
+  part0 { Position: {0.0, 0.09, 0}
+    IcoSphere: {radius: 0.164}
+    Rgb: {83, 115, 64} }
+  part1 { Position: {0.0809, 0.161, 0}
+    IcoSphere: {radius: 0.164}
+    Rgb: {115, 148, 82} }
+  part2 { Position: {0.1195, 0.232, 0}
+    IcoSphere: {radius: 0.164}
+    Rgb: {154, 189, 84} }
+  part3 { Position: {0.0956, 0.303, 0}
+    IcoSphere: {radius: 0.164}
+    Rgb: {83, 115, 64} }
+  part4 { Position: {0.0217, 0.374, 0}
+    IcoSphere: {radius: 0.164}
+    Rgb: {115, 148, 82} }
+  part5 { Position: {-0.0636, 0.445, 0}
+    IcoSphere: {radius: 0.164}
+    Rgb: {154, 189, 84} }
+  part6 { Position: {-0.1156, 0.516, 0}
+    IcoSphere: {radius: 0.164}
+    Rgb: {83, 115, 64} }
+  part7 { Position: {-0.1071, 0.587, 0}
+    IcoSphere: {radius: 0.164}
+    Rgb: {115, 148, 82} }
+  part8 { Position: {-0.0426, 0.658, 0}
+    IcoSphere: {radius: 0.164}
+    Rgb: {154, 189, 84} }
+  part9 { Position: {0.0442, 0.729, 0}
+    IcoSphere: {radius: 0.164}
+    Rgb: {83, 115, 64} }
+  part10 { Position: {0.1078, 0.8, 0}
+    IcoSphere: {radius: 0.164}
+    Rgb: {115, 148, 82} }
+  part11 { Position: {0.1151, 0.871, 0}
+    IcoSphere: {radius: 0.164}
+    Rgb: {154, 189, 84} }
+  part12 { Position: {0.0622, 0.942, 0}
+    IcoSphere: {radius: 0.164}
+    Rgb: {83, 115, 64} }
+}
+
+prefab Lupine {
+  part0 { Position: {0, 0.24, 0}
+    Cylinder: {radius: 0.016, length: 0.48, segments: 8}
+    Rgb: {72, 119, 57} }
+  part1 { Position: {-0.076, 0.155, 0.02}
+    IcoSphere: {radius: 0.116}
+    Rgb: {85, 130, 65} }
+  part2 { Position: {0.076, 0.155, 0.02}
+    IcoSphere: {radius: 0.116}
+    Rgb: {85, 130, 65} }
+  part3 { Position: {0, 0.33, 0}
+    IcoSphere: {radius: 0.115}
+    Rgb: {184, 121, 197} }
+  part4 { Position: {0, 0.413, 0}
+    IcoSphere: {radius: 0.10200000000000001}
+    Rgb: {146, 89, 178} }
+  part5 { Position: {0, 0.496, 0}
+    IcoSphere: {radius: 0.08900000000000001}
+    Rgb: {184, 121, 197} }
+  part6 { Position: {0, 0.579, 0}
+    IcoSphere: {radius: 0.07600000000000001}
+    Rgb: {146, 89, 178} }
+  part7 { Position: {0, 0.662, 0}
+    IcoSphere: {radius: 0.063}
+    Rgb: {184, 121, 197} }
+}
+
+prefab Daisy {
+  part0 { Position: {0, 0.17, 0}
+    Cylinder: {radius: 0.015, length: 0.34, segments: 8}
+    Rgb: {69, 115, 51} }
+  part1 { Position: {0, 0.33, 0}
+    IcoSphere: {radius: 0.105}
+    Rgb: {245, 220, 202} }
+  part2 { Position: {0.05, 0.12, 0}
+    IcoSphere: {radius: 0.126}
+    Rgb: {103, 146, 69} }
+}
+
+prefab Lily {
+  part0 { Position: {0, 0.01, 0}
+    Cylinder: {radius: 0.153, length: 0.028, segments: 8}
+    Rgb: {96, 148, 67} }
+  part1 { Position: {0, 0.075, 0}
+    IcoSphere: {radius: 0.08}
+    Rgb: {240, 144, 152} }
+  part2 { Position: {0, 0.137, 0}
+    IcoSphere: {radius: 0.045}
+    Rgb: {230, 165, 64} }
+}
+
+prefab Tuft {
+  part0 { Position: {-0.06, 0.068, -0.028}
+    Cone: {radius: 0.041, length: 0.154, segments: 3}
+    Rotation: {0.23, 0, -0.19}
+    Rgb: {135, 146, 70} }
+  part1 { Position: {0.0, 0.068, 0.0}
+    Cone: {radius: 0.041, length: 0.154, segments: 3}
+    Rotation: {0.23, 0, -0.19}
+    Rgb: {135, 146, 70} }
+  part2 { Position: {0.06, 0.068, 0.028}
+    Cone: {radius: 0.041, length: 0.154, segments: 3}
+    Rotation: {0.23, 0, -0.19}
+    Rgb: {135, 146, 70} }
+}
+
+prefab Sedge {
+  for i in 0..12 {
+    const a = i * 2.4
+    const h = 0.18 + 0.065 * (i % 4)
+    _ {
+      Position: {cos(a) * 0.078, h * 0.32, sin(a) * 0.078}
+      Rotation: {sin(a) * 0.56, 0, 0 - cos(a) * 0.56}
+      Cone: {radius: 0.035, length: h, segments: 3}
+      Rgb: {99 + i * 5, 134 + i * 4, 60}
+    }
+  }
+}
+
+prefab Cattails {
+  for i in 0..4 {
+    const h = 0.42 + (i * 3 % 4) * 0.09
+    const x = cos(i * 2.4) * 0.09
+    const z = sin(i * 2.4) * 0.09
+    _ {
+      Position: {x, h * 0.5, z}
+      Cylinder: {radius: 0.012, length: h, segments: 5}
+      Rgb: {112, 134, 65}
+    }
+    _ {
+      Position: {x, h - 0.05, z}
+      Cylinder: {radius: 0.028, length: 0.14, segments: 6}
+      Rgb: {127, 72, 42}
+    }
+  }
+  tuft : Sedge { Position: {0, 0, 0} }
+}
+
+prefab Shingle {
+  _ { Position: {0, 0, 0}; IcoSphere: {radius: 0.13}; Scale: {1.4, 0.6, 1}; Rgb: {116, 124, 113} }
+  _ { Position: {0.13, 0, 0.1}; IcoSphere: {radius: 0.087}; Scale: {1, 0.7, 1}; Rgb: {158, 150, 124} }
+  _ { Position: {-0.12, 0, 0.08}; IcoSphere: {radius: 0.054}; Rgb: {215, 200, 159} }
+}
+
+prefab StoneChip {
+  part0 { Position: {0, 0, 0}
+    IcoSphere: {radius: 0.219}
+    Scale: {1, 0.5, 0.85}
+    Rgb: {182, 180, 158} }
+}
+
+prefab Streamer {
+  part0 { Position: {0, -0.12, 0}
+    Box: {0.24, 0.24, 0.034}
+    Rgb: {214, 116, 93} }
+}
+
+flowers {
+  pcg.Rule
+  mix { pcg.Place: {items: [{Lupine, 35}, {Daisy, 65}], scale: {0.8, 1.18}} }
+}
+banks {
+  pcg.Rule
+  mix { pcg.Place: {items: [{StoneChip, 34}, {Shingle, 66}], scale: {0.67, 1.36}} }
+}
+reeds {
+  pcg.Rule
+  mix { pcg.Place: {items: [{Sedge, 42}, {Cattails, 58}], scale: {0.74, 1.28}} }
+}
+dressing {
+  pcg.Rule
+  Sill { pcg.At: {source: village, kind: slotSill, emit: Planter, orient: true, stretch: true} }
+  Jamb { pcg.At: {source: village, kind: slotJamb, emit: Shutter, orient: true, stretch: true} }
+  Pennant { pcg.At: {source: village, kind: slotPennant, emit: Flag, orient: true, stretch: false} }
+  Store { pcg.At: {source: village, kind: slotStore, emit: Produce, orient: true, stretch: false} }
+  Jar { pcg.At: {source: village, kind: slotJar, emit: Pottery, orient: true, stretch: false} }
+  Flue { pcg.At: {source: village, kind: slotFlue, emit: StackBrick, orient: true, stretch: true} }
+  Nest { pcg.At: {source: village, kind: slotNest, emit: BirdNest, orient: true, stretch: false} }
+  Cart { pcg.At: {source: village, kind: slotCart, emit: Handcart, orient: true, stretch: false} }
+  Lamp { pcg.At: {source: village, kind: slotLamp, emit: Sconce, orient: true, stretch: false} }
+  Pole { pcg.At: {source: village, kind: slotPole, emit: LampPost, orient: true, stretch: false} }
+  Vine { pcg.At: {source: village, kind: slotVine, emit: Climber, orient: true, stretch: true} }
+  Blossom { pcg.At: {source: village, kind: slotBlossom, emit: flowers, orient: false, stretch: false} }
+  Pad { pcg.At: {source: village, kind: slotPad, emit: Lily, orient: true, stretch: false} }
+  Grass { pcg.At: {source: village, kind: slotGrass, emit: Tuft, orient: false, stretch: false} }
+  Pebble { pcg.At: {source: village, kind: slotPebble, emit: StoneChip, orient: true, stretch: false} }
+  Bank { pcg.At: {source: village, kind: slotBank, emit: banks} }
+  Rush { pcg.At: {source: village, kind: slotRush, emit: reeds} }
+  SedgeGrass { pcg.At: {source: village, kind: slotSedge, emit: Sedge, stretch: true} }
+  LineFlag { pcg.At: {source: village, kind: slotLineFlag, emit: Streamer, orient: true, stretch: false} }
+}
+props {
+  Position: {0, 0, 0}
+  box.terrain.Rectangle: {size: {44, 32}}
+  pcg.Area: {rule: dressing, seed: 31}
+}

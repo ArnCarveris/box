@@ -38,6 +38,7 @@ typedef struct box_terrain_query_settings_t {
     ecs_entity_t masks;     /**< Masks node, 0 for none */
     double spacing;         /**< Meters between the texels of level 0 */
     double radius;          /**< Reach of level 0 around a focus */
+    double extent_z;
     double extent;          /**< Half size, 0 unbounded */
     float min_height;       /**< Bottom of the heights */
     float max_height;       /**< Top of the heights */

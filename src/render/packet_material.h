@@ -49,6 +49,7 @@
 /** ParallaxOcclusion (MeshShader.parallax): the fragments march the PbrTextures.height map of their
  * material (BOX_PARALLAX), which the material group binds */
 #define BOX_RENDER_FEATURE_PARALLAX (1u << 30)
+#define BOX_RENDER_FEATURE_ARCHITECTURAL (1u << 31)
 
 /** Distortion (MeshShader.distortion): its shapes draw transmissive, and the shader offsets
  * the snapshot by its noise (BOX_DISTORTION) */
@@ -97,7 +98,8 @@
     BOX_RENDER_FEATURE_WIND | BOX_RENDER_FEATURE_TEXTURE_LAYERS | \
     BOX_RENDER_FEATURE_SURFACES | BOX_RENDER_FEATURE_VERTEX_DATA | \
     BOX_RENDER_FEATURE_DRAW_RANGE | BOX_RENDER_FEATURE_IMPOSTORS | \
-    BOX_RENDER_FEATURE_DOUBLE_SIDED | BOX_RENDER_FEATURE_PARALLAX)
+    BOX_RENDER_FEATURE_DOUBLE_SIDED | BOX_RENDER_FEATURE_PARALLAX | \
+    BOX_RENDER_FEATURE_ARCHITECTURAL)
 
 /** The features of a MeshShader whose shapes are transmissive: they sample the opaque snapshot,
  * do not blend and do not write depth */
@@ -108,7 +110,8 @@
  * is transmissive: a shader with one cannot draw a shape without it */
 #define BOX_RENDER_FEATURE_EXACT (BOX_RENDER_FEATURE_WATER | BOX_RENDER_FEATURE_TEXTURE_BLEND | \
     BOX_RENDER_FEATURE_TEXTURE_LAYERS | BOX_RENDER_FEATURE_VERTEX_DATA | \
-    BOX_RENDER_FEATURE_IMPOSTORS | BOX_RENDER_FEATURE_DOUBLE_SIDED)
+    BOX_RENDER_FEATURE_IMPOSTORS | BOX_RENDER_FEATURE_DOUBLE_SIDED | \
+    BOX_RENDER_FEATURE_ARCHITECTURAL)
 
 /** The features of a shader that change its depth prepass: the others are compiled out of its
  * depth module, so the shaders that only differ in them share one */
@@ -122,7 +125,7 @@
 #define BOX_RENDER_FEATURE_SCENE (BOX_RENDER_FEATURE_LIGHTING | BOX_RENDER_FEATURE_PLANET_LIGHT)
 
 /** Features a define of the mesh shaders exists for */
-#define BOX_RENDER_FEATURE_DEFINES (31)
+#define BOX_RENDER_FEATURE_DEFINES (32)
 
 /** Get the define of the mesh shaders of a feature: a shader with the feature is preprocessed
  * with it, so the code of a feature that is off is not part of its module.
@@ -140,7 +143,7 @@ static inline const char* box_render_feature_define(
         "BOX_TEXTURE_BLEND", "BOX_ALPHA_CUTOUT", "BOX_BLENDED", NULL, "BOX_WATER", "BOX_PLANAR",
         "BOX_TEXTURE_SCROLL", "BOX_PLANET_LIGHT", "BOX_DISTORTION", "BOX_WIND",
         "BOX_TEXTURE_LAYERS", "BOX_SURFACES", "BOX_VERTEX_DATA", "BOX_DRAW_RANGE",
-        "BOX_IMPOSTORS", NULL, "BOX_IMPOSTOR_BAKE", "BOX_PARALLAX"
+        "BOX_IMPOSTORS", NULL, "BOX_IMPOSTOR_BAKE", "BOX_PARALLAX", "BOX_ARCHITECTURAL"
     };
 
     return defines[bit];

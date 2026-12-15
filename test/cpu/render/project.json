@@ -1338,6 +1338,7 @@
             {
                 "id": "SurfaceStatus",
                 "testcases": [
+                    "headless_input_size",
                     "default_size",
                     "status_written",
                     "module_child_fini",

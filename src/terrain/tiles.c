@@ -73,6 +73,8 @@ static void box_terrain_settings(
     out->lod_distance = fmin(fmax(out->lod_distance, 3.0 * out->tile_size),
         16.0 * out->tile_size);
     out->extent = isfinite(t->extent) && t->extent > 0.0f ? t->extent : 0.0;
+    out->extent_z = t->extent_z > 0 && t->extent_z < out->extent
+        ? t->extent_z : out->extent;
     out->min_height = t->min_height;
     out->max_height = t->max_height;
     if (!(isfinite(t->min_height) && isfinite(t->max_height) && t->max_height > t->min_height)) {
@@ -344,9 +346,9 @@ static void box_terrain_select(
         double lo_z = foci[i][1] - range, hi_z = foci[i][1] + range;
         if (s->extent > 0.0) {
             lo_x = fmax(lo_x, -s->extent);
-            lo_z = fmax(lo_z, -s->extent);
+            lo_z = fmax(lo_z, -s->extent_z);
             hi_x = fmin(hi_x, s->extent);
-            hi_z = fmin(hi_z, s->extent);
+            hi_z = fmin(hi_z, s->extent_z);
         }
 
         if (lo_x > hi_x || lo_z > hi_z) {
@@ -613,9 +615,9 @@ static void box_terrain_tile_write(
     v.palette = tiles->palette && v.rule_count > 0;
     v.stack = v.palette ? t->stack.hash : 0;
     v.clip[0] = (float)(-s->extent - cx);
-    v.clip[1] = (float)(-s->extent - cz);
+    v.clip[1] = (float)(-s->extent_z - cz);
     v.clip[2] = (float)(s->extent - cx);
-    v.clip[3] = (float)(s->extent - cz);
+    v.clip[3] = (float)(s->extent_z - cz);
     if (ecs_os_memcmp_t(&t->shape, &v, TerrainTile)) {
         t->shape = v;
         tiles->version ++;

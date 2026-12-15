@@ -180,7 +180,7 @@ static bool box_pcg_is_production(
         ecs_has(world, e, PcgBand) || ecs_has(world, e, PcgAlong) ||
         ecs_has(world, e, PcgLots) || ecs_has(world, e, PcgSplit) ||
         ecs_has(world, e, PcgInset) || ecs_has(world, e, PcgStamp) ||
-        ecs_has(world, e, PcgGrade);
+        ecs_has(world, e, PcgGrade) || ecs_has(world, e, PcgAt);
 }
 
 /** Get the productions of a rule entity in order: the entity itself when it declares one, then
@@ -399,6 +399,9 @@ static void box_pcg_compile_prod(
     } else if (grade) {
         prod->op = BoxPcgGrade;
         prod->grade = *grade;
+    } else if (ecs_has(world, e, PcgAt)) {
+        prod->op = BoxPcgAt;
+        prod->at = *ecs_get(world, e, PcgAt);
     } else if (sc) {
         prod->op = BoxPcgScatter;
         prod->density = sc->density;
@@ -455,7 +458,9 @@ static void box_pcg_compile_emits(
         float sizes[BOX_PCG_PARTS], flexes[BOX_PCG_PARTS];
         const PcgChoice *ch = op == BoxPcgChoice ? ecs_get(world, e, PcgChoice) : NULL;
         const PcgSplit *split = op == BoxPcgSplit ? ecs_get(world, e, PcgSplit) : NULL;
-        if (op == BoxPcgScatter) {
+        if (op == BoxPcgAt) {
+            target = cur->at.emit;
+        } else if (op == BoxPcgScatter) {
             target = ecs_get(world, e, PcgScatter)->emit;
         } else if (op == BoxPcgCluster) {
             target = ecs_get(world, e, PcgCluster)->emit;

@@ -54,7 +54,22 @@ fn box_terrain_mods_distance(at: u32, count: u32, kind: u32, shape: vec4f, half:
     }
     let head = box_texgraph_params[at];
     let center = bitcast<vec2f>(box_texgraph_params[at + 1u].xy);
-    if (kind >= 2u) {
+    if (head.w == 1u) {
+        var scale = 1.0;
+        var a = bitcast<vec4f>(box_texgraph_params[at + 2u]);
+        for (var k = 3u; k < count; k ++) {
+            let b = bitcast<vec4f>(box_texgraph_params[at + k]);
+            let ab = b.xy - a.xy;
+            let t = clamp(dot(pos - a.xy, ab) / max(dot(ab, ab), 1e-12), 0.0, 1.0);
+            let dist = length(pos - a.xy - t * ab);
+            if (dist < d) {
+                d = dist;
+                scale = mix(a.z, b.z, t);
+            }
+            a = b;
+        }
+        d = d / scale - 0.5 * width;
+    } else if (kind >= 2u) {
         let axis = vec2f(cos(angle), sin(angle));
         let r = pos - center;
         let q = vec2f(dot(r, axis), r.y * axis.x - r.x * axis.y);

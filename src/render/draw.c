@@ -871,6 +871,8 @@ static uint32_t box_draws_request(
         ? BOX_RENDER_FEATURE_WIND : 0u;
     result |= kind != 0.0f ? BOX_RENDER_FEATURE_SURFACES : 0u;
     result |= mesh && mesh->data ? BOX_RENDER_FEATURE_VERTEX_DATA : 0u;
+    result |= mesh && mesh->data && ecs_has_id(world, e, Architectural)
+        ? BOX_RENDER_FEATURE_ARCHITECTURAL : 0u;
     result |= key->range[0] > 0.0f || key->range[1] > 0.0f ? BOX_RENDER_FEATURE_DRAW_RANGE : 0u;
     result |= key->back_face != BackFaceCull ? BOX_RENDER_FEATURE_DOUBLE_SIDED : 0u;
     if (!water && ecs_id_in_use(world, ecs_id(TextureBlend)) && ecs_get(world, e, TextureBlend)) {

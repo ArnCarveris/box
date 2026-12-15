@@ -287,6 +287,10 @@ ECS_STRUCT(TerrainModifierStatus, {
                              *   the frame of the terrain, without height */
 });
 
+ECS_STRUCT(TerrainPathScale, {
+    ecs_vec(float) values;
+});
+
 /** Edge of a tile of a TerrainSculpt in meters */
 #define BOX_TERRAIN_SCULPT_SIZE (32)
 
@@ -397,6 +401,7 @@ ECS_STRUCT(Terrain, {
                              *   0.25; longer keeps what neighboring requests share */
     ecs_entity_t biome;     /**< Biome whose layers choose the materials of the ground, 0 for
                              *   none */
+    float extent_z;
 });
 
 /** Makes the height, normal and mask channels of a Terrain readable by world position from the

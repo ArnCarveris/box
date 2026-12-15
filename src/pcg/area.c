@@ -10,6 +10,7 @@
 #include "../terrain/tileset.h"
 #include <math.h>
 #include <stdlib.h>
+#include "network/editor.inl"
 
 ECS_TAG_DECLARE(PcgRule);
 ECS_TAG_DECLARE(PcgPlaced);
@@ -445,6 +446,28 @@ static uint64_t box_pcg_area_roads(
     uint64_t h = BOX_HASH_SEED;
     int32_t i, k;
     for (i = 0; i < ecs_vec_count(&a->program.prods); i ++) {
+        if (prods[i].op == BoxPcgAt) {
+            ecs_entity_t source = prods[i].at.source;
+            bool seen = false;
+            for (k = 0; k < i; k ++) {
+                if (prods[k].op == BoxPcgAt && prods[k].at.source == source) {
+                    seen = true;
+                    break;
+                }
+            }
+
+            if (seen) {
+                continue;
+            }
+
+            const PcgSockets *s = source && ecs_is_alive(world, source)
+                ? ecs_get(world, source, PcgSockets) : NULL;
+            if (s) {
+                h = box_hash_bytes(h, ecs_vec_first(&s->points),
+                    ecs_vec_count(&s->points) * ECS_SIZEOF(PcgSocket));
+            }
+        }
+
         for (k = 0; prods[i].op == BoxPcgLots && k < prods[i].road_count; k ++) {
             ecs_entity_t road = prods[i].roads[k];
             const TerrainArea *ta = ecs_is_alive(world, road) ?
@@ -1296,6 +1319,7 @@ void box_world_pcg_import(
 {
     box_pcg_world_t *ctx = ecs_os_calloc_t(box_pcg_world_t);
     box_pcg_world_init(ctx);
+    box_pcg_network_import(world);
     ECS_COMPONENT_DEFINE(world, PcgAreaState);
     ecs_set_hooks(world, PcgAreaState, {
         .ctor = box_pcg_state_ctor,
@@ -1312,8 +1336,8 @@ void box_world_pcg_import(
     ecs_id_t watched[] = { ecs_id(PcgScatter), ecs_id(PcgCluster), ecs_id(PcgPlace),
         ecs_id(PcgChoice), ecs_id(PcgWhen), PcgRule, ecs_id(PcgKind), ecs_id(PcgBand),
         ecs_id(PcgAlong), ecs_id(PcgLots), ecs_id(PcgSplit), ecs_id(PcgInset), ecs_id(PcgStamp),
-        ecs_id(PcgGrade) };
-    for (int32_t i = 0; i < 14; i ++) {
+        ecs_id(PcgGrade), ecs_id(PcgAt) };
+    for (int32_t i = 0; i < (int32_t)(sizeof(watched) / sizeof(watched[0])); i ++) {
         ecs_observer(world, {
             .query.terms = {{ .id = watched[i] }},
             .events = { EcsOnAdd, EcsOnSet, EcsOnRemove },

@@ -1381,6 +1381,7 @@ ECS_STRUCT(TexAreaDistance, {
     double x;            /**< World x of the origin of the points and the center */
     double z;            /**< World z of the origin of the points and the center */
     ecs_vec(vec2) points; /**< Points of a polygon or line, x and z less the origin */
+    ecs_vec(float) scales;
 });
 
 /** Most segments of the line of a TexPathValue a window of a graph holds */

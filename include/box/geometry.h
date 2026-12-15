@@ -126,6 +126,17 @@ ECS_STRUCT(ArchPanel, {
     int32_t segments;  /**< Subdivisions of the curve over the whole panel, default 16 */
 });
 
+ECS_STRUCT(ArchFrame, {
+    float x;
+    float y;
+    float z;
+    float thickness;
+    float rise;
+    ArchStyle style;
+    int32_t segments;
+    float ridge;
+});
+
 /** Opening of an Arch as it is drawn, after its values are fitted in the block, the result of
  * box_arch_opening and the script function box.geometry.arch_opening(e).
  */

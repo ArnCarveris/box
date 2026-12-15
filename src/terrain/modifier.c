@@ -447,6 +447,7 @@ static void box_terrain_modifier_measure(
     m->reach = v->op == ModifierSmooth && isfinite(v->smooth) && v->smooth > 0.0f
         ? v->smooth : 0.0f;
     ecs_vec_fini_t(NULL, &m->distance.points, vec2);
+    ecs_vec_fini_t(NULL, &m->distance.scales, float);
     if (sculpt) {
         ecs_os_memset_t(&m->distance, 0, TexAreaDistance);
         m->shaped = box_terrain_sculpt_bounds(sculpt, m->core);
@@ -720,6 +721,7 @@ static void box_terrain_modifier_free(
     ecs_vec_fini_t(NULL, &m->profile, vec3);
     ecs_vec_fini_t(NULL, &m->line, vec3);
     ecs_vec_fini_t(NULL, &m->distance.points, vec2);
+    ecs_vec_fini_t(NULL, &m->distance.scales, float);
     ecs_os_free(m);
 }
 
@@ -1187,6 +1189,7 @@ static void box_terrain_modifiers_free(
         ecs_vec_fini_t(NULL, &m->profile, vec3);
         ecs_vec_fini_t(NULL, &m->line, vec3);
         ecs_vec_fini_t(NULL, &m->distance.points, vec2);
+        ecs_vec_fini_t(NULL, &m->distance.scales, float);
         ecs_os_free(m);
     }
 

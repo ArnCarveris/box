@@ -278,6 +278,7 @@ void box_pcg_release(
     }
 
     ecs_remove_pair(world, e, EcsIsA, EcsWildcard);
+    ecs_remove(world, e, PcgSource);
     if (tag) {
         ecs_remove_id(world, e, tag);
     }
@@ -344,6 +345,12 @@ int32_t box_pcg_named_apply(
             {
                 ecs_add_id(world, child, pl->tags[k]);
             }
+        }
+
+        if (pl->source.network) {
+            ecs_set_ptr(world, child, PcgSource, &pl->source);
+        } else if (ecs_has(world, child, PcgSource)) {
+            ecs_remove(world, child, PcgSource);
         }
 
         Position p = { pl->p.x - offset[0], pl->p.y - offset[1], pl->p.z - offset[2] };

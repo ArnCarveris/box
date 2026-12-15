@@ -708,34 +708,6 @@ static void BoxSurfaceRedrawStatus(
     }
 }
 
-/** Process window events and stop the world when a window is closed, also a retired window
- * that waits for a surface.
- *
- * @param it The iterator of the system
- */
-static void BoxSurfacePoll(
-    ecs_iter_t *it)
-{
-    box_surface_state_t *state = it->ctx;
-    int32_t i;
-    box_window_poll();
-    for (i = 0; i < ecs_vec_count(&state->retired); i ++) {
-        box_surface_retired_t *r = ecs_vec_get_t(&state->retired, box_surface_retired_t, i);
-        if (r->window && box_window_closed(r->window)) {
-            ecs_quit(it->world);
-        }
-    }
-
-    while (ecs_iter_next(it)) {
-        const SurfaceImpl *impl = ecs_field(it, SurfaceImpl, 0);
-        for (i = 0; i < it->count; i ++) {
-            if (impl[i].window && box_window_closed(impl[i].window)) {
-                ecs_quit(it->world);
-            }
-        }
-    }
-}
-
 /** Find the first Surface that presents itself, one without a texture, the one --out uses.
  *
  * @param world The world
@@ -761,6 +733,55 @@ static ecs_entity_t box_surface_first_window(
     }
 
     return result;
+}
+
+/** Process window events and stop the world when a window is closed, also a retired window
+ * that waits for a surface.
+ *
+ * @param it The iterator of the system
+ */
+static void BoxSurfacePoll(
+    ecs_iter_t *it)
+{
+    box_surface_state_t *state = it->ctx;
+    int32_t i;
+    const App *app = ecs_singleton_get(it->world, App);
+    if (app && app->headless) {
+        ecs_world_t *world = it->world;
+        const Input *in = ecs_id(Input) ? ecs_singleton_get(world, Input) : NULL;
+        if (in) {
+            ecs_entity_t e = in->surface && ecs_is_alive(world, in->surface)
+                ? in->surface : box_surface_first_window(world);
+            const Surface *s = e ? ecs_get(world, e, Surface) : NULL;
+            if (s && !s->texture) {
+                float width, height;
+                box_surface_point_size(s, NULL, &width, &height);
+                if (width != in->size[0] || height != in->size[1]) {
+                    box_input_platform_push(world, &(InputEvent){
+                        .kind = InputResize, .surface = e, .value = {width, height}
+                    });
+                }
+            }
+        }
+    } else {
+        box_window_poll();
+    }
+
+    for (i = 0; i < ecs_vec_count(&state->retired); i ++) {
+        box_surface_retired_t *r = ecs_vec_get_t(&state->retired, box_surface_retired_t, i);
+        if (r->window && box_window_closed(r->window)) {
+            ecs_quit(it->world);
+        }
+    }
+
+    while (ecs_iter_next(it)) {
+        const SurfaceImpl *impl = ecs_field(it, SurfaceImpl, 0);
+        for (i = 0; i < it->count; i ++) {
+            if (impl[i].window && box_window_closed(impl[i].window)) {
+                ecs_quit(it->world);
+            }
+        }
+    }
 }
 
 /** Give the first window surface the size of the --surface option, when the run has one.

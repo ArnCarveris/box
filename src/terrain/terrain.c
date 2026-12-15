@@ -30,6 +30,8 @@ void BoxTerrainImport(
     ECS_META_COMPONENT(world, AreaNoise);
     ECS_META_COMPONENT(world, AreaMode);
     ECS_META_COMPONENT(world, TerrainArea);
+    ECS_META_COMPONENT(world, TerrainPathScale);
+    box_owned_hooks(world, TerrainPathScale, BOX_OWNED_VEC(TerrainPathScale, values, float));
     box_terrain_biome_import(world);
     ECS_META_COMPONENT(world, TerrainModifierOp);
     ECS_META_COMPONENT(world, TerrainModifierTarget);

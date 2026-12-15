@@ -1,0 +1,106 @@
+include cfg/common
+include cfg/autumn
+
+using box.world.pcg
+using box.material
+using box.light
+using box.atmosphere
+using box.grass
+
+sun {
+  LightPalette: {sunlight: 4.69, sky: {159, 151, 182}, earth: {173, 114, 90}, brightness: 0.82, backdrop: {139, 179, 223}}
+  TimeOfDay: {hour: 16.8333, day_of_year: 172, latitude: 48, north: 210.31, sun: sun}
+  Rgb: {255, 206, 127}
+}
+ground { Rgb: {187, 138, 78} }
+field {
+  Grass: {
+    terrain: ground, materials: [{grassSurface, 1}], density: 166, min_height: 0.1, max_height: 0.38,
+    min_width: 0.021, max_width: 0.04, base_color: {131, 79, 42}, tip_color: {232, 176, 84},
+    clump_size: 0.8, clump_follow: 0.72, variation: 0.72, lod: [76, 92, 108], seed: 23
+  }
+}
+
+village {
+  Editor: {actions: tools, overlay: hud.view, guides: hud.guides, view: view, target: {0, 4.05, -2.8}, yaw: -0.52, tilt: 0.36, span: 13.55}
+  Network: {
+    terrain: ground, water: river, rule: construction, finish: sand,
+    sites: [
+      {id: 1, kind: Strip, width: 1.23, count: 5, knots: [{-9, -0.2}, {-5, 0.6}, {-0.63, 1.07}, {3, 0.66}, {4, -3.35}], payload: pathBiome},
+      {id: 2, kind: Strip, width: 1, count: 2, knots: [{0.58, 1}, {0.7, 7}], payload: pathBiome},
+      {id: 3, kind: Gable, x: -7, z: -4, width: 3.3, depth: 3.61, height: 3.18, pitch: 2.9, finish: moss, rotation: 0, masonry: true, rendered: true, sag: 0.12},
+      {id: 4, kind: Portal, door_style: DoorRound, inset: 0.29, host: 3, u: 0.5, elevation: 0, side: 0},
+      {id: 5, kind: RoofOpening, host: 3, x: 0.26, z: 0.61},
+      {id: 6, kind: RoofOpening, host: 3, x: -0.43, z: 0.61},
+      {id: 7, kind: Gable, x: -4, z: -6, width: 3.7, depth: 3.61, height: 4.18, pitch: 2.13, finish: umber, rotation: 0, bays: true, sag: 0.12},
+      {id: 8, kind: Portal, door_style: DoorFlat, inset: 0.18, host: 7, u: 0.5, elevation: 0, side: 0},
+      {id: 9, kind: RoofOpening, host: 7, x: 0.26, z: 0.61},
+      {id: 10, kind: Stack, host: 7, u: 0.22, elevation: 0.2, side: 0},
+      {id: 11, kind: Gable, x: 1, z: -5.6, width: 4.8, depth: 3.61, height: 4.45, pitch: 2.13, finish: moss, rotation: 0, bays: true, sag: 0.12},
+      {id: 12, kind: Portal, door_style: DoorPointed, inset: 0.24, host: 11, u: 0.5, elevation: 0, side: 0},
+      {id: 13, kind: RoofOpening, host: 11, x: 0.26, z: 0.61},
+      {id: 14, kind: Gable, x: 6, z: -4.71, width: 4.3, depth: 3.61, height: 3.8, pitch: 2.13, finish: moss, rotation: 0, bays: true, sag: 0.12},
+      {id: 15, kind: Portal, door_style: DoorFlat, inset: 0.11, host: 14, u: 0.5, elevation: 0, side: 0},
+      {id: 16, kind: RoofOpening, host: 14, x: 0.26, z: 0.61},
+      {id: 17, kind: Hip, x: -1.7, z: -2.42, width: 3.21, depth: 3.21, height: 5.35, pitch: 2.07, finish: pine, bays: true, open: true},
+      {id: 18, kind: RoofOpening, host: 128, x: 0, z: 0.53},
+      {id: 19, kind: Gable, x: 6.12, z: -0.86, width: 3, depth: 3.16, height: 2.81, pitch: 2, finish: moss, rotation: 90, bays: true, sag: 0.12},
+      {id: 20, kind: RoofOpening, host: 19, x: 0.32, z: 0.65},
+      {id: 21, kind: Barrier, width: 0.5, count: 3, knots: [{-6, -1.83, 2.6}, {-5, -0.07, 2.54}, {-3.46, 3.28, 0.38}], height: 2.11, finish: moss},
+      {id: 22, kind: Railing, width: 0.21, count: 3, knots: [{-9, 3.21}, {-7, 2.84}, {-5.03, 2.02}], height: 0.98},
+      {id: 23, kind: Patch, x: -2.5, z: -0.48},
+      {id: 24, kind: Patch, x: -1.2, z: -0.3},
+      {id: 25, kind: Patch, x: 2.9, z: -2.95},
+      {id: 26, kind: Patch, x: 5, z: 0.92},
+      {id: 27, kind: Patch, x: 7, z: 1.03},
+      {id: 128, kind: Hip, x: -1.7, z: -2.42, width: 3.61, height: 2.56, elevation: 5.35, pitch: 2.36, finish: pine, timber: true, bays: true},
+      {id: 129, kind: Hip, x: 8, z: -2.5, width: 2.83, height: 5.83, pitch: 2.7, finish: umber, timber: true, bays: true},
+      {id: 130, kind: Stack, host: 19, u: 0.4, elevation: -1},
+      {id: 131, kind: Stack, host: 11, u: 0.8, elevation: -0.05},
+      {id: 132, kind: RoofOpening, host: 19, x: -0.34, z: 0.63},
+      {id: 133, kind: Portal, host: 11, side: 0, u: 0.52, elevation: 3.1},
+      {id: 134, kind: Railing, width: 0.2, height: 0.8, count: 4, knots: [{-4, 3}, {-2, 3.9}, {-1, 5.4}, {-1, 7.3}]},
+      {id: 135, kind: Marker, x: -6.00, z: -0.35, width: 1.67, height: 0.46, finish: maple},
+      {id: 136, kind: Marker, x: -5.40, z: -0.35, width: 1.23, height: 0.46, finish: amber},
+      {id: 137, kind: Marker, x: -3.40, z: -0.35, width: 1.53, height: 0.46, finish: maple},
+      {id: 138, kind: Marker, x: -2.80, z: -0.35, width: 1.16, height: 0.46, finish: maple},
+      {id: 139, kind: Marker, x: 1.00, z: -0.35, width: 1.11, height: 0.46, finish: amber},
+      {id: 140, kind: Marker, x: 1.60, z: -0.35, width: 1.39, height: 0.46, finish: amber},
+      {id: 141, kind: Marker, x: 2.40, z: -0.35, width: 1.38, height: 0.46, finish: amber},
+      {id: 142, kind: Marker, x: 3.10, z: -0.35, width: 1.25, height: 0.46, finish: amber},
+      {id: 143, kind: Marker, x: 4.70, z: -0.35, width: 1.41, height: 0.46, finish: amber},
+      {id: 144, kind: Marker, x: 5.40, z: -0.35, width: 1.58, height: 0.46, finish: maple},
+      {id: 145, kind: Marker, x: 7.70, z: -0.35, width: 1.56, height: 0.46, finish: maple},
+      {id: 146, kind: Marker, x: -15.27, z: -9.13, width: 5.91, height: 4.12, finish: amber},
+      {id: 147, kind: Marker, x: -11.70, z: -10.24, width: 5.75, height: 3.63, finish: amber},
+      {id: 148, kind: Marker, x: -8.65, z: -8.88, width: 5.26, height: 5.16, finish: amber},
+      {id: 149, kind: Marker, x: -6.47, z: -9.95, width: 4.03, height: 4.38, finish: maple},
+      {id: 150, kind: Marker, x: -2.97, z: -9.11, width: 4.38, height: 3.26, finish: amber},
+      {id: 151, kind: Marker, x: 0.15, z: -8.85, width: 6.06, height: 3.46, finish: amber},
+      {id: 152, kind: Marker, x: 2.69, z: -10.06, width: 5.41, height: 3.48, finish: rose},
+      {id: 153, kind: Marker, x: 6.23, z: -10.11, width: 4.09, height: 5.13, finish: rose},
+      {id: 154, kind: Marker, x: 8.40, z: -8.66, width: 4.94, height: 3.51, finish: amber},
+      {id: 155, kind: Marker, x: 11.87, z: -9.54, width: 5.54, height: 3.84, finish: amber},
+      {id: 156, kind: Marker, x: 14.96, z: -10.16, width: 5.53, height: 3.67, finish: amber},
+      {id: 157, kind: Marker, x: -14.94, z: -13.18, width: 4.84, height: 4.61, finish: rose},
+      {id: 158, kind: Marker, x: -11.51, z: -13.50, width: 5.30, height: 4.12, finish: amber},
+      {id: 159, kind: Marker, x: -8.43, z: -12.09, width: 4.53, height: 4.11, finish: rose},
+      {id: 160, kind: Marker, x: -5.76, z: -12.37, width: 5.52, height: 4.24, finish: maple},
+      {id: 161, kind: Marker, x: -2.61, z: -13.51, width: 4.99, height: 5.40, finish: amber},
+      {id: 162, kind: Marker, x: 0.06, z: -11.85, width: 4.03, height: 5.63, finish: rose},
+      {id: 163, kind: Marker, x: 3.08, z: -13.25, width: 5.85, height: 3.47, finish: amber},
+      {id: 164, kind: Marker, x: 6.25, z: -11.97, width: 5.13, height: 3.60, finish: rose},
+      {id: 165, kind: Marker, x: 9.09, z: -13.09, width: 5.69, height: 3.23, finish: amber},
+      {id: 166, kind: Marker, x: 11.44, z: -12.90, width: 4.00, height: 4.07, finish: rose},
+      {id: 167, kind: Marker, x: 14.37, z: -12.34, width: 5.35, height: 5.49, finish: amber},
+      {id: 168, kind: Marker, x: -10.21, z: -6.00, width: 4.92, height: 3.85, finish: rose},
+      {id: 169, kind: Marker, x: -13.77, z: -4.95, width: 4.10, height: 4.13, finish: rose},
+      {id: 170, kind: Marker, x: -13.97, z: -2.55, width: 5.35, height: 2.93, finish: rose},
+      {id: 171, kind: Marker, x: -13.56, z: -0.15, width: 3.98, height: 3.88, finish: amber},
+      {id: 172, kind: Marker, x: 11.40, z: -6.00, width: 5.00, height: 3.14, finish: rose},
+      {id: 173, kind: Marker, x: 11.51, z: -3.60, width: 4.90, height: 4.24, finish: maple},
+      {id: 174, kind: Marker, x: 11.32, z: -1.20, width: 4.94, height: 3.02, finish: amber},
+      {id: 175, kind: Marker, x: 10.17, z: 1.20, width: 3.68, height: 2.96, finish: maple}
+    ]
+  }
+}

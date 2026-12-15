@@ -1662,7 +1662,8 @@ void BoxTextureImport(
     box_owned_hooks(world, TexCurve, BOX_OWNED_CURVE(TexCurve, curve));
     box_owned_hooks(world, TexFootprint,
         BOX_OWNED_VEC(TexFootprint, shapes, TexFootprintShape));
-    box_owned_hooks(world, TexAreaDistance, BOX_OWNED_VEC(TexAreaDistance, points, vec2));
+    box_owned_hooks(world, TexAreaDistance, BOX_OWNED_VEC(TexAreaDistance, points, vec2),
+        BOX_OWNED_VEC(TexAreaDistance, scales, float));
     box_owned_hooks(world, TexPathValue, BOX_OWNED_VEC(TexPathValue, points, vec3));
     box_texture_defaults(world);
     box_owned_hooks(world, TextureNodePort, BOX_OWNED_STR(TextureNodePort, name),

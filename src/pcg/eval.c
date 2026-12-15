@@ -562,6 +562,8 @@ static void box_pcg_emit(
     }
 }
 
+#include "at.inl"
+
 void box_pcg_hand(
     box_pcg_eval_t *ev,
     const box_pcg_prod_t *prod,
@@ -875,6 +877,9 @@ static void box_pcg_run_prod(
     }
 
     switch (op) {
+    case BoxPcgAt:
+        box_pcg_at(ev, prod, elem);
+        break;
     case BoxPcgScatter:
         box_pcg_scatter(ev, prod, elem);
         break;

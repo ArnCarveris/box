@@ -392,6 +392,19 @@ bool box_terrain_shape_distance(
             box_terrain_bounds_add(bounds, v[i * 2], v[i * 2 + 1]);
         }
 
+        const TerrainPathScale *scale = ecs_get(world, shape, TerrainPathScale);
+        if (!closed && scale && n > 1) {
+            int32_t count = ecs_vec_count(&scale->values);
+            int32_t step = (count + BOX_TEX_AREA_SEGMENTS - 1) / BOX_TEX_AREA_SEGMENTS;
+            if (count == ecs_vec_count(&pts) / 2) {
+                const float *values = ecs_vec_first(&scale->values);
+                for (i = 0; i < n; i ++) {
+                    float value = values[i * step < count ? i * step : count - 1];
+                    *ecs_vec_append_t(NULL, &out->scales, float) = glm_clamp(value, 1e-5f, 1.0f);
+                }
+            }
+        }
+
         out->kind = closed ? ShapePolygon : ShapePolyline;
         out->x = n ? bounds[0] : 0.0;
         out->z = n ? bounds[1] : 0.0;
@@ -456,6 +469,12 @@ uint64_t box_terrain_shape_hash(
         h = box_hash_bytes(h, &p3->closed, ECS_SIZEOF(bool));
         h = box_hash_bytes(h, ecs_vec_first(&p3->segments),
             ecs_vec_count(&p3->segments) * ECS_SIZEOF(PathSegment3D));
+    }
+
+    const TerrainPathScale *scale = ecs_get(world, shape, TerrainPathScale);
+    if (scale) {
+        h = box_hash_bytes(h, ecs_vec_first(&scale->values),
+            ecs_vec_count(&scale->values) * ECS_SIZEOF(float));
     }
 
     uint8_t kind = (uint8_t)(p2 ? 1 : p3 ? 2 : ellipse ? 3 : rect ? 4 : 0);
@@ -696,6 +715,11 @@ uint64_t box_terrain_distance_hash(
     h = box_hash_bytes(h, d->center, ECS_SIZEOF(vec2));
     h = box_hash_bytes(h, &d->x, ECS_SIZEOF(double) * 2);
 
+    if (ecs_vec_count(&d->scales)) {
+        h = box_hash_bytes(h, ecs_vec_first(&d->scales),
+            ecs_vec_count(&d->scales) * ECS_SIZEOF(float));
+    }
+
     return box_hash_bytes(h, ecs_vec_first(&d->points),
         ecs_vec_count(&d->points) * ECS_SIZEOF(vec2));
 }
@@ -719,10 +743,10 @@ static void box_terrain_area_distance_set(
     }
 
     TexAreaDistance *dst = ecs_ensure(world, a->distance, TexAreaDistance);
-    ecs_vec_t points = dst->points;
+    ecs_vec_t points = dst->points, scales = dst->scales;
     *dst = *d;
-    dst->points = d->points;
     d->points = points;
+    d->scales = scales;
     ecs_modified(world, a->distance, TexAreaDistance);
 done:
     return;
@@ -923,6 +947,7 @@ static void box_terrain_area_update(
     a->state = state;
     a->inputs = inputs;
     ecs_vec_fini_t(NULL, &d.points, vec2);
+    ecs_vec_fini_t(NULL, &d.scales, float);
 done:
     return;
 }

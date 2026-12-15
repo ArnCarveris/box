@@ -585,7 +585,12 @@ void BoxPickingUpdate(
         box_pick_refresh(world, st);
     }
 
-    box_input_cursor_shape(world, ecs_singleton_get(world, PickStatus)->shape);
+    InputDevice *dev = box_input_device(world);
+    PointerCursor shape = ecs_singleton_get(world, PickStatus)->shape;
+    dev->cursor = shape >= CursorDefault && shape <= CursorNotAllowed ? shape : CursorDefault;
+    if (dev->backend.cursor && dev->cursor != dev->cursor_applied) {
+        ecs_run_post_frame(world, box_input_cursor_sync, NULL);
+    }
 }
 
 void box_pick_hook_set(

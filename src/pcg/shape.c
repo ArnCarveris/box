@@ -26,31 +26,8 @@ void box_pcg_shape_fini(
     box_pcg_shape_t *s)
 {
     ecs_vec_fini_t(NULL, &s->d.points, vec2);
+    ecs_vec_fini_t(NULL, &s->d.scales, float);
     ecs_os_memset_t(s, 0, box_pcg_shape_t);
-}
-
-/** Get the distance from a point to a segment.
- *
- * @param px X of the point
- * @param pz Z of the point
- * @param a The start
- * @param b The end
- * @return The distance
- */
-static double box_pcg_segment_distance(
-    double px,
-    double pz,
-    const float *a,
-    const float *b)
-{
-    double ax = px - (double)a[0], az = pz - (double)a[1];
-    double bx = (double)b[0] - (double)a[0], bz = (double)b[1] - (double)a[1];
-    double len2 = bx * bx + bz * bz;
-    double h = len2 > 1e-24 ? (ax * bx + az * bz) / len2 : 0.0;
-    h = h < 0 ? 0 : h > 1 ? 1 : h;
-    double dx = ax - bx * h, dz = az - bz * h;
-
-    return sqrt(dx * dx + dz * dz);
 }
 
 /** Get the distance to an ellipse of half sizes a and b at a point along its axes, negative
@@ -110,11 +87,25 @@ static double box_pcg_outline_distance(
     const vec2 *v = ecs_vec_first_t(&s->d.points, vec2);
     int32_t n = ecs_vec_count(&s->d.points), i;
     bool polygon = s->d.kind == ShapePolygon, inside = false;
+    const float *scales = ecs_vec_first(&s->d.scales);
+    double scale = 1.0;
     double result = 1e30;
     for (i = 0; i + 1 < n || (polygon && i < n); i ++) {
         const float *a = v[i], *b = v[(i + 1) % n];
-        double d = box_pcg_segment_distance(px, pz, a, b);
-        result = d < result ? d : result;
+        double ax = px - a[0], az = pz - a[1];
+        double bx = (double)b[0] - a[0], bz = (double)b[1] - a[1];
+        double len2 = bx * bx + bz * bz;
+        double t = len2 > 1e-24 ? (ax * bx + az * bz) / len2 : 0.0;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        double dx = ax - bx * t, dz = az - bz * t;
+        double d = sqrt(dx * dx + dz * dz);
+        if (d < result) {
+            result = d;
+            if (scales) {
+                scale = scales[i] + (scales[i + 1] - scales[i]) * t;
+            }
+        }
+
         if (polygon && (((double)a[1] > pz) != ((double)b[1] > pz))) {
             double t = (pz - (double)a[1]) / ((double)b[1] - (double)a[1]);
             inside ^= px < (double)a[0] + t * ((double)b[0] - (double)a[0]);
@@ -122,7 +113,7 @@ static double box_pcg_outline_distance(
     }
 
     if (s->d.width > 0) {
-        result -= 0.5 * (double)s->d.width;
+        result -= 0.5 * (double)s->d.width * scale;
     } else if (inside) {
         result = -result;
     }

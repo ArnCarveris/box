@@ -428,6 +428,8 @@ fn shape_distance(s: u32, p: vec2f) -> f32 {
     let first = P(H_POINTS) + 2u * P(s + S_POINT_FIRST);
     let n = P(s + S_POINT_COUNT);
     let q = p - origin;
+    let stride = select(2u, 4u, kind == 4u);
+    var scale = 1.0;
     var inside = false;
     var i = 0u;
     loop {
@@ -436,9 +438,17 @@ fn shape_distance(s: u32, p: vec2f) -> f32 {
         }
 
         let j = select(i + 1u, 0u, i + 1u >= n);
-        let a = vec2f(PF(first + 2u * i), PF(first + 2u * i + 1u));
-        let b = vec2f(PF(first + 2u * j), PF(first + 2u * j + 1u));
-        result = min(result, segment_distance(q, a, b));
+        let u = first + stride * i;
+        let v = first + stride * j;
+        let a = vec2f(PF(u), PF(u + 1u));
+        let b = vec2f(PF(v), PF(v + 1u));
+        let d = segment_distance(q, a, b);
+        if (d < result && kind == 4u) {
+            let ab = b - a;
+            let t = clamp(dot(q - a, ab) / max(dot(ab, ab), 1e-12), 0.0, 1.0);
+            scale = mix(PF(u + 2u), PF(v + 2u), t);
+        }
+        result = min(result, d);
         if (polygon && ((a.y > q.y) != (b.y > q.y))) {
             let t = (q.y - a.y) / (b.y - a.y);
             if (q.x < a.x + t * (b.x - a.x)) {
@@ -450,7 +460,7 @@ fn shape_distance(s: u32, p: vec2f) -> f32 {
     }
 
     if (width > 0.0) {
-        result = result - 0.5 * width;
+        result = result - 0.5 * width * scale;
     } else if (inside) {
         result = -result;
     }

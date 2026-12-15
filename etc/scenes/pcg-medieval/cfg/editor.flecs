@@ -1,0 +1,957 @@
+using flecs.script
+using box.world.pcg
+using box.transform
+using box.camera
+using box.atmosphere
+using box.view
+using box.geometry
+using box.material
+using box.layout
+using box.text
+using box.input
+using box.picking
+using box.ui
+using flecs.script.math
+
+village {
+  preview {
+    PickThrough
+    Position: {0, 0, 0}
+    Sockets: {}
+  }
+  Selection: {point: -1, transform: Move}
+  Adjustment: {}
+}
+
+view { Outline: {width: 2.6, color: {255, 193, 62, 255}, hidden: 0.42} }
+
+tools {
+  select {
+    Action: {description: "Select"}
+    Tool: {op: Select}
+  }
+  house {
+    Action: {description: "House"}
+    Tool: {op: Create, site: {kind: Gable, width: 4.25, depth: 3.65, height: 2.86, pitch: 1.32, sag: 0.12}, finishes: [brick, slate, ochre, umber, moss, honey, pine, sage]}
+  }
+  tower {
+    Action: {description: "Tower"}
+    Tool: {op: Create, site: {kind: Hip, width: 3.05, depth: 3.05, height: 4.37, pitch: 2.47, round: true}, finishes: [brick, slate, ochre, umber, moss, honey, pine, sage]}
+  }
+  path {
+    Action: {description: "Path"}
+    Tool: {op: Create, site: {kind: Strip, payload: pathBiome, width: 1.25}}
+  }
+  wall {
+    Action: {description: "Wall"}
+    Tool: {op: Create, site: {kind: Barrier, height: 2.48, width: 0.44}}
+  }
+  fence {
+    Action: {description: "Fence"}
+    Tool: {op: Create, site: {kind: Railing, height: 0.98, width: 0.25}}
+  }
+  river {
+    Action: {description: "River"}
+    Tool: {op: Create, site: {kind: Channel, payload: pathBiome, width: 3.05}}
+  }
+  hill {
+    Action: {description: "Terrain"}
+    Tool: {op: Create, site: {kind: Plateau, width: 2.65, height: 0.9}}
+  }
+  door {
+    Action: {description: "Door"}
+    Tool: {op: Create, site: {kind: Portal, width: 0.94, inset: 0.12}}
+  }
+  window {
+    Action: {description: "Window"}
+    Tool: {op: Create, site: {kind: ApertureSite}}
+  }
+  chimney {
+    Action: {description: "Chimney"}
+    Tool: {op: Create, site: {kind: Stack}}
+  }
+  lantern {
+    Action: {description: "Lantern"}
+    Tool: {op: Create, site: {kind: Mount, payload: slotPole}}
+  }
+  ivy {
+    Action: {description: "Ivy"}
+    Tool: {op: Create, site: {kind: Climb, payload: slotBlossom}}
+  }
+  flowers {
+    Action: {description: "Flowers"}
+    Tool: {op: Create, site: {kind: Patch, width: 0.73}}
+  }
+  erase {
+    Action: {description: "Erase"}
+    Tool: {op: Erase}
+  }
+  undo {
+    Action: {description: "Undo"}
+    Tool: {op: Undo}
+  }
+  redo {
+    Action: {description: "Redo"}
+    Tool: {op: Redo}
+  }
+  clear {
+    Action: {description: "Clear"}
+    Tool: {op: Clear}
+  }
+  reset {
+    Action: {description: "Reset"}
+    Tool: {op: Reset}
+  }
+  prev {
+    Action: {description: "Previous"}
+    Tool: {op: Prev}
+  }
+  next {
+    Action: {description: "Next"}
+    Tool: {op: Next}
+  }
+  roof {
+    Action: {description: "Roof"}
+    Tool: {op: Roof}
+  }
+  shape {
+    Action: {description: "Shape"}
+    Tool: {op: Shape}
+  }
+  gallery {
+    Action: {description: "Gallery"}
+    Tool: {op: Gallery}
+  }
+  bays {
+    Action: {description: "Bays"}
+    Tool: {op: Bays}
+  }
+  flare {
+    Action: {description: "Flare"}
+    Tool: {op: Flare}
+  }
+  masonry {
+    Action: {description: "Masonry"}
+    Tool: {op: Masonry}
+  }
+  close {
+    Action: {description: "Loop"}
+    Tool: {op: Close}
+  }
+  insert {
+    Action: {description: "Add knot"}
+    Tool: {op: Insert}
+  }
+  remove {
+    Action: {description: "Drop knot"}
+    Tool: {op: Remove}
+  }
+  move { Action: {}
+    Tool: {op: Move} }
+  turn { Action: {}
+    Tool: {op: Turn} }
+  scale { Action: {}
+    Tool: {op: Scale} }
+  storefront { Action: {}
+    Tool: {op: Storefront} }
+  timber { Action: {}
+    Tool: {op: Timber} }
+  delete { Action: {}
+    Tool: {op: Delete} }
+  width { Action: {}
+    Tool: {op: Width} }
+  depth { Action: {}
+    Tool: {op: Depth} }
+  height { Action: {}
+    Tool: {op: Height} }
+  elevation { Action: {}
+    Tool: {op: Elevation} }
+  pitch { Action: {}
+    Tool: {op: Pitch} }
+  sag { Action: {}
+    Tool: {op: Sag} }
+  rendered { Action: {}
+    Tool: {op: Rendered} }
+  rotate { Action: {}
+    Tool: {op: Rotate} }
+  pointWidth { Action: {}
+    Tool: {op: PointWidth} }
+  defaultWidth { Action: {}
+    Tool: {op: DefaultWidth} }
+  resetWidths { Action: {}
+    Tool: {op: ResetWidths} }
+  pointDepth { Action: {}
+    Tool: {op: PointDepth} }
+  inset { Action: {}
+    Tool: {op: Inset} }
+  doorAuto { Action: {}
+    Tool: {op: DoorStyle, site: {door_style: DoorAuto}} }
+  doorRound { Action: {}
+    Tool: {op: DoorStyle, site: {door_style: DoorRound}} }
+  doorPointed { Action: {}
+    Tool: {op: DoorStyle, site: {door_style: DoorPointed}} }
+  doorFlat { Action: {}
+    Tool: {op: DoorStyle, site: {door_style: DoorFlat}} }
+  pointHeight { Action: {}
+    Tool: {op: PointHeight} }
+  defaultHeight { Action: {}
+    Tool: {op: DefaultHeight} }
+  flatten { Action: {}
+    Tool: {op: Flatten} }
+  chooseKnot { Action: {}
+    Tool: {op: ChooseKnot} }
+  rotateLeft { Action: {}
+    Tool: {op: Rotate, delta: -15} }
+  rotateRight { Action: {}
+    Tool: {op: Rotate, delta: 15} }
+  finish { Action: {}
+    Tool: {op: Finish, finishes: [brick, slate, ochre, umber, moss, honey, pine, sage]} }
+}
+
+template Control {
+  prop action: entity = 0
+  prop disabled: bool = false
+  mut hover = false
+
+  if !disabled {
+    Focusable
+    ActionTrigger: {action: action}
+    Cursor: {CursorPointer}
+  }
+  async {
+    while true {
+      await on.enter(this)
+      hover = true
+      await on.leave(this)
+      hover = false
+    }
+  }
+}
+
+template ScrollPane {
+  mut offset: f32 = 0
+  InputBlocker
+  Interactive
+  ClipChildren
+  Scroll: {vertical: true, y: offset}
+  async {
+    while true {
+      const ev = await on.scroll(this)
+      const bounds = this[Content]
+      offset = clamp(bounds.y - ev.delta_y * 32, 0, bounds.max_y)
+    }
+  }
+}
+
+template BuildTool : Control {
+  const chosen = village[Selection].tool
+  const active = action == chosen || (chosen == 0 && action == tools.select)
+  const ink: Rgb = active ? {255, 247, 220} : {69, 99, 78}
+
+  Layout: {direction: Column, h: Center, v: Middle, spacing: 2}
+  Item: {width: {mode: Fixed, value: 45}, height: {mode: Fixed, value: 43}}
+  Rect: {1, 1}
+  Rgb: active ? {61, 96, 74} : hover ? {231, 236, 222} : {249, 250, 241}
+  Border: {radius: 6}
+  icon {
+    Item: {width: {mode: Fixed, value: 21}, height: {mode: Fixed, value: 21}}
+    if action == tools.select {
+      _ { Position: {0, 0, 0}; Line: {-5.25, 7.875, 5.25, -0.875, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {5.25, -0.875, 0, -1.75, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {0, -1.75, -2.625, -7, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-2.625, -7, -5.25, 7.875, 1.7}; Rgb: ink }
+    }
+    if action == tools.house {
+      _ { Position: {0, 0, 0}; Line: {-7.875, 0.875, 0, 7, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {0, 7, 7.875, 0.875, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-5.25, 1.75, -5.25, -7, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-5.25, -7, 5.25, -7, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {5.25, -7, 5.25, 1.75, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-1.75, -7, -1.75, -2.625, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-1.75, -2.625, 1.75, -2.625, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {1.75, -2.625, 1.75, -7, 1.7}; Rgb: ink }
+    }
+    if action == tools.tower {
+      _ { Position: {0, 0, 0}; Line: {-4.375, 0.875, 0, 7.875, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {0, 7.875, 4.375, 0.875, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {4.375, 0.875, -4.375, 0.875, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-3.5, 0.875, -3.5, -7, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-3.5, -7, 3.5, -7, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {3.5, -7, 3.5, 0.875, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {0, -1.75, 0, -4.375, 1.7}; Rgb: ink }
+    }
+    if action == tools.path {
+      _ { Position: {0, 0, 0}; Line: {-3.5, -7.875, -6.125, -4.375, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-6.125, -4.375, -5.25, -0.875, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-5.25, -0.875, 0.875, 1.75, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {0.875, 1.75, 4.375, 4.375, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {4.375, 4.375, 3.5, 7.875, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {0.875, -7.875, -1.75, -4.375, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-1.75, -4.375, -0.875, -1.75, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-0.875, -1.75, 4.375, 0.875, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {4.375, 0.875, 7, 4.375, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {7, 4.375, 7, 7.875, 1.7}; Rgb: ink }
+    }
+    if action == tools.wall {
+      _ { Position: {0, 0, 0}; Line: {-7.875, 4.375, 7.875, 4.375, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {7.875, 4.375, 7.875, -6.125, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {7.875, -6.125, -7.875, -6.125, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-7.875, -6.125, -7.875, 4.375, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-7.875, -0.875, 7.875, -0.875, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-2.625, 4.375, -2.625, -0.875, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {2.625, -0.875, 2.625, -6.125, 1.7}; Rgb: ink }
+    }
+    if action == tools.fence {
+      _ { Position: {0, 0, 0}; Line: {-6.125, -7, -6.125, 4.375, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-6.125, 4.375, -4.375, 7, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-4.375, 7, -2.625, 4.375, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-2.625, 4.375, -2.625, -7, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {2.625, -7, 2.625, 4.375, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {2.625, 4.375, 4.375, 7, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {4.375, 7, 6.125, 4.375, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {6.125, 4.375, 6.125, -7, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-7.875, 1.75, 7.875, 1.75, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-7.875, -3.5, 7.875, -3.5, 1.7}; Rgb: ink }
+    }
+    if action == tools.river {
+      _ { Position: {0, 0, 0}; Line: {-7.875, 5.25, -4.375, 3.5, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-4.375, 3.5, 0, 5.25, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {0, 5.25, 4.375, 3.5, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {4.375, 3.5, 7.875, 5.25, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-7.875, -0, -4.375, -1.75, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-4.375, -1.75, 0, -0, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {0, -0, 4.375, -1.75, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {4.375, -1.75, 7.875, -0, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-7.875, -5.25, -4.375, -7, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-4.375, -7, 0, -5.25, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {0, -5.25, 4.375, -7, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {4.375, -7, 7.875, -5.25, 1.7}; Rgb: ink }
+    }
+    if action == tools.hill {
+      _ { Position: {0, 0, 0}; Line: {-8.75, -6.125, -3.5, 2.625, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-3.5, 2.625, -0.875, -0.875, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-0.875, -0.875, 3.5, 6.125, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {3.5, 6.125, 8.75, -6.125, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {8.75, -6.125, -8.75, -6.125, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {0.875, 1.75, 3.5, 0.875, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {3.5, 0.875, 5.25, 2.625, 1.7}; Rgb: ink }
+    }
+    if action == tools.door {
+      _ { Position: {0, 0, 0}; Line: {-5.25, -7.875, -5.25, 4.375, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-5.25, 4.375, -2.625, 7, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-2.625, 7, 2.625, 7, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {2.625, 7, 5.25, 4.375, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {5.25, 4.375, 5.25, -7.875, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-7, -7.875, 7, -7.875, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {1.75, -0.875, 1.8375, -0.875, 1.7}; Rgb: ink }
+    }
+    if action == tools.window {
+      _ { Position: {0, 0, 0}; Line: {-6.125, -7, -6.125, 3.5, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-6.125, 3.5, -3.5, 7, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-3.5, 7, 3.5, 7, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {3.5, 7, 6.125, 3.5, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {6.125, 3.5, 6.125, -7, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {6.125, -7, -6.125, -7, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-6.125, -0, 6.125, -0, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {0, 7, 0, -7, 1.7}; Rgb: ink }
+    }
+    if action == tools.chimney {
+      _ { Position: {0, 0, 0}; Line: {-4.375, -7, -4.375, 4.375, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-4.375, 4.375, 4.375, 4.375, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {4.375, 4.375, 4.375, -7, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-7, 4.375, -7, 7, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-7, 7, 7, 7, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {7, 7, 7, 4.375, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {7, 4.375, -7, 4.375, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-4.375, -0, 4.375, -0, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-4.375, -4.375, 4.375, -4.375, 1.7}; Rgb: ink }
+    }
+    if action == tools.lantern {
+      _ { Position: {0, 0, 0}; Line: {-2.625, 5.25, -2.625, 7, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-2.625, 7, 0, 8.75, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {0, 8.75, 2.625, 7, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {2.625, 7, 2.625, 5.25, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-4.375, 5.25, 4.375, 5.25, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {4.375, 5.25, 6.125, 2.625, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {6.125, 2.625, 3.5, -7, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {3.5, -7, -3.5, -7, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-3.5, -7, -6.125, 2.625, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-6.125, 2.625, -4.375, 5.25, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-6.125, 2.625, 6.125, 2.625, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {0, 1.75, 0, -4.375, 1.7}; Rgb: ink }
+    }
+    if action == tools.ivy {
+      _ { Position: {0, 0, 0}; Line: {-4.375, -7, 0, -1.75, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {0, -1.75, 2.625, 3.5, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-0.875, -2.625, -6.125, -1.75, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-6.125, -1.75, -7.875, 2.625, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-7.875, 2.625, -4.375, 2.625, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-4.375, 2.625, -0.875, -0, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {1.75, 0.875, 0.875, 6.125, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {0.875, 6.125, 4.375, 7.875, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {4.375, 7.875, 7.875, 7.875, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {7.875, 7.875, 7, 3.5, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {7, 3.5, 1.75, 0.875, 1.7}; Rgb: ink }
+    }
+    if action == tools.flowers {
+      _ { Position: {0, 0, 0}; Line: {0, -7.875, 0, -0, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {0, -4.375, 5.25, -2.625, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {0, 4.375, -2.625, 7.875, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-2.625, 7.875, -5.25, 5.25, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-5.25, 5.25, -3.5, 1.75, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-3.5, 1.75, -6.125, -0, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-6.125, -0, -3.5, -2.625, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-3.5, -2.625, 0, -0, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {0, -0, 3.5, -2.625, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {3.5, -2.625, 6.125, -0, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {6.125, -0, 3.5, 1.75, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {3.5, 1.75, 5.25, 5.25, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {5.25, 5.25, 2.625, 7.875, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {2.625, 7.875, 0, 4.375, 1.7}; Rgb: ink }
+    }
+    if action == tools.erase {
+      _ { Position: {0, 0, 0}; Line: {-7, -0.875, 0, 6.125, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {0, 6.125, 3.5, 6.125, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {3.5, 6.125, 7.875, 1.75, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {7.875, 1.75, 0, -6.125, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {0, -6.125, -3.5, -6.125, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-3.5, -6.125, -7, -2.625, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-7, -2.625, -7, -0.875, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {-3.5, 1.75, 3.5, -5.25, 1.7}; Rgb: ink }
+      _ { Position: {0, 0, 0}; Line: {0, -6.125, 7.875, -6.125, 1.7}; Rgb: ink }
+    }
+  }
+  caption {
+    Text: {value: action[Action].description, size: 10}
+    Rgb: ink
+  }
+}
+
+template Break {
+  Item: {width: {mode: Fixed, value: 39}, height: {mode: Fixed, value: 9}}
+  Layout: {h: Center, v: Middle}
+  rule { Rect: {39, 1}; Rgb: {227, 230, 216} }
+}
+
+template Palette : ScrollPane {
+  Layout: {direction: Column, h: Center, padding: {5, 5, 5, 5}}
+  Item: {width: {mode: Fixed, value: 55}, height: {mode: Grow, max: 682, content_min: false}}
+  Rect: {1, 1}
+  Rgb: {249, 250, 241}
+  Border: {radius: 11, width: 1, color: {217, 224, 208, 255}}
+  BoxShadow: {offset_y: -4, blur: 12, color: {57, 71, 61, 22}}
+  BuildTool select(action: tools.select)
+  Break _()
+  BuildTool house(action: tools.house)
+  BuildTool tower(action: tools.tower)
+  BuildTool path(action: tools.path)
+  BuildTool wall(action: tools.wall)
+  BuildTool fence(action: tools.fence)
+  BuildTool river(action: tools.river)
+  BuildTool hill(action: tools.hill)
+  Break _()
+  BuildTool door(action: tools.door)
+  BuildTool window(action: tools.window)
+  BuildTool chimney(action: tools.chimney)
+  BuildTool lantern(action: tools.lantern)
+  BuildTool ivy(action: tools.ivy)
+  BuildTool flowers(action: tools.flowers)
+  Break _()
+  BuildTool erase(action: tools.erase)
+}
+
+fn set_hour(y: f32) {
+  sun[TimeOfDay].hour = clamp(round(y + 72) / 6, 0, 24)
+}
+
+template DayClock {
+  const hour = sun[TimeOfDay].hour
+  const hours: i32 = floor(hour)
+  const minutes: i32 = round((hour - hours) * 60)
+  const level = hour * 6
+  InputBlocker
+  Interactive
+  Layout: {direction: Column, h: Center, v: Middle, spacing: 4}
+  Item: {width: {mode: Fixed, value: 55}, height: {mode: Fixed, value: 194}}
+  Rect: {1, 1}
+  Rgb: {249, 250, 241}
+  Border: {radius: 11, width: 1, color: {217, 224, 208, 255}}
+  BoxShadow: {offset_y: -4, blur: 12, color: {57, 71, 61, 22}}
+  clock {
+    Text: {value: minutes < 10 ? "{hours}:0{minutes}" : "{hours}:{minutes}", size: 13}
+    Rgb: {52, 85, 62}
+  }
+  track {
+    Interactive
+    Cursor: {CursorPointer}
+    Layout: {}
+    Item: {width: {mode: Fixed, value: 45}, height: {mode: Fixed, value: 164}}
+    Rect: {1, 1}
+    Rgb: {249, 250, 241}
+    rail {
+      Item: {h: Center, v: Middle}
+      Rect: {6, 148}
+      Border: {radius: 3}
+      Rgb: {73, 87, 117}
+    }
+    twilight {
+      Item: {h: Center, v: Middle}
+      Rect: {6, 100}
+      Border: {radius: 3}
+      Rgb: {227, 151, 90}
+    }
+    daylight {
+      Item: {h: Center, v: Middle}
+      Rect: {6, 84}
+      Border: {radius: 3}
+      Rgb: {246, 206, 114}
+    }
+    for i in 0..5 {
+      _ {
+        Item: {h: Center, v: Middle, x: -13, y: i * 36 - 72}
+        Rect: {5, 1}
+        Rgb: {130, 147, 129}
+      }
+    }
+    thumb {
+      Item: {h: Center, v: Middle, y: level - 72}
+      Rect: {18, 18}
+      Border: {radius: 9, width: 3, color: {61, 96, 74, 255}}
+      Rgb: hour > 5 && hour < 19 ? {255, 218, 119} : {187, 205, 228}
+      BoxShadow: {offset_y: -1, blur: 3, color: {42, 57, 45, 60}}
+    }
+  }
+  async {
+    while true {
+      const e = await on.press(track)
+      set_hour(e.local_y)
+    }
+  }
+  async {
+    while true {
+      const e = await on.drag(track)
+      set_hour(e.local_y)
+    }
+  }
+}
+
+template RuleLine {
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: 1}}
+  Rect: {1, 1}
+  Rgb: {227, 230, 216}
+}
+
+template ActionButton : Control {
+  prop label: string = ""
+  prop active: bool = false
+  Layout: {direction: Row, h: Center, v: Middle}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: 32}}
+  Rect: {1, 1}
+  Border: {radius: 6, width: 1, color: {216, 224, 209, 255}}
+  Rgb: active ? {61, 96, 74} : hover && !disabled ? {231, 236, 222} : {245, 247, 238}
+  caption {
+    Text: {value: label, size: 12}
+    Rgb: active ? {255, 247, 220} : disabled ? {154, 162, 150} : {48, 77, 60}
+  }
+}
+
+template Options {
+  Layout: {direction: Row, spacing: 7, padding: {10, 0, 0, 0}}
+  Item: {width: {mode: Grow}}
+}
+
+template Check : Control {
+  prop label: string = ""
+  prop checked: bool = false
+  Item: {width: {mode: Grow}}
+  Layout: {direction: Column}
+  RuleLine line()
+  row {
+    Item: {width: {mode: Grow}, height: {mode: Fixed, value: 39}}
+    Layout: {direction: Row, v: Middle}
+    caption { Text: {value: label, size: 13}; Rgb: {38, 56, 45} }
+    spacer { Item: {width: {mode: Grow}} }
+    mark {
+      Rect: {15, 15}
+      Border: {radius: 3, width: 1, color: {105, 132, 107, 255}}
+      Rgb: checked ? {82, 118, 84} : hover ? {221, 231, 214} : {255, 255, 255}
+      if checked {
+        a { Position: {0, 0, 0}; Line: {-4, 0, -1, -3, 1.8}; Rgb: {255, 255, 255} }
+        b { Position: {0, 0, 0}; Line: {-1, -3, 4, 3, 1.8}; Rgb: {255, 255, 255} }
+      }
+    }
+  }
+}
+
+fn adjust(action: entity, value: f32, start: bool) {
+  village[Adjustment].value = value
+  if start { village[Adjustment].start = true }
+  village[Adjustment].action = action
+}
+
+fn drag_value(x: f32, low: f32, high: f32, step: f32) -> f32 {
+  clamp(low + step * round((x + 127) * (high - low) / (254 * step)), low, high)
+}
+
+template RangeField {
+  prop label: string = ""
+  prop action: entity = 0
+  prop low: f32 = 0
+  prop high: f32 = 1
+  prop step: f32 = 0.05
+  prop value: f32 = 0
+  prop degrees: bool = false
+  const pos = clamp((value - low) / (high - low), 0, 1) * 254
+
+  Layout: {direction: Column}
+  Item: {width: {mode: Grow}}
+  RuleLine line()
+  header {
+    Item: {width: {mode: Grow}, height: {mode: Fixed, value: 30}}
+    Layout: {direction: Row, v: Middle}
+    caption { Text: {value: label, size: 13}; Rgb: {38, 56, 45} }
+    spacer { Item: {width: {mode: Grow}} }
+    number {
+      Text: {value: degrees ? "{value:.0}°" : "{value:.2} m", size: 12}
+      Rgb: {104, 128, 106}
+    }
+  }
+  track {
+    Interactive
+    Cursor: {CursorPointer}
+    Item: {width: {mode: Fixed, value: 270}, height: {mode: Fixed, value: 20}}
+    Layout: {}
+    Rect: {1, 1}
+    Rgb: {249, 249, 241}
+    base {
+      Item: {h: Center, v: Middle}
+      Rect: {256, 5}
+      Border: {radius: 2.5}
+      Rgb: {214, 220, 207}
+    }
+    fill {
+      Item: {h: Left, v: Middle, x: 7, width: {mode: Fixed, value: pos + 1}, height: {mode: Fixed, value: 5}}
+      Rect: {1, 1}
+      Border: {radius: 2.5}
+      Rgb: {82, 118, 84}
+    }
+    knob {
+      Item: {h: Left, v: Middle, x: pos, width: {mode: Fixed, value: 16}, height: {mode: Fixed, value: 16}}
+      Rect: {1, 1}
+      Border: {radius: 8}
+      Rgb: {82, 118, 84}
+    }
+  }
+  gap { Item: {height: {mode: Fixed, value: 8}} }
+  async {
+    while true {
+      const e = await on.press(track)
+      adjust(action, drag_value(e.local_x, low, high, step), true)
+    }
+  }
+  async {
+    while true {
+      const e = await on.drag(track)
+      adjust(action, drag_value(e.local_x, low, high, step), false)
+    }
+  }
+}
+
+template ChoiceList {
+  prop shapes: bool = false
+  prop count: i32 = 0
+  prop index: i32 = -1
+  mut expanded = false
+
+  Layout: {direction: Column}
+  Item: {width: {mode: Grow}}
+  button {
+    Interactive
+    Cursor: {CursorPointer}
+    Rect: {1, 1}
+    Border: {width: 1, radius: 6, color: {227, 230, 216, 255}}
+    Rgb: {241, 243, 233}
+    Layout: {direction: Row, v: Middle, padding: {0, 0, 9, 9}}
+    Item: {width: {mode: Grow}, height: {mode: Fixed, value: 32}}
+    caption {
+      Text: {value: shapes ? (index == 0 ? "Round" : "Square") : index < 0 ? "Select a point" : "Point {index + 1}", size: 13}
+      Rgb: {52, 85, 62}
+    }
+    gap { Item: {width: {mode: Grow}} }
+    arrow { Text: {value: "▾", size: 14}; Rgb: {52, 85, 62} }
+  }
+  async {
+    while true {
+      await on.press(button)
+      expanded = !expanded
+    }
+  }
+  if expanded {
+    for i in 0..count {
+      _ {
+        Interactive
+        Cursor: {CursorPointer}
+        Layout: {direction: Row, v: Middle, padding: {0, 0, 9, 9}}
+        Item: {width: {mode: Grow}, height: {mode: Fixed, value: 27}}
+        Rect: {1, 1}
+        Rgb: index == i ? {214, 227, 208} : {239, 243, 232}
+        label { Text: {value: shapes ? (i == 0 ? "Round" : "Square") : "Point {i + 1}", size: 13}; Rgb: {52, 85, 62} }
+        async {
+          while true {
+            await on.press(this)
+            adjust(shapes ? tools.shape : tools.chooseKnot, i, shapes)
+            expanded = false
+          }
+        }
+      }
+    }
+  }
+}
+
+inspectorFont { Font: {path: "etc/scenes/castle/fonts/Spectral-Regular.ttf"} }
+
+template Inspector : ScrollPane {
+  const state = village[Selection]
+  const o = state.site
+  const kind = o.kind
+  const house = kind == SiteKind.Gable
+  const tower = kind == SiteKind.Hip
+  const wall = kind == SiteKind.Barrier
+  const fence = kind == SiteKind.Railing
+  const path = kind == SiteKind.Strip
+  const river = kind == SiteKind.Channel
+  const building = house || tower
+  const spline = path || river || wall || fence
+  const title = match kind {
+    Gable: "House"
+    Hip: "Tower"
+    Strip: "Path"
+    Channel: "River"
+    Barrier: "Wall"
+    Railing: "Fence"
+    Stack: "Chimney"
+    ApertureSite: "Window"
+    RoofOpening: "Dormer"
+    Portal: state.gate ? "Gate" : "Door"
+    Plateau: "Terrain"
+    Mount: "Lantern"
+    Climb: "Ivy"
+    Patch: "Flowers"
+    Marker: "Tree"
+    _: "Object"
+  }
+
+  Layout: {direction: Column, padding: {8, 14, 14, 14}}
+  Item: {h: Right, v: Top, x: -10, width: {mode: Fixed, value: 298}, height: {mode: Fit}}
+  Rect: {1, 1}
+  Rgb: {249, 249, 241}
+  Border: {width: 1, radius: 12, color: {220, 224, 210, 255}}
+  BoxShadow: {offset_y: -4, blur: 16, color: {44, 57, 46, 44}}
+
+  heading { Text: {value: title, size: 20, font: inspectorFont}; Rgb: {38, 56, 45} }
+  if wall {
+    const low = state.min_height <= 1.18 && o.width <= 0.62
+    const high = state.max_height >= 2.85 && o.width >= 0.68
+    finish {
+      Text: {value: low && high ? "Rubble wall · Masonry wall · Castle wall" :
+        low ? (state.max_height > 1.18 ? "Rubble wall · Masonry wall" : "Rubble wall") :
+        high ? (state.min_height < 2.85 ? "Masonry wall · Castle wall" : "Castle wall") : "Masonry wall", size: 13}
+      Rgb: {82, 118, 84}
+    }
+  }
+  tip {
+    Text: {width: 270, size: 13, value:
+      tower ? "Raise a tower partway into another façade for a corbelled base. Open galleries keep their posts." :
+      house ? "Above 4.25 m, place a door on an upper floor to grow a balcony. Place windows on the roof for dormers." :
+      wall ? "Shift-drag a handle to change height. Battlements start at 2.85 m high and 0.68 m wide." :
+      fence ? "Shift-drag a handle to change height. Posts and rails follow the slope." :
+      river ? "Shift-drag a handle down to deepen the river or up to make it shallower." :
+      spline ? "Drag a handle to reshape the spline, or double-click the curve to add a point." :
+      o.crossing != 0 ? "Fits the road opening. Drag to another crossing or onto a building." :
+      o.host != 0 ? "Drag with Select to move along the building." : "Drag with Select to move this object."}
+    Rgb: {98, 116, 101}
+  }
+  if building || spline || kind == SiteKind.Plateau {
+    Options transform {
+      ActionButton move(label: "Move", action: tools.move, active: state.transform == Edit.Move)
+      if building || spline {
+        ActionButton turn(label: "Rotate", action: tools.turn, active: state.transform == Edit.Turn)
+      }
+      ActionButton scale(label: "Scale", action: tools.scale, active: state.transform == Edit.Scale)
+    }
+  }
+  space { Item: {height: {mode: Fixed, value: 16}} }
+  if building {
+    Check roof(label: "Roof", action: tools.roof, checked: !o.open)
+    Check bays(label: "Fill window bays", action: tools.bays, checked: o.bays)
+    Check storefront(label: "Shop frontage", action: tools.storefront, checked: o.storefront)
+    if house {
+      Check masonry(label: "Stone façade", action: tools.masonry, checked: o.masonry)
+    }
+    if tower {
+      if !o.round {
+        Check timber(label: "Timber façade", action: tools.timber, checked: o.timber)
+      }
+      if !o.open {
+        Check gallery(label: "Open gallery", action: tools.gallery, checked: o.gallery)
+      }
+      shape {
+        Layout: {direction: Column, spacing: 6, padding: {8, 8, 0, 0}}
+        Item: {width: {mode: Grow}}
+        label { Text: {value: "Shape", size: 13}; Rgb: {38, 56, 45} }
+        ChoiceList change(shapes: true, count: 2, index: o.round ? 0 : 1)
+      }
+    }
+    if !o.open {
+      Check flare(label: "Flared roof", action: tools.flare, checked: o.flare)
+    }
+    if (house && o.masonry) || (tower && (o.round || !o.timber)) {
+      Check render(label: "Plastered stone", action: tools.rendered, checked: o.rendered)
+    }
+    RangeField width(label: o.round ? "Diameter" : "Width", action: tools.width, value: o.width, low: house ? 2.8 : 1.8, high: house ? 24 : 16, step: house ? 0.1 : 0.05)
+    if house {
+      RangeField depth(label: "Depth", action: tools.depth, value: o.depth, low: 2.6, high: 20, step: 0.1)
+    }
+    RangeField height(label: "Wall height", action: tools.height, value: o.height, low: house ? 1.8 : 0.35, high: house ? 20 : 24)
+    RangeField elevation(label: "Elevation", action: tools.elevation, value: o.elevation, low: -1.3, high: 8)
+    if !o.open {
+      if house {
+        RangeField sag(label: "Roof sag", action: tools.sag, value: o.sag, low: 0, high: min(0.6, o.height * 0.5), step: 0.01)
+      }
+      RangeField pitch(label: "Roof rise", action: tools.pitch, value: o.pitch, low: house ? 0.37 : 0.65, high: house ? 8 : 10)
+    }
+    RangeField rotation(label: "Rotation", action: tools.rotate, value: o.rotation, low: -180, high: 180, step: 1, degrees: true)
+    Options rotationButtons {
+      ActionButton left(label: "Rotate left", action: tools.rotateLeft)
+      ActionButton right(label: "Rotate right", action: tools.rotateRight)
+    }
+  }
+  if spline {
+    if path || river {
+      RangeField pathWidth(label: "Default width", action: tools.width, value: o.width, low: path ? 0.55 : 0.8, high: path ? 2.8 : 5.1)
+    }
+    if river {
+      RangeField riverDepth(label: "Default depth", action: tools.depth, value: o.depth, low: 0.08, high: 1.8, step: 0.01)
+    }
+    if o.count >= 3 {
+      Check closed(label: "Closed loop", action: tools.close, checked: o.closed)
+    }
+    RuleLine border()
+    knotEditor {
+      Item: {width: {mode: Grow}}
+      Layout: {direction: Column, spacing: 6, padding: {10, 9, 0, 0}}
+      label { Text: {value: "Spline point", size: 13}; Rgb: {38, 56, 45} }
+      ChoiceList list(count: o.count, index: state.point)
+      if path || river {
+        if state.point >= 0 {
+          RangeField localWidth(label: "Point width", action: tools.pointWidth, value: state.point_width, low: path ? 0.55 : 0.8, high: path ? 2.8 : 5.1, step: 0.01)
+        }
+        if state.varying_width {
+          Options resetWidth {
+            if state.width_overridden {
+              ActionButton revertWidth(label: "Use default width", action: tools.defaultWidth)
+            }
+            ActionButton uniform(label: "Reset all widths", action: tools.resetWidths)
+          }
+        }
+      }
+      if wall || fence || river {
+        if state.point >= 0 && river {
+          RangeField localDepth(label: "Point depth", action: tools.pointDepth, value: state.point_height, low: 0.08, high: 1.8, step: 0.01)
+        }
+        if state.point >= 0 && !river {
+          RangeField localHeight(label: "Point height", action: tools.pointHeight, value: state.point_height, low: 0.35, high: wall ? 5.5 : 3, step: 0.01)
+        }
+        if state.profiled {
+          Options reset {
+            if state.overridden {
+              ActionButton revert(label: river ? "Use default depth" : "Use default", action: tools.defaultHeight)
+            }
+            ActionButton flatten(label: river ? "Reset all depths" : "Flatten all", action: tools.flatten)
+          }
+        }
+      }
+      Options edit {
+        ActionButton insert(label: "Insert point", action: tools.insert, active: state.inserting, disabled: o.count >= 32)
+        ActionButton remove(label: "Remove point", action: tools.remove, disabled: state.point < 0 || o.count < 3)
+      }
+    }
+    if wall || fence {
+      RangeField lineWidth(label: "Width", action: tools.width, value: o.width, low: wall ? 0.22 : 0.16, high: wall ? 1.6 : 0.48, step: wall ? 0.01 : 0.05)
+      RangeField lineHeight(label: state.profiled ? "Default height" : wall ? "Wall height" : "Fence height", action: tools.height, value: o.height, low: 0.35, high: wall ? 5.5 : 3, step: 0.01)
+    }
+  }
+  if kind == SiteKind.Marker {
+    RangeField crown(label: "Canopy width", action: tools.width, value: o.width, low: 0.4, high: 9)
+    RangeField trunk(label: "Trunk height", action: tools.height, value: o.height, low: 0, high: 8)
+  }
+  if kind == SiteKind.Plateau {
+    RangeField radius(label: "Radius", action: tools.width, value: o.width, low: 1, high: 5.1)
+    RangeField rise(label: "Height", action: tools.height, value: o.height, low: 0.3, high: 2.2)
+  }
+  if kind == SiteKind.ApertureSite {
+    RangeField windowHeight(label: "Window height", action: tools.elevation, value: o.elevation, low: -1, high: 7)
+    RangeField windowWidth(label: "Window width", action: tools.width, value: o.width, low: 0.48, high: 2, step: 0.02)
+  }
+  if kind == SiteKind.RoofOpening {
+    RangeField dormer(label: "Dormer width", action: tools.width, value: o.width, low: 0.5, high: 1.55)
+  }
+  if kind == SiteKind.Portal && o.crossing == 0 {
+    Options doorStyle {
+      ActionButton autoTop(label: "Auto", action: tools.doorAuto, active: o.door_style == DoorStyle.DoorAuto)
+      ActionButton roundTop(label: "Round", action: tools.doorRound, active: o.door_style == DoorStyle.DoorRound)
+      ActionButton pointedTop(label: "Pointed", action: tools.doorPointed, active: o.door_style == DoorStyle.DoorPointed)
+      ActionButton flatTop(label: "Straight", action: tools.doorFlat, active: o.door_style == DoorStyle.DoorFlat)
+    }
+    RangeField inset(label: "Door inset", action: tools.inset, value: o.inset, low: 0, high: 0.55, step: 0.01)
+    RangeField floor(label: "Floor reference", action: tools.elevation, value: o.elevation, low: 0, high: 8)
+    RangeField doorWidth(label: "Door width", action: tools.width, value: o.width, low: 0.65, high: 2.4)
+  }
+  if o.id != 0 {
+    Options objectActions {
+      if building {
+        ActionButton finish(label: "Change finish", action: tools.finish)
+      }
+      ActionButton remove(label: "Remove", action: tools.delete)
+    }
+  }
+}
+hud {
+  Scene: {}
+  camera {
+    Position: {0, 0, 100}
+    Camera: {ortho: true, ortho_scale: 1}
+  }
+  view { View: {camera: hud.camera, lighting: {enabled: false}, culling: {enabled: false}} }
+  guides { Position: {0, 0, -1} }
+  screen {
+    Fill: {surface: window}
+    Layout: {padding: {10, 10, 0, 0}}
+    FocusScope
+    build {
+      Layout: {direction: Column, spacing: 12, padding: {10, 6, 0, 0}}
+      Item: {h: Left, v: Top, x: 16, width: {mode: Fixed, value: 55}, height: {mode: Grow, content_min: false}}
+      Palette palette()
+      DayClock time()
+    }
+    if village[Selection].site.id != 0 {
+      Inspector inspector()
+    }
+  }
+}
+
+previewDressing {
+  Rule
+  Pennant { At: {source: village.preview, kind: slotPennant, emit: Flag, orient: true, stretch: false} }
+  Lamp { At: {source: village.preview, kind: slotLamp, emit: Sconce, orient: true, stretch: false} }
+  Pole { At: {source: village.preview, kind: slotPole, emit: LampPost, orient: true, stretch: false} }
+  Vine { At: {source: village.preview, kind: slotVine, emit: Climber, orient: true, stretch: true} }
+  Blossom { At: {source: village.preview, kind: slotBlossom, emit: flowers, orient: false, stretch: false} }
+  Pad { At: {source: village.preview, kind: slotPad, emit: Lily, orient: true, stretch: false} }
+}
+previewProps {
+  PickThrough
+  Position: {0, 0, 0}
+  box.terrain.Rectangle: {size: {44, 32}}
+  Area: {rule: previewDressing, seed: 31}
+}

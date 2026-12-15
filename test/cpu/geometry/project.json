@@ -137,6 +137,14 @@
                 ]
             },
             {
+                "id": "ArchFrame",
+                "testcases": [
+                    "continuous_frame",
+                    "rise_key",
+                    "projected_ridge"
+                ]
+            },
+            {
                 "id": "ArchPanel",
                 "testcases": [
                     "defaults",

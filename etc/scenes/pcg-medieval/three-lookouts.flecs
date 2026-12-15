@@ -1,0 +1,62 @@
+include cfg/common
+include cfg/autumn
+
+using box.world.pcg
+
+village {
+  Editor: {actions: tools, overlay: hud.view, guides: hud.guides, view: view, target: {2.201, 4.47, -2.221}, yaw: -0.34, tilt: 0.48, span: 18.15}
+  Network: {
+    terrain: ground, water: river, rule: construction, finish: sand,
+    sites: [
+      {id: 1, kind: Gable, x: -1.54, z: -4.5, width: 3.76, depth: 4.26, height: 3.06, pitch: 2.65, finish: ochre, rotation: 90, bays: true},
+      {id: 2, kind: Portal, host: 1, u: 0.45, elevation: 0.1, side: 1},
+      {id: 3, kind: Stack, host: 1, u: 0.68, elevation: 0.83, side: 0},
+      {id: 4, kind: Hip, x: -1.54, z: -4.5, width: 1.63, depth: 1.63, height: 0.34, pitch: 1.59, finish: ochre, round: true, elevation: 5.16, gallery: true},
+      {id: 5, kind: Hip, x: -5.75, z: -2.1, width: 3.26, depth: 3.26, height: 0.48, pitch: 1.55, finish: ochre, round: true, gallery: true, flare: true},
+      {id: 6, kind: Hip, x: 5.16, z: -6.44, width: 2.87, depth: 2.87, height: 5.65, pitch: 2.58, finish: slate, round: true, gallery: true, flare: true, bays: true},
+      {id: 7, kind: Gable, x: 4.13, z: -2.75, width: 3.46, depth: 3.27, height: 2.24, pitch: 2.53, finish: slate, rotation: -90},
+      {id: 8, kind: Portal, host: 7, u: 0.5, elevation: 0.1, side: 3},
+      {id: 9, kind: Strip, payload: pathBiome, width: 1.19, count: 5, knots: [{-5.54, -0.61}, {-5.52, 0.38}, {-2, 0.55}, {3.82, 0.28}, {4.24, -2.47}]},
+      {id: 10, kind: Patch, x: -3.5, z: -1.8},
+      {id: 11, kind: Patch, x: -0.48, z: -2.06},
+      {id: 12, kind: Patch, x: 2.38, z: -1.12},
+      {id: 13, kind: Patch, x: 5.45, z: -0.55},
+      {id: 501, kind: Marker, x: -18.0000, z: -10.0000, width: 3.33, height: 2.96, clearance: 1.53, finish: canopy1},
+      {id: 502, kind: Marker, x: -16.0000, z: -11.4000, width: 4.02, height: 3.58, clearance: 1.53, finish: canopy2},
+      {id: 503, kind: Marker, x: -11.7000, z: -12.7000, width: 3.69, height: 3.28, clearance: 1.53, finish: canopy3},
+      {id: 504, kind: Marker, x: -2.7000, z: -14.0000, width: 3.61, height: 3.21, clearance: 1.53, finish: canopy0},
+      {id: 505, kind: Marker, x: 4.8000, z: -12.2000, width: 3.95, height: 3.52, clearance: 1.53, finish: canopy2},
+      {id: 506, kind: Marker, x: 8.1000, z: -13.7000, width: 3.14, height: 2.79, clearance: 1.53, finish: canopy3},
+      {id: 507, kind: Marker, x: 14.8000, z: -12.5000, width: 3.8, height: 3.38, clearance: 1.53, finish: canopy0},
+      {id: 508, kind: Marker, x: 18.0000, z: -9.5000, width: 3.33, height: 2.96, clearance: 1.53, finish: canopy1},
+      {id: 509, kind: Marker, x: 19.1000, z: -6.8000, width: 4.02, height: 3.58, clearance: 1.53, finish: canopy2},
+      {id: 510, kind: Marker, x: 20.0000, z: -0.5000, width: 3.69, height: 3.28, clearance: 1.53, finish: canopy0},
+      {id: 511, kind: Marker, x: -20.0000, z: 1.0000, width: 3.61, height: 3.21, clearance: 1.53, finish: canopy1},
+      {id: 512, kind: Marker, x: -19.3000, z: 11.1000, width: 3.95, height: 3.52, clearance: 1.53, finish: canopy2},
+      {id: 513, kind: Marker, x: -12.0000, z: 12.9000, width: 3.14, height: 2.79, clearance: 1.53, finish: canopy3},
+      {id: 514, kind: Marker, x: 5.4000, z: 13.0000, width: 3.8, height: 3.38, clearance: 1.53, finish: canopy0},
+      {id: 515, kind: Marker, x: 9.5000, z: 12.2000, width: 3.33, height: 2.96, clearance: 1.53, finish: canopy2},
+      {id: 516, kind: Marker, x: 18.3000, z: 13.4000, width: 4.02, height: 3.58, clearance: 1.53, finish: canopy3},
+      {id: 517, kind: Marker, x: -19.8000, z: -8.3382, width: 3.69, height: 3.28, clearance: 1.53, finish: canopy0},
+      {id: 518, kind: Marker, x: -17.7200, z: -8.3292, width: 3.61, height: 3.21, clearance: 1.53, finish: canopy1},
+      {id: 519, kind: Marker, x: -15.6400, z: -9.9174, width: 3.95, height: 3.52, clearance: 1.53, finish: canopy2},
+      {id: 520, kind: Marker, x: -13.5600, z: -10.8545, width: 3.14, height: 2.79, clearance: 1.53, finish: canopy0},
+      {id: 521, kind: Marker, x: -11.4800, z: -9.4280, width: 3.8, height: 3.38, clearance: 1.53, finish: canopy1},
+      {id: 522, kind: Marker, x: -9.4000, z: -8.1991, width: 3.33, height: 2.96, clearance: 1.53, finish: canopy2},
+      {id: 523, kind: Marker, x: -7.3200, z: -10.8280, width: 4.02, height: 3.58, clearance: 1.53, finish: canopy3},
+      {id: 524, kind: Marker, x: -5.2400, z: -7.9609, width: 3.69, height: 3.28, clearance: 1.53, finish: canopy0},
+      {id: 525, kind: Marker, x: -3.1600, z: -8.1851, width: 3.61, height: 3.21, clearance: 1.53, finish: canopy2},
+      {id: 526, kind: Marker, x: -1.0800, z: -9.8940, width: 3.95, height: 3.52, clearance: 1.53, finish: canopy3},
+      {id: 527, kind: Marker, x: 1.0000, z: -10.9652, width: 3.14, height: 2.79, clearance: 1.53, finish: canopy0},
+      {id: 528, kind: Marker, x: 3.0800, z: -8.0601, width: 3.8, height: 3.38, clearance: 1.53, finish: canopy1},
+      {id: 529, kind: Marker, x: 5.1600, z: -10.1027, width: 3.33, height: 2.96, clearance: 1.53, finish: canopy2},
+      {id: 530, kind: Marker, x: 7.2400, z: -8.4232, width: 4.02, height: 3.58, clearance: 1.53, finish: canopy0},
+      {id: 531, kind: Marker, x: 9.3200, z: -8.1086, width: 3.69, height: 3.28, clearance: 1.53, finish: canopy1},
+      {id: 532, kind: Marker, x: 11.4000, z: -8.4151, width: 3.61, height: 3.21, clearance: 1.53, finish: canopy2},
+      {id: 533, kind: Marker, x: 13.4800, z: -10.0411, width: 3.95, height: 3.52, clearance: 1.53, finish: canopy3},
+      {id: 534, kind: Marker, x: 15.5600, z: -7.9488, width: 3.14, height: 2.79, clearance: 1.53, finish: canopy0},
+      {id: 535, kind: Marker, x: 17.6400, z: -9.9546, width: 3.8, height: 3.38, clearance: 1.53, finish: canopy2},
+      {id: 536, kind: Marker, x: 19.7200, z: -10.2167, width: 3.33, height: 2.96, clearance: 1.53, finish: canopy3}
+    ]
+  }
+}

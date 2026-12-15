@@ -18,6 +18,7 @@ typedef struct box_terrain_settings_t {
     ecs_entity_t masks;     /**< Masks node, 0 for none */
     double tile_size;       /**< Edge of a tile of level 0 */
     double lod_distance;    /**< Range of level 0 */
+    double extent_z;
     double extent;          /**< Half size, 0 unbounded */
     float min_height;       /**< Bottom of the bounds */
     float max_height;       /**< Top of the bounds */

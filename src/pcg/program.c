@@ -290,7 +290,8 @@ static void box_pcg_shape_add(
     int32_t i, n = ecs_vec_count(&d->points);
     double angle = (double)d->angle * GLM_PI / 180.0;
     uint32_t *w = box_pcg_words(&b->shapes, BOX_PCG_SHAPE_WORDS);
-    w[BOX_PCG_S_KIND] = (uint32_t)d->kind;
+    const float *scales = ecs_vec_first(&d->scales);
+    w[BOX_PCG_S_KIND] = scales ? 4u : (uint32_t)d->kind;
     w[BOX_PCG_S_WIDTH] = box_pcg_bits(d->width);
     w[BOX_PCG_S_COS] = box_pcg_bits((float)cos(angle));
     w[BOX_PCG_S_SIN] = box_pcg_bits((float)sin(angle));
@@ -307,9 +308,13 @@ static void box_pcg_shape_add(
     w[BOX_PCG_S_BOUNDS + 2] = (uint32_t)box_pcg_fixed(s->bounds[2] - b->frame[0]);
     w[BOX_PCG_S_BOUNDS + 3] = (uint32_t)box_pcg_fixed(s->bounds[3] - b->frame[2]);
     for (i = 0; i < n; i ++) {
-        uint32_t *pt = box_pcg_words(&b->points, 2);
+        uint32_t *pt = box_pcg_words(&b->points, scales ? 4 : 2);
         pt[0] = box_pcg_bits(p[i][0]);
         pt[1] = box_pcg_bits(p[i][1]);
+        if (scales) {
+            pt[2] = box_pcg_bits(scales[i]);
+            pt[3] = 0;
+        }
     }
 }
 

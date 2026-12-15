@@ -52,6 +52,8 @@ static void box_terrain_query_settings(
         ? t->query_spacing : 0.5;
     out->radius = isfinite(t->query_radius) && t->query_radius > 0.0f ? t->query_radius : 64.0;
     out->extent = isfinite(t->extent) && t->extent > 0.0f ? t->extent : 0.0;
+    out->extent_z = t->extent_z > 0 && t->extent_z < out->extent
+        ? t->extent_z : out->extent;
     out->min_height = t->min_height;
     out->max_height = t->max_height;
     if (!(isfinite(t->min_height) && isfinite(t->max_height) && t->max_height > t->min_height)) {
@@ -458,7 +460,7 @@ bool box_terrain_query_within(
 {
     double e = s->extent * (1.0 + 1e-9);
 
-    return s->extent <= 0.0 || (fabs(x) <= e && fabs(z) <= e);
+    return s->extent <= 0.0 || (fabs(x) <= e && fabs(z) <= s->extent_z * (1.0 + 1e-9));
 }
 
 bool box_terrain_query_sample(
@@ -518,8 +520,8 @@ static bool box_terrain_query_normal(
         if (e > 0.0) {
             x0 = fmax(x0, -e);
             x1 = fmin(x1, e);
-            z0 = fmax(z0, -e);
-            z1 = fmin(z1, e);
+            z0 = fmax(z0, -sm->query->settings.extent_z);
+            z1 = fmin(z1, sm->query->settings.extent_z);
         }
 
         result = box_terrain_query_sample(sm, x0, z, false, h[0], NULL) &&
@@ -691,9 +693,9 @@ static bool box_terrain_query_clip(
 
     if (s->extent > 0.0) {
         r[0] = fmax(r[0], -s->extent);
-        r[1] = fmax(r[1], -s->extent);
+        r[1] = fmax(r[1], -s->extent_z);
         r[2] = fmin(r[2], s->extent);
-        r[3] = fmin(r[3], s->extent);
+        r[3] = fmin(r[3], s->extent_z);
     }
 
     return r[0] <= r[2] && r[1] <= r[3];

@@ -180,7 +180,7 @@ void box_input_cursor_shape(
  */
 void box_input_cursor_sync(
     ecs_world_t *world,
-    InputDevice *dev);
+    void *dev);
 
 /** Ask the backend to release a cursor it was asked to capture.
  *

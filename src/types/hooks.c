@@ -297,20 +297,11 @@ static bool box_owned_equals(
             ECS_OFFSET(b_ptr, member->m.offset));
     }
 
-    ecs_size_t offset = 0;
-    while (result && offset < ti->size) {
-        ecs_size_t next = ti->size, skip = 0;
-        for (i = 0; i < owned->count; i ++) {
-            const box_owned_member_t *member = &owned->members[i];
-            if (member->m.offset >= offset && member->m.offset < next) {
-                next = member->m.offset;
-                skip = box_owned_member_size(member);
-            }
-        }
-
-        result = !ecs_os_memcmp(
-            ECS_OFFSET(a_ptr, offset), ECS_OFFSET(b_ptr, offset), next - offset);
-        offset = next + skip;
+    const ecs_size_t *ranges = (const ecs_size_t*)&owned->members[owned->count];
+    while (result && ranges[1]) {
+        result = !ecs_os_memcmp(ECS_OFFSET(a_ptr, ranges[0]),
+            ECS_OFFSET(b_ptr, ranges[0]), ranges[1]);
+        ranges += 2;
     }
 
     return result;
@@ -334,7 +325,12 @@ void box_types_owned_hooks(
 {
     ecs_assert(count > 0, ECS_INVALID_PARAMETER, NULL);
     ecs_size_t size = ECS_SIZEOF(box_owned_member_t) * count;
-    box_owned_hooks_t *owned = ecs_os_malloc(ECS_SIZEOF(box_owned_hooks_t) + size);
+    const EcsType *type = ecs_get(world, component, EcsType);
+    const EcsStruct *layout = type && !type->partial ? ecs_get(world, component, EcsStruct) : NULL;
+    int32_t fields = layout ? ecs_vec_count(&layout->members) : 0;
+    ecs_size_t capacity = 2 * ECS_SIZEOF(ecs_size_t) * (fields + count + 2);
+    box_owned_hooks_t *owned = ecs_os_malloc(ECS_SIZEOF(box_owned_hooks_t) + size + capacity);
+    ecs_size_t *ranges = (ecs_size_t*)&owned->members[count];
     int32_t i;
     owned->count = count;
     for (i = 0; i < count; i ++) {
@@ -347,6 +343,32 @@ void box_types_owned_hooks(
             ECS_INVALID_PARAMETER, "component of an owned value is not registered");
     }
 
+    const ecs_type_info_t *ti = ecs_get_type_info(world, component);
+    for (i = 0; i < (fields ? fields : 1); i ++) {
+        const ecs_member_t *field = fields
+            ? ecs_vec_get_t(&layout->members, ecs_member_t, i) : NULL;
+        ecs_size_t offset = field ? field->offset : 0;
+        ecs_size_t end = field ? offset + field->size : ti->size;
+        while (offset < end) {
+            ecs_size_t next = end, skip = 0;
+            for (int32_t j = 0; j < count; j ++) {
+                const box_owned_member_t *m = &owned->members[j];
+                if (m->m.offset >= offset && m->m.offset < next) {
+                    next = m->m.offset;
+                    skip = box_owned_member_size(m);
+                }
+            }
+
+            if (next > offset) {
+                *ranges ++ = offset;
+                *ranges ++ = next - offset;
+            }
+
+            offset = next + skip;
+        }
+    }
+
+    ranges[0] = ranges[1] = 0;
     ecs_set_hooks_id(world, component, &(ecs_type_hooks_t){
         .ctor = box_owned_ctor,
         .dtor = box_owned_dtor,

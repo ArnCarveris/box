@@ -10,6 +10,7 @@
 ECS_TAG_DECLARE(DynamicMaterial);
 ECS_TAG_DECLARE(TextureFrame);
 ECS_TAG_DECLARE(TextureLengths);
+ECS_TAG_DECLARE(Architectural);
 ECS_TAG_DECLARE(NoShadow);
 ECS_TAG_DECLARE(LightFixture);
 
@@ -465,6 +466,7 @@ void BoxMaterialImport(
     ECS_META_COMPONENT(world, TextureLayers);
     ECS_TAG_DEFINE(world, TextureFrame);
     ECS_TAG_DEFINE(world, TextureLengths);
+    ECS_TAG_DEFINE(world, Architectural);
     ecs_add_id(world, TextureLengths, RuntimeState);
     ecs_set_name_prefix(world, NULL);
     ecs_set_scope(world, module);

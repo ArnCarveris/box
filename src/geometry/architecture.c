@@ -6,6 +6,7 @@
 
 #include "mesh_cache.h"
 #include "mesh_gen.h"
+#include "arch_frame.h"
 #include <math.h>
 
 /** Subdivisions of the curve of a constructed Arch */
@@ -440,6 +441,8 @@ static int32_t box_arch_curve(
 
     return count;
 }
+
+#include "arch_frame.inl"
 
 /** Add the front and back faces of an Arch: piers, sill, and the strips between the curve and
  * the top, so that every edge of a face meets one edge of the faces around it.
@@ -1011,6 +1014,15 @@ void box_geometry_architecture_init(
 {
     box_types_default(world, Arch, {
         .opening = 0.5f, .spring = 0.5f, .segments = BOX_ARCH_SEGMENTS });
+    box_types_default(world, ArchFrame, {
+        .x = 1, .y = 1, .z = .15f, .thickness = .1f, .segments = BOX_ARCH_SEGMENTS });
+    box_shape_register(world, &(box_shape_desc_t){
+        .component = ecs_id(ArchFrame),
+        .key = box_arch_frame_key,
+        .generate = box_arch_frame_generate,
+        .scale = box_architecture_scale,
+        .lod = true
+    });
     box_types_default(world, ArchPanel, { .end = 1.0f, .segments = BOX_ARCH_SEGMENTS });
     box_types_default(world, Stairs, { .steps = BOX_STAIRS_STEPS });
     box_shape_register(world, &(box_shape_desc_t){

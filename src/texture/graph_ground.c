@@ -277,9 +277,29 @@ char* box_texture_area_pack(
     header[1] = (float)(rz - oz);
     ecs_os_memcpy(&out[0], header, 2 * ECS_SIZEOF(float));
     out[2] = inside ? 1u : 0u;
+    out[3] = 0;
     header[0] = (float)((double)d->center[0] - ox);
     header[1] = (float)((double)d->center[1] - oz);
     ecs_os_memcpy(&out[4], header, 2 * ECS_SIZEOF(float));
+    if (d->kind == ShapePolyline && n && ecs_vec_count(&d->scales) == n + 1) {
+        const float *scales = ecs_vec_first(&d->scales);
+        if (n + 1 > max - written) {
+            result = flecs_asprintf("too many tapered path points (%d)", n + 1);
+            goto done;
+        }
+
+        out[3] = 1;
+        for (i = 0; i <= n; i ++) {
+            float v[4] = { (float)(points[i][0] - ox), (float)(points[i][1] - oz),
+                scales[i], 0 };
+            ecs_os_memcpy(&out[written * 4], v, ECS_SIZEOF(v));
+            written ++;
+        }
+
+        *count = written;
+        goto done;
+    }
+
     for (i = 0; i < n; i ++) {
         double s[4];
         box_texture_area_segment(d, points, i, s);

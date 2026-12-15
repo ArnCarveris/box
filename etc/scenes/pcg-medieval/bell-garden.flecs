@@ -1,0 +1,86 @@
+include cfg/common
+include cfg/autumn
+
+using box.world.pcg
+using box.material
+using box.light
+using box.atmosphere
+using box.grass
+
+sun {
+  LightPalette: {sunlight: 3.98, sky: {169, 179, 195}, earth: {164, 126, 111}, brightness: 0.84, backdrop: {139, 179, 223}}
+  TimeOfDay: {hour: 15.8333, day_of_year: 172, latitude: 48, north: 214.98, sun: sun}
+  Rgb: {255, 220, 161}
+}
+ground { Rgb: {174, 127, 77} }
+field {
+  Grass: {
+    terrain: ground, materials: [{grassSurface, 1}], density: 166, min_height: 0.1, max_height: 0.38,
+    min_width: 0.021, max_width: 0.04, base_color: {146, 93, 49}, tip_color: {230, 189, 126},
+    clump_size: 0.8, clump_follow: 0.72, variation: 0.72, lod: [76, 92, 108], seed: 23
+  }
+}
+
+village {
+  Editor: {actions: tools, overlay: hud.view, guides: hud.guides, view: view, target: {0, 4.08, -3.1}, yaw: -0.42, tilt: 0.43, span: 14.35}
+  Network: {
+    terrain: ground, water: river, rule: construction, finish: sand,
+    sites: [
+      {id: 1, kind: Gable, x: -1.54, z: -4.5, width: 3.76, depth: 4.26, height: 3.51, pitch: 3.25, finish: moss, rotation: 90, flare: true, bays: true, sag: 0.12},
+      {id: 2, kind: Portal, host: 1, u: 0.45, elevation: 0.1, side: 3},
+      {id: 3, kind: Stack, host: 1, u: 0.68, elevation: 0.83, side: 0},
+      {id: 4, kind: Hip, x: -1.54, z: -4.5, width: 2.16, depth: 2.16, height: 0.22, pitch: 2.35, finish: moss, round: true, elevation: 5.45, gallery: true, flare: true},
+      {id: 5, kind: Hip, x: -5.75, z: -2.1, width: 3.26, depth: 3.26, height: 0.48, pitch: 1.82, finish: moss, round: true, gallery: true, flare: true},
+      {id: 6, kind: Hip, x: 5.16, z: -6.44, width: 2.87, depth: 2.87, height: 5.32, pitch: 2.58, finish: pine, round: true, gallery: true, flare: true, rendered: true},
+      {id: 7, kind: Gable, x: 4.13, z: -2.75, width: 2.5, depth: 2.61, height: 1.49, pitch: 2.22, finish: pine, rotation: -90, flare: true, sag: 0.12},
+      {id: 8, kind: Portal, host: 7, u: 0.5, elevation: 0.1, side: 3},
+      {id: 9, kind: Strip, width: 1.19, count: 5, knots: [{-5.54, -0.61}, {-5.52, 0.38}, {-2, 0.55}, {3.82, 0.28}, {4.24, -2.47}], payload: pathBiome},
+      {id: 10, kind: Patch, x: -3.5, z: -1.8},
+      {id: 11, kind: Patch, x: -0.48, z: -2.06},
+      {id: 12, kind: Patch, x: 2.38, z: -1.12},
+      {id: 13, kind: Patch, x: 5.45, z: -0.55},
+      {id: 114, kind: RoofOpening, host: 1, x: 0.1, z: 0.72},
+      {id: 115, kind: RoofOpening, host: 1, x: 0.64, z: 0.72},
+      {id: 116, kind: Gable, x: -1.54, z: -2.28, width: 2.24, depth: 3.45, height: 2.09, pitch: 2.6, finish: moss, rotation: 90, bays: true, flare: true, sag: 0.12},
+      {id: 117, kind: Portal, host: 116, side: 1, u: 0.5, width: 1.38},
+      {id: 118, kind: Marker, x: -10.90, z: -2.97, width: 0.96, height: 0.48, finish: maple},
+      {id: 119, kind: Marker, x: -4.00, z: -1.62, width: 1.28, height: 0.48, finish: maple},
+      {id: 120, kind: Marker, x: -3.00, z: -1.62, width: 0.90, height: 0.48, finish: maple},
+      {id: 121, kind: Marker, x: -0.35, z: -1.62, width: 1.06, height: 0.48, finish: amber},
+      {id: 122, kind: Marker, x: 1.50, z: -1.62, width: 1.69, height: 0.48, finish: amber},
+      {id: 123, kind: Marker, x: 2.00, z: -1.62, width: 0.89, height: 0.48, finish: maple},
+      {id: 124, kind: Marker, x: 5.40, z: -1.62, width: 1.64, height: 0.48, finish: amber},
+      {id: 125, kind: Marker, x: 6.30, z: -1.62, width: 1.10, height: 0.48, finish: amber},
+      {id: 126, kind: Marker, x: -15.41, z: -9.71, width: 5.30, height: 5.68, finish: rose},
+      {id: 127, kind: Marker, x: -12.25, z: -9.02, width: 5.06, height: 3.37, finish: maple},
+      {id: 128, kind: Marker, x: -8.87, z: -9.47, width: 5.57, height: 4.29, finish: amber},
+      {id: 129, kind: Marker, x: -6.53, z: -9.36, width: 4.67, height: 3.80, finish: maple},
+      {id: 130, kind: Marker, x: -3.56, z: -9.08, width: 6.04, height: 3.11, finish: maple},
+      {id: 131, kind: Marker, x: -0.05, z: -8.64, width: 4.91, height: 4.10, finish: rose},
+      {id: 132, kind: Marker, x: 3.50, z: -8.94, width: 5.76, height: 3.85, finish: rose},
+      {id: 133, kind: Marker, x: 6.58, z: -10.36, width: 5.43, height: 3.19, finish: rose},
+      {id: 134, kind: Marker, x: 9.42, z: -9.60, width: 4.41, height: 3.16, finish: maple},
+      {id: 135, kind: Marker, x: 11.88, z: -9.72, width: 5.15, height: 4.71, finish: maple},
+      {id: 136, kind: Marker, x: 15.05, z: -8.75, width: 4.10, height: 3.28, finish: rose},
+      {id: 137, kind: Marker, x: -14.45, z: -12.89, width: 5.37, height: 5.39, finish: amber},
+      {id: 138, kind: Marker, x: -12.58, z: -13.38, width: 4.63, height: 3.47, finish: maple},
+      {id: 139, kind: Marker, x: -9.25, z: -13.49, width: 4.52, height: 3.41, finish: maple},
+      {id: 140, kind: Marker, x: -5.60, z: -13.33, width: 5.83, height: 4.13, finish: maple},
+      {id: 141, kind: Marker, x: -2.85, z: -12.38, width: 5.35, height: 3.16, finish: maple},
+      {id: 142, kind: Marker, x: 0.51, z: -12.61, width: 4.87, height: 4.53, finish: maple},
+      {id: 143, kind: Marker, x: 2.53, z: -12.17, width: 4.66, height: 3.39, finish: maple},
+      {id: 144, kind: Marker, x: 5.99, z: -11.86, width: 5.06, height: 5.71, finish: maple},
+      {id: 145, kind: Marker, x: 9.11, z: -12.75, width: 4.70, height: 4.91, finish: amber},
+      {id: 146, kind: Marker, x: 11.95, z: -12.53, width: 4.56, height: 3.49, finish: amber},
+      {id: 147, kind: Marker, x: 14.77, z: -13.04, width: 5.52, height: 5.37, finish: amber},
+      {id: 148, kind: Marker, x: -9.11, z: -6.00, width: 5.51, height: 3.52, finish: amber},
+      {id: 149, kind: Marker, x: -12.91, z: -4.95, width: 4.13, height: 3.36, finish: rose},
+      {id: 150, kind: Marker, x: -12.84, z: -2.55, width: 4.12, height: 4.20, finish: rose},
+      {id: 151, kind: Marker, x: -12.35, z: -0.15, width: 3.26, height: 3.31, finish: maple},
+      {id: 152, kind: Marker, x: 7.98, z: -6.00, width: 4.42, height: 3.83, finish: rose},
+      {id: 153, kind: Marker, x: 7.87, z: -3.60, width: 3.92, height: 2.74, finish: amber},
+      {id: 154, kind: Marker, x: 9.28, z: -1.20, width: 5.40, height: 3.89, finish: amber},
+      {id: 155, kind: Marker, x: 8.44, z: 1.20, width: 3.36, height: 4.32, finish: maple}
+    ]
+  }
+}

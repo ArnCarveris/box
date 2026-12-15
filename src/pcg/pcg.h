@@ -81,6 +81,7 @@ typedef enum box_pcg_op_t {
     BoxPcgInset,               /**< A region shrunk by a margin */
     BoxPcgStamp,               /**< A terrain area of the layout */
     BoxPcgGrade,               /**< A terrain modifier of the layout */
+    BoxPcgAt,
     BoxPcgNone                 /**< Nothing, for a production that is skipped */
 } box_pcg_op_t;
 
@@ -217,6 +218,7 @@ typedef int32_t (*box_pcg_filter_t)(
 
 /** A compiled production */
 typedef struct box_pcg_prod_t {
+    PcgAt at;
     box_pcg_op_t op;           /**< What it does */
     int32_t index;             /**< Index in its rule, part of the ids it derives */
     ecs_entity_t entity;       /**< The production entity, 0 for a front end */
@@ -318,6 +320,7 @@ typedef struct box_pcg_placement_t {
     int32_t cond;              /**< Production whose condition the GPU tests on it plus one, 0 for
                                 *   none */
     float random;              /**< Random value the condition compares its weight with */
+    PcgSource source;
 } box_pcg_placement_t;
 
 /** The gate of a layout: the slope and height of the authored ground at a point, which the GPU

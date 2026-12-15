@@ -251,6 +251,9 @@ fn surface(f: VertexOut, front: bool) -> Surface {
     return surface_of(f, front, geometric, layers);
 }
 
+#ifdef BOX_ARCHITECTURAL
+#include "include/architectural.wgsl"
+#endif
 fn surface_of(f: VertexOut, front: bool, geometric: vec3f, layers: Layers) -> Surface {
     let mapped = layers.normal;
     let albedo = layers.albedo;
@@ -264,6 +267,13 @@ fn surface_of(f: VertexOut, front: bool, geometric: vec3f, layers: Layers) -> Su
     s.roughness = clamp(f.uv.w, MIN_ROUGHNESS, 1.0);
     s.occlusion = 1.0;
     s.emissive = vo_emissive(f);
+#ifdef BOX_ARCHITECTURAL
+    let material = u32(round(f.object.x));
+    let finish = architectural(f.world, geometric, f.uv.xy, f.color.rgb, material);
+    s.albedo = finish.rgb;
+    s.roughness = finish.a;
+    s.emissive *= select(0.0, window_pane(f.uv.xy) * (.55 + .45 * saturate(f.uv.y)), material == 9u);
+#endif
     s.normal = -geometric;
     s.geometric = -geometric;
 #ifdef BOX_CLEAR_COAT

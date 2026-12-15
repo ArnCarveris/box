@@ -26,6 +26,8 @@
 extern "C" {
 #endif
 
+#include "network.inl"
+
 /** Prefabs a pcg.Place picks from at most */
 #define BOX_PCG_ITEMS (16)
 

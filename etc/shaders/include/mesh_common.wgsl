@@ -985,6 +985,10 @@ fn mesh_vertex_data(v: VertexIn, d: VertexData) -> VertexOut {
     o.object_normal.w = reveal_edge(material, d.data0, d.data1);
 #endif
     vertex_occlusion_out(&o, material, d);
+#ifdef BOX_ARCHITECTURAL
+    o.color = vec4f(d.data0.rgb * d.data0.rgb, o.color.a);
+    o.object.x = d.data0.w;
+#endif
     return o;
 }
 #else
