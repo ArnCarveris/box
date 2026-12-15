@@ -13,6 +13,7 @@
 #include "stats.h"
 #include "bake.h"
 #include "packet_probe.h"
+#include <box_render_null.h>
 
 /** Create a world that renders with a null backend: a ship at (100, 0, 50), turned, that
  * carries a room of 6 by 3 by 4 with LightBake, a door, a camera and a number of boxes.

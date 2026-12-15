@@ -448,7 +448,7 @@ void TransformStaticImport(
     ecs_set_name_prefix(world, "Transform");
     ECS_COMPONENT_DEFINE(world, TransformStaticState);
     ecs_set_name_prefix(world, NULL);
-    box_state_hooks(world, TransformStaticState, transformStaticFree);
+    box_state_hooks_whole(world, TransformStaticState, transformStaticFree);
     ecs_singleton_set(world, TransformStaticState, { .state = state });
 
     ecs_entity_t scope = transformScopePush(world, "static");

@@ -4,8 +4,8 @@
 // all built from mesh graph nodes (box.mesh), with triplanar textures from texture graphs and a
 // moss TextureLayer.
 //
-// A scene includes this, then places the rocks, such as rocks.flecs. The Scene needs
-// texture_layers and triplanar.
+// A scene includes this, then places the rocks, such as rocks.flecs. The scene needs
+// a MeshShader with texture_layers and triplanar.
 include materials
 include rock
 include scree

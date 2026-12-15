@@ -6,7 +6,7 @@
 #include <box.h>
 #include <bake_test.h>
 #include "render.h"
-#include "render_test.h"
+#include <box_render_null.h>
 
 void LayoutFill_offscreen_surface_resize(void) {
     // An offscreen surface (with a texture) has a SurfaceStatus that is a copy of the requested

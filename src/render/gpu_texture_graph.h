@@ -64,12 +64,6 @@
 /** Longest evaluation measured in nanoseconds, longer ones are discarded as invalid */
 #define BOX_GPU_TG_MEASURE_MAX (1e9)
 
-/** Offset basis of the 64 bit FNV-1a hash of the program keys */
-#define BOX_GPU_TG_FNV_BASIS (14695981039346656037ull)
-
-/** Prime of the 64 bit FNV-1a hash of the program keys */
-#define BOX_GPU_TG_FNV_PRIME (1099511628211ull)
-
 /** A node kind the main thread sent */
 typedef struct box_gpu_tg_kind_t {
     uint32_t input_count;       /**< Inputs of a node */
@@ -914,6 +908,18 @@ void box_gpu_tg_stamps_init(
 void box_gpu_tg_stamps_resolve(
     box_gpu_texgraphs_t *tg,
     WGPUCommandEncoder encoder);
+
+/** Block on the device until the timestamps of the evaluations submitted so far are read and
+ * added to the counters, the part of the flush of the backend for the texture graphs. The
+ * resolve of the timestamps of the last packet is recorded after a wait for its passes. The
+ * browser maps from its event loop, so there it returns at once.
+ *
+ * @param gpu The backend
+ * @param tg The graph state
+ */
+void box_gpu_tg_stamps_flush(
+    box_gpu_t *gpu,
+    box_gpu_texgraphs_t *tg);
 
 /** Map the readbacks whose copies were submitted; box_gpu_tg_poll maps the timestamps.
  *

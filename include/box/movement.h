@@ -4,7 +4,9 @@
  *
  * Systems in EcsOnUpdate add Velocity times the delta time to the local Position and
  * AngularVelocity times the delta time to the local Rotation, before the transform systems of
- * EcsPreStore run. Children follow through their parent's transform.
+ * EcsPreStore run. Children follow through their parent's transform. The delta is that of the
+ * GameClock, so the game pausing stops them, or that of the world for an entity with
+ * UnscaledTime.
  *
  * Velocity and AngularVelocity imply DynamicTransform, which stays when the velocity is removed.
  * Velocity implies Position and AngularVelocity implies Rotation, so an entity with only a
@@ -76,6 +78,25 @@ ECS_STRUCT(Pan, {
     float amplitude;     /**< Radians the yaw swings to either side, 0 holds it at center */
     float speed;         /**< Angular frequency of the sine in radians per second */
     float phase;         /**< Radians added to the angle of the sine, so sweeps run out of step */
+});
+
+/** Scenery that scrolls along -X at a share of the ParallaxScroll speed and wraps around: once
+ * its X is below wrap_min it moves forward by wrap_span. It moves with the GameClock, so it
+ * stands still while the game is paused, unless it has UnscaledTime. It scrolls in EcsPostUpdate,
+ * after the gameplay of EcsOnUpdate, so a ParallaxScroll set there applies in the same frame.
+ *
+ * Implies Position and DynamicTransform.
+ */
+ECS_STRUCT(Parallax, {
+    float factor;    /**< Share of the scroll speed it moves at, default 0 */
+    float wrap_min;  /**< X below which it moves forward by wrap_span */
+    float wrap_span; /**< Distance it moves forward when it wraps, 0 for no wrap */
+});
+
+/** Speed of the scrolling world, a singleton: Parallax scenery moves at a share of it and
+ * ParticleForces.scroll lets particles drift with it */
+ECS_STRUCT(ParallaxScroll, {
+    float speed; /**< World units per second the world scrolls along -X, default 0 */
 });
 
 /** Register the box.movement module.

@@ -13,7 +13,7 @@
 #include "draw.h"
 #include "draw_batch.h"
 #include "draw_material.h"
-#include "render_test.h"
+#include <box_render_null.h>
 
 /** Create a world that renders with a null backend and has a view.
  *
@@ -26,6 +26,7 @@ static ecs_world_t* world_new(void)
     box_render_null_t *null = box_render_null_new();
     box_render_backend_t backend = box_render_null_backend(null);
     box_render_set_backend(world, &backend);
+    ecs_set(world, ecs_new(world), MeshShader, {.draw_range = true});
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 0, 10});
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
@@ -248,7 +249,7 @@ void DrawRangeKey_packet_batch(void) {
     ecs_set(world, e, DrawRange, {.near_ = 1, .far_ = 9, .fade = 0.5f});
     frame(world);
     box_render_batch_t out = {0};
-    out.pipeline = BOX_RENDER_SHADER_MESH;
+    out.pipeline = BOX_RENDER_SHADER_VARIANT_FIRST;
     test_bool(box_render_batch_ranged(&out), false);
     out.range[1] = 9;
     test_bool(box_render_batch_ranged(&out), true);

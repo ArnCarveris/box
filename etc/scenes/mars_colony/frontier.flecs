@@ -1,0 +1,33 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using colony
+
+fn fh(i: i32, salt: i32) -> f32 {
+  const v: f64 = sin(i * 12.9898 + salt * 78.233) * 43758.5453
+  v - floor(v)
+}
+
+frontier {
+  Position: {0, 0, 0}
+  for i in 0..700 {
+    const cl: i32 = floor(fh(i, 17) * 40)
+    const x: f32 = -240 + fh(cl, 18) * 1420 + (fh(i, 11) - 0.5) * 150
+    const z: f32 = -940 + fh(cl, 19) * 1520 + (fh(i, 12) - 0.5) * 150
+    const s: f32 = 0.35 + pow(fh(i, 13), 4) * 4.5
+    const d: f32 = sqrt(x * x + z * z)
+    if d > 34 && d > 90 + age_q * 2.6 && x > -190 && x < 1100 && z < 600 {
+      "r_{i}" {
+        Position: {x, s * 0.2, z}
+        Rotation: {fh(i, 14) * 0.5, fh(i, 15) * 6, fh(i, 16) * 0.5}
+        main : Rock { Scale: {s, s * 0.62, s * (0.7 + fh(i, 16) * 0.6)}; IcoSphere: {radius: 1, segments: 1} }
+        if s > 1.4 {
+          lump : Rock { Position: {s * 0.55, -s * 0.1, s * 0.2}; Rotation: {0.4, 1.1, 0.2}; Scale: {s * 0.6, s * 0.45, s * 0.7}; IcoSphere: {radius: 1, segments: 1} }
+          chip : Rock { Position: {-s * 0.5, -s * 0.12, -s * 0.45}; Rotation: {0.2, 2.3, 0.5}; Scale: {s * 0.42, s * 0.3, s * 0.36}; IcoSphere: {radius: 1, segments: 0} }
+        }
+      }
+    }
+  }
+}

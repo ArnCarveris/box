@@ -17,8 +17,13 @@ using box.atmosphere
 using box.particle
 
 $ {
-  Scene: {shader_features: {Extended: {wind: true}}}
+  Scene: {}
   Wind: {direction: {1, 0}, speed: 2.5, gust: 0.85, gust_scale: 3}
+}
+
+shaders {
+  plain { MeshShader: {} }
+  swaying { MeshShader: {wind: true} }
 }
 
 camera {

@@ -58,8 +58,8 @@ void Showcase_scene_loads(void) {
     showcase_expect(world, s, "logs warning 100", "");
 
     showcase_expect(world, s, "get showcase Showcase.mut",
-        "{\"Showcase.mut\":{\"clicks\":0, \"shadows\":true, \"sun\":2, \"selected\":false, "
-        "\"last\":\"none\", \"lamp\":false, \"paint\":0, \"reactor\":false}}");
+        "{\"clicks\":0, \"shadows\":true, \"sun\":2, \"selected\":false, "
+        "\"last\":\"none\", \"lamp\":false, \"paint\":0, \"reactor\":false}");
     showcase_expect(world, s, "get showcase.world_view box.view.View.shadows.enabled", "true");
     test_assert(fabs(showcase_value(world, s,
         "get showcase.sun box.light.DirectionalLight.intensity") - 2 * GLM_PI) < 1e-5);
@@ -79,12 +79,12 @@ void Showcase_click_counts(void) {
     showcase_hover(world, s, SHOWCASE_COUNTER, SHOWCASE_COUNTER_PATH);
     showcase_expect(world, s, "get " SHOWCASE_COUNTER_PATH " Button.mut.hover", "true");
     showcase_expect(world, s, "get " SHOWCASE_COUNTER_PATH " box.material.Rgb",
-        "{\"Rgb\":{\"r\":90, \"g\":140, \"b\":220}}");
+        "{\"r\":90, \"g\":140, \"b\":220}");
 
     showcase_hover(world, s, SHOWCASE_CRATE, "showcase.crate");
     showcase_expect(world, s, "get " SHOWCASE_COUNTER_PATH " Button.mut.hover", "false");
     showcase_expect(world, s, "get " SHOWCASE_COUNTER_PATH " box.material.Rgb",
-        "{\"Rgb\":{\"r\":60, \"g\":100, \"b\":170}}");
+        "{\"r\":60, \"g\":100, \"b\":170}");
 
     showcase_hover(world, s, SHOWCASE_COUNTER, SHOWCASE_COUNTER_PATH);
     for (i = 0; i < 3; i ++) {
@@ -214,7 +214,7 @@ void Showcase_crate_click_selects(void) {
     showcase_expect(world, s, "get showcase Showcase.mut.selected", "true");
     showcase_expect(world, s, "get showcase Showcase.mut.last", "\"select\"");
     showcase_expect(world, s, "get showcase.crate box.material.Tint",
-        "{\"Tint\":{\"r\":255, \"g\":220, \"b\":90, \"a\":150}}");
+        "{\"r\":255, \"g\":220, \"b\":90, \"a\":150}");
     showcase_expect(world, s, "get camera box.transform.Position", position);
     showcase_expect(world, s, "get camera box.transform.Rotation", rotation);
     ecs_os_free(position);
@@ -292,12 +292,12 @@ void Showcase_lamp_button_toggles_light(void) {
         "\"" WORLD_LAMP_PATH ".text\"");
     showcase_expect(world, s, "get " WORLD_LAMP_PATH " Button.mut.hover", "true");
     showcase_expect(world, s, "get " WORLD_LAMP_PATH " box.material.Rgb",
-        "{\"Rgb\":{\"r\":90, \"g\":140, \"b\":220}}");
+        "{\"r\":90, \"g\":140, \"b\":220}");
 
     showcase_hover(world, s, WORLD_COLOR, WORLD_COLOR_PATH);
     showcase_expect(world, s, "get " WORLD_LAMP_PATH " Button.mut.hover", "false");
     showcase_expect(world, s, "get " WORLD_LAMP_PATH " box.material.Rgb",
-        "{\"Rgb\":{\"r\":60, \"g\":100, \"b\":170}}");
+        "{\"r\":60, \"g\":100, \"b\":170}");
     showcase_expect(world, s, "get " WORLD_COLOR_PATH " Button.mut.hover", "true");
 
     ecs_entity_t bulb = ecs_lookup(world, "showcase.lamp.bulb");
@@ -356,7 +356,7 @@ void Showcase_color_button_cycles_crate(void) {
     int32_t i;
 
     colors[0] = showcase_run(world, s, "get showcase.crate box.material.Rgb");
-    test_str(colors[0], "{\"Rgb\":{\"r\":200, \"g\":150, \"b\":80}}");
+    test_str(colors[0], "{\"r\":200, \"g\":150, \"b\":80}");
     for (i = 1; i < 3; i ++) {
         showcase_hover(world, s, WORLD_COLOR, WORLD_COLOR_PATH);
         showcase_click(world, s, WORLD_COLOR);
@@ -389,8 +389,8 @@ void Showcase_occluded_panel_ignores_click(void) {
     // uishowcase/world
     ecs_entity_t s = 0;
     ecs_world_t *world = showcase_load(&s);
-    const char *state = "{\"Showcase.mut\":{\"clicks\":0, \"shadows\":true, \"sun\":2, "
-        "\"selected\":false, \"last\":\"none\", \"lamp\":false, \"paint\":0, \"reactor\":false}}";
+    const char *state = "{\"clicks\":0, \"shadows\":true, \"sun\":2, "
+        "\"selected\":false, \"last\":\"none\", \"lamp\":false, \"paint\":0, \"reactor\":false}";
 
     showcase_hover(world, s, WORLD_HIDDEN, "#0");
     showcase_expect(world, s, "get $ box.picking.PickStatus.hit", "\"cabinet\"");
@@ -478,12 +478,12 @@ void Showcase_start_through_uv(void) {
     ecs_os_free(texture_hit_slice(world, s));
     showcase_expect(world, s, "get " TEXTURE_START_PATH " Button.mut.hover", "true");
     showcase_expect(world, s, "get " TEXTURE_START_PATH " box.material.Rgb",
-        "{\"Rgb\":{\"r\":90, \"g\":140, \"b\":220}}");
+        "{\"r\":90, \"g\":140, \"b\":220}");
 
     showcase_hover(world, s, TEXTURE_FRAME, "#0");
     showcase_expect(world, s, "get " TEXTURE_START_PATH " Button.mut.hover", "false");
     showcase_expect(world, s, "get " TEXTURE_START_PATH " box.material.Rgb",
-        "{\"Rgb\":{\"r\":60, \"g\":100, \"b\":170}}");
+        "{\"r\":60, \"g\":100, \"b\":170}");
 
     texture_expect_reactor(world, s, false);
 
@@ -533,8 +533,8 @@ void Showcase_screen_frame_does_nothing(void) {
     // uishowcase/texture
     ecs_entity_t s = 0;
     ecs_world_t *world = showcase_load(&s);
-    const char *state = "{\"Showcase.mut\":{\"clicks\":0, \"shadows\":true, \"sun\":2, "
-        "\"selected\":false, \"last\":\"none\", \"lamp\":false, \"paint\":0, \"reactor\":false}}";
+    const char *state = "{\"clicks\":0, \"shadows\":true, \"sun\":2, "
+        "\"selected\":false, \"last\":\"none\", \"lamp\":false, \"paint\":0, \"reactor\":false}";
 
     showcase_hover(world, s, TEXTURE_FRAME, "#0");
     ecs_os_free(texture_hit_slice(world, s));

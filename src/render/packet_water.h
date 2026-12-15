@@ -16,12 +16,9 @@
  * from. */
 #define BOX_RENDER_BUFFER_WATER_WAVES (5)
 
-/** Water (Scene.water): its shapes draw transmissive with the water override of the extended
- * mesh shader, which follows the water pipelines like the transmission override */
+/** Water (MeshShader.water): its shapes draw transmissive with a shader that shades them as
+ * water (BOX_WATER) */
 #define BOX_RENDER_FEATURE_WATER (1u << 17)
-
-/** Bit of the water override */
-#define BOX_RENDER_OVERRIDE_WATER (1u << 16)
 
 /** Smallest WaterCaustics.scale and depth of a record */
 #define BOX_RENDER_CAUSTICS_MIN (1e-3f)
@@ -67,7 +64,7 @@
 /** Sets of the wave table, set 0 included, which means no waves: BOX_RENDER_WATER_WAVES_MASK + 1 */
 #define BOX_RENDER_WATER_WAVE_SETS (128)
 
-/** One wave of a set of the wave table, WaterWave of mesh_extended.wgsl */
+/** One wave of a set of the wave table, WaterWave of mesh.wgsl */
 typedef struct box_render_water_wave_t {
     float direction[2];     /**< Normalized direction of travel in world XZ */
     float k;                /**< Wave number 2 pi / wavelength, 0 for a disabled wave */
@@ -80,7 +77,7 @@ typedef struct box_render_water_wave_t {
 } box_render_water_wave_t;
 
 /** A set of the wave table, the WaterWaves of one Water material, WaterWaveSet of
- * mesh_extended.wgsl */
+ * mesh.wgsl */
 typedef struct box_render_water_waves_t {
     box_render_water_wave_t waves[4]; /**< The waves, BOX_MATERIAL_WATER_WAVES */
     float detail;           /**< WaterWaves.detail, at least 0 */

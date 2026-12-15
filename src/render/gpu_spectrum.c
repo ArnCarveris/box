@@ -3,7 +3,7 @@
  * @brief Spectra of WaterSpectrum in the webgpu backend: per spectrum an initial spectrum buffer,
  * a buffer of the rows transformed and an rgba16float texture array with mips, a layer per
  * cascade, which compute passes fill before the targets (water_spectrum.wgsl), and the spectrum
- * of the scene of a view bound in its view group for the Water fragments (mesh_extended.wgsl).
+ * of the scene of a view bound in its view group for the Water fragments (mesh.wgsl).
  *
  * When a spectrum is new or its revision changed the spectrum pass draws its initial spectrum.
  * Every frame the rows pass evolves it to the time and inverse FFTs its rows, the columns pass
@@ -124,7 +124,7 @@ void box_gpu_spectra_init(
             WGPUStorageTextureAccess_WriteOnly, BOX_GPU_SPECTRUM_FORMAT,
             WGPUTextureViewDimension_2DArray)
     };
-    s->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    s->layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 4, .entries = entries });
     s->pipeline_layout = box_gpu_pipeline_layout1(gpu, s->layout);
 
@@ -135,7 +135,7 @@ void box_gpu_spectra_init(
             WGPUStorageTextureAccess_WriteOnly, BOX_GPU_SPECTRUM_FORMAT,
             WGPUTextureViewDimension_2DArray)
     };
-    s->mip_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    s->mip_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 2, .entries = mip_entries });
     s->mip_pipeline_layout = box_gpu_pipeline_layout1(gpu, s->mip_layout);
 

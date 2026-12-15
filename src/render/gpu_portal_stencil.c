@@ -7,6 +7,7 @@
 #include "../portal/portal.h"
 #include "gpu_cull.h"
 #include "gpu_grass.h"
+#include "gpu_layout.h"
 
 #ifdef BOX_RENDER_WGPU
 
@@ -51,7 +52,9 @@ typedef struct box_gpu_portal_stencil_format_t {
 
 struct box_gpu_portal_stencil_t {
     WGPUShaderModule shader;        /**< The shader of the marks */
-    WGPUPipelineLayout layout;      /**< Only the view layout at 0 */
+    WGPUPipelineLayout layout;      /**< Only the view layout at 0, without its sampled
+                                     *   textures (box_gpu_layout_pipeline), owned by the
+                                     *   backend */
     box_gpu_portal_stencil_format_t formats[BOX_GPU_PORTAL_STENCIL_FORMATS]; /**< Pipelines */
     box_gpu_portal_stencil_format_t depth; /**< Pipelines of a depth prepass, no color target */
     WGPUBuffer verts;               /**< Vertices of the marks of the packet, vec4 */
@@ -73,10 +76,8 @@ void box_gpu_portal_stencil_init(
     };
 
     s->shader = wgpuDeviceCreateShaderModule(gpu->device, &desc);
-    s->layout = wgpuDeviceCreatePipelineLayout(gpu->device, &(WGPUPipelineLayoutDescriptor){
-        .bindGroupLayoutCount = 1,
-        .bindGroupLayouts = &gpu->view_layout
-    });
+    s->layout = box_gpu_layout_pipeline(gpu, box_gpu_layout_get(gpu, &gpu->view_layout, 1),
+        &(box_gpu_layout_use_t){0});
 
     gpu->portal_stencil = s;
 }
@@ -94,6 +95,7 @@ void box_gpu_portal_stencil_fini(
     for (i = 0; i < BOX_GPU_PORTAL_STENCIL_FORMATS; i ++) {
         for (k = 0; k < BOX_GPU_PORTAL_STENCIL_STEPS; k ++) {
             if (s->formats[i].steps[k]) {
+                box_gpu_layout_pipeline_remove(gpu, s->formats[i].steps[k]);
                 wgpuRenderPipelineRelease(s->formats[i].steps[k]);
             }
         }
@@ -101,6 +103,7 @@ void box_gpu_portal_stencil_fini(
 
     for (k = 0; k < BOX_GPU_PORTAL_STENCIL_STEPS; k ++) {
         if (s->depth.steps[k]) {
+            box_gpu_layout_pipeline_remove(gpu, s->depth.steps[k]);
             wgpuRenderPipelineRelease(s->depth.steps[k]);
         }
     }
@@ -109,7 +112,6 @@ void box_gpu_portal_stencil_fini(
         wgpuBufferRelease(s->verts);
     }
 
-    wgpuPipelineLayoutRelease(s->layout);
     wgpuShaderModuleRelease(s->shader);
     ecs_os_free(s);
     gpu->portal_stencil = NULL;
@@ -191,7 +193,10 @@ static WGPURenderPipeline box_gpu_portal_stencil_pipeline(
         .fragment = format == WGPUTextureFormat_Undefined ? NULL : &fragment
     };
 
-    return wgpuDeviceCreateRenderPipeline(gpu->device, &desc);
+    WGPURenderPipeline result = wgpuDeviceCreateRenderPipeline(gpu->device, &desc);
+    box_gpu_layout_pipeline_add(gpu, result, s->layout);
+
+    return result;
 }
 
 /** Get the pipelines of the marks for a color format, created on first use.
@@ -314,15 +319,15 @@ bool box_gpu_portal_stencil_draw(
             result = true;
         }
 
-        wgpuRenderPassEncoderSetPipeline(pass, f->steps[0]);
+        box_gpu_pass_bind_pipeline(pass, f->steps[0]);
         wgpuRenderPassEncoderSetStencilReference(pass, mark->parent);
         wgpuRenderPassEncoderDraw(pass, count, 1, first, 0);
 
-        wgpuRenderPassEncoderSetPipeline(pass, f->steps[1]);
+        box_gpu_pass_bind_pipeline(pass, f->steps[1]);
         wgpuRenderPassEncoderSetStencilReference(pass, BOX_RENDER_STENCIL_MARK | mark->child);
         wgpuRenderPassEncoderDraw(pass, count, 1, first, 0);
 
-        wgpuRenderPassEncoderSetPipeline(pass, f->steps[2]);
+        box_gpu_pass_bind_pipeline(pass, f->steps[2]);
         wgpuRenderPassEncoderSetStencilReference(pass, BOX_RENDER_STENCIL_MARK);
         wgpuRenderPassEncoderDraw(pass, count, 1, first, 0);
     }

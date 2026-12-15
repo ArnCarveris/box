@@ -15,7 +15,7 @@
 #include <string.h>
 #include "render.h"
 #include "packet_atmosphere.h"
-#include "render_test.h"
+#include <box_render_null.h>
 #include "atmosphere.h"
 
 /** Warnings logged while the counting log hook is set */

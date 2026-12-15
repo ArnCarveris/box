@@ -356,7 +356,7 @@ ED.curveEditor = (clipPath, opts) => {
   const range = () => {
     const cl = clip();
     if (!cl) return { min: 0, max: 1 };
-    const m = UI.meta(DAW.short(cl.component), (cl.member || "").replace(/\[.*$/, "").split(".").pop());
+    const m = UI.metaOf(cl.component, cl.member || "");
     const keys = (cl.curve && cl.curve.keys) || [];
     let lo = m.min, hi = m.max;
     for (const k of keys) { lo = Math.min(lo, k.value); hi = Math.max(hi, k.value); }

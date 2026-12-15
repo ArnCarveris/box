@@ -15,7 +15,7 @@
 #include "reflect.h"
 #include "packet_atmosphere.h"
 #include "packet_probe.h"
-#include "render_test.h"
+#include <box_render_null.h>
 
 /** A single channel image the layers read, loaded so the null backend has it */
 

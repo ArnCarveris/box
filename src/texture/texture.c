@@ -13,11 +13,16 @@
 #include "../render/textures.h"
 #include <math.h>
 #include <stdarg.h>
+#include <stdlib.h>
 
 ECS_COMPONENT_DECLARE(TextureStatus);
 ECS_COMPONENT_DECLARE(TextureRegistry);
 ECS_COMPONENT_DECLARE(TexturePixels);
 ECS_COMPONENT_DECLARE(TextureEntry);
+ECS_COMPONENT_DECLARE(TexPalette);
+ECS_COMPONENT_DECLARE(TexRescale);
+ECS_COMPONENT_DECLARE(TexTiledNoise);
+ECS_COMPONENT_DECLARE(TexTiledCells);
 
 /** Loading textures a timed out headless wait names in its warning */
 #define BOX_TEXTURE_WARN_NAMES (4)
@@ -37,6 +42,7 @@ static void box_textures_free(
 
     ecs_map_fini(&t->gen_dirty);
     box_texture_graphs_fini(t);
+    box_texture_caches_fini(t);
     ecs_vec_fini_t(NULL, &t->queued, ecs_entity_t);
     ecs_vec_fini_t(NULL, &t->released, uint32_t);
     ecs_vec_fini_t(NULL, &t->free_handles, uint32_t);
@@ -187,25 +193,14 @@ static void box_texture_work(
     void *ctx)
 {
     box_texture_job_t *job = ctx;
-    if (job->gen) {
+    if (job->graph) {
         box_texture_generate(job);
     } else {
         box_texture_decode(job);
     }
 }
 
-/** Give a texture a new image: queue it for the backend, set its Texture size and make its
- * status Ready at the next revision.
- *
- * @param world The world or a stage
- * @param t The registry
- * @param tex The registry entry of the texture
- * @param pixels The rows of the image, taken over
- * @param width Width of the image
- * @param height Height of the image
- * @param single_channel Whether the rows are R8 instead of RGBA8
- */
-static void box_texture_accept(
+void box_texture_accept(
     ecs_world_t *world,
     box_textures_t *t,
     box_texture_t *tex,
@@ -230,7 +225,43 @@ static void box_texture_accept(
     box_texture_status(world, e, LoadReady, revision + 1, NULL);
 }
 
-/** Hand the result of the newest load of a texture to it.
+/** Hand the images of a generation to the textures whose newest load it is.
+ *
+ * @param world The world
+ * @param t The registry
+ * @param job The job of the generation
+ */
+static void box_texture_gen_complete(
+    ecs_world_t *world,
+    box_textures_t *t,
+    box_texture_job_t *job)
+{
+    int32_t i;
+    if (job->error) {
+        ecs_err("%s", job->error);
+    }
+
+    for (i = 0; i < job->output_count; i ++) {
+        ecs_entity_t e = job->entities[i];
+        box_texture_t *tex = box_texture_entry(t, e);
+        if (!tex || tex->request != job->requests[i]) {
+            continue;
+        }
+
+        if (job->error) {
+            box_texture_status(world, e, LoadFailed, box_texture_revision(world, e),
+                job->error);
+            continue;
+        }
+
+        box_texture_accept(world, t, tex, job->outputs[i].pixels, job->graph->width,
+            job->graph->height, job->outputs[i].format == GraphSingle);
+        job->outputs[i].pixels = NULL;
+    }
+}
+
+/** Hand the result of the newest load of a texture to it, or the images of a generation to
+ * the textures whose newest load it is.
  *
  * @param world The world
  * @param ctx The job
@@ -242,6 +273,11 @@ static void box_texture_complete(
     box_texture_job_t *job = ctx;
     box_textures_t *t = box_textures_get(world);
     box_texture_t *tex = box_texture_entry(t, job->entity);
+    if (job->graph) {
+        box_texture_gen_complete(world, t, job);
+        goto done;
+    }
+
     if (!tex) {
         goto done;
     }
@@ -269,7 +305,16 @@ static void box_texture_job_free(
 {
     box_texture_job_t *job = ctx;
     ecs_os_free(job->path);
-    box_texture_gen_free(job->gen);
+    int32_t i;
+    box_texture_graph_free(job->graph);
+    ecs_os_free(job->steps);
+    for (i = 0; i < job->output_count; i ++) {
+        ecs_os_free(job->outputs[i].pixels);
+    }
+
+    ecs_os_free(job->outputs);
+    ecs_os_free(job->entities);
+    ecs_os_free(job->requests);
     ecs_os_free(job->file.path);
     ecs_os_free(job->pixels);
     ecs_os_free(job->error);
@@ -297,6 +342,7 @@ static void box_texture_entry_free(
     if (tex) {
         ecs_os_free(tex->pixels);
         box_texture_graph_free(tex->graph);
+        box_texture_cache_free(tex->cache);
         ecs_vec_fini_t(NULL, &tex->reached, ecs_entity_t);
         ecs_os_free(tex);
     }
@@ -453,13 +499,25 @@ static void box_texture_entry_on_remove(
  * @param e The texture entity
  * @param error Why it failed
  */
+void box_texture_cancel(
+    ecs_world_t *world,
+    box_textures_t *t,
+    ecs_entity_t e)
+{
+    box_texture_t *tex = box_texture_entry(t, e);
+    box_job_cancel(world, t->loads, e);
+    if (tex) {
+        tex->request ++;
+    }
+}
+
 void box_texture_fail(
     ecs_world_t *world,
     box_textures_t *t,
     ecs_entity_t e,
     const char *error)
 {
-    box_job_cancel(world, t->loads, e);
+    box_texture_cancel(world, t, e);
     ecs_err("%s", error);
     box_texture_status(world, e, LoadFailed, box_texture_revision(world, e), error);
 }
@@ -505,18 +563,23 @@ static void box_texture_submit(
     box_texture_job_t *job)
 {
     int32_t revision = box_texture_revision(world, e);
+    box_texture_t *tex = box_texture_entry(t, e);
     job->entity = e;
+    if (tex) {
+        tex->request ++;
+    }
+
     box_texture_status(world, e, LoadPending, revision, NULL);
     if (box_job_submit(world, &(box_job_desc_t){
         .work = box_texture_work,
         .complete = box_texture_complete,
         .ctx_free = box_texture_job_free,
         .ctx = job,
-        .group = job->gen ? t->gens : t->loads,
+        .group = t->loads,
         .entity = e,
         .file = &job->file
     })) {
-        box_job_cancel(world, t->loads, e);
+        box_texture_cancel(world, t, e);
         box_texture_status(world, e, LoadFailed, revision, "cannot submit the load job");
         box_texture_job_free(job);
     }
@@ -575,24 +638,29 @@ static void box_texture_request(
     box_texture_submit(world, t, e, job);
 }
 
-/** Submit a generation of the TextureGen of an entity, with the layers of its source. A source
- * that is deleted or has no TextureGen with layers fails it.
+/** Get the entity with the layers of the TextureGen of an entity: its source or itself. A
+ * source that is deleted, has no TextureGen with layers, or a TextureGen that cannot be lowered
+ * fails it.
  *
  * @param world The world
  * @param t The registry
  * @param e The texture entity
  * @param gen Its TextureGen
+ * @return The entity with the layers, 0 when e failed
  */
-static void box_texture_request_gen(
+static ecs_entity_t box_texture_gen_field(
     ecs_world_t *world,
     box_textures_t *t,
     ecs_entity_t e,
     const TextureGen *gen)
 {
     const TextureGen *field = gen;
+    ecs_entity_t result = e;
+    char *error = NULL;
     if (gen->source) {
         bool exists = ecs_is_alive(world, gen->source);
         field = exists ? ecs_get(world, gen->source, TextureGen) : NULL;
+        result = gen->source;
         if (!field || !ecs_vec_count(&field->layers)) {
             char *source = exists ? ecs_get_path(world, gen->source) : NULL;
             const char *deleted = exists ? NULL : ecs_map_get_deref(&t->gen_dirty, char,
@@ -601,54 +669,112 @@ static void box_texture_request_gen(
             box_texture_failf(world, t, e, "source '%s' has no Gen with layers",
                 source_name ? source_name : "(deleted)");
             ecs_os_free(source);
+            result = 0;
             goto done;
         }
     }
 
-    int32_t quality = box_texture_quality_of(world, t);
-    box_texture_gen_t *desc = ecs_os_calloc_t(box_texture_gen_t);
-    box_texture_capped_size(world, t, field->width, field->height, &desc->width,
-        &desc->height);
-    desc->seed = field->seed;
-    desc->layer_count = ecs_vec_count(&field->layers);
-    if (desc->layer_count) {
-        desc->layers = ecs_os_memdup(ecs_vec_first(&field->layers),
-            desc->layer_count * ECS_SIZEOF(TextureGenLayer));
+    error = box_texture_gen_check(gen, field);
+    if (error) {
+        box_texture_failf(world, t, e, "%s", error);
+        ecs_os_free(error);
+        result = 0;
     }
 
-    desc->output = gen->output;
-    desc->color_count = ecs_vec_count(&gen->colors);
-    if (desc->color_count) {
-        desc->colors = ecs_os_memdup(ecs_vec_first(&gen->colors),
-            desc->color_count * ECS_SIZEOF(TextureGenKey));
+done:
+    return result;
+}
+
+/** Lower the TextureGens of the textures whose layers are those of one field to one graph and
+ * submit its evaluation on the CPU, which makes the height field once for all of them.
+ *
+ * @param world The world
+ * @param t The registry
+ * @param field The entity with the layers
+ * @param entities The texture entities, each with a TextureGen checked against field
+ * @param count Number of texture entities
+ */
+static void box_texture_gen_submit(
+    ecs_world_t *world,
+    box_textures_t *t,
+    ecs_entity_t field,
+    const ecs_entity_t *entities,
+    int32_t count)
+{
+    const TextureGen **gens = ecs_os_malloc_n(const TextureGen*, count);
+    int32_t *nodes = ecs_os_malloc_n(int32_t, count), i;
+    box_texture_cpu_step_t *steps = NULL;
+    char *error = NULL;
+    for (i = 0; i < count; i ++) {
+        gens[i] = ecs_get(world, entities[i], TextureGen);
     }
 
-    desc->strength = gen->strength;
-    if (gen->output == GenAlbedo && ecs_vec_count(&gen->palette)) {
-        int32_t index = gen->palette_layer;
-        if (index < 0 || index >= desc->layer_count ||
-            desc->layers[index].kind == GenNoise)
-        {
-            box_texture_failf(world, t, e, "palette_layer %d %s", index,
-                index < 0 || index >= desc->layer_count
-                    ? "does not exist" : "is a GenNoise layer, which has no tones");
-            box_texture_gen_free(desc);
-            goto done;
-        }
-
-        desc->palette_count = ecs_vec_count(&gen->palette);
-        desc->palette = ecs_os_memdup(ecs_vec_first(&gen->palette),
-            desc->palette_count * ECS_SIZEOF(rgb));
-        desc->palette_layer = index;
+    box_texture_graph_t *graph = box_texture_gen_lower(world, t,
+        ecs_get(world, field, TextureGen), gens, count, nodes, &error);
+    if (graph) {
+        error = box_texture_graph_cpu_steps(t, graph, &steps);
     }
 
     box_texture_job_t *job = ecs_os_calloc_t(box_texture_job_t);
-    job->gen = desc;
-    job->quality = quality;
-    job->single_channel = gen->output == GenHeight;
-    box_texture_submit(world, t, e, job);
-done:
-    return;
+    job->graph = graph;
+    job->steps = steps;
+    job->output_count = count;
+    job->outputs = ecs_os_calloc_n(box_texture_cpu_output_t, count);
+    job->entities = ecs_os_memdup_n(entities, ecs_entity_t, count);
+    job->requests = ecs_os_malloc_n(uint32_t, count);
+    for (i = 0; i < count; i ++) {
+        box_texture_t *tex = box_texture_entry(t, entities[i]);
+        job->outputs[i].node = nodes[i];
+        job->outputs[i].format = gens[i]->output == GenAlbedo ? GraphColor
+            : gens[i]->output == GenNormal ? GraphLinear : GraphSingle;
+        job->requests[i] = tex ? ++ tex->request : 0;
+    }
+
+    ecs_os_free(gens);
+    ecs_os_free(nodes);
+    for (i = 0; i < count; i ++) {
+        box_texture_status(world, entities[i], LoadPending,
+            box_texture_revision(world, entities[i]), NULL);
+    }
+
+    if (error) {
+        for (i = 0; i < count; i ++) {
+            box_texture_failf(world, t, entities[i], "%s", error);
+        }
+
+        ecs_os_free(error);
+        box_texture_job_free(job);
+    } else if (box_job_submit(world, &(box_job_desc_t){
+        .work = box_texture_work,
+        .complete = box_texture_complete,
+        .ctx_free = box_texture_job_free,
+        .ctx = job,
+        .group = t->gens
+    })) {
+        for (i = 0; i < count; i ++) {
+            box_texture_cancel(world, t, entities[i]);
+            box_texture_status(world, entities[i], LoadFailed,
+                box_texture_revision(world, entities[i]), "cannot submit the load job");
+        }
+
+        box_texture_job_free(job);
+    }
+}
+
+/** Order texture entities by the entity with their layers.
+ *
+ * @param a The first pair of the entity with the layers and the texture entity
+ * @param b The second pair
+ * @return Below 0, 0 or above 0 as a orders before, with or after b
+ */
+static int box_texture_gen_compare(
+    const void *a,
+    const void *b)
+{
+    const ecs_entity_t *x = a, *y = b;
+    int result = (x[0] > y[0]) - (x[0] < y[0]);
+
+    return result ? result : (x[1] > y[1]) - (x[1] < y[1]);
 }
 
 /** Mark a set TextureGen, so the next update generates it and the textures derived from it
@@ -664,12 +790,12 @@ static void box_texture_gen_mark(
     ecs_entity_t e)
 {
     ecs_map_ensure(&t->gen_dirty, e);
-    box_job_cancel(world, t->loads, e);
+    box_texture_cancel(world, t, e);
     box_texture_status(world, e, LoadPending, box_texture_revision(world, e), NULL);
 }
 
 /** Generate the TextureGens set since the last update and the textures derived from them or
- * from a removed TextureGen, once each.
+ * from a removed TextureGen, once each, the textures of one field in one job.
  *
  * @param world The world
  * @param t The registry
@@ -678,8 +804,8 @@ static void box_textures_gen_update(
     ecs_world_t *world,
     box_textures_t *t)
 {
-    ecs_vec_t marked;
-    int32_t i, count;
+    ecs_vec_t marked, pairs;
+    int32_t i, j, count;
     if (!ecs_map_count(&t->gen_dirty)) {
         goto done;
     }
@@ -701,13 +827,38 @@ static void box_textures_gen_update(
     }
 
     count = ecs_vec_count(&marked);
+    ecs_vec_init_t(NULL, &pairs, ecs_entity_t, count * 2);
     for (i = 0; i < count; i ++) {
-        ecs_entity_t e = *ecs_vec_get_t(&marked, ecs_entity_t, i);
+        ecs_entity_t e = *ecs_vec_get_t(&marked, ecs_entity_t, i), field;
         const TextureGen *gen = ecs_is_alive(world, e) ? ecs_get(world, e, TextureGen) : NULL;
-        if (gen && !ecs_has(world, e, TexturePath) && !ecs_has(world, e, TextureGraph)) {
-            box_texture_request_gen(world, t, e, gen);
+        if (!gen || ecs_has(world, e, TexturePath) || ecs_has(world, e, TextureGraph)) {
+            continue;
+        }
+
+        field = box_texture_gen_field(world, t, e, gen);
+        if (field) {
+            *ecs_vec_append_t(NULL, &pairs, ecs_entity_t) = field;
+            *ecs_vec_append_t(NULL, &pairs, ecs_entity_t) = e;
         }
     }
+
+    count = ecs_vec_count(&pairs) / 2;
+    ecs_entity_t *pair = ecs_vec_first_t(&pairs, ecs_entity_t);
+    if (count) {
+        qsort(pair, (size_t)count, 2 * sizeof(ecs_entity_t), box_texture_gen_compare);
+    }
+
+    for (i = 0; i < count; i = j) {
+        ecs_vec_clear(&marked);
+        for (j = i; j < count && pair[j * 2] == pair[i * 2]; j ++) {
+            *ecs_vec_append_t(NULL, &marked, ecs_entity_t) = pair[j * 2 + 1];
+        }
+
+        box_texture_gen_submit(world, t, pair[i * 2], ecs_vec_first_t(&marked, ecs_entity_t),
+            ecs_vec_count(&marked));
+    }
+
+    ecs_vec_fini_t(NULL, &pairs, ecs_entity_t);
 
     mit = ecs_map_iter(&t->gen_dirty);
     while (ecs_map_next(&mit)) {
@@ -735,7 +886,7 @@ static void box_texture_set_pixels(
 {
     box_texture_t *tex = box_texture_entry(t, e);
     int32_t size = pixels->width * pixels->height * (pixels->single_channel ? 1 : 4);
-    box_job_cancel(world, t->loads, e);
+    box_texture_cancel(world, t, e);
     if (!tex) {
         goto done;
     }
@@ -1242,6 +1393,11 @@ static void box_texture_register(
     ECS_META_COMPONENT(world, TextureGenOutput);
     ECS_META_COMPONENT(world, TextureGenLayer);
     ECS_META_COMPONENT(world, TextureGenKey);
+    ecs_set_name_prefix(world, "Tex");
+    ECS_COMPONENT_DEFINE(world, TexPalette);
+    ECS_COMPONENT_DEFINE(world, TexRescale);
+    ECS_COMPONENT_DEFINE(world, TexTiledNoise);
+    ECS_COMPONENT_DEFINE(world, TexTiledCells);
 
     ecs_set_scope(world, graph);
     ecs_set_name_prefix(world, "Tex");
@@ -1251,6 +1407,7 @@ static void box_texture_register(
     BOX_TEXTURE_COMPONENT(world, TextureGraphFormat, "Format");
     BOX_TEXTURE_COMPONENT(world, TextureGraphWindow, "Window");
     BOX_TEXTURE_COMPONENT(world, TextureGraphCache, "Cache");
+    BOX_TEXTURE_COMPONENT(world, TextureGraphFiles, "Files");
     BOX_TEXTURE_COMPONENT(world, TextureNodePort, "Port");
     BOX_TEXTURE_COMPONENT(world, TextureNodeParam, "Param");
     BOX_TEXTURE_COMPONENT(world, TextureNodeKind, "NodeKind");
@@ -1313,6 +1470,11 @@ static void box_texture_register(
     ECS_META_COMPONENT(world, TexFlow);
     ECS_META_COMPONENT(world, TexErosion);
     ECS_META_COMPONENT(world, TexTransmittance);
+    BOX_TEXTURE_COMPONENT(world, TextureFootprintKind, "FootprintKind");
+    BOX_TEXTURE_COMPONENT(world, TextureFootprintProfile, "FootprintProfile");
+    ECS_META_COMPONENT(world, TexFootprintShape);
+    ECS_META_COMPONENT(world, TexFootprint);
+    ECS_META_COMPONENT(world, TexWindShadow);
 
     ecs_set_scope(world, module);
     ecs_set_name_prefix(world, "Texture");
@@ -1388,6 +1550,23 @@ static void box_texture_defaults(
         .jitter = 1,
         .edge = 0.25f
     });
+    box_types_default(world, TexFootprint, {
+        .slice = 1,
+        .min_size = 0.5f,
+        .range = 64
+    });
+    box_types_default(world, TexWindShadow, {
+        .direction = {1, 0},
+        .angle_min = 5,
+        .angle_max = 15,
+        .length_min = 1.5f,
+        .length_max = 4.5f,
+        .taper = 0.3f,
+        .reach = 64,
+        .height_min = 1,
+        .windward = 0.6f,
+        .windward_reach = 8
+    });
     box_types_default(world, TexRipples, {
         .count = 64,
         .speed = 1,
@@ -1432,6 +1611,8 @@ void BoxTextureImport(
         BOX_OWNED_VEC(TextureGen, palette, rgb));
     box_owned_hooks(world, TexRamp, BOX_OWNED_VEC(TexRamp, keys, TextureGenKey));
     box_owned_hooks(world, TexCurve, BOX_OWNED_CURVE(TexCurve, curve));
+    box_owned_hooks(world, TexFootprint,
+        BOX_OWNED_VEC(TexFootprint, shapes, TexFootprintShape));
     box_texture_defaults(world);
     box_owned_hooks(world, TextureNodePort, BOX_OWNED_STR(TextureNodePort, name),
         BOX_OWNED_STR(TextureNodePort, value));
@@ -1457,6 +1638,7 @@ void BoxTextureImport(
     ecs_map_init(&t->gen_dirty, NULL);
     ecs_vec_init_t(NULL, &t->readback_dirty, ecs_entity_t, 0);
     ecs_map_init(&t->handles, NULL);
+    box_texture_caches_init(t);
     t->next_handle = 1;
     t->entries = ecs_query(world, {
         .entity = ecs_entity(world, { .name = "Entries" }),
@@ -1490,6 +1672,9 @@ void BoxTextureImport(
         .headless_wait = BOX_TEXTURE_HEADLESS_WAIT,
         .warn = box_textures_warn_timeout,
         .requests = t->loads
+    });
+    t->cache_writes = box_job_group_init(world, &(box_job_group_desc_t){
+        .name = "texture cache"
     });
     ecs_singleton_ensure(world, TextureRegistry)->textures = t;
     box_texture_graphs_init(world, t);

@@ -14,7 +14,12 @@ using box.light
 using box.surface
 
 $ {
-  Scene: {shader_features: {Extended: {texture_blend: true}}}
+  Scene: {}
+}
+
+shaders {
+  plain { MeshShader: {} }
+  blend { MeshShader: {texture_blend: true} }
 }
 
 window {

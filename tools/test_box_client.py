@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import box_client
 import boxtools.guard
 import boxtools.report
-import integration
+from boxtools import bake
 
 COUNTER_SCENE = "test/assets/scenes/counter_template.flecs"
 GUARD_WAIT = 300
@@ -86,11 +86,8 @@ class MemberPathTests(unittest.TestCase):
 
 
 def boxrun_binary():
-    class Args:
-        app = "apps/boxrun"
-        cfg = None
     try:
-        return integration.app_binary(Args, integration.local_env_dirs())[0]
+        return bake.app_binary("apps/boxrun", None, bake.local_env_dirs())[0]
     except Exception:
         return None
 

@@ -649,8 +649,8 @@ void TextureGraphNormal_slope_plane_sphere(void) {
 }
 
 /** A graph and GenNormal of the same height give the same normals: the height of the graph
- * read back from its intermediate through box_texture_gen_normal, at a size that is not 512
- * nor square, wrapping across the edges. */
+ * read back from its intermediate through the CPU function of TexNormal, at a size that is not
+ * 512 nor square, wrapping across the edges. */
 void TextureGraphNormal_normal_matches_gen(void) {
     // textures/graph
     ecs_world_t *world = tn_world();
@@ -665,23 +665,27 @@ void TextureGraphNormal_normal_matches_gen(void) {
         tn_wait(world, tex);
         float *texels = tn_read(world, tex, 0, w, h);
         float *heights = tn_read(world, tex, height, w, h);
-        float *field = ecs_os_malloc_n(float, w * h);
-        uint8_t *rgba = ecs_os_malloc_n(uint8_t, w * h * 4);
+        double *field = ecs_os_malloc_n(double, w * h);
+        double *normals = ecs_os_malloc_n(double, w * h * 4);
         for (i = 0; i < w * h; i ++) {
             field[i] = heights[i * 4];
         }
 
-        box_texture_gen_normal(field, w, h, strengths[s], rgba);
+        const double *inputs[1] = { field };
+        test_assert(box_texture_cpu_node_eval(world, box_textures_get(world), ecs_id(TexNormal),
+            &(TexNormal){ .strength = strengths[s] }, inputs, (int32_t[]){ 1 }, w, h,
+            normals) == NULL);
         for (y = 0; y < h; y ++) {
             for (x = 0; x < w; x ++) {
                 for (c = 0; c < 4; c ++) {
-                    tn_expect(texels, w, x, y, c, rgba[(y * w + x) * 4 + c] / 255.0,
+                    tn_expect(texels, w, x, y, c,
+                        box_texture_cpu_byte(normals[(y * w + x) * 4 + c]) / 255.0,
                         1.0 / 255.0 + 1e-3);
                 }
             }
         }
 
-        ecs_os_free(rgba);
+        ecs_os_free(normals);
         ecs_os_free(field);
         ecs_os_free(heights);
         ecs_os_free(texels);

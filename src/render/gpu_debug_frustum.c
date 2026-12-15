@@ -55,9 +55,9 @@ void box_gpu_frustum_init(
     box_gpu_debug_t *d = gpu->debug;
     WGPUBindGroupLayoutEntry entry = box_gpu_entry_dynamic(0, WGPUShaderStage_Vertex,
         sizeof(box_gpu_frustum_uniforms_t));
-    d->frustum_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    d->frustum_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 1, .entries = &entry });
-    d->frustum_pipeline_layout = box_gpu_pipeline_layout1(gpu, d->frustum_layout);
+    d->frustum_pipeline_layout = box_gpu_layout_get(gpu, &d->frustum_layout, 1);
 }
 
 bool box_gpu_frustum_enabled(

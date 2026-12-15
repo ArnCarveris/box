@@ -1,0 +1,274 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.texture
+using box.view
+using box.terrain
+using colony
+
+
+
+regolith_h { Gen: {width: 1024, seed: 31, layers: [
+  {kind: GenNoise, frequency: 19, octaves: 7, gain: 0.66, amount: 0.55}
+  {kind: GenNoise, frequency: 131, octaves: 3, amount: 0.3}
+  {kind: GenCells, count: 2600, distance: GenNearest, amount: 0.07}
+]} }
+regolith_a { Gen: {source: regolith_h, output: GenAlbedo,
+  colors: [{0, {112, 52, 30}}, {0.35, {146, 72, 42}}, {0.6, {166, 88, 54}}, {0.85, {184, 108, 70}}, {1, {198, 128, 88}}]} }
+regolith_n { Gen: {source: regolith_h, output: GenNormal, strength: 3.6} }
+regolith { PbrTextures: {albedo: regolith_a, normal: regolith_n} }
+
+dark_mask {
+  n { nodes.Noise: {frequency: 3, octaves: 6, gain: 0.55, seed: 4} }
+  swirl { nodes.Noise: {channels: 3, frequency: 2, octaves: 3, seed: 9} }
+  uv { nodes.Coords: {} }
+  bent { nodes.Warp: {coords: uv, offset: swirl, amount_value: 0.12} }
+  streak_grid { nodes.Transform: {coords: bent, scale: {2, 9, 1}} }
+  r { nodes.Noise: {coords: streak_grid, frequency: 2, octaves: 4, seed: 8} }
+  m { nodes.Mix: {a: n, b: r, factor_value: {0.45, 0, 0, 0}} }
+  Graph: {output: m, width: 1024, format: GraphSingle}
+}
+
+dark_dust {
+  texture.Layer: {amount: 0.5, mask: dark_mask, contrast: 1.6, albedo: LayerMultiply, repeat: true}
+  Rgb: {168, 136, 124}
+  texture.Mapping: {mode: MappingWorld, size: 2600}
+}
+
+patch_dust {
+  texture.Layer: {amount: 0.4, mask: dark_mask, contrast: 1.5, albedo: LayerMultiply, repeat: true}
+  Rgb: {206, 172, 150}
+  texture.Mapping: {mode: MappingWorld, size: 29}
+}
+
+mid_dust {
+  texture.Layer: {amount: 0.42, mask: dark_mask, contrast: 1.3, albedo: LayerMultiply, repeat: true}
+  Rgb: {196, 160, 142}
+  texture.Mapping: {mode: MappingWorld, size: 173}
+}
+
+light_dust {
+  texture.Layer: {amount: 0.25, mask: dark_mask, cavity: -0.5, contrast: 2, albedo: LayerMultiply, repeat: true}
+  Rgb: {255, 228, 200}
+  texture.Mapping: {mode: MappingWorld, size: 700}
+}
+
+gravel {
+  mask {}
+  color {}
+  normal {}
+  stones { nodes.Cells: {count: 700, seed: 61} }
+  sd { nodes.Split: {input: stones, channel: ChannelR} }
+  sid { nodes.Split: {input: stones, channel: ChannelG} }
+  stz { nodes.Split: {input: stones, channel: ChannelB} }
+  keep { nodes.Step: {input: stz, edge_value: {0.6, 0, 0, 0}} }
+  dome { nodes.Smoothstep: {input: sd, edge0_value: {0.42, 0, 0, 0}, edge1_value: {0.12, 0, 0, 0}} }
+  peb { nodes.Multiply: {a: dome, b: keep} }
+  grit { nodes.Noise: {frequency: 220, octaves: 2, seed: 62} }
+  mask {
+    patch { nodes.Noise: {frequency: 3, octaves: 3, seed: 63} }
+    pm { nodes.Smoothstep: {input: patch, edge0_value: {0.3, 0, 0, 0}, edge1_value: {0.7, 0, 0, 0}} }
+    p1 { nodes.Smoothstep: {input: peb, edge0_value: {0.05, 0, 0, 0}, edge1_value: {0.3, 0, 0, 0}} }
+    out { nodes.Multiply: {a: p1, b: pm} }
+    Graph: {output: out, width: 512, format: GraphSingle}
+  }
+  color {
+    out { nodes.Ramp: {input: sid, keys: [{0, {92, 46, 30}}, {0.5, {140, 74, 46}}, {0.8, {170, 104, 70}}, {1, {120, 96, 84}}]} }
+    Graph: {output: out, width: 512}
+  }
+  normal {
+    h_a { nodes.Multiply: {a: peb, b: sid} }
+    h { nodes.Mix: {a: h_a, b: grit, factor_value: {0.15, 0, 0, 0}} }
+    n { nodes.Normal: {height: h, strength: 5} }
+    Graph: {output: n, width: 512, format: GraphLinear}
+  }
+}
+
+pebbles {
+  texture.Layer: {amount: 0.8, mask: gravel.mask, contrast: 1, albedo: LayerMix, roughness: LayerKeep, normal: 1, repeat: true}
+  Rgb: {255, 255, 255}
+  PbrTextures: {albedo: gravel.color, normal: gravel.normal}
+  texture.Mapping: {mode: MappingWorld, size: 7}
+}
+
+GroundContact {}
+
+drift_a {
+  n { nodes.Noise: {frequency: 9, octaves: 4, seed: 173} }
+  out { nodes.Ramp: {input: n, keys: [{0, {184, 108, 68}}, {0.5, {200, 122, 80}}, {1, {214, 138, 94}}]} }
+  Graph: {output: out, width: 512}
+}
+
+drift_n {
+  n { nodes.Noise: {frequency: 14, octaves: 3, seed: 174} }
+  out { nodes.Normal: {height: n, strength: 0.35} }
+  Graph: {output: out, width: 512, format: GraphLinear}
+}
+
+drift_dust { PbrTextures: {albedo: drift_a, normal: drift_n} }
+
+cliff_h { Gen: {width: 1024, seed: 77, layers: [
+  {kind: GenBlocks, courses: 13, per_course: 1, gap: 0.006, jitter: 0, stagger: 0, softness: 0.012, amount: 0.3, tones: 7, tone_amount: 0.7}
+  {kind: GenNoise, frequency: 7, octaves: 6, gain: 0.62, amount: 0.55}
+  {kind: GenCells, count: 90, distance: GenEdge, edge: 0.2, amount: 0.25}
+]} }
+cliff_a { Gen: {source: cliff_h, output: GenAlbedo,
+  colors: [{0, {58, 30, 22}}, {0.3, {98, 50, 32}}, {0.5, {132, 70, 44}}, {0.7, {150, 88, 58}}, {0.88, {176, 112, 76}}, {1, {196, 138, 100}}]} }
+cliff_n { Gen: {source: cliff_h, output: GenNormal, strength: 3.5} }
+cliff { PbrTextures: {albedo: cliff_a, normal: cliff_n} }
+
+basalt_h { Gen: {width: 512, seed: 83, layers: [
+  {kind: GenNoise, frequency: 10, octaves: 5, gain: 0.55, amount: 0.6}
+  {kind: GenCells, count: 1400, distance: GenNearest, amount: 0.25}
+]} }
+basalt_a { Gen: {source: basalt_h, output: GenAlbedo,
+  colors: [{0, {52, 34, 30}}, {0.4, {78, 50, 42}}, {0.7, {98, 62, 48}}, {1, {124, 82, 62}}]} }
+basalt_n { Gen: {source: basalt_h, output: GenNormal, strength: 2} }
+basalt { PbrTextures: {albedo: basalt_a, normal: basalt_n} }
+
+const mine_radius: f32 = 40 + floor(min(age_q, 900) / 100) * 8
+const mine_depth: f32 = age_q >= 80 ? mine_radius * 0.36 : 0
+
+ground {
+  place { nodes.Center: {x: 350, z: -25} }
+  oval { nodes.Multiply: {a: place, b_value: {0.00069, 0.0008, 0, 0}} }
+  e { nodes.Length: {input: oval} }
+  px { nodes.Split: {input: place, channel: ChannelR} }
+  pz { nodes.Split: {input: place, channel: ChannelG} }
+  wild { nodes.Smoothstep: {input: e, edge0_value: {1.03, 0, 0, 0}, edge1_value: {1.7, 0, 0, 0}} }
+  edge { nodes.Smoothstep: {input: e, edge0_value: {1.0, 0, 0, 0}, edge1_value: {1.25, 0, 0, 0}} }
+
+  dune_n { nodes.Noise: {frequency: 0.007, octaves: 3, fractal: NoiseBillow, seed: 201} }
+  dune_a { nodes.Multiply: {a: dune_n, b_value: {7, 0, 0, 0}} }
+  dunes { nodes.Multiply: {a: dune_a, b: wild} }
+
+  roll_n { nodes.Noise: {frequency: 0.0011, octaves: 4, seed: 202} }
+  roll_c { nodes.Remap: {input: roll_n, from_min: 0.25, from_max: 0.8, to_min: 0, to_max: 60, clamp: true} }
+  roll { nodes.Multiply: {a: roll_c, b: wild} }
+
+  range_n { nodes.Noise: {frequency: 0.00042, octaves: 5, gain: 0.5, fractal: NoiseRidged, seed: 203} }
+  mesa {
+    nodes.Curve: {input: range_n, curve: {keys: [
+      {0, 0}, {0.34, 0.03}, {0.42, 0.07}, {0.52, 0.36}, {0.6, 0.41}, {0.64, 0.46}, {0.74, 0.8}, {0.86, 0.87}, {1, 1}
+    ]}}
+  }
+  range_amp { nodes.Curve: {input: e, curve: {keys: [{0, 0}, {1.35, 0}, {1.9, 90}, {3, 300}, {5, 520}, {12, 700}]}} }
+  ranges { nodes.Multiply: {a: mesa, b: range_amp} }
+
+  pit { nodes.Cells: {size: 760, seed: 211} }
+  pit_d { nodes.Split: {input: pit, channel: ChannelR} }
+  pit_r { nodes.Split: {input: pit, channel: ChannelB} }
+  pit_k { nodes.Split: {input: pit, channel: ChannelA} }
+  pit_rf { nodes.Remap: {input: pit_r, from_min: 0, from_max: 1, to_min: 0.1, to_max: 0.3} }
+  pit_dn { nodes.Divide: {a: pit_d, b: pit_rf} }
+  pit_p {
+    nodes.Curve: {input: pit_dn, curve: {kind: CurveCatmullRom, keys: [
+      {0, -0.8}, {0.45, -0.85}, {0.75, -0.45}, {0.95, 0.32}, {1.05, 0.38}, {1.3, 0.12}, {1.8, 0.02}, {2.4, 0}, {40, 0}
+    ]}}
+  }
+  pit_keep { nodes.Step: {input: pit_k, edge_value: {0.45, 0, 0, 0}} }
+  pit_s { nodes.Multiply: {a: pit_rf, b_value: {170, 0, 0, 0}} }
+  pit_a { nodes.Multiply: {a: pit_p, b: pit_s} }
+  pit_b { nodes.Multiply: {a: pit_a, b: pit_keep} }
+  pits { nodes.Multiply: {a: pit_b, b: edge} }
+
+  pock { nodes.Cells: {size: 240, seed: 212} }
+  pock_d { nodes.Split: {input: pock, channel: ChannelR} }
+  pock_r { nodes.Split: {input: pock, channel: ChannelB} }
+  pock_k { nodes.Split: {input: pock, channel: ChannelA} }
+  pock_rf { nodes.Remap: {input: pock_r, from_min: 0, from_max: 1, to_min: 0.08, to_max: 0.26} }
+  pock_dn { nodes.Divide: {a: pock_d, b: pock_rf} }
+  pock_p {
+    nodes.Curve: {input: pock_dn, curve: {kind: CurveCatmullRom, keys: [
+      {0, -0.8}, {0.45, -0.85}, {0.75, -0.45}, {0.95, 0.3}, {1.05, 0.36}, {1.3, 0.1}, {1.8, 0.02}, {2.4, 0}, {40, 0}
+    ]}}
+  }
+  pock_keep { nodes.Step: {input: pock_k, edge_value: {0.6, 0, 0, 0}} }
+  pock_s { nodes.Multiply: {a: pock_rf, b_value: {60, 0, 0, 0}} }
+  pock_a { nodes.Multiply: {a: pock_p, b: pock_s} }
+  pock_b { nodes.Multiply: {a: pock_a, b: pock_keep} }
+  pocks { nodes.Multiply: {a: pock_b, b: edge} }
+
+  rift_w { nodes.Noise: {frequency: 0.0006, octaves: 3, seed: 221} }
+  rift_o { nodes.Remap: {input: rift_w, from_min: 0, from_max: 1, to_min: -700, to_max: 700} }
+  rift_x { nodes.Add: {a: px, b: rift_o} }
+  rift {
+    nodes.Curve: {input: rift_x, curve: {keys: [
+      {-20000, 0}, {2050, 0}, {2110, -60}, {2200, -75}, {2260, -170}, {2620, -185}, {2700, -90}, {2800, -70}, {2880, 0}, {20000, 0}
+    ]}}
+  }
+
+  h0 { nodes.Add: {a: dunes, b: roll} }
+  h1_a { nodes.Add: {a: h0, b: ranges} }
+  fall { nodes.Gradient: {height: h1_a} }
+  gully { nodes.Erosion: {slope: fall, frequency: 0.012, octaves: 4, scale: 1.5, seed: 241} }
+  gully_amp { nodes.Curve: {input: ranges, curve: {keys: [{0, 0}, {8, 0}, {60, 9}, {300, 22}, {800, 30}]}} }
+  worn { nodes.Multiply: {a: gully, b: gully_amp} }
+  h1 { nodes.Add: {a: h1_a, b: worn} }
+  h2 { nodes.Add: {a: h1, b: pits} }
+  h3 { nodes.Add: {a: h2, b: pocks} }
+  h4 { nodes.Add: {a: h3, b: rift} }
+  mine_p { nodes.Center: {x: 1350, z: -260} }
+  mine_r { nodes.Length: {input: mine_p} }
+  mine_rn { nodes.Multiply: {a: mine_r, b_value: {1 / mine_radius, 0, 0, 0}} }
+  mine_steps {
+    nodes.Curve: {input: mine_rn, curve: {keys: [
+      {0, -1}, {0.34, -1}, {0.38, -0.83}, {0.47, -0.83}, {0.5, -0.67}, {0.59, -0.67}, {0.62, -0.5}, {0.71, -0.5},
+      {0.74, -0.33}, {0.83, -0.33}, {0.86, -0.17}, {0.95, -0.17}, {0.98, 0}, {1.02, 0}, {1.08, 0.08}, {1.16, 0.08},
+      {1.28, 0}, {400, 0}
+    ]}}
+  }
+  mine_line { nodes.Remap: {input: mine_rn, from_min: 0.36, from_max: 1, to_min: -1, to_max: 0, clamp: true} }
+  mine_x { nodes.Split: {input: mine_p, channel: ChannelR} }
+  mine_z { nodes.Split: {input: mine_p, channel: ChannelG} }
+  mine_az { nodes.Abs: {input: mine_z} }
+  mine_lane { nodes.Smoothstep: {input: mine_az, edge0_value: {8, 0, 0, 0}, edge1_value: {4.5, 0, 0, 0}} }
+  mine_west { nodes.Smoothstep: {input: mine_x, edge0_value: {0, 0, 0, 0}, edge1_value: {-6, 0, 0, 0}} }
+  mine_w { nodes.Multiply: {a: mine_lane, b: mine_west} }
+  mine_shape { nodes.Mix: {a: mine_steps, b: mine_line, factor: mine_w} }
+  mine_h { nodes.Multiply: {a: mine_shape, b_value: {mine_depth, 0, 0, 0}} }
+  height { nodes.Add: {a: h4, b: mine_h} }
+
+  steep { nodes.Slope: {height: height} }
+  rock_w { nodes.Smoothstep: {input: steep, edge0_value: {0.45, 0, 0, 0}, edge1_value: {0.9, 0, 0, 0}} }
+  open { nodes.Subtract: {a_value: {1, 0, 0, 0}, b: rock_w} }
+  sand_n { nodes.Noise: {frequency: 0.0016, octaves: 4, seed: 231} }
+  sand_p { nodes.Smoothstep: {input: sand_n, edge0_value: {0.52, 0, 0, 0}, edge1_value: {0.7, 0, 0, 0}} }
+  sand_w { nodes.Multiply: {a: sand_p, b: wild} }
+  crest { nodes.Smoothstep: {input: dune_n, edge0_value: {0.25, 0, 0, 0}, edge1_value: {0.6, 0, 0, 0}} }
+  crest_w { nodes.Multiply: {a: crest, b: wild} }
+
+  fp { nodes.Footprint: {filter: GroundContact, slice: 1, min_size: 2.5, cut: true, ground: 0, range: 6} }
+  tall { nodes.Split: {input: fp, channel: ChannelG} }
+  dist { nodes.Split: {input: fp, channel: ChannelB} }
+  lee { nodes.WindShadow: {height: tall, distance: dist, direction: {0.55, 0.835}, angle_min: 5, angle_max: 20, length_min: 1.5, length_max: 5, taper: 0.2, reach: 48, height_min: 0.8, windward: 0.7, windward_reach: 7} }
+  apron_d { nodes.Smoothstep: {input: dist, edge0_value: {3, 0, 0, 0}, edge1_value: {0.2, 0, 0, 0}} }
+  apron { nodes.Multiply: {a: apron_d, b_value: {0.45, 0, 0, 0}} }
+  dep_a { nodes.Max: {a: lee, b: apron} }
+  dep { nodes.Blur: {input: dep_a, radius: 2.5} }
+  wave { nodes.Noise: {frequency: 0.25, octaves: 5, seed: 171} }
+  broad { nodes.Remap: {input: wave, from_min: 0.2, from_max: 0.8, to_min: 0.45, to_max: 1.2, clamp: true} }
+  grain { nodes.Noise: {frequency: 1.6, octaves: 2, seed: 172} }
+  fine { nodes.Remap: {input: grain, from_min: 0, from_max: 1, to_min: 0.7, to_max: 1.1, clamp: true} }
+  breakup { nodes.Multiply: {a: broad, b: fine} }
+  lumpy { nodes.Multiply: {a: dep, b: breakup} }
+  strong { nodes.Multiply: {a: lumpy, b_value: {0.8 + dust * 0.7, 0, 0, 0}} }
+  drift_f { nodes.Remap: {input: strong, from_min: 0.02, from_max: 0.85, to_min: 0, to_max: 1, clamp: true} }
+  drift_c { nodes.Max: {a: drift_f, b: crest_w} }
+  drift_w { nodes.Multiply: {a: drift_c, b: open} }
+  dark_a { nodes.Subtract: {a: sand_w, b: drift_c} }
+  dark_b { nodes.Max: {a: dark_a, b_value: {0, 0, 0, 0}} }
+  dark_w { nodes.Multiply: {a: dark_b, b: open} }
+  rest_a { nodes.Subtract: {a: open, b: drift_w} }
+  rest_w { nodes.Subtract: {a: rest_a, b: dark_w} }
+  masks { nodes.Combine: {r: rest_w, g: drift_w, b: rock_w, a: dark_w} }
+
+  Terrain: {height: height, masks: masks, tile_size: 32, levels: 9, extent: 12000, min_height: -260, max_height: 760}
+  texture.Blend: {layers: [regolith, drift_dust, cliff, basalt], heights: [regolith_h, 0, cliff_h, basalt_h], contrast: 3, variation: 0.6, strata: 3}
+  texture.Mapping: {mode: MappingWorld, size: 9, blend: 0.2}
+  texture.Layers: {layers: [pebbles, patch_dust, mid_dust, dark_dust]}
+  Rgb: {255, 255, 255}
+  PbrMaterial: {roughness: 0.95}
+}

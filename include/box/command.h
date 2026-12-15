@@ -134,9 +134,10 @@ char* box_command_resource_file(
 
 /** Format a command result as text.
  *
- * A string is returned as is, an entity as its path, a command that help returned as its usage
- * and description, the elements of a vector or array one per line in the same way, and any
- * other value as JSON.
+ * The value is laid out as the console shows it, without colors: a string as is without its
+ * ANSI codes, an entity as its path, the result types of the shell (help, tree, inspect, query,
+ * grep, the script commands) laid out for reading, the elements of a vector or array one per
+ * line in the same way, and any other value as JSON.
  *
  * @param world The world
  * @param value The value, an empty value formats as an empty string

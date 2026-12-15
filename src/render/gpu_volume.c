@@ -534,7 +534,7 @@ void box_gpu_volume_init(
 
     box_gpu_probe_volumes_t *pv = ecs_os_calloc_t(box_gpu_probe_volumes_t);
     gpu->probe_volumes = pv;
-    pv->layout = wgpuDeviceCreateBindGroupLayout(gpu->device, &layout);
+    pv->layout = box_gpu_bind_layout_create(gpu, &layout);
     ecs_map_init(&pv->map, NULL);
     ecs_vec_init_t(NULL, &pv->pairs, box_gpu_volume_pair_t, 0);
     pv->none = box_gpu_volume_new(gpu, 1);

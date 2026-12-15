@@ -19,6 +19,12 @@ fn hash_lowbias32(x: u32) -> u32 {
     return h ^ (h >> 16u);
 }
 
+// Interleaved gradient noise of a pixel position (Jimenez 2014) in [0, 1), which differs between
+// neighboring pixels.
+fn interleaved_gradient_noise(p: vec2f) -> f32 {
+    return fract(52.9829189 * fract(dot(p, vec2f(0.06711056, 0.00583715))));
+}
+
 // v turned by the unit quaternion q.
 fn quat_rotate(q: vec4f, v: vec3f) -> vec3f {
     let t = 2.0 * cross(q.xyz, v);

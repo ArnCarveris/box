@@ -5,8 +5,9 @@ using box.camera
 using box.view
 using box.light
 
-$ {
-  Scene: {shader_features: {Extended: {blend_modes: true}}}
+shaders {
+  plain { MeshShader: {} }
+  blended { MeshShader: {blend: AlphaBlend} }
 }
 
 camera {

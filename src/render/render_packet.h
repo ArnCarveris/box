@@ -23,25 +23,6 @@
 #define BOX_RENDER_SHADERS(X) \
     /** The engine shader that scales a scene texture to the presented image */ \
     X(BLIT, "blit", "blit", NULL) \
-    /** The engine shader of the forward pass that draws the opaque meshes without \
-     * the material features of BOX_RENDER_SHADER_MESH_EXTENDED */ \
-    X(MESH, "mesh", "mesh", NULL) \
-    /** The engine shader of the forward pass that draws the meshes with a feature the mesh \
-     * shader lacks: Transmission, a triplanar TextureMapping, Sheen, ClearCoat, \
-     * SpecularAnisotropy, DiffuseTransmission or Fresnel. */ \
-    X(MESH_EXTENDED, "mesh_extended", "mesh_extended", NULL) \
-    /** The mesh shader compiled with BOX_TEXTURE_LAYERS: the layers entry points \
-     * the batches with TextureLayers draw with (box_render_mesh_layers). A module apart, so the \
-     * module of the other batches is unchanged. */ \
-    X(MESH_LAYERS, "mesh_layers", "mesh", "BOX_TEXTURE_LAYERS") \
-    /** The extended mesh shader compiled with BOX_TEXTURE_LAYERS */ \
-    X(MESH_EXTENDED_LAYERS, "mesh_extended_layers", "mesh_extended", "BOX_TEXTURE_LAYERS") \
-    /** The engine shader of the forward pass and the depth prepass that draws the \
-     * tiles of a Terrain (etc/shaders/terrain.wgsl), with the Terrain shader features of their \
-     * scene; the tiles always draw with it */ \
-    X(TERRAIN, "terrain", "terrain", NULL) \
-    /** The terrain shader compiled with BOX_TEXTURE_LAYERS */ \
-    X(TERRAIN_LAYERS, "terrain_layers", "terrain", "BOX_TEXTURE_LAYERS") \
     /** The engine compute shader that scatters changed instances into slots */ \
     X(SCATTER, "scatter", "scatter", NULL) \
     /** The engine compute shader that places the instances of the mover pages in \
@@ -133,6 +114,9 @@
     X(DEBUG_FRUSTUM, "debug_frustum", "debug_frustum", NULL) \
     /** The engine shader that draws the cascades of the debug pass of a view */ \
     X(DEBUG_CASCADES, "debug_cascades", "debug_cascades", NULL) \
+    /** The engine compute shader that samples the ground of a scene around the render \
+     * origin into its ground map (gpu_ground.c) */ \
+    X(GROUND_MAP, "ground_map", "ground_map", NULL) \
     /** The shared code of the texture graph stages, which the GPU backend puts in \
      * front of the stages it generates instead of compiling it alone */ \
     X(TEXTURE_GRAPH, "texture_graph", "texture_graph", NULL)
@@ -157,48 +141,40 @@ typedef enum box_render_shader_handle_t {
 /** Cascades of the shadow map of a view at most */
 #define BOX_RENDER_SHADOW_CASCADES (4)
 
-/** Check whether a shader handle is one of the mesh shaders: the mesh shader, the extended mesh
- * shader or the terrain shader.
+/** First shader handle of the variants of the mesh shader (etc/shaders/mesh.wgsl), one per
+ * set of defines the MeshShaders of the scenes need (box_shader_variant). The application
+ * shaders have the handles below it. */
+#define BOX_RENDER_SHADER_VARIANT_FIRST (1024)
+
+/** First shader handle of the variants of the terrain shader (etc/shaders/terrain.wgsl), one
+ * per set of defines the scenes with a Terrain need */
+#define BOX_RENDER_SHADER_TERRAIN_FIRST (1792)
+
+/** One past the last shader handle of a variant */
+#define BOX_RENDER_SHADER_VARIANT_END (2048)
+
+/** Check whether a shader handle is a variant of the terrain shader.
  *
  * @param pipeline The shader handle of a batch
- * @return Whether it is BOX_RENDER_SHADER_MESH, BOX_RENDER_SHADER_MESH_EXTENDED or
- * BOX_RENDER_SHADER_TERRAIN
+ * @return Whether the batch draws the tiles of a Terrain
+ */
+static inline bool box_render_is_terrain(
+    uint32_t pipeline)
+{
+    return pipeline >= BOX_RENDER_SHADER_TERRAIN_FIRST &&
+        pipeline < BOX_RENDER_SHADER_VARIANT_END;
+}
+
+/** Check whether a shader handle is a variant of the mesh shader or of the terrain shader.
+ *
+ * @param pipeline The shader handle of a batch
+ * @return Whether the batch draws 3D shapes
  */
 static inline bool box_render_is_mesh(
     uint32_t pipeline)
 {
-    return pipeline == BOX_RENDER_SHADER_MESH || pipeline == BOX_RENDER_SHADER_MESH_EXTENDED ||
-        pipeline == BOX_RENDER_SHADER_TERRAIN;
-}
-
-/** Get the layers module of a mesh shader, which its batches with TextureLayers draw with.
- *
- * @param pipeline BOX_RENDER_SHADER_MESH, BOX_RENDER_SHADER_MESH_EXTENDED or
- * BOX_RENDER_SHADER_TERRAIN
- * @return BOX_RENDER_SHADER_MESH_LAYERS, BOX_RENDER_SHADER_MESH_EXTENDED_LAYERS or
- * BOX_RENDER_SHADER_TERRAIN_LAYERS
- */
-static inline uint32_t box_render_mesh_layers(
-    uint32_t pipeline)
-{
-    return pipeline == BOX_RENDER_SHADER_MESH_EXTENDED
-        ? BOX_RENDER_SHADER_MESH_EXTENDED_LAYERS
-        : pipeline == BOX_RENDER_SHADER_TERRAIN
-        ? BOX_RENDER_SHADER_TERRAIN_LAYERS : BOX_RENDER_SHADER_MESH_LAYERS;
-}
-
-/** Check whether a shader handle is the layers module of a mesh shader.
- *
- * @param handle The shader handle
- * @return Whether it is BOX_RENDER_SHADER_MESH_LAYERS, BOX_RENDER_SHADER_MESH_EXTENDED_LAYERS or
- * BOX_RENDER_SHADER_TERRAIN_LAYERS
- */
-static inline bool box_render_is_mesh_layers(
-    uint32_t handle)
-{
-    return handle == BOX_RENDER_SHADER_MESH_LAYERS ||
-        handle == BOX_RENDER_SHADER_MESH_EXTENDED_LAYERS ||
-        handle == BOX_RENDER_SHADER_TERRAIN_LAYERS;
+    return pipeline >= BOX_RENDER_SHADER_VARIANT_FIRST &&
+        pipeline < BOX_RENDER_SHADER_VARIANT_END;
 }
 
 /** Buffer handle of the change buffer the scatter pass reads changed instances from */
@@ -375,6 +351,9 @@ static inline uint32_t box_render_page_kind(
 #define BOX_RENDER_LAYER_HAS_NORMAL (4u)
 #define BOX_RENDER_LAYER_HAS_MASK (8u)
 #define BOX_RENDER_LAYER_UV (16u)
+#define BOX_RENDER_LAYER_REPEAT (32u)
+#define BOX_RENDER_LAYER_GROUND (64u)
+#define BOX_RENDER_LAYER_WINDOW (128u)
 
 /** Anisotropic samples of the texture samplers when no surface sets them */
 #define BOX_RENDER_ANISOTROPY_DEFAULT (4)
@@ -406,6 +385,8 @@ extern ECS_DECLARE(RenderSubmit);
 typedef enum box_render_resource_kind_t {
     BOX_RENDER_BUFFER,   /**< GPU buffer, the target of uploads */
     BOX_RENDER_MESH,     /**< Vertex and index data */
+    BOX_RENDER_MESH_EDGES, /**< Edge adjacency of the wire draws of the mesh of its handle,
+                           *   box_render_mesh_edges_t */
     BOX_RENDER_TEXTURE,  /**< Sampled texture */
     BOX_RENDER_TARGET,   /**< Surface or offscreen target that views render into */
     BOX_RENDER_SHADER,   /**< Shader module or pipeline */
@@ -421,8 +402,10 @@ typedef enum box_render_resource_kind_t {
                              *   of a scene */
     BOX_RENDER_TEXTURE_GRAPH, /**< Compiled TextureGraph the backend evaluates into the image
                              *   of the texture of its handle, box_render_texture_graph_t */
-    BOX_RENDER_TEXTURE_NODE_KIND /**< Node kind of the texture graphs whose id is its handle,
+    BOX_RENDER_TEXTURE_NODE_KIND, /**< Node kind of the texture graphs whose id is its handle,
                              *   box_render_texture_node_kind_t */
+    BOX_RENDER_BINDING      /**< Textures, sampler, TextureBlend and TextureLayers the
+                             *   batches with its handle bind, box_render_binding_t */
 } box_render_resource_kind_t;
 
 /** What a resource change does to its object */
@@ -610,6 +593,18 @@ typedef struct box_render_debug_box_t {
 /** Bit of box_render_debug_box_t.kind of the leaf of an entity */
 #define BOX_RENDER_DEBUG_BOX_LEAF (4u)
 
+/** Mesh shaders of a scene a view names, a scene with more requests the pipelines of the
+ * others when a shape first draws with them */
+#define BOX_RENDER_MESH_SHADERS_MAX (32)
+
+/** A mesh shader of the scene of a view (MeshShader, render/variants.h) */
+typedef struct box_render_mesh_shader_t {
+    uint32_t shader;        /**< Shader handle of its module */
+    uint32_t depth;         /**< Shader handle of the module of its depth prepass */
+    uint32_t features;      /**< BOX_RENDER_FEATURE_MATERIALS features of the MeshShader */
+    uint32_t blend;         /**< BlendMode of its shapes */
+} box_render_mesh_shader_t;
+
 /** A PlanarReflection a view renders a mirrored image of, resolved by the extract
  * (planar_reflections.c). The planes and matrices are in world space. */
 typedef struct box_render_planar_t {
@@ -767,8 +762,12 @@ typedef struct box_render_view_t {
     uint32_t features;          /**< BOX_RENDER_FEATURE_* features: those of its scene, without
                                  *   the lighting ones its LightSettings turn off, and the depth
                                  *   prepass */
-    uint32_t scene_features;    /**< BOX_RENDER_FEATURE_* features of its scene, which key the
-                                 *   pipelines of its batches */
+    uint32_t scene_features;    /**< BOX_RENDER_FEATURE_* features of its scene: its lighting
+                                 *   features and the features of every MeshShader it has */
+    box_render_mesh_shader_t shaders[BOX_RENDER_MESH_SHADERS_MAX]; /**< The mesh shaders of its
+                                 *   scene, whose pipelines the backend requests before a
+                                 *   shape needs them (box_gpu_draw_prewarm) */
+    int32_t shader_count;       /**< Mesh shaders in shaders */
     int32_t planar_first;       /**< Index of the first planar reflection of the view in the
                                  *   packet */
     int32_t planar_count;       /**< Planar reflections the view renders, nearest first, at most
@@ -876,10 +875,28 @@ typedef struct box_render_mesh_desc_t {
     uint32_t data;          /**< 1 when BOX_RENDER_DATA_VECS vec4 of per vertex data per vertex
                              *   (box_mesh_t.data and data_upper) follow the surface assets,
                              *   uploaded as their own vertex stream; else 0 and none is bound */
+    uint32_t skinned;       /**< 1 for a mesh of a Skin, whose draws bind the bone palettes
+                             *   (skin_palettes) as their surface assets */
 } box_render_mesh_desc_t;
 
-/** Description of a BOX_RENDER_TEXTURE create, followed by its RGBA8 pixels row by row, or its
- * R8 pixels for a single channel texture.
+/** Neighbor of an edge on the border of a mesh, in its edge adjacency */
+#define BOX_RENDER_EDGE_NONE (0xFFFFFFFFu)
+
+/** Description of a BOX_RENDER_MESH_EDGES create: the edge adjacency of the mesh of its handle
+ * for the wire draws of the views with a wireframe (debug_wire.wgsl), followed by the indices of
+ * the mesh, then per index the vertex of the triangle across the edge opposite that corner, or
+ * BOX_RENDER_EDGE_NONE on a border.
+ *
+ * Edges are matched by the positions of their vertices, welded within a tiny distance, so the
+ * vertices a face or a uv seam duplicates still join. The main thread sends it once for a mesh
+ * a view with a wireframe draws, after the mesh; the backend releases it with the mesh.
+ */
+typedef struct box_render_mesh_edges_t {
+    uint32_t index_count;   /**< Indices of the mesh, then as many neighbors */
+} box_render_mesh_edges_t;
+
+/** Description of a BOX_RENDER_TEXTURE create, followed by its RGBA8 pixels row by row, its R8
+ * pixels for a single channel texture, or the texels of the image of a texture graph.
  *
  * The first row is the top of the image, at v 0. Creating an existing handle replaces the
  * image; the backend generates the mip levels. A single channel texture is sampled as
@@ -889,6 +906,9 @@ typedef struct box_render_texture_desc_t {
     uint32_t width;         /**< Width in pixels */
     uint32_t height;        /**< Height in pixels */
     bool single_channel;    /**< The pixels are R8, one byte each; false for an update */
+    bool graph;             /**< The texels are the image of a texture graph read from its file,
+                             *   which the backend stores as the evaluation of the graph does */
+    uint32_t format;        /**< TextureGraphFormat of the texels of a graph image */
 } box_render_texture_desc_t;
 
 /** Description of a BOX_RENDER_TEXTURE update, followed by the RGBA8 pixels of its region row
@@ -1017,7 +1037,7 @@ typedef struct box_render_transform_t {
 /** Bit of the flags at which the data channel of a VertexOcclusion record starts, 3 bits */
 #define BOX_RENDER_OCCLUSION_CHANNEL_SHIFT (8)
 
-/** Flag of a record with a WindSway (Scene.wind) */
+/** Flag of a record with a WindSway (MeshShader.wind) */
 #define BOX_RENDER_WIND_PRESENT (1u)
 
 /** Flag of a WindSway record with pivots (WindSway.pivots): a mesh with per vertex data sways
@@ -1125,6 +1145,18 @@ typedef struct box_render_target_t {
     bool exclusive;         /**< Renders only the views whose target is this handle */
 } box_render_target_t;
 
+/** Bytes of the name of a task of the startup progress, its terminator included */
+#define BOX_RENDER_PROGRESS_NAME (64)
+
+/** A task of the startup progress, which the backend draws over the targets that are not
+ * exclusive nor render into a texture, without shaders, fonts or scripts of the engine */
+typedef struct box_render_progress_t {
+    char name[BOX_RENDER_PROGRESS_NAME]; /**< What the task is, cut to fit */
+    int32_t done;           /**< Units done */
+    int32_t total;          /**< Units in all, 0 when unknown */
+    bool blocking;          /**< The task blocks the scene */
+} box_render_progress_t;
+
 /** Instanced draw of one mesh with one pipeline, drawn by the views of its scene.
  *
  * Opaque batches come first in a packet; the blended instances follow as draws of one view,
@@ -1140,6 +1172,8 @@ typedef struct box_render_batch_t {
                                  *   runs of the packet that point at the batch, in their order */
     ecs_entity_t scene;         /**< Scene root of the instances, 0 for the default scene */
     uint32_t pipeline;          /**< Shader handle of the pipeline */
+    uint32_t depth;             /**< Shader handle of the depth prepass of a mesh: the depth
+                                 *   module of its MeshShader, the terrain shader for a tile */
     uint32_t blend;             /**< BlendMode of the pipeline, Opaque writes depth */
     uint32_t back_face;         /**< BackFaceMode of the pipeline, BackFaceCull culls */
     bool cutout;                /**< The pipeline alpha tests against the cutoff of the
@@ -1148,9 +1182,9 @@ typedef struct box_render_batch_t {
     bool transmissive;          /**< The instances have Transmission: a blended draw of a view
                                  *   whose pipeline does not blend nor write depth and samples
                                  *   the snapshot of the opaque image of the view */
-    bool water;                 /**< The instances have Water: transmissive too, drawn with the
-                                 *   water override of the extended mesh shader, which binds
-                                 *   foam as its foam texture */
+    bool water;                 /**< The instances have Water: transmissive too, drawn with a
+                                 *   mesh shader with water, which binds foam as its foam
+                                 *   texture */
     bool atmosphere;            /**< Blended layers around a planet's ground, such as clouds, that
                                  *   draw before the atmosphere shells, which haze them with the
                                  *   ground; the other blended instances of the view draw after */
@@ -1175,23 +1209,24 @@ typedef struct box_render_batch_t {
     bool polygon;               /**< The instances are Polygon2D shapes or their shadows,
                                  *   drawn with the polygon vertex stage of the 2D shape shader
                                  *   and fs_polygon, or fs_shadow_polygon for the shadows */
-    uint32_t features;          /**< BOX_RENDER_FEATURE_* features of the scene of the instances,
-                                 *   0 for other pipelines than the mesh shaders */
+    uint32_t features;          /**< BOX_RENDER_FEATURE_* features the instances draw with: the
+                                 *   lighting ones of their scene and those of their mesh
+                                 *   shader, 0 for other pipelines than the mesh shaders */
     bool texture_blend;         /**< The instances have a TextureBlend: the texture_blend variant
-                                 *   of the mesh pipeline samples the layers at blend_layers in
+                                 *   of the mesh pipeline samples the layers of its binding in
                                  *   place of the albedo, ORM and normal textures */
     bool surface;               /**< The instances are parametric surfaces, drawn with the
                                  *   surface variants of the vertex stages of the mesh and shadow
                                  *   shaders */
-    bool wind;                  /**< The instances have a WindSway in a scene with Scene.wind: every
-                                 *   pass draws them with the material_wind override of its vertex
-                                 *   stage, moving the vertices by the WindSway of their material */
+    bool wind;                  /**< The instances have a WindSway and a mesh shader with wind:
+                                 *   the vertex stage of every pass moves the vertices by the
+                                 *   WindSway of their material */
     float wind_reach;           /**< Largest world distance the WindSway of an instance moves a
                                  *   vertex in the wind of the frame, which the cull pass grows
                                  *   the world box of each instance by; 0 without wind */
     float range[3];             /**< DrawRange near, far and fade of the instances, all 0 for none:
-                                 *   the cull pass drops those out of range and every pass draws
-                                 *   them with the draw_range override, which dithers the fades */
+                                 *   the cull pass drops those out of range and the passes
+                                 *   dither the fades */
     bool impostor;              /**< Impostor cards (ImpostorDraw), drawn by every pass with the
                                  *   _impostor entry points of its shader: the card from per vertex
                                  *   data, albedo, depth and normal atlases from textures 0, 2, 3 */
@@ -1202,14 +1237,13 @@ typedef struct box_render_batch_t {
     uint32_t textures[BOX_RENDER_TEXTURE_SLOTS]; /**< Texture handles of the layers, 0 for none */
     uint32_t foam;              /**< Texture handle of the Water.foam_texture of a water batch,
                                  *   0 for none */
-    uint32_t blend_layers;      /**< Data offset of the box_render_texture_blend_t of a batch
-                                 *   with texture_blend */
-    bool texture_layers;        /**< The instances have TextureLayers in a scene with
-                                 *   Scene.texture_layers: the layers variants of the mesh
-                                 *   pipelines apply the layers at layers over the surface */
-    uint32_t layers;            /**< Data offset of the box_render_texture_layers_t of a batch
-                                 *   with texture_layers */
+    bool texture_layers;        /**< The instances have TextureLayers and a mesh shader with
+                                 *   texture_layers: the layers variants of the mesh pipelines
+                                 *   apply the layers of its binding over the surface */
     uint32_t wrap;              /**< TextureWrap of the samplers */
+    uint32_t binding;           /**< Handle of the BOX_RENDER_BINDING of its textures, foam, wrap,
+                                 *   TextureBlend and TextureLayers, 0 for a batch that binds
+                                 *   none, which binds the defaults */
     uint32_t instances;         /**< Handle of the transform stream of the instance page
                                  *   holding the instance data; its other streams follow */
     uint32_t first_instance;    /**< First slot in the instance page, unused when listed */
@@ -1252,8 +1286,8 @@ typedef struct box_render_run_t {
 /** Check whether the instances of a batch have a DrawRange: a near or a far distance.
  *
  * @param b The batch
- * @return Whether the passes draw it with the draw_range override and the cull pass culls its
- * instances by their range
+ * @return Whether the passes dither its fades and the cull pass culls its instances by their
+ * range
  */
 static inline bool box_render_batch_ranged(
     const box_render_batch_t *b)
@@ -1274,7 +1308,7 @@ typedef struct box_render_wind_t {
 } box_render_wind_t;
 
 /** Vectors of a packet, box_render_packet_t.vecs */
-#define BOX_RENDER_PACKET_VECS (44)
+#define BOX_RENDER_PACKET_VECS (46)
 
 /** Everything the renderer needs of one frame, filled on the main thread.
  *
@@ -1290,12 +1324,16 @@ typedef struct box_render_packet_t {
     box_render_wind_t wind; /**< Wind of the frame, set by the first system of RenderExtract
                              *   once the Wind advanced */
     float delta;            /**< Seconds the frame advanced the world */
+    double game_time;       /**< Game time at the end of the frame, box_game_time */
+    float game_delta;       /**< Seconds the frame advanced the game, box_game_delta */
     float fps;              /**< Frame rate cap of the frame, box_app_fps, 0 uncapped */
     bool headless;          /**< App.headless: the frame waits for the pipelines it draws
                              *   with, so its output does not depend on how long they take */
     bool spread;            /**< The frame does not wait for its loads (a window, or
                              *   App.async_loads): the texture graphs to evaluate are spread
                              *   over the frames (box_gpu_texture_graphs_evaluate) */
+    bool startup;           /**< The startup progress shows, a panel with the tasks of progress
+                             *   over the targets that are not exclusive nor textures */
     bool vsync;             /**< A window target of the frame presents with vsync */
     float refresh;          /**< Refresh rate in Hz of the display of that window, 0 unknown */
     uint32_t anisotropy;    /**< Anisotropic samples of the texture samplers, 1 to 16 */
@@ -1351,6 +1389,8 @@ typedef struct box_render_packet_t {
             ecs_vec_t terrain_indices; /**< box_render_terrain_index_t of their terrains */
             ecs_vec_t terrain_samples; /**< box_render_terrain_sample_t, the terrains with
                                      *   TerrainSampled, bound after their heights were copied */
+            ecs_vec_t skin_palettes; /**< vec4, the bone palettes of the Skin instances when one
+                                     *   was written, empty when none was (skin.wgsl) */
             ecs_vec_t grasses;      /**< box_render_grass_t, the Grass entities, whose blades the
                                      *   lit views of their scene place and draw */
             ecs_vec_t debug_boxes;  /**< box_render_debug_box_t, the boxes of the spatial index
@@ -1374,6 +1414,8 @@ typedef struct box_render_packet_t {
                                      *   view sees of the area */
             ecs_vec_t transitions;  /**< box_render_transition_record_t in the order they were
                                      *   made, empty in a world without Transition */
+            ecs_vec_t progress;     /**< box_render_progress_t, the tasks of the startup progress
+                                     *   while it shows */
             ecs_vec_t data;         /**< Bytes the resources and uploads point into */
         };
         ecs_vec_t vecs[BOX_RENDER_PACKET_VECS]; /**< The vectors above, in their order */

@@ -16,7 +16,12 @@ using box.surface
 using box.perf
 
 $ {
-  Scene: {shader_features: {Extended: {water: true, texture_scroll: true}}}
+  Scene: {}
+}
+
+shaders {
+  plain { MeshShader: {} }
+  water { MeshShader: {water: true, texture_scroll: true} }
 }
 
 $ {

@@ -23,6 +23,7 @@
 #include "gpu_grass.h"
 #include "gpu_history.h"
 #include "gpu_light.h"
+#include "gpu_material.h"
 #include "gpu_cull.h"
 #include "gpu_impostor.h"
 #include "gpu_particle.h"
@@ -32,7 +33,9 @@
 #include "gpu_texture.h"
 #include "gpu_texture_graph.h"
 #include "gpu_water.h"
+#include "gpu_shader_cache.h"
 #include <math.h>
+#include <time.h>
 
 #ifdef BOX_RENDER_WGPU
 
@@ -206,7 +209,7 @@ static void box_gpu_blit_init(
         .lodMaxClamp = 32,
         .maxAnisotropy = 1
     };
-    gpu->blit_layout = wgpuDeviceCreateBindGroupLayout(gpu->device, &layout);
+    gpu->blit_layout = box_gpu_bind_layout_create(gpu, &layout);
     gpu->blit_pipeline_layout = box_gpu_pipeline_layout1(gpu, gpu->blit_layout);
     gpu->sampler = box_gpu_sampler(gpu, &sampler);
 }
@@ -311,13 +314,6 @@ static void box_gpu_device_init(
     if (wgpuAdapterGetLimits(gpu->adapter, &adapter) == WGPUStatus_Success) {
         if (adapter.maxTextureArrayLayers != WGPU_LIMIT_U32_UNDEFINED) {
             limits.maxTextureArrayLayers = adapter.maxTextureArrayLayers;
-            desc.requiredLimits = &limits;
-        }
-
-        if (adapter.maxSampledTexturesPerShaderStage != WGPU_LIMIT_U32_UNDEFINED &&
-            adapter.maxSampledTexturesPerShaderStage > BOX_GPU_SAMPLED_TEXTURES)
-        {
-            limits.maxSampledTexturesPerShaderStage = adapter.maxSampledTexturesPerShaderStage;
             desc.requiredLimits = &limits;
         }
 
@@ -460,6 +456,7 @@ static int box_gpu_init(
         gpu->limits = WGPU_LIMITS_INIT;
     }
 
+    box_gpu_progress_init(gpu);
     box_gpu_blit_init(gpu);
     box_gpu_texture_init(gpu);
     box_gpu_draw_init(gpu);
@@ -605,8 +602,8 @@ static void box_gpu_render(
 {
     box_gpu_t *gpu = ctx;
     int32_t i, count = ecs_vec_count(&packet->resources);
+    box_gpu_layout_use(gpu);
     gpu->polled = false;
-    gpu->forward_stamp ++;
     box_gpu_batches_begin(gpu, packet);
     box_gpu_packet_count(gpu, packet);
     box_gpu_origin(gpu, packet);
@@ -626,6 +623,9 @@ static void box_gpu_render(
             gpu->mesh_serial ++;
             box_gpu_mesh_apply(gpu, r->op, r->handle,
                 r->size >= sizeof(box_render_mesh_desc_t) ? data : NULL);
+        } else if (r->kind == BOX_RENDER_MESH_EDGES) {
+            box_gpu_debug_mesh_edges(gpu, r->handle,
+                r->size >= sizeof(box_render_mesh_edges_t) ? data : NULL, r->size);
         } else if (r->kind == BOX_RENDER_BUFFER) {
             box_gpu_buffer_apply(gpu, r->op, r->handle,
                 r->size >= sizeof(box_render_buffer_desc_t) ? data : NULL);
@@ -658,6 +658,9 @@ static void box_gpu_render(
         } else if (r->kind == BOX_RENDER_TEXTURE_GRAPH) {
             box_gpu_texture_graph_apply(gpu, r->op, r->handle,
                 r->size >= sizeof(box_render_texture_graph_t) ? data : NULL, r->size);
+        } else if (r->kind == BOX_RENDER_BINDING) {
+            box_gpu_binding_apply(gpu, r->op, r->handle,
+                r->size >= sizeof(box_render_binding_t) ? data : NULL);
         }
 
         if (r->kind != BOX_RENDER_TARGET) {
@@ -675,6 +678,7 @@ static void box_gpu_render(
 
     box_gpu_texture_graphs_evaluate(gpu, packet);
     box_gpu_terrain_heights(gpu, packet);
+    box_gpu_skin_palettes(gpu, packet);
     box_gpu_texture_mips(gpu, packet);
     box_gpu_terrain_samples(gpu, packet);
     box_gpu_copy(gpu, packet);
@@ -689,6 +693,7 @@ static void box_gpu_render(
     box_gpu_environment_process(gpu, packet);
     box_gpu_particles_simulate(gpu, packet);
     box_gpu_water_fields_simulate(gpu, packet);
+    box_gpu_ground_render(gpu, packet);
     box_gpu_fog_volumes_begin(gpu, packet);
     box_gpu_star_fields_begin(gpu);
     box_gpu_planets_begin(gpu);
@@ -773,6 +778,11 @@ static void box_gpu_group_unref(
     box_gpu_group_t *slot)
 {
     int32_t i;
+    if (slot->gpu) {
+        box_gpu_layout_group_remove(slot->gpu, slot->group);
+        slot->gpu = NULL;
+    }
+
     for (i = 0; i < slot->count; i ++) {
         WGPUBindGroupEntry *e = &slot->entries[i];
         BOX_GPU_RELEASE(e->buffer, wgpuBufferRelease);
@@ -860,6 +870,8 @@ WGPUBindGroup box_gpu_group_get(
         .entryCount = (size_t)count,
         .entries = entries
     });
+    box_gpu_layout_group_add(gpu, slot->group, layout, entries, count);
+    slot->gpu = gpu;
 done:
     return slot->group;
 }
@@ -964,6 +976,7 @@ box_gpu_view_state_t* box_gpu_view_state(
     if (!result) {
         result = ecs_os_calloc_t(box_gpu_view_state_t);
         result->view = v->view;
+        ecs_vec_init_t(NULL, &result->effects, box_gpu_fx_state_t*, 0);
         ecs_vec_append_t(NULL, &t->views, box_gpu_view_state_t*)[0] = result;
     }
 
@@ -1032,10 +1045,12 @@ static void box_gpu_fini(
         box_gpu_grass_fini(gpu);
         box_gpu_terrain_fini(gpu);
         box_gpu_compose_fini(gpu);
+        box_gpu_progress_fini(gpu);
     }
 
     box_gpu_pipeline_set_fini(&gpu->blits);
     box_gpu_pipelines_fini(gpu);
+    box_gpu_layout_fini(gpu);
     BOX_GPU_RELEASE(gpu->blit_pipeline_layout, wgpuPipelineLayoutRelease);
     BOX_GPU_RELEASE(gpu->blit_layout, wgpuBindGroupLayoutRelease);
     BOX_GPU_RELEASE(gpu->queue, wgpuQueueRelease);
@@ -1079,6 +1094,7 @@ static void box_gpu_free(
     ecs_vec_fini_t(NULL, &gpu->graph_reads, box_render_texture_read_t);
     ecs_vec_fini_t(NULL, &gpu->timings, box_render_gpu_timing_t);
     ecs_vec_fini_t(NULL, &gpu->held_compiles, void*);
+    ecs_os_free(gpu->shader_salt);
     ecs_os_mutex_free(gpu->lock);
     ecs_os_free(gpu);
 }
@@ -1197,7 +1213,7 @@ WGPUPipelineLayout box_gpu_pipeline_layout1(
     box_gpu_t *gpu,
     WGPUBindGroupLayout layout)
 {
-    return wgpuDeviceCreatePipelineLayout(gpu->device, &(WGPUPipelineLayoutDescriptor){
+    return box_gpu_pipeline_layout_create(gpu, &(WGPUPipelineLayoutDescriptor){
         .bindGroupLayoutCount = 1,
         .bindGroupLayouts = &layout
     });
@@ -1502,10 +1518,53 @@ void box_gpu_stats_publish(
     ecs_os_memset_t(&box_gpu_api, 0, box_render_gpu_api_t);
 }
 
-box_render_backend_t box_render_gpu_backend(void)
+/** Flush the backend, its flush callback: write the captures that are mapping, read the GPU
+ * times of the texture graph evaluations submitted so far and publish the stats.
+ *
+ * @param ctx The backend
+ */
+static void box_gpu_flush(
+    void *ctx)
+{
+    box_gpu_t *gpu = ctx;
+    box_gpu_capture_wait(gpu);
+    if (gpu->texture_graphs) {
+        box_gpu_tg_stamps_flush(gpu, gpu->texture_graphs);
+    }
+
+    box_gpu_stats_publish(gpu);
+}
+
+/** Create the suffix that renames the entry points of a backend without the shader cache,
+ * unique to the process: hashed from the wall clock, the monotonic clock and the addresses the
+ * process was given.
+ *
+ * @param gpu The backend
+ * @return The suffix, owned by the caller
+ */
+static char* box_gpu_shader_salt_new(
+    const box_gpu_t *gpu)
+{
+    time_t wall = time(NULL);
+    uint64_t now = ecs_os_now();
+    uintptr_t addresses[2] = { (uintptr_t)gpu, (uintptr_t)&wall };
+    uint64_t hash = box_hash_bytes(BOX_HASH_SEED, &wall, ECS_SIZEOF(wall));
+    hash = box_hash_bytes(hash, &now, ECS_SIZEOF(now));
+    hash = box_hash_bytes(hash, addresses, ECS_SIZEOF(addresses));
+
+    return flecs_asprintf("_nocache_%016llx", (unsigned long long)hash);
+}
+
+box_render_backend_t box_render_gpu_backend(
+    const box_render_gpu_backend_desc_t *desc)
 {
     box_gpu_t *gpu = ecs_os_calloc_t(box_gpu_t);
     gpu->lock = ecs_os_mutex_new();
+    gpu->shader_salt = desc->no_shader_cache ? box_gpu_shader_salt_new(gpu) : NULL;
+    if (desc->clear_shader_cache) {
+        box_gpu_shader_cache_clear();
+    }
+
     gpu->options_set.cull_window = BOX_GPU_CULL_WINDOW;
     gpu->options = gpu->options_set;
     gpu->profile_log = getenv("BOX_GPU_PROFILE") != NULL;
@@ -1514,13 +1573,17 @@ box_render_backend_t box_render_gpu_backend(void)
     ecs_vec_init_t(NULL, &gpu->graph_requests, box_render_texture_read_t, 0);
     ecs_vec_init_t(NULL, &gpu->graph_reads, box_render_texture_read_t, 0);
     ecs_vec_init_t(NULL, &gpu->held_compiles, void*, 0);
+    ecs_vec_init_t(NULL, &gpu->samplers, box_gpu_sampler_t, 0);
+    ecs_vec_init_t(NULL, &gpu->placeholders, box_gpu_placeholder_entry_t, 0);
+    ecs_vec_init_t(NULL, &gpu->timings, box_render_gpu_timing_t, 0);
+    ecs_vec_init_t(NULL, &gpu->captures, box_gpu_capture_t*, 0);
     box_render_backend_t result = {
         .ctx = gpu,
         .init = box_gpu_init,
         .render = box_gpu_render,
         .fini = box_gpu_fini,
         .free = box_gpu_free,
-        .flush = box_gpu_capture_flush,
+        .flush = box_gpu_flush,
         .lost = box_gpu_lost
     };
 
@@ -1643,9 +1706,11 @@ bool box_render_gpu_shader_result(
 
 #else
 
-box_render_backend_t box_render_gpu_backend(void)
+box_render_backend_t box_render_gpu_backend(
+    const box_render_gpu_backend_desc_t *desc)
 {
     box_render_backend_t result = {0};
+    (void)desc;
 
     return result;
 }

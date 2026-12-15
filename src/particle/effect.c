@@ -1077,7 +1077,7 @@ static void BoxParticleEffects(
     }
 
     s->playing = 0;
-    box_particle_clocks(world, s, box_particle_us(it->delta_time));
+    box_particle_clocks(world, s, box_particle_us(box_game_delta(world)));
     box_particle_layers(world, s);
     box_particle_lights(world, s);
     box_particle_retire_done(world, s);

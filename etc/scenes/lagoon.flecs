@@ -19,9 +19,29 @@ using state
 
 $ {
   box.app.FpsTarget: {60}
-  Scene: {environment: true, aerial_perspective: true, planar_reflections: true,
-    shader_features: {Extended: {blend_modes: true, sheen: true, diffuse_transmission: true,
-    texture_scroll: true, water: true}}}
+  Scene: {environment: true, aerial_perspective: true}
+}
+
+shaders {
+  opaque {
+    box.material.MeshShader: {
+      triplanar: true,
+      sheen: true,
+      diffuse_transmission: true,
+      surfaces: true
+    }
+  }
+  opaque_double_sided {
+    box.material.MeshShader: {
+      triplanar: true,
+      sheen: true,
+      diffuse_transmission: true,
+      double_sided: true,
+      surfaces: true
+    }
+  }
+  water { box.material.MeshShader: {water: true, planar_reflection: true} }
+  blended { box.material.MeshShader: {blend: AlphaBlend} }
 }
 
 window { Surface: {width: 1280, height: 800, vsync: true} }

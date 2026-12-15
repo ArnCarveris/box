@@ -71,7 +71,7 @@ static box_gpu_env_image_t* box_gpu_env_image_get(
             WGPUTextureViewDimension_2DArray)
     };
     s = ecs_os_calloc_t(box_gpu_env_image_t);
-    s->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    s->layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 4, .entries = entries });
     s->pipeline_layout = box_gpu_pipeline_layout1(gpu, s->layout);
     s->sampler = box_gpu_sampler(gpu, &(WGPUSamplerDescriptor){

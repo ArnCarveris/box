@@ -10,7 +10,7 @@
 #include <math.h>
 #include "render.h"
 #include "particles.h"
-#include "render_test.h"
+#include <box_render_null.h>
 #include "wind.h"
 #include "simulate_twin.h"
 

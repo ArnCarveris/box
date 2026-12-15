@@ -28,6 +28,7 @@ include teotihuacan/audio
 
 using box.light
 using box.view
+using box.material
 
 $ {
   box.app.FpsTarget: {60}
@@ -36,20 +37,14 @@ $ {
     environment: true,
     aerial_perspective: true,
     cookies: true,
-    shader_features: {
-      Extended: {
-        alpha_cutout: true,
-        diffuse_transmission: true,
-        triplanar: true,
-        blend_modes: true,
-        water: true,
-        texture_scroll: true,
-        wind: true
-      },
-      Terrain: {
-        texture_blend: true,
-        triplanar: true
-      }
-    }
+    terrain: {texture_blend: true, triplanar: true}
   }
+}
+
+shaders {
+  opaque { MeshShader: {wind: true, surfaces: true} }
+  opaque_double_sided { MeshShader: {wind: true, double_sided: true, surfaces: true} }
+  foliage { MeshShader: {alpha_cutout: true, diffuse_transmission: true, triplanar: true, wind: true, surfaces: true, vertex_data: true} }
+  alpha { MeshShader: {blend: AlphaBlend} }
+  water { MeshShader: {water: true, texture_scroll: true} }
 }

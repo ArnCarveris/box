@@ -14,8 +14,11 @@ using box.grass
 // frames: 3
 // delta-time: 1/3
 $ {
-  Scene: {shader_features: {Extended: {wind: true}}}
   Wind: {direction: {1, 0}, speed: 9, gust: 0.6, gust_scale: 6}
+}
+
+shaders {
+  swaying { MeshShader: {wind: true} }
 }
 
 camera {

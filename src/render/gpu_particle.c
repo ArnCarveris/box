@@ -72,6 +72,7 @@ typedef struct box_gpu_particle_draw_t {
     uint32_t blend;                 /**< ParticleBlend of the pipeline */
     WGPUTextureView texture;        /**< Sprite it reads, white for none */
     bool soft;                      /**< It fades in front of the depth of the view */
+    bool overlay;                   /**< It draws after the 2D shapes of the view */
     float origin[3];                /**< World position of the emitter */
     ecs_entity_t terrain;           /**< Sampled terrain its passes bind, 0 for none */
 } box_gpu_particle_draw_t;
@@ -86,6 +87,7 @@ typedef struct box_gpu_particle_dispatch_t {
 
 /** A draw of a view in the order it is recorded */
 typedef struct box_gpu_particle_order_t {
+    bool overlay;                   /**< Drawn after the 2D shapes, those before them first */
     uint32_t blend;                 /**< ParticleBlend, alpha first */
     WGPUTextureView texture;        /**< Sprite, one draw per sprite and blend */
     float depth;                    /**< View depth of the emitter, far first */
@@ -94,6 +96,7 @@ typedef struct box_gpu_particle_order_t {
 
 /** The chunks of a view one draw reads, those of a blend and a sprite */
 typedef struct box_gpu_particle_run_t {
+    bool overlay;                   /**< Drawn after the 2D shapes of the view */
     uint32_t blend;                 /**< ParticleBlend of the pipeline */
     WGPUTextureView texture;        /**< Sprite */
     uint32_t first;                 /**< First of its chunks in the chunk buffer */
@@ -140,7 +143,7 @@ struct box_gpu_particles_t {
     WGPUBindGroupLayout draw_layout; /**< Blocks, particles, chunks, sprite, sampler, curves */
     WGPUBindGroupLayout depth_layout; /**< Depth of the view a soft particle reads, lights and
                                      *   clusters of the view */
-    WGPUPipelineLayout draw_pipeline_layout; /**< View uniforms, the draw, the depth */
+    const box_gpu_layout_t *draw_pipeline_layout; /**< View uniforms, the draw, the depth */
     box_gpu_pipeline_set_t draws;   /**< Draw pipeline per ParticleBlend and color format */
     WGPUBuffer blocks;              /**< box_render_particle_block_t per pool of the packet */
     uint64_t blocks_size;           /**< Bytes of the block buffer */
@@ -278,16 +281,12 @@ static void box_gpu_particle_draw_init(
         box_gpu_entry_readonly(1, WGPUShaderStage_Vertex, 0),
         box_gpu_entry_readonly(2, WGPUShaderStage_Vertex, 0)
     };
-    s->draw_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    s->draw_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 6, .entries = draw });
-    s->depth_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    s->depth_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 3, .entries = target });
     WGPUBindGroupLayout groups[3] = { gpu->view_layout, s->draw_layout, s->depth_layout };
-    s->draw_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 3,
-            .bindGroupLayouts = groups
-        });
+    s->draw_pipeline_layout = box_gpu_layout_get(gpu, groups, 3);
     s->no_depth_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
         .format = BOX_GPU_DEPTH_FORMAT
     });
@@ -315,7 +314,7 @@ static void box_gpu_particle_cull_init(
     entries[0].buffer.type = WGPUBufferBindingType_Uniform;
     entries[0].buffer.hasDynamicOffset = true;
     entries[0].buffer.minBindingSize = sizeof(box_gpu_particle_cull_t);
-    s->cull_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    s->cull_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 9, .entries = entries });
     s->cull_pipeline_layout = box_gpu_pipeline_layout1(gpu, s->cull_layout);
     ecs_vec_init_t(NULL, &s->cull_views, box_gpu_particle_view_t, 0);
@@ -347,7 +346,7 @@ void box_gpu_particles_init(
             BOX_GPU_PARTICLE_SIM_STORAGE, storage);
     }
 
-    s->sim_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    s->sim_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 7, .entries = sim });
     box_gpu_particle_draw_init(gpu, s);
     box_gpu_particle_cull_init(gpu, s);
@@ -364,6 +363,8 @@ void box_gpu_particles_init(
     ecs_vec_init_t(NULL, &s->dispatches, box_gpu_particle_dispatch_t, 0);
     ecs_vec_init_t(NULL, &s->draws_of_packet, box_gpu_particle_draw_t, 0);
     ecs_vec_init_t(NULL, &s->order, box_gpu_particle_order_t, 0);
+    ecs_vec_init_t(NULL, &s->depth_groups, box_gpu_cached_group_t, 0);
+    ecs_vec_init_t(NULL, &s->draw_groups, box_gpu_cached_group_t, 0);
     gpu->particles = s;
 }
 
@@ -407,7 +408,7 @@ void box_gpu_particles_fini(
     box_gpu_particle_cull_fini(s);
     BOX_GPU_RELEASE(s->sim_pipeline_layout, wgpuPipelineLayoutRelease);
     BOX_GPU_RELEASE(s->sim_layout, wgpuBindGroupLayoutRelease);
-    BOX_GPU_RELEASE(s->draw_pipeline_layout, wgpuPipelineLayoutRelease);
+    s->draw_pipeline_layout = NULL;
     BOX_GPU_RELEASE(s->draw_layout, wgpuBindGroupLayoutRelease);
     BOX_GPU_RELEASE(s->depth_layout, wgpuBindGroupLayoutRelease);
     BOX_GPU_RELEASE(s->blocks, wgpuBufferRelease);
@@ -448,7 +449,7 @@ static void box_gpu_particle_sim_layout(
     }
 
     WGPUBindGroupLayout layouts[2] = { s->sim_layout, gpu->terrain->sample_layout };
-    s->sim_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
+    s->sim_pipeline_layout = box_gpu_pipeline_layout_create(gpu,
         &(WGPUPipelineLayoutDescriptor){
             .bindGroupLayoutCount = 2,
             .bindGroupLayouts = layouts
@@ -535,7 +536,7 @@ static WGPURenderPipeline box_gpu_particle_draw_pipeline(
     return box_gpu_pipeline_set_get(gpu, &gpu->particles->draws, blend_mode,
         &(box_gpu_pass_desc_t){
             .shader = BOX_RENDER_SHADER_PARTICLE_DRAW,
-            .layout = gpu->particles->draw_pipeline_layout,
+            .groups = gpu->particles->draw_pipeline_layout,
             .format = format,
             .blend = blend_mode == ParticleAdditive ? &box_gpu_blend_add : &blend,
             .depth = WGPUCompareFunction_Greater,
@@ -769,6 +770,7 @@ static void box_gpu_particle_upload(
         d->texture = box_gpu_texture_color(gpu,
             b->look == ParticleSprite || b->look == ParticleCard ? pool->texture : 0);
         d->soft = b->softness > 0;
+        d->overlay = pool->overlay;
         d->origin[0] = b->model[3][0];
         d->origin[1] = b->model[3][1];
         d->origin[2] = b->model[3][2];
@@ -915,8 +917,9 @@ bool box_gpu_particles_soft(
     return result;
 }
 
-/** Compare two draws of a view: alpha before additive, then by sprite, then the emitter
- * farthest from the camera first, then packet order.
+/** Compare two draws of a view: those before the 2D shapes before the overlays, then alpha
+ * before additive, then by sprite, then the emitter farthest from the camera first, then packet
+ * order.
  *
  * @param a The first draw
  * @param b The second draw
@@ -927,7 +930,11 @@ static int box_gpu_particle_order_cmp(
     const void *b)
 {
     const box_gpu_particle_order_t *x = a, *y = b;
-    int result = (x->blend > y->blend) - (x->blend < y->blend);
+    int result = (x->overlay > y->overlay) - (x->overlay < y->overlay);
+    if (!result) {
+        result = (x->blend > y->blend) - (x->blend < y->blend);
+    }
+
     if (!result) {
         result = ((uintptr_t)x->texture > (uintptr_t)y->texture) -
             ((uintptr_t)x->texture < (uintptr_t)y->texture);
@@ -966,6 +973,7 @@ static int32_t box_gpu_particle_order(
 
         box_gpu_particle_order_t *o = ecs_vec_append_t(
             NULL, &s->order, box_gpu_particle_order_t);
+        o->overlay = d->overlay;
         o->blend = d->blend;
         o->texture = d->texture;
         o->index = i;
@@ -1005,8 +1013,8 @@ static WGPUBindGroup box_gpu_particle_draw_group(
         entries, 6);
 }
 
-/** Add the chunks of the draws of a view and the runs of them its draws read, one per blend and
- * sprite.
+/** Add the chunks of the draws of a view and the runs of them its draws read, one per layer,
+ * blend and sprite.
  *
  * @param s The particle state
  * @param count Draws of the view in s->order
@@ -1026,8 +1034,11 @@ static void box_gpu_particle_runs(
         const box_gpu_particle_order_t *o = ecs_vec_get_t(&s->order, box_gpu_particle_order_t, i);
         const box_gpu_particle_draw_t *d = ecs_vec_get_t(
             &s->draws_of_packet, box_gpu_particle_draw_t, o->index);
-        if (!run || run->blend != o->blend || run->texture != o->texture) {
+        if (!run || run->overlay != o->overlay || run->blend != o->blend ||
+            run->texture != o->texture)
+        {
             run = ecs_vec_append_t(NULL, &s->cull_runs, box_gpu_particle_run_t);
+            run->overlay = o->overlay;
             run->blend = o->blend;
             run->texture = o->texture;
             run->first = (uint32_t)ecs_vec_count(&s->chunk_data) / 2u;
@@ -1240,6 +1251,22 @@ done:
     return;
 }
 
+bool box_gpu_particles_overlay(
+    const box_gpu_t *gpu,
+    int32_t slot)
+{
+    const box_gpu_particles_t *s = gpu->particles;
+    const box_gpu_particle_view_t *cv = box_gpu_particle_view(s, slot);
+    bool result = false;
+    if (cv && cv->run_count) {
+        const box_gpu_particle_run_t *last = ecs_vec_get_t(
+            &s->cull_runs, box_gpu_particle_run_t, cv->first_run + cv->run_count - 1);
+        result = last->overlay;
+    }
+
+    return result;
+}
+
 bool box_gpu_particles_draw(
     box_gpu_t *gpu,
     box_gpu_target_t *t,
@@ -1247,7 +1274,8 @@ bool box_gpu_particles_draw(
     WGPUTextureFormat format,
     const box_render_view_t *v,
     int32_t slot,
-    WGPUTextureView depth)
+    WGPUTextureView depth,
+    bool overlay)
 {
     box_gpu_particles_t *s = gpu->particles;
     const box_gpu_particle_view_t *cv = box_gpu_particle_view(s, slot);
@@ -1258,6 +1286,10 @@ bool box_gpu_particles_draw(
     for (i = 0; cv && i < cv->run_count; i ++) {
         const box_gpu_particle_run_t *run = ecs_vec_get_t(
             &s->cull_runs, box_gpu_particle_run_t, cv->first_run + i);
+        if (run->overlay != overlay) {
+            continue;
+        }
+
         WGPURenderPipeline pipeline = box_gpu_particle_draw_pipeline(gpu, format, run->blend);
         if (!pipeline) {
             break;

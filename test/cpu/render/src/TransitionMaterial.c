@@ -420,13 +420,8 @@ void TransitionMaterial_transmission_keeps_batch(void) {
     box_render_null_t *null;
     ecs_world_t *world = tr_scene(&null);
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+        .cookies = true, .environment = true, .aerial_perspective = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.transmission = true});
     ecs_entity_t e = tr_shape(world, 0, 0);
     box_render_material_t rendered;
     int32_t i;
@@ -541,13 +536,8 @@ void TransitionMaterial_cutoff_batch(void) {
     box_render_null_t *null;
     ecs_world_t *world = tr_scene(&null);
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+        .cookies = true, .environment = true, .aerial_perspective = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.alpha_cutout = true});
     ecs_entity_t e = tr_shape(world, 0, 0);
     box_render_material_t rendered;
     int32_t i;
@@ -1232,7 +1222,7 @@ void TransitionMaterial_fresnel_keeps_batch(void) {
     // engine_core/transition
     box_render_null_t *null;
     ecs_world_t *world = tr_scene(&null);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.fresnel = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.fresnel = true});
     ecs_entity_t e = tr_shape(world, 0, 0);
     box_render_material_t rendered;
     int32_t i;
@@ -1244,7 +1234,7 @@ void TransitionMaterial_fresnel_keeps_batch(void) {
     int32_t batch = ecs_get(world, e, DrawSlot)->batch;
     int32_t at = ecs_get(world, e, DrawSlot)->slot;
     box_draw_key_t key = tr_batch(world, e)->key;
-    test_int(key.pipeline, BOX_RENDER_SHADER_MESH_EXTENDED);
+    test_assert(box_render_is_mesh(key.pipeline));
 
     ecs_set_ptr(world, e, Fresnel, &tr_fresnel_to);
     for (i = 0; i < 4; i ++) {
@@ -1341,7 +1331,7 @@ void TransitionMaterial_distortion_mesh(void) {
     // engine_core/transition
     box_render_null_t *null;
     ecs_world_t *world = tr_scene(&null);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.distortion = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.distortion = true});
     ecs_entity_t e = tr_shape(world, 0, 0);
     box_render_material_t rendered, expected;
     box_draw_material_t m;

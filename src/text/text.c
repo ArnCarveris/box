@@ -80,6 +80,155 @@ static void box_text_state_free(
     ecs_os_free(s);
 }
 
+/** Free the glyphs, carets and lines of TextGlyphs values, dropping their glyph quads from the
+ * page counts.
+ *
+ * @param quads The quad counts
+ * @param values The values
+ * @param count Number of values
+ */
+static void box_text_glyphs_fini(
+    box_text_quads_t *quads,
+    TextGlyphs *values,
+    int32_t count)
+{
+    int32_t i;
+    for (i = 0; i < count; i ++) {
+        box_text_quads_count(quads, &values[i].glyphs, -1);
+        ecs_vec_fini_t(NULL, &values[i].glyphs, box_text_glyph_t);
+        ecs_vec_fini_t(NULL, &values[i].carets, box_text_caret_t);
+        ecs_vec_fini_t(NULL, &values[i].rows, box_text_row_t);
+    }
+}
+
+/** Make TextGlyphs values empty, without freeing what they held.
+ *
+ * @param values The values
+ * @param count Number of values
+ */
+static void box_text_glyphs_clear(
+    TextGlyphs *values,
+    int32_t count)
+{
+    int32_t i;
+    ecs_os_memset_n(values, 0, TextGlyphs, count);
+    for (i = 0; i < count; i ++) {
+        ecs_vec_init_t(NULL, &values[i].glyphs, box_text_glyph_t, 0);
+        ecs_vec_init_t(NULL, &values[i].carets, box_text_caret_t, 0);
+        ecs_vec_init_t(NULL, &values[i].rows, box_text_row_t, 0);
+    }
+}
+
+/** Construct empty TextGlyphs values.
+ *
+ * @param ptr The values
+ * @param count Number of values
+ * @param ti Type info
+ */
+static void box_text_glyphs_ctor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    (void)ti;
+    box_text_glyphs_clear(ptr, count);
+}
+
+/** Destruct TextGlyphs values.
+ *
+ * @param ptr The values
+ * @param count Number of values
+ * @param ti Type info, its lifecycle ctx the box_text_quads_t
+ */
+static void box_text_glyphs_dtor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    box_text_glyphs_fini(ti->hooks.lifecycle_ctx, ptr, count);
+}
+
+/** Replace a vector that a copied value shares with its source by a copy of its elements.
+ *
+ * @param v The vector
+ * @param size Size of an element
+ */
+static void box_text_vec_dup(
+    ecs_vec_t *v,
+    ecs_size_t size)
+{
+    if (v->array) {
+        *v = ecs_vec_copy(NULL, v, size);
+    } else {
+        ecs_vec_init(NULL, v, size, 0);
+    }
+}
+
+/** Copy TextGlyphs values, counting the copied glyph quads on their pages.
+ *
+ * @param dst_ptr The values to write
+ * @param src_ptr The values to copy
+ * @param count Number of values
+ * @param ti Type info, its lifecycle ctx the box_text_quads_t
+ */
+static void box_text_glyphs_copy(
+    void *dst_ptr,
+    const void *src_ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    box_text_quads_t *quads = ti->hooks.lifecycle_ctx;
+    TextGlyphs *dst = dst_ptr;
+    const TextGlyphs *src = src_ptr;
+    int32_t i;
+    for (i = 0; i < count; i ++) {
+        if (&dst[i] != &src[i]) {
+            box_text_glyphs_fini(quads, &dst[i], 1);
+            dst[i] = src[i];
+            box_text_vec_dup(&dst[i].glyphs, ECS_SIZEOF(box_text_glyph_t));
+            box_text_vec_dup(&dst[i].carets, ECS_SIZEOF(box_text_caret_t));
+            box_text_vec_dup(&dst[i].rows, ECS_SIZEOF(box_text_row_t));
+            box_text_quads_count(quads, &dst[i].glyphs, 1);
+        }
+    }
+}
+
+/** Move TextGlyphs values, leaving the sources empty.
+ *
+ * @param dst_ptr The values to write
+ * @param src_ptr The values to move
+ * @param count Number of values
+ * @param ti Type info, its lifecycle ctx the box_text_quads_t
+ */
+static void box_text_glyphs_move(
+    void *dst_ptr,
+    void *src_ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    TextGlyphs *dst = dst_ptr, *src = src_ptr;
+    int32_t i;
+    for (i = 0; i < count; i ++) {
+        if (&dst[i] != &src[i]) {
+            box_text_glyphs_fini(ti->hooks.lifecycle_ctx, &dst[i], 1);
+            dst[i] = src[i];
+            box_text_glyphs_clear(&src[i], 1);
+        }
+    }
+}
+
+/** Free the glyph quad counts when the hooks of TextGlyphs go away.
+ *
+ * @param ctx The box_text_quads_t
+ */
+static void box_text_quads_free(
+    void *ctx)
+{
+    box_text_quads_t *quads = ctx;
+    ecs_map_fini(&quads->pages);
+    ecs_os_free(quads);
+}
+
 /** Lay out every set Text.
  *
  * @param it The iterator of the observer
@@ -122,6 +271,10 @@ static void BoxTextOnRemove(
     for (i = 0; i < it->count; i ++) {
         TextGlyphs *glyphs = ecs_get_mut(it->world, it->entities[i], TextGlyphs);
         if (glyphs) {
+            if (s) {
+                box_text_quads_count(s->quads, &glyphs->glyphs, -1);
+            }
+
             ecs_vec_clear(&glyphs->glyphs);
             ecs_vec_clear(&glyphs->carets);
             ecs_vec_clear(&glyphs->rows);
@@ -369,11 +522,14 @@ static ecs_entity_t box_text_default_font(
 /** Create the registry of a world and box.text.DefaultFont with its variants.
  *
  * @param world The world
+ * @param quads The glyph quad counts the hooks of TextGlyphs own
  */
 static void box_text_state_init(
-    ecs_world_t *world)
+    ecs_world_t *world,
+    box_text_quads_t *quads)
 {
     box_text_state_t *s = ecs_os_calloc_t(box_text_state_t);
+    s->quads = quads;
     ecs_map_init(&s->fonts, NULL);
     ecs_vec_init_t(NULL, &s->released, uint32_t, 0);
     ecs_vec_init_t(NULL, &s->placed, box_text_placed_t, 0);
@@ -396,12 +552,6 @@ static void box_text_state_init(
     s->query = ecs_query(world, {
         .entity = ecs_entity(world, { .name = "Texts" }),
         .terms = {{ .id = ecs_id(Text), .inout = EcsIn }},
-        .cache_kind = EcsQueryCacheAuto,
-        .flags = EcsQueryMatchDisabled
-    });
-    s->shown = ecs_query(world, {
-        .entity = ecs_entity(world, { .name = "Shown" }),
-        .terms = {{ .id = ecs_id(TextGlyphs), .inout = EcsIn }},
         .cache_kind = EcsQueryCacheAuto,
         .flags = EcsQueryMatchDisabled
     });
@@ -545,11 +695,17 @@ void BoxTextImport(
     box_owned_hooks(world, Text, BOX_OWNED_STR(Text, value));
     box_owned_hooks(world, TextSpans, BOX_OWNED_VEC(TextSpans, spans, TextSpan));
 
+    box_text_quads_t *quads = ecs_os_calloc_t(box_text_quads_t);
+    ecs_map_init(&quads->pages, NULL);
     ECS_COMPONENT_DEFINE(world, TextGlyphs);
-    box_owned_hooks(world, TextGlyphs,
-        BOX_OWNED_VEC(TextGlyphs, glyphs, box_text_glyph_t),
-        BOX_OWNED_VEC(TextGlyphs, carets, box_text_caret_t),
-        BOX_OWNED_VEC(TextGlyphs, rows, box_text_row_t));
+    ecs_set_hooks(world, TextGlyphs, {
+        .ctor = box_text_glyphs_ctor,
+        .dtor = box_text_glyphs_dtor,
+        .copy = box_text_glyphs_copy,
+        .move = box_text_glyphs_move,
+        .lifecycle_ctx = quads,
+        .lifecycle_ctx_free = box_text_quads_free
+    });
     ECS_COMPONENT_DEFINE(world, TextRegistry);
     box_state_hooks(world, TextRegistry, box_text_state_free);
     ecs_set_name_prefix(world, NULL);
@@ -557,7 +713,7 @@ void BoxTextImport(
     ecs_add_pair(world, ecs_id(Text), EcsWith, ecs_id(TextBounds));
 
     box_text_systems_init(world);
-    box_text_state_init(world);
+    box_text_state_init(world, quads);
     box_layout_text_register(world, &(box_layout_text_t){
         .component = ecs_id(Text),
         .bounds = ecs_id(TextBounds),

@@ -346,6 +346,7 @@ static void box_draws_batch_free(
         box_draws_store_free(box_draws_batch_store(d, b), p, b->page, b->first, b->capacity);
     }
 
+    box_draws_binding_release(p, d, b);
     ecs_vec_clear(&b->entities);
     ecs_vec_clear(&b->glyphs);
     ecs_vec_clear(&b->frame_srcs);
@@ -690,6 +691,7 @@ void box_draws_reset_backend(
     }
 
     d->changes_size = 0;
+    box_draws_bindings_reset(d);
     box_draws_movers_reset(d);
     box_draws_clips_reset(d);
     box_draws_materials_reset(d);
@@ -930,105 +932,6 @@ static uint64_t box_draws_segment_size(
         : 0;
 }
 
-/** Write the TextureBlend of a texture_blend batch into the packet data of its draw.
- *
- * Writes the texture handles of the mask, layers and heights, the TextureTransform of each layer
- * and the contrast, so a change of a layer reaches the draw without a change of the key.
- *
- * Without a contrast the heights stay 0. A deleted layer counts as one without PbrTextures.
- *
- * @param p The packet
- * @param d The state
- * @param b The batch
- * @param out The draw, unchanged for a batch without texture_blend; its TextureLayers are
- * written after it (box_draws_batch_layers)
- */
-static void box_draws_batch_blend(
-    box_render_packet_t *p,
-    const box_render_draws_t *d,
-    const box_draw_batch_t *b,
-    box_render_batch_t *out)
-{
-    const TileTerrain *terrain = b->key.texture_blend && d->world
-        ? ecs_get(d->world, b->key.textures[0], TileTerrain)
-        : NULL;
-    const TextureBlend *blend = b->key.texture_blend && d->world && !terrain
-        ? ecs_get(d->world, b->key.textures[0], TextureBlend)
-        : NULL;
-    uint32_t offset = 0;
-    int32_t k;
-    if (!b->key.texture_blend) {
-        goto done;
-    }
-
-    box_render_texture_blend_t *r = box_render_packet_reserve(p,
-        (uint32_t)sizeof(box_render_texture_blend_t), &offset);
-    ecs_os_memset_t(r, 0, box_render_texture_blend_t);
-    r->count = 1;
-    r->quality = d->textures && d->textures->quality
-        ? (uint32_t)d->textures->quality : BOX_TEXTURE_QUALITY_DEFAULT;
-    for (k = 0; k < BOX_RENDER_BLEND_LAYERS; k ++) {
-        r->transforms[k][0] = 1.0f;
-        r->transforms[k][1] = 1.0f;
-    }
-
-    if (terrain) {
-        box_draws_batch_tiles(d, b->key.textures[0], terrain, r);
-    } else if (blend) {
-        float contrast = isfinite(blend->contrast) && blend->contrast > 0.0f
-            ? blend->contrast : 0.0f;
-        const Terrain *heights = ecs_id(Terrain)
-            ? ecs_get(d->world, b->key.textures[0], Terrain) : NULL;
-        if (heights && heights->masks) {
-            r->terrain = b->key.mesh;
-        } else {
-            r->mask = box_draws_texture_handle(d, blend->mask);
-        }
-
-        r->contrast = contrast;
-        box_draws_blend_world(blend, r);
-        for (k = 0; k < BOX_RENDER_BLEND_LAYERS; k ++) {
-            ecs_entity_t layer = blend->layers[k];
-            bool alive = layer && ecs_is_alive(d->world, layer);
-            const PbrTextures *textures = alive ? ecs_get(d->world, layer, PbrTextures) : NULL;
-            const TextureTransform *uv = alive
-                ? ecs_get(d->world, layer, TextureTransform) : NULL;
-            if (!layer) {
-                continue;
-            }
-
-            r->count = (uint32_t)k + 1;
-            if (contrast > 0.0f) {
-                r->layers[k][BOX_RENDER_BLEND_HEIGHT] = box_draws_texture_handle(d,
-                    blend->heights[k]);
-            }
-
-            if (textures) {
-                r->layers[k][BOX_RENDER_BLEND_ALBEDO] = box_draws_texture_handle(d,
-                    textures->albedo);
-                r->layers[k][BOX_RENDER_BLEND_ORM] = box_draws_texture_handle(d, textures->orm);
-                r->layers[k][BOX_RENDER_BLEND_NORMAL] = box_draws_texture_handle(d,
-                    textures->normal);
-            }
-
-            if (uv) {
-                r->transforms[k][0] = uv->scale_x;
-                r->transforms[k][1] = uv->scale_y;
-                r->transforms[k][2] = uv->offset_x;
-                r->transforms[k][3] = uv->offset_y;
-            }
-        }
-    }
-
-    out->texture_blend = true;
-    out->blend_layers = offset;
-    out->textures[0] = 0;
-    out->textures[2] = 0;
-    out->textures[3] = 0;
-done:
-    box_draws_batch_layers(p, d, b, out);
-}
-
 /** Write the instance page, the run and the bounds of a batch into its draw.
  *
  * @param d The state
@@ -1200,6 +1103,7 @@ static void box_draws_send_batch(
     box_draws_batch_record(d, b, out);
     out->carried = b->key.carried;
     if (shape2d) {
+        box_draws_batch_binding(p, d, b, out);
         box_render_packet_batch_use(p, out);
         out->ordered = true;
         out->instances = box_draws_store_handle(store, b->page, BOX_RENDER_STREAM_TRANSFORM);
@@ -1210,7 +1114,7 @@ static void box_draws_send_batch(
 
     out->impostor = b->key.impostor != 0;
     ecs_os_memcpy_n(out->lods, b->lods, uint32_t, BOX_LOD_LEVELS_MAX);
-    box_draws_batch_blend(p, d, b, out);
+    box_draws_batch_binding(p, d, b, out);
     box_render_packet_batch_use(p, out);
     box_draws_batch_page(d, b, out);
     out->instance_count = count;
@@ -1345,7 +1249,7 @@ static void box_draws_send_blended(
             out->view = v;
             box_draws_batch_record(d, b, out);
             out->atmosphere = sorted[i].atmosphere;
-            box_draws_batch_blend(p, d, b, out);
+            box_draws_batch_binding(p, d, b, out);
             box_render_packet_batch_use(p, out);
             box_draws_batch_page(d, b, out);
             out->first_instance = 0;
@@ -1608,11 +1512,15 @@ static void box_draws_fill_material(
             }
         }
 
+        bool mesh = !box_draws_is_2d(b);
         bool cutout = box_draws_scene_cutout(material.cutoff,
-            box_draws_at(reveals, reveal_step, i), material.shape2d, b->key.features);
+            box_draws_at(reveals, reveal_step, i), material.shape2d,
+            mesh ? BOX_RENDER_FEATURE_ALPHA_CUTOUT : b->key.features);
         uint8_t blend = box_draws_scene_blend(box_draws_at(modes, mode_step, i), alpha, cutout,
-            material.shape2d, b->key.features);
-        if (!b->key.transmissive && (blend != b->key.blend || cutout != b->key.cutout)) {
+            material.shape2d, mesh ? BOX_RENDER_FEATURE_BLEND_MODES : b->key.features);
+        uint8_t was_blend = mesh ? b->key.request_blend : b->key.blend;
+        bool was_cutout = mesh ? b->key.request_cutout : b->key.cutout;
+        if (!b->key.transmissive && (blend != was_blend || cutout != was_cutout)) {
             box_draws_mark(it->world, d, it->entities[i], BOX_DRAW_ALL | BOX_DRAW_KEY);
         }
     }
@@ -1757,6 +1665,7 @@ void box_draws_send(
     }
 
     box_draws_meshes_release(p, d, cache);
+    box_draws_movers_send(world, d, p);
     if (!views) {
         goto done;
     }
@@ -1765,7 +1674,6 @@ void box_draws_send(
         bounds |= ecs_vec_get_t(&p->views, box_render_view_t, i)->cull.bounds;
     }
 
-    box_draws_movers_send(world, d, p);
     box_draws_dynamic(world, d, materials);
     box_draws_live_frames(world, d);
     box_draws_materials_send(world, d, p);
@@ -1820,6 +1728,7 @@ void box_draws_send(
     }
 
     box_draws_composes(p, d);
+    box_draws_edges_send(p, d, cache);
 
 done:
     d->stats.pages = 0;

@@ -25,6 +25,10 @@ window {
 source {
   Scene: {}
 
+  shaders {
+    tree { MeshShader: {alpha_cutout: true, diffuse_transmission: true, triplanar: true, wind: true, vertex_data: true} }
+  }
+
   if preset == 0 {
     TreeBeech beech(seed: source_seed, age: age)
   } else if preset == 1 {

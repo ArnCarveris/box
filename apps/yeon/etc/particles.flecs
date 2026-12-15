@@ -4,7 +4,7 @@ using box.light
 using box.material
 
 effect_drift {
-  Forces: {gravity: {0, 0, 0}}
+  Forces: {gravity: {0, 0, 0}, scroll: 1}
 }
 
 $ {

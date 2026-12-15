@@ -63,34 +63,30 @@ static void box_gpu_grass_layouts(
     };
     WGPUBindGroupLayoutEntry hiz = box_gpu_entry_texture(0, WGPUShaderStage_Compute,
         WGPUTextureSampleType_UnfilterableFloat, WGPUTextureViewDimension_2D);
-    s->place_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    s->place_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 4, .entries = place });
-    s->hiz_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    s->hiz_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 1, .entries = &hiz });
-    s->draw_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    s->draw_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 2, .entries = draw });
     WGPUBindGroupLayout place_groups[3] = {
         gpu->terrain->sample_layout, s->place_layout, s->hiz_layout
     };
-    s->place_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
+    s->place_pipeline_layout = box_gpu_pipeline_layout_create(gpu,
         &(WGPUPipelineLayoutDescriptor){
             .bindGroupLayoutCount = 3,
             .bindGroupLayouts = place_groups
         });
     WGPUBindGroupLayout draw_groups[2] = { gpu->view_layout, s->draw_layout };
-    s->draw_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 2,
-            .bindGroupLayouts = draw_groups
-        });
-    s->empty_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    s->draw_pipeline_layout = box_gpu_layout_get(gpu, draw_groups, 2);
+    s->empty_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 0 });
     s->empty_group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
         .layout = s->empty_layout,
         .entryCount = 0
     });
     WGPUBindGroupLayout shadow_groups[2] = { s->empty_layout, s->draw_layout };
-    s->shadow_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
+    s->shadow_pipeline_layout = box_gpu_pipeline_layout_create(gpu,
         &(WGPUPipelineLayoutDescriptor){
             .bindGroupLayoutCount = 2,
             .bindGroupLayouts = shadow_groups
@@ -117,6 +113,7 @@ void box_gpu_grass_init(
     box_gpu_t *gpu)
 {
     box_gpu_grass_t *s = ecs_os_calloc_t(box_gpu_grass_t);
+    ecs_vec_init_t(NULL, &s->hiz_groups, box_gpu_cached_group_t, 0);
     box_gpu_grass_layouts(gpu, s);
     box_gpu_grass_readbacks_init(gpu, s);
     s->stats = box_gpu_grass_buffer(gpu, BOX_GPU_GRASS_STATS,
@@ -179,7 +176,7 @@ void box_gpu_grass_fini(
     BOX_GPU_RELEASE(s->params, wgpuBufferRelease);
     BOX_GPU_RELEASE(s->stats, wgpuBufferRelease);
     BOX_GPU_RELEASE(s->place_pipeline_layout, wgpuPipelineLayoutRelease);
-    BOX_GPU_RELEASE(s->draw_pipeline_layout, wgpuPipelineLayoutRelease);
+    s->draw_pipeline_layout = NULL;
     BOX_GPU_RELEASE(s->shadow_pipeline_layout, wgpuPipelineLayoutRelease);
     BOX_GPU_RELEASE(s->empty_group, wgpuBindGroupRelease);
     BOX_GPU_RELEASE(s->empty_layout, wgpuBindGroupLayoutRelease);
@@ -485,7 +482,7 @@ static WGPURenderPipeline box_gpu_grass_draw_pipeline(
     return box_gpu_pipeline_set_get(gpu, &gpu->grass->draws, portal ? 1u : 0u,
         &(box_gpu_pass_desc_t){
             .shader = BOX_RENDER_SHADER_GRASS,
-            .layout = gpu->grass->draw_pipeline_layout,
+            .groups = gpu->grass->draw_pipeline_layout,
             .format = format,
             .depth = WGPUCompareFunction_Greater,
             .depth_write = true,

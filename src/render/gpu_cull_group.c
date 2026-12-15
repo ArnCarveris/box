@@ -389,6 +389,7 @@ static box_gpu_cull_page_t* box_gpu_cull_page_next(
         result = ecs_vec_append_t(NULL, &c->pages, box_gpu_cull_page_t);
         ecs_os_memset_t(result, 0, box_gpu_cull_page_t);
         ecs_vec_init_t(NULL, &result->list_data, uint32_t, 0);
+        ecs_vec_init_t(NULL, &result->table_data, uint32_t, 0);
     } else {
         result = ecs_vec_get_t(&c->pages, box_gpu_cull_page_t, c->page_count);
     }
@@ -982,8 +983,6 @@ static void box_gpu_cull_sort_key(
     int32_t batch,
     box_gpu_cull_sort_t *out)
 {
-    uint64_t h = (uint64_t)b->wrap * 0x9E3779B97F4A7C15ull + b->blend_layers;
-    int32_t i;
     out->phase = box_gpu_cull_phase(b);
     out->batch = batch;
     out->run = -1;
@@ -993,14 +992,10 @@ static void box_gpu_cull_sort_key(
         goto done;
     }
 
-    for (i = 0; i < BOX_RENDER_TEXTURE_SLOTS; i ++) {
-        h = (h ^ (h >> 31)) * 0x9E3779B97F4A7C15ull + b->textures[i];
-    }
-
     out->state = ((uint64_t)b->pipeline << 40) | ((uint64_t)b->texture_blend << 39) |
         ((uint64_t)b->surface << 38) | ((uint64_t)(b->back_face != BackFaceCull) << 37) |
         b->features;
-    out->material = h;
+    out->material = b->binding;
 done:
     return;
 }

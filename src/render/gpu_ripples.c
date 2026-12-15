@@ -3,7 +3,7 @@
  * @brief Fields of WaterRipples in the webgpu backend: two r32float height textures and two
  * r32float foam textures per field, stepped by the damped wave equation in compute passes before
  * the targets, and the field of the scene of a view bound in its view group for the Water
- * fragments (mesh_extended.wgsl).
+ * fragments (mesh.wgsl).
  *
  * A step reads the latest heights from one texture and the ones before from the other, which it
  * overwrites with the new heights; the two then swap, and the foam with them. Cells are addressed
@@ -197,7 +197,7 @@ void box_gpu_ripples_init(
             WGPUStorageTextureAccess_WriteOnly, WGPUTextureFormat_R32Float,
             WGPUTextureViewDimension_2D)
     };
-    s->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    s->layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 6, .entries = entries });
     s->pipeline_layout = box_gpu_pipeline_layout1(gpu, s->layout);
 
@@ -208,7 +208,7 @@ void box_gpu_ripples_init(
             WGPUStorageTextureAccess_WriteOnly, WGPUTextureFormat_RGBA32Float,
             WGPUTextureViewDimension_2D)
     };
-    s->flow_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    s->flow_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 3, .entries = flow_entries });
     s->flow_pipeline_layout = box_gpu_pipeline_layout1(gpu, s->flow_layout);
 
@@ -224,7 +224,7 @@ void box_gpu_ripples_init(
             WGPUStorageTextureAccess_ReadOnly, WGPUTextureFormat_RGBA32Float,
             WGPUTextureViewDimension_2D)
     };
-    s->advect_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    s->advect_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 4, .entries = advect_entries });
     s->advect_pipeline_layout = box_gpu_pipeline_layout1(gpu, s->advect_layout);
 

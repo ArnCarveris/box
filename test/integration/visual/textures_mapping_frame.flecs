@@ -7,7 +7,12 @@ using box.view
 using box.light
 
 $ {
-  Scene: {shader_features: {Extended: {triplanar: true, alpha_cutout: true}}}
+  Scene: {}
+}
+
+shaders {
+  plain { MeshShader: {surfaces: true} }
+  mapped { MeshShader: {alpha_cutout: true, triplanar: true} }
 }
 
 // Texture mapping relative to a frame (texture.Mapping MappingFrame, texture.Frame).

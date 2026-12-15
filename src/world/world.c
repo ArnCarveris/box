@@ -158,6 +158,8 @@ void BoxWorldImport(
     ECS_IMPORT(world, BoxTransform);
     ECS_IMPORT(world, BoxCamera);
     ECS_IMPORT(world, BoxView);
+    ECS_IMPORT(world, BoxGeometry);
+    ECS_IMPORT(world, BoxTexture);
 
     ECS_TAG_DEFINE(world, WorldFocus);
     ECS_META_COMPONENT(world, ChunkGrid);
@@ -170,4 +172,5 @@ void BoxWorldImport(
 
     box_world_chunk_import(world);
     box_world_scatter_import(world);
+    box_world_footprints_import(world);
 }

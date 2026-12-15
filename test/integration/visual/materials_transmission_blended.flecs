@@ -11,8 +11,11 @@ using box.camera
 using box.view
 using box.light
 
-$ {
-  Scene: {shader_features: {Extended: {blend_modes: true, transmission: true}}}
+shaders {
+  plain { MeshShader: {} }
+  glass { MeshShader: {transmission: true} }
+  blended { MeshShader: {blend: AlphaBlend} }
+  additive { MeshShader: {blend: Additive} }
 }
 
 camera {

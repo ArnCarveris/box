@@ -168,7 +168,7 @@ static WGPUBindGroupLayout box_gpu_gtao_layout(
     size_t count,
     WGPUPipelineLayout *pipeline_layout)
 {
-    WGPUBindGroupLayout result = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    WGPUBindGroupLayout result = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = count, .entries = entries });
     *pipeline_layout = box_gpu_pipeline_layout1(gpu, result);
 

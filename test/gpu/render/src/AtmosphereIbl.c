@@ -292,13 +292,7 @@ void AtmosphereIbl_noon_sphere_bluish_brighter_on_top(void) {
     // atmosphere/environment
     ecs_world_t *world = ibl_world();
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+        .cookies = true, .environment = true, .aerial_perspective = true});
     ecs_entity_t sun;
     ecs_entity_t sky = sky_new(world, 60, 30, &sun);
     ecs_get_mut(world, sky, Atmosphere)->medium.ground_albedo = (rgb){40, 40, 40};
@@ -332,13 +326,7 @@ void AtmosphereIbl_sunset_side_toward_sun_warmer(void) {
     // atmosphere/environment
     ecs_world_t *world = ibl_world();
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+        .cookies = true, .environment = true, .aerial_perspective = true});
     ecs_entity_t sun;
     ecs_entity_t sky = sky_new(world, 3, 90, &sun);
     sphere_new(world, sky, "sunset.png");
@@ -527,14 +515,7 @@ void AtmosphereIbl_background_matches_sky(void) {
         ecs_world_t *world = ibl_world();
         ecs_singleton_set(world, Scene, {.baked = true, .reflections = true,
             .punctual_shadows = true, .cookies = true, .environment = true,
-            .aerial_perspective = true, .shader_features.Extended.alpha_cutout = true,
-            .shader_features.Extended.blend_modes = true,
-            .shader_features.Extended.transmission = true,
-            .shader_features.Extended.texture_blend = true,
-            .shader_features.Extended.triplanar = true, .shader_features.Extended.sheen = true,
-            .shader_features.Extended.clear_coat = true,
-            .shader_features.Extended.anisotropy = true,
-            .shader_features.Extended.diffuse_transmission = true});
+            .aerial_perspective = true});
         ecs_entity_t sun;
         ecs_entity_t sky = sky_new(world, 45, 30, &sun);
         ecs_get_mut(world, sky, Atmosphere)->sun_disk_intensity = 0;
@@ -666,13 +647,7 @@ static void ibl_features(
     ecs_world_t *world)
 {
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+        .cookies = true, .environment = true, .aerial_perspective = true});
 }
 
 /** Load a single channel texture and render frames until it is ready.

@@ -78,7 +78,7 @@ smaa {
 
 camera {
   Camera: {fov: 55, near_: 0.1}
-  CameraController: {speed: 14, boost: 4, sensitivity: 0.003}
+  CameraController: {speed: 14, boost: 4, turn: {sensitivity: 0.003}}
 }
 
 view {

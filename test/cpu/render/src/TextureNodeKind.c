@@ -76,3 +76,41 @@ void TextureNodeKind_erosion_defaults(void) {
     test_bool(kind->neighbourhood, false);
     ecs_fini(world);
 }
+
+void TextureNodeKind_ground_kinds(void) {
+    // materials/textures
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+    ecs_entity_t e = ecs_new(world);
+    ecs_add(world, e, TexWindShadow);
+    const TexWindShadow *wind = ecs_get(world, e, TexWindShadow);
+    test_flt(wind->direction[0], 1);
+    test_flt(wind->direction[1], 0);
+    test_flt(wind->angle_min, 5);
+    test_flt(wind->angle_max, 15);
+    test_flt(wind->length_min, 1.5f);
+    test_flt(wind->length_max, 4.5f);
+    test_flt(wind->taper, 0.3f);
+    test_flt(wind->reach, 64);
+    test_flt(wind->height_min, 1);
+    test_flt(wind->windward, 0.6f);
+    test_flt(wind->windward_reach, 8);
+    test_assert(ecs_lookup(world, "box.texture.nodes.WindShadow") == ecs_id(TexWindShadow));
+    test_assert(ecs_lookup(world, "box.texture.nodes.Footprint") == ecs_id(TexFootprint));
+    const TextureNodeKind *kind = ecs_get(world, ecs_id(TexWindShadow), TextureNodeKind);
+    test_assert(kind != NULL);
+    test_int(kind->output, TexScalar);
+    test_int(kind->input_count, 2);
+    test_bool(kind->neighbourhood, true);
+    kind = ecs_get(world, ecs_id(TexFootprint), TextureNodeKind);
+    test_assert(kind != NULL);
+    test_int(kind->output, TexVector);
+    test_int(kind->input_count, 0);
+    test_str(kind->array, "shapes");
+    test_int(kind->array_max, BOX_TEX_FOOTPRINT_SHAPES);
+    ecs_fini(world);
+}

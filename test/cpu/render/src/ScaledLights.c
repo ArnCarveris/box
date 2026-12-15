@@ -13,7 +13,7 @@
 #include "bake.h"
 #include "lights.h"
 #include "packet_light.h"
-#include "render_test.h"
+#include <box_render_null.h>
 
 /** Create a world that renders into the null backend with one view that renders shadows.
  *

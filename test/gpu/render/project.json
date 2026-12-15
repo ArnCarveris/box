@@ -4,7 +4,8 @@
     "value": {
         "public": false,
         "use": [
-            "box"
+            "box",
+            "box.render_null"
         ]
     },
     "lang.c": {
@@ -315,9 +316,7 @@
                     "foam_at_shore",
                     "foam_texture_breaks_up",
                     "sky_counts_as_deep",
-                    "above_not_leaked",
-                    "off_draws_without_water",
-                    "off_equals_without_water"
+                    "above_not_leaked"
                 ]
             },
             {
@@ -400,18 +399,15 @@
                     "slopes_mean_zero",
                     "variance_grows_with_wind",
                     "changes_over_time",
-                    "flat_without_wind",
-                    "ignored_without_water"
+                    "flat_without_wind"
                 ]
             },
             {
                 "id": "Distortion",
                 "testcases": [
                     "moves_stripes",
-                    "without_scene_transmission",
                     "with_transmission_moves_stripes",
                     "zero_strength_matches",
-                    "off_matches_without_distortion",
                     "changes_over_time",
                     "still_without_speed",
                     "moves_with_shape"
@@ -423,14 +419,14 @@
                     "red_rim_at_silhouette",
                     "bias_lights_center",
                     "opacity_raises_rim_alpha",
-                    "opacity_ignored_when_opaque",
-                    "scene_off_unchanged"
+                    "opacity_ignored_when_opaque"
                 ]
             },
             {
                 "id": "Skin",
                 "testcases": [
-                    "clip_moves_vertices_and_shadow"
+                    "clip_moves_vertices_and_shadow",
+                    "game_clock_pause_holds_pose"
                 ]
             },
             {
@@ -440,7 +436,6 @@
                     "bends_downwind",
                     "shadow_follows",
                     "plain_mesh_unchanged",
-                    "scene_off_draws_without",
                     "gusts_roll",
                     "local_base_any_height"
                 ]
@@ -474,8 +469,7 @@
                     "shifts_checker",
                     "adds_to_texture_transform",
                     "normal_velocity_moves_normal_only",
-                    "ignored_by_2d",
-                    "flag_off_draws_without"
+                    "ignored_by_2d"
                 ]
             },
             {
@@ -573,12 +567,13 @@
                     "porosity",
                     "texture_blend",
                     "amount_animates",
-                    "flag_off",
                     "altitude_below",
                     "altitude_below_above",
                     "altitude_below_band",
+                    "window_mask",
                     "water",
-                    "water_ripples"
+                    "water_ripples",
+                    "samples_own_target"
                 ]
             },
             {
@@ -886,6 +881,7 @@
                     "stroke",
                     "thin_stroke_stays_continuous",
                     "clipped",
+                    "clips_children",
                     "image",
                     "opacity_and_tint",
                     "box_shadow_follows_outline",
@@ -1073,6 +1069,14 @@
                 "testcases": [
                     "interleaved_batches_blend_back_to_front",
                     "long_run_blends_back_to_front"
+                ]
+            },
+            {
+                "id": "SampledTextures",
+                "testcases": [
+                    "water_planar_layers",
+                    "glass_texture_blend",
+                    "blended_layers"
                 ]
             },
             {
@@ -1513,7 +1517,6 @@
                     "shading_roughness_blurs",
                     "shading_rough_matches_probe",
                     "shading_water",
-                    "shading_feature_off",
                     "shading_over_limit"
                 ]
             },
@@ -1663,7 +1666,25 @@
                     "blur_meters",
                     "cache_keeps_windows_apart",
                     "many_windows",
-                    "float_material_defaults"
+                    "float_material_defaults",
+                    "footprint_values",
+                    "footprint_rotated",
+                    "wind_shadow",
+                    "wind_shadow_windows_match",
+                    "footprint_range",
+                    "wind_shadow_range",
+                    "footprint_far_move"
+                ]
+            },
+            {
+                "id": "TextureGraphFiles",
+                "testcases": [
+                    "writes_images",
+                    "reads_images",
+                    "script_change_removes_images",
+                    "disabled_writes_nothing",
+                    "animated_not_written",
+                    "preview_evaluates_read_image"
                 ]
             },
             {
@@ -1835,7 +1856,8 @@
                     "coarse_levels_further_out",
                     "beyond_windows_not_found",
                     "untagged_has_no_bindings",
-                    "grid_built_on_change"
+                    "grid_built_on_change",
+                    "ground_layer"
                 ]
             },
             {

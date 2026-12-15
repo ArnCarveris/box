@@ -304,6 +304,52 @@ ECS_STRUCT(LoadStatus, {
     char *error;      /**< Why the last load failed, NULL unless state is LoadFailed */
 });
 
+/** Clock of the game, a singleton. Gameplay advances with it: particle effects, movement,
+ * animators, the drift of light cookies and the time of day. UI, audio and rendering keep the
+ * time of the world, and so does an entity with UnscaledTime. Pause or slow it down to pause or
+ * slow the game. */
+ECS_STRUCT(GameClock, {
+    bool paused; /**< The game stands still, default false */
+    float scale; /**< Seconds of game time per second of the world, default 1 */
+});
+
+/** Time of the game clock, a singleton the engine writes at the start of every frame from the
+ * GameClock of then, so every system of a frame sees the same game time. A change of the
+ * GameClock applies from the next frame on. */
+ECS_STRUCT(GameTime, {
+    float delta_time; /**< Seconds the game advances in this frame, 0 while paused */
+    double time;      /**< Seconds the game advanced since the world started, at the end of
+                       *   this frame */
+});
+
+/** Time left of a component, used as the pair (Expires, T): it counts down with the GameClock
+ * and at 0 the engine removes T and the pair. */
+ECS_STRUCT(Expires, {
+    float time_left; /**< Seconds of game time until T is removed */
+});
+
+/** Tag of an entity that moves and animates with the time of the world instead of the
+ * GameClock: its Velocity, AngularVelocity, PathFollow, Parallax and Animator keep going while
+ * the game is paused and ignore GameClock.scale, as the motion of a menu does. */
+extern ECS_TAG_DECLARE(UnscaledTime);
+
+/** Get the seconds the game advances this frame: the delta of the frame times GameClock.scale,
+ * 0 while GameClock.paused, GameTime.delta_time.
+ *
+ * @param world The world or a stage
+ * @return The seconds, 0 while the game is paused
+ */
+float box_game_delta(
+    const ecs_world_t *world);
+
+/** Get the game time at the end of this frame, GameTime.time.
+ *
+ * @param world The world or a stage
+ * @return The seconds
+ */
+double box_game_time(
+    const ecs_world_t *world);
+
 /** Member of a component that owns heap memory. */
 typedef struct box_owned_t {
     ecs_size_t offset;      /**< Offset of the member in the component */
@@ -365,13 +411,27 @@ void box_types_owned_hooks(
     const box_owned_t *members,
     int32_t count);
 
+/** Whether ecs_fini is deleting the world. It deletes the entities before ecs_is_fini holds, so
+ * a module whose state is freed whole checks this to skip the entities one at a time.
+ *
+ * @param world The world or a stage
+ * @return Whether ecs_fini runs
+ */
+bool box_types_fini(
+    const ecs_world_t *world);
+
 /** Install the lifecycle hooks of component T, whose first member is a pointer to state it
  * owns; C only:
  *
  *     box_state_hooks(world, TextRegistry, box_text_state_free);
  */
 #define box_state_hooks(world, T, free)\
-    box_types_state_hooks(world, ecs_id(T), free)
+    box_types_state_hooks(world, ecs_id(T), free, false)
+
+/** Install the lifecycle hooks of component T like box_state_hooks, for state whose free
+ * releases all its state observers keep for entities; C only. */
+#define box_state_hooks_whole(world, T, free)\
+    box_types_state_hooks(world, ecs_id(T), free, true)
 
 /** Install ctor, dtor and move hooks for a component whose first member is a pointer to state
  * it owns, the way modules keep their state in a singleton.
@@ -383,11 +443,14 @@ void box_types_owned_hooks(
  * @param world The world
  * @param component The component
  * @param free Frees the state, called only with a non-NULL state
+ * @param whole Whether free releases all that the state observers of the component keep for
+ * entities: they then skip the entities ecs_fini deletes (box_types_fini)
  */
 void box_types_state_hooks(
     ecs_world_t *world,
     ecs_entity_t component,
-    ecs_ctx_free_t free);
+    ecs_ctx_free_t free,
+    bool whole);
 
 /** The state a singleton T with box_state_hooks owns; C only:
  *
@@ -418,8 +481,9 @@ void* box_types_state(
  * it runs and passes it to its callback as it->ctx.
  *
  * The observer does nothing once the world no longer has the state, so a module's observers
- * never see its freed state while the world is deleted. The descriptor sets neither ctx,
- * callback_ctx nor run.
+ * never see its freed state while the world is deleted, nor while ecs_fini deletes the entities
+ * when the state hooks free the state whole. The state hooks are installed before the observer
+ * is created. The descriptor sets neither ctx, callback_ctx nor run.
  *
  * @param world The world
  * @param component The singleton

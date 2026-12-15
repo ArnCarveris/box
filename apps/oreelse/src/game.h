@@ -23,7 +23,7 @@
 
 /** State of the game, an exclusive relationship on its own singleton entity: scripts test it
  * with `OreGameState?[(OreGameState, Paused)]`. The game boots into Title and restart()
- * starts a new run in Playing. Gameplay systems match (OreGameState, Playing).
+ * starts a new run in Playing. The gameplay systems run only in Playing.
  */
 ECS_ENUM(OreGameState, {
     OreGameStateTitle,   /**< The title screen, any key or a left or right click starts */
@@ -128,15 +128,13 @@ void ore_state_set(
     ecs_world_t *world,
     OreGameState state);
 
-/** Get the pair of a state, for a query term with OreGameState as its source.
+/** Get the Gameplay scope, the parent of the systems that run only while playing.
  *
  * @param world The world
- * @param state The state
- * @return The pair (OreGameState, state)
+ * @return The scope, which the state observer enables only in Playing
  */
-ecs_id_t ore_state_pair(
-    const ecs_world_t *world,
-    OreGameState state);
+ecs_entity_t ore_gameplay(
+    const ecs_world_t *world);
 
 /** Derive a seed for the current run from the session seed (OreSeed): run k of a session
  * draws from a seed of its own, and every stream of a run is independent.

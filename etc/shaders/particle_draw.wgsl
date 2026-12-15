@@ -6,6 +6,7 @@
 #include "include/attenuation.wgsl"
 #include "include/shadow.wgsl"
 #include "include/cookie.wgsl"
+#include "include/ambient.wgsl"
 #include "include/particle.wgsl"
 #include "include/particle_draw.wgsl"
 #include "include/fog_blend.wgsl"
@@ -195,11 +196,6 @@ fn vs(@builtin(vertex_index) vertex: u32, @location(0) item: u32) -> VertexOut {
     }
 
     return out;
-}
-
-// Hemisphere ambient light of the scene in a direction.
-fn ambient(dir: vec3f) -> vec3f {
-    return mix(view.ambient_ground.rgb, view.ambient_sky.rgb, dir.y * 0.5 + 0.5);
 }
 
 // Diffuse term of a light from direction l, wrapped around a flat particle, which stands for a

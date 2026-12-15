@@ -2,7 +2,9 @@
 // parametric surface, shared by place.wgsl and shadow.wgsl. The includer declares
 // surface_assets for skin.wgsl.
 #pragma once
+#ifndef BOX_NO_SURFACES
 #include "skin.wgsl"
+#endif
 
 struct VertexIn {
     @builtin(vertex_index) vertex: u32,
@@ -12,6 +14,7 @@ struct VertexIn {
     @location(3) slot: u32,
 };
 
+#ifndef BOX_NO_SURFACES
 struct PlacedLocal {
     position: vec3f,
     normal: vec3f,
@@ -32,3 +35,4 @@ fn place_local(position: vec3f, normal: vec3f) -> PlacedLocal {
     }
     return result;
 }
+#endif

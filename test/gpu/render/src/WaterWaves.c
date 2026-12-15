@@ -34,17 +34,15 @@
 /** Create a headless world that renders on the main thread with a sun from +x at 45 degrees
  * and no ambient light.
  *
- * @param water Whether the scene enables Water (Scene.water)
  * @return The world
  */
-static ecs_world_t* waves_world(
-    bool water)
+static ecs_world_t* waves_world(void)
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    ecs_singleton_set(world, Scene, {.reflections = true, .environment = true,
-        .shader_features.Extended.transmission = true, .shader_features.Extended.fresnel = true,
-        .shader_features.Extended.water = water});
+    ecs_singleton_set(world, Scene, {.reflections = true, .environment = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.water = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
     app->unpaced = true;
@@ -296,7 +294,7 @@ static float waves_range(
 }
 
 void WaterWaves_periodic_along_direction(void) {
-    ecs_world_t *world = waves_world(true);
+    ecs_world_t *world = waves_world();
     ecs_entity_t plane = waves_plane(world, true);
     WaterWaves w = waves_one(3, 1e-4f);
     ecs_set_ptr(world, plane, WaterWaves, &w);
@@ -325,7 +323,7 @@ void WaterWaves_periodic_along_direction(void) {
 }
 
 void WaterWaves_moves_over_time(void) {
-    ecs_world_t *world = waves_world(true);
+    ecs_world_t *world = waves_world();
     ecs_entity_t plane = waves_plane(world, true);
     WaterWaves w = waves_one(4, 1);
     ecs_set_ptr(world, plane, WaterWaves, &w);
@@ -352,7 +350,7 @@ void WaterWaves_moves_over_time(void) {
 }
 
 void WaterWaves_flow_moves_pattern(void) {
-    ecs_world_t *world = waves_world(true);
+    ecs_world_t *world = waves_world();
     ecs_entity_t plane = waves_plane(world, true);
     WaterWaves w = waves_one(4, 1e-4f);
     ecs_set_ptr(world, plane, WaterWaves, &w);
@@ -409,14 +407,14 @@ void WaterWaves_flow_moves_pattern(void) {
 
 void WaterWaves_far_waves_fade(void) {
     /* A wavelength below 2 pixels fades out: the water looks flat */
-    ecs_world_t *world = waves_world(true);
+    ecs_world_t *world = waves_world();
     ecs_entity_t plane = waves_plane(world, true);
     WaterWaves w = waves_one(1.5f / waves_scale(), 1e-4f);
     ecs_set_ptr(world, plane, WaterWaves, &w);
     unsigned char *tiny = waves_render(world, "waves_tiny.png");
     ecs_fini(world);
 
-    world = waves_world(true);
+    world = waves_world();
     waves_plane(world, true);
     unsigned char *flat = waves_render(world, "waves_flat.png");
     float rt[WAVES_SIZE], rf[WAVES_SIZE];
@@ -433,12 +431,12 @@ void WaterWaves_far_waves_fade(void) {
 
 void WaterWaves_without_waves_unchanged(void) {
     /* A Water that lost its WaterWaves draws exactly as one that never had them */
-    ecs_world_t *world = waves_world(true);
+    ecs_world_t *world = waves_world();
     waves_plane(world, true);
     unsigned char *plain = waves_render(world, "waves_plain.png");
     ecs_fini(world);
 
-    world = waves_world(true);
+    world = waves_world();
     ecs_entity_t plane = waves_plane(world, true);
     WaterWaves w = waves_one(3, 1);
     ecs_set_ptr(world, plane, WaterWaves, &w);

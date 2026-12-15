@@ -7,7 +7,7 @@
 #include <box.h>
 #include <bake_test.h>
 #include "render.h"
-#include "render_test.h"
+#include <box_render_null.h>
 
 void Reconfigure_surface_status(void) {
     // renderer/device

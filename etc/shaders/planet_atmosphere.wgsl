@@ -81,12 +81,9 @@ fn vs(@builtin(vertex_index) vertex: u32) -> @builtin(position) vec4f {
     return clip;
 }
 
-// Noise in [0, 1) that differs between neighboring pixels (Jimenez 2014), offset from the
-// dither of the tonemapper so the two do not line up.
-fn interleaved_gradient_noise(p: vec2f) -> f32 {
-    let q = p + vec2f(5.588238);
-    return fract(52.9829189 * fract(0.06711056 * q.x + 0.00583715 * q.y));
-}
+// Offset of the pixel position of the jitter noise from the dither of the tonemapper, so the two
+// do not line up.
+const JITTER_NOISE_OFFSET = vec2f(5.588238);
 
 @fragment
 fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
@@ -125,7 +122,7 @@ fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     let rb = bottom_radius();
     let chord = 2.0 * sqrt(max(rt * rt - rb * rb, 1e-6));
     let steps = clamp(SHELL_STEPS * (seg.y - seg.x) / chord, SHELL_MIN_STEPS, SHELL_STEPS);
-    let jitter = interleaved_gradient_noise(floor(pos.xy));
+    let jitter = interleaved_gradient_noise(floor(pos.xy) + JITTER_NOISE_OFFSET);
     let s = scatter_shell(ro, rd, max_t, steps, SHELL_SPREAD, jitter, u.sun.xyz,
         u.sun_color.rgb, u.sun.w);
     let light = s.light * u.sun_color.w;

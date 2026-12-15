@@ -17,6 +17,24 @@
 /** Layers below this one sample color: albedo and emissive, decoded from sRGB */
 #define BOX_GPU_COLOR_LAYERS (2)
 
+/** The texture arrays and layer buffers of the TextureBlend and TextureLayers bindings, kept
+ * across packets */
+typedef struct box_gpu_blends_t {
+    ecs_vec_t arrays;               /**< box_gpu_blend_array_t*, texture arrays of the blend and
+                                     *   layers groups */
+    ecs_map_t array_lookup;         /**< Hash of a key to the first array with it */
+    ecs_map_t layer_buffers;        /**< Layer entity to its box_gpu_layer_buffer_t */
+    WGPUBuffer layer_none;          /**< Zero TextureLayer of the slots without a layer, made
+                                     *   with the layouts of the layers variants */
+    uint32_t serial;                /**< texture_serial when the arrays last compared the images
+                                     *   of their sources */
+    int64_t frame;                  /**< Packets the caches have seen */
+    bool arrays_stale;              /**< A group let go of an array since the arrays no group
+                                     *   uses were last released */
+    bool retry;                     /**< An array of the packet could not be built yet, so the
+                                     *   groups keep checking their arrays */
+} box_gpu_blends_t;
+
 /** Bindings of the blend group (blend_layout), fs_blend of mesh.wgsl: the emissive layer and the
  * sampler at the bindings of the plain group, then the arrays, the mask, the uniforms and the
  * heights */
@@ -211,6 +229,20 @@ uint32_t box_gpu_blend_generation(
 void box_gpu_blend_arrays_refresh(
     box_gpu_t *gpu);
 
+/** Release the arrays no group binds and no batch of the packet drew with.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_blend_arrays_sweep(
+    box_gpu_t *gpu);
+
+/** Release every array and the lookup of the arrays.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_blend_arrays_fini(
+    box_gpu_t *gpu);
+
 /** Get a texture array of the blends and layers, created on first use and built again when an
  * image of one of its sources changed.
  *
@@ -230,7 +262,7 @@ box_gpu_blend_array_t* box_gpu_array_get(
     uint32_t quality,
     uint32_t flat);
 
-/** Get the blend group of a TextureBlend batch, created on first use and checked once per packet.
+/** Get the blend group of the binding of a TextureBlend batch, checked once per packet.
  *
  * @param gpu The backend
  * @param packet The packet of the batch
@@ -242,9 +274,9 @@ box_gpu_blend_group_t* box_gpu_blend_group_get(
     const box_render_packet_t *packet,
     const box_render_batch_t *b);
 
-/** Get the bind group of a TextureLayers batch, created on first use, and write changed layer
- * buffers. Once per packet, when a texture, its blend group or buffers changed, it checks its
- * array and the blend group or images of the batch, and binds them again when one changed.
+/** Get the layers group of the binding of a TextureLayers batch. Once per packet, when the
+ * binding, a texture, its blend group or buffers changed, it checks its array and the blend
+ * group or images of the binding, and binds them again when one changed.
  *
  * The array holds the albedo, ORM, normal and mask of each layer, after the heights of the
  * layers of a TextureBlend, whose blend group lends the rest of its entries.
@@ -258,20 +290,6 @@ WGPUBindGroup box_gpu_layer_group(
     box_gpu_t *gpu,
     const box_render_packet_t *packet,
     const box_render_batch_t *b);
-
-/** Release the layers groups and layer buffers no batch of the packet drew with.
- *
- * @param gpu The backend
- */
-void box_gpu_layers_sweep(
-    box_gpu_t *gpu);
-
-/** Release the layers groups and the layer buffers.
- *
- * @param gpu The backend
- */
-void box_gpu_layers_clear(
-    box_gpu_t *gpu);
 
 /** Count the mip levels of a full chain.
  *
@@ -317,6 +335,20 @@ WGPUBindGroup box_gpu_texture_blit_group(
  */
 bool box_gpu_texture_filterable(
     const box_gpu_texture_t *tex);
+
+/** Create the caches of the texture arrays and layer buffers of the backend.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_blends_init(
+    box_gpu_t *gpu);
+
+/** Release the texture arrays and the caches that hold them, after the bindings.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_blends_fini(
+    box_gpu_t *gpu);
 
 /** Make the bind groups and texture arrays of the TextureBlend batches of a packet, after the
  * mip chains of the frame, and release those no batch of the packet draws with.

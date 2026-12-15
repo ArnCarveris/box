@@ -186,11 +186,11 @@ void box_gpu_reflect_init(
     box_gpu_reflections_t *r = ecs_os_calloc_t(box_gpu_reflections_t);
     gpu->reflections = r;
     ecs_map_init(&r->map, NULL);
-    r->store_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    r->store_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 6, .entries = store });
-    r->mip_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    r->mip_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 3, .entries = mip });
-    r->prefilter_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    r->prefilter_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 4, .entries = prefilter });
     r->store_pipeline_layout = box_gpu_pipeline_layout1(gpu, r->store_layout);
     r->mip_pipeline_layout = box_gpu_pipeline_layout1(gpu, r->mip_layout);

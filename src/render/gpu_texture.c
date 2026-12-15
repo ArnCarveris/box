@@ -11,6 +11,7 @@
 #include "gpu.h"
 #include "packet_texture_graph.h"
 #include "gpu_texture_blend.h"
+#include "gpu_batch.h"
 #include "gpu_material.h"
 #include "gpu_texture.h"
 #include "gpu_texture_graph.h"
@@ -228,12 +229,12 @@ void box_gpu_texture_init(
         ? BOX_GPU_BLEND_ENTRIES : BOX_GPU_MATERIAL_ENTRIES];
     uint32_t kinds[BOX_GPU_DRAW_KINDS * BOX_GPU_DRAW_KIND_STRIDE / sizeof(uint32_t)] = {0};
     int32_t i;
-    gpu->material_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    gpu->material_layout = box_gpu_bind_layout_reducible(gpu,
         &(WGPUBindGroupLayoutDescriptor){
             .entryCount = (size_t)box_gpu_material_layout_entries(entries),
             .entries = entries
         });
-    gpu->blend_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    gpu->blend_layout = box_gpu_bind_layout_reducible(gpu,
         &(WGPUBindGroupLayoutDescriptor){
             .entryCount = (size_t)box_gpu_blend_layout_entries(entries),
             .entries = entries
@@ -263,8 +264,9 @@ void box_gpu_texture_init(
     gpu->flat = box_gpu_texture_new(gpu, 1, 1, box_gpu_flat, false);
     gpu->no_cookie = box_gpu_texture_new(gpu, 1, 1, box_gpu_white, true);
     ecs_map_init(&gpu->textures, NULL);
-    ecs_map_init(&gpu->materials, NULL);
+    ecs_map_init(&gpu->bindings, NULL);
     ecs_vec_init_t(NULL, &gpu->mips, uint32_t, 0);
+    box_gpu_blends_init(gpu);
 }
 
 void box_gpu_texture_fini(
@@ -272,9 +274,9 @@ void box_gpu_texture_fini(
 {
     int32_t i;
     box_gpu_materials_clear(gpu);
-    box_gpu_blends_clear(gpu);
+    box_gpu_blends_fini(gpu);
     box_gpu_layer_layouts_fini(gpu);
-    ecs_map_fini(&gpu->materials);
+    ecs_map_fini(&gpu->bindings);
     ecs_map_iter_t it = ecs_map_iter(&gpu->textures);
     while (ecs_map_next(&it)) {
         box_gpu_texture_free(ecs_map_ptr(&it));
@@ -387,6 +389,36 @@ done:
     return;
 }
 
+/** Store the image of a texture graph read from its file as the evaluation of the graph stores
+ * it: in the output texture of the graph, in the format of the graph, then its mip levels.
+ *
+ * @param gpu The backend
+ * @param handle Handle of the texture
+ * @param desc The image, followed by its texels
+ */
+static void box_gpu_texture_graph_image(
+    box_gpu_t *gpu,
+    uint32_t handle,
+    const box_render_texture_desc_t *desc)
+{
+    WGPUTextureFormat format = box_gpu_tg_image_format(desc->format);
+    uint32_t texel = box_gpu_tg_texel_size(format);
+    box_gpu_texture_t *tex = box_gpu_texture_output(gpu, handle, desc->width, desc->height,
+        format, desc->format == GraphColor);
+    WGPUTexelCopyTextureInfo dst = {
+        .texture = tex->texture,
+        .aspect = WGPUTextureAspect_All
+    };
+    WGPUTexelCopyBufferLayout layout = {
+        .bytesPerRow = desc->width * texel,
+        .rowsPerImage = desc->height
+    };
+    WGPUExtent3D extent = { desc->width, desc->height, 1 };
+    box_gpu_queue_write_texture(gpu->queue, &dst, desc + 1,
+        (size_t)desc->width * desc->height * texel, &layout, &extent);
+    box_gpu_texture_output_written(gpu, handle);
+}
+
 void box_gpu_texture_apply(
     box_gpu_t *gpu,
     box_render_resource_op_t op,
@@ -395,6 +427,11 @@ void box_gpu_texture_apply(
 {
     if (op == BOX_RENDER_UPDATE && desc) {
         box_gpu_texture_update(gpu, handle, (const box_render_texture_region_t*)desc);
+        goto done;
+    }
+
+    if (op != BOX_RENDER_DESTROY && desc && desc->graph && desc->width && desc->height) {
+        box_gpu_texture_graph_image(gpu, handle, desc);
         goto done;
     }
 
@@ -668,7 +705,7 @@ static void box_gpu_texture_mips_usage(
         }
 
         const box_render_texture_blend_t *r = box_gpu_texture_blends(b)
-            ? box_render_packet_data(packet, b->blend_layers) : NULL;
+            ? &box_gpu_batch_binding(gpu, b)->desc.blend : NULL;
         for (slot = 0; r && slot < (int32_t)r->count && slot < BOX_RENDER_BLEND_SLICES; slot ++) {
             uint32_t handle = r->layers[slot][BOX_RENDER_BLEND_ALBEDO];
             box_gpu_texture_t *tex = box_gpu_texture_get(gpu, handle);

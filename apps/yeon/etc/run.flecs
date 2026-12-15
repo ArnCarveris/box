@@ -48,5 +48,7 @@ $ {
     effect_drift: effect_drift
   }
 
+  box.movement.ParallaxScroll: {speed: cfg.initial_speed}
+
   (YeonGameState, Playing)
 }

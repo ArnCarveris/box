@@ -4,8 +4,11 @@ using box.material
 using box.camera
 using box.view
 
-$ {
-  Scene: {shader_features: {Extended: {blend_modes: true}}}
+shaders {
+  plain { MeshShader: {} }
+  blended { MeshShader: {blend: AlphaBlend} }
+  additive { MeshShader: {blend: Additive} }
+  multiply { MeshShader: {blend: Multiply} }
 }
 
 camera {

@@ -4,7 +4,8 @@
     "value": {
         "public": false,
         "use": [
-            "box"
+            "box",
+            "box.render_null"
         ]
     },
     "lang.c": {
@@ -145,7 +146,9 @@
                     "reset_while_paused",
                     "time_advances_only_while_playing",
                     "restart_after_stop",
-                    "script_control"
+                    "script_control",
+                    "game_clock_pause",
+                    "game_clock_scale"
                 ]
             },
             {
@@ -252,7 +255,8 @@
                     "stretch_factor",
                     "block_without_appearance",
                     "block_curves",
-                    "block_sprite"
+                    "block_sprite",
+                    "overlay"
                 ]
             },
             {
@@ -351,7 +355,9 @@
                     "effect_layers_drift",
                     "lingering_follows_change",
                     "slides_on_ground",
-                    "burst_from_system"
+                    "burst_from_system",
+                    "scroll_follows_parallax_scroll",
+                    "inherit_relative_to_frame"
                 ]
             },
             {

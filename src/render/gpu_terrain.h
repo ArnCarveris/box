@@ -119,8 +119,8 @@ typedef struct box_gpu_terrain_t {
     WGPUBindGroupLayout bake_layout; /**< Group 3 of the terrain bake pipelines: the
                                      *   terrain indices and the parameters of a bake, made on
                                      *   first use */
-    WGPUPipelineLayout bake_layouts[2]; /**< Pipeline layouts of the terrain bakes of
-                                     *   the blend and the blend layers variants */
+    const box_gpu_layout_t *bake_layouts[2]; /**< Layouts of the terrain bakes of the blend
+                                     *   and the blend layers variants */
     WGPUBuffer bake_params;         /**< Parameters of the bakes of a packet, one per draw at
                                      *   a dynamic offset */
     uint64_t bake_params_size;      /**< Bytes of bake_params */
@@ -229,6 +229,66 @@ void box_gpu_terrain_samples(
 WGPUBindGroup box_gpu_terrain_sample_group(
     box_gpu_t *gpu,
     ecs_entity_t terrain);
+
+/** Create the state of the ground maps of the scenes (gpu_ground.c).
+ *
+ * @param gpu The backend
+ */
+void box_gpu_ground_init(
+    box_gpu_t *gpu);
+
+/** Free the state of the ground maps.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_ground_fini(
+    box_gpu_t *gpu);
+
+/** Count the layer entities whose altitude is above the ground: the ground maps are sampled only
+ * while one exists.
+ *
+ * @param gpu The backend
+ * @param was Values the layer had, NULL for a new layer
+ * @param values Values it has now, NULL for a released layer
+ */
+void box_gpu_ground_layers(
+    box_gpu_t *gpu,
+    const box_render_texture_layer_t *was,
+    const box_render_texture_layer_t *values);
+
+/** Sample the ground of the scenes of the packet into their ground maps: the first terrain
+ * with TerrainSampled of a scene, in a window around the render origin, when a layer measures
+ * its altitude above the ground. After box_gpu_terrain_samples.
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ */
+void box_gpu_ground_render(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet);
+
+/** Write the ground map of a scene into the uniforms of a view (ground, ground_plane).
+ *
+ * @param gpu The backend
+ * @param scene The scene of the view
+ * @param origin The render origin
+ * @param u The uniforms
+ */
+void box_gpu_ground_uniforms(
+    const box_gpu_t *gpu,
+    ecs_entity_t scene,
+    const double *origin,
+    box_gpu_view_uniforms_t *u);
+
+/** Get the ground map of a scene the view group binds, a 1x1 map without one.
+ *
+ * @param gpu The backend
+ * @param scene The scene of the view
+ * @return The view
+ */
+WGPUTextureView box_gpu_ground_view(
+    const box_gpu_t *gpu,
+    ecs_entity_t scene);
 
 #endif
 

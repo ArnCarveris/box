@@ -432,6 +432,7 @@ void BoxMaterialImport(
     ECS_META_COMPONENT(world, VertexReveal);
     ECS_META_COMPONENT(world, VertexOcclusion);
     ECS_META_COMPONENT(world, BlendMode);
+    ECS_META_COMPONENT(world, MeshShader);
     ECS_META_COMPONENT(world, BackFaceMode);
     ECS_META_COMPONENT(world, PbrTextures);
 
@@ -445,6 +446,7 @@ void BoxMaterialImport(
     ECS_META_COMPONENT(world, TextureScroll);
     ECS_META_COMPONENT(world, TextureMappingMode);
     ECS_META_COMPONENT(world, TextureMapping);
+    ECS_META_COMPONENT(world, TextureFit);
     ECS_META_COMPONENT(world, TextureBlend);
     ECS_META_COMPONENT(world, TextureLayerBlend);
     ECS_META_COMPONENT(world, TextureLayer);
@@ -459,6 +461,7 @@ void BoxMaterialImport(
     ecs_add_pair(world, ecs_id(WaterFlow), EcsWith, ecs_id(MaterialId));
     ecs_add_pair(world, ecs_id(WaterCaustics), EcsOnInstantiate, EcsInherit);
     ecs_add_pair(world, ecs_id(WaterSpectrum), EcsOnInstantiate, EcsInherit);
+    ecs_add_pair(world, ecs_id(TextureFit), EcsWith, ecs_id(MaterialId));
     ecs_add_pair(world, ecs_id(MaterialId), EcsOnInstantiate, EcsInherit);
     ecs_add_pair(world, ecs_id(PbrTextures), EcsOnInstantiate, EcsInherit);
     ecs_add_pair(world, ecs_id(TextureBlend), EcsOnInstantiate, EcsInherit);

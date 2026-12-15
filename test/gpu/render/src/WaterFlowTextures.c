@@ -35,8 +35,8 @@
 /** Seconds of a frame */
 #define FLOW_DT (1.0f / 60)
 
-/** Create a headless world that renders on the main thread, with Scene.water, a white ambient,
- * no sun and a camera 10 units above the origin looking down.
+/** Create a headless world that renders on the main thread, with a MeshShader for water, a white
+ * ambient, no sun and a camera 10 units above the origin looking down.
  *
  * @return The world
  */
@@ -44,9 +44,9 @@ static ecs_world_t* flow_world(void)
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    ecs_singleton_set(world, Scene, {.reflections = true, .environment = true,
-        .shader_features.Extended.transmission = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.texture_scroll = true, .shader_features.Extended.water = true});
+    ecs_singleton_set(world, Scene, {.reflections = true, .environment = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.water = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
     app->unpaced = true;

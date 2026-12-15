@@ -146,7 +146,7 @@ static WGPUComputePipeline box_gpu_tg_blend_pipeline(
                         .module = module,
                         .entryPoint = { .data = "main", .length = WGPU_STRLEN }
                     }
-                });
+                }, NULL);
         }
     }
 

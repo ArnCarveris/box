@@ -21,13 +21,25 @@
 extern "C" {
 #endif
 
+/** How a controller turns: the turn actions ease the turn rate to speed, at acceleration while
+ * one is held, else at deceleration, and Look adds the cursor movement times sensitivity. The
+ * constructors of the controllers set the defaults.
+ */
+ECS_STRUCT(ControllerTurn, {
+    float speed;        /**< Radians per second of the turn actions, 1.5 by default */
+    float acceleration; /**< Rate the turn follows a held turn action, 5 per second */
+    float deceleration; /**< Rate the turn follows a stop, 15 per second */
+    float sensitivity;  /**< Radians turned per point of cursor movement, 0.003 by default */
+    bool invert_y;      /**< Moving the cursor down looks up */
+});
+
 /** Fly controller of a camera that moves and turns like the flecs-engine camera controller.
  *
  * Forward, Back, Left and Right move along the yaw, Up and Down along Y, Fast boosts and the
  * wheel pushes along the view. Velocity and turn rate ease to their target at e^-(rate * t),
  * at the acceleration rates while an action is held, else at the deceleration rates.
  *
- * Turn actions ease to turn_speed, Look adds the cursor and stops on release. The yaw (Rotation.y)
+ * Turn actions ease to turn.speed, Look adds the cursor and stops on release. The yaw (Rotation.y)
  * turns left and stays in [-pi, pi]: one set outside is rewritten next frame, with an OnSet. The
  * pitch looks up, 0.05 short of vertical. Members apply as specified, a rate of 0 never changes.
  */
@@ -36,13 +48,9 @@ ECS_STRUCT(CameraController, {
     float boost;             /**< Speed multiplier while Fast is held, 5 by default */
     float acceleration;      /**< Rate the velocity follows a held movement, 6 per second */
     float deceleration;      /**< Rate the velocity follows a stop, 18 per second */
-    float turn_speed;        /**< Radians per second of the turn actions, 1.5 by default */
-    float turn_acceleration; /**< Rate the turn follows a held turn action, 5 per second */
-    float turn_deceleration; /**< Rate the turn follows a stop, 15 per second */
+    ControllerTurn turn;     /**< How the turn actions and Look turn the camera */
     float boost_yaw;         /**< Yaw rate multiplier while Fast is held, 0.33 by default */
-    float sensitivity;       /**< Radians turned per point of cursor movement, 0.003 by default */
     float zoom;              /**< Units per second one wheel notch adds along the view, 3 */
-    bool invert_y;           /**< Moving the cursor down looks up */
     ecs_entity_t actions;    /**< Scope of the actions, default box.controllers.camera */
     vec3 velocity;           /**< Velocity in units per second, written by the controller */
     vec2 angular_velocity;   /**< Pitch (x) and yaw (y) rate in radians per second, written */
@@ -77,12 +85,8 @@ ECS_STRUCT(FirstPersonController, {
     float ground;          /**< Height of the ground plane where no shape is below, default 0 */
     float radius;          /**< Radius of the body, 0.3 by default */
     float step;            /**< Height of the ledges the feet step onto, 0.3 by default */
-    float sensitivity;     /**< Radians turned per point of cursor movement, 0.003 by default */
     float acceleration;    /**< How fast the walk or flight follows the input per second, 0 snaps */
-    float turn_speed;      /**< Radians per second of the turn actions, 1.5 by default */
-    float turn_acceleration; /**< Rate the turn follows a held turn action, 5 per second */
-    float turn_deceleration; /**< Rate the turn follows a stop, 15 per second */
-    bool invert_y;         /**< Moving the cursor down looks up */
+    ControllerTurn turn;   /**< How the turn actions and Look turn the entity */
     ecs_entity_t actions;  /**< Scope of the actions, default box.controllers.first_person */
     vec3 velocity;         /**< Velocity in units per second, written by the controller */
     vec2 angular_velocity; /**< Pitch (x) and yaw (y) turn rate in radians per second, written */

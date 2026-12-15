@@ -286,23 +286,21 @@ void ore_inventory_screen_import(
     ecs_world_t *world)
 {
     ecs_entity_t module = ecs_get_scope(world);
-    ecs_entity_t state = ecs_id(OreGameState);
-    ecs_id_t playing = ore_state_pair(world, OreGameStatePlaying);
+    ecs_entity_t play = ore_gameplay(world);
 
     ecs_singleton_ensure(world, OreInventoryScreen);
     ecs_singleton_set(world, OreItemInfo, { .slot = -1 });
     ecs_singleton_ensure(world, OreNeeds);
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreItemInfoUpdate" }),
+        .entity = ecs_entity(world, { .name = "OreItemInfoUpdate", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OreItemInfo), .src.id = ecs_id(OreItemInfo), .inout = EcsInOut },
             { .id = ecs_id(OreInventoryScreen), .src.id = ecs_id(OreInventoryScreen),
               .inout = EcsIn },
             { .id = ecs_id(OreInventory), .src.id = ecs_id(OreInventory), .inout = EcsIn },
-            { .id = ecs_id(OreNeeds), .src.id = ecs_id(OreNeeds), .inout = EcsIn },
-            { .id = playing, .src.id = state }
+            { .id = ecs_id(OreNeeds), .src.id = ecs_id(OreNeeds), .inout = EcsIn }
         },
         .callback = OreItemInfoUpdate
     });

@@ -11,7 +11,7 @@
 #include <math.h>
 #include <string.h>
 #include "render.h"
-#include "render_test.h"
+#include <box_render_null.h>
 
 /** Check that two values are within a tolerance of each other.
  *
@@ -671,6 +671,24 @@ void TimeOfDay_fallback_leaves_authored_light(void) {
     test_near(v->lights.sun_color[0], 1, 1e-5f);
     test_near(v->lights.sun_color[2], 1, 1e-5f);
 
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+void TimeOfDay_game_clock_pause_holds_hour(void) {
+    // atmosphere/time_of_day
+    box_render_null_t *null;
+    ecs_world_t *world = world_new(&null);
+    TimeOfDay t = tod_defaults();
+    t.hour = 10;
+    t.time_scale = 2;
+    ecs_singleton_set(world, GameClock, { .paused = true, .scale = 1 });
+    TimeOfDayStatus s = tod_after(world, &t, 1.5f);
+    test_near(s.hour, 10, 1e-3f);
+
+    ecs_singleton_set(world, GameClock, { .scale = 0.5f });
+    s = tod_after(world, &t, 1.5f);
+    test_near(s.hour, 11.5f, 1e-3f);
     ecs_fini(world);
     box_render_null_free(null);
 }

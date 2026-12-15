@@ -7,7 +7,7 @@ using box.view
 using box.layout
 
 $ {
-  Scene: {shader_features: {Extended: {blend_modes: true}}}
+  Scene: {}
 }
 
 // Soft shadows (BoxShadow) of cards with different offsets, blurs, spreads, radii and colors, over a
@@ -122,7 +122,7 @@ board {
 }
 
 hud {
-  Scene: {shader_features: {Extended: {blend_modes: true}}}
+  Scene: {}
 
   camera {
     Position: {0, 0, 100}

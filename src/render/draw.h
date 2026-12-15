@@ -17,6 +17,7 @@
 #include "render.h"
 #include "packet_transition.h"
 #include "packet_material.h"
+#include "packet_texture_graph.h"
 #include "packet_water.h"
 #include "stats.h"
 #include "../geometry/shape2d.h"
@@ -192,14 +193,14 @@ typedef struct box_draw_key_t {
     ecs_entity_t scene;     /**< Scene root, 0 for the default scene */
     uint32_t mesh;          /**< Mesh handle */
     uint32_t pipeline;      /**< Shader handle of the pipeline */
+    uint32_t depth;         /**< Shader handle of the depth prepass of a mesh, 0 for 2D shapes */
     uint8_t blend;          /**< Resolved BlendMode, Opaque unless the shape blends */
     bool cutout;            /**< A 3D shape with AlphaCutoff, alpha tested */
-    bool transmissive;      /**< A 3D shape that has or inherits Transmission, or Distortion
-                             *   with Scene.distortion: blend is AlphaBlend, so it draws in the
+    bool transmissive;      /**< A 3D shape that has or inherits Transmission or Distortion
+                             *   its MeshShader has: blend is AlphaBlend, so it draws in the
                              *   sorted blended pass, cutout and shadow are false */
-    bool water;             /**< A 3D shape that has or inherits Water in a scene with
-                             *   Scene.water: transmissive too, drawn by the extended mesh
-                             *   shader without a TextureBlend */
+    bool water;             /**< A 3D shape that has or inherits Water and whose MeshShader has
+                             *   water: transmissive too, drawn without a TextureBlend */
     ecs_entity_t foam;      /**< Water.foam_texture of a water shape, 0 for none */
     uint8_t back_face;      /**< BackFaceMode */
     uint8_t wrap;           /**< TextureWrap of the texture samplers */
@@ -238,9 +239,9 @@ typedef struct box_draw_key_t {
                              *   of the 2D shape shader */
     bool polygon;           /**< Polygons (Polygon2D), drawn with the polygon variant of the 2D
                              *   shape shader */
-    bool wind;              /**< 3D shapes that have or inherit a WindSway in a scene with
-                             *   Scene.wind: their pipelines move the vertices
-                             *   (material_wind), other batches keep those without it */
+    bool wind;              /**< 3D shapes that have or inherit a WindSway and whose
+                             *   MeshShader has wind: their pipelines move the vertices
+                             *   (material_wind) */
     bool skin;              /**< 3D shapes of a Skin (BOX_SKIN_SURFACE): they draw with the
                              *   pipelines of wind, which bind the clock their clips play by,
                              *   and their shadows render again every frame */
@@ -257,14 +258,20 @@ typedef struct box_draw_key_t {
                              *   textures[0] is the owner of the TextureBlend, textures[2] and
                              *   textures[3] are 0, so the key does not grow */
     ecs_entity_t textures[BOX_RENDER_TEXTURE_SLOTS]; /**< Texture entities of PbrTextures */
-    ecs_entity_t layers[BOX_RENDER_LAYERS]; /**< TextureLayers.layers of a 3D shape of a scene
-                             *   with Scene.texture_layers that is not transmissive, all 0 without:
+    ecs_entity_t layers[BOX_RENDER_LAYERS]; /**< TextureLayers.layers of a 3D shape whose
+                             *   shader has texture_layers and that is not transmissive, else 0:
                              *   such shapes share a batch and draw with the layers variants.
                              *
                              *   Follows textures, which the key compares with it as one block */
     uint32_t atlas;         /**< Texture handle of the glyph atlas page of a glyph batch, or 0 */
-    uint32_t features;      /**< BOX_RENDER_FEATURE_* features of the scene of a 3D shape, 0 for
-                             *   2D shapes and texts */
+    uint32_t features;      /**< BOX_RENDER_FEATURE_* features a 3D shape draws with, 0 for 2D
+                             *   shapes and texts: the lighting features of its scene and the
+                             *   features of the MeshShader it matched or of the terrain shader */
+    uint8_t variant_blend;  /**< BlendMode of the MeshShader a 3D shape matched */
+    uint8_t request_blend;  /**< BlendMode a 3D shape asks for, which it draws with when its
+                             *   MeshShader has it */
+    bool request_cutout;    /**< A 3D shape asks for an alpha test, which it draws with when its
+                             *   MeshShader has it */
     uint32_t planet;        /**< Planet light slot of the nearest PlanetAtmosphere at or above a
                              *   3D shape of a scene with Scene.planet_light, 0 for none */
     ecs_entity_t atmosphere; /**< Nearest PlanetAtmosphere at or above a blended 3D shape, 0 for
@@ -319,6 +326,7 @@ typedef struct box_draw_material_t {
     const TextureTransform *uv; /**< Scale and offset of the texture coordinates */
     const TextureMapping *mapping; /**< Source of the texture coordinates of a 3D shape, ignored
                                  *   by 2D shapes */
+    const TextureFit *fit;  /**< Repeats of a round shape with a MappingFit, NULL for none */
     const TextureScroll *scroll; /**< Endless UV scrolling of a 3D shape, ignored by 2D shapes */
     double time;                /**< Total render time the scroll offsets are computed at */
     double origin[3];           /**< Render origin the
@@ -541,12 +549,10 @@ typedef struct box_draw_group_t {
     float extent[3];        /**< Largest half size of the box of a slot on each axis */
 } box_draw_group_t;
 
-/** A mover: an entity that owns DynamicTransform, which places the shapes of the mover batches
- * that move with it */
+/** The draw state of a mover of the mover registry (box_transform_movers_t), an entity that
+ * owns DynamicTransform, which places the shapes of the mover batches that move with it */
 typedef struct box_draw_mover_t {
-    ecs_entity_t entity;    /**< The mover, 0 for a free index */
-    int32_t refs;           /**< Slots that move with it */
-    int32_t next;           /**< Next free index, while free */
+    int32_t refs;           /**< Slots that move with it, 0 for an index without slots */
     box_render_transform_t pose; /**< Its world transform when the movers were last placed */
     box_render_transform_t was; /**< Its world transform before that */
     float scale;            /**< Its uniform world scale when its slots were last written */
@@ -564,6 +570,33 @@ typedef struct box_draw_frame_pose_t {
     mat4 inv;               /**< Inverse of its world transform relative to its position */
     float scale;            /**< Its uniform world scale */
 } box_draw_frame_pose_t;
+
+/** What makes a binding of the batches: the handles of their textures, foam and wrap, and the
+ * entities their TextureBlend and TextureLayers are packed from. Zeroed before it is filled, so
+ * it compares as bytes */
+typedef struct box_draw_binding_key_t {
+    uint32_t textures[BOX_RENDER_TEXTURE_SLOTS]; /**< Texture handles of the layers */
+    uint32_t foam;          /**< Texture handle of the foam texture of a water batch */
+    uint32_t wrap;          /**< TextureWrap of the sampler */
+    uint32_t mesh;          /**< Mesh of a TextureBlend batch, the grid mesh of a Terrain with
+                             *   masks, else 0 */
+    uint32_t layered;       /**< 1 for a batch that binds a layers group, also a terrain batch
+                             *   without TextureLayers whose terrain shader has texture_layers */
+    ecs_entity_t blend;     /**< Owner of the TextureBlend, 0 for none */
+    ecs_entity_t layers[BOX_RENDER_LAYERS]; /**< Entities of the TextureLayers, all 0 for none */
+} box_draw_binding_key_t;
+
+/** A BOX_RENDER_BINDING the batches hold: one per distinct key, which the backend keeps the bind
+ * groups of. Its TextureBlend and TextureLayers are packed once per extract that draws with it,
+ * and sent again when they changed */
+typedef struct box_draw_binding_t {
+    box_draw_binding_key_t key; /**< What it is made of */
+    box_render_binding_t desc; /**< What it binds, as last sent */
+    int64_t packed;         /**< Extract (box_render_draws_t.tick) that last packed it */
+    int32_t refs;           /**< Batches holding it, 0 while it is free */
+    uint32_t next;          /**< Handle of the next binding with the same hash, 0 for none */
+    bool sent;              /**< The backend of the packet generation has it */
+} box_draw_binding_t;
 
 /** A batch: the entities of its slots, their instance data and what the GPU still needs */
 typedef struct box_draw_batch_t {
@@ -584,6 +617,7 @@ typedef struct box_draw_batch_t {
     uint32_t from_serial;   /**< Serial of that page when the batch moved, see
                              *   box_draw_page_t */
     bool ready;             /**< The backend has the mesh and the instances this frame */
+    uint32_t binding;       /**< Handle of the binding it holds, 0 for none */
     bool was_ready;         /**< It had them in the last frame, so a caster batch that gets
                              *   them records the regions of its slots */
     uint32_t shadow_texture; /**< Revision of the albedo image an alpha tested caster batch had
@@ -857,6 +891,9 @@ typedef struct box_draw_walk_t {
                              *   none */
 } box_draw_walk_t;
 
+/** Value of a mesh in box_render_draws_t.meshes whose edge adjacency the backend received */
+#define BOX_DRAWS_MESH_EDGES (2)
+
 /** Main thread state of the instanced batches */
 typedef struct box_render_draws_t {
     ecs_query_t *dynamic_transform; /**< Shapes with DynamicTransform */
@@ -866,18 +903,24 @@ typedef struct box_render_draws_t {
     ecs_query_t *dynamic_text_materials; /**< Texts with DynamicMaterial, self or up */
     ecs_query_t *extended;          /**< Shapes with Sheen, ClearCoat, SpecularAnisotropy,
                                      *   DiffuseTransmission or Fresnel, self or up IsA, which
-                                     *   draw with the extended mesh shader */
+                                     *   need a mesh shader with their feature */
     uint32_t text_mesh;         /**< Mesh handle of the glyph quad */
     ecs_vec_t batches;          /**< box_draw_batch_t by index */
     ecs_vec_t free_batches;     /**< int32_t, indices of batches not in use */
     ecs_map_t lookup;           /**< Key hash to the index of the first batch plus one */
+    ecs_vec_t bindings;         /**< box_draw_binding_t by handle minus one */
+    ecs_vec_t free_bindings;    /**< uint32_t, handles of bindings not in use */
+    ecs_map_t binding_lookup;   /**< Hash of a binding key to the handle of the first binding
+                                 *   with it */
     ecs_vec_t dirty;            /**< ecs_entity_t, entities whose instance may have changed */
     ecs_vec_t moved;            /**< box_draw_moved_t, roots of changed subtrees */
     ecs_map_t pending;          /**< Root of a changed subtree to its index in moved plus one,
                                  *   during a walk of more than one root */
     ecs_vec_t walk;             /**< box_draw_walk_t, stack of a subtree walk */
     ecs_vec_t fade_links;       /**< box_draw_fade_link_t, ancestors of the subtree walks */
-    ecs_map_t meshes;           /**< Mesh handles the backend received */
+    ecs_map_t meshes;           /**< Mesh handles the backend received, to 1, or to
+                                 *   BOX_DRAWS_MESH_EDGES when it received their edge adjacency
+                                 *   too */
     ecs_vec_t released;         /**< uint32_t, meshes to release this frame */
     ecs_vec_t blended;          /**< int32_t, blended batches the frame draws */
     ecs_vec_t sorted;           /**< box_draw_sorted_t, blended instances of one view */
@@ -929,9 +972,11 @@ typedef struct box_render_draws_t {
     ecs_vec_t planets;          /**< ecs_entity_t by planet light slot minus one: the entities
                                  *   with a PlanetAtmosphere whose meshes took the slot, 0 for a
                                  *   free one */
-    ecs_vec_t movers;           /**< box_draw_mover_t by mover index, index 0 the identity */
-    ecs_map_t mover_of;         /**< Mover entity to its index */
-    int32_t free_mover;         /**< First free mover index, -1 for none */
+    ecs_vec_t movers;           /**< box_draw_mover_t by index of the mover registry, index 0
+                                 *   the identity */
+    box_transform_movers_t *registry; /**< The mover registry of the world */
+    int32_t mover_watch;        /**< Reader of the moved list of the registry */
+    ecs_vec_t movers_moved;     /**< uint32_t, indices of the movers with moved set */
     uint32_t movers_size;       /**< Records the mover table on the GPU holds, 0 before it is
                                  *   created */
     bool movers_dirty;          /**< A mover moved or joined since the table was last sent */
@@ -947,12 +992,15 @@ typedef struct box_render_draws_t {
     ecs_map_t impostors;        /**< Entity with Impostor to the prefab and range of its cards */
     ecs_map_t card_sources;     /**< Prefab of the cards of an impostor to the impostor */
     ecs_vec_t cards_dirty;      /**< ecs_entity_t, instances whose card may have changed */
+    ecs_vec_t fit_unsupported;  /**< ecs_entity_t, shapes a MappingFit may not support, which
+                                 *   the next frame reports (texture_fit.c) */
 } box_render_draws_t;
 
-/** Get the state of the draw extract of a world.
+/** Get the state of the draw extract of a world. While ecs_fini deletes the entities the state
+ * keeps the slots of the deleted ones until it is freed whole, so the world has none.
  *
  * @param world The world
- * @return The state, NULL without the draw extract
+ * @return The state, NULL without the draw extract or while the world is deleted
  */
 box_render_draws_t* box_draws_state(
     const ecs_world_t *world);
@@ -1048,15 +1096,25 @@ void box_draws_observer(
     ecs_observer_desc_t desc,
     ecs_iter_action_t callback);
 
+/** Register the observers and the system that keep the TextureFit of the round shapes with a
+ * MappingFit TextureMapping up to date (texture_fit.c).
+ *
+ * @param world The world
+ * @param d The state
+ */
+void box_draws_fit_init(
+    ecs_world_t *world,
+    box_render_draws_t *d);
+
 /** Compute the batch key of a shape.
  *
  * A shape under an active Opacity transition (TransitionOpacity) is keyed as if its alpha were
- * below 1. A 3D shape draws with the mesh shader box_draws_shader picks, with the features
- * box_draws_features gives; the Scene features that are off are ignored.
+ * below 1. A 3D shape draws with the MeshShader of its scene that matches what it needs
+ * (box_render_variant_match), a terrain tile with the terrain shader of its scene.
  *
- * A 3D shape that has or inherits Transmission, Distortion (box_draws_distorted), or Water
- * with Scene.water (without its TextureBlend), is transmissive: it draws in the sorted blended
- * pass, is not alpha tested and casts no shadow, whatever BlendMode, Opacity and AlphaCutoff.
+ * A 3D shape with Transmission, Distortion (box_draws_distorted) or Water whose shader has it
+ * is transmissive: it draws in the sorted blended pass, is not alpha tested and casts no
+ * shadow, whatever BlendMode, Opacity and AlphaCutoff.
  *
  * @param world The world
  * @param d The state
@@ -1066,8 +1124,9 @@ void box_draws_observer(
  * @param material Its material (box_draws_shape_material), whose alpha, 2D shape, alpha test,
  *   vertex reveal and transmission the key follows
  * @param key Receives the key
+ * @return Whether the shape is drawn, false for a 3D shape no MeshShader of its scene can draw
  */
-void box_draws_key(
+bool box_draws_key(
     ecs_world_t *world,
     box_render_draws_t *d,
     ecs_entity_t e,

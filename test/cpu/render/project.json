@@ -4,7 +4,8 @@
     "value": {
         "public": false,
         "use": [
-            "box"
+            "box",
+            "box.render_null"
         ]
     },
     "lang.c": {
@@ -84,6 +85,9 @@
                     "clear_coat_pack",
                     "texture_mapping_pack",
                     "texture_mapping_ids",
+                    "texture_mapping_fit_pack",
+                    "texture_mapping_fit_shapes",
+                    "texture_mapping_fit_updates",
                     "texture_mapping_world_pack",
                     "texture_mapping_world_ids",
                     "texture_mapping_frame_pack",
@@ -102,6 +106,7 @@
                     "texture_blend_height_record",
                     "texture_blend_height_key",
                     "texture_blend_every_shape",
+                    "texture_binding_shared",
                     "texture_scroll_wrap",
                     "water_shore_wrap",
                     "distortion_phase"
@@ -280,7 +285,6 @@
                     "deleted_planet_frees_slot",
                     "no_planet_unbound",
                     "feature_off_unbound",
-                    "override_follows_feature",
                     "view_features",
                     "scaled_parent_scales_light",
                     "scaled_planet_scales_light"
@@ -306,7 +310,8 @@
                     "prefab_instance_gets_owned_rotation",
                     "fallback_red_sunset",
                     "fallback_dark_night",
-                    "fallback_leaves_authored_light"
+                    "fallback_leaves_authored_light",
+                    "game_clock_pause_holds_hour"
                 ]
             },
             {
@@ -601,6 +606,7 @@
                     "packet_copy",
                     "light_probes_warn_once",
                     "wire_packet_copy",
+                    "wire_edges_lazy",
                     "wire_only_no_occlusion",
                     "capture_copies_debug",
                     "overdraw_script",
@@ -871,25 +877,12 @@
             {
                 "id": "MeshShader",
                 "testcases": [
-                    "add_fresnel_moves_to_extended",
-                    "mapping_blend_change_moves_shape",
                     "frame_mapping_batch",
-                    "add_sheen_moves_to_extended",
-                    "remove_clear_coat_moves_to_mesh_shader",
-                    "prefab_anisotropy_change_moves_instances",
-                    "scene_features_change_moves_shapes",
-                    "scene_root_features",
                     "view_features_default",
                     "view_features_literal",
                     "view_features_from_scene",
                     "view_opts_out_of_scene_features",
-                    "scene_features_script",
-                    "texture_scroll_scene_feature",
-                    "overrides_off_by_default",
-                    "overrides_independent",
-                    "overrides_without_new_features",
-                    "feature_matrix",
-                    "distortion_feature_costs_nothing"
+                    "scene_features_script"
                 ]
             },
             {
@@ -909,9 +902,7 @@
                     "extract_record",
                     "extract_rotated_wall",
                     "extract_limit",
-                    "extract_views_without",
-                    "extract_needs_scene_feature",
-                    "shape_draws_with_extended"
+                    "extract_views_without"
                 ]
             },
             {
@@ -1013,10 +1004,11 @@
                 "id": "Skin",
                 "testcases": [
                     "batch_key",
-                    "record_holds_playback",
-                    "playing_uploads_nothing",
-                    "seek_uploads_record",
-                    "clock_splits_time"
+                    "record_holds_palette",
+                    "playing_uploads_palettes_only",
+                    "still_pose_uploads_once",
+                    "animator_change_uploads_record",
+                    "pose_follows_game_clock"
                 ]
             },
             {
@@ -1033,7 +1025,6 @@
                     "reach_pivots",
                     "sway_vertex",
                     "sway_ancestors",
-                    "scene_feature",
                     "batches",
                     "calm_and_removed",
                     "spot_tile_kept_without_sway",
@@ -1055,9 +1046,11 @@
             {
                 "id": "TextureLayers",
                 "testcases": [
-                    "scene_feature",
                     "pack",
                     "altitude_pack",
+                    "repeat_pack",
+                    "above_ground_pack",
+                    "window_pack",
                     "batches_without_feature",
                     "batches",
                     "add_remove",
@@ -1208,7 +1201,8 @@
                 "id": "TextureNodeKind",
                 "testcases": [
                     "blur_follows_input_type",
-                    "erosion_defaults"
+                    "erosion_defaults",
+                    "ground_kinds"
                 ]
             },
             {

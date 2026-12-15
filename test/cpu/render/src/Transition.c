@@ -1686,6 +1686,8 @@ void Transition_transform_batch_moved(void) {
     // engine_core/transition
     box_render_null_t *null;
     ecs_world_t *world = tr_scene(&null);
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.double_sided = true});
     ecs_entity_t e = tr_shape(world, 0, 0);
     ecs_entity_t child = tr_shape(world, e, 1);
     box_transition_set(world, e, ecs_id(Position), &(TransitionSpec){ .duration = 1.0f });

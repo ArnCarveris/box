@@ -13,8 +13,14 @@ using box.terrain
 //
 // frames: 10
 $ {
-  Scene: {shader_features: {Extended: {alpha_cutout: true, texture_blend: true,
-    texture_layers: true}}}
+  Scene: {}
+}
+
+shaders {
+  plain { MeshShader: {} }
+  layered { MeshShader: {texture_layers: true} }
+  blend { MeshShader: {texture_blend: true, texture_layers: true} }
+  cutout { MeshShader: {alpha_cutout: true, texture_layers: true, double_sided: true} }
 }
 
 camera {

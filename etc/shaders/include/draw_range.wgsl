@@ -4,6 +4,7 @@
 // range and packs the dither code of the others above the slot it writes to the visible slots,
 // which the vertex stages read as their slot attribute (slot_of, range_of).
 #pragma once
+#include "math.wgsl"
 
 // Bits of a visible slot that hold the slot of the instance page; a page holds at most
 // BOX_DRAWS_PAGE_BYTES / 48 slots, fewer than 2^22. The dither code is above them.
@@ -18,6 +19,7 @@ fn slot_of(packed: u32) -> u32 {
     return packed & RANGE_SLOT_MASK;
 }
 
+#ifndef BOX_NO_DRAW_RANGE
 // Dither code of a visible slot, 0 to draw every pixel.
 fn range_of(packed: u32) -> u32 {
     return packed >> RANGE_SLOT_BITS;
@@ -74,8 +76,7 @@ fn range_code(t: vec2u) -> u32 {
 // Screen door noise of a pixel in 255ths, 0 to below 255: interleaved gradient noise of its
 // integer position, the same in every frame and every pass.
 fn range_noise(pos: vec2f) -> f32 {
-    let p = floor(pos);
-    return fract(52.9829189 * fract(dot(p, vec2f(0.06711056, 0.00583715)))) * 255.0;
+    return interleaved_gradient_noise(floor(pos)) * 255.0;
 }
 
 // Whether a pixel at a framebuffer position draws for a dither code.
@@ -84,3 +85,4 @@ fn range_keeps(code: u32, pos: vec2f) -> bool {
     let t = f32(code & 0xFFu);
     return code == 0u || select((n < t), (n >= t), (code & RANGE_FADE_OUT) != 0u);
 }
+#endif

@@ -104,8 +104,8 @@ static box_gpu_pipeline_t* box_gpu_shadow_create(
     bool wind = key & BOX_GPU_SHADOW_WIND;
     bool data = key & BOX_GPU_SHADOW_DATA;
     bool range = key & BOX_GPU_SHADOW_RANGE;
-    WGPUConstantEntry vertex_constants[BOX_GPU_MESH_VERTEX_CONSTANTS];
-    size_t vertex_count = box_gpu_mesh_vertex_constants(0, 0, wind, range, vertex_constants);
+    WGPUConstantEntry vertex_constants[BOX_GPU_SHADOW_VERTEX_CONSTANTS];
+    size_t vertex_count = box_gpu_shadow_vertex_constants(wind, range, vertex_constants);
 
     static const char *vertex[2][2][2] = {
         { { "vs", "vs_surface" }, { "vs_cutout", "vs_cutout_surface" } },
@@ -121,17 +121,13 @@ static box_gpu_pipeline_t* box_gpu_shadow_create(
     const char *fs = point
         ? (cutout ? "fs_point_cutout" : (clip ? "fs" : "fs_point"))
         : (cutout ? "fs_cutout" : (range ? "fs_range" : "fs"));
-    WGPUPipelineLayout layout = gpu->shadows->pipeline_layout;
+    const box_gpu_layout_t *layout = gpu->shadows->pipeline_layout;
     if (key & BOX_GPU_SHADOW_BLEND) {
         WGPUBindGroupLayout groups[3] = {
             gpu->shadows->layout, gpu->instance_layout, gpu->blend_layout
         };
         if (!gpu->shadows->blend_layout) {
-            gpu->shadows->blend_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-                &(WGPUPipelineLayoutDescriptor){
-                    .bindGroupLayoutCount = 3,
-                    .bindGroupLayouts = groups
-                });
+            gpu->shadows->blend_layout = box_gpu_layout_get(gpu, groups, 3);
         }
 
         fs = point ? "fs_point_cutout_blend" : "fs_cutout_blend";
@@ -160,7 +156,6 @@ static box_gpu_pipeline_t* box_gpu_shadow_create(
         .constants = range ? &box_gpu_draw_range : NULL
     };
     WGPURenderPipelineDescriptor desc = {
-        .layout = layout,
         .vertex = {
             .module = module,
             .entryPoint = { .data = vs, .length = WGPU_STRLEN },
@@ -179,7 +174,7 @@ static box_gpu_pipeline_t* box_gpu_shadow_create(
         .fragment = &fragment
     };
 
-    return box_gpu_render_pipeline_hold(gpu, &desc);
+    return box_gpu_render_pipeline_hold(gpu, &desc, layout);
 }
 
 /** Create the pipeline that clears a tile of an atlas the pass loads: vs_clear of the shadow
@@ -215,7 +210,7 @@ static box_gpu_pipeline_t* box_gpu_shadow_clear_create(
         .multisample = { .count = 1, .mask = 0xFFFFFFFF }
     };
 
-    return box_gpu_render_pipeline_hold(gpu, &desc);
+    return box_gpu_render_pipeline_hold(gpu, &desc, NULL);
 }
 
 WGPURenderPipeline box_gpu_shadow_pipeline(

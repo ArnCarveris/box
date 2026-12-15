@@ -7,10 +7,6 @@ using box.view
 using box.light
 using box.movement
 
-$ {
-  Scene: {shader_features: {Extended: {water: true}}}
-}
-
 // A brook that bends a quarter turn, seen from above at an angle: five Water lengths over a
 // sandy bed, a straight one along +x, three across the bend turned 15, 45 and 75 degrees and a
 // straight one flowing away from the camera along -z, each with a WaterFlow along its own length
@@ -22,8 +18,13 @@ $ {
 // frames: 40
 // delta-time: 1/10
 water_flow_textures {
-  Scene: {shader_features: {Extended: {water: true}}}
+  Scene: {}
   AmbientLight: {sky: {140, 165, 205}, ground: {70, 64, 52}, intensity: 0.6}
+
+  shaders {
+    plain { MeshShader: {} }
+    water { MeshShader: {water: true} }
+  }
 
   sun {
     Rotation: {0.7, 0.4, 0}

@@ -169,7 +169,7 @@ static const box_audio_effect_desc_t box_audio_effect_table[] = {
         BOX_AUDIO_UNIT(Reverb, decay, SECONDS), BOX_AUDIO_FLOAT(Reverb, damping),
         BOX_AUDIO_UNIT(Reverb, predelay, SECONDS), BOX_AUDIO_FLOAT(Reverb, size),
         BOX_AUDIO_FLOAT(Reverb, mix), BOX_AUDIO_FLOAT(Reverb, shimmer),
-        BOX_AUDIO_FLOAT(Reverb, shimmer_pitch) }, NULL, NULL },
+        BOX_AUDIO_UNIT(Reverb, shimmer_pitch, SEMITONES) }, NULL, NULL },
     { &ecs_id(Equalizer), BOX_AUDIO_EFFECT_EQ, 4 * BOX_AUDIO_EQ_BANDS, {
         BOX_AUDIO_EQ_BAND(0), BOX_AUDIO_EQ_BAND(1), BOX_AUDIO_EQ_BAND(2),
         BOX_AUDIO_EQ_BAND(3) }, NULL, NULL },
@@ -183,11 +183,11 @@ static const box_audio_effect_desc_t box_audio_effect_table[] = {
         BOX_AUDIO_UNIT(Compressor, attack, SECONDS),
         BOX_AUDIO_UNIT(Compressor, release, SECONDS),
         BOX_AUDIO_UNIT(Compressor, knee, DECIBELS), BOX_AUDIO_UNIT(Compressor, makeup, DECIBELS),
-        BOX_AUDIO_FLOAT(Compressor, mix) }, NULL, NULL },
+        BOX_AUDIO_FLOAT(Compressor, mix) }, NULL, NULL, true },
     { &ecs_id(Gate), BOX_AUDIO_EFFECT_GATE, 5, {
         BOX_AUDIO_UNIT(Gate, threshold, DECIBELS), BOX_AUDIO_UNIT(Gate, attack, SECONDS),
         BOX_AUDIO_UNIT(Gate, hold, SECONDS), BOX_AUDIO_UNIT(Gate, release, SECONDS),
-        BOX_AUDIO_UNIT(Gate, range, DECIBELS) }, NULL, NULL },
+        BOX_AUDIO_UNIT(Gate, range, DECIBELS) }, NULL, NULL, true },
     { &ecs_id(Delay), BOX_AUDIO_EFFECT_DELAY, 5, {
         BOX_AUDIO_UNIT(Delay, time, SECONDS), BOX_AUDIO_FLOAT(Delay, feedback),
         BOX_AUDIO_HZ(Delay, damping), BOX_AUDIO_BOOL(Delay, ping_pong),
@@ -207,7 +207,7 @@ static const box_audio_effect_desc_t box_audio_effect_table[] = {
         BOX_AUDIO_FLOAT(Saturator, bits), BOX_AUDIO_FLOAT(Saturator, mix),
         BOX_AUDIO_INT(Saturator, mode), BOX_AUDIO_UNIT(Saturator, low_cut, HERTZ),
         BOX_AUDIO_UNIT(Saturator, high_cut, HERTZ), BOX_AUDIO_FLOAT(Saturator, tone),
-        BOX_AUDIO_UNIT(Saturator, rate, HERTZ) }, NULL, NULL },
+        BOX_AUDIO_UNIT(Saturator, rate, HERTZ) }, NULL, NULL, true },
     { &ecs_id(TransientShaper), BOX_AUDIO_EFFECT_TRANSIENT_SHAPER, 2, {
         BOX_AUDIO_FLOAT(TransientShaper, attack), BOX_AUDIO_FLOAT(TransientShaper, sustain) },
         NULL, NULL },
@@ -216,7 +216,8 @@ static const box_audio_effect_desc_t box_audio_effect_table[] = {
         BOX_AUDIO_FLOAT(FrequencyShifter, stereo), BOX_AUDIO_FLOAT(FrequencyShifter, feedback),
         BOX_AUDIO_FLOAT(FrequencyShifter, mix) }, box_audio_frequency_shifter_derive, NULL },
     { &ecs_id(PitchShifter), BOX_AUDIO_EFFECT_PITCH_SHIFTER, 6, {
-        BOX_AUDIO_FLOAT(PitchShifter, semitones), BOX_AUDIO_FLOAT(PitchShifter, cents),
+        BOX_AUDIO_UNIT(PitchShifter, semitones, SEMITONES),
+        BOX_AUDIO_UNIT(PitchShifter, cents, CENTS),
         BOX_AUDIO_FLOAT(PitchShifter, stereo),
         BOX_AUDIO_UNIT(PitchShifter, window, MILLISECONDS),
         BOX_AUDIO_FLOAT(PitchShifter, feedback), BOX_AUDIO_FLOAT(PitchShifter, mix) },
@@ -224,11 +225,11 @@ static const box_audio_effect_desc_t box_audio_effect_table[] = {
     { &ecs_id(PatternGate), BOX_AUDIO_EFFECT_PATTERN_GATE, BOX_AUDIO_PATTERN_GATE_STEPS + 8, {
         BOX_AUDIO_GATE_STEPS(0), BOX_AUDIO_GATE_STEPS(4), BOX_AUDIO_GATE_STEPS(8),
         BOX_AUDIO_GATE_STEPS(12), BOX_AUDIO_INT(PatternGate, length),
-        BOX_AUDIO_FLOAT(PatternGate, rate), BOX_AUDIO_FLOAT(PatternGate, swing),
+        BOX_AUDIO_UNIT(PatternGate, rate, BEATS), BOX_AUDIO_FLOAT(PatternGate, swing),
         BOX_AUDIO_UNIT(PatternGate, attack, SECONDS),
         BOX_AUDIO_UNIT(PatternGate, release, SECONDS),
         BOX_AUDIO_FLOAT(PatternGate, gate), BOX_AUDIO_UNIT(PatternGate, floor, DECIBELS),
-        BOX_AUDIO_FLOAT(PatternGate, mix) }, NULL, NULL },
+        BOX_AUDIO_FLOAT(PatternGate, mix) }, NULL, NULL, true },
     { &ecs_id(Rotary), BOX_AUDIO_EFFECT_ROTARY, 10, {
         BOX_AUDIO_FLOAT(Rotary, speed), BOX_AUDIO_UNIT(Rotary, horn_slow, HERTZ),
         BOX_AUDIO_UNIT(Rotary, horn_fast, HERTZ), BOX_AUDIO_UNIT(Rotary, drum_slow, HERTZ),
@@ -236,9 +237,9 @@ static const box_audio_effect_desc_t box_audio_effect_table[] = {
         BOX_AUDIO_FLOAT(Rotary, balance), BOX_AUDIO_FLOAT(Rotary, spread),
         BOX_AUDIO_FLOAT(Rotary, drive), BOX_AUDIO_FLOAT(Rotary, mix) }, NULL, NULL },
     { &ecs_id(BeatRepeat), BOX_AUDIO_EFFECT_BEAT_REPEAT, 8, {
-        BOX_AUDIO_FLOAT(BeatRepeat, active), BOX_AUDIO_FLOAT(BeatRepeat, slice),
-        BOX_AUDIO_FLOAT(BeatRepeat, grid), BOX_AUDIO_FLOAT(BeatRepeat, decay),
-        BOX_AUDIO_FLOAT(BeatRepeat, pitch), BOX_AUDIO_FLOAT(BeatRepeat, reverse),
+        BOX_AUDIO_FLOAT(BeatRepeat, active), BOX_AUDIO_UNIT(BeatRepeat, slice, BEATS),
+        BOX_AUDIO_UNIT(BeatRepeat, grid, BEATS), BOX_AUDIO_FLOAT(BeatRepeat, decay),
+        BOX_AUDIO_UNIT(BeatRepeat, pitch, SEMITONES), BOX_AUDIO_FLOAT(BeatRepeat, reverse),
         BOX_AUDIO_FLOAT(BeatRepeat, gate), BOX_AUDIO_FLOAT(BeatRepeat, mix) }, NULL, NULL },
     { &ecs_id(TapeStop), BOX_AUDIO_EFFECT_TAPE_STOP, 4, {
         BOX_AUDIO_FLOAT(TapeStop, active), BOX_AUDIO_UNIT(TapeStop, stop_time, SECONDS),
@@ -415,7 +416,8 @@ void box_audio_effect_kinds_init(
     int32_t i, count;
     descs = box_audio_effect_descs(&count);
     box_audio_members(world, Delay,
-        { "sync", 0, BOX_AUDIO_DELAY_MAX * BOX_AUDIO_TEMPO_MAX / 60.0f });
+        { "sync", 0, BOX_AUDIO_DELAY_MAX * BOX_AUDIO_TEMPO_MAX / 60.0f,
+            BOX_AUDIO_UNIT_BEATS });
     for (i = 0; i < count; i ++) {
         box_audio_effect_members_init(world, &descs[i]);
         box_state_observer(world, AudioModuleState, {

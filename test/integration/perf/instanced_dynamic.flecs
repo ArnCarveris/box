@@ -45,7 +45,7 @@ for x in 0..400 {
 turntable {
   Position: {0, 8, 0}
   Rotation: {0, 0, 0}
-  CameraController: {actions: spin, sensitivity: 0.01}
+  CameraController: {actions: spin, turn: {sensitivity: 0.01}}
   DynamicTransform
   DynamicMaterial
 

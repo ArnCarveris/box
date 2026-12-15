@@ -773,3 +773,245 @@ void Movement_pan_implies_rotation(void) {
 
     ecs_fini(world);
 }
+
+void Movement_parallax_scrolls_and_wraps(void) {
+    // engine_core/movement
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_singleton_set(world, ParallaxScroll, { 4 });
+    ecs_entity_t near = ecs_new(world);
+    ecs_set(world, near, Position, {0, 1, 2});
+    ecs_set(world, near, Parallax, { .factor = 1, .wrap_min = -5, .wrap_span = 20 });
+    test_assert(ecs_has(world, near, DynamicTransform));
+    ecs_entity_t far = ecs_new(world);
+    ecs_set(world, far, Parallax, { .factor = 0.25f, .wrap_min = -100, .wrap_span = 200 });
+    test_assert(ecs_has(world, far, Position));
+
+    ecs_progress(world, 0.5f);
+    test_flt(ecs_get(world, near, Position)->x, -2);
+    test_flt(ecs_get(world, near, Position)->y, 1);
+    test_flt(ecs_get(world, far, Position)->x, -0.5f);
+
+    ecs_progress(world, 1.0f);
+    test_flt(ecs_get(world, near, Position)->x, 14);
+    test_flt(ecs_get(world, far, Position)->x, -1.5f);
+
+    ecs_singleton_set(world, ParallaxScroll, { 0 });
+    ecs_progress(world, 1.0f);
+    test_flt(ecs_get(world, near, Position)->x, 14);
+
+    ecs_fini(world);
+}
+
+void Movement_parallax_follows_game_clock(void) {
+    // engine_core/movement
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_singleton_set(world, ParallaxScroll, { 4 });
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Parallax, { .factor = 1, .wrap_min = -100, .wrap_span = 200 });
+
+    ecs_singleton_set(world, GameClock, { .paused = true, .scale = 1 });
+    ecs_progress(world, 1.0f);
+    test_flt(ecs_get(world, e, Position)->x, 0);
+
+    ecs_singleton_set(world, GameClock, { .scale = 0.5f });
+    ecs_progress(world, 1.0f);
+    test_flt(ecs_get(world, e, Position)->x, -2);
+
+    ecs_fini(world);
+}
+
+void Movement_expires_removes_target(void) {
+    // engine_core/movement
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t tag = ecs_new(world);
+    ecs_entity_t e = ecs_new(world);
+    ecs_add_id(world, e, tag);
+    ecs_set(world, e, Position, {1, 2, 3});
+    ecs_set_pair(world, e, Expires, tag, { 1.0f });
+    ecs_set_pair(world, e, Expires, ecs_id(Position), { 2.0f });
+
+    ecs_progress(world, 0.5f);
+    test_assert(ecs_has_id(world, e, tag));
+    test_flt(ecs_get_pair(world, e, Expires, tag)->time_left, 0.5f);
+
+    ecs_progress(world, 0.5f);
+    test_assert(!ecs_has_id(world, e, tag));
+    test_assert(!ecs_has_pair(world, e, ecs_id(Expires), tag));
+    test_assert(ecs_has(world, e, Position));
+
+    ecs_progress(world, 1.0f);
+    test_assert(!ecs_has(world, e, Position));
+    test_assert(!ecs_has_pair(world, e, ecs_id(Expires), EcsWildcard));
+    test_assert(ecs_is_alive(world, e));
+
+    ecs_fini(world);
+}
+
+void Movement_expires_follows_game_clock(void) {
+    // engine_core/movement
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t tag = ecs_new(world);
+    ecs_entity_t e = ecs_new(world);
+    ecs_add_id(world, e, tag);
+    ecs_set_pair(world, e, Expires, tag, { 1.0f });
+
+    ecs_singleton_set(world, GameClock, { .paused = true, .scale = 1 });
+    ecs_progress(world, 5.0f);
+    test_assert(ecs_has_id(world, e, tag));
+    test_flt(ecs_get_pair(world, e, Expires, tag)->time_left, 1.0f);
+
+    ecs_singleton_set(world, GameClock, { .scale = 0.5f });
+    ecs_progress(world, 1.0f);
+    test_assert(ecs_has_id(world, e, tag));
+    ecs_progress(world, 1.0f);
+    test_assert(!ecs_has_id(world, e, tag));
+
+    ecs_fini(world);
+}
+
+/** Pause the GameClock, as a gameplay system that pauses the game in the middle of a frame.
+ *
+ * @param it The iterator
+ */
+static void MovementPauseGame(
+    ecs_iter_t *it)
+{
+    ecs_singleton_set(it->world, GameClock, { .paused = true, .scale = 1 });
+}
+
+void Movement_game_clock_change_applies_next_frame(void) {
+    // engine_core/movement
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_singleton_set(world, ParallaxScroll, { 4 });
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Parallax, { .factor = 1, .wrap_min = -100, .wrap_span = 200 });
+    ecs_entity_t pause = ecs_system(world, {
+        .phase = EcsPreUpdate,
+        .immediate = true,
+        .callback = MovementPauseGame
+    });
+
+    ecs_progress(world, 1.0f);
+    test_assert(ecs_singleton_get(world, GameClock)->paused);
+    test_flt(ecs_get(world, e, Position)->x, -4);
+    test_flt(ecs_singleton_get(world, GameTime)->delta_time, 1);
+    test_flt(ecs_singleton_get(world, GameTime)->time, 1);
+
+    ecs_enable(world, pause, false);
+    ecs_progress(world, 1.0f);
+    test_flt(ecs_get(world, e, Position)->x, -4);
+    test_flt(ecs_singleton_get(world, GameTime)->delta_time, 0);
+    test_flt(ecs_singleton_get(world, GameTime)->time, 1);
+
+    ecs_fini(world);
+}
+
+void Movement_follows_game_clock(void) {
+    // engine_core/movement
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t route = movement_line(world, 10, 0, 0);
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Velocity, {2, 0, 0});
+    ecs_set(world, e, AngularVelocity, {0, 1, 0});
+    ecs_entity_t f = ecs_new(world);
+    ecs_set(world, f, PathFollow, {.path = route, .speed = 2});
+
+    ecs_singleton_set(world, GameClock, { .paused = true, .scale = 1 });
+    ecs_progress(world, 1.0f);
+    test_flt(ecs_get(world, e, Position)->x, 0);
+    test_flt(ecs_get(world, e, Rotation)->y, 0);
+    test_flt(ecs_get(world, f, PathFollow)->distance, 0);
+    test_flt(ecs_get(world, f, Position)->x, 0);
+
+    ecs_singleton_set(world, GameClock, { .scale = 0.5f });
+    ecs_progress(world, 1.0f);
+    test_flt(ecs_get(world, e, Position)->x, 1);
+    test_flt(ecs_get(world, e, Rotation)->y, 0.5f);
+    test_flt(ecs_get(world, f, PathFollow)->distance, 1);
+    test_flt(ecs_get(world, f, Position)->x, 1);
+
+    ecs_fini(world);
+}
+
+void Movement_unscaled_time_ignores_game_clock(void) {
+    // engine_core/movement
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t route = movement_line(world, 10, 0, 0);
+    ecs_singleton_set(world, ParallaxScroll, { 4 });
+    ecs_entity_t e = ecs_new(world);
+    ecs_add_id(world, e, UnscaledTime);
+    ecs_set(world, e, Velocity, {2, 0, 0});
+    ecs_set(world, e, AngularVelocity, {0, 1, 0});
+    ecs_entity_t f = ecs_new(world);
+    ecs_add_id(world, f, UnscaledTime);
+    ecs_set(world, f, PathFollow, {.path = route, .speed = 2});
+    ecs_entity_t s = ecs_new(world);
+    ecs_add_id(world, s, UnscaledTime);
+    ecs_set(world, s, Parallax, { .factor = 1, .wrap_min = -100, .wrap_span = 200 });
+    ecs_entity_t game = ecs_new(world);
+    ecs_set(world, game, Velocity, {2, 0, 0});
+
+    ecs_singleton_set(world, GameClock, { .paused = true, .scale = 1 });
+    ecs_progress(world, 1.0f);
+    test_flt(ecs_get(world, e, Position)->x, 2);
+    test_flt(ecs_get(world, e, Rotation)->y, 1);
+    test_flt(ecs_get(world, f, PathFollow)->distance, 2);
+    test_flt(ecs_get(world, s, Position)->x, -4);
+    test_flt(ecs_get(world, game, Position)->x, 0);
+
+    ecs_singleton_set(world, GameClock, { .scale = 0.5f });
+    ecs_progress(world, 1.0f);
+    test_flt(ecs_get(world, e, Position)->x, 4);
+    test_flt(ecs_get(world, e, Rotation)->y, 2);
+    test_flt(ecs_get(world, f, PathFollow)->distance, 4);
+    test_flt(ecs_get(world, s, Position)->x, -8);
+    test_flt(ecs_get(world, game, Position)->x, 1);
+
+    ecs_fini(world);
+}
+
+/** Speed the scroll up, as a gameplay system that speeds the run up.
+ *
+ * @param it The iterator
+ */
+static void MovementSpeedUp(
+    ecs_iter_t *it)
+{
+    ecs_singleton_set(it->world, ParallaxScroll, { 8 });
+}
+
+void Movement_parallax_speed_applies_same_frame(void) {
+    // engine_core/movement
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_singleton_set(world, ParallaxScroll, { 4 });
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Parallax, { .factor = 1, .wrap_min = -100, .wrap_span = 200 });
+    ecs_system(world, {
+        .phase = EcsOnUpdate,
+        .query.terms = {
+            { .id = ecs_id(ParallaxScroll), .src.id = ecs_id(ParallaxScroll), .inout = EcsOut }
+        },
+        .callback = MovementSpeedUp
+    });
+
+    ecs_progress(world, 1.0f);
+    test_flt(ecs_get(world, e, Position)->x, -8);
+
+    ecs_fini(world);
+}

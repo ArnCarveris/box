@@ -17,7 +17,12 @@ using box.app
 using box.surface
 
 $ {
-  Scene: {shader_features: {Extended: {transmission: true}}}
+  Scene: {}
+}
+
+shaders {
+  plain { MeshShader: {} }
+  glass { MeshShader: {transmission: true} }
 }
 
 window {

@@ -33,6 +33,8 @@ typedef struct box_texture_t {
                              *   changed under the same handle */
     bool sent;              /**< The current backend has the image under handle */
     bool queued;            /**< The entity is in the list of textures to send */
+    uint32_t request;       /**< Serial of the newest load of the entity: an image of a
+                             *   generation for an older one is dropped */
     struct box_texture_graph_t *graph; /**< Last graph its TextureGraph compiled to, NULL
                              *   before the first build that succeeded */
     ecs_vec_t reached;      /**< ecs_entity_t, the entities the last build of its TextureGraph
@@ -53,7 +55,36 @@ typedef struct box_texture_t {
                              *   not arrive, counted in the registry */
     uint32_t graph_outcome; /**< Serial of the last graph whose outcome the current backend
                              *   reported, 0 for none: it reports a serial once */
+    bool graph_cached;      /**< The image of its graph was read from the file of the graph and
+                             *   sent as pixels in the format of the graph: the backend does
+                             *   not have the graph */
+    struct box_texture_cache_entry_t *cache; /**< File of the image of its graph, NULL when
+                             *   the image of the graph is not kept in a file */
 } box_texture_t;
+
+/** A node of a graph as the CPU function of its kind sees it: whole images of double values,
+ * row by row, a Scalar with one value per texel and a Vector with four */
+typedef struct box_texture_cpu_node_t {
+    int32_t width;              /**< Width of the image */
+    int32_t height;             /**< Height of the image */
+    const uint8_t *params;      /**< Parameter bytes of the node */
+    int32_t param_size;         /**< Bytes of the parameters of its kind before the constants of
+                                 *   its inputs */
+    const double *inputs[BOX_TEXTURE_NODE_INPUTS]; /**< Value of the node of each input, NULL
+                                 *   for the constant of the input in params */
+    int32_t channels[BOX_TEXTURE_NODE_INPUTS]; /**< Values per texel of each input node, 1 for
+                                 *   a Scalar and 4 for a Vector */
+    double *out;                /**< Receives the value of the node */
+    int32_t out_channels;       /**< Values per texel of out */
+} box_texture_cpu_node_t;
+
+/** Evaluate a node over the whole image on the CPU, in double precision.
+ *
+ * @param node The node, its inputs and its output
+ * @return Why it cannot be evaluated, freed with ecs_os_free, NULL on success
+ */
+typedef char* (*box_texture_node_cpu_t)(
+    const box_texture_cpu_node_t *node);
 
 /** A node kind of the registry, see box_texture_node_register */
 typedef struct box_texture_node_kind_t {
@@ -93,6 +124,8 @@ typedef struct box_texture_node_kind_t {
     int32_t window_size;        /**< vec4 elements window writes */
     box_texture_node_reach_t reach; /**< Reach of a node on DomainWorld, NULL for one texel per
                                  *   pass */
+    box_texture_node_cpu_t cpu; /**< Evaluates a node on the CPU, NULL for a kind the CPU does
+                                 *   not evaluate */
     bool sent;                  /**< The current backend has the kind */
 } box_texture_node_kind_t;
 
@@ -228,6 +261,14 @@ typedef struct box_textures_t {
                                  *   TextureReadback or image changed or its readback is in
                                  *   flight */
     int32_t previews;           /**< Entities with a TextureNodePreview */
+    ecs_map_t cache_dirs;       /**< Hash of the path of a cache folder to its
+                                 *   box_texture_cache_dir_t */
+    ecs_map_t cache_written;    /**< Hash of the path and the script code of the image files
+                                 *   written or being written */
+    box_job_group_t cache_writes; /**< Job group of the writes of the image files */
+    uint64_t cache_prelude;     /**< Hash of the shared code of the graph stages, 0 before it
+                                 *   was read */
+    uint32_t cache_ticket;      /**< Number of the next readback of an image to write */
 } box_textures_t;
 
 /** Singleton that holds the registry of a world */
@@ -250,27 +291,86 @@ typedef struct TexturePixels {
 /** Component id of TexturePixels */
 extern ECS_COMPONENT_DECLARE(TexturePixels);
 
-/** What a generation job makes: a TextureGen with its source resolved and its size capped */
-typedef struct box_texture_gen_t {
-    int32_t width;              /**< Width of the result */
-    int32_t height;             /**< Height of the result */
-    int32_t seed;               /**< Seed of the height field */
-    TextureGenLayer *layers;    /**< Layers of the height field */
-    int32_t layer_count;        /**< Number of layers */
-    TextureGenOutput output;    /**< What is stored */
-    TextureGenKey *colors;      /**< Color ramp of GenAlbedo */
-    int32_t color_count;        /**< Number of keys of the ramp */
-    float strength;             /**< Steepness of GenNormal */
-    rgb *palette;               /**< Colors of the tones of GenAlbedo, NULL without */
-    int32_t palette_count;      /**< Number of colors of the palette */
-    int32_t palette_layer;      /**< Layer whose tone picks the palette color */
-} box_texture_gen_t;
+/** Node of a graph lowered from a TextureGen that tints a color by the palette color of a tone,
+ * as GenAlbedo does: each display encoded channel of the color in 8 bits times the channel of
+ * the palette color, in 8 bits. Evaluated on the CPU only. */
+typedef struct TexPalette {
+    ecs_entity_t color;     /**< Vector color node, 0 for color_value */
+    ecs_entity_t tone;      /**< Scalar node of the tone level, tone / (tones - 1) as TexBlocks
+                             *   gives it, 0 for tone_value */
+    vec4 color_value;       /**< Linear color without a node */
+    float tone_value;       /**< Tone level without a node */
+    int32_t tones;          /**< Tones of the level, the tone is 0 with fewer than two */
+    ecs_vec_t colors;       /**< rgb, display encoded color of a tone: colors[tone % count], the
+                             *   color unchanged without colors */
+} TexPalette;
+
+/** Component id of TexPalette */
+extern ECS_COMPONENT_DECLARE(TexPalette);
+
+/** Node of a graph lowered from a TextureGen whose Scalar value is its input scaled to span 0..1
+ * over the whole image, (input - min) / (max - min) in single precision, 0.5 where the input is
+ * flat. Evaluated on the CPU only. */
+typedef struct TexRescale {
+    ecs_entity_t input;     /**< Scalar input node, 0 for input_value */
+    float input_value;      /**< Value of input without a node */
+} TexRescale;
+
+/** Component id of TexRescale */
+extern ECS_COMPONENT_DECLARE(TexRescale);
+
+/** Node of a graph lowered from a TextureGen whose Scalar value is the noise of a GenNoise layer
+ * of the same parameters, at the texels of the image. Evaluated on the CPU only. */
+typedef struct TexTiledNoise {
+    float frequency;        /**< As TextureGenLayer.frequency */
+    int32_t octaves;        /**< As TextureGenLayer.octaves */
+    float lacunarity;       /**< As TextureGenLayer.lacunarity */
+    float gain;             /**< As TextureGenLayer.gain */
+    int32_t seed;           /**< As TextureGen.seed */
+    int32_t layer_seed;     /**< As TextureGenLayer.seed */
+} TexTiledNoise;
+
+/** Component id of TexTiledNoise */
+extern ECS_COMPONENT_DECLARE(TexTiledNoise);
+
+/** Node of a graph lowered from a TextureGen with the cells of a GenCells layer of the same
+ * parameters at the texels of the image: (value, id, tone / (tones - 1), 0), as TexBlocks has
+ * them. Evaluated on the CPU only. */
+typedef struct TexTiledCells {
+    int32_t count;          /**< As TextureGenLayer.count */
+    float squash;           /**< As TextureGenLayer.squash */
+    float edge;             /**< As TextureGenLayer.edge */
+    TextureGenDistance distance; /**< As TextureGenLayer.distance */
+    int32_t tones;          /**< As TextureGenLayer.tones */
+    int32_t seed;           /**< As TextureGen.seed */
+    int32_t layer_seed;     /**< As TextureGenLayer.seed */
+} TexTiledCells;
+
+/** Component id of TexTiledCells */
+extern ECS_COMPONENT_DECLARE(TexTiledCells);
+
+/** Register the node kinds of the graphs lowered from a TextureGen that the CPU evaluates only:
+ * TexPalette, TexRescale, TexTiledNoise and TexTiledCells, and give TexBlocks its CPU function.
+ *
+ * @param world The world
+ */
+void box_texture_gen_kinds_register(
+    ecs_world_t *world);
 
 /** A decode that runs on a worker: what to load and what came out */
 typedef struct box_texture_job_t {
     ecs_entity_t entity;        /**< Texture entity */
     char *path;                 /**< Image file */
-    box_texture_gen_t *gen;     /**< What to generate instead of decoding a file, or NULL */
+    box_texture_graph_t *graph; /**< Graph TextureGens of one field lowered to, evaluated on
+                                 *   the CPU instead of decoding a file, NULL for a decode;
+                                 *   owned */
+    struct box_texture_cpu_step_t *steps; /**< CPU function of each node of graph, owned */
+    int32_t output_count;       /**< Images of graph, one per texture entity in entities */
+    struct box_texture_cpu_output_t *outputs; /**< The node of each image of graph, receives
+                                 *   its pixels, owned */
+    ecs_entity_t *entities;     /**< Texture entity of each image of graph, owned */
+    uint32_t *requests;         /**< box_texture_t.request of each of those entities when the
+                                 *   job was made, owned */
     box_job_file_t file;        /**< The file the decode found */
     int32_t request_width;      /**< Requested width, 0 for the source width */
     int32_t request_height;     /**< Requested height, 0 for the source height */
@@ -283,7 +383,8 @@ typedef struct box_texture_job_t {
                                  *   one, NULL on failure */
     int32_t width;              /**< Width of the result */
     int32_t height;             /**< Height of the result */
-    char *error;                /**< Why the decode failed, NULL on success */
+    char *error;                /**< Why the decode or the evaluation failed, NULL on
+                                 *   success */
 } box_texture_job_t;
 
 /** Create what the decodes of every world share, once per process on the main thread.
@@ -342,13 +443,49 @@ float* box_texture_decode_float(
     char **file,
     box_file_stamp_t *stamp);
 
-/** Generate the image of a job with a gen on a worker thread: RGBA8 pixels for GenAlbedo and
- * GenNormal, R8 pixels for GenHeight.
+/** Evaluate the graph of a job that TextureGens lowered to on a worker thread: RGBA8 pixels
+ * for GenAlbedo and GenNormal, R8 pixels for GenHeight.
  *
- * @param job The job, receives the pixels
+ * @param job The job, its outputs receive the pixels, or it receives the error
  */
 void box_texture_generate(
     box_texture_job_t *job);
+
+/** Check a TextureGen against the layers of its field before it is lowered.
+ *
+ * @param gen The TextureGen
+ * @param field The TextureGen with the layers, gen or its source
+ * @return Why it cannot be lowered, freed with ecs_os_free, NULL when it can
+ */
+char* box_texture_gen_check(
+    const TextureGen *gen,
+    const TextureGen *field);
+
+/** Lower the TextureGens of one field to a compiled graph the CPU evaluates: per layer the
+ * pattern node with its value, id and tone weighted, combined by the op of the layer from 0, and
+ * a TexRescale of the sum, the height field they share. Per TextureGen its output: the height,
+ * a TexRamp of it tinted by a TexPalette for GenAlbedo, or a TexNormal of it for GenNormal.
+ *
+ * The graph gives the bytes the layers, ramp, palette and normal map of TextureGen describe.
+ *
+ * @param world The world
+ * @param t The registry
+ * @param field The TextureGen with the layers
+ * @param gens The TextureGens whose layers are those of field, checked by
+ * box_texture_gen_check
+ * @param count Number of TextureGens
+ * @param outputs Receives the node of the image of each TextureGen
+ * @param error Receives why it cannot be lowered, freed with ecs_os_free, NULL on success
+ * @return The compiled graph, owned by the caller, NULL on failure
+ */
+box_texture_graph_t* box_texture_gen_lower(
+    ecs_world_t *world,
+    box_textures_t *t,
+    const TextureGen *field,
+    const TextureGen *const *gens,
+    int32_t count,
+    int32_t *outputs,
+    char **error);
 
 /** Fill the raw value, id and tone of one layer, before its amount, for every pixel.
  *
@@ -370,65 +507,17 @@ void box_texture_gen_pattern(
     float *id,
     int32_t *tone);
 
-/** Fill the height field of a generator: its layers combined and scaled to span 0..1, 0.5
- * where they are flat.
+/** Drop the load in flight of a texture: the completion of its decode is skipped and a
+ * generation for it made before keeps its image.
  *
- * @param gen The generator
- * @param height Receives width * height values row by row from the top
- * @param tone Receives the tone of each pixel in the layer palette_layer, which takes one tone
- * per palette color when it has no tones; 0 everywhere when that layer does not exist. May be
- * NULL
+ * @param world The world or a stage
+ * @param t The registry
+ * @param e The texture entity
  */
-void box_texture_gen_height(
-    const box_texture_gen_t *gen,
-    float *height,
-    int32_t *tone);
-
-/** Map a height field through a color ramp into opaque RGBA8 pixels, linearly between the
- * display encoded keys; gray without keys. With a palette the ramp color, white without keys,
- * is multiplied per channel by the palette color of the tone of the pixel, a * b / 255.
- *
- * @param height The heights, 0..1
- * @param count Number of pixels
- * @param keys The keys in order of position
- * @param key_count Number of keys
- * @param tone The tone of each pixel, not negative; may be NULL without a palette
- * @param palette Display encoded color per tone, palette[tone % palette_count]
- * @param palette_count Number of colors of the palette, 0 for none
- * @param rgba Receives four bytes per pixel
- */
-void box_texture_gen_albedo(
-    const float *height,
-    int32_t count,
-    const TextureGenKey *keys,
-    int32_t key_count,
-    const int32_t *tone,
-    const rgb *palette,
-    int32_t palette_count,
-    uint8_t *rgba);
-
-/** Make a tangent space normal map from a height field by central differences across the
- * wrap, green up the image: a field rising down the image tilts the normals up it.
- *
- * @param height The heights row by row from the top
- * @param width Width in pixels
- * @param h Height in pixels
- * @param strength Steepness, see TextureGen.strength, 0 for flat
- * @param rgba Receives four bytes per pixel, (128, 128, 255, 255) where flat
- */
-void box_texture_gen_normal(
-    const float *height,
-    int32_t width,
-    int32_t h,
-    float strength,
-    uint8_t *rgba);
-
-/** Free a generation description.
- *
- * @param gen The description, may be NULL
- */
-void box_texture_gen_free(
-    box_texture_gen_t *gen);
+void box_texture_cancel(
+    ecs_world_t *world,
+    box_textures_t *t,
+    ecs_entity_t e);
 
 /** Get the registry entry of a texture entity.
  *
@@ -550,6 +639,173 @@ void box_texture_window_lattice(
     int32_t octaves,
     uint32_t *out);
 
+/** Register a node kind with a function that evaluates its nodes on the CPU. Without a WGSL
+ * function in desc the kind is evaluated on the CPU only: it is not reflected in a
+ * TextureNodeKind nor sent to the backend, and a TextureGraph with one of its nodes fails.
+ *
+ * @param world The world
+ * @param desc The kind
+ * @param cpu Its CPU function
+ * @return The id of the kind, 0 when the description is invalid
+ */
+int32_t box_texture_node_register_cpu(
+    ecs_world_t *world,
+    const box_texture_node_desc_t *desc,
+    box_texture_node_cpu_t cpu);
+
+/** Give the built in node kinds the CPU evaluates their CPU function: TexConstant, TexSplit,
+ * TexAdd, TexMultiply, TexDivide, TexMax, TexFloor, TexRamp and TexNormal.
+ *
+ * @param t The registry, with the built in kinds registered
+ */
+void box_texture_cpu_register(
+    box_textures_t *t);
+
+/** Get a value an input of a node evaluated on the CPU reads at a texel: a channel of its input
+ * node, a Scalar node broadcast to every channel, or of the constant of the input.
+ *
+ * @param node The node
+ * @param input Index of the input
+ * @param texel Index of the texel, row by row
+ * @param channel Channel, 0 to 3
+ * @return The value
+ */
+double box_texture_cpu_input(
+    const box_texture_cpu_node_t *node,
+    int32_t input,
+    int32_t texel,
+    int32_t channel);
+
+/** Store a value in 0..1 as a byte, as the images of the CPU evaluation store it.
+ *
+ * @param v The value
+ * @return floor(255 v + 0.5), clamped to 0..255
+ */
+uint8_t box_texture_cpu_byte(
+    double v);
+
+/** Decode a display encoded value in 0..1 to linear light, as box_texgraph_linear.
+ *
+ * @param v The value, clamped to 0..1
+ * @return The linear value
+ */
+double box_texture_cpu_linear(
+    double v);
+
+/** Encode a linear value in 0..1 for display, as box_texgraph_srgb.
+ *
+ * @param v The value, clamped to 0..1
+ * @return The display encoded value
+ */
+double box_texture_cpu_srgb(
+    double v);
+
+/** What the CPU functions of the nodes of a graph are, taken on the main thread for an
+ * evaluation on a worker */
+typedef struct box_texture_cpu_step_t {
+    box_texture_node_cpu_t cpu; /**< CPU function of the kind of the node */
+    int32_t param_size;         /**< param_size of the kind of the node */
+} box_texture_cpu_step_t;
+
+/** An image a CPU evaluation of a graph stores */
+typedef struct box_texture_cpu_output_t {
+    int32_t node;               /**< Index of the node whose value it stores */
+    TextureGraphFormat format;  /**< GraphColor or GraphLinear of a Vector, or GraphSingle */
+    uint8_t *pixels;            /**< Receives the RGBA8 rows, R8 for GraphSingle, owned */
+} box_texture_cpu_output_t;
+
+/** A compiled graph being built from node values instead of node entities */
+typedef struct box_texture_graph_build_t box_texture_graph_build_t;
+
+/** Start building a compiled graph on DomainPlane from node values, as a TextureGen lowers.
+ *
+ * @param world The world
+ * @param t The registry
+ * @return The build, ended with box_texture_graph_make_end
+ */
+box_texture_graph_build_t* box_texture_graph_make(
+    ecs_world_t *world,
+    box_textures_t *t);
+
+/** Append a node to a graph being built, after its input nodes.
+ *
+ * @param b The build
+ * @param component The node component, of a registered kind
+ * @param value The node value, whose entity members are ignored
+ * @param inputs Index of the node of each input, -1 for its constant; NULL for none
+ * @return Index of the node
+ */
+int32_t box_texture_graph_make_node(
+    box_texture_graph_build_t *b,
+    ecs_entity_t component,
+    const void *value,
+    const int32_t *inputs);
+
+/** Compile a graph being built, with the size, capped, and the format of a TextureGraph; its
+ * output is the last node. Frees the build.
+ *
+ * @param b The build
+ * @param graph The size and the format
+ * @param error Receives why a node is invalid, freed with ecs_os_free, NULL on success
+ * @return The compiled graph, owned by the caller, NULL on failure
+ */
+box_texture_graph_t* box_texture_graph_make_end(
+    box_texture_graph_build_t *b,
+    const TextureGraph *graph,
+    char **error);
+
+/** Evaluate one node on the CPU over images of its inputs, such as a TexNormal of a height.
+ *
+ * @param world The world
+ * @param t The registry
+ * @param component The node component, of a kind with a CPU function
+ * @param value The node value, whose entity members are ignored
+ * @param inputs Value of each input, NULL for the constant of the input; NULL for none
+ * @param channels Values per texel of each input, 1 or 4
+ * @param width Width of the images
+ * @param height Height of the images
+ * @param out Receives the value, four values per texel for a Vector node
+ * @return Why it cannot be evaluated, freed with ecs_os_free, NULL on success
+ */
+char* box_texture_cpu_node_eval(
+    ecs_world_t *world,
+    box_textures_t *t,
+    ecs_entity_t component,
+    const void *value,
+    const double *const *inputs,
+    const int32_t *channels,
+    int32_t width,
+    int32_t height,
+    double *out);
+
+/** Take the CPU functions of the nodes of a compiled graph on the main thread.
+ *
+ * @param t The registry
+ * @param graph The graph
+ * @param steps Receives a step per node, freed with ecs_os_free, NULL on failure
+ * @return Why the graph cannot be evaluated on the CPU, freed with ecs_os_free, NULL on success
+ */
+char* box_texture_graph_cpu_steps(
+    const box_textures_t *t,
+    const box_texture_graph_t *graph,
+    box_texture_cpu_step_t **steps);
+
+/** Evaluate a compiled graph on DomainPlane on the CPU, on any thread, in double precision:
+ * every node over the whole image once, in order, each value freed after its last reader, and
+ * store the values of the outputs. The same graph gives the same bytes on every platform.
+ *
+ * @param graph The graph
+ * @param steps The CPU function of each node, see box_texture_graph_cpu_steps
+ * @param outputs The images to store, receive their pixels
+ * @param output_count Number of outputs
+ * @return Why it failed, freed with ecs_os_free, NULL on success
+ */
+char* box_texture_graph_cpu_eval(
+    const box_texture_graph_t *graph,
+    const box_texture_cpu_step_t *steps,
+    box_texture_cpu_output_t *outputs,
+    int32_t output_count);
+
 /** Register the math node kinds, one per operation: TexAdd, TexMultiply, TexRemap, ...
  *
  * @param world The world
@@ -576,6 +832,13 @@ void box_texture_flow_register(
  * @param world The world
  */
 void box_texture_erosion_register(
+    ecs_world_t *world);
+
+/** Register the TexFootprint and TexWindShadow node kinds.
+ *
+ * @param world The world
+ */
+void box_texture_ground_register(
     ecs_world_t *world);
 
 /** Register the built in node kinds.
@@ -789,5 +1052,160 @@ void box_textures_reload(
 uint32_t box_textures_anisotropy(
     const ecs_world_t *world,
     box_textures_t *t);
+
+/** The file that keeps the image of the graph of a texture (TextureGraphFiles) */
+typedef struct box_texture_cache_entry_t {
+    char *path;                 /**< The image file */
+    uint64_t key;               /**< Hash of what the graph computes its image from */
+    uint64_t source;            /**< Hash of the code of the script file that declares it */
+    uint32_t ticket;            /**< Ticket of the readback of the image to write, 0 for none */
+    bool write;                 /**< The file did not have the image: it is written once the
+                                 *   backend evaluated the graph */
+} box_texture_cache_entry_t;
+
+/** Give a texture a new image: queue it for the backend, set its Texture size and make its
+ * status Ready at the next revision.
+ *
+ * @param world The world or a stage
+ * @param t The registry
+ * @param tex The registry entry of the texture
+ * @param pixels The rows of the image, taken over
+ * @param width Width of the image
+ * @param height Height of the image
+ * @param single_channel Whether the rows are R8 instead of RGBA8
+ */
+void box_texture_accept(
+    ecs_world_t *world,
+    box_textures_t *t,
+    box_texture_t *tex,
+    uint8_t *pixels,
+    int32_t width,
+    int32_t height,
+    bool single_channel);
+
+/** Get the bytes of a texel of the image of a TextureGraph.
+ *
+ * @param format The format of the image
+ * @return 1 for GraphSingle, 8 for GraphHdr, 16 for GraphFloat4, else 4
+ */
+int32_t box_texture_graph_texel_size(
+    TextureGraphFormat format);
+
+/** Get the layout of the CPU copy of the image of a TextureGraph.
+ *
+ * @param format The format of the image
+ * @return The layout of its texels
+ */
+TextureReadbackFormat box_texture_graph_readback_format(
+    TextureGraphFormat format);
+
+/** Queue the compiled graph of a texture for the backend.
+ *
+ * @param t The registry
+ * @param tex The texture, with a graph
+ */
+void box_texture_graph_queue(
+    box_textures_t *t,
+    box_texture_t *tex);
+
+/** Send the graph of a texture whose image was read from its file to the backend, which then
+ * evaluates it: to read one of its nodes, or after its pixels are gone. The image stays until
+ * the evaluation replaces it.
+ *
+ * @param t The registry
+ * @param tex The texture
+ */
+void box_texture_graph_evaluate(
+    box_textures_t *t,
+    box_texture_t *tex);
+
+/** Start reading the image of the graph a texture just took from its file, when the image of the
+ * graph is kept in a file: the read gives the texture its image, or sends the graph to the
+ * backend when the file does not have it.
+ *
+ * @param world The world or a stage
+ * @param t The registry
+ * @param tex The texture, with its new graph
+ * @return Whether the read started; the graph is not queued for the backend then
+ */
+bool box_texture_cache_load(
+    ecs_world_t *world,
+    box_textures_t *t,
+    box_texture_t *tex);
+
+/** Write an image of a graph the backend read back for its file to the file, on a worker.
+ *
+ * @param world The world
+ * @param t The registry
+ * @param texture The texture entity
+ * @param ticket Ticket of the readback
+ * @param texels The texels of the image, taken when they are written
+ * @param width Width of the image
+ * @param height Height of the image
+ * @param format Layout of the texels
+ */
+void box_texture_cache_store(
+    ecs_world_t *world,
+    box_textures_t *t,
+    ecs_entity_t texture,
+    uint32_t ticket,
+    void **texels,
+    int32_t width,
+    int32_t height,
+    TextureReadbackFormat format);
+
+/** Free the file entry of a texture.
+ *
+ * @param entry The entry, may be NULL
+ */
+void box_texture_cache_free(
+    box_texture_cache_entry_t *entry);
+
+/** Create the state of the image files of a registry.
+ *
+ * @param t The registry
+ */
+void box_texture_caches_init(
+    box_textures_t *t);
+
+/** Free the state of the image files of a registry.
+ *
+ * @param t The registry
+ */
+void box_texture_caches_fini(
+    box_textures_t *t);
+
+/** Decode an image file in memory: a PNG into bytes, or a Radiance .hdr into floats.
+ *
+ * @param data The bytes of the file
+ * @param size Bytes of the file
+ * @param channels Channels per texel of the result, added or dropped as stb_image does
+ * @param hdr Whether the file is a Radiance .hdr, decoded into floats
+ * @param width Receives the width
+ * @param height Receives the height
+ * @return The texels row by row from the top, freed with ecs_os_free, NULL when the file is not
+ * of the kind or cannot be decoded
+ */
+void* box_texture_decode_memory(
+    const void *data,
+    int32_t size,
+    int32_t channels,
+    bool hdr,
+    int32_t *width,
+    int32_t *height);
+
+/** Decompress a zlib stream into a buffer of the size it decompresses to.
+ *
+ * @param data The stream
+ * @param size Bytes of the stream
+ * @param out Receives the bytes
+ * @param out_size Bytes the stream decompresses to
+ * @return Whether the stream decompressed to exactly out_size bytes
+ */
+bool box_texture_inflate(
+    const void *data,
+    int32_t size,
+    void *out,
+    int32_t out_size);
 
 #endif

@@ -872,6 +872,21 @@ void box_draws_material_pack(
         out->mapping_size = isfinite(size) && size > 0.0f ? size : 1.0f;
     }
 
+    if (material->mapping && material->mapping->mode == MappingFit) {
+        float size = material->mapping->size;
+        const TextureFit *fit = material->fit;
+        out->mapping = BOX_RENDER_MAPPING_FIT;
+        out->mapping_size = isfinite(size) && size > 0.0f ? size : 1.0f;
+        if (fit) {
+            out->mapping = BOX_RENDER_MAPPING_FIT_UV |
+                ((uint32_t)(fit->caps & 3u) << BOX_RENDER_MAPPING_CAPS_SHIFT) |
+                (box_draws_half(fit->cap_v * out->uv[1]) << 16);
+            out->mapping_size = fit->cap_u * out->uv[0];
+            out->uv[0] *= fit->wall_u;
+            out->uv[1] *= fit->wall_v;
+        }
+    }
+
     if (material->water && material->mapping && out->water_ripple_scale > 0.0f &&
         (material->mapping->mode == MappingWorld || material->mapping->mode == MappingFrame) &&
         (material->origin[0] != 0.0 || material->origin[2] != 0.0))
@@ -1129,40 +1144,6 @@ void box_draws_batch_tiles(
     }
 }
 
-/** Check whether a 3D shape fades out a removed material lobe its scene enables: Sheen,
- * ClearCoat, SpecularAnisotropy, DiffuseTransmission or Fresnel with on_remove.
- *
- * @param world The world
- * @param e The entity
- * @param features The scene features of its key
- * @return Whether one of those leaves
- */
-static bool box_draws_lobe_leaving(
-    const ecs_world_t *world,
-    ecs_entity_t e,
-    uint32_t features)
-{
-    static const struct {
-        uint32_t feature;
-        box_render_transition_component_t component;
-    } lobes[] = {
-        { BOX_RENDER_FEATURE_SHEEN, BOX_RENDER_TRANSITION_SHEEN },
-        { BOX_RENDER_FEATURE_CLEAR_COAT, BOX_RENDER_TRANSITION_CLEAR_COAT },
-        { BOX_RENDER_FEATURE_ANISOTROPY, BOX_RENDER_TRANSITION_ANISOTROPY },
-        { BOX_RENDER_FEATURE_DIFFUSE_TRANSMISSION, BOX_RENDER_TRANSITION_DIFFUSE_TRANSMISSION },
-        { BOX_RENDER_FEATURE_FRESNEL, BOX_RENDER_TRANSITION_FRESNEL }
-    };
-    const box_render_transitions_t *s = box_render_transitions_get(world);
-    bool result = false;
-    int32_t i;
-    for (i = 0; s && !result && i < (int32_t)(sizeof(lobes) / sizeof(lobes[0])); i ++) {
-        result = (features & lobes[i].feature) &&
-            box_render_transitions_leaving(world, s, e, lobes[i].component);
-    }
-
-    return result;
-}
-
 bool box_draws_distorted(
     const ecs_world_t *world,
     ecs_entity_t e,
@@ -1183,62 +1164,51 @@ done:
     return result;
 }
 
-/** Check whether a 3D shape draws with the extended mesh shader: its key is transmissive or
- * water, it has a PlanarReflection with Scene.planar_reflections or a material feature its scene
- * enables. Alpha tested, blended and TextureBlend shapes without those use the mesh shader.
- *
- * The query of the extended materials tells whether it has Sheen, ClearCoat, SpecularAnisotropy,
- * DiffuseTransmission or Fresnel; only a scene with some of those off checks which.
- *
- * A shape that fades out a removed one of those its scene enables, with on_remove, keeps the
- * extended mesh shader until the fade ends, so the fade renders in the same batch.
- *
- * @param world The world
- * @param d The state
- * @param e The entity
- * @param key Its key, with every field but the pipeline set
- * @return Whether it draws with BOX_RENDER_SHADER_MESH_EXTENDED
- */
-static bool box_draws_extended(
+uint32_t box_draws_shading_request(
     const ecs_world_t *world,
     const box_render_draws_t *d,
-    ecs_entity_t e,
-    const box_draw_key_t *key)
+    ecs_entity_t e)
 {
-    const uint32_t lobes = BOX_RENDER_FEATURE_SHEEN | BOX_RENDER_FEATURE_CLEAR_COAT |
-        BOX_RENDER_FEATURE_ANISOTROPY | BOX_RENDER_FEATURE_DIFFUSE_TRANSMISSION |
-        BOX_RENDER_FEATURE_FRESNEL;
-    uint32_t f = key->features;
-    bool result = key->transmissive || key->water ||
-        ((f & BOX_RENDER_FEATURE_PLANAR) && ecs_get(world, e, PlanarReflection) != NULL);
-    const TextureMapping *mapping = result || !(f & BOX_RENDER_FEATURE_TRIPLANAR)
-        ? NULL : ecs_get(world, e, TextureMapping);
+    static const struct {
+        uint32_t feature;
+        box_render_transition_component_t component;
+    } leaving[] = {
+        { BOX_RENDER_FEATURE_SHEEN, BOX_RENDER_TRANSITION_SHEEN },
+        { BOX_RENDER_FEATURE_CLEAR_COAT, BOX_RENDER_TRANSITION_CLEAR_COAT },
+        { BOX_RENDER_FEATURE_ANISOTROPY, BOX_RENDER_TRANSITION_ANISOTROPY },
+        { BOX_RENDER_FEATURE_DIFFUSE_TRANSMISSION, BOX_RENDER_TRANSITION_DIFFUSE_TRANSMISSION },
+        { BOX_RENDER_FEATURE_FRESNEL, BOX_RENDER_TRANSITION_FRESNEL }
+    };
+    const box_render_transitions_t *s = box_render_transitions_get(world);
+    const TextureMapping *mapping = ecs_get(world, e, TextureMapping);
+    uint32_t result = ecs_get(world, e, PlanarReflection) ? BOX_RENDER_FEATURE_PLANAR : 0u;
     ecs_iter_t it;
-    if (mapping && mapping->mode != MappingUv && isfinite(mapping->blend) &&
+    int32_t i;
+    if (mapping && mapping->mode != MappingUv && mapping->mode != MappingFit &&
+        isfinite(mapping->blend) &&
         mapping->blend >= 0.5f / 65535.0f)
     {
-        result = true;
-    }
-
-    if (result || !(f & lobes)) {
-        goto done;
+        result |= BOX_RENDER_FEATURE_TRIPLANAR;
     }
 
     if (ecs_query_has_table(d->extended, ecs_get_table(world, e), &it)) {
         ecs_iter_fini(&it);
-        result = (f & lobes) == lobes ||
-            ((f & BOX_RENDER_FEATURE_SHEEN) && ecs_get(world, e, Sheen)) ||
-            ((f & BOX_RENDER_FEATURE_CLEAR_COAT) && ecs_get(world, e, ClearCoat)) ||
-            ((f & BOX_RENDER_FEATURE_ANISOTROPY) && ecs_get(world, e, SpecularAnisotropy)) ||
-            ((f & BOX_RENDER_FEATURE_DIFFUSE_TRANSMISSION) &&
-                ecs_get(world, e, DiffuseTransmission)) ||
-            ((f & BOX_RENDER_FEATURE_FRESNEL) && ecs_get(world, e, Fresnel));
+        result |= ecs_get(world, e, Sheen) ? BOX_RENDER_FEATURE_SHEEN : 0u;
+        result |= ecs_get(world, e, ClearCoat) ? BOX_RENDER_FEATURE_CLEAR_COAT : 0u;
+        result |= ecs_get(world, e, SpecularAnisotropy) ? BOX_RENDER_FEATURE_ANISOTROPY : 0u;
+        result |= ecs_get(world, e, DiffuseTransmission)
+            ? BOX_RENDER_FEATURE_DIFFUSE_TRANSMISSION : 0u;
+        result |= ecs_get(world, e, Fresnel) ? BOX_RENDER_FEATURE_FRESNEL : 0u;
     }
 
-    if (!result) {
-        result = box_draws_lobe_leaving(world, e, f);
+    for (i = 0; s && i < (int32_t)(sizeof(leaving) / sizeof(leaving[0])); i ++) {
+        if (!(result & leaving[i].feature) &&
+            box_render_transitions_leaving(world, s, e, leaving[i].component))
+        {
+            result |= leaving[i].feature;
+        }
     }
-done:
+
     return result;
 }
 
@@ -1247,31 +1217,6 @@ bool box_draws_terrain(
     ecs_entity_t e)
 {
     return ecs_id(Terrain) && ecs_has(world, e, Terrain);
-}
-
-uint32_t box_draws_features(
-    const ecs_world_t *world,
-    ecs_entity_t e,
-    ecs_entity_t scene)
-{
-    return box_draws_terrain(world, e) ? box_render_terrain_features(world, scene)
-        : box_render_scene_features(world, scene);
-}
-
-uint32_t box_draws_shader(
-    const ecs_world_t *world,
-    const box_render_draws_t *d,
-    ecs_entity_t e,
-    const box_draw_key_t *key)
-{
-    uint32_t result = BOX_RENDER_SHADER_MESH;
-    if (box_draws_terrain(world, e)) {
-        result = BOX_RENDER_SHADER_TERRAIN;
-    } else if (box_draws_extended(world, d, e, key)) {
-        result = BOX_RENDER_SHADER_MESH_EXTENDED;
-    }
-
-    return result;
 }
 
 /** Clamp a float to a range, a value that is not finite to a fallback.
@@ -1304,10 +1249,46 @@ void box_draws_blend_world(
         ? box_draws_layer_clamp(blend->strata_tint, 0.0f, 1.0f, 0.0f) : 0.0f;
 }
 
+/** Pack the window of the mask of a layer that is a TextureGraph on DomainWorld: the factors and
+ * offsets that turn a local x and z into its UVs, at texel centers.
+ *
+ * @param world The world
+ * @param mask The mask texture entity
+ * @param origin The render origin
+ * @param out The values of the layer
+ */
+static void box_draws_layer_window(
+    const ecs_world_t *world,
+    ecs_entity_t mask,
+    const double *origin,
+    box_render_texture_layer_t *out)
+{
+    const TextureGraph *g = mask ? ecs_get(world, mask, TextureGraph) : NULL;
+    if (!g || g->domain != DomainWorld) {
+        goto done;
+    }
+
+    double w = g->width > 1 ? g->width : 512;
+    double h = g->height > 1 ? g->height : w;
+    double width = isfinite(g->window.width) && g->window.width > 0
+        ? g->window.width : w - 1;
+    double depth = isfinite(g->window.depth) && g->window.depth > 0
+        ? g->window.depth : width / (w - 1) * (h - 1);
+    double su = (w - 1) / (width * w), sv = (h - 1) / (depth * h);
+    out->flags[0] |= BOX_RENDER_LAYER_WINDOW;
+    out->window[0] = (float)su;
+    out->window[1] = (float)sv;
+    out->window[2] = (float)((origin[0] - g->window.x) * su + 0.5 / w);
+    out->window[3] = (float)((origin[2] - g->window.z) * sv + 0.5 / h);
+done:
+    return;
+}
+
 void box_draws_layer_pack(
     const ecs_world_t *world,
     ecs_entity_t e,
     double time,
+    const double *origin,
     box_render_texture_layer_t *out)
 {
     const TextureLayer *l = ecs_get(world, e, TextureLayer);
@@ -1373,9 +1354,9 @@ void box_draws_layer_pack(
         (textures && textures->orm ? BOX_RENDER_LAYER_HAS_ORM : 0u) |
         (textures && textures->normal ? BOX_RENDER_LAYER_HAS_NORMAL : 0u) |
         (l->mask ? BOX_RENDER_LAYER_HAS_MASK : 0u) |
-        (mapping && mapping->mode == MappingUv ? BOX_RENDER_LAYER_UV : 0u);
-    double origin[3];
-    box_render_origin(world, origin);
+        (mapping && mapping->mode == MappingUv ? BOX_RENDER_LAYER_UV : 0u) |
+        (l->repeat ? BOX_RENDER_LAYER_REPEAT : 0u) |
+        (l->above_ground ? BOX_RENDER_LAYER_GROUND : 0u);
     if (!(out->flags[0] & BOX_RENDER_LAYER_UV)) {
         box_render_origin_mapping(origin, out->material[2], out->transform[0],
             out->transform[1], out->origin);
@@ -1384,10 +1365,13 @@ void box_draws_layer_pack(
     }
 
     if (isfinite(l->altitude) && isfinite(l->altitude_fade) && l->altitude_fade != 0.0f) {
-        float altitude = (float)((double)l->altitude - origin[1]);
+        float altitude = l->above_ground
+            ? l->altitude : (float)((double)l->altitude - origin[1]);
         ecs_os_memcpy(&out->flags[1], &altitude, ECS_SIZEOF(float));
         ecs_os_memcpy(&out->flags[2], &l->altitude_fade, ECS_SIZEOF(float));
     }
+
+    box_draws_layer_window(world, l->mask, origin, out);
 done:
     return;
 }
@@ -1404,26 +1388,18 @@ bool box_draws_key_layered(
     return result;
 }
 
-void box_draws_batch_layers(
-    box_render_packet_t *p,
+void box_draws_layers_pack(
     const box_render_draws_t *d,
-    const box_draw_batch_t *b,
-    box_render_batch_t *out)
+    const ecs_entity_t *layers,
+    box_render_texture_layers_t *r)
 {
-    uint32_t offset = 0;
     int32_t k;
-    if (!box_draws_key_layered(&b->key) || !d->world) {
-        goto done;
-    }
-
-    box_render_texture_layers_t *r = box_render_packet_reserve(p,
-        (uint32_t)sizeof(box_render_texture_layers_t), &offset);
     ecs_os_memset_t(r, 0, box_render_texture_layers_t);
     r->count = 1;
     r->quality = d->textures && d->textures->quality
         ? (uint32_t)d->textures->quality : BOX_TEXTURE_QUALITY_DEFAULT;
     for (k = 0; k < BOX_RENDER_LAYERS; k ++) {
-        ecs_entity_t layer = b->key.layers[k];
+        ecs_entity_t layer = layers[k];
         if (!layer || !ecs_is_alive(d->world, layer) || !ecs_has(d->world, layer, TextureLayer)) {
             continue;
         }
@@ -1432,7 +1408,8 @@ void box_draws_batch_layers(
         const TextureLayer *l = ecs_get(d->world, layer, TextureLayer);
         r->entities[k] = layer;
         r->count = (uint32_t)k + 1;
-        box_draws_layer_pack(d->world, layer, d->materials.time, &r->values[k]);
+        box_draws_layer_pack(d->world, layer, d->materials.time, d->origin,
+            &r->values[k]);
         if (textures) {
             r->maps[k][BOX_RENDER_LAYER_ALBEDO] = box_draws_texture_handle(d, textures->albedo);
             r->maps[k][BOX_RENDER_LAYER_ORM] = box_draws_texture_handle(d, textures->orm);
@@ -1441,11 +1418,6 @@ void box_draws_batch_layers(
 
         r->maps[k][BOX_RENDER_LAYER_MASK] = box_draws_texture_handle(d, l->mask);
     }
-
-    out->texture_layers = true;
-    out->layers = offset;
-done:
-    return;
 }
 
 void box_draws_batch_record(
@@ -1455,6 +1427,7 @@ void box_draws_batch_record(
 {
     out->scene = b->key.scene;
     out->pipeline = b->key.pipeline;
+    out->depth = b->key.depth;
     out->features = b->key.features;
     out->blend = b->key.blend;
     out->back_face = b->key.back_face;

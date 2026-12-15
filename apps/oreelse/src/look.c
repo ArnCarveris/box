@@ -16,61 +16,24 @@
 #include "game.h"
 #include <math.h>
 
-/** Set a float when it differs.
- *
- * @param value The value
- * @param next The value to set
- * @return Whether the value changed
- */
-static bool ore_look_float(
-    float *value,
-    float next)
-{
-    bool result = *value != next;
-    *value = next;
-
-    return result;
-}
-
-/** Set an integer when it differs.
- *
- * @param value The value
- * @param next The value to set
- * @return Whether the value changed
- */
-static bool ore_look_i32(
-    int32_t *value,
-    int32_t next)
-{
-    bool result = *value != next;
-    *value = next;
-
-    return result;
-}
-
 /** Turn the entries of an effect in the effects of a view on or off.
  *
  * @param view The view
  * @param effect The effect entity, 0 for none
  * @param enabled Whether the effect runs
- * @return Whether an entry changed
  */
-static bool ore_look_effect(
+static void ore_look_effect(
     View *view,
     ecs_entity_t effect,
     bool enabled)
 {
     ViewEffect *effects = ecs_vec_first_t(&view->effects, ViewEffect);
     int32_t i, count = ecs_vec_count(&view->effects);
-    bool result = false;
     for (i = 0; effect && i < count; i ++) {
-        if (effects[i].effect == effect && effects[i].enabled != enabled) {
+        if (effects[i].effect == effect) {
             effects[i].enabled = enabled;
-            result = true;
         }
     }
-
-    return result;
 }
 
 /** Get the tier of OreQuality and the settings of the tiers.
@@ -98,21 +61,17 @@ static int32_t ore_quality_tier(
 
 /** Apply a tier to a surface that does not render into a texture: its resolution scale.
  *
- * @param world The world
- * @param e The surface
- * @param s Its Surface
+ * @param s The Surface
  * @param tiers The settings of the tiers
  * @param tier The tier
  */
 static void ore_quality_surface(
-    ecs_world_t *world,
-    ecs_entity_t e,
     Surface *s,
     const OreQualityTiers *tiers,
     int32_t tier)
 {
-    if (!s->texture && ore_look_float(&s->resolution_scale, tiers->resolution_scale[tier])) {
-        ecs_modified(world, e, Surface);
+    if (!s->texture) {
+        s->resolution_scale = tiers->resolution_scale[tier];
     }
 }
 
@@ -131,15 +90,11 @@ static void ore_quality_view(
     const OreLook *look = ecs_singleton_get(world, OreLook);
     View *view = look && look->view && ecs_is_alive(world, look->view) ?
         ecs_get_mut(world, look->view, View) : NULL;
-    bool changed = false;
     if (view) {
-        changed |= ore_look_i32(&view->shadows.resolution, tiers->shadow_resolution[tier]);
-        changed |= ore_look_float(&view->shadows.max_distance, tiers->shadow_distance[tier]);
-        changed |= ore_look_effect(view, look->gtao, tiers->gtao[tier]);
-        changed |= ore_look_effect(view, look->bloom, tiers->bloom[tier]);
-        if (changed) {
-            ecs_modified(world, look->view, View);
-        }
+        view->shadows.resolution = tiers->shadow_resolution[tier];
+        view->shadows.max_distance = tiers->shadow_distance[tier];
+        ore_look_effect(view, look->gtao, tiers->gtao[tier]);
+        ore_look_effect(view, look->bloom, tiers->bloom[tier]);
     }
 }
 
@@ -162,7 +117,7 @@ static void OreQualityApply(
     while (ecs_each_next(&surfaces)) {
         Surface *s = ecs_field(&surfaces, Surface, 0);
         for (i = 0; i < surfaces.count; i ++) {
-            ore_quality_surface(it->world, surfaces.entities[i], &s[i], tiers, tier);
+            ore_quality_surface(&s[i], tiers, tier);
         }
     }
 
@@ -183,7 +138,7 @@ static void OreQualitySurface(
     const OreQualityTiers *tiers;
     int32_t i, tier = ore_quality_tier(it->world, &tiers);
     for (i = 0; tier >= 0 && i < it->count; i ++) {
-        ore_quality_surface(it->world, it->entities[i], &s[i], tiers, tier);
+        ore_quality_surface(&s[i], tiers, tier);
     }
 }
 
@@ -216,7 +171,7 @@ static void OreQualityView(
  * follows the clock of play, not the cookie's velocity, which box advances in every state: the
  * clouds stand still on the title, pause and end screens, and a restart starts them over.
  *
- * It runs every frame in every state and writes only what differs.
+ * It runs every frame in every state.
  *
  * @param it Iterator over the lights with a LightCookie and an OreCloudShadow, with the
  * OreQuality, OreClock and OreQualityTiers singletons
@@ -235,15 +190,10 @@ static void OreCloudShadowApply(
 
     for (i = 0; i < it->count; i ++) {
         double size = cookie[i].size > 0 ? (double)cookie[i].size : 1.0;
-        bool changed = ore_look_float(&cookie[i].strength,
-            tiers->cloud_shadows[tier] ? clouds[i].strength : 0.0f);
+        cookie[i].strength = tiers->cloud_shadows[tier] ? clouds[i].strength : 0.0f;
         for (j = 0; j < 2; j ++) {
             double v = fmod((double)clouds[i].velocity[j] * (double)clock->elapsed, size);
-            changed |= ore_look_float(&cookie[i].offset[j], (float)(v < 0 ? v + size : v));
-        }
-
-        if (changed) {
-            ecs_modified(it->stage, it->entities[i], LightCookie);
+            cookie[i].offset[j] = (float)(v < 0 ? v + size : v);
         }
     }
 }

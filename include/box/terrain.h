@@ -84,7 +84,7 @@ ECS_STRUCT(TileTerrain, {
  *
  * Each tile is a TextureGraph of the node on DomainWorld (GraphFloat) over its rectangle plus two
  * texels in the frame of the terrain (offset by its Position); tiles share the node entities. The
- * material components of the terrain apply, drawn with Scene.shader_features.Terrain.
+ * material components of the terrain apply, drawn with Scene.terrain.
  *
  * A tile of level L, tile_size * 2^L wide, splits while a focus (counting its height above the
  * terrain) is nearer than lod_distance * 2^(L - 1). Coarse tiles draw until finer ones are ready

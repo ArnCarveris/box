@@ -575,6 +575,7 @@ int box_app_views(
 
     box_design_t *design = ecs_os_calloc_t(box_design_t);
     design->surface = surface;
+    ecs_vec_init_t(NULL, &design->points, vec3, 0);
     if (source) {
         design->scene = box_view_scene_of(world, ecs_get(world, source, View)->camera);
     } else {

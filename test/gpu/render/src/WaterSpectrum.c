@@ -34,20 +34,18 @@
 /** 2 pi */
 #define TAU (6.283185307179586)
 
-/** Create a headless world that renders on the main thread with Scene.water, a sun from +x at
- * 45 degrees, no ambient light and a camera above the origin looking down.
+/** Create a headless world that renders on the main thread with a MeshShader for water, a sun
+ * from +x at 45 degrees, no ambient light and a camera above the origin looking down.
  *
- * @param water Whether the scene enables Water (Scene.water)
  * @return The world
  */
-static ecs_world_t* spectrum_world(
-    bool water)
+static ecs_world_t* spectrum_world(void)
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    ecs_singleton_set(world, Scene, {.reflections = true, .environment = true,
-        .shader_features.Extended.transmission = true, .shader_features.Extended.fresnel = true,
-        .shader_features.Extended.water = water});
+    ecs_singleton_set(world, Scene, {.reflections = true, .environment = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.water = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
     app->unpaced = true;
@@ -260,7 +258,7 @@ static spectrum_stats_t spectrum_read(
 }
 
 void WaterSpectrum_fft_single_frequency(void) {
-    ecs_world_t *world = spectrum_world(true);
+    ecs_world_t *world = spectrum_world();
     spectrum_plane(world, 4);
     spectrum_surface(world, NULL);
     spectrum_frames(world, 4);
@@ -319,7 +317,7 @@ void WaterSpectrum_fft_single_frequency(void) {
 }
 
 void WaterSpectrum_slopes_mean_zero(void) {
-    ecs_world_t *world = spectrum_world(true);
+    ecs_world_t *world = spectrum_world();
     ecs_entity_t plane = spectrum_plane(world, 4);
     spectrum_surface(world, NULL);
     spectrum_frames(world, 4);
@@ -347,7 +345,7 @@ void WaterSpectrum_slopes_mean_zero(void) {
 }
 
 void WaterSpectrum_variance_grows_with_wind(void) {
-    ecs_world_t *world = spectrum_world(true);
+    ecs_world_t *world = spectrum_world();
     ecs_entity_t plane = spectrum_plane(world, 3);
     spectrum_surface(world, NULL);
     spectrum_frames(world, 4);
@@ -367,7 +365,7 @@ void WaterSpectrum_variance_grows_with_wind(void) {
 }
 
 void WaterSpectrum_changes_over_time(void) {
-    ecs_world_t *world = spectrum_world(true);
+    ecs_world_t *world = spectrum_world();
     spectrum_plane(world, 6);
     spectrum_surface(world, "spectrum_time.png");
     spectrum_frames(world, 4);
@@ -399,7 +397,7 @@ void WaterSpectrum_changes_over_time(void) {
 }
 
 void WaterSpectrum_flat_without_wind(void) {
-    ecs_world_t *world = spectrum_world(true);
+    ecs_world_t *world = spectrum_world();
     spectrum_plane(world, 0);
     spectrum_surface(world, "spectrum_calm.png");
     spectrum_frames(world, 4);
@@ -415,18 +413,5 @@ void WaterSpectrum_flat_without_wind(void) {
 
     stbi_image_free(a);
     stbi_image_free(b);
-    ecs_fini(world);
-}
-
-void WaterSpectrum_ignored_without_water(void) {
-    ecs_world_t *world = spectrum_world(false);
-    ecs_entity_t plane = spectrum_plane(world, 4);
-    spectrum_surface(world, NULL);
-    spectrum_frames(world, 4);
-
-    /* A scene without Scene.water evolves no spectrum */
-    int32_t resolution = 0;
-    test_bool(box_render_gpu_read_spectrum(world, plane, 0, &resolution, NULL, 0), false);
-
     ecs_fini(world);
 }

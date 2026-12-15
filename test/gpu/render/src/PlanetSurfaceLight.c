@@ -79,9 +79,11 @@ static ecs_world_t* ps_world(
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.alpha_cutout = true,
-        .shader_features.Extended.blend_modes = true, .shader_features.Extended.transmission = true,
-        .shader_features.Extended.clear_coat = true, .planet_light = planet_light});
+    ecs_singleton_set(world, Scene, {.planet_light = planet_light});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.clear_coat = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.blend = AlphaBlend});
+    ecs_set(world, ecs_new(world), MeshShader, {.transmission = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
     app->unpaced = true;

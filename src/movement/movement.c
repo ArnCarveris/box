@@ -39,7 +39,7 @@ typedef struct box_path_follow_errors_t {
     ecs_map_t errors; /**< Follower to the path that its error was logged for */
 } box_path_follow_errors_t;
 
-/** Add velocity times delta time to positions.
+/** Add velocity times the game delta, or the world delta with UnscaledTime, to positions.
  *
  * @param it Iterator over moving entities
  */
@@ -48,7 +48,7 @@ static void BoxIntegrateVelocity(
 {
     Position *p = ecs_field(it, Position, 0);
     Velocity *v = ecs_field(it, Velocity, 1);
-    float dt = it->delta_time;
+    float dt = ecs_field_is_set(it, 2) ? it->delta_time : box_game_delta(it->world);
 
     for (int32_t i = 0; i < it->count; i ++) {
         p[i].x += v[i].x * dt;
@@ -57,7 +57,8 @@ static void BoxIntegrateVelocity(
     }
 }
 
-/** Add angular velocity times delta time to rotations.
+/** Add angular velocity times the game delta, or the world delta with UnscaledTime, to
+ * rotations.
  *
  * @param it Iterator over rotating entities
  */
@@ -66,12 +67,34 @@ static void BoxIntegrateAngularVelocity(
 {
     Rotation *r = ecs_field(it, Rotation, 0);
     AngularVelocity *v = ecs_field(it, AngularVelocity, 1);
-    float dt = it->delta_time;
+    float dt = ecs_field_is_set(it, 2) ? it->delta_time : box_game_delta(it->world);
 
     for (int32_t i = 0; i < it->count; i ++) {
         r[i].x += v[i].x * dt;
         r[i].y += v[i].y * dt;
         r[i].z += v[i].z * dt;
+    }
+}
+
+/** Scroll Parallax scenery along -X by its share of the ParallaxScroll speed over the game delta,
+ * or the world delta with UnscaledTime, and wrap it around.
+ *
+ * @param it Iterator over the scenery, with the ParallaxScroll singleton
+ */
+static void BoxParallax(
+    ecs_iter_t *it)
+{
+    Position *p = ecs_field(it, Position, 0);
+    const Parallax *px = ecs_field(it, Parallax, 1);
+    const ParallaxScroll *scroll = ecs_field(it, ParallaxScroll, 2);
+    float dt = ecs_field_is_set(it, 3) ? it->delta_time : box_game_delta(it->world);
+    float step = scroll->speed * dt;
+
+    for (int32_t i = 0; i < it->count; i ++) {
+        p[i].x -= step * px[i].factor;
+        if (px[i].wrap_span > 0 && p[i].x < px[i].wrap_min) {
+            p[i].x += px[i].wrap_span;
+        }
     }
 }
 
@@ -406,7 +429,8 @@ static void box_path_follow_orient(
     r->z = 0;
 }
 
-/** Move PathFollow entities along their path.
+/** Move PathFollow entities along their path by the game delta, or the world delta with
+ * UnscaledTime.
  *
  * @param it Iterator over following entities
  */
@@ -417,7 +441,7 @@ static void BoxPathFollowSystem(
     Position *p = ecs_field(it, Position, 0);
     PathFollow *f = ecs_field(it, PathFollow, 1);
     Rotation *r = ecs_field(it, Rotation, 2);
-    float dt = it->delta_time;
+    float dt = ecs_field_is_set(it, 3) ? it->delta_time : box_game_delta(it->world);
 
     for (int32_t i = 0; i < it->count; i ++) {
         ecs_entity_t e = it->entities[i];
@@ -504,6 +528,9 @@ void BoxMovementImport(
     ECS_META_COMPONENT(world, PathFollowMode);
     ECS_META_COMPONENT(world, PathFollow);
     ECS_META_COMPONENT(world, Pan);
+    ECS_META_COMPONENT(world, Parallax);
+    ECS_META_COMPONENT(world, ParallaxScroll);
+    ecs_singleton_add(world, ParallaxScroll);
 
     ecs_add_pair(world, ecs_id(Velocity), EcsWith, DynamicTransform);
     ecs_add_pair(world, ecs_id(AngularVelocity), EcsWith, DynamicTransform);
@@ -513,6 +540,8 @@ void BoxMovementImport(
     ecs_add_pair(world, ecs_id(PathFollow), EcsWith, ecs_id(Position));
     ecs_add_pair(world, ecs_id(Pan), EcsWith, DynamicTransform);
     ecs_add_pair(world, ecs_id(Pan), EcsWith, ecs_id(Rotation));
+    ecs_add_pair(world, ecs_id(Parallax), EcsWith, DynamicTransform);
+    ecs_add_pair(world, ecs_id(Parallax), EcsWith, ecs_id(Position));
 
     box_movement_pan_import(world);
 
@@ -530,7 +559,8 @@ void BoxMovementImport(
         .entity = ecs_entity(world, { .name = "IntegrateVelocity" }),
         .query.terms = {
             { .id = ecs_id(Position), .inout = EcsInOut },
-            { .id = ecs_id(Velocity), .inout = EcsIn }
+            { .id = ecs_id(Velocity), .inout = EcsIn },
+            { .id = UnscaledTime, .oper = EcsOptional, .inout = EcsInOutNone }
         },
         .phase = EcsOnUpdate,
         .callback = BoxIntegrateVelocity
@@ -540,10 +570,23 @@ void BoxMovementImport(
         .entity = ecs_entity(world, { .name = "IntegrateAngularVelocity" }),
         .query.terms = {
             { .id = ecs_id(Rotation), .inout = EcsInOut },
-            { .id = ecs_id(AngularVelocity), .inout = EcsIn }
+            { .id = ecs_id(AngularVelocity), .inout = EcsIn },
+            { .id = UnscaledTime, .oper = EcsOptional, .inout = EcsInOutNone }
         },
         .phase = EcsOnUpdate,
         .callback = BoxIntegrateAngularVelocity
+    });
+
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "ScrollParallax" }),
+        .query.terms = {
+            { .id = ecs_id(Position), .src.id = EcsSelf, .inout = EcsInOut },
+            { .id = ecs_id(Parallax), .src.id = EcsSelf, .inout = EcsIn },
+            { .id = ecs_id(ParallaxScroll), .src.id = ecs_id(ParallaxScroll), .inout = EcsIn },
+            { .id = UnscaledTime, .oper = EcsOptional, .inout = EcsInOutNone }
+        },
+        .phase = EcsPostUpdate,
+        .callback = BoxParallax
     });
 
     box_path_follow_errors_t *errors = ecs_os_calloc_t(box_path_follow_errors_t);
@@ -554,7 +597,8 @@ void BoxMovementImport(
         .query.terms = {
             { .id = ecs_id(Position), .inout = EcsOut },
             { .id = ecs_id(PathFollow), .inout = EcsInOut },
-            { .id = ecs_id(Rotation), .inout = EcsOut, .oper = EcsOptional }
+            { .id = ecs_id(Rotation), .inout = EcsOut, .oper = EcsOptional },
+            { .id = UnscaledTime, .oper = EcsOptional, .inout = EcsInOutNone }
         },
         .phase = EcsOnUpdate,
         .callback = BoxPathFollowSystem,

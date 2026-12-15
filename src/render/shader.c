@@ -12,6 +12,7 @@
 
 #define BOX_SHADER_IMPL
 #include "preprocess.h"
+#include "variants.h"
 #include "environment.h"
 #include <stdio.h>
 
@@ -36,11 +37,25 @@ typedef struct box_shader_t {
     bool listed;            /**< The shader is in the list the extract looks at */
 } box_shader_t;
 
+/** A variant of an engine shader that has a handle and no Shader entity yet */
+typedef struct box_shader_pending_t {
+    uint32_t handle;        /**< Its handle */
+    char *path;             /**< Owned path of its file */
+    char *defines;          /**< Owned macros, NULL for none */
+    char name[64];          /**< Name of its entity in the builtin scope */
+} box_shader_pending_t;
+
 /** State of the box.shader module shared by its observers and its extract system */
 typedef struct box_shader_state_t {
     ecs_map_t shaders;          /**< Entity to box_shader_t */
     ecs_vec_t destroyed;        /**< uint32_t, handles of removed shaders the backend has */
     uint32_t last_handle;       /**< Last handle given to an application shader */
+    ecs_map_t variants;         /**< Hash of the kind, file and defines of a variant of an engine
+                                 *   shader (box_shader_variant) to its handle */
+    uint32_t last_variant[2];   /**< Last handle given to a mesh and to a terrain variant */
+    ecs_entity_t builtin;       /**< Scope of the engine shaders */
+    ecs_vec_t pending;          /**< box_shader_pending_t, the variants whose Shader entity
+                                 *   box_shader_variants_flush has yet to create */
     int32_t generation;         /**< Generation of the packets the state was sent with */
     int32_t watch;              /**< Kind of the shaders in the file watch */
     bool task;                  /**< The compiles in flight are reported, false while there are
@@ -256,11 +271,20 @@ static void box_shader_state_free(
 {
     box_shader_state_t *state = ctx;
     ecs_map_iter_t it = ecs_map_iter(&state->shaders);
+    int32_t i;
     while (ecs_map_next(&it)) {
         box_shader_free(ecs_map_ptr(&it));
     }
 
     ecs_map_fini(&state->shaders);
+    ecs_map_fini(&state->variants);
+    for (i = 0; i < ecs_vec_count(&state->pending); i ++) {
+        box_shader_pending_t *v = ecs_vec_get_t(&state->pending, box_shader_pending_t, i);
+        ecs_os_free(v->path);
+        ecs_os_free(v->defines);
+    }
+
+    ecs_vec_fini_t(NULL, &state->pending, box_shader_pending_t);
     ecs_vec_fini_t(NULL, &state->destroyed, uint32_t);
     ecs_vec_fini_t(NULL, &state->active, box_shader_t*);
     ecs_os_free(state);
@@ -301,6 +325,8 @@ static box_shader_t* box_shader_ensure(
     result = ecs_os_calloc_t(box_shader_t);
     result->entity = entity;
     result->handle = handle ? handle : ++ state->last_handle;
+    ecs_assert(handle || result->handle < BOX_RENDER_SHADER_VARIANT_FIRST, ECS_INVALID_OPERATION,
+        "too many application shaders");
     ecs_vec_init_t(NULL, &result->sources, char*, 0);
     ecs_vec_init_t(NULL, &result->lines, box_shader_loc_t, 0);
     ecs_map_insert_ptr(&state->shaders, entity, result);
@@ -752,6 +778,7 @@ static void box_shader_builtins_init(
     box_shader_state_t *state)
 {
     ecs_entity_t parent = ecs_entity(world, { .name = "builtin" });
+    state->builtin = parent;
     int32_t i, count = (int32_t)(sizeof(box_shader_builtins) / sizeof(box_shader_builtins[0]));
     for (i = 0; i < count; i ++) {
         const box_shader_builtin_t *b = &box_shader_builtins[i];
@@ -764,6 +791,81 @@ static void box_shader_builtins_init(
             .defines = ECS_CONST_CAST(char*, b->defines)
         });
     }
+}
+
+void box_shader_variants_flush(
+    ecs_world_t *world)
+{
+    box_shader_state_t *state = box_state(world, RenderShaders);
+    int32_t i, count = state ? ecs_vec_count(&state->pending) : 0;
+    for (i = 0; i < count; i ++) {
+        box_shader_pending_t *v = ecs_vec_get_t(&state->pending, box_shader_pending_t, i);
+        ecs_entity_t e = ecs_new_w_pair(world, EcsChildOf, state->builtin);
+        ecs_set_name(world, e, v->name);
+        box_shader_t *s = box_shader_ensure(state, e, v->handle);
+        s->builtin = true;
+        ecs_set(world, e, Shader, { .path = v->path, .defines = v->defines });
+        ecs_os_free(v->path);
+        ecs_os_free(v->defines);
+    }
+
+    if (count) {
+        ecs_vec_clear(&state->pending);
+    }
+}
+
+/** Create the Shader entities of the variants made since the last frame.
+ *
+ * @param it The iterator of the system
+ */
+static void BoxShaderVariants(
+    ecs_iter_t *it)
+{
+    box_shader_variants_flush(ECS_CONST_CAST(ecs_world_t*, ecs_get_world(it->world)));
+}
+
+uint32_t box_shader_variant(
+    const ecs_world_t *world,
+    bool terrain,
+    const char *file,
+    const char *defines)
+{
+    box_shader_state_t *state = box_state(world, RenderShaders);
+    uint32_t result = 0;
+    if (!state) {
+        goto done;
+    }
+
+    char *id = flecs_asprintf("%d:%s:%s", (int)terrain, file, defines ? defines : "");
+    uint64_t hash = 14695981039346656037ull;
+    const char *c;
+    for (c = id; *c; c ++) {
+        hash = (hash ^ (uint8_t)*c) * 1099511628211ull;
+    }
+
+    uint64_t *found = ecs_map_get(&state->variants, hash);
+    uint32_t end = terrain ? BOX_RENDER_SHADER_VARIANT_END : BOX_RENDER_SHADER_TERRAIN_FIRST;
+    if (found) {
+        result = (uint32_t)*found;
+    } else if (state->last_variant[terrain] + 1 < end) {
+        box_shader_pending_t *v = ecs_vec_append_t(NULL, &state->pending, box_shader_pending_t);
+        result = ++ state->last_variant[terrain];
+        v->handle = result;
+        v->path = flecs_asprintf("etc/shaders/%s.wgsl", file);
+        v->defines = defines ? ecs_os_strdup(defines) : NULL;
+        ecs_os_snprintf(v->name, sizeof(v->name), "%s_%08x", file,
+            (uint32_t)(hash ^ (hash >> 32)));
+        ecs_map_insert(&state->variants, hash, result);
+        if (!ecs_stage_is_readonly(world)) {
+            box_shader_variants_flush(ECS_CONST_CAST(ecs_world_t*, world));
+        }
+    } else {
+        ecs_err("too many variants of the %s shader", file);
+    }
+
+    ecs_os_free(id);
+done:
+    return result;
 }
 
 /** Write the record of a preprocessed shader: its name, its code and the file and line of every
@@ -801,6 +903,8 @@ int box_shader_write(
         goto done;
     }
 
+    box_render_variants_flush(world);
+    box_shader_variants_flush(world);
     ecs_iter_t it = ecs_each(world, Shader);
     while (ecs_each_next(&it)) {
         const Shader *shaders = ecs_field(&it, Shader, 0);
@@ -870,6 +974,10 @@ void BoxShaderImport(
     ecs_vec_init_t(NULL, &state->destroyed, uint32_t, 0);
     ecs_vec_init_t(NULL, &state->active, box_shader_t*, 0);
     state->last_handle = BOX_RENDER_SHADER_FIRST - 1;
+    ecs_map_init(&state->variants, NULL);
+    ecs_vec_init_t(NULL, &state->pending, box_shader_pending_t, 0);
+    state->last_variant[0] = BOX_RENDER_SHADER_VARIANT_FIRST - 1;
+    state->last_variant[1] = BOX_RENDER_SHADER_TERRAIN_FIRST - 1;
     state->watch = box_file_watch_kind(world, "shader", box_shader_changed, state);
 
     ECS_COMPONENT_DEFINE(world, RenderShaders);
@@ -888,6 +996,13 @@ void BoxShaderImport(
         .query.terms = {{ .id = ecs_id(Shader) }},
         .events = { EcsOnRemove },
         .callback = BoxShaderOnRemove
+    });
+
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "Variants" }),
+        .phase = EcsOnLoad,
+        .run = BoxShaderVariants,
+        .immediate = true
     });
 
     ecs_system(world, {

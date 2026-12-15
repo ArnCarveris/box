@@ -10,7 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "render.h"
-#include "render_test.h"
+#include <box_render_null.h>
 
 #define SYNTAX_INPUT "console.ui.screen.stack.panel.content.input"
 #define SYNTAX_LOG "console.ui.screen.stack.panel.content.log"

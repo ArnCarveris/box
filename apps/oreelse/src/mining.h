@@ -69,6 +69,14 @@ bool ore_deposit_mine(
     ecs_world_t *world,
     ecs_entity_t deposit);
 
+/** Hide the tile markers of mining when the game leaves play: like the original's markers,
+ * which it drew every frame of play, they do not stay on the pause or end screens.
+ *
+ * @param world The world
+ */
+void ore_mining_hide(
+    ecs_world_t *world);
+
 /** Register mining: the swing at the deposit or the building on the hover tile and its
  * marker.
  *

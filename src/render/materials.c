@@ -97,15 +97,7 @@ static void box_materials_mark(
 static uint64_t box_materials_hash(
     const box_render_material_t *record)
 {
-    const uint32_t *words = (const uint32_t*)record;
-    uint64_t h = 0xCBF29CE484222325ull;
-    int32_t i;
-    for (i = 0; i < (int32_t)(sizeof(box_render_material_t) / sizeof(uint32_t)); i ++) {
-        h = (h ^ words[i]) * 0x100000001B3ull;
-        h ^= h >> 29;
-    }
-
-    return h ^ (h >> 32);
+    return box_hash_bytes(BOX_HASH_SEED, record, ECS_SIZEOF(box_render_material_t));
 }
 
 /** Find the shared slot of a content.
@@ -289,8 +281,8 @@ static bool box_materials_distortion_moves(
 }
 
 /** Pack the record of an owner from the material components it owns or inherits, its
- * TextureScroll offsets and Distortion phase at the time of the table. The ones its scene does
- * not enable (Scene.texture_scroll, Scene.water, Scene.distortion) are left out.
+ * TextureScroll offsets and Distortion phase at the time of the table. The ones no MeshShader of
+ * its scene has (wind, water, distortion) are left out.
  *
  * The WaterWaves of its Water get a set of the wave table here if they have none yet, and its
  * WaterCaustics the water frame of its WaterFlow.
@@ -386,8 +378,8 @@ void box_draws_material_moved(
  * in, that has WaterWaves, WaterCaustics that move or a WaterFlow with textures, or a
  * Distortion that moves.
  *
- * Only in a scene that enables it (Scene.texture_scroll, Scene.wind, Scene.water,
- * Scene.distortion).
+ * A WindSway, Water or Distortion only in a scene with a MeshShader that has it (wind, water,
+ * distortion).
  *
  * @param world The world
  * @param e The entity
@@ -412,7 +404,7 @@ static bool box_materials_scrolls(
     }
 
     uint32_t features = box_materials_features(world, e);
-    result = (scroll && (features & BOX_RENDER_FEATURE_TEXTURE_SCROLL)) ||
+    result = scroll != NULL ||
         (sway && (features & BOX_RENDER_FEATURE_WIND)) ||
         (moves && (features & BOX_RENDER_FEATURE_WATER)) ||
         (distorts && (features & BOX_RENDER_FEATURE_DISTORTION) &&
@@ -1054,7 +1046,7 @@ static bool box_materials_slotted(
 
 /** Check whether adding or removing a material component changes the batch key of the shapes
  * that have it: the alpha test (AlphaCutoff, VertexReveal), transmission, distortion, water, a
- * PlanarReflection and the material features of the extended mesh shader.
+ * PlanarReflection and the material lobes a MeshShader has a feature for.
  *
  * A TextureMapping changes it when set too.
  *
@@ -1128,22 +1120,22 @@ done:
 void box_draws_materials_observers(
     ecs_world_t *world)
 {
-    ecs_entity_t components[23] = {
+    ecs_entity_t components[24] = {
         ecs_id(Rgb), ecs_id(PbrMaterial), ecs_id(Emissive), ecs_id(TextureTransform),
         ecs_id(AlphaCutoff), ecs_id(Transmission), ecs_id(ClearCoat), ecs_id(SpecularAnisotropy),
         ecs_id(Sheen), ecs_id(DiffuseTransmission), ecs_id(TextureMapping), ecs_id(TextureScroll),
         ecs_id(Fresnel), ecs_id(Water), ecs_id(PlanarReflection), ecs_id(Distortion),
         ecs_id(WaterWaves), ecs_id(WindSway), ecs_id(VertexReveal), ecs_id(WaterCaustics),
-        ecs_id(WaterFlow), ecs_id(WaterSpectrum), ecs_id(VertexOcclusion)
+        ecs_id(WaterFlow), ecs_id(WaterSpectrum), ecs_id(VertexOcclusion), ecs_id(TextureFit)
     };
-    const char *names[23] = {
+    const char *names[24] = {
         "DrawsOnColor", "DrawsOnPbrMaterial", "DrawsOnEmissive", "DrawsOnTextureTransform",
         "DrawsOnAlphaCutoff", "DrawsOnTransmission", "DrawsOnClearCoat",
         "DrawsOnSpecularAnisotropy", "DrawsOnSheen", "DrawsOnDiffuseTransmission",
         "DrawsOnTextureMapping", "DrawsOnTextureScroll", "DrawsOnFresnel", "DrawsOnWater",
         "DrawsOnPlanarReflection", "DrawsOnDistortion", "DrawsOnWaterWaves",
         "DrawsOnWindSway", "DrawsOnVertexReveal", "DrawsOnWaterCaustics", "DrawsOnWaterFlow",
-        "DrawsOnWaterSpectrum", "DrawsOnVertexOcclusion"
+        "DrawsOnWaterSpectrum", "DrawsOnVertexOcclusion", "DrawsOnTextureFit"
     };
     int32_t i;
     box_draws_observer(world, "MaterialsOnPrefab", (ecs_observer_desc_t){
@@ -1168,10 +1160,11 @@ void box_draws_materials_observers(
         .query.flags = EcsQueryMatchPrefab,
         .events = { EcsOnAdd, EcsOnRemove } }, BoxMaterialsOnIsA);
 
-    for (i = 0; i < 23; i ++) {
+    for (i = 0; i < 24; i ++) {
         bool keyed = box_materials_keyed(components[i]) || box_materials_slotted(components[i]) ||
             components[i] == ecs_id(WaterSpectrum);
-        bool owned = components[i] == ecs_id(PlanarReflection);
+        bool owned = components[i] == ecs_id(PlanarReflection) ||
+            components[i] == ecs_id(TextureFit);
         box_draws_observer(world, names[i], (ecs_observer_desc_t){
             .query.terms = {{
                 .id = components[i],
@@ -1221,6 +1214,10 @@ void box_draws_material_of(
             out->mapping = box_materials_default_mapping(world, owner);
         }
 
+        if (out->mapping && out->mapping->mode == MappingFit) {
+            out->fit = ecs_get(world, owner, TextureFit);
+        }
+
         out->scroll = ecs_get(world, owner, TextureScroll);
         out->cutoff = ecs_get(world, owner, AlphaCutoff);
         out->transmission = ecs_get(world, owner, Transmission);
@@ -1242,9 +1239,8 @@ void box_draws_material_of(
         }
     }
 
-    if (out->scroll || out->water || out->distortion || out->sway) {
+    if (out->water || out->distortion || out->sway) {
         uint32_t features = box_materials_features(world, owner);
-        out->scroll = features & BOX_RENDER_FEATURE_TEXTURE_SCROLL ? out->scroll : NULL;
         out->sway = features & BOX_RENDER_FEATURE_WIND ? out->sway : NULL;
         out->water = features & BOX_RENDER_FEATURE_WATER ? out->water : NULL;
         out->waves = out->water ? out->waves : NULL;
@@ -1385,7 +1381,6 @@ static void box_materials_clock(
     clock->wind_gust = wind->gust;
     clock->wind_frequency = wind->frequency;
     clock->wind_sway = wind->sway;
-    box_render_skin_clock(time, clock->skin_clock);
 }
 
 /** Get the roughness a record gives the blur of the transmission it shows: its roughness when

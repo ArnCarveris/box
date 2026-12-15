@@ -35,11 +35,8 @@ typedef struct AnimatorState {
     bool built;             /**< The bindings were built at least once */
     bool started;           /**< The clip played at least one frame */
     bool dirty;             /**< The hierarchy under the entity changed or a target died */
-    bool skinned;           /**< The entity draws a Skin: the clip plays in the vertex stages and
-                             *   no track is bound */
-    bool paused;            /**< Animator.paused of the previous frame */
-    float speed;            /**< Animator.speed of the previous frame */
-    AnimationMode mode;     /**< Animator.mode of the previous frame */
+    bool skinned;           /**< The entity draws a Skin: its pose is sampled by SkinAnimate
+                             *   and no track is bound */
     ecs_vec_t bindings;     /**< animator_binding_t, the valid tracks with a target */
     ecs_vec_t previous;     /**< animator_binding_t, the bindings before the last build */
     ecs_vec_t groups;       /**< animator_group_t, the bindings by target and component */
@@ -47,6 +44,20 @@ typedef struct AnimatorState {
 } AnimatorState;
 
 static ECS_COMPONENT_DECLARE(AnimatorState);
+
+/** Initialize an animator state: nothing built and empty vectors.
+ *
+ * @param s The state
+ */
+static void box_animator_state_init(
+    AnimatorState *s)
+{
+    *s = (AnimatorState){0};
+    ecs_vec_init_t(NULL, &s->bindings, animator_binding_t, 0);
+    ecs_vec_init_t(NULL, &s->previous, animator_binding_t, 0);
+    ecs_vec_init_t(NULL, &s->groups, animator_group_t, 0);
+    ecs_vec_init_t(NULL, &s->warned, ecs_entity_t, 0);
+}
 
 /** Free the vectors of an animator state.
  *
@@ -59,6 +70,25 @@ static void box_animator_state_free(
     ecs_vec_fini_t(NULL, &s->previous, animator_binding_t);
     ecs_vec_fini_t(NULL, &s->groups, animator_group_t);
     ecs_vec_fini_t(NULL, &s->warned, ecs_entity_t);
+}
+
+/** Construct animator states with nothing built and empty vectors.
+ *
+ * @param ptr The states
+ * @param count Number of states
+ * @param ti Type info
+ */
+static void box_animator_state_ctor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    AnimatorState *s = ptr;
+    int32_t i;
+    (void)ti;
+    for (i = 0; i < count; i ++) {
+        box_animator_state_init(&s[i]);
+    }
 }
 
 /** Destruct animator states.
@@ -95,7 +125,7 @@ static void box_animator_state_move(
 {
     box_animator_state_dtor(dst, count, ti);
     ecs_os_memcpy(dst, src, ti->size * count);
-    ecs_os_memset(src, 0, ti->size * count);
+    box_animator_state_ctor(src, count, ti);
 }
 
 /** Copy animator states: a copy starts empty and builds its own bindings.
@@ -113,7 +143,7 @@ static void box_animator_state_copy(
 {
     (void)src;
     box_animator_state_dtor(dst, count, ti);
-    ecs_os_memset(dst, 0, ti->size * count);
+    box_animator_state_ctor(dst, count, ti);
 }
 
 /** Report once that the target of a track of the clip of an animator is missing.
@@ -482,15 +512,6 @@ static void box_animator_play(
             time = s->duration;
         }
 
-        if (s->skinned && (write || a->speed != s->speed || a->mode != s->mode ||
-            a->paused != s->paused))
-        {
-            ecs_modified(stage, e, Animator);
-        }
-
-        s->speed = a->speed;
-        s->mode = a->mode;
-        s->paused = a->paused;
         if (!a->paused) {
             time = box_animator_advance(a, s, time, dt * a->speed);
         }
@@ -507,30 +528,7 @@ static void box_animator_play(
     }
 }
 
-bool box_animator_playback(
-    const ecs_world_t *world,
-    ecs_entity_t e,
-    box_animator_playback_t *out)
-{
-    const Animator *a = ecs_get(world, e, Animator);
-    const AnimatorState *s = a ? ecs_get(world, e, AnimatorState) : NULL;
-    bool result = a && a->clip && ecs_is_alive(world, a->clip) &&
-        ecs_has(world, a->clip, AnimationClip);
-    if (result) {
-        float d = box_animation_clip_duration(world, a->clip);
-        float t = glm_clamp(a->time, 0.0f, d);
-        bool back = s && s->clip == a->clip && s->back;
-        out->clip = a->clip;
-        out->mode = a->mode;
-        out->duration = d;
-        out->phase = a->mode == AnimationPingPong && back ? 2.0f * d - t : t;
-        out->rate = a->paused ? 0.0f : a->speed;
-    }
-
-    return result;
-}
-
-/** Play every animator for one frame.
+/** Play every animator for one frame by the game delta, or the world delta with UnscaledTime.
  *
  * @param it The iterator
  */
@@ -539,11 +537,12 @@ static void BoxAnimatorPlay(
 {
     Animator *a = ecs_field(it, Animator, 0);
     AnimatorState *s = ecs_field(it, AnimatorState, 1);
+    bool unscaled = ecs_field_is_set(it, 2);
+    float dt = unscaled ? it->delta_time : box_game_delta(it->world);
     int32_t i;
     for (i = 0; i < it->count; i ++) {
         if (s) {
-            box_animator_play(it->world, it->stage, it->entities[i], &a[i], &s[i],
-                it->delta_time);
+            box_animator_play(it->world, it->stage, it->entities[i], &a[i], &s[i], dt);
         } else {
             ecs_add(it->stage, it->entities[i], AnimatorState);
         }
@@ -610,7 +609,7 @@ void box_animator_import(
 
     ECS_COMPONENT_DEFINE(world, AnimatorState);
     ecs_set_hooks(world, AnimatorState, {
-        .ctor = flecs_default_ctor,
+        .ctor = box_animator_state_ctor,
         .dtor = box_animator_state_dtor,
         .move = box_animator_state_move,
         .copy = box_animator_state_copy
@@ -652,6 +651,8 @@ void box_animator_import(
             { .id = ecs_id(Animator), .src.id = EcsSelf, .inout = EcsInOut },
             { .id = ecs_id(AnimatorState), .src.id = EcsSelf, .inout = EcsInOut,
               .oper = EcsOptional },
+            { .id = UnscaledTime, .src.id = EcsSelf, .oper = EcsOptional,
+              .inout = EcsInOutNone },
             { .id = EcsWildcard, .src.id = EcsIsEntity, .inout = EcsOut }
         },
         .phase = EcsOnUpdate,

@@ -344,7 +344,7 @@ void Modal_set_mut_no_change(void) {
     gallery_settle(world, s);
     test_assert(ecs_lookup(world, BASICS ".toggles.sound.box.mark") != 0);
     gallery_expect(world, s, "get " BASICS ".toggles.sound.box box.material.Rgb",
-        "{\"Rgb\":{\"r\":98, \"g\":168, \"b\":122}}");
+        "{\"r\":98, \"g\":168, \"b\":122}");
     gallery_expect(world, s, "get " BASICS ".sliders.volume.head.amount box.text.Text.value",
         "\"80%\"");
     test_assert(ecs_lookup(world, BASICS ".radios.size.small.indicator.dot") != 0);

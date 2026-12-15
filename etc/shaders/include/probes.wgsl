@@ -45,8 +45,6 @@ struct AreaVolume {
 @group(3) @binding(6) var<storage, read> area_cell_valid: array<u32>;
 @group(3) @binding(7) var<storage, read> area_probe_visibility: array<u32>;
 
-const SH_COEFFICIENTS: u32 = 9u;
-
 // vec4 of a probe of the volume, BOX_GPU_VOLUME_PROBE_SIZE bytes
 const VOLUME_PROBE_VECTORS: u32 = 4u;
 

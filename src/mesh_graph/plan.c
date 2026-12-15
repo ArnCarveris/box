@@ -7,9 +7,6 @@
 #include "mesh_graph.h"
 #include <stdarg.h>
 
-/** Seed of the content hashes of the nodes */
-#define BOX_MG_HASH_SEED (14695981039346656037ull)
-
 /** Index of a node in the plan for each level of a walk, -1 where it is incomplete */
 typedef struct box_mg_walk_levels_t {
     int32_t index[BOX_LOD_LEVELS_MAX]; /**< Index per level */
@@ -370,7 +367,7 @@ static void box_mg_walk_node(
             goto done;
         }
 
-        captured_hash = box_mg_value_hash(BOX_MG_HASH_SEED, captured);
+        captured_hash = box_mg_value_hash(BOX_HASH_SEED, captured);
     }
 
     params = box_mg_walk_params(kind, ptr);
@@ -407,7 +404,7 @@ static void box_mg_walk_node(
         }
 
         node.name = ecs_os_strdup(name);
-        node.hash = box_mg_hash(BOX_MG_HASH_SEED, &kind->id, ECS_SIZEOF(int32_t));
+        node.hash = box_mg_hash(BOX_HASH_SEED, &kind->id, ECS_SIZEOF(int32_t));
         node.hash = box_mg_hash(node.hash, node.params, kind->size);
         node.hash = box_mg_hash(node.hash, node.counts, ECS_SIZEOF(node.counts));
         if (captured) {

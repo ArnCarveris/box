@@ -390,7 +390,7 @@ static void OreBuildingDestroy(
 {
     const OreHealth *health = ecs_field(it, OreHealth, 1);
     const Position *p = ecs_field(it, Position, 2);
-    const OreCombatConfig *cfg = ecs_field(it, OreCombatConfig, 4);
+    const OreCombatConfig *cfg = ecs_field(it, OreCombatConfig, 3);
     const OreEffects *fx = ecs_singleton_get(it->world, OreEffects);
     float y = cfg->wreck_blast_y;
     float scale = cfg->wreck_blast_scale;
@@ -431,22 +431,17 @@ static void OreGhostDim(
 static void OreGhostDark(
     ecs_iter_t *it)
 {
-    const PointLight *light = ecs_field(it, PointLight, 0);
+    PointLight *light = ecs_field(it, PointLight, 0);
     int32_t i;
     for (i = 0; i < it->count; i ++) {
-        if (light[i].intensity != 0) {
-            PointLight next = light[i];
-            next.intensity = 0;
-            ecs_set_ptr(it->stage, it->entities[i], PointLight, &next);
-        }
+        light[i].intensity = 0;
     }
 }
 
 void ore_buildings_import(
     ecs_world_t *world)
 {
-    ecs_entity_t state = ecs_id(OreGameState);
-    ecs_id_t playing = ore_state_pair(world, OreGameStatePlaying);
+    ecs_entity_t play = ore_gameplay(world);
 
     ecs_add_pair(world, ecs_id(OreFootprint), EcsOnInstantiate, EcsInherit);
     ecs_add_pair(world, ecs_id(OreBuildLimit), EcsOnInstantiate, EcsInherit);
@@ -466,13 +461,12 @@ void ore_buildings_import(
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreBuildingDestroy" }),
+        .entity = ecs_entity(world, { .name = "OreBuildingDestroy", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OreBuilding), .src.id = EcsSelf, .inout = EcsInOutNone },
             { .id = ecs_id(OreHealth), .src.id = EcsSelf, .inout = EcsIn },
             { .id = ecs_id(Position), .src.id = EcsSelf, .inout = EcsIn },
-            { .id = playing, .src.id = state },
             { .id = ecs_id(OreCombatConfig), .src.id = ecs_id(OreCombatConfig), .inout = EcsIn }
         },
         .callback = OreBuildingDestroy
@@ -493,7 +487,7 @@ void ore_buildings_import(
         .entity = ecs_entity(world, { .name = "OreGhostDark" }),
         .phase = EcsPostUpdate,
         .query.terms = {
-            { .id = ecs_id(PointLight), .src.id = EcsSelf, .inout = EcsIn },
+            { .id = ecs_id(PointLight), .src.id = EcsSelf, .inout = EcsInOut },
             { .id = OreGhost, .src.id = EcsUp, .trav = EcsChildOf }
         },
         .callback = OreGhostDark

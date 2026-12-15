@@ -7,9 +7,8 @@
  * instead of a frozen or empty window. The overlay closes once no blocking task is left and
  * stays closed, so later background work such as a rebake after an edit does not bring it back.
  *
- * Like the fps panel it is a scene under BOX_STARTUP_UI drawn by BOX_STARTUP_VIEW at
- * BOX_VIEW_ORDER_STARTUP, whose panel is the template BOX_STARTUP_TEMPLATE of the script
- * BOX_STARTUP_SCRIPT_PATH, reloaded when it changes. The script reads InProgressTask.
+ * The renderer draws the panel with a shader and a font of its own, so it shows from the first
+ * frame, before any shader, font or script of the engine is loaded.
  */
 
 #ifndef BOX_STARTUP_H
@@ -27,32 +26,6 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-
-/** Name of the root entity of the overlay content and its view */
-#define BOX_STARTUP_SCOPE "startup"
-
-/** Path of the scene root of the overlay content while it is open */
-#define BOX_STARTUP_UI "startup.ui"
-
-/** Path of the view of the overlay content while it is open */
-#define BOX_STARTUP_VIEW "startup.view"
-
-/** Path of the layout root that fills the surface */
-#define BOX_STARTUP_SCREEN "startup.ui.screen"
-
-/** Path of the panel in the middle of the surface, the instance of BOX_STARTUP_TEMPLATE */
-#define BOX_STARTUP_PANEL "startup.ui.screen.panel"
-
-/** The script of the overlay content, found in the working directory or an ancestor of it */
-#define BOX_STARTUP_SCRIPT_PATH "etc/startup/startup.flecs"
-
-/** Path of the managed script entity of the overlay script */
-#define BOX_STARTUP_SCRIPT "box.startup.overlay.script"
-
-/** Path of the template of the script that the panel instantiates. Its children are heading,
- * a Text, and task_0 to task_N, one per task of InProgressTask in its order, whose children
- * name and progress are Texts. */
-#define BOX_STARTUP_TEMPLATE "box.startup.StartupWidget"
 
 /** Frames in a row without a blocking task that end the startup: the overlay closes, or never
  * opens when no blocking task came in that time once the app started */
@@ -72,22 +45,9 @@ ECS_STRUCT(StartupOverlay, {
                          *   by box.startup */
 });
 
-/** Set the script of the overlay content, for a test that loads its own: a path relative to
- * the working directory or one of its ancestors, as BOX_STARTUP_SCRIPT_PATH is.
- *
- * Applies the next time the overlay opens without its script loaded.
- *
- * @param world The world
- * @param path The script, NULL for BOX_STARTUP_SCRIPT_PATH
- */
-void box_startup_script(
-    ecs_world_t *world,
-    const char *path);
-
 /** Register the box.startup module.
  *
- * Creates the StartupOverlay singleton, closed. The content, its view and the script are
- * created when the overlay first opens.
+ * Creates the StartupOverlay singleton, closed.
  *
  * @param world The world
  */

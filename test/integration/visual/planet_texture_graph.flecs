@@ -18,8 +18,13 @@ using box.light
 using box.material
 
 $ {
-  Scene: {shader_features: {Extended: {blend_modes: true}}}
+  Scene: {}
   AmbientLight: {sky: {60, 70, 90}, ground: {20, 20, 24}, intensity: 0.4}
+}
+
+shaders {
+  plain { MeshShader: {} }
+  blended { MeshShader: {blend: AlphaBlend} }
 }
 
 camera {

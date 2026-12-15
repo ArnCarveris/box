@@ -63,6 +63,7 @@ static const box_render_packet_vec_t box_render_packet_vecs[BOX_RENDER_PACKET_VE
     BOX_RENDER_PACKET_VEC(terrain_bakes, box_render_terrain_bake_t),
     BOX_RENDER_PACKET_VEC(terrain_indices, box_render_terrain_index_t),
     BOX_RENDER_PACKET_VEC(terrain_samples, box_render_terrain_sample_t),
+    BOX_RENDER_PACKET_VEC(skin_palettes, vec4),
     BOX_RENDER_PACKET_VEC(grasses, box_render_grass_t),
     BOX_RENDER_PACKET_VEC(debug_boxes, box_render_debug_box_t),
     BOX_RENDER_PACKET_VEC(debug_poses, mat4),
@@ -75,6 +76,7 @@ static const box_render_packet_vec_t box_render_packet_vecs[BOX_RENDER_PACKET_VE
     BOX_RENDER_PACKET_VEC(portal_mark_verts, vec4),
     BOX_RENDER_PACKET_VEC(portal_regions, box_render_portal_region_t),
     BOX_RENDER_PACKET_VEC(transitions, box_render_transition_record_t),
+    BOX_RENDER_PACKET_VEC(progress, box_render_progress_t),
     BOX_RENDER_PACKET_VEC(data, uint8_t),
 };
 
@@ -244,11 +246,8 @@ void box_render_packet_batch_use(
     const box_render_batch_t *b)
 {
     box_render_packet_use(p, b->pipeline);
-    if (b->texture_layers) {
-        box_render_packet_use(p, box_render_mesh_layers(b->pipeline));
-    }
-
     if (box_render_is_mesh(b->pipeline)) {
+        box_render_packet_use(p, b->depth);
         box_render_packet_use(p, BOX_RENDER_SHADER_CLUSTER);
         box_render_packet_use(p, BOX_RENDER_SHADER_SHADOW);
         box_render_packet_use(p, BOX_RENDER_SHADER_SHADOW_CLIP);
@@ -268,22 +267,6 @@ void box_render_packet_view_use(
     box_render_packet_t *p,
     const box_render_view_t *v)
 {
-    const uint32_t shading = BOX_RENDER_FEATURE_MATERIALS &
-        ~(BOX_RENDER_FEATURE_TEXTURE_BLEND | BOX_RENDER_FEATURE_TRANSMISSION |
-            BOX_RENDER_FEATURE_DISTORTION | BOX_RENDER_FEATURE_WATER);
-    uint32_t f = v->scene_features;
-    if (f & BOX_RENDER_FEATURE_MATERIALS) {
-        box_render_packet_use(p, BOX_RENDER_SHADER_MESH_EXTENDED);
-    }
-
-    if (f & BOX_RENDER_FEATURE_TEXTURE_LAYERS) {
-        box_render_packet_use(p, BOX_RENDER_SHADER_MESH_LAYERS);
-        if (f & shading) {
-            box_render_packet_use(p, BOX_RENDER_SHADER_MESH_EXTENDED_LAYERS);
-            box_render_packet_use(p, BOX_RENDER_SHADER_TERRAIN_LAYERS);
-        }
-    }
-
     if (v->debug.grid.enabled) {
         box_render_packet_use(p, BOX_RENDER_SHADER_DEBUG_GRID);
     }

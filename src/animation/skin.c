@@ -54,7 +54,7 @@ static box_skin_world_t* box_skin_world(
     return w ? w->state : NULL;
 }
 
-/** Hash a Skin value: its rig, clips, rate and blend. Never 0.
+/** Hash the parts of a Skin value a bake depends on: its rig, clips, blend and cell. Never 0.
  *
  * @param skin The skin
  * @return The hash
@@ -62,30 +62,18 @@ static box_skin_world_t* box_skin_world(
 static uint64_t box_skin_hash(
     const Skin *skin)
 {
-    const ecs_entity_t *clips = ecs_vec_first(&skin->clips);
-    uint64_t result = 0xCBF29CE484222325ull ^ skin->rig;
-    float values[2] = { skin->rate, skin->blend };
-    uint32_t bits[2];
-    int32_t i;
-    ecs_os_memcpy(bits, values, ECS_SIZEOF(bits));
-    result = (result * 0x100000001B3ull) ^ bits[0];
-    result = (result * 0x100000001B3ull) ^ bits[1];
-    for (i = 0; i < ecs_vec_count(&skin->clips); i ++) {
-        result = (result * 0x100000001B3ull) ^ clips[i];
+    float values[2] = { skin->blend, skin->cell };
+    uint64_t result = box_hash_bytes(BOX_HASH_SEED, &skin->rig, ECS_SIZEOF(ecs_entity_t));
+    result = box_hash_bytes(result, values, ECS_SIZEOF(values));
+    if (ecs_vec_count(&skin->clips)) {
+        result = box_hash_bytes(result, ecs_vec_first(&skin->clips),
+            ecs_vec_count(&skin->clips) * ECS_SIZEOF(ecs_entity_t));
     }
-
-    result *= 0x100000001B3ull;
 
     return result ? result : 1;
 }
 
-/** Get the bake of a Skin value.
- *
- * @param world The world
- * @param skin The skin
- * @return The bake, NULL when the value was not baked
- */
-static const box_skin_bake_t* box_skin_bake_of(
+const box_skin_bake_t* box_skin_bake_of(
     const ecs_world_t *world,
     const Skin *skin)
 {
@@ -161,8 +149,8 @@ static void box_skin_value_fini(
     ecs_vec_fini_t(NULL, &skin->clips, ecs_entity_t);
 }
 
-/** Generate the mesh of a level of detail of a Skin from its bake: the bind pose, the bones and
- * the material of each vertex as its data, and the poses of the clips as its surface assets.
+/** Generate the mesh of a level of detail of a Skin from its bake: the bind pose, and the bones
+ * and the material of each vertex as its data. Its draws read the palettes of the instances.
  *
  * @param in The Skin
  * @param key The key
@@ -191,14 +179,13 @@ static void box_skin_generate(
         box_mesh_vertex_data_upper(mesh, i, d[2], d[3]);
     }
 
-    mesh->surface_assets = ecs_os_memdup_n(bake->assets, vec4, bake->asset_count);
-    mesh->surface_asset_count = bake->asset_count;
+    mesh->skinned = true;
 done:
     return;
 }
 
-/** Surface of a Skin: its kind and its bounds over every pose. The animation state of an
- * instance is written into its record by the renderer.
+/** Surface of a Skin: its kind and its bounds over every pose. The palette of an instance is
+ * written into its record by the renderer.
  *
  * @param in The Skin
  * @param data The surface
@@ -215,8 +202,6 @@ static void box_skin_surface(
     if (bake && bake->levels[0].vertex_count) {
         data->p[0][0] = BOX_SKIN_SURFACE;
         data->p[2][0] = -1.0f;
-        data->assets = ecs_os_calloc_n(vec4, 1);
-        data->asset_count = 1;
         glm_vec3_copy(ECS_CONST_CAST(float*, bake->min), min);
         glm_vec3_copy(ECS_CONST_CAST(float*, bake->max), max);
     }
@@ -254,12 +239,12 @@ static uint64_t box_skin_versions(
     const Skin *skin)
 {
     const ecs_entity_t *clips = ecs_vec_first(&skin->clips);
-    uint64_t result = 0xCBF29CE484222325ull;
+    uint64_t result = BOX_HASH_SEED;
     int32_t i;
     for (i = 0; i < ecs_vec_count(&skin->clips); i ++) {
         uint32_t version = clips[i] && ecs_is_alive(world, clips[i])
             ? box_animation_clip_version(world, clips[i]) : 0;
-        result = (result * 0x100000001B3ull) ^ version;
+        result = box_hash_bytes(result, &version, ECS_SIZEOF(version));
     }
 
     return result;
@@ -282,7 +267,7 @@ static bool box_skin_update(
     uint64_t versions = box_skin_versions(world, skin);
     ecs_map_val_t *val = ecs_map_get(&s->bakes, hash);
     box_skin_bake_t *bake = val ? (box_skin_bake_t*)(uintptr_t)*val : NULL;
-    bool result = !bake || bake->dirty || bake->clips != versions;
+    bool result = !bake || bake->dirty || bake->versions != versions;
     if (!bake) {
         bake = ecs_os_calloc_t(box_skin_bake_t);
         ecs_map_insert_ptr(&s->bakes, hash, bake);
@@ -294,7 +279,7 @@ static bool box_skin_update(
         box_skin_bake(world, &copy, bake);
         ecs_vec_fini_t(NULL, &copy.clips, ecs_entity_t);
         bake->serial ++;
-        bake->clips = versions;
+        bake->versions = versions;
         bake->dirty = false;
     }
 

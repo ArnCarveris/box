@@ -68,7 +68,11 @@ static void bench_impostor(
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     bench_world_gpu(world);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.alpha_cutout = true});
+    if (impostor) {
+        ecs_set(world, ecs_new(world), MeshShader, {.draw_range = true});
+        ecs_set(world, ecs_new(world), MeshShader, {.impostors = true});
+    }
+
     ecs_singleton_set(world, ImpostorBudget, {.frames = 64});
 
     ecs_entity_t camera = ecs_new(world);

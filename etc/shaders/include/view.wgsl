@@ -70,7 +70,7 @@ struct View {
     planar_owner: array<vec4f, 6>,
     // Page slot plus one of the instance of the shape of each slot, 0 for none
     planar_slots: vec4u,
-    // The field of WaterRipples of the scene of the view (gpu_ripples.c), see mesh_extended.wgsl:
+    // The field of WaterRipples of the scene of the view (gpu_ripples.c), see mesh.wgsl:
     // the world XZ of the corner of its window (a.xy), 1 / the world units of a cell (a.z), the
     // strength of its normals (a.w), the world Y of its Water (b.x), the height above or below it
     // within which a fragment takes the field (b.y), the cells over which the normals fade out
@@ -80,7 +80,7 @@ struct View {
     ripple_b: vec4f,
     ripple_c: vec4u,
     // The spectrum of WaterSpectrum of the scene of the view (gpu_spectrum.c), see
-    // mesh_extended.wgsl: the world XZ offset fragments add to their world XZ to sample its tiles
+    // mesh.wgsl: the world XZ offset fragments add to their world XZ to sample its tiles
     // (spectrum_a.xy), the weight of the normal map over it (spectrum_a.z), the scale that brings
     // its heights to about -1..1 (spectrum_a.w), one over the world units of the tile of each
     // cascade (spectrum_b.xyz) and the cascades (spectrum_c.x), 0 for a view without one, whose
@@ -114,6 +114,11 @@ struct View {
     // Dot with a world position gives the view depth the shadows fade and end by (shadow_params),
     // in the camera the view culls with
     shadow_plane: vec4f,
+    // Ground map of the scene of the view (gpu_ground.c), see mesh_layers.wgsl: local x and z of
+    // its first texel, meters between texels and texels along an edge, 0 without one
+    ground: vec4f,
+    // x: local height of world height 0, the ground outside the ground map; y, z, w: unused
+    ground_plane: vec4f,
 };
 
 // World position of a uv of the image, (0, 0) at its top left, at a clip depth.

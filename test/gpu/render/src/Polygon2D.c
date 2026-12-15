@@ -481,6 +481,47 @@ void Polygon2D_clipped(void) {
     ecs_fini(world);
 }
 
+/** A polygon with ClipChildren clips its children to its outline: a Rect over its bounds shows
+ * inside the L and nothing in its notch, which is inside the bounds, nor outside the bounds.
+ */
+void Polygon2D_clips_children(void) {
+    // ui/polygon_2d
+    ecs_world_t *world = poly_world("polygon_clips_children.png",
+        POLY_L
+        "cutter {\n"
+        "  Position: {0, 0, 0}\n"
+        "  Polygon2D: {path: l_path, scale: {10, 10}, offset: {-20, -20}}\n"
+        "  Rgb: {255, 0, 0}\n"
+        "  ClipChildren\n"
+        "  pad {\n"
+        "    Position: {0, 0, 1}\n"
+        "    Rect: {60, 60}\n"
+        "    Rgb: {0, 255, 0}\n"
+        "  }\n"
+        "}\n");
+    unsigned char *px = poly_render(world, "polygon_clips_children.png", 1);
+    const unsigned char *c = poly_at(px, -10.5f, -10.5f);
+    test_assert(c[1] > 245 && c[0] < 10);
+    c = poly_at(px, 10.5f, -10.5f);
+    test_assert(c[1] > 245 && c[0] < 10);
+    c = poly_at(px, -10.5f, 10.5f);
+    test_assert(c[1] > 245 && c[0] < 10);
+    test_assert(poly_black(px, 10.5f, 10.5f));
+    test_assert(poly_black(px, 25.5f, -10.5f));
+    test_assert(poly_black(px, -10.5f, -25.5f));
+    stbi_image_free(px);
+
+    ecs_entity_t cutter = ecs_lookup(world, "cutter");
+    ecs_set(world, cutter, Position, {15, 0, 0});
+    px = poly_render(world, "polygon_clips_children.png", 1);
+    c = poly_at(px, 10.5f, 10.5f);
+    test_assert(c[1] > 245 && c[0] < 10);
+    test_assert(poly_black(px, 20.5f, 10.5f));
+    stbi_image_free(px);
+    poly_no_errors(world);
+    ecs_fini(world);
+}
+
 /** The Image spans the bounds of the outline: red top left, blue bottom left, white bottom right,
  * and the green top right quarter is the notch of the L.
  */

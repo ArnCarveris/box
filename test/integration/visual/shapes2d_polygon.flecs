@@ -7,7 +7,7 @@ using box.view
 using box.layout
 
 $ {
-  Scene: {shader_features: {Extended: {blend_modes: true}}}
+  Scene: {}
 }
 
 // Polygon2D in screen UI: a concave outline, one with a hole, curved outlines from Bezier and

@@ -18,16 +18,15 @@ $ {
     environment: true,
     aerial_perspective: true,
     cookies: true,
-    shader_features: {
-      Extended: {
-        blend_modes: true,
-        water: true
-      },
-      Terrain: {
-        texture_blend: true,
-        texture_layers: true,
-        triplanar: true
-      }
+    terrain: {
+      texture_blend: true,
+      texture_layers: true,
+      triplanar: true
     }
   }
+}
+
+shaders {
+  water { box.material.MeshShader: {water: true} }
+  blended { box.material.MeshShader: {blend: AlphaBlend} }
 }

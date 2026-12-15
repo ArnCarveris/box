@@ -14,7 +14,7 @@
 #include <string.h>
 #include "render.h"
 #include "particles.h"
-#include "render_test.h"
+#include <box_render_null.h>
 #include "simulate_twin.h"
 #include "timeline.h"
 

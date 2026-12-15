@@ -30,8 +30,13 @@ using assets
 
 $ {
   box.app.FpsTarget: {60}
-  Scene: {baked: true, reflections: true, cookies: true,
-    shader_features: {Extended: {transmission: true, sheen: true, diffuse_transmission: true}}}
+  Scene: {baked: true, reflections: true, cookies: true}
+}
+
+shaders {
+  opaque { MeshShader: {sheen: true, diffuse_transmission: true, surfaces: true} }
+  opaque_double_sided { MeshShader: {sheen: true, diffuse_transmission: true, double_sided: true, surfaces: true} }
+  glass { MeshShader: {transmission: true} }
 }
 
 $ {

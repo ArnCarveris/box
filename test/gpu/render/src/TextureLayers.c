@@ -11,6 +11,7 @@
 #include <bake_test.h>
 #include <stdlib.h>
 #include "render.h"
+#include "gpu.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC
@@ -26,12 +27,10 @@
  * -3.46 and 3.46 and a surface of 64 by 32 pixels.
  *
  * @param file File the surface writes
- * @param layers Whether the scene has Scene.texture_layers
  * @return The world
  */
 static ecs_world_t* world_new(
-    const char *file,
-    bool layers)
+    const char *file)
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
@@ -39,8 +38,9 @@ static ecs_world_t* world_new(
     app->headless = true;
     app->unpaced = true;
     ecs_singleton_modified(world, App);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.texture_blend = true,
-        .shader_features.Extended.texture_layers = layers});
+    ecs_singleton_set(world, Scene, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.texture_layers = true});
 
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 0, 6});
@@ -167,7 +167,7 @@ static void render_compare(
  * roughness; the layered pipeline and bind group are valid */
 void TextureLayers_mix_constants(void) {
     // materials/texture_layers
-    ecs_world_t *world = world_new("layers_mix.png", true);
+    ecs_world_t *world = world_new("layers_mix.png");
     ecs_entity_t layer = layer_new(world, LayerMix, LayerMix);
     ecs_set(world, layer, Rgb, {200, 40, 30});
     ecs_set(world, layer, PbrMaterial, {.roughness = 0.6f});
@@ -184,7 +184,7 @@ void TextureLayers_mix_constants(void) {
 /** A layer at amount 0 leaves the surface as it is */
 void TextureLayers_amount_zero(void) {
     // materials/texture_layers
-    ecs_world_t *world = world_new("layers_zero.png", true);
+    ecs_world_t *world = world_new("layers_zero.png");
     ecs_entity_t layer = layer_new(world, LayerMix, LayerMix);
     ecs_set(world, layer, Rgb, {200, 40, 30});
     ecs_get_mut(world, layer, TextureLayer)->amount = 0;
@@ -202,7 +202,7 @@ void TextureLayers_amount_zero(void) {
 /** The albedo map of a layer is decoded from sRGB as the albedo map of a material is */
 void TextureLayers_albedo_map(void) {
     // materials/texture_layers
-    ecs_world_t *world = world_new("layers_albedo.png", true);
+    ecs_world_t *world = world_new("layers_albedo.png");
     ecs_entity_t tex = ecs_new(world);
     ecs_set(world, tex, TexturePath, {.path = MASK_RGB_PNG});
     ecs_entity_t layer = layer_new(world, LayerMix, LayerKeep);
@@ -222,7 +222,7 @@ void TextureLayers_albedo_map(void) {
  * dielectric by its color */
 void TextureLayers_porosity(void) {
     // materials/texture_layers
-    ecs_world_t *world = world_new("layers_metal.png", true);
+    ecs_world_t *world = world_new("layers_metal.png");
     ecs_entity_t wet = layer_new(world, LayerMultiply, LayerKeep);
     ecs_set(world, wet, Rgb, {128, 128, 128});
     ecs_get_mut(world, wet, TextureLayer)->porosity = 1;
@@ -235,7 +235,7 @@ void TextureLayers_porosity(void) {
     render_compare(world, "layers_metal.png", &stats);
     ecs_fini(world);
 
-    world = world_new("layers_rough.png", true);
+    world = world_new("layers_rough.png");
     wet = layer_new(world, LayerMultiply, LayerKeep);
     ecs_set(world, wet, Rgb, {128, 128, 128});
     ecs_get_mut(world, wet, TextureLayer)->porosity = 1;
@@ -252,7 +252,8 @@ void TextureLayers_porosity(void) {
  * maps follow the heights of the blend */
 void TextureLayers_texture_blend(void) {
     // materials/texture_layers
-    ecs_world_t *world = world_new("layers_blend.png", true);
+    ecs_world_t *world = world_new("layers_blend.png");
+    ecs_set(world, ecs_new(world), MeshShader, {.texture_blend = true, .texture_layers = true});
     ecs_entity_t red = ecs_new(world);
     ecs_set(world, red, TexturePath, {.path = MASK_RED_PNG});
     ecs_entity_t tex = ecs_new(world);
@@ -276,7 +277,7 @@ void TextureLayers_texture_blend(void) {
 /** Writing the amount of a layer changes the next frame without a new batch or pipeline */
 void TextureLayers_amount_animates(void) {
     // materials/texture_layers
-    ecs_world_t *world = world_new("layers_animate.png", true);
+    ecs_world_t *world = world_new("layers_animate.png");
     ecs_entity_t layer = layer_new(world, LayerMix, LayerKeep);
     ecs_set(world, layer, Rgb, {200, 40, 30});
     ecs_entity_t covered = quad_new(world, -3.46f, (Rgb){40, 90, 220}, 0, 1);
@@ -298,51 +299,10 @@ void TextureLayers_amount_animates(void) {
     ecs_fini(world);
 }
 
-/** The layers module of the mesh shader exists only in a scene with Scene.texture_layers, and a
- * shape without layers renders the same with the flag on as off */
-void TextureLayers_flag_off(void) {
-    // materials/texture_layers
-    box_render_gpu_stats_t off, on;
-    unsigned char *a, *b;
-    ecs_world_t *world = world_new("layers_off.png", false);
-    ecs_entity_t layer = layer_new(world, LayerMix, LayerMix);
-    ecs_set(world, layer, Rgb, {200, 40, 30});
-    ecs_entity_t covered = quad_new(world, -3.46f, (Rgb){40, 90, 220}, 0, 1);
-    ecs_set(world, covered, TextureLayers, {.layers = {layer}});
-    quad_new(world, 3.46f, (Rgb){40, 90, 220}, 0, 1);
-    render_compare(world, "layers_off.png", &off);
-    a = render(world, "layers_off.png", &off);
-    ecs_fini(world);
-
-    world = world_new("layers_on.png", true);
-    layer = layer_new(world, LayerMix, LayerMix);
-    ecs_set(world, layer, Rgb, {200, 40, 30});
-    covered = quad_new(world, 3.46f, (Rgb){40, 90, 220}, 0, 1);
-    ecs_set(world, covered, TextureLayers, {.layers = {layer}});
-    quad_new(world, -3.46f, (Rgb){40, 90, 220}, 0, 1);
-    b = render(world, "layers_on.png", &on);
-    ecs_fini(world);
-
-    test_int(on.count.shaders, off.count.shaders + 1);
-    int32_t x, y, c;
-    for (y = 0; y < 32; y ++) {
-        for (x = 0; x < 32; x ++) {
-            for (c = 0; c < 4; c ++) {
-                test_int(a[(y * 64 + x) * 4 + c], b[(y * 64 + x) * 4 + c]);
-            }
-        }
-    }
-
-    unsigned char *right = &b[(16 * 64 + 48) * 4];
-    test_assert(right[0] > right[2]);
-    stbi_image_free(a);
-    stbi_image_free(b);
-}
-
 /** A layer with a negative altitude_fade covers a quad wholly below its altitude */
 void TextureLayers_altitude_below(void) {
     // materials/texture_layers
-    ecs_world_t *world = world_new("layers_below.png", true);
+    ecs_world_t *world = world_new("layers_below.png");
     ecs_entity_t layer = layer_new(world, LayerMix, LayerKeep);
     ecs_set(world, layer, Rgb, {200, 40, 30});
     TextureLayer *l = ecs_get_mut(world, layer, TextureLayer);
@@ -362,7 +322,7 @@ void TextureLayers_altitude_below(void) {
 /** A layer with a negative altitude_fade covers nothing of a quad wholly above its altitude */
 void TextureLayers_altitude_below_above(void) {
     // materials/texture_layers
-    ecs_world_t *world = world_new("layers_below_above.png", true);
+    ecs_world_t *world = world_new("layers_below_above.png");
     ecs_entity_t layer = layer_new(world, LayerMix, LayerKeep);
     ecs_set(world, layer, Rgb, {200, 40, 30});
     TextureLayer *l = ecs_get_mut(world, layer, TextureLayer);
@@ -384,7 +344,7 @@ void TextureLayers_altitude_below_above(void) {
  * fully covered and the rows between partly, more toward the bottom */
 void TextureLayers_altitude_below_band(void) {
     // materials/texture_layers
-    ecs_world_t *world = world_new("layers_below_band.png", true);
+    ecs_world_t *world = world_new("layers_below_band.png");
     ecs_entity_t layer = layer_new(world, LayerMix, LayerKeep);
     ecs_set(world, layer, Rgb, {200, 40, 30});
     TextureLayer *l = ecs_get_mut(world, layer, TextureLayer);
@@ -420,10 +380,42 @@ void TextureLayers_altitude_below_band(void) {
     ecs_fini(world);
 }
 
-/** Create a headless world of Scene.water and Scene.texture_layers with a surface of 64 by 32
- * pixels that sees two horizontal Water quads from above at an angle, the sun mirrored in their
- * middle, one in each half of the image; the left one with a layer whose normal is a constant
- * graph tilted along the tangent.
+/** A layer whose mask is a TextureGraph on DomainWorld covers what is above its window and
+ * nothing outside it: both quads have the layer, the window of its mask of 1 spans the left one */
+void TextureLayers_window_mask(void) {
+    // materials/texture_layers
+    ecs_world_t *world = world_new("layers_window.png");
+    ecs_entity_t constant = ecs_new(world);
+    ecs_set(world, constant, TexConstant, {.value = {1, 1, 1, 1}});
+    ecs_entity_t mask = ecs_new(world);
+    ecs_set(world, mask, TextureGraph, {.output = constant, .width = 16,
+        .domain = DomainWorld, .window = {.x = -8, .z = -4, .width = 8},
+        .format = GraphSingle});
+    ecs_entity_t layer = layer_new(world, LayerMix, LayerKeep);
+    ecs_set(world, layer, Rgb, {200, 40, 30});
+    TextureLayer *l = ecs_get_mut(world, layer, TextureLayer);
+    l->mask = mask;
+    ecs_modified(world, layer, TextureLayer);
+    ecs_entity_t left = quad_new(world, -3.46f, (Rgb){40, 90, 220}, 0, 1);
+    ecs_set(world, left, TextureLayers, {.layers = {layer}});
+    ecs_entity_t right = quad_new(world, 3.46f, (Rgb){40, 90, 220}, 0, 1);
+    ecs_set(world, right, TextureLayers, {.layers = {layer}});
+
+    box_render_gpu_stats_t stats;
+    unsigned char *img = render(world, "layers_window.png", &stats);
+    unsigned char *inside = &img[(16 * 64 + 16) * 4];
+    unsigned char *outside = &img[(16 * 64 + 48) * 4];
+    test_assert(inside[0] > inside[2]);
+    test_assert(outside[2] > outside[0]);
+    stbi_image_free(img);
+
+    ecs_fini(world);
+}
+
+/** Create a headless world with MeshShaders for water with and without texture layers and a
+ * surface of 64 by 32 pixels that sees two horizontal Water quads from above at an angle, the
+ * sun mirrored in their middle, one in each half of the image; the left one with a layer whose
+ * normal is a constant graph tilted along the tangent.
  *
  * @param file File the surface writes
  * @param layered Whether the left quad has the layer
@@ -439,8 +431,9 @@ static ecs_world_t* water_world_new(
     app->headless = true;
     app->unpaced = true;
     ecs_singleton_modified(world, App);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.texture_layers = true,
-        .shader_features.Extended.water = true});
+    ecs_singleton_set(world, Scene, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.water = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.water = true, .texture_layers = true});
 
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 5, 3});
@@ -573,4 +566,102 @@ void TextureLayers_water_ripples(void) {
     test_assert(diff > 64);
     stbi_image_free(calm);
     stbi_image_free(ring);
+}
+
+/** A plain layered binding that samples the image of a surface it draws into keeps a layers
+ * group for that surface, with the image bound to its default, apart from the layers group of
+ * the other surface, and makes neither again in later frames */
+void TextureLayers_samples_own_target(void) {
+    // materials/texture_layers
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    ecs_singleton_set(world, Scene, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.texture_layers = true});
+
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Position, {0, 0, 6});
+    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
+    ecs_entity_t mirror_root = ecs_new(world);
+    ecs_entity_t main_root = ecs_new(world);
+    ecs_entity_t mirror_view = ecs_new_w_pair(world, EcsChildOf, mirror_root);
+    ecs_set(world, mirror_view, View, {
+        .camera = camera, .clear = {.enabled = true, .color = {0, 0, 0, 255}}});
+    ecs_entity_t main_view = ecs_new_w_pair(world, EcsChildOf, main_root);
+    ecs_set(world, main_view, View, {
+        .camera = camera, .clear = {.enabled = true, .color = {0, 0, 0, 255}}});
+    ecs_entity_t light = ecs_new(world);
+    ecs_set(world, light, Rotation, {0, (float)GLM_PI, 0});
+    ecs_set(world, light, DirectionalLight, {.intensity = GLM_PIf});
+
+    ecs_entity_t mirror = ecs_new(world);
+    ecs_set(world, mirror, Surface, {.texture = mirror, .width = 32, .height = 32,
+        .view_root = mirror_root, .resolution_scale = 1});
+    ecs_entity_t surface = ecs_new(world);
+    ecs_set(world, surface, Surface, {.width = 32, .height = 32, .view_root = main_root,
+        .resolution_scale = 1});
+
+    ecs_entity_t layer = ecs_new(world);
+    ecs_set(world, layer, TextureLayer, {.amount = 1, .direction = {0, 1, 0}, .contrast = 8,
+        .albedo = LayerMix, .roughness = LayerKeep, .metallic = LayerKeep,
+        .occlusion = LayerKeep});
+    ecs_set(world, layer, Rgb, {200, 40, 30});
+    ecs_entity_t quad = ecs_new(world);
+    ecs_set(world, quad, Position, {0, 0, 0});
+    ecs_set(world, quad, Quad, {3, 3});
+    ecs_set(world, quad, Rgb, {255, 255, 255});
+    ecs_set(world, quad, PbrMaterial, {.roughness = 1});
+    ecs_set(world, quad, PbrTextures, {.albedo = mirror});
+    ecs_set(world, quad, TextureLayers, {.layers = {layer}});
+
+    int32_t i;
+    for (i = 0; i < 4; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    box_render_sync(world);
+    box_render_gpu_stats_t stats;
+    test_assert(box_render_gpu_stats(world, &stats));
+    test_int(stats.count.errors, 0);
+
+    box_gpu_t *gpu = box_gpu_inspect(world, "TextureLayers_samples_own_target");
+    test_assert(gpu != NULL);
+    box_gpu_binding_t *binding = NULL;
+    ecs_map_iter_t it = ecs_map_iter(&gpu->bindings);
+    while (ecs_map_next(&it)) {
+        box_gpu_binding_t *e = ecs_map_ptr(&it);
+        if (e->desc.texture_layers && (e->desc.textures[0] & BOX_RENDER_TEXTURE_TARGET)) {
+            test_assert(binding == NULL);
+            binding = e;
+        }
+    }
+
+    test_assert(binding != NULL);
+    uint32_t image = binding->desc.textures[0];
+    WGPUBindGroup layers = binding->layers.group, self = binding->self_layers.group;
+    test_assert(layers != NULL);
+    test_assert(self != NULL);
+    test_assert(layers != self);
+    test_uint(binding->layers.textures[0], image);
+    test_uint(binding->self_layers.textures[0], 0);
+
+    for (i = 0; i < 4; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    box_render_sync(world);
+    test_assert(box_render_gpu_stats(world, &stats));
+    test_int(stats.count.errors, 0);
+    test_uint(binding->desc.textures[0], image);
+    test_assert(binding->layers.group == layers);
+    test_assert(binding->self_layers.group == self);
+    test_uint(binding->layers.textures[0], image);
+    test_uint(binding->self_layers.textures[0], 0);
+
+    ecs_fini(world);
 }

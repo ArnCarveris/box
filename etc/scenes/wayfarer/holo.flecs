@@ -191,7 +191,15 @@ assets {
 
   template HoloStage {
     holo {
-      Scene: {shader_features: {Extended: {blend_modes: true, fresnel: true, clear_coat: true}}}
+      Scene: {}
+
+      shaders {
+        opaque { MeshShader: {clear_coat: true, fresnel: true, surfaces: true} }
+        alpha { MeshShader: {blend: AlphaBlend} }
+        alpha_double_sided { MeshShader: {blend: AlphaBlend, double_sided: true} }
+        additive { MeshShader: {blend: Additive} }
+        additive_double_sided { MeshShader: {blend: Additive, double_sided: true} }
+      }
 
       camera {
         Position: {0, 0, 600}

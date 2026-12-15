@@ -1,7 +1,7 @@
 /**
  * @file render/draw_batch.h
  * @brief The batches of the draw extract: their keys, slots and streams (batch.c), mesh records
- * (batch_mesh.c) and bounds (batch_bounds.c).
+ * (batch_mesh.c), bounds (batch_bounds.c) and bindings (batch_binding.c).
  */
 
 #ifndef BOX_RENDER_DRAW_BATCH_H
@@ -369,6 +369,19 @@ bool box_draws_mesh_send(
     box_mesh_cache_t *cache,
     uint32_t handle);
 
+/** Send the edge adjacency of the meshes of the mesh batches of a packet that a view with a
+ * wireframe draws, once per mesh the backend has, for the wire draws of the view. Nothing is
+ * built while no view of the packet has a wireframe.
+ *
+ * @param p The packet, with its views and batches
+ * @param d The state
+ * @param cache The mesh cache
+ */
+void box_draws_edges_send(
+    box_render_packet_t *p,
+    box_render_draws_t *d,
+    box_mesh_cache_t *cache);
+
 /** Get the levels of detail the views of a packet draw with.
  *
  * @param p The packet
@@ -407,6 +420,48 @@ void box_draws_meshes_release(
     box_render_packet_t *p,
     box_render_draws_t *d,
     box_mesh_cache_t *cache);
+
+/** Make the record of a batch bind the binding of its textures, foam, wrap, TextureBlend and
+ * TextureLayers: the one the batch holds while they stay the same, else the one of the packet
+ * with them, created on first use. Sets texture_blend and texture_layers of the record, and
+ * sends the binding when the backend does not have it or its TextureBlend or layers changed. A
+ * record that binds nothing binds none.
+ *
+ * @param p The packet
+ * @param d The state
+ * @param b The batch
+ * @param out Its record, with its textures, foam, water and wrap
+ */
+void box_draws_batch_binding(
+    box_render_packet_t *p,
+    box_render_draws_t *d,
+    box_draw_batch_t *b,
+    box_render_batch_t *out);
+
+/** Let go of the binding of a batch, destroying it when no other batch holds it.
+ *
+ * @param p The packet
+ * @param d The state
+ * @param b The batch
+ */
+void box_draws_binding_release(
+    box_render_packet_t *p,
+    box_render_draws_t *d,
+    box_draw_batch_t *b);
+
+/** Send the bindings the batches hold again, to a new backend.
+ *
+ * @param d The state
+ */
+void box_draws_bindings_reset(
+    box_render_draws_t *d);
+
+/** Free the bindings.
+ *
+ * @param d The state
+ */
+void box_draws_bindings_fini(
+    box_render_draws_t *d);
 
 /** Forget what an earlier backend received, so meshes and buffers are sent again.
  *

@@ -6,7 +6,7 @@
 #include <box.h>
 #include <bake_test.h>
 #include "render.h"
-#include "render_test.h"
+#include <box_render_null.h>
 
 void SurfaceStatus_default_size(void) {
     // renderer/device

@@ -342,10 +342,9 @@ static void box_gpu_capture_abandon(
     ecs_os_mutex_unlock(gpu->lock);
 }
 
-void box_gpu_capture_flush(
-    void *ctx)
+void box_gpu_capture_wait(
+    box_gpu_t *gpu)
 {
-    box_gpu_t *gpu = ctx;
     int32_t count = ecs_vec_count(&gpu->captures);
 #ifndef __EMSCRIPTEN__
     while (count && gpu->device) {
@@ -362,7 +361,6 @@ void box_gpu_capture_flush(
     }
 #endif
 
-    box_gpu_stats_publish(gpu);
     ecs_os_mutex_lock(gpu->lock);
     if (!ecs_vec_count(&gpu->captures)) {
         ecs_vec_fini_t(NULL, &gpu->captures, box_gpu_capture_t*);

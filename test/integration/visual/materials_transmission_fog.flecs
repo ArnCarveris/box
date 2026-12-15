@@ -12,7 +12,12 @@ using box.light
 using box.atmosphere
 
 $ {
-  Scene: {aerial_perspective: true, shader_features: {Extended: {transmission: true}}}
+  Scene: {aerial_perspective: true}
+}
+
+shaders {
+  plain { MeshShader: {} }
+  glass { MeshShader: {transmission: true} }
 }
 
 camera {

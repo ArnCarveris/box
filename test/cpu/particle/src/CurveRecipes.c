@@ -10,7 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "render.h"
-#include "render_test.h"
+#include <box_render_null.h>
 
 /** Frame delta of the tests */
 #define DELTA (0.1f)

@@ -37,7 +37,7 @@ static ecs_world_t* sf_world(void)
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.blend_modes = true});
+    ecs_singleton_set(world, Scene, {0});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
     app->unpaced = true;
@@ -637,6 +637,7 @@ void StarField_count_zero_draws_nothing(void) {
  * the wall, the pixels between the stars the wall alone. */
 void StarField_under_additive(void) {
     ecs_world_t *world = sf_world();
+    ecs_set(world, ecs_new(world), MeshShader, {.blend = Additive});
     ecs_entity_t e = sf_field(world, 600, 5, 0.3f);
     ecs_entity_t veil = sf_wall(world, 0, -10, 40, 60);
     ecs_set(world, veil, BlendMode, {Additive});

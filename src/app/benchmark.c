@@ -808,7 +808,13 @@ void box_app_benchmark_init(
     ecs_world_t *world)
 {
     box_benchmark_t *b = ecs_os_calloc_t(box_benchmark_t);
+    int32_t i;
     b->gpu_seen = -1;
+    for (i = 0; i < BOX_BENCHMARK_SERIES; i ++) {
+        ecs_vec_init_t(NULL, &b->series[i], double, 0);
+    }
+
+    ecs_vec_init_t(NULL, &b->gpu, box_render_gpu_timing_t, 0);
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "Benchmark" }),
         .phase = EcsOnLoad,

@@ -51,6 +51,7 @@ void DeviceLoss_pipeline_error_keeps_previous(void) {
     // render_fixes/device_loss
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    ecs_set(world, ecs_new(world), MeshShader, {0});
     ecs_singleton_set(world, FileWatch, {.interval = -1});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
@@ -86,7 +87,20 @@ void DeviceLoss_pipeline_error_keeps_previous(void) {
         "    return extra + vec4f(f32(blend_mode));\n"
         "}\n", f);
     fclose(f);
-    ecs_entity_t mesh = ecs_lookup(world, "box.shader.builtin.mesh");
+    ecs_entity_t mesh = 0;
+    ecs_iter_t builtin = ecs_children(world, ecs_lookup(world, "box.shader.builtin"));
+    while (ecs_children_next(&builtin)) {
+        int32_t child;
+        for (child = 0; child < builtin.count; child ++) {
+            const Shader *shader = ecs_get(world, builtin.entities[child], Shader);
+            if (shader && shader->path && !ecs_os_strcmp(shader->path, "etc/shaders/mesh.wgsl") &&
+                (!shader->defines || !strstr(shader->defines, "BOX_DEPTH_ONLY")))
+            {
+                mesh = builtin.entities[child];
+            }
+        }
+    }
+
     test_assert(mesh != 0);
     ecs_set(world, mesh, Shader, {.path = bad});
     ecs_log_set_level(-4);

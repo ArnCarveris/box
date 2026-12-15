@@ -42,13 +42,8 @@ static ecs_world_t* coat_world(
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+        .cookies = true, .environment = true, .aerial_perspective = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.clear_coat = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
     app->unpaced = true;
@@ -406,13 +401,7 @@ static void coat_probe(
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+        .cookies = true, .environment = true, .aerial_perspective = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
     app->unpaced = true;
@@ -422,6 +411,7 @@ static void coat_probe(
     ecs_entity_t scene = ecs_new(world);
     ecs_set_ptr(world, scene, Scene, ecs_singleton_get(world, Scene)
         ? ecs_singleton_get(world, Scene) : &(Scene){0});
+    ecs_set(world, ecs_new_w_pair(world, EcsChildOf, scene), MeshShader, {.clear_coat = true});
     ecs_set(world, scene, ReflectionBake, {.resolution = 32, .budget_ms = 1,
         .scene_probe = false});
     ecs_set(world, scene, AmbientLight, {.intensity = 0});
@@ -635,13 +625,7 @@ void ClearCoat_clear_coat_prefab(void) {
     // materials/pbr
     ecs_world_t *world = coat_world(true);
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+        .cookies = true, .environment = true, .aerial_perspective = true});
     coat_light(world, -2.5f, 100);
     coat_light(world, 2.5f, 100);
     ecs_entity_t prefab = ecs_new_w_id(world, EcsPrefab);
@@ -682,13 +666,7 @@ void ClearCoat_clear_coat_change_and_remove(void) {
 
     ecs_world_t *world = coat_world(true);
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+        .cookies = true, .environment = true, .aerial_perspective = true});
     ecs_entity_t quad = coat_quad(world, 0, &(ClearCoat){.strength = 1, .roughness = 0.1f});
     coat_light(world, 0, 100);
     unsigned char *px = coat_render(world, "coat_change.png");

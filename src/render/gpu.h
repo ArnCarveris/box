@@ -435,21 +435,25 @@ double box_gpu_timestamp_period(
  *
  * @param gpu The backend
  * @param desc The pipeline
+ * @param groups The layouts its pipeline layout follows from, NULL for the layout of desc
  * @return The held entry
  */
 box_gpu_pipeline_t* box_gpu_render_pipeline_hold(
     box_gpu_t *gpu,
-    const WGPURenderPipelineDescriptor *desc);
+    const WGPURenderPipelineDescriptor *desc,
+    const box_gpu_layout_t *groups);
 
 /** Request a compute pipeline and hold its entry like box_gpu_render_pipeline_hold.
  *
  * @param gpu The backend
  * @param desc The pipeline
+ * @param groups The layouts its pipeline layout follows from, NULL for the layout of desc
  * @return The held entry
  */
 box_gpu_pipeline_t* box_gpu_compute_pipeline_hold(
     box_gpu_t *gpu,
-    const WGPUComputePipelineDescriptor *desc);
+    const WGPUComputePipelineDescriptor *desc,
+    const box_gpu_layout_t *groups);
 
 /** End a hold of an entry of the cache, which the sweep removes BOX_GPU_PIPELINE_KEEP packets
  * after its last hold or request ends. Every hold ends before the cache is released.
@@ -660,6 +664,40 @@ void box_gpu_target_apply(
     uint32_t handle,
     const box_render_target_desc_t *desc);
 
+/** Create the startup progress pass: its shader, built into the backend, compiles before any
+ * other, so the progress of the startup draws from the first frame.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_progress_init(
+    box_gpu_t *gpu);
+
+/** Draw the tasks of the startup progress of a packet in the middle of an image, when the
+ * packet shows it. The pipeline of the format of the image is created on its first draw,
+ * without waiting for the pipelines that are created in the background.
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ * @param desc Size of the target in pixels and points
+ * @param format Format of the image
+ * @param encoder The encoder of the frame
+ * @param view The image
+ */
+void box_gpu_progress_draw(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet,
+    const box_render_target_desc_t *desc,
+    WGPUTextureFormat format,
+    WGPUCommandEncoder encoder,
+    WGPUTextureView view);
+
+/** Release the startup progress pass.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_progress_fini(
+    box_gpu_t *gpu);
+
 /** Clear a target, scale its scene to the presented image, capture it and present it.
  *
  * A window presents each frame once, FIFO with vsync; flecs paces a cap with its target fps.
@@ -707,6 +745,17 @@ void box_gpu_shader_apply(
     uint32_t handle,
     const box_render_shader_desc_t *desc);
 
+/** Rename the entry points of WGSL code with the shader salt of the backend, see
+ * box_render_gpu_backend.
+ *
+ * @param gpu The backend
+ * @param code The code
+ * @return The renamed code, owned by the caller, NULL when the backend uses the shader caches
+ */
+char* box_gpu_shader_salt_code(
+    const box_gpu_t *gpu,
+    const char *code);
+
 /** Get the module of a shader.
  *
  * @param gpu The backend
@@ -726,6 +775,21 @@ WGPUShaderModule box_gpu_shader_get(
 const char* box_gpu_shader_label(
     box_gpu_t *gpu,
     WGPUShaderModule module);
+
+/** Add the bindings an entry point of a shader module uses, the globals that it and the
+ * functions it calls name.
+ *
+ * @param gpu The backend
+ * @param module The module
+ * @param entry The entry point
+ * @param use Receives the bindings
+ * @return Whether the module is the module of a shader that has the entry point
+ */
+bool box_gpu_shader_use(
+    box_gpu_t *gpu,
+    WGPUShaderModule module,
+    WGPUStringView entry,
+    box_gpu_layout_use_t *use);
 
 /** Report the error of a pipeline that failed to create as the outcome of the shader whose
  * installed module it was created from, so its ShaderStatus shows the error. A pipeline of a
@@ -1024,14 +1088,14 @@ void box_gpu_capture_texture_write(
 void box_gpu_capture_fini(
     box_gpu_target_t *t);
 
-/** Block on the device until every capture that is mapping wrote its file, the flush callback
- * of the backend; captures a wait does not complete are abandoned, so none outlives the device.
- * The browser maps from its event loop, so there it returns at once.
+/** Block on the device until every capture that is mapping wrote its file; captures a wait
+ * does not complete are abandoned, so none outlives the device. The browser maps from its event
+ * loop, so there it returns at once.
  *
- * @param ctx The backend
+ * @param gpu The backend
  */
-void box_gpu_capture_flush(
-    void *ctx);
+void box_gpu_capture_wait(
+    box_gpu_t *gpu);
 
 #endif
 

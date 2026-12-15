@@ -16,6 +16,7 @@
 #include "gpu_environment.h"
 #include "gpu_atmosphere.h"
 #include "gpu_bake.h"
+#include "gpu_terrain.h"
 #include "reflect.h"
 #include "packet_light.h"
 #include "packet_water.h"
@@ -213,7 +214,7 @@ void box_gpu_light_init(
     };
     box_gpu_lights_t *l = ecs_os_calloc_t(box_gpu_lights_t);
     gpu->lights = l;
-    l->cluster_layout = wgpuDeviceCreateBindGroupLayout(gpu->device, &layout);
+    l->cluster_layout = box_gpu_bind_layout_create(gpu, &layout);
     l->cluster_pipeline_layout = box_gpu_pipeline_layout1(gpu, l->cluster_layout);
     l->none = wgpuDeviceCreateBuffer(gpu->device, &empty);
     l->no_probes = wgpuDeviceCreateBuffer(gpu->device, &no_probes);
@@ -829,7 +830,8 @@ WGPUBindGroupLayout box_gpu_light_layout(
         box_gpu_entry_readonly(11, WGPUShaderStage_Vertex | WGPUShaderStage_Fragment, 0),
         box_gpu_entry_texture(12, WGPUShaderStage_Fragment, WGPUTextureSampleType_Float,
             WGPUTextureViewDimension_Cube),
-        box_gpu_entry_uniform(13, WGPUShaderStage_Fragment, BOX_GPU_PROBE_SIZE),
+        box_gpu_entry_uniform(13, WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
+            BOX_GPU_PROBE_SIZE),
         box_gpu_entry_texture(14, WGPUShaderStage_Fragment, WGPUTextureSampleType_UnfilterableFloat,
             WGPUTextureViewDimension_2D),
         box_gpu_entry_texture(15, WGPUShaderStage_Fragment, WGPUTextureSampleType_Depth,
@@ -855,7 +857,10 @@ WGPUBindGroupLayout box_gpu_light_layout(
         [BOX_GPU_FOG_GRID_BINDING] = box_gpu_entry_texture(BOX_GPU_FOG_GRID_BINDING,
             WGPUShaderStage_Fragment, WGPUTextureSampleType_Float, WGPUTextureViewDimension_3D),
         [BOX_GPU_AREAS_BINDING] = box_gpu_entry_uniform(BOX_GPU_AREAS_BINDING,
-            WGPUShaderStage_Fragment, BOX_GPU_AREAS_SIZE)
+            WGPUShaderStage_Fragment, BOX_GPU_AREAS_SIZE),
+        [BOX_GPU_GROUND_BINDING] = box_gpu_entry_texture(BOX_GPU_GROUND_BINDING,
+            WGPUShaderStage_Fragment, WGPUTextureSampleType_UnfilterableFloat,
+            WGPUTextureViewDimension_2D)
     };
     WGPUBindGroupLayoutDescriptor layout = {
         .entryCount = BOX_GPU_VIEW_BINDINGS, .entries = entries };
@@ -864,7 +869,7 @@ WGPUBindGroupLayout box_gpu_light_layout(
         entries[i].visibility |= entries[i].storageTexture.access ? 0 : WGPUShaderStage_Compute;
     }
 
-    return wgpuDeviceCreateBindGroupLayout(gpu->device, &layout);
+    return box_gpu_bind_layout_reducible(gpu, &layout);
 }
 
 /** Fill the entries of the bind group of the forward pass of a view.
@@ -968,6 +973,10 @@ static void box_gpu_light_entries(
         .binding = BOX_GPU_FOG_GRID_BINDING,
         .textureView = box_gpu_fog_volumes_grid_view(gpu, t, v)
     };
+    entries[BOX_GPU_GROUND_BINDING] = (WGPUBindGroupEntry){
+        .binding = BOX_GPU_GROUND_BINDING,
+        .textureView = box_gpu_ground_view(gpu, v ? v->scene : 0)
+    };
     ecs_os_memcpy_n(out, entries, WGPUBindGroupEntry, BOX_GPU_VIEW_BINDINGS);
 }
 
@@ -991,7 +1000,7 @@ WGPUBindGroup box_gpu_light_group_with(
         .entries = entries
     };
 
-    return wgpuDeviceCreateBindGroup(gpu->device, &desc);
+    return box_gpu_layout_group_create(gpu, &desc);
 }
 
 WGPUBindGroup box_gpu_light_group(

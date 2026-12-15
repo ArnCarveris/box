@@ -65,7 +65,7 @@ void box_gpu_compose_init(
     }
 
     gpu->compose = ecs_os_calloc_t(box_gpu_compose_t);
-    gpu->compose->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    gpu->compose->layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 6, .entries = entries });
     gpu->compose->pipeline_layout = box_gpu_pipeline_layout1(gpu, gpu->compose->layout);
     gpu->compose->sink = box_gpu_compose_buffer(gpu, sizeof(box_render_transform_t));

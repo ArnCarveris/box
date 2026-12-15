@@ -17,6 +17,7 @@ ECS_COMPONENT_DECLARE(vec4);
 ECS_COMPONENT_DECLARE(mat3);
 ECS_COMPONENT_DECLARE(mat4);
 ECS_COMPONENT_DECLARE(dvec3);
+ECS_TAG_DECLARE(UnscaledTime);
 
 int box_entity_compare(
     const void *a,
@@ -38,6 +39,58 @@ uint64_t box_hash_bytes(
     }
 
     return hash;
+}
+
+float box_game_delta(
+    const ecs_world_t *world)
+{
+    const GameTime *t = ecs_singleton_get(world, GameTime);
+
+    return t ? t->delta_time : 0.0f;
+}
+
+double box_game_time(
+    const ecs_world_t *world)
+{
+    const GameTime *t = ecs_singleton_get(world, GameTime);
+
+    return t ? t->time : 0.0;
+}
+
+/** Advance the game time by the delta of the frame that starts times GameClock.scale, by 0
+ * while GameClock.paused.
+ *
+ * @param it Iterator of the system
+ */
+static void BoxGameClock(
+    ecs_iter_t *it)
+{
+    const GameClock *clock = ecs_singleton_get(it->world, GameClock);
+    GameTime *time = ecs_singleton_get_mut(it->world, GameTime);
+    if (time) {
+        time->delta_time = clock && !clock->paused ? it->delta_time * clock->scale : 0.0f;
+        time->time += (double)time->delta_time;
+    }
+}
+
+/** Count down the (Expires, T) pairs by the game delta and remove T and the pair at 0.
+ *
+ * @param it Iterator over the entities with an (Expires, *) pair
+ */
+static void BoxExpire(
+    ecs_iter_t *it)
+{
+    Expires *e = ecs_field(it, Expires, 0);
+    ecs_id_t pair = ecs_field_id(it, 0);
+    float dt = box_game_delta(it->world);
+
+    for (int32_t i = 0; i < it->count; i ++) {
+        e[i].time_left -= dt;
+        if (e[i].time_left <= 0.0f) {
+            ecs_remove_id(it->stage, it->entities[i], ecs_pair_second(it->world, pair));
+            ecs_remove_id(it->stage, it->entities[i], pair);
+        }
+    }
 }
 
 void BoxTypesImport(
@@ -107,6 +160,28 @@ void BoxTypesImport(
     ECS_META_COMPONENT(world, LoadState);
     ECS_META_COMPONENT(world, LoadStatus);
     box_owned_hooks(world, LoadStatus, BOX_OWNED_STR(LoadStatus, error));
+
+    ECS_META_COMPONENT(world, GameClock);
+    ECS_META_COMPONENT(world, GameTime);
+    box_types_default(world, GameClock, { .scale = 1.0f });
+    ecs_singleton_add(world, GameClock);
+    ecs_singleton_add(world, GameTime);
+    ECS_TAG_DEFINE(world, UnscaledTime);
+
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "BoxGameClock" }),
+        .phase = EcsPreFrame,
+        .callback = BoxGameClock
+    });
+
+    ECS_META_COMPONENT(world, Expires);
+
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "BoxExpire" }),
+        .phase = EcsOnUpdate,
+        .query.terms = {{ .id = ecs_pair(ecs_id(Expires), EcsWildcard), .src.id = EcsSelf }},
+        .callback = BoxExpire
+    });
 }
 
 void box_types_load_status(

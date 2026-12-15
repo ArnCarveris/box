@@ -8,6 +8,7 @@
 #include "render.h"
 #include "render_test.h"
 #include "portal_marks.h"
+#include <box_render_null.h>
 
 /** Create the world of the rooms with the null backend.
  *

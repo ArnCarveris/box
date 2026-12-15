@@ -35,7 +35,7 @@ static void ore_flora_place(
     bool under = building && *building && ecs_is_alive(world, *building);
     const Position *p = ecs_get(world, plant, Position);
     float y = under ? -sink : 0;
-    if (p && p->y != y) {
+    if (p) {
         ecs_set(world, plant, Position, { p->x, y, p->z });
     }
 }

@@ -12,6 +12,7 @@
 #include "captures.h"
 #include "render_test.h"
 #include "portal_marks.h"
+#include <box_render_null.h>
 
 /** An eye that stands in the entry, a little inside the hall */
 #define WATER_TEST_ENTRY_Z (0.2f)

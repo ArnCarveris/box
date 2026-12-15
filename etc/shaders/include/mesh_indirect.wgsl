@@ -1,5 +1,5 @@
-// Indirect light of the mesh shaders: the ambient of the view, the probe volume (scene_baked),
-// the reflection probes (scene_reflections) and the environment (scene_environment). The includer
+// Indirect light of the mesh shaders: the ambient of the view, the probe volume (BOX_BAKED),
+// the reflection probes (BOX_REFLECTIONS) and the environment (BOX_ENVIRONMENT). The includer
 // includes mesh_common.wgsl first.
 #pragma once
 #include "color.wgsl"
@@ -11,23 +11,28 @@ struct Indirect {
     specular: vec3f,
 };
 
-// Ambient light of the view in a direction: the SH of its environment with scene_environment,
+// Ambient light of the view in a direction: the SH of its environment with BOX_ENVIRONMENT,
 // else the hemisphere ambient of its scene; inside an area of a portal-room scene the ambient of
 // the area (ambient_area).
 fn view_ambient(dir: vec3f) -> vec3f {
     var scene = mix(view.ambient_ground.rgb, view.ambient_sky.rgb, dir.y * 0.5 + 0.5);
-    if (scene_environment) {
-        scene = ambient(dir);
-    }
+#ifdef BOX_ENVIRONMENT
+    scene = ambient(dir);
+#endif
 
     return ambient_area(dir, scene);
 }
 
 // Whether the fragments sample the probe volume of the view.
 fn view_samples_volume() -> bool {
-    return scene_baked && volume.size.w != 0u;
+#ifdef BOX_BAKED
+    return volume.size.w != 0u;
+#else
+    return false;
+#endif
 }
 
+#ifdef BOX_BAKED
 // Point of the octahedral map of a direction, in [0, 1] on each axis.
 fn octahedral_uv(d: vec3f) -> vec2f {
     var p = d.xy / (abs(d.x) + abs(d.y) + abs(d.z));
@@ -113,6 +118,7 @@ fn volume_resolve(sum: vec3f, total: f32, reach: f32, dir: vec3f) -> vec3f {
     return max((sum + view_ambient(dir) * (PI * fallback)) * scale, vec3f(0.0));
 }
 
+#ifndef BOX_LOBES
 // Irradiance blended from the 8 probes around a position: trilinear weights times the wrapped
 // cosine toward the probe and the visibility from the probe, as in DDGI. Invalid probes are
 // skipped. The ambient makes up the weight the visible probes lack below VISIBILITY_FALLBACK, so
@@ -153,11 +159,7 @@ fn volume_irradiance(world: vec3f, n: vec3f, spec: vec3f) -> Indirect {
     return Indirect(volume_resolve(diffuse, total, reach, n),
         volume_resolve(specular, total, reach, spec));
 }
-
-// Whether the fragments sample the area grid of the view (bake_area.c).
-fn view_samples_area() -> bool {
-    return area_volume.size.w != 0u;
-}
+#endif
 
 // Distance moments of a texel of the map of a probe of the area grid, as visibility_moments.
 fn area_visibility_moments(index: u32, x: i32, y: i32) -> vec2f {
@@ -277,13 +279,24 @@ fn area_grid_weight(world: vec3f) -> vec2f {
     return vec2f(select(0.0, 1.0, fragment_area == i32(area_volume.area.x)), -1.0);
 }
 
+#endif
+
+// Whether the fragments sample the area grid of the view (bake_area.c).
+fn view_samples_area() -> bool {
+#ifdef BOX_BAKED
+    return area_volume.size.w != 0u;
+#else
+    return false;
+#endif
+}
+
 // Ambient light in a direction of an area of the shading block, as ambient_area gives it to its
 // fragments: that of the scene for the outdoors and an area that keeps it.
 fn area_ambient_of(dir: vec3f, area: i32) -> vec3f {
     var scene = mix(view.ambient_ground.rgb, view.ambient_sky.rgb, dir.y * 0.5 + 0.5);
-    if (scene_environment) {
-        scene = ambient(dir);
-    }
+#ifdef BOX_ENVIRONMENT
+    scene = ambient(dir);
+#endif
 
     let header = area_block[0];
     if (area <= 0 || header.w == 0.0) {
@@ -298,6 +311,7 @@ fn area_ambient_of(dir: vec3f, area: i32) -> vec3f {
     return record.rgb * (0.7 + 0.3 * dir.y);
 }
 
+#ifdef BOX_REFLECTIONS
 // A world direction or offset in the frame of the boxes of a reflection probe.
 fn probe_local(p: ReflectionProbe, v: vec3f) -> vec3f {
     return vec3f(dot(v, p.axes[0].xyz), dot(v, p.axes[1].xyz), dot(v, p.axes[2].xyz));
@@ -361,13 +375,14 @@ fn probe_irradiance(slot: u32, d: vec3f) -> vec3f {
 fn probe_radiance(p: ReflectionProbe, world: vec3f, spec: vec3f, mip: f32, grid: vec3f) -> vec3f {
     let d = probe_cube_direction(p, probe_direction(p, world, normalize(spec)));
     let radiance = textureSampleLevel(reflection_cubes, reflection_sampler, d, p.slot, mip).rgb;
-    if (!view_samples_volume()) {
-        return radiance;
+#ifdef BOX_BAKED
+    if (view_samples_volume()) {
+        let own = luminance(probe_irradiance(p.slot, probe_cube_direction(p, spec)));
+        let scale = luminance(grid) / max(own, 1e-4);
+        return radiance * clamp(scale, REFLECTION_NORMALIZE_MIN, REFLECTION_NORMALIZE_MAX);
     }
-
-    let own = luminance(probe_irradiance(p.slot, probe_cube_direction(p, spec)));
-    let scale = luminance(grid) / max(own, 1e-4);
-    return radiance * clamp(scale, REFLECTION_NORMALIZE_MIN, REFLECTION_NORMALIZE_MAX);
+#endif
+    return radiance;
 }
 
 // Prefiltered radiance of the scene probe, mixed with its previous capture while that fades out
@@ -383,7 +398,9 @@ fn scene_probe_radiance(p: ReflectionProbe, world: vec3f, spec: vec3f, mip: f32,
     old.slot = p.previous;
     return mix(radiance, probe_radiance(old, world, spec, mip, grid), clamp(p.fade, 0.0, 1.0));
 }
+#endif
 
+#ifdef BOX_ENVIRONMENT
 // Prefiltered radiance of the environment of the view along spec, an infinitely distant probe.
 // For a view that samples baked lighting it is normalized as probe_radiance normalizes a probe.
 fn environment_radiance(spec: vec3f, roughness: f32, grid: vec3f) -> vec3f {
@@ -391,15 +408,30 @@ fn environment_radiance(spec: vec3f, roughness: f32, grid: vec3f) -> vec3f {
     let d = environment_direction(view, normalize(spec));
     let radiance = textureSampleLevel(environment_cube, reflection_sampler, d, mip).rgb *
         view.environment.x;
-    if (!view_samples_volume()) {
-        return radiance;
+#ifdef BOX_BAKED
+    if (view_samples_volume()) {
+        let own = luminance(environment_irradiance(spec));
+        let scale = luminance(grid) / max(own, 1e-4);
+        return radiance * clamp(scale, REFLECTION_NORMALIZE_MIN, REFLECTION_NORMALIZE_MAX);
     }
+#endif
+    return radiance;
+}
+#endif
 
-    let own = luminance(environment_irradiance(spec));
-    let scale = luminance(grid) / max(own, 1e-4);
-    return radiance * clamp(scale, REFLECTION_NORMALIZE_MIN, REFLECTION_NORMALIZE_MAX);
+// Indirect specular light of the environment of the view (environment_radiance), the fallback
+// for a view without one and inside an area, as a room does not reflect the sky.
+fn environment_specular(spec: vec3f, roughness: f32, fallback: vec3f) -> vec3f {
+#ifdef BOX_ENVIRONMENT
+    if (view.environment.w > 0.0 && !area_enclosed()) {
+        return environment_radiance(spec, roughness, fallback);
+    }
+#endif
+    return fallback;
 }
 
+#ifdef BOX_REFLECTIONS
+#ifndef BOX_LOBES
 // Indirect specular light from the reflection probes of a cluster, in blend order: each one takes
 // its fade weight of the weight still left. The scene probe, last in the probe buffer, takes what
 // is left, else the environment of the view outside the areas, else the fallback: inside an area
@@ -428,8 +460,8 @@ fn reflections(world: vec3f, spec: vec3f, roughness: f32, cluster: u32, fallback
         var rest = fallback;
         if (view.reflection.x > view.grid.w && reflection_probes[last].ready != 0u) {
             rest = scene_probe_radiance(reflection_probes[last], world, spec, mip, fallback);
-        } else if (scene_environment && view.environment.w > 0.0 && !area_enclosed()) {
-            rest = environment_radiance(spec, roughness, fallback);
+        } else {
+            rest = environment_specular(spec, roughness, fallback);
         }
 
         sum += rest * left;
@@ -437,17 +469,22 @@ fn reflections(world: vec3f, spec: vec3f, roughness: f32, cluster: u32, fallback
 
     return sum;
 }
+#endif
+#endif
 
+#ifndef BOX_LOBES
 // Every texture it reads is read with textureSampleLevel, so it may run in non uniform control
 // flow.
 fn indirect_light(world: vec3f, n: vec3f, spec: vec3f, roughness: f32, cluster: u32) -> Indirect {
     var e: Indirect;
+    e = Indirect(view_ambient(n), view_ambient(spec));
+#ifdef BOX_BAKED
     if (view_samples_volume()) {
         e = volume_irradiance(world, n, spec);
-    } else {
-        e = Indirect(view_ambient(n), view_ambient(spec));
     }
+#endif
 
+#ifdef BOX_BAKED
     if (view_samples_area()) {
         let w = area_grid_weight(world);
         if (w.x > 0.0) {
@@ -460,20 +497,30 @@ fn indirect_light(world: vec3f, n: vec3f, spec: vec3f, roughness: f32, cluster: 
             e = Indirect(mix(rest.diffuse, a.diffuse, w.x), mix(rest.specular, a.specular, w.x));
         }
     }
+#endif
 
-    if (scene_reflections && view.reflection.x > 0u) {
+#ifdef BOX_REFLECTIONS
+    if (view.reflection.x > 0u) {
         e.specular = reflections(world, spec, roughness, cluster, e.specular);
-    } else if (scene_environment && view.environment.w > 0.0 && !area_enclosed()) {
-        e.specular = environment_radiance(spec, roughness, e.specular);
+    } else {
+        e.specular = environment_specular(spec, roughness, e.specular);
     }
+#else
+    e.specular = environment_specular(spec, roughness, e.specular);
+#endif
 
     return e;
 }
+#endif
 
 // Cluster of a fragment, read by the lights and the reflection probes of the view.
 fn fragment_cluster(world: vec3f) -> u32 {
     var cluster = 0u;
-    if (view.lights.y > view.lights.x || (scene_reflections && view.grid.w > 0u)) {
+    var clustered = view.lights.y > view.lights.x;
+#ifdef BOX_REFLECTIONS
+    clustered = clustered || view.grid.w > 0u;
+#endif
+    if (clustered) {
         cluster = cluster_index(view, cluster_view_position(view, world));
     }
 
@@ -500,6 +547,7 @@ fn env_brdf(roughness: f32, ndv: f32) -> vec2f {
     return vec2f(-1.04, 1.04) * a004 + r.zw;
 }
 
+#ifdef BOX_LOBES
 struct IndirectLobes {
     diffuse: vec3f,
     specular: vec3f,
@@ -507,6 +555,7 @@ struct IndirectLobes {
     coat: vec3f,
 };
 
+#ifdef BOX_BAKED
 fn volume_lobes(world: vec3f, n: vec3f, spec: vec3f, back: bool, nc: vec3f, spec_coat: vec3f,
     coat: bool) -> IndirectLobes {
     let size = volume.size.xyz;
@@ -577,7 +626,9 @@ fn volume_lobes(world: vec3f, n: vec3f, spec: vec3f, back: bool, nc: vec3f, spec
         volume_resolve(back_diffuse, back_total, back_reach, nb),
         volume_resolve(coat_specular, coat_total, coat_reach, spec_coat));
 }
+#endif
 
+#ifdef BOX_REFLECTIONS
 struct Reflected {
     base: vec3f,
     coat: vec3f,
@@ -619,10 +670,10 @@ fn reflections_lobes(world: vec3f, spec: vec3f, roughness: f32, fallback: vec3f,
                 rest_coat = scene_probe_radiance(reflection_probes[last], world, spec_coat,
                     mip_coat, coat_fallback);
             }
-        } else if (scene_environment && view.environment.w > 0.0 && !area_enclosed()) {
-            rest = environment_radiance(spec, roughness, fallback);
+        } else {
+            rest = environment_specular(spec, roughness, fallback);
             if (coat) {
-                rest_coat = environment_radiance(spec_coat, coat_roughness, coat_fallback);
+                rest_coat = environment_specular(spec_coat, coat_roughness, coat_fallback);
             }
         }
 
@@ -632,17 +683,20 @@ fn reflections_lobes(world: vec3f, spec: vec3f, roughness: f32, fallback: vec3f,
 
     return Reflected(sum, sum_coat);
 }
+#endif
 
 fn indirect_lobes(world: vec3f, n: vec3f, spec: vec3f, roughness: f32, cluster: u32, back: bool,
     nc: vec3f, spec_coat: vec3f, coat_roughness: f32, coat: bool) -> IndirectLobes {
     var e: IndirectLobes;
+    e = IndirectLobes(view_ambient(n), view_ambient(spec), view_ambient(-n),
+        view_ambient(spec_coat));
+#ifdef BOX_BAKED
     if (view_samples_volume()) {
         e = volume_lobes(world, n, spec, back, nc, spec_coat, coat);
-    } else {
-        e = IndirectLobes(view_ambient(n), view_ambient(spec), view_ambient(-n),
-            view_ambient(spec_coat));
     }
+#endif
 
+#ifdef BOX_BAKED
     if (view_samples_area()) {
         let w = area_grid_weight(world);
         if (w.x > 0.0) {
@@ -669,18 +723,27 @@ fn indirect_lobes(world: vec3f, n: vec3f, spec: vec3f, roughness: f32, cluster: 
                 mix(rest.coat, a_coat, w.x));
         }
     }
+#endif
 
-    if (scene_reflections && view.reflection.x > 0u) {
+#ifdef BOX_REFLECTIONS
+    if (view.reflection.x > 0u) {
         let r = reflections_lobes(world, spec, roughness, e.specular, coat, spec_coat,
             coat_roughness, e.coat, cluster);
         e.specular = r.base;
         e.coat = r.coat;
-    } else if (scene_environment && view.environment.w > 0.0 && !area_enclosed()) {
-        e.specular = environment_radiance(spec, roughness, e.specular);
+    } else {
+        e.specular = environment_specular(spec, roughness, e.specular);
         if (coat) {
-            e.coat = environment_radiance(spec_coat, coat_roughness, e.coat);
+            e.coat = environment_specular(spec_coat, coat_roughness, e.coat);
         }
     }
+#else
+    e.specular = environment_specular(spec, roughness, e.specular);
+    if (coat) {
+        e.coat = environment_specular(spec_coat, coat_roughness, e.coat);
+    }
+#endif
 
     return e;
 }
+#endif

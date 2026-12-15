@@ -7,7 +7,7 @@
 #include <box.h>
 #include <bake_test.h>
 #include "render.h"
-#include "render_test.h"
+#include <box_render_null.h>
 
 #define FOCUS_CONSOLE_LINE "console.ui.screen.stack.panel.content.input.line"
 

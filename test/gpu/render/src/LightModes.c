@@ -30,14 +30,7 @@ void LightModes_realtime_light_left_out_of_bake(void) {
         ECS_IMPORT(world, Box);
         ecs_singleton_set(world, Scene, {.baked = true, .reflections = true,
             .punctual_shadows = true, .cookies = true, .environment = true,
-            .aerial_perspective = true, .shader_features.Extended.alpha_cutout = true,
-            .shader_features.Extended.blend_modes = true,
-            .shader_features.Extended.transmission = true,
-            .shader_features.Extended.texture_blend = true,
-            .shader_features.Extended.triplanar = true, .shader_features.Extended.sheen = true,
-            .shader_features.Extended.clear_coat = true,
-            .shader_features.Extended.anisotropy = true,
-            .shader_features.Extended.diffuse_transmission = true});
+            .aerial_perspective = true});
         App *app = ecs_singleton_get_mut(world, App);
         app->headless = true;
         app->unpaced = true;
@@ -146,14 +139,7 @@ void LightModes_baked_light_only_in_probes(void) {
         ECS_IMPORT(world, Box);
         ecs_singleton_set(world, Scene, {.baked = true, .reflections = true,
             .punctual_shadows = true, .cookies = true, .environment = true,
-            .aerial_perspective = true, .shader_features.Extended.alpha_cutout = true,
-            .shader_features.Extended.blend_modes = true,
-            .shader_features.Extended.transmission = true,
-            .shader_features.Extended.texture_blend = true,
-            .shader_features.Extended.triplanar = true, .shader_features.Extended.sheen = true,
-            .shader_features.Extended.clear_coat = true,
-            .shader_features.Extended.anisotropy = true,
-            .shader_features.Extended.diffuse_transmission = true});
+            .aerial_perspective = true});
         App *app = ecs_singleton_get_mut(world, App);
         app->headless = true;
         app->unpaced = true;
@@ -514,14 +500,7 @@ void LightModes_baked_light_lights_probes_like_mixed(void) {
         ECS_IMPORT(world, Box);
         ecs_singleton_set(world, Scene, {.baked = true, .reflections = true,
             .punctual_shadows = true, .cookies = true, .environment = true,
-            .aerial_perspective = true, .shader_features.Extended.alpha_cutout = true,
-            .shader_features.Extended.blend_modes = true,
-            .shader_features.Extended.transmission = true,
-            .shader_features.Extended.texture_blend = true,
-            .shader_features.Extended.triplanar = true, .shader_features.Extended.sheen = true,
-            .shader_features.Extended.clear_coat = true,
-            .shader_features.Extended.anisotropy = true,
-            .shader_features.Extended.diffuse_transmission = true});
+            .aerial_perspective = true});
         App *app = ecs_singleton_get_mut(world, App);
         app->headless = true;
         app->unpaced = true;
@@ -609,14 +588,7 @@ void LightModes_captures_follow_first_non_realtime_sun(void) {
         ECS_IMPORT(world, Box);
         ecs_singleton_set(world, Scene, {.baked = true, .reflections = true,
             .punctual_shadows = true, .cookies = true, .environment = true,
-            .aerial_perspective = true, .shader_features.Extended.alpha_cutout = true,
-            .shader_features.Extended.blend_modes = true,
-            .shader_features.Extended.transmission = true,
-            .shader_features.Extended.texture_blend = true,
-            .shader_features.Extended.triplanar = true, .shader_features.Extended.sheen = true,
-            .shader_features.Extended.clear_coat = true,
-            .shader_features.Extended.anisotropy = true,
-            .shader_features.Extended.diffuse_transmission = true});
+            .aerial_perspective = true});
         App *app = ecs_singleton_get_mut(world, App);
         app->headless = true;
         app->unpaced = true;

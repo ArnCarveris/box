@@ -9,7 +9,7 @@
 #include <box.h>
 #include <bake_test.h>
 #include "render.h"
-#include "render_test.h"
+#include <box_render_null.h>
 
 /** Create a world that renders into the null backend, with a camera at the origin.
  *

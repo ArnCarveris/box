@@ -5,6 +5,7 @@
 
 #define BOX_RENDER_IMPL
 #include "environment.h"
+#include "variants.h"
 #include "atmosphere.h"
 #include "bake.h"
 #include "effects.h"
@@ -97,11 +98,20 @@ box_render_packet_t* box_render_packet(
         const ecs_world_t *real = ecs_get_world(world);
         const ecs_world_info_t *info = ecs_get_world_info(real);
         const App *app = ecs_id(App) ? ecs_singleton_get(real, App) : NULL;
+        box_transform_movers_t *movers = box_transform_movers(real);
+        int64_t acquired, released;
         result = box_render_ring_acquire(ring);
+        box_render_ring_fence(ring, &acquired, &released);
+        if (movers) {
+            box_transform_movers_fence(movers, acquired, released);
+        }
+
         result->frame = info->frame_count_total;
         result->time = info->world_time_total;
         box_render_origin(real, result->origin);
         result->delta = info->delta_time;
+        result->game_time = box_game_time(real);
+        result->game_delta = box_game_delta(real);
         result->fps = ecs_id(App) ? box_app_fps(real) : 0;
         result->headless = app && app->headless;
         result->spread = !app || !app->headless || app->async_loads;
@@ -129,7 +139,12 @@ void box_render_use_gpu(
     box_render_ring_t *ring = box_render_get_ring(world);
 #ifdef BOX_RENDER_WGPU
     if (box_render_ring_is_default(ring)) {
-        box_render_backend_t backend = box_render_gpu_backend();
+        const App *app = ecs_id(App) ? ecs_singleton_get(world, App) : NULL;
+        box_render_gpu_backend_desc_t desc = {
+            .no_shader_cache = app && app->no_shader_cache,
+            .clear_shader_cache = app && app->clear_shader_cache
+        };
+        box_render_backend_t backend = box_render_gpu_backend(&desc);
         box_render_ring_set_backend(ring, &backend);
     }
 #else
@@ -209,81 +224,6 @@ static int box_render_view_compare(
     return box_view_compare(x->order, x->view, y->order, y->view);
 }
 
-/** Get the BOX_RENDER_FEATURE_* bits of the lighting features of a Scene and of the material
- * features of one of its shaders.
- *
- * @param f The Scene
- * @param m The material features of the shader
- * @return The features
- */
-static uint32_t box_render_features_of(
-    const Scene *f,
-    const ShaderFeatures *m)
-{
-    uint32_t result = 0;
-    result |= f->baked ? BOX_RENDER_FEATURE_BAKED : 0u;
-    result |= f->reflections ? BOX_RENDER_FEATURE_REFLECTIONS : 0u;
-    result |= f->punctual_shadows ? BOX_RENDER_FEATURE_PUNCTUAL_SHADOWS : 0u;
-    result |= f->cookies ? BOX_RENDER_FEATURE_COOKIES : 0u;
-    result |= f->environment ? BOX_RENDER_FEATURE_ENVIRONMENT : 0u;
-    result |= f->aerial_perspective ? BOX_RENDER_FEATURE_AERIAL : 0u;
-    result |= f->planar_reflections ? BOX_RENDER_FEATURE_PLANAR : 0u;
-    result |= f->planet_light ? BOX_RENDER_FEATURE_PLANET_LIGHT : 0u;
-    result |= m->sheen ? BOX_RENDER_FEATURE_SHEEN : 0u;
-    result |= m->clear_coat ? BOX_RENDER_FEATURE_CLEAR_COAT : 0u;
-    result |= m->anisotropy ? BOX_RENDER_FEATURE_ANISOTROPY : 0u;
-    result |= m->diffuse_transmission ? BOX_RENDER_FEATURE_DIFFUSE_TRANSMISSION : 0u;
-    result |= m->triplanar ? BOX_RENDER_FEATURE_TRIPLANAR : 0u;
-    result |= m->fresnel ? BOX_RENDER_FEATURE_FRESNEL : 0u;
-    result |= m->transmission ? BOX_RENDER_FEATURE_TRANSMISSION : 0u;
-    result |= m->texture_blend ? BOX_RENDER_FEATURE_TEXTURE_BLEND : 0u;
-    result |= m->alpha_cutout ? BOX_RENDER_FEATURE_ALPHA_CUTOUT : 0u;
-    result |= m->blend_modes ? BOX_RENDER_FEATURE_BLEND_MODES : 0u;
-    result |= m->water ? BOX_RENDER_FEATURE_WATER : 0u;
-    result |= m->texture_scroll ? BOX_RENDER_FEATURE_TEXTURE_SCROLL : 0u;
-    result |= m->distortion ? BOX_RENDER_FEATURE_DISTORTION : 0u;
-    result |= m->wind ? BOX_RENDER_FEATURE_WIND : 0u;
-    result |= m->texture_layers ? BOX_RENDER_FEATURE_TEXTURE_LAYERS : 0u;
-
-    return result;
-}
-
-/** Get the Scene of a scene root, the singleton for the default scene.
- *
- * @param world The world
- * @param scene The scene root, 0 for the default scene
- * @return The Scene, NULL without one
- */
-static const Scene* box_render_scene_get(
-    const ecs_world_t *world,
-    ecs_entity_t scene)
-{
-    return scene && ecs_is_alive(world, scene)
-        ? ecs_get(world, scene, Scene)
-        : ecs_singleton_get(world, Scene);
-}
-
-uint32_t box_render_scene_features(
-    const ecs_world_t *world,
-    ecs_entity_t scene)
-{
-    const Scene *f = box_render_scene_get(world, scene);
-
-    return f ? box_render_features_of(f, &f->shader_features.Extended) : 0u;
-}
-
-uint32_t box_render_terrain_features(
-    const ecs_world_t *world,
-    ecs_entity_t scene)
-{
-    const uint32_t terrain = BOX_RENDER_FEATURE_TEXTURE_BLEND | BOX_RENDER_FEATURE_TRIPLANAR |
-        BOX_RENDER_FEATURE_TEXTURE_LAYERS;
-    const Scene *f = box_render_scene_get(world, scene);
-    uint32_t result = f ? box_render_features_of(f, &f->shader_features.Terrain) : 0u;
-
-    return result & (BOX_RENDER_FEATURE_LIGHTING | BOX_RENDER_FEATURE_PLANET_LIGHT | terrain);
-}
-
 /** Get the features of a view: those of its scene without the lighting ones its LightSettings
  * turn off (baked, reflections, atmosphere), and the depth prepass.
  *
@@ -354,6 +294,18 @@ void box_render_view_init(
     v->view = e;
     v->scene = scene;
     v->scene_features = box_render_scene_features(world, scene);
+    int32_t i, count;
+    const box_render_variant_t *variants = box_render_variants_of(world, scene, &count);
+    for (i = 0; i < count && i < BOX_RENDER_MESH_SHADERS_MAX; i ++) {
+        v->shaders[i] = (box_render_mesh_shader_t){
+            .shader = variants[i].shader,
+            .depth = variants[i].depth,
+            .features = variants[i].features,
+            .blend = variants[i].blend
+        };
+    }
+
+    v->shader_count = i;
     v->features = box_render_view_features(world, scene, view ? &view->lighting : NULL);
     v->light_settings.scene = scene;
     if (!view) {
@@ -737,6 +689,7 @@ void BoxRenderImport(
         .run = BoxRenderExtractViews
     });
 
+    box_render_variants_init(world);
     box_render_transitions_init(world);
     box_render_captures_init(world);
     box_render_impostors_init(world);
@@ -754,6 +707,7 @@ void BoxRenderImport(
     box_render_water_ripples_init(world);
     box_render_water_spectrum_init(world);
     box_render_terrain_init(world);
+    box_render_skin_init(world);
     box_render_bake_init(world);
     box_render_reflect_init(world);
     box_render_shadows_init(world);

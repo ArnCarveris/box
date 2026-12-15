@@ -14,8 +14,12 @@ using box.atmosphere
 // frames: 3
 // delta-time: 1/3
 $ {
-  Scene: {shader_features: {Extended: {alpha_cutout: true, wind: true}}}
   Wind: {direction: {1, 0.2}, speed: 8, gust: 0.6, gust_scale: 5}
+}
+
+shaders {
+  swaying { MeshShader: {wind: true} }
+  foliage { MeshShader: {alpha_cutout: true, wind: true, double_sided: true} }
 }
 
 camera {

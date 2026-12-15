@@ -51,7 +51,8 @@ ECS_ENUM(AnimationMode, {
  *
  * Constructed with speed 1 and AnimationLoop. Each instance of a prefab owns its copy, so it
  * keeps its own time. One clip per entity: to play two, give each its own child with Animator.
- * An entity a track writes Position, Rotation or Scale of gets its own DynamicTransform.
+ * An entity a track writes Position, Rotation or Scale of gets its own DynamicTransform. It
+ * plays with the GameClock, or with the time of the world when the entity has UnscaledTime.
  */
 ECS_STRUCT(Animator, {
     ecs_entity_t clip;  /**< Entity with AnimationClip */
@@ -72,18 +73,36 @@ ECS_STRUCT(Animator, {
  *
  * A shape, inherited by prefab instances. The bones are the root of the rig and the entities
  * the tracks of the clips write Position, Rotation or Scale of. The Animator of an instance
- * selects one of the clips and holds its time: no component is written while it plays.
+ * selects a clip; its pose is sampled on the CPU every frame and written to no component.
  *
- * The Rgb and PbrMaterial of each shape of the rig become per vertex values that multiply those
- * of the instance. The PbrTextures of the instance show on the shapes of the rig that have
- * PbrTextures of their own; the other material components of the rig are not kept.
+ * The Rgb, PbrMaterial and PbrTextures of each shape of the rig become per vertex values: the
+ * color and roughness multiply those of the instance, whose PbrTextures show on the shapes
+ * that have their own. Shapes with SkinFuse merge into one smooth surface.
  */
 ECS_STRUCT(Skin, {
     ecs_entity_t rig;               /**< Prefab whose hierarchy of shapes is the mesh */
     ecs_vec(ecs_entity_t) clips;    /**< Clips an Animator of an instance can play */
-    float rate;                     /**< Poses baked per second of a clip, 0 for 30 */
     float blend;                    /**< Distance from a joint within which the vertices blend
                                      *   between its two bones, default 0 for rigid parts */
+    float fade;                     /**< Seconds an instance blends from its pose into a clip
+                                     *   its Animator switches to, 0 to cut */
+    float cell;                     /**< Size of the cells the fused surface of the rig is
+                                     *   meshed at, 0 for 0.015; each level of detail doubles it */
+});
+
+/** A shape of the rig of a Skin fused with the other fused shapes of the rig into one smooth
+ * surface. A vertex of the surface bends with the bones of the shapes nearest to it, so the
+ * surface deforms smoothly at the joints instead of as rigid parts.
+ *
+ * Fuses a Sphere, IcoSphere, Capsule, Cylinder, Cone, Box, RoundedBox, Torus or Lathe (solid,
+ * without its inner wall). A vertex takes the material and texture of its nearest shape.
+ */
+ECS_STRUCT(SkinFuse, {
+    float smooth;                   /**< Distance over which it blends into the fused shapes
+                                     *   before it, 0 for a sharp union */
+    float reach;                    /**< Distance within which its vertices follow the bones
+                                     *   that pass through it, such as the legs in a skirt;
+                                     *   0 to follow its own bone and the bones next to it */
 });
 
 /** Index of a clip in the clips of a Skin.
@@ -105,29 +124,6 @@ int32_t box_skin_clip(
 float box_animation_clip_duration(
     const ecs_world_t *world,
     ecs_entity_t clip);
-
-/** How an Animator plays from the end of the frame on, as a function of the seconds since */
-typedef struct box_animator_playback_t {
-    ecs_entity_t clip;  /**< Its clip */
-    AnimationMode mode; /**< Its mode */
-    float duration;     /**< Duration of the clip */
-    float phase;        /**< Its time now; in AnimationPingPong on its way back, twice the
-                         *   duration minus its time */
-    float rate;         /**< Seconds of the clip per second, 0 while paused */
-} box_animator_playback_t;
-
-/** Get how the Animator of an entity plays from now on, for a renderer that plays a clip
- * without the components being written, as for a Skin.
- *
- * @param world The world
- * @param e The entity
- * @param out Receives the playback, untouched without a valid clip
- * @return False when the entity has no Animator with a clip
- */
-bool box_animator_playback(
-    const ecs_world_t *world,
-    ecs_entity_t e,
-    box_animator_playback_t *out);
 
 /** Register the box.animation module.
  *

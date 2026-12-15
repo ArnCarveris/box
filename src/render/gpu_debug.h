@@ -28,18 +28,18 @@ typedef enum box_gpu_debug_overlay_t {
 
 struct box_gpu_debug_t {
     WGPUBindGroupLayout layout;     /**< Uniform of a grid draw */
-    WGPUPipelineLayout pipeline_layout; /**< View group and the group of a draw */
+    const box_gpu_layout_t *pipeline_layout; /**< View group and the group of a draw */
     WGPUBindGroupLayout wire_mesh_layout; /**< Vertices and indices of a mesh, group 1 of a wire
                                      *   draw */
     WGPUBindGroupLayout wire_layout; /**< Uniform of the wire draws of a view, group 3 */
-    WGPUPipelineLayout wire_pipeline_layout; /**< View, mesh, depth only instance and wire
+    const box_gpu_layout_t *wire_pipeline_layout; /**< View, mesh, depth only instance and wire
                                      *   uniform groups */
     WGPUBindGroupLayout wire_view_layout; /**< View uniform alone, group 0 of wire_wind_layout */
-    WGPUPipelineLayout wire_wind_layout; /**< View uniform, mesh, material_instance_layout and
+    const box_gpu_layout_t *wire_wind_layout; /**< View uniform, mesh, material_instance_layout and
                                      *   wire groups, of the wire draws of WindSway batches */
     WGPUBindGroupLayout wire_data_layout; /**< Vertices, indices and per vertex data of a mesh,
                                      *   group 1 of a wire draw of vs_wind_data */
-    WGPUPipelineLayout wire_wind_data_layout; /**< wire_wind_layout with wire_data_layout as
+    const box_gpu_layout_t *wire_wind_data_layout; /**< wire_wind_layout with wire_data_layout as
                                      *   group 1, of the wire draws of WindSway batches whose mesh
                                      *   has per vertex data */
     box_gpu_pipeline_set_t pipelines[BOX_GPU_DEBUG_OVERLAYS]; /**< Pipelines of each overlay,
@@ -53,11 +53,11 @@ struct box_gpu_debug_t {
     box_gpu_group_t wire_view_group; /**< Binds the view buffer alone to the wire draws of
                                      *   WindSway batches */
     WGPUBindGroupLayout probe_layout; /**< Uniform of the probe draws, at a dynamic offset */
-    WGPUPipelineLayout probe_pipeline_layout; /**< View, probe uniform, empty group, volume */
+    const box_gpu_layout_t *probe_pipeline_layout; /**< View, probe uniform, empty group, volume */
     box_gpu_ring_t probe_ring;      /**< Uniforms of the probe draws of the packet */
     box_gpu_group_t probe_group;    /**< Binds the probe ring at a dynamic offset */
     WGPUBindGroupLayout overdraw_map_layout; /**< Overdraw count texture of the heat map */
-    WGPUPipelineLayout overdraw_map_pipeline_layout; /**< View and overdraw count groups */
+    const box_gpu_layout_t *overdraw_map_pipeline_layout; /**< View and overdraw count groups */
     WGPUTexture overdraw;           /**< Overdraw count texture, NULL until the first one */
     WGPUTextureView overdraw_view;  /**< View of the overdraw count texture */
     WGPUBindGroup overdraw_group;   /**< Binds the overdraw count texture to the heat map */
@@ -65,19 +65,24 @@ struct box_gpu_debug_t {
     WGPUTextureView overdraw_depth_view; /**< View of the overdraw depth texture */
     uint32_t overdraw_width;        /**< Width of the overdraw count texture */
     uint32_t overdraw_height;       /**< Height of the overdraw count texture */
-    WGPUBindGroupLayout bvh_layout; /**< Boxes and poses of the BVH draw of a view, group 1 */
-    WGPUPipelineLayout bvh_pipeline_layout; /**< View and box groups */
-    box_gpu_ring_t bvh_ring;        /**< Boxes and poses of the BVH draws of the packet */
+    WGPUBindGroupLayout bvh_layout; /**< Boxes and poses of the packet and the range of a view
+                                     *   at a dynamic offset, group 1 of the BVH draw */
+    const box_gpu_layout_t *bvh_pipeline_layout; /**< View and box groups */
+    box_gpu_ring_t bvh_boxes;       /**< Boxes of the BVH draws of the packet */
+    box_gpu_ring_t bvh_poses;       /**< Poses of the BVH draws of the packet */
+    int64_t bvh_packet;             /**< Packet whose boxes and poses the BVH buffers hold */
+    box_gpu_group_t bvh_group;      /**< Binds the BVH buffers whole and the uniform ring at a
+                                     *   dynamic offset */
     WGPUBindGroupLayout frustum_layout; /**< Uniform of a frozen camera draw, at a dynamic
                                      *   offset */
-    WGPUPipelineLayout frustum_pipeline_layout; /**< The group of a frozen camera draw */
+    const box_gpu_layout_t *frustum_pipeline_layout; /**< The group of a frozen camera draw */
     box_gpu_ring_t frustum_ring;    /**< Uniforms of the frozen camera draws of the packet */
     box_gpu_group_t frustum_group;  /**< Binds the frustum ring at a dynamic offset */
     WGPUBindGroupLayout cascades_layout; /**< Depth of the view the cascade tint reads */
     ecs_vec_t cascades_groups;      /**< box_gpu_cached_group_t, the tint groups of the depth
                                      *   of the targets of the last packets */
     int64_t packet;                 /**< Packets begun */
-    WGPUPipelineLayout cascades_pipeline_layout; /**< View and depth groups of the tint */
+    const box_gpu_layout_t *cascades_pipeline_layout; /**< View and depth groups of the tint */
 };
 
 /** Create the layouts of the debug passes, after the view layout.
@@ -126,31 +131,21 @@ void box_gpu_debug_begin(
 bool box_gpu_debug_enabled(
     const box_render_view_t *v);
 
-/** Neighbor of an edge on the border of a mesh, in its edge adjacency */
-#define BOX_GPU_WIRE_NONE (0xFFFFFFFFu)
-
-/** Upload the edge adjacency of a mesh that can be wired (box_gpu_mesh_t.wireable) for its wire
- * draws (debug_wire.wgsl): per index, the off-edge vertex of the triangle across the edge opposite
- * that corner, or BOX_GPU_WIRE_NONE on a border, after a copy of the indices in the same buffer.
- *
- * Edges are matched by the positions of their vertices, welded within a tiny distance, so the
- * vertices a face or a uv seam duplicates still join, in linear time.
- *
- * The backend keeps no CPU copy of a mesh, so it is built at the upload; the buffer has two
- * uint32_t per index, twice the size of the indices.
+/** Upload the edge adjacency of a mesh for its wire draws (debug_wire.wgsl) from a
+ * BOX_RENDER_MESH_EDGES create: its indices, then the neighbor of each, into one storage buffer
+ * of the mesh. Ignored for a mesh the backend does not have, one that cannot be wired
+ * (box_gpu_mesh_t.wireable) or one with another index count.
  *
  * @param gpu The backend
- * @param m The mesh, with its index count
- * @param vertices The vertices
- * @param vertex_count Number of vertices
- * @param indices The indices, three per triangle
+ * @param handle The mesh handle
+ * @param desc The description, followed by the indices and the neighbors; NULL to ignore
+ * @param size Bytes of the description and what follows it
  */
-void box_gpu_debug_mesh_adjacency(
+void box_gpu_debug_mesh_edges(
     box_gpu_t *gpu,
-    box_gpu_mesh_t *m,
-    const box_vertex_t *vertices,
-    uint32_t vertex_count,
-    const uint32_t *indices);
+    uint32_t handle,
+    const box_render_mesh_edges_t *desc,
+    uint32_t size);
 
 /** Release the group of the wire draws of a mesh and its edge adjacency, before the mesh.
  *

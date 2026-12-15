@@ -197,26 +197,6 @@ done:
     return result;
 }
 
-/** Get the name of a kind of effect with a gain reduction.
- *
- * @param kind The kind
- * @return The name, NULL for a kind without a reduction
- */
-static const char* box_cmd_meter_kind(
-    uint32_t kind)
-{
-    const char *result = NULL;
-    switch (kind) {
-    case BOX_AUDIO_EFFECT_COMPRESSOR: result = "compressor"; break;
-    case BOX_AUDIO_EFFECT_GATE: result = "gate"; break;
-    case BOX_AUDIO_EFFECT_SATURATOR: result = "saturator"; break;
-    case BOX_AUDIO_EFFECT_PATTERN_GATE: result = "pattern gate"; break;
-    default: break;
-    }
-
-    return result;
-}
-
 /** Append the lines of the effects of a channel that have a gain reduction.
  *
  * @param world The world
@@ -235,10 +215,10 @@ static void box_cmd_meter_effects(
     for (j = 0; bus && j < BOX_AUDIO_EFFECT_SLOTS; j ++) {
         ecs_entity_t fx = bus->effects[j];
         const box_audio_span_reduction_t *r = NULL;
-        const char *kind = fx && ecs_is_alive(world, fx) ?
-            box_cmd_meter_kind(box_audio_module_effect_kind(world, fx, NULL)) : NULL;
+        ecs_entity_t component = box_audio_module_effect_component(world, fx);
+        const box_audio_effect_desc_t *desc = box_audio_effect_desc(component);
         char *path;
-        if (!kind) {
+        if (!desc || !desc->reduction) {
             continue;
         }
 
@@ -247,7 +227,8 @@ static void box_cmd_meter_effects(
         }
 
         path = ecs_get_path(world, fx);
-        ecs_strbuf_append(buf, "\n  insert %d %s %s: ", j, path, kind);
+        ecs_strbuf_append(buf, "\n  insert %d %s %s: ", j, path,
+            ecs_get_name(world, component));
         ecs_os_free(path);
         if (!r || !(r->frames > 0)) {
             ecs_strbuf_appendstr(buf, "did not run");

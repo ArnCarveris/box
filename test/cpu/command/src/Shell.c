@@ -144,7 +144,7 @@ void Shell_run_value_result(void) {
     bool error = true;
     char *out = box_command_run(world, s, "get e box.transform.Position", &error);
     test_bool(error, false);
-    test_str(out, "{\"Position\":{\"x\":1, \"y\":2, \"z\":3}}");
+    test_str(out, "{\"x\":1, \"y\":2, \"z\":3}");
     ecs_os_free(out);
 
     out = box_command_run(world, s, "set e box.transform.Position {y: 5}", &error);
@@ -311,8 +311,8 @@ void Shell_run_text_unchanged(void) {
     ecs_entity_t cube = ecs_entity(world, { .name = "cube" });
     ecs_set(world, cube, Position, {1, 2, 3});
 
-    // The console colors its own output, sessions keep the plain text: full paths, JSON for
-    // structured results, help without groups and errors without color codes
+    // The console colors its own output, sessions get its layout without colors: full paths,
+    // help without groups and errors without color codes
     ecs_os_free(box_console_run(world, "tree things", NULL));
     ecs_entity_t s = ecs_shell_session_init(world, NULL);
     bool error = true;
@@ -323,21 +323,18 @@ void Shell_run_text_unchanged(void) {
 
     out = box_command_run(world, s, "tree things", &error);
     test_bool(error, false);
-    test_str(out,
-        "{\"entity\":\"things.alpha\", \"depth\":0}\n"
-        "{\"entity\":\"things.alpha.leaf\", \"depth\":1}\n"
-        "{\"entity\":\"things.beta\", \"depth\":0}");
+    test_str(out, "alpha\n`- leaf\nbeta");
     ecs_os_free(out);
 
     out = box_command_run(world, s, "get cube box.transform.Position", &error);
     test_bool(error, false);
-    test_str(out, "{\"Position\":{\"x\":1, \"y\":2, \"z\":3}}");
+    test_str(out, "{\"x\":1, \"y\":2, \"z\":3}");
     ecs_os_free(out);
 
     out = box_command_run(world, s, "help ls", &error);
     test_bool(error, false);
     test_str(out, "ls [scope]  Direct children\n"
-        "    scope: Scope to list (default: session scope)");
+        "    scope: entity  Scope to list (default: session scope)");
     ecs_os_free(out);
 
     out = box_command_run(world, s, "help", &error);
@@ -379,7 +376,7 @@ void Shell_help_lists_box_commands(void) {
     out = box_command_run(world, s, "help edit", &error);
     test_bool(error, false);
     test_str(out, "edit [state]  Open or close the editor, toggle without a state\n"
-        "    state: on or off (default: toggle)");
+        "    state: Switch  on or off (default: toggle)");
     ecs_os_free(out);
 
     const char *usage[][2] = {
@@ -625,43 +622,57 @@ void Shell_audio_command(void) {
     test_assert(strstr(out, "\nmaster: volume 1.00") != NULL);
     test_assert(strstr(out, "music: group volume 0.50 pan 0.00 width 1.00 -> master") != NULL);
     test_assert(strstr(out, "hall: group volume 1.00 pan 0.00 width 1.00 -> master, "
-        "insert 0 hall: reverb decay 2.40 damping 0.40 predelay 0.020 size 0.50 mix 1.00 "
-        "(does not run: no output)") != NULL);
+        "insert 0 hall: Reverb "
+        "{decay: 2.4, damping: 0.4, predelay: 0.02, size: 0.5, "
+        "mix: 1, shimmer: 0, shimmer_pitch: 0} (does not run: no output)") != NULL);
     test_assert(strstr(out, "echo: group volume 1.00 pan 0.00 width 1.00 -> master, "
-        "insert 0 echo: delay sync 0.750 beats feedback 0.40 damping 4000 Hz mix 1.00 ping pong "
-        "(does not run: no output)") != NULL);
+        "insert 0 echo: Delay "
+        "{time: 0, sync: 0.75, feedback: 0.4, mix: 1, ping_pong: true, damping: "
+        "4000} (does not run: no output)") != NULL);
     test_assert(strstr(out, "grit: group volume 1.00 pan 0.00 width 1.00 -> master, "
-        "insert 0 grit: saturator drive 0.60 asymmetry 0.20 bits 8.0 mix 0.50") != NULL);
-    test_assert(strstr(out, "insert 0 fuzz: saturator hard drive 0.80 asymmetry 0.00 "
-        "low cut 150 Hz tone 0.25 high cut 5000 Hz rate 8000 Hz bits off mix 1.00") != NULL);
+        "insert 0 grit: Saturator "
+        "{drive: 0.6, asymmetry: 0.2, bits: 8, mix: 0.5, mode: "
+        "SaturatorTanh, low_cut: 0, high_cut: 0, tone: 0, rate: 0}") != NULL);
+    test_assert(strstr(out, "fuzz: group volume 1.00 pan 0.00 width 1.00 -> master, "
+        "insert 0 fuzz: Saturator "
+        "{drive: 0.8, asymmetry: 0, bits: 16, mix: 1, mode: SaturatorHard, "
+        "low_cut: 150, high_cut: 5000, tone: 0.25, rate: 8000}") != NULL);
     test_assert(strstr(out, "punch: group volume 1.00 pan 0.00 width 1.00 -> master, "
-        "insert 0 punch: transient shaper attack 0.50 sustain -0.25 "
-        "(does not run: no output)") != NULL);
+        "insert 0 punch: "
+        "TransientShaper {attack: 0.5, sustain: -0.25} (does not run: no output)") != NULL);
     test_assert(strstr(out, "talk: group volume 1.00 pan 0.00 width 1.00 -> master, "
-        "insert 0 talk: vocoder modulator punch bands 24 low 120 Hz high 7000 Hz q 1.50 "
-        "attack 0.0040 release 0.060 shift -0.25 unvoiced 0.30 mix 0.80 "
-        "(does not run: no output)") != NULL);
+        "insert 0 talk: Vocoder "
+        "{modulator: punch, bands: 24, low: 120, high: 7000, q: 1.5, attack: "
+        "0.004, release: 0.06, shift: -0.25, unvoiced: 0.3, mix: "
+        "0.8} (does not run: no output)") != NULL);
     test_assert(strstr(out, "lift: group volume 1.00 pan 0.00 width 1.00 -> master, "
-        "insert 0 lift: pitch shifter semitones +12.0 cents -8.0 stereo 1.00 window 30.0 ms "
-        "feedback 0.20 mix 0.40 (does not run: no output)") != NULL);
+        "insert 0 lift: PitchShifter {semitones: 12, cents: -8, stereo: 1, window: 30, feedback: "
+        "0.2, mix: 0.4} (does not run: no output)") != NULL);
     test_assert(strstr(out, "shine: group volume 1.00 pan 0.00 width 1.00 -> master, "
-        "insert 0 shine: reverb decay 6.00 damping 0.30 predelay 0.020 size 0.80 mix 1.00 "
-        "shimmer 0.50 pitch +12.0 (does not run: no output)") != NULL);
+        "insert 0 shine: Reverb "
+        "{decay: 6, damping: 0.3, predelay: 0.02, size: 0.8, "
+        "mix: 1, shimmer: 0.5, shimmer_pitch: 12} (does not run: no output)") != NULL);
     test_assert(strstr(out, "bell: group volume 1.00 pan 0.00 width 1.00 -> master, "
-        "insert 0 bell: frequency shifter ring +437.0 Hz stereo 0.50 feedback -0.30 mix 0.80 "
-        "(does not run: no output)") != NULL);
+        "insert 0 bell: FrequencyShifter {shift: 437, mode: FrequencyRing, stereo: 0.5, feedback: "
+        "-0.3, mix: 0.8} (does not run: no output)") != NULL);
     test_assert(strstr(out, "chop: group volume 1.00 pan 0.00 width 1.00 -> master, "
-        "insert 0 chop: pattern gate steps [1 0 0.5 1] rate 0.250 beats swing 0.10 gate 0.50 "
-        "attack 0.0020 release 0.030 floor -80.0 dB mix 1.00") != NULL);
+        "insert 0 chop: "
+        "PatternGate {steps: [1, 0, 0.5, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], length: "
+        "4, rate: 0.25, swing: 0.1, attack: 0.002, release: "
+        "0.03, gate: 0.5, floor: -80, mix: 1}") != NULL);
     test_assert(strstr(out, "organ: group volume 1.00 pan 0.00 width 1.00 -> master, "
-        "insert 0 organ: rotary speed 1.00 horn 0.80-6.70 Hz drum 0.70-5.90 Hz "
-        "acceleration 1.00 s balance 0.20 spread 1.00 drive 0.30 mix 1.00") != NULL);
+        "insert 0 organ: Rotary "
+        "{speed: 1, horn_slow: 0.8, horn_fast: 6.7, drum_slow: "
+        "0.7, drum_fast: 5.9, acceleration: 1, balance: 0.2, "
+        "spread: 1, drive: 0.3, mix: 1}") != NULL);
     test_assert(strstr(out, "fill: group volume 1.00 pan 0.00 width 1.00 -> master, "
-        "insert 0 fill: beat repeat inactive slice 0.125 beats grid slice decay 0.80 "
-        "pitch -2.0 gate 0.50 mix 1.00 reverse (does not run: no output)") != NULL);
+        "insert 0 fill: "
+        "BeatRepeat {active: 0, slice: 0.125, grid: -1, decay: 0.8, pitch: -2, "
+        "reverse: 1, gate: 0.5, mix: 1} (does not run: no output)") != NULL);
     test_assert(strstr(out, "drop: group volume 1.00 pan 0.00 width 1.00 -> master, "
-        "insert 0 drop: tape stop active stop 1.000 s start 0.250 s curve +0.50 "
-        "(does not run: no output)") != NULL);
+        "insert 0 drop: TapeStop "
+        "{active: 1, stop_time: 1, start_time: 0.25, curve: 0.5} (does not run: no "
+        "output)") != NULL);
     ecs_os_free(out);
 
     out = box_command_run(world, s, "audio.volume 0.25", &error);
@@ -1381,7 +1392,7 @@ void Shell_audio_bypass(void) {
     test_assert(ecs_has_id(world, verb, EcsDisabled));
 
     out = shell_audio_ok(world, s, "audio");
-    test_assert(strstr(out, "insert 0 verb: reverb") != NULL);
+    test_assert(strstr(out, "insert 0 verb: Reverb {decay: ") != NULL);
     test_assert(strstr(out, "(bypassed)") != NULL);
     ecs_os_free(out);
 

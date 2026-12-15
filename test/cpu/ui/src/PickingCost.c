@@ -9,7 +9,7 @@
 #include <math.h>
 #include "../../../../src/spatial/spatial.h"
 #include "render.h"
-#include "render_test.h"
+#include <box_render_null.h>
 
 /** Disable the entity in the context while the left mouse button is held, as an action
  * handler that closes a popup on any click would.

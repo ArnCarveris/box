@@ -80,8 +80,7 @@ sky {
 $ {
   box.app.FpsTarget: {60}
   Scene: {baked: false, reflections: false, punctual_shadows: false, environment: false,
-    aerial_perspective: false, shader_features: {Extended: {transmission: false,
-    texture_blend: true, sheen: true, clear_coat: false, diffuse_transmission: false}}}
+    aerial_perspective: false}
   ReflectionBake: {resolution: 64, budget_ms: 2, scene_probe: true, scene_probe_height: 2}
   Bake: {
     environment: sky,
@@ -92,6 +91,11 @@ $ {
     budget_ms: 6,
     compute: hud.screen.options.body.baked[Checkbox.mut].current
   }
+}
+
+shaders {
+  opaque { MeshShader: {sheen: true, surfaces: true} }
+  terrain_blend { MeshShader: {texture_blend: true} }
 }
 
 korean_village {

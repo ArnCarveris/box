@@ -9,7 +9,7 @@ using box.text
 using box.projection
 
 $ {
-  Scene: {shader_features: {Extended: {blend_modes: true}}}
+  Scene: {}
 }
 
 world_camera {
@@ -90,7 +90,7 @@ template Bar {
 }
 
 hud {
-  Scene: {shader_features: {Extended: {blend_modes: true}}}
+  Scene: {}
 
   camera {
     Position: {0, 0, 100}

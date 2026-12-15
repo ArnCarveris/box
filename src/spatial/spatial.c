@@ -73,15 +73,16 @@ static void box_spatial_proxy_move(
     ecs_os_memcpy(dst, src, ti->size * count);
 }
 
-/** Get the index of a world without placing the dynamic entities.
+/** Get the index of a world without placing the dynamic entities. While ecs_fini deletes the
+ * entities the index keeps the deleted ones until it is freed whole, so the world has none.
  *
  * @param world The world
- * @return The index, NULL when box.spatial was not imported
+ * @return The index, NULL when box.spatial was not imported or the world is deleted
  */
 static box_spatial_t* box_spatial_get(
     const ecs_world_t *world)
 {
-    return box_state(world, SpatialIndex);
+    return box_types_fini(world) ? NULL : box_state(world, SpatialIndex);
 }
 
 /** Free the index.
@@ -220,7 +221,7 @@ static void BoxSpatialOnLocal(
 {
     box_spatial_t *index = it->ctx;
     int32_t i;
-    if (!ecs_is_fini(it->world) && ecs_map_count(&index->mover_of) &&
+    if (!ecs_is_fini(it->world) && index->live_movers &&
         box_transform_dynamic(it->world, it->table))
     {
         for (i = 0; i < it->count; i ++) {
@@ -527,7 +528,7 @@ static void box_spatial_refresh(
     }
 
     if (member_of) {
-        box_spatial_mover_join(index, p, e, member_of, l_min, l_max, solid, owner,
+        box_spatial_mover_join(world, index, p, e, member_of, l_min, l_max, solid, owner,
             ecs_has_id(world, e, EcsDisabled));
         index->stats.updated ++;
         goto done;
@@ -561,7 +562,7 @@ static void box_spatial_refresh(
 
     index->stats.updated += indexed;
     if (follow && p->follow < 0) {
-        box_spatial_mover_follow(index, p, e, follow);
+        box_spatial_mover_follow(world, index, p, e, follow);
     }
 done:
     return;
@@ -659,6 +660,7 @@ static void box_spatial_process(
     index->stats.visited = 0;
     index->frame ++;
     index->stale = true;
+    box_spatial_movers_drain(index);
     if (ecs_vec_count(&index->rescoped) || ecs_vec_count(&index->dirty) ||
         ecs_vec_count(&index->changed) || ecs_vec_count(&index->empty))
     {
@@ -910,7 +912,7 @@ void BoxSpatialImport(
 
     box_spatial_layout_init(world);
 
-    box_spatial_t *index = box_spatial_new();
+    box_spatial_t *index = box_spatial_new(world);
     ECS_COMPONENT_DEFINE(world, SpatialProxy);
     ecs_set_hooks(world, SpatialProxy, {
         .ctor = box_spatial_proxy_ctor,
@@ -922,7 +924,7 @@ void BoxSpatialImport(
     ecs_add_pair(world, ecs_id(TextBounds), EcsWith, ecs_id(SpatialProxy));
     ECS_TAG_DEFINE(world, SpatialIgnore);
     ECS_COMPONENT_DEFINE(world, SpatialIndex);
-    box_state_hooks(world, SpatialIndex, box_spatial_release);
+    box_state_hooks_whole(world, SpatialIndex, box_spatial_release);
     ecs_singleton_set(world, SpatialIndex, { .index = index });
 
     box_spatial_observers(world, index);

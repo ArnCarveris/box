@@ -876,7 +876,7 @@ static void box_audio_mods_update(
     uint64_t t1, e = UINT64_MAX, f, buses = 0, effects = 0, macro_buses = 0;
     uint64_t mask, bit;
     float *add;
-    int32_t i, j, frames, ramp;
+    int32_t i, j, frames;
     bool edge = t0 >= ms->edge;
     box_audio_mods_retire(core, t0);
     for (i = 0; i < BOX_AUDIO_MACRO_MAX; i ++) {

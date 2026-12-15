@@ -35,7 +35,9 @@
         },
         "${os Linux}": {
             "defines": [
-                "_GNU_SOURCE"
+                "_GNU_SOURCE",
+                "CGLM_ALL_UNALIGNED",
+                "BOX_PLATFORM_GLFW"
             ],
             "cflags": [
                 "-fno-math-errno"
@@ -111,10 +113,14 @@
                 ]
             },
             "${os Linux}": {
+                "defines": [
+                    "CGLM_ALL_UNALIGNED"
+                ],
                 "lib": [
                     "m",
                     "dl",
-                    "pthread"
+                    "pthread",
+                    "X11"
                 ]
             }
         }
@@ -187,6 +193,17 @@
     },
     "${os Linux}": {
         "bundle": {
+            "glfw": {
+                "repository": "https://github.com/glfw/glfw.git",
+                "tag": "3.4",
+                "library": "glfw3",
+                "cmake-args": [
+                    "-DGLFW_BUILD_EXAMPLES=OFF",
+                    "-DGLFW_BUILD_TESTS=OFF",
+                    "-DGLFW_BUILD_DOCS=OFF",
+                    "-DGLFW_BUILD_WAYLAND=OFF"
+                ]
+            },
             "wgpu_native": {
                 "repository": "https://github.com/gfx-rs/wgpu-native.git",
                 "tag": "v29.0.1.1",

@@ -802,7 +802,7 @@ static void ore_preview_compute(
     }
 }
 
-/** Move a ghost and tint it; written only when it changes.
+/** Move a ghost and tint it.
  *
  * @param world The world
  * @param stage The stage of the system
@@ -819,18 +819,8 @@ static void ore_ghost_show(
     const float *at,
     bool ok)
 {
-    const Position *p = ecs_get(world, ghost, Position);
-    const Tint *tint = ecs_get(world, ghost, Tint);
-    const Tint *want = ok ? &look->ghost_good : &look->ghost_bad;
-    if (!p || p->x != at[0] || p->y != look->ghost_y || p->z != at[1]) {
-        ecs_set(stage, ghost, Position, { at[0], look->ghost_y, at[1] });
-    }
-
-    if (!tint || tint->r != want->r || tint->g != want->g || tint->b != want->b ||
-        tint->a != want->a)
-    {
-        ecs_set_ptr(stage, ghost, Tint, want);
-    }
+    ecs_set(stage, ghost, Position, { at[0], look->ghost_y, at[1] });
+    ecs_set_ptr(stage, ghost, Tint, ok ? &look->ghost_good : &look->ghost_bad);
 }
 
 /** Create a ghost of a building: an instance of its prefab, translucent in the tint of its

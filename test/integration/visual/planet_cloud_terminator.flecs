@@ -12,8 +12,13 @@ using box.atmosphere
 // clouds turn away from the sun. Without ambient light the night side is dark.
 
 $ {
-  Scene: {planet_light: true, shader_features: {Extended: {blend_modes: true}}}
+  Scene: {planet_light: true}
   AmbientLight: {sky: {0, 0, 0}, ground: {0, 0, 0}, intensity: 0}
+}
+
+shaders {
+  plain { MeshShader: {} }
+  blended { MeshShader: {blend: AlphaBlend} }
 }
 
 camera {

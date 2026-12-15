@@ -227,6 +227,7 @@ fn shadow_factor(world: vec3f, normal: vec3f) -> f32 {
     return mix(shadow, 1.0, fade);
 }
 
+#ifndef BOX_NO_DIFFUSE_TRANSMISSION
 // Fraction of the first directional light that reaches the far side of a thin surface, which the
 // back lobe of a diffuse transmission scatters toward the eye: the light is diffused on its way
 // through, so one bilinear comparison in the first cascade whose box holds the position stands in
@@ -254,7 +255,9 @@ fn shadow_factor_back(world: vec3f, normal: vec3f) -> f32 {
 
     return 1.0;
 }
+#endif
 
+#ifndef BOX_NO_SHADOW_POINT
 // Fraction of the first directional light that reaches a point in a medium, such as a fog
 // volume, which has no surface: one bilinear comparison in the first cascade whose box holds the
 // point, with the depth bias of the cascade but no normal offset, no filter, no blend into the
@@ -277,3 +280,4 @@ fn shadow_point(world: vec3f) -> f32 {
 
     return 1.0;
 }
+#endif

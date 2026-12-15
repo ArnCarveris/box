@@ -38,24 +38,17 @@
  * ambient light, no sun.
  *
  * @param lit Whether the view is lit
- * @param fresnel Whether the scene enables Fresnel (Scene.fresnel); every other feature is on
  * @return The world
  */
 static ecs_world_t* fresnel_world(
-    bool lit,
-    bool fresnel)
+    bool lit)
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true,
-        .shader_features.Extended.fresnel = fresnel});
+        .cookies = true, .environment = true, .aerial_perspective = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.fresnel = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.blend = AlphaBlend, .fresnel = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
     app->unpaced = true;
@@ -193,7 +186,6 @@ static bool fresnel_near(
 /** Render a sphere with and without a Fresnel in worlds of the same setup.
  *
  * @param lit Whether the view is lit
- * @param enabled Whether the scene enables Fresnel
  * @param color Base color of the sphere
  * @param opacity Opacity of the sphere, 1 for none
  * @param fresnel The Fresnel
@@ -203,7 +195,6 @@ static bool fresnel_near(
  */
 static void fresnel_pair(
     bool lit,
-    bool enabled,
     Rgb color,
     float opacity,
     const Fresnel *fresnel,
@@ -213,7 +204,7 @@ static void fresnel_pair(
 {
     int i;
     for (i = 0; i < 2; i ++) {
-        ecs_world_t *world = fresnel_world(lit, enabled);
+        ecs_world_t *world = fresnel_world(lit);
         ecs_entity_t e = fresnel_sphere(world, color, i ? fresnel : NULL);
         if (opacity < 1) {
             ecs_set(world, e, Opacity, {opacity});
@@ -236,7 +227,7 @@ void Fresnel_red_rim_at_silhouette(void) {
     // materials/fresnel
     Fresnel red = { .color = {255, 0, 0}, .strength = 4, .power = 2, .bias = 0 };
     unsigned char *plain, *rim;
-    fresnel_pair(true, true, (Rgb){128, 128, 128}, 1, &red, "fresnel_red", &plain, &rim);
+    fresnel_pair(true, (Rgb){128, 128, 128}, 1, &red, "fresnel_red", &plain, &rim);
 
     int edge = fresnel_edge(rim);
     test_assert(edge > FRESNEL_CX + 20);
@@ -272,7 +263,7 @@ void Fresnel_bias_lights_center(void) {
     // materials/fresnel
     Fresnel biased = { .color = {0, 255, 0}, .strength = 2, .power = 5, .bias = 0.5f };
     unsigned char *plain, *rim;
-    fresnel_pair(true, true, (Rgb){128, 128, 128}, 1, &biased, "fresnel_bias", &plain, &rim);
+    fresnel_pair(true, (Rgb){128, 128, 128}, 1, &biased, "fresnel_bias", &plain, &rim);
 
     /* With a bias the center glows too, in the green of the rim */
     const unsigned char *a = fresnel_px(plain, FRESNEL_CX, FRESNEL_CY);
@@ -289,7 +280,7 @@ void Fresnel_opacity_raises_rim_alpha(void) {
     Fresnel field = { .color = {255, 255, 255}, .strength = 0, .power = 2, .bias = 0,
         .opacity = 1 };
     unsigned char *plain, *rim;
-    fresnel_pair(false, true, (Rgb){255, 255, 255}, 0.25f, &field, "fresnel_alpha", &plain,
+    fresnel_pair(false, (Rgb){255, 255, 255}, 0.25f, &field, "fresnel_alpha", &plain,
         &rim);
 
     /* A white sphere on black: the brightness is its alpha, raised at the rim */
@@ -316,7 +307,7 @@ void Fresnel_opacity_ignored_when_opaque(void) {
     Fresnel field = { .color = {255, 255, 255}, .strength = 0, .power = 2, .bias = 0,
         .opacity = 1 };
     unsigned char *plain, *rim;
-    fresnel_pair(true, true, (Rgb){128, 128, 128}, 1, &field, "fresnel_opaque", &plain, &rim);
+    fresnel_pair(true, (Rgb){128, 128, 128}, 1, &field, "fresnel_opaque", &plain, &rim);
 
     int x, y;
     for (y = 0; y < FRESNEL_H; y ++) {
@@ -325,23 +316,6 @@ void Fresnel_opacity_ignored_when_opaque(void) {
         }
     }
 
-    stbi_image_free(plain);
-    stbi_image_free(rim);
-}
-
-void Fresnel_scene_off_unchanged(void) {
-    // materials/fresnel
-    Fresnel red = { .color = {255, 0, 0}, .strength = 4, .power = 2, .bias = 0.25f,
-        .opacity = 1 };
-    unsigned char *plain, *rim;
-    fresnel_pair(true, false, (Rgb){128, 128, 128}, 1, &red, "fresnel_off", &plain, &rim);
-    test_int(memcmp(plain, rim, FRESNEL_W * FRESNEL_H * 4), 0);
-    stbi_image_free(plain);
-    stbi_image_free(rim);
-
-    fresnel_pair(false, false, (Rgb){255, 255, 255}, 0.25f, &red, "fresnel_off_blend", &plain,
-        &rim);
-    test_int(memcmp(plain, rim, FRESNEL_W * FRESNEL_H * 4), 0);
     stbi_image_free(plain);
     stbi_image_free(rim);
 }

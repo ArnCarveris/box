@@ -66,6 +66,7 @@ struct box_gpu_pipelines_t {
     ecs_map_t entries;              /**< Hash to the first box_gpu_pipeline_t of the hash */
     ecs_vec_t scratch;              /**< uint8_t, the key of a request */
     WGPUDevice device;              /**< Device the pipelines are created on */
+    box_gpu_t *gpu;                 /**< The backend */
     ecs_os_mutex_t lock;            /**< Protects the queues, arrived, active and stop */
     ecs_os_cond_t wake;             /**< Wakes the workers for a queued creation or the stop */
     ecs_os_cond_t done;             /**< Signals an outcome that arrived */
@@ -323,24 +324,6 @@ static void box_gpu_key_compute(
         desc->compute.constants, desc->compute.constantCount);
 }
 
-/** Hash a key, FNV-1a.
- *
- * @param key The key
- * @return The hash
- */
-static uint64_t box_gpu_key_hash(
-    const ecs_vec_t *key)
-{
-    const uint8_t *data = ecs_vec_first(key);
-    uint64_t result = 14695981039346656037ull;
-    int32_t i, count = ecs_vec_count(key);
-    for (i = 0; i < count; i ++) {
-        result = (result ^ data[i]) * 1099511628211ull;
-    }
-
-    return result;
-}
-
 /** Copy memory a descriptor of a pipeline points into, owned by the pipeline.
  *
  * @param p The pipeline
@@ -386,6 +369,31 @@ static WGPUStringView box_gpu_pipeline_str(
     return result;
 }
 
+/** Copy the entry point of a stage with the shader salt of the backend, owned by the pipeline.
+ *
+ * @param p The pipeline
+ * @param s The entry point, without data for the default entry point
+ * @param salt The shader salt, NULL when the backend uses the shader caches
+ * @return The copy, the entry point itself without data
+ */
+static WGPUStringView box_gpu_pipeline_entry(
+    box_gpu_pipeline_t *p,
+    WGPUStringView s,
+    const char *salt)
+{
+    WGPUStringView result = s;
+    if (s.data && salt) {
+        char *copy = flecs_asprintf("%.*s%s", (int)box_gpu_str_len(s), s.data, salt);
+        *ecs_vec_append_t(NULL, &p->owned, void*) = copy;
+        result.data = copy;
+        result.length = (size_t)ecs_os_strlen(copy);
+    } else {
+        result = box_gpu_pipeline_str(p, s);
+    }
+
+    return result;
+}
+
 /** Copy the override constants of a stage, owned by the pipeline.
  *
  * @param p The pipeline
@@ -413,17 +421,19 @@ static const WGPUConstantEntry* box_gpu_pipeline_constants(
  *
  * @param p The pipeline
  * @param vertex The vertex state
+ * @param salt The shader salt, NULL when the backend uses the shader caches
  */
 static void box_gpu_pipeline_vertex(
     box_gpu_pipeline_t *p,
-    const WGPUVertexState *vertex)
+    const WGPUVertexState *vertex,
+    const char *salt)
 {
     WGPUVertexState *v = &p->render.vertex;
     WGPUVertexBufferLayout *buffers;
     size_t i;
     *v = *vertex;
     v->nextInChain = NULL;
-    v->entryPoint = box_gpu_pipeline_str(p, vertex->entryPoint);
+    v->entryPoint = box_gpu_pipeline_entry(p, vertex->entryPoint, salt);
     v->constants = box_gpu_pipeline_constants(p, vertex->constants, vertex->constantCount);
     buffers = box_gpu_pipeline_dup(p, vertex->buffers,
         vertex->bufferCount * sizeof(WGPUVertexBufferLayout));
@@ -449,17 +459,19 @@ static void box_gpu_pipeline_vertex(
  *
  * @param p The pipeline
  * @param fragment The fragment state
+ * @param salt The shader salt, NULL when the backend uses the shader caches
  */
 static void box_gpu_pipeline_fragment(
     box_gpu_pipeline_t *p,
-    const WGPUFragmentState *fragment)
+    const WGPUFragmentState *fragment,
+    const char *salt)
 {
     WGPUFragmentState *f = &p->fragment;
     WGPUColorTargetState *targets;
     size_t i;
     *f = *fragment;
     f->nextInChain = NULL;
-    f->entryPoint = box_gpu_pipeline_str(p, fragment->entryPoint);
+    f->entryPoint = box_gpu_pipeline_entry(p, fragment->entryPoint, salt);
     f->constants = box_gpu_pipeline_constants(p, fragment->constants, fragment->constantCount);
     targets = box_gpu_pipeline_dup(p, fragment->targets,
         fragment->targetCount * sizeof(WGPUColorTargetState));
@@ -479,13 +491,18 @@ static void box_gpu_pipeline_fragment(
 /** Create a pipeline of the cache from a copy of its descriptor, holding references of its
  * modules and layout.
  *
+ * The entry points get the shader salt, as the modules of a backend without the shader caches
+ * name them.
+ *
  * @param render The descriptor of a render pipeline, NULL for a compute pipeline
  * @param compute The descriptor of a compute pipeline
+ * @param salt The shader salt, NULL when the backend uses the shader caches
  * @return The pipeline, not in the cache yet
  */
 static box_gpu_pipeline_t* box_gpu_pipeline_new(
     const WGPURenderPipelineDescriptor *render,
-    const WGPUComputePipelineDescriptor *compute)
+    const WGPUComputePipelineDescriptor *compute,
+    const char *salt)
 {
     box_gpu_pipeline_t *p = ecs_os_calloc_t(box_gpu_pipeline_t);
     ecs_vec_init_t(NULL, &p->owned, void*, 0);
@@ -495,7 +512,7 @@ static box_gpu_pipeline_t* box_gpu_pipeline_new(
         ecs_assert(!render->nextInChain, ECS_UNSUPPORTED, "chained render pipeline descriptor");
         p->render = *render;
         p->render.label = box_gpu_pipeline_str(p, render->label);
-        box_gpu_pipeline_vertex(p, &render->vertex);
+        box_gpu_pipeline_vertex(p, &render->vertex, salt);
         p->render.primitive.nextInChain = NULL;
         p->render.multisample.nextInChain = NULL;
         if (render->depthStencil) {
@@ -505,7 +522,7 @@ static box_gpu_pipeline_t* box_gpu_pipeline_new(
         }
 
         if (render->fragment) {
-            box_gpu_pipeline_fragment(p, render->fragment);
+            box_gpu_pipeline_fragment(p, render->fragment, salt);
         }
 
         if (render->layout) {
@@ -516,8 +533,8 @@ static box_gpu_pipeline_t* box_gpu_pipeline_new(
         p->compute_desc = *compute;
         p->compute_desc.label = box_gpu_pipeline_str(p, compute->label);
         p->compute_desc.compute.nextInChain = NULL;
-        p->compute_desc.compute.entryPoint = box_gpu_pipeline_str(p,
-            compute->compute.entryPoint);
+        p->compute_desc.compute.entryPoint = box_gpu_pipeline_entry(p,
+            compute->compute.entryPoint, salt);
         p->compute_desc.compute.constants = box_gpu_pipeline_constants(p,
             compute->compute.constants, compute->compute.constantCount);
         if (compute->compute.module) {
@@ -540,6 +557,11 @@ static void box_gpu_pipeline_free(
     box_gpu_pipeline_t *p)
 {
     int32_t i;
+    if (p->cache && p->state == BOX_GPU_PIPELINE_READY) {
+        box_gpu_layout_pipeline_remove(p->cache->gpu, p->compute
+            ? (const void*)p->compute_pipeline : (const void*)p->render_pipeline);
+    }
+
     BOX_GPU_RELEASE(p->render_pipeline, wgpuRenderPipelineRelease);
     BOX_GPU_RELEASE(p->compute_pipeline, wgpuComputePipelineRelease);
 
@@ -834,9 +856,9 @@ static void* box_gpu_pipeline_worker(
 
 /** Queue the creation of a pipeline for the workers, starting them on first use.
  *
- * The newest request goes first, as the startup overlay draws last in a frame and its pipelines
- * are the last ones requested. Render pipelines go before compute pipelines, so draws such as
- * those of the overlay are not held back by them.
+ * The newest request goes first, as the overlays such as the fps panel draw last in a frame
+ * and their pipelines are the last ones requested. Render pipelines go before compute
+ * pipelines, so draws such as those of the overlays are not held back by them.
  *
  * @param c The cache
  * @param p The pipeline
@@ -873,6 +895,7 @@ static box_gpu_pipelines_t* box_gpu_pipelines_get(
         ecs_map_init(&c->entries, NULL);
         ecs_vec_init_t(NULL, &c->scratch, uint8_t, 0);
         c->device = gpu->device;
+        c->gpu = gpu;
         c->lock = ecs_os_mutex_new();
         c->wake = ecs_os_cond_new();
         c->done = ecs_os_cond_new();
@@ -939,6 +962,9 @@ static void box_gpu_pipeline_finish(
     box_gpu_pipeline_count(gpu, false, !p->failed);
     if (!p->failed) {
         box_gpu_pipeline_log(p);
+        box_gpu_layout_pipeline_add(gpu, p->compute
+            ? (const void*)p->compute_pipeline : (const void*)p->render_pipeline,
+            p->compute ? p->compute_desc.layout : p->render.layout);
     }
 
     if (p->failed) {
@@ -973,33 +999,78 @@ static box_gpu_pipeline_t* box_gpu_pipeline_find(
     return result;
 }
 
+/** Get the pipeline layout of a pipeline of layouts from the bindings its entry points use.
+ *
+ * @param gpu The backend
+ * @param render The descriptor of a render pipeline, NULL for a compute pipeline
+ * @param compute The descriptor of a compute pipeline
+ * @param groups The layouts of the pipeline
+ * @return The pipeline layout
+ */
+static WGPUPipelineLayout box_gpu_pipeline_layout(
+    box_gpu_t *gpu,
+    const WGPURenderPipelineDescriptor *render,
+    const WGPUComputePipelineDescriptor *compute,
+    const box_gpu_layout_t *groups)
+{
+    box_gpu_layout_use_t use = {0};
+    bool known;
+    if (render) {
+        known = box_gpu_shader_use(gpu, render->vertex.module, render->vertex.entryPoint, &use);
+        if (render->fragment) {
+            known = box_gpu_shader_use(gpu, render->fragment->module,
+                render->fragment->entryPoint, &use) && known;
+        }
+    } else {
+        known = box_gpu_shader_use(gpu, compute->compute.module, compute->compute.entryPoint,
+            &use);
+    }
+
+    return box_gpu_layout_pipeline(gpu, groups, known ? &use : NULL);
+}
+
 /** Find or start the pipeline of a descriptor, see box_gpu_render_pipeline_hold.
  *
  * @param gpu The backend
  * @param render The descriptor of a render pipeline, NULL for a compute pipeline
  * @param compute The descriptor of a compute pipeline
+ * @param groups The layouts the pipeline layout follows from, NULL for the layout of the
+ * descriptor
  * @return The pipeline of the cache
  */
 static box_gpu_pipeline_t* box_gpu_pipeline_request(
     box_gpu_t *gpu,
     const WGPURenderPipelineDescriptor *render,
-    const WGPUComputePipelineDescriptor *compute)
+    const WGPUComputePipelineDescriptor *compute,
+    const box_gpu_layout_t *groups)
 {
     box_gpu_pipelines_t *c = box_gpu_pipelines_get(gpu);
+    WGPURenderPipelineDescriptor render_desc;
+    WGPUComputePipelineDescriptor compute_desc;
     uint64_t hash;
+    if (groups && render) {
+        render_desc = *render;
+        render_desc.layout = box_gpu_pipeline_layout(gpu, render, NULL, groups);
+        render = &render_desc;
+    } else if (groups) {
+        compute_desc = *compute;
+        compute_desc.layout = box_gpu_pipeline_layout(gpu, NULL, compute, groups);
+        compute = &compute_desc;
+    }
+
     if (render) {
         box_gpu_key_render(&c->scratch, render);
     } else {
         box_gpu_key_compute(&c->scratch, compute);
     }
 
-    hash = box_gpu_key_hash(&c->scratch);
+    hash = box_hash_bytes(BOX_HASH_SEED, ecs_vec_first(&c->scratch), ecs_vec_count(&c->scratch));
     box_gpu_pipeline_t *p = box_gpu_pipeline_find(c, hash, &c->scratch);
     if (p) {
         goto done;
     }
 
-    p = box_gpu_pipeline_new(render, compute);
+    p = box_gpu_pipeline_new(render, compute, gpu->shader_salt);
     p->hash = hash;
     p->cache = c;
     const char *shader = box_gpu_shader_label(gpu, render ? render->vertex.module
@@ -1029,9 +1100,10 @@ done:
 
 box_gpu_pipeline_t* box_gpu_render_pipeline_hold(
     box_gpu_t *gpu,
-    const WGPURenderPipelineDescriptor *desc)
+    const WGPURenderPipelineDescriptor *desc,
+    const box_gpu_layout_t *groups)
 {
-    box_gpu_pipeline_t *result = box_gpu_pipeline_request(gpu, desc, NULL);
+    box_gpu_pipeline_t *result = box_gpu_pipeline_request(gpu, desc, NULL, groups);
     result->holds ++;
 
     return result;
@@ -1039,9 +1111,10 @@ box_gpu_pipeline_t* box_gpu_render_pipeline_hold(
 
 box_gpu_pipeline_t* box_gpu_compute_pipeline_hold(
     box_gpu_t *gpu,
-    const WGPUComputePipelineDescriptor *desc)
+    const WGPUComputePipelineDescriptor *desc,
+    const box_gpu_layout_t *groups)
 {
-    box_gpu_pipeline_t *result = box_gpu_pipeline_request(gpu, NULL, desc);
+    box_gpu_pipeline_t *result = box_gpu_pipeline_request(gpu, NULL, desc, groups);
     result->holds ++;
 
     return result;
@@ -1214,7 +1287,7 @@ WGPURenderPipeline box_gpu_render_stage(
         .depthStencil = desc->depth != WGPUCompareFunction_Undefined ? &depth : NULL,
         .multisample = { .count = 1, .mask = 0xFFFFFFFF },
         .fragment = color || desc->fragment ? &fragment : NULL
-    });
+    }, desc->groups);
 swap:
     if (stage->next) {
         box_gpu_pipeline_t **current = &stage->current;
@@ -1292,7 +1365,7 @@ bool box_gpu_compute_set_update(
                     .module = s->module,
                     .entryPoint = { .data = entries[i].entry, .length = WGPU_STRLEN }
                 }
-            });
+            }, entries[i].groups);
         }
     }
 

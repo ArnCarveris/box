@@ -6,6 +6,10 @@
  * The game boots into Title, where any key or a left or right click starts it. ESC calls
  * cancel(), one step back of a chain that ends in pausing; R calls restart(), which once the
  * run is won or lost reloads the scripts of the run and plays again.
+ *
+ * The gameplay systems are children of the Gameplay scope and the title screen's of the
+ * TitleScreen scope. One observer of the state enables each scope only in its state, and pauses
+ * the GameClock outside of play, so the particles stand still with the game.
  */
 
 #include "game.h"
@@ -37,11 +41,10 @@ void ore_state_set(
         ecs_constant_to_entity(world, OreGameState, state));
 }
 
-ecs_id_t ore_state_pair(
-    const ecs_world_t *world,
-    OreGameState state)
+ecs_entity_t ore_gameplay(
+    const ecs_world_t *world)
 {
-    return ecs_pair(ecs_id(OreGameState), ecs_constant_to_entity(world, OreGameState, state));
+    return ecs_lookup_child(world, ecs_get_parent(world, ecs_id(OreGameState)), "Gameplay");
 }
 
 uint64_t ore_seed_get(
@@ -86,7 +89,7 @@ void ore_toast(
 
 /** Count the play time.
  *
- * @param it Iterator with the OreClock singleton, while playing
+ * @param it Iterator with the OreClock singleton
  */
 static void OreClockUpdate(
     ecs_iter_t *it)
@@ -100,14 +103,14 @@ static void OreClockUpdate(
 
 /** Compute the blink signals from the play time and signal those that flipped.
  *
- * @param it Iterator with OreClock, OreBlink and OreFlowConfig, while playing
+ * @param it Iterator with OreClock, OreBlink and OreFlowConfig
  */
 static void OreBlinkUpdate(
     ecs_iter_t *it)
 {
     const OreClock *clock = ecs_field(it, OreClock, 0);
     const OreBlink *blink = ecs_field(it, OreBlink, 1);
-    const OreFlowConfig *cfg = ecs_field(it, OreFlowConfig, 3);
+    const OreFlowConfig *cfg = ecs_field(it, OreFlowConfig, 2);
     float t = clock->elapsed;
     float lamp = t * cfg->lamp_rate;
     OreBlink next = {
@@ -124,13 +127,13 @@ static void OreBlinkUpdate(
 /** Age the toast and clear it once it was shown OreFlowConfig.warn_toast (a warning) or
  * OreFlowConfig.info_toast seconds of play.
  *
- * @param it Iterator with the OreToast and OreFlowConfig singletons, while playing
+ * @param it Iterator with the OreToast and OreFlowConfig singletons
  */
 static void OreToastUpdate(
     ecs_iter_t *it)
 {
     OreToast *toast = ecs_field(it, OreToast, 0);
-    const OreFlowConfig *cfg = ecs_field(it, OreFlowConfig, 2);
+    const OreFlowConfig *cfg = ecs_field(it, OreFlowConfig, 1);
     float duration = 0;
     if (toast->text && toast->text[0]) {
         duration = toast->warn ? cfg->warn_toast : cfg->info_toast;
@@ -147,7 +150,7 @@ static void OreToastUpdate(
  * down. It runs after the gameplay systems and the actions, so the key does nothing else in
  * the frame it starts the game.
  *
- * @param it Iterator with the Input singleton, on the title screen
+ * @param it Iterator with the Input singleton
  */
 static void OreTitleStart(
     ecs_iter_t *it)
@@ -161,6 +164,34 @@ static void OreTitleStart(
 
     if (pressed) {
         ore_state_set(it->stage, OreGameStatePlaying);
+    }
+}
+
+/** Enable the systems of the new state: those of the Gameplay scope in Playing and those of the
+ * TitleScreen scope on the title screen. Outside of play the GameClock pauses and the markers and
+ * laser beams hide.
+ *
+ * @param it Iterator over the OreGameState entity, whose state was set
+ */
+static void OreStateChange(
+    ecs_iter_t *it)
+{
+    ecs_world_t *world = it->world;
+    ecs_entity_t module = ecs_get_parent(world, ecs_id(OreGameState));
+    ecs_entity_t state = ecs_pair_second(world, ecs_field_id(it, 0));
+    bool playing = state == ecs_constant_to_entity(world, OreGameState, OreGameStatePlaying);
+    bool title = state == ecs_constant_to_entity(world, OreGameState, OreGameStateTitle);
+    GameClock clock = *ecs_singleton_get(world, GameClock);
+    ecs_enable(world, ecs_lookup_child(world, module, "Gameplay"), playing);
+    ecs_enable(world, ecs_lookup_child(world, module, "TitleScreen"), title);
+    if (clock.paused == playing) {
+        clock.paused = !playing;
+        ecs_singleton_set_ptr(world, GameClock, &clock);
+    }
+
+    if (!playing) {
+        ore_mining_hide(world);
+        ore_weapons_hide(world);
     }
 }
 
@@ -289,50 +320,54 @@ void ore_flow_import(
     ecs_world_t *world)
 {
     ecs_entity_t module = ecs_get_scope(world);
-    ecs_entity_t state = ecs_id(OreGameState);
-    ecs_id_t playing = ore_state_pair(world, OreGameStatePlaying);
-    ecs_id_t title = ore_state_pair(world, OreGameStateTitle);
+    ecs_entity_t play = ecs_entity(world, { .name = "Gameplay" });
+    ecs_entity_t title = ecs_entity(world, { .name = "TitleScreen" });
     ecs_entity_t config = ecs_id(OreFlowConfig);
+    ecs_enable(world, play, false);
+    ecs_enable(world, title, false);
+
+    ecs_observer(world, {
+        .entity = ecs_entity(world, { .name = "OreStateChange" }),
+        .query.terms = {{ .id = ecs_pair(ecs_id(OreGameState), EcsWildcard) }},
+        .events = { EcsOnAdd },
+        .callback = OreStateChange
+    });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreClockUpdate" }),
+        .entity = ecs_entity(world, { .name = "OreClockUpdate", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
-            { .id = ecs_id(OreClock), .src.id = ecs_id(OreClock), .inout = EcsInOut },
-            { .id = playing, .src.id = state }
+            { .id = ecs_id(OreClock), .src.id = ecs_id(OreClock), .inout = EcsInOut }
         },
         .callback = OreClockUpdate
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreBlinkUpdate" }),
+        .entity = ecs_entity(world, { .name = "OreBlinkUpdate", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OreClock), .src.id = ecs_id(OreClock), .inout = EcsIn },
             { .id = ecs_id(OreBlink), .src.id = ecs_id(OreBlink), .inout = EcsIn },
-            { .id = playing, .src.id = state },
             { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = OreBlinkUpdate
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreToastUpdate" }),
+        .entity = ecs_entity(world, { .name = "OreToastUpdate", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OreToast), .src.id = ecs_id(OreToast), .inout = EcsInOut },
-            { .id = playing, .src.id = state },
             { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = OreToastUpdate
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreTitleStart" }),
+        .entity = ecs_entity(world, { .name = "OreTitleStart", .parent = title }),
         .phase = EcsPostUpdate,
         .query.terms = {
-            { .id = ecs_id(Input), .src.id = ecs_id(Input), .inout = EcsIn },
-            { .id = title, .src.id = state }
+            { .id = ecs_id(Input), .src.id = ecs_id(Input), .inout = EcsIn }
         },
         .callback = OreTitleStart
     });

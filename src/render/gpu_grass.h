@@ -136,7 +136,7 @@ typedef struct box_gpu_grass_t {
     WGPUBindGroupLayout hiz_layout; /**< Depth pyramid the place pass culls against */
     WGPUPipelineLayout place_pipeline_layout; /**< Sampled terrain, place_layout, then
                                      *   hiz_layout */
-    WGPUPipelineLayout draw_pipeline_layout; /**< View group, then draw_layout */
+    const box_gpu_layout_t *draw_pipeline_layout; /**< View group, then draw_layout */
     box_gpu_compute_set_t place;    /**< Reset writes the vertex counts and zeroes the blades,
                                      *   place places the blades of the patches and finish
                                      *   clamps the blades and adds the counts */

@@ -82,6 +82,8 @@ void BatchChunks_shapes_across_batches_stay_drawn(void) {
     // render_fixes/unbounded_batches
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.blend = AlphaBlend});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
     app->unpaced = true;
@@ -160,6 +162,8 @@ void BatchChunks_lowered_limits_render_like_defaults(void) {
     for (run = 0; run < 2; run ++) {
         ecs_world_t *world = ecs_init();
         ECS_IMPORT(world, Box);
+        ecs_set(world, ecs_new(world), MeshShader, {0});
+        ecs_set(world, ecs_new(world), MeshShader, {.blend = AlphaBlend});
         App *app = ecs_singleton_get_mut(world, App);
         app->headless = true;
         app->unpaced = true;
@@ -257,6 +261,8 @@ void BatchChunks_lowered_pages_render_like_defaults(void) {
     for (run = 0; run < 2; run ++) {
         ecs_world_t *world = ecs_init();
         ECS_IMPORT(world, Box);
+        ecs_set(world, ecs_new(world), MeshShader, {0});
+        ecs_set(world, ecs_new(world), MeshShader, {.blend = AlphaBlend});
         App *app = ecs_singleton_get_mut(world, App);
         app->headless = true;
         app->unpaced = true;

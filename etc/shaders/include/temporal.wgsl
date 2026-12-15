@@ -5,6 +5,7 @@
 #pragma once
 
 #include "view.wgsl"
+#include "math.wgsl"
 
 // Frames the sequences cycle over
 const TEMPORAL_SEQUENCE_LENGTH: u32 = 16u;
@@ -81,9 +82,9 @@ fn temporal_sequence_3d() -> vec3f {
     return temporal_sequence_3d_at(view.temporal.x);
 }
 
-// Interleaved gradient noise of a pixel (Jimenez 2014), in [0, 1).
+// Interleaved gradient noise of the pixel a position is in.
 fn temporal_noise(pixel: vec2f) -> f32 {
-    return fract(52.9829189 * fract(dot(floor(pixel), vec2f(0.06711056, 0.00583715))));
+    return interleaved_gradient_noise(floor(pixel));
 }
 
 // The 2D sequence point of the current frame shifted by the noise of a pixel, so neighboring

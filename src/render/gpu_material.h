@@ -10,15 +10,38 @@
 
 #ifdef BOX_RENDER_WGPU
 
-/** Release every cached bind group of the texture layers.
+/** Release the bindings and their bind groups.
  *
  * @param gpu The backend
  */
 void box_gpu_materials_clear(
     box_gpu_t *gpu);
 
-/** Release the cached bind groups of the texture layers that bind a texture handle, after the
- * texture of the handle was created, replaced or destroyed.
+/** Create, replace or destroy a binding (BOX_RENDER_BINDING).
+ *
+ * @param gpu The backend
+ * @param op What happens to it
+ * @param handle Its handle
+ * @param desc Its description, NULL for a destroy
+ */
+void box_gpu_binding_apply(
+    box_gpu_t *gpu,
+    box_render_resource_op_t op,
+    uint32_t handle,
+    const box_render_binding_t *desc);
+
+/** Get a binding.
+ *
+ * @param gpu The backend
+ * @param handle Its handle, 0 for the binding of the batches that bind no textures
+ * @return The binding, that of the batches that bind no textures for an unknown handle
+ */
+box_gpu_binding_t* box_gpu_binding_get(
+    box_gpu_t *gpu,
+    uint32_t handle);
+
+/** Release the bind groups of the bindings that bind a texture handle, after the texture of the
+ * handle was created, replaced or destroyed.
  *
  * @param gpu The backend
  * @param handle The texture handle, with BOX_RENDER_TEXTURE_TARGET for the image of a target
@@ -52,7 +75,7 @@ WGPUBindGroup box_gpu_material_group(
 #define BOX_GPU_DRAW_KIND_BINDING (11)
 
 /** Binding of the foam texture of a water batch in the material group (foam_map of
- * mesh_extended.wgsl), white for a batch without one */
+ * mesh.wgsl), white for a batch without one */
 #define BOX_GPU_MATERIAL_FOAM_BINDING (12)
 
 /** Bytes between two DrawKinds in draw_kinds, the largest uniform offset alignment */
@@ -106,17 +129,17 @@ uint64_t box_gpu_forward_content(
     const box_render_packet_t *packet,
     const box_render_batch_t *b);
 
-/** Get the pipeline layout of the layers variants of the mesh pipelines, made on first use.
+/** Get the layouts of the layers variants of the mesh pipelines, made on first use.
  *
  * @param gpu The backend
  * @param blend Whether the variant blends the layers of a TextureBlend
  * @return The layout
  */
-WGPUPipelineLayout box_gpu_layer_pipeline_layout(
+const box_gpu_layout_t* box_gpu_layer_pipeline_layout(
     box_gpu_t *gpu,
     bool blend);
 
-/** Release the layers groups, buffers and layouts.
+/** Release the layouts of the layers variants.
  *
  * @param gpu The backend
  */
@@ -133,13 +156,6 @@ void box_gpu_layer_layouts_fini(
  */
 bool box_gpu_texture_blends(
     const box_render_batch_t *b);
-
-/** Release the texture arrays and bind groups of the TextureBlend batches.
- *
- * @param gpu The backend
- */
-void box_gpu_blends_clear(
-    box_gpu_t *gpu);
 
 #endif
 

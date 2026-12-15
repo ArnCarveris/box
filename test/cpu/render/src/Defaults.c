@@ -507,7 +507,6 @@ void Defaults_view(void) {
     test_flt(v->debug.wireframe_width, 1);
 
     ecs_singleton_add(world, Scene);
-    test_bool(ecs_singleton_get(world, Scene)->shader_features.Extended.distortion, false);
 
     ecs_add(world, e, TextureReadback);
     test_int(ecs_get(world, e, TextureReadback)->level, 0);

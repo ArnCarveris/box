@@ -19,7 +19,7 @@
 #include "draw_store.h"
 #include "packet_material.h"
 #include "packet_texture_graph.h"
-#include "render_test.h"
+#include <box_render_null.h>
 
 /** RGB PNG of 4 by 2 pixels, the albedo of a layer */
 #define LAYERS_RGB_PNG "test/assets/textures/rgb.png"
@@ -141,7 +141,7 @@ static const box_render_batch_t* layers_draw(
     return result;
 }
 
-/** Get the TextureLayers record of the draw of a shape in the last packet.
+/** Get the TextureLayers record of the binding of the draw of a shape in the last packet.
  *
  * @param world The world
  * @param null The backend
@@ -156,7 +156,11 @@ static const box_render_texture_layers_t* layers_record(
     const box_render_batch_t *draw = layers_draw(world, null, e);
     test_bool(draw->texture_layers, true);
 
-    return box_render_packet_data(&null->last, draw->layers);
+    const box_render_binding_t *binding = box_render_null_binding(null, draw->binding);
+    test_assert(binding != NULL);
+    test_bool(binding->texture_layers, true);
+
+    return &binding->layers;
 }
 
 /** Create a texture entity that loads an image of the test assets.
@@ -204,39 +208,17 @@ static void layers_wait(
     layers_frame(world);
 }
 
-void TextureLayers_scene_feature(void) {
-    // materials/texture_layers
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    test_uint(box_render_scene_features(world, 0) & BOX_RENDER_FEATURE_TEXTURE_LAYERS, 0);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.texture_layers = true});
-    test_uint(box_render_scene_features(world, 0), BOX_RENDER_FEATURE_TEXTURE_LAYERS);
-
-    /* The feature compiles no override: the pipelines of the shapes without layers are those
-     * of a scene without it */
-    uint32_t shaders[2] = { BOX_RENDER_SHADER_MESH, BOX_RENDER_SHADER_MESH_EXTENDED };
-    int32_t s;
-    for (s = 0; s < 2; s ++) {
-        test_uint(box_render_mesh_overrides(shaders[s], BOX_RENDER_FEATURE_TEXTURE_LAYERS,
-            false, false), 0);
-        test_uint(box_render_mesh_overrides(shaders[s], BOX_RENDER_FEATURE_TEXTURE_LAYERS |
-            BOX_RENDER_FEATURE_SHEEN, false, false), box_render_mesh_overrides(shaders[s],
-            BOX_RENDER_FEATURE_SHEEN, false, false));
-    }
-
-    ecs_fini(world);
-}
-
 void TextureLayers_pack(void) {
     // materials/texture_layers
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     box_render_texture_layer_t v;
+    double origin[3] = {0};
 
     /* A layer of defaults: white, matte, every amount, up */
     ecs_entity_t snow = ecs_new(world);
     ecs_add(world, snow, TextureLayer);
-    box_draws_layer_pack(world, snow, 0.0, &v);
+    box_draws_layer_pack(world, snow, 0.0, origin, &v);
     test_flt(v.color[0], 1);
     test_flt(v.color[1], 1);
     test_flt(v.color[2], 1);
@@ -276,7 +258,7 @@ void TextureLayers_pack(void) {
     ecs_set(world, wet, TextureMapping, {.mode = MappingUv, .size = 2, .blend = 0.4f});
     ecs_set(world, wet, TextureTransform, {.scale_x = 2, .scale_y = 3, .offset_x = 0.25f});
     ecs_set(world, wet, PbrTextures, {.albedo = mask, .normal = mask});
-    box_draws_layer_pack(world, wet, 0.0, &v);
+    box_draws_layer_pack(world, wet, 0.0, origin, &v);
     test_assert(v.color[0] > 0.3f && v.color[0] < 0.33f);
     test_flt(v.color[0], v.color[2]);
     test_flt(v.color[3], 1);
@@ -303,7 +285,7 @@ void TextureLayers_pack(void) {
     ecs_set(world, wet, TextureLayer, {.amount = -1, .direction = {0, 0, 0}, .contrast = 0,
         .albedo = 7});
     ecs_set(world, wet, TextureMapping, {.mode = MappingWorld, .size = -1});
-    box_draws_layer_pack(world, wet, 0.0, &v);
+    box_draws_layer_pack(world, wet, 0.0, origin, &v);
     test_flt(v.color[3], 0);
     test_flt(v.direction[1], 1);
     test_flt(v.coverage[1], 1.0f / BOX_MATERIAL_LAYER_CONTRAST);
@@ -313,11 +295,11 @@ void TextureLayers_pack(void) {
 
     /* The TextureScroll of the layer moves its offset by the time */
     ecs_set(world, wet, TextureScroll, {.velocity = {0.5f, 0}});
-    box_draws_layer_pack(world, wet, 1.0, &v);
+    box_draws_layer_pack(world, wet, 1.0, origin, &v);
     test_flt(v.transform[2], 0.75f);
 
     /* An entity without TextureLayer packs zero, which does nothing */
-    box_draws_layer_pack(world, mask, 0.0, &v);
+    box_draws_layer_pack(world, mask, 0.0, origin, &v);
     test_flt(v.color[3], 0);
     test_flt(v.color[0], 0);
 
@@ -332,18 +314,19 @@ void TextureLayers_altitude_pack(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     box_render_texture_layer_t v;
+    double origin[3] = {0};
     float altitude, fade;
     ecs_entity_t layer = ecs_new(world);
 
     ecs_set(world, layer, TextureLayer, {.amount = 1, .altitude = 5, .altitude_fade = 2});
-    box_draws_layer_pack(world, layer, 0.0, &v);
+    box_draws_layer_pack(world, layer, 0.0, origin, &v);
     memcpy(&altitude, &v.flags[1], sizeof(float));
     memcpy(&fade, &v.flags[2], sizeof(float));
     test_flt(altitude, 5);
     test_flt(fade, 2);
 
     ecs_set(world, layer, TextureLayer, {.amount = 1, .altitude = 5, .altitude_fade = -2});
-    box_draws_layer_pack(world, layer, 0.0, &v);
+    box_draws_layer_pack(world, layer, 0.0, origin, &v);
     memcpy(&altitude, &v.flags[1], sizeof(float));
     memcpy(&fade, &v.flags[2], sizeof(float));
     test_flt(altitude, 5);
@@ -353,31 +336,127 @@ void TextureLayers_altitude_pack(void) {
     ecs_set(world, focus, Position, {0, 3000, 0});
     ecs_add(world, focus, WorldFocus);
     ecs_progress(world, 0);
-    box_draws_layer_pack(world, layer, 0.0, &v);
+    box_render_origin(world, origin);
+    box_draws_layer_pack(world, layer, 0.0, origin, &v);
     memcpy(&altitude, &v.flags[1], sizeof(float));
     memcpy(&fade, &v.flags[2], sizeof(float));
     test_flt(altitude, 5 - 3072);
     test_flt(fade, -2);
 
     ecs_set(world, layer, TextureLayer, {.amount = 1, .altitude = 5, .altitude_fade = 0});
-    box_draws_layer_pack(world, layer, 0.0, &v);
+    box_draws_layer_pack(world, layer, 0.0, origin, &v);
     test_uint(v.flags[1], 0);
     test_uint(v.flags[2], 0);
 
     ecs_set(world, layer, TextureLayer, {.amount = 1, .altitude = 5, .altitude_fade = -INFINITY});
-    box_draws_layer_pack(world, layer, 0.0, &v);
+    box_draws_layer_pack(world, layer, 0.0, origin, &v);
     test_uint(v.flags[1], 0);
     test_uint(v.flags[2], 0);
 
     ecs_set(world, layer, TextureLayer, {.amount = 1, .altitude = NAN, .altitude_fade = -2});
-    box_draws_layer_pack(world, layer, 0.0, &v);
+    box_draws_layer_pack(world, layer, 0.0, origin, &v);
     test_uint(v.flags[1], 0);
     test_uint(v.flags[2], 0);
 
     ecs_fini(world);
 }
 
-/** Without Scene.texture_layers a shape with TextureLayers keys and draws as without them */
+/** Without a texture_layers MeshShader a shape with TextureLayers keys and draws as without them */
+/** A layer with repeat packs the repeat flag next to the flags of its maps and its mapping */
+void TextureLayers_repeat_pack(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_texture_layer_t v;
+    double origin[3] = {0};
+
+    ecs_entity_t mask = ecs_new(world);
+    ecs_entity_t soot = ecs_new(world);
+    ecs_set(world, soot, TextureLayer, {.amount = 1, .mask = mask});
+    box_draws_layer_pack(world, soot, 0.0, origin, &v);
+    test_uint(v.flags[0], BOX_RENDER_LAYER_HAS_MASK);
+
+    ecs_set(world, soot, TextureLayer, {.amount = 1, .mask = mask, .repeat = true});
+    box_draws_layer_pack(world, soot, 0.0, origin, &v);
+    test_uint(v.flags[0], BOX_RENDER_LAYER_HAS_MASK | BOX_RENDER_LAYER_REPEAT);
+
+    ecs_set(world, soot, TextureMapping, {.mode = MappingUv});
+    box_draws_layer_pack(world, soot, 0.0, origin, &v);
+    test_uint(v.flags[0], BOX_RENDER_LAYER_HAS_MASK | BOX_RENDER_LAYER_UV |
+        BOX_RENDER_LAYER_REPEAT);
+
+    ecs_fini(world);
+}
+
+/** A layer whose altitude is above the ground packs the ground flag and its altitude without
+ * the render origin, which the ground under the fragment is measured from */
+void TextureLayers_above_ground_pack(void) {
+    // materials/texture_layers
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_texture_layer_t v;
+    double origin[3] = {0};
+    float altitude, fade;
+    ecs_entity_t layer = ecs_new(world);
+
+    ecs_set(world, layer, TextureLayer, {.amount = 1, .altitude = 1.5f, .altitude_fade = -0.5f,
+        .above_ground = true});
+    ecs_entity_t focus = ecs_new(world);
+    ecs_set(world, focus, Position, {0, 3000, 0});
+    ecs_add(world, focus, WorldFocus);
+    ecs_progress(world, 0);
+    box_render_origin(world, origin);
+    test_assert(origin[1] != 0);
+    box_draws_layer_pack(world, layer, 0.0, origin, &v);
+    memcpy(&altitude, &v.flags[1], sizeof(float));
+    memcpy(&fade, &v.flags[2], sizeof(float));
+    test_uint(v.flags[0], BOX_RENDER_LAYER_GROUND);
+    test_flt(altitude, 1.5f);
+    test_flt(fade, -0.5f);
+
+    ecs_set(world, layer, TextureLayer, {.amount = 1, .altitude = 1.5f, .altitude_fade = -0.5f});
+    box_draws_layer_pack(world, layer, 0.0, origin, &v);
+    memcpy(&altitude, &v.flags[1], sizeof(float));
+    test_uint(v.flags[0], 0);
+    test_flt(altitude, (float)(1.5 - origin[1]));
+
+    ecs_fini(world);
+}
+
+/** A layer whose mask is a TextureGraph on DomainWorld packs the window flag and the factors and
+ * offsets of the local x and z that give the UVs of the texel centers of its window */
+void TextureLayers_window_pack(void) {
+    // materials/texture_layers
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_texture_layer_t v;
+    double origin[3] = {0};
+    ecs_entity_t mask = ecs_new(world);
+    ecs_set(world, mask, TextureGraph, {.width = 64, .domain = DomainWorld,
+        .window = {.x = 100, .z = 200, .width = 126}});
+    ecs_entity_t layer = ecs_new(world);
+    ecs_set(world, layer, TextureLayer, {.amount = 1, .mask = mask});
+    box_draws_layer_pack(world, layer, 0.0, origin, &v);
+    test_uint(v.flags[0], BOX_RENDER_LAYER_HAS_MASK | BOX_RENDER_LAYER_WINDOW);
+    test_flt(v.window[0], 1.0f / 128);
+    test_flt(v.window[1], 1.0f / 128);
+    test_flt(100 * v.window[0] + v.window[2], 0.5f / 64);
+    test_flt(200 * v.window[1] + v.window[3], 0.5f / 64);
+    test_flt(226 * v.window[0] + v.window[2], 1 - 0.5f / 64);
+
+    origin[0] = 1000;
+    origin[2] = -500;
+    box_draws_layer_pack(world, layer, 0.0, origin, &v);
+    test_flt((100 - 1000) * v.window[0] + v.window[2], 0.5f / 64);
+    test_flt((200 + 500) * v.window[1] + v.window[3], 0.5f / 64);
+
+    ecs_set(world, mask, TextureGraph, {.width = 64});
+    box_draws_layer_pack(world, layer, 0.0, origin, &v);
+    test_uint(v.flags[0], BOX_RENDER_LAYER_HAS_MASK);
+    test_flt(v.window[0], 0);
+
+    ecs_fini(world);
+}
+
 void TextureLayers_batches_without_feature(void) {
     // materials/texture_layers
     box_render_null_t *null;
@@ -401,14 +480,15 @@ void TextureLayers_batches_without_feature(void) {
     box_render_null_free(null);
 }
 
-/** In a scene with Scene.texture_layers a shape without TextureLayers keeps the batch, draw and
- * pipeline it has without the feature; shapes with the same layers share a batch of their own,
- * instances of a prefab with layers too, and other layers make another batch */
+/** In a scene with a texture_layers MeshShader a shape without TextureLayers keeps the batch,
+ * draw and pipeline it has without the feature; shapes with the same layers share a batch of
+ * their own, instances of a prefab with layers too, and other layers make another batch */
 void TextureLayers_batches(void) {
     // materials/texture_layers
     box_render_null_t *null;
     ecs_world_t *world = layers_world(&null);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.texture_layers = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.texture_layers = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
     ecs_entity_t snow = ecs_new(world);
     ecs_add(world, snow, TextureLayer);
     ecs_entity_t wet = ecs_new(world);
@@ -432,10 +512,10 @@ void TextureLayers_batches(void) {
 
     box_draw_batch_t *pb = layers_batch(world, plain);
     test_bool(box_draws_key_layered(&pb->key), false);
-    test_int(pb->key.pipeline, BOX_RENDER_SHADER_MESH);
+    test_assert(box_render_is_mesh(pb->key.pipeline));
     const box_render_batch_t *pd = layers_draw(world, null, plain);
     test_bool(pd->texture_layers, false);
-    test_uint(pd->layers, 0);
+    test_uint(pd->binding, 0);
     test_uint(pd->instance_count, 1);
 
     test_int(layers_batch_index(world, first), layers_batch_index(world, second));
@@ -446,7 +526,7 @@ void TextureLayers_batches(void) {
     box_draw_batch_t *fb = layers_batch(world, first);
     test_uint(fb->key.layers[0], snow);
     test_uint(fb->key.layers[1], 0);
-    test_int(fb->key.pipeline, BOX_RENDER_SHADER_MESH);
+    test_assert(box_render_is_mesh(fb->key.pipeline));
     test_uint(fb->key.mesh, pb->key.mesh);
 
     const box_render_batch_t *fd = layers_draw(world, null, first);
@@ -478,7 +558,8 @@ void TextureLayers_add_remove(void) {
     // materials/texture_layers
     box_render_null_t *null;
     ecs_world_t *world = layers_world(&null);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.texture_layers = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.texture_layers = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
     ecs_entity_t snow = ecs_new(world);
     ecs_add(world, snow, TextureLayer);
     ecs_entity_t plain = layers_box(world, 0);
@@ -516,7 +597,7 @@ void TextureLayers_amount_animates(void) {
     // materials/texture_layers
     box_render_null_t *null;
     ecs_world_t *world = layers_world(&null);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.texture_layers = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.texture_layers = true});
     ecs_entity_t snow = ecs_new(world);
     ecs_set(world, snow, TextureLayer, {.amount = 0.2f, .direction = {0, 1, 0},
         .contrast = 8, .albedo = LayerMix, .roughness = LayerMix});
@@ -565,7 +646,7 @@ void TextureLayers_record_maps(void) {
     // materials/texture_layers
     box_render_null_t *null;
     ecs_world_t *world = layers_world(&null);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.texture_layers = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.texture_layers = true});
     ecs_entity_t rgb = layers_texture(world, LAYERS_RGB_PNG);
     ecs_entity_t gray = layers_texture(world, LAYERS_GRAY_PNG);
     ecs_entity_t snow = ecs_new(world);
@@ -609,8 +690,7 @@ void TextureLayers_ignored(void) {
     // materials/texture_layers
     box_render_null_t *null;
     ecs_world_t *world = layers_world(&null);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.texture_layers = true,
-        .shader_features.Extended.transmission = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.transmission = true});
     ecs_entity_t snow = ecs_new(world);
     ecs_add(world, snow, TextureLayer);
     ecs_entity_t glass = layers_box(world, 0);
@@ -653,16 +733,18 @@ static const box_render_batch_t* layers_water_draw(
     return result;
 }
 
-/** A Water shape with TextureLayers in a scene with Scene.water and Scene.texture_layers keys
- * its layers and draws them with the layers record; a Water shape without them keeps the batch
- * and draw it has without the feature, and without Scene.water a Water shape with layers is an
- * opaque layered mesh */
+/** A Water shape with TextureLayers in a scene with a MeshShader with water and texture_layers
+ * keys its layers and draws them with the layers record; a Water shape without them keeps the
+ * batch and draw it has without the feature, and without a water MeshShader a Water shape with
+ * layers is an opaque layered mesh */
 void TextureLayers_water(void) {
     // materials/texture_layers
     box_render_null_t *null;
     ecs_world_t *world = layers_world(&null);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.texture_layers = true,
-        .shader_features.Extended.water = true});
+    ecs_entity_t layered_water = ecs_new(world);
+    ecs_set(world, layered_water, MeshShader, {.water = true, .texture_layers = true});
+    ecs_entity_t plain_water = ecs_new(world);
+    ecs_set(world, plain_water, MeshShader, {.water = true});
     ecs_entity_t rain = ecs_new(world);
     ecs_set(world, rain, TextureLayer, {.amount = 1, .normal = 1});
     ecs_entity_t brook = layers_box(world, 0);
@@ -676,7 +758,7 @@ void TextureLayers_water(void) {
     box_draw_batch_t *bb = layers_batch(world, brook);
     test_bool(bb->key.water, true);
     test_bool(bb->key.transmissive, true);
-    test_int(bb->key.pipeline, BOX_RENDER_SHADER_MESH_EXTENDED);
+    test_assert(box_render_is_mesh(bb->key.pipeline));
     test_bool(box_draws_key_layered(&bb->key), true);
     test_uint(bb->key.layers[0], rain);
 
@@ -688,16 +770,21 @@ void TextureLayers_water(void) {
     const box_render_batch_t *draw = layers_water_draw(null, true);
     test_assert(draw != NULL);
     test_bool(draw->transmissive, true);
-    const box_render_texture_layers_t *r = box_render_packet_data(&null->last, draw->layers);
+    const box_render_binding_t *binding = box_render_null_binding(null, draw->binding);
+    test_assert(binding != NULL);
+    const box_render_texture_layers_t *r = &binding->layers;
     test_uint(r->count, 1);
     test_uint(r->entities[0], rain);
     test_flt(r->values[0].color[3], 1);
 
     draw = layers_water_draw(null, false);
     test_assert(draw != NULL);
-    test_uint(draw->layers, 0);
+    test_bool(draw->texture_layers, false);
 
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.texture_layers = true});
+    ecs_delete(world, layered_water);
+    ecs_delete(world, plain_water);
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.texture_layers = true});
     layers_frame(world);
     layers_frame(world);
     bb = layers_batch(world, brook);

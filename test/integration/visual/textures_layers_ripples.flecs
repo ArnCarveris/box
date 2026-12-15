@@ -20,8 +20,14 @@ using box.view
 using box.light
 
 $ {
-  Scene: {shader_features: {Extended: {texture_layers: true, water: true}}}
+  Scene: {}
   AmbientLight: {sky: {150, 165, 190}, ground: {60, 56, 50}, intensity: 0.6}
+}
+
+shaders {
+  plain { MeshShader: {} }
+  layered { MeshShader: {texture_layers: true} }
+  water { MeshShader: {water: true, texture_layers: true} }
 }
 
 camera {

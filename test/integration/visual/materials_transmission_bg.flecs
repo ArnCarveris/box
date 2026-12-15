@@ -13,8 +13,14 @@ using box.atmosphere
 using box.effects
 
 $ {
-  Scene: {aerial_perspective: true, shader_features: {Extended: {blend_modes: true,
-    transmission: true}}}
+  Scene: {aerial_perspective: true}
+}
+
+shaders {
+  plain { MeshShader: {} }
+  glass { MeshShader: {transmission: true} }
+  blended { MeshShader: {blend: AlphaBlend} }
+  additive { MeshShader: {blend: Additive} }
 }
 
 gtao {

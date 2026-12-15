@@ -32,7 +32,8 @@ void box_render_draws_init(
 
 /** Get the clip area of a ClipChildren element: its LayoutBounds, else its Rect, shrunk by its
  * Border.width on each side and with the corners rounded by its Border.radius less the width,
- * the inner edge of the border as the 2D shader draws it.
+ * the inner edge of the border as the 2D shader draws it. A Polygon2D without LayoutBounds clips
+ * by its outline instead, which this area does not describe.
  *
  * Reads the target Border on the game thread: while a Border transition runs, the clipped
  * children keep the target width and corner radius, not the ones the border renders with.
@@ -309,6 +310,14 @@ bool box_render_view_sees(
     const float *center,
     float radius);
 
+/** Register the system that copies the bone palettes of the Skin instances to the packet in a
+ * frame that wrote one, which the backend uploads for the draws of the skinned meshes.
+ *
+ * @param world The world
+ */
+void box_render_skin_init(
+    ecs_world_t *world);
+
 /** Register the system that appends the heights of the terrain tiles that draw to the packet,
  * which the backend copies into the surface assets of their grid mesh (gpu_draw.c).
  *
@@ -425,28 +434,51 @@ box_render_transition_record_t* box_render_packet_transition(
 box_render_packet_t* box_render_packet(
     ecs_world_t *world);
 
-/** Get the BOX_RENDER_FEATURE_* features of a scene from its Scene: its lighting features and
- * the material features of its Extended mesh shaders (SceneShaderFeatures).
+/** Get the BOX_RENDER_FEATURE_* features of a scene: the lighting features of its Scene and the
+ * features of every MeshShader it has (render/variants.h).
  *
  * @param world The world
  * @param scene The scene root, 0 for the default scene, whose features are the Scene singleton
- * @return The features, 0 without a Scene
+ * @return The features
  */
 uint32_t box_render_scene_features(
     const ecs_world_t *world,
     ecs_entity_t scene);
 
 /** Get the BOX_RENDER_FEATURE_* features of the terrain shader of a scene: its lighting and
- * planet light features and the texture_blend, triplanar and texture_layers of its Terrain
- * shader features (SceneShaderFeatures).
+ * planet light features and the texture_blend, triplanar and texture_layers of Scene.terrain.
  *
  * @param world The world
  * @param scene The scene root, 0 for the default scene, whose features are the Scene singleton
- * @return The features, 0 without a Scene
+ * @return The features
  */
 uint32_t box_render_terrain_features(
     const ecs_world_t *world,
     ecs_entity_t scene);
+
+/** Get the variant of an engine shader preprocessed with a set of defines. Its handle is made
+ * on first use; its Shader under the builtin scope of box.shader, which sends it to the backend,
+ * is created by box_shader_variants_flush.
+ *
+ * @param world The world
+ * @param terrain Whether the variant is of the terrain shader, else of the mesh shader
+ * @param file Name of its WGSL file in etc/shaders, without the extension
+ * @param defines Its macros, comma separated, NULL for none
+ * @return The shader handle, 0 without the box.shader module or when the handles ran out
+ */
+uint32_t box_shader_variant(
+    const ecs_world_t *world,
+    bool terrain,
+    const char *file,
+    const char *defines);
+
+/** Create the Shader entities of the variants box_shader_variant made handles for. The
+ * box.shader module calls it at the start of every frame.
+ *
+ * @param world The world, not in readonly mode
+ */
+void box_shader_variants_flush(
+    ecs_world_t *world);
 
 /** A pool of backend handles of one kind: released handles are taken again before new ones */
 typedef struct box_render_handles_t {
@@ -524,9 +556,8 @@ void box_render_packet_batch_use(
     box_render_packet_t *p,
     const box_render_batch_t *b);
 
-/** Record the engine shaders a view of a packet runs by its scene features and debug settings:
- * the extended mesh shader for a material feature, the layers modules for TextureLayers, and
- * the debug shaders it enables.
+/** Record the engine shaders a view of a packet runs by its debug settings: the debug shaders
+ * it enables.
  *
  * @param p The packet
  * @param v The view, filled
@@ -642,7 +673,8 @@ void box_render_pause(
     bool paused);
 
 /** Wait until the backend rendered every submitted packet, also while the ring is held, and
- * flushed it, so every capture of those packets is written, and bring RenderStatus up to date.
+ * flushed it, so every capture of those packets is written and the GPU time of their texture
+ * graph evaluations is read, and bring RenderStatus up to date.
  *
  * @param world The world
  */
@@ -734,6 +766,17 @@ void box_render_ring_pause(
  */
 void box_render_ring_sync(
     box_render_ring_t *ring);
+
+/** Read how many packets a ring handed to the main thread and how many the consumer finished.
+ *
+ * @param ring The ring
+ * @param acquired Receives the packets handed out
+ * @param released Receives the packets finished
+ */
+void box_render_ring_fence(
+    box_render_ring_t *ring,
+    int64_t *acquired,
+    int64_t *released);
 
 /** Read the counters of a ring.
  *

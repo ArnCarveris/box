@@ -360,6 +360,20 @@ ECS_STRUCT(TextureGraphCache, {
                      *   evicted while it holds more */
 });
 
+/** Settings of the files that keep the images of the texture graphs, a singleton.
+ *
+ * The image of a graph a script file declares is written after its first evaluation to the folder
+ * texture_cache/<file> next to the file, and later loads read it instead of evaluating the graph.
+ *
+ * The folder keeps the hash of the code of the file, whose change removes its images. An image is
+ * named by the hash of what the graph computes it from, so instances of a template share it.
+ * Graphs that depend on time or sample a texture, and those of the CPU backend, are not kept.
+ */
+ECS_STRUCT(TextureGraphFiles, {
+    bool enabled; /**< Keep the images in any world, such as one that tests it; a run of
+                   *   box_app_run keeps them unless App.no_texture_cache is set */
+});
+
 /** Node of a TextureGraph with a constant value */
 ECS_STRUCT(TexConstant, {
     vec4 value; /**< The value */
@@ -1177,6 +1191,114 @@ ECS_STRUCT(TexTransmittance, {
 /** Most samples of the path of a texel of a TexTransmittance node */
 #define BOX_TEX_TRANSMITTANCE_STEPS (256)
 
+/** Outline of a shape of a TexFootprint */
+ECS_ENUM(TextureFootprintKind, {
+    FootprintBox = 0,    /**< A rectangle, the default */
+    FootprintEllipse = 1 /**< An ellipse */
+});
+
+/** How the top of a shape of a TexFootprint falls from its middle to its outline */
+ECS_ENUM(TextureFootprintProfile, {
+    FootprintFlat = 0,   /**< At height everywhere, the default */
+    FootprintDome = 1,   /**< A quarter ellipse from height in the middle to rim at the outline */
+    FootprintCone = 2    /**< At height inside plateau, then straight down to rim */
+});
+
+/** A shape of a TexFootprint: its outline on the ground and the height of its top */
+ECS_STRUCT(TexFootprintShape, {
+    vec2 center;         /**< World x and z of the middle less the origin of the node, meters */
+    vec2 half;           /**< Half size along the axis and across it, meters */
+    float angle;         /**< Degrees of the axis from +x toward +z */
+    TextureFootprintKind kind; /**< Outline */
+    TextureFootprintProfile profile; /**< Fall of the top from the middle to the outline */
+    float plateau;       /**< Of a cone, the part of the radius at height, 0 to 1 */
+    float height;        /**< Top of the middle above the base of the object, meters */
+    float rim;           /**< Top at the outline above the base of the object of a dome or a
+                          *   cone, meters */
+    float base;          /**< World y of the base of the object: its lowest point */
+    bool contact;        /**< The shape stands on the ground: it reaches down to the slice */
+});
+
+/** Most shapes of a TexFootprint */
+#define BOX_TEX_FOOTPRINT_SHAPES (128)
+
+/** Node of a TextureGraph on DomainWorld whose Vector value is (coverage, height, distance, base)
+ * of the objects on the ground, for aprons, flattened ground, debris and drifts around them.
+ *
+ * Coverage is 1 under a shape in contact, antialiased over a texel; height is the top of the
+ * highest shape above the base of its object; distance is the signed distance in meters to the
+ * nearest shape in contact (at most range), negative under it; base is the y of its object base.
+ *
+ * A filter makes the engine write the shapes of entities with the tag or an ancestor with it, the
+ * nearest the object, its lowest point (or ground with cut) its base; shapes within slice of it
+ * touch the ground. With a range a graph packs the shapes within range of its texels.
+ *
+ * @code
+ * fp   { nodes.Footprint: {filter: GroundContact, slice: 1.5} }
+ * dist { nodes.Split: {input: fp, channel: ChannelB} }
+ * @endcode
+ */
+ECS_STRUCT(TexFootprint, {
+    ecs_entity_t filter; /**< Tag of the objects, 0 to keep shapes as they are set */
+    float slice;         /**< Meters above the base of an object that a shape must reach down to
+                          *   to be in contact, 1 when the component is added */
+    float min_size;      /**< Least length of an outline along one of its axes in meters, 0.5
+                          *   when the component is added */
+    bool cut;            /**< Cut the objects at ground, false for their whole shapes */
+    float ground;        /**< World y the objects are cut at with cut */
+    float range;         /**< Meters the distance reaches, 0 for no limit, 64 when the component
+                          *   is added; each window of a terrain can then have its own
+                          *   BOX_TEX_FOOTPRINT_SHAPES of the shapes */
+    double x;            /**< World x of the origin of the shapes */
+    double z;            /**< World z of the origin of the shapes */
+    ecs_vec(TexFootprintShape) shapes; /**< Shapes, written by the engine with a filter */
+});
+
+/** Node of a TextureGraph whose Scalar value is where wind drops sand around obstacles: in their
+ * wind shadow and against their windward side, 0 to 1 (Desertscapes, Paris et al. 2019).
+ *
+ * A texel walks upwind over height up to reach meters: an obstacle t away and h high shelters it
+ * as atan(h / t) rises from angle_min to angle_max, fading from length_min * h to length_max * h.
+ * With distance it shelters only where taper * t deep, so tails narrow to a point.
+ *
+ * A pile of windward forms up to windward_reach upwind of an obstacle. Obstacles under
+ * height_min are ignored, texels inside one are 0. On DomainWorld the inputs are evaluated over
+ * the window grown by reach; on DomainPlane meters are texels of a 512 pixel wide image.
+ *
+ * @code
+ * lee { nodes.WindShadow: {height: fp_height, distance: fp_dist, direction: [0.94, 0.34]} }
+ * @endcode
+ */
+ECS_STRUCT(TexWindShadow, {
+    ecs_entity_t height; /**< Scalar node of the height of the obstacles above the ground in
+                          *   meters, 0 for height_value */
+    float height_value;  /**< Value of height without a node */
+    ecs_entity_t distance; /**< Scalar node of the signed distance to the obstacles in meters,
+                          *   negative inside, 0 for no taper */
+    vec2 direction;      /**< World x and z the wind blows toward, normalized, (1, 0) when the
+                          *   component is added */
+    float angle_min;     /**< Degrees above the texel at which an obstacle starts to shelter
+                          *   it, 5 when the component is added */
+    float angle_max;     /**< Degrees at which it shelters it fully, 15 when the component is
+                          *   added */
+    float length_min;    /**< Heights of an obstacle behind it where its shadow starts to fade,
+                          *   1.5 when the component is added */
+    float length_max;    /**< Heights of an obstacle behind it where its shadow ends, 4.5 when
+                          *   the component is added */
+    float taper;         /**< Meters an obstacle must be deep per meter downwind, 0.3 when the
+                          *   component is added; 0 keeps the full width */
+    float reach;         /**< Meters walked upwind, 64 when the component is added */
+    float height_min;    /**< Least height of an obstacle in meters, 1 when the component is
+                          *   added */
+    float windward;      /**< Strength of the pile against the windward side, 0.6 when the
+                          *   component is added; 0 for none */
+    float windward_reach; /**< Meters upwind of an obstacle the pile reaches, 8 when the
+                          *   component is added */
+});
+
+/** Most steps of the walk of a texel of a TexWindShadow node */
+#define BOX_TEX_WIND_SHADOW_STEPS (512)
+
 /** Most taps on each side of the streak of a TexFlow node */
 #define BOX_TEX_FLOW_TAPS (32)
 
@@ -1189,7 +1311,7 @@ ECS_STRUCT(TexTransmittance, {
 /** Most bytes of the parameters of a node kind in the parameter buffer */
 #define BOX_TEXTURE_NODE_PARAM_BYTES (64)
 
-/** Most elements of the array parameter of a node kind */
+/** Most vec4s of the array parameter of a node kind */
 #define BOX_TEXTURE_NODE_ARRAY_MAX (256)
 
 /** Flag of a node kind that reads its inputs at other texels, so they are materialized */
@@ -1295,29 +1417,41 @@ typedef struct box_texture_node_param_t {
 /** Pack the elements of the array parameter of a node into the parameter buffer.
  *
  * @param node The node component
- * @param count Number of elements, at most the max of the array
- * @param out Receives a vec4 of 32 bit words per element, zeroed before the call
+ * @param origin With box_texture_node_array_t.area on DomainWorld the world x and z of the first
+ * texel of the window, else NULL
+ * @param area With origin the world x and z of the first and last texel the graph evaluates, its
+ * window and apron; else NULL, the elements at most max
+ * @param max Most elements out takes
+ * @param out Receives stride vec4s of 32 bit words per element, zeroed before the call
+ * @param count Receives the number of elements written
  * @return Why the elements are invalid, freed with ecs_os_free, NULL when they are valid
  */
 typedef char* (*box_texture_node_pack_t)(
     const void *node,
-    int32_t count,
-    uint32_t *out);
+    const double *origin,
+    const double *area,
+    int32_t max,
+    uint32_t *out,
+    int32_t *count);
 
 /** The array parameter of a node kind: the elements of an ecs_vec_t member, a variable number
  * of values such as the keys of a ramp.
  *
- * A node reserves max vec4 elements after the constants of its inputs, so the count changes the
- * parameter bytes, never the graph structure; more fail the graph. A vec4u after the parameters, at
- * TextureNodeKind.array_header, holds the first element index in box_texgraph_params and the count.
+ * A node reserves max vec4 elements after its input constants: the count changes parameter bytes,
+ * not the graph structure; more fail the graph unless pack takes the area. A vec4u after the
+ * parameters (TextureNodeKind.array_header) holds the first box_texgraph_params index and count.
  */
 typedef struct box_texture_node_array_t {
     const char *name;           /**< Name of the ecs_vec_t member, NULL for none */
     ecs_size_t offset;          /**< Offset of the ecs_vec_t member */
-    ecs_size_t size;            /**< Bytes of an element, copied into its vec4 without pack, 4
-                                 *   to 16 */
-    int32_t max;                /**< Most elements, 1 to BOX_TEXTURE_NODE_ARRAY_MAX */
+    ecs_size_t size;            /**< Bytes of an element, copied into its vec4s without pack,
+                                 *   4 to 16 * stride */
+    int32_t max;                /**< Most elements, max * stride at most
+                                 *   BOX_TEXTURE_NODE_ARRAY_MAX */
     box_texture_node_pack_t pack; /**< Writes the elements, NULL to copy them */
+    int32_t stride;             /**< vec4s of an element, 0 for 1 */
+    bool area;                  /**< pack takes the area a graph on DomainWorld evaluates and
+                                 *   writes at most max of the elements, of any number */
 } box_texture_node_array_t;
 
 /** Type of the value of a node of a kind whose output is TexAny.

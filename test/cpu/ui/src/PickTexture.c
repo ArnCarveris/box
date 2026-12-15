@@ -9,7 +9,7 @@
 #include <bake_test.h>
 #include "picking.h"
 #include "render.h"
-#include "render_test.h"
+#include <box_render_null.h>
 
 /** A screen UI scene rendered into screen_texture, 200 x 100 points, with a button at x 20..80
  * and y 20..80 of the surface, a camera at 0, 0, 10 and a Quad of 4 x 2 at the origin, whose UV

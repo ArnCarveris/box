@@ -199,7 +199,7 @@ ECS_STRUCT(TimeOfDay, {
     float north;            /**< World yaw of north in degrees about +Y, as Rotation yaw turns
                              *   +Z; default 0 puts north on +Z and east on -X (right seen from
                              *   above, north up), 90 makes +X north and +Z east */
-    float time_scale;       /**< Simulated hours per real second, default 0 for paused */
+    float time_scale;       /**< Simulated hours per second of game time, default 0 for paused */
     float moon_offset;      /**< Hours added to the time of the moon's position, default 0 */
     ecs_entity_t sun;       /**< DirectionalLight that is the sun, default 0 for the sun of the
                              *   scene's Atmosphere, or the first DirectionalLight of the scene
@@ -211,7 +211,7 @@ ECS_STRUCT(TimeOfDay, {
 /** State of the time of day of a scene, written by the engine next to TimeOfDay.
  *
  * Setting TimeOfDay restarts the status at its hour and day; with a time_scale the hour then
- * advances by time_scale times the frame delta, wrapping into the next day and year.
+ * advances by time_scale times the game delta, wrapping into the next day and year.
  */
 ECS_STRUCT(TimeOfDayStatus, {
     float hour;             /**< Current local apparent solar time, 0 to 24 */
@@ -244,7 +244,7 @@ ECS_STRUCT(TimeOfDayStatus, {
 #define BOX_WIND_GUST_PERIOD (32.0)
 
 /** Wind that bends and flutters the vertices of the shapes with a WindSway, a singleton for every
- * scene with Scene.shader_features.Extended.wind. Adding it adds WindStatus, which the engine
+ * scene with a MeshShader with wind. Adding it adds WindStatus, which the engine
  * advances.
  *
  * The strength at a point is speed times a gust factor in 1 +- gust, from a field of broad bands

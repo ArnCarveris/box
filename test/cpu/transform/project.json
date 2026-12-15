@@ -201,6 +201,16 @@
                     "interleaved_parents",
                     "parent_without_transform"
                 ]
+            },
+            {
+                "id": "Movers",
+                "testcases": [
+                    "ref_unref",
+                    "moved_dynamic",
+                    "moved_manual",
+                    "moved_without_position",
+                    "quarantine"
+                ]
             }
         ]
     }

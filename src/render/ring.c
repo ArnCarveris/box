@@ -582,6 +582,17 @@ void box_render_ring_sync(
     }
 }
 
+void box_render_ring_fence(
+    box_render_ring_t *ring,
+    int64_t *acquired,
+    int64_t *released)
+{
+    ecs_os_mutex_lock(ring->lock);
+    *acquired = ring->acquired;
+    *released = ring->released;
+    ecs_os_mutex_unlock(ring->lock);
+}
+
 void box_render_ring_status(
     box_render_ring_t *ring,
     RenderStatus *status)

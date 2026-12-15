@@ -93,7 +93,7 @@ static void OrePowerUpdate(
 {
     OrePowerState *power = ecs_field(it, OrePowerState, 0);
     const OrePowerAlloc *alloc = ecs_field(it, OrePowerAlloc, 1);
-    int32_t bars = ecs_field(it, OrePowerConfig, 3)->power_bars;
+    int32_t bars = ecs_field(it, OrePowerConfig, 2)->power_bars;
     int32_t i, assigned = alloc->level[0] + alloc->level[1] + alloc->level[2];
     float production = 0, raw = 0;
     OrePowerState next;
@@ -156,7 +156,7 @@ static void OrePowerWorkers(
     const OrePowerAlloc *alloc = ecs_field(it, OrePowerAlloc, 5);
     bool worker_self = ecs_field_is_self(it, 1);
     bool dark = power->blackout && ecs_field_is_set(it, 3);
-    float step = ecs_field(it, OrePowerConfig, 7)->power_step;
+    float step = ecs_field(it, OrePowerConfig, 6)->power_step;
     float mul, speed;
     int32_t i;
     bool paused;
@@ -189,7 +189,7 @@ static void OreDrillMine(
     const OreMap *map = ecs_field(it, OreMap, 3);
     const OrePowerState *power = ecs_field(it, OrePowerState, 4);
     const OrePowerAlloc *alloc = ecs_field(it, OrePowerAlloc, 5);
-    const OrePowerConfig *cfg = ecs_field(it, OrePowerConfig, 7);
+    const OrePowerConfig *cfg = ecs_field(it, OrePowerConfig, 6);
     float step = cfg->power_step;
     float rate = it->delta_time * cfg->drill_speed;
     const OreDeposit *d;
@@ -322,8 +322,7 @@ void ore_power_import(
     ecs_world_t *world)
 {
     ecs_entity_t module = ecs_get_scope(world);
-    ecs_entity_t state = ecs_id(OreGameState);
-    ecs_id_t playing = ore_state_pair(world, OreGameStatePlaying);
+    ecs_entity_t play = ore_gameplay(world);
     ecs_entity_t config = ecs_id(OrePowerConfig);
     ecs_query_t *buildings;
 
@@ -358,13 +357,12 @@ void ore_power_import(
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OrePowerUpdate" }),
+        .entity = ecs_entity(world, { .name = "OrePowerUpdate", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OrePowerState), .src.id = ecs_id(OrePowerState),
               .inout = EcsInOut },
             { .id = ecs_id(OrePowerAlloc), .src.id = ecs_id(OrePowerAlloc), .inout = EcsIn },
-            { .id = playing, .src.id = state },
             { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = OrePowerUpdate,
@@ -372,7 +370,7 @@ void ore_power_import(
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OrePowerWorkers" }),
+        .entity = ecs_entity(world, { .name = "OrePowerWorkers", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OreCrafter), .src.id = EcsSelf },
@@ -384,14 +382,13 @@ void ore_power_import(
               .inout = EcsInOutNone, .oper = EcsOptional },
             { .id = ecs_id(OrePowerState), .src.id = ecs_id(OrePowerState), .inout = EcsIn },
             { .id = ecs_id(OrePowerAlloc), .src.id = ecs_id(OrePowerAlloc), .inout = EcsIn },
-            { .id = playing, .src.id = state },
             { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = OrePowerWorkers
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreDrillMine" }),
+        .entity = ecs_entity(world, { .name = "OreDrillMine", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OreDrill), .src.id = EcsSelf },
@@ -401,14 +398,13 @@ void ore_power_import(
             { .id = ecs_id(OreMap), .src.id = ecs_id(OreMap), .inout = EcsIn },
             { .id = ecs_id(OrePowerState), .src.id = ecs_id(OrePowerState), .inout = EcsIn },
             { .id = ecs_id(OrePowerAlloc), .src.id = ecs_id(OrePowerAlloc), .inout = EcsIn },
-            { .id = playing, .src.id = state },
             { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = OreDrillMine
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreStatusLamps" }),
+        .entity = ecs_entity(world, { .name = "OreStatusLamps", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OreStatusLamp), .src.id = EcsSelf, .inout = EcsIn },
@@ -417,8 +413,7 @@ void ore_power_import(
             { .id = ecs_id(PointLight), .src.id = EcsSelf, .inout = EcsIn,
               .oper = EcsOptional },
             { .id = ecs_id(OreWorkRate), .src.id = EcsUp, .trav = EcsChildOf, .inout = EcsIn },
-            { .id = ecs_id(OreBlink), .src.id = ecs_id(OreBlink), .inout = EcsIn },
-            { .id = playing, .src.id = state }
+            { .id = ecs_id(OreBlink), .src.id = ecs_id(OreBlink), .inout = EcsIn }
         },
         .query.cache_kind = EcsQueryCacheAuto,
         .query.flags = EcsQueryDetectChanges,

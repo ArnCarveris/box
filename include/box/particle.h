@@ -76,6 +76,9 @@ ECS_STRUCT(ParticleForces, {
     float global_wind;      /**< Share of the velocity of the Wind singleton, with its gusts at
                              *   each particle, times the world scale, added to wind, default 0
                              *   for none */
+    float scroll;           /**< Share of the ParallaxScroll speed, along -X and times the world
+                             *   scale, added to drift, so particles move with a scrolling
+                             *   world, default 0 for none */
 });
 
 /** Collision of the particles of the emitter entity with the horizontal plane at height.
@@ -138,9 +141,11 @@ ECS_STRUCT(ParticleEmitter, {
     ParticleRange opacity;  /**< Opacity the color is drawn with, default {1, 1} */
     vec3 acceleration;      /**< Acceleration in world units per second squared, default
                              *   {0, 0, 0} */
-    float inherit_velocity; /**< Share of the world velocity of the emitter a particle gets at
-                             *   spawn, measured from the WorldTransform between frames, default 0;
-                             *   unused with local */
+    float inherit_velocity; /**< Share of the velocity of the emitter a particle gets at spawn:
+                             *   its world velocity, measured from the WorldTransform between
+                             *   frames, relative to the frame of reference of the drift, so an
+                             *   emitter at rest under a drift gives its particles minus the
+                             *   drift, default 0; unused with local */
     rgb color;              /**< Display encoded color, default {255, 255, 255} */
     rgb color_variance;     /**< Display encoded amount per channel the color of a particle
                              *   is drawn around color, clamped to 0 to 255, default
@@ -394,6 +399,9 @@ ECS_STRUCT(ParticleAppearance, {
                              *   velocity per unit of speed, 0 for none */
     float lit;              /**< Fraction of the color the lights of the scene shade, 0 unlit
                              *   to 1 */
+    bool overlay;           /**< Draw after the 2D shapes and other blended draws of the view
+                             *   instead of before them, so the particles show over the shapes
+                             *   they are in front of, default false */
 });
 
 /** Counters of the particle simulation, a singleton the render extract writes every frame.

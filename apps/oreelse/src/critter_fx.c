@@ -56,7 +56,7 @@ static void OreCritterFx(
     Position *p = ecs_field(it, Position, 3);
     Rotation *r = ecs_field(it, Rotation, 4);
     bool self = ecs_field_is_self(it, 2);
-    float waddle = ecs_field(it, OreCritterConfig, 6)->critter_waddle;
+    float waddle = ecs_field(it, OreCritterConfig, 5)->critter_waddle;
     int32_t i;
     for (i = 0; i < it->count; i ++) {
         const OreGait *g = self ? &gait[i] : gait;
@@ -81,7 +81,7 @@ static void OreCritterLimbs(
     const OreLimb *limb = ecs_field(it, OreLimb, 0);
     Rotation *r = ecs_field(it, Rotation, 1);
     const OreCritter *critter = ecs_field(it, OreCritter, 2);
-    const OreCritterConfig *cfg = ecs_field(it, OreCritterConfig, 4);
+    const OreCritterConfig *cfg = ecs_field(it, OreCritterConfig, 3);
     float scale = critter->attacking ? cfg->critter_attack_swing : 1.0f;
     int32_t i;
     for (i = 0; i < it->count; i ++) {
@@ -299,8 +299,7 @@ void ore_critter_fx_import(
     ecs_world_t *world)
 {
     ecs_entity_t module = ecs_get_scope(world);
-    ecs_entity_t state = ecs_id(OreGameState);
-    ecs_id_t playing = ore_state_pair(world, OreGameStatePlaying);
+    ecs_entity_t play = ore_gameplay(world);
     ecs_entity_t config = ecs_id(OreCritterConfig);
 
     ecs_add_pair(world, ecs_id(OreGait), EcsOnInstantiate, EcsInherit);
@@ -308,7 +307,7 @@ void ore_critter_fx_import(
     ecs_add_pair(world, ecs_id(OreCorpse), EcsWith, SpatialIgnore);
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreCritterFx" }),
+        .entity = ecs_entity(world, { .name = "OreCritterFx", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OreCritter), .src.id = EcsSelf, .inout = EcsInOut },
@@ -317,45 +316,41 @@ void ore_critter_fx_import(
               .inout = EcsIn },
             { .id = ecs_id(Position), .src.id = EcsSelf, .inout = EcsInOut },
             { .id = ecs_id(Rotation), .src.id = EcsSelf, .inout = EcsInOut },
-            { .id = playing, .src.id = state },
             { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = OreCritterFx
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreCritterLimbs" }),
+        .entity = ecs_entity(world, { .name = "OreCritterLimbs", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OreLimb), .src.id = EcsSelf, .inout = EcsIn },
             { .id = ecs_id(Rotation), .src.id = EcsSelf, .inout = EcsInOut },
             { .id = ecs_id(OreCritter), .src.id = EcsUp, .trav = EcsChildOf, .inout = EcsIn },
-            { .id = playing, .src.id = state },
             { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = OreCritterLimbs
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreCorpseChar" }),
+        .entity = ecs_entity(world, { .name = "OreCorpseChar", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(Emissive), .src.id = EcsUp, .trav = EcsIsA, .inout = EcsIn },
             { .id = ecs_id(Emissive), .src.id = EcsSelf, .oper = EcsNot },
             { .id = ecs_id(OreCorpse), .src.id = EcsUp, .trav = EcsChildOf,
-              .inout = EcsInOutNone },
-            { .id = playing, .src.id = state }
+              .inout = EcsInOutNone }
         },
         .callback = OreCorpseChar
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreCorpses" }),
+        .entity = ecs_entity(world, { .name = "OreCorpses", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OreCorpse), .src.id = EcsSelf, .inout = EcsInOut },
-            { .id = ecs_id(Position), .src.id = EcsSelf, .inout = EcsInOut },
-            { .id = playing, .src.id = state }
+            { .id = ecs_id(Position), .src.id = EcsSelf, .inout = EcsInOut }
         },
         .run = OreCorpses
     });

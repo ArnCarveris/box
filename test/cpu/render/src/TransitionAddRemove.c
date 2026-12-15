@@ -637,13 +637,9 @@ void TransitionAddRemove_opacity_add_mesh(void) {
     box_render_null_t *null;
     ecs_world_t *world = tr_scene(&null);
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+        .cookies = true, .environment = true, .aerial_perspective = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.blend = AlphaBlend});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
     ecs_entity_t e = tr_shape(world, 0, 0);
     box_render_mesh_shading_t rendered;
     int32_t i;
@@ -676,13 +672,9 @@ void TransitionAddRemove_opacity_remove_mesh(void) {
     box_render_null_t *null;
     ecs_world_t *world = tr_scene(&null);
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+        .cookies = true, .environment = true, .aerial_perspective = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.blend = AlphaBlend});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
     ecs_entity_t e = tr_shape(world, 0, 0);
     box_render_mesh_shading_t rendered;
     int32_t i;
@@ -758,13 +750,14 @@ static const Fresnel tr_fresnel = {
     .color = {200, 100, 40}, .strength = 4, .power = 3, .bias = 0.25f, .opacity = 0.8f };
 
 /** A remove of a Fresnel three frames into its add starts from what the add renders at that
- * time, 3/4 of the way, and fades to strength and opacity 0 without changing batch: with
- * Scene.fresnel the shape stays on the extended mesh shader until the fade ends. */
+ * time, 3/4 of the way, and fades to strength and opacity 0 without changing batch: the shape
+ * stays on the fresnel mesh shader until the fade ends. */
 void TransitionAddRemove_fresnel_remove_during_add(void) {
     // engine_core/transition
     box_render_null_t *null;
     ecs_world_t *world = tr_scene(&null);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.fresnel = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.fresnel = true});
     ecs_entity_t e = ecs_new(world);
     float target[BOX_RENDER_TRANSITION_VALUE / 4], neutral[BOX_RENDER_TRANSITION_VALUE / 4];
     float from[BOX_RENDER_TRANSITION_VALUE / 4], mid[BOX_RENDER_TRANSITION_VALUE / 4];
@@ -785,7 +778,7 @@ void TransitionAddRemove_fresnel_remove_during_add(void) {
     }
 
     int32_t batch = ecs_get(world, e, DrawSlot)->batch;
-    test_int(tr_batch(world, e)->key.pipeline, BOX_RENDER_SHADER_MESH_EXTENDED);
+    test_assert(tr_batch(world, e)->key.features & BOX_RENDER_FEATURE_FRESNEL);
     tr_at(BOX_RENDER_TRANSITION_FRESNEL, neutral, target, 3, from);
     ecs_remove(world, e, Fresnel);
     for (i = 0; i < 4; i ++) {
@@ -795,23 +788,24 @@ void TransitionAddRemove_fresnel_remove_during_add(void) {
         tr_at(BOX_RENDER_TRANSITION_FRESNEL, from, neutral, i, mid);
         tr_check_record(world, null, e, BOX_RENDER_TRANSITION_FRESNEL, mid);
         test_int(ecs_get(world, e, DrawSlot)->batch, batch);
-        test_int(tr_batch(world, e)->key.pipeline, BOX_RENDER_SHADER_MESH_EXTENDED);
+        test_assert(tr_batch(world, e)->key.features & BOX_RENDER_FEATURE_FRESNEL);
     }
 
     tr_frame(world);
-    test_int(tr_batch(world, e)->key.pipeline, BOX_RENDER_SHADER_MESH);
+    test_assert(!(tr_batch(world, e)->key.features & BOX_RENDER_FEATURE_FRESNEL));
     test_int(tr_ops(world, null, BOX_RENDER_TRANSITION_MATERIAL), 0);
     tr_check_record_target(world, null, e);
     tr_fini(world, null);
 }
 
-/** A shape whose Fresnel fades out keeps the extended mesh shader until its Transition goes
- * away, then moves to the mesh shader and renders the target. */
+/** A shape whose Fresnel fades out keeps the fresnel mesh shader until its Transition goes
+ * away, then moves to the plain mesh shader and renders the target. */
 void TransitionAddRemove_fresnel_remove_transition(void) {
     // engine_core/transition
     box_render_null_t *null;
     ecs_world_t *world = tr_scene(&null);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.fresnel = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.fresnel = true});
     ecs_entity_t e = ecs_new(world);
     ecs_set(world, e, Position, {0, 0, 0});
     ecs_set(world, e, Box, {1, 2, 3});
@@ -819,16 +813,16 @@ void TransitionAddRemove_fresnel_remove_transition(void) {
     box_transition_set(world, e, ecs_id(Fresnel), &tr_remove);
     tr_frames(world, 2);
     int32_t batch = ecs_get(world, e, DrawSlot)->batch;
-    test_int(tr_batch(world, e)->key.pipeline, BOX_RENDER_SHADER_MESH_EXTENDED);
+    test_assert(tr_batch(world, e)->key.features & BOX_RENDER_FEATURE_FRESNEL);
 
     ecs_remove(world, e, Fresnel);
     tr_frames(world, 2);
     test_int(ecs_get(world, e, DrawSlot)->batch, batch);
-    test_int(tr_batch(world, e)->key.pipeline, BOX_RENDER_SHADER_MESH_EXTENDED);
+    test_assert(tr_batch(world, e)->key.features & BOX_RENDER_FEATURE_FRESNEL);
 
     ecs_remove(world, e, Transition);
     tr_frame(world);
-    test_int(tr_batch(world, e)->key.pipeline, BOX_RENDER_SHADER_MESH);
+    test_assert(!(tr_batch(world, e)->key.features & BOX_RENDER_FEATURE_FRESNEL));
     tr_check_record_target(world, null, e);
     tr_fini(world, null);
 }
@@ -862,7 +856,8 @@ void TransitionAddRemove_distortion_remove_keeps_transmissive(void) {
     // engine_core/transition
     box_render_null_t *null;
     ecs_world_t *world = tr_scene(&null);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.distortion = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.distortion = true});
+    ecs_set(world, ecs_new(world), MeshShader, {0});
     ecs_entity_t e = ecs_new(world);
     int32_t i;
     ecs_set(world, e, Position, {0, 0, 0});
@@ -873,7 +868,7 @@ void TransitionAddRemove_distortion_remove_keeps_transmissive(void) {
     tr_frames(world, 2);
     int32_t batch = ecs_get(world, e, DrawSlot)->batch;
     test_bool(tr_batch(world, e)->key.transmissive, true);
-    test_int(tr_batch(world, e)->key.pipeline, BOX_RENDER_SHADER_MESH_EXTENDED);
+    test_assert(box_render_is_mesh(tr_batch(world, e)->key.pipeline));
 
     ecs_remove(world, e, Distortion);
     for (i = 0; i < 4; i ++) {
@@ -885,7 +880,7 @@ void TransitionAddRemove_distortion_remove_keeps_transmissive(void) {
 
     tr_frame(world);
     test_bool(tr_batch(world, e)->key.transmissive, false);
-    test_int(tr_batch(world, e)->key.pipeline, BOX_RENDER_SHADER_MESH);
+    test_assert(box_render_is_mesh(tr_batch(world, e)->key.pipeline));
     tr_check_record_target(world, null, e);
     tr_fini(world, null);
 }
@@ -1394,8 +1389,8 @@ void TransitionAddRemove_add_kinds(void) {
     // engine_core/transition
     box_render_null_t *null;
     ecs_world_t *world = tr_scene(&null);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.fresnel = true,
-        .shader_features.Extended.distortion = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.fresnel = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.distortion = true});
     struct {
         box_render_transition_component_t c;
         const void *value;
@@ -1426,8 +1421,8 @@ void TransitionAddRemove_remove_kinds(void) {
     // engine_core/transition
     box_render_null_t *null;
     ecs_world_t *world = tr_scene(&null);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.fresnel = true,
-        .shader_features.Extended.distortion = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.fresnel = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.distortion = true});
     struct {
         box_render_transition_component_t c;
         const void *value;

@@ -41,15 +41,15 @@
 
 #ifdef BOX_RENDER_WGPU
 
-/** Create a pipeline layout of the forward pass: the view, a material group, the instance
- * streams and the probe volume.
+/** Get the layouts of the forward pass: the view, a material group, the instance streams and
+ * the probe volume.
  *
  * @param gpu The backend
  * @param material Layout of group 1, material_layout or the blend_layout of the texture_blend
  * variant
- * @return The pipeline layout
+ * @return The layouts
  */
-static WGPUPipelineLayout box_gpu_mesh_layout(
+static const box_gpu_layout_t* box_gpu_mesh_layout(
     box_gpu_t *gpu,
     WGPUBindGroupLayout material)
 {
@@ -57,10 +57,7 @@ static WGPUPipelineLayout box_gpu_mesh_layout(
         gpu->view_layout, material, gpu->instance_layout, gpu->probe_volumes->layout
     };
 
-    return wgpuDeviceCreatePipelineLayout(gpu->device, &(WGPUPipelineLayoutDescriptor){
-        .bindGroupLayoutCount = 4,
-        .bindGroupLayouts = groups
-    });
+    return box_gpu_layout_get(gpu, groups, 4);
 }
 
 void box_gpu_draw_init(
@@ -73,7 +70,7 @@ void box_gpu_draw_init(
     gpu->view_layout = box_gpu_light_layout(gpu);
     gpu->mesh_layout = box_gpu_mesh_layout(gpu, gpu->material_layout);
     gpu->blend_mesh_layout = box_gpu_mesh_layout(gpu, gpu->blend_layout);
-    gpu->prepass_empty_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    gpu->prepass_empty_layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 0 });
     gpu->prepass_empty = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
         .layout = gpu->prepass_empty_layout,
@@ -91,6 +88,7 @@ void box_gpu_draw_init(
     box_gpu_shadow_init(gpu);
     box_gpu_effects_init(gpu);
     box_gpu_gtao_init(gpu);
+    box_gpu_ground_init(gpu);
     box_gpu_history_init(gpu);
     box_gpu_transmission_init(gpu);
     box_gpu_portal_stencil_init(gpu);
@@ -162,6 +160,7 @@ void box_gpu_draw_fini(
     box_gpu_environment_fini(gpu);
     box_gpu_effects_fini(gpu);
     box_gpu_gtao_fini(gpu);
+    box_gpu_ground_fini(gpu);
     box_gpu_history_fini(gpu);
     box_gpu_transmission_fini(gpu);
     box_gpu_portal_stencil_fini(gpu);
@@ -174,8 +173,8 @@ void box_gpu_draw_fini(
     box_gpu_debug_fini(gpu);
     box_gpu_planar_fini(gpu);
     BOX_GPU_RELEASE(gpu->view_buffer, wgpuBufferRelease);
-    BOX_GPU_RELEASE(gpu->mesh_layout, wgpuPipelineLayoutRelease);
-    BOX_GPU_RELEASE(gpu->blend_mesh_layout, wgpuPipelineLayoutRelease);
+    gpu->mesh_layout = NULL;
+    gpu->blend_mesh_layout = NULL;
     BOX_GPU_RELEASE(gpu->prepass_empty, wgpuBindGroupRelease);
     BOX_GPU_RELEASE(gpu->prepass_empty_layout, wgpuBindGroupLayoutRelease);
     BOX_GPU_RELEASE(gpu->view_layout, wgpuBindGroupLayoutRelease);
@@ -286,6 +285,7 @@ static int32_t box_gpu_view_write(
         box_gpu_fog_volumes_uniforms(gpu, t, v, u);
         box_gpu_display_uniforms(gpu, packet, v, u);
         glm_vec4_copy(ECS_CONST_CAST(float*, v->water_clip), u->water_clip);
+        box_gpu_ground_uniforms(gpu, v->scene, packet->origin, u);
         box_gpu_origin_split(packet->origin, u->origin);
         box_gpu_cull_add(gpu, t, packet, i, result, lens, u);
         *ecs_vec_append_t(NULL, &gpu->lights->area_views, const box_render_view_t*) = v;
@@ -582,7 +582,7 @@ static bool box_gpu_draw_particles(
 {
     bool result = true, rebind = true;
     if (!vp->soft && !vp->fog && !vp->planets) {
-        result = box_gpu_particles_draw(gpu, t, vp->pass, format, v, slot, NULL);
+        result = box_gpu_particles_draw(gpu, t, vp->pass, format, v, slot, NULL, false);
         rebind = result;
     } else {
         wgpuRenderPassEncoderEnd(vp->pass);
@@ -603,7 +603,7 @@ static bool box_gpu_draw_particles(
                 vp->glass, BOX_GPU_FOG_SEGMENT_BEHIND);
         }
 
-        box_gpu_particles_draw(gpu, t, vp->pass, format, v, slot, vp->depth_sample);
+        box_gpu_particles_draw(gpu, t, vp->pass, format, v, slot, vp->depth_sample, false);
         rebind = !last;
         if (!last) {
             wgpuRenderPassEncoderEnd(vp->pass);
@@ -618,6 +618,46 @@ static bool box_gpu_draw_particles(
     }
 
     return result;
+}
+
+/** Record the particles of ParticleAppearance overlay of a view after everything else it draws,
+ * so they show over its 2D shapes. A view with a soft pool draws them in a pass of their own that
+ * samples its depth.
+ *
+ * @param gpu The backend
+ * @param t The target
+ * @param vp The pass of the view, its pass replaced by a split
+ * @param format The format of the color target
+ * @param v The view
+ * @param group The bind group of the view
+ * @param slot Slot of the view in the view buffer
+ * @param offset Offset of the uniforms of the view in the view buffer
+ */
+static void box_gpu_draw_overlay(
+    box_gpu_t *gpu,
+    box_gpu_target_t *t,
+    box_gpu_view_pass_t *vp,
+    WGPUTextureFormat format,
+    const box_render_view_t *v,
+    WGPUBindGroup group,
+    int32_t slot,
+    uint32_t offset)
+{
+    if (!box_gpu_particles_overlay(gpu, slot)) {
+        goto done;
+    }
+
+    if (vp->soft) {
+        wgpuRenderPassEncoderEnd(vp->pass);
+        wgpuRenderPassEncoderRelease(vp->pass);
+        vp->pass = box_gpu_view_pass_continue(gpu, vp, true);
+        box_gpu_pass_bind_group(vp->pass, 0, group, 1, &offset);
+    }
+
+    box_gpu_particles_draw(gpu, t, vp->pass, format, v, slot, vp->soft ? vp->depth : NULL,
+        true);
+done:
+    return;
 }
 
 /** End the pass of a view after its last transmissive draw, apply its fog volumes from the
@@ -783,7 +823,7 @@ static void box_gpu_draw_levels(
  *
  * After the 3D meshes shared by every view come the sky and star fields of a view, the blended
  * layers around the ground of a planet (box_render_batch_t.atmosphere), its planet shells, fog
- * volumes and particles, then its 2D shapes and other blended draws.
+ * volumes and particles, then its 2D shapes and blended draws, then its overlay particles.
  *
  * After a depth prepass the opaque meshes draw once with the Equal pipelines and the early
  * arguments, which the late phase of occlusion appends to: what both prepasses drew. A
@@ -934,7 +974,12 @@ static void box_gpu_draw_batches(
     }
 
     if (!particles) {
-        box_gpu_draw_particles(gpu, t, vp, format, packet, v, group, slot, offset, true);
+        box_gpu_draw_particles(gpu, t, vp, format, packet, v, group, slot, offset,
+            !box_gpu_particles_overlay(gpu, slot));
+    }
+
+    if (phase != 1) {
+        box_gpu_draw_overlay(gpu, t, vp, format, v, group, slot, offset);
     }
 
     ecs_os_free(tests);

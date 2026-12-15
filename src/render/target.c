@@ -21,6 +21,10 @@
 #include <windows.h>
 #endif
 
+#if defined(__linux__) && defined(BOX_PLATFORM_GLFW)
+void* box_x11_display(void);
+#endif
+
 WGPURenderPipeline box_gpu_blit_pipeline(
     box_gpu_t *gpu,
     WGPUTextureFormat format)
@@ -384,6 +388,12 @@ static void box_gpu_target_surface(
         .hinstance = GetModuleHandleW(NULL),
         .hwnd = t->desc.layer
     };
+#elif defined(__linux__) && defined(BOX_PLATFORM_GLFW)
+    WGPUSurfaceSourceXlibWindow source = {
+        .chain = { .sType = WGPUSType_SurfaceSourceXlibWindow },
+        .display = box_x11_display(),
+        .window = (uint64_t)(uintptr_t)t->desc.layer
+    };
 #else
     WGPUSurfaceSourceMetalLayer source = {
         .chain = { .sType = WGPUSType_SurfaceSourceMetalLayer },
@@ -500,6 +510,7 @@ static void box_gpu_target_create(
 {
     box_gpu_target_t *t = ecs_os_calloc_t(box_gpu_target_t);
     t->handle = handle;
+    ecs_vec_init_t(NULL, &t->views, box_gpu_view_state_t*, 0);
     t->desc = *desc;
     if (!box_gpu_target_window(gpu, t)) {
         t->format = BOX_GPU_OFFSCREEN_FORMAT;
@@ -750,6 +761,10 @@ void box_gpu_target_render(
         box_gpu_blit(gpu, t, encoder, view);
     } else {
         box_gpu_target_draw(gpu, t, packet, frame, encoder, view, texture);
+    }
+
+    if (!frame->exclusive && !t->desc.texture) {
+        box_gpu_progress_draw(gpu, packet, &t->desc, t->format, encoder, view);
     }
 
     if (box_gpu_target_captures(frame)) {

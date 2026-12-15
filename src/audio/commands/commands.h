@@ -312,18 +312,6 @@ char* box_cmd_audio_notes(
     int32_t argc,
     const char **argv);
 
-/** Append the kind and the parameters of an effect, as the audio command prints an insert slot.
- *
- * @param world The world
- * @param buf The output
- * @param e The effect entity
- * @return Whether the entity has an effect the command knows
- */
-bool box_cmd_audio_effect_params(
-    ecs_world_t *world,
-    ecs_strbuf_t *buf,
-    ecs_entity_t e);
-
 /** Measure the levels of buses over a span of the live output: audio.meter [bus...]
  * [seconds|bars=a..b] starts a measurement, audio.meter without arguments prints its progress
  * and, once it is measured, the table of the buses, their effects and the headroom.

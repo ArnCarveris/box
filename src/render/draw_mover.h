@@ -1,7 +1,7 @@
 /**
  * @file render/draw_mover.h
  * @brief Mover trees of the draws and the shadow slots of their casters (movers.c), and the
- * animation state of skinned instances (skin.c).
+ * palettes of skinned instances (skin.c).
  */
 
 #ifndef BOX_RENDER_DRAW_MOVER_H
@@ -94,11 +94,13 @@ bool box_draws_mover_table(
     bool flat,
     ecs_id_t spread);
 
-/** Create the mover table of the state.
+/** Create the mover table of the state, which reads the mover registry of a world.
  *
+ * @param world The world
  * @param d The state
  */
 void box_draws_movers_init(
+    ecs_world_t *world,
     box_render_draws_t *d);
 
 /** Free the mover table of the state.
@@ -115,7 +117,8 @@ void box_draws_movers_fini(
 void box_draws_movers_reset(
     box_render_draws_t *d);
 
-/** Get the index of a mover, adding it to the table, and count a slot that moves with it.
+/** Get the index of a mover in the mover registry, adding it to the table, and count a slot
+ * that moves with it.
  *
  * @param world The world
  * @param d The state
@@ -127,7 +130,8 @@ uint32_t box_draws_mover_ref(
     box_render_draws_t *d,
     ecs_entity_t mover);
 
-/** Uncount a slot that moved with a mover, taking the mover out of the table with its last slot.
+/** Uncount a slot that moved with a mover, dropping the reference of the table to the mover
+ * with its last slot.
  *
  * @param d The state
  * @param index The index of the mover, 0 for the identity
@@ -146,8 +150,9 @@ box_draw_mover_t* box_draws_mover(
     const box_render_draws_t *d,
     uint32_t index);
 
-/** Place every mover of the table at its world transform. A mover whose uniform world scale
- * changed writes its subtree again, whose frame records divide by the scale of their frame.
+/** Place the movers of the table that the mover registry moved at their world transform. A
+ * mover whose uniform world scale changed writes its subtree again, whose frame records divide
+ * by the scale of their frame.
  *
  * @param world The world
  * @param d The state
@@ -206,22 +211,8 @@ uint32_t* box_draws_slot_mover(
     box_draw_batch_t *b,
     int32_t slot);
 
-/** Seconds the high part of the clock of the Skin instances counts in */
-#define BOX_RENDER_SKIN_CLOCK (1024.0)
-
-/** Split a world time into the two floats the clips of the Skin instances play by: the whole
- * multiples of BOX_RENDER_SKIN_CLOCK and the seconds past them, so the difference of two times
- * stays exact enough after hours.
- *
- * @param time The world time in seconds
- * @param out Receives the multiples and the seconds past them
- */
-void box_render_skin_clock(
-    double time,
-    float out[2]);
-
-/** Write the animation state of an instance of a Skin into its surface record: the clip of
- * its Animator, and how it plays from the world time of the frame on (skin.wgsl).
+/** Write the palette of an instance of a Skin into its surface record: the first vector of
+ * its palette and its bones, or -1 bones for the bind pose without one (skin.wgsl).
  *
  * @param world The world
  * @param e The entity

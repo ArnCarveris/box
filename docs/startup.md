@@ -20,40 +20,20 @@ progress instead of a frozen window.
   work (a rebake after an edit) doesn't bring it back. If no blocking task appears in the first
   10 frames it never opens.
 - Decided by `box.startup.Update` in `EcsOnLoad`.
-- Content is created on first open and deleted on close (the script stays loaded):
-  - `startup.ui`: scene root; `startup.ui.screen` fills the surface; `startup.ui.screen.panel`
-    is an instance of the script template `box.startup.StartupWidget`.
-  - `startup.view`: view without clear, lighting, culling or effects at
-    `BOX_VIEW_ORDER_STARTUP` (1750000): over game views, editor and fps panel, under the console.
-- The panel is sized to the first Surface that doesn't render to a texture.
+- While open, `box.startup.Extract` (in `RenderExtract`) copies the tasks into the render packet
+  (`box_render_packet_t.startup` and `progress`).
 
-## Script
+## Drawing
 
-The panel is defined in `etc/startup/startup.flecs` (module `box.startup`), located in the working
-directory or an ancestor, watched and reloaded when it changes. A missing file warns and leaves
-the panel empty; it is looked for again the next time the overlay opens. It reads the tasks straight from the singleton:
+The webgpu backend draws the panel itself (`src/render/gpu_progress.c`), over every target that
+is not exclusive (captures, impostors) and does not render into a texture. It depends on nothing
+the engine loads: the shader is built in and compiles when the device is created, the pipeline
+of a color format is created on first use without waiting for the pipeline workers, and text
+uses a built-in 5x8 bitmap font. The progress therefore shows from the first frame, before any
+engine shader, font or script is ready.
 
-```flecs
-module box.startup
-using box.task
-using box.ui
-
-template StartupWidget {
-  prop title: string = "Starting"
-  const t = box.ui.theme[Theme]
-  const tasks = InProgressTask[InProgressTask]
-
-  for i in 0..tasks.count {
-    "task_{i}" {
-      const task = tasks.tasks[i]
-      // name, "{task.done} / {task.total}" when total > 0, and a progress bar
-    }
-  }
-}
-```
-
-Children of the panel: `heading` (Text) and `task_0`..`task_N` (one per task, blocking first),
-each with `name` and `progress` Texts.
+The panel shows the title `Starting` and a row per task (blocking first): the name (bright for
+blocking tasks, muted otherwise), `done / total` when the total is known, and a bar.
 
 Disable it from a scene:
 
@@ -63,11 +43,4 @@ $ {
 }
 ```
 
-## C API
-
-| Function | Use |
-|----------|-----|
-| `box_startup_script(world, path)` | Use another overlay script (relative path, found like `etc/...`); `NULL` restores `BOX_STARTUP_SCRIPT_PATH`. Applies the next time it opens without its script loaded |
-
-Tests load `test/assets/startup/startup.flecs` (a copy) with `box_startup_script` and set
-`StartupOverlay.enabled`, since a test world isn't a windowed `box_app_run`.
+Tests set `StartupOverlay.enabled`, since a test world isn't a windowed `box_app_run`.

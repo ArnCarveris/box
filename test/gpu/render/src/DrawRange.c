@@ -22,14 +22,15 @@
 /** Edge in pixels of the images */
 #define RANGE_SIZE (64)
 
-/** Create a headless world that renders with the GPU on the main thread, with the blend modes.
+/** Create a headless world that renders with the GPU on the main thread, with a mesh shader for
+ * the ranges.
  *
  * @return The world
  */
 static ecs_world_t* range_world(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    ecs_singleton_set(world, Scene, {.shader_features.Extended.blend_modes = true});
+    ecs_set(world, ecs_new(world), MeshShader, {.draw_range = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
     app->unpaced = true;
@@ -213,6 +214,7 @@ void DrawRange_ranges_draw_wall(void) {
 
 void DrawRange_complementary_cover_once(void) {
     ecs_world_t *world = range_world();
+    ecs_set(world, ecs_new(world), MeshShader, {.blend = Additive, .draw_range = true});
     range_view(world, (LodSettings){0});
     ecs_entity_t near = range_wall(world, -10, (Rgb){255, 0, 0});
     ecs_set(world, near, BlendMode, {Additive});

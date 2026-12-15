@@ -4,7 +4,8 @@
     "value": {
         "public": false,
         "use": [
-            "box"
+            "box",
+            "box.render_null"
         ]
     },
     "lang.c": {
@@ -552,7 +553,7 @@
                     "ansi_string",
                     "string_plain",
                     "restyle_keeps_text",
-                    "text_differs_from_command",
+                    "text_matches_command",
                     "grep_case",
                     "find_match",
                     "find_match_escaped",
@@ -652,13 +653,13 @@
                     "opens_while_blocking",
                     "not_for_non_blocking",
                     "lists_tasks",
+                    "open_without_tasks",
                     "closes_when_none_blocks",
                     "does_not_reopen",
                     "no_task_in_first_frames",
                     "disabled",
                     "app_run_with_window",
-                    "headless_never_opens",
-                    "script_from_test_folder"
+                    "headless_never_opens"
                 ]
             },
             {
@@ -722,6 +723,7 @@
                     "font_tables_outside_file",
                     "utf8_replaced",
                     "budget_releases_idle_pages",
+                    "budget_keeps_pages_of_copied_glyphs",
                     "span_batches"
                 ]
             },
@@ -851,7 +853,8 @@
             {
                 "id": "Polygon",
                 "testcases": [
-                    "picked"
+                    "picked",
+                    "clips_children"
                 ]
             },
             {

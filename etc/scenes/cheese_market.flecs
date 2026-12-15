@@ -32,9 +32,30 @@ using assets
 
 $ {
   box.app.FpsTarget: {60}
-  Scene: {baked: true, reflections: true, environment: true, aerial_perspective: true,
-    shader_features: {Extended: {transmission: true, sheen: true, clear_coat: true,
-    anisotropy: true, diffuse_transmission: true}}}
+  Scene: {baked: true, reflections: true, environment: true, aerial_perspective: true}
+}
+
+shaders {
+  opaque {
+    MeshShader: {
+      sheen: true,
+      clear_coat: true,
+      anisotropy: true,
+      diffuse_transmission: true,
+      surfaces: true
+    }
+  }
+  opaque_double_sided {
+    MeshShader: {
+      sheen: true,
+      clear_coat: true,
+      anisotropy: true,
+      diffuse_transmission: true,
+      double_sided: true,
+      surfaces: true
+    }
+  }
+  glass { MeshShader: {transmission: true} }
 }
 
 window {

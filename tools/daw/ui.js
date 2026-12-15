@@ -2,57 +2,52 @@
 
 const UI = window.UI = {};
 
-const OVERRIDES = {
-  "Bus.volume": { min: 0, max: 4, def: 1, unit: "gain" },
-  "Bus.pan": { min: -1, max: 1, def: 0 },
-  "Bus.width": { min: 0, max: 2, def: 1 },
-  "Send.level": { min: 0, max: 4, def: 0.5, unit: "gain" },
-  "Filter.resonance": { def: 0 },
-  "synth.Filter.resonance": { def: 0 },
-  "Source.volume": { min: 0, max: 4, def: 1, unit: "gain" },
-  "Source.pitch": { min: 0.125, max: 8, def: 1, log: true },
-  "Stream.volume": { min: 0, max: 4, def: 1, unit: "gain" },
-  "Settings.master_volume": { min: 0, max: 4, def: 1, unit: "gain" },
-  "ClipPlacement.gain": { min: 0, max: 4, def: 1, unit: "gain" },
-  "ClipPlacement.transpose": { min: -24, max: 24, def: 0, unit: "st" },
-  "ClipPlacement.start": { min: 0, max: 256, def: 0, unit: "beats", soft: true },
-  "ClipPlacement.duration": { min: 0, max: 256, def: 0, unit: "beats", soft: true },
-  "ClipPlacement.offset": { min: 0, max: 64, def: 0, unit: "beats", soft: true },
-  "Instrument.root": { min: 0, max: 127, def: 69, unit: "note" },
-  "Instrument.velocity_curve": { min: 0, max: 4, def: 2 },
-  "Modulator.depth": { min: -1, max: 1, def: 0, soft: true },
-  "MacroMap.min": { soft: true, min: 0, max: 1 },
-  "MacroMap.max": { soft: true, min: 0, max: 1 },
-  "MacroMap.curve": { min: -1, max: 1, def: 0 },
-  "Transport.position": { min: 0, max: 256, soft: true, unit: "beats" },
-  "Transport.loop_start": { min: 0, max: 256, soft: true, unit: "beats" },
-  "Transport.loop_end": { min: 0, max: 256, soft: true, unit: "beats" },
-  "synth.Oscillator.level": { min: 0, max: 2, def: 1, unit: "gain" },
-  "NoteClip.length": { min: 1, max: 128, def: 4, unit: "beats", soft: true },
-  "AutomationClip.length": { min: 1, max: 128, def: 4, unit: "beats", soft: true },
-  "Clip.length": { min: 1, max: 128, def: 4, unit: "beats", soft: true }
+const UNITS = {
+  "box.audio.units.MidiNote": "note",
+  "box.audio.units.Gain": "gain"
 };
 
-const NESTED = {
-  "Equalizer.bands": "EqBand",
-  "Bus.sends": "Send",
-  "Track.humanize": "TrackHumanize",
-  "Song.lanes": "SongLane",
-  "NoteClip.notes": "Note"
+const OPEN = 1e7;
+
+UI.typeOf = (comp, member) => {
+  let t = DAW.types[DAW.full(comp)];
+  for (const key of String(member || "").replace(/\[\d*\]/g, "").split(".").filter(Boolean)) {
+    while (Array.isArray(t) && (t[0] === "array" || t[0] === "vector")) t = t[1];
+    t = t && typeof t === "object" && !Array.isArray(t) ? t[key] : undefined;
+  }
+  return t;
 };
 
-UI.meta = (struct, member) => {
-  const base = (window.BOX_AUDIO_PARAMS[struct] || {})[member] || {};
-  const over = OVERRIDES[struct + "." + member] || {};
-  const m = Object.assign({ min: 0, max: 1, unit: "" }, base, over);
-  if (m.log && m.min <= 0) m.min = m.max / 2000;
+UI.meta = (type, value, def) => {
+  const kind = Array.isArray(type) ? type[0] : "";
+  const at = kind === "array" ? 3 : kind === "vector" ? 2 : 1;
+  const info = (Array.isArray(type) && type[at] && typeof type[at] === "object" &&
+    !Array.isArray(type[at])) ? type[at] : {};
+  const num = (x) => typeof x === "string" ? parseFloat(x) : x;
+  const range = info.range ? info.range.map(num) : null;
+  const int = /^u?int\d*$/.test(kind);
+  const v = typeof value === "number" ? value : 0;
+  const m = { unit: UNITS[info.unit] || info.symbol || "", int, def };
+  if (range && Math.abs(range[0]) < OPEN) m.min = range[0];
+  else { m.min = Math.min(0, v); m.soft = true; }
+  if (range && Math.abs(range[1]) < OPEN) m.max = range[1];
+  else { m.max = Math.max(int || range ? 16 : 1, Math.abs(v) * 2); m.soft = true; }
+  const timed = ["Hz", "s", "ms"].includes(m.unit);
+  const ratio = !m.unit && m.min > 0 && m.min < 1 && m.max > 1;
+  if (!m.soft && !int && (timed ? m.min >= 0 : ratio) &&
+      m.max / Math.max(m.min, m.max / 2000) >= 50) {
+    m.log = true;
+    if (m.min <= 0) {
+      m.min = m.unit === "s" ? Math.min(m.max / 2000, 0.001) : m.max / 2000;
+      m.zero = true;
+    }
+  }
   return m;
 };
 
-UI.doc = (struct, member) => {
-  const base = (window.BOX_AUDIO_PARAMS[struct] || {})[member];
-  return base ? base.doc : "";
-};
+UI.metaOf = (comp, member, value) => UI.meta(UI.typeOf(comp, member), value,
+  () => UI.dig(DAW.defaults[DAW.full(comp)],
+    String(member).replace(/\[(\d+)\]/g, ".$1").split(".").filter(Boolean)));
 
 UI.el = (tag, attrs, ...children) => {
   const el = document.createElement(tag);
@@ -121,9 +116,9 @@ UI.fmt = (v, m) => {
   if (u === "beats") return n(v, Number.isInteger(v) ? 0 : 2);
   if (u === "oct") return n(v, 2) + "oct";
   if (u === "note") return UI.noteName(v);
-  if (m.int) return String(Math.round(v));
+  if (m.int) return String(Math.round(v)) + (u ? u : "");
   const a = Math.abs(v);
-  return n(v, a >= 100 ? 0 : a >= 10 ? 1 : 2);
+  return n(v, a >= 100 ? 0 : a >= 10 ? 1 : 2) + (u ? u : "");
 };
 
 UI.noteName = (p) => {
@@ -194,7 +189,7 @@ UI.knob = (opts) => {
   const label = UI.el("div", { class: "klabel", text: opts.label });
   const val = UI.el("div", { class: "kval" });
   const el = UI.el("div", { class: "knob", title: opts.doc || "" }, svg, label, val);
-  const bipolar = m.min < 0 && m.max > 0 && !m.log;
+  let bipolar = m.min < 0 && m.max > 0 && !m.log;
 
   const draw = () => {
     if (value !== undefined && value !== null && m.soft) {
@@ -248,7 +243,8 @@ UI.knob = (opts) => {
   el.addEventListener("pointercancel", end);
   el.addEventListener("dblclick", (e) => {
     if (e.target.tagName === "INPUT") return;
-    if (m.def !== undefined) commit(m.def);
+    const def = typeof m.def === "function" ? m.def() : m.def;
+    if (typeof def === "number") commit(def);
   });
   el.addEventListener("wheel", (e) => {
     if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
@@ -279,6 +275,12 @@ UI.knob = (opts) => {
   });
 
   el.set = (v) => { if (v !== value) { value = v; draw(); } };
+  el.setMeta = (meta) => {
+    for (const k of Object.keys(m)) delete m[k];
+    Object.assign(m, meta);
+    bipolar = m.min < 0 && m.max > 0 && !m.log;
+    draw();
+  };
   draw();
   return el;
 };
@@ -549,62 +551,53 @@ UI.entityOptions = (member, struct) => {
 
 UI.member = (ctx) => {
   const { path, comp, keys, type, struct, name, value, onchange } = ctx;
+  const def = ctx.def || (() => undefined);
   const kind = Array.isArray(type) ? type[0] : "struct";
-  const doc = UI.doc(struct, name);
   const label = name.replace(/_/g, " ");
-  if (kind === "float" || kind === "double") {
-    const k = UI.knob({ label, meta: UI.meta(struct, name), value, doc, onchange });
-    UI.bind(path, comp, keys, (v) => k.set(v), k);
-    return k;
-  }
-  if (/^u?int\d*$/.test(kind) || kind === "i32" || kind === "u32") {
-    const m = UI.meta(struct, name);
-    const range = window.BOX_AUDIO_PARAMS[struct] && window.BOX_AUDIO_PARAMS[struct][name];
-    const k = UI.knob({
-      label, value, doc, onchange,
-      meta: Object.assign({}, m, { int: true, soft: true, max: range && range.max !== undefined ? m.max : Math.max(16, value * 2) })
-    });
+  if (kind === "float" || kind === "double" || /^u?int\d*$/.test(kind)) {
+    const k = UI.knob({ label, meta: UI.meta(type, value, def), value, onchange });
     UI.bind(path, comp, keys, (v) => k.set(v), k);
     return k;
   }
   if (kind === "bool") {
-    const t = UI.toggle({ label, value, doc, onchange });
+    const t = UI.toggle({ label, value, onchange });
     UI.bind(path, comp, keys, (v) => t.set(v), t);
     return UI.el("div", { class: "field toggle" }, t);
   }
   if (kind === "enum" || kind === "bitmask") {
     const s = UI.select({
-      options: type.slice(1).map((o) => ({ value: o, label: UI.enumLabel(o) })), value, doc, onchange
+      options: type.slice(1).map((o) => ({ value: o, label: UI.enumLabel(o) })), value, onchange
     });
     UI.bind(path, comp, keys, (v) => s.set(v), s);
-    return UI.el("div", { class: "field", title: doc }, label, s);
+    return UI.el("div", { class: "field" }, label, s);
   }
   if (kind === "entity") {
     const opts = UI.entityOptions(name, struct);
     if (opts) {
-      const s = UI.select({ options: opts, value: DAW.isNone(value) ? "#0" : value, doc, onchange });
+      const s = UI.select({ options: opts, value: DAW.isNone(value) ? "#0" : value, onchange });
       UI.bind(path, comp, keys, (v) => s.set(DAW.isNone(v) ? "#0" : v), s);
-      return UI.el("div", { class: "field", title: doc }, label, s);
+      return UI.el("div", { class: "field" }, label, s);
     }
   }
   if (kind === "text" || kind === "string" || kind === "entity") {
-    const input = UI.el("input", { value: value === null || value === undefined ? "" : value, title: doc });
+    const input = UI.el("input", { value: value === null || value === undefined ? "" : value });
     input.addEventListener("keydown", (e) => {
       e.stopPropagation();
       if (e.key === "Enter") { input.blur(); }
     });
     input.addEventListener("change", () => onchange(input.value));
     UI.bind(path, comp, keys, (v) => { if (document.activeElement !== input) input.value = v === null ? "" : v; }, input);
-    return UI.el("div", { class: "field", title: doc }, label, input);
+    return UI.el("div", { class: "field" }, label, input);
   }
   if (kind === "array" && Array.isArray(type[1]) && (type[1][0] === "float") && type[2] >= 8) {
-    return UI.steps({ path, comp, keys, value, label, struct, name, onchange, doc });
+    return UI.steps({ path, comp, keys, value, label, type, onchange });
   }
   if (kind === "array" || kind === "vector") {
     const sub = type[1];
-    const nested = NESTED[struct + "." + name] || struct;
+    const nested = DAW.NESTED[struct + "." + name] || struct;
+    const elem = DAW.NESTED[struct + "." + name];
     const list = value || [];
-    const head = UI.el("div", { class: "glabel", title: doc }, label);
+    const head = UI.el("div", { class: "glabel" }, label);
     const box = UI.el("div", { class: "group-box" }, head);
     const edit = (fn) => {
       const v = UI.currentValue(path, comp, keys) || DAW.clone(list);
@@ -614,15 +607,17 @@ UI.member = (ctx) => {
     if (kind === "vector") {
       head.appendChild(UI.el("button", {
         class: "small", text: "+", title: "Add an element",
-        onclick: () => edit((v) => v.push(UI.defaultOf(sub, nested)))
+        onclick: () => edit((v) => v.push(UI.defaultOf(sub, elem)))
       }));
     }
     list.forEach((item, i) => {
       const childChange = (nv) => edit((v) => { v[i] = nv; });
+      const itemDef = kind === "vector" ? () => elem && DAW.defaults[DAW.full(elem)]
+        : () => UI.dig(def(), [i]);
       if (Array.isArray(sub)) {
         box.appendChild(UI.member({
           path, comp, keys: keys.concat([i]), type: sub, struct: nested,
-          name: name + " " + (i + 1), value: item, onchange: childChange
+          name: name + " " + (i + 1), value: item, onchange: childChange, def: itemDef
         }));
         return;
       }
@@ -637,7 +632,7 @@ UI.member = (ctx) => {
       for (const mname in sub) {
         wrap.appendChild(UI.member({
           path, comp, keys: keys.concat([i, mname]), type: sub[mname], struct: nested, name: mname,
-          value: item ? item[mname] : undefined,
+          value: item ? item[mname] : undefined, def: () => UI.dig(itemDef(), [mname]),
           onchange: (nv) => edit((v) => { v[i][mname] = nv; })
         }));
       }
@@ -648,14 +643,15 @@ UI.member = (ctx) => {
   if (kind === "struct" && type && typeof type === "object") {
     if (type.kind && type.keys) {
       const n = value && value.keys ? value.keys.length : 0;
-      return UI.el("div", { class: "field", title: doc }, label, UI.el("span", { style: { color: "var(--fg2)" } }, `${UI.enumLabel(value ? value.kind : "")} curve, ${n} keys`));
+      return UI.el("div", { class: "field" }, label, UI.el("span", { style: { color: "var(--fg2)" } }, `${UI.enumLabel(value ? value.kind : "")} curve, ${n} keys`));
     }
-    const nested = NESTED[struct + "." + name] || name.replace(/(^|_)(\w)/g, (a, b, c) => c.toUpperCase());
-    const box = UI.el("div", { class: "group-box" }, UI.el("div", { class: "glabel", title: doc }, label));
+    const nested = DAW.NESTED[struct + "." + name] ||
+      name.replace(/(^|_)(\w)/g, (a, b, c) => c.toUpperCase());
+    const box = UI.el("div", { class: "group-box" }, UI.el("div", { class: "glabel" }, label));
     for (const mname in type) {
       box.appendChild(UI.member({
-        path, comp, keys: keys.concat([mname]), type: type[mname], struct: window.BOX_AUDIO_PARAMS[nested] ? nested : struct,
-        name: mname, value: value ? value[mname] : undefined,
+        path, comp, keys: keys.concat([mname]), type: type[mname], struct: nested,
+        name: mname, value: value ? value[mname] : undefined, def: () => UI.dig(def(), [mname]),
         onchange: (nv) => {
           const v = DAW.clone(UI.currentValue(path, comp, keys) || value || {});
           v[mname] = nv;
@@ -674,31 +670,30 @@ UI.currentValue = (path, comp, keys) => {
   return DAW.clone(UI.dig(base, keys));
 };
 
-UI.defaultOf = (type, struct) => {
+UI.zeroOf = (type) => {
   if (!Array.isArray(type)) {
     const o = {};
-    for (const k in type) {
-      const t = type[k];
-      if (Array.isArray(t) && (t[0] === "float" || t[0] === "double")) {
-        const m = UI.meta(struct, k);
-        o[k] = m.def !== undefined ? m.def : 0;
-      } else if (Array.isArray(t) && t[0] === "entity") o[k] = "#0";
-      else if (Array.isArray(t) && t[0] === "enum") o[k] = t[1];
-      else if (Array.isArray(t) && t[0] === "bool") o[k] = false;
-      else if (Array.isArray(t)) o[k] = 0;
-      else o[k] = UI.defaultOf(t, struct);
-    }
+    for (const k in type) o[k] = UI.zeroOf(type[k]);
     return o;
   }
   if (type[0] === "entity") return "#0";
+  if (type[0] === "enum") return type[1];
   if (type[0] === "bool") return false;
+  if (type[0] === "array") return Array.from({ length: type[2] }, () => UI.zeroOf(type[1]));
+  if (type[0] === "vector") return [];
+  if (type[0] === "text" || type[0] === "string") return "";
   return 0;
 };
 
+UI.defaultOf = (type, struct) => {
+  const def = struct ? DAW.defaults[DAW.full(struct)] : undefined;
+  return def !== undefined && def !== null ? DAW.clone(def) : UI.zeroOf(type);
+};
+
 UI.steps = (ctx) => {
-  const { path, comp, keys, label, struct, name, onchange, doc } = ctx;
+  const { path, comp, keys, label, type, onchange } = ctx;
   let value = (ctx.value || []).slice();
-  const m = UI.meta(struct, name);
+  const m = UI.meta(type);
   const bipolar = m.min < 0;
   const bars = UI.el("div", { class: "steps" + (bipolar ? " bipolar" : "") });
   const cells = value.map(() => UI.el("div"));
@@ -750,7 +745,7 @@ UI.steps = (ctx) => {
     UI.bind(path, comp, ["step_count"], (v) => { count = v; draw(); }, bars);
   }
   draw();
-  return UI.el("div", { class: "field", title: doc }, label, bars);
+  return UI.el("div", { class: "field" }, label, bars);
 };
 
 UI.componentBody = (path, comp, opts) => {
@@ -768,7 +763,7 @@ UI.componentBody = (path, comp, opts) => {
     if (opts.skip && opts.skip.includes(name)) continue;
     body.appendChild(UI.member({
       path, comp, keys: [name], type: type[name], struct: s, name,
-      value: value[name],
+      value: value[name], def: () => UI.dig(DAW.defaults[comp], [name]),
       onchange: (v) => DAW.write(path, comp, { [name]: v })
     }));
   }
@@ -779,7 +774,7 @@ UI.card = (path, comp, opts) => {
   opts = opts || {};
   const rec = DAW.ents[path];
   const s = DAW.short(comp);
-  const head = UI.el("div", { class: "card-head", title: (window.BOX_AUDIO_DOCS || {})[s] || "" },
+  const head = UI.el("div", { class: "card-head" },
     UI.el("span", { class: "name" }, opts.title || s),
     opts.title ? UI.el("span", { class: "comp" }, s) : null,
     UI.el("span", { class: "grow" }), ...(opts.buttons || []));

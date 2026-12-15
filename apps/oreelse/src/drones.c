@@ -470,22 +470,11 @@ static void OreDrones(
         .repairs = queries->repairs,
         .blackout = power->blackout,
         .dt = it->delta_time,
-        .cfg = ecs_field(it, OreDroneConfig, 5)
+        .cfg = ecs_field(it, OreDroneConfig, 4)
     };
-    Position before;
-    float yaw;
     int32_t i;
     for (i = 0; i < it->count; i ++) {
-        before = pos[i];
-        yaw = rot[i].y;
         ore_drone_update(&ctx, it->entities[i], &drone[i], &pos[i], &rot[i]);
-        if (before.x != pos[i].x || before.y != pos[i].y || before.z != pos[i].z) {
-            ecs_modified(it->stage, it->entities[i], Position);
-        }
-
-        if (yaw != rot[i].y) {
-            ecs_modified(it->stage, it->entities[i], Rotation);
-        }
     }
 }
 
@@ -501,7 +490,7 @@ static void OreDroneRotors(
     OreSpinner *spinner = ecs_field(it, OreSpinner, 0);
     const OreDroneRotor *rotor = ecs_field(it, OreDroneRotor, 1);
     const OreDrone *drone = ecs_field(it, OreDrone, 2);
-    const OreDroneConfig *cfg = ecs_field(it, OreDroneConfig, 4);
+    const OreDroneConfig *cfg = ecs_field(it, OreDroneConfig, 3);
     float full = cfg->drone_rotor;
     float step = cfg->drone_spin_up * full * it->delta_time;
     float want = drone->state == OreDroneStateDocked ? 0 : full, spin;
@@ -534,19 +523,6 @@ static void OreDroneWelds(
     }
 }
 
-/** Outside play the welds that spark pause, and play on when the game resumes.
- *
- * @param it Iterator over the welds of the drones, while not playing
- */
-static void OreDroneWeldsHold(
-    ecs_iter_t *it)
-{
-    int32_t i;
-    for (i = 0; i < it->count; i ++) {
-        ore_playback_set(it->world, it->stage, it->entities[i], ParticlePaused, true);
-    }
-}
-
 /** Free the context of OreDrones; the queries are deleted with the world.
  *
  * @param ctx The ore_drone_queries_t
@@ -560,8 +536,7 @@ static void ore_drone_queries_free(
 void ore_drones_import(
     ecs_world_t *world)
 {
-    ecs_entity_t state = ecs_id(OreGameState);
-    ecs_id_t playing = ore_state_pair(world, OreGameStatePlaying);
+    ecs_entity_t play = ore_gameplay(world);
     ore_drone_queries_t *queries = ecs_os_calloc_t(ore_drone_queries_t);
     ecs_entity_t config = ecs_id(OreDroneConfig);
 
@@ -597,14 +572,13 @@ void ore_drones_import(
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreDrones" }),
+        .entity = ecs_entity(world, { .name = "OreDrones", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OreDrone), .src.id = EcsSelf },
             { .id = ecs_id(Position), .src.id = EcsSelf },
             { .id = ecs_id(Rotation), .src.id = EcsSelf },
             { .id = ecs_id(OrePowerState), .src.id = ecs_id(OrePowerState), .inout = EcsIn },
-            { .id = playing, .src.id = state },
             { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = OreDrones,
@@ -613,38 +587,24 @@ void ore_drones_import(
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreDroneRotors" }),
+        .entity = ecs_entity(world, { .name = "OreDroneRotors", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OreSpinner), .src.id = EcsSelf, .inout = EcsInOut },
             { .id = ecs_id(OreDroneRotor), .src.id = EcsSelf, .inout = EcsIn },
             { .id = ecs_id(OreDrone), .src.id = EcsUp, .trav = EcsChildOf, .inout = EcsIn },
-            { .id = playing, .src.id = state },
             { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = OreDroneRotors
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreDroneWelds" }),
+        .entity = ecs_entity(world, { .name = "OreDroneWelds", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = OreDroneWeld, .src.id = EcsSelf },
-            { .id = ecs_id(OreDrone), .src.id = EcsUp, .trav = EcsChildOf, .inout = EcsIn },
-            { .id = playing, .src.id = state }
+            { .id = ecs_id(OreDrone), .src.id = EcsUp, .trav = EcsChildOf, .inout = EcsIn }
         },
         .callback = OreDroneWelds
-    });
-
-    ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreDroneWeldsHold" }),
-        .phase = EcsOnUpdate,
-        .query.terms = {
-            { .id = OreDroneWeld, .src.id = EcsSelf },
-            { .id = ecs_id(OreDrone), .src.id = EcsUp, .trav = EcsChildOf,
-              .inout = EcsInOutNone },
-            { .id = playing, .src.id = state, .oper = EcsNot }
-        },
-        .callback = OreDroneWeldsHold
     });
 }

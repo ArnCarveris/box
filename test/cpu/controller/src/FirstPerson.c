@@ -339,9 +339,9 @@ void FirstPerson_look_sensitivity_invert_y(void) {
 
     ecs_entity_t fp = ecs_new(world);
     ecs_add(world, fp, FirstPersonController);
-    ecs_get_mut(world, fp, FirstPersonController)->sensitivity = 0.01f;
-    ecs_get_mut(world, fp, FirstPersonController)->invert_y = true;
-    ecs_get_mut(world, fp, FirstPersonController)->turn_deceleration = 1e9f;
+    ecs_get_mut(world, fp, FirstPersonController)->turn.sensitivity = 0.01f;
+    ecs_get_mut(world, fp, FirstPersonController)->turn.invert_y = true;
+    ecs_get_mut(world, fp, FirstPersonController)->turn.deceleration = 1e9f;
 
     box_input_mouse_drag(world, &(box_input_sweep_t){
         .from = { 0, 0 }, .to = { 10, 20 }, .steps = 1, .button = KeyMouseRight
@@ -364,7 +364,7 @@ void FirstPerson_pitch_clamped(void) {
 
     ecs_entity_t fp = ecs_new(world);
     ecs_add(world, fp, FirstPersonController);
-    ecs_get_mut(world, fp, FirstPersonController)->sensitivity = 1;
+    ecs_get_mut(world, fp, FirstPersonController)->turn.sensitivity = 1;
 
     box_input_mouse_drag(world, &(box_input_sweep_t){
         .from = { 0, 0 }, .to = { 0, 100 }, .steps = 2, .button = KeyMouseRight
@@ -1058,9 +1058,9 @@ void FirstPerson_arrows_turn(void) {
     ecs_entity_t fp = ecs_new(world);
     ecs_add(world, fp, FirstPersonController);
     const FirstPersonController *c = ecs_get(world, fp, FirstPersonController);
-    test_flt(c->turn_speed, 1.5f);
-    test_flt(c->turn_acceleration, 5);
-    test_flt(c->turn_deceleration, 15);
+    test_flt(c->turn.speed, 1.5f);
+    test_flt(c->turn.acceleration, 5);
+    test_flt(c->turn.deceleration, 15);
 
     float dt = 1.0f / 60.0f, yaw = 0, av = 0;
     box_input_glfw_on_key(world, 0, 263, 1);
@@ -1092,7 +1092,7 @@ void FirstPerson_look_level_horizon(void) {
 
     ecs_entity_t fp = ecs_new(world);
     ecs_add(world, fp, FirstPersonController);
-    ecs_get_mut(world, fp, FirstPersonController)->turn_deceleration = 1e9f;
+    ecs_get_mut(world, fp, FirstPersonController)->turn.deceleration = 1e9f;
 
     box_input_mouse_drag(world, &(box_input_sweep_t){
         .from = { 300, 300 }, .to = { 100, 300 }, .steps = 2, .frames = 2,

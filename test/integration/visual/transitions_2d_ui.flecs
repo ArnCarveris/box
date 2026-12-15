@@ -27,7 +27,7 @@ using box.app
 using box.transition
 
 $ {
-  Scene: {shader_features: {Extended: {blend_modes: true}}}
+  Scene: {}
 }
 
 camera {

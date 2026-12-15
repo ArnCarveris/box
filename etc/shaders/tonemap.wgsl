@@ -11,6 +11,7 @@
 #include "include/vignette.wgsl"
 #include "include/tonemap_curve.wgsl"
 #include "include/exposure.wgsl"
+#include "include/math.wgsl"
 
 struct Tonemap {
     flags: vec4u,
@@ -26,11 +27,6 @@ const TONEMAP_VIGNETTE: u32 = 2u;
 // The Tony McMapface LUT (etc/luts/tony_mc_mapface.dds), sampled with the linear clamp sampler
 // of binding 1; a placeholder for the other operators.
 @group(0) @binding(6) var tony_lut: texture_3d<f32>;
-
-// Noise in [0, 1) that differs between neighboring pixels (Jimenez 2014).
-fn interleaved_gradient_noise(p: vec2f) -> f32 {
-    return fract(52.9829189 * fract(0.06711056 * p.x + 0.00583715 * p.y));
-}
 
 // Tony McMapface (Tomasz Stachowiak, MIT): the LUT sampled at c / (c + 1), inset by half a
 // texel so 0 and 1 land on the centers of the first and last texels, plus a dither of up to

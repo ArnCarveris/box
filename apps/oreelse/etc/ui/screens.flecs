@@ -319,6 +319,7 @@ template OreEndRays : OreOneShot {
   Opacity: {a}
   BlendMode: Additive
   AngularVelocity: {0, 0, 0.07}
+  UnscaledTime
   Transition: [Opacity: {duration: 1.4 * motion}]
   box.spatial.Ignore
 }

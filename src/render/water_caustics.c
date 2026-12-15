@@ -5,7 +5,7 @@
  *
  * Each owner of a slot of the material table whose Water has WaterCaustics and a WaterFlow keeps
  * its frame in the table, which grows by the velocity over the scale and wraps to
- * BOX_RENDER_CAUSTICS_PERIOD cells, the period of the pattern of mesh_extended.wgsl.
+ * BOX_RENDER_CAUSTICS_PERIOD cells, the period of the pattern of mesh.wgsl.
  *
  * So it stays exact after hours, and a velocity that changes every frame moves the pattern on
  * without a jump.

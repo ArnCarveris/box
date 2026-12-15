@@ -53,7 +53,8 @@ ECS_STRUCT(BunnyGame, {
     int32_t carrots;            /**< Carrots that passed the bunny in this run */
     int32_t max_lives;          /**< Lives of a new run */
     float speed;                /**< World units per second the world scrolls, every 5th
-                                 *   carrot adds 2 */
+                                 *   carrot adds 2; the ParallaxScroll follows it while
+                                 *   playing */
     float distance_since_spawn; /**< Distance the world scrolled since the last carrot */
     float next_spawn_distance;  /**< Distance at which the next carrot spawns */
     uint64_t seed;              /**< State of the generator that sizes and spaces carrots,
@@ -69,8 +70,7 @@ ECS_STRUCT(BunnyGame, {
     ecs_entity_t sparkle;       /**< Effect template of a carrot that passed, 0 for none */
     ecs_entity_t hit;           /**< Effect template of a carrot that hit the bunny, 0 for none */
     ecs_entity_t effect_drift;  /**< Entity with the ParticleForces the effect layers name,
-                                 *   whose drift the systems keep at (-speed, 0, 0) while
-                                 *   playing and at 0 once the game is over */
+                                 *   which drift with the ParallaxScroll */
 });
 
 /** Look of the bunny: the scene's bunny template follows it */
@@ -95,10 +95,9 @@ ECS_STRUCT(BunnyLives, {
     int32_t lives_left; /**< Carrots the bunny may still touch; 0 ends the run */
 });
 
-/** A bunny that just touched a carrot and cannot be hit again yet */
-ECS_STRUCT(BunnyInvulnerable, {
-    float time_left; /**< Seconds until the bunny can be hit again */
-});
+/** A bunny that just touched a carrot and cannot be hit again yet, until its
+ * (Expires, BunnyInvulnerable) runs out */
+extern ECS_TAG_DECLARE(BunnyInvulnerable);
 
 /** A leg pivot of the bunny, below an entity with BunnyPlayer; its Rotation.z swings */
 ECS_STRUCT(BunnyLeg, {
@@ -110,13 +109,6 @@ ECS_STRUCT(BunnyLeg, {
 ECS_STRUCT(BunnyCarrot, {
     float half_width; /**< Half the width of the carrot */
     float height;     /**< Height of the carrot above the ground */
-});
-
-/** Scenery that scrolls with the world and wraps around */
-ECS_STRUCT(BunnyScenery, {
-    float parallax;  /**< Fraction of the world speed it scrolls at */
-    float wrap_min;  /**< X below which it moves forward by wrap_span */
-    float wrap_span; /**< Distance it moves forward when it wraps */
 });
 
 /** Register the bunnyhopper module.

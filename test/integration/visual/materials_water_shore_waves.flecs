@@ -6,10 +6,6 @@ using box.camera
 using box.view
 using box.light
 
-$ {
-  Scene: {shader_features: {Extended: {water: true, texture_scroll: true}}}
-}
-
 // A sandy beach that slopes gently into the sea toward the back, seen from above at an angle and
 // lit by an afternoon sun from the left. Water.shore_period makes waves lap at the beach every
 // 4 seconds: a thin line of foam forms where the water is shore_reach (0.6) deep, rolls in toward
@@ -20,8 +16,13 @@ $ {
 // frames: 3
 // delta-time: 1/2
 water_shore_waves {
-  Scene: {shader_features: {Extended: {water: true, texture_scroll: true}}}
+  Scene: {}
   AmbientLight: {sky: {150, 175, 210}, ground: {80, 72, 58}, intensity: 0.7}
+
+  shaders {
+    plain { MeshShader: {} }
+    water { MeshShader: {water: true, texture_scroll: true} }
+  }
 
   sun {
     Rotation: {0.7, 0.9, 0}

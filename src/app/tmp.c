@@ -92,6 +92,7 @@ static void box_app_tmp_remove(
 
 #else
 
+#include "../posix.h"
 #include <dirent.h>
 #include <fcntl.h>
 #include <unistd.h>
@@ -102,67 +103,6 @@ typedef struct box_app_tmp_id_t {
     dev_t dev;          /**< Device of the folder this process created */
     ino_t ino;          /**< Inode of the folder this process created */
 } box_app_tmp_id_t;
-
-/** Deepest folder level box_app_rmtree_fd descends into */
-#define BOX_APP_RMTREE_DEPTH (64)
-
-/** Flags that open a folder without following a symbolic link */
-#define BOX_APP_DIR_FLAGS (O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-
-/** Remove everything in an open folder without following symbolic links.
- *
- * @param fd The folder, which this closes
- * @param depth Folder levels above this one
- */
-static void box_app_rmtree_fd(
-    int fd,
-    int32_t depth)
-{
-    DIR *dir = fdopendir(fd);
-    struct dirent *entry;
-    int32_t removed;
-    if (!dir) {
-        close(fd);
-        goto done;
-    }
-
-    do {
-        removed = 0;
-        rewinddir(dir);
-        while ((entry = readdir(dir))) {
-            struct stat st, child_st;
-            int child;
-            if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..")) {
-                continue;
-            }
-
-            if (fstatat(dirfd(dir), entry->d_name, &st, AT_SYMLINK_NOFOLLOW)) {
-                continue;
-            }
-
-            if (!S_ISDIR(st.st_mode)) {
-                removed += !unlinkat(dirfd(dir), entry->d_name, 0);
-                continue;
-            }
-
-            child = depth < BOX_APP_RMTREE_DEPTH ?
-                openat(dirfd(dir), entry->d_name, BOX_APP_DIR_FLAGS) : -1;
-            if (child >= 0 && !fstat(child, &child_st) &&
-                child_st.st_dev == st.st_dev && child_st.st_ino == st.st_ino)
-            {
-                box_app_rmtree_fd(child, depth + 1);
-            } else if (child >= 0) {
-                close(child);
-            }
-
-            removed += !unlinkat(dirfd(dir), entry->d_name, AT_REMOVEDIR);
-        }
-    } while (removed);
-
-    closedir(dir);
-done:
-    return;
-}
 
 /** Remove a folder and everything in it when it is still the folder that was identified.
  *
@@ -175,7 +115,7 @@ static void box_app_rmtree_id(
     dev_t dev,
     ino_t ino)
 {
-    int fd = open(path, BOX_APP_DIR_FLAGS);
+    int fd = open(path, BOX_POSIX_DIR_FLAGS);
     struct stat st;
     if (fd < 0) {
         goto done;
@@ -191,7 +131,7 @@ static void box_app_rmtree_id(
 
     dev = st.st_dev;
     ino = st.st_ino;
-    box_app_rmtree_fd(fd, 0);
+    box_posix_rmtree_fd(fd, 0);
     if (!lstat(path, &st) && S_ISDIR(st.st_mode) && st.st_dev == dev && st.st_ino == ino) {
         rmdir(path);
     }
@@ -293,7 +233,7 @@ static int box_app_tmp_mkdir(
         goto done;
     }
 
-    fd = open(path, BOX_APP_DIR_FLAGS);
+    fd = open(path, BOX_POSIX_DIR_FLAGS);
     if (fd < 0 || fstat(fd, &st) || st.st_uid != geteuid() || fchmod(fd, 0700)) {
         ecs_err("cannot use %s: it is not a folder of the current user", path);
         goto done;

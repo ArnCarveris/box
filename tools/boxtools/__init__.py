@@ -1,5 +1,5 @@
-"""Code the box tools share: PNG files (png), bake3 test reports (report) and the retry of an
-app the load guard refused (guard)."""
+"""Code the box tools share: PNG files (png), bake3 test reports (report), the retry of an app
+the load guard refused (guard) and the paths of what bake3 builds (bake)."""
 import os
 import re
 

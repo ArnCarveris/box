@@ -1731,6 +1731,7 @@ void Texture_gpu_orm_back_face_plain(void) {
     // materials/textures
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    ecs_set(world, ecs_new(world), MeshShader, {.double_sided = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
     app->unpaced = true;

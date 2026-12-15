@@ -171,10 +171,11 @@ void RenderOriginShading_layer_pack(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     box_render_texture_layer_t v;
+    double origin[3] = {0};
     ecs_entity_t layer = ecs_new(world);
     ecs_add(world, layer, TextureLayer);
     ecs_set(world, layer, TextureMapping, {.mode = MappingWorld, .size = 3});
-    box_draws_layer_pack(world, layer, 0.0, &v);
+    box_draws_layer_pack(world, layer, 0.0, origin, &v);
     test_flt(v.origin[0], 0);
     test_flt(v.origin[1], 0);
     test_flt(v.origin[2], 0);
@@ -184,7 +185,8 @@ void RenderOriginShading_layer_pack(void) {
     ecs_set(world, focus, Position, {3000, 2100, -7000});
     ecs_add(world, focus, WorldFocus);
     ecs_progress(world, 0);
-    box_draws_layer_pack(world, layer, 0.0, &v);
+    box_render_origin(world, origin);
+    box_draws_layer_pack(world, layer, 0.0, origin, &v);
     test_assert(wos_phase_distance(v.origin[0], 3072.0 / 3) < 1e-6);
     test_assert(wos_phase_distance(v.origin[1], 2048.0 / 3) < 1e-6);
     test_assert(wos_phase_distance(v.origin[2], -7168.0 / 3) < 1e-6);
@@ -192,7 +194,7 @@ void RenderOriginShading_layer_pack(void) {
 
     /* A layer on the UVs of the mesh ignores the origin */
     ecs_set(world, layer, TextureMapping, {.mode = MappingUv, .size = 3});
-    box_draws_layer_pack(world, layer, 0.0, &v);
+    box_draws_layer_pack(world, layer, 0.0, origin, &v);
     test_flt(v.origin[0], 0);
     test_flt(v.origin[2], 0);
     ecs_fini(world);

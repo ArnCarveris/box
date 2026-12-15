@@ -1,0 +1,158 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.texture
+using box.camera
+using box.view
+using box.light
+using box.effects
+using box.surface
+using box.controllers
+using box.movement
+using state
+
+window { Surface: {width: 1600, height: 950, vsync: true} }
+
+camera {
+  Position: {118, 46, 196}
+  Rotation: {-0.16, 0.54, 0}
+  Camera: {fov: 42, near_: 0.5, far_: 14000}
+  CameraController: {speed: 40, boost: 6}
+}
+
+$ {
+  AmbientLight: {sky: {40, 52, 80}, ground: {30, 22, 18}, intensity: 0.35}
+}
+
+stage {
+  sky {
+    EnvironmentImage: {path: "etc/scenes/meridian_gate/assets/space.hdr"}
+    Environment: {resolution: 512}
+  }
+
+  sun {
+    Rotation: {0.42, -2.55, 0}
+    DirectionalLight: {intensity: 6.2}
+    Rgb: {236, 242, 255}
+  }
+
+  rim {
+    Rotation: {-0.3, 0.75, 0}
+    DirectionalLight: {intensity: 1.1}
+    Rgb: {255, 150, 96}
+  }
+
+  stars {
+    Rotation: {0.5, 0.3, 0.9}
+    StarField: {count: 45000, seed: 7, brightness: 4, falloff: 5, size: 1.3, band: 0.6, band_width: 6}
+  }
+
+  dwarf {
+    Position: {2550, 1900, 3800}
+    core {
+      Position: {0, 0, 0}
+      Sphere: {radius: 26, segments: 32, smooth: true}
+      Rgb: {0, 0, 0}
+      Emissive: {strength: 600, color: {210, 228, 255}}
+      NoShadow
+    }
+    corona {
+      Position: {0, 0, 0}
+      Sphere: {radius: 120, segments: 32, smooth: true}
+      Rgb: {0, 0, 0}
+      Emissive: {strength: 1.5, color: {120, 160, 255}}
+      Opacity: {0.12}
+      BlendMode: {Additive}
+      NoShadow
+    }
+  }
+
+  thess {
+    Position: {-2600, -1100, -5200}
+    Rotation: {0.3, 0.4, 0.25}
+
+    crust {
+      uv { nodes.Coords: {} }
+      warp_n { nodes.Noise: {frequency: 6, octaves: 4, channels: 3, seed: 90} }
+      bent { nodes.Warp: {coords: uv, offset: warp_n, amount_value: 0.035} }
+      plates { nodes.Cells: {coords: bent, count: 22, distance: CellsEdge, edge: 0.05, seed: 91} }
+      crack { nodes.Split: {input: plates, channel: ChannelR} }
+      shards { nodes.Cells: {coords: bent, count: 900, distance: CellsEdge, edge: 0.05, seed: 95} }
+      shard_crack { nodes.Split: {input: shards, channel: ChannelR} }
+      shard_id { nodes.Split: {input: shards, channel: ChannelB} }
+      rock { nodes.Noise: {frequency: 9, octaves: 7, seed: 92} }
+      fine { nodes.Noise: {frequency: 70, octaves: 5, fractal: NoiseRidged, seed: 93} }
+      mix_a { nodes.Mix: {a: rock, b: fine, factor_value: {0.4, 0, 0, 0}} }
+      mix_b { nodes.Mix: {a: mix_a, b: shard_id, factor_value: {0.18, 0, 0, 0}} }
+      color { nodes.Ramp: {input: mix_b, keys: [{0.2, {16, 13, 14}}, {0.42, {48, 38, 36}}, {0.6, {88, 72, 62}}, {0.78, {124, 108, 96}}, {0.92, {150, 142, 132}}]} }
+      seam { nodes.Smoothstep: {input: crack, edge0_value: {0.0, 0, 0, 0}, edge1_value: {0.22, 0, 0, 0}} }
+      fine_seam { nodes.Smoothstep: {input: shard_crack, edge0_value: {0.0, 0, 0, 0}, edge1_value: {0.3, 0, 0, 0}} }
+      seam_dim { nodes.Mix: {a_value: {0.55, 0.55, 0.55, 1}, b_value: {1, 1, 1, 1}, factor: fine_seam} }
+      seams { nodes.Multiply: {a: seam, b: seam_dim} }
+      out { nodes.Multiply: {a: color, b: seams} }
+      Graph: {output: out, width: 2048, height: 1024, domain: DomainSphere}
+    }
+
+    magma {
+      uv { nodes.Coords: {} }
+      warp_n { nodes.Noise: {frequency: 6, octaves: 4, channels: 3, seed: 90} }
+      bent { nodes.Warp: {coords: uv, offset: warp_n, amount_value: 0.035} }
+      plates { nodes.Cells: {coords: bent, count: 22, distance: CellsEdge, edge: 0.05, seed: 91} }
+      crack { nodes.Split: {input: plates, channel: ChannelR} }
+      heat { nodes.Noise: {frequency: 5, octaves: 5, seed: 94} }
+      line { nodes.Smoothstep: {input: crack, edge0_value: {0.12, 0, 0, 0}, edge1_value: {0.0, 0, 0, 0}} }
+      hot { nodes.Smoothstep: {input: heat, edge0_value: {0.45, 0, 0, 0}, edge1_value: {0.7, 0, 0, 0}} }
+      m { nodes.Multiply: {a: line, b: hot} }
+      c { nodes.Ramp: {input: m, keys: [{0.05, {0, 0, 0}}, {0.4, {200, 50, 10}}, {0.8, {255, 170, 60}}]} }
+      Graph: {output: c, width: 2048, height: 1024, domain: DomainSphere}
+    }
+
+    globe {
+      Position: {0, 0, 0}
+      Sphere: {radius: 1300, segments: 96, smooth: true}
+      Rgb: {255, 255, 255}
+      PbrMaterial: {roughness: 1}
+      PbrTextures: {albedo: crust, emissive: magma}
+      Emissive: {strength: 3, color: {255, 255, 255}}
+      Fresnel: {color: {255, 150, 110}, strength: 0.25, power: 5}
+      NoShadow
+    }
+
+    belt {
+      Rotation: {0.2, 0, 0.5}
+      AngularVelocity: {0, 0.002, 0}
+      for b in 0..150 {
+        const ba: f32 = rnd(b, 101) * 2 * PI
+        const br: f32 = 1500 + rnd(b, 102) * 700
+        const bs: f32 = 6 + rnd(b, 103) * rnd(b, 106) * 70
+        "rock_{b}" {
+          Position: {cos(ba) * br, (rnd(b, 104) - 0.5) * 160, sin(ba) * br}
+          Rotation: {rnd(b, 105) * 6, rnd(b, 107) * 6, 0}
+          Scale: {1, 0.6 + rnd(b, 108) * 0.5, 0.7 + rnd(b, 109) * 0.5}
+          IcoSphere: {radius: bs, segments: 1}
+          Rgb: {70 + rnd(b, 110) * 40, 62 + rnd(b, 110) * 36, 56 + rnd(b, 110) * 32}
+          PbrMaterial: {roughness: 1}
+          NoShadow
+        }
+      }
+    }
+  }
+}
+
+view {
+  contact { Gtao: {radius: 2.2, final_value_power: 2} }
+  glare { Bloom: {intensity: 0.2, threshold: 1.1, threshold_softness: 0.5} }
+  film { Tonemap: {operator_: TonyMcMapface} }
+  frame { Vignette: {intensity: 0.3, radius: 0.8, smoothness: 0.6} }
+  edges { Smaa: {} }
+
+  View: {
+    camera: camera,
+    clear: {enabled: true, color: {1, 2, 4, 255}},
+    shadows: {enabled: true, cascades: 4, resolution: 2048, max_distance: 900, interval: [1, 2, 2, 4]},
+    lighting: {reflections: true, baked: false, environment: {source: stage.sky, intensity: 0.5, background: false}},
+    effects: [{effect: contact}, {effect: glare}, {effect: film}, {effect: frame}, {effect: edges}]
+  }
+}

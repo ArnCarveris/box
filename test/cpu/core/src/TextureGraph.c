@@ -10,7 +10,7 @@
 #include "texture.h"
 #include "render.h"
 #include "packet_texture_graph.h"
-#include "render_test.h"
+#include <box_render_null.h>
 
 /** The authoring example of TextureGraph */
 #define GRAPH_PLATING "test/assets/textures/graph/plating.flecs"
@@ -1968,5 +1968,119 @@ void TextureGraph_ripples_script(void) {
     test_flt(graph->rate, 30);
     test_bool(graph->interpolate, true);
 
+    ecs_fini(world);
+}
+
+void TextureGraph_cpu_eval(void) {
+    // materials/textures
+    ecs_world_t *world = world_new();
+    ecs_entity_t tex = ecs_entity(world, { .name = "cpu_graph" });
+    ecs_entity_t constant = ecs_entity(world, { .name = "cpu_constant" });
+    ecs_entity_t sum = ecs_entity(world, { .name = "cpu_sum" });
+    ecs_entity_t split = ecs_entity(world, { .name = "cpu_split" });
+    ecs_entity_t ramp = ecs_entity(world, { .name = "cpu_ramp" });
+    ecs_set(world, constant, TexConstant, { .value = {0.1f, 0.2f, 0.3f, 0.4f} });
+    ecs_set(world, sum, TexAdd, { .a = constant, .b_value = {0.3f, 0.3f, 0.3f, 0.3f} });
+    ecs_set(world, split, TexSplit, { .input = sum, .channel = ChannelR });
+    ecs_set(world, ramp, TexRamp, { .input = split,
+        .keys = BOX_VEC_VIEW(TextureGenKey, {0, {0, 0, 0}}, {1, {255, 0, 255}}) });
+    ecs_set(world, tex, TextureGraph, { .output = ramp, .width = 4, .height = 2 });
+    test_int(frame_status(world, tex)->state, LoadReady);
+
+    box_textures_t *t = box_textures_get(world);
+    const box_texture_graph_t *graph = graph_of(world, tex);
+    box_texture_cpu_step_t *steps = NULL;
+    test_assert(box_texture_graph_cpu_steps(t, graph, &steps) == NULL);
+    box_texture_cpu_output_t outputs[2] = {
+        { .node = graph->node_count - 1, .format = GraphColor },
+        { .node = graph->node_count - 2, .format = GraphSingle }
+    };
+    test_assert(box_texture_graph_cpu_eval(graph, steps, outputs, 2) == NULL);
+    int32_t i;
+    for (i = 0; i < 8; i ++) {
+        test_int(outputs[0].pixels[i * 4], 102);
+        test_int(outputs[0].pixels[i * 4 + 1], 0);
+        test_int(outputs[0].pixels[i * 4 + 2], 102);
+        test_int(outputs[0].pixels[i * 4 + 3], 255);
+        test_int(outputs[1].pixels[i], 102);
+    }
+
+    ecs_os_free(outputs[0].pixels);
+    ecs_os_free(outputs[1].pixels);
+    ecs_os_free(steps);
+    ecs_fini(world);
+}
+
+void TextureGraph_cpu_only_kind_fails(void) {
+    // materials/textures
+    ecs_world_t *world = world_new();
+    ecs_entity_t tex = ecs_entity(world, { .name = "cpu_only" });
+    ecs_entity_t palette = ecs_entity(world, { .name = "cpu_only_palette" });
+    ecs_set(world, palette, TexPalette, { .tones = 2 });
+    ecs_set(world, tex, TextureGraph, { .output = palette, .width = 4 });
+    frame_status(world, tex);
+    test_failed(world, tex, "cpu_only_palette", "evaluated on the CPU only");
+    test_assert(ecs_get(world, ecs_id(TexPalette), TextureNodeKind) == NULL);
+    ecs_fini(world);
+}
+
+void TextureGraph_cpu_rescale(void) {
+    // materials/textures
+    ecs_world_t *world = world_new();
+    box_textures_t *t = box_textures_get(world);
+    const box_texture_node_kind_t *kind = box_graph_kind_of(&t->node_kinds, ecs_id(TexRescale));
+    test_assert(kind != NULL && kind->cpu != NULL);
+    double input[4] = { 2, 4, 3, 6 }, out[4];
+    uint8_t params[16] = {0};
+    box_texture_cpu_node_t node = {
+        .width = 2, .height = 2, .params = params, .param_size = kind->param_size,
+        .inputs = { input }, .channels = { 1 }, .out = out, .out_channels = 1
+    };
+    test_assert(kind->cpu(&node) == NULL);
+    test_flt(out[0], 0);
+    test_flt(out[1], 0.5);
+    test_flt(out[2], 0.25);
+    test_flt(out[3], 1);
+
+    double flat[4] = { 1, 1, 1, 1 };
+    node.inputs[0] = flat;
+    test_assert(kind->cpu(&node) == NULL);
+    test_flt(out[0], 0.5);
+    test_flt(out[3], 0.5);
+    ecs_fini(world);
+}
+
+void TextureGraph_cpu_blocks_match_gen(void) {
+    // materials/textures
+    ecs_world_t *world = world_new();
+    ecs_entity_t tex = ecs_entity(world, { .name = "cpu_blocks" });
+    ecs_entity_t blocks = ecs_entity(world, { .name = "cpu_blocks_node" });
+    ecs_set(world, blocks, TexBlocks, { .courses = 6, .per_course = 5, .gap = 0.02f,
+        .jitter = 0.4f, .stagger = 0.3f, .softness = -1, .tones = 3,
+        .tone_order = GenToneChecker, .seed = 3, .layer_seed = 52 });
+    ecs_set(world, tex, TextureGraph, { .output = blocks, .width = 64, .height = 32,
+        .format = GraphLinear });
+    test_int(frame_status(world, tex)->state, LoadReady);
+
+    const box_texture_graph_t *graph = graph_of(world, tex);
+    box_texture_cpu_step_t *steps = NULL;
+    test_assert(box_texture_graph_cpu_steps(box_textures_get(world), graph, &steps) == NULL);
+    box_texture_cpu_output_t output = { .node = graph->node_count - 1, .format = GraphLinear };
+    test_assert(box_texture_graph_cpu_eval(graph, steps, &output, 1) == NULL);
+
+    TextureGenLayer layer = { .kind = GenBlocks, .seed = 52, .tones = 3,
+        .tone_order = GenToneChecker, .courses = 6, .per_course = 5, .gap = 0.02f,
+        .jitter = 0.4f, .stagger = 0.3f };
+    float value[64 * 32], id[64 * 32];
+    int32_t tone[64 * 32], i;
+    box_texture_gen_pattern(&layer, 3, 64, 32, value, id, tone);
+    for (i = 0; i < 64 * 32; i ++) {
+        test_int(output.pixels[i * 4], box_texture_cpu_byte(value[i]));
+        test_int(output.pixels[i * 4 + 1], box_texture_cpu_byte(id[i]));
+        test_int(output.pixels[i * 4 + 2], box_texture_cpu_byte(tone[i] / 2.0));
+    }
+
+    ecs_os_free(output.pixels);
+    ecs_os_free(steps);
     ecs_fini(world);
 }

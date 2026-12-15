@@ -529,9 +529,9 @@ void Containers_dropdown_hover_highlights(void) {
     gallery_hover(world, s, QUALITY ".list.option_4", 0.8f, 0.8f, QUALITY);
     containers_expect(world, s, QUALITY, "Dropdown", "highlight", "4");
     gallery_expect(world, s, "get " QUALITY ".list.option_4 box.material.Rgb",
-        "{\"Rgb\":{\"r\":60, \"g\":65, \"b\":75}}");
+        "{\"r\":60, \"g\":65, \"b\":75}");
     gallery_expect(world, s, "get " QUALITY ".list.option_0 box.material.Rgb",
-        "{\"Rgb\":{\"r\":46, \"g\":50, \"b\":58}}");
+        "{\"r\":46, \"g\":50, \"b\":58}");
 
     /* The keys move the highlight on from the hovered option */
     gallery_key(world, s, "Up");
@@ -834,11 +834,11 @@ void Containers_tabs_click(void) {
     test_flt(b->width, 0);
     test_flt(b->height, 0);
     gallery_expect(world, s, "get " TABS ".bar.tab_1.caption box.material.Rgb",
-        "{\"Rgb\":{\"r\":214, \"g\":218, \"b\":224}}");
+        "{\"r\":214, \"g\":218, \"b\":224}");
     gallery_expect(world, s, "get " TABS ".bar.tab_0.caption box.material.Rgb",
-        "{\"Rgb\":{\"r\":142, \"g\":149, \"b\":160}}");
+        "{\"r\":142, \"g\":149, \"b\":160}");
     gallery_expect(world, s, "get " TABS ".bar.tab_1.mark box.material.Rgb",
-        "{\"Rgb\":{\"r\":98, \"g\":168, \"b\":122}}");
+        "{\"r\":98, \"g\":168, \"b\":122}");
 
     /* The widgets of the shown page take the pointer */
     gallery_hover(world, s, TABS ".audio.channels", 0.75f, 0, TABS ".audio.channels");
@@ -1337,11 +1337,11 @@ void Containers_scroll_bar_opaque(void) {
 
     /* The track has a color of its own, the surface, and hides the content under it */
     gallery_expect(world, s, "get " NOTES " box.material.Rgb",
-        "{\"Rgb\":{\"r\":38, \"g\":41, \"b\":48}}");
+        "{\"r\":38, \"g\":41, \"b\":48}");
     gallery_expect(world, s, "get " NOTES ".scrollbars.vscroll box.material.Rgb",
-        "{\"Rgb\":{\"r\":46, \"g\":50, \"b\":58}}");
+        "{\"r\":46, \"g\":50, \"b\":58}");
     gallery_expect(world, s, "get " FILES ".scrollbars.vscroll box.material.Rgb",
-        "{\"Rgb\":{\"r\":46, \"g\":50, \"b\":58}}");
+        "{\"r\":46, \"g\":50, \"b\":58}");
     const Opacity *o = ecs_get(world, ecs_lookup(world, NOTES ".scrollbars.vscroll"), Opacity);
     test_assert(o == NULL || o->value == 1);
     o = ecs_get(world, ecs_lookup(world, FILES ".scrollbars.vscroll"), Opacity);
@@ -1525,13 +1525,13 @@ void Containers_list_click_selects(void) {
     gallery_expect_focus(world, s, FILES);
     gallery_expect(world, s, "get " FILES ".selected_row box.layout.Item.y", "-56");
     gallery_expect(world, s, "get " FILES ".selected_row box.material.Rgb",
-        "{\"Rgb\":{\"r\":60, \"g\":104, \"b\":84}}");
+        "{\"r\":60, \"g\":104, \"b\":84}");
 
     /* Hovering another row marks it */
     gallery_hover(world, s, FILES ".rows.row_1", 0.5f, 0.5f, FILES);
     containers_expect(world, s, FILES, "ListView", "hover", "1");
     gallery_expect(world, s, "get " FILES ".hover_row box.material.Rgb",
-        "{\"Rgb\":{\"r\":60, \"g\":65, \"b\":75}}");
+        "{\"r\":60, \"g\":65, \"b\":75}");
 
     /* A click on the selected row changes nothing, one on its caption selects as the row */
     gallery_click(world, s, FILES ".rows.row_2", 0.6f, 0.6f, FILES);
@@ -1681,7 +1681,7 @@ void Containers_collapsible_click(void) {
     containers_rect(world, ADVANCED, below);
     test_flt(closed[3] - closed[1], 32);
     gallery_expect(world, s, "get " DETAILS ".head.chevron.first box.geometry.Line",
-        "{\"Line\":{\"x1\":-2, \"y1\":4, \"x2\":2, \"y2\":0, \"width\":1.5}}");
+        "{\"x1\":-2, \"y1\":4, \"x2\":2, \"y2\":0, \"width\":1.5}");
 
     gallery_click(world, s, DETAILS ".head", 0, 0, DETAILS);
     containers_expect(world, s, DETAILS, "Collapsible", "current", "true");
@@ -1694,7 +1694,7 @@ void Containers_collapsible_click(void) {
     containers_rect(world, ADVANCED, moved);
     test_flt(moved[1] - below[1], open[3] - closed[3]);
     gallery_expect(world, s, "get " DETAILS ".head.chevron.first box.geometry.Line",
-        "{\"Line\":{\"x1\":-4, \"y1\":2, \"x2\":0, \"y2\":-2, \"width\":1.5}}");
+        "{\"x1\":-4, \"y1\":2, \"x2\":0, \"y2\":-2, \"width\":1.5}");
 
     gallery_click(world, s, DETAILS ".head.caption", 0, 0, DETAILS);
     containers_expect(world, s, DETAILS, "Collapsible", "current", "false");
@@ -1842,7 +1842,7 @@ void Containers_scroll_ring_under_bar(void) {
     gallery_expect_at(edge[1], notes[1] + CONTAINERS_EDGE);
     gallery_expect_at(edge[3], notes[3] - CONTAINERS_EDGE);
     gallery_expect(world, s, "get " NOTES ".scrollbars.vscroll.ring_edge box.material.Rgb",
-        "{\"Rgb\":{\"r\":120, \"g\":172, \"b\":240}}");
+        "{\"r\":120, \"g\":172, \"b\":240}");
 
     /* The list view does the same */
     gallery_tab_to(world, s, FILES);

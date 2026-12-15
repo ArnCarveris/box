@@ -570,7 +570,8 @@
                     "no_commands_unchanged",
                     "import_opens_no_device",
                     "new_output_resends",
-                    "member_ranges"
+                    "member_ranges",
+                    "member_units"
                 ]
             },
             {

@@ -849,10 +849,7 @@ static void box_cmd_ablate_plan(
     box_cmd_ablate_plan_lighting(world, abl);
     box_cmd_ablate_plan_effects(world, abl);
     box_cmd_ablate_plan_bools(world, abl, ecs_id(Scene), NULL, "Scene");
-    box_cmd_ablate_plan_bools(world, abl, ecs_id(ShaderFeatures), "shader_features.Extended",
-        "Extended");
-    box_cmd_ablate_plan_bools(world, abl, ecs_id(ShaderFeatures), "shader_features.Terrain",
-        "Terrain");
+    box_cmd_ablate_plan_bools(world, abl, ecs_id(TerrainShaderFeatures), "terrain", "Terrain");
     box_cmd_ablate_schedule(abl);
 }
 

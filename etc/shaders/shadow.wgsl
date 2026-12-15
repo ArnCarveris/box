@@ -15,7 +15,7 @@ enable clip_distances;
 #include "include/place_local.wgsl"
 #include "include/fullscreen_triangle.wgsl"
 
-// The casters of a WindSway material move by the Wind (Scene.wind) as the mesh shaders move
+// The casters of a WindSway material move by the Wind (MeshShader.wind) as the mesh shaders move
 // them, set per pipeline for the batches whose shapes have one (caster_wind).
 override material_wind: bool = false;
 
@@ -115,7 +115,7 @@ struct PointShadowOut {
 };
 
 // A world position of a vertex of a caster moved by the WindSway of its material with
-// material_wind, as place_wind of place.wgsl moves it; the position otherwise.
+// BOX_WIND, as place_wind of place.wgsl moves it; the position otherwise.
 fn caster_wind(slot: u32, world: vec3f, model: mat4x4f) -> vec3f {
     var result = world;
     if (material_wind) {
@@ -187,14 +187,17 @@ fn cutout_attributes(v: VertexIn, o: ptr<function, CasterOut>) {
         !(v.normal.x == 0.0 && v.normal.z == 0.0 && v.normal.y != 0.0)) {
         (*o).uv.x -= 2.0 * material.uv.x;
     }
-    if (material_mapped(material) && !material_world(material) && surface_data.p[0].x == 1.0) {
+    if (material_mapped(material) && !material_world(material) &&
+        !material_fit_uv(material) && surface_data.p[0].x == 1.0) {
         (*o).uv = surface_sweep_lengths(v.uv, v.vertex) / material.mapping_size *
             material.uv.xy + material.uv.zw;
     }
     (*o).mapped = 0.0;
     (*o).object = vec4f(0.0);
     (*o).object_normal = vec3f(0.0);
-    if (material_mapped(material) && surface_data.p[0].x == 0.0) {
+    if (material_fit_uv(material)) {
+        (*o).uv = mapping_fit_uv(material, v.uv, v.normal);
+    } else if (material_mapped(material) && surface_data.p[0].x == 0.0) {
         cutout_mapping(v, material, v.position, v.normal, o);
     } else if (material_frame(material)) {
         let local = place_local(v.position, v.normal);
@@ -220,6 +223,11 @@ fn cutout_mapping(v: VertexIn, material: Material, position: vec3f, normal: vec3
     (*o).mapped = 1.0 + material_blend(material);
     (*o).uv = mapping_offset(material);
     (*o).object = mapping_object(material, position, scale);
+    if (material_fit(material)) {
+        (*o).mapped = 1.0;
+        (*o).uv = material.uv.zw;
+        (*o).object = mapping_fit(material, position, scale);
+    }
     (*o).object_normal = normal;
     if (material_world(material)) {
         let flip = select(1.0, -1.0, dot(c0, cross(c1, c2)) < 0.0);
@@ -251,7 +259,9 @@ fn cutout_attributes_mesh(v: VertexIn, o: ptr<function, CasterOut>) {
     (*o).mapped = 0.0;
     (*o).object = vec4f(0.0);
     (*o).object_normal = vec3f(0.0);
-    if (material_mapped(material)) {
+    if (material_fit_uv(material)) {
+        (*o).uv = mapping_fit_uv(material, v.uv, v.normal);
+    } else if (material_mapped(material)) {
         cutout_mapping(v, material, v.position, v.normal, o);
     }
     (*o).alpha = shading.alpha;
@@ -290,10 +300,10 @@ fn caster_reveal(v: VertexIn, d: VertexData) -> f32 {
         d.data1);
 }
 
-// Make the bones and weights of a vertex of a caster with per vertex data and the clock of the
-// frame available to skin_vertex, for the casters of a Skin.
+// Make the bones and weights of a vertex of a caster with per vertex data available to
+// skin_vertex, for the casters of a Skin.
 fn caster_skin_data(d: VertexData) {
-    skin_vertex_data(d.data0, d.data1, materials[0].motion[2].zw);
+    skin_vertex_data(d.data0, d.data1);
 }
 
 // The plain swaying casters with per vertex data (box_gpu_vertex_data), which a WindSway with

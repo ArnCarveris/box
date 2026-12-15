@@ -202,19 +202,17 @@ static inline const char* box_render_texture_node_kind_source(
     return box_render_texture_node_kind_function(kind) + kind->function_size;
 }
 
-/** Scene features of the mesh shaders without an override: the TextureBlend entry points of the
- * mesh shaders, and the alpha test and blend modes of the DrawKind */
+/** TextureBlend (MeshShader.texture_blend, Scene.terrain.texture_blend): the shader samples the
+ * layers of a TextureBlend in place of the PbrTextures (BOX_TEXTURE_BLEND) */
 #define BOX_RENDER_FEATURE_TEXTURE_BLEND (1u << 13)
 
-/** Texture layers (Scene.texture_layers): the batches of the shapes with TextureLayers
- * (box_render_batch_t.texture_layers) draw with the layers entry points of the layers modules
- * of the mesh shaders (box_render_mesh_layers) and their own bind group layouts.
- *
- * The other batches keep the modules and pipelines of a scene without it */
+/** Texture layers (MeshShader.texture_layers, Scene.terrain.texture_layers): the batches of the
+ * shapes with TextureLayers (box_render_batch_t.texture_layers) draw with a shader that applies
+ * them (BOX_TEXTURE_LAYERS) and their own bind group layouts */
 #define BOX_RENDER_FEATURE_TEXTURE_LAYERS (1u << 23)
 
 /** The textures and transforms of a TextureBlend or a TileTerrain as a batch draws them, in the
- * packet data of a batch with texture_blend.
+ * binding of a batch with texture_blend.
  *
  * The backend blits the textures of each map into a texture array with a slice per layer, shared
  * by every batch with the same sources, and binds it with the mask, textures[1] and transforms.
@@ -242,7 +240,7 @@ typedef struct box_render_texture_blend_t {
 } box_render_texture_blend_t;
 
 /** The values of one TextureLayer as the mesh shaders read them (TextureLayer of
- * mesh_layers.wgsl), the uniform buffer of its layer entity. 128 bytes. */
+ * mesh_layers.wgsl), the uniform buffer of its layer entity. 144 bytes. */
 typedef struct box_render_texture_layer_t {
     float color[4];         /**< Linear albedo constant (Rgb), then the amount clamped to 0..1;
                              *   0 does nothing */
@@ -256,15 +254,18 @@ typedef struct box_render_texture_layer_t {
                              *   the wrapped offset of its TextureScroll */
     uint32_t modes[4];      /**< TextureLayerBlend of the albedo, roughness, metallic and
                              *   occlusion */
-    uint32_t flags[4];      /**< BOX_RENDER_LAYER_HAS_* and BOX_RENDER_LAYER_UV, then f32 bits of
-                             *   the local TextureLayer.altitude and of altitude_fade (0 for none,
-                             *   < 0 covers below), origin repeats mod BOX_RENDER_LAYER_PERIOD */
+    uint32_t flags[4];      /**< BOX_RENDER_LAYER_HAS_*, _UV, _REPEAT, _GROUND, _WINDOW, then
+                             *   the local altitude (above ground with _GROUND), altitude_fade
+                             *   (0 none, < 0 below) as f32 bits, origin repeats mod PERIOD */
     float origin[4];        /**< Wrapped offset of the world projection for the render
                              *   origin (box_render_origin_mapping); 0 with
                              *   BOX_RENDER_LAYER_UV */
+    float window[4];        /**< With BOX_RENDER_LAYER_WINDOW the factors and offsets of the
+                             *   local x and z that give the UVs of the mask in the window of
+                             *   its TextureGraph on DomainWorld */
 } box_render_texture_layer_t;
 
-/** The layers of a TextureLayers as a batch draws them, in the packet data of a batch with
+/** The layers of a TextureLayers as a batch draws them, in the binding of a batch with
  * texture_layers.
  *
  * The backend keeps a uniform buffer per layer entity, written when its values change, which
@@ -281,5 +282,20 @@ typedef struct box_render_texture_layers_t {
     uint32_t count;         /**< Slots up to the last one with an entity, at least 1 */
     uint32_t quality;       /**< Largest dimension of a slice, the texture quality */
 } box_render_texture_layers_t;
+
+/** Description of a BOX_RENDER_BINDING: what the batches whose binding is its handle bind
+ * (box_render_batch_t.binding). The main thread makes one per distinct set of textures, foam,
+ * wrap, TextureBlend owner and layer entities, updates it when its TextureBlend or layers change
+ * and destroys it when no batch holds it any more */
+typedef struct box_render_binding_t {
+    uint32_t textures[BOX_RENDER_TEXTURE_SLOTS]; /**< Texture handles of the layers, 0 for none */
+    uint32_t foam;           /**< Texture handle of the foam texture of a water batch, 0 for none
+                              *   and for any other batch */
+    uint32_t wrap;           /**< TextureWrap of the sampler */
+    bool texture_blend;      /**< blend holds the TextureBlend of the batches */
+    bool texture_layers;     /**< layers holds the TextureLayers of the batches */
+    box_render_texture_blend_t blend; /**< Their TextureBlend, zero without one */
+    box_render_texture_layers_t layers; /**< Their TextureLayers, zero without them */
+} box_render_binding_t;
 
 #endif

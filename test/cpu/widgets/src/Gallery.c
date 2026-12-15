@@ -291,11 +291,11 @@ static void gallery_expect_preview_defaults(
     test_bool(ecs_has(world, shape, Torus), false);
     test_bool(ecs_has_id(world, shape, NoShadow), false);
     gallery_expect(world, s, "get " PREVIEW ".shape box.material.Rgb",
-        "{\"Rgb\":{\"r\":230, \"g\":140, \"b\":60}}");
+        "{\"r\":230, \"g\":140, \"b\":60}");
     gallery_expect(world, s, "get " PREVIEW ".shape box.transform.Scale",
-        "{\"Scale\":{\"x\":1, \"y\":1, \"z\":1}}");
+        "{\"x\":1, \"y\":1, \"z\":1}");
     gallery_expect(world, s, "get " PREVIEW ".sun box.material.Rgb",
-        "{\"Rgb\":{\"r\":255, \"g\":246, \"b\":230}}");
+        "{\"r\":255, \"g\":246, \"b\":230}");
     gallery_expect(world, s, "get " PREVIEW_VIEW " box.view.View.clear.color",
         "{\"r\":150, \"g\":186, \"b\":226, \"a\":255}");
 }
@@ -497,10 +497,10 @@ void Gallery_form_apply(void) {
     test_int(rgb->g, 0);
     test_int(rgb->b, (int32_t)blue);
     gallery_expect(world, s, "get " PREVIEW ".shape box.transform.Scale",
-        "{\"Scale\":{\"x\":1.25, \"y\":1.25, \"z\":1.25}}");
+        "{\"x\":1.25, \"y\":1.25, \"z\":1.25}");
     test_bool(ecs_has_id(world, shape, NoShadow), true);
     gallery_expect(world, s, "get " PREVIEW ".sun box.material.Rgb",
-        "{\"Rgb\":{\"r\":150, \"g\":170, \"b\":255}}");
+        "{\"r\":150, \"g\":170, \"b\":255}");
     char *intensity = gallery_run(world, s,
         "get " PREVIEW ".sun box.light.DirectionalLight.intensity");
     test_assert(fabs(strtod(intensity, NULL) - 0.6 * GLM_PI) < 1e-5);
@@ -547,7 +547,7 @@ void Gallery_form_reset(void) {
     gallery_expect(world, s, "get gallery Gallery.mut.last", "\"reset\"");
     gallery_expect_form_defaults(world, s);
     gallery_expect(world, s, "get " SHADOW ".box box.material.Rgb",
-        "{\"Rgb\":{\"r\":98, \"g\":168, \"b\":122}}");
+        "{\"r\":98, \"g\":168, \"b\":122}");
     test_assert(ecs_lookup(world, LIGHT ".day.indicator.dot") != 0);
     test_assert(ecs_lookup(world, LIGHT ".dusk.indicator.dot") == 0);
 
@@ -677,12 +677,12 @@ void Gallery_keyboard_only(void) {
     gallery_expect(world, s, "get " PREVIEW ".label box.text.Text.value", "\"Kim\"");
     test_bool(ecs_has(world, shape, Sphere), true);
     gallery_expect(world, s, "get " PREVIEW ".shape box.material.Rgb",
-        "{\"Rgb\":{\"r\":0, \"g\":255, \"b\":62}}");
+        "{\"r\":0, \"g\":255, \"b\":62}");
     gallery_expect(world, s, "get " PREVIEW ".shape box.transform.Scale",
-        "{\"Scale\":{\"x\":1.5, \"y\":1.5, \"z\":1.5}}");
+        "{\"x\":1.5, \"y\":1.5, \"z\":1.5}");
     test_bool(ecs_has_id(world, shape, NoShadow), true);
     gallery_expect(world, s, "get " PREVIEW ".sun box.material.Rgb",
-        "{\"Rgb\":{\"r\":255, \"g\":150, \"b\":90}}");
+        "{\"r\":255, \"g\":150, \"b\":90}");
     gallery_expect(world, s, "get " PREVIEW_VIEW " box.view.View.clear.color",
         "{\"r\":196, \"g\":128, \"b\":110, \"a\":255}");
 

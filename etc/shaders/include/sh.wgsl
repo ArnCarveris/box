@@ -4,6 +4,7 @@
 
 // Factors of Sloan's real SH basis up to band 2: band 0, band 1, the xy, yz and xz terms of
 // band 2, its zonal term and its x^2 - y^2 term.
+const SH_COEFFICIENTS: u32 = 9u;
 const SH_Y0: f32 = 0.2820947918;
 const SH_Y1: f32 = 0.4886025119;
 const SH_Y2: f32 = 1.0925484306;

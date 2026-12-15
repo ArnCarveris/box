@@ -84,7 +84,7 @@ void box_gpu_planar_init(
     ecs_vec_init_t(NULL, &result->images, box_gpu_planar_image_t*, 0);
     ecs_vec_init_t(NULL, &result->arrays, box_gpu_planar_array_t*, 0);
     ecs_vec_init_t(NULL, &result->passes, box_gpu_planar_pass_t, 0);
-    result->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    result->layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 2, .entries = entries });
     result->pipeline_layout = box_gpu_pipeline_layout1(gpu, result->layout);
     result->sampler = box_gpu_sampler(gpu, &(WGPUSamplerDescriptor){
@@ -707,7 +707,8 @@ static void box_gpu_planar_sky(
         inv_view_proj);
     box_gpu_pass_bind_group(rp, 0, group, 1, &mirrored);
     box_gpu_pass_bind_group(rp, 3, box_gpu_volume_group(gpu, v), 0, NULL);
-    box_gpu_particles_draw(gpu, t, rp, BOX_GPU_HDR_FORMAT, v, pass->slot, NULL);
+    box_gpu_particles_draw(gpu, t, rp, BOX_GPU_HDR_FORMAT, v, pass->slot, NULL, false);
+    box_gpu_particles_draw(gpu, t, rp, BOX_GPU_HDR_FORMAT, v, pass->slot, NULL, true);
     box_gpu_pass_bind_group(rp, 0, group, 1, &lit);
     box_gpu_pass_bind_group(rp, 3, box_gpu_volume_group(gpu, v), 0, NULL);
 }

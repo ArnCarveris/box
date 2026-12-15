@@ -8,6 +8,7 @@
 
 #include "gpu_texture_graph.h"
 #include "gpu_texture.h"
+#include "../app/load.h"
 #include <math.h>
 
 #ifdef BOX_RENDER_WGPU
@@ -141,6 +142,50 @@ void box_gpu_tg_read_fail(
     ecs_vec_remove_ordered_t(&tg->reads, box_gpu_tg_read_t*, index);
 }
 
+/** Map the copied timestamp readbacks and add the mapped ones to the counters.
+ *
+ * @param gpu The backend
+ * @param tg The graph state
+ */
+static void box_gpu_tg_stamps_poll(
+    box_gpu_t *gpu,
+    box_gpu_texgraphs_t *tg)
+{
+    int32_t i;
+    for (i = 0; i < BOX_GPU_TG_STAMPS; i ++) {
+        const uint64_t *t = box_gpu_readback_poll(gpu, &tg->stamps[i]);
+        double ns = t && t[1] > t[0]
+            ? (double)(t[1] - t[0]) * box_gpu_timestamp_period(gpu) : 0;
+        if (ns > 0 && ns < BOX_GPU_TG_MEASURE_MAX) {
+            gpu->pending.texture_graph_ns += (int64_t)ns;
+            gpu->pending.texture_graph_timed ++;
+        }
+
+        if (t) {
+            box_gpu_readback_free(&tg->stamps[i]);
+        }
+    }
+}
+
+/** Check whether a timestamp readback is resolved but not read yet.
+ *
+ * @param tg The graph state
+ * @return Whether one is copied, mapping or mapped
+ */
+static bool box_gpu_tg_stamps_unread(
+    const box_gpu_texgraphs_t *tg)
+{
+    bool result = false;
+    int32_t i;
+    for (i = 0; i < BOX_GPU_TG_STAMPS; i ++) {
+        result = result || tg->stamps[i].state == BOX_GPU_READBACK_COPIED ||
+            tg->stamps[i].state == BOX_GPU_READBACK_MAPPING ||
+            tg->stamps[i].state == BOX_GPU_READBACK_MAPPED;
+    }
+
+    return result;
+}
+
 void box_gpu_tg_poll(
     box_gpu_t *gpu,
     box_gpu_texgraphs_t *tg)
@@ -179,19 +224,7 @@ void box_gpu_tg_poll(
         }
     }
 
-    for (i = 0; i < BOX_GPU_TG_STAMPS; i ++) {
-        const uint64_t *t = box_gpu_readback_poll(gpu, &tg->stamps[i]);
-        double ns = t && t[1] > t[0]
-            ? (double)(t[1] - t[0]) * box_gpu_timestamp_period(gpu) : 0;
-        if (ns > 0 && ns < BOX_GPU_TG_MEASURE_MAX) {
-            gpu->pending.texture_graph_ns += (int64_t)ns;
-            gpu->pending.texture_graph_timed ++;
-        }
-
-        if (t) {
-            box_gpu_readback_free(&tg->stamps[i]);
-        }
-    }
+    box_gpu_tg_stamps_poll(gpu, tg);
 }
 
 void box_gpu_tg_requests(
@@ -366,6 +399,49 @@ void box_gpu_tg_stamps_resolve(
             box_gpu_readback_copied(&tg->stamps[i], 2 * sizeof(uint64_t), 0);
         }
     }
+}
+
+void box_gpu_tg_stamps_flush(
+    box_gpu_t *gpu,
+    box_gpu_texgraphs_t *tg)
+{
+#ifndef __EMSCRIPTEN__
+    WGPUCommandEncoder encoder;
+    int32_t i, prev;
+    bool written = false;
+    if (!gpu->device || !tg->queries) {
+        goto done;
+    }
+
+    for (i = 0; i < BOX_GPU_TG_STAMPS; i ++) {
+        written = written || tg->stamps[i].state == BOX_GPU_READBACK_WRITTEN;
+    }
+
+    if (!written && !box_gpu_tg_stamps_unread(tg)) {
+        goto done;
+    }
+
+    prev = box_load_wait();
+    wgpuDevicePoll(gpu->device, true, NULL);
+    if (written) {
+        encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
+        box_gpu_tg_stamps_resolve(tg, encoder);
+        box_gpu_submit(gpu, encoder);
+    }
+
+    box_gpu_tg_stamps_poll(gpu, tg);
+    if (box_gpu_tg_stamps_unread(tg)) {
+        wgpuDevicePoll(gpu->device, true, NULL);
+        box_gpu_tg_stamps_poll(gpu, tg);
+    }
+
+    box_load_resume(prev);
+done:
+    return;
+#else
+    (void)gpu;
+    (void)tg;
+#endif
 }
 
 void box_gpu_tg_map(

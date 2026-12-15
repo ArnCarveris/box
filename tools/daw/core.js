@@ -18,6 +18,14 @@ const STRUCTURE_QUERIES = [
 
 const SINGLETONS = ["Transport", "Song", "SongFile", "SongStatus", "Settings", "Status"];
 
+const NESTED = {
+  "Equalizer.bands": "EqBand",
+  "Bus.sends": "Send",
+  "Track.humanize": "TrackHumanize",
+  "Song.lanes": "SongLane",
+  "NoteClip.notes": "Note"
+};
+
 const DAW = window.DAW = {
   conn: null,
   host: null,
@@ -26,6 +34,7 @@ const DAW = window.DAW = {
   ents: {},
   effectKinds: [],
   types: {},
+  defaults: {},
   single: {},
   meters: {},
   sel: null,
@@ -42,6 +51,8 @@ const DAW = window.DAW = {
   listeners: [],
   lastPos: { pos: 0, time: 0, playing: false }
 };
+
+DAW.NESTED = NESTED;
 
 DAW.short = (comp) => comp && comp.startsWith(A) ? comp.slice(A.length) : comp;
 DAW.full = (short) => /^(box|flecs)\./.test(short) ? short : A + short;
@@ -188,6 +199,44 @@ function signature() {
   return parts.join(",");
 }
 
+function shellRun(session, cmd) {
+  return new Promise((resolve, reject) =>
+    DAW.conn.commandRun(session, cmd, {}, (r) => resolve(r), (e) => reject(e)));
+}
+
+async function loadTypes(epoch) {
+  const extra = SINGLETONS.concat(Object.values(NESTED)).map((s) => A + s)
+    .filter((c) => !DAW.types[c]);
+  const infos = await Promise.all(extra.map((c) =>
+    DAW.request("GET", "type_info/" + DAW.entityPath(c)).then((msg) => JSON.parse(msg),
+      () => null).catch(() => null)));
+  if (epoch !== DAW.epoch) return false;
+  let added = false;
+  extra.forEach((c, i) => {
+    if (infos[i] && typeof infos[i] === "object" && !infos[i].error) {
+      DAW.types[c] = infos[i];
+      added = true;
+    }
+  });
+  const missing = Object.keys(DAW.types).filter((c) => !(c in DAW.defaults));
+  if (!missing.length) return added;
+  const conn = DAW.conn;
+  const session = await new Promise((resolve, reject) =>
+    conn.commandSessionCreate((r) => resolve(r), (e) => reject(e))).catch(() => null);
+  if (!session || epoch !== DAW.epoch) return false;
+  try {
+    for (const c of missing) {
+      const reply = await shellRun(session.session, "schema_value " + c).catch(() => null);
+      if (epoch !== DAW.epoch) return false;
+      const result = reply && reply.results && reply.results[0] && reply.results[0].result;
+      DAW.defaults[c] = result && typeof result === "object" ? Object.values(result)[0] : null;
+    }
+  } finally {
+    conn.commandSessionDelete(session.session);
+  }
+  return true;
+}
+
 async function pollStructure(epoch) {
   if (epoch !== DAW.epoch) return;
   if (DAW.connected) {
@@ -208,13 +257,19 @@ async function pollStructure(epoch) {
         if (epoch !== DAW.epoch) return;
         if (kinds) DAW.effectKinds = (kinds.results || []).map((r) => r.parent + "." + r.name);
       }
+      let typed = false;
       replies.forEach((r) => {
         if (r.error) return;
         if (r.type_info) {
-          for (const c in r.type_info) if (r.type_info[c]) DAW.types[c] = r.type_info[c];
+          for (const c in r.type_info) {
+            if (r.type_info[c] && !DAW.types[c]) typed = true;
+            if (r.type_info[c]) DAW.types[c] = r.type_info[c];
+          }
         }
         parse(r.results, ents, order);
       });
+      if (await loadTypes(epoch)) typed = true;
+      if (epoch !== DAW.epoch) return;
       SINGLETONS.forEach((s, i) => { DAW.single[s] = singles[i]; });
       DAW.hasAudio = !replies[0].error && !!singles[SINGLETONS.indexOf("Status")];
       for (const p of Object.keys(ents)) if (DAW.isAudition(p)) delete ents[p];
@@ -224,7 +279,7 @@ async function pollStructure(epoch) {
       DAW.overlayPending();
       ensureMeters();
       const sig = signature();
-      const changed = sig !== DAW.sig;
+      const changed = sig !== DAW.sig || typed;
       DAW.sig = sig;
       if (DAW.sel && !DAW.ents[DAW.sel] && !DAW.detailPath) DAW.select(null);
       DAW.emit(changed ? "structure" : "values");
@@ -371,6 +426,7 @@ DAW.disconnect = () => {
   DAW.connected = false;
   DAW.hasAudio = false;
   DAW.ents = {};
+  DAW.defaults = {};
   DAW.effectKinds = [];
   DAW.single = {};
   DAW.meters = {};

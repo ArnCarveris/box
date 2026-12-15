@@ -1,0 +1,10 @@
+// A graph that depends on time, whose image TextureGraphFiles does not keep.
+
+using box.texture
+
+files_animated {
+  noise { nodes.Noise: {frequency: 4, octaves: 2, seed: 5} }
+  time { nodes.Time: {scale: 1} }
+  moving { nodes.Add: {a: noise, b: time} }
+  Graph: {output: moving, width: 16, height: 16, format: GraphFloat}
+}

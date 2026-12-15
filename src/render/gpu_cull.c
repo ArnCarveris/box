@@ -68,6 +68,11 @@ void box_gpu_cull_init(
         .usage = WGPUBufferUsage_Storage,
         .size = sizeof(vec4)
     });
+    gpu->skin_palette_size = sizeof(vec4);
+    gpu->skin_palettes = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
+        .usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst,
+        .size = gpu->skin_palette_size
+    });
     gpu->no_surfaces = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
         .usage = WGPUBufferUsage_Storage,
         .size = sizeof(box_render_surface_t)
@@ -76,11 +81,11 @@ void box_gpu_cull_init(
         .usage = WGPUBufferUsage_Storage,
         .size = sizeof(box_render_transform_t)
     });
-    c->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    c->layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 9, .entries = entries });
     box_gpu_hiz_init(gpu);
     WGPUBindGroupLayout groups[3] = { c->layout, gpu->transform_layout, c->history_layout };
-    c->pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
+    c->pipeline_layout = box_gpu_pipeline_layout_create(gpu,
         &(WGPUPipelineLayoutDescriptor){
             .bindGroupLayoutCount = 3,
             .bindGroupLayouts = groups
@@ -185,6 +190,7 @@ void box_gpu_cull_fini(
     box_gpu_instance_layouts_fini(gpu);
 
     BOX_GPU_RELEASE(gpu->no_assets, wgpuBufferRelease);
+    BOX_GPU_RELEASE(gpu->skin_palettes, wgpuBufferRelease);
     BOX_GPU_RELEASE(gpu->no_surfaces, wgpuBufferRelease);
     BOX_GPU_RELEASE(gpu->no_frames, wgpuBufferRelease);
     ecs_os_mutex_lock(gpu->lock);

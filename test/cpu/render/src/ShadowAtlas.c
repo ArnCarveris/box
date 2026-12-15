@@ -15,7 +15,7 @@
 #include "particles.h"
 #include "lights.h"
 #include "packet_light.h"
-#include "render_test.h"
+#include <box_render_null.h>
 #include "shadows.h"
 
 /** Check that the tiles of an allocation lie in the atlas, are powers of two and do not overlap.

@@ -43,7 +43,8 @@ done:
     return;
 }
 
-/** Copy the pixels of an image made on the CPU into a copy.
+/** Copy the pixels of an image made on the CPU, or of the image of a graph read from its file,
+ * into a copy.
  *
  * @param t The registry
  * @param rb The copy
@@ -56,11 +57,15 @@ static void box_render_readback_pixels(
     const box_texture_t *tex,
     int32_t level)
 {
-    size_t size = (size_t)tex->width * (size_t)tex->height * (tex->single_channel ? 1u : 4u);
+    bool graph = tex->graph_cached && tex->graph;
+    TextureReadbackFormat format = graph ? box_texture_graph_readback_format(tex->graph->format)
+        : tex->single_channel ? ReadbackR8 : ReadbackRGBA8;
+    size_t size = (size_t)tex->width * (size_t)tex->height *
+        (size_t)box_texture_copy_texel_size(format);
     void *data = ecs_os_malloc((ecs_size_t)size);
     ecs_os_memcpy(data, tex->pixels, (ecs_size_t)size);
-    box_texture_readback_store(t, rb, data, tex->width, tex->height,
-        tex->single_channel ? ReadbackR8 : ReadbackRGBA8, tex->revision, level);
+    box_texture_readback_store(t, rb, data, tex->width, tex->height, format, tex->revision,
+        level);
     rb->failed = false;
 }
 
@@ -81,7 +86,7 @@ static bool box_render_readback_update(
     const TextureReadback *desc,
     double now)
 {
-    const box_texture_t *tex = box_texture_entry(t, rb->entity);
+    box_texture_t *tex = box_texture_entry(t, rb->entity);
     int32_t level = desc->level < 0 ? 0
         : desc->level > BOX_RENDER_READBACK_LEVEL_MAX ? BOX_RENDER_READBACK_LEVEL_MAX
         : desc->level;
@@ -102,7 +107,13 @@ static bool box_render_readback_update(
         box_texture_readback_clear(t, rb);
     }
 
-    if (!tex->graph) {
+    if (tex->graph_cached && !tex->pixels) {
+        box_texture_graph_evaluate(t, tex);
+        result = true;
+        goto done;
+    }
+
+    if (!tex->graph || tex->graph_cached) {
         if (tex->pixels && tex->width > 0 && tex->height > 0) {
             box_render_readback_pixels(t, rb, tex, level);
             rb->requested = tex->revision;

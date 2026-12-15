@@ -4,7 +4,8 @@
     "value": {
         "public": false,
         "use": [
-            "box"
+            "box",
+            "box.render_null"
         ]
     },
     "lang.c": {
@@ -183,7 +184,15 @@
                     "path_follow_seek",
                     "path_follow_prefab_path",
                     "path_follow_path_changed",
-                    "path_follow_invalid_path"
+                    "path_follow_invalid_path",
+                    "parallax_scrolls_and_wraps",
+                    "parallax_follows_game_clock",
+                    "expires_removes_target",
+                    "expires_follows_game_clock",
+                    "game_clock_change_applies_next_frame",
+                    "follows_game_clock",
+                    "unscaled_time_ignores_game_clock",
+                    "parallax_speed_applies_same_frame"
                 ]
             },
             {
@@ -469,7 +478,11 @@
                     "planet_script",
                     "nebula_script",
                     "nebula_hero_region",
-                    "region_default_whole_sphere"
+                    "region_default_whole_sphere",
+                    "cpu_eval",
+                    "cpu_only_kind_fails",
+                    "cpu_rescale",
+                    "cpu_blocks_match_gen"
                 ]
             },
             {
@@ -484,6 +497,28 @@
                     "plane_kinds_fail",
                     "float_formats",
                     "null_backend_window"
+                ]
+            },
+            {
+                "id": "Footprint",
+                "testcases": [
+                    "box_object",
+                    "round_shapes",
+                    "lying_cylinder",
+                    "slice_contact",
+                    "min_size",
+                    "untagged_ignored",
+                    "moves_and_deletes",
+                    "without_filter",
+                    "ground_cut",
+                    "ground_cut_cone",
+                    "range_keeps_all",
+                    "dynamic_ignored",
+                    "shape_added_removed",
+                    "reparented",
+                    "parent_hierarchy",
+                    "became_dynamic",
+                    "settled_not_computed"
                 ]
             },
             {
@@ -661,7 +696,8 @@
                     "deleted_clip",
                     "disabled_not_played",
                     "no_clip_no_op",
-                    "no_animators_no_cost"
+                    "no_animators_no_cost",
+                    "follows_game_clock"
                 ]
             },
             {
@@ -670,8 +706,12 @@
                     "bakes_one_mesh",
                     "vertices_bound_to_bones",
                     "material_per_vertex",
-                    "poses_sampled",
-                    "animator_writes_no_components"
+                    "bounds_cover_clips",
+                    "pose_sampled_on_cpu",
+                    "animator_writes_no_components",
+                    "fade_blends_clips",
+                    "fused_surface_bends_at_joint",
+                    "fused_reach_follows_bones_inside"
                 ]
             },
             {

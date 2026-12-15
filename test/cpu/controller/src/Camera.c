@@ -62,7 +62,7 @@ void Camera_default_actions_disabled(void) {
     cc->boost = 4;
     cc->acceleration = 1e9f;
     cc->deceleration = 1e9f;
-    cc->turn_deceleration = 1e9f;
+    cc->turn.deceleration = 1e9f;
     ecs_progress(world, 0.5f);
     test_assert(!ecs_has_id(world, forward, EcsDisabled));
     test_bool(ecs_get(world, forward, ActionState)->down, true);
@@ -89,7 +89,7 @@ void Camera_default_actions_custom_only(void) {
     cc->boost = 4;
     cc->acceleration = 1e9f;
     cc->deceleration = 1e9f;
-    cc->turn_deceleration = 1e9f;
+    cc->turn.deceleration = 1e9f;
     ecs_get_mut(world, cam, CameraController)->actions = scope;
     ecs_progress(world, 0.5f);
 
@@ -144,7 +144,7 @@ void Camera_directions(void) {
     cc->boost = 4;
     cc->acceleration = 1e9f;
     cc->deceleration = 1e9f;
-    cc->turn_deceleration = 1e9f;
+    cc->turn.deceleration = 1e9f;
 
     float d = 5.0f / sqrtf(2.0f);
     struct { Key keys[2]; int32_t frames; float x, y, z; } rows[] = {
@@ -211,7 +211,7 @@ void Camera_speeds(void) {
             cc->boost = rows[r].boost;
             cc->acceleration = 1e9f;
             cc->deceleration = 1e9f;
-            cc->turn_deceleration = 1e9f;
+            cc->turn.deceleration = 1e9f;
         }
 
         box_input_key(world, KeyShiftLeft, rows[r].shift);
@@ -246,7 +246,7 @@ void Camera_forward_follows_yaw(void) {
     cc->boost = 4;
     cc->acceleration = 1e9f;
     cc->deceleration = 1e9f;
-    cc->turn_deceleration = 1e9f;
+    cc->turn.deceleration = 1e9f;
 
     box_input_key_press(world, KeyW, 1);
     ecs_progress(world, 0.5f);
@@ -277,7 +277,7 @@ void Camera_forward_ignores_pitch(void) {
     cc->boost = 4;
     cc->acceleration = 1e9f;
     cc->deceleration = 1e9f;
-    cc->turn_deceleration = 1e9f;
+    cc->turn.deceleration = 1e9f;
 
     box_input_key_press(world, KeyW, 1);
     ecs_progress(world, 0.5f);
@@ -302,7 +302,7 @@ void Camera_release_stops(void) {
     cc->boost = 4;
     cc->acceleration = 1e9f;
     cc->deceleration = 1e9f;
-    cc->turn_deceleration = 1e9f;
+    cc->turn.deceleration = 1e9f;
 
     box_input_key(world, KeyD, true);
     ecs_progress(world, 0.5f);
@@ -369,7 +369,7 @@ void Camera_look_drag(void) {
     cc->boost = 4;
     cc->acceleration = 1e9f;
     cc->deceleration = 1e9f;
-    cc->turn_deceleration = 1e9f;
+    cc->turn.deceleration = 1e9f;
 
     box_input_mouse_drag(world, &(box_input_sweep_t){
         .from = { 100, 100 }, .to = { 200, 150 }, .steps = 4, .frames = 4,
@@ -403,7 +403,7 @@ void Camera_look_action_drag(void) {
     cc->boost = 4;
     cc->acceleration = 1e9f;
     cc->deceleration = 1e9f;
-    cc->turn_deceleration = 1e9f;
+    cc->turn.deceleration = 1e9f;
     ecs_entity_t look = ecs_lookup(world, "box.controllers.camera.Look");
     test_assert(look != 0);
 
@@ -459,8 +459,8 @@ void Camera_look_sensitivity(void) {
     cc->boost = 4;
     cc->acceleration = 1e9f;
     cc->deceleration = 1e9f;
-    cc->turn_deceleration = 1e9f;
-    cc->sensitivity = 0.01f;
+    cc->turn.deceleration = 1e9f;
+    cc->turn.sensitivity = 0.01f;
 
     box_input_mouse_drag(world, &(box_input_sweep_t){
         .from = { 0, 0 }, .to = { 10, 20 }, .steps = 1, .button = KeyMouseRight
@@ -488,9 +488,9 @@ void Camera_look_invert_y(void) {
     cc->boost = 4;
     cc->acceleration = 1e9f;
     cc->deceleration = 1e9f;
-    cc->turn_deceleration = 1e9f;
-    cc->sensitivity = 0.01f;
-    cc->invert_y = true;
+    cc->turn.deceleration = 1e9f;
+    cc->turn.sensitivity = 0.01f;
+    cc->turn.invert_y = true;
 
     box_input_mouse_drag(world, &(box_input_sweep_t){
         .from = { 0, 0 }, .to = { 10, 20 }, .steps = 1, .button = KeyMouseRight
@@ -518,8 +518,8 @@ void Camera_pitch_clamped(void) {
     cc->boost = 4;
     cc->acceleration = 1e9f;
     cc->deceleration = 1e9f;
-    cc->turn_deceleration = 1e9f;
-    cc->sensitivity = 1;
+    cc->turn.deceleration = 1e9f;
+    cc->turn.sensitivity = 1;
 
     box_input_mouse_drag(world, &(box_input_sweep_t){
         .from = { 0, 0 }, .to = { 0, 100 }, .steps = 2, .button = KeyMouseRight
@@ -558,7 +558,7 @@ void Camera_remap_binding(void) {
     cc->boost = 4;
     cc->acceleration = 1e9f;
     cc->deceleration = 1e9f;
-    cc->turn_deceleration = 1e9f;
+    cc->turn.deceleration = 1e9f;
     ecs_entity_t forward = ecs_lookup(world, "box.controllers.camera.Forward");
     ecs_set(world, forward, Binding, { .key = KeyUp });
 
@@ -585,7 +585,7 @@ void Camera_extra_binding(void) {
     cc->boost = 4;
     cc->acceleration = 1e9f;
     cc->deceleration = 1e9f;
-    cc->turn_deceleration = 1e9f;
+    cc->turn.deceleration = 1e9f;
     ecs_entity_t forward = ecs_lookup(world, "box.controllers.camera.Forward");
     ecs_entity_t arrow = ecs_new_w_pair(world, EcsChildOf, forward);
     ecs_set(world, arrow, Binding, { .key = KeyUp });
@@ -618,7 +618,7 @@ void Camera_action_hold(void) {
     cc->boost = 4;
     cc->acceleration = 1e9f;
     cc->deceleration = 1e9f;
-    cc->turn_deceleration = 1e9f;
+    cc->turn.deceleration = 1e9f;
     ecs_entity_t left = ecs_lookup(world, "box.controllers.camera.Left");
     ecs_entity_t down = ecs_lookup(world, "box.controllers.camera.Down");
 
@@ -664,7 +664,7 @@ void Camera_custom_actions(void) {
     cc->boost = 4;
     cc->acceleration = 1e9f;
     cc->deceleration = 1e9f;
-    cc->turn_deceleration = 1e9f;
+    cc->turn.deceleration = 1e9f;
     cc->actions = scope;
     ecs_entity_t other = ecs_new(world);
     ecs_add(world, other, CameraController);
@@ -673,7 +673,7 @@ void Camera_custom_actions(void) {
     cc_other->boost = 4;
     cc_other->acceleration = 1e9f;
     cc_other->deceleration = 1e9f;
-    cc_other->turn_deceleration = 1e9f;
+    cc_other->turn.deceleration = 1e9f;
 
     box_input_key_press(world, KeyW, 1);
     ecs_progress(world, 0.5f);
@@ -734,7 +734,7 @@ void Camera_multiple_cameras(void) {
     cc_a->boost = 4;
     cc_a->acceleration = 1e9f;
     cc_a->deceleration = 1e9f;
-    cc_a->turn_deceleration = 1e9f;
+    cc_a->turn.deceleration = 1e9f;
     ecs_entity_t b = ecs_new(world);
     ecs_add(world, b, CameraController);
     CameraController *cc_b = ecs_get_mut(world, b, CameraController);
@@ -742,7 +742,7 @@ void Camera_multiple_cameras(void) {
     cc_b->boost = 4;
     cc_b->acceleration = 1e9f;
     cc_b->deceleration = 1e9f;
-    cc_b->turn_deceleration = 1e9f;
+    cc_b->turn.deceleration = 1e9f;
     cc_b->speed = 2;
     ecs_set(world, b, Rotation, { 0, (float)GLM_PI, 0 });
 
@@ -767,7 +767,7 @@ void Camera_world_transform(void) {
     cc->boost = 4;
     cc->acceleration = 1e9f;
     cc->deceleration = 1e9f;
-    cc->turn_deceleration = 1e9f;
+    cc->turn.deceleration = 1e9f;
 
     box_input_key_press(world, KeyE, 1);
     ecs_progress(world, 0.5f);
@@ -804,7 +804,7 @@ void Camera_script_controller(void) {
             "using box.transform\n"
             "cam {\n"
             "  Position: {0, 1, 0}\n"
-            "  CameraController: {speed: 4, boost: 3, sensitivity: 0.01, invert_y: true}\n"
+            "  CameraController: {speed: 4, boost: 3, turn: {sensitivity: 0.01, invert_y: true}}\n"
             "}\n"
     });
     test_assert(s != 0);
@@ -815,8 +815,8 @@ void Camera_script_controller(void) {
     test_assert(cc != NULL);
     test_flt(cc->speed, 4);
     test_flt(cc->boost, 3);
-    test_flt(cc->sensitivity, 0.01f);
-    test_bool(cc->invert_y, true);
+    test_flt(cc->turn.sensitivity, 0.01f);
+    test_bool(cc->turn.invert_y, true);
 
     test_flt(cc->acceleration, 6);
     test_flt(cc->deceleration, 18);
@@ -878,7 +878,7 @@ void Camera_command_key(void) {
     cc->boost = 4;
     cc->acceleration = 1e9f;
     cc->deceleration = 1e9f;
-    cc->turn_deceleration = 1e9f;
+    cc->turn.deceleration = 1e9f;
     ecs_entity_t s = ecs_shell_session_init(world, NULL);
 
     bool error = true;
@@ -915,7 +915,7 @@ void Camera_command_drag(void) {
     cc->boost = 4;
     cc->acceleration = 1e9f;
     cc->deceleration = 1e9f;
-    cc->turn_deceleration = 1e9f;
+    cc->turn.deceleration = 1e9f;
     ecs_entity_t s = ecs_shell_session_init(world, NULL);
 
     bool error = true;
@@ -944,7 +944,7 @@ void Camera_command_action(void) {
     cc->boost = 4;
     cc->acceleration = 1e9f;
     cc->deceleration = 1e9f;
-    cc->turn_deceleration = 1e9f;
+    cc->turn.deceleration = 1e9f;
     ecs_entity_t s = ecs_shell_session_init(world, NULL);
 
     bool error = true;
@@ -1054,7 +1054,7 @@ void Camera_arrows_diagonal(void) {
 
     ecs_entity_t cam = ecs_new(world);
     ecs_add(world, cam, CameraController);
-    ecs_get_mut(world, cam, CameraController)->turn_acceleration = 1e9f;
+    ecs_get_mut(world, cam, CameraController)->turn.acceleration = 1e9f;
 
     box_input_key(world, KeyLeft, true);
     box_input_key(world, KeyUp, true);
@@ -1077,7 +1077,7 @@ void Camera_turn_speed_zero(void) {
 
     ecs_entity_t cam = ecs_new(world);
     ecs_add(world, cam, CameraController);
-    ecs_get_mut(world, cam, CameraController)->turn_speed = 0;
+    ecs_get_mut(world, cam, CameraController)->turn.speed = 0;
 
     box_input_key(world, KeyLeft, true);
     box_input_key(world, KeyDown, true);
@@ -1428,7 +1428,7 @@ void Camera_script_turn_settings(void) {
         .code =
             "using box.controllers\n"
             "cam {\n"
-            "  CameraController: {turn_speed: 2, turn_acceleration: 1e9, boost_yaw: 0.5}\n"
+            "  CameraController: {turn: {speed: 2, acceleration: 1e9}, boost_yaw: 0.5}\n"
             "}\n"
     });
     test_assert(s != 0);
@@ -1436,7 +1436,7 @@ void Camera_script_turn_settings(void) {
     ecs_entity_t cam = ecs_lookup(world, "cam");
     const CameraController *cc = ecs_get(world, cam, CameraController);
     test_flt(cc->speed, 40);
-    test_flt(cc->turn_deceleration, 15);
+    test_flt(cc->turn.deceleration, 15);
 
     box_input_key(world, KeyShiftRight, true);
     box_input_key(world, KeyRight, true);
@@ -1453,7 +1453,7 @@ void Camera_look_level_horizon(void) {
 
     ecs_entity_t cam = ecs_new(world);
     ecs_add(world, cam, CameraController);
-    ecs_get_mut(world, cam, CameraController)->turn_deceleration = 1e9f;
+    ecs_get_mut(world, cam, CameraController)->turn.deceleration = 1e9f;
 
     box_input_mouse_drag(world, &(box_input_sweep_t){
         .from = { 300, 300 }, .to = { 100, 300 }, .steps = 2, .frames = 2,

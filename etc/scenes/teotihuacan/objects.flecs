@@ -230,53 +230,6 @@ assets {
     ]}
   }
 
-  prefab teo_tunic_p {
-    Path2D: {start: {0, -0.2}, segments: [
-      {kind: CatmullRom, end: {0.2, -0.2}},
-      {kind: CatmullRom, end: {0.21, -0.17}},
-      {kind: CatmullRom, end: {0.185, 0.1}},
-      {kind: CatmullRom, end: {0.19, 0.3}},
-      {kind: CatmullRom, end: {0.215, 0.44}},
-      {kind: CatmullRom, end: {0.195, 0.51}},
-      {kind: CatmullRom, end: {0.1, 0.56}},
-      {kind: CatmullRom, end: {0.06, 0.575}},
-      {kind: CatmullRom, end: {0, 0.58}}
-    ]}
-  }
-
-  prefab teo_poncho_p {
-    Path2D: {start: {0, 0.02}, segments: [
-      {kind: CatmullRom, end: {0.3, 0.0}},
-      {kind: CatmullRom, end: {0.31, 0.02}},
-      {kind: CatmullRom, end: {0.25, 0.2}},
-      {kind: CatmullRom, end: {0.17, 0.4}},
-      {kind: CatmullRom, end: {0.1, 0.53}},
-      {kind: CatmullRom, end: {0.062, 0.57}},
-      {kind: CatmullRom, end: {0, 0.575}}
-    ]}
-  }
-
-  prefab teo_skirt_p {
-    Path2D: {start: {0, 0}, segments: [
-      {kind: CatmullRom, end: {0.22, 0}},
-      {kind: CatmullRom, end: {0.235, 0.03}},
-      {kind: CatmullRom, end: {0.22, 0.3}},
-      {kind: CatmullRom, end: {0.19, 0.6}},
-      {kind: CatmullRom, end: {0.165, 0.84}},
-      {kind: CatmullRom, end: {0, 0.86}}
-    ]}
-  }
-
-  prefab teo_wrap_p {
-    Path2D: {start: {0, -0.16}, segments: [
-      {kind: CatmullRom, end: {0.16, -0.16}},
-      {kind: CatmullRom, end: {0.172, -0.13}},
-      {kind: CatmullRom, end: {0.168, 0.0}},
-      {kind: CatmullRom, end: {0.15, 0.09}},
-      {kind: CatmullRom, end: {0, 0.1}}
-    ]}
-  }
-
   prefab teo_head_p {
     Path2D: {start: {0, 0}, segments: [
       {kind: CatmullRom, end: {0.045, 0.005}},
@@ -285,29 +238,6 @@ assets {
       {kind: CatmullRom, end: {0.1, 0.22}},
       {kind: CatmullRom, end: {0.065, 0.275}},
       {kind: CatmullRom, end: {0, 0.292}}
-    ]}
-  }
-
-  prefab teo_lap_p {
-    Path2D: {start: {0, 0}, segments: [
-      {kind: CatmullRom, end: {0.3, 0}},
-      {kind: CatmullRom, end: {0.33, 0.05}},
-      {kind: CatmullRom, end: {0.27, 0.17}},
-      {kind: CatmullRom, end: {0.17, 0.24}},
-      {kind: CatmullRom, end: {0, 0.25}}
-    ]}
-  }
-
-  prefab teo_dog_p {
-    Path2D: {start: {0, -0.31}, segments: [
-      {kind: CatmullRom, end: {0.07, -0.3}},
-      {kind: CatmullRom, end: {0.105, -0.2}},
-      {kind: CatmullRom, end: {0.1, -0.02}},
-      {kind: CatmullRom, end: {0.115, 0.12}},
-      {kind: CatmullRom, end: {0.13, 0.22}},
-      {kind: CatmullRom, end: {0.1, 0.3}},
-      {kind: CatmullRom, end: {0.06, 0.35}},
-      {kind: CatmullRom, end: {0, 0.36}}
     ]}
   }
 

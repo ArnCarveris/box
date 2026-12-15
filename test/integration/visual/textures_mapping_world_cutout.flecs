@@ -7,7 +7,13 @@ using box.view
 using box.light
 
 $ {
-  Scene: {shader_features: {Extended: {alpha_cutout: true, triplanar: true}}}
+  Scene: {}
+}
+
+shaders {
+  plain { MeshShader: {} }
+  cutout { MeshShader: {alpha_cutout: true} }
+  mapped { MeshShader: {alpha_cutout: true, triplanar: true, double_sided: true} }
 }
 
 // An alpha tested shape with a world mapped texture (texture.Mapping MappingWorld, AlphaCutoff)

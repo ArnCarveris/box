@@ -15,9 +15,6 @@ $ {
     environment: true,
     aerial_perspective: true,
     cookies: true,
-    shader_features: {
-      Extended: {wind: true},
-      Terrain: {texture_blend: true}
-    }
+    terrain: {texture_blend: true}
   }
 }

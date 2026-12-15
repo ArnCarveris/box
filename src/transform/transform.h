@@ -11,22 +11,26 @@
  * @param world The world
  * @param query Query for dynamic ChildOf entities, grouped by depth
  * @param depth The hierarchy depth to compute
+ * @param movers The mover registry, which records the movers whose transform changed
  */
 void transformDynamicChildOf(
     ecs_world_t *world,
     ecs_query_t *query,
-    uint64_t depth);
+    uint64_t depth,
+    box_transform_movers_t *movers);
 
 /** Compute the world transforms of one depth level of the Parent hierarchy.
  *
  * @param world The world
  * @param query Query for dynamic Parent entities, grouped by depth
  * @param depth The hierarchy depth to compute
+ * @param movers The mover registry, which records the movers whose transform changed
  */
 void transformDynamicParent(
     ecs_world_t *world,
     ecs_query_t *query,
-    uint64_t depth);
+    uint64_t depth,
+    box_transform_movers_t *movers);
 
 /** Compute the world transform of one entity from its parent and local transform.
  *
@@ -98,7 +102,8 @@ typedef struct {
 extern ECS_COMPONENT_DECLARE(TransformWorldCache);
 
 /** Drop every transform box_transform_world computed: a hierarchy, DynamicTransform or
- * ManualTransform changed, or an entity lost its Position.
+ * ManualTransform changed, or an entity lost its Position. Nothing is dropped while ecs_fini
+ * deletes the world.
  *
  * @param world The world
  */
@@ -132,6 +137,7 @@ const WorldTransform* transformGetParentWorldTransform(
  * parent's ChildOf record is marked for deletion (the parent is also a relationship target).
  *
  * Work for them is wasted. The root of a deleted tree is not detected, which costs one entry.
+ * While ecs_fini deletes the world every OnRemove event deletes the entities.
  *
  * @param it The observer iterator
  * @return true for an OnRemove event that deletes the entities
@@ -160,6 +166,31 @@ void transformDynamicUnspread(
 ecs_entity_t transformScopePush(
     ecs_world_t *world,
     const char *name);
+
+/** Singleton that owns the mover registry of a world */
+typedef struct {
+    box_transform_movers_t *movers; /**< The registry */
+} TransformMovers;
+
+extern ECS_COMPONENT_DECLARE(TransformMovers);
+
+/** Record a mover whose WorldTransform was written, when it is in the registry.
+ *
+ * @param movers The registry, NULL for none
+ * @param e The entity whose WorldTransform was written
+ * @param pose The WorldTransform
+ */
+void transformMoversWritten(
+    box_transform_movers_t *movers,
+    ecs_entity_t e,
+    const WorldTransform *pose);
+
+/** Register the mover registry and its sync, after the transform systems of EcsPreStore.
+ *
+ * @param world The world
+ */
+void TransformMoversImport(
+    ecs_world_t *world);
 
 /** Register the systems and observers of dynamic transforms.
  *
