@@ -30,6 +30,7 @@ sun {
 }
 
 $ {
+  Wind: {direction: {0.7, 0.4}, speed: 1.8, gust: 0.5, gust_scale: 16}
   Scene: {terrain: {texture_blend: true}}
   box.app.FpsTarget: {60}
   const light = sun[LightPalette]
@@ -42,6 +43,10 @@ $ {
 }
 
 shaders {
+  fabric { MeshShader: {wind: true, vertex_data: true, alpha_cutout: true} }
+  preview_fabric { MeshShader: {blend: AlphaBlend, wind: true, vertex_data: true, alpha_cutout: true} }
+  preview_plain { MeshShader: {blend: AlphaBlend, surfaces: true, alpha_cutout: true} }
+  preview { MeshShader: {blend: AlphaBlend, surfaces: true, vertex_colors: true, alpha_cutout: true} }
   opaque { MeshShader: {} }
   masonry { MeshShader: {vertex_colors: true, alpha_cutout: true} }
   stone_runs { MeshShader: {vertex_colors: true, surfaces: true, alpha_cutout: true} }
@@ -103,6 +108,7 @@ grassBiome { Biome: {layers: [{material: grassSurface}]} }
 pathBiome { Biome: {layers: [{material: pathSurface}]} }
 
 ground {
+  box.world.WorldFocus
   Position: {0, 0, 0}
   Rgb: {255, 255, 255}
   flat { nodes.Constant: {value: {0, 0, 0, 0}} }

@@ -146,7 +146,7 @@ for style in 0..16 {
         Position: {3.35, 0, 10}
         EntryDoor door_15(side: 0, u: 0.7, id: 15)
       }
-      Gable tower_4(footprint: pcg.rect(6.1, 6.1), form: RoofHip, width: 6.1, depth: 6.1, height: tower ? 13 + style * 0.52 : h + 1, rise: tower ? 5 : 2.6, bays: true, timber: !tower, round: tower, finish: slate, seed: 4) { Position: {10, 0, 10} }
+      Gable tower_4(tower: tower, footprint: pcg.rect(6.1, 6.1), masonry: tower, form: RoofHip, width: 6.1, depth: 6.1, height: tower ? 13 + style * 0.52 : h + 1, rise: tower ? 5 : 2.6, bays: true, timber: !tower, round: tower, finish: slate, seed: 4) { Position: {10, 0, 10} }
       Gable house_5(footprint: pcg.rect(6.3, 6.4), width: 6.3, depth: 6.4, height: h + 1.4, rise: 2.5, bays: true, finish: slate, seed: 5) {
         Position: {-10, 0, -10}
         Rotation: {0, 3.1415927, 0}

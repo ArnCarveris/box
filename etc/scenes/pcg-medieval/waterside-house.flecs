@@ -30,12 +30,12 @@ ground {
       Rotation: {0, -1.5707963, 0}
       Chimney chimney_7(u: 0.54, across: -0.84, id: 7)
     }
-    River river_8(width: 2.08, seed: 8) {
-      Path3D: {start: {-22, -0.775, 2}, segments: [
-        {kind: PathCentripetal, end: {-6, -0.775, 0.5}},
-        {kind: PathCentripetal, end: {0, -0.775, 1.47}},
-        {kind: PathCentripetal, end: {7, -0.775, 1}},
-        {kind: PathCentripetal, end: {22, -0.775, -2}}
+    River river_8(depth: 0.775, width: 2.08, seed: 8) {
+      Path3D: {start: {-22, 0, 2}, segments: [
+        {kind: PathCentripetal, end: {-6, 0, 0.5}},
+        {kind: PathCentripetal, end: {0, 0, 1.47}},
+        {kind: PathCentripetal, end: {7, 0, 1}},
+        {kind: PathCentripetal, end: {22, 0, -2}}
       ]}
       PathPoints: {points: [{0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}]}
     }

@@ -43,9 +43,9 @@ ground {
       Dormer dormer_114(x: 0.1, z: 0.72, id: 114)
       Dormer dormer_115(x: 0.64, z: 0.72, id: 115)
     }
-    Gable tower_4(footprint: pcg.rect(2.16, 2.16), form: RoofHip, width: 2.16, depth: 2.16, height: 0.22, rise: 2.35, flare: true, gallery: true, round: true, finish: moss, seed: 4) { Position: {-1.54, 5.45, -4.5} }
-    Gable tower_5(footprint: pcg.rect(3.26, 3.26), form: RoofHip, width: 3.26, depth: 3.26, height: 0.48, rise: 1.82, flare: true, gallery: true, round: true, finish: moss, seed: 5) { Position: {-5.75, 0, -2.1} }
-    Gable tower_6(footprint: pcg.rect(2.87, 2.87), form: RoofHip, width: 2.87, depth: 2.87, height: 5.32, rise: 2.58, flare: true, gallery: true, rendered: true, round: true, finish: pine, seed: 6) { Position: {5.16, 0, -6.44} }
+    Gable tower_4(tower: true, footprint: pcg.rect(2.16, 2.16), masonry: true, form: RoofHip, width: 2.16, depth: 2.16, height: 0.22, rise: 2.35, flare: true, gallery: true, round: true, finish: moss, seed: 4) { Position: {-1.54, 5.45, -4.5} }
+    Gable tower_5(tower: true, footprint: pcg.rect(3.26, 3.26), masonry: true, form: RoofHip, width: 3.26, depth: 3.26, height: 0.48, rise: 1.82, flare: true, gallery: true, round: true, finish: moss, seed: 5) { Position: {-5.75, 0, -2.1} }
+    Gable tower_6(tower: true, footprint: pcg.rect(2.87, 2.87), masonry: true, form: RoofHip, width: 2.87, depth: 2.87, height: 5.32, rise: 2.58, flare: true, gallery: true, rendered: true, round: true, finish: pine, seed: 6) { Position: {5.16, 0, -6.44} }
     Gable house_7(footprint: pcg.rect(2.5, 2.61), width: 2.5, depth: 2.61, height: 1.49, rise: 2.22, sag: 0.12, flare: true, finish: pine, seed: 7) {
       Position: {4.13, 0, -2.75}
       Rotation: {0, 1.5707963, 0}

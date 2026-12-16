@@ -124,6 +124,7 @@ ECS_STRUCT(ArchPanel, {
                         *   start is the right edge of the panel */
     ArchStyle style;   /**< Curve over the panel, default ArchRound */
     int32_t segments;  /**< Subdivisions of the curve over the whole panel, default 16 */
+    float rise;
 });
 
 ECS_STRUCT(ArchFrame, {
@@ -1150,6 +1151,7 @@ ECS_STRUCT(Cloth, {
     int32_t rows;
     float wave;
     int32_t seed;
+    bool wind;
 });
 
 ECS_STRUCT(Plumb, {

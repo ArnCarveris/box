@@ -17,7 +17,7 @@ ground {
     box.terrain.Rectangle: {size: {44, 32}}
     pcg.Area: {rule: town, seed: 31}
 
-    Gable tower_1(footprint: pcg.rect(4.02, 4.02), form: RoofHip, width: 4.02, depth: 4.02, height: 3.36, rise: 3.91, bays: true, timber: true, round: true, finish: slate, seed: 1) {
+    Gable tower_1(tower: true, footprint: pcg.rect(4.02, 4.02), masonry: true, form: RoofHip, width: 4.02, depth: 4.02, height: 3.36, rise: 3.91, bays: true, timber: true, round: true, finish: slate, seed: 1) {
       Position: {-2.37, 0, -4.65}
       EntryDoor door_2(side: 0, u: 0, id: 2)
       Dormer dormer_3(x: -0.47, z: 0.64, id: 3)

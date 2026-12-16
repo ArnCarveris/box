@@ -15,6 +15,7 @@ typedef struct pcg_shape_t {
     pcg_pose_t pose;
     ecs_vec_t lines;
     float width, height, minx, minz, maxx, maxz;
+    float overhang;
     bool closed, path, geometry;
     const TerrainWater *water;
 } pcg_shape_t;

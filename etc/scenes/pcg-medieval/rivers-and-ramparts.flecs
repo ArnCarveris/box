@@ -26,13 +26,13 @@ ground {
       ]}
       PathPoints: {points: [{0, 0}, {0.78, 0}, {0, 0}, {2.2, 0}, {0.8, 0}]}
     }
-    River river_2(width: 3.15, seed: 2) {
-      Path3D: {start: {7, -0.775, -16}, segments: [
-        {kind: PathCentripetal, end: {4.91, -0.775, -8}},
-        {kind: PathCentripetal, end: {4.54, -0.775, -2.27}},
-        {kind: PathCentripetal, end: {3.32, -0.775, 2}},
-        {kind: PathCentripetal, end: {4.1, -0.775, 8}},
-        {kind: PathCentripetal, end: {6, -0.775, 16}}
+    River river_2(depth: 0.775, width: 3.15, seed: 2) {
+      Path3D: {start: {7, 0, -16}, segments: [
+        {kind: PathCentripetal, end: {4.91, 0, -8}},
+        {kind: PathCentripetal, end: {4.54, 0, -2.27}},
+        {kind: PathCentripetal, end: {3.32, 0, 2}},
+        {kind: PathCentripetal, end: {4.1, 0, 8}},
+        {kind: PathCentripetal, end: {6, 0, 16}}
       ]}
       PathPoints: {points: [{0, 0}, {1.6, 0}, {0, 0}, {2.1, 0}, {4.75, 0}, {0, 0}]}
     }

@@ -79,12 +79,12 @@ ground {
     Lantern lantern_24(seed: 24) { Position: {-10.3, 0, -1.38} }
     Ivy ivy_25(seed: 25) { Position: {-14.2, 0, -1.45} }
     Ivy ivy_26(seed: 26) { Position: {4.1, 0, -5.1} }
-    Gable tower_32(footprint: pcg.rect(3.3, 3.3), form: RoofHip, width: 3.3, depth: 3.3, height: 5.14, rise: 3.2, bays: true, round: true, finish: brick, seed: 32) {
+    Gable tower_32(tower: true, footprint: pcg.rect(3.3, 3.3), masonry: true, form: RoofHip, width: 3.3, depth: 3.3, height: 5.14, rise: 3.2, bays: true, round: true, finish: brick, seed: 32) {
       Position: {-9.71, 0, -9.55}
       Window window_35(side: 0, u: 0.87, y: 2.38, id: 35)
       Dormer dormer_39(x: 0.13, z: 0.56, id: 39)
     }
-    Gable tower_44(footprint: pcg.rect(1.88, 1.88), form: RoofHip, width: 1.88, depth: 1.88, height: 2.14, rise: 1.45, round: true, finish: brick, seed: 44) {
+    Gable tower_44(tower: true, footprint: pcg.rect(1.88, 1.88), masonry: true, form: RoofHip, width: 1.88, depth: 1.88, height: 2.14, rise: 1.45, round: true, finish: brick, seed: 44) {
       Position: {-5.64, 2.22, -5.92}
       Window window_45(side: 0, u: 0, y: 1.14, id: 45)
     }

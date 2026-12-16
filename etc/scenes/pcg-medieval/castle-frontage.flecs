@@ -21,11 +21,11 @@ ground {
       Position: {-7.25, 0, -4.35}
       Rotation: {0, -1.5707963, 0}
     }
-    Gable tower_2(footprint: pcg.rect(2.56, 2.56), form: RoofHip, width: 2.56, depth: 2.56, height: 5.55, rise: 2.7, bays: true, round: true, finish: slate, seed: 2) {
+    Gable tower_2(tower: true, footprint: pcg.rect(2.56, 2.56), masonry: true, form: RoofHip, width: 2.56, depth: 2.56, height: 5.55, rise: 2.7, bays: true, round: true, finish: slate, seed: 2) {
       Position: {-4.65, 0, -3.05}
       Dormer dormer_3(x: 0.05, z: 0.67, id: 3)
     }
-    Gable tower_4(footprint: pcg.rect(2.84, 2.84), form: RoofHip, width: 2.84, depth: 2.84, height: 6.76, rise: 2.39, bays: true, round: true, finish: slate, seed: 4) { Position: {-1.31, 0, -6.46} }
+    Gable tower_4(tower: true, footprint: pcg.rect(2.84, 2.84), masonry: true, form: RoofHip, width: 2.84, depth: 2.84, height: 6.76, rise: 2.39, bays: true, round: true, finish: slate, seed: 4) { Position: {-1.31, 0, -6.46} }
     Rampart wall_5(width: 1, height: 4.34, seed: 5) {
       Path3D: {start: {-1, 0, -3.72}, segments: [
         {kind: PathCentripetal, end: {-7, 0, -4.1}}
@@ -47,11 +47,11 @@ ground {
       Position: {7.25, 0, -4.35}
       Rotation: {0, 1.5707963, 0}
     }
-    Gable tower_18(footprint: pcg.rect(2.56, 2.56), form: RoofHip, width: 2.56, depth: 2.56, height: 5.55, rise: 2.7, bays: true, round: true, finish: slate, seed: 18) {
+    Gable tower_18(tower: true, footprint: pcg.rect(2.56, 2.56), masonry: true, form: RoofHip, width: 2.56, depth: 2.56, height: 5.55, rise: 2.7, bays: true, round: true, finish: slate, seed: 18) {
       Position: {4.65, 0, -3.05}
       Dormer dormer_19(x: 0.05, z: 0.67, id: 19)
     }
-    Gable tower_20(footprint: pcg.rect(2.84, 2.84), form: RoofHip, width: 2.84, depth: 2.84, height: 6.76, rise: 2.39, bays: true, round: true, finish: slate, seed: 20) { Position: {1.31, 0, -6.46} }
+    Gable tower_20(tower: true, footprint: pcg.rect(2.84, 2.84), masonry: true, form: RoofHip, width: 2.84, depth: 2.84, height: 6.76, rise: 2.39, bays: true, round: true, finish: slate, seed: 20) { Position: {1.31, 0, -6.46} }
     Rampart wall_21(width: 1, height: 4.34, seed: 21) {
       Path3D: {start: {1, 0, -3.72}, segments: [
         {kind: PathCentripetal, end: {7, 0, -4.1}}
@@ -69,7 +69,7 @@ ground {
     FlowerBed flowerbed_30(seed: 30) { Position: {9.52, 0, -1.13} }
     Ivy ivy_31(seed: 31) { Position: {3.43, 0, -3.04} }
     Lantern lantern_32(seed: 32) { Position: {2.84, 0, -3.14} }
-    Gable tower_33(footprint: pcg.rect(4.24, 4.24), form: RoofHip, width: 4.24, depth: 4.24, height: 6.1, rise: 3.1, bays: true, finish: slate, seed: 33) {
+    Gable tower_33(tower: true, footprint: pcg.rect(4.24, 4.24), masonry: true, form: RoofHip, width: 4.24, depth: 4.24, height: 6.1, rise: 3.1, bays: true, finish: slate, seed: 33) {
       Position: {0, 0, -3.33}
       EntryDoor door_34(side: 0, u: 0.63, id: 34)
     }

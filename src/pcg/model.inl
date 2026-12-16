@@ -27,10 +27,15 @@ static void pcg_fn(
         RETURN(int32_t, box_pcg_pick(ARG(int32_t, 0), ARG(int32_t, 1)));
     case 5:
         RETURN(float, box_pcg_rand(ARG(float, 0), ARG(float, 1)));
-    case 6:
+    case 6: {
+        ecs_entity_t type = pcg_component(w, ARG(ecs_entity_t, 0), ecs_id(PcgSpan));
+        if (type) {
+            ecs_function_read(ctx, ARG(ecs_entity_t, 0), type);
+        }
         ecs_function_read(ctx, ARG(ecs_entity_t, 0), ecs_id(Path3D));
         ecs_function_read(ctx, ARG(ecs_entity_t, 0), ecs_id(PathPoints));
         RETURN(PcgSection, box_pcg_section(w, ARG(ecs_entity_t, 0), ARG(float, 1)));
+    }
     }
 #undef ARG
 #undef RETURN

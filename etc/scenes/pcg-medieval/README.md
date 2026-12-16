@@ -70,8 +70,8 @@ The Marches repeats 16 block designs. Each block contains instances of the kit's
 - Click **Clear scene** at the top to remove all editable objects and their attachments. The base terrain and lighting stay in place. Click **Undo** to restore everything in one step.
 - Drag the vertical slider below the build menu to change local solar time. The middle of the track is noon. The clock above it shows the current time.
 - Select an object to open the floating inspector. Click empty ground or press Escape to dismiss it. On smaller screens, scroll the build menu and inspector to reach the remaining controls.
-- Adjust roof sag and flare on houses, toggle plaster on stone façades, or change the building finish. Select a tree to resize its canopy or change its trunk height.
-- Pick a tool on the left. Click to place an object, or drag to draw a path, river, wall or fence. Hold Shift to draw a straight segment. Place doors and windows on a façade. Click a roof with Window to add a dormer.
+- Choose the roof in the building inspector, including an open top. Round towers have a conical roof option and a single width control. Adjust roof sag and flare, toggle plaster on stone façades, or change the building finish. Select a tree to resize its canopy or change its trunk height.
+- Pick a tool on the left. Click to place an object, or drag to draw a path, river, wall or fence. Hold Shift to draw a straight segment. The house and tower tools preview the building and its joins before you click. Place doors, windows, ivy and lanterns on a façade. Set the shape and inset of an opening in the inspector. Drag a window down to the ground to turn it into a door. Click a roof with Window to add a dormer.
 - Choose Select and click a surface to outline its owner and open its properties on the right. Drag the object to move it. Hold Shift to bypass building alignment. Drag doors, windows and chimneys along their host.
 - Use Move, Rotate or Scale in the inspector. Drag a colored axis to constrain movement or scaling, the center square for uniform scale, or the ring for rotation. Hold Shift to rotate in 15° increments. Q and E turn the selection by 5°.
 - Click a wall face, fence, path or river to edit its spline. Drag a handle to reshape it. Double-click the guide to insert a point, or choose Insert point and click once. Shift-drag a wall or fence handle to set its height. Use default clears that point's override and Flatten all clears every override.
@@ -79,7 +79,7 @@ The Marches repeats 16 block designs. Each block contains instances of the kit's
 - Right drag to orbit, middle drag or Shift and right drag to pan, and scroll to zoom. O changes projection. G toggles walking with WASD and Q or E for height. Escape returns to selection.
 - Click a spline handle and press Delete or Backspace to remove that point. The next point stays selected, or the preceding one if you removed the last point. A spline keeps at least two points. With no handle selected, Delete removes the whole object and its attachments.
 - Choose Door and click where a road passes through a wall. The opening gets a timber gate or a fitted door according to the wall height. The door follows the crossing as you edit the road. Low walls leave road and river crossings open.
-- While dragging a path, use the highlighted edges to see its new width and position. Terrain paint, crossings and vegetation update on release.
+- While dragging a path, follow its highlighted centerline and point handles. Terrain paint, crossings and vegetation update on release.
 - Ctrl or Command and Z undo the last edit. Add Shift to redo. Edits are in memory. Change the scene file to retain a layout.
 
 ## Building a scene

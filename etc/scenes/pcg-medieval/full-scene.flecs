@@ -51,38 +51,38 @@ ground {
     box.terrain.Rectangle: {size: {64, 44}}
     pcg.Area: {rule: town, seed: 31}
 
-    River river_1(width: 3.4, seed: 1, bank: pathBiome) {
-      Path3D: {start: {-32, -0.415, 4}, closed: false, segments: [
-        {kind: PathCentripetal, end: {-27, -0.525, 4.3}},
-        {kind: PathCentripetal, end: {-23, -0.505, 5}},
-        {kind: PathCentripetal, end: {-16, -0.895, 6}},
-        {kind: PathCentripetal, end: {-6, -1.375, 5}},
-        {kind: PathCentripetal, end: {1, -1.525, 5.6}},
-        {kind: PathCentripetal, end: {8, -1.125, 6}},
-        {kind: PathCentripetal, end: {15, -0.855, 5}},
-        {kind: PathCentripetal, end: {20, -0.625, 4.5}},
-        {kind: PathCentripetal, end: {24, -0.405, 5}},
-        {kind: PathCentripetal, end: {32, -0.845, 7}}
+    River river_1(depth: 0.415, width: 3.4, seed: 1, bank: pathBiome) {
+      Path3D: {start: {-32, 0, 4}, closed: false, segments: [
+        {kind: PathCentripetal, end: {-27, -0.11, 4.3}},
+        {kind: PathCentripetal, end: {-23, -0.09, 5}},
+        {kind: PathCentripetal, end: {-16, -0.48, 6}},
+        {kind: PathCentripetal, end: {-6, -0.96, 5}},
+        {kind: PathCentripetal, end: {1, -1.11, 5.6}},
+        {kind: PathCentripetal, end: {8, -0.71, 6}},
+        {kind: PathCentripetal, end: {15, -0.44, 5}},
+        {kind: PathCentripetal, end: {20, -0.21, 4.5}},
+        {kind: PathCentripetal, end: {24, 0.01, 5}},
+        {kind: PathCentripetal, end: {32, -0.43, 7}}
       ]}
       PathPoints: {points: [{1.6, 0}, {1.75, 0}, {1.82, 0}, {3, 0}, {4.6, 0}, {5.1, 0}, {3.6, 0}, {2.9, 0}, {2.1, 0}, {1.65, 0}, {2.8, 0}]}
     }
-    River river_2(width: 1.55, seed: 2, bank: pathBiome) {
-      Path3D: {start: {18, -0.595, -22}, closed: false, segments: [
-        {kind: PathCentripetal, end: {16, -0.825, -15}},
-        {kind: PathCentripetal, end: {15, -0.985, -8}},
-        {kind: PathCentripetal, end: {15, -1.225, -6}},
-        {kind: PathCentripetal, end: {15, -0.465, -2}},
-        {kind: PathCentripetal, end: {14, -0.595, 1}},
-        {kind: PathCentripetal, end: {15, -0.595, 5}}
+    River river_2(depth: 0.595, width: 1.55, seed: 2, bank: pathBiome) {
+      Path3D: {start: {18, 0, -22}, closed: false, segments: [
+        {kind: PathCentripetal, end: {16, -0.23, -15}},
+        {kind: PathCentripetal, end: {15, -0.39, -8}},
+        {kind: PathCentripetal, end: {15, -0.63, -6}},
+        {kind: PathCentripetal, end: {15, 0.13, -2}},
+        {kind: PathCentripetal, end: {14, 0, 1}},
+        {kind: PathCentripetal, end: {15, 0, 5}}
       ]}
       PathPoints: {points: [{0, 0}, {2.6, 0}, {1.65, 0}, {2.65, 0}, {1.45, 0}, {0, 0}, {0, 0}]}
     }
-    River river_3(width: 1.35, seed: 3, bank: pathBiome) {
-      Path3D: {start: {-16, -0.505, 6}, closed: false, segments: [
-        {kind: PathCentripetal, end: {-15, -0.505, 10}},
-        {kind: PathCentripetal, end: {-16, -0.345, 14}},
-        {kind: PathCentripetal, end: {-15, -0.505, 18}},
-        {kind: PathCentripetal, end: {-12, -0.695, 22}}
+    River river_3(depth: 0.505, width: 1.35, seed: 3, bank: pathBiome) {
+      Path3D: {start: {-16, 0, 6}, closed: false, segments: [
+        {kind: PathCentripetal, end: {-15, 0, 10}},
+        {kind: PathCentripetal, end: {-16, 0.16, 14}},
+        {kind: PathCentripetal, end: {-15, 0, 18}},
+        {kind: PathCentripetal, end: {-12, -0.19, 22}}
       ]}
       PathPoints: {points: [{0, 0}, {0, 0}, {1.2, 0}, {0, 0}, {2.4, 0}]}
     }
@@ -312,12 +312,12 @@ ground {
       Window window_240(side: 0, u: 0.2, y: 2.6, id: 240)
       Dormer dormer_260(x: 0.33, z: 0.68, id: 260)
     }
-    Gable tower_101(footprint: pcg.rect(3.45, 3.45), width: 3.45, depth: 3.45, form: RoofHip, round: true, height: 7.4, rise: 3.7, masonry: true, bays: true, finish: pine, seed: 101) {
+    Gable tower_101(tower: true, footprint: pcg.rect(3.45, 3.45), width: 3.45, depth: 3.45, form: RoofHip, round: true, height: 7.4, rise: 3.7, masonry: true, bays: true, finish: pine, seed: 101) {
       Position: {-9, 1.18, -16.6}
       Window window_241(side: 0, u: 0.03, y: 4.6, id: 241)
       Dormer dormer_261(x: 0.33, z: 0.68, id: 261)
     }
-    Gable tower_102(footprint: pcg.rect(2.8, 2.8), width: 2.8, depth: 2.8, form: RoofHip, height: 6.4, rise: 3.1, gallery: true, masonry: true, finish: pine, seed: 102) {
+    Gable tower_102(tower: true, footprint: pcg.rect(2.8, 2.8), width: 2.8, depth: 2.8, form: RoofHip, height: 6.4, rise: 3.1, gallery: true, masonry: true, finish: pine, seed: 102) {
       Position: {-3.1, 1.18, -15.3}
       Window window_242(side: 0, u: 0.5, y: 3.7, id: 242)
     }
@@ -330,18 +330,18 @@ ground {
       Window window_237(side: 0, u: 0.66, y: 2.99, id: 237)
       Chimney chimney_270(u: 0.86, id: 270)
     }
-    Gable tower_104(footprint: pcg.rect(3.9, 3.9), width: 3.9, depth: 3.9, form: RoofHip, height: 4.9, rise: 3.2, open: true, masonry: true, finish: slate, seed: 104) {
+    Gable tower_104(tower: true, footprint: pcg.rect(3.9, 3.9), width: 3.9, depth: 3.9, form: RoofHip, height: 4.9, rise: 3.2, open: true, masonry: true, finish: slate, seed: 104) {
       Position: {1, 0, -16}
       Rotation: {0, -0.139626, 0}
     }
-    Gable tower_105(footprint: pcg.rect(3.15, 3.15), width: 3.15, depth: 3.15, form: RoofHip, round: true, height: 5.4, rise: 2.6, masonry: true, bays: true, finish: pine, seed: 105) {
+    Gable tower_105(tower: true, footprint: pcg.rect(3.15, 3.15), width: 3.15, depth: 3.15, form: RoofHip, round: true, height: 5.4, rise: 2.6, masonry: true, bays: true, finish: pine, seed: 105) {
       Position: {10.8, 0, -16.7}
     }
-    Gable tower_106(footprint: pcg.rect(3.1, 3.1), width: 3.1, depth: 3.1, form: RoofHip, height: 4.9, rise: 2.4, masonry: true, bays: true, finish: pine, seed: 106) {
+    Gable tower_106(tower: true, footprint: pcg.rect(3.1, 3.1), width: 3.1, depth: 3.1, form: RoofHip, height: 4.9, rise: 2.4, masonry: true, bays: true, finish: pine, seed: 106) {
       Position: {-18.9, 0, -12}
       Window window_243(side: 0, u: 0.5, y: 2.4, id: 243)
     }
-    Gable tower_107(footprint: pcg.rect(3.7, 3.7), width: 3.7, depth: 3.7, form: RoofHip, height: 3.2, rise: 2.7, flare: true, gallery: true, timber: true, finish: brick, seed: 107) {
+    Gable tower_107(tower: true, footprint: pcg.rect(3.7, 3.7), width: 3.7, depth: 3.7, form: RoofHip, height: 3.2, rise: 2.7, flare: true, gallery: true, timber: true, finish: brick, seed: 107) {
       Position: {-22, 1.54, -16.6}
       Rotation: {0, -0.20944, 0}
     }
@@ -360,7 +360,7 @@ ground {
       Window window_245(side: 1, u: 0.47, y: 2.4, id: 245)
       Chimney chimney_272(u: 0.86, id: 272)
     }
-    Gable tower_112(footprint: pcg.rect(1.76, 1.76), width: 1.76, depth: 1.76, form: RoofHip, round: true, height: 2.12, rise: 1.52, finish: brick, seed: 112) {
+    Gable tower_112(tower: true, footprint: pcg.rect(1.76, 1.76), width: 1.76, depth: 1.76, masonry: true, form: RoofHip, round: true, height: 2.12, rise: 1.52, finish: brick, seed: 112) {
       Position: {-10.6, 2.28, -4.6}
       Window window_246(side: 0, u: 0, y: 1.18, id: 246)
     }
@@ -377,7 +377,7 @@ ground {
       Window window_248(side: 3, u: 0.5, y: 2.62, id: 248)
       Window window_249(side: 1, u: 0.5, y: 2.6, id: 249)
     }
-    Gable tower_115(footprint: pcg.rect(1.72, 1.72), width: 1.72, depth: 1.72, form: RoofHip, round: true, height: 0.38, rise: 1.62, flare: true, gallery: true, finish: pine, seed: 115) {
+    Gable tower_115(tower: true, footprint: pcg.rect(1.72, 1.72), width: 1.72, depth: 1.72, masonry: true, form: RoofHip, round: true, height: 0.38, rise: 1.62, flare: true, gallery: true, finish: pine, seed: 115) {
       Position: {4, 6.35, -6.75}
     }
     Gable house_116(footprint: pcg.rect(2.75, 3.64), width: 2.75, depth: 3.64, height: 3.52, rise: 2.1, masonry: true, rendered: true, finish: brick, seed: 116) {
@@ -399,7 +399,7 @@ ground {
       Window window_252(side: 0, u: 0.32, y: 1.42, id: 252)
       Chimney chimney_274(u: 0.86, id: 274)
     }
-    Gable tower_119(footprint: pcg.rect(2.28, 2.28), width: 2.28, depth: 2.28, form: RoofHip, round: true, height: 0.46, rise: 1.8, flare: true, gallery: true, finish: ochre, seed: 119) {
+    Gable tower_119(tower: true, footprint: pcg.rect(2.28, 2.28), width: 2.28, depth: 2.28, masonry: true, form: RoofHip, round: true, height: 0.46, rise: 1.8, flare: true, gallery: true, finish: ochre, seed: 119) {
       Position: {1.2, 0, -2.12}
     }
     Gable house_120(footprint: pcg.rect(4, 3.6), width: 4, depth: 3.6, height: 3.14, rise: 1.91, sag: 0.19, bays: true, finish: moss, seed: 120) {
@@ -429,7 +429,7 @@ ground {
       Dormer dormer_265(x: 0.33, z: 0.68, id: 265)
       Chimney chimney_276(u: 0.86, id: 276)
     }
-    Gable tower_124(footprint: pcg.rect(2.8, 2.8), width: 2.8, depth: 2.8, form: RoofHip, round: true, height: 4.78, rise: 2.38, gallery: true, finish: brick, seed: 124) {
+    Gable tower_124(tower: true, footprint: pcg.rect(2.8, 2.8), width: 2.8, depth: 2.8, masonry: true, form: RoofHip, round: true, height: 4.78, rise: 2.38, gallery: true, finish: brick, seed: 124) {
       Position: {28.8, 0, -9.1}
       Window window_255(side: 0, u: 0.84, y: 2.3, id: 255)
     }
@@ -439,19 +439,19 @@ ground {
       EntryDoor door_213(side: 0, u: 0.5, auto: false, style: ArchPointed, inset: 0.08, id: 213)
       Chimney chimney_277(u: 0.86, id: 277)
     }
-    Gable tower_126(footprint: pcg.rect(3.55, 3.55), width: 3.55, depth: 3.55, form: RoofHip, height: 3.71, rise: 2.3, flare: true, open: true, timber: true, finish: pine, seed: 126) {
+    Gable tower_126(tower: true, footprint: pcg.rect(3.55, 3.55), width: 3.55, depth: 3.55, form: RoofHip, height: 3.71, rise: 2.3, flare: true, open: true, timber: true, finish: pine, seed: 126) {
       Position: {29, 0, -17.3}
       Rotation: {0, -0.279253, 0}
     }
-    Gable tower_127(footprint: pcg.rect(2.82, 2.82), width: 2.82, depth: 2.82, form: RoofHip, height: 2.82, rise: 1.75, timber: true, bays: true, finish: honey, seed: 127) {
+    Gable tower_127(tower: true, footprint: pcg.rect(2.82, 2.82), width: 2.82, depth: 2.82, form: RoofHip, height: 2.82, rise: 1.75, timber: true, bays: true, finish: honey, seed: 127) {
       Position: {13, 0, -9.05}
       Rotation: {0, 0.15708, 0}
       EntryDoor door_214(side: 2, u: 0.5, auto: false, style: ArchFlat, inset: 0.08, id: 214)
     }
-    Gable tower_128(footprint: pcg.rect(2.45, 2.45), width: 2.45, depth: 2.45, form: RoofHip, round: true, height: 4.1, rise: 2.3, masonry: true, bays: true, finish: pine, seed: 128) {
+    Gable tower_128(tower: true, footprint: pcg.rect(2.45, 2.45), width: 2.45, depth: 2.45, form: RoofHip, round: true, height: 4.1, rise: 2.3, masonry: true, bays: true, finish: pine, seed: 128) {
       Position: {27, 0, 2}
     }
-    Gable tower_129(footprint: pcg.rect(2.12, 2.12), width: 2.12, depth: 2.12, form: RoofHip, round: true, height: 3.35, rise: 1.9, masonry: true, bays: true, finish: pine, seed: 129) {
+    Gable tower_129(tower: true, footprint: pcg.rect(2.12, 2.12), width: 2.12, depth: 2.12, form: RoofHip, round: true, height: 3.35, rise: 1.9, masonry: true, bays: true, finish: pine, seed: 129) {
       Position: {21, 0, 8}
     }
     Gable house_130(footprint: pcg.rect(4.1, 3.3), width: 4.1, depth: 3.3, height: 2.47, rise: 1.82, sag: 0.17, bays: true, finish: ochre, seed: 130) {
@@ -490,7 +490,7 @@ ground {
       Dormer dormer_268(x: 0.33, z: 0.68, id: 268)
       Chimney chimney_280(u: 0.86, id: 280)
     }
-    Gable tower_135(footprint: pcg.rect(3.3, 3.3), width: 3.3, depth: 3.3, form: RoofHip, round: true, height: 0.57, rise: 2.31, flare: true, gallery: true, finish: pine, seed: 135) {
+    Gable tower_135(tower: true, footprint: pcg.rect(3.3, 3.3), width: 3.3, depth: 3.3, masonry: true, form: RoofHip, round: true, height: 0.57, rise: 2.31, flare: true, gallery: true, finish: pine, seed: 135) {
       Position: {15, 0.74, 18.62}
     }
     Gable house_136(footprint: pcg.rect(3.92, 3.21), width: 3.92, depth: 3.21, height: 2.65, rise: 1.89, sag: 0.2, bays: true, finish: brick, seed: 136) {

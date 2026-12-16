@@ -42,7 +42,7 @@ ground {
       Window window_3(side: 0, u: 0.45, y: 1.94, id: 3)
       Window window_122(side: 3, u: 0.68, y: 2.71, id: 122)
     }
-    Gable tower_4(footprint: pcg.rect(1.84, 1.84), form: RoofHip, width: 1.84, depth: 1.84, height: 2.17, rise: 1.61, rendered: true, round: true, finish: honey, seed: 4) {
+    Gable tower_4(tower: true, footprint: pcg.rect(1.84, 1.84), masonry: true, form: RoofHip, width: 1.84, depth: 1.84, height: 2.17, rise: 1.61, rendered: true, round: true, finish: honey, seed: 4) {
       Position: {1.47, 4.3, -2.69}
       Window window_5(side: 0, u: 0.94, y: 1.15, id: 5)
     }

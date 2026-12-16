@@ -160,18 +160,35 @@ static bool pcg_avoids(ecs_world_t *w, pcg_claim_t *x, const ecs_vec_t *bounds)
         if (!(c->avoid & (s->path ? AvoidStreets : AvoidVolumes))) {
             continue;
         }
-        float r = half + c->size[2] * 0.5f + (s->path ? s->width : 0);
+        float width = half + (s->path ? 0 : c->pad[0]);
+        float depth = c->size[2] * 0.5f;
+        float r = width + depth + (s->path ? s->width : s->overhang);
         if (p.x + r < s->minx || p.x - r > s->maxx || p.z + r < s->minz || p.z - r > s->maxz ||
             pcg_under(w, x->e, s->e) || pcg_under(w, s->e, x->e)) {
             continue;
         }
         for (int j = -1; j <= 1; j++) {
-            pcg_pose_t at = pcg_transform(p, (pcg_pose_t){ .x = half * j });
+            pcg_pose_t at = pcg_transform(p, (pcg_pose_t){ .x = width * j });
             PcgNear q = pcg_near_shape(w, s, at.x, at.z);
-            if (q.distance < c->size[2] / 2 &&
-                (s->path || (p.y + c->size[1] / 2 > q.bottom &&
-                 p.y - c->size[1] / 2 < q.top + pcg_roof_surface(w, s->e, at.x, at.z)))) {
+            if (q.distance >= depth + s->overhang) {
+                continue;
+            }
+            if (s->path) {
                 return false;
+            }
+            float bottom = p.y - c->size[1] / 2, top = p.y + c->size[1] / 2;
+            if (q.distance < depth && top > q.bottom && bottom < q.top) {
+                return false;
+            }
+            const Shell *shell = ecs_get(w, s->e, Shell);
+            const Roof *roof = shell && shell->roof && ecs_is_alive(w, shell->roof)
+                ? ecs_get(w, shell->roof, Roof) : NULL;
+            if (roof) {
+                float surface = q.top + pcg_roof_surface(w, s->e, at.x, at.z);
+                float low = q.distance < depth ? q.bottom : surface;
+                if (top > low && bottom < surface + roof->thickness) {
+                    return false;
+                }
             }
         }
     }
@@ -187,8 +204,13 @@ static void pcg_bounds(ecs_world_t *w, ecs_vec_t *out, ecs_entity_t type)
             (!ecs_has(w, e, Path3D) || ecs_has(w, e, TerrainWater))) {
             continue;
         }
-        *ecs_vec_append_t(NULL, out, pcg_shape_t) = pcg_shape(
+        pcg_shape_t *shape = ecs_vec_append_t(NULL, out, pcg_shape_t);
+        *shape = pcg_shape(
             w, e, pcg_component(w, e, type == ecs_id(TerrainArea) ? ecs_id(PcgSpan) : type));
+        const Shell *shell = ecs_get(w, e, Shell);
+        const Roof *roof = shell && shell->roof && ecs_is_alive(w, shell->roof)
+            ? ecs_get(w, shell->roof, Roof) : NULL;
+        shape->overhang = roof ? fmaxf(0, roof->overhang) : 0;
     }
     ecs_vec_fini_t(NULL, &list, ecs_entity_t);
 }

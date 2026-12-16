@@ -113,6 +113,7 @@ static int box_cut_record(ecs_world_t *w, ecs_entity_t shape, const Cutout *cut,
         }
         float rise = frame && frame->rise > 0
                          ? frame->rise
+                         : panel && panel->rise > 0 ? panel->rise
                          : (size[0] - border) * (style == ArchPointed ? 1.73205f : 1);
         if (inner && frame) {
             size[0] -= border;

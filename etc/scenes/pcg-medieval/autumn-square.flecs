@@ -59,7 +59,7 @@ ground {
       EntryDoor door_15(side: 0, u: 0.5, id: 15)
       Dormer dormer_16(x: 0.26, z: 0.61, id: 16)
     }
-    Gable tower_17(footprint: pcg.rect(3.21, 3.21), form: RoofHip, width: 3.21, depth: 3.21, height: 2.52, rise: 2.38, bays: true, timber: true, finish: slate, seed: 17) {
+    Gable tower_17(tower: true, footprint: pcg.rect(3.21, 3.21), form: RoofHip, width: 3.21, depth: 3.21, height: 2.52, rise: 2.38, bays: true, timber: true, finish: slate, seed: 17) {
       Position: {-1.7, 2.91, -2.42}
       Dormer dormer_18(x: 0, z: 0.53, id: 18)
     }
@@ -87,7 +87,7 @@ ground {
     FlowerBed flowerbed_25(seed: 25) { Position: {2.9, 0, -2.95} }
     FlowerBed flowerbed_26(seed: 26) { Position: {5, 0, 0.92} }
     FlowerBed flowerbed_27(seed: 27) { Position: {7, 0, 1.03} }
-    Gable tower_28(footprint: pcg.rect(2.85, 2.85), form: RoofHip, width: 2.85, depth: 2.85, height: 2.91, rise: 0, masonry: true, finish: slate, seed: 28) {
+    Gable tower_28(tower: true, footprint: pcg.rect(2.85, 2.85), form: RoofHip, width: 2.85, depth: 2.85, height: 2.91, rise: 0, masonry: true, finish: slate, seed: 28) {
       Position: {-1.7, 0, -2.42}
       Window window_29(u: 0.59, y: 1.7, id: 29)
     }

@@ -678,7 +678,8 @@ static void box_arch_panel_key(
     key->f[1] = glm_max(end, start + q);
     key->i[2] = (int32_t)scaled;
     if (style != ArchFlat) {
-        float rise = (scaled / BOX_ARCH_ASPECT_SCALE) * box_arch_rises[style];
+        float rise = v->rise > 0 && v->y > 0 ? v->rise / v->y :
+            (scaled / BOX_ARCH_ASPECT_SCALE) * box_arch_rises[style];
         key->f[2] = glm_clamp(box_shape_quantize(rise), q, 1.0f);
     }
 }

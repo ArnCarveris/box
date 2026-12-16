@@ -23,9 +23,9 @@ ground {
       EntryDoor door_2(side: 1, u: 0.45, id: 2)
       Chimney chimney_3(u: 0.68, across: 0.83, id: 3)
     }
-    Gable tower_4(footprint: pcg.rect(1.63, 1.63), form: RoofHip, width: 1.63, depth: 1.63, height: 0.34, rise: 1.59, gallery: true, round: true, finish: ochre, seed: 4) { Position: {-1.54, 5.16, -4.5} }
-    Gable tower_5(footprint: pcg.rect(3.26, 3.26), form: RoofHip, width: 3.26, depth: 3.26, height: 0.48, rise: 1.55, flare: true, gallery: true, round: true, finish: ochre, seed: 5) { Position: {-5.75, 0, -2.1} }
-    Gable tower_6(footprint: pcg.rect(2.87, 2.87), form: RoofHip, width: 2.87, depth: 2.87, height: 5.65, rise: 2.58, flare: true, bays: true, gallery: true, round: true, finish: slate, seed: 6) { Position: {5.16, 0, -6.44} }
+    Gable tower_4(tower: true, footprint: pcg.rect(1.63, 1.63), masonry: true, form: RoofHip, width: 1.63, depth: 1.63, height: 0.34, rise: 1.59, gallery: true, round: true, finish: ochre, seed: 4) { Position: {-1.54, 5.16, -4.5} }
+    Gable tower_5(tower: true, footprint: pcg.rect(3.26, 3.26), masonry: true, form: RoofHip, width: 3.26, depth: 3.26, height: 0.48, rise: 1.55, flare: true, gallery: true, round: true, finish: ochre, seed: 5) { Position: {-5.75, 0, -2.1} }
+    Gable tower_6(tower: true, footprint: pcg.rect(2.87, 2.87), masonry: true, form: RoofHip, width: 2.87, depth: 2.87, height: 5.65, rise: 2.58, flare: true, bays: true, gallery: true, round: true, finish: slate, seed: 6) { Position: {5.16, 0, -6.44} }
     Gable house_7(footprint: pcg.rect(3.46, 3.27), width: 3.46, depth: 3.27, height: 2.24, rise: 2.53, finish: slate, seed: 7) {
       Position: {4.13, 0, -2.75}
       Rotation: {0, 1.5707963, 0}

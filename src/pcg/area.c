@@ -522,6 +522,16 @@ static void box_pcg_area_inputs(
     h = box_hash_bytes(h, &a->link, ECS_SIZEOF(uint64_t));
     h = box_hash_bytes(h, &shape, ECS_SIZEOF(ecs_entity_t));
     h = box_pcg_shape_hash(&a->shape, h);
+    if (shape && ecs_has(world, shape, Path3D)) {
+        ecs_entity_t type = pcg_component(world, shape, ecs_id(PcgSpan));
+        if (type) {
+            float section[] = {pcg_float(world, shape, type, "width"),
+                pcg_float(world, shape, type, "height")};
+            h = box_hash_bytes(h, section, sizeof(section));
+            h = box_hash_bytes(h, &sh, sizeof(sh));
+        }
+    }
+
     h = box_hash_bytes(h, &a->ground, ECS_SIZEOF(ecs_entity_t));
     h = box_hash_bytes(h, &a->roads, ECS_SIZEOF(uint64_t));
     h = box_hash_bytes(h, t.position, ECS_SIZEOF(dvec3));

@@ -270,18 +270,39 @@ static void primitive_cloth(const box_shape_input_t *in, const box_shape_key_t *
     int n = c->columns > 0 ? glm_min(c->columns, 256) : 10;
     int rows = c->rows > 0 ? glm_min(c->rows, 256) : 8;
     (void)key;
-    for (int i = 0; i < n; i++) {
-        for (int j = 0; j < rows; j++) {
-            vec3 pts[4];
-            for (int k = 0; k < 4; k++) {
-                float u = (float)(i + (k == 1 || k == 2)) / n, v = (float)(j + (k < 2)) / rows;
-                pts[k][0] = (u - 0.5f) * c->width;
-                pts[k][1] = -v * (c->height + c->point * (1 - fabsf(2 * u - 1)));
-                pts[k][2] =
-                    c->fold * sinf(GLM_PI * u) + c->wave * v * sinf(7 * u + 4 * v + c->seed);
+    for (int side = 0; side < 2; side++) {
+        int start = m->vertex_count;
+        for (int j = 0; j <= rows; j++) {
+            float v = (float)j / rows;
+            for (int i = 0; i <= n; i++) {
+                float u = (float)i / n;
+                float hem = c->height + c->point * (1 - fabsf(2 * u - 1));
+                float phase = 7 * u + 4 * v + c->seed;
+                vec3 point = {(u - 0.5f) * c->width, -v * hem,
+                    c->fold * sinf(GLM_PI * u) + c->wave * v * sinf(phase)};
+                vec3 du = {c->width, -2 * v * c->point * ((u < 0.5f) - (u > 0.5f)),
+                    c->fold * GLM_PI * cosf(GLM_PI * u) + 7 * c->wave * v * cosf(phase)};
+                vec3 dv = {0, -hem, c->wave * (sinf(phase) + 4 * v * cosf(phase))};
+                vec3 normal;
+                glm_vec3_crossn(dv, du, normal);
+                if (side) {
+                    glm_vec3_negate(normal);
+                }
+                int index = box_mesh_vertex(m, point, normal, u, v);
+                if (c->wind) {
+                    vec4 data, parent, ancestors;
+                    box_wind_sway_vertex(data, parent, ancestors, (vec3){0}, 0, v, NULL, NULL);
+                    box_mesh_vertex_data(m, index, data, GLM_VEC4_ZERO);
+                }
+                if (i && j) {
+                    int d = start + j * (n + 1) + i;
+                    int a = d - n - 2;
+                    int b = side ? a + 1 : d - 1;
+                    int cidx = side ? d - 1 : a + 1;
+                    box_mesh_triangle(m, a, b, d);
+                    box_mesh_triangle(m, a, d, cidx);
+                }
             }
-            primitive_face(m, pts[0], pts[1], pts[2], pts[3], (rgb){ 0 });
-            primitive_face(m, pts[3], pts[2], pts[1], pts[0], (rgb){ 0 });
         }
     }
 }

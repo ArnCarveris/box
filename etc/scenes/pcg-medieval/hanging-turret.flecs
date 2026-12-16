@@ -23,7 +23,7 @@ ground {
       EntryDoor door_2(side: 3, u: 0.4, id: 2)
       Window window_3(side: 0, u: 0.45, y: 1.94, id: 3)
     }
-    Gable tower_4(footprint: pcg.rect(1.84, 1.84), form: RoofHip, width: 1.84, depth: 1.84, height: 2.17, rise: 1.61, round: true, finish: brick, seed: 4) {
+    Gable tower_4(tower: true, footprint: pcg.rect(1.84, 1.84), masonry: true, form: RoofHip, width: 1.84, depth: 1.84, height: 2.17, rise: 1.61, round: true, finish: brick, seed: 4) {
       Position: {2.03, 2.24, -2.69}
       Window window_5(side: 0, u: 0.94, y: 1.15, id: 5)
     }
