@@ -15,17 +15,42 @@ struct Outline {
 
 @group(0) @binding(1) var mask: texture_2d<f32>;
 
+@group(0) @binding(2) var tiles: texture_2d<f32>;
+
+const tile_size = 16;
+
+@fragment fn fs_tiles(f: FullscreenOut) -> @location(0) f32 {
+    let start = vec2i(f.pos.xy) * tile_size;
+    let end = min(start + vec2i(tile_size), vec2i(textureDimensions(mask)));
+    for (var y = start.y; y < end.y; y++) {
+        for (var x = start.x; x < end.x; x++) {
+            if (textureLoad(mask, vec2i(x, y), 0).r > 0.5) {
+                return 1.0;
+            }
+        }
+    }
+    return 0.0;
+}
+
 // A pixel outside the shape is on the line when a pixel of the shape is within the width, with
 // an edge one pixel wide that fades out between the width and one pixel past it.
 @fragment fn fs(f: FullscreenOut) -> @location(0) vec4f {
     let p = vec2i(f.pos.xy);
     let size = vec2i(textureDimensions(mask));
+    let reach = i32(outline.params.z);
+    let lo = max(p - vec2i(reach), vec2i(0)) / tile_size;
+    let hi = min(p + vec2i(reach), size - vec2i(1)) / tile_size;
+    if (textureLoad(tiles, lo, 0).r == 0.0 &&
+        textureLoad(tiles, hi, 0).r == 0.0 &&
+        textureLoad(tiles, vec2i(lo.x, hi.y), 0).r == 0.0 &&
+        textureLoad(tiles, vec2i(hi.x, lo.y), 0).r == 0.0) {
+        discard;
+    }
     if (textureLoad(mask, p, 0).r > 0.5) {
         discard;
     }
 
     let width = outline.params.x;
-    let reach = i32(outline.params.z);
     var nearest = width + 1.0;
     var front = 0.0;
     var current = 0.0;
