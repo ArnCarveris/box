@@ -102,9 +102,10 @@ template CargoShipHatchButton {
   }
 }
 
-// A cargo hatch (fore or aft) of width by length: the opening (a VisPortal into the hold, seen
-// through while hatch_state says so) with the coaming round it, 1.1 m high, and the covers on it,
-// and the button on the coaming's port side near the after end
+// A cargo hatch (fore or aft) of width by length: the opening in the deck into the hold, the well
+// inside the coaming round it, 1.1 m high, the opening on the coaming into the well (seen through
+// while hatch_state says so) and the covers on it, and the button on the coaming's port side near
+// the after end
 template CargoShipHatch {
   prop width: f32 = 10           // Across the ship
   prop length: f32 = 14          // Along it
@@ -116,30 +117,47 @@ template CargoShipHatch {
   const fold: f32 = open ? 1.3 : 0.0
   const side: f32 = width / 2 + 0.15
   const end: f32 = length / 2 + 0.15
+  const half_width: f32 = width / 2
+  const half_length: f32 = length / 2
 
-  // The opening and what is round it and over it, which the portal owns, so that the hold
-  // sees them too while the covers are shut
+  // The well under the shut covers, an area lit like the hold, so that the coaming and the
+  // undersides of the covers the hold sees are not lit as the outdoors
+  well {
+    VisArea: {
+      shape: [{-half_width, -half_length}, {half_width, -half_length},
+        {half_width, half_length}, {-half_width, half_length}],
+      height: 1.1, ambient: {0.008, 0.008, 0.01}, no_terrain: true, no_nav: true
+    }
+  }
+
+  // The opening in the deck between the hold and the well, always open
+  deck_opening {
+    VisPortal: {kind: Hatch, size: {width, length}, normal: {0, 1, 0}}
+  }
+
+  // The opening on the coaming and what is round it and over it, which the portal owns, so that
+  // the well and the hold see them too while the covers are shut
   opening {
-    Position: {0, 0, 0}
+    Position: {0, 1.1, 0}
     VisPortal: {kind: Hatch, size: {width, length}, normal: {0, 1, 0}, open: seen ? 1.0 : 0.0}
 
     coaming_port : CargoShipMat_hull {
-      Position: {-side, 0.55, 0}
+      Position: {-side, -0.55, 0}
       Box: {0.3, 1.1, length + 0.6}
     }
 
     coaming_starboard : CargoShipMat_hull {
-      Position: {side, 0.55, 0}
+      Position: {side, -0.55, 0}
       Box: {0.3, 1.1, length + 0.6}
     }
 
     coaming_aft : CargoShipMat_hull {
-      Position: {0, 0.55, -end}
+      Position: {0, -0.55, -end}
       Box: {width, 1.1, 0.3}
     }
 
     coaming_fore : CargoShipMat_hull {
-      Position: {0, 0.55, end}
+      Position: {0, -0.55, end}
       Box: {width, 1.1, 0.3}
     }
 
@@ -150,7 +168,7 @@ template CargoShipHatch {
       const s: f32 = i * 2 - 1
 
       "fold_{i}" {
-        Position: {0, 1.2, s * length / 2}
+        Position: {0, 0.1, s * length / 2}
         Rotation: {s * fold, 0, 0}
         Transition: [Rotation: {duration: cargo_ship_fold_time, timing_function: EaseInOut}]
 

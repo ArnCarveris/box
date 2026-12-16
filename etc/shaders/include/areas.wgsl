@@ -1,8 +1,8 @@
 // Areas of a portal-room scene as a view sees them (box_portal_shade_pack, src/portal/shading.c):
 // a fragment takes the area whose box holds it, a little off its surface along its geometric
-// normal, so the inner face of a wall belongs to the room and the outer one to the outdoors; the
-// terrain is always outdoors (area_outdoors). The
-// area sets the ambient (ambient_area), which lights reach the fragment (area_lights: those of
+// normal, so the inner face of a wall belongs to the room and the outer one to the outdoors, and
+// an outdoor surface that faces an open portal of the outdoors close by takes the area behind it
+// (area_facing); the terrain is always outdoors (area_outdoors). The area sets the ambient (ambient_area), which lights reach the fragment (area_lights: those of
 // its own area directly, those of the areas behind its open portals and the sun only along rays
 // through the openings, area_through and area_sun) and the fog of the air the view ray crosses
 // on its way to the eye, split at the portals the area is seen through (area_fog). A view
@@ -25,6 +25,15 @@ const AREA_LINKS: u32 = 4u;
 
 // Distance off its surface along the geometric normal of the point whose area a fragment takes.
 const AREA_LOOKUP: f32 = 0.1;
+
+// Distance along its normal within which an outdoor fragment that faces an open portal of the
+// outdoors takes the area behind it, BOX_PORTAL_SHADE_FACING.
+const AREA_FACING: f32 = 4.0;
+
+// Least cosine between that normal and the direction into the area: a surface that only grazes
+// the opening, such as a cover folded up beside it, stays outdoors whole
+// (BOX_PORTAL_SHADE_FACING_COS).
+const AREA_FACING_COS: f32 = 0.7071;
 
 // Distance toward the sun at which it is traced as a point light, BOX_PORTAL_SUN_FAR.
 const AREA_SUN_FAR: f32 = 1000.0;
@@ -60,8 +69,37 @@ fn area_world(relative: vec3f) -> vec3f {
     return relative + (vec3f(o.whole) + o.rest);
 }
 
+// The area an outdoor point p faces into along n through an open portal of the outdoors within
+// AREA_FACING, 0 for none: the underside of a cover lifting off a hatch is lit as the hold below
+// it, not by the sky (box_portal_shade_area). The portals follow the records of the block.
+fn area_facing(p: vec3f, n: vec3f) -> i32 {
+    let header = area_block[0];
+    let at = u32(header.z) + AREA_RECORD * u32(header.y);
+    let room = select(0u, (AREA_BLOCK - 1u - at) / 3u, at < AREA_BLOCK);
+    let count = min(u32(area_block[min(at, AREA_BLOCK - 1u)].x), room);
+    var result = 0;
+    for (var i = 0u; i < count && result == 0; i++) {
+        let c = area_block[at + 1u + 3u * i];
+        let r = area_block[at + 2u + 3u * i];
+        let u = area_block[at + 3u + 3u * i].xyz;
+        let toward = normalize(cross(r.xyz, u)) * r.w;
+        let d = dot(n, toward);
+        let to_center = c.xyz - p;
+        let t = select(-1.0, dot(to_center, toward) / d, d > AREA_FACING_COS);
+        let hit = n * t - to_center;
+        if (t > 0.0 && t < AREA_FACING && abs(dot(hit, r.xyz)) <= dot(r.xyz, r.xyz) &&
+            abs(dot(hit, u)) <= dot(u, u))
+        {
+            result = i32(c.w);
+        }
+    }
+
+    return result;
+}
+
 // Find the area of a fragment at world, relative to the render origin, with the geometric
-// normal, for the area functions.
+// normal, for the area functions: the area whose box holds it, else the one it faces
+// (area_facing).
 fn area_fragment(relative: vec3f, geometric: vec3f) {
     fragment_area = -1;
     let header = area_block[0];
@@ -72,14 +110,20 @@ fn area_fragment(relative: vec3f, geometric: vec3f) {
     let p = area_world(relative) + geometric * AREA_LOOKUP;
     let boxes = min(u32(header.x), (AREA_BLOCK - 1u) / 2u);
     var area = 0;
+    var found = false;
     for (var i = 0u; i < boxes; i++) {
         let lo = area_block[1u + 2u * i];
         let hi = area_block[2u + 2u * i];
         let at = area_rest(p, u32(hi.w), boxes);
         if (all(at >= lo.xyz) && all(at <= hi.xyz)) {
             area = i32(lo.w);
+            found = true;
             break;
         }
+    }
+
+    if (!found) {
+        area = area_facing(area_world(relative), geometric);
     }
 
     fragment_area = area;
@@ -103,6 +147,12 @@ fn area_outdoors() {
 // Whether the fragment is in an area with an ambient of its own, which stands in for the sky.
 fn area_enclosed() -> bool {
     return fragment_area >= 0 && area_block[fragment_record].x >= 0.0;
+}
+
+// Whether the aerial perspective of the atmosphere hazes the fragment: not when it and the eye
+// (header w, 1 plus its area) are both in areas, whose air is not the outdoors'.
+fn area_aerial() -> bool {
+    return fragment_area <= 0 || area_block[0].w < 1.5;
 }
 
 // Ambient light of the fragment in a direction: that of its area, or the scene's ambient for

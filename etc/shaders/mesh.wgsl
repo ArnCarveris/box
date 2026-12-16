@@ -783,7 +783,7 @@ fn distortion_sharp(f: VertexOut) -> bool {
 fn transmission(f: VertexOut, s: Surface, v: vec3f, reflected: Lit) -> vec4f {
     var ap = vec4f(0.0, 0.0, 0.0, 1.0);
 #ifdef BOX_AERIAL
-    if (view.aerial.w > 0.0) {
+    if (view.aerial.w > 0.0 && area_aerial()) {
         ap = aerial_sample(f.pos, f.world);
     }
 #endif
@@ -1719,7 +1719,7 @@ fn lit(f: VertexOut, shaded: Surface) -> vec4f {
 
     var color = area_fogged(reflected.diffuse + reflected.specular, s.alpha, f.world);
 #ifdef BOX_AERIAL
-    if (view.aerial.w > 0.0) {
+    if (view.aerial.w > 0.0 && area_aerial()) {
         color = aerial_perspective(color, s.alpha, f.pos, f.world);
     }
 #endif

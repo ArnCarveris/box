@@ -34,6 +34,15 @@ extern "C" {
 /** Entries of the outdoors in a shading block at most */
 #define BOX_PORTAL_SHADE_OUTDOOR_ENTRIES (8)
 
+/** Distance along its normal within which an outdoor point that faces an open portal of the
+ * outdoors takes the area behind it: the underside of a cover lifting off a hatch is lit as the
+ * hold below it */
+#define BOX_PORTAL_SHADE_FACING (4.0f)
+
+/** Least cosine between the normal of such a point and the direction into the area: a surface
+ * that only grazes the opening, such as a cover folded up beside it, stays outdoors whole */
+#define BOX_PORTAL_SHADE_FACING_COS (0.7071f)
+
 /** Areas whose lights through portals a block holds at most when no traversal says which are
  * seen; the nearest to the eye */
 #define BOX_PORTAL_SHADE_NEAR_AREAS (24)
@@ -75,13 +84,18 @@ bool box_portal_shade_pack(
 
 /** Find the area a shading block puts a point in, as the mesh shaders do.
  *
+ * The area whose box holds it, else the area behind an open portal of the outdoors that it faces
+ * within BOX_PORTAL_SHADE_FACING.
+ *
  * @param block The block box_portal_shade_pack wrote
  * @param p The point, in world space
+ * @param normal Unit direction the point faces, NULL to leave out the portals it faces
  * @return Index of the area, 0 for the outdoors
  */
 int32_t box_portal_shade_area(
     const vec4 *block,
-    const float *p);
+    const float *p,
+    const float *normal);
 
 #ifdef __cplusplus
 }

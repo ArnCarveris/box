@@ -224,13 +224,13 @@ void PortalMover_shade_area_turned(void) {
     const vec4 *b = ecs_vec_first_t(&block, vec4);
 
     glm_mat4_mulv3(m, (vec3){4.9f, 1.5f, 5}, 1.0f, at);
-    test_int(box_portal_shade_area(b, at), hall);
+    test_int(box_portal_shade_area(b, at, NULL), hall);
     glm_mat4_mulv3(m, (vec3){5.1f, 1.5f, 5}, 1.0f, at);
-    test_int(box_portal_shade_area(b, at), store);
+    test_int(box_portal_shade_area(b, at, NULL), store);
     glm_mat4_mulv3(m, (vec3){0, 1.5f, -0.2f}, 1.0f, at);
-    test_int(box_portal_shade_area(b, at), 0);
+    test_int(box_portal_shade_area(b, at, NULL), 0);
     glm_mat4_mulv3(m, (vec3){4.9f, 2.9f, 9.9f}, 1.0f, at);
-    test_int(box_portal_shade_area(b, at), hall);
+    test_int(box_portal_shade_area(b, at, NULL), hall);
 
     ecs_vec_fini_t(NULL, &apertures, box_portal_aperture_t);
     ecs_vec_fini_t(NULL, &block, vec4);

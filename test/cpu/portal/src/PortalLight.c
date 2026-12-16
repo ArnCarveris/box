@@ -398,15 +398,15 @@ void PortalLight_shade_areas(void) {
     portal_light_pack(world, &vis, &block, &apertures, lamps);
     b = ecs_vec_first_t(&block, vec4);
 
-    test_flt(b[0][3], 1);
+    test_flt(b[0][3], 1 + hall); /* the eye is in the hall */
     test_int((int32_t)b[0][1], ecs_vec_count(&box_portal_index(world)->areas));
 
     /* The hall is seen and the store is its neighbour: both are boxed. The vault, behind the
      * store, is not, so a point in it falls to the outdoors. */
-    test_int(box_portal_shade_area(b, (vec3){0, 0.1f, 5}), hall);
-    test_int(box_portal_shade_area(b, (vec3){10, 2.9f, 5}), store);
-    test_int(box_portal_shade_area(b, (vec3){0, 1.5f, -3}), 0);
-    test_int(box_portal_shade_area(b, (vec3){20, 1.5f, 5}), 0);
+    test_int(box_portal_shade_area(b, (vec3){0, 0.1f, 5}, NULL), hall);
+    test_int(box_portal_shade_area(b, (vec3){10, 2.9f, 5}, NULL), store);
+    test_int(box_portal_shade_area(b, (vec3){0, 1.5f, -3}, NULL), 0);
+    test_int(box_portal_shade_area(b, (vec3){20, 1.5f, 5}, NULL), 0);
     test_assert(vault > 0);
 
     const float *outdoors = b[(int32_t)b[0][2]];
@@ -420,6 +420,39 @@ void PortalLight_shade_areas(void) {
     test_flt(rec[7], 0.05f);
     test_flt(store_rec[3], 0.25f);
     test_flt(store_rec[7], 0);
+
+    box_portal_vis_fini(&vis);
+    ecs_vec_fini_t(NULL, &apertures, box_portal_aperture_t);
+    ecs_vec_fini_t(NULL, &block, vec4);
+    ecs_fini(world);
+}
+
+void PortalLight_shade_facing(void) {
+    ecs_world_t *world = portal_light_world();
+    int32_t hall = portal_test_area(world, "lit.hall");
+    box_portal_light_t lamps[5];
+    ecs_vec_t block, apertures;
+    box_portal_vis_t vis;
+    const vec4 *b;
+
+    ecs_vec_init_t(NULL, &block, vec4, 0);
+    ecs_vec_init_t(NULL, &apertures, box_portal_aperture_t, 0);
+    box_portal_vis_init(&vis);
+    portal_light_pack(world, &vis, &block, &apertures, lamps);
+    b = ecs_vec_first_t(&block, vec4);
+
+    /* Outdoors in front of the open entry (z 0, x -1 to 1, y 0 to 2.4): a point that faces it
+     * within BOX_PORTAL_SHADE_FACING takes the hall; facing away, grazing it, past its side or
+     * too far, or without a normal, the outdoors. A point in a box keeps its area. */
+    test_int(box_portal_shade_area(b, (vec3){0, 1.2f, -1}, (vec3){0, 0, 1}), hall);
+    test_int(box_portal_shade_area(b, (vec3){0, 2, -1}, (vec3){0, -0.6f, 0.8f}), hall);
+    test_int(box_portal_shade_area(b, (vec3){0, 2, -1}, (vec3){0, -0.8f, 0.6f}), 0);
+    test_int(box_portal_shade_area(b, (vec3){0, 1.2f, -1}, (vec3){0, 0, -1}), 0);
+    test_int(box_portal_shade_area(b, (vec3){0, 1.2f, -1}, (vec3){1, 0, 0}), 0);
+    test_int(box_portal_shade_area(b, (vec3){3, 1.2f, -1}, (vec3){0, 0, 1}), 0);
+    test_int(box_portal_shade_area(b, (vec3){0, 1.2f, -5}, (vec3){0, 0, 1}), 0);
+    test_int(box_portal_shade_area(b, (vec3){0, 1.2f, -1}, NULL), 0);
+    test_int(box_portal_shade_area(b, (vec3){0, 1.5f, 5}, (vec3){0, 0, -1}), hall);
 
     box_portal_vis_fini(&vis);
     ecs_vec_fini_t(NULL, &apertures, box_portal_aperture_t);
@@ -570,8 +603,8 @@ void PortalLight_shade_without_traversal(void) {
     b = ecs_vec_first_t(&block, vec4);
 
     /* Every area is boxed and none has entries; the nearest get their lights. */
-    test_int(box_portal_shade_area(b, (vec3){20, 1.5f, 5}), vault);
-    test_int(box_portal_shade_area(b, (vec3){0, 1.5f, 5}), hall);
+    test_int(box_portal_shade_area(b, (vec3){20, 1.5f, 5}, NULL), vault);
+    test_int(box_portal_shade_area(b, (vec3){0, 1.5f, 5}, NULL), hall);
 
     const float *slot = b[(int32_t)b[0][2] + BOX_PORTAL_SHADE_RECORD * hall + 2];
     test_int((int32_t)slot[1], 0);
