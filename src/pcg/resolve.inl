@@ -480,10 +480,7 @@ static void pcg_claims(ecs_world_t *w)
             ecs_remove(w, a[i].e, PcgOccupied);
         }
     }
-    for (int i = 0; i < ecs_vec_count(&bounds); i++) {
-        ecs_vec_fini_t(NULL, &ecs_vec_get_t(&bounds, pcg_shape_t, i)->lines, pcg_line_t);
-    }
-    ecs_vec_fini_t(NULL, &bounds, pcg_shape_t);
+    pcg_bounds_fini(&bounds);
     ecs_os_free(a);
     ecs_vec_fini_t(NULL, &v, ecs_entity_t);
 }
@@ -620,69 +617,146 @@ static void pcg_attachments(ecs_world_t *w)
     ecs_vec_fini_t(NULL, &v, ecs_entity_t);
 }
 
+typedef struct pcg_port_t {
+    ecs_entity_t e;
+    ecs_entity_t host;
+    pcg_pose_t pose;
+    bool used;
+} pcg_port_t;
+
+static ecs_entity_t pcg_port_host(const ecs_world_t *w, ecs_entity_t e)
+{
+    for (ecs_entity_t p = ecs_get_parent(w, e); p; p = ecs_get_parent(w, p)) {
+        if (pcg_component(w, p, ecs_id(PcgRegion))) {
+            return p;
+        }
+    }
+    return 0;
+}
+
+typedef struct pcg_pair_t {
+    int i, j;
+    float length;
+} pcg_pair_t;
+
+static int pcg_pair_order(const void *a, const void *b)
+{
+    const pcg_pair_t *x = a, *y = b;
+    if (x->length != y->length) {
+        return x->length < y->length ? -1 : 1;
+    }
+    return x->i != y->i ? x->i - y->i : x->j - y->j;
+}
+
+static bool pcg_link_blocked(ecs_world_t *w, const ecs_vec_t *bounds, pcg_pose_t p,
+    float clearance, float pad)
+{
+    for (int i = 0; i < ecs_vec_count(bounds); i++) {
+        const pcg_shape_t *s = ecs_vec_get_t(bounds, pcg_shape_t, i);
+        if (!s->path && (p.x < s->minx - pad || p.x > s->maxx + pad ||
+            p.z < s->minz - pad || p.z > s->maxz + pad)) {
+            continue;
+        }
+        PcgNear q = pcg_near_shape(w, s, p.x, p.z);
+        if (q.distance < pad && p.y >= q.bottom &&
+            p.y - clearance < q.top + pcg_roof_surface(w, s->e, p.x, p.z)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool pcg_link_clear(ecs_world_t *w, const PcgLink *link, const ecs_vec_t *bounds,
+    const pcg_port_t *a, const pcg_port_t *b, float length, float drop)
+{
+    if (!link->clearance && !ecs_vec_count(bounds)) {
+        return true;
+    }
+    int steps = (int)ceilf(length / 0.13f);
+    float low = drop > 0 ? glm_clamp(0.5f + (a->pose.y - b->pose.y) / (8 * drop), 0, 1) : 0;
+    for (int k = -1; k <= steps; k++) {
+        float f = k < 0 ? low : (float)k / steps;
+        pcg_pose_t p = { glm_lerp(a->pose.x, b->pose.x, f),
+            glm_lerp(a->pose.y, b->pose.y, f) - 4 * f * (1 - f) * drop,
+            glm_lerp(a->pose.z, b->pose.z, f) };
+        if ((link->clearance > 0 && p.y < pcg_surface(w, a->e, p) + link->clearance) ||
+            pcg_link_blocked(w, bounds, p, link->clearance, 0.025f)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static void pcg_link(
     ecs_world_t *w, ecs_entity_t rule, const PcgLink *link, const ecs_vec_t *sockets)
 {
-    int n = ecs_vec_count(sockets);
-    bool *used = ecs_os_calloc_n(bool, n ? n : 1);
+    int n = 0;
+    pcg_port_t *ports = ecs_os_calloc_n(pcg_port_t, ecs_vec_count(sockets) + 1);
+    ecs_vec_t pairs = { 0 }, bounds = { 0 };
+    for (int i = 0; i < 4 && link->avoid[i]; i++) {
+        pcg_bounds(w, &bounds, link->avoid[i]);
+    }
     const ecs_entity_t *v = ecs_vec_first(sockets);
+    for (int i = 0; i < ecs_vec_count(sockets); i++) {
+        const PcgSocketFrame *socket = ecs_get(w, v[i], PcgSocketFrame);
+        if (socket->kind != link->kind) {
+            continue;
+        }
+        pcg_pose_t p = pcg_pose(w, v[i]);
+        float half = socket->width / 2;
+        if (half > 0) {
+            pcg_pose_t left = pcg_transform(p, (pcg_pose_t){ .x = -half });
+            pcg_pose_t right = pcg_transform(p, (pcg_pose_t){ .x = half });
+            if (pcg_link_blocked(w, &bounds, left, link->clearance, 0.06f) ||
+                pcg_link_blocked(w, &bounds, right, link->clearance, 0.06f)) {
+                continue;
+            }
+        }
+        ports[n++] = (pcg_port_t){ v[i], pcg_port_host(w, v[i]), p };
+    }
     for (int i = 0; i < n; i++) {
-        if (used[i] || ecs_get(w, v[i], PcgSocketFrame)->kind != link->kind) {
-            continue;
-        }
-        pcg_pose_t a = pcg_pose(w, v[i]), b = { 0 };
-        float length = link->length.max > 0 ? link->length.max : FLT_MAX;
-        int found = -1;
+        pcg_pose_t a = ports[i].pose;
         for (int j = i + 1; j < n; j++) {
-            if (used[j] || ecs_get(w, v[j], PcgSocketFrame)->kind != link->kind) {
+            if (ports[i].host && ports[i].host == ports[j].host) {
                 continue;
             }
-            pcg_pose_t q = pcg_pose(w, v[j]);
-            float d = hypotf(a.x - q.x, a.z - q.z);
-            if (d < 1e-4f || d < link->length.min || d > length ||
-                (link->rise && fabsf(a.y - q.y) > link->rise) ||
-                pcg_local(a, q).z < link->facing * d || pcg_local(q, a).z < link->facing * d) {
+            pcg_pose_t b = ports[j].pose;
+            float d = hypotf(a.x - b.x, a.z - b.z);
+            if (d < 1e-4f || d < link->length.min || (link->length.max > 0 && d > link->length.max) ||
+                (link->rise && fabsf(a.y - b.y) > link->rise) ||
+                pcg_local(a, b).z < link->facing * d || pcg_local(b, a).z < link->facing * d) {
                 continue;
             }
-            float drop = d * link->sag;
-            if (link->sag_max > 0) {
-                drop = fminf(drop, link->sag_max);
-            }
-            bool clear = true;
-            for (int t = 0; t < 4 && link->avoid[t] && clear; t++) {
-                for (int k = 1; k < 6; k++) {
-                    float f = k / 6.f;
-                    PcgNear hit = pcg_nearest(
-                        w, link->avoid[t], v[i], glm_lerp(a.x, q.x, f), glm_lerp(a.z, q.z, f), 0);
-                    if (hit.entity && !pcg_under(w, v[j], hit.entity) &&
-                        hit.top + link->clearance >
-                            glm_lerp(a.y, q.y, f) - 4 * f * (1 - f) * drop) {
-                        clear = false;
-                        break;
-                    }
-                }
-            }
-            if (clear) {
-                b = q;
-                length = d;
-                found = j;
-            }
+            *ecs_vec_append_t(NULL, &pairs, pcg_pair_t) = (pcg_pair_t){ i, j, d };
         }
-        if (found < 0) {
+    }
+    int count = ecs_vec_count(&pairs);
+    if (count > 1) {
+        qsort(ecs_vec_first(&pairs), count, sizeof(pcg_pair_t), pcg_pair_order);
+    }
+    for (int k = 0; k < count; k++) {
+        const pcg_pair_t *pair = ecs_vec_get_t(&pairs, pcg_pair_t, k);
+        pcg_port_t *a = ports + pair->i, *b = ports + pair->j;
+        if (a->used || b->used) {
             continue;
         }
-        used[found] = used[i] = true;
-        ecs_value_t value = fminf(a.y, b.y) < link->split && pcg_target(link->emit_low)
+        float drop = pair->length * link->sag;
+        if (link->sag_max > 0) {
+            drop = fminf(drop, link->sag_max);
+        }
+        if (!pcg_link_clear(w, link, &bounds, a, b, pair->length, drop)) {
+            continue;
+        }
+        a->used = b->used = true;
+        float mid = (a->pose.y + b->pose.y) / 2 - drop;
+        ecs_value_t value = mid <= link->split && pcg_target(link->emit_low)
                                 ? link->emit_low
                                 : link->emit;
         ecs_entity_t t = pcg_target(value);
-        ecs_entity_t e = pcg_output(w, v[i], box_pcg_hash(rule, v[found], 0), t);
+        ecs_entity_t e = pcg_output(w, a->e, box_pcg_hash(rule, b->e, 0), t);
         if (e) {
-            pcg_pose_t end = pcg_local(a, b);
-            float drop = length * link->sag;
-            if (link->sag_max > 0) {
-                drop = fminf(drop, link->sag_max);
-            }
+            pcg_position(w, e, (pcg_pose_t){ 0 });
+            pcg_pose_t end = pcg_local(a->pose, b->pose);
             Path3D path = { 0 };
             *ecs_vec_append_t(NULL, &path.segments, PathSegment3D) =
                 (PathSegment3D){ .kind = PathCubicBezier,
@@ -692,13 +766,15 @@ static void pcg_link(
             pcg_path_set(w, e, &path, &(PathPoints){ 0 });
             ecs_vec_fini_t(NULL, &path.segments, PathSegment3D);
             uint64_t seed =
-                box_pcg_hash(pcg_seed(w, v[i]), pcg_seed(w, v[found]), pcg_seed(w, rule));
+                box_pcg_hash(pcg_seed(w, a->e), pcg_seed(w, b->e), pcg_seed(w, rule));
             PcgSpan span = { .length = box_path_arc_get(w, e)->total,
                 .seed = (int)(seed & INT32_MAX) };
             box_pcg_instantiate(w, e, t, value, ecs_id(PcgSpan), &span);
         }
     }
-    ecs_os_free(used);
+    pcg_bounds_fini(&bounds);
+    ecs_vec_fini_t(NULL, &pairs, pcg_pair_t);
+    ecs_os_free(ports);
 }
 
 static void pcg_sockets(ecs_world_t *w, ecs_entity_t root, const ecs_vec_t *rules)

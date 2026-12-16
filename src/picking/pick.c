@@ -1608,7 +1608,12 @@ static bool box_pick_view(
     vec2 inner_cursor;
     vec3 point;
     bool result = false;
-    if (!box_pick_view_ray(world, view, s, cursor, &ray) || !box_pick_cast(world, st, &ray, &hit)) {
+    bool valid = box_pick_view_ray(world, view, s, cursor, &ray);
+    if (valid && !out->cursor_view && ecs_has(world, view, Cursor)) {
+        out->cursor_view = view;
+    }
+
+    if (!valid || !box_pick_cast(world, st, &ray, &hit)) {
         goto done;
     }
 
@@ -1636,8 +1641,7 @@ static bool box_pick_view(
         out->handler = handler;
         out->view = view;
         out->surface = *s;
-        out->surface_cursor[0] = cursor[0];
-        out->surface_cursor[1] = cursor[1];
+        glm_vec2_copy(ECS_CONST_CAST(float*, cursor), out->surface_cursor);
         out->distance = hit.distance;
         glm_vec3_copy(point, out->point);
         result = true;
@@ -1705,9 +1709,7 @@ static void box_pick_input_surface(
     ecs_entity_t first = 0;
     ecs_iter_t it;
     int32_t i;
-    out->view_root = 0;
-    out->width = BOX_SURFACE_WIDTH;
-    out->height = BOX_SURFACE_HEIGHT;
+    *out = (box_pick_surface_t){ .width = BOX_SURFACE_WIDTH, .height = BOX_SURFACE_HEIGHT };
     if (focused && !focused->texture) {
         out->view_root = focused->view_root;
         box_surface_point_size(focused, ecs_get(world, in->surface, SurfaceStatus),

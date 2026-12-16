@@ -36,6 +36,7 @@ typedef struct box_pick_surface_t {
 
 /** What a pick at a cursor found */
 typedef struct box_pick_t {
+    ecs_entity_t cursor_view;
     ecs_entity_t target;   /**< Hit of the first view that handles events, 0 when none does */
     ecs_entity_t handler;  /**< Interactive entity on the path of target */
     ecs_entity_t view;     /**< View of target */

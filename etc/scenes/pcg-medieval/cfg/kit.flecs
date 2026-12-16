@@ -935,10 +935,11 @@ template Window : parent Structure {
           Rotation: {0, turn * 1.5707963, 0}
           Glazing: {w: wrap_width, h: h, f: f, glow: glow}
         }
-      }
-      port {
-        Position: {0, 0.2, 0.2}
-        pcg.SocketFrame: {kind: Port, width: width}
+      } else {
+        port {
+          Position: {0, 0.2, 0.2}
+          pcg.SocketFrame: {kind: Port, width: max(width, 1.1)}
+        }
       }
       if shutters && !corner {
         planter {
@@ -972,7 +973,7 @@ template Window : parent Structure {
   const w0 = min(wide, face.length * 0.63)
   const h = bay ? tall : min(tall, height * 0.46)
   const cy = bay ? y : clamp(y, 0.15, height - h / 2 - 0.13)
-  const low = !bay && cy - h / 2 <= -grade + 0.11
+  const low = !bay && cy - h / 2 <= grade + 0.11
   const glow = pcg.rand(id, face.position.x * 7 + cy) < 0.68
   const shutters = !stone || rendered || storefront || (round && height < 4.2)
 
@@ -2102,32 +2103,34 @@ template Laundry : pcg.Span {
   Sweep: {profile: rope_section, scale: {0.026, 0.026}, segments: 5, rings: max(3, ceil(length / 0.13))}
   Rgb: paint(f.frame)
   for i in 0..n {
-    const at = pcg.section(this, (i + 0.5) * length / n)
+    const station = (i + 0.5) * length / n
+    const at = pcg.section(this, station)
+    const tangent = path_tangent(this, station)
     const kind = (seed + i) % 3
     const tall = 0.55 * (kind == 0 ? 0.69 : (kind == 1 ? 1 : 0.85))
     const wide = 0.48 * (kind == 1 ? 1 : 0.8)
     "garment_{i}" {
-      Position: {at.position.x, at.position.y - tall / 2, at.position.z}
-      Rotation: {0, at.yaw, 0}
-      Cloth: {width: wide, height: tall, fold: 0.044, columns: 8, rows: 10, wave: 0.3, seed: seed + i}
+      Position: {at.position.x, at.position.y, at.position.z}
+      Rotation: {0, at.yaw, asin(tangent.y)}
+      Cloth: {width: wide, height: tall, fold: 0.044, columns: 8, rows: 10, wave: 0.044, seed: seed + i}
       Rgb: paint(cloth[(seed + i) % 4])
       if kind == 1 {
         stripe {
           Position: {0, 0, 0.004}
-          Cloth: {width: wide, height: tall * 0.18, fold: 0.044, columns: 8, rows: 2, wave: 0.3, seed: seed + i}
+          Cloth: {width: wide, height: tall * 0.18, fold: 0.044, columns: 8, rows: 2, wave: 0.044, seed: seed + i}
           Rgb: paint(cloth[(seed + i + 1) % 4])
         }
       }
       if kind == 2 {
         neck {
-          Position: {0, tall / 2, 0}
+          Position: {0, 0, 0}
           Box: {wide * 0.3, tall * 0.2, 0.1}
           Cutout: {mode: CutSolid, hidden: true}
         }
       }
       for c in 0..2 {
         "clip_{c}" {
-          Position: {(c * 2 - 1) * wide * 0.35, tall / 2, 0}
+          Position: {(c * 2 - 1) * wide * 0.35, 0, 0}
           Box: {0.025, 0.06, 0.02}
           Rgb: {152, 101, 63}
         }

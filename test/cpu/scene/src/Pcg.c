@@ -1020,3 +1020,167 @@ void Pcg_divide_rotated_parent(void) {
     }
     ecs_fini(world);
 }
+
+void Pcg_link_clearance(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, "clearance",
+        "using box.world\nusing box.transform\n"
+        "Port {}\ntemplate LineBody : pcg.Span {}\n"
+        "pcg.Rule Lines { pcg.Link: {kind: Port, rise: 1, sag: 0.11, sag_max: 0.55,"
+        " clearance: 0.48, emit: LineBody} }\n"
+        "area { pcg.Area: {rule: Lines}\n"
+        " a { Position: {0, 1.2, 0}; pcg.SocketFrame: {kind: Port} }\n"
+        " b { Position: {0, 0.58, 4}; Rotation: {0, 3.14159265, 0}; pcg.SocketFrame: {kind: Port} }\n}\n", NULL), 0);
+    ecs_entity_t body = ecs_lookup(world, "LineBody");
+    ecs_entity_t b = ecs_lookup(world, "area.b");
+    ecs_progress(world, 0);
+    test_int(ecs_count_id(world, body), 0);
+    ecs_set(world, b, Position, {0, 1.2, 4});
+    ecs_progress(world, 0);
+    test_int(ecs_count_id(world, body), 1);
+    ecs_set(world, b, Position, {0, 2.3, 4});
+    ecs_progress(world, 0);
+    test_int(ecs_count_id(world, body), 0);
+    ecs_fini(world);
+}
+
+void Pcg_link_pairing(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, "pairing",
+        "using box.world\nusing box.transform\n"
+        "Port {}\ntemplate Cable : pcg.Span {}\n"
+        "pcg.Rule Lines { pcg.Link: {kind: Port, facing: 0.8, emit: Cable} }\n"
+        "area { pcg.Area: {rule: Lines}\n"
+        " a { Position: {0, 2, 0}; pcg.SocketFrame: {kind: Port} }\n"
+        " b { Position: {0, 2, 2}; pcg.SocketFrame: {kind: Port} }\n"
+        " c { Position: {0, 2, 4}; Rotation: {0, 3.14159265, 0}; pcg.SocketFrame: {kind: Port} }\n}\n", NULL), 0);
+    ecs_progress(world, 0);
+    ecs_entity_t cable = ecs_lookup(world, "Cable");
+    test_int(ecs_count_id(world, cable), 1);
+    ecs_iter_t it = ecs_each_id(world, cable);
+    test_assert(ecs_each_next(&it));
+    test_flt(((const PcgSpan*)ecs_get_id(world, it.entities[0], cable))->length, 2);
+    ecs_iter_fini(&it);
+    ecs_fini(world);
+}
+
+static ecs_world_t *pcg_editor_scene(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+    char *path = box_app_locate("etc/scenes/pcg-medieval/harvest-square.flecs");
+    ecs_entity_t scene = ecs_script(world, {
+        .entity = ecs_entity(world, {.name = "study"}), .filename = path
+    });
+    ecs_os_free(path);
+    test_assert(ecs_get(world, scene, EcsScript)->error == NULL);
+    ecs_progress(world, 0.016f);
+    return world;
+}
+
+void Pcg_harvest_square_link(void) {
+    ecs_world_t *world = pcg_editor_scene();
+    ecs_entity_t laundry = ecs_lookup(world, "Laundry");
+    test_assert(laundry != 0);
+    test_int(ecs_count_id(world, laundry), 1);
+    ecs_iter_t it = ecs_each_id(world, laundry);
+    test_assert(ecs_each_next(&it));
+    ecs_entity_t line = it.entities[0];
+    ecs_iter_fini(&it);
+    const WorldTransform *t = ecs_get(world, line, WorldTransform);
+    test_assert(t != NULL);
+    const PcgSpan *span = ecs_get_id(world, line, laundry);
+    PcgSection end = box_pcg_section(world, line, span->length);
+    dvec3 other;
+    box_transform_point(t, end.position, other);
+    const double *tower = t->position[0] < other[0] ? t->position : other;
+    const double *house = t->position[0] < other[0] ? other : t->position;
+    test_assert(fabs(tower[0] - 0.105) < 0.001);
+    test_assert(fabs(tower[1] - 1.67125) < 0.001);
+    test_assert(fabs(tower[2] + 1.6175) < 0.001);
+    test_assert(fabs(house[0] - 3.65) < 0.001);
+    test_assert(fabs(house[1] - 2.29) < 0.001);
+    test_assert(fabs(house[2] + 3.8075) < 0.001);
+    ecs_fini(world);
+}
+
+static void pcg_edit(ecs_world_t *world, const char *code) {
+    test_assert(ecs_script(world, {.code = code}) != 0);
+    for (int i = 0; i < 4; i ++) {
+        ecs_progress(world, 0.016f);
+    }
+}
+
+void Pcg_editor_cursor(void) {
+    ecs_world_t *world = pcg_editor_scene();
+    ecs_entity_t camera = ecs_lookup(world, "camera");
+    ecs_set(world, camera, Position, {15, 20, 32});
+    ecs_set(world, camera, Rotation, {-0.78539816f, 0, 0});
+    box_input_mouse_move(world, 0.5f, 0.5f, true);
+    pcg_edit(world, "async { editor[Workbench].tool = tools.house }");
+    test_int(box_input_cursor_get(world), CursorCrosshair);
+    pcg_edit(world, "async { editor[Workbench].tool = tools.window }");
+    test_int(box_input_cursor_get(world), CursorNotAllowed);
+    pcg_edit(world, "async { const e = edit_create(tools.house, ground, {15, 0, 12})\n"
+        " edit_select(0)\n editor[Workbench].tool = tools.select }");
+    test_int(box_input_cursor_get(world), CursorPointer);
+    box_input_key(world, KeyMouseLeft, true);
+    for (int i = 0; i < 3; i ++) {
+        ecs_progress(world, 0.016f);
+    }
+    test_int(box_input_cursor_get(world), CursorMove);
+    box_input_key(world, KeyMouseLeft, false);
+    pcg_edit(world, "async { editor[Workbench].tool = tools.door }");
+    test_int(box_input_cursor_get(world), CursorCrosshair);
+    ecs_fini(world);
+}
+
+void Pcg_editor_transforms(void) {
+    ecs_world_t *world = pcg_editor_scene();
+    pcg_edit(world, "async { const h = edit_create(tools.house, ground, {15, 0, 12}) }");
+    pcg_edit(world, "async { adjust(tools.width, 1, true)\n"
+        " edit_drag(editor[Workbench].selected, 0, {}, 1, -2, 0, 0)\n"
+        " adjust(tools.rotate, 90, true) }");
+    ecs_entity_t bay = ecs_lookup(world, "ground.village.placed.bay_0_1_0");
+    test_flt(ecs_get(world, bay, Position)->x, 0.5f);
+    const WorldTransform *t = ecs_get(world, bay, WorldTransform);
+    test_assert(fabs(t->position[0] - 16.9125) < 0.001);
+    test_assert(fabs(t->position[2] - 9.5) < 0.001);
+
+    pcg_edit(world, "async { const t = edit_create(tools.tower, ground, {10, 0, 10}) }");
+    pcg_edit(world, "async { adjust(tools.width, 3.3, true)\n"
+        " edit_drag(editor[Workbench].selected, 0, {}, 1, 2, 0, 0)\n"
+        " adjust(tools.rotate, 90, true) }");
+    ecs_entity_t tower = ecs_lookup(world, "ground.village.placed_2");
+    test_assert(tower != 0);
+    const Shell *shell = ecs_get(world, tower, Shell);
+    PcgFrame face = box_pcg_facade(&shell->footprint, true, 0, 0.1f, 0);
+    bay = ecs_lookup_child(world, tower, "bay_0_0_0");
+    t = ecs_get(world, bay, WorldTransform);
+    test_assert(fabs(t->position[0] - 11 - face.position[2]) < 0.001);
+    test_assert(fabs(t->position[2] - 12 + face.position[0]) < 0.001);
+
+    pcg_edit(world, "async { const w = edit_create(tools.wall, ground, {1, 0, 10})\n"
+        " edit_path(w, 1, {5, 0, 10}, 0) }");
+    pcg_edit(world, "async { adjust(tools.width, 0.6, true)\n"
+        " adjust(tools.height, 2, true)\n"
+        " edit_drag(editor[Workbench].selected, 0, {}, 1, 2, 0, 0)\n"
+        " adjust(tools.rotate, 90, true) }");
+    ecs_entity_t run = ecs_lookup(world, "ground.village.placed_3.out_0000000000000001");
+    test_assert(run != 0);
+    const Sweep *sweep = ecs_get(world, run, Sweep);
+    test_flt(sweep->scale[0], 0.6f);
+    test_flt(sweep->scale[1], 2);
+    t = ecs_get(world, run, WorldTransform);
+    test_assert(fabs(t->position[0] - 12) < 0.001);
+    test_assert(fabs(t->position[2] + 2) < 0.001);
+    ecs_fini(world);
+}

@@ -43,6 +43,11 @@
                     "divide_and_update",
                     "divide_rotated_parent",
                     "nested_templates",
+                    "link_clearance",
+                    "link_pairing",
+                    "harvest_square_link",
+                    "editor_cursor",
+                    "editor_transforms",
                     "script_editor"
                 ]
             },

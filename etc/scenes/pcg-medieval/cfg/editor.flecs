@@ -276,10 +276,20 @@ fn edit_resize(e: entity, w: f32, d: f32) {
   e[Gable] = g
 }
 
+fn edit_attachment(tool: entity) -> bool {
+  tool == tools.door || tool == tools.window || tool == tools.chimney
+}
+
+fn edit_host(tool: entity, hit: entity, p: vec3) -> entity {
+  mut host = edit_owner(hit)
+  if host != 0 && host.parent() != ground.village { host = host.parent() }
+  const gate = tool == tools.door && host != 0 && host.has(Rampart) && pcg.nearest(Road, p, 1.5).entity != 0
+  host != 0 && (host.has(Gable) || gate) ? host : 0
+}
+
 fn edit_create(tool: entity, hit: entity, p: vec3) -> entity {
-  const attachment = tool == tools.door || tool == tools.window || tool == tools.chimney
-  mut parent = attachment ? edit_owner(hit) : ground.village
-  if attachment && parent != 0 && parent.parent() != ground.village { parent = parent.parent() }
+  const attachment = edit_attachment(tool)
+  const parent = attachment ? edit_host(tool, hit, p) : ground.village
   mut e: entity = 0
   if tool == tools.door && parent != 0 && parent.has(Rampart) {
     const road = pcg.nearest(Road, p, 1.5)
@@ -1118,6 +1128,7 @@ template EditGizmo {
 
 EditGizmo gizmo()
 view {
+  Cursor: {CursorDefault}
   const selected = editor[Workbench].selected
   Outline: {width: 2.6, color: {255, 193, 62, 255}, active_color: {255, 193, 62, 255}, hidden: 0.42,
     entities: selected != 0 ? [selected] : [], active: selected}
@@ -1273,24 +1284,32 @@ async {
     edit_camera()
     const mouse = tools.paint[ActionState]
     const state = editor[Workbench]
-    if (mouse.pressed && PickStatus[PickStatus].handler == 0) || drag {
+    if PickStatus[PickStatus].handler == 0 || drag {
       const pos = Input[Input].mouse.position
       const hit = box.picking.pick(view, pos.x, pos.y)
       const d = -hit.origin.y / min(-0.001, hit.dir.y)
       const p: vec3 = {hit.origin.x + d * hit.dir.x, 0, hit.origin.z + d * hit.dir.z}
       const shift = tools.shift[ActionState].down
-      if mouse.pressed {
-        const handle = hit.entity != 0 && hit.entity.has(Handle)
+      const tool = state.tool
+      const select = tool == 0 || tool == tools.select
+      const handle = hit.entity != 0 && hit.entity.has(Handle)
+      const attached = edit_attachment(tool)
+      const plane = hit.valid && hit.dir.y < -0.001 && d >= 0
+      mut owner: entity = 0
+      if select || tool == tools.erase {
+        owner = edit_owner(hit.entity)
+        if owner == 0 && plane && !handle { owner = edit_nearest(p) }
+      }
+      const valid = select || (tool == tools.erase ? owner != 0 :
+        (attached ? edit_host(tool, hit.entity, hit.point) != 0 : plane))
+      if mouse.pressed && valid {
         const time = box.app.Status[box.app.Status].elapsed
-        const tool = state.tool
-        mut owner = edit_owner(hit.entity)
-        if owner == 0 { owner = edit_nearest(p) }
         axis = handle ? hit.entity[Handle].axis : 0
         if tool == tools.erase {
           if owner != 0 { edit_select(owner); edit_remove(owner) }
         } else if state.selected != 0 && state.selected.has(Path3D) && (state.insert || (owner == state.selected && time - clicked < 0.32)) {
           edit_insert(state.selected, p)
-        } else if tool == 0 || tool == tools.select {
+        } else if select {
           if handle {
             editor[Workbench].point = hit.entity[Handle].point
           } else {
@@ -1307,7 +1326,6 @@ async {
             angle = edit_yaw(sel)
           }
         } else {
-          const attached = tool == tools.door || tool == tools.window || tool == tools.chimney
           const created = edit_create(tool, hit.entity, attached ? hit.point : p)
           drawing = created != 0 && created.has(Path3D)
           drag = drawing
@@ -1355,6 +1373,12 @@ async {
         drawing = false
         drag = false
       }
+      mut shape: PointerCursor = CursorDefault
+      if drag && !drawing { shape = CursorMove }
+      else if !valid { shape = CursorNotAllowed }
+      else if !select { shape = CursorCrosshair }
+      else if handle || owner != 0 { shape = CursorPointer }
+      if view[Cursor].shape != shape { view[Cursor].shape = shape }
     }
   }
 }

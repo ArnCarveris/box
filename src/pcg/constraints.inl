@@ -192,3 +192,11 @@ static void pcg_bounds(ecs_world_t *w, ecs_vec_t *out, ecs_entity_t type)
     }
     ecs_vec_fini_t(NULL, &list, ecs_entity_t);
 }
+
+static void pcg_bounds_fini(ecs_vec_t *bounds)
+{
+    for (int i = 0; i < ecs_vec_count(bounds); i++) {
+        ecs_vec_fini_t(NULL, &ecs_vec_get_t(bounds, pcg_shape_t, i)->lines, pcg_line_t);
+    }
+    ecs_vec_fini_t(NULL, bounds, pcg_shape_t);
+}

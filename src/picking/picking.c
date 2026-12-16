@@ -176,7 +176,9 @@ static PointerCursor box_pick_shape(
 {
     ecs_entity_t chain[BOX_PICK_CHAIN_MAX];
     int32_t i, count = pick->target ? box_pick_chain(world, st, pick, chain) : 0;
-    PointerCursor result = CursorDefault;
+    const Cursor *fallback = !pick->handler && pick->cursor_view ?
+        ecs_get(world, pick->cursor_view, Cursor) : NULL;
+    PointerCursor result = fallback ? fallback->shape : CursorDefault;
     for (i = 0; i < count && ecs_is_alive(world, chain[i]); i ++) {
         const Cursor *c = ecs_get(world, chain[i], Cursor);
         if (c) {
