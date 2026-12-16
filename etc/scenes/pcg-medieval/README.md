@@ -67,6 +67,7 @@ The Marches repeats 16 block designs. Each block contains instances of the kit's
 
 ## Editing
 
+- Click **Clear scene** at the top to remove all editable objects and their attachments. The base terrain and lighting stay in place. Click **Undo** to restore everything in one step.
 - Drag the vertical slider below the build menu to change local solar time. The middle of the track is noon. The clock above it shows the current time.
 - Select an object to open the floating inspector. Click empty ground or press Escape to dismiss it. On smaller screens, scroll the build menu and inspector to reach the remaining controls.
 - Adjust roof sag and flare on houses, toggle plaster on stone façades, or change the building finish. Select a tree to resize its canopy or change its trunk height.

@@ -61,13 +61,27 @@ fn edit_save(e: entity) -> EditItem {
   item
 }
 
+fn edit_objects() -> entity[] {
+  mut objects: entity[] = []
+  for e in shell.commands.core.ls(ground.village) {
+    if edit_type(e) != 0 { objects.push(e) }
+  }
+  objects
+}
+
 fn edit_snapshot(path: string) -> EditSnapshot {
   const root: entity = 0
   const e = root.lookup(path)
   mut saved: EditSnapshot = {path: path}
-  if e != 0 {
-    saved.items.push(edit_save(e))
-    for child in shell.commands.core.ls(e) {
+  mut objects: entity[] = []
+  if e == ground.village {
+    objects = edit_objects()
+  } else if e != 0 {
+    objects.push(e)
+  }
+  for object in objects {
+    saved.items.push(edit_save(object))
+    for child in shell.commands.core.ls(object) {
       if edit_type(child) != 0 {
         saved.items.push(edit_save(child))
       }
@@ -86,10 +100,17 @@ fn edit_begin(path: string) {
   editor[Workbench].redo = []
 }
 
+fn edit_clear() {
+  edit_select(0)
+  for e in edit_objects() { shell.commands.core.rm(e) }
+}
+
 fn edit_restore(s: EditSnapshot) {
   const root: entity = 0
   const current = root.lookup(s.path)
-  if s.items.count() == 0 && current != 0 {
+  if current == ground.village && s.items.count() == 0 {
+    edit_clear()
+  } else if s.items.count() == 0 && current != 0 {
     edit_select(0)
     shell.commands.core.rm(current)
   }
@@ -104,7 +125,7 @@ fn edit_restore(s: EditSnapshot) {
     if item.sections != "" { shell.commands.core.set(e, PathPoints, item.sections) }
     shell.commands.core.set(e, item.kind, item.value)
   }
-  edit_select(root.lookup(s.path))
+  edit_select(current == ground.village ? 0 : root.lookup(s.path))
 }
 
 fn edit_history(back: bool) {
@@ -456,6 +477,11 @@ fn edit_button(action: entity) {
     edit_select(0)
     editor[Workbench].tool = tools.select
     editor[Workbench].walking = false
+  } else if action == tools.clear {
+    if edit_objects().count() > 0 {
+      edit_begin(ground.village.path())
+      edit_clear()
+    }
   } else if action == tools.undo || action == tools.redo {
     edit_history(action == tools.undo)
   } else if action == tools.hide {
@@ -1049,8 +1075,6 @@ template Inspector : ScrollPane {
       if t == Terrace { RangeField raise(label: "Height", action: tools.height, value: e[Terrace].height, low: 0.2, high: 4) }
     }
     Options commands {
-      ActionButton undo(label: "Undo", action: tools.undo)
-      ActionButton redo(label: "Redo", action: tools.redo)
       ActionButton remove(label: "Remove", action: tools.delete)
     }
   }
@@ -1255,7 +1279,7 @@ fn edit_drag(e: entity, axis: i32, p: vec3, dx: f32, dz: f32, dy: f32, angle: f3
 async {
   const palette: entity[] = [tools.select, tools.house, tools.tower, tools.tree, tools.path, tools.wall,
     tools.fence, tools.river, tools.hill, tools.door, tools.window, tools.chimney, tools.lantern, tools.ivy, tools.flowers, tools.erase]
-  const actions: entity[] = [tools.hide, tools.undo, tools.redo, tools.cancel, tools.walk, tools.project,
+  const actions: entity[] = [tools.hide, tools.clear, tools.undo, tools.redo, tools.cancel, tools.walk, tools.project,
     tools.move, tools.turn, tools.scale, tools.delete, tools.removeKey, tools.insert, tools.remove, tools.close,
     tools.defaultHeight, tools.defaultWidth, tools.flatten, tools.resetWidths, tools.rotateLeft, tools.rotateRight,
     tools.roof, tools.shape, tools.flare, tools.bays, tools.gallery, tools.storefront, tools.masonry, tools.timber,
@@ -1400,6 +1424,14 @@ hud {
       Item: {h: Left, v: Top, x: 16, width: {mode: Fixed, value: 55}, height: {mode: Grow, content_min: false}}
       Palette palette()
       DayClock time()
+    }
+    scene {
+      Layout: {direction: Row, spacing: 7}
+      Item: {h: Center, v: Top, width: {mode: Fixed, value: 270}}
+      InputBlocker
+      ActionButton undo(label: "Undo", action: tools.undo)
+      ActionButton redo(label: "Redo", action: tools.redo)
+      ActionButton clear(label: "Clear scene", action: tools.clear)
     }
     if editor[Workbench].selected != 0 {
       Inspector inspector()

@@ -1952,7 +1952,7 @@ template Meeting : pcg.Crossing {
   const stack = bottom < -0.32 && abs(top) <= 0.28
   const corbel = a.form == RoofHip && !a.gallery && bottom < -0.24 && top > 0.28
   const below = top < -0.28 && top > a.grade
-  if a.grade < -0.32 && (stack || corbel || below) {
+  if a.grade < -0.32 && (stack || corbel || below) && box.std.reflect.alive(host) && box.std.reflect.alive(other) {
     const p = this[Position]
     const r = this[Rotation].y
     const turn = host.has(Rotation) ? host[Rotation].y : 0
