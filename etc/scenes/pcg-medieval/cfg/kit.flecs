@@ -39,6 +39,7 @@ Blossom {}
 Port {}
 
 Facade {}
+FacadeTrim {}
 Front {}
 Ground {}
 Volume {}
@@ -734,6 +735,10 @@ template Doorway {
   const shape: ArchStyle = auto ? (masonry ? ArchRound : door_style(host, id)) : style
   const reveal = min(inset, 0.38 * wide) + 0.15
   const leaves = wide > 1.28 ? 2 : 1
+  trim_space {
+    Position: {0, clear / 2, 0}
+    pcg.Claim: {group: FacadeTrim, size: {wide, clear, 0.52}, pad: {0.22, 0.18}, priority: 7, force: true}
+  }
   if grate {
     bars {
       Position: {0, 0.32, 0}
@@ -841,6 +846,9 @@ template Glazing {
   const border = pointed ? min(0.083, w * 0.106) : min(0.095, w * 0.25)
   const shape: ArchStyle = pointed ? ArchPointed : ArchFlat
   const trim = pointed ? f.trim : f.frame
+  trim_space {
+    pcg.Claim: {group: FacadeTrim, size: {w, h, 0.2}, pad: {0.11, 0.1}, priority: 6, force: true}
+  }
   frame {
     Position: {0, border / 2, 0.045}
     ArchFrame: {x: w + border * 2, y: h + border, z: 0.16, thickness: border, style: shape, ridge: pointed ? 0.04 : 0}
@@ -972,15 +980,17 @@ template Window : parent Structure {
   const face = pcg.facade(footprint, round, side, u, 0)
   const w0 = min(wide, face.length * 0.63)
   const h = bay ? tall : min(tall, height * 0.46)
-  const cy = bay ? y : clamp(y, 0.15, height - h / 2 - 0.13)
+  const shutters = !stone || rendered || storefront || (round && height < 4.2)
+  const bare = bay && open && !shutters
+  const bay_y = bare ? min(y, max(h / 2 + 0.15, height - h / 2 - 0.78)) : y
+  const cy = bay ? bay_y : clamp(y, 0.15, height - h / 2 - 0.13)
   const low = !bay && cy - h / 2 <= grade + 0.11
   const glow = pcg.rand(id, face.position.x * 7 + cy) < 0.68
-  const shutters = !stone || rendered || storefront || (round && height < 4.2)
 
   Position: {face.position.x, cy, face.position.z}
   Rotation: {0, face.yaw, 0}
   if height >= 1.1 {
-    pcg.Claim: {group: Facade, size: {w0, h, 0.2}, pad: {bay ? 0.70 - w0 / 2 : 0.16, bay ? 0.15 : 0.1},
+    pcg.Claim: {group: Facade, size: {w0, h, 0.2}, pad: {bay && !bare ? 0.70 - w0 / 2 : 0.16, bay ? 0.15 : 0.1},
       priority: bay ? 5 : 6, slide: bay ? 0 : 0.48, merge: bay ? 0 : 0.21, wrap: !round,
       avoid: 1, emit: body(h: h, stone: stone, rendered: rendered, storefront: storefront, low: low,
         glow: glow, shutters: shutters, turn: u > 0.5 ? 1 : -1, masonry: masonry, hip: hip,
@@ -1343,57 +1353,128 @@ template Chimney : parent Structure {
   }
 }
 
-template Supports : parent Structure {
-  const hip = form == RoofHip
-  const f = finish[Finish]
-  const host = pcg.nearest(Gable, {0, 0, 0}, max(width, depth), this.parent())
-  const corbel = hip && !gallery && host.entity != 0 && host.bottom < -0.24 && host.top > 0.18
-  if corbel {
-    const drop = min(-max(grade, host.bottom) - 0.05, width * 0.68)
-    const rows = clamp(floor(drop / 0.18), 3, 7)
-    if drop >= 0.32 {
-      for r in 0..rows {
-        "corbel_{r}" {
-          Position: {-host.normal.x * r * 0.04, -(r + 1) * drop / rows, -host.normal.z * r * 0.04}
-          Shell: {footprint: pcg.rect(width * (1 - r * 0.6 / rows), depth * (1 - r * 0.6 / rows)), round: round, segments: 32, height: drop / rows, thickness: width}
-          Rgb: paint(f.trim)
-          Courses: {pattern: CoursesAshlar, stone: f.trim, infill: f.stone, height: drop / rows,
-            length: 0.44, joint: 0.009, relief: 0.038, bevel: 0.012, shade: 0.23, seed: seed + r}
-        }
+template SupportPost : pcg.Claimed {
+  prop f: Finish = {}
+  post {
+    Position: {0, height / 2, 0}
+    Box: {0.21, 0.01, 0.21}
+    Rgb: paint(f.frame)
+    Plumb: {types: [Gable]}
+    pad {
+      Box: {0.33, 0.1, 0.33}
+      Rgb: paint(f.stone)
+      Plumb: {types: [Gable], move: true}
+    }
+  }
+}
+
+template SupportSlot : pcg.Claimed {
+  prop f: Finish = {}
+  prop reach: f32 = 0
+  prop depth: f32 = 0
+
+  template bracket : pcg.Claimed {
+    prop reach: f32 = 0
+    prop f: Finish = {}
+    const run = reach * 0.86 - 0.05
+    const rise = height - 0.225
+    beam {
+      Position: {0, height / 2 - 0.075, 0}
+      Box: {0.16, 0.15, reach + 0.11}
+      Rgb: paint(f.frame)
+      peg {
+        Position: {0, 0, reach / 2 + 0.055}
+        IcoSphere: {radius: 0.03}
+        Rgb: paint(f.metal)
       }
     }
-  } else {
-    platform {
-      Position: {0, -0.09, 0}
-      Box: {width + 0.13, 0.18, depth + 0.13}
+    back {
+      Position: {0, 0, 0.025 - reach / 2}
+      Box: {0.15, height, 0.13}
       Rgb: paint(f.frame)
     }
-    const posts = round ? 8 : 6
-    for i in 0..posts {
-      const a = i * 2 * 3.14159265 / 8
-      const px = round ? cos(a) * width * 0.4 : (i < 3 ? (i - 1) * width * 0.4 : (i - 4) * width * 0.4)
-      const pz = round ? sin(a) * width * 0.4 : (i < 3 ? depth * 0.4 : -depth * 0.4)
-      "post_{i}" {
-        Position: {px, -0.18, pz}
-        Box: {0.21, 0.01, 0.21}
-        Rgb: paint(f.frame)
-        Plumb: {types: [Gable]}
-        pad {
-          Box: {0.33, 0.1, 0.33}
-          Rgb: paint(f.stone)
-          Plumb: {types: [Gable], move: true}
-        }
-      }
+    knee {
+      Position: {0, -0.0075, 0.05 + (run - reach) / 2}
+      Rotation: {atan2(run, rise), 0, 0}
+      Cylinder: {radius: 0.085, length: sqrt(run * run + rise * rise), segments: 6}
+      Rgb: paint(f.frame)
     }
-    const brace = pcg.nearest(Gable, {0, 0, 0}, max(width, depth) / 2 + 0.95, this.parent())
-    if brace.entity != 0 && abs(brace.top) < 0.28 {
-      const reach = brace.distance
-      const drop = min(1.05, 0.32 + reach * 0.87)
-      knee {
-        Position: {brace.position.x + brace.normal.x * reach / 2, -drop / 2, brace.position.z + brace.normal.z * reach / 2}
-        Rotation: {0, atan2(-brace.normal.z, brace.normal.x), atan2(drop, reach)}
-        Box: {sqrt(drop * drop + reach * reach), 0.1, 0.1}
-        Rgb: paint(f.frame)
+    foot {
+      Position: {0, 0.08 - height / 2, 0.08 - reach / 2}
+      Box: {0.17, 0.11, 0.14}
+      Rgb: paint(f.board)
+    }
+  }
+
+  if reach > 0 {
+    pcg.Claim: {group: Facade, size: {width, height, reach}, pad: {max(0.035, reach * 0.1), 0.03},
+      priority: 4, emit: bracket(reach: reach, f: f)}
+  } else {
+    pcg.Claim: {group: Facade, size: {width, height, depth}, pad: {0.035, 0.03},
+      priority: 4, emit: SupportPost(f: f)}
+  }
+}
+
+struct SupportWall(nx: f32, nz: f32, reach: f32, margin: f32)
+
+fn support_wall(fp: PlanPoint[], oval: bool, yaw: f32, x: f32, z: f32) -> SupportWall {
+  mut wall: SupportWall = {}
+  const sides = oval ? 32 : fp.count()
+  const c = cos(yaw)
+  const s = sin(yaw)
+  for k in 0..sides {
+    const start = pcg.facade(fp, oval, k, oval ? k / sides : 0, 0).position
+    const stop = pcg.facade(fp, oval, k, oval ? (k + 1) / sides : 1, 0).position
+    const dx = stop.x - start.x
+    const dz = stop.z - start.z
+    const len = max(0.0001, sqrt(dx * dx + dz * dz))
+    const nx = (s * dx - c * dz) / len
+    const nz = (c * dx + s * dz) / len
+    const reach = x * nx + z * nz - (start.z * dx - start.x * dz) / len
+    if k == 0 || reach > wall.reach {
+      const u = x * nz - z * nx - (start.x * dx + start.z * dz) / len
+      wall = {nx, nz, reach, min(u, len - u)}
+    }
+  }
+  wall
+}
+
+template Platform : pcg.Claimed {
+  prop w: f32 = 0
+  prop d: f32 = 0
+  prop oval: bool = false
+  prop f: Finish = {}
+  prop grade: f32 = 0
+  prop base: PlanPoint[] = []
+  prop curved: bool = false
+  prop stacked: bool = false
+  prop yaw: f32 = 0
+  prop x: f32 = 0
+  prop z: f32 = 0
+  const underside = stacked ? -0.09 : -0.18
+  const span = underside - grade
+  floor_beam {
+    Position: {0, underside + 0.09, 0}
+    Box: {w + 0.13, 0.18, d + 0.13}
+    Rgb: paint(f.frame)
+  }
+  const posts = oval ? 8 : 6
+  for i in 0..posts {
+    const angle = i * 3.14159265 / 4
+    const px = (oval ? cos(angle) : i % 3 - 1) * w * 0.4
+    const pz = (oval ? sin(angle) : (i < 3 ? 1 : -1)) * d * 0.4
+    const wall = support_wall(base, curved, yaw, px - x, pz - z)
+    if !stacked || wall.reach > 0.95 {
+      "post_{i}" {
+        Position: {px, underside - span / 2, pz}
+        if base.count() > 0 {
+          const offset = max(0, wall.reach)
+          const depth = 0.47 + 2 * offset
+          pcg.Claim: {group: FacadeTrim, size: {0.47, span, depth}, pad: {offset + 0.035, 0.03},
+            priority: 4, emit: SupportSlot(f: f, depth: depth)}
+        } else {
+          SupportPost: {height: span, f: f}
+        }
       }
     }
   }
@@ -1725,7 +1806,10 @@ template Gable : Structure {
       }
     }
     if -grade > 0.32 {
-      Supports supports()
+      supports {
+        pcg.Claim: {group: this, size: {0.1, 0.1, 0.1},
+          emit: Platform(w: width, d: depth, oval: round, f: f, grade: grade)}
+      }
     }
   }
 }
@@ -1803,10 +1887,88 @@ template Seam : pcg.Crossing {
   }
 }
 
+template Supports : pcg.Claimed {
+  prop upper: entity = 0
+  prop lower: entity = 0
+  prop x: f32 = 0
+  prop z: f32 = 0
+  prop yaw: f32 = 0
+  prop bottom: f32 = 0
+
+  const a = upper[Gable]
+  const b = lower[Gable]
+  const f = a.finish[Finish]
+  if bottom + b.height > 0.28 {
+    const wall = support_wall(b.footprint, b.round, yaw, -x, -z)
+    const drop = min(-max(a.grade, bottom) - 0.05, a.width * 0.68)
+    const rows = clamp(floor(drop / 0.18), 3, 7)
+    if drop >= 0.32 {
+      for r in 0..rows {
+        "corbel_{r}" {
+          Position: {-wall.nx * r * 0.04, -(r + 1) * drop / rows, -wall.nz * r * 0.04}
+          Shell: {footprint: pcg.rect(a.width * (1 - r * 0.6 / rows), a.depth * (1 - r * 0.6 / rows)), round: a.round, segments: 32, height: drop / rows, thickness: a.width}
+          Rgb: paint(f.trim)
+          Courses: {pattern: CoursesAshlar, stone: f.trim, infill: f.stone, height: drop / rows,
+            length: 0.44, joint: 0.009, relief: 0.038, bevel: 0.012, shade: 0.23, seed: a.seed + r}
+        }
+      }
+    }
+  } else {
+    Platform: {w: a.width, d: a.depth, oval: a.round, f: f, grade: a.grade, stacked: bottom + b.height >= -0.28,
+      base: b.footprint, curved: b.round, yaw: yaw, x: x, z: z}
+    const faces = bottom + b.height < -0.28 ? 0 : (a.round ? 1 : a.footprint.count())
+    for s in 0..faces {
+      const face = pcg.facade(a.footprint, a.round, s, 0, 0)
+      const count = clamp(ceil(face.length / 0.85), 1, 128)
+      for i in 0..count {
+        const edge = pcg.facade(a.footprint, a.round, s, (i + 0.5) / count, 0)
+        const wall = support_wall(b.footprint, b.round, yaw, edge.position.x - x, edge.position.z - z)
+        const reach = wall.reach
+        const aligned = wall.nx * edge.normal.x + wall.nz * edge.normal.z
+        const px = edge.position.x - wall.nx * reach
+        const pz = edge.position.z - wall.nz * reach
+        const covered = support_wall(a.footprint, a.round, 0, px, pz).reach <= 0
+        const clear = b.round || wall.margin >= max(0.12, reach * 0.3)
+        if covered && clear && aligned >= 0.6 && reach >= 0.08 && reach <= 0.95 {
+          const drop = min(1.05, 0.32 + reach * 0.87)
+          "brace_{s}_{i}" {
+            Position: {px + wall.nx * reach / 2, -0.09 - drop / 2, pz + wall.nz * reach / 2}
+            Rotation: {0, atan2(wall.nx, wall.nz), 0}
+            pcg.Claim: {group: FacadeTrim, size: {0.17, drop, reach}, pad: {0.035, 0.03},
+              priority: 4, emit: SupportSlot(f: f, reach: reach)}
+          }
+        }
+      }
+    }
+  }
+}
+
 template Meeting : pcg.Crossing {
   Cutout: {shape: host, target: other, mode: CutSolid}
+  const a = host[Gable]
+  const b = other[Gable]
+  const bottom = other[Position].y - host[Position].y
+  const top = bottom + b.height
+  const stack = bottom < -0.32 && abs(top) <= 0.28
+  const corbel = a.form == RoofHip && !a.gallery && bottom < -0.24 && top > 0.28
+  const below = top < -0.28 && top > a.grade
+  if a.grade < -0.32 && (stack || corbel || below) {
+    const p = this[Position]
+    const r = this[Rotation].y
+    const turn = host.has(Rotation) ? host[Rotation].y : 0
+    const yaw = (other.has(Rotation) ? other[Rotation].y : 0) - turn
+    const dx = other[Position].x - host[Position].x
+    const dz = other[Position].z - host[Position].z
+    supports {
+      Position: {sin(r) * p.z - cos(r) * p.x, 0, -sin(r) * p.x - cos(r) * p.z}
+      Rotation: {0, -r, 0}
+      pcg.Claim: {group: host, size: {0.1, 0.1, 0.1}, priority: stack ? 3 : (corbel ? 2 : 1),
+        emit: Supports(upper: host, lower: other, yaw: yaw, bottom: bottom,
+          x: cos(turn) * dx - sin(turn) * dz, z: sin(turn) * dx + cos(turn) * dz)}
+    }
+  }
   const seam = pcg.seam(host, other, this)
-  if host[Gable].seed < other[Gable].seed && seam.found && seam.high - seam.low <= 1.35 {
+  if a.seed < b.seed && seam.found && seam.high - seam.low <= 1.35 {
     nest {
       Position: {seam.position.x, seam.high + 0.12, seam.position.z}
       pcg.SocketFrame: {kind: Nest}
