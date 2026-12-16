@@ -79,7 +79,7 @@ static void pcg_derive(ecs_world_t *w, ecs_entity_t base)
             for (ecs_entity_t a = e; a; a = ecs_get_parent(w, a)) {
                 if (ecs_has(w, a, Terrain)) {
                     float h;
-                    if (box_terrain_height(w, a, p.x, p.z, &h)) {
+                    if (pcg_height(w, a, p.x, p.z, &h)) {
                         r.grade += h;
                     }
                     break;
@@ -102,46 +102,52 @@ static void pcg_model_update(ecs_iter_t *it)
     if (s->templates) {
         pcg_watch_templates(w, s);
     }
-    bool water = ecs_count_id(w, ecs_id(TerrainWater)) != 0;
-    uint64_t revision = 0;
-    uint64_t pending = 0;
-    ecs_iter_t terrain = ecs_each(w, TerrainStatus);
-    while (ecs_each_next(&terrain)) {
-        const TerrainStatus *st = ecs_field(&terrain, TerrainStatus, 0);
-        for (int i = 0; i < terrain.count; i++) {
-            pending += st[i].pending + st[i].created;
-            if (water) {
-                int32_t updates, selects;
-                box_terrain_counters(w, terrain.entities[i], &updates, &selects);
-                revision = box_pcg_hash(revision, terrain.entities[i], updates);
+    uint64_t ground = box_terrain_revision(w);
+    if (!s->dirty && ground != s->ground_revision) {
+        const pcg_ground_sample_t *samples = ecs_vec_first(&s->ground_samples);
+        for (int i = 0; i < ecs_vec_count(&s->ground_samples); i++) {
+            const pcg_ground_sample_t *p = &samples[i];
+            float height = 0;
+            bool found = ecs_is_alive(w, p->terrain) &&
+                box_terrain_height(w, p->terrain, p->x, p->z, &height);
+            if (found != p->found || height != p->height) {
+                s->dirty = true;
+                break;
             }
         }
     }
-    revision = box_pcg_hash(revision, pending, water);
-    if (!s->dirty && s->terrain == revision) {
-        return;
-    }
-    if (water) {
-        terrain = ecs_each(w, TerrainStatus);
+    s->ground_revision = ground;
+
+    uint64_t water = 0;
+    if (ecs_count_id(w, ecs_id(TerrainWater))) {
+        ecs_iter_t terrain = ecs_each(w, TerrainStatus);
         while (ecs_each_next(&terrain)) {
             for (int i = 0; i < terrain.count; i++) {
-                pending = pcg_water_tiles(w, terrain.entities[i], pending);
+                int32_t updates, selects;
+                box_terrain_counters(w, terrain.entities[i], &updates, &selects);
+                water = box_pcg_hash(water, terrain.entities[i], updates);
             }
         }
     }
-    s->terrain = revision;
-    if (!s->dirty && s->pending == pending) {
-        return;
+    bool stream = water != s->water_revision;
+    s->water_revision = water;
+    if (s->dirty) {
+        s->dirty = false;
+        ecs_vec_clear(&s->ground_samples);
+        ecs_singleton_get_mut(w, PcgGroundSamples)->collect = &s->ground_samples;
+        pcg_derive(w, ecs_id(PcgRegion));
+        pcg_derive(w, ecs_id(PcgSpan));
+        pcg_resolve(w);
+        ecs_singleton_get_mut(w, PcgGroundSamples)->collect = NULL;
+    } else if (stream) {
+        pcg_water_update(w);
     }
-    s->dirty = false;
-    s->pending = pending;
-    pcg_derive(w, ecs_id(PcgRegion));
-    pcg_derive(w, ecs_id(PcgSpan));
-    pcg_resolve(w);
 }
 
 void box_pcg_model_import(ecs_world_t *w)
 {
+    ECS_COMPONENT_DEFINE(w, PcgGroundSamples);
+    ecs_singleton_set(w, PcgGroundSamples, { 0 });
     ECS_COMPONENT_DEFINE(w, PcgOutput);
     ECS_COMPONENT_DEFINE(w, PcgOccupied);
     ECS_COMPONENT_DEFINE(w, PcgHidden);

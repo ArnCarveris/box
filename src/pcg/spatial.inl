@@ -79,12 +79,35 @@ static void pcg_line(pcg_shape_t *shape, pcg_pose_t a, pcg_pose_t b, float stati
     shape->maxz = fmaxf(shape->maxz, fmaxf(a.z, b.z));
 }
 
+typedef struct pcg_ground_sample_t {
+    ecs_entity_t terrain;
+    float x, z, height;
+    bool found;
+} pcg_ground_sample_t;
+
+typedef struct PcgGroundSamples {
+    ecs_vec_t *collect;
+} PcgGroundSamples;
+
+static ECS_COMPONENT_DECLARE(PcgGroundSamples);
+
+static bool pcg_height(const ecs_world_t *w, ecs_entity_t terrain, float x, float z, float *height)
+{
+    bool found = box_terrain_height(w, terrain, x, z, height);
+    const PcgGroundSamples *samples = ecs_singleton_get(w, PcgGroundSamples);
+    if (samples && samples->collect) {
+        *ecs_vec_append_t(NULL, samples->collect, pcg_ground_sample_t) =
+            (pcg_ground_sample_t){ terrain, x, z, *height, found };
+    }
+    return found;
+}
+
 static float pcg_surface(const ecs_world_t *w, ecs_entity_t e, pcg_pose_t p)
 {
     float h = 0;
     for (; e; e = ecs_get_parent(w, e)) {
         if (ecs_has(w, e, Terrain)) {
-            box_terrain_height(w, e, p.x, p.z, &h);
+            pcg_height(w, e, p.x, p.z, &h);
             break;
         }
     }
@@ -430,7 +453,7 @@ float box_pcg_water_sample(ecs_world_t *w, vec3 position, double *level)
                 for (ecs_entity_t a = e; a; a = ecs_get_parent(w, a)) {
                     if (ecs_has(w, a, Terrain)) {
                         float surface;
-                        if (box_terrain_height(w, a, position[0], position[2], &surface)) {
+                        if (pcg_height(w, a, position[0], position[2], &surface)) {
                             h = surface;
                         }
                         break;

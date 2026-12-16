@@ -1,7 +1,8 @@
 typedef struct pcg_changes_t {
     ecs_map_t watched;
     bool dirty, templates;
-    uint64_t pending, terrain;
+    uint64_t ground_revision, water_revision;
+    ecs_vec_t ground_samples;
 } pcg_changes_t;
 
 static void pcg_track_types(pcg_changes_t *s, const ecs_entity_t *types, int count)
@@ -94,6 +95,7 @@ static void pcg_changes_free(void *ctx)
 {
     pcg_changes_t *s = ctx;
     ecs_map_fini(&s->watched);
+    ecs_vec_fini_t(NULL, &s->ground_samples, pcg_ground_sample_t);
     ecs_os_free(s);
 }
 

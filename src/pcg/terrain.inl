@@ -58,23 +58,29 @@ static void pcg_water_face(Mesh3 *m, int a, int b, int c)
     *ecs_vec_append_t(NULL, &m->indices, uint32_t) = flip ? b : c;
 }
 
-static void pcg_water_mesh(
-    ecs_world_t *w, ecs_entity_t e, ecs_entity_t shape, const TerrainWater *t, Mesh3 *m, int stride)
+static float pcg_water_height(
+    ecs_world_t *w, ecs_entity_t e, ecs_entity_t shape, const TerrainWater *t)
 {
-    const Ellipse *oval = ecs_get(w, shape, Ellipse);
-    const Rectangle *rect = ecs_get(w, shape, Rectangle);
-    const box_path_arc_t *arc = box_path_arc_get(w, shape);
     pcg_pose_t p = pcg_pose(w, shape);
     float y = t->height + pcg_pose(w, e).y - p.y;
     if (t->target == TargetGround) {
         for (ecs_entity_t a = e; a; a = ecs_get_parent(w, a)) {
             float h;
-            if (ecs_has(w, a, Terrain) && box_terrain_height(w, a, p.x, p.z, &h)) {
+            if (ecs_has(w, a, Terrain) && pcg_height(w, a, p.x, p.z, &h)) {
                 y = h + t->height - p.y;
                 break;
             }
         }
     }
+    return y;
+}
+
+static void pcg_water_mesh(
+    ecs_world_t *w, ecs_entity_t shape, const TerrainWater *t, Mesh3 *m, int stride, float y)
+{
+    const Ellipse *oval = ecs_get(w, shape, Ellipse);
+    const Rectangle *rect = ecs_get(w, shape, Rectangle);
+    const box_path_arc_t *arc = box_path_arc_get(w, shape);
     if (arc && arc->valid && !arc->closed) {
         int steps = glm_clamp(ceilf(arc->total * 5 / stride), 1, 16384);
         float width = pcg_float(w, shape, pcg_component(w, shape, ecs_id(PcgSpan)), "width");
@@ -171,6 +177,8 @@ static void pcg_water_update(ecs_world_t *w)
         uint64_t hash =
             box_terrain_shape_hash(w, shape, box_hash_bytes(BOX_HASH_SEED, &t, sizeof(t)));
         ecs_entity_t ground = pcg_water_ground(w, e);
+        float height = pcg_water_height(w, e, shape, &t);
+        hash = box_hash_bytes(hash, &height, sizeof(height));
         hash = pcg_water_tiles(w, ground, hash);
         ecs_entity_t child = pcg_output(w, e, ecs_id(TerrainWater), ecs_id(Mesh3));
         const PcgWaterMesh *old = ecs_get(w, child, PcgWaterMesh);
@@ -190,7 +198,7 @@ static void pcg_water_update(ecs_world_t *w)
         pcg_position(w, child, pcg_local(pcg_pose(w, e), pcg_pose(w, shape)));
         if (changed) {
             Mesh3 mesh = { 0 };
-            pcg_water_stream(w, e, shape, ground, &t, &mesh);
+            pcg_water_stream(w, shape, ground, &t, &mesh, height);
             if (ecs_vec_count(&mesh.indices)) {
                 ecs_set_ptr(w, child, Mesh3, &mesh);
             } else {

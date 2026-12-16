@@ -19,6 +19,7 @@ sun {
 
 plinth { Box: {64, 0.95, 44} }
 ground {
+  WorldFocus
   centerPoint { nodes.Center: {} }
   distanceToCenter { nodes.Abs: {input: centerPoint} }
   meadow { nodes.Step: {edge: distanceToCenter, input_value: {31.9, 21.9, 0, 0}} }

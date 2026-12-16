@@ -22,6 +22,15 @@ static int pcg_water_clip(vec3 *input, int count, vec3 *output, int axis, float 
     return n;
 }
 
+static void pcg_water_world_vertices(Mesh3 *mesh, pcg_pose_t frame)
+{
+    vec3 *v = ecs_vec_first(&mesh->vertices);
+    for (int i = 0; i < ecs_vec_count(&mesh->vertices); i++) {
+        pcg_pose_t p = pcg_transform(frame, (pcg_pose_t){ v[i][0], v[i][1], v[i][2], 0 });
+        glm_vec3_copy((vec3){ p.x, p.y, p.z }, v[i]);
+    }
+}
+
 static void pcg_water_window(const Mesh3 *mesh,
     pcg_pose_t frame,
     const float *rect,
@@ -33,11 +42,16 @@ static void pcg_water_window(const Mesh3 *mesh,
         return;
     }
     for (int j = 0; j < ecs_vec_count(&mesh->indices); j += 3) {
+        const float *p = v[indices[j]], *q = v[indices[j + 1]], *r = v[indices[j + 2]];
+        if ((p[0] < rect[0] && q[0] < rect[0] && r[0] < rect[0]) ||
+            (p[2] < rect[1] && q[2] < rect[1] && r[2] < rect[1]) ||
+            (p[0] > rect[2] && q[0] > rect[2] && r[0] > rect[2]) ||
+            (p[2] > rect[3] && q[2] > rect[3] && r[2] > rect[3])) {
+            continue;
+        }
         vec3 a[8], b[8];
         for (int k = 0; k < 3; k++) {
-            const float *q = v[indices[j + k]];
-            pcg_pose_t p = pcg_transform(frame, (pcg_pose_t){ q[0], q[1], q[2], 0 });
-            glm_vec3_copy((vec3){ p.x, p.y, p.z }, a[k]);
+            ecs_os_memcpy(a[k], v[indices[j + k]], sizeof(vec3));
         }
         int n = pcg_water_clip(a, 3, b, 0, rect[0], 1);
         n = pcg_water_clip(b, n, a, 2, rect[1], 1);
@@ -82,17 +96,17 @@ static uint64_t pcg_water_tiles(const ecs_world_t *w, ecs_entity_t ground, uint6
 }
 
 static void pcg_water_stream(ecs_world_t *w,
-    ecs_entity_t e,
     ecs_entity_t shape,
     ecs_entity_t ground,
     const TerrainWater *water,
-    Mesh3 *mesh)
+    Mesh3 *mesh,
+    float height)
 {
     int n = 0;
     box_terrain_tile_t *const *tiles = ground ? box_terrain_tiles(w, ground, &n) : NULL;
     const Terrain *terrain = ground ? ecs_get(w, ground, Terrain) : NULL;
     if (!terrain || (!n && terrain->extent <= 0 && terrain->extent_z <= 0)) {
-        pcg_water_mesh(w, e, shape, water, mesh, 1);
+        pcg_water_mesh(w, shape, water, mesh, 1, height);
         return;
     }
     pcg_pose_t pose = pcg_pose(w, ground), frame = pcg_pose(w, shape);
@@ -101,7 +115,8 @@ static void pcg_water_stream(ecs_world_t *w,
     float bounds[] = { pose.x - dx, pose.z - dz, pose.x + dx, pose.z + dz };
     if (!n) {
         Mesh3 source = { 0 };
-        pcg_water_mesh(w, e, shape, water, &source, 1);
+        pcg_water_mesh(w, shape, water, &source, 1, height);
+        pcg_water_world_vertices(&source, frame);
         pcg_water_window(&source, frame, bounds, mesh);
         pcg_water_free(&source);
         return;
@@ -115,7 +130,8 @@ static void pcg_water_stream(ecs_world_t *w,
                 continue;
             }
             if (!ready) {
-                pcg_water_mesh(w, e, shape, water, &source, 1 << level);
+                pcg_water_mesh(w, shape, water, &source, 1 << level, height);
+                pcg_water_world_vertices(&source, frame);
                 ready = true;
             }
             float half = tile->shape.size * 0.5f;
