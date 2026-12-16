@@ -10,7 +10,7 @@
 #define BOX_RENDER_VIEW_SIGHT_ASPECT (2.0f)
 
 /** Check whether a view sees a sphere: in the frustum of its camera, within range of its eye,
- * and in an area its portal traversal saw when it culls by portals.
+ * and in a space its portal traversal saw when it culls by portals.
  *
  * @param p The packet of the frame
  * @param v The view

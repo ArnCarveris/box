@@ -1,16 +1,16 @@
 // power_screen for the box.portal tests, a copy of etc/scenes/portal/power_screen.flecs.
 //
 // PortalPowerScreen: the power distribution screen, a PortalScreen (portal/screen.flecs) with a
-// breaker per area of a PortalGrid (portal/power.flecs). Each area is a PortalBreakerRow: its
+// breaker per space of a PortalGrid (portal/power.flecs). Each space is a PortalBreakerRow: its
 // name, its state (LIVE, NO POWER while no unit is up, OFF while its breaker is off), what it draws
-// and a TRIP / CLOSE button. LOAD SHED trips every area that is not essential (PortalBreaker),
+// and a TRIP / CLOSE button. LOAD SHED trips every space that is not essential (PortalBreaker),
 // RESTORE closes every breaker. The accent turns red without power or in overload.
 //
 // Needs the widgets (ui/widgets.flecs), portal/screen.flecs and portal/power.flecs.
 //
 //   PortalPowerScreen power(
 //     grid: bunker.grid,
-//     areas: [bunker.hall, bunker.corridor],
+//     spaces: [bunker.hall, bunker.corridor],
 //     names: ["ENTRANCE HALL", "L-CORRIDOR"])
 
 using flecs.script
@@ -22,20 +22,20 @@ using box.material
 using box.text
 using box.widgets
 
-// One area of a PortalPowerScreen: a stripe and the background in the color of its state, the
-// name, the state with what the area draws, and the button of its breaker.
+// One space of a PortalPowerScreen: a stripe and the background in the color of its state, the
+// name, the state with what the space draws, and the button of its breaker.
 template PortalBreakerRow {
-  prop area: entity = 0               // Entity with the PortalBreaker of the area
-  prop name: string = ""              // Name shown for the area
+  prop space: entity = 0               // Entity with the PortalBreaker of the space
+  prop name: string = ""              // Name shown for the space
 
   Layout: {direction: Row, spacing: 10, padding: {0, 0, 0, 8}, v: Middle}
   Item: {width: {mode: Grow}, height: {mode: Fixed, value: 36}}
   Rect: {1, 1}
 
-  if area != 0 {
-    const off = area[PortalBreaker].off
-    const dark = area[PortalBreaker].dark
-    const kw: f32 = area[PortalBreaker].demand
+  if space != 0 {
+    const off = space[PortalBreaker].off
+    const dark = space[PortalBreaker].dark
+    const kw: f32 = space[PortalBreaker].demand
     const state = off ? "OFF" : dark ? "NO POWER" : "LIVE"
 
     // Red without power, amber off, green live
@@ -86,24 +86,24 @@ template PortalBreakerRow {
   async {
     while true {
       await on.change(this)
-      if area != 0 {
-        area[PortalBreaker].off = !area[PortalBreaker].off
+      if space != 0 {
+        space[PortalBreaker].off = !space[PortalBreaker].off
       }
     }
   }
 }
 
-// The power distribution screen. grid is the entity of the PortalGrid, areas the entities with the
-// PortalBreaker of each area and names the names shown for them, in the same order.
+// The power distribution screen. grid is the entity of the PortalGrid, spaces the entities with the
+// PortalBreaker of each space and names the names shown for them, in the same order.
 template PortalPowerScreen : PortalScreen {
   prop title: string = "POWER // DISTRIBUTION"
   prop grid: entity = 0
-  prop areas: entity[] = []
+  prop spaces: entity[] = []
   prop names: string[] = []
 
-  const count: i32 = areas.count()
+  const count: i32 = spaces.count()
   const rows: i32 = (count + 1) / 2
-  const open: i32 = areas.filter((area) -> { area[PortalBreaker].off }).count()
+  const open: i32 = spaces.filter((space) -> { space[PortalBreaker].off }).count()
   const up: i32 = grid[PortalPowerStatus].up
   const load: f32 = grid[PortalPowerStatus].load
   const capacity: f32 = grid[PortalPowerStatus].capacity
@@ -130,8 +130,8 @@ template PortalPowerScreen : PortalScreen {
       Item: {width: {mode: Grow}}
 
       for i in 0..rows {
-        "area_{i}" {
-          PortalBreakerRow: {area: areas[i], name: i < names.count() ? names[i] : ""}
+        "space_{i}" {
+          PortalBreakerRow: {space: spaces[i], name: i < names.count() ? names[i] : ""}
         }
       }
     }
@@ -141,8 +141,8 @@ template PortalPowerScreen : PortalScreen {
       Item: {width: {mode: Grow}}
 
       for i in rows..count {
-        "area_{i}" {
-          PortalBreakerRow: {area: areas[i], name: i < names.count() ? names[i] : ""}
+        "space_{i}" {
+          PortalBreakerRow: {space: spaces[i], name: i < names.count() ? names[i] : ""}
         }
       }
     }
@@ -165,7 +165,7 @@ template PortalPowerScreen : PortalScreen {
     }
   }
 
-  // LOAD SHED trips every area that is not essential, RESTORE closes every breaker; the rows
+  // LOAD SHED trips every space that is not essential, RESTORE closes every breaker; the rows
   // handle their own button
   async {
     while true {
@@ -173,9 +173,9 @@ template PortalPowerScreen : PortalScreen {
       const w = e.widget
       const name = w.name()
       if w.has(Button) && (name == "shed" || name == "restore") {
-        for i in 0..areas.count() {
-          const area = areas[i]
-          area[PortalBreaker].off = name == "shed" && !area[PortalBreaker].essential
+        for i in 0..spaces.count() {
+          const space = spaces[i]
+          space[PortalBreaker].off = name == "shed" && !space[PortalBreaker].essential
         }
       }
     }

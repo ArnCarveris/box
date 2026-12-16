@@ -431,7 +431,7 @@ template Lift {
     const room: entity = f.room
 
     "call_{i}" {
-      (InArea, room)
+      (InSpace, room)
       LiftPanel: {lift: this, floors: floors, stop: i}
       Position: {door.x / 2 + 0.45, f.height + 1.45, half.y + 0.1}
     }

@@ -1,12 +1,12 @@
 /**
  * @file box/portal.h
- * @brief Components of a portal-room world: areas, portals, occluders and sensors.
+ * @brief Components of a portal-room world: spaces, portals, occluders and sensors.
  *
- * An area is an extruded 2D outline, a portal a planar opening, open as far as its open state,
- * between the areas on its two sides, an occluder a flat blocker and a sensor notices actors that
+ * A space is an extruded 2D outline, a portal a planar opening, open as far as its open state,
+ * between the spaces on its two sides, an occluder a flat blocker and a sensor notices actors that
  * come near. A view draws only what its camera sees through open portals (CullSettings.portals).
  *
- * Positions are in the space of the entity's parent. The area outline, the portal and occluder
+ * Positions are in the space of the entity's parent. The space outline, the portal and occluder
  * center and every normal are in that space too.
  */
 
@@ -25,39 +25,39 @@
 extern "C" {
 #endif
 
-/** Surfaces of an area, each the entity of a material prefab, 0 for the default */
-ECS_STRUCT(VisAreaMaterials, {
+/** Surfaces of a space, each the entity of a material prefab, 0 for the default */
+ECS_STRUCT(VisSpaceMaterials, {
     ecs_entity_t floor;    /**< Floor */
     ecs_entity_t wall;     /**< Inner side of the walls */
     ecs_entity_t ceiling;  /**< Ceiling */
-    ecs_entity_t exterior; /**< Outer side of the walls, where the area has an outside */
+    ecs_entity_t exterior; /**< Outer side of the walls, where the space has an outside */
     ecs_entity_t roof;     /**< Roof above the ceiling */
 });
 
-/** A room: the outline in the area's own space, extruded from its origin up by height.
+/** A room: the outline in the space's own frame, extruded from its origin up by height.
  *
- * Portals connect areas; every portal with an area on one side only opens to the outdoors.
+ * Portals connect spaces; every portal with a space on one side only opens to the outdoors.
  *
  * @par A room with a door to the outside:
  * @code
  * hall {
- *   VisArea: {shape: [{-6, 0}, {6, 0}, {6, 10}, {-6, 10}], height: 5,
+ *   VisSpace: {shape: [{-6, 0}, {6, 0}, {6, 10}, {-6, 10}], height: 5,
  *     ambient: {0.018, 0.018, 0.022}, hub: {0, 1.8, 5}}
  * }
  * @endcode
  */
-ECS_STRUCT(VisArea, {
+ECS_STRUCT(VisSpace, {
     ecs_vec(vec2) shape;        /**< Outline corners in x and z, in either winding; left empty,
                                  *   the outline of the floor quads among its children */
     float height;               /**< Distance from the floor to the ceiling; left 0, the
                                  *   highest top of the upright quads among its descendants */
-    vec3 ambient;               /**< Ambient light of the area, linear */
+    vec3 ambient;               /**< Ambient light of the space, linear */
     float sun;                  /**< Unshadowed sun on top of the sun through portals, for
-                                 *   roofless areas, default 0 */
+                                 *   roofless spaces, default 0 */
     vec4 fog;                   /**< Fog color in x, y, z and density in w, density 0 for none */
-    vec3 hub;                   /**< Point of the area that routes between areas */
-    bool no_terrain;            /**< The terrain does not cut into the area */
-    bool no_nav;                /**< Routes do not pass through the area */
+    vec3 hub;                   /**< Point of the space that routes between spaces */
+    bool no_terrain;            /**< The terrain does not cut into the space */
+    bool no_nav;                /**< Routes do not pass through the space */
 });
 
 /** What an opening is */
@@ -74,11 +74,11 @@ ECS_ENUM(PortalSlide, {
     PortalSlideUp    /**< Along the height, up */
 });
 
-/** A planar opening between two areas, centered on the entity.
+/** A planar opening between two spaces, centered on the entity.
  *
  * The plane has the normal and extends size.x along the horizontal axis of the plane (for a
- * hatch, along x) and size.y along the other. The areas on the two sides are found by probing
- * along the normal. When one side holds no area it is the outdoors.
+ * hatch, along x) and size.y along the other. The spaces on the two sides are found by probing
+ * along the normal. When one side holds no space it is the outdoors.
  *
  * @par A door in the hall's north wall:
  * @code
@@ -102,7 +102,7 @@ ECS_STRUCT(VisPortal, {
     bool locked;         /**< A door cannot open it */
     bool pass_through;   /**< Actors walk through it without a door */
     bool double_side;    /**< It leads both ways whichever side the viewer is on */
-    bool sky_only;       /**< It lets the sky through, not the area behind it */
+    bool sky_only;       /**< It lets the sky through, not the space behind it */
 });
 
 /** A flat blocker, centered on the entity, that hides what is behind it from the viewer.
@@ -132,47 +132,47 @@ ECS_STRUCT(PortalSensor, {
     bool near;              /**< An actor is within the radius, read only */
 });
 
-/** An entity sensors notice when it comes near, a camera or a character. The area that holds
- * its position owns it: its (InArea, area) follows it from area to area.
+/** An entity sensors notice when it comes near, a camera or a character. The space that holds
+ * its position owns it: its (InSpace, space) follows it from space to space.
  */
 extern ECS_TAG_DECLARE(PortalActor);
 
-/** Relationship to the area that owns an entity: (InArea, area), the target an entity with
- * VisArea, or an entity with VisPortal for what stands in an opening, such as its frame, which
- * both areas of the opening then own.
+/** Relationship to the space that owns an entity: (InSpace, space), the target an entity with
+ * VisSpace, or an entity with VisPortal for what stands in an opening, such as its frame, which
+ * both spaces of the opening then own.
  *
- * An entity is owned by the target of its own InArea or of its nearest ChildOf ancestor that
- * has one; an entity under a VisArea or a VisPortal without one closer is owned by that area or
- * portal, so the panels of a door belong to both its areas. A view that culls by portals draws an owned shape
- * only when it sees its area through a portal and lights an owned light only then; an unowned
+ * An entity is owned by the target of its own InSpace or of its nearest ChildOf ancestor that
+ * has one; an entity under a VisSpace or a VisPortal without one closer is owned by that space or
+ * portal, so the panels of a door belong to both its spaces. A view that culls by portals draws an owned shape
+ * only when it sees its space through a portal and lights an owned light only then; an unowned
  * shape or light is outdoors.
  *
  * @par A desk of the hall, and the frame of the door between hall and corridor:
  * @code
- * desk : Desk { Position: {3.5, 0, 2.5}; (InArea, hall) }
- * hall_corridor_frame { Position: {0, 2.6, 10}; Box: {2.6, 0.2, 0.3}; (InArea, hall_corridor) }
+ * desk : Desk { Position: {3.5, 0, 2.5}; (InSpace, hall) }
+ * hall_corridor_frame { Position: {0, 2.6, 10}; Box: {2.6, 0.2, 0.3}; (InSpace, hall_corridor) }
  * @endcode
  */
-extern ECS_TAG_DECLARE(InArea);
+extern ECS_TAG_DECLARE(InSpace);
 
 /** What the camera of a view saw of the portal world of its scene in the last frame that was
  * extracted, set on the View entity of a view with CullSettings.portals. Read only.
  */
 ECS_STRUCT(PortalStatus, {
-    ecs_entity_t area;      /**< Area the traversal started in, 0 for the outdoors: the area
+    ecs_entity_t space;     /**< Space the traversal started in, 0 for the outdoors: the space
                              *   that holds the camera, or while frozen the one that held it
                              *   when it froze */
-    ecs_entity_t current_area; /**< Area that holds the camera now, 0 for the outdoors: the
-                             *   same as area unless frozen */
-    int32_t areas;          /**< Areas the camera sees, the outdoors included */
-    int32_t entries;        /**< Areas as seen through a chain of portals: an area seen through
+    ecs_entity_t current_space; /**< Space that holds the camera now, 0 for the outdoors: the
+                             *   same as space unless frozen */
+    int32_t spaces;         /**< Spaces the camera sees, the outdoors included */
+    int32_t entries;        /**< Spaces as seen through a chain of portals: a space seen through
                              *   two portals counts twice */
     int32_t portals_tested; /**< Portals the traversal looked at */
     int32_t portals_passed; /**< Portals it looked through */
     int32_t portals_closed; /**< Portals that were shut */
     bool outdoors;          /**< The outdoors is seen */
     bool culling;           /**< The view culls by what was seen: false when the traversal ran
-                             *   out of entries, so the view draws every area */
+                             *   out of entries, so the view draws every space */
     bool frozen;            /**< The traversal is from where the camera was when
                              *   CullSettings.freeze_portals was set */
     bool truncated;         /**< The traversal ran out of entries */
@@ -181,11 +181,11 @@ ECS_STRUCT(PortalStatus, {
 /** Entries of PortalTree at most, the entries a traversal visits at most */
 #define BOX_PORTAL_TREE_MAX (127)
 
-/** An area as seen through a chain of portals, one entry of PortalTree */
+/** A space as seen through a chain of portals, one entry of PortalTree */
 ECS_STRUCT(PortalTreeEntry, {
-    ecs_entity_t area;      /**< The area, 0 for the outdoors */
-    ecs_entity_t via;       /**< Portal it was reached through, 0 for the area of the camera */
-    int32_t depth;          /**< Portals between the camera and the area */
+    ecs_entity_t space;     /**< The space, 0 for the outdoors */
+    ecs_entity_t via;       /**< Portal it was reached through, 0 for the space of the camera */
+    int32_t depth;          /**< Portals between the camera and the space */
     bool sky_only;          /**< Only the sky is seen in it */
 });
 
@@ -195,7 +195,7 @@ ECS_STRUCT(PortalTreeEntry, {
  */
 ECS_STRUCT(PortalTree, {
     int32_t count;          /**< Entries in use */
-    PortalTreeEntry entries[127]; /**< The BOX_PORTAL_TREE_MAX entries, the first is the area of
+    PortalTreeEntry entries[127]; /**< The BOX_PORTAL_TREE_MAX entries, the first is the space of
                                    *   the camera */
 });
 

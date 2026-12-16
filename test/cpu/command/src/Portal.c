@@ -126,12 +126,12 @@ void Portal_options_write_members(void) {
     portal_cmd_run(world, s, "portal.lines on", "portal.lines on");
     v = ecs_get(world, view, View);
     test_bool(v->debug.portal.lines, true);
-    test_bool(v->debug.portal.areas, false);
+    test_bool(v->debug.portal.spaces, false);
     test_bool(v->debug.portal.occluders, false);
 
-    portal_cmd_run(world, s, "portal.areas on", "portal.areas on");
+    portal_cmd_run(world, s, "portal.spaces on", "portal.spaces on");
     v = ecs_get(world, view, View);
-    test_bool(v->debug.portal.areas, true);
+    test_bool(v->debug.portal.spaces, true);
     test_bool(v->debug.portal.occluders, false);
 
     portal_cmd_run(world, s, "portal.occluders on", "portal.occluders on");
@@ -141,11 +141,11 @@ void Portal_options_write_members(void) {
     test_bool(v->culling.portals, false);
 
     portal_cmd_run(world, s, "portal.lines off", "portal.lines off");
-    portal_cmd_run(world, s, "portal.areas", "portal.areas off");
+    portal_cmd_run(world, s, "portal.spaces", "portal.spaces off");
     portal_cmd_run(world, s, "portal.freeze off", "portal.freeze off");
     v = ecs_get(world, view, View);
     test_bool(v->debug.portal.lines, false);
-    test_bool(v->debug.portal.areas, false);
+    test_bool(v->debug.portal.spaces, false);
     test_bool(v->debug.portal.occluders, true);
     test_bool(v->culling.freeze_portals, false);
 
@@ -216,7 +216,7 @@ void Portal_status_without_traversal(void) {
 
     portal_cmd_run(world, s, "portal",
         "portal view main_view\n"
-        "cull off  freeze off  lines off  areas off  occluders off\n"
+        "cull off  freeze off  lines off  spaces off  occluders off\n"
         "no traversal: it runs while the view culls by portals or draws their lines");
     portal_cmd_has(world, s, "portal.tree", "no traversal");
 
@@ -233,30 +233,30 @@ void Portal_status_prints_traversal(void) {
     portal_cmd_run(world, s, "portal.cull on", "portal.cull on");
     portal_cmd_run(world, s, "portal.lines on", "portal.lines on");
     ecs_set(world, view, PortalStatus, {
-        .area = hall, .areas = 3, .entries = 4, .portals_tested = 7, .portals_passed = 3,
+        .space = hall, .spaces = 3, .entries = 4, .portals_tested = 7, .portals_passed = 3,
         .portals_closed = 1, .outdoors = true, .culling = true });
 
     portal_cmd_run(world, s, "portal",
         "portal view main_view\n"
-        "cull on  freeze off  lines on  areas off  occluders off\n"
-        "camera area hall\n"
-        "areas 3  entries 4  outdoors seen  view culls by it\n"
+        "cull on  freeze off  lines on  spaces off  occluders off\n"
+        "camera space hall\n"
+        "spaces 3  entries 4  outdoors seen  view culls by it\n"
         "portals tested 7  passed 3  closed 1");
     portal_cmd_run(world, s, "portal.status",
         "portal view main_view\n"
-        "cull on  freeze off  lines on  areas off  occluders off\n"
-        "camera area hall\n"
-        "areas 3  entries 4  outdoors seen  view culls by it\n"
+        "cull on  freeze off  lines on  spaces off  occluders off\n"
+        "camera space hall\n"
+        "spaces 3  entries 4  outdoors seen  view culls by it\n"
         "portals tested 7  passed 3  closed 1");
 
     ecs_set(world, view, PortalStatus, {
-        .area = 0, .areas = 1, .entries = 1, .frozen = true, .truncated = true });
-    portal_cmd_has(world, s, "portal", "camera area outdoors  [frozen]\n");
+        .space = 0, .spaces = 1, .entries = 1, .frozen = true, .truncated = true });
+    portal_cmd_has(world, s, "portal", "camera space outdoors  [frozen]\n");
     portal_cmd_has(world, s, "portal", "outdoors not seen  view culls nothing  [truncated]");
 
     ecs_set(world, view, PortalStatus, {
-        .area = hall, .current_area = 0, .areas = 1, .entries = 1, .frozen = true });
-    portal_cmd_has(world, s, "portal", "camera area hall  [frozen]  now in outdoors\n");
+        .space = hall, .current_space = 0, .spaces = 1, .entries = 1, .frozen = true });
+    portal_cmd_has(world, s, "portal", "camera space hall  [frozen]  now in outdoors\n");
 
     ecs_fini(world);
 }
@@ -280,12 +280,12 @@ void Portal_tree_prints_entries(void) {
     PortalTree tree;
     ecs_os_memset_t(&tree, 0, PortalTree);
     tree.count = 4;
-    tree.entries[0] = (PortalTreeEntry){ .area = hall };
-    tree.entries[1] = (PortalTreeEntry){ .area = store, .via = door, .depth = 1 };
-    tree.entries[2] = (PortalTreeEntry){ .area = vault, .via = window, .depth = 2 };
-    tree.entries[3] = (PortalTreeEntry){ .area = 0, .via = hatch, .depth = 1, .sky_only = true };
+    tree.entries[0] = (PortalTreeEntry){ .space = hall };
+    tree.entries[1] = (PortalTreeEntry){ .space = store, .via = door, .depth = 1 };
+    tree.entries[2] = (PortalTreeEntry){ .space = vault, .via = window, .depth = 2 };
+    tree.entries[3] = (PortalTreeEntry){ .space = 0, .via = hatch, .depth = 1, .sky_only = true };
     ecs_set_ptr(world, view, PortalTree, &tree);
-    ecs_set(world, view, PortalStatus, { .area = hall, .portals_passed = 3 });
+    ecs_set(world, view, PortalStatus, { .space = hall, .portals_passed = 3 });
 
     portal_cmd_run(world, s, "portal.tree",
         "PORTAL TREE  4 entries  3 passed\n"
@@ -294,7 +294,7 @@ void Portal_tree_prints_entries(void) {
         "    - window vault\n"
         "  - hatch outdoors  [sky only]");
 
-    ecs_set(world, view, PortalStatus, { .area = hall, .portals_passed = 3, .frozen = true });
+    ecs_set(world, view, PortalStatus, { .space = hall, .portals_passed = 3, .frozen = true });
     portal_cmd_has(world, s, "portal.tree", "3 passed  [frozen]\n");
 
     ecs_fini(world);
@@ -311,11 +311,11 @@ void Portal_tree_limits_rows(void) {
     ecs_os_memset_t(&tree, 0, PortalTree);
     tree.count = 40;
     for (int32_t i = 0; i < tree.count; i ++) {
-        tree.entries[i].area = hall;
+        tree.entries[i].space = hall;
     }
 
     ecs_set_ptr(world, view, PortalTree, &tree);
-    ecs_set(world, view, PortalStatus, { .area = hall });
+    ecs_set(world, view, PortalStatus, { .space = hall });
 
     bool error = true;
     char *out = box_command_run(world, s, "portal.tree", &error);
@@ -342,7 +342,7 @@ void Portal_help_lists_portal(void) {
     test_assert(ecs_lookup(world, "box.command.commands.portal.cull") != 0);
     test_assert(ecs_lookup(world, "box.command.commands.portal.freeze") != 0);
     test_assert(ecs_lookup(world, "box.command.commands.portal.lines") != 0);
-    test_assert(ecs_lookup(world, "box.command.commands.portal.areas") != 0);
+    test_assert(ecs_lookup(world, "box.command.commands.portal.spaces") != 0);
     test_assert(ecs_lookup(world, "box.command.commands.portal.occluders") != 0);
     test_assert(ecs_lookup(world, "box.command.commands.portal.tree") != 0);
     test_assert(ecs_lookup(world, "box.command.commands.portal.status") != 0);

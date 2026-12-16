@@ -25,7 +25,7 @@ template BlockStorey {
   prop half: box.types.vec2 = {1, 1}      // Half the outline of the block
   prop height: f32 = 3.2
   prop power: entity = 0                  // Breaker of the lamps, 0 for plain lights
-  prop materials: VisAreaMaterials = {}
+  prop materials: VisSpaceMaterials = {}
   prop no_terrain: bool = false
   prop footing: BlockSpace[] = []         // Spaces under the block that it stands on
 

@@ -6,7 +6,7 @@ using box.material
 // The storage room south of the corridor, with its own door outside.
 // Positions are in the bunker's space; the interior's contents are its children, which it owns.
 template BunkerStorageInterior : ConstructionPart {
-  VisArea: {
+  VisSpace: {
     ambient: {0.01, 0.009, 0.008},
     fog: {0.1, 0.08, 0.06, 0.05},
     hub: {9, 1.8, 15}
@@ -37,7 +37,7 @@ template BunkerStorageInterior : ConstructionPart {
   // Lights
   // Signal: flicker
   BunkerLamp light_23(
-    area: room,
+    space: room,
     model: BunkerModel_ceilingLamp,
     color: {255, 204, 128},
     intensity: 9.6,
@@ -47,7 +47,7 @@ template BunkerStorageInterior : ConstructionPart {
   }
 
   BunkerLamp light_24(
-    area: room,
+    space: room,
     model: BunkerModel_bulb,
     color: {255, 153, 77},
     intensity: 4.8,

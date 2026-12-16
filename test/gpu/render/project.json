@@ -1814,8 +1814,8 @@
                 "id": "Terrain",
                 "testcases": [
                     "levels_no_cracks",
-                    "area_lamp_stays_in_room",
-                    "area_seen_through_window_under_terrain",
+                    "space_lamp_stays_in_room",
+                    "space_seen_through_window_under_terrain",
                     "far_same_image",
                     "extract_reuses_heights"
                 ]
@@ -1900,7 +1900,7 @@
                 ]
             },
             {
-                "id": "AreaBake",
+                "id": "SpaceBake",
                 "testcases": [
                     "ship_same_lighting_after_sailing",
                     "door_blend_continuous",
@@ -1926,8 +1926,8 @@
             {
                 "id": "Shape2DFog",
                 "testcases": [
-                    "area_fog_like_mesh",
-                    "area_fog_render_origin",
+                    "space_fog_like_mesh",
+                    "space_fog_render_origin",
                     "hud_unfogged"
                 ]
             },

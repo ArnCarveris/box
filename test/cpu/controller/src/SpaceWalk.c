@@ -1,7 +1,7 @@
 /**
- * @file AreaWalk.c
- * @brief A walker collides only with what its area owns: in a VisArea it passes through the
- * shapes the outdoors owns, outdoors through the shapes an area owns, and on either side of a
+ * @file SpaceWalk.c
+ * @brief A walker collides only with what its space owns: in a VisSpace it passes through the
+ * shapes the outdoors owns, outdoors through the shapes a space owns, and on either side of a
  * portal it stands on what the portal owns.
  */
 
@@ -14,8 +14,8 @@
     "using box.transform\n" \
     "using box.geometry\n" \
     "using box.portal\n" \
-    "west { VisArea: {shape: [{-4, -4}, {0, -4}, {0, 4}, {-4, 4}], height: 3} }\n" \
-    "east { VisArea: {shape: [{0, -4}, {4, -4}, {4, 4}, {0, 4}], height: 3} }\n" \
+    "west { VisSpace: {shape: [{-4, -4}, {0, -4}, {0, 4}, {-4, 4}], height: 3} }\n" \
+    "east { VisSpace: {shape: [{0, -4}, {4, -4}, {4, 4}, {0, 4}], height: 3} }\n" \
     "door { Position: {0, 1.2, 0}; VisPortal: {kind: Door, size: {1.8, 2.4}, normal: {1, 0, 0}} }\n"
 
 /** Run a script and frames of 0.1 s.
@@ -73,7 +73,7 @@ static float aw_settle(
     return ecs_get(world, fp, Position)->y;
 }
 
-void AreaWalk_outdoor_box_ignored_inside(void) {
+void SpaceWalk_outdoor_box_ignored_inside(void) {
     // controllers/collision
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
@@ -87,12 +87,12 @@ void AreaWalk_outdoor_box_ignored_inside(void) {
     ecs_fini(world);
 }
 
-void AreaWalk_area_box_ignored_outside(void) {
+void SpaceWalk_space_box_ignored_outside(void) {
     // controllers/collision
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     aw_load(world, AW_ROOMS
-        "crate { Position: {-10, 0.5, 0}; Box: {2, 1, 2}; (InArea, west) }\n");
+        "crate { Position: {-10, 0.5, 0}; Box: {2, 1, 2}; (InSpace, west) }\n");
     ecs_entity_t fp = aw_walker(world, -10, 4, 0);
 
     /* The west room owns the crate, the walker outdoors falls through it to the ground */
@@ -101,12 +101,12 @@ void AreaWalk_area_box_ignored_outside(void) {
     ecs_fini(world);
 }
 
-void AreaWalk_area_box_blocks_inside(void) {
+void SpaceWalk_space_box_blocks_inside(void) {
     // controllers/collision
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     aw_load(world, AW_ROOMS
-        "crate { Position: {-2, 0.5, 0}; Box: {2, 1, 2}; (InArea, west) }\n");
+        "crate { Position: {-2, 0.5, 0}; Box: {2, 1, 2}; (InSpace, west) }\n");
     ecs_entity_t fp = aw_walker(world, -2, 4, 0);
 
     /* The walker in the west room lands on the crate of its room */
@@ -115,13 +115,13 @@ void AreaWalk_area_box_blocks_inside(void) {
     ecs_fini(world);
 }
 
-void AreaWalk_portal_box_blocks_both_sides(void) {
+void SpaceWalk_portal_box_blocks_both_sides(void) {
     // controllers/collision
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     aw_load(world, AW_ROOMS
-        "west_step { Position: {-2, 0.5, 0}; Box: {2, 1, 2}; (InArea, door) }\n"
-        "east_step { Position: {2, 0.5, 0}; Box: {2, 1, 2}; (InArea, door) }\n");
+        "west_step { Position: {-2, 0.5, 0}; Box: {2, 1, 2}; (InSpace, door) }\n"
+        "east_step { Position: {2, 0.5, 0}; Box: {2, 1, 2}; (InSpace, door) }\n");
     ecs_entity_t west = aw_walker(world, -2, 4, 0);
     ecs_entity_t east = aw_walker(world, 2, 4, 0);
 
@@ -133,13 +133,13 @@ void AreaWalk_portal_box_blocks_both_sides(void) {
     ecs_fini(world);
 }
 
-void AreaWalk_changes_room(void) {
+void SpaceWalk_changes_room(void) {
     // controllers/collision
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     aw_load(world, AW_ROOMS
-        "west_crate { Position: {-2, 0.5, 0}; Box: {2, 1, 2}; (InArea, west) }\n"
-        "east_crate { Position: {2, 0.5, 0}; Box: {2, 1, 2}; (InArea, east) }\n");
+        "west_crate { Position: {-2, 0.5, 0}; Box: {2, 1, 2}; (InSpace, west) }\n"
+        "east_crate { Position: {2, 0.5, 0}; Box: {2, 1, 2}; (InSpace, east) }\n");
     ecs_entity_t fp = aw_walker(world, -2, 4, 0);
     test_assert(fabsf(aw_settle(world, fp, 30) - 2.7f) < 0.05f);
 

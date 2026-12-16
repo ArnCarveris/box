@@ -7,7 +7,7 @@ using box.material
 // the window to the east and the doors to the corridor and the stairwell.
 // Positions are in the bunker's space; the interior's contents are its children, which it owns.
 template BunkerHallInterior : ConstructionPart {
-  VisArea: {
+  VisSpace: {
     ambient: {0.018, 0.018, 0.022},
     hub: {0, 1.8, 5}
   }
@@ -41,7 +41,7 @@ template BunkerHallInterior : ConstructionPart {
 
   // Lights
   BunkerLamp light_0(
-    area: room,
+    space: room,
     model: BunkerModel_ceilingLamp,
     color: {255, 204, 140},
     intensity: 10.4,
@@ -51,7 +51,7 @@ template BunkerHallInterior : ConstructionPart {
   }
 
   BunkerLamp light_1(
-    area: room,
+    space: room,
     model: BunkerModel_ceilingLamp,
     color: {255, 204, 140},
     intensity: 10.4,
@@ -61,7 +61,7 @@ template BunkerHallInterior : ConstructionPart {
   }
 
   BunkerLamp light_2(
-    area: room,
+    space: room,
     model: BunkerModel_ceilingLamp,
     color: {255, 204, 140},
     intensity: 10.4,
@@ -71,7 +71,7 @@ template BunkerHallInterior : ConstructionPart {
   }
 
   BunkerLamp light_3(
-    area: room,
+    space: room,
     model: BunkerModel_ceilingLamp,
     color: {255, 204, 140},
     intensity: 10.4,
@@ -81,7 +81,7 @@ template BunkerHallInterior : ConstructionPart {
   }
 
   BunkerLamp light_4(
-    area: room,
+    space: room,
     model: BunkerModel_wallLamp,
     color: {255, 179, 102},
     intensity: 6.4,
@@ -91,7 +91,7 @@ template BunkerHallInterior : ConstructionPart {
   }
 
   BunkerLamp light_5(
-    area: room,
+    space: room,
     model: BunkerModel_wallLamp,
     color: {128, 204, 255},
     intensity: 5.6,

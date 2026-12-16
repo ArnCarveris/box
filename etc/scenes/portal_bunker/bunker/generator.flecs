@@ -10,7 +10,7 @@ using box.material
 template BunkerGeneratorInterior : ConstructionPart {
   Position: {0, -4, 0}
 
-  VisArea: {
+  VisSpace: {
     ambient: {0.012, 0.008, 0.006},
     hub: {-8, 1.8, 7}
   }
@@ -37,7 +37,7 @@ template BunkerGeneratorInterior : ConstructionPart {
 
   // Lights
   BunkerLamp light_34(
-    area: room,
+    space: room,
     model: BunkerModel_ceilingLamp,
     color: {255, 153, 64},
     intensity: 8.8,
@@ -47,7 +47,7 @@ template BunkerGeneratorInterior : ConstructionPart {
   }
 
   BunkerLamp light_35(
-    area: room,
+    space: room,
     model: BunkerModel_ceilingLamp,
     color: {255, 153, 64},
     intensity: 8.8,
@@ -56,13 +56,13 @@ template BunkerGeneratorInterior : ConstructionPart {
     Position: {-4.5, 3.4, 10.5}
   }
 
-  BunkerLamp light_36(area: room, color: {77, 255, 128}, intensity: 4, range: 2.5) {
+  BunkerLamp light_36(space: room, color: {77, 255, 128}, intensity: 4, range: 2.5) {
     Position: {-9, 1.6, 8.4}
   }
 
   // Signal: pulse
   BunkerLamp light_37(
-    area: room,
+    space: room,
     model: BunkerModel_redBeacon,
     color: {255, 51, 26},
     intensity: 6.4,
@@ -93,10 +93,10 @@ template BunkerGenerator : Construction { // Generator Room
 // generator unit (prop_53, prop_54, portal/generator_screen.flecs), on the +z face of the bezel of
 // the generator model, 1.5 by 0.7 m at {0, 1.15, 0.81}.
 //
-// The building hands in the grid, its areas and the two units.
+// The building hands in the grid, its spaces and the two units.
 template BunkerGeneratorScreens {
   prop grid: entity = 0               // Entity with the PortalGrid
-  prop areas: entity[] = []           // The areas of the grid, in the order of the names below
+  prop spaces: entity[] = []           // The spaces of the grid, in the order of the names below
   prop g1: entity = 0                 // The units, entities with the PortalGenerator
   prop g2: entity = 0
 
@@ -105,7 +105,7 @@ template BunkerGeneratorScreens {
       width: 1.92,
       height: 0.72,
       grid: grid,
-      areas: areas,
+      spaces: spaces,
       names: [
         "ENTRANCE HALL", "L-CORRIDOR", "CONTROL ROOM", "LOFT", "ATRIUM", "STORAGE", "BRICK SHED",
         "STAIRWELL", "BASEMENT HALL", "GENERATOR ROOM", "VAULT", "BARRACKS"

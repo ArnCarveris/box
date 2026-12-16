@@ -244,7 +244,7 @@ typedef struct box_gpu_cull_job_t {
                                      *   of each instance grows by; 0 for other batches */
     float range[4];                 /**< DrawRange near, far and fade, all 0 for none: instances out
                                      *   of range of the uniforms' camera are culled; w the owner
-                                     *   code of the batch (box_render_batch_t.area), in a level
+                                     *   code of the batch (box_render_batch_t.space), in a level
                                      *   job the levels it adds to the camera's level, without
                                      *   crossfade */
 } box_gpu_cull_job_t;
@@ -312,10 +312,10 @@ typedef struct box_gpu_cull_desc_t {
     const vec4 *portals;            /**< Portal visibility block of a view that culls by
                                      *   portals, in the packet, NULL for none */
     int32_t portal_count;           /**< vec4 of that block */
-    const bool *sunlit;             /**< Per area of the portal index whether the sun lights it,
+    const bool *sunlit;             /**< Per space of the portal index whether the sun lights it,
                                      *   for a cascade of a view that does not see the outdoors,
-                                     *   whose casters of other areas it skips; NULL for none */
-    int32_t sunlit_count;           /**< Areas of those flags */
+                                     *   whose casters of other spaces it skips; NULL for none */
+    int32_t sunlit_count;           /**< Spaces of those flags */
 } box_gpu_cull_desc_t;
 
 /** Uniforms of one cull dispatch, as in Cull of cull.wgsl; the frustums of its group are
@@ -796,7 +796,7 @@ bool box_gpu_cull_capture_draws(
     ecs_entity_t scene,
     int32_t cascade);
 
-/** Check whether the captures of an area grid draw a batch.
+/** Check whether the captures of a space grid draw a batch.
  *
  * @param gpu The backend
  * @param b The batch

@@ -1,9 +1,9 @@
 /**
  * @file portal/traverse.c
- * @brief The portal traversal: which areas a camera sees, and through which frustum each.
+ * @brief The portal traversal: which spaces a camera sees, and through which frustum each.
  *
- * Modelled on the VisArea traversal of CryEngine 1 and the culling camera of SECTR. Each
- * visited pair of an area and a frustum is an entry; an area seen through two portals has two.
+ * Modelled on the VisSpace traversal of CryEngine 1 and the culling camera of SECTR. Each
+ * visited pair of a space and a frustum is an entry; a space seen through two portals has two.
  */
 
 #include "portal.h"
@@ -165,7 +165,7 @@ void box_portal_occluder_corners(
     }
 }
 
-/** Add the occluders of the area of an entry that are in its frustum to those passed.
+/** Add the occluders of the space of an entry that are in its frustum to those passed.
  *
  * @param index The index
  * @param scene The scene that is traversed
@@ -186,7 +186,7 @@ static void box_portal_pass_occluders(
 
     for (i = 0; i < count && blockers->count < BOX_PORTAL_OCCLUDERS_MAX; i ++) {
         const box_portal_occluder_t *o = &occluders[i];
-        bool passed = o->scene != scene || o->area != entry->area;
+        bool passed = o->scene != scene || o->space != entry->space;
         vec3 normal, verts[4], min, max;
 
         for (k = 0; k < blockers->count && !passed; k ++) {
@@ -245,7 +245,7 @@ static bool box_portal_hidden(
  *
  * @param camera The eye and its frustum
  * @param p The portal
- * @param from_front Whether the portal is crossed from its front area
+ * @param from_front Whether the portal is crossed from its front space
  * @param parent The entry the portal is looked at from
  * @param child The entry behind the portal, whose planes are written
  * @return Whether the portal reaches into the frustum of the parent
@@ -284,7 +284,7 @@ static bool box_portal_narrow(
  * @param portals The portals of the index
  * @param p The portal
  * @param e The entry it is looked at from
- * @param from_front Whether the portal is crossed from its front area
+ * @param from_front Whether the portal is crossed from its front space
  * @param side Signed distance of the eye to the plane of the portal
  * @return Whether the entry can look through the portal
  */
@@ -310,7 +310,7 @@ static bool box_portal_faces(
     return result;
 }
 
-/** Look from an entry through one portal of its area, and queue the area behind it when the
+/** Look from an entry through one portal of its space, and queue the space behind it when the
  * portal is open, faces the eye and reaches into the frustum of the entry.
  *
  * @param index The index
@@ -332,17 +332,17 @@ static void box_portal_look(
     const box_portal_portal_t *p = &portals[portal];
     const box_portal_entry_t *e = ecs_vec_get_t(&vis->entries, box_portal_entry_t, at);
     box_portal_entry_t child = *e;
-    bool from_front = p->front == e->area, seen = true;
+    bool from_front = p->front == e->space, seen = true;
     float side = glm_vec3_dot(ECS_CONST_CAST(float*, p->normal),
         ECS_CONST_CAST(float*, camera->eye)) + p->d;
 
     vis->tested ++;
-    child.area = from_front ? p->back : p->front;
+    child.space = from_front ? p->back : p->front;
     child.parent = at;
     child.via = portal;
     child.depth = e->depth + 1;
     child.from_front = from_front;
-    child.sky_only = p->sky_only && child.area == 0;
+    child.sky_only = p->sky_only && child.space == 0;
     child.standing = false;
 
     if (p->open < BOX_PORTAL_SHUT) {
@@ -374,7 +374,7 @@ void box_portal_traverse(
     const box_portal_camera_t *camera,
     box_portal_vis_t *vis)
 {
-    const box_portal_area_t *areas = ecs_vec_first_t(&index->areas, box_portal_area_t);
+    const box_portal_space_t *spaces = ecs_vec_first_t(&index->spaces, box_portal_space_t);
     const box_portal_portal_t *portals = ecs_vec_first_t(&index->portals, box_portal_portal_t);
     const int32_t *links = ecs_vec_first_t(&index->links, int32_t);
     box_portal_blockers_t blockers;
@@ -385,7 +385,7 @@ void box_portal_traverse(
     ecs_vec_clear(&vis->pending);
     blockers.count = 0;
     vis->scene = scene;
-    vis->root = box_portal_index_area_at(index, scene, camera->eye);
+    vis->root = box_portal_index_space_at(index, scene, camera->eye);
     vis->tested = 0;
     vis->passed = 0;
     vis->closed = 0;
@@ -395,7 +395,7 @@ void box_portal_traverse(
 
     root = ecs_vec_append_t(NULL, &vis->pending, box_portal_entry_t);
     ecs_os_memset_t(root, 0, box_portal_entry_t);
-    root->area = vis->root;
+    root->space = vis->root;
     root->parent = -1;
     root->via = -1;
     root->whole = true;
@@ -405,7 +405,7 @@ void box_portal_traverse(
     while (ecs_vec_count(&vis->pending) && !vis->truncated) {
         int32_t at = ecs_vec_count(&vis->entries);
         box_portal_entry_t e = *ecs_vec_last_t(&vis->pending, box_portal_entry_t);
-        const box_portal_area_t *area = &areas[e.area];
+        const box_portal_space_t *space = &spaces[e.space];
 
         if (at >= BOX_PORTAL_ENTRIES_MAX) {
             vis->truncated = true;
@@ -414,7 +414,7 @@ void box_portal_traverse(
 
         ecs_vec_remove_last(&vis->pending);
         *ecs_vec_append_t(NULL, &vis->entries, box_portal_entry_t) = e;
-        vis->sky |= e.area == 0;
+        vis->sky |= e.space == 0;
         if (e.sky_only) {
             continue;
         }
@@ -424,8 +424,8 @@ void box_portal_traverse(
             continue;
         }
 
-        for (i = 0; i < area->link_count; i ++) {
-            int32_t portal = links[area->link_first + i];
+        for (i = 0; i < space->link_count; i ++) {
+            int32_t portal = links[space->link_first + i];
 
             if (portals[portal].scene == scene && !box_portal_in_path(vis, &e, portal)) {
                 box_portal_look(index, camera, vis, at, portal, &blockers);

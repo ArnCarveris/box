@@ -26,7 +26,7 @@ using box.portal
 //
 // Every place is a template that the place holding it instantiates, so a place's file names only
 // what is its own or handed in. Each room is a Construction (kit/construction) with its breaker:
-// its interior, a VisArea that owns what it holds, and beside it its exterior (its exterior faces
+// its interior, a VisSpace that owns what it holds, and beside it its exterior (its exterior faces
 // and roof), which the outdoors owns, as it owns the yard and the occluders. Each opening is a
 // VisPortal, with a PortalDoor (portal/door.flecs) on the doors.
 template Bunker {
@@ -48,7 +48,7 @@ template Bunker {
   BunkerVault vault
 
   // The barracks west of the bunker, a block (kit/block/block): three storeys round a stairwell,
-  // one area of the power grid. Its positions are in its own space: x east, z north, the origin in
+  // one space of the power grid. Its positions are in its own space: x east, z north, the origin in
   // the middle at the ground.
   //
   // On every storey the lobby east of the stairwell and four corridors round them; on the ground
@@ -243,8 +243,8 @@ template Bunker {
   occ_loft_e { Position: {-2.9, 5.1, 17.5}; VisOccluder: {size: {7.2, 3.2}, normal: {1, 0, 0}} }
   occ_hall_e { Position: {6.1, 4.1, 5}; VisOccluder: {size: {10.2, 2.2}, normal: {1, 0, 0}} }
 
-  // Power: two generator units in the generator room and a breaker per area, the eleven areas of
-  // the bunker and the barracks as one. The ship has its own power, not modelled here: its areas
+  // Power: two generator units in the generator room and a breaker per space, the eleven spaces of
+  // the bunker and the barracks as one. The ship has its own power, not modelled here: its spaces
   // are always lit. The breakers are on the rooms, their lamps follow them (portal/power.flecs),
   // and the generator room's screens switch them. Demand is 1.5 kW and 0.12 kW per unit of lamp
   // intensity; a unit carries 60 kW, so a single unit is a little short of the whole island.
@@ -256,12 +256,12 @@ template Bunker {
     PortalGenerator: {running: true, rpm: 1500, coolant: 78, fuel: 0.82, capacity: 60}
   }
 
-  const areas: entity[] = [
+  const spaces: entity[] = [
     hall, corridor, control, loft, atrium, storage, shed, stairwell, basement, generator, vault,
     barracks
   ]
 
-  PortalGrid grid(areas: areas, units: [g1, g2])
+  PortalGrid grid(spaces: spaces, units: [g1, g2])
 
   // CCTV (portal/cctv_screen.flecs): the six security cameras of the original are in their rooms
   // and the yard, eyes at the housings of props 17 to 22, panning 0.35 rad either way at 0.3 rad/s
@@ -331,7 +331,7 @@ template Bunker {
 
   generator {
     interior {
-      BunkerGeneratorScreens: {grid: grid, areas: areas, g1: g1, g2: g2}
+      BunkerGeneratorScreens: {grid: grid, spaces: spaces, g1: g1, g2: g2}
     }
   }
 

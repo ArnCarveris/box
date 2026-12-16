@@ -2,8 +2,8 @@
  * @file portal/freeze.c
  * @brief The traversals of the views that are frozen, kept as they were when they froze.
  *
- * A traversal that froze in an area a mover carries stays in the frame of that mover: when the
- * mover moves on, the frozen eye, frustum and planes go with it, as they would stay with an area
+ * A traversal that froze in a space a mover carries stays in the frame of that mover: when the
+ * mover moves on, the frozen eye, frustum and planes go with it, as they would stay with a space
  * that does not move.
  */
 
@@ -77,7 +77,7 @@ const box_portal_frozen_t* box_portal_frozen(
     if (slot) {
         result = (const box_portal_frozen_t*)(uintptr_t)slot[0];
 
-        if (result->areas != ecs_vec_count(&index->areas) ||
+        if (result->spaces != ecs_vec_count(&index->spaces) ||
             result->portals != ecs_vec_count(&index->portals))
         {
             result = NULL;
@@ -95,7 +95,7 @@ void box_portal_freeze(
 {
     ecs_map_t *map = ECS_CONST_CAST(ecs_map_t*, &index->frozen);
     box_portal_frozen_t *kept = ecs_os_calloc_t(box_portal_frozen_t);
-    const box_portal_area_t *root;
+    const box_portal_space_t *root;
     const box_portal_mover_t *mover;
 
     box_portal_thaw(index, view);
@@ -104,10 +104,10 @@ void box_portal_freeze(
     box_portal_vis_init(&kept->vis);
     box_portal_vis_copy(&kept->vis, vis);
 
-    kept->areas = ecs_vec_count(&index->areas);
+    kept->spaces = ecs_vec_count(&index->spaces);
     kept->portals = ecs_vec_count(&index->portals);
 
-    root = ecs_vec_get_t(&index->areas, box_portal_area_t, vis->root);
+    root = ecs_vec_get_t(&index->spaces, box_portal_space_t, vis->root);
     if (root->mover >= 0) {
         mover = ecs_vec_get_t(&index->movers, box_portal_mover_t, root->mover);
         kept->mover = mover->entity;

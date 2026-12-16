@@ -1,12 +1,12 @@
 /**
  * @file portal/mover.c
- * @brief The movers that carry areas, portals and occluders of the portal index.
+ * @brief The movers that carry spaces, portals and occluders of the portal index.
  *
  * A mover is an entity with DynamicTransform, such as a ship. What it carries is built where the
  * mover stands, its rest, and kept in the rest arrays of the index.
  *
  * Point queries bring the point into the rest instead of moving the outlines. The portals, the
- * occluders, the areas' box and the boxes the cull pass tests are placed where the mover is.
+ * occluders, the spaces' box and the boxes the cull pass tests are placed where the mover is.
  */
 
 #include "portal.h"
@@ -121,7 +121,7 @@ static void box_portal_movers_keep(
 void box_portal_movers_rest(
     box_portal_index_t *index)
 {
-    box_portal_movers_keep(&index->areas, &index->rest_areas, ECS_SIZEOF(box_portal_area_t));
+    box_portal_movers_keep(&index->spaces, &index->rest_spaces, ECS_SIZEOF(box_portal_space_t));
     box_portal_movers_keep(&index->boxes, &index->rest_boxes, ECS_SIZEOF(box_portal_box_t));
     box_portal_movers_keep(&index->portals, &index->rest_portals,
         ECS_SIZEOF(box_portal_portal_t));
@@ -208,25 +208,25 @@ static void box_portal_mover_box(
     }
 }
 
-/** Place the areas and boxes of the movers that moved.
+/** Place the spaces and boxes of the movers that moved.
  *
  * @param index The index
  * @param changed Per mover slot, whether it moved since it was last placed
  */
-static void box_portal_movers_place_areas(
+static void box_portal_movers_place_spaces(
     box_portal_index_t *index,
     const bool *changed)
 {
     box_portal_mover_t *movers = ecs_vec_first_t(&index->movers, box_portal_mover_t);
-    box_portal_area_t *areas = ecs_vec_first_t(&index->areas, box_portal_area_t);
-    const box_portal_area_t *rest = ecs_vec_first_t(&index->rest_areas, box_portal_area_t);
+    box_portal_space_t *spaces = ecs_vec_first_t(&index->spaces, box_portal_space_t);
+    const box_portal_space_t *rest = ecs_vec_first_t(&index->rest_spaces, box_portal_space_t);
     box_portal_box_t *boxes = ecs_vec_first_t(&index->boxes, box_portal_box_t);
     const box_portal_box_t *rest_boxes = ecs_vec_first_t(&index->rest_boxes, box_portal_box_t);
-    int32_t i, count = ecs_vec_count(&index->areas);
+    int32_t i, count = ecs_vec_count(&index->spaces);
 
     for (i = 1; i < count; i ++) {
-        box_portal_area_t *a = &areas[i];
-        const box_portal_area_t *r = &rest[i];
+        box_portal_space_t *a = &spaces[i];
+        const box_portal_space_t *r = &rest[i];
         vec3 lo = { r->min[0], r->y, r->min[1] }, hi = { r->max[0], r->top, r->max[1] };
         vec3 min, max;
 
@@ -245,7 +245,7 @@ static void box_portal_movers_place_areas(
 
     count = ecs_vec_count(&index->boxes);
     for (i = 0; i < count; i ++) {
-        int32_t mover = areas[boxes[i].area].mover;
+        int32_t mover = spaces[boxes[i].space].mover;
         const box_portal_box_t *r = &rest_boxes[i];
 
         if (mover < 0 || !changed[mover]) {
@@ -365,7 +365,7 @@ void box_portal_movers_place(
     }
 
     if (any) {
-        box_portal_movers_place_areas(index, changed);
+        box_portal_movers_place_spaces(index, changed);
         box_portal_movers_place_openings(index, changed);
         index->placements ++;
     }
@@ -375,11 +375,11 @@ void box_portal_movers_place(
 
 bool box_portal_mover_to_rest(
     const box_portal_index_t *index,
-    int32_t area,
+    int32_t space,
     const float *p,
     vec3 out)
 {
-    const box_portal_area_t *a = ecs_vec_get_t(&index->areas, box_portal_area_t, area);
+    const box_portal_space_t *a = ecs_vec_get_t(&index->spaces, box_portal_space_t, space);
     const box_portal_mover_t *m = a->mover >= 0
         ? ecs_vec_get_t(&index->movers, box_portal_mover_t, a->mover)
         : NULL;

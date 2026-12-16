@@ -6,7 +6,7 @@ using box.material
 // The brick shed east of the bunker, a room of the compound on its own.
 // Positions are in the bunker's space; the interior's contents are its children, which it owns.
 template BunkerShedInterior : ConstructionPart {
-  VisArea: {
+  VisSpace: {
     ambient: {0.016, 0.013, 0.01},
     hub: {24, 1.8, -6}
   }
@@ -32,7 +32,7 @@ template BunkerShedInterior : ConstructionPart {
 
   // Lights
   BunkerLamp light_25(
-    area: room,
+    space: room,
     model: BunkerModel_bulb,
     color: {255, 166, 89},
     intensity: 9.6,
@@ -41,7 +41,7 @@ template BunkerShedInterior : ConstructionPart {
     Position: {24, 2.9, -6}
   }
 
-  BunkerLamp light_26(area: room, color: {255, 128, 51}, intensity: 4.8, range: 3) {
+  BunkerLamp light_26(space: room, color: {255, 128, 51}, intensity: 4.8, range: 3) {
     Position: {26.5, 1.2, -9.6}
   }
 }

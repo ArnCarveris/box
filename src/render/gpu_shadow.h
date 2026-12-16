@@ -118,7 +118,7 @@ typedef struct box_gpu_cascade_store_t {
     uint32_t casters_valid;         /**< Mask of the layers whose casters the copy holds */
     mat4 proj;                      /**< Projection of the view the fits were made with */
     int32_t revision;               /**< Revision of the shadow shader the layers rendered with */
-    uint32_t sunlit;                /**< Key of the areas whose casters the layers rendered
+    uint32_t sunlit;                /**< Key of the spaces whose casters the layers rendered
                                      *   (box_render_view_t.sunlit_key) */
     int64_t frame;                  /**< Frame of the last packet that rendered the view */
 } box_gpu_cascade_store_t;

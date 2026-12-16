@@ -1,55 +1,55 @@
-// The power of a place made of portal areas (include/box/portal.h): generator units that feed a
-// breaker per area, and lamps that go dark when their area has no power.
+// The power of a place made of portal spaces (include/box/portal.h): generator units that feed a
+// breaker per space, and lamps that go dark when their space has no power.
 //
-// A breaker is a PortalBreaker on an area (any entity): off is the switch, dark is the result, an
-// area with its breaker off or with no unit up to speed. A unit is a PortalGenerator on an entity:
+// A breaker is a PortalBreaker on a space (any entity): off is the switch, dark is the result, an
+// space with its breaker off or with no unit up to speed. A unit is a PortalGenerator on an entity:
 // it runs while running is set and it has fuel, spins up to its rated speed, heats up, burns fuel
-// by its load, and feeds the areas while it is above 80% of the rated speed. The units share the
-// demand of the areas that have their breaker on.
+// by its load, and feeds the spaces while it is above 80% of the rated speed. The units share the
+// demand of the spaces that have their breaker on.
 //
 // A PortalGrid runs the units and writes dark of the breakers, twice a second of the clock of
 // the scene, and keeps what it works out in its PortalPowerStatus. A PortalLamp is a PointLight
-// that is dark while the breaker of its area is dark, except an emergency lamp, a beacon, that
+// that is dark while the breaker of its space is dark, except an emergency lamp, a beacon, that
 // stays lit. The screens (portal/power_screen.flecs, portal/generator_screen.flecs) read and write
 // these components; so may game code.
 //
-//   hall { VisArea: {...}; PortalBreaker: {demand: 20} }
+//   hall { VisSpace: {...}; PortalBreaker: {demand: 20} }
 //   g1 { PortalGenerator: {running: true, rpm: 1500, fuel: 0.8, coolant: 78, capacity: 60} }
-//   PortalGrid grid(areas: [hall], units: [g1])
-//   lamp { Position: {0, 3, 5}; Rgb: {255, 204, 140}; PortalLamp: {area: hall, intensity: 10, range: 6} }
+//   PortalGrid grid(spaces: [hall], units: [g1])
+//   lamp { Position: {0, 3, 5}; Rgb: {255, 204, 140}; PortalLamp: {space: hall, intensity: 10, range: 6} }
 
 using flecs.script
 using flecs.script.math
 using box.light
 
-// The breaker of an area
+// The breaker of a space
 struct PortalBreaker(off: bool, dark: bool, essential: bool, demand: f32)
 
 // A generator unit: rpm and coolant (degrees Celsius), fuel (0..1), load and capacity in kW
 struct PortalGenerator(running: bool, rpm: f32, load: f32, coolant: f32, fuel: f32, capacity: f32)
 
-// What a PortalGrid made of its units and areas: the units up to speed, what they can carry in kW,
-// the load they carry (0 without a unit up) and the demand of the areas with their breaker on
+// What a PortalGrid made of its units and spaces: the units up to speed, what they can carry in kW,
+// the load they carry (0 without a unit up) and the demand of the spaces with their breaker on
 struct PortalPowerStatus(up: i32, capacity: f32, load: f32, demand: f32)
 
-// A point light that follows the power of its area. The light is dark (intensity 0, which costs
-// nothing) while the area is dark, unless it is an emergency lamp.
+// A point light that follows the power of its space. The light is dark (intensity 0, which costs
+// nothing) while the space is dark, unless it is an emergency lamp.
 template PortalLamp {
-  prop area: entity = 0               // Entity with the PortalBreaker, 0 for always lit
+  prop space: entity = 0               // Entity with the PortalBreaker, 0 for always lit
   prop intensity: f32 = 1             // Intensity of the PointLight when lit
   prop range: f32 = 10                // Range of the PointLight
   prop emergency: bool = false        // Stays lit without power
 
-  const out = area != 0 && !emergency && area[PortalBreaker].dark
+  const out = space != 0 && !emergency && space[PortalBreaker].dark
   const level: f32 = out ? 0 : intensity
 
   PointLight: {intensity: level, range: range}
 }
 
-// Runs the units and powers the areas. areas are the entities with a PortalBreaker, units the
+// Runs the units and powers the spaces. spaces are the entities with a PortalBreaker, units the
 // entities with a PortalGenerator.
 template PortalGrid {
-  prop areas: entity[] = []
+  prop spaces: entity[] = []
   prop units: entity[] = []
   prop rated: f32 = 1500              // Rated speed of a unit in rpm
 
@@ -73,12 +73,12 @@ template PortalGrid {
         }
       }
 
-      // What the areas with their breaker on draw, carried by the units that are up
+      // What the spaces with their breaker on draw, carried by the units that are up
       mut demand: f32 = 0
-      for i in 0..areas.count() {
-        const area = areas[i]
-        if !area[PortalBreaker].off {
-          demand = demand + area[PortalBreaker].demand
+      for i in 0..spaces.count() {
+        const space = spaces[i]
+        if !space[PortalBreaker].off {
+          demand = demand + space[PortalBreaker].demand
         }
       }
       const load: f32 = up > 0 ? demand : 0
@@ -104,11 +104,11 @@ template PortalGrid {
         unit[PortalGenerator].fuel = max(0, gen.fuel - burn)
       }
 
-      for i in 0..areas.count() {
-        const area = areas[i]
-        const dark = area[PortalBreaker].off || up == 0
-        if area[PortalBreaker].dark != dark {
-          area[PortalBreaker].dark = dark
+      for i in 0..spaces.count() {
+        const space = spaces[i]
+        const dark = space[PortalBreaker].off || up == 0
+        if space[PortalBreaker].dark != dark {
+          space[PortalBreaker].dark = dark
         }
       }
     }

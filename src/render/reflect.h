@@ -99,8 +99,8 @@ typedef struct box_reflect_scene_t {
     vec3 max;               /**< Maximum corner of the static bounds of the scene */
     uint32_t volume;        /**< Probe volume a view of the scene samples, 0 for none */
     uint32_t volume_buffer; /**< Probe buffer of that volume the views show */
-    uint32_t area_volume;   /**< Area grid a view of the scene samples, 0 for none */
-    uint32_t area_volume_buffer; /**< Probe buffer of that grid the views show */
+    uint32_t space_volume;  /**< Space grid a view of the scene samples, 0 for none */
+    uint32_t space_volume_buffer; /**< Probe buffer of that grid the views show */
     int32_t captures;       /**< Captures the backend reported since the scene got its
                              *   ReflectionBake */
     box_bake_light_record_t record; /**< Lights of the views when the scene was last viewed */

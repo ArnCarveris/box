@@ -59,12 +59,12 @@
             {
                 "id": "Portal",
                 "testcases": [
-                    "area_at",
-                    "area_at_outdoors",
-                    "area_at_bend",
-                    "area_boxes",
+                    "space_at",
+                    "space_at_outdoors",
+                    "space_at_bend",
+                    "space_boxes",
                     "portal_sides",
-                    "camera_area_is_root",
+                    "camera_space_is_root",
                     "closed_portal_blocks",
                     "closed_room_sees_itself",
                     "frustum_narrows",
@@ -82,9 +82,9 @@
                     "owner_inherited",
                     "owner_of_portal",
                     "unowned_is_outdoors",
-                    "owned_seen_only_with_area",
+                    "owned_seen_only_with_space",
                     "block_layout",
-                    "block_without_areas",
+                    "block_without_spaces",
                     "scene_scoping",
                     "index_follows_changes",
                     "parent_transform"
@@ -113,7 +113,7 @@
                     "in_own_space",
                     "turned_wall",
                     "given_height_kept",
-                    "inner_area_left_out",
+                    "inner_space_left_out",
                     "no_walls",
                     "index_uses_height",
                     "follows_script_update"
@@ -152,18 +152,18 @@
                 "testcases": [
                     "apertures",
                     "door_opening",
-                    "light_area",
+                    "light_space",
                     "through_neighbours",
                     "through_sun",
                     "reaches",
                     "owner_reaches",
-                    "shade_areas",
+                    "shade_spaces",
                     "shade_facing",
                     "shade_fog_chain",
                     "shade_unseen_fog",
                     "shade_throughs",
                     "shade_without_traversal",
-                    "shade_without_areas",
+                    "shade_without_spaces",
                     "ship_door"
                 ]
             },
@@ -171,7 +171,7 @@
                 "id": "PortalPower",
                 "testcases": [
                     "lit_at_start",
-                    "tripped_breaker_darkens_area",
+                    "tripped_breaker_darkens_space",
                     "all_units_stopped_darkens_everything",
                     "one_unit_is_enough",
                     "start_restores"
@@ -180,7 +180,7 @@
             {
                 "id": "PortalPowerScreen",
                 "testcases": [
-                    "shows_areas",
+                    "shows_spaces",
                     "breaker_button",
                     "load_shed_and_restore",
                     "no_power",
@@ -212,19 +212,19 @@
             {
                 "id": "PortalMover",
                 "testcases": [
-                    "area_at_turned",
-                    "area_at_follows_moves",
+                    "space_at_turned",
+                    "space_at_follows_moves",
                     "traverse_turned",
-                    "owner_moves_with_area",
+                    "owner_moves_with_space",
                     "block_sees_turned",
-                    "shade_area_turned",
+                    "shade_space_turned",
                     "frozen_follows_mover"
                 ]
             },
             {
                 "id": "PortalFacility",
                 "testcases": [
-                    "counts_doors_and_areas",
+                    "counts_doors_and_spaces",
                     "follows_doors_and_power",
                     "shows_viewer_room"
                 ]

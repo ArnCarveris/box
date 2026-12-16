@@ -71,7 +71,7 @@
 #define BOX_GPU_UNIFORM_BUFFERS (12u)
 
 /** Storage buffers per shader stage of the WebGPU default limits, which the device raises to
- * what the adapter offers: the fragment stage of the forward pass binds 11 with an area grid */
+ * what the adapter offers: the fragment stage of the forward pass binds 11 with a space grid */
 #define BOX_GPU_STORAGE_BUFFERS (8u)
 
 /** Storage buffers the fragment stage of the forward pass binds */
@@ -844,13 +844,13 @@ _Static_assert(sizeof(box_gpu_view_uniforms_t) <= BOX_GPU_VIEW_STRIDE,
  * group */
 #define BOX_GPU_PLANET_LUTS_BINDING (23)
 
-/** Binding of the shading block of the areas of a view in the view group, area_block of
- * areas.wgsl */
-#define BOX_GPU_AREAS_BINDING (31)
+/** Binding of the shading block of the spaces of a view in the view group, space_block of
+ * spaces.wgsl */
+#define BOX_GPU_SPACES_BINDING (31)
 
 /** Bytes of the shading block of a view, BOX_PORTAL_SHADE_MAX vec4, the uniform array the
  * forward pass binds; a multiple of the uniform offset alignment */
-#define BOX_GPU_AREAS_SIZE ((uint64_t)4096 * 16)
+#define BOX_GPU_SPACES_SIZE ((uint64_t)4096 * 16)
 
 /** Planet light of a slot in the view group, PlanetLight of planet_light.wgsl */
 typedef struct box_gpu_planet_light_t {

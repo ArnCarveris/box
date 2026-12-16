@@ -69,7 +69,7 @@ static const box_render_packet_vec_t box_render_packet_vecs[BOX_RENDER_PACKET_VE
     BOX_RENDER_PACKET_VEC(portal_debug_boxes, box_render_debug_box_t),
     BOX_RENDER_PACKET_VEC(portal_debug_poses, mat4),
     BOX_RENDER_PACKET_VEC(portals, vec4),
-    BOX_RENDER_PACKET_VEC(areas, vec4),
+    BOX_RENDER_PACKET_VEC(spaces, vec4),
     BOX_RENDER_PACKET_VEC(sunlit, bool),
     BOX_RENDER_PACKET_VEC(portal_marks, box_render_portal_mark_t),
     BOX_RENDER_PACKET_VEC(portal_mark_verts, vec4),

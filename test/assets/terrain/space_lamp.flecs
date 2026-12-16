@@ -1,9 +1,8 @@
-// Flat grey terrain at y 0 over a room dug 4 m under it, whose window rises above the ground on
-// its south side. A glowing red box stands on the floor of the room. The camera, outside, looks
-// steeply down through the window at the box, past the terrain that crosses the room.
+// Flat grey terrain in the sun under a 4 m room with a strong red lamp just above the ground and
+// a window high in the wall away from the camera, through which the lamp shines out. The camera,
+// outside the room, looks down at the ground under the lamp, unreached through the window.
 
 using box.transform
-using box.geometry
 using box.material
 using box.terrain
 using box.camera
@@ -13,23 +12,22 @@ using box.portal
 using box.texture
 using box.world
 
-terrain_area_window {
+terrain_space_lamp {
   room {
-    Position: {0, -4, 0}
-    VisArea: {shape: [{-2, -2}, {2, -2}, {2, 2}, {-2, 2}], height: 6}
+    Position: {0, -1, 0}
+    VisSpace: {shape: [{-2, -2}, {2, -2}, {2, 2}, {-2, 2}], height: 4}
   }
 
   window {
-    Position: {0, 1, 2}
-    VisPortal: {kind: Window, size: {3, 1.6}, normal: {0, 0, 1}}
+    Position: {0, 2, -2}
+    VisPortal: {kind: Window, size: {1, 1}, normal: {0, 0, -1}}
   }
 
-  block {
-    Position: {0, -3.5, 0}
-    Box: {2, 1, 2}
-    Rgb: {0, 0, 0}
-    Emissive: {strength: 1, color: {255, 0, 0}}
-    (InArea, room)
+  lamp {
+    Position: {0, 0.5, 0}
+    Rgb: {255, 0, 0}
+    PointLight: {intensity: 40, range: 6}
+    (InSpace, room)
   }
 
   sun {
@@ -38,8 +36,8 @@ terrain_area_window {
   }
 
   camera {
-    Position: {0, 2.2, 2.6}
-    Rotation: {-1.143, 0, 0}
+    Position: {0, 10, 8}
+    Rotation: {-0.8961, 0, 0}
     Camera: {fov: 60, near_: 0.1, far_: 200}
     WorldFocus
   }

@@ -1,14 +1,14 @@
 /**
  * @file portal/shape.c
- * @brief Gives an area without an outline the outline of its floor, and an area without a height
+ * @brief Gives a space without an outline the outline of its floor, and a space without a height
  * the height of its walls.
  *
- * The floor of an area is the quads among its children that face up at their lowest level, so a
- * sill above the floor is not part of it. The outline is their union in the area's own space.
+ * The floor of a space is the quads among its children that face up at their lowest level, so a
+ * sill above the floor is not part of it. The outline is their union in the space's own frame.
  *
  * Holes of the floor, such as a hatch, are filled. Floor quads not along x and z, and a floor in
- * parts that do not join or that touch only at a corner, give no outline. An area without one is
- * looked at again every frame, as a script may add the children of an area after the area.
+ * parts that do not join or that touch only at a corner, give no outline. A space without one is
+ * looked at again every frame, as a script may add the children of a space after the space.
  */
 
 #include "portal.h"
@@ -50,9 +50,9 @@ typedef enum box_portal_cell_t {
     BoxPortalCellOutside      /**< Reached from the border */
 } box_portal_cell_t;
 
-/** Areas whose floor gave no outline, warned about once */
+/** Spaces whose floor gave no outline, warned about once */
 typedef struct box_portal_shapes_t {
-    ecs_map_t warned;         /**< Areas warned about */
+    ecs_map_t warned;         /**< Spaces warned about */
 } box_portal_shapes_t;
 
 /** Compute the local matrix of an entity from its Position, Rotation and Scale.
@@ -80,7 +80,7 @@ static void box_portal_shape_local(
 
 /** Add the rectangle of a child quad that faces up.
  *
- * @param m The transform of the quad into the space of the area
+ * @param m The transform of the quad into the frame of the space
  * @param quad The quad
  * @param rects Receives the rectangle
  */
@@ -121,22 +121,22 @@ static void box_portal_shape_rect(
     }
 }
 
-/** Find the floor quads of an area: the children with a Quad that face up, at the lowest level
+/** Find the floor quads of a space: the children with a Quad that face up, at the lowest level
  * of those.
  *
  * @param world The world
- * @param area The area
+ * @param space The space
  * @param rects Receives the rectangles of the floor quads
  */
 static void box_portal_shape_floor(
     const ecs_world_t *world,
-    ecs_entity_t area,
+    ecs_entity_t space,
     ecs_vec_t *rects)
 {
     float lowest = FLT_MAX;
     int32_t i, kept = 0;
 
-    ecs_iter_t it = ecs_children(world, area);
+    ecs_iter_t it = ecs_children(world, space);
     while (ecs_children_next(&it)) {
         for (i = 0; i < it.count; i ++) {
             const Quad *quad = ecs_get(world, it.entities[i], Quad);
@@ -180,12 +180,12 @@ static void box_portal_shape_floor(
     ecs_vec_set_count_t(NULL, rects, box_portal_rect_t, kept);
 }
 
-/** Find the highest top of the upright quads among the descendants of an entity, other areas
+/** Find the highest top of the upright quads among the descendants of an entity, other spaces
  * and their descendants left out.
  *
  * @param world The world
  * @param parent The entity
- * @param m The transform of the entity into the space of the area
+ * @param m The transform of the entity into the frame of the space
  * @param top The highest top so far, raised by the walls found
  */
 static void box_portal_shape_walls(
@@ -203,7 +203,7 @@ static void box_portal_shape_walls(
             ecs_entity_t e = it.entities[i];
             mat4 local, child;
 
-            if (ecs_has(world, e, VisArea)) {
+            if (ecs_has(world, e, VisSpace)) {
                 continue;
             }
 
@@ -569,39 +569,39 @@ static bool box_portal_shape_outline(
     return result;
 }
 
-/** Warn once that the floor of an area gives no outline.
+/** Warn once that the floor of a space gives no outline.
  *
  * @param world The world
- * @param shapes The areas warned about
- * @param area The area
+ * @param shapes The spaces warned about
+ * @param space The space
  * @param why What is wrong with the floor
  */
 static void box_portal_shape_warn(
     const ecs_world_t *world,
     box_portal_shapes_t *shapes,
-    ecs_entity_t area,
+    ecs_entity_t space,
     const char *why)
 {
-    if (!ecs_map_get(&shapes->warned, area)) {
-        char *path = ecs_get_path(world, area);
+    if (!ecs_map_get(&shapes->warned, space)) {
+        char *path = ecs_get_path(world, space);
 
-        ecs_map_insert(&shapes->warned, area, 1);
-        ecs_warn("area '%s' has no shape and its floor %s, so it has none", path, why);
+        ecs_map_insert(&shapes->warned, space, 1);
+        ecs_warn("space '%s' has no shape and its floor %s, so it has none", path, why);
         ecs_os_free(path);
     }
 }
 
-/** Give an area without a height the height of its walls.
+/** Give a space without a height the height of its walls.
  *
  * @param world The world
- * @param e The area
- * @param area Its VisArea
+ * @param e The space
+ * @param space Its VisSpace
  * @return Whether it got a height
  */
 static bool box_portal_shape_height(
     const ecs_world_t *world,
     ecs_entity_t e,
-    VisArea *area)
+    VisSpace *space)
 {
     float top = 0;
     mat4 m = GLM_MAT4_IDENTITY_INIT;
@@ -609,37 +609,37 @@ static bool box_portal_shape_height(
     box_portal_shape_walls(world, e, m, &top);
 
     if (top > 0) {
-        area->height = top;
+        space->height = top;
     }
 
     return top > 0;
 }
 
-/** Give each area without an outline the outline of its floor, and each area without a height
+/** Give each space without an outline the outline of its floor, and each space without a height
  * the height of its walls.
  *
  * @param it The system iterator
  */
-static void BoxPortalAreaShapes(
+static void BoxPortalSpaceShapes(
     ecs_iter_t *it)
 {
     box_portal_shapes_t *shapes = it->ctx;
-    VisArea *areas = ecs_field(it, VisArea, 0);
+    VisSpace *spaces = ecs_field(it, VisSpace, 0);
     ecs_vec_t rects;
     int32_t i, k;
 
     ecs_vec_init_t(NULL, &rects, box_portal_rect_t, 0);
 
     for (i = 0; i < it->count; i ++) {
-        VisArea *area = &areas[i];
+        VisSpace *space = &spaces[i];
         ecs_entity_t e = it->entities[i];
         bool straight = true;
 
-        if (area->height <= 0 && box_portal_shape_height(it->world, e, area)) {
-            ecs_modified(it->world, e, VisArea);
+        if (space->height <= 0 && box_portal_shape_height(it->world, e, space)) {
+            ecs_modified(it->world, e, VisSpace);
         }
 
-        if (ecs_vec_count(&area->shape)) {
+        if (ecs_vec_count(&space->shape)) {
             continue;
         }
 
@@ -659,17 +659,17 @@ static void BoxPortalAreaShapes(
 
         if (!straight) {
             box_portal_shape_warn(it->world, shapes, e, "has quads not along x and z");
-        } else if (!box_portal_shape_outline(r, count, &area->shape)) {
+        } else if (!box_portal_shape_outline(r, count, &space->shape)) {
             box_portal_shape_warn(it->world, shapes, e, "is in parts that do not join");
         } else {
-            ecs_modified(it->world, e, VisArea);
+            ecs_modified(it->world, e, VisSpace);
         }
     }
 
     ecs_vec_fini_t(NULL, &rects, box_portal_rect_t);
 }
 
-/** Free the areas warned about.
+/** Free the spaces warned about.
  *
  * @param ctx The box_portal_shapes_t
  */
@@ -689,12 +689,12 @@ void box_portal_shapes_import(
     ecs_map_init(&shapes->warned, NULL);
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "AreaShapes" }),
+        .entity = ecs_entity(world, { .name = "SpaceShapes" }),
         .phase = EcsPostLoad,
         .query.terms = {
-            { .id = ecs_id(VisArea), .inout = EcsInOut }
+            { .id = ecs_id(VisSpace), .inout = EcsInOut }
         },
-        .callback = BoxPortalAreaShapes,
+        .callback = BoxPortalSpaceShapes,
         .ctx = shapes,
         .ctx_free = box_portal_shapes_free
     });

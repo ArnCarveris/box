@@ -91,11 +91,11 @@ fn light_reaches(ng: vec3f, l: vec3f, side: u32) -> bool {
 // the transmittance of its atmosphere at world, and its sky lights the diffuse term
 // (planet_light_sky) as a Lambert surface, unshadowed but occluded. With sides 2 each light
 // is evaluated again thickness behind the surface along the view ray, for the back lobe of a
-// diffuse transmission, which light_lobes returns for side 1. In an area of a portal-room scene
-// (areas.wgsl) a light of the clusters lights the fragment only from the area of the fragment,
+// diffuse transmission, which light_lobes returns for side 1. In a space of a portal-room scene
+// (spaces.wgsl) a light of the clusters lights the fragment only from the space of the fragment,
 // the lights through its portals follow the cluster lights, each only along rays through its
-// openings, and the directional lights reach an area only through openings to the outdoors
-// (area_sun). The directional, cluster and portal lights share one loop, and the sides one loop
+// openings, and the directional lights reach a space only through openings to the outdoors
+// (space_sun). The directional, cluster and portal lights share one loop, and the sides one loop
 // per light, so the shadows, the cookie and the lobes each have one call site: D3D compilers
 // inline every call.
 fn lights_direct(s: Surface, v: vec3f, world: vec3f, cluster: u32, sides: u32,
@@ -115,7 +115,7 @@ fn lights_direct(s: Surface, v: vec3f, world: vec3f, cluster: u32, sides: u32,
     }
 
     let portal = count;
-    count += area_through_count();
+    count += space_through_count();
 
     for (var i = 0u; i < count; i++) {
         var light: Light;
@@ -124,12 +124,12 @@ fn lights_direct(s: Surface, v: vec3f, world: vec3f, cluster: u32, sides: u32,
             light = lights[i];
         } else if (i < portal) {
             light = lights[clusters[first + i - directional]];
-            if (!area_lights(light)) {
+            if (!space_lights(light)) {
                 continue;
             }
         } else {
-            through = area_through_record(i - portal);
-            let index = area_through_light(through);
+            through = space_through_record(i - portal);
+            let index = space_through_light(through);
             if (index < 0 || u32(index) >= view.lights.y) {
                 continue;
             }
@@ -158,7 +158,7 @@ fn lights_direct(s: Surface, v: vec3f, world: vec3f, cluster: u32, sides: u32,
                 if (!light_reaches(s.geometric, l, side)) {
                     continue;
                 }
-                if (i == 0u && area_sun_shadowed()) {
+                if (i == 0u && space_sun_shadowed()) {
                     visible = shadow_factor(at, n) * (1.0 - s.shade);
 #ifdef BOX_DIFFUSE_TRANSMISSION
                     if (side == 1u) {
@@ -169,7 +169,7 @@ fn lights_direct(s: Surface, v: vec3f, world: vec3f, cluster: u32, sides: u32,
                     visible *= light_cookie(at, l, n);
 #endif
                 }
-                radiance *= area_sun(at, l, visible);
+                radiance *= space_sun(at, l, visible);
                 visible = 1.0;
             } else {
                 let delta = light.position - at;
@@ -185,7 +185,7 @@ fn lights_direct(s: Surface, v: vec3f, world: vec3f, cluster: u32, sides: u32,
                 }
 #endif
                 if (i >= portal) {
-                    radiance *= area_through(through, at, light.position);
+                    radiance *= space_through(through, at, light.position);
                 }
             }
 

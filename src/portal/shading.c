@@ -1,15 +1,15 @@
 /**
  * @file portal/shading.c
- * @brief Packs the shading block of a view: the boxes of the areas, a record per area, the
- * entries the areas are seen through with their fog chains, and the lights through portals.
+ * @brief Packs the shading block of a view: the boxes of the spaces, a record per space, the
+ * entries the spaces are seen through with their fog chains, and the lights through portals.
  *
- * Header: boxes, records, offset of the records, 1 plus the area of the eye. Box: min and area, max
- * and mover slot + 1, at the rest of the mover, whose three world to rest rows follow the boxes.
+ * Header: boxes, records, offset of the records, 1 plus the space of the eye. Box: min and space,
+ * max and mover slot + 1, at the rest of the mover; its three world to rest rows follow the boxes.
  * Record: ambient and sun (ambient below 0 keeps the scene's), fog, entries and lights.
  *
  * Entry: planes and links, the planes, then plane and fog of each link, nearest first. Light:
  * index (-1 the sun), openings and size; pass; the openings. Right after the records: the open
- * portals of the outdoors into areas, their count, then center and area, half width and side, up.
+ * portals of the outdoors into spaces, their count, then center and space, half width and side, up.
  */
 
 #include "shading.h"
@@ -17,8 +17,8 @@
 /** Ambient of a record that keeps the ambient of the scene: the outdoors */
 #define BOX_PORTAL_SHADE_SCENE_AMBIENT (-1.0f)
 
-/** Whether a portal of the index is an open opening between the outdoors and an area of the
- * scene of a view, which outdoor surfaces facing it take the area of (box_portal_shade_facings).
+/** Whether a portal of the index is an open opening between the outdoors and a space of the
+ * scene of a view, which outdoor surfaces facing it take the space of (box_portal_shade_facings).
  *
  * @param desc What the view sees
  * @param i Index of the portal
@@ -34,8 +34,8 @@ static bool box_portal_shade_facing(
     return p->scene == desc->scene && (p->front == 0) != (p->back == 0) && a->open;
 }
 
-/** Write the openings between the outdoors and the areas, after the records: a count, then per
- * opening its center and area, half its width and the side of its area (1 along the cross of
+/** Write the openings between the outdoors and the spaces, after the records: a count, then per
+ * opening its center and space, half its width and the side of its space (1 along the cross of
  * width and height, -1 against it), half its height.
  *
  * @param desc What the view sees
@@ -71,18 +71,18 @@ static void box_portal_shade_facings(
     out[0][0] = (float)count;
 }
 
-/** Write the header, the boxes of the areas, their records and the openings between the
- * outdoors and the areas.
+/** Write the header, the boxes of the spaces, their records and the openings between the
+ * outdoors and the spaces.
  *
  * @param world The world
  * @param desc What the view sees
- * @param boxed Per area, whether its boxes go into the block
+ * @param boxed Per space, whether its boxes go into the block
  * @param out The block, its header at first
  * @param first Index of the first vec4 of the block in out
  * @param max vec4 the block may take at most
  * @return Whether they fit
  */
-static bool box_portal_shade_areas(
+static bool box_portal_shade_spaces(
     const ecs_world_t *world,
     const box_portal_shade_desc_t *desc,
     const bool *boxed,
@@ -91,14 +91,14 @@ static bool box_portal_shade_areas(
     int32_t max)
 {
     const box_portal_index_t *index = desc->index;
-    int32_t area_count = ecs_vec_count(&index->areas), box_count = ecs_vec_count(&index->boxes);
+    int32_t space_count = ecs_vec_count(&index->spaces), box_count = ecs_vec_count(&index->boxes);
     int32_t movers = ecs_vec_count(&index->movers);
     int32_t portals = ecs_vec_count(&index->portals);
     int32_t i, boxes = 0, facings = 0, at, size, records;
     bool result;
 
     for (i = 0; i < box_count; i ++) {
-        boxes += boxed[ecs_vec_get_t(&index->boxes, box_portal_box_t, i)->area] ? 1 : 0;
+        boxes += boxed[ecs_vec_get_t(&index->boxes, box_portal_box_t, i)->space] ? 1 : 0;
     }
 
     for (i = 0; i < portals; i ++) {
@@ -106,21 +106,21 @@ static bool box_portal_shade_areas(
     }
 
     records = 1 + 2 * boxes + 3 * movers;
-    size = records + BOX_PORTAL_SHADE_RECORD * area_count + 1 + 3 * facings;
+    size = records + BOX_PORTAL_SHADE_RECORD * space_count + 1 + 3 * facings;
     result = size <= max;
     if (result) {
         ecs_vec_grow_t(NULL, out, vec4, size);
         ecs_os_memset(ecs_vec_get_t(out, vec4, first), 0, size * ECS_SIZEOF(vec4));
-        glm_vec4_copy((vec4){ (float)boxes, (float)area_count, (float)records, 1.0f },
+        glm_vec4_copy((vec4){ (float)boxes, (float)space_count, (float)records, 1.0f },
             *ecs_vec_get_t(out, vec4, first));
         at = first + 1;
 
         for (i = 0; i < box_count; i ++) {
             const box_portal_box_t *b = ecs_vec_get_t(&index->boxes, box_portal_box_t, i);
-            int32_t mover = ecs_vec_get_t(&index->areas, box_portal_area_t, b->area)->mover;
+            int32_t mover = ecs_vec_get_t(&index->spaces, box_portal_space_t, b->space)->mover;
             float *lo, *hi;
 
-            if (!boxed[b->area]) {
+            if (!boxed[b->space]) {
                 continue;
             }
 
@@ -132,7 +132,7 @@ static bool box_portal_shade_areas(
             hi = *ecs_vec_get_t(out, vec4, at ++);
             glm_vec3_copy(ECS_CONST_CAST(float*, b->min), lo);
             glm_vec3_copy(ECS_CONST_CAST(float*, b->max), hi);
-            lo[3] = (float)b->area;
+            lo[3] = (float)b->space;
             hi[3] = (float)(mover + 1);
         }
 
@@ -141,48 +141,48 @@ static bool box_portal_shade_areas(
             at += 3;
         }
 
-        for (i = 0; i < area_count; i ++) {
-            const box_portal_area_t *a = ecs_vec_get_t(&index->areas, box_portal_area_t, i);
-            const VisArea *area = a->entity && ecs_is_alive(world, a->entity)
-                ? ecs_get(world, a->entity, VisArea)
+        for (i = 0; i < space_count; i ++) {
+            const box_portal_space_t *a = ecs_vec_get_t(&index->spaces, box_portal_space_t, i);
+            const VisSpace *space = a->entity && ecs_is_alive(world, a->entity)
+                ? ecs_get(world, a->entity, VisSpace)
                 : NULL;
             float *ambient = *ecs_vec_get_t(out, vec4, at + i * BOX_PORTAL_SHADE_RECORD);
             float *fog = *ecs_vec_get_t(out, vec4, at + i * BOX_PORTAL_SHADE_RECORD + 1);
 
             glm_vec4_copy((vec4){ BOX_PORTAL_SHADE_SCENE_AMBIENT, 0, 0, 0 }, ambient);
-            if (area) {
-                glm_vec3_copy(ECS_CONST_CAST(float*, area->ambient), ambient);
-                ambient[3] = area->sun;
-                glm_vec4_copy(ECS_CONST_CAST(float*, area->fog), fog);
-                if (desc->sunlit && area->sun > 0) {
+            if (space) {
+                glm_vec3_copy(ECS_CONST_CAST(float*, space->ambient), ambient);
+                ambient[3] = space->sun;
+                glm_vec4_copy(ECS_CONST_CAST(float*, space->fog), fog);
+                if (desc->sunlit && space->sun > 0) {
                     desc->sunlit[i] = true;
                 }
             }
         }
 
         box_portal_shade_facings(desc,
-            ecs_vec_get_t(out, vec4, at + BOX_PORTAL_SHADE_RECORD * area_count));
+            ecs_vec_get_t(out, vec4, at + BOX_PORTAL_SHADE_RECORD * space_count));
     }
 
     return result;
 }
 
-/** Get the fog of an area.
+/** Get the fog of a space.
  *
  * @param world The world
  * @param index The index
- * @param area Index of the area
+ * @param space Index of the space
  * @param out Receives the fog color and density, zero for the outdoors
  */
 static void box_portal_shade_fog(
     const ecs_world_t *world,
     const box_portal_index_t *index,
-    int32_t area,
+    int32_t space,
     float *out)
 {
-    const box_portal_area_t *a = ecs_vec_get_t(&index->areas, box_portal_area_t, area);
-    const VisArea *v = a->entity && ecs_is_alive(world, a->entity)
-        ? ecs_get(world, a->entity, VisArea)
+    const box_portal_space_t *a = ecs_vec_get_t(&index->spaces, box_portal_space_t, space);
+    const VisSpace *v = a->entity && ecs_is_alive(world, a->entity)
+        ? ecs_get(world, a->entity, VisSpace)
         : NULL;
 
     glm_vec4_zero(out);
@@ -192,7 +192,7 @@ static void box_portal_shade_fog(
 }
 
 /** Append an entry: its planes and the chain of portals it is seen through, nearest first,
- * each with the fog of the area in front of it.
+ * each with the fog of the space in front of it.
  *
  * @param world The world
  * @param desc What the view sees
@@ -241,7 +241,7 @@ static bool box_portal_shade_entry(
 
             glm_vec3_copy(ECS_CONST_CAST(float*, p->normal), plane);
             plane[3] = p->d;
-            box_portal_shade_fog(world, desc->index, entries[link->parent].area,
+            box_portal_shade_fog(world, desc->index, entries[link->parent].space,
                 *ecs_vec_get_t(out, vec4, at ++));
         }
     }
@@ -249,12 +249,12 @@ static bool box_portal_shade_entry(
     return result;
 }
 
-/** Append the entries of an area and write where they are into its record. An area the
+/** Append the entries of a space and write where they are into its record. A space the
  * traversal does not see fogs nothing: its fog is cleared.
  *
  * @param world The world
  * @param desc What the view sees
- * @param area Index of the area
+ * @param space Index of the space
  * @param record The third vec4 of its record
  * @param out The block, appended to
  * @param first Index of the first vec4 of the block in out
@@ -263,7 +263,7 @@ static bool box_portal_shade_entry(
 static void box_portal_shade_entries(
     const ecs_world_t *world,
     const box_portal_shade_desc_t *desc,
-    int32_t area,
+    int32_t space,
     int32_t record,
     ecs_vec_t *out,
     int32_t first,
@@ -271,11 +271,11 @@ static void box_portal_shade_entries(
 {
     const box_portal_entry_t *entries = ecs_vec_first_t(&desc->vis->entries, box_portal_entry_t);
     int32_t i, count = ecs_vec_count(&desc->vis->entries), kept = 0, start = ecs_vec_count(out);
-    int32_t max = area ? BOX_PORTAL_SHADE_AREA_ENTRIES : BOX_PORTAL_SHADE_OUTDOOR_ENTRIES;
+    int32_t max = space ? BOX_PORTAL_SHADE_SPACE_ENTRIES : BOX_PORTAL_SHADE_OUTDOOR_ENTRIES;
     bool fits = true, seen = false;
 
     for (i = 0; i < count; i ++) {
-        if (entries[i].area == area && !entries[i].sky_only) {
+        if (entries[i].space == space && !entries[i].sky_only) {
             seen = true;
 
             if (kept < max && fits) {
@@ -294,17 +294,17 @@ static void box_portal_shade_entries(
     }
 }
 
-/** Mark the areas the sun lights through the portals of an area: the area and those its light
+/** Mark the spaces the sun lights through the portals of a space: the space and those its light
  * crosses on the way from the outdoors, whose casters shadow it.
  *
  * @param desc What the view sees, whose sunlit receives the marks
- * @param area Index of the area
+ * @param space Index of the space
  * @param through The lights through its portals
  * @param count Lights through its portals
  */
 static void box_portal_shade_sunlit(
     const box_portal_shade_desc_t *desc,
-    int32_t area,
+    int32_t space,
     const box_portal_through_t *through,
     int32_t count)
 {
@@ -315,7 +315,7 @@ static void box_portal_shade_sunlit(
             continue;
         }
 
-        desc->sunlit[area] = true;
+        desc->sunlit[space] = true;
         for (k = 0; k < t->count; k ++) {
             const box_portal_portal_t *p = ecs_vec_get_t(&desc->index->portals,
                 box_portal_portal_t, t->portals[k]);
@@ -325,11 +325,11 @@ static void box_portal_shade_sunlit(
     }
 }
 
-/** Append the lights that shine into an area through its portals and write where they are
+/** Append the lights that shine into a space through its portals and write where they are
  * into its record.
  *
  * @param desc What the view sees
- * @param area Index of the area
+ * @param space Index of the space
  * @param record The third vec4 of its record
  * @param out The block, appended to
  * @param first Index of the first vec4 of the block in out
@@ -337,7 +337,7 @@ static void box_portal_shade_sunlit(
  */
 static void box_portal_shade_throughs(
     const box_portal_shade_desc_t *desc,
-    int32_t area,
+    int32_t space,
     int32_t record,
     ecs_vec_t *out,
     int32_t first,
@@ -346,7 +346,7 @@ static void box_portal_shade_throughs(
     const box_portal_aperture_t *apertures = ecs_vec_first_t(
         desc->apertures, box_portal_aperture_t);
     box_portal_through_t through[BOX_PORTAL_THROUGH_MAX];
-    int32_t count = box_portal_through(desc->index, desc->apertures, area, desc->lights,
+    int32_t count = box_portal_through(desc->index, desc->apertures, space, desc->lights,
         desc->light_count, desc->sun, desc->eye, through, BOX_PORTAL_THROUGH_MAX);
     int32_t start = ecs_vec_count(out), room = (end - start) / BOX_PORTAL_SHADE_THROUGH;
     int32_t i, k;
@@ -376,21 +376,21 @@ static void box_portal_shade_throughs(
         }
     }
 
-    box_portal_shade_sunlit(desc, area, through, count);
+    box_portal_shade_sunlit(desc, space, through, count);
 
     float *slot = *ecs_vec_get_t(out, vec4, record);
     slot[2] = (float)(start - first);
     slot[3] = (float)count;
 }
 
-/** Mark the areas whose boxes go into the block and those that get lights through portals:
- * with a traversal the seen areas and, for the boxes, their neighbours; without one every area
+/** Mark the spaces whose boxes go into the block and those that get lights through portals:
+ * with a traversal the seen spaces and, for the boxes, their neighbours; without one every space
  * of the scene, and the nearest of them for the lights.
  *
  * @param desc What the view sees
  * @param seen Whether the traversal can be used
- * @param boxed Receives per area whether its boxes go into the block
- * @param lit Receives per area whether it gets lights through portals
+ * @param boxed Receives per space whether its boxes go into the block
+ * @param lit Receives per space whether it gets lights through portals
  */
 static void box_portal_shade_mark(
     const box_portal_shade_desc_t *desc,
@@ -399,11 +399,11 @@ static void box_portal_shade_mark(
     bool *lit)
 {
     const box_portal_index_t *index = desc->index;
-    int32_t i, k, count = ecs_vec_count(&index->areas);
+    int32_t i, k, count = ecs_vec_count(&index->spaces);
     float *distance = ecs_os_calloc_n(float, count);
 
     for (i = 1; i < count; i ++) {
-        const box_portal_area_t *a = ecs_vec_get_t(&index->areas, box_portal_area_t, i);
+        const box_portal_space_t *a = ecs_vec_get_t(&index->spaces, box_portal_space_t, i);
         vec3 center = { (a->min[0] + a->max[0]) * 0.5f, (a->y + a->top) * 0.5f,
             (a->min[1] + a->max[1]) * 0.5f };
 
@@ -417,12 +417,12 @@ static void box_portal_shade_mark(
             box_portal_entry_t);
 
         for (i = 0; i < ecs_vec_count(&desc->vis->entries); i ++) {
-            const box_portal_area_t *a = ecs_vec_get_t(&index->areas, box_portal_area_t,
-                entries[i].area);
+            const box_portal_space_t *a = ecs_vec_get_t(&index->spaces, box_portal_space_t,
+                entries[i].space);
             const int32_t *links = ecs_vec_first_t(&index->links, int32_t);
 
-            lit[entries[i].area] = true;
-            boxed[entries[i].area] = entries[i].area != 0;
+            lit[entries[i].space] = true;
+            boxed[entries[i].space] = entries[i].space != 0;
 
             for (k = 0; k < a->link_count; k ++) {
                 const box_portal_portal_t *p = ecs_vec_get_t(&index->portals,
@@ -432,7 +432,7 @@ static void box_portal_shade_mark(
             }
         }
     } else {
-        for (k = 0; k < BOX_PORTAL_SHADE_NEAR_AREAS; k ++) {
+        for (k = 0; k < BOX_PORTAL_SHADE_NEAR_SPACES; k ++) {
             int32_t best = -1;
 
             for (i = 1; i < count; i ++) {
@@ -458,7 +458,7 @@ bool box_portal_shade_pack(
     int32_t max)
 {
     const box_portal_index_t *index = desc->index;
-    int32_t count = index ? ecs_vec_count(&index->areas) : 0, first = ecs_vec_count(out), i;
+    int32_t count = index ? ecs_vec_count(&index->spaces) : 0, first = ecs_vec_count(out), i;
     bool *boxed = ecs_os_calloc_n(bool, count);
     bool *lit = ecs_os_calloc_n(bool, count);
     bool seen = desc->vis && !desc->vis->truncated && desc->vis->scene == desc->scene &&
@@ -470,11 +470,11 @@ bool box_portal_shade_pack(
 
     if (result) {
         box_portal_shade_mark(desc, seen, boxed, lit);
-        result = box_portal_shade_areas(world, desc, boxed, out, first, max);
+        result = box_portal_shade_spaces(world, desc, boxed, out, first, max);
     }
 
     for (i = 0; i < count && result; i ++) {
-        const box_portal_area_t *a = ecs_vec_get_t(&index->areas, box_portal_area_t, i);
+        const box_portal_space_t *a = ecs_vec_get_t(&index->spaces, box_portal_space_t, i);
         int32_t record = first + (int32_t)(*ecs_vec_get_t(out, vec4, first))[2] +
             i * BOX_PORTAL_SHADE_RECORD + 2;
 
@@ -493,7 +493,7 @@ bool box_portal_shade_pack(
 
     if (result && desc->eye) {
         vec4 *header = ecs_vec_get_t(out, vec4, first);
-        (*header)[3] = 1.0f + (float)box_portal_shade_area(header, desc->eye, NULL);
+        (*header)[3] = 1.0f + (float)box_portal_shade_space(header, desc->eye, NULL);
     }
 
     ecs_os_free(boxed);
@@ -502,15 +502,15 @@ bool box_portal_shade_pack(
     return result;
 }
 
-/** Find the area an outdoor point faces into through an opening of the outdoors (after the
+/** Find the space an outdoor point faces into through an opening of the outdoors (after the
  * records of a shading block) within BOX_PORTAL_SHADE_FACING along a normal.
  *
  * @param block The block
  * @param p The point, in world space
  * @param normal Unit direction the point faces
- * @return Index of the area, 0 for none
+ * @return Index of the space, 0 for none
  */
-static int32_t box_portal_shade_facing_area(
+static int32_t box_portal_shade_facing_space(
     const vec4 *block,
     const float *p,
     const float *normal)
@@ -546,7 +546,7 @@ static int32_t box_portal_shade_facing_area(
     return result;
 }
 
-int32_t box_portal_shade_area(
+int32_t box_portal_shade_space(
     const vec4 *block,
     const float *p,
     const float *normal)
@@ -574,7 +574,7 @@ int32_t box_portal_shade_area(
     }
 
     if (!found && normal) {
-        result = box_portal_shade_facing_area(block, p, normal);
+        result = box_portal_shade_facing_space(block, p, normal);
     }
 
     return result;

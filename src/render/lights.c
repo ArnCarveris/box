@@ -951,7 +951,7 @@ static void box_lights_remove(
     ecs_vec_remove_last(&l->scenes);
 }
 
-/** Write the area of every point and spot light the views of a portal-room scene are lit
+/** Write the space of every point and spot light the views of a portal-room scene are lit
  * with into the light.
  *
  * @param l The state

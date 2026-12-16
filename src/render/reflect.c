@@ -814,8 +814,8 @@ static void box_reflect_bakes(
         box_dvec3_copy(r->origin, s->origin);
         s->volume = 0;
         s->volume_buffer = 0;
-        s->area_volume = 0;
-        s->area_volume_buffer = 0;
+        s->space_volume = 0;
+        s->space_volume_buffer = 0;
     }
 
     ecs_iter_t qit = ecs_query_iter(world, r->bakes);
@@ -984,9 +984,9 @@ static void box_reflect_cameras(
             s->volume_buffer = rv->volume_buffer;
         }
 
-        if (s && !s->area_volume && rv->area_volume) {
-            s->area_volume = rv->area_volume;
-            s->area_volume_buffer = rv->area_volume_buffer;
+        if (s && !s->space_volume && rv->space_volume) {
+            s->space_volume = rv->space_volume;
+            s->space_volume_buffer = rv->space_volume_buffer;
         }
     }
 }
@@ -1323,7 +1323,7 @@ static int box_reflect_capture_cmp(
  * does, of the first ranks.
  *
  * Probes a mover carries look along their axes and are lit without the directional lights,
- * which do not move with them, over the area grid the views sample.
+ * which do not move with them, over the space grid the views sample.
  *
  * @param r The state
  * @param p The packet
@@ -1362,8 +1362,8 @@ static void box_reflect_batch(
             batch->lights = s->base.view;
             batch->lights.enabled = true;
             batch->lights.directional = carried ? 0u : batch->lights.directional;
-            batch->volume = carried ? s->area_volume : s->volume;
-            batch->volume_buffer = carried ? s->area_volume_buffer : s->volume_buffer;
+            batch->volume = carried ? s->space_volume : s->volume;
+            batch->volume_buffer = carried ? s->space_volume_buffer : s->volume_buffer;
             batch->environment = s->base.env_handle;
             batch->carried = carried;
             for (k = 0; k < 3; k ++) {

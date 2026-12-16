@@ -50,16 +50,16 @@ static void portal_mover_place(
     box_transform_mat4(box_transform_world(world, rooms, &buf), NULL, out);
 }
 
-/** Get the area that holds a point of the rooms' own frame where the rooms are.
+/** Get the space that holds a point of the rooms' own frame where the rooms are.
  *
  * @param world The world
  * @param m The world transform of the rooms
  * @param x X in the rooms' frame
  * @param y Y in the rooms' frame
  * @param z Z in the rooms' frame
- * @return The area entity, 0 for the outdoors
+ * @return The space entity, 0 for the outdoors
  */
-static ecs_entity_t portal_mover_area_at(
+static ecs_entity_t portal_mover_space_at(
     ecs_world_t *world,
     mat4 m,
     float x,
@@ -70,10 +70,10 @@ static ecs_entity_t portal_mover_area_at(
 
     glm_mat4_mulv3(m, (vec3){x, y, z}, 1.0f, p);
 
-    return box_portal_area_at(world, 0, p);
+    return box_portal_space_at(world, 0, p);
 }
 
-void PortalMover_area_at_turned(void) {
+void PortalMover_space_at_turned(void) {
     ecs_world_t *world = portal_mover_world();
     ecs_entity_t hall = ecs_lookup(world, "rooms.hall");
     ecs_entity_t vault = ecs_lookup(world, "rooms.vault");
@@ -81,43 +81,43 @@ void PortalMover_area_at_turned(void) {
     mat4 m;
 
     portal_mover_place(world, 100, 50, 0.3f, m);
-    test_assert(portal_mover_area_at(world, m, 0, 1.5f, 5) == hall);
-    test_assert(portal_mover_area_at(world, m, 4.8f, 1.5f, 9.8f) == hall);
-    test_assert(portal_mover_area_at(world, m, 20, 1.5f, 5) == vault);
-    test_assert(portal_mover_area_at(world, m, 47, 1.5f, 2) == bend);
-    test_assert(portal_mover_area_at(world, m, 47, 1.5f, 7) == 0);
-    test_assert(portal_mover_area_at(world, m, 0, 1.5f, -0.3f) == 0);
-    test_assert(portal_mover_area_at(world, m, -5.3f, 1.5f, 5) == 0);
-    test_assert(box_portal_area_at(world, 0, (vec3){0, 1.5f, 5}) == 0);
+    test_assert(portal_mover_space_at(world, m, 0, 1.5f, 5) == hall);
+    test_assert(portal_mover_space_at(world, m, 4.8f, 1.5f, 9.8f) == hall);
+    test_assert(portal_mover_space_at(world, m, 20, 1.5f, 5) == vault);
+    test_assert(portal_mover_space_at(world, m, 47, 1.5f, 2) == bend);
+    test_assert(portal_mover_space_at(world, m, 47, 1.5f, 7) == 0);
+    test_assert(portal_mover_space_at(world, m, 0, 1.5f, -0.3f) == 0);
+    test_assert(portal_mover_space_at(world, m, -5.3f, 1.5f, 5) == 0);
+    test_assert(box_portal_space_at(world, 0, (vec3){0, 1.5f, 5}) == 0);
 
     ecs_fini(world);
 }
 
-void PortalMover_area_at_follows_moves(void) {
+void PortalMover_space_at_follows_moves(void) {
     ecs_world_t *world = portal_mover_world();
     ecs_entity_t store = ecs_lookup(world, "rooms.store");
     mat4 m;
     int32_t placements = box_portal_index(world)->placements;
 
     portal_mover_place(world, -30, 10, 1.0f, m);
-    test_assert(portal_mover_area_at(world, m, 10, 1.5f, 5) == store);
+    test_assert(portal_mover_space_at(world, m, 10, 1.5f, 5) == store);
     test_assert(box_portal_index(world)->placements > placements);
 
     portal_mover_place(world, 60, -20, -2.0f, m);
-    test_assert(portal_mover_area_at(world, m, 10, 1.5f, 5) == store);
-    test_assert(portal_mover_area_at(world, m, 10, 1.5f, -1) == 0);
+    test_assert(portal_mover_space_at(world, m, 10, 1.5f, 5) == store);
+    test_assert(portal_mover_space_at(world, m, 10, 1.5f, -1) == 0);
 
     portal_mover_place(world, 0, 0, 0, m);
-    test_assert(box_portal_area_at(world, 0, (vec3){10, 1.5f, 5}) == store);
+    test_assert(box_portal_space_at(world, 0, (vec3){10, 1.5f, 5}) == store);
 
     ecs_fini(world);
 }
 
 void PortalMover_traverse_turned(void) {
     ecs_world_t *world = portal_mover_world();
-    int32_t hall = portal_test_area(world, "rooms.hall");
-    int32_t store = portal_test_area(world, "rooms.store");
-    int32_t vault = portal_test_area(world, "rooms.vault");
+    int32_t hall = portal_test_space(world, "rooms.hall");
+    int32_t store = portal_test_space(world, "rooms.store");
+    int32_t vault = portal_test_space(world, "rooms.vault");
     box_portal_vis_t vis;
     vec3 eye, cube;
     mat4 m;
@@ -146,7 +146,7 @@ void PortalMover_traverse_turned(void) {
     ecs_fini(world);
 }
 
-void PortalMover_owner_moves_with_area(void) {
+void PortalMover_owner_moves_with_space(void) {
     ecs_world_t *world = portal_mover_world();
     ecs_entity_t hall = ecs_lookup(world, "rooms.hall");
     ecs_entity_t crate = ecs_new_w_pair(world, EcsChildOf, ecs_lookup(world, "rooms"));
@@ -157,14 +157,14 @@ void PortalMover_owner_moves_with_area(void) {
 
     box_portal_vis_init(&vis);
     ecs_set(world, crate, Position, {4.5f, 1, 5});
-    ecs_add_pair(world, crate, InArea, hall);
+    ecs_add_pair(world, crate, InSpace, hall);
     portal_mover_place(world, 100, 50, 0.3f, m);
 
     /* The owner goes with the rooms: the crate by the hall's wall is drawn with the hall, which
      * holds the eye, wherever the rooms took it */
     glm_mat4_mulv3(m, (vec3){0, 1.5f, 8}, 1.0f, eye);
     code = box_portal_owner_code(box_portal_index(world), box_portal_owner(world, crate));
-    test_int(code, box_portal_index_area_at(box_portal_index(world), 0, eye) + 1);
+    test_int(code, box_portal_index_space_at(box_portal_index(world), 0, eye) + 1);
 
     portal_test_traverse(world, &vis, eye[0], eye[1], eye[2], PORTAL_TEST_SOUTH);
     glm_mat4_mulv3(m, (vec3){4.5f, 1, 5}, 1.0f, cube);
@@ -198,11 +198,11 @@ void PortalMover_block_sees_turned(void) {
     ecs_fini(world);
 }
 
-void PortalMover_shade_area_turned(void) {
+void PortalMover_shade_space_turned(void) {
     ecs_world_t *world = portal_mover_world();
     const box_portal_index_t *index = box_portal_index(world);
-    int32_t hall = portal_test_area(world, "rooms.hall");
-    int32_t store = portal_test_area(world, "rooms.store");
+    int32_t hall = portal_test_space(world, "rooms.hall");
+    int32_t store = portal_test_space(world, "rooms.store");
     vec3 sun = { 0, 0.7071f, -0.7071f }, eye, at;
     ecs_vec_t block, apertures;
     mat4 m;
@@ -224,13 +224,13 @@ void PortalMover_shade_area_turned(void) {
     const vec4 *b = ecs_vec_first_t(&block, vec4);
 
     glm_mat4_mulv3(m, (vec3){4.9f, 1.5f, 5}, 1.0f, at);
-    test_int(box_portal_shade_area(b, at, NULL), hall);
+    test_int(box_portal_shade_space(b, at, NULL), hall);
     glm_mat4_mulv3(m, (vec3){5.1f, 1.5f, 5}, 1.0f, at);
-    test_int(box_portal_shade_area(b, at, NULL), store);
+    test_int(box_portal_shade_space(b, at, NULL), store);
     glm_mat4_mulv3(m, (vec3){0, 1.5f, -0.2f}, 1.0f, at);
-    test_int(box_portal_shade_area(b, at, NULL), 0);
+    test_int(box_portal_shade_space(b, at, NULL), 0);
     glm_mat4_mulv3(m, (vec3){4.9f, 2.9f, 9.9f}, 1.0f, at);
-    test_int(box_portal_shade_area(b, at, NULL), hall);
+    test_int(box_portal_shade_space(b, at, NULL), hall);
 
     ecs_vec_fini_t(NULL, &apertures, box_portal_aperture_t);
     ecs_vec_fini_t(NULL, &block, vec4);

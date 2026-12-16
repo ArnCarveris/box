@@ -112,11 +112,11 @@ ECS_STRUCT(CullSettings, {
     bool bounds;            /**< Skip whole batches in a frustum (the view, a cascade) whose
                              *   instance box is outside it or too small there, before GPU
                              *   tests; needs enabled, same image, default true */
-    bool portals;           /**< In a scene with areas (VisArea), draw only the instances in the
-                             *   areas the camera sees from its area through open portals
+    bool portals;           /**< In a scene with spaces (VisSpace), draw only the instances in the
+                             *   spaces the camera sees from its space through open portals
                              *   (box.portal); needs enabled and a perspective camera */
     bool freeze_portals;    /**< Keep looking from where the camera was when this was set: the
-                             *   areas drawn stay those it saw from there while it moves, and
+                             *   spaces drawn stay those it saw from there while it moves, and
                              *   what lies outside them stays hidden. Needs portals */
 });
 
@@ -195,18 +195,18 @@ ECS_STRUCT(BvhDebug, {
 
 /** Lines of the portal world of the scene of a view (ViewDebug.portal), drawn with the boxes of
  * BvhDebug but over everything, so the rooms behind a wall show. They need a perspective camera
- * and a scene with areas, not CullSettings.portals.
+ * and a scene with spaces, not CullSettings.portals.
  *
  * The outline of a portal is green when the camera looked through it, cyan when only the sky
  * is seen through it, amber when it was left out and red when it is shut. The part of it that
- * a frustum leaves is white. The outline of an area is cyan for the area of the camera and green
+ * a frustum leaves is white. The outline of a space is cyan for the space of the camera and green
  * for those it sees. An occluder is violet.
  */
 ECS_STRUCT(PortalDebug, {
-    bool lines;             /**< Outlines of the portals of the areas the camera sees, and the
+    bool lines;             /**< Outlines of the portals of the spaces the camera sees, and the
                              *   part of each of them that a frustum leaves */
-    bool areas;             /**< Volumes of the areas the camera sees */
-    bool occluders;         /**< Occluders in the areas the camera sees */
+    bool spaces;            /**< Volumes of the spaces the camera sees */
+    bool occluders;         /**< Occluders in the spaces the camera sees */
 });
 
 /** Debug drawing of a view, in a pass after its effects into the color of its target, with the
@@ -242,7 +242,7 @@ ECS_STRUCT(ViewDebug, {
                              *   spacing for a light probe and 0.25 for a reflection probe;
                              *   default 0 */
     BvhDebug bvh;           /**< Boxes of the trees of the spatial index, default none */
-    PortalDebug portal;     /**< Lines of the portals, areas and occluders, default none */
+    PortalDebug portal;     /**< Lines of the portals, spaces and occluders, default none */
     bool cascades;          /**< Boxes of the shadow cascades the view renders and a tint over
                              *   what each of them shadows, default false */
 });

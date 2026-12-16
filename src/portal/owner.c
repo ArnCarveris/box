@@ -1,19 +1,19 @@
 /**
  * @file portal/owner.c
- * @brief The areas that own entities: InArea, the owner of an entity and the code the cull pass
+ * @brief The spaces that own entities: InSpace, the owner of an entity and the code the cull pass
  * tests it with.
  */
 
 #include "portal.h"
 
-ECS_TAG_DECLARE(InArea);
+ECS_TAG_DECLARE(InSpace);
 
 void box_portal_owners_import(
     ecs_world_t *world)
 {
-    ECS_TAG_DEFINE(world, InArea);
-    ecs_add_id(world, InArea, EcsRelationship);
-    ecs_add_id(world, InArea, EcsExclusive);
+    ECS_TAG_DEFINE(world, InSpace);
+    ecs_add_id(world, InSpace, EcsRelationship);
+    ecs_add_id(world, InSpace, EcsExclusive);
 }
 
 ecs_entity_t box_portal_owner(
@@ -23,14 +23,14 @@ ecs_entity_t box_portal_owner(
     ecs_entity_t result = 0;
     bool found = false;
 
-    if (!InArea) {
+    if (!InSpace) {
         goto done;
     }
 
     for (; e && !found; e = ecs_get_parent(world, e)) {
-        result = ecs_get_target(world, e, InArea, 0);
+        result = ecs_get_target(world, e, InSpace, 0);
 
-        if (!result && (ecs_has(world, e, VisArea) || ecs_has(world, e, VisPortal))) {
+        if (!result && (ecs_has(world, e, VisSpace) || ecs_has(world, e, VisPortal))) {
             result = e;
         }
 
@@ -79,15 +79,15 @@ bool box_portal_owner_seen(
 void box_portal_owners_index(
     box_portal_index_t *index)
 {
-    const box_portal_area_t *areas = ecs_vec_first_t(&index->areas, box_portal_area_t);
+    const box_portal_space_t *spaces = ecs_vec_first_t(&index->spaces, box_portal_space_t);
     const box_portal_portal_t *portals = ecs_vec_first_t(&index->portals, box_portal_portal_t);
-    int32_t i, area_count = ecs_vec_count(&index->areas);
+    int32_t i, space_count = ecs_vec_count(&index->spaces);
     int32_t portal_count = ecs_vec_count(&index->portals);
 
     ecs_map_clear(&index->owners);
 
-    for (i = 1; i < area_count && i + 1 < (int32_t)BOX_PORTAL_OWNER_SECOND; i ++) {
-        ecs_map_insert(&index->owners, areas[i].entity, (uint64_t)(i + 1));
+    for (i = 1; i < space_count && i + 1 < (int32_t)BOX_PORTAL_OWNER_SECOND; i ++) {
+        ecs_map_insert(&index->owners, spaces[i].entity, (uint64_t)(i + 1));
     }
 
     for (i = 0; i < portal_count; i ++) {

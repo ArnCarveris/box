@@ -1,6 +1,6 @@
 /**
  * @file portal/portal.c
- * @brief Registers the components of a portal-room world, the index of its areas and portals
+ * @brief Registers the components of a portal-room world, the index of its spaces and portals
  * and the system of its sensors.
  */
 
@@ -39,9 +39,9 @@ void BoxPortalImport(
     ECS_IMPORT(world, BoxGeometry);
     ECS_IMPORT(world, BoxCommand);
 
-    ECS_META_COMPONENT(world, VisAreaMaterials);
-    ECS_META_COMPONENT(world, VisArea);
-    box_owned_hooks(world, VisArea, BOX_OWNED_VEC(VisArea, shape, vec2));
+    ECS_META_COMPONENT(world, VisSpaceMaterials);
+    ECS_META_COMPONENT(world, VisSpace);
+    box_owned_hooks(world, VisSpace, BOX_OWNED_VEC(VisSpace, shape, vec2));
     ECS_META_COMPONENT(world, PortalKind);
     ECS_META_COMPONENT(world, PortalSlide);
     ECS_META_COMPONENT(world, VisPortal);

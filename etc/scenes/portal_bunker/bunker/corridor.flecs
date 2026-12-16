@@ -6,7 +6,7 @@ using box.material
 // The L-corridor, from the hall north and then east to the storage and the atrium.
 // Positions are in the bunker's space; the interior's contents are its children, which it owns.
 template BunkerCorridorInterior : ConstructionPart {
-  VisArea: {
+  VisSpace: {
     ambient: {0.012, 0.014, 0.018},
     hub: {0, 1.8, 20.5}
   }
@@ -41,7 +41,7 @@ template BunkerCorridorInterior : ConstructionPart {
 
   // Lights
   BunkerLamp light_6(
-    area: room,
+    space: room,
     model: BunkerModel_coldLamp,
     color: {179, 217, 255},
     intensity: 8,
@@ -51,7 +51,7 @@ template BunkerCorridorInterior : ConstructionPart {
   }
 
   BunkerLamp light_7(
-    area: room,
+    space: room,
     model: BunkerModel_coldLamp,
     color: {179, 217, 255},
     intensity: 8,
@@ -61,7 +61,7 @@ template BunkerCorridorInterior : ConstructionPart {
   }
 
   BunkerLamp light_8(
-    area: room,
+    space: room,
     model: BunkerModel_coldLamp,
     color: {179, 217, 255},
     intensity: 8,
@@ -71,7 +71,7 @@ template BunkerCorridorInterior : ConstructionPart {
   }
 
   BunkerLamp light_9(
-    area: room,
+    space: room,
     model: BunkerModel_coldLamp,
     color: {179, 217, 255},
     intensity: 8,
@@ -81,7 +81,7 @@ template BunkerCorridorInterior : ConstructionPart {
   }
 
   BunkerLamp light_10(
-    area: room,
+    space: room,
     model: BunkerModel_coldLamp,
     color: {179, 217, 255},
     intensity: 8,
@@ -92,7 +92,7 @@ template BunkerCorridorInterior : ConstructionPart {
 
   // Signal: pulse
   BunkerLamp light_11(
-    area: room,
+    space: room,
     model: BunkerModel_redBeacon,
     color: {255, 51, 26},
     intensity: 8.8,

@@ -12,7 +12,7 @@ using box.material
 // the column ends, the top of the top storey, the bottom of the ground storey, and a top or
 // bottom where the storey above or below has no bay over the whole of this one.
 
-// These are faces of no room: the bays are children of a storey's outside, which has no VisArea.
+// These are faces of no room: the bays are children of a storey's outside, which has no VisSpace.
 
 // A box of the outer layer, u0..u1 along the side and v0..v1 up, drawn by the faces asked for:
 // out of the building, in, the ends at u0 (lo) and u1 (hi), top and bottom

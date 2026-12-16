@@ -1196,7 +1196,7 @@ static int32_t box_gpu_terrain_bake_wants(
         const box_render_batch_t *b = ecs_vec_get_t(&packet->batches, box_render_batch_t,
             k->batch);
         box_gpu_mesh_t *m = ecs_map_get_deref(&gpu->meshes, box_gpu_mesh_t, k->mesh);
-        if (b->scene != v->scene || (!outdoors && b->area == BOX_PORTAL_OWNER_OUTDOORS) || !m ||
+        if (b->scene != v->scene || (!outdoors && b->space == BOX_PORTAL_OWNER_OUTDOORS) || !m ||
             !m->terrain || !m->terrain->serials || !m->terrain->mask_serials ||
             (int64_t)k->slot >= m->terrain->slots || !box_gpu_terrain_bake_grow(gpu, m, k->slot))
         {

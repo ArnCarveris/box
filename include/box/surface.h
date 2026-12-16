@@ -75,7 +75,7 @@ ECS_STRUCT(Surface, {
  * nothing. A surface renders once at the start whatever the schedule, so its texture has a size.
  *
  * Seen: the sphere of radius about the world position of seen is in the frustum of a
- * perspective view no texture surface renders, within range of its eye, in an area it saw.
+ * perspective view no texture surface renders, within range of its eye, in a space it saw.
  */
 ECS_STRUCT(SurfaceSchedule, {
     float interval;         /**< Seconds between renders, 0 renders every frame it is due */

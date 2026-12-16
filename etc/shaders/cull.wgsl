@@ -148,11 +148,11 @@ fn bounds(job: Job, m: mat4x4f) -> InstanceBox {
 // Planes of an entry of a portal visibility block, BOX_PORTAL_BLOCK_PLANES.
 const PORTAL_PLANES: u32 = 8u;
 
-// Factor of the second area in an owner code, BOX_PORTAL_OWNER_SECOND.
+// Factor of the second space in an owner code, BOX_PORTAL_OWNER_SECOND.
 const PORTAL_OWNER_SECOND: u32 = 4096u;
 
 // Whether one of a run of entries of a portal visibility block sees a box: slot holds the
-// first vec4 of the entries, relative to the block, and their number, negative for an area
+// first vec4 of the entries, relative to the block, and their number, negative for a space
 // seen with the frustum of the camera.
 fn portal_entries_see(b: InstanceBox, base: u32, slot: vec4f) -> bool {
     if (slot.y < 0.0) {
@@ -178,26 +178,26 @@ fn portal_entries_see(b: InstanceBox, base: u32, slot: vec4f) -> bool {
     return false;
 }
 
-// Whether the entries of one area of a portal visibility block see a box: area 0 is the
-// outdoors, whose entries the header holds; an area the block does not hold sees nothing.
-fn portal_area_sees(b: InstanceBox, base: u32, area: u32) -> bool {
+// Whether the entries of one space of a portal visibility block see a box: space 0 is the
+// outdoors, whose entries the header holds; a space the block does not hold sees nothing.
+fn portal_space_sees(b: InstanceBox, base: u32, space: u32) -> bool {
     let header = portals[base];
-    if (area == 0u) {
+    if (space == 0u) {
         return portal_entries_see(b, base, vec4f(header.z, header.w, 0.0, 0.0));
     }
 
-    if (area >= u32(header.x)) {
+    if (space >= u32(header.x)) {
         return false;
     }
 
-    return portal_entries_see(b, base, portals[base + area]);
+    return portal_entries_see(b, base, portals[base + space]);
 }
 
 // Whether the portal traversal of the view of a frustum sees a world space box of an owner
-// (box_portal_block_sees). The block holds a header (the areas of the index, unused, the
-// entries of the outdoors), one vec4 per area of the index at its index (its entries) and the
-// planes of the entries. The owner code holds the index plus one of the area that owns the box,
-// and for a box in a portal the index plus one of its other area times PORTAL_OWNER_SECOND; the
+// (box_portal_block_sees). The block holds a header (the spaces of the index, unused, the
+// entries of the outdoors), one vec4 per space of the index at its index (its entries) and the
+// planes of the entries. The owner code holds the index plus one of the space that owns the box,
+// and for a box in a portal the index plus one of its other space times PORTAL_OWNER_SECOND; the
 // box is seen when an entry of one of them sees it. A code of 0 and a frustum without a block
 // see every box.
 fn portal_visible(b: InstanceBox, f: u32, owner: u32) -> bool {
@@ -208,11 +208,11 @@ fn portal_visible(b: InstanceBox, f: u32, owner: u32) -> bool {
 
     let first = owner % PORTAL_OWNER_SECOND;
     let second = owner / PORTAL_OWNER_SECOND;
-    if (first != 0u && portal_area_sees(b, base, first - 1u)) {
+    if (first != 0u && portal_space_sees(b, base, first - 1u)) {
         return true;
     }
 
-    return second != 0u && portal_area_sees(b, base, second - 1u);
+    return second != 0u && portal_space_sees(b, base, second - 1u);
 }
 
 // Whether a world space box reaches into a frustum of the group and is large enough there.

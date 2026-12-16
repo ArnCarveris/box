@@ -133,7 +133,7 @@ template CargoShip {
 
   // The helm on the bridge: the wheel turns with the rudder, the lever tilts with the throttle;
   // a click on the wheel within reach takes the helm like F at the stand. The wheelhouse is made
-  // by the bridge's storey, so it is declared here for InArea to name it
+  // by the bridge's storey, so it is declared here for InSpace to name it
   bridge { wheelhouse {} }
 
   // The lift (kit/lift) from the engine room's floor, by its perimeter catwalk, through the
@@ -155,7 +155,7 @@ template CargoShip {
   }
 
   helm_wheel {
-    (box.portal.InArea, bridge.wheelhouse)
+    (box.portal.InSpace, bridge.wheelhouse)
     Position: {0, 11.7, -18.03}
     Rotation: {0, 0, 0}
     DynamicTransform
@@ -169,7 +169,7 @@ template CargoShip {
   }
 
   helm_lever {
-    (box.portal.InArea, bridge.wheelhouse)
+    (box.portal.InSpace, bridge.wheelhouse)
     Position: {0.55, 11.6, -17.8}
     Rotation: {0, 0, 0}
     DynamicTransform

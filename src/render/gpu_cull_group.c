@@ -173,16 +173,16 @@ done:
     return result;
 }
 
-/** Check whether the portal block of a frustum sees no area that owns a batch, so the frustum
- * can skip the batch as a whole, as a VisArea that is not seen costs nothing. A portal owner is
- * seen when either of its areas is (box_portal_block_sees).
+/** Check whether the portal block of a frustum sees no space that owns a batch, so the frustum
+ * can skip the batch as a whole, as a VisSpace that is not seen costs nothing. A portal owner is
+ * seen when either of its spaces is (box_portal_block_sees).
  *
- * A batch without bounds tests a huge box, so it is skipped only when its areas have no entry.
+ * A batch without bounds tests a huge box, so it is skipped only when its spaces have no entry.
  * The box is finite, as 0 times infinity in the plane test is not a number.
  *
  * @param b The batch
  * @param f The frustum
- * @return Whether the frustum sees no area of the batch, false for a frustum without a portal
+ * @return Whether the frustum sees no space of the batch, false for a frustum without a portal
  * block, a batch every block sees or a batch of one view
  */
 static bool box_gpu_cull_unseen(
@@ -192,35 +192,35 @@ static bool box_gpu_cull_unseen(
     static const float huge_min[3] = { -1e30f, -1e30f, -1e30f };
     static const float huge_max[3] = { 1e30f, 1e30f, 1e30f };
     bool result = false;
-    if (!f->portals || f->portal_count <= 0 || b->area == 0 || b->view != -1) {
+    if (!f->portals || f->portal_count <= 0 || b->space == 0 || b->view != -1) {
         goto done;
     }
 
     const float *min = b->bounds ? b->min : huge_min;
     const float *max = b->bounds ? b->max : huge_max;
-    result = !box_portal_block_sees(f->portals, b->area, min, max);
+    result = !box_portal_block_sees(f->portals, b->space, min, max);
 
 done:
     return result;
 }
 
-/** Check whether an area of an owner code is lit by the sun for a frustum: true for the outdoors,
- * for no area and for an area the flags do not hold.
+/** Check whether a space of an owner code is lit by the sun for a frustum: true for the outdoors,
+ * for no space and for a space the flags do not hold.
  *
  * @param f The frustum, with its sunlit flags
- * @param code An area index plus one, 0 for none
- * @return Whether the area is lit
+ * @param code A space index plus one, 0 for none
+ * @return Whether the space is lit
  */
 static bool box_gpu_cull_sunlit(
     const box_gpu_cull_desc_t *f,
     uint32_t code)
 {
-    int32_t area = (int32_t)code - 1;
+    int32_t space = (int32_t)code - 1;
 
-    return area < 0 || area >= f->sunlit_count || f->sunlit[area];
+    return space < 0 || space >= f->sunlit_count || f->sunlit[space];
 }
 
-/** Check whether a shadow cascade skips a batch because the sun lights none of its areas: only
+/** Check whether a shadow cascade skips a batch because the sun lights none of its spaces: only
  * for a cascade with sunlit flags, never for what the outdoors or a single view owns.
  *
  * @param b The batch
@@ -231,10 +231,10 @@ static bool box_gpu_cull_sunless(
     const box_render_batch_t *b,
     const box_gpu_cull_desc_t *f)
 {
-    uint32_t front = b->area % BOX_PORTAL_OWNER_SECOND;
-    uint32_t back = b->area / BOX_PORTAL_OWNER_SECOND;
+    uint32_t front = b->space % BOX_PORTAL_OWNER_SECOND;
+    uint32_t back = b->space / BOX_PORTAL_OWNER_SECOND;
     bool result = false;
-    if (!f->sunlit || b->area <= BOX_PORTAL_OWNER_OUTDOORS || b->view != -1) {
+    if (!f->sunlit || b->space <= BOX_PORTAL_OWNER_OUTDOORS || b->view != -1) {
         goto done;
     }
 
@@ -487,7 +487,7 @@ static uint32_t box_gpu_cull_job(
     job->history = history;
     job->mask = mask;
     job->fixture = b->fixture ? 1u : 0u;
-    job->range[3] = (float)b->area;
+    job->range[3] = (float)b->space;
     if (b->wind && b->wind_reach > 0.0f) {
         ecs_os_memcpy(&job->reach, &b->wind_reach, ECS_SIZEOF(float));
     }
@@ -1151,7 +1151,7 @@ static int32_t box_gpu_cull_runs(
  * by pipeline state and material group within their phase (box_gpu_cull_sort_cmp), an ordered
  * batch is a draw per run of it in the runs of the scene, the rest keep packet order.
  *
- * A batch is one job for the frustums that draw it, less those that see none of its areas
+ * A batch is one job for the frustums that draw it, less those that see none of its spaces
  * (box_gpu_cull_unseen) and those outside its bounds (box_gpu_cull_outside) but the one with a
  * history, which writes it as without bounds. Each keeps a draw that skips, for its pipelines.
  *

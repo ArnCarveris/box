@@ -1092,11 +1092,11 @@
                 ]
             },
             {
-                "id": "AreaGrid",
+                "id": "SpaceGrid",
                 "testcases": [
-                    "grid_from_area",
+                    "grid_from_space",
                     "mover_moves_grid_kept",
-                    "area_edit_regrids",
+                    "space_edit_regrids",
                     "cost_per_child"
                 ]
             },

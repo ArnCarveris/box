@@ -9,7 +9,7 @@ using box.material
 template BunkerStairwellInterior : ConstructionPart {
   Position: {0, -4, 0}
 
-  VisArea: {
+  VisSpace: {
     ambient: {0.012, 0.012, 0.014},
     hub: {-10, 4.6, 3}
   }
@@ -52,7 +52,7 @@ template BunkerStairwellInterior : ConstructionPart {
 
   // Lights
   BunkerLamp light_27(
-    area: room,
+    space: room,
     model: BunkerModel_coldLamp,
     color: {204, 217, 255},
     intensity: 7.2,
@@ -62,7 +62,7 @@ template BunkerStairwellInterior : ConstructionPart {
   }
 
   BunkerLamp light_28(
-    area: room,
+    space: room,
     model: BunkerModel_wallLamp,
     color: {255, 191, 115},
     intensity: 5.6,
@@ -71,7 +71,7 @@ template BunkerStairwellInterior : ConstructionPart {
     Position: {-11, 4.3, 4.8}
   }
 
-  BunkerLamp light_29(area: room, color: {204, 217, 255}, intensity: 7.2, range: 5) {
+  BunkerLamp light_29(space: room, color: {204, 217, 255}, intensity: 7.2, range: 5) {
     Position: {-13.5, 3.4, 3}
   }
 }

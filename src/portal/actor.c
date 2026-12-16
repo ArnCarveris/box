@@ -1,24 +1,24 @@
 /**
  * @file portal/actor.c
- * @brief Gives every PortalActor the area that holds its position as its owner (InArea), so
- * what it carries is drawn where that area is seen. The pair changes only when the actor
- * enters another area, which it does through a portal.
+ * @brief Gives every PortalActor the space that holds its position as its owner (InSpace), so
+ * what it carries is drawn where that space is seen. The pair changes only when the actor
+ * enters another space, which it does through a portal.
  */
 
 #include "portal.h"
 
-/** An actor whose area changed this frame */
+/** An actor whose space changed this frame */
 typedef struct box_portal_actor_move_t {
     ecs_entity_t actor;     /**< The actor */
-    ecs_entity_t area;      /**< Area that holds it now, 0 for the outdoors */
+    ecs_entity_t space;     /**< Space that holds it now, 0 for the outdoors */
 } box_portal_actor_move_t;
 
-/** Find the area that holds an actor and keep it when it is not the owner of the actor.
+/** Find the space that holds an actor and keep it when it is not the owner of the actor.
  *
  * @param world The world
  * @param index The index
  * @param e The actor
- * @param moves Receives the actor and its area when they changed (box_portal_actor_move_t)
+ * @param moves Receives the actor and its space when they changed (box_portal_actor_move_t)
  */
 static void box_portal_actor_place(
     ecs_world_t *world,
@@ -29,8 +29,8 @@ static void box_portal_actor_place(
     WorldTransform buf;
     const WorldTransform *transform = box_transform_world(world, e, &buf);
     ecs_entity_t scene = ecs_get_target_for(world, e, EcsChildOf, Scene);
-    ecs_entity_t current = ecs_get_target(world, e, InArea, 0);
-    ecs_entity_t area = 0;
+    ecs_entity_t current = ecs_get_target(world, e, InSpace, 0);
+    ecs_entity_t space = 0;
 
     if (!transform) {
         goto done;
@@ -40,23 +40,23 @@ static void box_portal_actor_place(
         (float)transform->position[0], (float)transform->position[1],
         (float)transform->position[2]
     };
-    area = ecs_vec_get_t(&index->areas, box_portal_area_t,
-        box_portal_index_area_at(index, scene, at))->entity;
+    space = ecs_vec_get_t(&index->spaces, box_portal_space_t,
+        box_portal_index_space_at(index, scene, at))->entity;
 
-    if (area != current) {
+    if (space != current) {
         *ecs_vec_append_t(NULL, moves, box_portal_actor_move_t) =
-            (box_portal_actor_move_t){ .actor = e, .area = area };
+            (box_portal_actor_move_t){ .actor = e, .space = space };
     }
 done:
     return;
 }
 
-/** Follow every actor into the area that holds it. The pairs change after the actors were
- * iterated, outside of readonly mode, as a pair to an area may be new to the world.
+/** Follow every actor into the space that holds it. The pairs change after the actors were
+ * iterated, outside of readonly mode, as a pair to a space may be new to the world.
  *
  * @param it The system iterator
  */
-static void BoxPortalActorAreas(
+static void BoxPortalActorSpaces(
     ecs_iter_t *it)
 {
     const box_portal_index_t *index = box_portal_index(it->world);
@@ -74,10 +74,10 @@ static void BoxPortalActorAreas(
     for (i = 0; i < ecs_vec_count(moves); i ++) {
         const box_portal_actor_move_t *m = ecs_vec_get_t(moves, box_portal_actor_move_t, i);
 
-        if (m->area) {
-            ecs_add_pair(it->world, m->actor, InArea, m->area);
+        if (m->space) {
+            ecs_add_pair(it->world, m->actor, InSpace, m->space);
         } else {
-            ecs_remove_pair(it->world, m->actor, InArea, EcsWildcard);
+            ecs_remove_pair(it->world, m->actor, InSpace, EcsWildcard);
         }
     }
 }
@@ -102,12 +102,12 @@ void box_portal_actors_import(
     ecs_vec_init_t(NULL, moves, box_portal_actor_move_t, 0);
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "ActorAreas" }),
+        .entity = ecs_entity(world, { .name = "ActorSpaces" }),
         .phase = EcsPostUpdate,
         .query.terms = {
             { .id = PortalActor }
         },
-        .run = BoxPortalActorAreas,
+        .run = BoxPortalActorSpaces,
         .immediate = true,
         .ctx = moves,
         .ctx_free = box_portal_actor_moves_free

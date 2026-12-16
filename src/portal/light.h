@@ -1,11 +1,11 @@
 /**
  * @file portal/light.h
  * @brief Light through portals: the openings of the portals as light sees them, the lights of
- * the areas behind the open portals of an area, the sun through portals to the outdoors, and
- * whether a light reaches a seen area at all.
+ * the spaces behind the open portals of a space, the sun through portals to the outdoors, and
+ * whether a light reaches a seen space at all.
  *
- * An area is lit by its own lights and, through each open portal, by those of the areas behind
- * it, up to BOX_PORTAL_LIGHT_DEPTH portals away; an area gets the sun the same way through
+ * A space is lit by its own lights and, through each open portal, by those of the spaces behind
+ * it, up to BOX_PORTAL_LIGHT_DEPTH portals away; a space gets the sun the same way through
  * portals out to the outdoors. Glass tints and dims what passes it.
  */
 
@@ -18,10 +18,10 @@
 extern "C" {
 #endif
 
-/** Portals a light passes on its way into an area at most */
+/** Portals a light passes on its way into a space at most */
 #define BOX_PORTAL_LIGHT_DEPTH (2)
 
-/** Lights, the sun included, that shine into an area through its portals at most */
+/** Lights, the sun included, that shine into a space through its portals at most */
 #define BOX_PORTAL_THROUGH_MAX (8)
 
 /** Size of a light that sets how soft the edges of the openings it shines through are */
@@ -57,17 +57,17 @@ typedef struct box_portal_light_t {
     vec3 position;          /**< World position */
     float range;            /**< Distance at which it lights nothing */
     float intensity;        /**< Its brightest color channel times its intensity */
-    int32_t area;           /**< Index of the area that holds it, 0 for the outdoors */
+    int32_t space;          /**< Index of the space that holds it, 0 for the outdoors */
 } box_portal_light_t;
 
-/** A light that shines into an area through its portals */
+/** A light that shines into a space through its portals */
 typedef struct box_portal_through_t {
     int32_t light;          /**< Index of the light, -1 for the sun */
     float weight;           /**< How bright it is at the opening it comes in by, near the eye
                              *   counting more */
     vec3 pass;              /**< Color the openings let through together */
     int32_t count;          /**< Portals it passes */
-    int32_t portals[BOX_PORTAL_LIGHT_DEPTH]; /**< Indices of the portals, the one into the area
+    int32_t portals[BOX_PORTAL_LIGHT_DEPTH]; /**< Indices of the portals, the one into the space
                              *   last */
 } box_portal_through_t;
 
@@ -85,25 +85,25 @@ void box_portal_apertures(
     const box_portal_index_t *index,
     ecs_vec_t *out);
 
-/** Find the area of a light: the area that holds it, else one just below it, for a lamp in
+/** Find the space of a light: the space that holds it, else one just below it, for a lamp in
  * the ceiling.
  *
  * @param index The index
  * @param scene The scene, 0 for the default scene
  * @param p World position of the light
- * @return Index of the area, 0 for the outdoors
+ * @return Index of the space, 0 for the outdoors
  */
-int32_t box_portal_light_area(
+int32_t box_portal_light_space(
     const box_portal_index_t *index,
     ecs_entity_t scene,
     const float *p);
 
-/** Find the lights that shine into an area through its open portals, and the sun through
+/** Find the lights that shine into a space through its open portals, and the sun through
  * portals to the outdoors, brightest first.
  *
  * @param index The index
  * @param apertures The openings of its portals (box_portal_apertures)
- * @param area Index of the area
+ * @param space Index of the space
  * @param lights The lights of its scene
  * @param light_count Lights
  * @param sun Unit direction toward the sun, NULL for no sun
@@ -115,7 +115,7 @@ int32_t box_portal_light_area(
 int32_t box_portal_through(
     const box_portal_index_t *index,
     const ecs_vec_t *apertures,
-    int32_t area,
+    int32_t space,
     const box_portal_light_t *lights,
     int32_t light_count,
     const float *sun,
@@ -123,14 +123,14 @@ int32_t box_portal_through(
     box_portal_through_t *out,
     int32_t max);
 
-/** Check whether a light lights an area that is seen: its own, or one it shines into through
+/** Check whether a light lights a space that is seen: its own, or one it shines into through
  * up to BOX_PORTAL_LIGHT_DEPTH open portals within its range.
  *
  * @param index The index
  * @param apertures The openings of its portals (box_portal_apertures)
  * @param light The light
- * @param seen Per area of the index, whether it is seen
- * @return Whether it lights a seen area
+ * @param seen Per space of the index, whether it is seen
+ * @return Whether it lights a seen space
  */
 bool box_portal_light_reaches(
     const box_portal_index_t *index,
@@ -138,17 +138,17 @@ bool box_portal_light_reaches(
     const box_portal_light_t *light,
     const bool *seen);
 
-/** Check whether a light an area or a portal owns lights an area that is seen: one of its
- * areas, or one it shines into from them through up to BOX_PORTAL_LIGHT_DEPTH open portals
- * within its range. Its own area may be out of view, behind the eye, while its light still
+/** Check whether a light a space or a portal owns lights a space that is seen: one of its
+ * spaces, or one it shines into from them through up to BOX_PORTAL_LIGHT_DEPTH open portals
+ * within its range. Its own space may be out of view, behind the eye, while its light still
  * falls through a doorway onto what the eye sees.
  *
  * @param index The index
  * @param apertures The openings of its portals (box_portal_apertures)
- * @param light The light, whose area is not used
- * @param owner Code of the areas that own it (box_portal_owner_code)
- * @param seen Per area of the index, whether it is seen
- * @return Whether it lights a seen area: true for an owner the index does not know
+ * @param light The light, whose space is not used
+ * @param owner Code of the spaces that own it (box_portal_owner_code)
+ * @param seen Per space of the index, whether it is seen
+ * @return Whether it lights a seen space: true for an owner the index does not know
  */
 bool box_portal_light_owner_reaches(
     const box_portal_index_t *index,

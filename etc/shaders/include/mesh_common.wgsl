@@ -121,7 +121,7 @@
 #ifdef BOX_PLANET_LIGHT
 #include "planet_light.wgsl"
 #endif
-#include "areas.wgsl"
+#include "spaces.wgsl"
 #endif
 #include "draw_range.wgsl"
 
@@ -1082,14 +1082,14 @@ fn aerial_perspective(color: vec3f, alpha: f32, pos: vec4f, world: vec3f) -> vec
 }
 #endif
 
-// Color of a fragment seen through the fog of the areas between it and the eye (area_fog),
+// Color of a fragment seen through the fog of the spaces between it and the eye (space_fog),
 // shaped for the blend equation as aerial_perspective.
-fn area_fogged(color: vec3f, alpha: f32, world: vec3f) -> vec3f {
-    if (fragment_area < 0) {
+fn space_fogged(color: vec3f, alpha: f32, world: vec3f) -> vec3f {
+    if (fragment_space < 0) {
         return color;
     }
 
-    let fog = area_fog(world);
+    let fog = space_fog(world);
     switch kind.blend_mode {
         case 0u, 1u: {
             return color * fog.w + fog.rgb;

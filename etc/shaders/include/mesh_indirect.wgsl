@@ -12,15 +12,15 @@ struct Indirect {
 };
 
 // Ambient light of the view in a direction: the SH of its environment with BOX_ENVIRONMENT,
-// else the hemisphere ambient of its scene; inside an area of a portal-room scene the ambient of
-// the area (ambient_area).
+// else the hemisphere ambient of its scene; inside a space of a portal-room scene the ambient of
+// the space (ambient_space).
 fn view_ambient(dir: vec3f) -> vec3f {
     var scene = mix(view.ambient_ground.rgb, view.ambient_sky.rgb, dir.y * 0.5 + 0.5);
 #ifdef BOX_ENVIRONMENT
     scene = ambient(dir);
 #endif
 
-    return ambient_area(dir, scene);
+    return ambient_space(dir, scene);
 }
 
 // Whether the fragments sample the probe volume of the view.
@@ -161,8 +161,8 @@ fn volume_irradiance(world: vec3f, n: vec3f, spec: vec3f) -> Indirect {
 }
 #endif
 
-// Distance moments of a texel of the map of a probe of the area grid, as visibility_moments.
-fn area_visibility_moments(index: u32, x: i32, y: i32) -> vec2f {
+// Distance moments of a texel of the map of a probe of the space grid, as visibility_moments.
+fn space_visibility_moments(index: u32, x: i32, y: i32) -> vec2f {
     var tx = x;
     var ty = y;
     if (tx < 0 || tx >= VISIBILITY_SIZE) {
@@ -176,21 +176,21 @@ fn area_visibility_moments(index: u32, x: i32, y: i32) -> vec2f {
     }
 
     let texels = u32(VISIBILITY_SIZE * VISIBILITY_SIZE);
-    return unpack2x16float(area_probe_visibility[index * texels + u32(tx + ty * VISIBILITY_SIZE)]);
+    return unpack2x16float(space_probe_visibility[index * texels + u32(tx + ty * VISIBILITY_SIZE)]);
 }
 
-// Chance that a probe of the area grid sees a point, as visibility_from, from an offset in the
+// Chance that a probe of the space grid sees a point, as visibility_from, from an offset in the
 // grid frame, in which its map was captured.
-fn area_visibility_from(index: u32, offset: vec3f) -> f32 {
+fn space_visibility_from(index: u32, offset: vec3f) -> f32 {
     let len = length(offset);
-    let dist = len / area_volume.origin.w;
+    let dist = len / space_volume.origin.w;
     let t = octahedral_uv(offset / max(len, 1e-6)) * f32(VISIBILITY_SIZE) - 0.5;
     let i = vec2i(floor(t));
     let f = t - floor(t);
-    let m00 = area_visibility_moments(index, i.x, i.y);
-    let m10 = area_visibility_moments(index, i.x + 1, i.y);
-    let m01 = area_visibility_moments(index, i.x, i.y + 1);
-    let m11 = area_visibility_moments(index, i.x + 1, i.y + 1);
+    let m00 = space_visibility_moments(index, i.x, i.y);
+    let m10 = space_visibility_moments(index, i.x + 1, i.y);
+    let m01 = space_visibility_moments(index, i.x, i.y + 1);
+    let m11 = space_visibility_moments(index, i.x + 1, i.y + 1);
     let m = mix(mix(m00, m10, f.x), mix(m01, m11, f.x), f.y);
     if (len <= 1e-6 || dist <= m.x) {
         return 1.0;
@@ -202,21 +202,21 @@ fn area_visibility_from(index: u32, offset: vec3f) -> f32 {
     return p * p * p;
 }
 
-// Irradiance of the area grid at a world position, blended from its 8 probes as
+// Irradiance of the space grid at a world position, blended from its 8 probes as
 // volume_irradiance blends those of the volume, in the frame of the grid: its probes were
 // captured along the axes of the mover that carries it.
-fn area_irradiance(world: vec3f, n_world: vec3f, spec_world: vec3f) -> Indirect {
-    let at = area_grid_point(world);
-    let n = area_grid_direction(n_world);
-    let spec = area_grid_direction(spec_world);
-    let size = area_volume.size.xyz;
-    let spacing = area_volume.origin.w;
-    let g = clamp((at - area_volume.origin.xyz) / spacing, vec3f(0.0), vec3f(size - 1u));
+fn space_irradiance(world: vec3f, n_world: vec3f, spec_world: vec3f) -> Indirect {
+    let at = space_grid_point(world);
+    let n = space_grid_direction(n_world);
+    let spec = space_grid_direction(spec_world);
+    let size = space_volume.size.xyz;
+    let spacing = space_volume.origin.w;
+    let g = clamp((at - space_volume.origin.xyz) / spacing, vec3f(0.0), vec3f(size - 1u));
     let base = min(vec3u(floor(g)), max(size, vec3u(2u)) - 2u);
     let t = clamp(g - vec3f(base), vec3f(0.0), vec3f(1.0));
     let cells = max(size, vec3u(2u)) - 1u;
     let cell = base.x + (base.y + base.z * cells.y) * cells.x;
-    let corners = area_cell_valid[cell >> 2u] >> ((cell & 3u) * 8u);
+    let corners = space_cell_valid[cell >> 2u] >> ((cell & 3u) * 8u);
     let biased = at + n * (VISIBILITY_BIAS * spacing);
     var diffuse = vec3f(0.0);
     var specular = vec3f(0.0);
@@ -228,13 +228,13 @@ fn area_irradiance(world: vec3f, n_world: vec3f, spec_world: vec3f) -> Indirect 
         let index = p.x + (p.y + p.z * size.y) * size.x;
         let valid = (corners >> i) & 1u;
         let trilinear = select(1.0 - t, t, o == vec3u(1u));
-        let position = area_volume.origin.xyz + vec3f(p) * spacing;
+        let position = space_volume.origin.xyz + vec3f(p) * spacing;
         let to_probe = position - at;
         let dist = length(to_probe);
         let reached = volume_reached(n, to_probe, dist, trilinear, valid);
         if (reached > 0.0) {
-            let w = reached * area_visibility_from(index, biased - position);
-            let e = area_grid_probe(index);
+            let w = reached * space_visibility_from(index, biased - position);
+            let e = space_grid_probe(index);
             diffuse += zh3_irradiance(e, n) * w;
             specular += zh3_irradiance(e, spec) * w;
             total += w;
@@ -246,64 +246,64 @@ fn area_irradiance(world: vec3f, n_world: vec3f, spec_world: vec3f) -> Indirect 
         volume_resolve(specular, total, reach, spec_world));
 }
 
-// Weight of the area grid at a world position in x, and in y the area beyond the portal it
-// fades across there, -1 for none. The captures of an area grid (View.reflection.z) take it
-// everywhere. A fragment takes it in the area of the grid, fading over the blend distance from
-// one half on the plane of a portal of the area, inside the opening only: never through a wall.
-fn area_grid_weight(world: vec3f) -> vec2f {
+// Weight of the space grid at a world position in x, and in y the space beyond the portal it
+// fades across there, -1 for none. The captures of a space grid (View.reflection.z) take it
+// everywhere. A fragment takes it in the space of the grid, fading over the blend distance from
+// one half on the plane of a portal of the space, inside the opening only: never through a wall.
+fn space_grid_weight(world: vec3f) -> vec2f {
     if (view.reflection.z != 0u) {
         return vec2f(1.0, -1.0);
     }
 
-    if (fragment_area < 0) {
+    if (fragment_space < 0) {
         return vec2f(0.0, -1.0);
     }
 
-    let p = area_grid_point(world);
-    let blend = max(area_volume.area.z, 1e-4);
-    let count = min(u32(max(area_volume.area.y, 0.0)), 4u);
+    let p = space_grid_point(world);
+    let blend = max(space_volume.space.z, 1e-4);
+    let count = min(u32(max(space_volume.space.y, 0.0)), 4u);
     for (var k = 0u; k < count; k++) {
-        let at = k * AREA_GRID_PORTAL;
-        let c = area_volume.portals[at];
-        let r = area_volume.portals[at + 1u].xyz;
-        let u = area_volume.portals[at + 2u].xyz;
+        let at = k * SPACE_GRID_PORTAL;
+        let c = space_volume.portals[at];
+        let r = space_volume.portals[at + 1u].xyz;
+        let u = space_volume.portals[at + 2u].xyz;
         let d = p - c.xyz;
-        let s = dot(d, area_volume.portals[at + 3u].xyz);
-        let wide = abs(dot(d, r)) <= dot(r, r) + AREA_LOOKUP * length(r);
-        let high = abs(dot(d, u)) <= dot(u, u) + AREA_LOOKUP * length(u);
+        let s = dot(d, space_volume.portals[at + 3u].xyz);
+        let wide = abs(dot(d, r)) <= dot(r, r) + SPACE_LOOKUP * length(r);
+        let high = abs(dot(d, u)) <= dot(u, u) + SPACE_LOOKUP * length(u);
         if (abs(s) < blend && wide && high) {
             return vec2f(clamp(0.5 + 0.5 * s / blend, 0.0, 1.0), c.w);
         }
     }
 
-    return vec2f(select(0.0, 1.0, fragment_area == i32(area_volume.area.x)), -1.0);
+    return vec2f(select(0.0, 1.0, fragment_space == i32(space_volume.space.x)), -1.0);
 }
 
 #endif
 
-// Whether the fragments sample the area grid of the view (bake_area.c).
-fn view_samples_area() -> bool {
+// Whether the fragments sample the space grid of the view (bake_space.c).
+fn view_samples_space() -> bool {
 #ifdef BOX_BAKED
-    return area_volume.size.w != 0u;
+    return space_volume.size.w != 0u;
 #else
     return false;
 #endif
 }
 
-// Ambient light in a direction of an area of the shading block, as ambient_area gives it to its
-// fragments: that of the scene for the outdoors and an area that keeps it.
-fn area_ambient_of(dir: vec3f, area: i32) -> vec3f {
+// Ambient light in a direction of a space of the shading block, as ambient_space gives it to its
+// fragments: that of the scene for the outdoors and a space that keeps it.
+fn space_ambient_of(dir: vec3f, space: i32) -> vec3f {
     var scene = mix(view.ambient_ground.rgb, view.ambient_sky.rgb, dir.y * 0.5 + 0.5);
 #ifdef BOX_ENVIRONMENT
     scene = ambient(dir);
 #endif
 
-    let header = area_block[0];
-    if (area <= 0 || header.w == 0.0) {
+    let header = space_block[0];
+    if (space <= 0 || header.w == 0.0) {
         return scene;
     }
 
-    let record = area_block[u32(header.z) + AREA_RECORD * u32(area)];
+    let record = space_block[u32(header.z) + SPACE_RECORD * u32(space)];
     if (record.x < 0.0) {
         return scene;
     }
@@ -420,10 +420,10 @@ fn environment_radiance(spec: vec3f, roughness: f32, grid: vec3f) -> vec3f {
 #endif
 
 // Indirect specular light of the environment of the view (environment_radiance), the fallback
-// for a view without one and inside an area, as a room does not reflect the sky.
+// for a view without one and inside a space, as a room does not reflect the sky.
 fn environment_specular(spec: vec3f, roughness: f32, fallback: vec3f) -> vec3f {
 #ifdef BOX_ENVIRONMENT
-    if (view.environment.w > 0.0 && !area_enclosed()) {
+    if (view.environment.w > 0.0 && !space_enclosed()) {
         return environment_radiance(spec, roughness, fallback);
     }
 #endif
@@ -434,7 +434,7 @@ fn environment_specular(spec: vec3f, roughness: f32, fallback: vec3f) -> vec3f {
 #ifndef BOX_LOBES
 // Indirect specular light from the reflection probes of a cluster, in blend order: each one takes
 // its fade weight of the weight still left. The scene probe, last in the probe buffer, takes what
-// is left, else the environment of the view outside the areas, else the fallback: inside an area
+// is left, else the environment of the view outside the spaces, else the fallback: inside a space
 // its ambient, as a room does not reflect the sky.
 fn reflections(world: vec3f, spec: vec3f, roughness: f32, cluster: u32, fallback: vec3f) -> vec3f {
     let mip = roughness * f32(textureNumLevels(reflection_cubes) - 1u);
@@ -485,13 +485,13 @@ fn indirect_light(world: vec3f, n: vec3f, spec: vec3f, roughness: f32, cluster: 
 #endif
 
 #ifdef BOX_BAKED
-    if (view_samples_area()) {
-        let w = area_grid_weight(world);
+    if (view_samples_space()) {
+        let w = space_grid_weight(world);
         if (w.x > 0.0) {
-            let a = area_irradiance(world, n, spec);
+            let a = space_irradiance(world, n, spec);
             var rest = e;
             if (w.y >= 0.0 && !view_samples_volume()) {
-                rest = Indirect(area_ambient_of(n, i32(w.y)), area_ambient_of(spec, i32(w.y)));
+                rest = Indirect(space_ambient_of(n, i32(w.y)), space_ambient_of(spec, i32(w.y)));
             }
 
             e = Indirect(mix(rest.diffuse, a.diffuse, w.x), mix(rest.specular, a.specular, w.x));
@@ -697,25 +697,25 @@ fn indirect_lobes(world: vec3f, n: vec3f, spec: vec3f, roughness: f32, cluster: 
 #endif
 
 #ifdef BOX_BAKED
-    if (view_samples_area()) {
-        let w = area_grid_weight(world);
+    if (view_samples_space()) {
+        let w = space_grid_weight(world);
         if (w.x > 0.0) {
             var rest = e;
             if (w.y >= 0.0 && !view_samples_volume()) {
                 let o = i32(w.y);
-                rest = IndirectLobes(area_ambient_of(n, o), area_ambient_of(spec, o),
-                    area_ambient_of(-n, o), area_ambient_of(spec_coat, o));
+                rest = IndirectLobes(space_ambient_of(n, o), space_ambient_of(spec, o),
+                    space_ambient_of(-n, o), space_ambient_of(spec_coat, o));
             }
 
-            let a = area_irradiance(world, n, spec);
+            let a = space_irradiance(world, n, spec);
             var a_back = rest.back;
             var a_coat = rest.coat;
             if (back) {
-                a_back = area_irradiance(world, -n, -n).diffuse;
+                a_back = space_irradiance(world, -n, -n).diffuse;
             }
 
             if (coat) {
-                a_coat = area_irradiance(world, nc, spec_coat).specular;
+                a_coat = space_irradiance(world, nc, spec_coat).specular;
             }
 
             e = IndirectLobes(mix(rest.diffuse, a.diffuse, w.x),

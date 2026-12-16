@@ -20,8 +20,8 @@ const DEEP_ALPHA: f32 = 0.35;
 const FADE_DEPTH: f32 = 12.0;
 
 // Colors of the lines of a portal world (BOX_RENDER_DEBUG_STYLE_*), linear.
-const AREA_HERE_COLOR: vec3f = vec3f(0.02, 0.6, 0.9);
-const AREA_SEEN_COLOR: vec3f = vec3f(0.05, 0.6, 0.12);
+const SPACE_HERE_COLOR: vec3f = vec3f(0.02, 0.6, 0.9);
+const SPACE_SEEN_COLOR: vec3f = vec3f(0.05, 0.6, 0.12);
 const PORTAL_PASSED_COLOR: vec3f = vec3f(0.1, 1.0, 0.2);
 const PORTAL_SKY_COLOR: vec3f = vec3f(0.1, 0.9, 1.0);
 const PORTAL_LEFT_OUT_COLOR: vec3f = vec3f(1.0, 0.6, 0.02);
@@ -29,7 +29,7 @@ const PORTAL_SHUT_COLOR: vec3f = vec3f(1.0, 0.08, 0.05);
 const CLIPPED_COLOR: vec3f = vec3f(1.0, 1.0, 1.0);
 const OCCLUDER_COLOR: vec3f = vec3f(0.7, 0.2, 1.0);
 const FROZEN_COLOR: vec3f = vec3f(0.4, 0.9, 1.0);
-const AREA_UNSEEN_COLOR: vec3f = vec3f(0.35, 0.35, 0.4);
+const SPACE_UNSEEN_COLOR: vec3f = vec3f(0.35, 0.35, 0.4);
 
 // Scale of the reversed depth of a line, which pulls it toward the camera so that a box on a
 // surface is not hidden by it.
@@ -72,9 +72,9 @@ struct BvhRange {
 fn style_color(style: u32) -> vec3f {
     var color = OCCLUDER_COLOR;
     if (style == 1u) {
-        color = AREA_HERE_COLOR;
+        color = SPACE_HERE_COLOR;
     } else if (style == 2u) {
-        color = AREA_SEEN_COLOR;
+        color = SPACE_SEEN_COLOR;
     } else if (style == 3u) {
         color = PORTAL_PASSED_COLOR;
     } else if (style == 4u) {
@@ -88,7 +88,7 @@ fn style_color(style: u32) -> vec3f {
     } else if (style == 9u) {
         color = FROZEN_COLOR;
     } else if (style == 10u) {
-        color = AREA_UNSEEN_COLOR;
+        color = SPACE_UNSEEN_COLOR;
     }
 
     return color;

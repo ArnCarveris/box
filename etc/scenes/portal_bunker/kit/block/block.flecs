@@ -9,7 +9,7 @@ using box.portal
 // storey has the rooms and openings of core; the ground storey adds ground, the others upper.
 //
 // materials are the surfaces of every room (the stairwell's floor and flights are stair_floor).
-// A block with a demand is one area of the power grid: the PortalBreaker is on the instance and
+// A block with a demand is one space of the power grid: the PortalBreaker is on the instance and
 // its lamps follow it; without one its lamps are plain lights.
 
 // The instance's Position places the block, the origin in the middle of the outline at the
@@ -33,7 +33,7 @@ template Block {
   prop shaft: BlockSpace = {}                 // The stairwell
   prop demand: f32 = 0                        // kW, 0 for a block off the grid
 
-  prop materials: VisAreaMaterials = {
+  prop materials: VisSpaceMaterials = {
     floor: BunkerMat_tiles, wall: BunkerMat_plaster, ceiling: BunkerMat_panel,
     exterior: BunkerMat_concrete, roof: BunkerMat_roof
   }
@@ -48,7 +48,7 @@ template Block {
   const upper_rooms: BlockSpace[] = core.rooms + upper.rooms
   const power: entity = demand > 0 ? this : 0
 
-  const stair_materials: VisAreaMaterials = {
+  const stair_materials: VisSpaceMaterials = {
     floor: stair_floor, wall: materials.wall, ceiling: materials.ceiling,
     exterior: materials.exterior, roof: materials.roof
   }

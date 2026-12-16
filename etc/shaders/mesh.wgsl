@@ -783,7 +783,7 @@ fn distortion_sharp(f: VertexOut) -> bool {
 fn transmission(f: VertexOut, s: Surface, v: vec3f, reflected: Lit) -> vec4f {
     var ap = vec4f(0.0, 0.0, 0.0, 1.0);
 #ifdef BOX_AERIAL
-    if (view.aerial.w > 0.0 && area_aerial()) {
+    if (view.aerial.w > 0.0 && space_aerial()) {
         ap = aerial_sample(f.pos, f.world);
     }
 #endif
@@ -1702,7 +1702,7 @@ fn lit(f: VertexOut, shaded: Surface) -> vec4f {
     range_fragment(f);
     planet_fragment(f);
     var s = shaded;
-    area_fragment(f.world, s.geometric);
+    space_fragment(f.world, s.geometric);
     s.occlusion *= vo_occlusion(f);
 #ifndef BOX_BLENDED
     s.occlusion = min(s.occlusion, view_occlusion(f.pos));
@@ -1717,9 +1717,9 @@ fn lit(f: VertexOut, shaded: Surface) -> vec4f {
     return transmission(f, s, v, reflected);
 #else
 
-    var color = area_fogged(reflected.diffuse + reflected.specular, s.alpha, f.world);
+    var color = space_fogged(reflected.diffuse + reflected.specular, s.alpha, f.world);
 #ifdef BOX_AERIAL
-    if (view.aerial.w > 0.0 && area_aerial()) {
+    if (view.aerial.w > 0.0 && space_aerial()) {
         color = aerial_perspective(color, s.alpha, f.pos, f.world);
     }
 #endif

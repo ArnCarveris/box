@@ -184,13 +184,13 @@ static void portal_test_camera(
     box_portal_camera_init(out, view_proj, eye);
 }
 
-/** Find the index of the area of an entity.
+/** Find the index of the space of an entity.
  *
  * @param world The world
- * @param path Path of the entity with the VisArea
- * @return Index of the area in the index, -1 when the index has none for it
+ * @param path Path of the entity with the VisSpace
+ * @return Index of the space in the index, -1 when the index has none for it
  */
-static int32_t portal_test_area(
+static int32_t portal_test_space(
     ecs_world_t *world,
     const char *path)
 {
@@ -198,8 +198,8 @@ static int32_t portal_test_area(
     ecs_entity_t e = ecs_lookup(world, path);
     int32_t i, result = -1;
 
-    for (i = 1; e && i < ecs_vec_count(&index->areas); i ++) {
-        if (ecs_vec_get_t(&index->areas, box_portal_area_t, i)->entity == e) {
+    for (i = 1; e && i < ecs_vec_count(&index->spaces); i ++) {
+        if (ecs_vec_get_t(&index->spaces, box_portal_space_t, i)->entity == e) {
             result = i;
         }
     }
@@ -207,20 +207,20 @@ static int32_t portal_test_area(
     return result;
 }
 
-/** Count the entries of a traversal that see an area.
+/** Count the entries of a traversal that see a space.
  *
  * @param vis The traversal
- * @param area Index of the area, 0 for the outdoors
- * @return Entries of the area
+ * @param space Index of the space, 0 for the outdoors
+ * @return Entries of the space
  */
 static int32_t portal_test_entries(
     const box_portal_vis_t *vis,
-    int32_t area)
+    int32_t space)
 {
     int32_t i, result = 0;
 
     for (i = 0; i < ecs_vec_count(&vis->entries); i ++) {
-        if (ecs_vec_get_t(&vis->entries, box_portal_entry_t, i)->area == area) {
+        if (ecs_vec_get_t(&vis->entries, box_portal_entry_t, i)->space == space) {
             result ++;
         }
     }
@@ -285,7 +285,7 @@ static bool portal_test_sees_owned(
     return result;
 }
 
-/** Check whether a traversal sees a cube that the area holding its center owns, as the cull
+/** Check whether a traversal sees a cube that the space holding its center owns, as the cull
  * pass decides it.
  *
  * @param world The world
@@ -305,9 +305,9 @@ static bool portal_test_sees(
     float half)
 {
     const box_portal_index_t *index = box_portal_index(world);
-    int32_t area = box_portal_index_area_at(index, 0, (vec3){ x, y, z });
+    int32_t space = box_portal_index_space_at(index, 0, (vec3){ x, y, z });
 
-    return portal_test_sees_owned(world, vis, (uint32_t)area + 1u, x, y, z, half);
+    return portal_test_sees_owned(world, vis, (uint32_t)space + 1u, x, y, z, half);
 }
 
 #endif

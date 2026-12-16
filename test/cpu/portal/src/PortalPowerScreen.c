@@ -1,13 +1,13 @@
 /**
  * @file PortalPowerScreen.c
  * @brief The power distribution screen and the generator screen of test/assets/portal on the
- * power of two areas and two units: what they show, and the breaker, LOAD SHED, RESTORE and
+ * power of two spaces and two units: what they show, and the breaker, LOAD SHED, RESTORE and
  * START / STOP buttons clicked with an aim like a walker's crosshair at the middle of the view.
  */
 
 #include "screen_test.h"
 
-/** The areas hall and vault (essential), two units, a grid, the power screen and the screen of
+/** The spaces hall and vault (essential), two units, a grid, the power screen and the screen of
  * unit g1 side by side 2 m apart, 1.35 m up facing +z, and a camera looking at them along -z.
  * A screen is 1.42 by 0.62 m, 710 by 310 virtual pixels. */
 #define POWER_SCREEN_SCENE \
@@ -20,10 +20,10 @@
     "vault { PortalBreaker: {demand: 30, essential: true} }\n" \
     "g1 { PortalGenerator: {running: true, rpm: 1500, coolant: 78, fuel: 0.8, capacity: 60} }\n" \
     "g2 { PortalGenerator: {running: true, rpm: 1500, coolant: 78, fuel: 0.8, capacity: 60} }\n" \
-    "PortalGrid grid(areas: [hall, vault], units: [g1, g2])\n" \
+    "PortalGrid grid(spaces: [hall, vault], units: [g1, g2])\n" \
     "console {\n" \
     "  PortalPowerScreen power(\n" \
-    "    width: 1.42, height: 0.62, grid: grid, areas: [hall, vault], names: [\"HALL\", \"VAULT\"])\n" \
+    "    width: 1.42, height: 0.62, grid: grid, spaces: [hall, vault], names: [\"HALL\", \"VAULT\"])\n" \
     "  {\n" \
     "    Position: {0, 1.35, 0}\n" \
     "  }\n" \
@@ -41,10 +41,10 @@
     "}\n"
 
 /** Path of the trip button of the hall, in the first column */
-#define POWER_TRIP_HALL "console.power.list.first.area_0.trip"
+#define POWER_TRIP_HALL "console.power.list.first.space_0.trip"
 
 /** Path of the trip button of the vault, in the second column */
-#define POWER_TRIP_VAULT "console.power.list.second.area_1.trip"
+#define POWER_TRIP_VAULT "console.power.list.second.space_1.trip"
 
 /** Path of the START / STOP button of unit g1 */
 #define POWER_UNIT_BUTTON "console.gen.body.side.power"
@@ -70,15 +70,15 @@ static ecs_world_t* power_screen_world(void)
     return world;
 }
 
-void PortalPowerScreen_shows_areas(void) {
+void PortalPowerScreen_shows_spaces(void) {
     ecs_world_t *world = power_screen_world();
 
     test_str(screen_text(world, "console.power.header.band.caption"), "POWER // DISTRIBUTION");
     test_str(screen_text(world, "console.power.header.band.state"), "2 UNITS " MIDDLE_DOT " 50 / 120 kW");
-    test_str(screen_text(world, "console.power.list.first.area_0.about.title"), "HALL");
-    test_str(screen_text(world, "console.power.list.second.area_1.about.title"), "VAULT");
-    test_str(screen_text(world, "console.power.list.first.area_0.about.status.word"), "LIVE");
-    test_str(screen_text(world, "console.power.list.first.area_0.about.status.draw"), "20.0 kW");
+    test_str(screen_text(world, "console.power.list.first.space_0.about.title"), "HALL");
+    test_str(screen_text(world, "console.power.list.second.space_1.about.title"), "VAULT");
+    test_str(screen_text(world, "console.power.list.first.space_0.about.status.word"), "LIVE");
+    test_str(screen_text(world, "console.power.list.first.space_0.about.status.draw"), "20.0 kW");
     test_str(screen_text(world, POWER_TRIP_HALL ".caption"), "TRIP");
     test_str(screen_text(world, "console.power.footer.message"), "0 of 2 breakers off");
 
@@ -94,7 +94,7 @@ void PortalPowerScreen_breaker_button(void) {
 
     screen_run(world, 8);
     test_flt(screen_get(world, "hall", "PortalBreaker", "dark"), 1);
-    test_str(screen_text(world, "console.power.list.first.area_0.about.status.word"), "OFF");
+    test_str(screen_text(world, "console.power.list.first.space_0.about.status.word"), "OFF");
     test_str(screen_text(world, POWER_TRIP_HALL ".caption"), "CLOSE");
     test_str(screen_text(world, "console.power.footer.message"), "1 of 2 breakers off");
     test_str(screen_text(world, "console.power.header.band.state"), "2 UNITS " MIDDLE_DOT " 30 / 120 kW");
@@ -132,7 +132,7 @@ void PortalPowerScreen_no_power(void) {
     screen_run(world, 100);
 
     test_str(screen_text(world, "console.power.header.band.state"), "0 UNITS " MIDDLE_DOT " 0 / 0 kW");
-    test_str(screen_text(world, "console.power.list.first.area_0.about.status.word"), "NO POWER");
+    test_str(screen_text(world, "console.power.list.first.space_0.about.status.word"), "NO POWER");
     test_str(screen_text(world, "console.power.footer.message"), "NO POWER " MIDDLE_DOT " START A UNIT");
 
     ecs_fini(world);
@@ -157,7 +157,7 @@ void PortalPowerScreen_generator_stop_and_start(void) {
     test_flt(screen_get(world, "g1", "PortalGenerator", "running"), 0);
     test_str(screen_text(world, POWER_UNIT_BUTTON ".caption"), "START");
 
-    /* The unit spins down, the other one still carries the areas */
+    /* The unit spins down, the other one still carries the spaces */
     screen_run(world, 100);
     test_assert(screen_get(world, "g1", "PortalGenerator", "rpm") < 30);
     test_str(screen_text(world, "console.gen.header.band.state"), "STOPPED");

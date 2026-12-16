@@ -1,8 +1,8 @@
 /**
- * @file AreaGrid.c
- * @brief Tests of the probe grid of an area with LightBake that a mover carries: it covers the
- * area in the frame of the mover, stays as it is while the mover moves and turns, which only
- * sends the frame of the grid, and is placed again when the area changes.
+ * @file SpaceGrid.c
+ * @brief Tests of the probe grid of a space with LightBake that a mover carries: it covers the
+ * space in the frame of the mover, stays as it is while the mover moves and turns, which only
+ * sends the frame of the grid, and is placed again when the space changes.
  */
 
 #include <box.h>
@@ -44,7 +44,7 @@ static ecs_world_t* ag_world(
         "  Position: {100, 0, 50}\n"
         "  Rotation: {0, 0.4, 0}\n"
         "  room {\n"
-        "    VisArea: {shape: [{-3, -2}, {3, -2}, {3, 2}, {-3, 2}], height: 3}\n"
+        "    VisSpace: {shape: [{-3, -2}, {3, -2}, {3, 2}, {-3, 2}], height: 3}\n"
         "  }\n"
         "  door {\n"
         "    Position: {0, 1.2, 2}\n"
@@ -90,7 +90,7 @@ static void ag_frame(
     box_render_sync(world);
 }
 
-/** Get the area grid of a room.
+/** Get the space grid of a room.
  *
  * @param world The world
  * @param room The room
@@ -100,7 +100,7 @@ static const box_bake_volume_t* ag_volume(
     ecs_world_t *world,
     ecs_entity_t room)
 {
-    const box_bake_volume_t *result = box_bake_find_area(box_bake_state(world), room);
+    const box_bake_volume_t *result = box_bake_find_space(box_bake_state(world), room);
     test_assert(result != NULL);
 
     return result;
@@ -109,7 +109,7 @@ static const box_bake_volume_t* ag_volume(
 /** Count the descriptions of probe volumes of the last packet and their bytes.
  *
  * @param null The backend
- * @param frames Receives the descriptions that only send the frame of an area grid
+ * @param frames Receives the descriptions that only send the frame of a space grid
  * @param bytes Receives the bytes of every description
  * @return The descriptions
  */
@@ -154,8 +154,8 @@ static void ag_sail(
     ecs_set(world, ship, Rotation, {0, 0.4f + 0.3f * (float)i, 0});
 }
 
-void AreaGrid_grid_from_area(void) {
-    // baked_lighting/area_grid
+void SpaceGrid_grid_from_space(void) {
+    // baked_lighting/space_grid
     /* The grid of the room lies on the lattice of the probe spacing in the frame of the ship,
      * over the outline of the room, every probe valid; its frame is the ship and the scene gets
      * no volume of its own. */
@@ -194,8 +194,8 @@ void AreaGrid_grid_from_area(void) {
     box_render_null_free(null);
 }
 
-void AreaGrid_mover_moves_grid_kept(void) {
-    // baked_lighting/area_grid
+void SpaceGrid_mover_moves_grid_kept(void) {
+    // baked_lighting/space_grid
     /* While the ship moves and turns the grid, its validity and its handle stay as they are and
      * each frame sends only the frame of the grid, rows that take the ship to the origin. */
     box_render_null_t *null;
@@ -238,8 +238,8 @@ void AreaGrid_mover_moves_grid_kept(void) {
     box_render_null_free(null);
 }
 
-void AreaGrid_area_edit_regrids(void) {
-    // baked_lighting/area_grid
+void SpaceGrid_space_edit_regrids(void) {
+    // baked_lighting/space_grid
     /* A wider outline of the room places the grid again over it, on the same lattice. */
     box_render_null_t *null;
     ecs_entity_t ship, room;
@@ -252,7 +252,7 @@ void AreaGrid_area_edit_regrids(void) {
         "using box.portal\n"
         "ship {\n"
         "  room {\n"
-        "    VisArea: {shape: [{-4, -2}, {4, -2}, {4, 2}, {-4, 2}], height: 3}\n"
+        "    VisSpace: {shape: [{-4, -2}, {4, -2}, {4, 2}, {-4, 2}], height: 3}\n"
         "  }\n"
         "}\n", NULL), 0);
     ag_frame(world);
@@ -314,15 +314,15 @@ static void ag_cost(
     box_render_null_free(null);
 }
 
-void AreaGrid_cost_per_child(void) {
-    // baked_lighting/area_grid
-    /* A sailing ship costs its area grid one frame description per frame, whatever the number
+void SpaceGrid_cost_per_child(void) {
+    // baked_lighting/space_grid
+    /* A sailing ship costs its space grid one frame description per frame, whatever the number
      * of shapes it carries. */
     int64_t bytes[2];
     float ms[2];
     ag_cost(1000, &bytes[0], &ms[0]);
     ag_cost(10000, &bytes[1], &ms[1]);
-    printf("sailing area grid every frame: 1k children %lld bytes %.3f ms, "
+    printf("sailing space grid every frame: 1k children %lld bytes %.3f ms, "
         "10k children %lld bytes %.3f ms\n",
         (long long)bytes[0], ms[0], (long long)bytes[1], ms[1]);
     test_assert(bytes[0] == bytes[1]);

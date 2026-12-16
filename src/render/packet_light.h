@@ -59,7 +59,7 @@ typedef struct box_render_light_t {
     float spot_offset;  /**< Cone falloff offset, -cos outer times spot_scale */
     uint32_t shadow;    /**< Index of the tile record of the light in the shadow atlas of its
                          *   scene, BOX_RENDER_SHADOW_NONE for none */
-    uint32_t area;      /**< Index plus one of the area of a portal-room scene that holds a
+    uint32_t space;     /**< Index plus one of the space of a portal-room scene that holds a
                          *   point or spot light, 0 for none (box_render_portal_lights_tag) */
     uint32_t pad[2];    /**< Unused, zero */
 } box_render_light_t;

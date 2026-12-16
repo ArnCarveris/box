@@ -677,7 +677,7 @@ done:
  * @param probe The probe
  * @param slot Slot of the face
  * @param cascade The capture cascade, NULL without a sun
- * @param carried Whether the faces shade with an area grid that covers every fragment
+ * @param carried Whether the faces shade with a space grid that covers every fragment
  */
 static void box_gpu_bake_face(
     box_gpu_t *gpu,
@@ -1440,8 +1440,8 @@ static void box_gpu_bake_pass_probes(
     out->spacing = out->volume ? out->volume->spacing : 1.0f;
     out->probes = ecs_vec_get_t(&packet->probes, box_render_probe_capture_t, batch->first);
     out->count = batch->count;
-    out->carried = batch->area;
-    if (out->volume && batch->area) {
+    out->carried = batch->space;
+    if (out->volume && batch->space) {
         out->ambient = batch->source == BOX_RENDER_BAKE_BLACK
             ? gpu->probe_volumes->none->group[0]
             : box_gpu_volume_pair(gpu, NULL, 0, out->volume, (uint32_t)batch->source);

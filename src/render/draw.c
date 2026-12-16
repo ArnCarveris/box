@@ -642,7 +642,7 @@ static ecs_entity_t box_draws_scene(
 
 /** Set the bake flags of a key, so captures tell static shapes (bake: opaque, not moving, in a
  * scene whose root has LightBake or ReflectionBake) and opaque shapes a mover carries (carried,
- * for area grids) apart.
+ * for space grids) apart.
  *
  * @param world The world
  * @param e The entity
@@ -1667,8 +1667,8 @@ static void box_draws_observers(
     box_draws_observer(world, "DrawsOnLightFixture", (ecs_observer_desc_t){
         .query.terms = {{ .id = LightFixture }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnMove);
-    box_draws_observer(world, "DrawsOnInArea", (ecs_observer_desc_t){
-        .query.terms = {{ .id = ecs_pair(InArea, EcsWildcard) }},
+    box_draws_observer(world, "DrawsOnInSpace", (ecs_observer_desc_t){
+        .query.terms = {{ .id = ecs_pair(InSpace, EcsWildcard) }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnMove);
     box_draws_observer(world, "DrawsOnScene", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(Scene) }},

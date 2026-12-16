@@ -9,7 +9,7 @@ using box.material
 template BunkerBasementInterior : ConstructionPart {
   Position: {0, -4, 0}
 
-  VisArea: {
+  VisSpace: {
     ambient: {0.008, 0.009, 0.011},
     fog: {0.02, 0.025, 0.03, 0.035},
     hub: {-19, 1.8, 3}
@@ -39,7 +39,7 @@ template BunkerBasementInterior : ConstructionPart {
 
   // Lights
   BunkerLamp light_30(
-    area: room,
+    space: room,
     model: BunkerModel_coldLamp,
     color: {153, 204, 255},
     intensity: 7.2,
@@ -49,7 +49,7 @@ template BunkerBasementInterior : ConstructionPart {
   }
 
   BunkerLamp light_31(
-    area: room,
+    space: room,
     model: BunkerModel_coldLamp,
     color: {153, 204, 255},
     intensity: 7.2,
@@ -60,7 +60,7 @@ template BunkerBasementInterior : ConstructionPart {
 
   // Signal: flicker
   BunkerLamp light_32(
-    area: room,
+    space: room,
     model: BunkerModel_coldLamp,
     color: {153, 204, 255},
     intensity: 7.2,
@@ -71,7 +71,7 @@ template BunkerBasementInterior : ConstructionPart {
 
   // Signal: pulse
   BunkerLamp light_33(
-    area: room,
+    space: room,
     model: BunkerModel_redBeacon,
     color: {255, 64, 26},
     intensity: 6.4,

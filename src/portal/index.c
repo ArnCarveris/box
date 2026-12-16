@@ -1,9 +1,9 @@
 /**
  * @file portal/index.c
- * @brief Builds the areas, portals and occluders of a world from their components, in world
- * space, and answers which area holds a point.
+ * @brief Builds the spaces, portals and occluders of a world from their components, in world
+ * space, and answers which space holds a point.
  *
- * The first query after a VisArea, VisPortal or VisOccluder was set or removed, or a static
+ * The first query after a VisSpace, VisPortal or VisOccluder was set or removed, or a static
  * transform that placed one moved, builds the index again; what a mover carries is only placed
  * where the mover is (portal/mover.c).
  *
@@ -22,7 +22,7 @@
 /** Edges of an outline that cross one slab of its box decomposition at most */
 #define BOX_PORTAL_SLAB_EDGES_MAX (32)
 
-/** Distance from the center of a portal at which the areas on its two sides are probed */
+/** Distance from the center of a portal at which the spaces on its two sides are probed */
 #define BOX_PORTAL_PROBE (0.25f)
 
 ECS_COMPONENT_DECLARE(PortalIndex);
@@ -45,14 +45,14 @@ static void box_portal_index_release(
 
     if (!ref->refs) {
         box_portal_index_t *index = ref->index;
-        ecs_vec_fini_t(NULL, &index->areas, box_portal_area_t);
+        ecs_vec_fini_t(NULL, &index->spaces, box_portal_space_t);
         ecs_vec_fini_t(NULL, &index->points, vec2);
         ecs_vec_fini_t(NULL, &index->boxes, box_portal_box_t);
         ecs_vec_fini_t(NULL, &index->portals, box_portal_portal_t);
         ecs_vec_fini_t(NULL, &index->links, int32_t);
         ecs_vec_fini_t(NULL, &index->occluders, box_portal_occluder_t);
         ecs_vec_fini_t(NULL, &index->movers, box_portal_mover_t);
-        ecs_vec_fini_t(NULL, &index->rest_areas, box_portal_area_t);
+        ecs_vec_fini_t(NULL, &index->rest_spaces, box_portal_space_t);
         ecs_vec_fini_t(NULL, &index->rest_boxes, box_portal_box_t);
         ecs_vec_fini_t(NULL, &index->rest_portals, box_portal_portal_t);
         ecs_vec_fini_t(NULL, &index->rest_occluders, box_portal_occluder_t);
@@ -124,11 +124,11 @@ static int box_portal_float_compare(
     return (fa > fb) - (fa < fb);
 }
 
-/** Append one box of an area.
+/** Append one box of a space.
  *
  * @param index The index
- * @param area Index of the area
- * @param exact Whether the boxes of the area cover it and nothing else
+ * @param space Index of the space
+ * @param exact Whether the boxes of the space cover it and nothing else
  * @param x0 Smallest x
  * @param z0 Smallest z
  * @param x1 Largest x
@@ -136,14 +136,14 @@ static int box_portal_float_compare(
  */
 static void box_portal_index_box(
     box_portal_index_t *index,
-    int32_t area,
+    int32_t space,
     bool exact,
     float x0,
     float z0,
     float x1,
     float z1)
 {
-    const box_portal_area_t *a = ecs_vec_get_t(&index->areas, box_portal_area_t, area);
+    const box_portal_space_t *a = ecs_vec_get_t(&index->spaces, box_portal_space_t, space);
     box_portal_box_t *b = ecs_vec_append_t(NULL, &index->boxes, box_portal_box_t);
 
     b->min[0] = x0;
@@ -152,22 +152,22 @@ static void box_portal_index_box(
     b->max[0] = x1;
     b->max[1] = a->top;
     b->max[2] = z1;
-    b->area = area;
+    b->space = space;
     b->exact = exact;
 }
 
-/** Cover an area whose outline has only edges along x and z with boxes: between every two
+/** Cover a space whose outline has only edges along x and z with boxes: between every two
  * consecutive z of its corners, one box per stretch of x the outline holds there.
  *
  * @param index The index
- * @param area Index of the area
+ * @param space Index of the space
  * @return Whether the boxes were added, false when a slab has too many edges
  */
 static bool box_portal_index_slabs(
     box_portal_index_t *index,
-    int32_t area)
+    int32_t space)
 {
-    const box_portal_area_t *a = ecs_vec_get_t(&index->areas, box_portal_area_t, area);
+    const box_portal_space_t *a = ecs_vec_get_t(&index->spaces, box_portal_space_t, space);
     const vec2 *points = ecs_vec_get_t(&index->points, vec2, a->point_first);
     int32_t count = a->point_count, first = ecs_vec_count(&index->boxes);
     float *levels = ecs_os_malloc_n(float, count);
@@ -206,7 +206,7 @@ static bool box_portal_index_slabs(
 
         for (i = 0; i + 1 < found && result; i += 2) {
             if (xs[i + 1] - xs[i] >= BOX_PORTAL_OUTLINE_EPSILON) {
-                box_portal_index_box(index, area, true, xs[i], z0, xs[i + 1], z1);
+                box_portal_index_box(index, space, true, xs[i], z0, xs[i + 1], z1);
             }
         }
     }
@@ -220,17 +220,17 @@ static bool box_portal_index_slabs(
     return result;
 }
 
-/** Add the boxes that cover an area: exact ones for an outline with only edges along x and z,
- * else the one box around it, which also holds what is next to the area.
+/** Add the boxes that cover a space: exact ones for an outline with only edges along x and z,
+ * else the one box around it, which also holds what is next to the space.
  *
  * @param index The index
- * @param area Index of the area
+ * @param space Index of the space
  */
 static void box_portal_index_boxes(
     box_portal_index_t *index,
-    int32_t area)
+    int32_t space)
 {
-    box_portal_area_t *a = ecs_vec_get_t(&index->areas, box_portal_area_t, area);
+    box_portal_space_t *a = ecs_vec_get_t(&index->spaces, box_portal_space_t, space);
     const vec2 *points = ecs_vec_get_t(&index->points, vec2, a->point_first);
     bool straight = a->point_count >= 4;
     int32_t i;
@@ -244,36 +244,36 @@ static void box_portal_index_boxes(
     }
 
     a->box_first = ecs_vec_count(&index->boxes);
-    a->exact = straight && box_portal_index_slabs(index, area);
+    a->exact = straight && box_portal_index_slabs(index, space);
 
     if (!a->exact) {
-        box_portal_index_box(index, area, false, a->min[0], a->min[1], a->max[0], a->max[1]);
+        box_portal_index_box(index, space, false, a->min[0], a->min[1], a->max[0], a->max[1]);
     }
 
-    a = ecs_vec_get_t(&index->areas, box_portal_area_t, area);
+    a = ecs_vec_get_t(&index->spaces, box_portal_space_t, space);
     a->box_count = ecs_vec_count(&index->boxes) - a->box_first;
 }
 
-/** Add the areas of the world, after the outdoors.
+/** Add the spaces of the world, after the outdoors.
  *
  * @param world The world
  * @param index The index
  */
-static void box_portal_index_areas(
+static void box_portal_index_spaces(
     ecs_world_t *world,
     box_portal_index_t *index)
 {
-    box_portal_area_t *outdoors = ecs_vec_append_t(NULL, &index->areas, box_portal_area_t);
-    ecs_os_memset_t(outdoors, 0, box_portal_area_t);
+    box_portal_space_t *outdoors = ecs_vec_append_t(NULL, &index->spaces, box_portal_space_t);
+    ecs_os_memset_t(outdoors, 0, box_portal_space_t);
     outdoors->mover = -1;
 
-    ecs_iter_t it = ecs_query_iter(world, index->area_query);
+    ecs_iter_t it = ecs_query_iter(world, index->space_query);
     while (ecs_query_next(&it)) {
-        const VisArea *areas = ecs_field(&it, VisArea, 0);
+        const VisSpace *spaces = ecs_field(&it, VisSpace, 0);
         int32_t i, k;
 
         for (i = 0; i < it.count; i ++) {
-            const VisArea *src = &areas[i];
+            const VisSpace *src = &spaces[i];
             int32_t count = ecs_vec_count(&src->shape);
             const vec2 *shape = ecs_vec_first_t(&src->shape, vec2);
             mat4 frame;
@@ -284,9 +284,9 @@ static void box_portal_index_areas(
 
             box_portal_frame(world, index, it.entities[i], frame);
 
-            int32_t area = ecs_vec_count(&index->areas);
-            box_portal_area_t *a = ecs_vec_append_t(NULL, &index->areas, box_portal_area_t);
-            ecs_os_memset_t(a, 0, box_portal_area_t);
+            int32_t space = ecs_vec_count(&index->spaces);
+            box_portal_space_t *a = ecs_vec_append_t(NULL, &index->spaces, box_portal_space_t);
+            ecs_os_memset_t(a, 0, box_portal_space_t);
             a->entity = it.entities[i];
             a->scene = box_portal_scene_of(world, it.entities[i]);
             a->mover = box_portal_mover_slot(world, index, it.entities[i]);
@@ -311,12 +311,12 @@ static void box_portal_index_areas(
             }
 
             a->top = a->y + src->height * glm_vec3_norm(frame[1]);
-            box_portal_index_boxes(index, area);
+            box_portal_index_boxes(index, space);
         }
     }
 }
 
-/** Add the portals of the world and probe the areas on their two sides.
+/** Add the portals of the world and probe the spaces on their two sides.
  *
  * @param world The world
  * @param index The index
@@ -384,14 +384,14 @@ static void box_portal_index_portals(
 
             glm_vec3_copy(p.center, probe);
             glm_vec3_muladds(p.normal, -BOX_PORTAL_PROBE, probe);
-            p.front = box_portal_index_area_at(index, p.scene, probe);
+            p.front = box_portal_index_space_at(index, p.scene, probe);
             glm_vec3_copy(p.center, probe);
             glm_vec3_muladds(p.normal, BOX_PORTAL_PROBE, probe);
-            p.back = box_portal_index_area_at(index, p.scene, probe);
+            p.back = box_portal_index_space_at(index, p.scene, probe);
 
             if (p.front == p.back) {
                 char *path = ecs_get_path(world, p.entity);
-                ecs_warn("portal '%s' has the same area on both sides, skipped", path);
+                ecs_warn("portal '%s' has the same space on both sides, skipped", path);
                 ecs_os_free(path);
                 continue;
             }
@@ -401,36 +401,36 @@ static void box_portal_index_portals(
     }
 }
 
-/** List the portals of every area: each portal is listed by the two areas on its sides.
+/** List the portals of every space: each portal is listed by the two spaces on its sides.
  *
  * @param index The index
  */
 static void box_portal_index_links(
     box_portal_index_t *index)
 {
-    box_portal_area_t *areas = ecs_vec_first_t(&index->areas, box_portal_area_t);
+    box_portal_space_t *spaces = ecs_vec_first_t(&index->spaces, box_portal_space_t);
     const box_portal_portal_t *portals = ecs_vec_first_t(&index->portals, box_portal_portal_t);
-    int32_t area_count = ecs_vec_count(&index->areas);
+    int32_t space_count = ecs_vec_count(&index->spaces);
     int32_t portal_count = ecs_vec_count(&index->portals);
     int32_t i, first = 0;
 
     for (i = 0; i < portal_count; i ++) {
-        areas[portals[i].front].link_count ++;
-        areas[portals[i].back].link_count ++;
+        spaces[portals[i].front].link_count ++;
+        spaces[portals[i].back].link_count ++;
     }
 
-    for (i = 0; i < area_count; i ++) {
-        areas[i].link_first = first;
-        first += areas[i].link_count;
-        areas[i].link_count = 0;
+    for (i = 0; i < space_count; i ++) {
+        spaces[i].link_first = first;
+        first += spaces[i].link_count;
+        spaces[i].link_count = 0;
     }
 
     ecs_vec_set_count_t(NULL, &index->links, int32_t, first);
     int32_t *links = ecs_vec_first_t(&index->links, int32_t);
 
     for (i = 0; i < portal_count; i ++) {
-        box_portal_area_t *front = &areas[portals[i].front];
-        box_portal_area_t *back = &areas[portals[i].back];
+        box_portal_space_t *front = &spaces[portals[i].front];
+        box_portal_space_t *back = &spaces[portals[i].back];
 
         links[front->link_first + front->link_count ++] = i;
         links[back->link_first + back->link_count ++] = i;
@@ -472,7 +472,7 @@ static void box_portal_index_occluders(
             glm_vec3_copy(frame[3], o.center);
             glm_vec2_copy(ECS_CONST_CAST(float*, src->size), o.size);
             o.auto_orient_y = src->auto_orient_y;
-            o.area = box_portal_index_area_at(index, o.scene, o.center);
+            o.space = box_portal_index_space_at(index, o.scene, o.center);
             *ecs_vec_append_t(NULL, &index->occluders, box_portal_occluder_t) = o;
         }
     }
@@ -487,7 +487,7 @@ static void box_portal_index_build(
     ecs_world_t *world,
     box_portal_index_t *index)
 {
-    ecs_vec_clear(&index->areas);
+    ecs_vec_clear(&index->spaces);
     ecs_vec_clear(&index->points);
     ecs_vec_clear(&index->boxes);
     ecs_vec_clear(&index->portals);
@@ -496,7 +496,7 @@ static void box_portal_index_build(
     ecs_vec_clear(&index->movers);
     ecs_map_clear(&index->frames);
 
-    box_portal_index_areas(world, index);
+    box_portal_index_spaces(world, index);
     box_portal_index_portals(world, index);
     box_portal_index_links(index);
     box_portal_index_occluders(world, index);
@@ -530,32 +530,32 @@ bool box_portal_index_has(
     const box_portal_index_t *index,
     ecs_entity_t scene)
 {
-    const box_portal_area_t *areas = ecs_vec_first_t(&index->areas, box_portal_area_t);
-    int32_t i, count = ecs_vec_count(&index->areas);
+    const box_portal_space_t *spaces = ecs_vec_first_t(&index->spaces, box_portal_space_t);
+    int32_t i, count = ecs_vec_count(&index->spaces);
     bool result = false;
 
     for (i = 1; i < count && !result; i ++) {
-        result = areas[i].scene == scene;
+        result = spaces[i].scene == scene;
     }
 
     return result;
 }
 
-int32_t box_portal_index_area_at(
+int32_t box_portal_index_space_at(
     const box_portal_index_t *index,
     ecs_entity_t scene,
     const float *p)
 {
-    const box_portal_area_t *areas = ecs_vec_first_t(&index->areas, box_portal_area_t);
-    int32_t i, k, count = ecs_vec_count(&index->areas), result = 0;
+    const box_portal_space_t *spaces = ecs_vec_first_t(&index->spaces, box_portal_space_t);
+    int32_t i, k, count = ecs_vec_count(&index->spaces), result = 0;
 
     for (i = 1; i < count && !result; i ++) {
-        const box_portal_area_t *a = &areas[i];
+        const box_portal_space_t *a = &spaces[i];
         bool inside = false;
         vec3 at;
 
         if (box_portal_mover_to_rest(index, i, p, at)) {
-            a = ecs_vec_get_t(&index->rest_areas, box_portal_area_t, i);
+            a = ecs_vec_get_t(&index->rest_spaces, box_portal_space_t, i);
         }
 
         if (a->scene != scene || at[1] < a->y || at[1] >= a->top || at[0] < a->min[0] ||
@@ -600,7 +600,7 @@ int32_t box_portal_index_portal(
     return result;
 }
 
-ecs_entity_t box_portal_area_at(
+ecs_entity_t box_portal_space_at(
     ecs_world_t *world,
     ecs_entity_t scene,
     const float *p)
@@ -609,14 +609,14 @@ ecs_entity_t box_portal_area_at(
     ecs_entity_t result = 0;
 
     if (index) {
-        int32_t area = box_portal_index_area_at(index, scene, p);
-        result = ecs_vec_get_t(&index->areas, box_portal_area_t, area)->entity;
+        int32_t space = box_portal_index_space_at(index, scene, p);
+        result = ecs_vec_get_t(&index->spaces, box_portal_space_t, space)->entity;
     }
 
     return result;
 }
 
-/** Mark the index changed when an area, a portal or an occluder is set or removed.
+/** Mark the index changed when a space, a portal or an occluder is set or removed.
  *
  * @param it The observer iterator
  */
@@ -681,7 +681,7 @@ static void BoxPortalIndexPortalChanged(
 }
 
 /** Mark the index changed when an entity whose world transform placed part of it moved, or an
- * area, portal or occluder got its transform.
+ * space, portal or occluder got its transform.
  *
  * @param world The world
  * @param entities The entities whose static transform changed
@@ -704,7 +704,7 @@ static void box_portal_index_moved(
         if (ecs_map_get(&index->frames, e)) {
             index->dirty = true;
         } else if (ecs_is_alive(world, e) &&
-            (ecs_has(world, e, VisArea) || ecs_has(world, e, VisPortal) ||
+            (ecs_has(world, e, VisSpace) || ecs_has(world, e, VisPortal) ||
                 ecs_has(world, e, VisOccluder)))
         {
             index->dirty = true;
@@ -717,18 +717,18 @@ void box_portal_index_import(
 {
     box_portal_index_t *index = ecs_os_calloc_t(box_portal_index_t);
     box_portal_index_ref_t *ref = ecs_os_calloc_t(box_portal_index_ref_t);
-    const char *names[3] = { "AreaChanged", "PortalChanged", "OccluderChanged" };
+    const char *names[3] = { "SpaceChanged", "PortalChanged", "OccluderChanged" };
     ecs_id_t ids[3];
     int32_t i;
 
-    ecs_vec_init_t(NULL, &index->areas, box_portal_area_t, 0);
+    ecs_vec_init_t(NULL, &index->spaces, box_portal_space_t, 0);
     ecs_vec_init_t(NULL, &index->points, vec2, 0);
     ecs_vec_init_t(NULL, &index->boxes, box_portal_box_t, 0);
     ecs_vec_init_t(NULL, &index->portals, box_portal_portal_t, 0);
     ecs_vec_init_t(NULL, &index->links, int32_t, 0);
     ecs_vec_init_t(NULL, &index->occluders, box_portal_occluder_t, 0);
     ecs_vec_init_t(NULL, &index->movers, box_portal_mover_t, 0);
-    ecs_vec_init_t(NULL, &index->rest_areas, box_portal_area_t, 0);
+    ecs_vec_init_t(NULL, &index->rest_spaces, box_portal_space_t, 0);
     ecs_vec_init_t(NULL, &index->rest_boxes, box_portal_box_t, 0);
     ecs_vec_init_t(NULL, &index->rest_portals, box_portal_portal_t, 0);
     ecs_vec_init_t(NULL, &index->rest_occluders, box_portal_occluder_t, 0);
@@ -738,7 +738,7 @@ void box_portal_index_import(
     index->dirty = true;
     ref->index = index;
     ref->refs = 4;
-    ids[0] = ecs_id(VisArea);
+    ids[0] = ecs_id(VisSpace);
     ids[1] = ecs_id(VisPortal);
     ids[2] = ecs_id(VisOccluder);
 
@@ -746,9 +746,9 @@ void box_portal_index_import(
     ecs_set_hooks(world, PortalIndex, { .ctor = flecs_default_ctor });
     ecs_singleton_set(world, PortalIndex, { .index = index });
 
-    index->area_query = ecs_query(world, {
-        .entity = ecs_entity(world, { .name = "Areas" }),
-        .terms = {{ .id = ecs_id(VisArea), .inout = EcsIn }}
+    index->space_query = ecs_query(world, {
+        .entity = ecs_entity(world, { .name = "Spaces" }),
+        .terms = {{ .id = ecs_id(VisSpace), .inout = EcsIn }}
     });
     index->portal_query = ecs_query(world, {
         .entity = ecs_entity(world, { .name = "Portals" }),

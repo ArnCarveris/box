@@ -184,7 +184,7 @@ typedef struct box_render_lights_t {
     bool default_sent;          /**< The backend has the buffer of the default sun */
     int32_t generation;         /**< Generation of the packets the state was sent with */
     ecs_vec_t cull_views;       /**< box_light_cull_view_t, the views of this frame */
-    box_render_portal_lights_t *portals; /**< What the views see of the areas of portal-room
+    box_render_portal_lights_t *portals; /**< What the views see of the spaces of portal-room
                                  *   scenes, which culls and shades their lights */
     bool cull;                  /**< Lights are culled in this frame: no reflection probe or
                                  *   planar reflection renders the lights of a scene beyond its
@@ -212,7 +212,7 @@ void box_lights_cull_views(
  * @param s The scene of the light
  * @param transform World transform of the light
  * @param range Range of the light before the scale of its transform
- * @param owner Area or portal that owns the light (box_portal_owner), 0 for the outdoors
+ * @param owner Space or portal that owns the light (box_portal_owner), 0 for the outdoors
  * @return Whether the light is culled
  */
 bool box_lights_culled(

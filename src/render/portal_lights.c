@@ -1,10 +1,10 @@
 /**
  * @file render/portal_lights.c
- * @brief Lighting of portal-room scenes in the light extract: the area of every light, light
+ * @brief Lighting of portal-room scenes in the light extract: the space of every light, light
  * culling by what the views see through portals, and the shading block of every view.
  *
  * The traversal here is the views' own, independent of whether they cull by portals: a view
- * with CullSettings.portals off still lights and fogs its areas.
+ * with CullSettings.portals off still lights and fogs its spaces.
  */
 
 #include "portal_lights.h"
@@ -82,8 +82,8 @@ static void box_render_portal_lights_reserve(
     ecs_vec_set_count_t(NULL, &s->views, box_render_portal_view_t, count);
 }
 
-/** Walk the areas one view sees: a frozen view sees what its kept traversal saw, so the lights
- * of the areas it did not see stay off as their instances do.
+/** Walk the spaces one view sees: a frozen view sees what its kept traversal saw, so the lights
+ * of the spaces it did not see stay off as their instances do.
  *
  * @param world The world
  * @param s The state
@@ -100,7 +100,7 @@ static void box_render_portal_lights_walk(
     const View *view = v->view && ecs_is_alive(world, v->view)
         ? ecs_get(world, v->view, View)
         : NULL;
-    int32_t count = ecs_vec_count(&s->index->areas), i;
+    int32_t count = ecs_vec_count(&s->index->spaces), i;
     const box_portal_frozen_t *kept = NULL;
     box_portal_camera_t camera;
     mat4 proj, view_matrix, view_proj;
@@ -140,7 +140,7 @@ static void box_render_portal_lights_walk(
     for (i = 0; i < ecs_vec_count(&out->vis.entries); i ++) {
         const box_portal_entry_t *e = ecs_vec_get_t(&out->vis.entries, box_portal_entry_t, i);
         if (!e->sky_only) {
-            out->seen[e->area] = true;
+            out->seen[e->space] = true;
         }
     }
 done:
@@ -156,7 +156,7 @@ void box_render_portal_lights_begin(
 
     box_dvec3_copy(p->origin, s->origin);
     s->index = box_portal_index(world);
-    if (s->index && ecs_vec_count(&s->index->areas) < 2) {
+    if (s->index && ecs_vec_count(&s->index->spaces) < 2) {
         s->index = NULL;
     }
 
@@ -193,7 +193,7 @@ bool box_render_portal_lights_seen(
     if (!result) {
         box_portal_light_t light = {
             .range = range,
-            .area = 0
+            .space = 0
         };
 
         box_render_portal_lights_world(s, center, light.position);
@@ -214,15 +214,15 @@ void box_render_portal_lights_tag(
     ecs_vec_t *lights)
 {
     int32_t i, count = ecs_vec_count(lights);
-    bool areas = s->index && box_portal_index_has(s->index, scene);
+    bool spaces = s->index && box_portal_index_has(s->index, scene);
 
     for (i = 0; i < count; i ++) {
         box_render_light_t *l = ecs_vec_get_t(lights, box_render_light_t, i);
-        l->area = 0;
-        if (areas && l->range > 0) {
+        l->space = 0;
+        if (spaces && l->range > 0) {
             vec3 at;
             box_render_portal_lights_world(s, l->position, at);
-            l->area = (uint32_t)box_portal_light_area(s->index, scene, at) + 1u;
+            l->space = (uint32_t)box_portal_light_space(s->index, scene, at) + 1u;
         }
     }
 }
@@ -246,16 +246,16 @@ static void box_render_portal_lights_fill(
         box_render_portal_lights_world(s, l->position, out->position);
         out->range = l->range;
         out->intensity = glm_max(l->color[0], glm_max(l->color[1], l->color[2]));
-        out->area = l->area ? (int32_t)l->area - 1 : -1;
+        out->space = l->space ? (int32_t)l->space - 1 : -1;
     }
 }
 
-/** Get the key of the areas whose casters the sun cascades of a view render: 0 for every area,
+/** Get the key of the spaces whose casters the sun cascades of a view render: 0 for every space,
  * when the view may see the outdoors, else a hash of its sunlit flags.
  *
  * @param v The view
- * @param sunlit Per area of the portal index whether the sun lights it
- * @param count Areas
+ * @param sunlit Per space of the portal index whether the sun lights it
+ * @param count Spaces
  * @return The key
  */
 static uint32_t box_render_portal_sunlit_key(
@@ -290,19 +290,19 @@ void box_render_portal_lights_view(
         ? ecs_vec_get_t(&s->views, box_render_portal_view_t, view)
         : NULL;
 
-    v->area_first = ecs_vec_count(&p->areas);
-    v->area_count = 0;
+    v->space_first = ecs_vec_count(&p->spaces);
+    v->space_count = 0;
     v->sunlit_first = ecs_vec_count(&p->sunlit);
     v->sunlit_count = 0;
     v->sunlit_key = 0;
     if (pv && !v->camera_data.ortho && box_portal_index_has(s->index, v->scene)) {
-        int32_t areas = ecs_vec_count(&s->index->areas);
-        bool *sunlit = ecs_vec_grow_t(NULL, &p->sunlit, bool, areas);
+        int32_t spaces = ecs_vec_count(&s->index->spaces);
+        bool *sunlit = ecs_vec_grow_t(NULL, &p->sunlit, bool, spaces);
         box_portal_shade_desc_t desc;
         vec3 eye;
 
         box_render_portal_lights_world(s, v->camera_transform[3], eye);
-        ecs_os_memset_n(sunlit, 0, bool, areas);
+        ecs_os_memset_n(sunlit, 0, bool, spaces);
         sunlit[0] = true;
 
         box_render_portal_lights_fill(s, lights);
@@ -318,10 +318,10 @@ void box_render_portal_lights_view(
             .sunlit = sunlit
         };
 
-        if (box_portal_shade_pack(world, &desc, &p->areas, BOX_PORTAL_SHADE_MAX)) {
-            v->area_count = ecs_vec_count(&p->areas) - v->area_first;
-            v->sunlit_count = areas;
-            v->sunlit_key = box_render_portal_sunlit_key(v, sunlit, areas);
+        if (box_portal_shade_pack(world, &desc, &p->spaces, BOX_PORTAL_SHADE_MAX)) {
+            v->space_count = ecs_vec_count(&p->spaces) - v->space_first;
+            v->sunlit_count = spaces;
+            v->sunlit_key = box_render_portal_sunlit_key(v, sunlit, spaces);
         } else {
             ecs_vec_set_count_t(NULL, &p->sunlit, bool, v->sunlit_first);
         }

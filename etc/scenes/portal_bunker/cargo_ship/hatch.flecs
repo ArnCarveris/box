@@ -120,10 +120,10 @@ template CargoShipHatch {
   const half_width: f32 = width / 2
   const half_length: f32 = length / 2
 
-  // The well under the shut covers, an area lit like the hold, so that the coaming and the
+  // The well under the shut covers, a space lit like the hold, so that the coaming and the
   // undersides of the covers the hold sees are not lit as the outdoors
   well {
-    VisArea: {
+    VisSpace: {
       shape: [{-half_width, -half_length}, {half_width, -half_length},
         {half_width, half_length}, {-half_width, half_length}],
       height: 1.1, ambient: {0.008, 0.008, 0.01}, no_terrain: true, no_nav: true

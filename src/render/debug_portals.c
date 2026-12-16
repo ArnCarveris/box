@@ -73,15 +73,15 @@ static void box_render_debug_loop(
     }
 }
 
-/** Get a corner of the volume of an area where it is now. The outline of an area a mover
+/** Get a corner of the volume of a space where it is now. The outline of a space a mover
  * carries stays at the rest of the mover, so the corner is placed with the mover's transform.
  *
- * @param mover The mover of the area, NULL when it does not move
+ * @param mover The mover of the space, NULL when it does not move
  * @param point Corner of the outline, x and z
  * @param y Height of the corner
  * @param out Receives the corner
  */
-static void box_render_debug_area_corner(
+static void box_render_debug_space_corner(
     const box_portal_mover_t *mover,
     const float *point,
     float y,
@@ -96,48 +96,48 @@ static void box_render_debug_area_corner(
     }
 }
 
-/** Add the volume of an area to the lines of a view: its outline at the floor and at the
- * ceiling and an edge at each corner. The volume of an area a mover carries goes where the
+/** Add the volume of a space to the lines of a view: its outline at the floor and at the
+ * ceiling and an edge at each corner. The volume of a space a mover carries goes where the
  * mover is.
  *
  * @param index The index
- * @param at Index of the area in the index
+ * @param at Index of the space in the index
  * @param p The packet
  * @param v The view
  * @param style BOX_RENDER_DEBUG_STYLE_* of the lines
  */
-static void box_render_debug_area(
+static void box_render_debug_space(
     const box_portal_index_t *index,
     int32_t at,
     box_render_packet_t *p,
     box_render_view_t *v,
     uint32_t style)
 {
-    const box_portal_area_t *area = ecs_vec_get_t(&index->areas, box_portal_area_t, at);
+    const box_portal_space_t *space = ecs_vec_get_t(&index->spaces, box_portal_space_t, at);
     const box_portal_mover_t *mover = NULL;
 
-    if (area->mover >= 0) {
-        mover = ecs_vec_get_t(&index->movers, box_portal_mover_t, area->mover);
+    if (space->mover >= 0) {
+        mover = ecs_vec_get_t(&index->movers, box_portal_mover_t, space->mover);
     }
 
     if (mover && mover->moved) {
-        area = ecs_vec_get_t(&index->rest_areas, box_portal_area_t, at);
+        space = ecs_vec_get_t(&index->rest_spaces, box_portal_space_t, at);
     } else {
         mover = NULL;
     }
 
-    const vec2 *points = ecs_vec_get_t(&index->points, vec2, area->point_first);
-    int32_t i, count = area->point_count;
+    const vec2 *points = ecs_vec_get_t(&index->points, vec2, space->point_first);
+    int32_t i, count = space->point_count;
 
     for (i = 0; i < count; i ++) {
         const float *a = points[i];
         const float *b = points[(i + 1) % count];
         vec3 floor_a, floor_b, top_a, top_b;
 
-        box_render_debug_area_corner(mover, a, area->y, floor_a);
-        box_render_debug_area_corner(mover, b, area->y, floor_b);
-        box_render_debug_area_corner(mover, a, area->top, top_a);
-        box_render_debug_area_corner(mover, b, area->top, top_b);
+        box_render_debug_space_corner(mover, a, space->y, floor_a);
+        box_render_debug_space_corner(mover, b, space->y, floor_b);
+        box_render_debug_space_corner(mover, a, space->top, top_a);
+        box_render_debug_space_corner(mover, b, space->top, top_b);
 
         box_render_debug_segment(p, v, floor_a, floor_b, style);
         box_render_debug_segment(p, v, top_a, top_b, style);
@@ -145,11 +145,11 @@ static void box_render_debug_area(
     }
 }
 
-/** Check whether an entry before another one holds the same area.
+/** Check whether an entry before another one holds the same space.
  *
  * @param entries The entries of the traversal
  * @param at Index of the entry
- * @return Whether an earlier entry has its area
+ * @return Whether an earlier entry has its space
  */
 static bool box_render_debug_repeats(
     const box_portal_entry_t *entries,
@@ -159,13 +159,13 @@ static bool box_render_debug_repeats(
     int32_t i;
 
     for (i = 0; i < at && !result; i ++) {
-        result = entries[i].area == entries[at].area;
+        result = entries[i].space == entries[at].space;
     }
 
     return result;
 }
 
-/** Get the style of a portal on the side of an area the traversal reached.
+/** Get the style of a portal on the side of a space the traversal reached.
  *
  * @param p The portal
  * @param entries The entries of the traversal
@@ -195,7 +195,7 @@ static uint32_t box_render_debug_portal_style(
     return result;
 }
 
-/** Add the outlines of the portals on the sides of the areas a traversal reached, each once.
+/** Add the outlines of the portals on the sides of the spaces a traversal reached, each once.
  *
  * @param index The index
  * @param vis What the camera saw
@@ -216,15 +216,15 @@ static void box_render_debug_portal_outlines(
     bool *drawn = total ? ecs_os_calloc_n(bool, total) : NULL;
 
     for (i = 0; i < count; i ++) {
-        const box_portal_area_t *area = ecs_vec_get_t(&index->areas, box_portal_area_t,
-            entries[i].area);
+        const box_portal_space_t *space = ecs_vec_get_t(&index->spaces, box_portal_space_t,
+            entries[i].space);
 
         if (box_render_debug_repeats(entries, i)) {
             continue;
         }
 
-        for (k = 0; k < area->link_count; k ++) {
-            int32_t at = links[area->link_first + k];
+        for (k = 0; k < space->link_count; k ++) {
+            int32_t at = links[space->link_first + k];
 
             if (!drawn[at]) {
                 drawn[at] = true;
@@ -238,7 +238,7 @@ static void box_render_debug_portal_outlines(
 }
 
 /** Add the outlines of every portal of the scene of a view, in the style of what a traversal
- * did with each: also the ones of the areas it did not reach.
+ * did with each: also the ones of the spaces it did not reach.
  *
  * @param index The index
  * @param vis What the camera saw
@@ -264,48 +264,48 @@ static void box_render_debug_portal_outlines_all(
     }
 }
 
-/** Check whether a traversal reached an area.
+/** Check whether a traversal reached a space.
  *
  * @param vis What the camera saw
- * @param area Index of the area in the index
- * @return Whether an entry holds the area
+ * @param space Index of the space in the index
+ * @return Whether an entry holds the space
  */
 static bool box_render_debug_reached(
     const box_portal_vis_t *vis,
-    int32_t area)
+    int32_t space)
 {
     const box_portal_entry_t *entries = ecs_vec_first_t(&vis->entries, box_portal_entry_t);
     int32_t i, count = ecs_vec_count(&vis->entries);
     bool result = false;
 
     for (i = 0; i < count && !result; i ++) {
-        result = entries[i].area == area;
+        result = entries[i].space == space;
     }
 
     return result;
 }
 
-/** Add the volumes of the areas of the scene of a view a traversal did not reach. The outdoors
+/** Add the volumes of the spaces of the scene of a view a traversal did not reach. The outdoors
  * has no volume.
  *
  * @param index The index
  * @param vis What the camera saw
  * @param p The packet
- * @param v The view, whose scene the areas are of
+ * @param v The view, whose scene the spaces are of
  */
-static void box_render_debug_unseen_areas(
+static void box_render_debug_unseen_spaces(
     const box_portal_index_t *index,
     const box_portal_vis_t *vis,
     box_render_packet_t *p,
     box_render_view_t *v)
 {
-    int32_t i, total = ecs_vec_count(&index->areas);
+    int32_t i, total = ecs_vec_count(&index->spaces);
 
     for (i = 1; i < total; i ++) {
-        const box_portal_area_t *area = ecs_vec_get_t(&index->areas, box_portal_area_t, i);
+        const box_portal_space_t *space = ecs_vec_get_t(&index->spaces, box_portal_space_t, i);
 
-        if (area->scene == v->scene && !box_render_debug_reached(vis, i)) {
-            box_render_debug_area(index, i, p, v, BOX_RENDER_DEBUG_STYLE_AREA_UNSEEN);
+        if (space->scene == v->scene && !box_render_debug_reached(vis, i)) {
+            box_render_debug_space(index, i, p, v, BOX_RENDER_DEBUG_STYLE_SPACE_UNSEEN);
         }
     }
 }
@@ -346,7 +346,7 @@ static void box_render_debug_clipped(
     }
 }
 
-/** Add the occluders of the areas a traversal reached.
+/** Add the occluders of the spaces a traversal reached.
  *
  * @param index The index
  * @param vis What the camera saw
@@ -371,7 +371,7 @@ static void box_render_debug_occluders(
         bool reached = false;
 
         for (i = 0; i < count && !reached; i ++) {
-            reached = entries[i].area == occluders[k].area;
+            reached = entries[i].space == occluders[k].space;
         }
 
         if (reached) {
@@ -500,17 +500,17 @@ void box_render_debug_portals(
     v->portal_pose_first = ecs_vec_count(&p->portal_debug_poses);
     v->portal_pose_count = 0;
 
-    if (settings->areas) {
+    if (settings->spaces) {
         for (i = 0; i < count; i ++) {
             if (!box_render_debug_repeats(entries, i)) {
-                box_render_debug_area(index, entries[i].area, p, v,
-                    entries[i].area == vis->root ? BOX_RENDER_DEBUG_STYLE_AREA_HERE :
-                        BOX_RENDER_DEBUG_STYLE_AREA_SEEN);
+                box_render_debug_space(index, entries[i].space, p, v,
+                    entries[i].space == vis->root ? BOX_RENDER_DEBUG_STYLE_SPACE_HERE :
+                        BOX_RENDER_DEBUG_STYLE_SPACE_SEEN);
             }
         }
 
         if (frozen) {
-            box_render_debug_unseen_areas(index, vis, p, v);
+            box_render_debug_unseen_spaces(index, vis, p, v);
         }
     }
 

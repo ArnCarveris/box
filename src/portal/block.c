@@ -3,11 +3,11 @@
  * @brief Packs what a portal traversal saw into the block the cull pass tests instances against,
  * and the same test on the CPU.
  *
- * A block is a run of vec4, indexed from its first: a header (the areas of the index, unused,
- * the entries of the outdoors), one vec4 per other area at its index (its entries, none for an
- * area of another scene), then BOX_PORTAL_BLOCK_PLANES planes per entry.
+ * A block is a run of vec4, indexed from its first: a header (the spaces of the index, unused,
+ * the entries of the outdoors), one vec4 per other space at its index (its entries, none for an
+ * space of another scene), then BOX_PORTAL_BLOCK_PLANES planes per entry.
  *
- * A shape is tested against the area or the two areas of its owner code (box_portal_owner_code).
+ * A shape is tested against the space or the two spaces of its owner code (box_portal_owner_code).
  */
 
 #include "portal.h"
@@ -16,26 +16,26 @@
 /** Entries of the outdoors in a block at most; seen through more, the outdoors is seen whole */
 #define BOX_PORTAL_BLOCK_OUTDOOR_ENTRIES (16)
 
-/** Number of entries that stands for an area seen with the frustum of the camera */
+/** Number of entries that stands for a space seen with the frustum of the camera */
 #define BOX_PORTAL_BLOCK_WHOLE (-1.0f)
 
-/** The entries of one area, or of the outdoors, of a traversal */
+/** The entries of one space, or of the outdoors, of a traversal */
 typedef struct box_portal_seen_t {
     int32_t count;          /**< Entries, at most the number kept */
     bool whole;             /**< It is seen with the frustum of the camera */
     int32_t entries[BOX_PORTAL_BLOCK_OUTDOOR_ENTRIES]; /**< Indices of the entries */
 } box_portal_seen_t;
 
-/** Collect the entries of a traversal that see one area.
+/** Collect the entries of a traversal that see one space.
  *
  * @param vis The traversal
- * @param area Index of the area, 0 for the outdoors
- * @param max Entries to keep at most; an area with more is seen whole
+ * @param space Index of the space, 0 for the outdoors
+ * @param max Entries to keep at most; a space with more is seen whole
  * @param out Receives the entries
  */
 static void box_portal_block_collect(
     const box_portal_vis_t *vis,
-    int32_t area,
+    int32_t space,
     int32_t max,
     box_portal_seen_t *out)
 {
@@ -48,7 +48,7 @@ static void box_portal_block_collect(
     for (i = 0; i < count && !out->whole; i ++) {
         const box_portal_entry_t *e = &entries[i];
 
-        if (e->area != area || e->sky_only) {
+        if (e->space != space || e->sky_only) {
             continue;
         }
 
@@ -60,10 +60,10 @@ static void box_portal_block_collect(
     }
 }
 
-/** Append the planes of the entries of one area and write where they are.
+/** Append the planes of the entries of one space and write where they are.
  *
  * @param vis The traversal
- * @param seen The entries of the area
+ * @param seen The entries of the space
  * @param origin Origin the planes are made relative to, NULL for world space
  * @param out The block, appended to
  * @param first Index of the first vec4 of the block in out
@@ -111,38 +111,38 @@ bool box_portal_block_pack(
     ecs_vec_t *out,
     int32_t max)
 {
-    const box_portal_area_t *areas = ecs_vec_first_t(&index->areas, box_portal_area_t);
-    int32_t area_count = ecs_vec_count(&index->areas);
-    int32_t first = ecs_vec_count(out), local_areas = 0, i;
+    const box_portal_space_t *spaces = ecs_vec_first_t(&index->spaces, box_portal_space_t);
+    int32_t space_count = ecs_vec_count(&index->spaces);
+    int32_t first = ecs_vec_count(out), local_spaces = 0, i;
     vec4 header = {0, 0, 0, 0};
     box_portal_seen_t seen;
     bool result = !vis->truncated;
 
-    for (i = 1; i < area_count; i ++) {
-        if (areas[i].scene == vis->scene) {
-            local_areas ++;
+    for (i = 1; i < space_count; i ++) {
+        if (spaces[i].scene == vis->scene) {
+            local_spaces ++;
         }
     }
 
-    result = result && local_areas > 0 && area_count <= max;
+    result = result && local_spaces > 0 && space_count <= max;
     if (!result) {
         goto done;
     }
 
-    ecs_os_memset_n(ecs_vec_grow_t(NULL, out, vec4, area_count), 0, vec4, area_count);
+    ecs_os_memset_n(ecs_vec_grow_t(NULL, out, vec4, space_count), 0, vec4, space_count);
 
-    for (i = 1; i < area_count; i ++) {
+    for (i = 1; i < space_count; i ++) {
         vec4 slot = {0, 0, 0, 0};
-        if (areas[i].scene != vis->scene) {
+        if (spaces[i].scene != vis->scene) {
             continue;
         }
 
-        box_portal_block_collect(vis, i, BOX_PORTAL_BLOCK_AREA_ENTRIES, &seen);
+        box_portal_block_collect(vis, i, BOX_PORTAL_BLOCK_SPACE_ENTRIES, &seen);
         box_portal_block_entries(vis, &seen, origin, out, first, slot);
         glm_vec4_copy(slot, *ecs_vec_get_t(out, vec4, first + i));
     }
 
-    header[0] = (float)area_count;
+    header[0] = (float)space_count;
     box_portal_block_collect(vis, 0, BOX_PORTAL_BLOCK_OUTDOOR_ENTRIES, &seen);
     box_portal_block_entries(vis, &seen, origin, out, first, &header[2]);
     glm_vec4_copy(header, *ecs_vec_get_t(out, vec4, first));
@@ -188,26 +188,26 @@ static bool box_portal_block_entries_see(
     return result;
 }
 
-/** Check whether the entries of one area of a block see a box.
+/** Check whether the entries of one space of a block see a box.
  *
  * @param block The block
- * @param area Index of the area, 0 for the outdoors
+ * @param space Index of the space, 0 for the outdoors
  * @param center Center of the box
  * @param extent Half the size of the box
- * @return Whether an entry of the area sees the box, false for an area the block does not hold
+ * @return Whether an entry of the space sees the box, false for a space the block does not hold
  */
-static bool box_portal_block_area_sees(
+static bool box_portal_block_space_sees(
     const vec4 *block,
-    int32_t area,
+    int32_t space,
     const float *center,
     const float *extent)
 {
     bool result = false;
 
-    if (area == 0) {
+    if (space == 0) {
         result = box_portal_block_entries_see(block, &block[0][2], center, extent);
-    } else if (area > 0 && area < (int32_t)block[0][0]) {
-        result = box_portal_block_entries_see(block, block[area], center, extent);
+    } else if (space > 0 && space < (int32_t)block[0][0]) {
+        result = box_portal_block_entries_see(block, block[space], center, extent);
     }
 
     return result;
@@ -231,11 +231,11 @@ bool box_portal_block_sees(
     }
 
     if (!result && first >= 0) {
-        result = box_portal_block_area_sees(block, first, center, extent);
+        result = box_portal_block_space_sees(block, first, center, extent);
     }
 
     if (!result && second >= 0) {
-        result = box_portal_block_area_sees(block, second, center, extent);
+        result = box_portal_block_space_sees(block, second, center, extent);
     }
 
     return result;

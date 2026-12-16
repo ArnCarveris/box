@@ -370,26 +370,26 @@ int32_t box_gpu_portal_stencil_levels(
     return result;
 }
 
-/** Get what a view sees of an area.
+/** Get what a view sees of a space.
  *
  * @param packet The packet
  * @param v The view, which has portal regions
- * @param area Index of the area in the portal index
- * @return Its portal region, NULL for an area the view does not see
+ * @param space Index of the space in the portal index
+ * @return Its portal region, NULL for a space the view does not see
  */
 static const box_render_portal_region_t* box_gpu_portal_stencil_region(
     const box_render_packet_t *packet,
     const box_render_view_t *v,
-    int32_t area)
+    int32_t space)
 {
     const box_render_portal_region_t *result = NULL;
 
-    if (area < 0 || area >= v->region_count) {
+    if (space < 0 || space >= v->region_count) {
         goto done;
     }
 
     result = ecs_vec_get_t(&packet->portal_regions, box_render_portal_region_t,
-        v->region_first + area);
+        v->region_first + space);
     if (!result->levels) {
         result = NULL;
     }
@@ -471,7 +471,7 @@ box_gpu_portal_test_t* box_gpu_portal_stencil_tests(
         const box_render_batch_t *b = ecs_vec_get_t(
             &packet->batches, box_render_batch_t, d->batch);
 
-        result[i] = box_gpu_portal_stencil_test(packet, v, b->area);
+        result[i] = box_gpu_portal_stencil_test(packet, v, b->space);
     }
 
 done:

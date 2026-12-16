@@ -27,7 +27,7 @@ ecs_entity_t box_render_view_texture_surface(
     const box_render_view_t *v);
 
 /** Check whether a window view of the frame sees a sphere around an entity: in the frustum of
- * its camera, within range of its eye, and in an area its portal traversal saw.
+ * its camera, within range of its eye, and in a space its portal traversal saw.
  *
  * Runs after the views of the frame were extracted and traversed their portals.
  *

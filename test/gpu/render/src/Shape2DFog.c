@@ -1,9 +1,9 @@
 /**
  * @file Shape2DFog.c
- * @brief Tests that world 2D shapes are seen through the fog of the area they are in, as the
+ * @brief Tests that world 2D shapes are seen through the fog of the space they are in, as the
  * meshes next to them are, with the GPU backend.
  *
- * A camera in a fogged VisArea looks at four quads at the same distance: on the left two thin
+ * A camera in a fogged VisSpace looks at four quads at the same distance: on the left two thin
  * mesh boxes, on the right two Rects. The top pair is black and unlit, no light and no ambient
  * reaching it, so its pixels are the light the fog scatters in alone. The bottom pair is white,
  * the box emissive over a black albedo, so its pixels also show how much the fog takes away.
@@ -89,7 +89,7 @@ static void s2f_quad(
     float depth = rect ? S2F_DISTANCE : S2F_DISTANCE + 0.01f;
     ecs_entity_t e = ecs_new(world);
     ecs_set(world, e, Position, {x + side, row, z - depth});
-    ecs_add_pair(world, e, InArea, ecs_lookup(world, "room"));
+    ecs_add_pair(world, e, InSpace, ecs_lookup(world, "room"));
     if (rect) {
         ecs_set(world, e, Rect, {S2F_QUAD, S2F_QUAD});
         uint8_t level = white ? 255 : 0;
@@ -104,7 +104,7 @@ static void s2f_quad(
     }
 }
 
-/** Create a headless world that renders on the main thread: a fogged VisArea without ambient
+/** Create a headless world that renders on the main thread: a fogged VisSpace without ambient
  * around a camera, the four quads in front of it and a lit view of black.
  *
  * @param x X of the scene
@@ -129,7 +129,7 @@ static ecs_world_t* s2f_world(
         "using box.portal\n"
         "room {\n"
         "  Position: {0, -5, 0}\n"
-        "  VisArea: {shape: [{%f, %f}, {%f, %f}, {%f, %f}, {%f, %f}], height: 10,\n"
+        "  VisSpace: {shape: [{%f, %f}, {%f, %f}, {%f, %f}, {%f, %f}], height: 10,\n"
         "    ambient: {0, 0, 0}, fog: {%f, %f, %f, %f}}\n"
         "}\n",
         (double)(x - 10), (double)(z - 12), (double)(x + 10), (double)(z - 12),
@@ -252,7 +252,7 @@ static void s2f_expect_fogged(
     test_assert(abs(rect_white - mesh_white) <= S2F_CLOSE);
 }
 
-void Shape2DFog_area_fog_like_mesh(void) {
+void Shape2DFog_space_fog_like_mesh(void) {
     // ui/shapes_2d
     /* A black and a white Rect in a fogged room look as the black and the emissive white mesh
      * beside them at the same distance: the fog of the room scatters light in front of both
@@ -264,7 +264,7 @@ void Shape2DFog_area_fog_like_mesh(void) {
     ecs_fini(world);
 }
 
-void Shape2DFog_area_fog_render_origin(void) {
+void Shape2DFog_space_fog_render_origin(void) {
     // render/world_origin
     /* The same room a hundred thousand units from the local origin, the render origin
      * following the camera: the Rects are fogged as the meshes, and as at the local origin. */
@@ -285,7 +285,7 @@ void Shape2DFog_area_fog_render_origin(void) {
 void Shape2DFog_hud_unfogged(void) {
     // ui/shapes_2d
     /* A white Rect of a HUD, a scene of its own seen by an orthographic view, stays white over
-     * the fogged room: the fog of the areas belongs to the view of the room alone. */
+     * the fogged room: the fog of the spaces belongs to the view of the room alone. */
     ecs_world_t *world = s2f_world(0, 0);
     s2f_hud(world);
     unsigned char *px = s2f_frame(world, "s2f_hud.png");

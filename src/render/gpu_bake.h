@@ -35,22 +35,22 @@ void box_render_sh_to_zh3(
 #ifdef BOX_RENDER_WGPU
 
 /** Uniforms of a probe volume, as Volume of etc/shaders/include/probes.wgsl, followed by the
- * frame of an area grid as AreaVolume reads it */
+ * frame of a space grid as SpaceVolume reads it */
 typedef struct box_gpu_volume_uniforms_t {
     float origin[4];                /**< First probe, w is the spacing */
     uint32_t size[4];               /**< Probes per axis, w is 1 when views sample the probes, 2
-                                     *   for an area grid in the frame of its rows */
-    float rows[3][4];               /**< World to grid frame rows of an area grid */
-    float area[4];                  /**< Its area in the shading block, portals, blend */
-    float portals[BOX_RENDER_AREA_PORTALS * BOX_RENDER_AREA_PORTAL][4]; /**< Its portals */
+                                     *   for a space grid in the frame of its rows */
+    float rows[3][4];               /**< World to grid frame rows of a space grid */
+    float space[4];                 /**< Its space in the shading block, portals, blend */
+    float portals[BOX_RENDER_SPACE_PORTALS * BOX_RENDER_SPACE_PORTAL][4]; /**< Its portals */
 } box_gpu_volume_uniforms_t;
 
-/** A bind group of a probe volume with an area grid that views sample with it */
+/** A bind group of a probe volume with a space grid that views sample with it */
 typedef struct box_gpu_volume_pair_t {
     const struct box_gpu_volume_t *scene; /**< Volume of the scene, or the 1x1x1 volume */
     uint32_t scene_buffer;          /**< Its probe buffer */
-    const struct box_gpu_volume_t *area; /**< The area grid */
-    uint32_t area_buffer;           /**< Its probe buffer */
+    const struct box_gpu_volume_t *space; /**< The space grid */
+    uint32_t space_buffer;          /**< Its probe buffer */
     WGPUBindGroup group;            /**< The group, as group 3 */
 } box_gpu_volume_pair_t;
 
@@ -66,19 +66,19 @@ typedef struct box_gpu_volume_t {
     double origin[3];               /**< World position of the first probe, relative to the
                                      *   origin of the world */
     uint32_t size[3];               /**< Probes per axis */
-    bool turned;                    /**< An area grid in the frame of its rows, its origin in
+    bool turned;                    /**< A space grid in the frame of its rows, its origin in
                                      *   that frame */
-    box_gpu_volume_uniforms_t frame; /**< rows, area and portals of an area grid */
+    box_gpu_volume_uniforms_t frame; /**< rows, space and portals of a space grid */
     WGPUBindGroup group[2];         /**< Binds the grid, a probe buffer, the mask and the
                                      *   visibility as group 3 */
 } box_gpu_volume_t;
 
 /** The irradiance probe volumes */
 typedef struct box_gpu_probe_volumes_t {
-    WGPUBindGroupLayout layout;     /**< Binds the probe volume and the area grid a view
+    WGPUBindGroupLayout layout;     /**< Binds the probe volume and the space grid a view
                                      *   samples */
     ecs_map_t map;                  /**< Handle to box_gpu_volume_t */
-    ecs_vec_t pairs;                /**< box_gpu_volume_pair_t, groups of a volume with an area
+    ecs_vec_t pairs;                /**< box_gpu_volume_pair_t, groups of a volume with a space
                                      *   grid, released when a volume is */
     box_gpu_volume_t *none;         /**< 1x1x1 volume of the views that use the hemisphere */
 } box_gpu_probe_volumes_t;
@@ -291,7 +291,7 @@ typedef struct box_gpu_bake_pass_t {
     const box_render_probe_capture_t *probes; /**< The probes of the batch */
     int32_t count;                  /**< Probes of the batch */
     bool carried;                   /**< The faces draw the batches a mover carries, not the
-                                     *   static ones, and the ambient group is an area grid
+                                     *   static ones, and the ambient group is a space grid
                                      *   that covers every fragment (View.reflection.z) */
 } box_gpu_bake_pass_t;
 
@@ -700,22 +700,22 @@ void box_gpu_bake_capture(
     box_gpu_t *gpu,
     const box_render_packet_t *packet);
 
-/** Get the bind group of a probe volume with an area grid sampled with it, kept until a volume
+/** Get the bind group of a probe volume with a space grid sampled with it, kept until a volume
  * is created or freed.
  *
  * @param gpu The backend
  * @param scene The volume, NULL for the 1x1x1 volume that leaves the hemisphere ambient
  * @param scene_buffer Its probe buffer
- * @param area The area grid
- * @param area_buffer Its probe buffer
+ * @param space The space grid
+ * @param space_buffer Its probe buffer
  * @return The group
  */
 WGPUBindGroup box_gpu_volume_pair(
     box_gpu_t *gpu,
     const box_gpu_volume_t *scene,
     uint32_t scene_buffer,
-    const box_gpu_volume_t *area,
-    uint32_t area_buffer);
+    const box_gpu_volume_t *space,
+    uint32_t space_buffer);
 
 #endif
 

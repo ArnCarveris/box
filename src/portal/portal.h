@@ -3,8 +3,8 @@
  * @brief The portal-room index, traversal and visibility block of box.portal, shared with box
  * modules.
  *
- * The index holds the areas, portals and occluders of every scene in world space. A traversal
- * starts in the area of the eye and reaches the other areas, and the outdoors (area 0), only
+ * The index holds the spaces, portals and occluders of every scene in world space. A traversal
+ * starts in the space of the eye and reaches the other spaces, and the outdoors (space 0), only
  * through open portals. The visibility block packs what it saw for the cull pass.
  */
 
@@ -39,8 +39,8 @@ extern "C" {
 /** Planes of an entry in a visibility block: its hull and the plane of its portal */
 #define BOX_PORTAL_BLOCK_PLANES (8)
 
-/** Entries of one area in a visibility block at most; an area seen through more is seen whole */
-#define BOX_PORTAL_BLOCK_AREA_ENTRIES (4)
+/** Entries of one space in a visibility block at most; a space seen through more is seen whole */
+#define BOX_PORTAL_BLOCK_SPACE_ENTRIES (4)
 
 /** vec4 of a visibility block at most, the size the cull pass binds */
 #define BOX_PORTAL_BLOCK_MAX (2048)
@@ -48,13 +48,13 @@ extern "C" {
 /** Owner code (box_portal_owner_code) of what the outdoors owns */
 #define BOX_PORTAL_OWNER_OUTDOORS (1u)
 
-/** Factor of the second area in an owner code: an area index plus one below it, the second
- * area index plus one times it */
+/** Factor of the second space in an owner code: a space index plus one below it, the second
+ * space index plus one times it */
 #define BOX_PORTAL_OWNER_SECOND (4096u)
 
 /** A room of the index: its outline in world x and z and its height range */
-typedef struct box_portal_area_t {
-    ecs_entity_t entity;    /**< Entity with the VisArea, 0 for the outdoors */
+typedef struct box_portal_space_t {
+    ecs_entity_t entity;    /**< Entity with the VisSpace, 0 for the outdoors */
     ecs_entity_t scene;     /**< Scene of the entity, 0 for the default scene */
     int32_t point_first;    /**< First corner of its outline in the points of the index */
     int32_t point_count;    /**< Corners of its outline */
@@ -69,23 +69,23 @@ typedef struct box_portal_area_t {
     bool exact;             /**< The boxes cover its volume and nothing else */
     int32_t mover;          /**< Slot of the mover that carries it in the movers of the index, -1
                              *   when it does not move */
-} box_portal_area_t;
+} box_portal_space_t;
 
-/** An axis aligned box of the volume of an area, as the cull pass tests it */
+/** An axis aligned box of the volume of a space, as the cull pass tests it */
 typedef struct box_portal_box_t {
     vec3 min;               /**< Smallest corner */
     vec3 max;               /**< Largest corner */
-    int32_t area;           /**< Index of its area */
-    bool exact;             /**< The boxes of its area cover the area and nothing else */
+    int32_t space;          /**< Index of its space */
+    bool exact;             /**< The boxes of its space cover the space and nothing else */
 } box_portal_box_t;
 
-/** An opening of the index: a rectangle in world space between two areas */
+/** An opening of the index: a rectangle in world space between two spaces */
 typedef struct box_portal_portal_t {
     ecs_entity_t entity;    /**< Entity with the VisPortal */
     ecs_entity_t scene;     /**< Scene of the entity, 0 for the default scene */
     vec3 verts[4];          /**< Corners, in order around the rectangle */
     vec3 center;            /**< Center */
-    vec3 normal;            /**< Unit normal, from the front area toward the back area */
+    vec3 normal;            /**< Unit normal, from the front space toward the back space */
     vec3 right;             /**< Unit direction of its width */
     vec3 up;                /**< Unit direction of its height */
     float d;                /**< Plane offset: normal . p + d is 0 on the plane */
@@ -93,8 +93,8 @@ typedef struct box_portal_portal_t {
     float height;           /**< Height */
     vec3 min;               /**< Smallest corner of the box around it */
     vec3 max;               /**< Largest corner of the box around it */
-    int32_t front;          /**< Area behind the normal, 0 for the outdoors */
-    int32_t back;           /**< Area the normal points into, 0 for the outdoors */
+    int32_t front;          /**< Space behind the normal, 0 for the outdoors */
+    int32_t back;           /**< Space the normal points into, 0 for the outdoors */
     float open;             /**< How far it is open, 0 shut to 1 open */
     PortalSlide slide;      /**< Way its cover slid when it is partly open */
     VisPortal source;       /**< Its component when the index was built or last updated */
@@ -108,7 +108,7 @@ typedef struct box_portal_portal_t {
 typedef struct box_portal_occluder_t {
     ecs_entity_t entity;    /**< Entity with the VisOccluder */
     ecs_entity_t scene;     /**< Scene of the entity, 0 for the default scene */
-    int32_t area;           /**< Area that holds its center, 0 for the outdoors */
+    int32_t space;          /**< Space that holds its center, 0 for the outdoors */
     vec3 center;            /**< Center */
     vec3 normal;            /**< Unit normal */
     vec2 size;              /**< Width and height */
@@ -116,7 +116,7 @@ typedef struct box_portal_occluder_t {
     int32_t mover;          /**< Slot of the mover that carries it, -1 when it does not move */
 } box_portal_occluder_t;
 
-/** An entity with DynamicTransform that carries areas, portals or occluders of the index.
+/** An entity with DynamicTransform that carries spaces, portals or occluders of the index.
  *
  * What it carries is kept as it was when the index was built, its rest, in the rest arrays of
  * the index; the arrays the traversal reads hold it placed where the mover is now.
@@ -131,26 +131,26 @@ typedef struct box_portal_mover_t {
     bool level;             /**< delta keeps the axes of the world: boxes stay exact */
 } box_portal_mover_t;
 
-/** The areas, portals and occluders of a world, in world space */
+/** The spaces, portals and occluders of a world, in world space */
 typedef struct box_portal_index_t {
-    ecs_vec_t areas;        /**< box_portal_area_t, the first is the outdoors */
-    ecs_vec_t points;       /**< vec2, the outlines of the areas */
-    ecs_vec_t boxes;        /**< box_portal_box_t, the boxes of the areas */
+    ecs_vec_t spaces;       /**< box_portal_space_t, the first is the outdoors */
+    ecs_vec_t points;       /**< vec2, the outlines of the spaces */
+    ecs_vec_t boxes;        /**< box_portal_box_t, the boxes of the spaces */
     ecs_vec_t portals;      /**< box_portal_portal_t */
-    ecs_vec_t links;        /**< int32_t, the portals of each area */
+    ecs_vec_t links;        /**< int32_t, the portals of each space */
     ecs_vec_t occluders;    /**< box_portal_occluder_t */
     ecs_vec_t movers;       /**< box_portal_mover_t, the movers that carry part of it */
-    ecs_vec_t rest_areas;   /**< box_portal_area_t, the areas at the rest of their movers */
+    ecs_vec_t rest_spaces;  /**< box_portal_space_t, the spaces at the rest of their movers */
     ecs_vec_t rest_boxes;   /**< box_portal_box_t, the boxes at the rest of their movers */
     ecs_vec_t rest_portals; /**< box_portal_portal_t, the portals at the rest of their movers */
     ecs_vec_t rest_occluders; /**< box_portal_occluder_t, the occluders at the rest of their
                                *   movers */
     int32_t placements;     /**< Times a mover moved what it carries */
-    ecs_map_t frames;       /**< Entities whose world transform placed an area, a portal or an
+    ecs_map_t frames;       /**< Entities whose world transform placed a space, a portal or an
                              *   occluder; the index is rebuilt when one of them moves */
-    ecs_map_t owners;       /**< Owner code (box_portal_owner_code) of each area and portal
+    ecs_map_t owners;       /**< Owner code (box_portal_owner_code) of each space and portal
                              *   entity, keyed by the entity */
-    ecs_query_t *area_query;     /**< Entities with VisArea */
+    ecs_query_t *space_query;    /**< Entities with VisSpace */
     ecs_query_t *portal_query;   /**< Entities with VisPortal */
     ecs_query_t *occluder_query; /**< Entities with VisOccluder */
     ecs_map_t frozen;       /**< box_portal_frozen_t of the views that keep a frozen traversal,
@@ -173,15 +173,15 @@ typedef struct box_portal_camera_t {
                              *   the last two bound the depth */
 } box_portal_camera_t;
 
-/** An area as seen through a chain of portals */
+/** A space as seen through a chain of portals */
 typedef struct box_portal_entry_t {
-    int32_t area;           /**< Index of the area, 0 for the outdoors */
-    int32_t parent;         /**< Entry it was reached from, -1 for the area of the eye */
-    int32_t via;            /**< Portal it was reached through, -1 for the area of the eye */
-    int32_t depth;          /**< Portals between the eye and the area */
-    bool from_front;        /**< The portal was crossed from its front area */
+    int32_t space;          /**< Index of the space, 0 for the outdoors */
+    int32_t parent;         /**< Entry it was reached from, -1 for the space of the eye */
+    int32_t via;            /**< Portal it was reached through, -1 for the space of the eye */
+    int32_t depth;          /**< Portals between the eye and the space */
+    bool from_front;        /**< The portal was crossed from its front space */
     bool sky_only;          /**< Only the sky is seen in it: nothing is looked on through */
-    bool whole;             /**< It has the frustum of the camera: the area of the eye and what
+    bool whole;             /**< It has the frustum of the camera: the space of the eye and what
                              *   an opening the eye stands in leads to */
     bool standing;          /**< The eye stands in the opening of the portal it was reached
                              *   through; a pass_through entry is whole without it */
@@ -194,7 +194,7 @@ typedef struct box_portal_entry_t {
 /** What a traversal saw */
 typedef struct box_portal_vis_t {
     ecs_entity_t scene;     /**< Scene that was traversed */
-    int32_t root;           /**< Index of the area that holds the eye, 0 for the outdoors */
+    int32_t root;           /**< Index of the space that holds the eye, 0 for the outdoors */
     ecs_vec_t entries;      /**< box_portal_entry_t, parents before their children */
     ecs_vec_t pending;      /**< box_portal_entry_t still to visit, empty after a traversal */
     int32_t tested;         /**< Portals it looked at */
@@ -202,7 +202,7 @@ typedef struct box_portal_vis_t {
     int32_t closed;         /**< Portals that were closed */
     int32_t occluded;       /**< Portals an occluder hid */
     bool sky;               /**< The outdoors is seen */
-    bool truncated;         /**< It ran out of entries: areas it did not reach may be seen */
+    bool truncated;         /**< It ran out of entries: spaces it did not reach may be seen */
 } box_portal_vis_t;
 
 /** Get the index of a world, built again when a component or a transform changed.
@@ -220,24 +220,24 @@ const box_portal_index_t* box_portal_index(
 void box_portal_index_import(
     ecs_world_t *world);
 
-/** Check whether a scene has areas.
+/** Check whether a scene has spaces.
  *
  * @param index The index
  * @param scene The scene, 0 for the default scene
- * @return Whether an area of the index is in the scene
+ * @return Whether a space of the index is in the scene
  */
 bool box_portal_index_has(
     const box_portal_index_t *index,
     ecs_entity_t scene);
 
-/** Find the area of a scene that holds a point.
+/** Find the space of a scene that holds a point.
  *
  * @param index The index
  * @param scene The scene, 0 for the default scene
  * @param p The point, in world space
- * @return Index of the first area that holds it, 0 for the outdoors
+ * @return Index of the first space that holds it, 0 for the outdoors
  */
-int32_t box_portal_index_area_at(
+int32_t box_portal_index_space_at(
     const box_portal_index_t *index,
     ecs_entity_t scene,
     const float *p);
@@ -255,14 +255,14 @@ int32_t box_portal_index_portal(
 /** How far open a portal counts as shut, so nothing is seen through it */
 #define BOX_PORTAL_SHUT (0.02f)
 
-/** Find the area that holds a point.
+/** Find the space that holds a point.
  *
  * @param world The world
  * @param scene The scene, 0 for the default scene
  * @param p The point, in world space
- * @return Entity of the area, 0 for the outdoors
+ * @return Entity of the space, 0 for the outdoors
  */
-ecs_entity_t box_portal_area_at(
+ecs_entity_t box_portal_space_at(
     ecs_world_t *world,
     ecs_entity_t scene,
     const float *p);
@@ -363,7 +363,7 @@ void box_portal_vis_copy(
     box_portal_vis_t *dst,
     const box_portal_vis_t *src);
 
-/** Walk the areas a camera sees: the area that holds its eye, then every area behind an open
+/** Walk the spaces a camera sees: the space that holds its eye, then every space behind an open
  * portal that is in the frustum of the entry it is looked at from, with the frustum the portal
  * leaves of it.
  *
@@ -382,9 +382,9 @@ void box_portal_traverse(
 typedef struct box_portal_frozen_t {
     box_portal_camera_t camera; /**< The camera it looked from */
     box_portal_vis_t vis;   /**< What it saw, the portals open or shut as they were */
-    ecs_entity_t mover;     /**< Mover that carries the area it froze in, 0 for none */
+    ecs_entity_t mover;     /**< Mover that carries the space it froze in, 0 for none */
     mat4 frame;             /**< World transform of the mover when it froze */
-    int32_t areas;          /**< Areas of the index it indexes */
+    int32_t spaces;         /**< Spaces of the index it indexes */
     int32_t portals;        /**< Portals of the index it indexes */
 } box_portal_frozen_t;
 
@@ -411,8 +411,8 @@ void box_portal_freeze(
     const box_portal_camera_t *camera,
     const box_portal_vis_t *vis);
 
-/** Get a frozen traversal where the area it froze in is now: its camera and its planes moved
- * with the mover that carries that area since it froze, the traversal as it was when the area
+/** Get a frozen traversal where the space it froze in is now: its camera and its planes moved
+ * with the mover that carries that space since it froze, the traversal as it was when the space
  * does not move.
  *
  * @param index The index
@@ -469,7 +469,7 @@ void box_portal_occluder_corners(
  * @param origin Origin the planes are made relative to, NULL for world space
  * @param out Receives the block (vec4), appended
  * @param max vec4 the block may take at most
- * @return Whether a block was written: false for a truncated traversal, a scene without areas
+ * @return Whether a block was written: false for a truncated traversal, a scene without spaces
  * or a block that does not fit, all of which have to draw every instance
  */
 bool box_portal_block_pack(
@@ -481,7 +481,7 @@ bool box_portal_block_pack(
 
 /** Check whether a traversal sees a box of an owner, in the space of the block, exactly as the cull pass does
  * (portal_visible of cull.wgsl): it is seen when it is inside the planes of an entry of one of
- * the areas of the owner code.
+ * the spaces of the owner code.
  *
  * @param block The block box_portal_block_pack wrote
  * @param owner Owner code of the box (box_portal_owner_code), 0 for a box every view sees
@@ -495,27 +495,27 @@ bool box_portal_block_sees(
     const float *min,
     const float *max);
 
-/** Register InArea.
+/** Register InSpace.
  *
  * @param world The world
  */
 void box_portal_owners_import(
     ecs_world_t *world);
 
-/** Find the owner of an entity: the target of the InArea of the entity or of its nearest
- * ancestor that has one, or its nearest ancestor (or itself) with VisArea or VisPortal when that
+/** Find the owner of an entity: the target of the InSpace of the entity or of its nearest
+ * ancestor that has one, or its nearest ancestor (or itself) with VisSpace or VisPortal when that
  * comes first.
  *
  * @param world The world
  * @param e The entity
- * @return The area or portal entity, 0 for an entity the outdoors owns
+ * @return The space or portal entity, 0 for an entity the outdoors owns
  */
 ecs_entity_t box_portal_owner(
     const ecs_world_t *world,
     ecs_entity_t e);
 
 /** Get the owner code of an owner, which the cull pass and box_portal_block_sees take: the index
- * of its area plus one, or for a portal that of its front area plus that of its back area
+ * of its space plus one, or for a portal that of its front space plus that of its back space
  * times BOX_PORTAL_OWNER_SECOND.
  *
  * @param index The index
@@ -527,19 +527,19 @@ uint32_t box_portal_owner_code(
     const box_portal_index_t *index,
     ecs_entity_t owner);
 
-/** Check whether one of the areas of an owner code is seen.
+/** Check whether one of the spaces of an owner code is seen.
  *
  * @param owner The owner code
- * @param seen Whether each area of the index is seen, the outdoors first
- * @param count Areas of the index
- * @return Whether an area of the code is seen, true for the code 0
+ * @param seen Whether each space of the index is seen, the outdoors first
+ * @param count Spaces of the index
+ * @return Whether a space of the code is seen, true for the code 0
  */
 bool box_portal_owner_seen(
     uint32_t owner,
     const bool *seen,
     int32_t count);
 
-/** Write the owner codes of the areas and portals of a freshly built index.
+/** Write the owner codes of the spaces and portals of a freshly built index.
  *
  * @param index The index
  */
@@ -570,7 +570,7 @@ int32_t box_portal_mover_slot(
     box_portal_index_t *index,
     ecs_entity_t e);
 
-/** Keep the rest of what the movers of a freshly built index carry: copy the areas, boxes,
+/** Keep the rest of what the movers of a freshly built index carry: copy the spaces, boxes,
  * portals and occluders into the rest arrays.
  *
  * @param index The index
@@ -578,7 +578,7 @@ int32_t box_portal_mover_slot(
 void box_portal_movers_rest(
     box_portal_index_t *index);
 
-/** Place what the movers of an index carry where the movers are now: the areas' height range
+/** Place what the movers of an index carry where the movers are now: the spaces' height range
  * and box, the boxes, the portals and the occluders of every mover that moved since it was
  * last placed.
  *
@@ -589,24 +589,24 @@ void box_portal_movers_place(
     const ecs_world_t *world,
     box_portal_index_t *index);
 
-/** Bring a world point into the rest of the mover of an area: the point itself for an area
+/** Bring a world point into the rest of the mover of a space: the point itself for a space
  * whose mover is at its rest or that does not move.
  *
  * @param index The index
- * @param area Index of the area
+ * @param space Index of the space
  * @param p The point, in world space
- * @param out Receives the point at the rest of the area
- * @return Whether the mover is away from its rest: the area is then tested at its rest, in
- *         the rest areas of the index
+ * @param out Receives the point at the rest of the space
+ * @return Whether the mover is away from its rest: the space is then tested at its rest, in
+ *         the rest spaces of the index
  */
 bool box_portal_mover_to_rest(
     const box_portal_index_t *index,
-    int32_t area,
+    int32_t space,
     const float *p,
     vec3 out);
 
 /** Write the rows of the world to rest matrix of a mover, which the blocks carry so that the
- * GPU tests world points and boxes against the boxes of its areas at their rest.
+ * GPU tests world points and boxes against the boxes of its spaces at their rest.
  *
  * @param index The index
  * @param slot Slot of the mover in the movers of the index
@@ -633,7 +633,7 @@ void box_portal_rows_box(
     vec3 out_center,
     vec3 out_extent);
 
-/** Register the system that gives every PortalActor the area that holds it as its owner.
+/** Register the system that gives every PortalActor the space that holds it as its owner.
  *
  * @param world The world
  */
@@ -647,7 +647,7 @@ void box_portal_actors_import(
 void box_portal_sensors_import(
     ecs_world_t *world);
 
-/** Register the system that gives each area without an outline the outline of its floor.
+/** Register the system that gives each space without an outline the outline of its floor.
  *
  * @param world The world
  */
@@ -655,7 +655,7 @@ void box_portal_shapes_import(
     ecs_world_t *world);
 
 /** Register the portal command that prints the portal options and the traversal of a view, and
- * its subcommands portal.cull, freeze, lines, areas, occluders, tree and status.
+ * its subcommands portal.cull, freeze, lines, spaces, occluders, tree and status.
  *
  * @param world The world
  */

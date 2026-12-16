@@ -4,15 +4,15 @@
  * the region of the innermost portal entry it is seen through, and water draws only in the
  * pixels of outdoor entries.
  *
- * Every area a traversal sees gets a region, the area of the eye region 0: the first entry of an
- * area that marks its opening gives it a region, its later entries reuse it. An entry whose eye
- * stands in its opening, or one past the last region, keeps the region of its parent; an area
+ * Every space a traversal sees gets a region, the space of the eye region 0: the first entry of an
+ * space that marks its opening gives it a region, its later entries reuse it. An entry whose eye
+ * stands in its opening, or one past the last region, keeps the region of its parent; a space
  * reached through openings the eye stands in keeps region 0 in all its entries. A region
  * is wet when an entry in it is the outdoors and sees more than the sky; every other region
  * carries BOX_RENDER_STENCIL_DRY.
  *
  * Marks come parents first and siblings nearest first, so a far portal never marks the pixels
- * of a near doorway; the passes draw the batches of an area (box_render_portal_region_t) after
+ * of a near doorway; the passes draw the batches of a space (box_render_portal_region_t) after
  * the marks of its level, only where the stencil holds its region.
  */
 

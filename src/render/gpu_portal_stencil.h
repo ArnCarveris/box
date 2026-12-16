@@ -1,15 +1,15 @@
 /**
  * @file render/gpu_portal_stencil.h
  * @brief Portal marks of the webgpu backend: the stencil of a view gets the region of the
- * area seen in each pixel, so a batch of an area draws only through the portals of the area.
+ * space seen in each pixel, so a batch of a space draws only through the portals of the space.
  *
  * Each mark (box_render_portal_mark_t) draws its clipped portal three times, as the
  * portal-room demo of WebGPU-Entities does:
  * - A: where the opaque depth is not in front of it and the stencil holds the region in front
  *   of it, invert BOX_RENDER_STENCIL_MARK.
  * - B: where the mark bit is set, replace the region bits with the region behind it and reset
- *   the depth to the far plane, so what the areas in front left behind the portal (terrain
- *   over a room dug under it) hides nothing of the area behind it.
+ *   the depth to the far plane, so what the spaces in front left behind the portal (terrain
+ *   over a room dug under it) hides nothing of the space behind it.
  * - C: where the mark bit is set, clear it.
  */
 
@@ -52,11 +52,11 @@ void box_gpu_portal_stencil_upload(
 /** How the draws of a batch test the portal regions of the stencil of a view */
 typedef struct box_gpu_portal_test_t {
     uint32_t levels;        /**< Bit per level the batch draws in, the same draws again in
-                             *   each; 0 when the view sees none of its areas, so it does not
+                             *   each; 0 when the view sees none of its spaces, so it does not
                              *   draw */
     bool tested;            /**< Its draws pass only where the stencil holds the region of its
-                             *   area: Equal under BOX_RENDER_STENCIL_REGION */
-    uint32_t ref;           /**< Stencil reference of its draws: the region of its area when
+                             *   space: Equal under BOX_RENDER_STENCIL_REGION */
+    uint32_t ref;           /**< Stencil reference of its draws: the region of its space when
                              *   tested, else 0, which the dry test of water compares to */
 } box_gpu_portal_test_t;
 
@@ -101,14 +101,14 @@ int32_t box_gpu_portal_stencil_levels(
 
 /** Get how the draws of an owner code test the stencil of a view.
  *
- * Without portal regions, or for code 0, a batch draws untested in level 0. A batch of one area
- * draws in each level of the area, tested unless it is seen in more than one region, then once
+ * Without portal regions, or for code 0, a batch draws untested in level 0. A batch of one space
+ * draws in each level of the space, tested unless it is seen in more than one region, then once
  * in the nearest of its levels. A batch of a portal draws untested in each level of its two
- * areas, so a mark of a later level that resets the depth behind it does not wipe it.
+ * spaces, so a mark of a later level that resets the depth behind it does not wipe it.
  *
  * @param packet The packet
  * @param v The view
- * @param owner Owner code of the batch (box_render_batch_t.area)
+ * @param owner Owner code of the batch (box_render_batch_t.space)
  * @return Its levels, whether it is tested and its stencil reference
  */
 box_gpu_portal_test_t box_gpu_portal_stencil_test(

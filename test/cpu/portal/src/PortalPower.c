@@ -1,24 +1,24 @@
 /**
  * @file PortalPower.c
- * @brief The power of test/assets/portal/power.flecs on two areas, two generator units and four
- * lamps: a tripped breaker darkens the lamps of its area but not an emergency lamp, stopping all
- * the units darkens every area, one unit is enough, and starting a unit lights the areas again.
+ * @brief The power of test/assets/portal/power.flecs on two spaces, two generator units and four
+ * lamps: a tripped breaker darkens the lamps of its space but not an emergency lamp, stopping all
+ * the units darkens every space, one unit is enough, and starting a unit lights the spaces again.
  */
 
 #include "screen_test.h"
 
-/** Two areas, a hall with a lamp and a red beacon and a vault that stays on (essential), a lamp
- * outside of any area, and two units of 60 kW for a demand of 50 kW. */
+/** Two spaces, a hall with a lamp and a red beacon and a vault that stays on (essential), a lamp
+ * outside of any space, and two units of 60 kW for a demand of 50 kW. */
 #define POWER_SCENE \
     "hall { PortalBreaker: {demand: 20} }\n" \
     "vault { PortalBreaker: {demand: 30, essential: true} }\n" \
     "g1 { PortalGenerator: {running: true, rpm: 1500, coolant: 78, fuel: 0.8, capacity: 60} }\n" \
     "g2 { PortalGenerator: {running: true, rpm: 1500, coolant: 78, fuel: 0.8, capacity: 60} }\n" \
-    "PortalGrid grid(areas: [hall, vault], units: [g1, g2])\n" \
+    "PortalGrid grid(spaces: [hall, vault], units: [g1, g2])\n" \
     "lamps {\n" \
-    "  hall_lamp { PortalLamp: {area: hall, intensity: 10, range: 6} }\n" \
-    "  hall_beacon { PortalLamp: {area: hall, intensity: 4, range: 3, emergency: true} }\n" \
-    "  vault_lamp { PortalLamp: {area: vault, intensity: 8, range: 6} }\n" \
+    "  hall_lamp { PortalLamp: {space: hall, intensity: 10, range: 6} }\n" \
+    "  hall_beacon { PortalLamp: {space: hall, intensity: 4, range: 3, emergency: true} }\n" \
+    "  vault_lamp { PortalLamp: {space: vault, intensity: 8, range: 6} }\n" \
     "  yard_lamp { PortalLamp: {intensity: 5, range: 6} }\n" \
     "}\n"
 
@@ -96,7 +96,7 @@ void PortalPower_lit_at_start(void) {
     ecs_fini(world);
 }
 
-void PortalPower_tripped_breaker_darkens_area(void) {
+void PortalPower_tripped_breaker_darkens_space(void) {
     ecs_world_t *world = power_world();
 
     screen_set(world, "hall", "PortalBreaker", "off", true);
@@ -109,7 +109,7 @@ void PortalPower_tripped_breaker_darkens_area(void) {
     test_flt(power_intensity(world, "vault_lamp"), 8);
     test_flt(power_intensity(world, "yard_lamp"), 5);
 
-    /* The area draws nothing while it is off */
+    /* The space draws nothing while it is off */
     test_flt(screen_get(world, "grid", "PortalPowerStatus", "demand"), 30);
 
     screen_set(world, "hall", "PortalBreaker", "off", false);
