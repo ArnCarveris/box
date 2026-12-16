@@ -157,6 +157,17 @@ python3 tools/publish etc/scenes/castle              # boxweb (release, embeds a
   `Module.cwrap('box_command_web_run', 'string', ['string'])`. The fps cap skips animation
   frames instead of sleeping. No process CPU time, so CPU budget pacing does nothing.
 
+## Publishing a game
+
+Run `python3 tools/publish etc/scenes/medieval_town` from the Box root. The publisher
+checks that `../../SanderMertens.github.io` is clean, switches to its local `master`
+branch, rebuilds the shared engine and replaces the game's published assets. Use
+`--no-engine` to keep the site's engine or `--no-build` to reuse the last web build.
+
+The publisher omits caches for absent scripts and caches whose stored hash no longer
+matches the script. It leaves the source caches in Box untouched. It commits the game
+and any engine changes together, skips an empty commit and never pushes.
+
 ## Browser checks (`test/integration/web`)
 
 Each `<check>.mjs` serves the built page on a free localhost port, opens `<check>.flecs` via
