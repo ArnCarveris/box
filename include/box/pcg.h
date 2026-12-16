@@ -699,6 +699,16 @@ bool box_pcg_pick_instance(
     uint64_t *id,
     double *distance);
 
+bool box_pcg_pick_instance_except(
+    const ecs_world_t *world,
+    const double origin[3],
+    const float dir[3],
+    double max_distance,
+    ecs_entity_t ignore,
+    ecs_entity_t *area,
+    uint64_t *id,
+    double *distance);
+
 /** Make an instance a pcg.Area placed on the GPU an entity that stays while its tile is in the
  * rings, as when it is selected or edited: what is set on it is an override.
  *

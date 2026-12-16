@@ -114,7 +114,7 @@ bool box_pick_ground(
         out->valid = true;
         out->entity = hit.entity;
         glm_vec3_copy(hit.point, out->point);
-        if (box_pick_mesh(world, ps->state, hit.entity, ray.origin, ray.dir, &t, uv, &mh) &&
+        if (box_pick_mesh(world, ps->state, hit.entity, &ray, &t, uv, &mh) &&
             glm_vec3_norm(mh.normal) > 0)
         {
             mat4 m, inv;

@@ -466,6 +466,7 @@ static void box_cuts_update(ecs_iter_t *it)
         qsort(a, n, sizeof(*a), box_cut_compare);
     }
     ecs_vec_clear(&table->data);
+    ecs_vec_clear(&table->sources);
     box_cut_append(&table->data, 1);
     for (int i = 0; i < ecs_vec_count(&table->masks); i++) {
         ecs_vec_get_t(&table->masks, box_cut_mask_t, i)->layer = 0;
@@ -534,6 +535,8 @@ static void box_cuts_update(ecs_iter_t *it)
                 glm_vec3_copy(ECS_CONST_CAST(float *, record[3]), bounds[0]);
                 glm_vec3_copy(ECS_CONST_CAST(float *, record[4]), bounds[1]);
                 bounds[0][3] = first + a[k].first;
+                bounds[1][3] = ecs_vec_count(&table->sources);
+                *ecs_vec_append_t(NULL, &table->sources, ecs_entity_t) = a[k].source;
                 count++;
             }
         }
@@ -575,6 +578,7 @@ static void box_cut_import(ecs_world_t *w)
     box_owned_hooks(w, BoxCutTable, BOX_OWNED_VEC(BoxCutTable, data, vec4),
         BOX_OWNED_VEC(BoxCutTable, watched, ecs_entity_t),
         BOX_OWNED_VEC(BoxCutTable, targets, ecs_entity_t),
+        BOX_OWNED_VEC(BoxCutTable, sources, ecs_entity_t),
         BOX_OWNED_VEC(BoxCutTable, masks, box_cut_mask_t));
     ecs_singleton_set(w, BoxCutTable, { .dirty = true });
     ecs_id_t inputs[] = { ecs_id(Cutout), ecs_id(Courses), ecs_id(Tiles), ecs_id(ShapeMesh),

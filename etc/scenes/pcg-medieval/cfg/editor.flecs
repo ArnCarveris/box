@@ -17,17 +17,19 @@ using box.types
 
 struct EditItem(path: string, kind: entity, value: string, position: string, rotation: string, curve: string, sections: string)
 struct EditSnapshot(path: string, items: EditItem[])
+struct PlacementKinds(types: entity[])
+struct PlacementTool(kind: entity, value: string, mounted_value: string, spline: bool, facade: bool, sockets: bool, needs_host: bool, roof_kind: entity, terrain: bool, snap: bool, single: bool)
+struct Placement(tool: entity, parent: entity, kind: entity, value: string, point: vec3, socket: entity)
 struct Workbench(tool: entity, selected: entity, preview: entity, roof_menu: bool, mode: entity, point: i32, insert: bool, hidden: bool, walking: bool, undo: EditSnapshot[], redo: EditSnapshot[])
 struct Handle(axis: i32, point: i32)
 
 ground { village {} }
-editor { Workbench: {point: -1} }
+editor { Workbench: {point: -1}; Placement: {}; PlacementKinds: {} }
 
 fn edit_type(e: entity) -> entity {
   mut result: entity = 0
   if e != 0 && reflect.alive(e) {
-    const kinds: entity[] = [Gable, EntryDoor, Window, Dormer, Chimney, Road, River, Fence, Rampart, FlowerBed, Lantern, Ivy, Terrace, Tree]
-    for k in kinds {
+    for k in editor[PlacementKinds].types {
       if e.has(k) {
         result = k
       }
@@ -83,7 +85,7 @@ fn edit_snapshot(path: string) -> EditSnapshot {
   for object in objects {
     saved.items.push(edit_save(object))
     for child in shell.commands.core.ls(object) {
-      if edit_type(child) != 0 {
+      if child != editor[Workbench].preview && edit_type(child) != 0 {
         saved.items.push(edit_save(child))
       }
     }
@@ -192,6 +194,15 @@ fn edit_path(e: entity, i: i32, p: vec3, op: i32) {
   e[Path3D] = line
 }
 
+fn window_at_grade(window: Window, y: f32, g: Gable) -> bool {
+  clamp(y, 0, g.height - 0.45) <= window.tall / 2 + g.grade + 0.11
+}
+
+fn window_door(window: Window) -> EntryDoor {
+  {side: window.side, u: window.u, wide: max(0.76, window.wide), auto: window.auto,
+    style: window.style, inset: window.inset, id: window.id}
+}
+
 fn edit_on_host(e: entity, p: vec3) {
   const host = e.parent()
   const g = host[Gable]
@@ -201,12 +212,22 @@ fn edit_on_host(e: entity, p: vec3) {
   const z = (sin(a) * (p.x - pos.x) + cos(a) * (p.z - pos.z)) * 2 / g.depth
   const side: i32 = abs(z) > abs(x) ? (z > 0 ? 0 : 2) : (x > 0 ? 1 : 3)
   const t = side == 0 ? x : side == 1 ? -z : side == 2 ? -x : z
-  const u = g.round ? (atan2(x, z) / (2 * PI) + 1) % 1 : clamp((t + 1) * 0.5, 0.05, 0.95)
+  const u: f32 = g.round ? (atan2(x, z) / (2 * PI) + 1) % 1 : clamp((t + 1) * 0.5, 0.05, 0.95)
   if e.has(Lantern) || e.has(Ivy) {
-    const t = edit_type(e)
-    reflect.set(e, t, "side", "{side}")
-    reflect.set(e, t, "u", "{u}")
-    reflect.set(e, t, "y", "{clamp(p.y - pos.y, 0.15, g.height - 0.2)}")
+    const y: f32 = clamp(p.y - pos.y, 0.15, g.height - 0.2)
+    if e.has(Lantern) {
+      mut mount = e[Lantern]
+      if mount.side != side || mount.u != u || mount.y != y {
+        mount.side = side; mount.u = u; mount.y = y
+        e[Lantern] = mount
+      }
+    } else {
+      mut mount = e[Ivy]
+      if mount.side != side || mount.u != u || mount.y != y {
+        mount.side = side; mount.u = u; mount.y = y
+        e[Ivy] = mount
+      }
+    }
   } else if e.has(EntryDoor) {
     mut req = e[EntryDoor]
     req.side = side
@@ -218,8 +239,8 @@ fn edit_on_host(e: entity, p: vec3) {
     req.side = side
     req.u = u
     req.y = clamp(p.y - pos.y, 0, g.height - 0.45)
-    if req.y <= req.tall / 2 + g.grade + 0.11 {
-      const door: EntryDoor = {side: side, u: u, wide: max(0.76, req.wide), auto: req.auto, style: req.style, inset: req.inset, id: req.id}
+    if window_at_grade(req, req.y, g) {
+      const door = window_door(req)
       shell.commands.core.rm(e, Window)
       shell.commands.core.add(e, EntryDoor)
       e[EntryDoor] = door
@@ -237,19 +258,27 @@ fn edit_on_host(e: entity, p: vec3) {
 
 tools {
   select { Action: {description: "Select"} }
-  house { Action: {description: "House"} }
-  tower { Action: {description: "Tower"} }
-  path { Action: {description: "Path"} }
-  wall { Action: {description: "Wall"} }
-  fence { Action: {description: "Fence"} }
-  river { Action: {description: "River"} }
-  hill { Action: {description: "Hill"} }
-  door { Action: {description: "Door"} }
-  window { Action: {description: "Window"} }
-  chimney { Action: {description: "Chimney"} }
-  lantern { Action: {description: "Lantern"} }
-  ivy { Action: {description: "Ivy"} }
-  flowers { Action: {description: "Flowers"} }
+  house {
+    Action: {description: "House"}
+    const building: Gable = {footprint: pcg.rect(4.25, 3.65), width: 4.25, depth: 3.65, height: 2.86, rise: 1.32, finish: brick, bays: true}
+    PlacementTool: {kind: Gable, value: "{building}", terrain: true, snap: true, single: true}
+  }
+  tower {
+    Action: {description: "Tower"}
+    const building: Gable = {footprint: pcg.rect(3.05, 3.05), width: 3.05, depth: 3.05, height: 4.37, rise: 2.47, tower: true, round: true, masonry: true, form: RoofHip, finish: brick, bays: true}
+    PlacementTool: {kind: Gable, value: "{building}", terrain: true, snap: true, single: true}
+  }
+  path { Action: {description: "Path"}; PlacementTool: {kind: Road, spline: true, value: "\{width: 1.25}"} }
+  wall { Action: {description: "Wall"}; PlacementTool: {kind: Rampart, spline: true, value: "\{width: 0.44}"} }
+  fence { Action: {description: "Fence"}; PlacementTool: {kind: Fence, spline: true, value: "\{width: 0.25}"} }
+  river { Action: {description: "River"}; PlacementTool: {kind: River, spline: true, value: "\{width: 3.05}"} }
+  hill { Action: {description: "Hill"}; PlacementTool: {kind: Terrace} }
+  door { Action: {description: "Door"}; PlacementTool: {kind: EntryDoor, facade: true, sockets: true, needs_host: true, value: "\{inset: 0.12}"} }
+  window { Action: {description: "Window"}; PlacementTool: {kind: Window, facade: true, needs_host: true, roof_kind: Dormer} }
+  chimney { Action: {description: "Chimney"}; PlacementTool: {kind: Chimney, facade: true, needs_host: true} }
+  lantern { Action: {description: "Lantern"}; PlacementTool: {kind: Lantern, facade: true, mounted_value: "\{mounted: true}"} }
+  ivy { Action: {description: "Ivy"}; PlacementTool: {kind: Ivy, facade: true, mounted_value: "\{mounted: true}"} }
+  flowers { Action: {description: "Flowers"}; PlacementTool: {kind: FlowerBed} }
   erase { Action: {description: "Erase"} }
   undo { Action: {description: "Undo"}; Binding: {key: Z, ctrl: true}; mac { Binding: {key: Z, meta: true} } }
   redo { Action: {description: "Redo"}; Binding: {key: Z, ctrl: true, shift: true}; mac { Binding: {key: Z, meta: true, shift: true} } }
@@ -312,7 +341,7 @@ tools {
   back { Action: {description: "Back"}; Binding: {key: S} }
   left { Action: {description: "Left"}; Binding: {key: A} }
   right { Action: {description: "Right"}; Binding: {key: D} }
-  tree { Action: {description: "Tree"} }
+  tree { Action: {description: "Tree"}; PlacementTool: {kind: Tree, terrain: true} }
 }
 
 fn edit_resize(e: entity, w: f32, d: f32) {
@@ -323,91 +352,52 @@ fn edit_resize(e: entity, w: f32, d: f32) {
   e[Gable] = g
 }
 
-fn edit_attachment(tool: entity) -> bool {
-  tool == tools.door || tool == tools.window || tool == tools.chimney
-}
-
-fn edit_host(tool: entity, hit: entity, p: vec3) -> entity {
-  mut host = edit_owner(hit)
-  if host != 0 && host.parent() != ground.village { host = host.parent() }
-  if tool == tools.door && (host == 0 || !host.has(Gable)) && pcg.nearest(Road, p, 0.08).entity != 0 {
-    host = pcg.nearest(Rampart, p, 0.16).entity
-  }
-  host != 0 && (host.has(Gable) || (tool == tools.door && host.has(Rampart))) ? host : 0
-}
-
-fn edit_building(e: entity, tool: entity) {
-  const tower = tool == tools.tower
-  const w = tower ? 3.05 : 4.25
-  const d = tower ? 3.05 : 3.65
-  const g: Gable = {footprint: pcg.rect(w, d), width: w, depth: d, height: tower ? 4.37 : 2.86,
-    rise: tower ? 2.47 : 1.32, tower: tower, round: tower, masonry: tower, form: tower ? RoofHip : RoofGable, finish: brick, bays: true}
-  shell.commands.core.add(e, Gable)
-  e[Gable] = g
-}
-
-fn edit_create(tool: entity, hit: entity, p: vec3) -> entity {
-  const attachment = edit_attachment(tool)
-  const mounting = tool == tools.lantern || tool == tools.ivy
-  const host = attachment || mounting ? edit_host(tool, hit, p) : 0
-  const parent = attachment || (mounting && host != 0) ? host : ground.village
-  mut e: entity = 0
-  if tool == tools.door && parent != 0 && parent.has(Rampart) {
-    const road = pcg.nearest(Road, p, 1.5)
-    if road.entity != 0 {
-      edit_begin(parent.path())
-      mut gates = parent[Rampart].gates
-      mut found = false
-      for gate in gates { if gate == road.entity { found = true } }
-      if !found { gates.push(road.entity) }
-      parent[Rampart].gates = gates
-    }
-  } else if !attachment || (parent != 0 && parent.has(Gable)) {
-    const name = reflect.unique_name(parent, "placed")
-    const path = "{parent.path()}.{name}"
-    edit_begin(path)
-    e = shell.commands.core.new(path)
-    if mounting && host != 0 {
-      shell.commands.core.set(e, tool == tools.lantern ? Lantern : Ivy, "\{mounted: true}")
-      edit_on_host(e, p)
-    } else if attachment {
-      if tool == tools.door {
-        shell.commands.core.set(e, EntryDoor, "\{inset: 0.12}")
-      } else if tool == tools.chimney {
-        shell.commands.core.set(e, Chimney, "\{}")
-      } else if p.y > parent[Position].y + parent[Gable].height || hit.has(Roof) {
-        shell.commands.core.set(e, Dormer, "\{}")
-      } else {
-        shell.commands.core.set(e, Window, "\{}")
-      }
-      edit_on_host(e, p)
-    } else {
-      shell.commands.core.add(e, Position)
-      shell.commands.core.add(e, Rotation)
-      if tool == tools.path || tool == tools.wall || tool == tools.fence || tool == tools.river {
-        const line: Path3D = {start: {p.x, 0, p.z}, segments: [{kind: PathCentripetal, end: {p.x + 0.15, 0, p.z}}]}
-        shell.commands.core.add(e, Path3D)
-        e[Path3D] = line
-        shell.commands.core.set(e, PathPoints, "\{points: [\{}, \{}]}")
-        if tool == tools.path { shell.commands.core.set(e, Road, "\{width: 1.25}") }
-        if tool == tools.wall { shell.commands.core.set(e, Rampart, "\{width: 0.44}") }
-        if tool == tools.fence { shell.commands.core.set(e, Fence, "\{width: 0.25}") }
-        if tool == tools.river { shell.commands.core.set(e, River, "\{width: 3.05}") }
-      } else {
-        e[Position] = {p.x, 0, p.z}
-        if tool == tools.house || tool == tools.tower {
-          edit_building(e, tool)
+fn placement_target(tool: entity, hit: entity, surface: vec3, ground_point: vec3, on_board: bool) -> Placement {
+  const spec = tool[PlacementTool]
+  mut target: Placement = {tool: tool, kind: spec.kind, value: spec.value, point: ground_point}
+  if on_board && !spec.needs_host { target.parent = ground.village }
+  if spec.facade {
+    mut host = edit_owner(hit)
+    if host != 0 && host.parent() != ground.village { host = host.parent() }
+    if host != 0 && host.has(Gable) {
+      target.parent = host
+      target.point = surface
+      if spec.roof_kind != 0 && (hit.has(Roof) || surface.y > host[Position].y + host[Gable].height) {
+        target.kind = spec.roof_kind
+      } else if spec.kind == Window {
+        const window: Window = {}
+        if window_at_grade(window, surface.y - host[Position].y, host[Gable]) {
+          target.kind = EntryDoor
+          target.value = "{window_door(window)}"
         }
-        if tool == tools.hill { shell.commands.core.set(e, Terrace, "\{}") }
-        if tool == tools.tree { shell.commands.core.set(e, Tree, "\{}") }
-        if tool == tools.flowers { shell.commands.core.set(e, FlowerBed, "\{}") }
-        if tool == tools.lantern { shell.commands.core.set(e, Lantern, "\{}") }
-        if tool == tools.ivy { shell.commands.core.set(e, Ivy, "\{}") }
+      }
+      if spec.mounted_value != "" { target.value = spec.mounted_value }
+    }
+  }
+  if spec.sockets && target.parent == 0 && hit != 0 {
+    mut distance: f32 = 1000000
+    for row in shell.commands.core.query("PlacementSocket") {
+      const socket = row.entity[PlacementSocket]
+      if socket.accepts == spec.kind && !socket.occupied {
+        const pose = box.transform.world(row.entity)
+        const basis = pose.basis.v
+        const dx = surface.x - pose.position.x
+        const dz = surface.z - pose.position.z
+        const y = surface.y - pose.position.y
+        const x = dx*basis[0] + dz*basis[2]
+        const z = dx*basis[6] + dz*basis[8]
+        const d = x*x + z*z
+        if d < distance && abs(x) <= socket.width / 2 + 0.1 && abs(z) <= socket.depth / 2 + 0.18 && y >= -0.18 && y <= socket.height + 0.18 {
+          target.parent = socket.owner
+          target.kind = socket.kind
+          target.value = socket.value
+          target.socket = row.entity
+          distance = d
+        }
       }
     }
   }
-  edit_select(e)
-  e
+  target
 }
 
 fn edit_turn(e: entity, angle: f32) {
@@ -1169,7 +1159,7 @@ fn edit_view_span(p: vec3) -> f32 {
 
 template EditGizmo {
   const state = editor[Workbench]
-  const e = state.selected
+  const e = state.preview != 0 ? (state.preview.has(Path3D) ? state.preview : 0) : state.selected
   if e != 0 && reflect.alive(e) && !state.hidden {
     if e.has(Path3D) {
       const pose = box.transform.world(e)
@@ -1202,14 +1192,17 @@ template EditGizmo {
       Position: {pos.x, pos.y, pos.z}
       Rotation: {0, edit_facing(e), 0}
       Scale: {r, r, r}
-      if root && state.mode == tools.turn {
+      if root && state.mode != tools.scale {
         ring {
+          Position: {}
           Handle: {axis: 4, point: -1}
-          Torus: {radius: 0.9, tube: 0.028}
+          Torus: {segments: 80, rings: 8, radius: 0.9, tube: 0.036}
           Rgb: {255, 193, 62}
         }
-      } else {
+      }
+      if !root || state.mode != tools.turn {
         center {
+          Position: {}
           Handle: {axis: 0, point: -1}
           Box: {0.13, 0.13, 0.13}
           Rgb: {255, 217, 116}
@@ -1327,31 +1320,93 @@ fn edit_align(e: entity, axis: i32, x: f32, z: f32) {
 
 fn edit_cancel_preview() {
   const e = editor[Workbench].preview
+  const target = editor[Placement]
   if e != 0 {
     const none: entity = 0
     editor[Workbench].preview = none
-    if reflect.alive(e) { shell.commands.core.rm(e) }
+    if reflect.alive(e) {
+      if target.socket != 0 {
+        shell.commands.core.rm(e, Opacity)
+        shell.commands.core.rm(e, target.kind)
+      } else { shell.commands.core.rm(e) }
+    }
   }
+  editor[Placement] = {}
 }
 
-fn edit_preview(tool: entity, p: vec3, snap: bool) -> entity {
+fn edit_stage(target: Placement, snap: bool) -> entity {
+  const spec = target.tool[PlacementTool]
+  const previous = editor[Placement]
   mut e = editor[Workbench].preview
-  if e != 0 && e[Gable].tower != (tool == tools.tower) {
+  if e != 0 && (!reflect.alive(e) || previous.tool != target.tool || previous.parent != target.parent ||
+      previous.kind != target.kind || previous.socket != target.socket) {
     edit_cancel_preview()
     e = editor[Workbench].preview
   }
-  if e == 0 {
-    const name = reflect.unique_name(ground.village, "placed")
-    e = shell.commands.core.new("ground.village.{name}")
-    shell.commands.core.add(e, Position)
-    shell.commands.core.add(e, Rotation)
-    edit_building(e, tool)
+  const fresh = e == 0
+  const p = target.point
+  const moved = fresh || previous.point.x != p.x || previous.point.y != p.y || previous.point.z != p.z
+  if fresh {
+    e = target.socket
+    if e == 0 {
+      mut kinds = editor[PlacementKinds].types
+      if !kinds.contains(target.kind) {
+        kinds.push(target.kind)
+        editor[PlacementKinds].types = kinds
+      }
+      const name = reflect.unique_name(target.parent, "placed")
+      e = shell.commands.core.new("{target.parent.path()}.{name}")
+      if target.parent == ground.village {
+        shell.commands.core.add(e, Position)
+        shell.commands.core.add(e, Rotation)
+      }
+    }
+    if spec.spline {
+      shell.commands.core.add(e, Path3D)
+      shell.commands.core.set(e, PathPoints, "\{points: [\{}, \{}]}")
+    }
     shell.commands.core.set(e, Opacity, "\{0.64}")
     editor[Workbench].preview = e
   }
-  if e[Position].y != p.y { e[Position].y = p.y }
-  if snap { edit_align(e, 0, p.x, p.z) }
-  else { e[Position] = {p.x, p.y, p.z} }
+  if moved && spec.spline {
+    e[Path3D] = {start: p, segments: [{kind: PathCentripetal, end: {p.x + 0.85, p.y, p.z}}]}
+  } else if moved && target.parent == ground.village {
+    e[Position] = {p.x, p.y, p.z}
+  }
+  if fresh { shell.commands.core.set(e, target.kind, target.value == "" ? "\{}" : target.value) }
+  if moved && target.parent != ground.village && target.socket == 0 { edit_on_host(e, p) }
+  if spec.snap {
+    if snap { edit_align(e, 0, p.x, p.z) }
+    else if e[Position].x != p.x || e[Position].z != p.z { e[Position] = {p.x, p.y, p.z} }
+  }
+  if moved { editor[Placement] = target }
+  e
+}
+
+fn edit_commit() -> entity {
+  const target = editor[Placement]
+  const e = editor[Workbench].preview
+  const none: entity = 0
+  const owner = target.socket != 0 ? target.parent : e
+  edit_begin(owner.path())
+  shell.commands.core.rm(e, Opacity)
+  editor[Workbench].preview = none
+  editor[Placement] = {}
+  if target.socket != 0 {
+    const socket = e[PlacementSocket]
+    reflect.set(owner, socket.write_type, socket.member, socket.write_value)
+  }
+  edit_select(owner)
+  owner
+}
+
+fn edit_create(tool: entity, hit: entity, p: vec3) -> entity {
+  const target = placement_target(tool, hit, p, p, true)
+  mut e: entity = 0
+  if target.parent != 0 {
+    const staged = edit_stage(target, false)
+    e = edit_commit()
+  }
   e
 }
 
@@ -1423,8 +1478,17 @@ fn edit_drag(e: entity, axis: i32, p: vec3, dx: f32, dz: f32, dy: f32, angle: f3
 }
 
 async {
-  const palette: entity[] = [tools.select, tools.house, tools.tower, tools.tree, tools.path, tools.wall,
-    tools.fence, tools.river, tools.hill, tools.door, tools.window, tools.chimney, tools.lantern, tools.ivy, tools.flowers, tools.erase]
+  mut palette: entity[] = [tools.select, tools.erase]
+  mut kinds: entity[] = []
+  for tool in shell.commands.core.ls(tools) {
+    if tool.has(PlacementTool) {
+      palette.push(tool)
+      const spec = tool[PlacementTool]
+      if !kinds.contains(spec.kind) { kinds.push(spec.kind) }
+      if spec.roof_kind != 0 && !kinds.contains(spec.roof_kind) { kinds.push(spec.roof_kind) }
+    }
+  }
+  editor[PlacementKinds].types = kinds
   const actions: entity[] = [tools.hide, tools.clear, tools.undo, tools.redo, tools.cancel, tools.walk, tools.project,
     tools.move, tools.turn, tools.scale, tools.delete, tools.removeKey, tools.insert, tools.remove, tools.close,
     tools.defaultHeight, tools.defaultWidth, tools.flatten, tools.resetWidths, tools.rotateLeft, tools.rotateRight,
@@ -1449,6 +1513,8 @@ async {
     for tool in palette {
       if tool[ActionState].pressed {
         edit_cancel_preview()
+        drag = false
+        drawing = false
         edit_select(0)
         editor[Workbench].tool = tool
       }
@@ -1456,6 +1522,8 @@ async {
     for action in actions {
       if action[ActionState].pressed && !(editor[Workbench].walking && (action == tools.rotateLeft || action == tools.rotateRight)) {
         edit_cancel_preview()
+        drag = false
+        drawing = false
         edit_button(action)
       }
     }
@@ -1464,7 +1532,7 @@ async {
     const state = editor[Workbench]
     if PickStatus[PickStatus].handler == 0 || drag {
       const pos = Input[Input].mouse.position
-      const hit = box.picking.pick(view, pos.x, pos.y)
+      const hit = box.picking.pick(view, pos.x, pos.y, state.preview)
       const d = -hit.origin.y / min(-0.001, hit.dir.y)
       const p: vec3 = {hit.origin.x + d * hit.dir.x, 0, hit.origin.z + d * hit.dir.z}
       const shift = tools.shift[ActionState].down
@@ -1472,29 +1540,31 @@ async {
       const select = tool == 0 || tool == tools.select
       const overlay = box.picking.pick(guides.layer, pos.x, pos.y)
       const handle = select && overlay.entity != 0 && overlay.entity.has(Handle)
-      const attached = edit_attachment(tool)
+      const placing = tool != 0 && tool.has(PlacementTool)
       const plane = hit.valid && hit.dir.y < -0.001 && d >= 0
       mut owner: entity = 0
       if select || tool == tools.erase {
         owner = edit_owner(hit.entity)
         if owner == 0 && plane && !handle { owner = edit_nearest(p) }
       }
-      const building = tool == tools.house || tool == tools.tower
-      const terrainHit: vec4 = building ? box.terrain.ray_hit(ground, hit.origin, hit.dir) : {}
-      const board = ground[box.terrain.Terrain]
-      const onBoard = terrainHit.w != 0 || (plane && abs(p.x) <= board.extent && abs(p.z) <= board.extent_z)
-      const buildingPoint: vec3 = terrainHit.w != 0 ? {terrainHit.x, terrainHit.z, terrainHit.y} : p
-      if building && onBoard && !state.hidden && !state.walking && !drag {
-        edit_preview(tool, buildingPoint, !shift)
-      } else if state.preview != 0 { edit_cancel_preview() }
-      const valid = select || (tool == tools.erase ? owner != 0 :
-        (attached ? edit_host(tool, hit.entity, hit.point) != 0 : building ? onBoard && !state.hidden && !state.walking : plane))
+      mut target: Placement = {}
+      if placing && !state.hidden && !state.walking && !drag {
+        const terrain: vec4 = tool[PlacementTool].terrain ? box.terrain.ray_hit(ground, hit.origin, hit.dir) : {}
+        const board = ground[box.terrain.Terrain]
+        const onBoard = terrain.w != 0 || (plane && abs(p.x) <= board.extent && abs(p.z) <= board.extent_z)
+        const at: vec3 = terrain.w != 0 ? {terrain.x, terrain.z, terrain.y} : p
+        target = placement_target(tool, hit.entity, hit.point, at, onBoard)
+      }
+      if target.parent != 0 {
+        edit_stage(target, !shift)
+      } else if !drawing && state.preview != 0 { edit_cancel_preview() }
+      const valid = select || (tool == tools.erase ? owner != 0 : target.parent != 0)
       if mouse.pressed && valid {
         const time = box.app.Status[box.app.Status].elapsed
         axis = handle ? overlay.entity[Handle].axis : 0
         if tool == tools.erase {
           if owner != 0 { edit_select(owner); edit_remove(owner) }
-        } else if state.selected != 0 && state.selected.has(Path3D) && (state.insert || (owner == state.selected && time - clicked < 0.32)) {
+        } else if select && state.selected != 0 && state.selected.has(Path3D) && (state.insert || (owner == state.selected && time - clicked < 0.32)) {
           edit_insert(state.selected, p)
         } else if select {
           if handle {
@@ -1518,24 +1588,19 @@ async {
             start_distance = distance
             grab = box.picking.ray_plane(hit.origin, hit.dir, origin, {0, 1, 0}).point
           }
-        } else if building {
-          const e = editor[Workbench].preview
-          edit_begin(e.path())
-          shell.commands.core.rm(e, Opacity)
-          const none: entity = 0
-          editor[Workbench].preview = none
-          editor[Workbench].tool = tools.select
-          edit_select(e)
         } else {
-          const created = edit_create(tool, hit.entity, attached || ((tool == tools.lantern || tool == tools.ivy) && edit_owner(hit.entity) != 0) ? hit.point : p)
-          drawing = created != 0 && created.has(Path3D)
+          drawing = tool[PlacementTool].spline
+          if !drawing {
+            const placed = edit_commit()
+            if tool[PlacementTool].single { editor[Workbench].tool = tools.select }
+          }
           samples = []
           drag = drawing
         }
         clicked = time
         last = p
-      } else if drag && state.selected != 0 && mouse.down {
-        const e = state.selected
+      } else if drag && (drawing || state.selected != 0) && mouse.down {
+        const e = drawing ? state.preview : state.selected
         if drawing {
           const n = e[Path3D].segments.count()
           const a = edit_point(e, n - 1)
@@ -1594,7 +1659,7 @@ async {
         last = p
       }
       if mouse.released || !mouse.down {
-        const e = state.selected
+        const e = drawing ? state.preview : state.selected
         if drag && e != 0 && e.has(Path3D) {
           const n = e[Path3D].segments.count()
           const a = edit_point(e, 0)
@@ -1604,6 +1669,7 @@ async {
             e[Path3D].closed = true
           }
         }
+        if drawing && e != 0 { const placed = edit_commit() }
         drawing = false
         drag = false
       }

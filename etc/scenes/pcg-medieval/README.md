@@ -71,15 +71,15 @@ The Marches repeats 16 block designs. Each block contains instances of the kit's
 - Drag the vertical slider below the build menu to change local solar time. The middle of the track is noon. The clock above it shows the current time.
 - Select an object to open the floating inspector. Click empty ground or press Escape to dismiss it. On smaller screens, scroll the build menu and inspector to reach the remaining controls.
 - Choose the roof in the building inspector, including an open top. Round towers have a conical roof option and a single width control. Adjust roof sag and flare, toggle plaster on stone façades, or change the building finish. Select a tree to resize its canopy or change its trunk height.
-- Pick a tool on the left. Click to place an object, or drag to draw a path, river, wall or fence. Hold Shift to draw a straight segment. The house and tower tools preview the building and its joins before you click. Place doors, windows, ivy and lanterns on a façade. Set the shape and inset of an opening in the inspector. Drag a window down to the ground to turn it into a door. Click a roof with Window to add a dormer.
+- Pick a tool on the left to preview the object and its interactions at the pointer. Click to place it. For paths, rivers, walls and fences, drag to shape the spline and release to place it. Hold Shift to draw a straight segment. Escape cancels the preview. Doors and windows attach to façades. Set the shape and inset of an opening in the inspector. Drag a window down to the ground to turn it into a door. Click a roof with Window to add a dormer.
 - Choose Select and click a surface to outline its owner and open its properties on the right. Drag the object to move it. Hold Shift to bypass building alignment. Drag doors, windows and chimneys along their host.
-- Use Move, Rotate or Scale in the inspector. Drag a colored axis to constrain movement or scaling, the center square for uniform scale, or the ring for rotation. Hold Shift to rotate in 15° increments. Q and E turn the selection by 5°.
+- Use Move, Rotate or Scale in the inspector. The rotation ring is available in both Move and Rotate. Drag a colored axis to constrain movement or scaling, the center square for uniform scale, or the ring for rotation. Hold Shift to rotate in 15° increments. Q and E turn the selection by 5°.
 - Click a wall face, fence, path or river to edit its spline. Drag a handle to reshape it. Double-click the guide to insert a point, or choose Insert point and click once. Shift-drag a wall or fence handle to set its height. Use default clears that point's override and Flatten all clears every override.
 - Drag a square endpoint onto the opposite endpoint to close a loop with at least three distinct points. You can also finish drawing at the starting point. Toggle Closed loop to reopen it.
 - Right drag to orbit, middle drag or Shift and right drag to pan, and scroll to zoom. O changes projection. G toggles walking with WASD and Q or E for height. Escape returns to selection.
 - Click a spline handle and press Delete or Backspace to remove that point. The next point stays selected, or the preceding one if you removed the last point. A spline keeps at least two points. With no handle selected, Delete removes the whole object and its attachments.
 - Choose Door and click where a road passes through a wall. The opening gets a timber gate or a fitted door according to the wall height. The door follows the crossing as you edit the road. Low walls leave road and river crossings open.
-- While dragging a path, follow its highlighted centerline and point handles. Terrain paint, crossings and vegetation update on release.
+- While dragging a path, follow its highlighted centerline and point handles. The terrain and crossing rules apply to the provisional path as you draw.
 - Ctrl or Command and Z undo the last edit. Add Shift to redo. Edits are in memory. Change the scene file to retain a layout.
 
 ## Building a scene
@@ -89,6 +89,8 @@ The town studies include [cfg/common.flecs](cfg/common.flecs), a seasonal palett
 Put the town inside the terrain and set `pcg.Area: {rule: town}` on its container. Add templates such as `Gable`, `Road`, `River` and `Rampart` as children. Use XZ coordinates in metres and rotations in radians. A region takes a footprint such as `pcg.rect(6, 4)`. A span takes a `Path3D` and optional `PathPoints` overrides. The engine computes dimensions and length from the authored geometry.
 
 The kit declares contacts under `pcg.Rule town`. A matching pair emits a template on the first instance, in the frame of the crossing. Each rampart's `gates` lists roads that get gate leaves. Doors, windows, dormers and chimneys are children of their host. The `pcg.Claim` and `pcg.Attach` components decide where to place details. Banners, laundry and trim use `pcg.SocketFrame`, `pcg.At` and `pcg.Link`.
+
+Each build action declares a `PlacementTool` with its template, initial values and placement constraints. Hover and click use that declaration. A `PlacementSocket` can offer a different object at a specific location, as wall openings do for gates.
 
 The editor keeps selection, tools and history in `editor[Workbench]`. Its functions change the same template properties, paths and transforms as the scene file. Changes stay in memory.
 

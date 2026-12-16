@@ -268,8 +268,6 @@ void box_pick_transform(
  * @param world The world
  * @param st The module state
  * @param e The entity with a ShapeMesh
- * @param origin Origin of the ray
- * @param dir Direction of the ray
  * @param t Receives the distance of the nearest hit
  * @param uv Receives the texture coordinate of the mesh at the hit
  * @param point Receives the position and normal of the hit, NULL for none
@@ -279,8 +277,7 @@ bool box_pick_mesh(
     const ecs_world_t *world,
     box_pick_state_t *st,
     ecs_entity_t e,
-    const vec3 origin,
-    const vec3 dir,
+    const box_pick_ray_t *ray,
     float *t,
     vec2 uv,
     box_pick_mesh_hit_t *point);
@@ -368,6 +365,7 @@ void box_pick_view_at(
     box_pick_state_t *st,
     ecs_entity_t view,
     const vec2 point,
+    ecs_entity_t ignore,
     PickHit *out);
 
 /** Project a point of the scene of a view to its surface.

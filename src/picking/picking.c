@@ -671,8 +671,8 @@ static void box_pick_function(
     ecs_value_t *result)
 {
     vec2 point = { *(float*)argv[1].ptr, *(float*)argv[2].ptr };
-    (void)argc;
-    box_pick_view_at(ctx->world, ctx->ctx, *(ecs_entity_t*)argv[0].ptr, point, result->ptr);
+    ecs_entity_t ignore = argc > 3 ? *(ecs_entity_t*)argv[3].ptr : 0;
+    box_pick_view_at(ctx->world, ctx->ctx, *(ecs_entity_t*)argv[0].ptr, point, ignore, result->ptr);
 }
 
 /** The project script function: where a point of the scene of a view is on its surface.
@@ -850,7 +850,8 @@ void BoxPickingImport(
         .name = "pick",
         .return_type = ecs_id(PickHit),
         .params = {
-            { "view", ecs_id(ecs_entity_t) }, { "x", ecs_id(ecs_f32_t) }, { "y", ecs_id(ecs_f32_t) }
+            { "view", ecs_id(ecs_entity_t) }, { "x", ecs_id(ecs_f32_t) },
+            { "y", ecs_id(ecs_f32_t) }, { "ignore", ecs_id(ecs_entity_t), true }
         },
         .callback = box_pick_function,
         .ctx = st

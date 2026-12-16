@@ -80,6 +80,12 @@ static bool box_cut_inside(const vec4 *data, const vec4 *v, const vec3 world)
 
 bool box_cut_contains(const ecs_world_t *w, uint32_t offset, const vec3 world)
 {
+    return box_cut_contains_except(w, offset, world, 0);
+}
+
+bool box_cut_contains_except(
+    const ecs_world_t *w, uint32_t offset, const vec3 world, ecs_entity_t ignore)
+{
     const BoxCutTable *table = offset ? ecs_singleton_get(w, BoxCutTable) : NULL;
     if (!table || offset >= (uint32_t)ecs_vec_count(&table->data)) {
         return false;
@@ -91,6 +97,16 @@ bool box_cut_contains(const ecs_world_t *w, uint32_t offset, const vec3 world)
     const vec4 *v = data + offset + 11;
     for (int i = 0; i < (int)data[offset][0]; i++) {
         if (box_cut_inside(data, data + (int)v[0][3], world)) {
+            if (ignore) {
+                ecs_entity_t source = *ecs_vec_get_t(&table->sources, ecs_entity_t, (int)v[1][3]);
+                while (source && source != ignore && ecs_is_alive(w, source)) {
+                    source = ecs_get_parent(w, source);
+                }
+                if (source == ignore) {
+                    v += 2;
+                    continue;
+                }
+            }
             return true;
         }
         v += 2;

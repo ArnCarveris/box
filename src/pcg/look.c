@@ -641,6 +641,19 @@ bool box_pcg_pick_instance(
     uint64_t *id,
     double *distance)
 {
+    return box_pcg_pick_instance_except(world, origin, dir, max_distance, 0, area, id, distance);
+}
+
+bool box_pcg_pick_instance_except(
+    const ecs_world_t *world,
+    const double origin[3],
+    const float dir[3],
+    double max_distance,
+    ecs_entity_t ignore,
+    ecs_entity_t *area,
+    uint64_t *id,
+    double *distance)
+{
     const box_pcg_world_t *pw = box_pcg_world_get(world);
     box_pcg_area_t *const *areas = pw ? ecs_vec_first_t(&pw->areas, box_pcg_area_t*) : NULL;
     int32_t i, k, count = pw ? ecs_vec_count(&pw->areas) : 0;
@@ -648,6 +661,17 @@ bool box_pcg_pick_instance(
     *area = 0;
     *id = 0;
     for (i = 0; i < count; i ++) {
+        if (ignore) {
+            ecs_entity_t e = areas[i]->entity;
+            while (e && e != ignore) {
+                e = ecs_get_parent(world, e);
+            }
+
+            if (e) {
+                continue;
+            }
+        }
+
         const box_pcg_gpu_area_t *p = areas[i]->place;
         const box_pcg_look_t *looks = p ? ecs_vec_first_t(&p->looks, box_pcg_look_t) : NULL;
         int32_t look_count = p ? ecs_vec_count(&p->looks) : 0;

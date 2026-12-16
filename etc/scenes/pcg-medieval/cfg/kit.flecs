@@ -2227,11 +2227,33 @@ template GateLeaves {
   }
 }
 
+struct PlacementSocket(accepts: entity, kind: entity, value: string, owner: entity, write_type: entity, member: string, write_value: string, width: f32, depth: f32, height: f32, occupied: bool)
+
+fn with_gate(existing: entity[], road: entity) -> string {
+  mut gates = existing
+  gates.push(road)
+  "{gates}"
+}
+
+template GateSocket {
+  prop wall: entity = 0
+  prop road: entity = 0
+  prop leaves: GateLeaves = {}
+  prop thickness: f32 = 0.5
+  const gates = wall[Rampart].gates
+  const occupied = gates.contains(road)
+  PlacementSocket: {accepts: EntryDoor, kind: GateLeaves, value: "{leaves}", owner: wall,
+    write_type: Rampart, member: "gates", write_value: occupied ? "" : with_gate(gates, road), width: leaves.wide,
+    depth: thickness, height: leaves.tall, occupied: occupied}
+  if occupied { GateLeaves: leaves }
+}
+
 template StoneArch {
+  prop wall: entity = 0
+  prop road: entity = 0
   prop wide: f32 = 1.2
   prop spring: f32 = 1.18
   prop rise: f32 = 0.6
-  prop gated: bool = false
   prop seed: i32 = 0
   prop thickness: f32 = 0.9
   prop finish: entity = sand
@@ -2243,10 +2265,11 @@ template StoneArch {
       style: ArchRound, thickness: 0.22, segments: 24, ridge: 0.035}
     Rgb: paint(f.trim)
     Cutout: {mode: CutProjected, axis: CutZ, depth: thickness + 1.1, fill: CutInner}
-    if gated {
+    if wall != 0 {
       leaves {
         Position: {0, -(spring + rise + 0.22) / 2, 0}
-        GateLeaves: {wide: wide, tall: spring + rise, rise: rise, finish: finish, seed: seed}
+        const spec: GateLeaves = {wide: wide, tall: spring + rise, rise: rise, finish: finish, seed: seed}
+        GateSocket: {wall, road, spec, thickness}
       }
     }
   }
@@ -2279,20 +2302,18 @@ template WallOpening : pcg.Crossing {
   const arched = h > 1.18 && room >= min(radius, 0.4)
   const rise = arched ? min(room, radius) : 0
   const spring = arched ? 1.18 : clamp(h, 0.55, 1.25)
-  const gated = wall.gates.filter((g) -> { g == other }).count() > 0
   if wide >= 0.28 {
     if arched {
-      StoneArch arch(wide: wide, spring: spring, rise: rise, thickness: span + 0.25, finish: wall.finish, gated: gated, seed: seed)
+      StoneArch arch(wall: host, road: other, wide: wide, spring: spring, rise: rise, thickness: span + 0.25, finish: wall.finish, seed: seed)
     } else {
       gap {
         Position: {0, h / 2, 0}
         Box: {wide, h + 0.5, span + 0.4}
         Cutout: {mode: CutSolid, hidden: true}
-        if gated {
-          leaves {
-            Position: {0, -h / 2, 0}
-            GateLeaves: {wide: wide, tall: spring + 0.11, arched: false, finish: wall.finish, seed: seed}
-          }
+        leaves {
+          Position: {0, -h / 2, 0}
+          const spec: GateLeaves = {wide: wide, tall: spring + 0.11, arched: false, finish: wall.finish, seed: seed}
+          GateSocket: {host, other, spec, span}
         }
       }
       for k in 0..2 {

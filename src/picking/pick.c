@@ -428,27 +428,11 @@ static int32_t box_pick_mesh_walk(
     return w.hit;
 }
 
-/** Intersect a ray with the triangles of the mesh of a shape, through the triangle hierarchy of
- * its unit mesh when it has many triangles.
- *
- * A ProfileExtrusion is hit on the plane of its caps, except where a Bevel rounds them (the rim
- * radii in p[2] of its surface), which its triangles cover. *
- * @param world The world
- * @param st The module state
- * @param e The entity with a ShapeMesh
- * @param origin Origin of the ray
- * @param dir Direction of the ray
- * @param t Receives the distance of the nearest hit
- * @param uv Receives the texture coordinate of the mesh at the hit
- * @param point Receives the position and normal of the hit, NULL for none
- * @return Whether the ray hits a triangle
- */
 bool box_pick_mesh(
     const ecs_world_t *world,
     box_pick_state_t *st,
     ecs_entity_t e,
-    const vec3 origin,
-    const vec3 dir,
+    const box_pick_ray_t *ray,
     float *t,
     vec2 uv,
     box_pick_mesh_hit_t *point)
@@ -470,8 +454,8 @@ bool box_pick_mesh(
 
     box_pick_transform(world, e, m);
     glm_mat4_inv(m, inv);
-    glm_mat4_mulv3(inv, ECS_CONST_CAST(float*, origin), 1.0f, o);
-    glm_mat4_mulv3(inv, ECS_CONST_CAST(float*, dir), 0.0f, d);
+    glm_mat4_mulv3(inv, ECS_CONST_CAST(float*, ray->origin), 1.0f, o);
+    glm_mat4_mulv3(inv, ECS_CONST_CAST(float*, ray->dir), 0.0f, d);
     if (kind != 7 && shape->scale[0] != 0 &&
         shape->scale[1] != 0 && shape->scale[2] != 0) {
         tree = box_pick_mesh_tree(world, cache, st, shape->mesh, mesh);
@@ -495,8 +479,9 @@ bool box_pick_mesh(
         }
 
         if (box_pick_triangle(o, d, v[0], v[1], v[2], w) && w[0] < best[0]) {
-            if (shape->cuts && box_cut_contains(world, shape->cuts, (vec3){
-                origin[0] + w[0] * dir[0], origin[1] + w[0] * dir[1], origin[2] + w[0] * dir[2]}))
+            if (shape->cuts && box_cut_contains_except(world, shape->cuts, (vec3){
+                ray->origin[0] + w[0] * ray->dir[0], ray->origin[1] + w[0] * ray->dir[1],
+                ray->origin[2] + w[0] * ray->dir[2]}, ray->ignore))
             {
                 continue;
             }
@@ -709,8 +694,7 @@ static bool box_pick_filter(
         result = result &&
             (!polygon || box_shape2d_polygon_contains(cast->world, e, local[0], local[1]));
     } else {
-        result = box_pick_mesh(cast->world, cast->st, e, ray->origin, ray->dir, &t, local,
-            NULL);
+        result = box_pick_mesh(cast->world, cast->st, e, ray, &t, local, NULL);
     }
 
     result = result && (ray->max_distance <= 0 || t <= ray->max_distance);
@@ -1379,7 +1363,7 @@ static bool box_pick_texture(
         const TextureWrap *wrap = ecs_get(world, e, TextureWrap);
         const TextureMapping *mapping = ecs_get(world, e, TextureMapping);
         box_pick_mesh_hit_t hit = {0};
-        result = box_pick_mesh(world, st, e, ray->origin, ray->dir, &t, uv, &hit);
+        result = box_pick_mesh(world, st, e, ray, &t, uv, &hit);
         if (result && mapping && mapping->mode == MappingObject &&
             ecs_owns_id(world, e, TextureLengths))
         {
@@ -1821,6 +1805,7 @@ void box_pick_view_at(
     box_pick_state_t *st,
     ecs_entity_t view,
     const vec2 point,
+    ecs_entity_t ignore,
     PickHit *out)
 {
     box_pick_surface_t s;
@@ -1828,17 +1813,13 @@ void box_pick_view_at(
     ecs_os_zeromem(out);
     box_pick_view_surface(world, st, view, &s);
     if (view && ecs_is_alive(world, view) && box_pick_view_ray(world, view, &s, point, &ray)) {
+        ray.ignore = ignore;
         box_pick_hit(world, st, &ray, out);
         double origin[3] = { ray.origin[0], ray.origin[1], ray.origin[2] };
         double reach = out->entity ? (double)out->distance :
             ray.max_distance > 0 ? (double)ray.max_distance : 1e30;
-        double distance = 0;
-        if (!box_pcg_pick_instance(world, origin, ray.dir, reach, &out->area, &out->record,
-            &distance))
-        {
-            out->area = 0;
-            out->record = 0;
-        }
+        box_pcg_pick_instance_except(world, origin, ray.dir, reach, ignore,
+            &out->area, &out->record, NULL);
     }
 }
 
