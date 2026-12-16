@@ -58,9 +58,10 @@ def add_scene(files, scene):
     folder = os.path.join(ROOT, scene[:-len(".flecs")])
     if os.path.isdir(folder):
         for dirpath, dirnames, filenames in os.walk(folder):
-            dirnames[:] = [d for d in dirnames if not d.startswith((".", "__"))]
+            dirnames[:] = [d for d in dirnames
+                if d != "texture_cache" and not d.startswith((".", "_"))]
             for f in filenames:
-                if f.startswith(".") or f.endswith(SKIP_EXT):
+                if f.startswith((".", "_")) or f.endswith(SKIP_EXT):
                     continue
                 files.add(rel(os.path.join(dirpath, f)))
 
@@ -104,10 +105,14 @@ def collect(scene):
         cache = os.path.join(ROOT, os.path.dirname(f), "texture_cache",
             os.path.basename(f)[:-len(".flecs")])
         if os.path.isdir(cache):
-            for name in os.listdir(cache):
-                if not name.startswith("."):
-                    files.add(rel(os.path.join(cache, name)))
-    return sorted(files), sorted(missing)
+            for entry in os.scandir(cache):
+                if not entry.name.startswith((".", "_")) and entry.is_file():
+                    files.add(rel(entry.path))
+    files = sorted(files)
+    for path in files:
+        if any(part.startswith("_") for part in path.split("/")):
+            fail("Jekyll excludes '%s' from the site, rename the file or folder" % path)
+    return files, sorted(missing)
 
 
 def scene_title(scene, name):
