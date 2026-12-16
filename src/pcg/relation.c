@@ -163,6 +163,7 @@ void box_pcg_world_fini(
     }
 
     if (pw->watching) {
+        box_terrain_watch_fini(world, &pw->inputs);
         box_terrain_watch_fini(world, &pw->looks);
         box_terrain_watch_fini(world, &pw->anchors);
         box_terrain_watch_fini(world, &pw->link);
@@ -1128,7 +1129,7 @@ void box_pcg_kinds_refresh(
         }
 
         if (kind->model) {
-            h = box_pcg_kind_refresh(world, kind);
+            h = box_pcg_kind_refresh(world, kind, &pw->inputs, pw->refresh);
             if (kind->shape_hash && h != kind->shape_hash) {
                 double all[] = { -BOX_PCG_FAR, -BOX_PCG_FAR, BOX_PCG_FAR, BOX_PCG_FAR };
                 box_pcg_changed(pw, 1ull << i, all);

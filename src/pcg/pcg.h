@@ -556,7 +556,8 @@ typedef struct box_pcg_kind_t {
 } box_pcg_kind_t;
 
 void box_pcg_kind_clear(box_pcg_kind_t *kind);
-uint64_t box_pcg_kind_refresh(const ecs_world_t *w, box_pcg_kind_t *kind);
+uint64_t box_pcg_kind_refresh(const ecs_world_t *w, box_pcg_kind_t *kind,
+    box_terrain_watch_t *watch, bool refresh);
 float box_pcg_kind_distance(const ecs_world_t *w, const box_pcg_kind_t *kind,
     ecs_entity_t skip, float x, float z);
 bool box_pcg_when_model(box_pcg_eval_t *ev, const box_pcg_when_t *when, float x, float z);
@@ -599,6 +600,8 @@ typedef struct box_pcg_world_t {
                                *   an area places on the GPU */
     bool unavailable;          /**< It warned that areas on a terrain cannot place without a GPU
                                 *   backend */
+    box_terrain_watch_t inputs;
+    bool refresh, settled;
     box_terrain_watch_t looks; /**< The prefabs the looks of the areas walked, raised by any
                                 *   change of one of them */
     uint64_t looks_epoch;      /**< Raised with looks: every area finds its looks again */

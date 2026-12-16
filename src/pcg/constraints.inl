@@ -96,8 +96,8 @@ static void pcg_plumb(ecs_world_t *w)
         float height = b ? b->y : c ? c->length : s ? s->y : 0;
         PcgPlumbState st = { .y = old && old->applied == v.y ? old->y : v.y,
             .height = old && old->extent == height ? old->height : height };
-        pcg_pose_t p = pcg_pose(w, e);
-        p.y += st.y - v.y;
+        pcg_pose_t p = pcg_world_pose(w, ecs_get_parent(w, e),
+            (pcg_pose_t){ .x = v.x, .y = st.y, .z = v.z });
         float floor = pcg_surface(w, e, p);
         float top = p.y + st.height / 2;
         for (int k = 0; k < 4 && pl->types[k]; k++) {

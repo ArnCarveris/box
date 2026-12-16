@@ -102,17 +102,34 @@ static void pcg_model_update(ecs_iter_t *it)
     if (s->templates) {
         pcg_watch_templates(w, s);
     }
+    bool water = ecs_count_id(w, ecs_id(TerrainWater)) != 0;
+    uint64_t revision = 0;
     uint64_t pending = 0;
     ecs_iter_t terrain = ecs_each(w, TerrainStatus);
     while (ecs_each_next(&terrain)) {
         const TerrainStatus *st = ecs_field(&terrain, TerrainStatus, 0);
         for (int i = 0; i < terrain.count; i++) {
             pending += st[i].pending + st[i].created;
-            if (ecs_count_id(w, ecs_id(TerrainWater))) {
+            if (water) {
+                int32_t updates, selects;
+                box_terrain_counters(w, terrain.entities[i], &updates, &selects);
+                revision = box_pcg_hash(revision, terrain.entities[i], updates);
+            }
+        }
+    }
+    revision = box_pcg_hash(revision, pending, water);
+    if (!s->dirty && s->terrain == revision) {
+        return;
+    }
+    if (water) {
+        terrain = ecs_each(w, TerrainStatus);
+        while (ecs_each_next(&terrain)) {
+            for (int i = 0; i < terrain.count; i++) {
                 pending = pcg_water_tiles(w, terrain.entities[i], pending);
             }
         }
     }
+    s->terrain = revision;
     if (!s->dirty && s->pending == pending) {
         return;
     }

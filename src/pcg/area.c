@@ -5,7 +5,7 @@
  * entity or tiles over its shape; each keeps what lands in it, so neighbors join without doubles.
  */
 
-#include "place.h"
+#include "place_area.h"
 #include "../terrain/terrain.h"
 #include "../terrain/tileset.h"
 #include <math.h>
@@ -514,7 +514,11 @@ static void box_pcg_area_inputs(
     a->seed = config->seed;
     uint64_t h = box_pcg_config_hash(config, BOX_HASH_SEED);
     h = box_hash_bytes(h, &a->program.hash, ECS_SIZEOF(uint64_t));
-    h = pcg_conditions_hash(world, a, config, h);
+    pcg_watch_input(world, &pw->inputs, e);
+    pcg_watch_input(world, &pw->inputs, shape);
+    pcg_watch_input(world, &pw->inputs, config->ground);
+    pcg_watch_input(world, &pw->inputs, a->ground);
+    h = pcg_conditions_hash(world, a, config, &pw->inputs, h);
     h = box_hash_bytes(h, &a->link, ECS_SIZEOF(uint64_t));
     h = box_hash_bytes(h, &shape, ECS_SIZEOF(ecs_entity_t));
     h = box_pcg_shape_hash(&a->shape, h);
@@ -1046,10 +1050,16 @@ static void box_pcg_world_update(
         h = box_pcg_hash(h, areas[i]->entity, areas[i]->program.hash);
     }
 
+    pw->refresh = box_terrain_watch_take(world, &pw->inputs) || h != pw->link_areas;
+    if (pw->refresh) {
+        box_terrain_watch_clear(&pw->inputs);
+    }
+
     if (box_terrain_watch_take(world, &pw->link) || h != pw->link_areas) {
         pw->link_areas = h;
         uint64_t inputs = box_pcg_link_inputs(world, pw);
         if (inputs != pw->linked) {
+            pw->settled = false;
             box_pcg_link(world, pw);
             pw->linked = box_pcg_link_inputs(world, pw);
         }
@@ -1095,6 +1105,12 @@ static void BoxPcgUpdate(
         box_terrain_watch_init(world, &pw->anchors);
         box_terrain_watch_init(world, &pw->link);
         box_terrain_watch_any(world, &pw->link);
+        box_terrain_watch_init(world, &pw->inputs);
+        box_terrain_watch_any(world, &pw->inputs);
+        box_terrain_watch_kind(world, &pw->inputs, ecs_id(PcgArea));
+        box_terrain_watch_kind(world, &pw->inputs, ecs_id(EcsScript));
+        box_terrain_watch_kind(world, &pw->inputs, ecs_id(PcgOccupied));
+        box_terrain_watch_kind(world, &pw->inputs, ecs_id(TerrainWater));
         pw->watching = true;
     }
 
@@ -1109,7 +1125,7 @@ static void BoxPcgUpdate(
     pw->placed = placed;
     ecs_vec_clear(&pw->areas);
     const ecs_entity_t *ents = ecs_vec_first_t(&entities, ecs_entity_t);
-    bool *valid = ecs_os_calloc_n(bool, count ? count : 1);
+    bool *valid = NULL;
     for (i = 0; i < count; i ++) {
         box_pcg_area_t *a = box_pcg_area_get(world, ents[i]);
         box_pcg_area_compile(world, ecs_get(world, ents[i], PcgArea), a, pw->revision);
@@ -1119,11 +1135,23 @@ static void BoxPcgUpdate(
 
     box_pcg_world_update(world, pw);
     box_pcg_area_t **areas = ecs_vec_first_t(&pw->areas, box_pcg_area_t*);
+    for (i = 0; i < count && pw->settled; i ++) {
+        pw->settled = areas[i]->inputs && !areas[i]->stations_revision &&
+            !ecs_vec_count(&areas[i]->queue);
+    }
+
+    if (pw->settled && !pw->refresh) {
+        goto done;
+    }
+
+    pw->settled = true;
+    valid = ecs_os_calloc_n(bool, count ? count : 1);
     bool backend = box_pcg_place_gpu(world);
     for (i = 0; i < count; i ++) {
         PcgArea config = *ecs_get(world, ents[i], PcgArea);
         box_pcg_area_t *a = areas[i];
         bool grid = ecs_has(world, ents[i], ChunkGrid);
+        pw->settled &= !grid && !a->program.layout;
         valid[i] = true;
         box_pcg_area_inputs(world, pw, ents[i], &config, a);
         bool cpu = pcg_entity_rules(world, a) ||
@@ -1150,6 +1178,7 @@ static void BoxPcgUpdate(
         PcgStatus status = {0};
         box_pcg_area_t *a = areas[i];
         bool entities = pcg_entity_rules(world, a);
+        pw->settled &= entities;
         bool gpu = !entities && box_pcg_place_update(world, pw, &config, a, &status);
         bool unplaced = !gpu && a->ground && !entities;
         if ((gpu || unplaced) && ecs_map_count(&a->chunks)) {
@@ -1165,7 +1194,10 @@ static void BoxPcgUpdate(
         }
 
         if (!gpu && !unplaced) {
-            box_pcg_area_run(world, pw, ents[i], &config, a, &status);
+            if (ecs_vec_count(&a->queue)) {
+                box_pcg_area_run(world, pw, ents[i], &config, a, &status);
+            }
+
             status.chunks = (int32_t)ecs_map_count(&a->chunks);
         }
 
@@ -1186,6 +1218,7 @@ static void BoxPcgUpdate(
         }
     }
 
+done:
     box_pcg_place_frame(world, pw);
     ecs_os_free(valid);
     ecs_vec_fini_t(NULL, &entities, ecs_entity_t);

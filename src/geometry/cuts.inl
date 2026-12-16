@@ -227,8 +227,10 @@ static void box_cut_collect(
         return;
     }
     vec3 center, size, lo, hi;
-    if (box_cut_mesh(w, e, center, size)) {
+    if (ecs_has(w, e, ShapeMesh)) {
         box_cut_watch(w, e);
+    }
+    if (box_cut_mesh(w, e, center, size)) {
         WorldTransform tr = box_cut_transform(w, e);
         box_cut_bounds(&tr, center, size, lo, hi);
         bool overlaps = true;
@@ -311,8 +313,10 @@ static void box_cut_source(ecs_world_t *w,
 {
     pair.first = ecs_vec_count(records);
     pair.count = box_cut_record(w, shape, cut, records);
-    if (pair.count) {
+    if (ecs_has(w, shape, ShapeMesh)) {
         box_cut_watch(w, shape);
+    }
+    if (pair.count) {
         box_cut_collect(w, root, pair, (vec4 *)ecs_vec_first(records) + pair.first, pairs);
         return;
     }
@@ -358,7 +362,8 @@ static void box_cuts_changed(ecs_iter_t *it)
     }
     ecs_id_t id = it->event_id;
     if (id == ecs_id(Position) || id == ecs_id(Rotation) || id == ecs_id(Scale) ||
-        id == ecs_id(WorldTransform) || ECS_IS_PAIR(id)) {
+        id == ecs_id(WorldTransform) || ECS_IS_PAIR(id) ||
+        (id == ecs_id(ShapeMesh) && it->event == EcsOnSet)) {
         int n = ecs_vec_count(&table->watched);
         for (int i = 0; i < it->count && n; i++) {
             if (bsearch(it->entities + i, ecs_vec_first(&table->watched), n, sizeof(ecs_entity_t),

@@ -1,8 +1,34 @@
 typedef struct pcg_changes_t {
     ecs_map_t watched;
     bool dirty, templates;
-    uint64_t pending;
+    uint64_t pending, terrain;
 } pcg_changes_t;
+
+static void pcg_track_types(pcg_changes_t *s, const ecs_entity_t *types, int count)
+{
+    for (int i = 0; i < count && types[i]; i++) {
+        ecs_map_ensure(&s->watched, types[i]);
+    }
+}
+
+static void pcg_track_targets(ecs_iter_t *it, pcg_changes_t *s)
+{
+    for (int i = 0; i < it->count; i++) {
+        if (it->event_id == ecs_id(PcgContact)) {
+            const PcgContact *c = &ecs_field(it, PcgContact, 0)[i];
+            pcg_track_types(s, &c->from, 1);
+            pcg_track_types(s, &c->to, 1);
+        } else if (it->event_id == ecs_id(PcgAttach)) {
+            pcg_track_types(s, ecs_field(it, PcgAttach, 0)[i].types, 4);
+        } else if (it->event_id == ecs_id(PcgClear)) {
+            pcg_track_types(s, ecs_field(it, PcgClear, 0)[i].types, 8);
+        } else if (it->event_id == ecs_id(PcgLink)) {
+            pcg_track_types(s, ecs_field(it, PcgLink, 0)[i].avoid, 4);
+        } else if (it->event_id == ecs_id(Plumb)) {
+            pcg_track_types(s, ecs_field(it, Plumb, 0)[i].types, 4);
+        }
+    }
+}
 
 static void pcg_changed(ecs_iter_t *it)
 {
@@ -16,6 +42,9 @@ static void pcg_changed(ecs_iter_t *it)
         return;
     }
     if (it->event_id != ecs_id(Position) && it->event_id != ecs_id(Rotation)) {
+        if (it->event == EcsOnSet) {
+            pcg_track_targets(it, s);
+        }
         s->dirty = true;
         return;
     }
@@ -49,11 +78,12 @@ static void pcg_watch_templates(ecs_world_t *w, pcg_changes_t *s)
     ecs_vec_t v = pcg_entities(w, ecs_id(EcsScript));
     for (int i = 0; i < ecs_vec_count(&v); i++) {
         ecs_entity_t type = *ecs_vec_get_t(&v, ecs_entity_t, i);
-        if (!ecs_get(w, type, EcsScript)->template_ || ecs_map_get(&s->watched, type)) {
+        const ecs_map_val_t *registered = ecs_map_get(&s->watched, type);
+        if (!ecs_get(w, type, EcsScript)->template_ || (registered && *registered)) {
             continue;
         }
-        ecs_map_insert(&s->watched, type, 1);
         if (ecs_has_pair(w, type, EcsIsA, EcsWildcard) || ecs_has_id(w, type, EcsInheritable)) {
+            *ecs_map_ensure(&s->watched, type) = 1;
             pcg_watch(w, s, type);
         }
     }
@@ -84,13 +114,15 @@ static pcg_changes_t *pcg_changes_init(ecs_world_t *w)
 }
 
 static uint64_t pcg_conditions_hash(
-    const ecs_world_t *w, const box_pcg_area_t *a, const PcgArea *cfg, uint64_t h)
+    const ecs_world_t *w, const box_pcg_area_t *a, const PcgArea *cfg,
+    box_terrain_watch_t *watch, uint64_t h)
 {
     const box_pcg_prod_t *prod = ecs_vec_first(&a->program.prods);
     bool water = false, claims = false;
     for (int i = 0; i < ecs_vec_count(&a->program.prods); i++) {
         const box_pcg_when_t *when = &prod[i].when;
         if (when->within && ecs_is_alive(w, when->within)) {
+            pcg_watch_input(w, watch, when->within);
             h = box_terrain_shape_hash(w, when->within, h);
         }
         water |= when->check_water || prod[i].placement.water;
@@ -108,6 +140,7 @@ static uint64_t pcg_conditions_hash(
                 }
                 ecs_entity_t e = b->shape ? b->shape : it.entities[i];
                 if (ecs_is_alive(w, e)) {
+                    pcg_watch_input(w, watch, e);
                     h = box_terrain_shape_hash(w, e, h);
                 }
             }
@@ -133,6 +166,7 @@ static uint64_t pcg_conditions_hash(
             for (int i = 0; i < it.count; i++) {
                 ecs_entity_t e = v[i].shape ? v[i].shape : it.entities[i];
                 if (ecs_is_alive(w, e)) {
+                    pcg_watch_input(w, watch, e);
                     h = box_hash_bytes(h, v + i, sizeof(*v));
                     h = box_terrain_shape_hash(w, e, h);
                 }

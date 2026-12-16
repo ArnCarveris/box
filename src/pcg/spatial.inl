@@ -15,7 +15,7 @@ typedef struct pcg_shape_t {
     pcg_pose_t pose;
     ecs_vec_t lines;
     float width, height, minx, minz, maxx, maxz;
-    bool closed, path;
+    bool closed, path, geometry;
     const TerrainWater *water;
 } pcg_shape_t;
 
@@ -32,9 +32,8 @@ static pcg_pose_t pcg_local(pcg_pose_t p, pcg_pose_t q)
         (pcg_pose_t){ .yaw = -p.yaw }, (pcg_pose_t){ q.x - p.x, q.y - p.y, q.z - p.z, q.yaw });
 }
 
-static pcg_pose_t pcg_pose(const ecs_world_t *w, ecs_entity_t e)
+static pcg_pose_t pcg_world_pose(const ecs_world_t *w, ecs_entity_t e, pcg_pose_t p)
 {
-    pcg_pose_t p = { 0 };
     for (; e; e = ecs_get_parent(w, e)) {
         const Position *x = ecs_get(w, e, Position);
         const Rotation *r = ecs_get(w, e, Rotation);
@@ -42,6 +41,11 @@ static pcg_pose_t pcg_pose(const ecs_world_t *w, ecs_entity_t e)
         p = pcg_transform(q, p);
     }
     return p;
+}
+
+static pcg_pose_t pcg_pose(const ecs_world_t *w, ecs_entity_t e)
+{
+    return pcg_world_pose(w, e, (pcg_pose_t){ 0 });
 }
 
 typedef struct PcgOccupied {
@@ -175,6 +179,7 @@ static pcg_shape_t pcg_shape(const ecs_world_t *w, ecs_entity_t e, ecs_entity_t 
             r.pose.y -= box->y / 2;
         }
         if (!fp && !box && !rect && !oval && ecs_id(ShapeMesh)) {
+            r.geometry = true;
             WorldBounds bounds = { 0 };
             pcg_geometry_bounds(w, box_mesh_cache_of(w), e, &bounds);
             if (bounds.valid) {
@@ -321,22 +326,68 @@ static ecs_vec_t pcg_instances(const ecs_world_t *w, ecs_entity_t type)
     return v;
 }
 
+static void pcg_watch_input(const ecs_world_t *w, box_terrain_watch_t *watch, ecs_entity_t e)
+{
+    if (e && ecs_is_alive(w, e)) {
+        box_terrain_watch_add(w, watch, e);
+        watch->dynamic |= box_transform_dynamic(w, ecs_get_table(w, e));
+    }
+}
+
+static bool pcg_kind_matches(const box_pcg_kind_t *kind, const ecs_vec_t *entities)
+{
+    if (!kind->measured || ecs_vec_count(entities) != ecs_vec_count(&kind->instances)) {
+        return false;
+    }
+    const pcg_shape_t *shapes = ecs_vec_first(&kind->instances);
+    const ecs_entity_t *ids = ecs_vec_first(entities);
+    for (int i = 0; i < ecs_vec_count(entities); i++) {
+        if (shapes[i].e != ids[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static const pcg_shape_t *pcg_cached_shapes(
+    const ecs_world_t *w, ecs_entity_t type, const ecs_vec_t *entities)
+{
+    const box_pcg_world_t *pw = box_pcg_world_get(w);
+    if (!pw || !pw->active || pw->refresh || pw->inputs.dynamic ||
+        pw->inputs.seen != pw->inputs.revision) {
+        return NULL;
+    }
+    for (int i = 0; i < pw->kind_count; i++) {
+        const box_pcg_kind_t *kind = &pw->kinds[i];
+        if (kind->model && kind->entity == type && pcg_kind_matches(kind, entities)) {
+            return ecs_vec_first(&kind->instances);
+        }
+    }
+    return NULL;
+}
+
 static PcgNear pcg_nearest(
     const ecs_world_t *w, ecs_entity_t type, ecs_entity_t skip, float x, float z, float radius)
 {
     PcgNear r = { .distance = radius };
     ecs_vec_t entities = pcg_instances(w, type);
+    const pcg_shape_t *cached = pcg_cached_shapes(w, type, &entities);
     for (int i = 0; i < ecs_vec_count(&entities); i++) {
         ecs_entity_t e = *ecs_vec_get_t(&entities, ecs_entity_t, i);
         if (skip && (pcg_under(w, skip, e) || pcg_under(w, e, skip))) {
             continue;
         }
-        pcg_shape_t s = pcg_shape(w, e, pcg_component(w, e, type));
-        PcgNear q = pcg_near_shape(w, &s, x, z);
+        PcgNear q;
+        if (cached) {
+            q = pcg_near_shape(w, cached + i, x, z);
+        } else {
+            pcg_shape_t s = pcg_shape(w, e, pcg_component(w, e, type));
+            q = pcg_near_shape(w, &s, x, z);
+            ecs_vec_fini_t(NULL, &s.lines, pcg_line_t);
+        }
         if (q.distance <= r.distance) {
             r = q;
         }
-        ecs_vec_fini_t(NULL, &s.lines, pcg_line_t);
     }
     ecs_vec_fini_t(NULL, &entities, ecs_entity_t);
     return r;
@@ -482,14 +533,22 @@ void box_pcg_kind_clear(box_pcg_kind_t *kind)
     kind->instances = (ecs_vec_t){ 0 };
 }
 
-uint64_t box_pcg_kind_refresh(const ecs_world_t *w, box_pcg_kind_t *kind)
+uint64_t box_pcg_kind_refresh(const ecs_world_t *w, box_pcg_kind_t *kind,
+    box_terrain_watch_t *watch, bool refresh)
 {
-    box_pcg_kind_clear(kind);
     ecs_vec_t entities = pcg_instances(w, kind->entity);
+    if (!refresh && pcg_kind_matches(kind, &entities)) {
+        ecs_vec_fini_t(NULL, &entities, ecs_entity_t);
+        return kind->shape_hash;
+    }
+    box_pcg_kind_clear(kind);
+    kind->measured = true;
     uint64_t h = BOX_HASH_SEED;
     for (int i = 0; i < ecs_vec_count(&entities); i++) {
         ecs_entity_t e = *ecs_vec_get_t(&entities, ecs_entity_t, i);
         pcg_shape_t s = pcg_shape(w, e, pcg_component(w, e, kind->entity));
+        pcg_watch_input(w, watch, e);
+        kind->measured &= !s.geometry;
         h = box_hash_bytes(h, &s.pose, sizeof(s.pose));
         h = box_hash_bytes(h, &s.width, sizeof(float));
         h = box_hash_bytes(
