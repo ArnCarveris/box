@@ -385,7 +385,7 @@ void box_portal_traverse(
     ecs_vec_clear(&vis->pending);
     blockers.count = 0;
     vis->scene = scene;
-    vis->root = box_portal_index_space_at(index, scene, camera->eye);
+    vis->root = box_portal_index_space_kept(index, scene, camera->eye, camera->space);
     vis->tested = 0;
     vis->passed = 0;
     vis->closed = 0;

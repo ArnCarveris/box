@@ -13,6 +13,7 @@ void box_move_space_find(
 {
     const box_portal_index_t *index = box_portal_index(world);
     vec3 center = { (float)feet[0], (float)(feet[1] + body->radius), (float)feet[2] };
+    int32_t space = -1;
 
     ecs_os_zeromem(out);
 
@@ -21,7 +22,16 @@ void box_move_space_find(
     }
 
     out->index = index;
-    out->code = (uint32_t)box_portal_index_space_at(index, body->scene, center) + 1u;
+
+    if (body->entity && ecs_has(world, body->entity, PortalActor)) {
+        space = box_portal_index_space(index, ecs_get_target(world, body->entity, InSpace, 0));
+    }
+
+    if (space < 0) {
+        space = box_portal_index_space_at(index, body->scene, center);
+    }
+
+    out->code = (uint32_t)space + 1u;
 
 done:
     return;

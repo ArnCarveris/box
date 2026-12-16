@@ -77,8 +77,9 @@ ECS_ENUM(PortalSlide, {
 /** A planar opening between two spaces, centered on the entity.
  *
  * The plane has the normal and extends size.x along the horizontal axis of the plane (for a
- * hatch, along x) and size.y along the other. The spaces on the two sides are found by probing
- * along the normal. When one side holds no space it is the outdoors.
+ * hatch, along x) and size.y along the other. The spaces on the two sides are front and back
+ * when set, else found by probing along the normal. When one side holds no space it is the
+ * outdoors. Spaces that share a position need front and back.
  *
  * @par A door in the hall's north wall:
  * @code
@@ -103,6 +104,8 @@ ECS_STRUCT(VisPortal, {
     bool pass_through;   /**< Actors walk through it without a door */
     bool double_side;    /**< It leads both ways whichever side the viewer is on */
     bool sky_only;       /**< It lets the sky through, not the space behind it */
+    ecs_entity_t front;  /**< Space behind the normal, 0 to find it by probing */
+    ecs_entity_t back;   /**< Space the normal points into, 0 to find it by probing */
 });
 
 /** A flat blocker, centered on the entity, that hides what is behind it from the viewer.
@@ -132,8 +135,11 @@ ECS_STRUCT(PortalSensor, {
     bool near;              /**< An actor is within the radius, read only */
 });
 
-/** An entity sensors notice when it comes near, a camera or a character. The space that holds
- * its position owns it: its (InSpace, space) follows it from space to space.
+/** An entity sensors notice when it comes near, a camera or a character. The space it is in
+ * owns it: its (InSpace, space) is found from its position when it appears, kept while that
+ * space holds it, and changes where it passes an open portal of the space, so spaces that share
+ * a position stay apart. An actor that appears with an (InSpace, space) keeps that space while
+ * the space holds it.
  */
 extern ECS_TAG_DECLARE(PortalActor);
 

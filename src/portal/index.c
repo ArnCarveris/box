@@ -1,7 +1,8 @@
 /**
  * @file portal/index.c
  * @brief Builds the spaces, portals and occluders of a world from their components, in world
- * space, and answers which space holds a point.
+ * space, and answers which space holds a point, through a tree over the boxes of the spaces.
+ * Every space keeps its slot, its index in the spaces, across builds (portal.h).
  *
  * The first query after a VisSpace, VisPortal or VisOccluder was set or removed, or a static
  * transform that placed one moved, builds the index again; what a mover carries is only placed
@@ -58,6 +59,10 @@ static void box_portal_index_release(
         ecs_vec_fini_t(NULL, &index->rest_occluders, box_portal_occluder_t);
         ecs_map_fini(&index->frames);
         ecs_map_fini(&index->owners);
+        ecs_map_fini(&index->slots);
+        ecs_vec_fini_t(NULL, &index->free_slots, int32_t);
+        ecs_vec_fini_t(NULL, &index->carried, int32_t);
+        box_bvh_fini(&index->tree);
         box_portal_freeze_fini(index);
         ecs_os_free(index);
         ecs_os_free(ref);
@@ -254,7 +259,83 @@ static void box_portal_index_boxes(
     a->box_count = ecs_vec_count(&index->boxes) - a->box_first;
 }
 
-/** Add the spaces of the world, after the outdoors.
+/** Make a space a hole: a slot that no space holds.
+ *
+ * @param a The space
+ */
+static void box_portal_space_hole(
+    box_portal_space_t *a)
+{
+    ecs_os_memset_t(a, 0, box_portal_space_t);
+    a->scene = BOX_PORTAL_HOLE_SCENE;
+    a->mover = -1;
+}
+
+/** Get the slot of a space entity: the one it has, else a free one, else a new one.
+ *
+ * @param index The index
+ * @param e Entity with the VisSpace
+ * @return The slot, an index of the spaces of the index
+ */
+static int32_t box_portal_space_slot(
+    box_portal_index_t *index,
+    ecs_entity_t e)
+{
+    const uint64_t *kept = ecs_map_get(&index->slots, e);
+    int32_t result = 0;
+
+    if (kept) {
+        result = (int32_t)*kept;
+    } else if (ecs_vec_count(&index->free_slots)) {
+        result = *ecs_vec_last_t(&index->free_slots, int32_t);
+        ecs_vec_remove_last(&index->free_slots);
+    } else {
+        result = index->slot_count ++;
+    }
+
+    if (!kept) {
+        ecs_map_insert(&index->slots, e, (uint64_t)result);
+    }
+
+    while (ecs_vec_count(&index->spaces) <= result) {
+        box_portal_space_hole(ecs_vec_append_t(NULL, &index->spaces, box_portal_space_t));
+    }
+
+    return result;
+}
+
+/** Free the slots of the spaces that are gone, after the spaces took theirs: a slot freed now
+ * is taken by a later build only.
+ *
+ * @param index The index
+ */
+static void box_portal_space_slots_free(
+    box_portal_index_t *index)
+{
+    const box_portal_space_t *spaces = ecs_vec_first_t(&index->spaces, box_portal_space_t);
+    ecs_map_iter_t it = ecs_map_iter(&index->slots);
+    ecs_vec_t gone;
+    int32_t i;
+
+    ecs_vec_init_t(NULL, &gone, ecs_entity_t, 0);
+
+    while (ecs_map_next(&it)) {
+        if (spaces[ecs_map_value(&it)].entity != ecs_map_key(&it)) {
+            *ecs_vec_append_t(NULL, &gone, ecs_entity_t) = ecs_map_key(&it);
+        }
+    }
+
+    for (i = 0; i < ecs_vec_count(&gone); i ++) {
+        ecs_entity_t e = *ecs_vec_get_t(&gone, ecs_entity_t, i);
+        int32_t slot = (int32_t)ecs_map_remove(&index->slots, e);
+
+        *ecs_vec_append_t(NULL, &index->free_slots, int32_t) = slot;
+    }
+
+    ecs_vec_fini_t(NULL, &gone, ecs_entity_t);
+}
+
+/** Add the spaces of the world at their slots, after the outdoors.
  *
  * @param world The world
  * @param index The index
@@ -263,9 +344,13 @@ static void box_portal_index_spaces(
     ecs_world_t *world,
     box_portal_index_t *index)
 {
-    box_portal_space_t *outdoors = ecs_vec_append_t(NULL, &index->spaces, box_portal_space_t);
-    ecs_os_memset_t(outdoors, 0, box_portal_space_t);
-    outdoors->mover = -1;
+    int32_t slot;
+
+    for (slot = 0; slot < index->slot_count; slot ++) {
+        box_portal_space_hole(ecs_vec_append_t(NULL, &index->spaces, box_portal_space_t));
+    }
+
+    ecs_vec_first_t(&index->spaces, box_portal_space_t)->scene = 0;
 
     ecs_iter_t it = ecs_query_iter(world, index->space_query);
     while (ecs_query_next(&it)) {
@@ -284,8 +369,8 @@ static void box_portal_index_spaces(
 
             box_portal_frame(world, index, it.entities[i], frame);
 
-            int32_t space = ecs_vec_count(&index->spaces);
-            box_portal_space_t *a = ecs_vec_append_t(NULL, &index->spaces, box_portal_space_t);
+            int32_t space = box_portal_space_slot(index, it.entities[i]);
+            box_portal_space_t *a = ecs_vec_get_t(&index->spaces, box_portal_space_t, space);
             ecs_os_memset_t(a, 0, box_portal_space_t);
             a->entity = it.entities[i];
             a->scene = box_portal_scene_of(world, it.entities[i]);
@@ -314,9 +399,80 @@ static void box_portal_index_spaces(
             box_portal_index_boxes(index, space);
         }
     }
+
+    box_portal_space_slots_free(index);
 }
 
-/** Add the portals of the world and probe the spaces on their two sides.
+/** Build the tree over the boxes of the spaces no mover carries, and list the spaces a mover
+ * carries, which a lookup tests one by one at their rest.
+ *
+ * @param index The index
+ */
+static void box_portal_index_tree(
+    box_portal_index_t *index)
+{
+    const box_portal_space_t *spaces = ecs_vec_first_t(&index->spaces, box_portal_space_t);
+    const box_portal_box_t *boxes = ecs_vec_first_t(&index->boxes, box_portal_box_t);
+    int32_t i, count = 0, box_count = ecs_vec_count(&index->boxes);
+    box_bvh_leaf_t *leaves = ecs_os_malloc_n(box_bvh_leaf_t, box_count + 1);
+
+    ecs_vec_clear(&index->carried);
+
+    for (i = 1; i < ecs_vec_count(&index->spaces); i ++) {
+        if (spaces[i].entity && spaces[i].mover >= 0) {
+            *ecs_vec_append_t(NULL, &index->carried, int32_t) = i;
+        }
+    }
+
+    for (i = 0; i < box_count; i ++) {
+        if (spaces[boxes[i].space].mover < 0) {
+            glm_vec3_copy(ECS_CONST_CAST(float*, boxes[i].min), leaves[count].min);
+            glm_vec3_copy(ECS_CONST_CAST(float*, boxes[i].max), leaves[count].max);
+            leaves[count].item = i;
+            count ++;
+        }
+    }
+
+    box_bvh_build(&index->tree, leaves, count);
+    ecs_os_free(leaves);
+}
+
+/** Find the space on one side of a portal: the space its VisPortal names, else the space that
+ * holds the point BOX_PORTAL_PROBE from its center toward that side.
+ *
+ * @param world The world
+ * @param index The index
+ * @param p The portal
+ * @param named Space the VisPortal names for the side, 0 for none
+ * @param side -1 for the front, 1 for the back
+ * @return Index of the space, 0 for the outdoors
+ */
+static int32_t box_portal_index_side(
+    ecs_world_t *world,
+    const box_portal_index_t *index,
+    const box_portal_portal_t *p,
+    ecs_entity_t named,
+    float side)
+{
+    int32_t result = box_portal_index_space(index, named);
+    vec3 probe;
+
+    if (result < 0) {
+        char *path = ecs_get_path(world, p->entity);
+        ecs_warn("portal '%s' names a side that is not a space, probed it instead", path);
+        ecs_os_free(path);
+    }
+
+    if (!named || result < 0) {
+        glm_vec3_copy(ECS_CONST_CAST(float*, p->center), probe);
+        glm_vec3_muladds(ECS_CONST_CAST(float*, p->normal), side * BOX_PORTAL_PROBE, probe);
+        result = box_portal_index_space_at(index, p->scene, probe);
+    }
+
+    return result;
+}
+
+/** Add the portals of the world with the spaces on their two sides.
  *
  * @param world The world
  * @param index The index
@@ -335,7 +491,7 @@ static void box_portal_index_portals(
         for (i = 0; i < it.count; i ++) {
             const VisPortal *src = &portals[i];
             box_portal_portal_t p;
-            vec3 probe, x_axis = {1, 0, 0}, y_axis = {0, 1, 0};
+            vec3 x_axis = {1, 0, 0}, y_axis = {0, 1, 0};
             mat4 frame;
 
             ecs_os_memset_t(&p, 0, box_portal_portal_t);
@@ -382,12 +538,8 @@ static void box_portal_index_portals(
                 glm_vec3_maxv(p.max, p.verts[k], p.max);
             }
 
-            glm_vec3_copy(p.center, probe);
-            glm_vec3_muladds(p.normal, -BOX_PORTAL_PROBE, probe);
-            p.front = box_portal_index_space_at(index, p.scene, probe);
-            glm_vec3_copy(p.center, probe);
-            glm_vec3_muladds(p.normal, BOX_PORTAL_PROBE, probe);
-            p.back = box_portal_index_space_at(index, p.scene, probe);
+            p.front = box_portal_index_side(world, index, &p, src->front, -1.0f);
+            p.back = box_portal_index_side(world, index, &p, src->back, 1.0f);
 
             if (p.front == p.back) {
                 char *path = ecs_get_path(world, p.entity);
@@ -497,6 +649,7 @@ static void box_portal_index_build(
     ecs_map_clear(&index->frames);
 
     box_portal_index_spaces(world, index);
+    box_portal_index_tree(index);
     box_portal_index_portals(world, index);
     box_portal_index_links(index);
     box_portal_index_occluders(world, index);
@@ -535,10 +688,97 @@ bool box_portal_index_has(
     bool result = false;
 
     for (i = 1; i < count && !result; i ++) {
-        result = spaces[i].scene == scene;
+        result = spaces[i].entity && spaces[i].scene == scene;
     }
 
     return result;
+}
+
+/** Check whether a space of a scene holds a point.
+ *
+ * @param index The index
+ * @param space Index of the space
+ * @param scene The scene, 0 for the default scene
+ * @param p The point, in world space
+ * @return Whether the space holds it
+ */
+static bool box_portal_index_holds(
+    const box_portal_index_t *index,
+    int32_t space,
+    ecs_entity_t scene,
+    const float *p)
+{
+    const box_portal_space_t *a = ecs_vec_get_t(&index->spaces, box_portal_space_t, space);
+    bool inside = false;
+    int32_t k;
+    vec3 at;
+
+    if (box_portal_mover_to_rest(index, space, p, at)) {
+        a = ecs_vec_get_t(&index->rest_spaces, box_portal_space_t, space);
+    }
+
+    if (a->scene != scene || at[1] < a->y || at[1] >= a->top || at[0] < a->min[0] ||
+        at[0] > a->max[0] || at[2] < a->min[1] || at[2] > a->max[1])
+    {
+        goto done;
+    }
+
+    const vec2 *points = ecs_vec_get_t(&index->points, vec2, a->point_first);
+    for (k = 0; k < a->point_count; k ++) {
+        const float *u = points[k];
+        const float *v = points[(k + 1) % a->point_count];
+
+        if ((u[1] > at[2]) != (v[1] > at[2]) &&
+            at[0] < (v[0] - u[0]) * (at[2] - u[1]) / (v[1] - u[1]) + u[0])
+        {
+            inside = !inside;
+        }
+    }
+
+done:
+    return inside;
+}
+
+/** What a lookup of the space that holds a point walks the tree with */
+typedef struct box_portal_space_find_t {
+    const box_portal_index_t *index; /**< The index */
+    ecs_entity_t scene;              /**< Scene of the point */
+    const float *p;                  /**< The point */
+    int32_t result;                  /**< Lowest space found that holds it, 0 for none */
+} box_portal_space_find_t;
+
+/** Keep the space of a box when it holds the point and is lower than the one found.
+ *
+ * @param space Index of the space
+ * @param find The lookup
+ */
+static void box_portal_index_space_test(
+    int32_t space,
+    box_portal_space_find_t *find)
+{
+    if ((!find->result || space < find->result) &&
+        box_portal_index_holds(find->index, space, find->scene, find->p))
+    {
+        find->result = space;
+    }
+}
+
+/** Test the space of a box of the tree that holds the point.
+ *
+ * @param item Index of the box
+ * @param ctx The box_portal_space_find_t
+ * @return true, to visit every box that holds the point
+ */
+static bool box_portal_index_space_visit(
+    int32_t item,
+    void *ctx)
+{
+    box_portal_space_find_t *find = ctx;
+    const box_portal_box_t *b = ecs_vec_get_t(&find->index->boxes, box_portal_box_t, item);
+
+    box_portal_index_space_test(b->space, find);
+
+    return true;
 }
 
 int32_t box_portal_index_space_at(
@@ -546,42 +786,115 @@ int32_t box_portal_index_space_at(
     ecs_entity_t scene,
     const float *p)
 {
-    const box_portal_space_t *spaces = ecs_vec_first_t(&index->spaces, box_portal_space_t);
-    int32_t i, k, count = ecs_vec_count(&index->spaces), result = 0;
+    const int32_t *carried = ecs_vec_first_t(&index->carried, int32_t);
+    box_portal_space_find_t find = { .index = index, .scene = scene, .p = p, .result = 0 };
+    int32_t i;
 
-    for (i = 1; i < count && !result; i ++) {
-        const box_portal_space_t *a = &spaces[i];
-        bool inside = false;
-        vec3 at;
+    box_bvh_overlap(&index->tree, p, p, box_portal_index_space_visit, &find);
 
-        if (box_portal_mover_to_rest(index, i, p, at)) {
-            a = ecs_vec_get_t(&index->rest_spaces, box_portal_space_t, i);
-        }
+    for (i = 0; i < ecs_vec_count(&index->carried); i ++) {
+        box_portal_index_space_test(carried[i], &find);
+    }
 
-        if (a->scene != scene || at[1] < a->y || at[1] >= a->top || at[0] < a->min[0] ||
-            at[0] > a->max[0] || at[2] < a->min[1] || at[2] > a->max[1])
+    return find.result;
+}
+
+int32_t box_portal_index_space_kept(
+    const box_portal_index_t *index,
+    ecs_entity_t scene,
+    const float *p,
+    int32_t current)
+{
+    bool keep = current > 0 && current < ecs_vec_count(&index->spaces) &&
+        box_portal_index_holds(index, current, scene, p);
+
+    return keep ? current : box_portal_index_space_at(index, scene, p);
+}
+
+int32_t box_portal_index_space(
+    const box_portal_index_t *index,
+    ecs_entity_t space)
+{
+    const uint64_t *slot = space ? ecs_map_get(&index->slots, space) : NULL;
+    const box_portal_space_t *a = slot
+        ? ecs_vec_get_t(&index->spaces, box_portal_space_t, (int32_t)*slot)
+        : NULL;
+    int32_t result = space ? -1 : 0;
+
+    if (a && a->entity == space) {
+        result = (int32_t)*slot;
+    }
+
+    return result;
+}
+
+/** Find the space a point passes into when it moves past a portal of its space.
+ *
+ * @param portal The portal
+ * @param scene Scene of the point
+ * @param space Space of the point, a side of the portal
+ * @param from Where the point was
+ * @param to Where it is now
+ * @return The space on the other side when the point passed the open portal from the side of
+ * its space, -1 when it did not
+ */
+static int32_t box_portal_index_crossed(
+    const box_portal_portal_t *portal,
+    ecs_entity_t scene,
+    int32_t space,
+    const float *from,
+    const float *to)
+{
+    float d0 = glm_vec3_dot(ECS_CONST_CAST(float*, portal->normal), ECS_CONST_CAST(float*, from));
+    float d1 = glm_vec3_dot(ECS_CONST_CAST(float*, portal->normal), ECS_CONST_CAST(float*, to));
+    int32_t result = -1;
+
+    d0 += portal->d;
+    d1 += portal->d;
+
+    bool forward = space == portal->front && d0 < 0 && d1 >= 0;
+    bool backward = space == portal->back && d0 >= 0 && d1 < 0;
+
+    if (portal->scene == scene && portal->open > BOX_PORTAL_SHUT && (forward || backward)) {
+        vec3 hit, offset;
+
+        glm_vec3_lerp(ECS_CONST_CAST(float*, from), ECS_CONST_CAST(float*, to), d0 / (d0 - d1),
+            hit);
+        glm_vec3_sub(hit, ECS_CONST_CAST(float*, portal->center), offset);
+
+        if (fabsf(glm_vec3_dot(offset, ECS_CONST_CAST(float*, portal->right))) <=
+            portal->width * 0.5f &&
+            fabsf(glm_vec3_dot(offset, ECS_CONST_CAST(float*, portal->up))) <=
+            portal->height * 0.5f)
         {
-            continue;
-        }
-
-        const vec2 *points = ecs_vec_get_t(&index->points, vec2, a->point_first);
-        for (k = 0; k < a->point_count; k ++) {
-            const float *u = points[k];
-            const float *v = points[(k + 1) % a->point_count];
-
-            if ((u[1] > at[2]) != (v[1] > at[2]) &&
-                at[0] < (v[0] - u[0]) * (at[2] - u[1]) / (v[1] - u[1]) + u[0])
-            {
-                inside = !inside;
-            }
-        }
-
-        if (inside) {
-            result = i;
+            result = forward ? portal->back : portal->front;
         }
     }
 
     return result;
+}
+
+int32_t box_portal_index_space_follow(
+    const box_portal_index_t *index,
+    ecs_entity_t scene,
+    const float *from,
+    const float *to,
+    int32_t current)
+{
+    const box_portal_portal_t *portals = ecs_vec_first_t(&index->portals, box_portal_portal_t);
+    const int32_t *links = ecs_vec_first_t(&index->links, int32_t);
+    int32_t i, result = -1;
+
+    if (current >= 0 && current < ecs_vec_count(&index->spaces)) {
+        const box_portal_space_t *a = ecs_vec_get_t(&index->spaces, box_portal_space_t, current);
+
+        for (i = 0; i < a->link_count && result < 0; i ++) {
+            result = box_portal_index_crossed(&portals[links[a->link_first + i]], scene, current,
+                from, to);
+        }
+    }
+
+    return box_portal_index_space_kept(index, scene, to, result >= 0 ? result : current);
 }
 
 int32_t box_portal_index_portal(
@@ -646,7 +959,9 @@ static bool box_portal_same_opening(
         a->normal[2] == b->normal[2] &&
         a->pass_through == b->pass_through &&
         a->double_side == b->double_side &&
-        a->sky_only == b->sky_only;
+        a->sky_only == b->sky_only &&
+        a->front == b->front &&
+        a->back == b->back;
 }
 
 /** Update the open state of the portals of the index when a VisPortal is set, and mark the
@@ -735,6 +1050,11 @@ void box_portal_index_import(
     ecs_map_init(&index->frames, NULL);
     ecs_map_init(&index->owners, NULL);
     ecs_map_init(&index->frozen, NULL);
+    ecs_map_init(&index->slots, NULL);
+    ecs_vec_init_t(NULL, &index->free_slots, int32_t, 0);
+    ecs_vec_init_t(NULL, &index->carried, int32_t, 0);
+    box_bvh_init(&index->tree);
+    index->slot_count = 1;
     index->dirty = true;
     ref->index = index;
     ref->refs = 4;

@@ -12,6 +12,7 @@
 #define BOX_PORTAL_PRIVATE_H
 
 #include <box.h>
+#include "../spatial/bvh.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -52,9 +53,14 @@ extern "C" {
  * space index plus one times it */
 #define BOX_PORTAL_OWNER_SECOND (4096u)
 
-/** A room of the index: its outline in world x and z and its height range */
+/** A room of the index: its outline in world x and z and its height range.
+ *
+ * A space keeps its index, its slot, while other spaces come and go, so its owner code stays.
+ * The slot of a space that is gone is a hole until another space takes it: entity 0, no
+ * outline, no boxes, no portals and a scene no view has (BOX_PORTAL_HOLE_SCENE).
+ */
 typedef struct box_portal_space_t {
-    ecs_entity_t entity;    /**< Entity with the VisSpace, 0 for the outdoors */
+    ecs_entity_t entity;    /**< Entity with the VisSpace, 0 for the outdoors and holes */
     ecs_entity_t scene;     /**< Scene of the entity, 0 for the default scene */
     int32_t point_first;    /**< First corner of its outline in the points of the index */
     int32_t point_count;    /**< Corners of its outline */
@@ -70,6 +76,9 @@ typedef struct box_portal_space_t {
     int32_t mover;          /**< Slot of the mover that carries it in the movers of the index, -1
                              *   when it does not move */
 } box_portal_space_t;
+
+/** Scene of a hole in the spaces of the index, which no view or scene has */
+#define BOX_PORTAL_HOLE_SCENE (EcsWildcard)
 
 /** An axis aligned box of the volume of a space, as the cull pass tests it */
 typedef struct box_portal_box_t {
@@ -150,6 +159,11 @@ typedef struct box_portal_index_t {
                              *   occluder; the index is rebuilt when one of them moves */
     ecs_map_t owners;       /**< Owner code (box_portal_owner_code) of each space and portal
                              *   entity, keyed by the entity */
+    ecs_map_t slots;        /**< Slot of each space entity, kept across builds */
+    ecs_vec_t free_slots;   /**< int32_t, slots of spaces that are gone */
+    int32_t slot_count;     /**< Slots handed out, the outdoors included */
+    box_bvh_t tree;         /**< Boxes (items) of the spaces no mover carries */
+    ecs_vec_t carried;      /**< int32_t, spaces a mover carries, tested one by one */
     ecs_query_t *space_query;    /**< Entities with VisSpace */
     ecs_query_t *portal_query;   /**< Entities with VisPortal */
     ecs_query_t *occluder_query; /**< Entities with VisOccluder */
@@ -169,6 +183,8 @@ extern ECS_COMPONENT_DECLARE(PortalIndex);
 /** The eye and the frustum a traversal starts with */
 typedef struct box_portal_camera_t {
     vec3 eye;               /**< World position of the eye */
+    int32_t space;          /**< Space the eye is in, kept while it holds the eye; -1 to find
+                             *   it from the eye */
     vec4 planes[6];         /**< World space planes of the frustum, inside where non negative;
                              *   the last two bound the depth */
 } box_portal_camera_t;
@@ -235,12 +251,56 @@ bool box_portal_index_has(
  * @param index The index
  * @param scene The scene, 0 for the default scene
  * @param p The point, in world space
- * @return Index of the first space that holds it, 0 for the outdoors
+ * @return Index of the space that holds it, the lowest when several do, 0 for the outdoors
  */
 int32_t box_portal_index_space_at(
     const box_portal_index_t *index,
     ecs_entity_t scene,
     const float *p);
+
+/** Find the space of a scene that holds a point, keeping the space it was in.
+ *
+ * Spaces may share a position: then only the space it was in tells them apart.
+ *
+ * @param index The index
+ * @param scene The scene, 0 for the default scene
+ * @param p The point, in world space
+ * @param current Space it was in, -1 for none
+ * @return current when it holds the point, else as box_portal_index_space_at
+ */
+int32_t box_portal_index_space_kept(
+    const box_portal_index_t *index,
+    ecs_entity_t scene,
+    const float *p,
+    int32_t current);
+
+/** Find the space an entity names.
+ *
+ * @param index The index
+ * @param space Entity with the VisSpace, 0 for the outdoors
+ * @return Index of the space, 0 for the outdoors, -1 when the index has no such space
+ */
+int32_t box_portal_index_space(
+    const box_portal_index_t *index,
+    ecs_entity_t space);
+
+/** Follow a point that moved from one position to another into its space: it changes space
+ * where the segment passes an open portal of its space from its side, and stays in its space
+ * while that holds it, else it is looked up (a teleport).
+ *
+ * @param index The index
+ * @param scene The scene, 0 for the default scene
+ * @param from Where the point was, in world space
+ * @param to Where it is now, in world space
+ * @param current Space it was in at from
+ * @return Space it is in at to
+ */
+int32_t box_portal_index_space_follow(
+    const box_portal_index_t *index,
+    ecs_entity_t scene,
+    const float *from,
+    const float *to,
+    int32_t current);
 
 /** Find the portal of an entity.
  *

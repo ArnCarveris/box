@@ -16,7 +16,9 @@ typedef struct box_move_space_t {
     uint32_t code;                   /**< Owner code of the space (box_portal_owner_code) */
 } box_move_space_t;
 
-/** Find the space of a body: the space that holds the center of the lower cap of its capsule.
+/** Find the space of a body: the space it carries (InSpace) when it is a PortalActor, which
+ * changes only where it passes a portal, else the space that holds the center of the lower cap
+ * of its capsule.
  *
  * @param world The world
  * @param body The body

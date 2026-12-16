@@ -228,6 +228,15 @@
                     "follows_doors_and_power",
                     "shows_viewer_room"
                 ]
+            },
+            {
+                "id": "PortalTopology",
+                "testcases": [
+                    "coincident_sides",
+                    "walker_stays_until_crossing",
+                    "space_at_tree",
+                    "codes_stay"
+                ]
             }
         ]
     }

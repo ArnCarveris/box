@@ -2,6 +2,9 @@
  * @file portal/owner.c
  * @brief The spaces that own entities: InSpace, the owner of an entity and the code the cull pass
  * tests it with.
+ *
+ * A code is the slot of a space plus one (portal.h), which a space keeps while others come and
+ * go, so codes stay when a space is added or removed.
  */
 
 #include "portal.h"
@@ -87,7 +90,9 @@ void box_portal_owners_index(
     ecs_map_clear(&index->owners);
 
     for (i = 1; i < space_count && i + 1 < (int32_t)BOX_PORTAL_OWNER_SECOND; i ++) {
-        ecs_map_insert(&index->owners, spaces[i].entity, (uint64_t)(i + 1));
+        if (spaces[i].entity) {
+            ecs_map_insert(&index->owners, spaces[i].entity, (uint64_t)(i + 1));
+        }
     }
 
     for (i = 0; i < portal_count; i ++) {
