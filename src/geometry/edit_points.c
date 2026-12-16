@@ -274,6 +274,7 @@ static bool box_edit_path_copy(
         const Path3D *p = ecs_get(world, e, Path3D);
         glm_vec3_copy(ECS_CONST_CAST(float*, p->start), out->start);
         out->closed = p->closed;
+        out->quadratic_ends = p->quadratic_ends;
         ecs_vec_fini_t(NULL, &out->segments, PathSegment3D);
         out->segments = ecs_vec_copy_t(NULL, &p->segments, PathSegment3D);
         result = true;
@@ -283,6 +284,7 @@ static bool box_edit_path_copy(
         out->start[0] = p->start[0];
         out->start[1] = p->start[1];
         out->closed = p->closed;
+        out->quadratic_ends = p->quadratic_ends;
         for (i = 0; i < ecs_vec_count(&p->segments); i ++) {
             *ecs_vec_append_t(NULL, &out->segments, PathSegment3D) = (PathSegment3D){
                 .kind = s[i].kind, .end = { s[i].end[0], s[i].end[1], 0 },
@@ -315,7 +317,8 @@ static char* box_edit_path_text(
         result = ecs_ptr_to_expr(world, ecs_id(Path3D), path);
     } else {
         const PathSegment3D *s = ecs_vec_first_t(&path->segments, PathSegment3D);
-        Path2D p = { .start = { path->start[0], path->start[1] }, .closed = path->closed };
+        Path2D p = { .start = { path->start[0], path->start[1] }, .closed = path->closed,
+            .quadratic_ends = path->quadratic_ends };
         ecs_vec_init_t(NULL, &p.segments, PathSegment2D, 0);
         for (i = 0; i < ecs_vec_count(&path->segments); i ++) {
             *ecs_vec_append_t(NULL, &p.segments, PathSegment2D) = (PathSegment2D){

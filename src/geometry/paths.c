@@ -4,6 +4,7 @@
  */
 
 #include "paths.h"
+#include "../std/std.h"
 #include <limits.h>
 #include <math.h>
 
@@ -175,6 +176,19 @@ PathSegmentKind box_path##D##_cubic(const PATH *path, int index, vec3 out[4]) \
     box_path_cubic(box_path##D##_anchor(path, previous), box_path##D##_anchor(path, index), \
         box_path##D##_anchor(path, index + 1), box_path##D##_anchor(path, next), \
         s ? s->control1 : NULL, s ? s->control2 : NULL, kind, D, out); \
+    if (path->quadratic_ends && !path->closed && kind >= PathCatmullRom) { \
+        vec3 third; \
+        glm_vec3_sub(out[3], out[0], third); \
+        glm_vec3_scale(third, 1.0f / 3, third); \
+        if (total == 1) { \
+            glm_vec3_add(out[0], third, out[1]); \
+            glm_vec3_sub(out[3], third, out[2]); \
+        } else if (index == 0) { \
+            glm_vec3_sub(out[2], third, out[1]); \
+        } else if (index == total - 1) { \
+            glm_vec3_add(out[1], third, out[2]); \
+        } \
+    } \
     return kind; \
 } \
 bool box_path##D##_evaluate(const PATH *path, float t, POINT out) \
@@ -332,6 +346,8 @@ done:
     return reason;
 }
 
+#include "path_fit.inl"
+
 void box_geometry_paths_init(
     ecs_world_t *world)
 {
@@ -339,4 +355,11 @@ void box_geometry_paths_init(
     box_owned_hooks(world, Path3D, BOX_OWNED_VEC(Path3D, segments, PathSegment3D));
     ecs_add_pair(world, ecs_id(Path2D), EcsOnInstantiate, EcsInherit);
     ecs_add_pair(world, ecs_id(Path3D), EcsOnInstantiate, EcsInherit);
+
+    ecs_function(world, {
+        .name = "path_fit", .return_type = ecs_id(Path3D),
+        .params = {{ .name = "samples", .type = flecs_script_vector_type(world, ecs_id(vec3)) },
+            { .name = "tolerance", .type = ecs_id(ecs_f32_t) }},
+        .callback = box_path_fit_fn
+    });
 }

@@ -342,6 +342,7 @@ ECS_STRUCT(Path2D, {
     vec2 start;                     /**< Start point */
     ecs_vec(PathSegment2D) segments; /**< Segments, in order */
     bool closed;                    /**< The path loops back to its start */
+    bool quadratic_ends;
 });
 
 /** 3D path asset that a Sweep follows, inherited by instances.
@@ -354,6 +355,7 @@ ECS_STRUCT(Path3D, {
     vec3 start;                     /**< Start point */
     ecs_vec(PathSegment3D) segments; /**< Segments, in order */
     bool closed;                    /**< The path loops back to its start */
+    bool quadratic_ends;
 });
 
 /** Sweeps a profile along a Path3D, with u around the profile and v along the path.

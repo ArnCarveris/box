@@ -132,3 +132,33 @@ void PathSample_script_functions(void) {
     test_assert(fabs(c->x - 3) < 0.001 && c->y == 0 && c->z == 0);
     ecs_fini(world);
 }
+
+void PathSample_fit_freehand_bend(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, "stroke", "using box.geometry\nusing box.types\n"
+        "fn draw_bend() -> Path3D {\n"
+        "mut samples: vec3[] = []\n"
+        "for i in 0..81 {\n"
+        "  const u: f32 = i / 80.0\n"
+        "  const t = u * u\n"
+        "  samples.push({12 * t * t, t, 16 * t * (1 - t)})\n"
+        "}\n"
+        "path_fit(samples, 0.1)\n}\n"
+        "bend { Path3D: draw_bend() }\n"
+        "straight { Path3D: path_fit([{0,0,0},{2,0,1},{2,0,1},{8,0,4}], 0.1) }",
+        NULL), 0);
+    const box_path_arc_t *bend = box_path_arc_get(world, ecs_lookup(world, "bend"));
+    test_assert(bend != NULL);
+    test_int(bend->count, 2);
+    for (int i = 0; i <= 80; i ++) {
+        float t = (float)i / 80;
+        vec3 expected = {12 * t * t, t, 16 * t * (1 - t)}, nearest;
+        box_path_arc_closest(bend, expected, nearest);
+        test_assert(glm_vec3_distance(expected, nearest) <= 0.1f);
+    }
+    const box_path_arc_t *straight = box_path_arc_get(world, ecs_lookup(world, "straight"));
+    test_assert(straight != NULL);
+    test_int(straight->count, 1);
+    ecs_fini(world);
+}

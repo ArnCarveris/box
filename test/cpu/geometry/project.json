@@ -471,7 +471,8 @@
                     "curve_length",
                     "path2d",
                     "invalidated_on_set",
-                    "script_functions"
+                    "script_functions",
+                    "fit_freehand_bend"
                 ]
             },
             {

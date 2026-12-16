@@ -167,13 +167,18 @@ fn edit_path(e: entity, i: i32, p: vec3, op: i32) {
   mut points = edit_sections(e)
   const n = line.segments.count() + 1
   if op == 1 {
+    const interpolant: PathSegmentKind = line.quadratic_ends ? CatmullRom : PathCentripetal
     mut parts: PathSegment3D[] = []
     mut widths: PathPoint[] = []
     for j in 0..n {
-      if j > 0 { parts.push(line.segments[j - 1]) }
+      if j > 0 {
+        mut seg = line.segments[j - 1]
+        if j == i + 1 && seg.kind == Line { seg.kind = interpolant }
+        parts.push(seg)
+      }
       widths.push(points[j])
       if j == i {
-        parts.push({kind: PathCentripetal, end: p})
+        parts.push({kind: interpolant, end: p})
         widths.push({})
       }
     }
@@ -1594,36 +1599,26 @@ async {
             const placed = edit_commit()
             if tool[PlacementTool].single { editor[Workbench].tool = tools.select }
           }
-          samples = []
+          if drawing { samples = [target.point] }
           drag = drawing
         }
         clicked = time
         last = p
-      } else if drag && (drawing || state.selected != 0) && mouse.down {
+      } else if drag && (drawing || state.selected != 0) && (mouse.down || (drawing && mouse.released)) {
         const e = drawing ? state.preview : state.selected
         if drawing {
-          const n = e[Path3D].segments.count()
-          const a = edit_point(e, n - 1)
-          const delta = (p.x-a.x)*(p.x-a.x) + (p.z-a.z)*(p.z-a.z)
-          const q: vec3 = {p.x, a.y, p.z}
-          if delta > 0.001 {
-            edit_path(e, n, q, 0)
-            mut deviation: f32 = 0
-            mut corner = a
-            mut pivot: i32 = 0
-            for k in 0..samples.count() {
-              const v = samples[k]
-              const offset = abs((v.x - a.x) * (q.z - a.z) - (v.z - a.z) * (q.x - a.x)) / sqrt(delta)
-              if offset > deviation { deviation = offset; corner = v; pivot = k }
+          const start = samples[0]
+          const q: vec3 = {p.x, start.y, p.z}
+          const prev = samples[samples.count() - 1]
+          const moved = q.x != prev.x || q.z != prev.z
+          if moved { samples.push(q) }
+          if samples.count() > 1 && (moved || tools.shift[ActionState].pressed || tools.shift[ActionState].released) {
+            if shift {
+              e[Path3D] = {start: start, segments: [{kind: Line, end: q}]}
+            } else {
+              const line = path_fit(samples, max(0.02, edit_view_span(start) / 75))
+              if line.segments.count() > 0 { e[Path3D] = line }
             }
-            if !shift && delta > 0.5 && deviation > 0.18 {
-              edit_path(e, n, corner, 0)
-              edit_path(e, n, q, 1)
-              mut rest: vec3[] = []
-              for k in (pivot + 1)..samples.count() { rest.push(samples[k]) }
-              samples = rest
-            }
-            if p.x != last.x || p.z != last.z { samples.push(q) }
           }
         } else {
           const m = Input[Input].mouse
@@ -1669,7 +1664,10 @@ async {
             e[Path3D].closed = true
           }
         }
-        if drawing && e != 0 { const placed = edit_commit() }
+        if drawing && e != 0 {
+          e[PathPoints].points = edit_sections(e)
+          const placed = edit_commit()
+        }
         drawing = false
         drag = false
       }

@@ -704,7 +704,8 @@ static void pcg_path_set(
 {
     const Path3D *old = ecs_get(w, e, Path3D);
     int n = ecs_vec_count(&path->segments);
-    if (!old || old->closed != path->closed || memcmp(old->start, path->start, sizeof(vec3)) ||
+    if (!old || old->closed != path->closed || old->quadratic_ends != path->quadratic_ends ||
+        memcmp(old->start, path->start, sizeof(vec3)) ||
         ecs_vec_count(&old->segments) != n ||
         memcmp(ecs_vec_first(&old->segments), ecs_vec_first(&path->segments),
             n * sizeof(PathSegment3D))) {
