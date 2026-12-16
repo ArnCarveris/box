@@ -119,6 +119,7 @@ static void box_pcg_kinds_fini(
             box_pcg_shape_fini(&s[k]);
         }
 
+        box_pcg_kind_clear(kind);
         ecs_vec_fini_t(NULL, &kind->shapes, box_pcg_shape_t);
     }
 
@@ -310,7 +311,7 @@ static int32_t box_pcg_kind_add(
     pk = ecs_get(world, e, PcgKind);
     area = (ecs_id(TerrainArea) && ecs_has(world, e, TerrainArea)) ||
         (ecs_id(Biome) && ecs_has(world, e, Biome));
-    if (!pk && !area) {
+    if (!pk && !area && !ecs_has(world, e, EcsScript)) {
         goto done;
     }
 
@@ -324,6 +325,7 @@ static int32_t box_pcg_kind_add(
     ecs_os_memset_t(kind, 0, box_pcg_kind_t);
     kind->entity = e;
     kind->tag = pk != NULL;
+    kind->model = !pk && !area;
     kind->radius = pk && pk->radius > 0 && isfinite(pk->radius) ? pk->radius : 0;
     ecs_vec_init_t(NULL, &kind->shapes, box_pcg_shape_t, 0);
     pw->shapes |= !kind->tag;
@@ -1125,6 +1127,17 @@ void box_pcg_kinds_refresh(
             continue;
         }
 
+        if (kind->model) {
+            h = box_pcg_kind_refresh(world, kind);
+            if (kind->shape_hash && h != kind->shape_hash) {
+                double all[] = { -BOX_PCG_FAR, -BOX_PCG_FAR, BOX_PCG_FAR, BOX_PCG_FAR };
+                box_pcg_changed(pw, 1ull << i, all);
+            }
+
+            kind->shape_hash = h;
+            continue;
+        }
+
         box_pcg_kind_areas(world, kind, &areas);
         const ecs_entity_t *e = ecs_vec_first_t(&areas, ecs_entity_t);
         for (k = 0; k < ecs_vec_count(&areas); k ++) {
@@ -1551,7 +1564,8 @@ float box_pcg_relations_weight(
         } else {
             PcgRange range = { r->min, r->max > 0 ? r->max : -1.0f, r->fade };
             const box_pcg_shape_t *s = ecs_vec_first_t(&kind->shapes, box_pcg_shape_t);
-            double nearest = 1e30;
+            double nearest = kind->model ? box_pcg_kind_distance(ev->world, kind,
+                ev->shape_entity, elem->x, elem->z) : 1e30;
             for (k = 0; k < ecs_vec_count(&kind->shapes); k ++) {
                 double d = box_pcg_shape_distance(&s[k], elem->x, elem->z) -
                     (double)kind->radius;

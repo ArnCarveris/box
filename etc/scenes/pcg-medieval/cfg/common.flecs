@@ -1,4 +1,2 @@
 include stage
 include kit
-include weathered
-include editor

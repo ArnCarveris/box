@@ -855,8 +855,8 @@ static uint32_t box_draws_request(
     bool transmissive = water || material->transmission != NULL ||
         box_draws_distorted(world, e, BOX_RENDER_FEATURE_DISTORTION);
     uint32_t result = box_draws_shading_request(world, d, e);
-    key->request_cutout = box_draws_scene_cutout(material->cutoff, material->reveal, NULL,
-        BOX_RENDER_FEATURE_ALPHA_CUTOUT);
+    key->request_cutout = shape->cuts || box_draws_scene_cutout(material->cutoff,
+        material->reveal, NULL, BOX_RENDER_FEATURE_ALPHA_CUTOUT);
     key->request_blend = box_draws_scene_blend(ecs_get(world, e, BlendMode),
         fading ? 0.0f : box_draws_alpha(material), key->request_cutout, NULL,
         BOX_RENDER_FEATURE_BLEND_MODES);
@@ -871,8 +871,8 @@ static uint32_t box_draws_request(
         ? BOX_RENDER_FEATURE_WIND : 0u;
     result |= kind != 0.0f ? BOX_RENDER_FEATURE_SURFACES : 0u;
     result |= mesh && mesh->data ? BOX_RENDER_FEATURE_VERTEX_DATA : 0u;
-    result |= mesh && mesh->data && ecs_has_id(world, e, Architectural)
-        ? BOX_RENDER_FEATURE_ARCHITECTURAL : 0u;
+    result |= mesh && mesh->data && mesh->colors
+        ? BOX_RENDER_FEATURE_VERTEX_COLORS : 0u;
     result |= key->range[0] > 0.0f || key->range[1] > 0.0f ? BOX_RENDER_FEATURE_DRAW_RANGE : 0u;
     result |= key->back_face != BackFaceCull ? BOX_RENDER_FEATURE_DOUBLE_SIDED : 0u;
     if (!water && ecs_id_in_use(world, ecs_id(TextureBlend)) && ecs_get(world, e, TextureBlend)) {
@@ -933,8 +933,8 @@ bool box_draws_key(
         key->variant_blend = v->blend;
     }
 
-    key->cutout = box_draws_scene_cutout(material->cutoff, material->reveal, shape2d,
-        key->features);
+    key->cutout = (key->request_cutout && (key->features & BOX_RENDER_FEATURE_ALPHA_CUTOUT)) ||
+        box_draws_scene_cutout(material->cutoff, material->reveal, shape2d, key->features);
     key->blend = box_draws_scene_blend(ecs_get(world, e, BlendMode),
         fading ? 0.0f : box_draws_alpha(material),
         key->cutout, shape2d, key->features);
@@ -1047,8 +1047,9 @@ static bool box_draws_blend_kept(
     bool mesh = !material->shape2d;
     uint32_t features = mesh ? BOX_RENDER_FEATURE_ALPHA_CUTOUT | BOX_RENDER_FEATURE_BLEND_MODES
         : key->features;
-    bool cutout = box_draws_scene_cutout(material->cutoff, material->reveal,
-        material->shape2d, features);
+    const ShapeMesh *shape = mesh ? ecs_get(world, e, ShapeMesh) : NULL;
+    bool cutout = (shape && shape->cuts) || box_draws_scene_cutout(material->cutoff,
+        material->reveal, material->shape2d, features);
     bool result = cutout == (mesh ? key->request_cutout : key->cutout) &&
         box_draws_scene_blend(ecs_get(world, e, BlendMode),
             fading ? 0.0f : box_draws_alpha(material), cutout, material->shape2d,

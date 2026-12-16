@@ -737,7 +737,7 @@ ECS_STRUCT(MeshShader, {
     bool draw_range;        /**< Shapes with a DrawRange, which dither their fades */
     bool impostors;         /**< The cards of an Impostor, nothing else */
     bool parallax;          /**< ParallaxOcclusion with a PbrTextures.height map */
-    bool architectural;
+    bool vertex_colors;
 });
 
 /** What the faces pointing away from the camera show, default BackFaceCull */
@@ -1203,7 +1203,6 @@ extern ECS_TAG_DECLARE(TextureFrame);
  * renderer adds it: not for scenes to set. It gives the shape a material record of its own. */
 extern ECS_TAG_DECLARE(TextureLengths);
 
-extern ECS_TAG_DECLARE(Architectural);
 
 /** Keeps an entity and its descendants out of the shadow pass of every view */
 extern ECS_TAG_DECLARE(NoShadow);

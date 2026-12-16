@@ -35,7 +35,7 @@ PlFernRule {
 
 PlGroveTree {
   pcg.Rule
-  tree { pcg.Place: {items: [{PlOak, 1}], scale: {0.8, 1.2}} }
+  tree { pcg.Place: {items: [{PlOak, 1}], placement: {scale: {0.8, 1.2}}} }
   floor { pcg.Cluster: {count: {2, 4}, radius: 3, emit: PlFernRule} }
 }
 

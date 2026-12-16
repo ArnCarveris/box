@@ -69,6 +69,17 @@ static void box_path_cubic(const float *p0, const float *p1, const float *p2,
     const float *p3, const float *control1, const float *control2, PathSegmentKind kind,
     int dimensions, vec3 out[4])
 {
+    float dt[3] = {0};
+    if (kind == PathCentripetal) {
+        const float *points[] = {p0, p1, p2, p3};
+        for (int j = 0; j < 3; j ++) {
+            for (int i = 0; i < dimensions; i ++) {
+                float d = points[j + 1][i] - points[j][i];
+                dt[j] += d * d;
+            }
+            dt[j] = fmaxf(sqrtf(sqrtf(dt[j])), 1e-5f);
+        }
+    }
     for (int k = 0; k < 4; k ++) {
         glm_vec3_zero(out[k]);
     }
@@ -78,6 +89,12 @@ static void box_path_cubic(const float *p0, const float *p1, const float *p2,
         if (kind == PathCubicBezier) {
             out[1][i] = control1[i];
             out[2][i] = control2[i];
+        } else if (kind == PathCentripetal) {
+            float d = (p2[i] - p1[i]) / dt[1];
+            out[1][i] = p1[i] + dt[1] / 3 * (d + (p1[i] - p0[i]) / dt[0] -
+                (p2[i] - p0[i]) / (dt[0] + dt[1]));
+            out[2][i] = p2[i] - dt[1] / 3 * (d + (p3[i] - p2[i]) / dt[2] -
+                (p3[i] - p1[i]) / (dt[1] + dt[2]));
         } else if (kind == PathCatmullRom) {
             out[1][i] = p1[i] + (p2[i] - p0[i]) / 6;
             out[2][i] = p2[i] - (p3[i] - p1[i]) / 6;
@@ -117,7 +134,7 @@ bool box_path##D##_valid(const PATH *path) \
     for (int i = 0; i < count; i ++) { \
         const SEGMENT *s = &segments[i]; \
         if ((s->kind != PathLine && s->kind != PathCubicBezier && \
-                s->kind != PathCatmullRom) || \
+                s->kind != PathCatmullRom && s->kind != PathCentripetal) || \
             !box_path_finite(s->end, D) || \
             (s->kind == PathCubicBezier && (!box_path_finite(s->control1, D) || \
                 !box_path_finite(s->control2, D)))) { \
@@ -146,7 +163,7 @@ PathSegmentKind box_path##D##_cubic(const PATH *path, int index, vec3 out[4]) \
     const SEGMENT *segments = ecs_vec_first(&path->segments); \
     const SEGMENT *s = index < count ? &segments[index] : NULL; \
     PathSegmentKind kind = s ? s->kind : \
-        (segments[count - 1].kind == PathCatmullRom ? PathCatmullRom : PathLine); \
+        (segments[count - 1].kind >= PathCatmullRom ? segments[count - 1].kind : PathLine); \
     int previous, next; \
     if (path->closed) { \
         previous = (index - 1 + total) % total; \

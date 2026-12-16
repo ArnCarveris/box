@@ -49,7 +49,7 @@
 /** ParallaxOcclusion (MeshShader.parallax): the fragments march the PbrTextures.height map of their
  * material (BOX_PARALLAX), which the material group binds */
 #define BOX_RENDER_FEATURE_PARALLAX (1u << 30)
-#define BOX_RENDER_FEATURE_ARCHITECTURAL (1u << 31)
+#define BOX_RENDER_FEATURE_VERTEX_COLORS (1u << 31)
 
 /** Distortion (MeshShader.distortion): its shapes draw transmissive, and the shader offsets
  * the snapshot by its noise (BOX_DISTORTION) */
@@ -99,7 +99,7 @@
     BOX_RENDER_FEATURE_SURFACES | BOX_RENDER_FEATURE_VERTEX_DATA | \
     BOX_RENDER_FEATURE_DRAW_RANGE | BOX_RENDER_FEATURE_IMPOSTORS | \
     BOX_RENDER_FEATURE_DOUBLE_SIDED | BOX_RENDER_FEATURE_PARALLAX | \
-    BOX_RENDER_FEATURE_ARCHITECTURAL)
+    BOX_RENDER_FEATURE_VERTEX_COLORS)
 
 /** The features of a MeshShader whose shapes are transmissive: they sample the opaque snapshot,
  * do not blend and do not write depth */
@@ -111,7 +111,7 @@
 #define BOX_RENDER_FEATURE_EXACT (BOX_RENDER_FEATURE_WATER | BOX_RENDER_FEATURE_TEXTURE_BLEND | \
     BOX_RENDER_FEATURE_TEXTURE_LAYERS | BOX_RENDER_FEATURE_VERTEX_DATA | \
     BOX_RENDER_FEATURE_IMPOSTORS | BOX_RENDER_FEATURE_DOUBLE_SIDED | \
-    BOX_RENDER_FEATURE_ARCHITECTURAL)
+    BOX_RENDER_FEATURE_VERTEX_COLORS)
 
 /** The features of a shader that change its depth prepass: the others are compiled out of its
  * depth module, so the shaders that only differ in them share one */
@@ -140,10 +140,10 @@ static inline const char* box_render_feature_define(
         "BOX_BAKED", "BOX_REFLECTIONS", "BOX_PUNCTUAL_SHADOWS", "BOX_COOKIES",
         "BOX_ENVIRONMENT", "BOX_AERIAL", "BOX_SHEEN", "BOX_CLEAR_COAT", "BOX_ANISOTROPY",
         "BOX_DIFFUSE_TRANSMISSION", "BOX_TRIPLANAR", "BOX_FRESNEL", "BOX_TRANSMISSION",
-        "BOX_TEXTURE_BLEND", "BOX_ALPHA_CUTOUT", "BOX_BLENDED", NULL, "BOX_WATER", "BOX_PLANAR",
+        "BOX_TEXTURE_BLEND", "BOX_CUTOUT", "BOX_BLENDED", NULL, "BOX_WATER", "BOX_PLANAR",
         "BOX_TEXTURE_SCROLL", "BOX_PLANET_LIGHT", "BOX_DISTORTION", "BOX_WIND",
         "BOX_TEXTURE_LAYERS", "BOX_SURFACES", "BOX_VERTEX_DATA", "BOX_DRAW_RANGE",
-        "BOX_IMPOSTORS", NULL, "BOX_IMPOSTOR_BAKE", "BOX_PARALLAX", "BOX_ARCHITECTURAL"
+        "BOX_IMPOSTORS", NULL, "BOX_IMPOSTOR_BAKE", "BOX_PARALLAX", "BOX_VERTEX_COLORS"
     };
 
     return defines[bit];

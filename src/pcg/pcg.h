@@ -11,6 +11,20 @@
 #include "../world/world.h"
 #include "../terrain/terrain.h"
 
+typedef struct box_pcg_weight_t {
+    ecs_entity_t prefab;
+    float weight;
+} box_pcg_weight_t;
+
+#include "value.inl"
+
+void box_pcg_model_import(ecs_world_t *world);
+bool box_pcg_derived(const ecs_world_t *world, ecs_entity_t type, ecs_entity_t base);
+void box_pcg_instantiate(ecs_world_t *world, ecs_entity_t e, ecs_entity_t type,
+    ecs_value_t value, ecs_entity_t interface, const void *args);
+float box_pcg_distance(const ecs_world_t *world, ecs_entity_t type, ecs_entity_t skip,
+    float x, float z);
+
 /** Depth of rules a derivation runs at most, which also ends a rule that emits itself */
 #define BOX_PCG_DEPTH (8)
 
@@ -81,7 +95,7 @@ typedef enum box_pcg_op_t {
     BoxPcgInset,               /**< A region shrunk by a margin */
     BoxPcgStamp,               /**< A terrain area of the layout */
     BoxPcgGrade,               /**< A terrain modifier of the layout */
-    BoxPcgAt,
+
     BoxPcgNone                 /**< Nothing, for a production that is skipped */
 } box_pcg_op_t;
 
@@ -130,6 +144,8 @@ typedef struct box_pcg_elem_t {
 
 /** The ground of an evaluation on the CPU: a plane */
 typedef struct box_pcg_ground_t {
+    const ecs_world_t *world;
+    ecs_entity_t terrain;
     double plane;              /**< Absolute Y of the plane */
 } box_pcg_ground_t;
 
@@ -152,7 +168,7 @@ typedef struct box_pcg_shape_t {
 
 /** The prefabs a production places and how */
 typedef struct box_pcg_place_t {
-    PcgItem items[BOX_PCG_ITEMS]; /**< Prefabs and weights, weights at least 0 */
+    box_pcg_weight_t items[BOX_PCG_ITEMS]; /**< Prefabs and weights, weights at least 0 */
     float weight;              /**< Sum of the weights */
     float align;               /**< 0 upright, 1 along the normal */
     float yaw;                 /**< Random yaw range in degrees */
@@ -176,6 +192,10 @@ typedef struct box_pcg_relation_t {
 
 /** The compiled pcg.When of a production */
 typedef struct box_pcg_when_t {
+    bool check_water;
+    PcgRange water;
+    bool claims;
+    ecs_entity_t within;
     PcgRange slope;            /**< Degrees */
     PcgRange height;           /**< Meters */
     PcgRange edge;             /**< Meters inside the edge */
@@ -218,7 +238,8 @@ typedef int32_t (*box_pcg_filter_t)(
 
 /** A compiled production */
 typedef struct box_pcg_prod_t {
-    PcgAt at;
+    PcgPlacement placement;
+
     box_pcg_op_t op;           /**< What it does */
     int32_t index;             /**< Index in its rule, part of the ids it derives */
     ecs_entity_t entity;       /**< The production entity, 0 for a front end */
@@ -255,8 +276,8 @@ typedef struct box_pcg_prod_t {
                                 *   the sides beyond that */
     ecs_entity_t roads[BOX_PCG_ROADS]; /**< Roads of lots, unused 0 */
     int32_t road_count;        /**< Roads of lots */
-    PcgSpan lot_width;         /**< Width of lots */
-    PcgSpan lot_depth;         /**< Depth of lots */
+    PcgRange lot_width;         /**< Width of lots */
+    PcgRange lot_depth;         /**< Depth of lots */
     float setback;             /**< Meters from a road to its lots */
     float gap;                 /**< Meters between two lots */
     PcgAxis axis;              /**< Axis of a split; its parts emit the options */
@@ -298,6 +319,11 @@ typedef struct box_pcg_program_t {
 
 /** An instance a derivation placed */
 typedef struct box_pcg_placement_t {
+    ecs_entity_t production;
+    PcgSection start, end;
+    int32_t choice_seed;
+    int32_t index;
+    float width, depth;
     uint64_t id;               /**< Id of the instance */
     ecs_entity_t prefab;       /**< Its prefab */
     int32_t item;              /**< Index of the item of the production that placed it */
@@ -320,7 +346,6 @@ typedef struct box_pcg_placement_t {
     int32_t cond;              /**< Production whose condition the GPU tests on it plus one, 0 for
                                 *   none */
     float random;              /**< Random value the condition compares its weight with */
-    PcgSource source;
 } box_pcg_placement_t;
 
 /** The gate of a layout: the slope and height of the authored ground at a point, which the GPU
@@ -370,6 +395,7 @@ struct box_pcg_gather_t;
 
 /** An evaluation of a program over a chunk */
 typedef struct box_pcg_eval_t {
+    ecs_entity_t area;
     ecs_world_t *world;        /**< The world */
     const box_pcg_program_t *program; /**< The program */
     box_pcg_ground_t ground;   /**< The ground */
@@ -516,6 +542,8 @@ typedef struct box_pcg_emitted_ent_t {
 
 /** A kind the relations measure: a tag carried by objects, or the shapes of areas */
 typedef struct box_pcg_kind_t {
+    bool model;
+    ecs_vec_t instances;
     ecs_entity_t entity;       /**< The kind entity */
     bool tag;                  /**< A pcg.Kind tag, else a TerrainArea or a Biome */
     float radius;              /**< Meters of the disc of an object */
@@ -525,6 +553,16 @@ typedef struct box_pcg_kind_t {
     double bounds[4];          /**< Bounds of the shapes */
     bool measured;             /**< Whether the shapes were measured since the link */
 } box_pcg_kind_t;
+
+void box_pcg_kind_clear(box_pcg_kind_t *kind);
+uint64_t box_pcg_kind_refresh(const ecs_world_t *w, box_pcg_kind_t *kind);
+float box_pcg_kind_distance(const ecs_world_t *w, const box_pcg_kind_t *kind,
+    ecs_entity_t skip, float x, float z);
+bool box_pcg_when_model(box_pcg_eval_t *ev, const box_pcg_when_t *when, float x, float z);
+bool box_pcg_path_items(box_pcg_eval_t *ev, const box_pcg_prod_t *prod,
+    const box_pcg_elem_t *elem);
+void box_pcg_place_value(ecs_world_t *world, ecs_entity_t child,
+    const box_pcg_placement_t *pl);
 
 /** An object placed by hand, as the index of the kinds holds it */
 typedef struct box_pcg_hand_t {
@@ -801,7 +839,7 @@ box_pcg_prod_t* box_pcg_program_prod(
  */
 void box_pcg_place_init(
     box_pcg_place_t *out,
-    const PcgItem *items,
+    const box_pcg_weight_t *items,
     int32_t count,
     float align,
     float yaw,
@@ -1009,7 +1047,7 @@ bool box_pcg_along_stations(
  * @param out Receives box_pcg_placement_t named after their slots, in the space of e
  * @param status Receives the counts
  */
-void box_pcg_along(
+void box_path_place_along(
     ecs_world_t *world,
     ecs_entity_t e,
     const PathPlace *config,

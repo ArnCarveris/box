@@ -887,6 +887,7 @@ typedef struct box_draw_materials_t {
     box_render_material_clock_t clock; /**< Clock record 0 holds on the GPU, valid with
                              *   clock_sent */
     bool clock_sent;        /**< The buffer holds clock: no upload of record 0 replaced it */
+    #include "cut_stream.inl"
 } box_draw_materials_t;
 
 /** The root of a changed subtree and the streams the change writes for each of its entities */

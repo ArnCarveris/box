@@ -3,6 +3,18 @@ using box.input
 using box.camera
 using box.controllers
 using box.transform
+using box.app
+using flecs.script.math
+
+struct DistrictFocus(x: f32, z: f32, radius: f32)
+const initial = App[App].camera
+focus {
+  DistrictFocus: {
+    x: initial == "gate" ? 218.75 : initial == "rooftops" ? -406.25 : 0,
+    z: initial == "gate" ? -93.75 : initial == "rooftops" ? 406.25 : 0,
+    radius: initial == "county" || initial == "district" ? 0 : (initial == "" || initial == "camera" ? 48 : 32)
+  }
+}
 
 modes {
   walk { Action: {description: "First person"}; Binding: {key: Num1} }
@@ -42,6 +54,16 @@ template CityControls {
     }
     while true {
       await next_frame()
+      const p = this[Position]
+      const a = this[Rotation]
+      const radius = p.y >= 70 ? 0 : (this[Camera].ortho ? 48 : 32)
+      const ahead = min(53, max(0, p.y - 3) / max(0.4, -tan(a.x)))
+      const x = floor((p.x - sin(a.y) * ahead) / 31.25 + 0.5) * 31.25
+      const z = floor((p.z - cos(a.y) * ahead) / 31.25 + 0.5) * 31.25
+      const old = focus[DistrictFocus]
+      if old.radius != radius || (radius > 0 && (old.x != x || old.z != z)) {
+        focus[DistrictFocus] = {x, z, radius}
+      }
       if modes.walk[ActionState].pressed && !walking {
         air_pos = this[Position]
         air_rot = this[Rotation]

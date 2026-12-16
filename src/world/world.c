@@ -6,6 +6,7 @@
 #define BOX_WORLD_IMPL
 #include "world.h"
 #include "../pcg/pcg.h"
+#include "emission.inl"
 
 ECS_TAG_DECLARE(WorldFocus);
 ECS_COMPONENT_DECLARE(ChunkGridGate);
@@ -167,33 +168,37 @@ static void box_world_pcg_register(
     ecs_set_name_prefix(world, "Pcg");
     PcgRule = ecs_id(PcgRule) = ecs_entity(world, { .name = "Rule" });
     PcgPlaced = ecs_id(PcgPlaced) = ecs_entity(world, { .name = "Placed" });
-    ECS_META_COMPONENT(world, PcgSiteKind);
-    ECS_META_COMPONENT(world, PcgKnot);
-    ECS_META_COMPONENT(world, PcgDoorStyle);
-    ECS_META_COMPONENT(world, PcgSite);
-    ECS_META_COMPONENT(world, PcgFinish);
-    ECS_META_COMPONENT(world, PcgSocket);
-    ECS_META_COMPONENT(world, PcgSource);
-    ECS_META_COMPONENT(world, PcgSockets);
-    ECS_META_COMPONENT(world, PcgAt);
-    ECS_META_COMPONENT(world, PcgOperation);
-    ECS_META_COMPONENT(world, PcgContact);
-    ECS_META_COMPONENT(world, PcgSignalKind);
-    ECS_META_COMPONENT(world, PcgSignal);
-    ECS_META_COMPONENT(world, PcgMatch);
-    ECS_META_COMPONENT(world, PcgMatches);
-    ECS_META_COMPONENT(world, PcgNetwork);
-    ECS_META_COMPONENT(world, PcgEdit);
-    ECS_META_COMPONENT(world, PcgTool);
-    ECS_META_COMPONENT(world, PcgEditor);
-    ECS_META_COMPONENT(world, PcgSelection);
-    ECS_META_COMPONENT(world, PcgAdjustment);
-    ECS_META_COMPONENT(world, PcgPennant);
-    ECS_META_COMPONENT(world, PcgDrape);
-    ECS_META_COMPONENT(world, PcgLancet);
     ECS_META_COMPONENT(world, PcgRange);
     ECS_META_COMPONENT(world, PcgCount);
+    ECS_META_COMPONENT(world, PcgRegion);
     ECS_META_COMPONENT(world, PcgSpan);
+    ECS_META_COMPONENT(world, PcgCrossing);
+    ECS_META_COMPONENT(world, PcgSocket);
+    ECS_META_COMPONENT(world, PcgMeet);
+    ECS_META_COMPONENT(world, PcgContact);
+    ECS_META_COMPONENT(world, PcgSocketFrame);
+    ECS_META_COMPONENT(world, PcgAt);
+    ECS_COMPONENT_DEFINE(world, PcgRuns);
+    ecs_entity_t outputs = ecs_array(world, { .type = ecs_id(ecs_value_t), .count = 5 });
+    ecs_struct(world, { .entity = ecs_id(PcgRuns), .members = {
+        { .name = "breaks", .type = ecs_id(ecs_f32_t), .count = 4 },
+        { .name = "emit", .type = outputs }
+    }});
+    ECS_META_COMPONENT(world, PcgLink);
+    ECS_META_COMPONENT(world, PcgPlacement);
+    ECS_META_COMPONENT(world, PcgAvoid);
+    ECS_META_COMPONENT(world, PcgClaim);
+    ECS_META_COMPONENT(world, PcgClaimed);
+    ECS_META_COMPONENT(world, PcgAttach);
+    ECS_META_COMPONENT(world, PcgAttached);
+    ECS_META_COMPONENT(world, PcgClear);
+    ECS_META_COMPONENT(world, PcgEdge);
+    ECS_META_COMPONENT(world, PcgFrame);
+    ECS_META_COMPONENT(world, PcgSection);
+    ECS_META_COMPONENT(world, PcgHit);
+    ECS_META_COMPONENT(world, PcgNear);
+    ECS_META_COMPONENT(world, PcgSeam);
+    ECS_META_COMPONENT(world, PathPlaceItem);
     ECS_META_COMPONENT(world, PcgItem);
     ECS_META_COMPONENT(world, PcgOption);
     ECS_META_COMPONENT(world, PcgFit);
@@ -222,13 +227,12 @@ static void box_world_pcg_register(
     ecs_set_name_prefix(world, NULL);
     ecs_set_scope(world, module);
 
-    box_owned_hooks(world, PcgSockets, BOX_OWNED_VEC(PcgSockets, points, PcgSocket));
-    box_owned_hooks(world, PcgMatches, BOX_OWNED_VEC(PcgMatches, items, PcgMatch));
-    box_owned_hooks(world, PcgNetwork, BOX_OWNED_VEC(PcgNetwork, sites, PcgSite));
+    box_emit_hooks(world);
+    box_owned_hooks(world, PcgRegion, BOX_OWNED_VEC(PcgRegion, footprint, PlanPoint));
     box_types_default(world, PcgScatter, { .density = 1 });
     box_types_default(world, PcgCluster, { .count = {1, 1}, .radius = 4 });
-    box_types_default(world, PcgPlace, { .yaw = 360, .scale = {1, 1} });
-    box_types_default(world, PcgAlong, { .spacing = 2 });
+    box_types_default(world, PcgPlace, { .placement = { .yaw = {0, 360}, .scale = {1, 1} } });
+    box_types_default(world, PcgAlong, { .spacing = 2, .chance = 1 });
     box_owned_hooks(world, PcgLots, BOX_OWNED_VEC(PcgLots, along, ecs_entity_t));
     box_types_default(world, PcgLots, { .width = {10, 10}, .depth = {16, 16} });
     box_types_default(world, PcgStamp, { .falloff = 1, .opacity = 1, .radius = 1 });
@@ -236,7 +240,8 @@ static void box_world_pcg_register(
         .radius = 1 });
     box_owned_hooks(world, PcgWhen, BOX_OWNED_VEC(PcgWhen, materials, ecs_entity_t),
         BOX_OWNED_VEC(PcgWhen, relations, PcgRelation));
-    box_types_default(world, PcgWhen, { .material_min = 0.5f, .field = -1, .chance = 1 });
+    box_types_default(world, PcgWhen, { .material_min = 0.5f, .field = -1, .chance = 1,
+        .water = {0, -1} });
     box_types_default(world, PcgArea, { .chunk = 64 });
 }
 
@@ -265,7 +270,7 @@ void BoxWorldImport(
     ECS_META_COMPONENT(world, PathPlaceMode);
     ECS_META_COMPONENT(world, PathPlaceSide);
     ECS_META_COMPONENT(world, PathPlaceGround);
-    ECS_META_COMPONENT(world, PathPlaceItem);
+    ECS_META_COMPONENT(world, PathPrefab);
     ECS_META_COMPONENT(world, PathPlacePoint);
     ECS_META_COMPONENT(world, PathPlace);
     ECS_META_COMPONENT(world, PathPlaceStatus);

@@ -18,9 +18,12 @@
 void box_gpu_shadow_init(
     box_gpu_t *gpu)
 {
-    WGPUBindGroupLayoutEntry entry = box_gpu_entry_dynamic(0,
-        WGPUShaderStage_Vertex | WGPUShaderStage_Fragment, BOX_GPU_SHADOW_UNIFORM_SIZE);
-    WGPUBindGroupLayoutDescriptor layout = { .entryCount = 1, .entries = &entry };
+    WGPUBindGroupLayoutEntry entries[2] = {
+        box_gpu_entry_dynamic(0, WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
+            BOX_GPU_SHADOW_UNIFORM_SIZE),
+        box_gpu_entry_readonly(4, WGPUShaderStage_Fragment, 0)
+    };
+    WGPUBindGroupLayoutDescriptor layout = { .entryCount = 2, .entries = entries };
     WGPUBindGroupLayoutEntry restore[3] = {
         box_gpu_entry_dynamic(1, WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
             sizeof(box_gpu_shadow_restore_t)),
@@ -238,11 +241,15 @@ WGPUBindGroup box_gpu_shadow_blocks_upload(
             ecs_vec_first(&blocks->data), (size_t)(used < size ? used : size));
     }
 
-    WGPUBindGroupEntry entry = {
-        .binding = 0, .buffer = blocks->buffer, .size = BOX_GPU_SHADOW_UNIFORM_SIZE
+    const box_gpu_buffer_t *clips = ecs_map_get_deref(
+        &gpu->buffers, box_gpu_buffer_t, BOX_RENDER_BUFFER_CLIPS);
+    WGPUBindGroupEntry entries[2] = {
+        { .binding = 0, .buffer = blocks->buffer, .size = BOX_GPU_SHADOW_UNIFORM_SIZE },
+        { .binding = 4, .buffer = clips ? clips->buffer : gpu->no_materials,
+          .size = clips ? clips->size : sizeof(vec4) }
     };
 
-    return box_gpu_group_get(gpu, &blocks->group, gpu->shadows->layout, &entry, 1);
+    return box_gpu_group_get(gpu, &blocks->group, gpu->shadows->layout, entries, 2);
 }
 
 void box_gpu_shadow_blocks_fini(

@@ -1,0 +1,785 @@
+typedef struct PcgOutput {
+    ecs_entity_t type;
+    int64_t frame;
+} PcgOutput;
+
+static ECS_COMPONENT_DECLARE(PcgOutput);
+
+static int32_t pcg_seed(const ecs_world_t *w, ecs_entity_t e)
+{
+    uint64_t h = BOX_HASH_SEED;
+    for (ecs_entity_t p = e; p; p = ecs_get_parent(w, p)) {
+        ecs_entity_t t = pcg_component(w, p, ecs_id(PcgSpan));
+        if (!t) {
+            t = pcg_component(w, p, ecs_id(PcgRegion));
+        }
+        if (t) {
+            const ecs_member_t *m = pcg_member(w, t, "seed");
+            if (m && m->type == ecs_id(ecs_i32_t)) {
+                const char *data = ecs_get_id(w, p, t);
+                int32_t seed = *(const int32_t *)(data + m->offset);
+                if (seed) {
+                    return p == e ? seed : (int32_t)(box_pcg_hash(h, seed, 0) & INT32_MAX);
+                }
+            }
+        }
+        const char *name = ecs_get_name(w, p);
+        if (name) {
+            h = box_hash_bytes(h, name, ecs_os_strlen(name) + 1);
+        } else if (p == e) {
+            h = box_hash_bytes(h, &p, ECS_SIZEOF(p));
+        }
+    }
+    return (int32_t)(h & INT32_MAX);
+}
+
+static void pcg_position(ecs_world_t *w, ecs_entity_t e, pcg_pose_t pose)
+{
+    const Position *p = ecs_get(w, e, Position);
+    if (!p || p->x != pose.x || p->y != pose.y || p->z != pose.z) {
+        ecs_set(w, e, Position, { pose.x, pose.y, pose.z });
+    }
+    const Rotation *r = ecs_get(w, e, Rotation);
+    if (!r || r->y != pose.yaw) {
+        ecs_set(w, e, Rotation, { 0, pose.yaw, 0 });
+    }
+}
+
+static ecs_entity_t pcg_output(ecs_world_t *w, ecs_entity_t parent, uint64_t key, ecs_entity_t type)
+{
+    if (!type || !ecs_is_alive(w, type)) {
+        return 0;
+    }
+    char name[32];
+    snprintf(name, sizeof(name), "out_%016llx", (unsigned long long)key);
+    ecs_entity_t e = ecs_lookup_child(w, parent, name);
+    PcgOutput *o = e ? ecs_get_mut(w, e, PcgOutput) : NULL;
+    if (o && o->type != type) {
+        ecs_delete(w, e);
+        e = 0;
+    }
+    if (!e) {
+        e = ecs_entity(w, { .parent = parent, .name = name });
+        o = ecs_ensure(w, e, PcgOutput);
+    }
+    if (o) {
+        *o = (PcgOutput){ type, ecs_get_world_info(w)->frame_count_total };
+    }
+    return e;
+}
+
+static ecs_entity_t pcg_emit_at(ecs_world_t *w,
+    ecs_entity_t parent,
+    uint64_t key,
+    ecs_value_t value,
+    pcg_pose_t pose,
+    ecs_entity_t base,
+    const void *args)
+{
+    if (pcg_target(value) && ecs_has_id(w, pcg_target(value), PcgRule)) {
+        int seed =
+            base == ecs_id(PcgCrossing) ? ((const PcgCrossing *)args)->seed : pcg_seed(w, parent);
+        value = pcg_choice(w, value, seed, NULL);
+    }
+    ecs_entity_t t = pcg_target(value);
+    ecs_entity_t e = pcg_output(w, parent, key, t);
+    if (e) {
+        pcg_position(w, e, pose);
+        box_pcg_instantiate(w, e, t, value, base, args);
+    }
+    return e;
+}
+
+static void pcg_prune(ecs_world_t *w)
+{
+    ecs_vec_t list = pcg_entities(w, ecs_id(PcgOutput));
+    for (int i = 0; i < ecs_vec_count(&list); i++) {
+        ecs_entity_t e = *ecs_vec_get_t(&list, ecs_entity_t, i);
+        if (ecs_is_alive(w, e) &&
+            ecs_get(w, e, PcgOutput)->frame != ecs_get_world_info(w)->frame_count_total) {
+            ecs_delete(w, e);
+        }
+    }
+    ecs_vec_fini_t(NULL, &list, ecs_entity_t);
+}
+
+static ecs_vec_t pcg_productions(const ecs_world_t *w, ecs_entity_t area)
+{
+    const PcgArea *a = ecs_get(w, area, PcgArea);
+    ecs_vec_t list = { 0 };
+    if (a && a->rule && ecs_is_alive(w, a->rule)) {
+        *ecs_vec_append_t(NULL, &list, ecs_entity_t) = a->rule;
+        ecs_iter_t it = ecs_children(w, a->rule);
+        while (ecs_children_next(&it)) {
+            for (int i = 0; i < it.count; i++) {
+                *ecs_vec_append_t(NULL, &list, ecs_entity_t) = it.entities[i];
+            }
+        }
+        int n = ecs_vec_count(&list);
+        if (n > 2 && !ecs_has_id(w, a->rule, EcsOrderedChildren)) {
+            qsort(ecs_vec_get_t(&list, ecs_entity_t, 1), n - 1, sizeof(ecs_entity_t),
+                box_entity_compare);
+        }
+    }
+    return list;
+}
+
+static void pcg_meet(ecs_world_t *w,
+    const ecs_vec_t *rules,
+    const pcg_shape_t *a,
+    const pcg_shape_t *b,
+    pcg_line_t l,
+    pcg_line_t m,
+    float t,
+    float u,
+    PcgMeet how,
+    float gap,
+    int *counts,
+    pcg_pose_t *last)
+{
+    float d = l.station + t * l.length, od = m.station + u * m.length;
+    PcgSection self = a->path ? box_pcg_section(w, a->e, d)
+                              : (PcgSection){ .width = a->width, .height = a->height };
+    PcgSection other = b->path ? box_pcg_section(w, b->e, od)
+                               : (PcgSection){ .width = b->width, .height = b->height };
+    for (int k = 0; k < ecs_vec_count(rules); k++) {
+        ecs_entity_t rule = *ecs_vec_get_t(rules, ecs_entity_t, k);
+        const PcgContact *c = ecs_get(w, rule, PcgContact);
+        if (!c || (c->meet && !(c->meet & how)) || !box_pcg_derived(w, a->type, c->from) ||
+            !box_pcg_derived(w, b->type, c->to) ||
+            gap > c->reach + c->reach_width * other.width + 1e-4f) {
+            continue;
+        }
+        pcg_pose_t p = { l.x + l.dx * t, a->pose.y + self.position[1], l.z + l.dz * t,
+            atan2f(-l.dz, l.dx) };
+        if (counts[k] && hypotf(p.x - last[k].x, p.z - last[k].z) < fmaxf(c->spacing, 0.002f)) {
+            return;
+        }
+        last[k] = p;
+        int index = counts[k]++;
+        uint64_t key = box_pcg_hash(rule, b->e, index);
+        uint64_t seed = box_pcg_hash(pcg_seed(w, a->e), pcg_seed(w, b->e), index);
+        PcgCrossing x = { .host = a->e,
+            .other = b->e,
+            .angle = atan2f(-m.dz, m.dx) - p.yaw,
+            .width = other.width,
+            .height = other.height,
+            .span = self.width,
+            .station = d,
+            .side = l.side,
+            .ground = pcg_surface(w, a->e, p) - p.y,
+            .rise = b->pose.y + other.position[1] + other.height - p.y,
+            .end = how == MeetEnd,
+            .water = box_pcg_water(w, (vec3){ p.x, p.y, p.z }),
+            .seed = (int)(seed & INT32_MAX) };
+        pcg_emit_at(w, a->e, key, c->emit, pcg_local(a->pose, p), ecs_id(PcgCrossing), &x);
+        return;
+    }
+}
+
+static void pcg_pair(ecs_world_t *w,
+    const ecs_vec_t *rules,
+    pcg_shape_t *a,
+    pcg_shape_t *b,
+    float reach,
+    int *counts,
+    pcg_pose_t *last)
+{
+    if (a->e == b->e || a->minx > b->maxx + reach || a->minz > b->maxz + reach ||
+        b->minx > a->maxx + reach || b->minz > a->maxz + reach) {
+        return;
+    }
+    memset(counts, 0, ecs_vec_count(rules) * sizeof(int));
+    pcg_line_t *ls = ecs_vec_first(&a->lines), *ms = ecs_vec_first(&b->lines);
+    int n = ecs_vec_count(&a->lines), k = ecs_vec_count(&b->lines);
+    bool overlap = false;
+    if (!n || !k) {
+        return;
+    }
+    for (int i = 0; i < n; i++) {
+        pcg_line_t l = ls[i];
+        for (int j = 0; j < k; j++) {
+            pcg_line_t m = ms[j];
+            float t, u;
+            if (!pcg_intersect(l, m, &t, &u)) {
+                continue;
+            }
+            bool end = b->path && ((j == 0 && u < 1e-4f) || (j == k - 1 && u > 0.9999f));
+            PcgMeet how = end                                                  ? MeetEnd
+                          : a->closed && b->closed                             ? MeetEdges
+                          : a->path && b->closed && !ecs_has(w, b->e, Ellipse) ? MeetEdges
+                                                                               : MeetCross;
+            pcg_meet(w, rules, a, b, l, m, t, u, how, 0, counts, last);
+            overlap = true;
+        }
+    }
+    if (b->path) {
+        for (int j = 0; j < 2; j++) {
+            pcg_line_t m = ms[j ? k - 1 : 0];
+            float x = m.x + j * m.dx, z = m.z + j * m.dz, gap = FLT_MAX, t = 0;
+            int at = 0;
+            for (int i = 0; i < n; i++) {
+                float f = pcg_project(ls + i, x, z);
+                float d = hypotf(x - ls[i].x - f * ls[i].dx, z - ls[i].z - f * ls[i].dz);
+                if (d < gap) {
+                    gap = d;
+                    t = f;
+                    at = i;
+                }
+            }
+            if (gap > 0.001f && gap <= reach) {
+                pcg_meet(w, rules, a, b, ls[at], m, t, j, MeetEnd, gap, counts, last);
+            }
+        }
+    }
+    if (a->path && b->path) {
+        for (int i = 0; i < 2; i++) {
+            pcg_line_t l = ls[i ? n - 1 : 0];
+            float x = l.x + i * l.dx, z = l.z + i * l.dz;
+            PcgNear q = pcg_near_shape(w, b, x, z);
+            if (q.distance <= reach) {
+                pcg_meet(w, rules, a, b, l, ms[0], i, 0, MeetTouch, q.distance, counts, last);
+            }
+        }
+    }
+    if (b->closed && (overlap || pcg_near_shape(w, b, ls[0].x, ls[0].z).distance < 0 ||
+                         (a->closed && pcg_near_shape(w, a, ms[0].x, ms[0].z).distance < 0))) {
+        pcg_meet(w, rules, a, b, ls[0], ms[0], 0, 0, MeetOverlap, 0, counts, last);
+    }
+}
+
+static void pcg_contacts(ecs_world_t *w, ecs_entity_t root, const ecs_vec_t *rules)
+{
+    ecs_vec_t list = { 0 };
+    ecs_map_t known;
+    ecs_map_init(&known, NULL);
+    float reach = 0;
+    for (int k = 0; k < ecs_vec_count(rules); k++) {
+        const PcgContact *c = ecs_get(w, *ecs_vec_get_t(rules, ecs_entity_t, k), PcgContact);
+        if (!c) {
+            continue;
+        }
+        reach = fmaxf(reach, c->reach + 10 * c->reach_width);
+        for (int side = 0; side < 2; side++) {
+            ecs_entity_t type = side ? c->to : c->from;
+            if (!type || ecs_map_get(&known, type)) {
+                continue;
+            }
+            ecs_map_insert(&known, type, 1);
+            ecs_vec_t v = pcg_instances(w, type);
+            for (int i = 0; i < ecs_vec_count(&v); i++) {
+                ecs_entity_t e = *ecs_vec_get_t(&v, ecs_entity_t, i);
+                if (!pcg_under(w, e, root) || ecs_map_get(&known, e)) {
+                    continue;
+                }
+                ecs_map_insert(&known, e, 1);
+                *ecs_vec_append_t(NULL, &list, pcg_shape_t) =
+                    pcg_shape(w, e, pcg_component(w, e, type));
+            }
+            ecs_vec_fini_t(NULL, &v, ecs_entity_t);
+        }
+    }
+    ecs_map_fini(&known);
+    pcg_shape_t *sites = ecs_vec_first(&list);
+    int n = ecs_vec_count(&list), nr = ecs_vec_count(rules);
+    if (n) {
+        int *counts = ecs_os_calloc_n(int, nr);
+        pcg_pose_t *last = ecs_os_calloc_n(pcg_pose_t, nr);
+        for (int i = 0; i < n; i++) {
+            for (int j = 0; j < n; j++) {
+                pcg_pair(w, rules, sites + i, sites + j, reach, counts, last);
+            }
+        }
+        ecs_os_free(counts);
+        ecs_os_free(last);
+    }
+    for (int i = 0; i < n; i++) {
+        ecs_vec_fini_t(NULL, &sites[i].lines, pcg_line_t);
+    }
+    ecs_vec_fini_t(NULL, &list, pcg_shape_t);
+}
+
+typedef struct pcg_claim_t {
+    ecs_entity_t e;
+    pcg_pose_t pose;
+    PcgClaim c;
+    PcgClaimed result;
+    float slide;
+    int tier;
+} pcg_claim_t;
+
+#include "constraints.inl"
+
+static int pcg_claim_order(const void *a, const void *b)
+{
+    const pcg_claim_t *x = a, *y = b;
+    if (x->tier != y->tier) {
+        return x->tier < y->tier ? -1 : 1;
+    }
+    if (x->c.priority != y->c.priority) {
+        return x->c.priority > y->c.priority ? -1 : 1;
+    }
+    return (x->e > y->e) - (x->e < y->e);
+}
+
+static bool pcg_conflict(ecs_world_t *w, pcg_claim_t *a, pcg_claim_t *b)
+{
+    if (!b->result.width || a->c.group != b->c.group ||
+        fabsf(a->pose.x - b->pose.x) + fabsf(a->pose.z - b->pose.z) >
+            2 * (a->result.width + b->result.width + a->c.size[2] + b->c.size[2] + a->c.pad[0] +
+                    b->c.pad[0] + fabsf(a->slide) + fabsf(b->slide)) ||
+        pcg_under(w, a->e, b->e) || pcg_under(w, b->e, a->e)) {
+        return false;
+    }
+    pcg_pose_t q = pcg_local(b->pose, pcg_transform(a->pose, (pcg_pose_t){ .x = a->slide }));
+    return fabsf(q.z) < (a->c.size[2] + b->c.size[2]) * 0.5f + 0.001f &&
+           fabsf(q.y) < (a->result.height + b->result.height) * 0.5f + a->c.pad[1] + b->c.pad[1] &&
+           fabsf(q.x - b->slide) <
+               (a->result.width + b->result.width) * 0.5f + a->c.pad[0] + b->c.pad[0];
+}
+
+static void pcg_claims(ecs_world_t *w)
+{
+    ecs_vec_t active = pcg_entities(w, ecs_id(PcgOccupied));
+    for (int i = 0; i < ecs_vec_count(&active); i++) {
+        ecs_entity_t e = *ecs_vec_get_t(&active, ecs_entity_t, i);
+        if (!ecs_has(w, e, PcgClaim)) {
+            ecs_remove(w, e, PcgOccupied);
+        }
+    }
+    ecs_vec_fini_t(NULL, &active, ecs_entity_t);
+    ecs_vec_t v = pcg_entities(w, ecs_id(PcgClaim));
+    int n = ecs_vec_count(&v);
+    if (!n) {
+        return;
+    }
+    pcg_claim_t *a = ecs_os_calloc_n(pcg_claim_t, n);
+    for (int i = 0; i < n; i++) {
+        ecs_entity_t e = *ecs_vec_get_t(&v, ecs_entity_t, i);
+        a[i] = (pcg_claim_t){ e, pcg_pose(w, e), *ecs_get(w, e, PcgClaim), { 0 }, 0, 0 };
+        for (ecs_entity_t p = ecs_get_parent(w, e); p; p = ecs_get_parent(w, p)) {
+            const PcgClaim *parent = ecs_get(w, p, PcgClaim);
+            a[i].tier += parent && parent->group == a[i].c.group;
+        }
+    }
+    qsort(a, n, sizeof(*a), pcg_claim_order);
+    ecs_vec_t bounds = { 0 };
+    int avoid = 0;
+    for (int i = 0; i < n; i++) {
+        avoid |= a[i].c.avoid;
+    }
+    if (avoid & AvoidVolumes) {
+        pcg_bounds(w, &bounds, ecs_id(PcgRegion));
+    }
+    if (avoid & AvoidStreets) {
+        pcg_bounds(w, &bounds, ecs_id(TerrainArea));
+    }
+    for (int i = 0; i < n; i++) {
+        pcg_claim_t *x = a + i;
+        PcgClaim *c = &x->c;
+        x->result = (PcgClaimed){ c->size[0], c->size[1], 0 };
+        if (c->snap > 0) {
+            float best = c->snap;
+            for (int j = 0; j < i; j++) {
+                if (!a[j].result.width || a[j].c.group != c->group) {
+                    continue;
+                }
+                pcg_pose_t q = pcg_local(x->pose, a[j].pose);
+                if (fabsf(q.x) < best && fabsf(q.z) < c->size[2] / 2 && fabsf(q.yaw) < 0.05f) {
+                    best = fabsf(q.x);
+                    x->slide = q.x + a[j].slide;
+                }
+            }
+        }
+        float snap = x->slide;
+        bool won = c->force;
+        for (int step = 0; !won && step <= 2 * ceilf(c->slide / 0.05f); step++) {
+            x->slide = snap + (step % 2 ? -1 : 1) * fminf(c->slide, ((step + 1) / 2) * 0.05f);
+            if (c->avoid && !pcg_avoids(w, x, &bounds)) {
+                continue;
+            }
+            won = true;
+            for (int j = 0; j < i; j++) {
+                pcg_claim_t *b = a + j;
+                if (!pcg_conflict(w, x, b)) {
+                    continue;
+                }
+                pcg_pose_t q = pcg_local(b->pose, x->pose);
+                if (!step && c->merge > 0 && b->c.merge > 0 && fabsf(q.y) < c->merge &&
+                    fabsf(q.yaw) < 0.02f &&
+                    fabsf(q.x) < (b->result.width + x->result.width) / 2 + c->merge) {
+                    float lo = fminf(b->slide - b->result.width / 2, q.x - x->result.width / 2);
+                    float hi = fmaxf(b->slide + b->result.width / 2, q.x + x->result.width / 2);
+                    b->result.width = hi - lo;
+                    b->slide = (hi + lo) / 2;
+                    c->slide = 0;
+                }
+                won = false;
+                break;
+            }
+        }
+        if (!won) {
+            x->result.width = 0;
+            continue;
+        }
+        ecs_entity_t host = ecs_get_parent(w, x->e);
+        while (host && (c->wrap || c->grow > 0) && !ecs_has(w, host, Shell)) {
+            host = ecs_get_parent(w, host);
+        }
+        const Shell *shell = host ? ecs_get(w, host, Shell) : NULL;
+        float limit = FLT_MAX;
+        if (shell && !shell->round && (c->wrap || c->grow > 0)) {
+            pcg_pose_t p = pcg_local(pcg_pose(w, host), x->pose);
+            for (int k = 0; k < ecs_vec_count(&shell->footprint); k++) {
+                PcgEdge edge = box_pcg_edge(&shell->footprint, k);
+                if (cosf(p.yaw - edge.yaw) > 0.99f) {
+                    float u = (p.x - edge.start[0]) * cosf(edge.yaw) -
+                              (p.z - edge.start[2]) * sinf(edge.yaw) + x->slide;
+                    limit = fminf(u, edge.length - u);
+                    if (c->wrap && limit < x->result.width / 2) {
+                        x->result.wrap_width =
+                            fminf(x->result.width / 2, x->result.width / 2 - limit);
+                        x->result.width -= x->result.wrap_width;
+                        x->slide += (u > edge.length / 2 ? -1 : 1) * x->result.wrap_width / 2;
+                    }
+                }
+            }
+        }
+        if (c->grow > 0) {
+            for (int k = 1; k < 16 && x->result.width + c->grow <= 2 * limit; k++) {
+                x->result.width += c->grow;
+                bool hit = false;
+                for (int j = 0; j < i; j++) {
+                    hit |= pcg_conflict(w, x, a + j);
+                }
+                if (hit) {
+                    x->result.width -= c->grow;
+                    break;
+                }
+            }
+            if (!c->force && x->result.width + 1e-5f < c->grow * c->grow_min) {
+                x->result.width = 0;
+            }
+        }
+    }
+    for (int i = 0; i < n; i++) {
+        if (!ecs_is_alive(w, a[i].e)) {
+            continue;
+        }
+        if (a[i].result.width > 0) {
+            PcgOccupied space = { pcg_transform(a[i].pose, (pcg_pose_t){ .x = a[i].slide }),
+                a[i].result.width, a[i].result.height, a[i].c.size[2] };
+            const PcgOccupied *old = ecs_get(w, a[i].e, PcgOccupied);
+            if (!old || memcmp(old, &space, sizeof(space))) {
+                ecs_set_ptr(w, a[i].e, PcgOccupied, &space);
+            }
+            pcg_emit_at(w, a[i].e, 1, a[i].c.emit, (pcg_pose_t){ .x = a[i].slide },
+                ecs_id(PcgClaimed), &a[i].result);
+        } else if (ecs_has(w, a[i].e, PcgOccupied)) {
+            ecs_remove(w, a[i].e, PcgOccupied);
+        }
+    }
+    for (int i = 0; i < ecs_vec_count(&bounds); i++) {
+        ecs_vec_fini_t(NULL, &ecs_vec_get_t(&bounds, pcg_shape_t, i)->lines, pcg_line_t);
+    }
+    ecs_vec_fini_t(NULL, &bounds, pcg_shape_t);
+    ecs_os_free(a);
+    ecs_vec_fini_t(NULL, &v, ecs_entity_t);
+}
+
+static void pcg_runs(ecs_world_t *w)
+{
+    ecs_vec_t v = pcg_entities(w, ecs_id(PcgRuns));
+    for (int k = 0; k < ecs_vec_count(&v); k++) {
+        ecs_entity_t e = *ecs_vec_get_t(&v, ecs_entity_t, k);
+        const box_path_arc_t *arc = box_path_arc_get(w, e);
+        if (!arc || !arc->valid) {
+            continue;
+        }
+        PcgRuns runs = *ecs_get(w, e, PcgRuns);
+        float d = 0;
+        int index = 0;
+        while (d < arc->total - 1e-5f) {
+            PcgSection a = box_pcg_section(w, e, d);
+            float end = arc->total;
+            for (int j = 0; j < arc->count; j++) {
+                float lo = arc->anchors[j], hi = arc->anchors[j + 1];
+                if (hi <= d) {
+                    continue;
+                }
+                float h0 = box_pcg_section(w, e, lo).height, h1 = box_pcg_section(w, e, hi).height;
+                for (int i = 0; i < 4 && runs.breaks[i] && h1 != h0; i++) {
+                    float f = (runs.breaks[i] - h0) / (h1 - h0);
+                    float cut = lo + f * (hi - lo);
+                    if (f >= 0 && f <= 1 && cut > d + 1e-4f) {
+                        end = fminf(end, cut);
+                    }
+                }
+            }
+            PcgSection mid = box_pcg_section(w, e, (d + end) / 2);
+            int slot = 0;
+            while (slot < 4 && runs.breaks[slot] && mid.height >= runs.breaks[slot]) {
+                slot++;
+            }
+            ecs_entity_t type = pcg_target(runs.emit[slot]);
+            ecs_entity_t child = pcg_output(w, e, ++index, type);
+            if (child) {
+                Path3D path = { .closed = arc->closed && d == 0 && end == arc->total };
+                PathPoints points = { 0 };
+                pcg_position(
+                    w, child, (pcg_pose_t){ a.position[0], a.position[1], a.position[2], 0 });
+                float max_width = a.width;
+                int n = (int)fmaxf(1, ceilf((end - d) * 3));
+                for (int i = 0; i <= n; i++) {
+                    PcgSection pt = box_pcg_section(w, e, d + (end - d) * i / n);
+                    max_width = fmaxf(max_width, pt.width);
+                    *ecs_vec_append_t(NULL, &points.points, PathPoint) =
+                        (PathPoint){ pt.width, pt.height };
+                    if (i) {
+                        PathSegment3D *s = ecs_vec_append_t(NULL, &path.segments, PathSegment3D);
+                        *s = (PathSegment3D){ 0 };
+                        glm_vec3_sub(pt.position, a.position, s->end);
+                    }
+                }
+                pcg_path_set(w, child, &path, &points);
+                int32_t seed = (int32_t)(box_pcg_hash(pcg_seed(w, e), index, 0) & INT32_MAX);
+                PcgSpan span = { box_path_arc_get(w, child)->total, mid.width, max_width, seed };
+                box_pcg_instantiate(w, child, type, runs.emit[slot], ecs_id(PcgSpan), &span);
+                ecs_vec_fini_t(NULL, &path.segments, PathSegment3D);
+                ecs_vec_fini_t(NULL, &points.points, PathPoint);
+            }
+            d = end;
+        }
+    }
+    ecs_vec_fini_t(NULL, &v, ecs_entity_t);
+}
+
+static bool pcg_free(ecs_world_t *w, pcg_pose_t p, const PcgAttach *c)
+{
+    if (!c->free.max && !c->pad) {
+        return true;
+    }
+    ecs_iter_t it = ecs_each(w, PcgOccupied);
+    while (ecs_each_next(&it)) {
+        const PcgOccupied *o = ecs_field(&it, PcgOccupied, 0);
+        for (int i = 0; i < it.count; i++) {
+            pcg_pose_t q = pcg_local(o[i].pose, p);
+            if (fabsf(q.z) <= c->pad + o[i].depth / 2 && fabsf(q.x) <= c->pad + o[i].width / 2 &&
+                q.y + c->free.max >= -o[i].height / 2 && q.y + c->free.min <= o[i].height / 2) {
+                ecs_iter_fini(&it);
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+static void pcg_attachments(ecs_world_t *w)
+{
+    ecs_vec_t v = pcg_entities(w, ecs_id(PcgAttach));
+    for (int i = 0; i < ecs_vec_count(&v); i++) {
+        ecs_entity_t e = *ecs_vec_get_t(&v, ecs_entity_t, i);
+        PcgAttach c = *ecs_get(w, e, PcgAttach);
+        pcg_pose_t p = pcg_pose(w, e), out = { 0 };
+        PcgNear hit = { .distance = c.reach };
+        PcgAttached data = { 0 };
+        for (int j = 0; j < 4 && c.types[j]; j++) {
+            PcgNear q = pcg_nearest(w, c.types[j], e, p.x, p.z, hit.distance);
+            if (q.entity) {
+                hit = q;
+                data.type = pcg_component(w, q.entity, c.types[j]);
+            }
+        }
+        if (hit.entity) {
+            pcg_shape_t s = pcg_shape(w, hit.entity, data.type);
+            pcg_pose_t origin = { hit.position[0], hit.bottom, hit.position[2],
+                atan2f(hit.normal[0], hit.normal[2]) };
+            hit.entity = 0;
+            for (int k = 0; k <= 2 * ceilf(c.slide / 0.05f); k++) {
+                float slide = (k % 2 ? -1 : 1) * fminf(c.slide, ((k + 1) / 2) * 0.05f);
+                pcg_pose_t at = pcg_transform(origin, (pcg_pose_t){ .x = slide, .z = 0.001f });
+                PcgNear q = pcg_near_shape(w, &s, at.x, at.z);
+                float y = fabsf(p.y - q.bottom) <= c.snap ? q.bottom : fmaxf(p.y, q.bottom);
+                pcg_pose_t point = { q.position[0], y, q.position[2],
+                    atan2f(q.normal[0], q.normal[2]) };
+                if (q.distance <= 0.05f && q.top - y >= c.free.max && pcg_free(w, point, &c)) {
+                    hit = q;
+                    data.top = q.top - y;
+                    out = pcg_local(p, point);
+                    break;
+                }
+            }
+            ecs_vec_fini_t(NULL, &s.lines, pcg_line_t);
+            if (!hit.entity) {
+                data.type = 0;
+            }
+        }
+        pcg_emit_at(w, e, 1, hit.entity ? c.emit : c.emit_free, out, ecs_id(PcgAttached), &data);
+    }
+    ecs_vec_fini_t(NULL, &v, ecs_entity_t);
+}
+
+static void pcg_link(
+    ecs_world_t *w, ecs_entity_t rule, const PcgLink *link, const ecs_vec_t *sockets)
+{
+    int n = ecs_vec_count(sockets);
+    bool *used = ecs_os_calloc_n(bool, n ? n : 1);
+    const ecs_entity_t *v = ecs_vec_first(sockets);
+    for (int i = 0; i < n; i++) {
+        if (used[i] || ecs_get(w, v[i], PcgSocketFrame)->kind != link->kind) {
+            continue;
+        }
+        pcg_pose_t a = pcg_pose(w, v[i]), b = { 0 };
+        float length = link->length.max > 0 ? link->length.max : FLT_MAX;
+        int found = -1;
+        for (int j = i + 1; j < n; j++) {
+            if (used[j] || ecs_get(w, v[j], PcgSocketFrame)->kind != link->kind) {
+                continue;
+            }
+            pcg_pose_t q = pcg_pose(w, v[j]);
+            float d = hypotf(a.x - q.x, a.z - q.z);
+            if (d < 1e-4f || d < link->length.min || d > length ||
+                (link->rise && fabsf(a.y - q.y) > link->rise) ||
+                pcg_local(a, q).z < link->facing * d || pcg_local(q, a).z < link->facing * d) {
+                continue;
+            }
+            float drop = d * link->sag;
+            if (link->sag_max > 0) {
+                drop = fminf(drop, link->sag_max);
+            }
+            bool clear = true;
+            for (int t = 0; t < 4 && link->avoid[t] && clear; t++) {
+                for (int k = 1; k < 6; k++) {
+                    float f = k / 6.f;
+                    PcgNear hit = pcg_nearest(
+                        w, link->avoid[t], v[i], glm_lerp(a.x, q.x, f), glm_lerp(a.z, q.z, f), 0);
+                    if (hit.entity && !pcg_under(w, v[j], hit.entity) &&
+                        hit.top + link->clearance >
+                            glm_lerp(a.y, q.y, f) - 4 * f * (1 - f) * drop) {
+                        clear = false;
+                        break;
+                    }
+                }
+            }
+            if (clear) {
+                b = q;
+                length = d;
+                found = j;
+            }
+        }
+        if (found < 0) {
+            continue;
+        }
+        used[found] = used[i] = true;
+        ecs_value_t value = fminf(a.y, b.y) < link->split && pcg_target(link->emit_low)
+                                ? link->emit_low
+                                : link->emit;
+        ecs_entity_t t = pcg_target(value);
+        ecs_entity_t e = pcg_output(w, v[i], box_pcg_hash(rule, v[found], 0), t);
+        if (e) {
+            pcg_pose_t end = pcg_local(a, b);
+            float drop = length * link->sag;
+            if (link->sag_max > 0) {
+                drop = fminf(drop, link->sag_max);
+            }
+            Path3D path = { 0 };
+            *ecs_vec_append_t(NULL, &path.segments, PathSegment3D) =
+                (PathSegment3D){ .kind = PathCubicBezier,
+                    .end = { end.x, end.y, end.z },
+                    .control1 = { end.x / 3, (end.y - 4 * drop) / 3, end.z / 3 },
+                    .control2 = { end.x * 2 / 3, (end.y * 2 - 4 * drop) / 3, end.z * 2 / 3 } };
+            pcg_path_set(w, e, &path, &(PathPoints){ 0 });
+            ecs_vec_fini_t(NULL, &path.segments, PathSegment3D);
+            uint64_t seed =
+                box_pcg_hash(pcg_seed(w, v[i]), pcg_seed(w, v[found]), pcg_seed(w, rule));
+            PcgSpan span = { .length = box_path_arc_get(w, e)->total,
+                .seed = (int)(seed & INT32_MAX) };
+            box_pcg_instantiate(w, e, t, value, ecs_id(PcgSpan), &span);
+        }
+    }
+    ecs_os_free(used);
+}
+
+static void pcg_sockets(ecs_world_t *w, ecs_entity_t root, const ecs_vec_t *rules)
+{
+    ecs_vec_t sockets = { 0 };
+    bool found = false;
+    for (int k = 0; k < ecs_vec_count(rules); k++) {
+        ecs_entity_t rule = *ecs_vec_get_t(rules, ecs_entity_t, k);
+        const PcgAt *at = ecs_get(w, rule, PcgAt);
+        const PcgLink *link = ecs_get(w, rule, PcgLink);
+        if (!at && !link) {
+            continue;
+        }
+        if (!found) {
+            ecs_vec_t all = pcg_entities(w, ecs_id(PcgSocketFrame));
+            for (int i = 0; i < ecs_vec_count(&all); i++) {
+                ecs_entity_t e = *ecs_vec_get_t(&all, ecs_entity_t, i);
+                if (pcg_under(w, e, root)) {
+                    *ecs_vec_append_t(NULL, &sockets, ecs_entity_t) = e;
+                }
+            }
+            ecs_vec_fini_t(NULL, &all, ecs_entity_t);
+            found = true;
+        }
+        if (link) {
+            pcg_link(w, rule, link, &sockets);
+        }
+        int index = 0;
+        for (int i = 0; at && i < ecs_vec_count(&sockets); i++) {
+            ecs_entity_t e = *ecs_vec_get_t(&sockets, ecs_entity_t, i);
+            PcgSocketFrame f = *ecs_get(w, e, PcgSocketFrame);
+            if (at->kind && at->kind != f.kind) {
+                continue;
+            }
+            uint64_t seed = box_pcg_hash(pcg_seed(w, e), pcg_seed(w, rule), 0);
+            PcgSocket args = { f.width, f.height, index++, (int)(seed & INT32_MAX) };
+            pcg_pose_t pose = { .yaw = at->orient ? 0 : -pcg_pose(w, e).yaw };
+            PcgPlacement place = { 0 };
+            ecs_value_t value = pcg_choice(w, at->emit, args.seed, &place);
+            pose.yaw +=
+                glm_rad(glm_lerp(place.yaw.min, place.yaw.max, box_pcg_rand(args.seed, 30)));
+            pose.y -= place.sink;
+            ecs_entity_t child = pcg_emit_at(w, e, rule, value, pose, ecs_id(PcgSocket), &args);
+            if (child && !box_pcg_derived(w, pcg_target(value), ecs_id(PcgSocket))) {
+                float scale = place.scale.max > 0 ? glm_lerp(place.scale.min, place.scale.max,
+                                                        box_pcg_rand(args.seed, 31))
+                                                  : 1;
+                Scale s = { at->stretch && f.width ? f.width * scale : scale,
+                    at->stretch && f.height ? f.height * scale : scale, scale };
+                const Scale *old = ecs_get(w, child, Scale);
+                if (!old || memcmp(old, &s, sizeof(s))) {
+                    ecs_set_ptr(w, child, Scale, &s);
+                }
+            }
+        }
+    }
+    ecs_vec_fini_t(NULL, &sockets, ecs_entity_t);
+}
+
+#include "terrain.inl"
+
+static void pcg_resolve(ecs_world_t *w)
+{
+    pcg_runs(w);
+    ecs_vec_t areas = pcg_entities(w, ecs_id(PcgArea));
+    for (int i = 0; i < ecs_vec_count(&areas); i++) {
+        ecs_entity_t e = *ecs_vec_get_t(&areas, ecs_entity_t, i);
+        ecs_vec_t rules = pcg_productions(w, e);
+        pcg_contacts(w, e, &rules);
+        ecs_vec_fini_t(NULL, &rules, ecs_entity_t);
+    }
+    pcg_claims(w);
+    pcg_attachments(w);
+    for (int i = 0; i < ecs_vec_count(&areas); i++) {
+        ecs_entity_t e = *ecs_vec_get_t(&areas, ecs_entity_t, i);
+        ecs_vec_t rules = pcg_productions(w, e);
+        pcg_sockets(w, e, &rules);
+        ecs_vec_fini_t(NULL, &rules, ecs_entity_t);
+    }
+    ecs_vec_fini_t(NULL, &areas, ecs_entity_t);
+    pcg_plumb(w);
+    pcg_clear(w);
+    pcg_water_update(w);
+    pcg_prune(w);
+}

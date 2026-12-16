@@ -7,77 +7,86 @@ town_rules {
   DoorClutter {
     pcg.Rule
     item {
+      (pcg.Kind, town_rules.Clutter)
       pcg.Place: {items: [{BarrelClosed, 3}, {Bucket, 2}, {Planter, 3}, {Sack, 2}, {CrateSmall, 2},
-        {BarrelOpen, 1}, {BasketVegetables, 1}], scale: {0.9, 1.1}, kinds: [town_rules.Clutter]}
+        {BarrelOpen, 1}, {BasketVegetables, 1}], placement: {scale: {0.9, 1.1}}}
     }
   }
 
   WallClutter {
     pcg.Rule
     item {
+      (pcg.Kind, town_rules.Clutter)
       pcg.Place: {items: [{BarrelPair, 3}, {CrateStack, 2}, {SackPile, 2}, {BarrelClosed, 2},
-        {Planter, 2}, {CrateSmall, 1}, {Faggots, 1}], scale: {0.9, 1.08}, kinds: [town_rules.Clutter]}
+        {Planter, 2}, {CrateSmall, 1}, {Faggots, 1}], placement: {scale: {0.9, 1.08}}}
     }
   }
 
   ShopGoods {
     pcg.Rule
     item {
+      (pcg.Kind, town_rules.Clutter)
       pcg.Place: {items: [{GoodsPile, 3}, {CrateRow, 2}, {BasketFruit, 2}, {SackPile, 2},
-        {BarrelPair, 2}, {Pottery, 1}, {ClothBolts, 1}], scale: {0.92, 1.06}, kinds: [town_rules.Clutter]}
+        {BarrelPair, 2}, {Pottery, 1}, {ClothBolts, 1}], placement: {scale: {0.92, 1.06}}}
     }
   }
 
   YardClutter {
     pcg.Rule
     item {
+      (pcg.Kind, town_rules.Clutter)
       pcg.Place: {items: [{WoodStore, 3}, {Woodpile, 2}, {ChoppingBlock, 2}, {BarrelGroup, 2},
-        {Faggots, 2}, {BarrelPair, 1}, {LeaningTools, 1}], scale: {0.92, 1.08}, kinds: [town_rules.Clutter]}
+        {Faggots, 2}, {BarrelPair, 1}, {LeaningTools, 1}], placement: {scale: {0.92, 1.08}}}
     }
   }
 
   StallGoods {
     pcg.Rule
     item {
+      (pcg.Kind, town_rules.Clutter)
       pcg.Place: {items: [{GoodsPile, 3}, {CrateRow, 2}, {SackPile, 3}, {BarrelPair, 2}, {CrateStack, 2},
-        {BasketFruit, 2}, {BasketVegetables, 2}, {CheeseWheels, 1}], scale: {0.92, 1.06}, kinds: [town_rules.Clutter]}
+        {BasketFruit, 2}, {BasketVegetables, 2}, {CheeseWheels, 1}], placement: {scale: {0.92, 1.06}}}
     }
   }
 
   MarketCart {
     pcg.Rule
     item {
-      pcg.Place: {items: [{GoodsCart, 3}, {HandCart, 2}, {HayCart, 1}, {Wheelbarrow, 2}], kinds: [town_rules.Cart]}
+      (pcg.Kind, town_rules.Cart)
+      pcg.Place: {items: [{GoodsCart, 3}, {HandCart, 2}, {HayCart, 1}, {Wheelbarrow, 2}]}
     }
   }
 
   YardCart {
     pcg.Rule
     item {
-      pcg.Place: {items: [{Wheelbarrow, 3}, {HandCart, 2}, {HayCart, 1}], kinds: [town_rules.Cart]}
+      (pcg.Kind, town_rules.Cart)
+      pcg.Place: {items: [{Wheelbarrow, 3}, {HandCart, 2}, {HayCart, 1}]}
     }
   }
 
   FarmCart {
     pcg.Rule
     item {
-      pcg.Place: {items: [{HayCart, 3}, {Wagon, 1}, {HandCart, 1}, {Wheelbarrow, 2}], kinds: [town_rules.Cart]}
+      (pcg.Kind, town_rules.Cart)
+      pcg.Place: {items: [{HayCart, 3}, {Wagon, 1}, {HandCart, 1}, {Wheelbarrow, 2}]}
     }
   }
 
   Bales {
     pcg.Rule
     item {
-      pcg.Place: {items: [{BaleStack, 3}, {BaleRow, 3}, {HayBale, 2}, {Haystack, 1}], scale: {0.95, 1.05},
-        kinds: [town_rules.Clutter]}
+      (pcg.Kind, town_rules.Clutter)
+      pcg.Place: {items: [{BaleStack, 3}, {BaleRow, 3}, {HayBale, 2}, {Haystack, 1}], placement: {scale: {0.95, 1.05}}}
     }
   }
 
   FarmClutter {
     pcg.Rule
     item {
+      (pcg.Kind, town_rules.Clutter)
       pcg.Place: {items: [{MilkChurns, 2}, {WoodStore, 2}, {BarrelGroup, 2}, {SackPile, 2}, {TroughSet, 1},
-        {Faggots, 2}, {Beehives, 1}, {LeaningTools, 1}], kinds: [town_rules.Clutter]}
+        {Faggots, 2}, {Beehives, 1}, {LeaningTools, 1}]}
     }
   }
 

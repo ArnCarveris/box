@@ -117,7 +117,7 @@ uint32_t box_render_variant_features(
     const MeshShader *m)
 {
     uint32_t result = 0;
-    result |= m->architectural ? BOX_RENDER_FEATURE_ARCHITECTURAL |
+    result |= m->vertex_colors ? BOX_RENDER_FEATURE_VERTEX_COLORS |
         BOX_RENDER_FEATURE_VERTEX_DATA : 0u;
     result |= m->alpha_cutout ? BOX_RENDER_FEATURE_ALPHA_CUTOUT : 0u;
     result |= m->blend != Opaque ? BOX_RENDER_FEATURE_BLEND_MODES : 0u;
@@ -421,6 +421,7 @@ void box_render_variants_flush(
     ecs_world_t *world)
 {
     bool terrains = ecs_id(Terrain) && ecs_id_in_use(world, ecs_id(Terrain));
+    bool cuts = ecs_id(Cutout) && ecs_count_id(world, ecs_id(Cutout));
     ecs_iter_t it = ecs_each(world, Scene);
     ecs_vec_t scenes;
     int32_t i;
@@ -436,7 +437,15 @@ void box_render_variants_flush(
 
     for (i = 0; i < ecs_vec_count(&scenes); i ++) {
         ecs_entity_t scene = *ecs_vec_get_t(&scenes, ecs_entity_t, i);
-        box_variants_scene(world, scene);
+        box_variant_scene_t *s = box_variants_scene(world, scene);
+        if (cuts && s && ecs_vec_count(&s->variants) == 1 &&
+            !ecs_vec_get_t(&s->variants, box_render_variant_t, 0)->entity)
+        {
+            box_variants_add(world, s, 0, &(MeshShader){ .surfaces = true,
+                .alpha_cutout = true });
+            ecs_map_clear(&s->matches);
+        }
+
         if (terrains) {
             box_render_terrain_shader(world, scene);
         }
@@ -561,7 +570,7 @@ static void box_variants_names(
         { BOX_RENDER_FEATURE_VERTEX_DATA, "vertex_data" },
         { BOX_RENDER_FEATURE_DRAW_RANGE, "draw_range" },
         { BOX_RENDER_FEATURE_IMPOSTORS, "impostors" },
-        { BOX_RENDER_FEATURE_ARCHITECTURAL, "architectural" },
+        { BOX_RENDER_FEATURE_VERTEX_COLORS, "vertex_colors" },
         { BOX_RENDER_FEATURE_PARALLAX, "parallax" }
     };
     int32_t i;

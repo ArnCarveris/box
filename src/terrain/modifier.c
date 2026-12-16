@@ -453,8 +453,8 @@ static void box_terrain_modifier_measure(
         m->shaped = box_terrain_sculpt_bounds(sculpt, m->core);
         m->sculpt_serial = sculpt->serial;
     } else {
-        m->shaped = box_terrain_shape_distance(world, shape, mods->local, v->width, &m->distance,
-            m->core);
+        m->shaped = box_terrain_shape_distance(world, shape, mods->local, v->width,
+            v->section, &m->distance, m->core);
     }
 
     double edge = fmax((double)m->falloff, mods->spacing) + (double)m->grow;

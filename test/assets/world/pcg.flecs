@@ -16,7 +16,7 @@ Forest {
 // A bush of a random yaw and scale
 GroveBush {
   pcg.Rule
-  bush { pcg.Place: {items: [{PcgBush, 1}], yaw: 90, scale: {0.5, 1.5}} }
+  bush { pcg.Place: {items: [{PcgBush, 1}], placement: {yaw: {0, 90}, scale: {0.5, 1.5}}} }
 }
 
 // A cluster of bushes around a point, and a rock or a tree on the point

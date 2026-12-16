@@ -526,6 +526,7 @@ bool box_pcg_layout_update(
         a->shape.bounds[2] + 1.0, a->shape.bounds[3] + 1.0 };
     box_pcg_eval_init(&ev, world, &a->program, &ground, own, &placements);
     ev.shape = &a->shape;
+    ev.area = a->entity;
     ev.shape_entity = a->shape_entity;
     ev.pw = pw->active ? pw : NULL;
     ev.stage = fixed ? BOX_PCG_REGIONS : BOX_PCG_LAYOUT;

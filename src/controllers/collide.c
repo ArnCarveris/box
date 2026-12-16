@@ -252,6 +252,13 @@ void box_collider_resolve(
     const WorldTransform *t = box_transform_world(world, shape->entity, &t_buf);
     vec3 c, e3;
     int32_t i, j;
+    const ShapeMesh *mesh = ecs_get(world, shape->entity, ShapeMesh);
+    out->cuts = mesh ? mesh->cuts : 0;
+    out->world = world;
+    for (i = 0; i < 3; i ++) {
+        out->origin[i] = origin[i];
+    }
+
     out->entity = shape->entity;
     out->mesh = NULL;
     out->contacts = &scratch->contacts;
@@ -268,7 +275,8 @@ void box_collider_resolve(
         }
     }
 
-    out->kind = box_collide_kind(shape->solid, box_collide_upright(t), out->half);
+    out->kind = out->cuts ? BoxColliderMesh :
+        box_collide_kind(shape->solid, box_collide_upright(t), out->half);
     if (out->kind == BoxColliderMesh &&
         !box_collide_place(world, scratch, shape->entity, t, origin, out))
     {
@@ -1019,6 +1027,13 @@ static bool box_collide_mesh_face(
     }
 
     interior = box_collide_segment_poly(q->a, q->b, &f, p, out->point);
+    if (q->c->cuts && box_cut_contains(q->c->world, q->c->cuts, (vec3){
+        q->c->origin[0] + out->point[0], q->c->origin[1] + out->point[1],
+        q->c->origin[2] + out->point[2]}))
+    {
+        goto done;
+    }
+
     glm_vec3_sub(p, out->point, d);
     dist = glm_vec3_norm(d);
     if (dist > BOX_COLLIDE_TOUCH) {
@@ -1537,6 +1552,13 @@ static bool box_collide_face_ray(
 
     glm_vec3_copy(r->ray.origin, x);
     glm_vec3_muladds(r->ray.dir, t, x);
+    const box_collider_t *c = r->q.c;
+    if (c->cuts && box_cut_contains(c->world, c->cuts, (vec3){
+        c->origin[0] + x[0], c->origin[1] + x[1], c->origin[2] + x[2]}))
+    {
+        goto done;
+    }
+
     if (box_collide_in_poly(x, &f)) {
         glm_vec3_scale(f.n, denom > 0 ? -1.0f : 1.0f, r->n);
         r->reach = t;

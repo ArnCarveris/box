@@ -68,6 +68,10 @@ bool box_pcg_lattice_init(
         lat->lattice = r / sqrt(2.0);
         lat->jitter = lat->lattice;
         lat->keep = d < rate ? d / rate : 1.0;
+    } else if (result && mode == ScatterRandom) {
+        lat->lattice = sqrt(1.0 / (16 * d));
+        lat->jitter = lat->lattice;
+        lat->keep = 1.0 / 16;
     } else if (result) {
         double lattice = sqrt(1.0 / d);
         lat->lattice = lattice > s ? lattice : s;
@@ -185,6 +189,14 @@ void box_pcg_sample(
     box_pcg_sample_t *out)
 {
     *out = (box_pcg_sample_t){ .x = x, .z = z, .y = g->plane, .normal = {0, 1, 0} };
+    float h;
+    if (g->terrain && box_terrain_height(g->world, g->terrain, x, z, &h)) {
+        out->y = h;
+        out->height = h - g->plane;
+        if (box_terrain_normal(g->world, g->terrain, x, z, out->normal)) {
+            out->slope = glm_deg(acosf(glm_clamp(out->normal[1], -1, 1)));
+        }
+    }
 }
 
 float box_pcg_range_weight(
@@ -300,6 +312,11 @@ static float box_pcg_when_weight(
         result *= box_pcg_range_weight(&w->edge, (float)inside);
     }
 
+    if (result > 0 && (prod->has_when || ev->shape_entity) &&
+        !box_pcg_when_model(ev, w, g->x, g->z)) {
+        result = 0;
+    }
+
     if (result > 0 && prod->has_when && w->relation_count && ev->pw) {
         float r = box_pcg_relations_weight(ev, prod, elem);
         result = r < 0 ? -1.0f : result * r;
@@ -324,7 +341,7 @@ static int32_t box_pcg_when_keep(
     box_pcg_sample_t *g)
 {
     int32_t result = BOX_PCG_KEPT;
-    if (prod->has_when || prod->material) {
+    if (prod->has_when || prod->material || ev->area) {
         bool gated = box_pcg_gated(ev, prod);
         float w = g ? box_pcg_when_weight(ev, prod, elem, g, gated) : -1.0f;
         uint32_t salt = BOX_PCG_SALT_WHEN + 16u * (uint32_t)prod->index;
@@ -384,7 +401,7 @@ static bool box_pcg_owned(
  * @param salt Salt of the pick
  * @return Index of the item, -1 for none
  */
-static int32_t box_pcg_pick(
+static int32_t box_pcg_pick_item(
     const box_pcg_place_t *place,
     const box_pcg_elem_t *elem,
     uint32_t salt)
@@ -439,6 +456,7 @@ static void box_pcg_append(
 
     box_pcg_placement_t *out = ecs_vec_append_t(NULL, ev->out, box_pcg_placement_t);
     *out = (box_pcg_placement_t){
+        .production = prod->entity,
         .id = id, .prefab = prefab, .item = item, .p = *p, .r = *r, .s = *s, .kinds = kinds,
         .tags = tags, .origin = elem->origin, .rank = elem->rank, .stratum = prod->stratum,
         .group = prod->group, .gate = ev->gate
@@ -489,7 +507,7 @@ static void box_pcg_place_point(
     }
 
     if (!g || !box_pcg_owned(ev, x, z) ||
-        (item = box_pcg_pick(place, elem, BOX_PCG_SALT_ITEM + salt)) < 0)
+        (item = box_pcg_pick_item(place, elem, BOX_PCG_SALT_ITEM + salt)) < 0)
     {
         goto done;
     }
@@ -498,6 +516,7 @@ static void box_pcg_place_point(
     float yaw = fitted ? (float)atan2(-rect.v[0], -rect.v[1]) :
         (float)(box_pcg_random(elem, BOX_PCG_SALT_YAW + salt) * (double)place->yaw *
         GLM_PI / 180.0);
+    yaw += glm_rad(prod->placement.yaw.min);
     float t = (float)box_pcg_random(elem, BOX_PCG_SALT_SCALE + salt);
     float scale = place->scale_min + (place->scale_max - place->scale_min) * t;
     vec3 up = {0, 1, 0}, n;
@@ -513,6 +532,10 @@ static void box_pcg_place_point(
     nx = nx < -1 ? -1 : nx > 1 ? 1 : nx;
     bool stretch = fitted && fit == FitStretch;
     Position p = { x, g->y - (double)place->sink, z };
+    if (prod->placement.water) {
+        p.y += box_pcg_water(ev->world, (vec3){ x, g->y, z });
+    }
+
     Rotation r = { atan2f(nz, n[1]), yaw, asinf(-nx) };
     Scale s = { stretch ? (float)(2.0 * rect.h[0]) : scale, scale,
         stretch ? (float)(2.0 * rect.h[1]) : scale };
@@ -521,7 +544,12 @@ static void box_pcg_place_point(
         place->items[item].prefab, item, place->item_kinds[item],
         place->kinds[0] ? place->kinds : NULL, elem, &p, &r, &s);
     if (ecs_vec_count(ev->out) > before) {
-        ecs_vec_last_t(ev->out, box_pcg_placement_t)->align = align;
+        box_pcg_placement_t *output = ecs_vec_last_t(ev->out, box_pcg_placement_t);
+        output->align = align;
+        if (elem->region) {
+            output->width = (float)(rect.h[0] * 2);
+            output->depth = (float)(rect.h[1] * 2);
+        }
     }
 
 done:
@@ -554,7 +582,11 @@ static void box_pcg_emit(
         box_pcg_run_rule(ev, emit->rule, elem, g);
     } else if (emit->prefab && (g || elem->region) && ev->stage != BOX_PCG_LAYOUT) {
         box_pcg_place_t place;
-        box_pcg_place_init(&place, &(PcgItem){ emit->prefab, 1 }, 1, 0, 360, 1, 1, 0);
+        const PcgPlacement *p = &prod->placement;
+        float yaw = p->yaw.min || p->yaw.max ? p->yaw.max - p->yaw.min : 360;
+        float scale = p->scale.min > 0 ? p->scale.min : 1;
+        box_pcg_place_init(&place, &(box_pcg_weight_t){ emit->prefab, 1 }, 1,
+            p->align, yaw, scale, p->scale.max > 0 ? p->scale.max : scale, p->sink);
         place.item_kinds[0] = emit->kinds;
         box_pcg_place_point(ev, prod, &place, FitCenter, elem, g);
     } else if (g && prod->place.weight > 0 && ev->stage != BOX_PCG_LAYOUT) {
@@ -562,7 +594,7 @@ static void box_pcg_emit(
     }
 }
 
-#include "at.inl"
+
 
 void box_pcg_hand(
     box_pcg_eval_t *ev,
@@ -630,15 +662,31 @@ void box_pcg_put(
     int32_t gate = ev->gate;
     bool deferred = ev->stage == BOX_PCG_REGIONS && box_pcg_when_deferred(prod);
     box_pcg_sample(&ev->ground, elem->x, elem->z, &g);
-    if (!prefab || !box_pcg_owned(ev, elem->x, elem->z) || (prod->has_when && !deferred &&
+    if (!prefab || !box_pcg_owned(ev, elem->x, elem->z) ||
+        ((prod->has_when || ev->area) && !deferred &&
         box_pcg_when_keep(ev, prod, elem, &g) != BOX_PCG_KEPT))
     {
         goto done;
     }
 
-    Position p = { elem->x, g.y - (double)prod->place.sink, elem->z };
-    Rotation r = { 0, yaw, 0 };
-    Scale s = { stretch, 1, 1 };
+    const PcgPlacement *placement = &prod->placement;
+    float turn = (float)box_pcg_random(elem, BOX_PCG_SALT_YAW);
+    float size = (float)box_pcg_random(elem, BOX_PCG_SALT_SCALE);
+    yaw += glm_rad(glm_lerp(placement->yaw.min, placement->yaw.max, turn));
+    float scale = placement->scale.max ?
+        glm_lerp(placement->scale.min, placement->scale.max, size) : 1;
+    Position p = { elem->x, g.y - (double)placement->sink, elem->z };
+    if (placement->water) {
+        p.y += box_pcg_water(ev->world, (vec3){ elem->x, g.y, elem->z });
+    }
+
+    vec3 up = { 0, 1, 0 }, normal;
+    glm_vec3_lerp(up, g.normal, glm_clamp(placement->align, 0, 1), normal);
+    glm_vec3_normalize(normal);
+    float nx = normal[0] * cosf(yaw) - normal[2] * sinf(yaw);
+    float nz = normal[0] * sinf(yaw) + normal[2] * cosf(yaw);
+    Rotation r = { atan2f(nz, normal[1]), yaw, asinf(glm_clamp(-nx, -1, 1)) };
+    Scale s = { stretch * scale, scale, scale };
     int32_t before = ecs_vec_count(ev->out);
     box_pcg_append(ev, prod, box_pcg_hash(elem->id, (uint64_t)prod->index, BOX_PCG_PLACE_KEY),
         prefab, item, kinds, NULL, elem, &p, &r, &s);
@@ -877,9 +925,7 @@ static void box_pcg_run_prod(
     }
 
     switch (op) {
-    case BoxPcgAt:
-        box_pcg_at(ev, prod, elem);
-        break;
+
     case BoxPcgScatter:
         box_pcg_scatter(ev, prod, elem);
         break;

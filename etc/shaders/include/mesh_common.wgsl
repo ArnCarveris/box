@@ -35,7 +35,7 @@
 #ifndef BOX_DRAW_RANGE
 #define BOX_NO_DRAW_RANGE
 #endif
-#ifndef BOX_ALPHA_CUTOUT
+#ifndef BOX_CUTOUT
 #define BOX_NO_REVEAL
 #endif
 #ifndef BOX_VERTEX_DATA
@@ -167,6 +167,10 @@ const MIN_ROUGHNESS: f32 = 0.045;
 @group(0) @binding(14) var gtao_image: texture_2d<u32>;
 #endif
 
+#ifdef BOX_CUTOUT
+@group(0) @binding(11) var<storage, read> cut_data: array<vec4f>;
+#include "cutout.wgsl"
+#endif
 @group(2) @binding(0) var<storage, read> transforms: array<InstanceTransform>;
 #ifndef BOX_NO_SURFACES
 @group(2) @binding(1) var<storage, read> surface_assets: array<vec4f>;
@@ -250,7 +254,11 @@ struct VertexOut {
 #endif
 #ifdef BOX_PARALLAX
     // ParallaxOcclusion depth (0 without one), steps and fade distance of the material
-    @location(10) @interpolate(flat) parallax: vec3f,
+    @location(10) @interpolate(flat) parallax: vec4f,
+#else
+#ifdef BOX_CUTOUT
+    @location(10) @interpolate(flat) cut: u32,
+#endif
 #endif
 #ifdef BOX_VO_FRESNEL
     // Fresnel strength, power, bias and opacity of the material, 0 without one or without
@@ -759,7 +767,7 @@ fn vertex_out(p: Placed, material: Material, frame: ModelFrame, s: VertexShading
     o.normal_offset = material.normal_offset;
 #endif
 #ifdef BOX_PARALLAX
-    o.parallax = material.parallax.xyz;
+    o.parallax = vec4f(material.parallax.xyz, 0.0);
 #endif
 #ifdef BOX_VO_FRESNEL
     o.fresnel = vec4f(0.0);
@@ -825,7 +833,7 @@ struct DepthOut {
     @location(0) @interpolate(flat) range: u32,
 };
 
-#ifdef BOX_ALPHA_CUTOUT
+#ifdef BOX_CUTOUT
 struct CutoutOut {
     @builtin(position) @invariant pos: vec4f,
     @location(0) uv: vec2f,
@@ -837,11 +845,14 @@ struct CutoutOut {
     // Reveal edge of a VertexReveal material (reveal_edge), REVEAL_NONE without one or without
     // per vertex data
     @location(6) reveal: f32,
+    @location(7) cut_world_position: vec3f,
+    @location(8) @interpolate(flat) cut: u32,
 };
 
-fn cutout_out(p: Placed, material: Material, s: VertexShading, range: u32) -> CutoutOut {
+fn cutout_out(p: Placed, material: Material, s: VertexShading, range: u32, slot: u32) -> CutoutOut {
     return CutoutOut(p.pos, s.uv, s.color.a,
-        vertex_scalars(material, s.mapped), s.object, s.object_normal, range, REVEAL_NONE);
+        vertex_scalars(material, s.mapped), s.object, s.object_normal, range, REVEAL_NONE,
+        p.world.xyz, u32(transforms[slot].cell.w) >> 1u);
 }
 #endif
 
@@ -861,20 +872,28 @@ fn range_discard(range: u32, pos: vec4f) {
 #endif
 
 #ifndef BOX_DEPTH_ONLY
-#ifdef BOX_ALPHA_CUTOUT
+#ifdef BOX_CUTOUT
 // Whether the alpha test of the cutout entry points of the forward pass discards a fragment of
 // an alpha: below the cutoff of its material or hidden by its VertexReveal.
+fn vertex_cut(f: VertexOut) -> u32 {
+#ifdef BOX_PARALLAX
+    return bitcast<u32>(f.parallax.w);
+#else
+    return f.cut;
+#endif
+}
+
 fn cut_out(f: VertexOut, alpha: f32) -> bool {
-    return alpha < vo_scalars(f).x || !revealed(f.object_normal.w, f.pos.xy);
+    return cut_discard(vertex_cut(f),cut_world(f.world,view.origin)) || alpha < vo_scalars(f).x || !revealed(f.object_normal.w, f.pos.xy);
 }
 #endif
 #endif
 
 #ifdef BOX_DEPTH_PASS
-#ifdef BOX_ALPHA_CUTOUT
+#ifdef BOX_CUTOUT
 // Whether the alpha test of the depth prepass discards a fragment of an alpha, as cut_out.
 fn cut_out_depth(f: CutoutOut, alpha: f32) -> bool {
-    return alpha < cutout_scalars(f).x || !revealed(f.reveal, f.pos.xy);
+    return cut_discard(f.cut,cut_world(f.cut_world_position,view.origin)) || alpha < cutout_scalars(f).x || !revealed(f.reveal, f.pos.xy);
 }
 
 fn cutout_scalars(f: CutoutOut) -> vec4f {
@@ -934,6 +953,13 @@ fn mesh_vertex(v: VertexIn) -> VertexOut {
 #ifdef BOX_PLANET_LIGHT
     o.planar |= shading_planet(shading) << 8u;
 #endif
+#ifdef BOX_CUTOUT
+#ifdef BOX_PARALLAX
+    o.parallax.w = bitcast<f32>(u32(transforms[slot_of(v.slot)].cell.w) >> 1u);
+#else
+    o.cut = u32(transforms[slot_of(v.slot)].cell.w) >> 1u;
+#endif
+#endif
     vertex_range_out(&o, v);
     return o;
 }
@@ -981,13 +1007,12 @@ fn mesh_vertex_data(v: VertexIn, d: VertexData) -> VertexOut {
     vertex_skin_shade(&o, d);
 #endif
     let material = material_fetch(shading_material(shadings[slot_of(v.slot)]));
-#ifdef BOX_ALPHA_CUTOUT
+#ifdef BOX_CUTOUT
     o.object_normal.w = reveal_edge(material, d.data0, d.data1);
 #endif
     vertex_occlusion_out(&o, material, d);
-#ifdef BOX_ARCHITECTURAL
+#ifdef BOX_VERTEX_COLORS
     o.color = vec4f(d.data0.rgb * d.data0.rgb, o.color.a);
-    o.object.x = d.data0.w;
 #endif
     return o;
 }
@@ -1030,7 +1055,7 @@ fn vertex_data(d: VertexData) {
 #ifdef BOX_DEPTH_ONLY
 #ifndef BOX_TERRAIN
 #ifndef BOX_IMPOSTORS
-#ifdef BOX_ALPHA_CUTOUT
+#ifdef BOX_CUTOUT
 // The vertex of the alpha tested depth prepass, with what the alpha test reads.
 fn cutout_vertex(v: VertexIn) -> CutoutOut {
     let shading = shadings[slot_of(v.slot)];
@@ -1040,13 +1065,13 @@ fn cutout_vertex(v: VertexIn) -> CutoutOut {
     let frame = model_frame(p);
     return cutout_out(p, material,
         vertex_shading_surface(v, shading, material, p, frame.scale, frame.normal),
-        vertex_range(v.slot));
+        vertex_range(v.slot), slot_of(v.slot));
 #else
     let p = placed_wind(v, place_mesh(v));
     let frame = model_frame(p);
     return cutout_out(p, material,
         vertex_shading(v, shading, material, p, frame.scale, frame.normal),
-        vertex_range(v.slot));
+        vertex_range(v.slot), slot_of(v.slot));
 #endif
 }
 
@@ -1207,7 +1232,7 @@ fn output(color: vec3f, alpha: f32) -> vec4f {
 
 #ifdef BOX_DEPTH_PASS
 #ifndef BOX_IMPOSTORS
-#ifdef BOX_ALPHA_CUTOUT
+#ifdef BOX_CUTOUT
 // Discard a fragment of the depth prepass that the DrawRange or the alpha test of its instance
 // drops, as the forward pass does.
 fn depth_cutout(f: CutoutOut) {

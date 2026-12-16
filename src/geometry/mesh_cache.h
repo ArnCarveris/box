@@ -69,7 +69,10 @@ typedef union box_shape_key_buf_t {
 typedef struct ShapeMesh {
     uint32_t mesh; /**< Mesh handle, 0 for none */
     vec3 scale;    /**< Instance scale applied to the unit mesh */
+    #include "cut_index.inl"
 } ShapeMesh;
+
+#include "cut_types.inl"
 
 /** Component id of ShapeMesh */
 extern ECS_COMPONENT_DECLARE(ShapeMesh);

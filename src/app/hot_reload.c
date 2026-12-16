@@ -6,6 +6,7 @@
 
 #include "app.h"
 #include "watch.h"
+#include "script_load.inl"
 
 /** The scripts hot reload watches */
 typedef struct box_hot_reload_t {
@@ -212,9 +213,17 @@ static void box_hot_reload_script(
     }
 
     disk = box_file_read(s->filename, 0, NULL);
+    char *expanded = box_template_expand(disk);
+    if (expanded) {
+        ecs_os_free(disk);
+        disk = expanded;
+    }
+
     if (disk && ecs_os_strcmp(disk, saved) && box_hot_reload_parses(world, e, s, disk)) {
         ecs_trace("reloading script '%s', its file changed", s->filename);
-        ecs_script_reload(world, e, NULL);
+        if (!ecs_script_reload(world, e, disk)) {
+            ecs_os_strset(&ecs_ensure(world, e, EcsScript)->saved_code, disk);
+        }
     }
 
 done:

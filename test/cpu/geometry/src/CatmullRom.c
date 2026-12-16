@@ -506,7 +506,9 @@ void CatmullRom_invalid_kind(void)
     catmull_segment2(&path, PathCatmullRom, 1, 1);
     vec2 p;
     test_bool(box_path2_evaluate(&path, 0.5f, p), true);
-    ecs_vec_first_t(&path.segments, PathSegment2D)->kind = (PathSegmentKind)3;
+    ecs_vec_first_t(&path.segments, PathSegment2D)->kind = PathCentripetal;
+    test_bool(box_path2_evaluate(&path, 0.5f, p), true);
+    ecs_vec_first_t(&path.segments, PathSegment2D)->kind = (PathSegmentKind)4;
     test_bool(box_path2_evaluate(&path, 0.5f, p), false);
     ecs_vec_fini_t(NULL, &path.segments, PathSegment2D);
     ecs_fini(world);

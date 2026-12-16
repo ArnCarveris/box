@@ -14,67 +14,73 @@ countryside_rules {
   OakTree {
     pcg.Rule
     tree {
+      (pcg.Kind, Tree)
       pcg.Place: {items: [{townv2_OakA, 3}, {townv2_OakB, 2}, {townv2_OakC, 2}, {townv2_Lime, 1}, {flora_Beech, 2},
         {flora_AshA, 2}, {flora_AshB, 1}, {flora_CopperBeech, 0.4}, {flora_Turning, 0.6}],
-        scale: {0.8, 1.3}, sink: 0.1, kinds: [Tree]}
+        placement: {scale: {0.8, 1.3}, sink: 0.1}}
     }
   }
 
   BirchTree {
     pcg.Rule
     tree {
-      pcg.Place: {items: [{townv2_BirchA, 2}, {townv2_BirchB, 1}], scale: {0.8, 1.25}, sink: 0.1,
-        kinds: [Tree]}
+      (pcg.Kind, Tree)
+      pcg.Place: {items: [{townv2_BirchA, 2}, {townv2_BirchB, 1}], placement: {scale: {0.8, 1.25}, sink: 0.1}}
     }
   }
 
   PineTree {
     pcg.Rule
     tree {
-      pcg.Place: {items: [{flora_PineA, 3}, {flora_PineB, 3}, {flora_Spruce, 2}], scale: {0.8, 1.3}, sink: 0.1,
-        kinds: [Tree]}
+      (pcg.Kind, Tree)
+      pcg.Place: {items: [{flora_PineA, 3}, {flora_PineB, 3}, {flora_Spruce, 2}], placement: {scale: {0.8, 1.3}, sink: 0.1}}
     }
   }
 
   AlderTree {
     pcg.Rule
     tree {
+      (pcg.Kind, Tree)
       pcg.Place: {items: [{townv2_AlderA, 2}, {townv2_AlderB, 2}, {flora_WillowA, 2}, {flora_WillowB, 2},
-        {flora_Poplar, 1}], scale: {0.8, 1.2}, sink: 0.1, kinds: [Tree]}
+        {flora_Poplar, 1}], placement: {scale: {0.8, 1.2}, sink: 0.1}}
     }
   }
 
   SmallTree {
     pcg.Rule
     tree {
+      (pcg.Kind, Tree)
       pcg.Place: {items: [{flora_ThornA, 2}, {flora_ThornB, 2}, {flora_Elder, 1}, {flora_HazelA, 1}],
-        scale: {0.85, 1.2}, sink: 0.08, kinds: [Tree]}
+        placement: {scale: {0.85, 1.2}, sink: 0.08}}
     }
   }
 
   Thicket {
     pcg.Rule
     bush {
+      (pcg.Kind, Shrub)
       pcg.Place: {items: [{flora_HazelA, 3}, {flora_HazelB, 3}, {flora_Hawthorn, 2}, {flora_Elder, 2},
         {flora_Blackthorn, 2}, {flora_Bramble, 2}, {flora_Broom, 1}, {townv2_BushA, 1}, {townv2_BushB, 1}],
-        scale: {0.7, 1.3}, sink: 0.12, kinds: [Shrub]}
+        placement: {scale: {0.7, 1.3}, sink: 0.12}}
     }
   }
 
   WaterScrub {
     pcg.Rule
     bush {
+      (pcg.Kind, Shrub)
       pcg.Place: {items: [{flora_Elder, 2}, {flora_HazelB, 2}, {flora_BrambleLow, 2}, {flora_Bramble, 1},
-        {flora_Tussock, 3}], scale: {0.75, 1.25}, sink: 0.1, kinds: [Shrub]}
+        {flora_Tussock, 3}], placement: {scale: {0.75, 1.25}, sink: 0.1}}
     }
   }
 
   Floor {
     pcg.Rule
     item {
+      (pcg.Kind, Undergrowth)
       pcg.Place: {items: [{flora_Bracken, 5}, {flora_Fern, 4}, {flora_BrambleLow, 3}, {flora_Bramble, 1},
         {flora_FernSmall, 1}, {flora_LogA, 1}, {flora_LogB, 1}, {flora_Stump, 1}],
-        scale: {0.9, 1.45}, sink: 0.05, kinds: [Undergrowth]}
+        placement: {scale: {0.9, 1.45}, sink: 0.05}}
     }
   }
 
@@ -91,25 +97,28 @@ countryside_rules {
   Wildflowers {
     pcg.Rule
     item {
+      (pcg.Kind, Undergrowth)
       pcg.Place: {items: [{flora_FlowersWhite, 3}, {flora_FlowersYellow, 3}, {flora_FlowersRed, 2},
-        {flora_FlowersBlue, 2}, {flora_Tussock, 2}], scale: {0.8, 1.3}, kinds: [Undergrowth]}
+        {flora_FlowersBlue, 2}, {flora_Tussock, 2}], placement: {scale: {0.8, 1.3}}}
     }
   }
 
   BankBoulder {
     pcg.Rule
     rock {
+      (pcg.Kind, Boulder)
       pcg.Place: {items: [{rock_a, 2}, {rock_b, 2}, {rock_c, 1}, {rock_d, 3}, {rock_e, 3}, {rock_f, 2}],
-        align: 0.8, sink: 0.3, scale: {0.8, 1.6}, kinds: [Boulder]}
+        placement: {align: 0.8, sink: 0.3, scale: {0.8, 1.6}}}
     }
   }
 
   YardTree {
     pcg.Rule
     tree {
+      (pcg.Kind, Tree)
       pcg.Place: {items: [{flora_PearA, 2}, {flora_PearB, 2}, {flora_CherryA, 2}, {flora_CherryB, 1},
         {townv2_FruitA, 2}, {townv2_FruitB, 2}, {townv2_FruitC, 1}, {flora_Elder, 1}, {flora_Poplar, 0.5}],
-        scale: {0.85, 1.15}, sink: 0.1, kinds: [Tree]}
+        placement: {scale: {0.85, 1.15}, sink: 0.1}}
     }
   }
 
@@ -291,11 +300,11 @@ countryside_rules {
     pcg.Rule
     hedge {
       pcg.Along: {mode: AlongFit, items: [{flora_HedgeA, 6, 2}, {flora_HedgeB, 6, 2}, {flora_HedgeC, 4, 1},
-        {flora_HedgeD, 4, 1}, {FenceGate, 2.4, 0.25}], sink: 0.05}
+        {flora_HedgeD, 4, 1}, {FenceGate, 2.4, 0.25}], placement: {sink: 0.05}}
     }
     standards {
       pcg.Along: {spacing: 15, items: [{townv2_OakA, 0, 2}, {townv2_OakB, 0, 1}, {flora_AshA, 0, 1},
-        {flora_ThornA, 0, 1}, {flora_Elder, 0, 1}], sink: 0.1}
+        {flora_ThornA, 0, 1}, {flora_Elder, 0, 1}], placement: {sink: 0.1}}
       pcg.When: {chance: 0.5}
     }
   }
@@ -304,11 +313,11 @@ countryside_rules {
     pcg.Rule
     hedge {
       pcg.Along: {mode: AlongFit, items: [{flora_HedgeA, 6, 2}, {flora_HedgeB, 6, 2}, {flora_HedgeC, 4, 1},
-        {flora_HedgeD, 4, 1}], inset: 0.6, open_front: true, sink: 0.05}
+        {flora_HedgeD, 4, 1}], inset: 0.6, open_front: true, placement: {sink: 0.05}}
     }
     standards {
       pcg.Along: {spacing: 17, items: [{townv2_OakA, 0, 2}, {townv2_OakB, 0, 1}, {townv2_BirchA, 0, 1},
-        {flora_ThornB, 0, 1}, {flora_AshB, 0, 1}], inset: 0.6, open_front: true, sink: 0.1}
+        {flora_ThornB, 0, 1}, {flora_AshB, 0, 1}], inset: 0.6, open_front: true, placement: {sink: 0.1}}
       pcg.When: {chance: 0.55}
     }
   }

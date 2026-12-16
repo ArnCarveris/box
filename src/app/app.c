@@ -15,6 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../posix.h"
+#include "templates.inl"
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
@@ -926,10 +927,8 @@ static void box_app_load_scene(
     if (app->scene && app->scene[0]) {
         char *scene = box_app_locate(app->scene);
         ecs_trace("loading scene '%s'", app->scene);
-        ecs_entity_t script = ecs_script(world, {
-            .entity = ecs_new_from_path_w_sep(world, 0, app->scene, "/", "/"),
-            .filename = scene
-        });
+        ecs_entity_t script = ecs_new_from_path_w_sep(world, 0, app->scene, "/", "/");
+        script = box_script_load_file(world, script, scene);
         const EcsScript *loaded = script ? ecs_get(world, script, EcsScript) : NULL;
         box_app_clock(world)->scene = script;
         ecs_os_free(scene);
@@ -1236,6 +1235,12 @@ static int box_app_rerun(
     int result = -1;
 
     if (code) {
+        char *expanded = box_template_expand(code);
+        if (expanded) {
+            ecs_os_free(code);
+            code = expanded;
+        }
+
         ecs_script_eval_result_t parse_result = {0};
         ecs_script_t *parsed = ecs_script_parse(world, ecs_get_name(world, script), code,
             &(ecs_script_eval_desc_t){ .skip_unknown = s->skip_unknown, .ir = s->ir },

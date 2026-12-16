@@ -6,6 +6,9 @@
 #define BOX_GEOMETRY_IMPL
 #include "shape2d.h"
 #include "paths.h"
+#include <math.h>
+#include "primitives.inl"
+#include "cuts.inl"
 
 ECS_COMPONENT_DECLARE(ShapeMesh);
 ECS_COMPONENT_DECLARE(ShapeSurface);
@@ -174,6 +177,19 @@ static void box_shape_resolve(
             }
         } else {
             const void *value = ECS_ELEM(values, shape->size, self ? i : 0);
+            Sweep sweep;
+            if (shape->desc.component == ecs_id(Sweep) && !((const Sweep*)value)->path) {
+                sweep = *(const Sweep*)value;
+                for (ecs_entity_t e = it->entities[i]; e; e = ecs_get_parent(it->world, e)) {
+                    if (ecs_has(it->world, e, Path3D)) {
+                        sweep.path = e;
+                        break;
+                    }
+                }
+
+                value = &sweep;
+            }
+
             box_shape_resolve_value(shape, value, &resolved[i]);
         }
     }
@@ -688,13 +704,32 @@ void BoxGeometryImport(
     ECS_COMPONENT_DEFINE(world, PathSegmentKind);
     ecs_enum(world, {.entity = ecs_id(PathSegmentKind), .constants = {
         {.name = "Line", .value = PathLine}, {.name = "CubicBezier", .value = PathCubicBezier},
-        {.name = "CatmullRom", .value = PathCatmullRom}}});
+        {.name = "CatmullRom", .value = PathCatmullRom},
+        {.name = "PathCentripetal", .value = PathCentripetal}}});
     ECS_META_COMPONENT(world, PathSegment2D);
     ECS_META_COMPONENT(world, PathSegment3D);
     ECS_META_COMPONENT(world, Path2D);
     ECS_META_COMPONENT(world, Path3D);
     ECS_META_COMPONENT(world, PlanPoint);
     ECS_META_COMPONENT(world, RoofForm);
+    ECS_META_COMPONENT(world, CutoutMode);
+    ECS_META_COMPONENT(world, CutoutAxis);
+    ECS_META_COMPONENT(world, CutoutFill);
+    ECS_META_COMPONENT(world, Cutout);
+    ECS_META_COMPONENT(world, PathPoint);
+    ECS_META_COMPONENT(world, PathPoints);
+    ECS_META_COMPONENT(world, PathSection);
+    ECS_META_COMPONENT(world, Shell);
+    ECS_META_COMPONENT(world, CoursesPattern);
+    ECS_META_COMPONENT(world, Courses);
+    ECS_META_COMPONENT(world, TilesPattern);
+    ECS_META_COMPONENT(world, Tiles);
+    ECS_META_COMPONENT(world, Foliage);
+    ECS_META_COMPONENT(world, Rock);
+    ECS_META_COMPONENT(world, Cloth);
+    ECS_META_COMPONENT(world, Plumb);
+    box_owned_hooks(world, PathPoints, BOX_OWNED_VEC(PathPoints, points, PathPoint));
+    box_owned_hooks(world, Shell, BOX_OWNED_VEC(Shell, footprint, PlanPoint));
     ECS_META_COMPONENT(world, Roof);
     ECS_META_COMPONENT(world, RoofEdge);
     ecs_add_pair(world, ecs_id(Roof), EcsOnInstantiate, EcsInherit);
@@ -765,6 +800,8 @@ void BoxGeometryImport(
     box_geometry_star_init(world);
     box_geometry_architecture_init(world);
     box_geometry_roof_init(world);
+    primitive_import(world);
+    box_cut_import(world);
     box_geometry_shapes2d_init(world);
     box_geometry_validation_init(world);
 }

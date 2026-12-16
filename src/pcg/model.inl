@@ -1,0 +1,159 @@
+#include "../geometry/paths.h"
+#include "resolve.inl"
+#include "changes.inl"
+#include "queries.inl"
+
+static void pcg_fn(
+    const ecs_function_ctx_t *ctx, int32_t argc, const ecs_value_t *a, ecs_value_t *out)
+{
+    ecs_world_t *w = ctx->world;
+    if ((intptr_t)ctx->ctx >= 7) {
+        pcg_query_fn(ctx, argc, a, out);
+        return;
+    }
+#define ARG(T, i) (*(T*)a[i].ptr)
+#define RETURN(T, ...) *(T*)out->ptr = __VA_ARGS__; break
+    switch ((intptr_t)ctx->ctx) {
+    case 0:
+        RETURN(ecs_vec_t, box_pcg_rect(ARG(float, 0), ARG(float, 1)));
+    case 1:
+        RETURN(PcgEdge, box_pcg_edge(a[0].ptr, ARG(int32_t, 1)));
+    case 2:
+        RETURN(Position, box_pcg_along(ARG(PcgEdge, 0), ARG(float, 1), ARG(float, 2)));
+    case 3:
+        RETURN(PcgFrame,
+            box_pcg_facade(a[0].ptr, ARG(bool, 1), ARG(int32_t, 2), ARG(float, 3), ARG(float, 4)));
+    case 4:
+        RETURN(int32_t, box_pcg_pick(ARG(int32_t, 0), ARG(int32_t, 1)));
+    case 5:
+        RETURN(float, box_pcg_rand(ARG(float, 0), ARG(float, 1)));
+    case 6:
+        ecs_function_read(ctx, ARG(ecs_entity_t, 0), ecs_id(Path3D));
+        ecs_function_read(ctx, ARG(ecs_entity_t, 0), ecs_id(PathPoints));
+        RETURN(PcgSection, box_pcg_section(w, ARG(ecs_entity_t, 0), ARG(float, 1)));
+    }
+#undef ARG
+#undef RETURN
+}
+
+static void pcg_derive(ecs_world_t *w, ecs_entity_t base)
+{
+    ecs_vec_t v = pcg_instances(w, base);
+    for (int i = 0; i < ecs_vec_count(&v); i++) {
+        ecs_entity_t e = *ecs_vec_get_t(&v, ecs_entity_t, i);
+        if (!ecs_is_alive(w, e)) {
+            continue;
+        }
+        ecs_entity_t t = pcg_component(w, e, base);
+        if (!t) {
+            continue;
+        }
+        ecs_value_t dst = ecs_value_init(w, t, ecs_get_id(w, e, t));
+        if (!dst.ptr) {
+            continue;
+        }
+        bool changed;
+        if (base == ecs_id(PcgSpan)) {
+            const box_path_arc_t *arc = box_path_arc_get(w, e);
+            PcgSpan s = *(PcgSpan *)dst.ptr;
+            s.length = arc ? arc->total : 0;
+            s.max_width = s.width;
+            if (!s.seed) {
+                s.seed = pcg_seed(w, e);
+            }
+            const PathPoints *pp = ecs_get(w, e, PathPoints);
+            for (int j = 0; pp && j < ecs_vec_count(&pp->points); j++) {
+                s.max_width = fmaxf(s.max_width, ecs_vec_get_t(&pp->points, PathPoint, j)->width);
+            }
+            changed = pcg_fill(w, dst, base, &s);
+        } else {
+            PcgRegion r = *(PcgRegion *)dst.ptr;
+            if (!r.seed) {
+                r.seed = pcg_seed(w, e);
+            }
+            if (ecs_vec_count(&r.footprint)) {
+                pcg_dimensions(&r.footprint, &r.width, &r.depth);
+            }
+            pcg_pose_t p = pcg_pose(w, e);
+            r.grade = -p.y;
+            for (ecs_entity_t a = e; a; a = ecs_get_parent(w, a)) {
+                if (ecs_has(w, a, Terrain)) {
+                    float h;
+                    if (box_terrain_height(w, a, p.x, p.z, &h)) {
+                        r.grade += h;
+                    }
+                    break;
+                }
+            }
+            changed = pcg_fill(w, dst, base, &r);
+        }
+        if (changed) {
+            ecs_set_id(w, e, t, ecs_get_type_info(w, t)->size, dst.ptr);
+        }
+        ecs_value_fini(w, &dst);
+    }
+    ecs_vec_fini_t(NULL, &v, ecs_entity_t);
+}
+
+static void pcg_model_update(ecs_iter_t *it)
+{
+    ecs_world_t *w = it->world;
+    pcg_changes_t *s = it->ctx;
+    if (s->templates) {
+        pcg_watch_templates(w, s);
+    }
+    uint64_t pending = 0;
+    ecs_iter_t terrain = ecs_each(w, TerrainStatus);
+    while (ecs_each_next(&terrain)) {
+        const TerrainStatus *st = ecs_field(&terrain, TerrainStatus, 0);
+        for (int i = 0; i < terrain.count; i++) {
+            pending += st[i].pending + st[i].created;
+            if (ecs_count_id(w, ecs_id(TerrainWater))) {
+                pending = pcg_water_tiles(w, terrain.entities[i], pending);
+            }
+        }
+    }
+    if (!s->dirty && s->pending == pending) {
+        return;
+    }
+    s->dirty = false;
+    s->pending = pending;
+    pcg_derive(w, ecs_id(PcgRegion));
+    pcg_derive(w, ecs_id(PcgSpan));
+    pcg_resolve(w);
+}
+
+void box_pcg_model_import(ecs_world_t *w)
+{
+    ECS_COMPONENT_DEFINE(w, PcgOutput);
+    ECS_COMPONENT_DEFINE(w, PcgOccupied);
+    ECS_COMPONENT_DEFINE(w, PcgHidden);
+    ECS_COMPONENT_DEFINE(w, PcgPlumbState);
+    ECS_COMPONENT_DEFINE(w, PcgWaterMesh);
+    ecs_entity_t module = ecs_lookup_child(w, ecs_get_scope(w), "pcg");
+    ecs_entity_t f = ecs_id(ecs_f32_t), i = ecs_id(ecs_i32_t), e = ecs_id(ecs_entity_t);
+    ecs_entity_t v = ecs_id(vec3), fp = flecs_script_vector_type(w, ecs_id(PlanPoint));
+#define FN(id, n, r, ...) ecs_function(w,{.name=n,.parent=module,.return_type=r, \
+    .params={__VA_ARGS__},.callback=pcg_fn,.ctx=(void*)(intptr_t)id,.reactive=id>=6})
+    FN(0, "rect", fp, { "width", f }, { "depth", f });
+    FN(1, "edge", ecs_id(PcgEdge), { "footprint", fp }, { "side", i });
+    FN(2, "along", ecs_id(Position), { "edge", ecs_id(PcgEdge) }, { "t", f }, { "y", f });
+    FN(3, "facade", ecs_id(PcgFrame), { "footprint", fp }, { "round", ecs_id(ecs_bool_t) },
+        { "side", i }, { "u", f }, { "y", f });
+    FN(4, "pick", i, { "seed", i }, { "count", i });
+    FN(5, "rand", f, { "i", f }, { "j", f });
+    FN(6, "section", ecs_id(PcgSection), { "span", e }, { "station", f });
+    FN(7, "water", f, { "position", v }, { "frame", e, true });
+    FN(8, "raycast", ecs_id(PcgHit), { "type", e }, { "from", v }, { "dir", v },
+        { "frame", e, true });
+    FN(9, "nearest", ecs_id(PcgNear), { "type", e }, { "position", v }, { "radius", f },
+        { "frame", e, true });
+    FN(10, "seam", ecs_id(PcgSeam), { "a", e }, { "b", e }, { "frame", e, true });
+#undef FN
+    ecs_system(w, { .entity = ecs_entity(w, { .name = "PcgModelUpdate" }),
+                      .phase = EcsOnUpdate,
+                      .callback = pcg_model_update,
+                      .immediate = true,
+                      .ctx = pcg_changes_init(w),
+                      .ctx_free = pcg_changes_free });
+}

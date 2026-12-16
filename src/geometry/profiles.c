@@ -426,6 +426,27 @@ static const char* box_resolve_sweep(
             reason = BOX_ASSET_FAILED;
         }
     }
+
+    const PathPoints *points = ecs_get(world, s->path, PathPoints);
+    if (points && s->section != SectionUniform && ecs_vec_count(&points->points)) {
+        const box_path_arc_t *arc = box_path_arc_get(world, s->path);
+        if (arc && arc->valid && arc->count == segments) {
+            d->p[8][2] = 24 + ecs_vec_count(data);
+            PcgSection base = box_pcg_section((ecs_world_t*)world, s->path, 0);
+            for (int i = 0; i <= segments; i ++) {
+                PcgSection v = box_pcg_section((ecs_world_t*)world, s->path, arc->anchors[i]);
+                bool offset_section = s->section == SectionOffset;
+                float width = v.width > 0 ? v.width : s->scale[0];
+                float height = v.height > 0 ? v.height : s->scale[1];
+                vec4 scale = {offset_section ? s->scale[0] + width - base.width : width,
+                    offset_section ? s->scale[1] : height, offset_section ? -v.height : 0, 0};
+                if (!box_asset_append(data, scale)) {
+                    reason = BOX_ASSET_FAILED;
+                    break;
+                }
+            }
+        }
+    }
 done:
     ecs_os_free(frames);
 
@@ -1631,7 +1652,9 @@ static void box_asset_consumer_refs(
     const void *value,
     ecs_vec_t *refs)
 {
-    if (id == ecs_id(Sweep)) {
+    if (id == ecs_id(Shell)) {
+        ecs_vec_append_t(NULL, refs, ecs_entity_t)[0] = ((const Shell*)value)->roof;
+    } else if (id == ecs_id(Sweep)) {
         const Sweep *s = value;
         ecs_vec_append_t(NULL, refs, ecs_entity_t)[0] = s->path;
         ecs_vec_append_t(NULL, refs, ecs_entity_t)[0] = s->contour;
@@ -1755,6 +1778,16 @@ static void box_asset_consumer_set(
     for (int32_t i = 0; i < count; i ++) {
         ecs_vec_clear(&uses);
         box_asset_consumer_uses(it->world, id, values + size * (size_t)i, &uses);
+        const Sweep *s = (const Sweep*)(values + size * (size_t)i);
+        if (id == ecs_id(Sweep) && !s->path) {
+            for (ecs_entity_t e = it->entities[i]; e; e = ecs_get_parent(it->world, e)) {
+                if (ecs_has(it->world, e, Path3D)) {
+                    box_geometry_uses_add(it->world, &uses, e);
+                    break;
+                }
+            }
+        }
+
         box_geometry_uses(it->world, it->stage, it->entities[i], &uses);
     }
 
@@ -1773,13 +1806,13 @@ static void box_asset_user_removed(
     ecs_iter_t *it)
 {
     ecs_entity_t components[] = {
-        ecs_id(Sweep), ecs_id(Loft), ecs_id(Lathe), ecs_id(ProfileExtrusion)};
+        ecs_id(Sweep), ecs_id(Loft), ecs_id(Lathe), ecs_id(ProfileExtrusion), ecs_id(Shell)};
     int32_t count = it->other_table && !ecs_should_quit(it->world) ? it->count : 0;
     ecs_vec_t uses;
     ecs_vec_init_t(NULL, &uses, ecs_entity_t, 0);
     for (int32_t i = 0; i < count; i ++) {
         ecs_entity_t e = it->entities[i];
-        for (int c = 0; c < 4; c ++) {
+        for (int c = 0; c < 5; c ++) {
             bool used = false;
             const void *value = ecs_table_has_id(it->world, it->other_table, components[c]) ?
                 ecs_get_id(it->world, e, components[c]) : NULL;
@@ -1812,14 +1845,14 @@ static void box_asset_changed(
     ecs_iter_t *it)
 {
     ecs_entity_t components[] = {
-        ecs_id(Sweep), ecs_id(Loft), ecs_id(Lathe), ecs_id(ProfileExtrusion)};
+        ecs_id(Sweep), ecs_id(Loft), ecs_id(Lathe), ecs_id(ProfileExtrusion), ecs_id(Shell)};
     int32_t count = ecs_should_quit(it->world) ? 0 : it->count;
     for (int32_t j = 0; j < count; j ++) {
         ecs_iter_t users = ecs_each_id(it->world, ecs_pair(GeometryUses, it->entities[j]));
         while (ecs_each_next(&users)) {
             for (int32_t i = 0; i < users.count; i ++) {
                 ecs_entity_t e = users.entities[i];
-                for (int c = 0; c < 4; c ++) {
+                for (int c = 0; c < 5; c ++) {
                     if (ecs_owns_id(it->world, e, components[c])) {
                         ecs_modified_id(it->stage, e, components[c]);
                     }
@@ -1867,8 +1900,8 @@ void box_geometry_profiles_init(
     ecs_add_id(world, GeometryUses, EcsRelationship);
     ecs_add_pair(world, GeometryUses, EcsOnInstantiate, EcsDontInherit);
     ecs_entity_t consumers[] = {
-        ecs_id(Sweep), ecs_id(Loft), ecs_id(Lathe), ecs_id(ProfileExtrusion)};
-    for (int i = 0; i < 4; i ++) {
+        ecs_id(Sweep), ecs_id(Loft), ecs_id(Lathe), ecs_id(ProfileExtrusion), ecs_id(Shell)};
+    for (int i = 0; i < 5; i ++) {
         ecs_observer(world, {.query.terms = {{.id = consumers[i]}},
             .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
             .events = {EcsOnSet}, .callback = box_asset_consumer_set});
@@ -1877,8 +1910,9 @@ void box_geometry_profiles_init(
     ecs_observer(world, {.query.terms = {{.id = ecs_pair(GeometryUses, EcsWildcard)}},
         .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
         .events = {EcsOnRemove}, .callback = box_asset_user_removed});
-    ecs_entity_t assets[] = {ecs_id(Path2D), ecs_id(Path3D), ecs_id(Profile2D)};
-    for (int i = 0; i < 3; i ++) {
+    ecs_entity_t assets[] = {ecs_id(Path2D), ecs_id(Path3D), ecs_id(Profile2D),
+        ecs_id(PathPoints), ecs_id(Roof)};
+    for (int i = 0; i < 5; i ++) {
         ecs_observer(world, {.query.terms = {{.id = assets[i]}},
             .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
             .events = {EcsOnSet, EcsOnRemove}, .callback = box_asset_changed});

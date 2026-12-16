@@ -251,8 +251,8 @@ fn surface(f: VertexOut, front: bool) -> Surface {
     return surface_of(f, front, geometric, layers);
 }
 
-#ifdef BOX_ARCHITECTURAL
-#include "include/architectural.wgsl"
+#ifdef BOX_CUTOUT
+#include "include/courses.wgsl"
 #endif
 fn surface_of(f: VertexOut, front: bool, geometric: vec3f, layers: Layers) -> Surface {
     let mapped = layers.normal;
@@ -267,13 +267,6 @@ fn surface_of(f: VertexOut, front: bool, geometric: vec3f, layers: Layers) -> Su
     s.roughness = clamp(f.uv.w, MIN_ROUGHNESS, 1.0);
     s.occlusion = 1.0;
     s.emissive = vo_emissive(f);
-#ifdef BOX_ARCHITECTURAL
-    let material = u32(round(f.object.x));
-    let finish = architectural(f.world, geometric, f.uv.xy, f.color.rgb, material);
-    s.albedo = finish.rgb;
-    s.roughness = finish.a;
-    s.emissive *= select(0.0, window_pane(f.uv.xy) * (.55 + .45 * saturate(f.uv.y)), material == 9u);
-#endif
     s.normal = -geometric;
     s.geometric = -geometric;
 #ifdef BOX_CLEAR_COAT
@@ -297,7 +290,7 @@ fn surface_of(f: VertexOut, front: bool, geometric: vec3f, layers: Layers) -> Su
         s.normal = mapped;
         s.geometric = geometric;
     }
-#ifdef BOX_ALPHA_CUTOUT
+#ifdef BOX_CUTOUT
     if (!front && kind.alpha_cutout != 0u) {
         s.alpha *= albedo.a;
     }
@@ -331,6 +324,9 @@ fn surface_of(f: VertexOut, front: bool, geometric: vec3f, layers: Layers) -> Su
             s.bitangent = cross(s.normal, s.tangent);
         }
     }
+#endif
+#ifdef BOX_CUTOUT
+    s.albedo = course_shade(vertex_cut(f), cut_world(f.world,view.origin), geometric, f.uv.xy, s.albedo);
 #endif
     return s;
 }
@@ -1824,7 +1820,7 @@ fn blend_surface(f: VertexOut, front: bool) -> Surface {
         if (front || kind.alpha_cutout != 0u) {
             albedo = blend_fragment_albedo(b);
         }
-#ifdef BOX_ALPHA_CUTOUT
+#ifdef BOX_CUTOUT
         if (kind.alpha_cutout != 0u && cut_out(f, f.color.a * albedo.a)) {
             discard;
         }
@@ -1859,7 +1855,7 @@ fn blend_surface(f: VertexOut, front: bool) -> Surface {
 #else
     var s = surface(f, front);
 #endif
-#ifdef BOX_ALPHA_CUTOUT
+#ifdef BOX_CUTOUT
     if (kind.alpha_cutout != 0u && cut_out(f, s.alpha)) {
         discard;
     }

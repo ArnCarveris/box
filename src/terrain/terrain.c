@@ -36,6 +36,7 @@ void BoxTerrainImport(
     ECS_META_COMPONENT(world, TerrainModifierOp);
     ECS_META_COMPONENT(world, TerrainModifierTarget);
     ECS_META_COMPONENT(world, TerrainModifierLimit);
+    ECS_META_COMPONENT(world, TerrainWater);
     ECS_META_COMPONENT(world, TerrainModifier);
     ECS_META_COMPONENT(world, TerrainModifierStatus);
     ECS_META_COMPONENT(world, TerrainSculpt);

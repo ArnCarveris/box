@@ -477,7 +477,7 @@ bool box_pick_mesh(
         tree = box_pick_mesh_tree(world, cache, st, shape->mesh, mesh);
     }
 
-    if (tree) {
+    if (tree && !shape->cuts) {
         hit = box_pick_mesh_walk(tree, mesh, shape->scale, o, d, best);
         goto found;
     }
@@ -495,6 +495,12 @@ bool box_pick_mesh(
         }
 
         if (box_pick_triangle(o, d, v[0], v[1], v[2], w) && w[0] < best[0]) {
+            if (shape->cuts && box_cut_contains(world, shape->cuts, (vec3){
+                origin[0] + w[0] * dir[0], origin[1] + w[0] * dir[1], origin[2] + w[0] * dir[2]}))
+            {
+                continue;
+            }
+
             glm_vec3_copy(w, best);
             hit = i;
         }

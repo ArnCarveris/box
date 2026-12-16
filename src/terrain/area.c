@@ -364,6 +364,7 @@ bool box_terrain_shape_distance(
     ecs_entity_t shape,
     const double origin[3],
     float width,
+    PathSection section,
     TexAreaDistance *out,
     double bounds[4])
 {
@@ -393,7 +394,35 @@ bool box_terrain_shape_distance(
         }
 
         const TerrainPathScale *scale = ecs_get(world, shape, TerrainPathScale);
-        if (!closed && scale && n > 1) {
+        const PathPoints *points = p3 ? ecs_get(world, shape, PathPoints) : NULL;
+        if (!closed && points && section != SectionUniform && n > 1) {
+            const box_path_arc_t *arc = box_path_arc_get(world, shape);
+            if (arc && arc->valid) {
+                double length = 0, station = 0;
+                for (i = 1; i < n; i ++) {
+                    length += hypot(v[i * 2] - v[i * 2 - 2], v[i * 2 + 1] - v[i * 2 - 1]);
+                }
+
+                float base = box_pcg_section((ecs_world_t*)world, shape, 0).width;
+                for (i = 0; i < n; i ++) {
+                    if (i) {
+                        station += hypot(v[i * 2] - v[i * 2 - 2], v[i * 2 + 1] - v[i * 2 - 1]);
+                    }
+
+                    float d = (float)(station * arc->total / fmax(length, 1e-6));
+                    float w = box_pcg_section((ecs_world_t*)world, shape, d).width;
+                    w = w > 0 ? w + (section == SectionOffset ? width - base : 0) : width;
+                    band = fmaxf(band, w);
+                    *ecs_vec_append_t(NULL, &out->scales, float) = w;
+                }
+
+                out->width = band;
+                for (i = 0; i < n; i ++) {
+                    float *s = ecs_vec_get_t(&out->scales, float, i);
+                    *s = glm_clamp(*s / fmaxf(band, 1e-5f), 1e-5f, 1);
+                }
+            }
+        } else if (!closed && scale && n > 1) {
             int32_t count = ecs_vec_count(&scale->values);
             int32_t step = (count + BOX_TEX_AREA_SEGMENTS - 1) / BOX_TEX_AREA_SEGMENTS;
             if (count == ecs_vec_count(&pts) / 2) {
@@ -472,6 +501,12 @@ uint64_t box_terrain_shape_hash(
     }
 
     const TerrainPathScale *scale = ecs_get(world, shape, TerrainPathScale);
+    const PathPoints *points = ecs_get(world, shape, PathPoints);
+    if (points) {
+        h = box_hash_bytes(h, ecs_vec_first(&points->points),
+            ecs_vec_count(&points->points) * ECS_SIZEOF(PathPoint));
+    }
+
     if (scale) {
         h = box_hash_bytes(h, ecs_vec_first(&scale->values),
             ecs_vec_count(&scale->values) * ECS_SIZEOF(float));
@@ -900,7 +935,8 @@ static void box_terrain_area_update(
 
     TexAreaDistance d = {0};
     if (!paint) {
-        shaped = box_terrain_shape_distance(world, shape, frame->local, v->width, &d, bounds);
+        shaped = box_terrain_shape_distance(world, shape, frame->local, v->width,
+            v->section, &d, bounds);
     }
 
     d.range = box_terrain_area_range(v, layers, count);

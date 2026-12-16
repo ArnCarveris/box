@@ -420,9 +420,9 @@ void Roof_invalid(void) {
         .pitch = 0.5f };
     RoofEdge edge;
     test_assert(box_roof_footprint_error(&two) != NULL);
-    test_assert(box_roof_footprint_error(&seven) != NULL);
-    test_assert(box_roof_footprint_error(&concave) != NULL);
-    test_assert(!box_roof_edge(&concave, 0, &edge));
+    test_assert(box_roof_footprint_error(&seven) == NULL);
+    test_assert(box_roof_footprint_error(&concave) == NULL);
+    test_assert(box_roof_edge(&concave, 0, &edge));
     test_flt(box_roof_height(&concave, 1, 1), 0.0f);
     ecs_log_set_level(-4);
     ecs_entity_t e = ecs_new(world);
@@ -430,7 +430,7 @@ void Roof_invalid(void) {
     const ShapeMesh *shape = ecs_get(world, e, ShapeMesh);
     const box_mesh_t *mesh = shape ? box_mesh_cache_get(box_mesh_cache_of(world), shape->mesh)
         : NULL;
-    test_assert(!mesh || !mesh->index_count);
+    test_assert(mesh && mesh->index_count);
     ecs_fini(world);
 }
 

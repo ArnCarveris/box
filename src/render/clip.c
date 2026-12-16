@@ -989,6 +989,8 @@ static void box_draws_float_record(
     }
 }
 
+#include "cut_upload.inl"
+
 void box_draws_clips_send(
     const ecs_world_t *world,
     box_render_draws_t *d,
@@ -1039,9 +1041,13 @@ void box_draws_clips_send(
     box_draws_polygons_update(world, d);
     d->stats.clips = (int32_t)ecs_map_count(&c->index);
     uint32_t count = (uint32_t)ecs_vec_count(&c->records);
-    if (count > 1 && count > c->capacity) {
+    const BoxCutTable *table = ecs_singleton_get(world, BoxCutTable);
+    int32_t cuts = table ? ecs_vec_count(&table->data) : 0;
+    uint32_t total = count + (cuts > 1 ? (uint32_t)(cuts + 2) / 3 : 0);
+    bool fresh = total > 1 && total > c->capacity;
+    if (fresh) {
         uint32_t capacity = c->capacity ? c->capacity : BOX_DRAWS_MIN_CLIPS;
-        while (capacity < count) {
+        while (capacity < total) {
             capacity *= 2;
         }
 
@@ -1051,6 +1057,14 @@ void box_draws_clips_send(
         desc->usage = BOX_RENDER_BUFFER_STORAGE;
         c->capacity = capacity;
         c->dirty = true;
+    }
+
+    if (cuts > 1) {
+        box_render_clip_t *head = ecs_vec_first(&c->records);
+        uint32_t base = count * 3;
+        c->dirty |= head->x[0] != (float)base;
+        head->x[0] = (float)base;
+        box_cut_upload(table, &d->materials, p, (int32_t)base, cuts, fresh);
     }
 
     uint32_t first = 0;

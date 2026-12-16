@@ -20,6 +20,13 @@ $ {
 }
 shaders {
   opaque { MeshShader: {} }
-  ranged { MeshShader: {architectural: true, vertex_data: true, double_sided: true, draw_range: true} }
-  village { MeshShader: {architectural: true, vertex_data: true, double_sided: true} }
+  surface { MeshShader: {surfaces: true} }
+  detail { MeshShader: {alpha_cutout: true} }
+  section { MeshShader: {surfaces: true, alpha_cutout: true} }
+  foliage { MeshShader: {vertex_colors: true} }
+  ranged { MeshShader: {vertex_data: true, double_sided: true, draw_range: true} }
+  village { MeshShader: {vertex_data: true, double_sided: true} }
 }
+grassBiome {}
+pathBiome {}
+river_water {}

@@ -41,6 +41,8 @@ struct Cascade {
 };
 
 @group(0) @binding(0) var<uniform> cascade: Cascade;
+@group(0) @binding(4) var<storage, read> cut_data: array<vec4f>;
+#include "include/cutout.wgsl"
 @group(1) @binding(0) var<storage, read> transforms: array<InstanceTransform>;
 @group(1) @binding(1) var<storage, read> surface_assets: array<vec4f>;
 
@@ -82,6 +84,8 @@ struct CasterOut {
     @location(4) object: vec4f,
     @location(5) object_normal: vec3f,
     @location(8) reveal: f32,
+    @location(9) cut_world_position: vec3f,
+    @location(10) @interpolate(flat) cut: u32,
     // Dither code of the DrawRange of the caster with draw_range, 0 without
     @location(7) @interpolate(flat) range: u32,
 };
@@ -97,6 +101,8 @@ struct PointOut {
     @location(4) object: vec4f,
     @location(5) object_normal: vec3f,
     @location(8) reveal: f32,
+    @location(9) cut_world_position: vec3f,
+    @location(10) @interpolate(flat) cut: u32,
 #ifdef BOX_SHADOW_CLIP_DISTANCES
     @builtin(clip_distances) clip: array<f32, 3>,
 #else
@@ -370,6 +376,8 @@ fn caster_cutout(v: VertexIn) -> CasterOut {
     var o: CasterOut;
     o.range = caster_range(v.slot);
     o.pos = cascade.matrix * vec4f(caster_world_mesh(slot_of(v.slot), v.position), 1.0);
+    o.cut_world_position = caster_world_mesh(slot_of(v.slot),v.position);
+    o.cut = u32(transforms[slot_of(v.slot)].cell.w) >> 1u;
     cutout_attributes_mesh(v, &o);
     return o;
 }
@@ -378,6 +386,8 @@ fn caster_cutout_surface(v: VertexIn) -> CasterOut {
     var o: CasterOut;
     o.range = caster_range(v.slot);
     o.pos = caster_position(v);
+    o.cut_world_position = caster_world(v);
+    o.cut = u32(transforms[slot_of(v.slot)].cell.w) >> 1u;
     cutout_attributes(v, &o);
     return o;
 }
@@ -520,6 +530,7 @@ fn reveal_test(reveal: f32, pixel: vec2f) {
 }
 
 @fragment fn fs_cutout(f: CasterOut) {
+    if (cut_discard(f.cut,cut_world(f.cut_world_position,cascade.origin))) { discard; }
     reveal_test(f.reveal, f.pos.xy);
     caster_dither(f.range, f.pos);
     cutout_test(f.uv, f.alpha, f.cutoff, f.mapped, f.object, f.object_normal);
@@ -537,6 +548,7 @@ fn cutout_test_blend(uv: vec2f, alpha: f32, cutoff: f32, mapped: f32, object: ve
 }
 
 @fragment fn fs_cutout_blend(f: CasterOut) {
+    if (cut_discard(f.cut,cut_world(f.cut_world_position,cascade.origin))) { discard; }
     reveal_test(f.reveal, f.pos.xy);
     caster_dither(f.range, f.pos);
     cutout_test_blend(f.uv, f.alpha, f.cutoff, f.mapped, f.object, f.object_normal);
@@ -563,6 +575,8 @@ fn point_out(world: vec3f, c: CasterOut) -> PointOut {
     o.object = c.object;
     o.object_normal = c.object_normal;
     o.reveal = c.reveal;
+    o.cut = c.cut;
+    o.cut_world_position = world;
     o.range = 0u;
     o.clip = octant_clip(world);
     return o;
@@ -582,6 +596,7 @@ fn point_cutout(v: VertexIn) -> PointOut {
     let world = caster_world_mesh(slot_of(v.slot), v.position);
     var c: CasterOut;
     cutout_attributes_mesh(v, &c);
+    c.cut = u32(transforms[slot_of(v.slot)].cell.w) >> 1u;
     return point_out(world, c);
 }
 
@@ -589,6 +604,7 @@ fn point_cutout_surface(v: VertexIn) -> PointOut {
     let world = caster_world(v);
     var c: CasterOut;
     cutout_attributes(v, &c);
+    c.cut = u32(transforms[slot_of(v.slot)].cell.w) >> 1u;
     return point_out(world, c);
 }
 
@@ -631,11 +647,13 @@ fn point_cutout_surface(v: VertexIn) -> PointOut {
 #ifdef BOX_SHADOW_CLIP_DISTANCES
 // The clip distances already kept the fragment to its octant.
 @fragment fn fs_point_cutout(f: CasterOut) {
+    if (cut_discard(f.cut,cut_world(f.cut_world_position,cascade.origin))) { discard; }
     reveal_test(f.reveal, f.pos.xy);
     cutout_test(f.uv, f.alpha, f.cutoff, f.mapped, f.object, f.object_normal);
 }
 
 @fragment fn fs_point_cutout_blend(f: CasterOut) {
+    if (cut_discard(f.cut,cut_world(f.cut_world_position,cascade.origin))) { discard; }
     reveal_test(f.reveal, f.pos.xy);
     cutout_test_blend(f.uv, f.alpha, f.cutoff, f.mapped, f.object, f.object_normal);
 }
@@ -652,12 +670,14 @@ fn octant_discard(clip: vec3f) {
 }
 
 @fragment fn fs_point_cutout(f: PointOut) {
+    if (cut_discard(f.cut,cut_world(f.cut_world_position,cascade.origin))) { discard; }
     reveal_test(f.reveal, f.pos.xy);
     cutout_test(f.uv, f.alpha, f.cutoff, f.mapped, f.object, f.object_normal);
     octant_discard(f.clip);
 }
 
 @fragment fn fs_point_cutout_blend(f: PointOut) {
+    if (cut_discard(f.cut,cut_world(f.cut_world_position,cascade.origin))) { discard; }
     reveal_test(f.reveal, f.pos.xy);
     cutout_test_blend(f.uv, f.alpha, f.cutoff, f.mapped, f.object, f.object_normal);
     octant_discard(f.clip);

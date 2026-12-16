@@ -1,6 +1,6 @@
 using box.world
 
-canopy0 { pcg.Finish: {wall: {117, 150, 81}, frame: {116, 83, 59}, accent: {136, 175, 94}} }
-canopy1 { pcg.Finish: {wall: {133, 165, 100}, frame: {116, 83, 59}, accent: {155, 193, 117}} }
-canopy2 { pcg.Finish: {wall: {167, 185, 93}, frame: {116, 83, 59}, accent: {195, 216, 108}} }
-canopy3 { pcg.Finish: {wall: {79, 120, 75}, frame: {116, 83, 59}, accent: {92, 140, 87}} }
+canopy0 { Finish: {wall: {117, 150, 81}, frame: {116, 83, 59}, accent: {136, 175, 94}} }
+canopy1 { Finish: {wall: {133, 165, 100}, frame: {116, 83, 59}, accent: {155, 193, 117}} }
+canopy2 { Finish: {wall: {167, 185, 93}, frame: {116, 83, 59}, accent: {195, 216, 108}} }
+canopy3 { Finish: {wall: {79, 120, 75}, frame: {116, 83, 59}, accent: {92, 140, 87}} }

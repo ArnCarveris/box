@@ -17,7 +17,8 @@ bool box_pcg_shape_init(
     static const double origin[3] = {0, 0, 0};
     ecs_os_memset_t(out, 0, box_pcg_shape_t);
     out->valid = shape && ecs_is_alive(world, shape) &&
-        box_terrain_shape_distance(world, shape, origin, width, &out->d, out->bounds);
+        box_terrain_shape_distance(world, shape, origin, width, SectionFollow,
+            &out->d, out->bounds);
 
     return out->valid;
 }

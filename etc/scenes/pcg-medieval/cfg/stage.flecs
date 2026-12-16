@@ -43,8 +43,12 @@ $ {
 
 shaders {
   opaque { MeshShader: {} }
-  village { MeshShader: {architectural: true, vertex_data: true, double_sided: true} }
-  river { MeshShader: {water: true} }
+  surface { MeshShader: {surfaces: true} }
+  detail { MeshShader: {alpha_cutout: true} }
+  section { MeshShader: {surfaces: true, alpha_cutout: true} }
+  foliage { MeshShader: {vertex_colors: true} }
+  village { MeshShader: {vertex_data: true, double_sided: true} }
+  river_water { MeshShader: {water: true} }
 }
 
 camera {
@@ -112,7 +116,7 @@ field {
   }
 }
 
-river {
+river_water {
   Position: {0, 0, 0}
   Rgb: {255, 255, 255}
   PbrMaterial: {roughness: 0.12}

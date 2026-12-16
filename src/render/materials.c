@@ -668,6 +668,7 @@ void box_draws_materials_fini(
     box_render_draws_t *d)
 {
     box_draw_materials_t *m = &d->materials;
+    ecs_vec_fini_t(NULL, &m->cut_data, vec4);
     ecs_vec_fini_t(NULL, &m->records, box_render_material_t);
     ecs_vec_fini_t(NULL, &m->slots, box_draw_material_slot_t);
     ecs_vec_fini_t(NULL, &m->dirty, uint32_t);

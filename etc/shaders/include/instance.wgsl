@@ -32,7 +32,7 @@ fn mesh_shading_tint(s: MeshShading) -> vec4f {
 // that convert exactly near the origin, else zero.
 fn instance_offset(t: InstanceTransform, origin: vec4i) -> vec3f {
     var result = vec3f(0.0);
-    if (t.cell.w != 0) {
+    if ((t.cell.w & 1) != 0) {
         let o = render_origin(origin);
         result = vec3f(t.cell.xyz * ORIGIN_CELL - o.whole) - o.rest;
     }

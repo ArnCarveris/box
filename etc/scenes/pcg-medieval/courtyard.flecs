@@ -1,77 +1,136 @@
 include cfg/common
 include cfg/summer
+include cfg/editor
 
-using box.world.pcg
+using box.world
+using box.transform
+using box.geometry
 
-village {
-  Editor: {actions: tools, overlay: hud.view, guides: hud.guides, view: view, target: {-1.237, 2, -5.082}, yaw: -0.48, tilt: 0.51, span: 15.45}
-  Network: {
-    terrain: ground, water: river, rule: construction, finish: sand,
-    sites: [
-      {id: 3, kind: Strip, payload: pathBiome, width: 1.27, count: 7, knots: [{-6, 15.8}, {-5, 11.5}, {-5.8, 7.2}, {-7.2, 3.8}, {-7.5, 0.1}, {-7.4, -2.7}, {-7.4, -6.1}]},
-      {id: 4, kind: Strip, payload: pathBiome, width: 1.09, count: 6, knots: [{-7.4, -1.25}, {-2.7, -0.4}, {3.2, -0.4}, {8.1, 0.15}, {10.4, -0.7}, {11.55, -3.8}]},
-      {id: 6, kind: Barrier, width: 0.44, count: 4, knots: [{-17.8, -2.3}, {-13.4, -1.55}, {-7.3, -1.52}, {-2.4, -1.48}], height: 2.48},
-      {id: 7, kind: Railing, width: 0.25, count: 5, knots: [{1.1, 2.4}, {3.8, 1.4}, {6.9, -0.15}, {8.15, -2.6}, {7.6, -4.2}], height: 0.98},
-      {id: 8, kind: Gable, x: -7.3, z: -8.05, width: 5.3, depth: 4.1, elevation: 0, height: 3.42, pitch: 2.18, finish: brick},
-      {id: 9, kind: Gable, x: -3.48, z: -9.16, width: 3.3, depth: 3.6, elevation: 0, height: 4.43, pitch: 1.85, finish: slate, bays: true},
-      {id: 10, kind: Gable, x: 2.12, z: -7.2, width: 4.4, depth: 4.4, elevation: 0, height: 4.81, pitch: 2, finish: ochre, bays: true},
-      {id: 15, kind: ApertureSite, host: 8, side: 0, u: 0.114, elevation: 1.92},
-      {id: 16, kind: ApertureSite, host: 8, side: 0, u: 0.265, elevation: 1.94},
-      {id: 17, kind: ApertureSite, host: 8, side: 0, u: 0.93, elevation: 1.8},
-      {id: 18, kind: ApertureSite, host: 9, side: 1, u: 0.22, elevation: 1.9},
-      {id: 19, kind: ApertureSite, host: 10, side: 3, u: 0.36, elevation: 1.93},
-      {id: 20, kind: ApertureSite, host: 10, side: 0, u: 0.64, elevation: 0.43},
-      {id: 22, kind: Stack, host: 8, side: 0, u: 0.94, elevation: 0},
-      {id: 23, kind: Portal, host: 10, side: 0, u: 0.26, elevation: 0},
-      {id: 24, kind: Mount, payload: slotPole, x: -10.3, z: -1.38},
-      {id: 25, kind: Climb, payload: slotBlossom, x: -14.2, z: -1.45},
-      {id: 26, kind: Climb, payload: slotBlossom, x: 4.1, z: -5.1},
-      {id: 32, kind: Hip, round: true, x: -9.71, z: -9.55, width: 3.3, depth: 3.3, elevation: 0, height: 5.14, pitch: 3.2, finish: brick, bays: true},
-      {id: 35, kind: ApertureSite, host: 32, side: 0, u: 0.87, elevation: 2.38},
-      {id: 38, kind: RoofOpening, host: 8, x: 0.37, z: 0.68},
-      {id: 39, kind: RoofOpening, host: 32, x: 0.13, z: 0.56},
-      {id: 40, kind: Portal, host: 10, side: 0, u: 0.45, elevation: 3.4},
-      {id: 42, kind: ApertureSite, host: 9, side: 1, u: 0.39, elevation: 3.38},
-      {id: 43, kind: ApertureSite, host: 10, side: 3, u: 0.21, elevation: 3.45},
-      {id: 44, kind: Hip, x: -5.64, z: -5.92, width: 1.88, depth: 1.88, elevation: 2.22, height: 2.14, pitch: 1.45, finish: brick, round: true},
-      {id: 45, kind: ApertureSite, host: 44, side: 0, u: 0, elevation: 1.14},
-      {id: 47, kind: Barrier, width: 0.42, count: 4, knots: [{4, -6}, {5.54, -4}, {7.9, -2.3}, {10, -1.72}], height: 0.85},
-      {id: 501, kind: Marker, x: -18.0000, z: -10.0000, width: 3.33, height: 2.96, clearance: 1.53, finish: canopy1},
-      {id: 502, kind: Marker, x: -16.0000, z: -11.4000, width: 4.02, height: 3.58, clearance: 1.53, finish: canopy2},
-      {id: 503, kind: Marker, x: -11.7000, z: -12.7000, width: 3.69, height: 3.28, clearance: 1.53, finish: canopy3},
-      {id: 504, kind: Marker, x: -2.7000, z: -14.0000, width: 3.61, height: 3.21, clearance: 1.53, finish: canopy0},
-      {id: 505, kind: Marker, x: 4.8000, z: -12.2000, width: 3.95, height: 3.52, clearance: 1.53, finish: canopy2},
-      {id: 506, kind: Marker, x: 8.1000, z: -13.7000, width: 3.14, height: 2.79, clearance: 1.53, finish: canopy3},
-      {id: 507, kind: Marker, x: 14.8000, z: -12.5000, width: 3.8, height: 3.38, clearance: 1.53, finish: canopy0},
-      {id: 508, kind: Marker, x: 18.0000, z: -9.5000, width: 3.33, height: 2.96, clearance: 1.53, finish: canopy1},
-      {id: 509, kind: Marker, x: 19.1000, z: -6.8000, width: 4.02, height: 3.58, clearance: 1.53, finish: canopy2},
-      {id: 510, kind: Marker, x: 20.0000, z: -0.5000, width: 3.69, height: 3.28, clearance: 1.53, finish: canopy0},
-      {id: 511, kind: Marker, x: -20.0000, z: 1.0000, width: 3.61, height: 3.21, clearance: 1.53, finish: canopy1},
-      {id: 512, kind: Marker, x: -19.3000, z: 11.1000, width: 3.95, height: 3.52, clearance: 1.53, finish: canopy2},
-      {id: 513, kind: Marker, x: -12.0000, z: 12.9000, width: 3.14, height: 2.79, clearance: 1.53, finish: canopy3},
-      {id: 514, kind: Marker, x: 5.4000, z: 13.0000, width: 3.8, height: 3.38, clearance: 1.53, finish: canopy0},
-      {id: 515, kind: Marker, x: 9.5000, z: 12.2000, width: 3.33, height: 2.96, clearance: 1.53, finish: canopy2},
-      {id: 516, kind: Marker, x: 18.3000, z: 13.4000, width: 4.02, height: 3.58, clearance: 1.53, finish: canopy3},
-      {id: 517, kind: Marker, x: -19.8000, z: -8.3382, width: 3.69, height: 3.28, clearance: 1.53, finish: canopy0},
-      {id: 518, kind: Marker, x: -17.7200, z: -8.3292, width: 3.61, height: 3.21, clearance: 1.53, finish: canopy1},
-      {id: 519, kind: Marker, x: -15.6400, z: -9.9174, width: 3.95, height: 3.52, clearance: 1.53, finish: canopy2},
-      {id: 520, kind: Marker, x: -13.5600, z: -10.8545, width: 3.14, height: 2.79, clearance: 1.53, finish: canopy0},
-      {id: 521, kind: Marker, x: -11.4800, z: -9.4280, width: 3.8, height: 3.38, clearance: 1.53, finish: canopy1},
-      {id: 522, kind: Marker, x: -9.4000, z: -8.1991, width: 3.33, height: 2.96, clearance: 1.53, finish: canopy2},
-      {id: 523, kind: Marker, x: -7.3200, z: -10.8280, width: 4.02, height: 3.58, clearance: 1.53, finish: canopy3},
-      {id: 524, kind: Marker, x: -5.2400, z: -7.9609, width: 3.69, height: 3.28, clearance: 1.53, finish: canopy0},
-      {id: 525, kind: Marker, x: -3.1600, z: -8.1851, width: 3.61, height: 3.21, clearance: 1.53, finish: canopy2},
-      {id: 526, kind: Marker, x: -1.0800, z: -9.8940, width: 3.95, height: 3.52, clearance: 1.53, finish: canopy3},
-      {id: 527, kind: Marker, x: 1.0000, z: -10.9652, width: 3.14, height: 2.79, clearance: 1.53, finish: canopy0},
-      {id: 528, kind: Marker, x: 3.0800, z: -8.0601, width: 3.8, height: 3.38, clearance: 1.53, finish: canopy1},
-      {id: 529, kind: Marker, x: 5.1600, z: -10.1027, width: 3.33, height: 2.96, clearance: 1.53, finish: canopy2},
-      {id: 530, kind: Marker, x: 7.2400, z: -8.4232, width: 4.02, height: 3.58, clearance: 1.53, finish: canopy0},
-      {id: 531, kind: Marker, x: 9.3200, z: -8.1086, width: 3.69, height: 3.28, clearance: 1.53, finish: canopy1},
-      {id: 532, kind: Marker, x: 11.4000, z: -8.4151, width: 3.61, height: 3.21, clearance: 1.53, finish: canopy2},
-      {id: 533, kind: Marker, x: 13.4800, z: -10.0411, width: 3.95, height: 3.52, clearance: 1.53, finish: canopy3},
-      {id: 534, kind: Marker, x: 15.5600, z: -7.9488, width: 3.14, height: 2.79, clearance: 1.53, finish: canopy0},
-      {id: 535, kind: Marker, x: 17.6400, z: -9.9546, width: 3.8, height: 3.38, clearance: 1.53, finish: canopy2},
-      {id: 536, kind: Marker, x: 19.7200, z: -10.2167, width: 3.33, height: 2.96, clearance: 1.53, finish: canopy3}
-    ]
+camera {
+  Position: {-27.43299, 33.73152, 45.2358}
+  Rotation: {-0.51, -0.48, 0}
+  box.camera.Camera: {ortho: true, ortho_height: 15.45, near_: 0.1, far_: 180}
+}
+
+ground {
+  village {
+    box.terrain.Rectangle: {size: {44, 32}}
+    pcg.Area: {rule: town, seed: 31}
+
+    Road road_3(width: 1.27, seed: 3) {
+      Path3D: {start: {-6, 0, 15.8}, segments: [
+        {kind: PathCentripetal, end: {-5, 0, 11.5}},
+        {kind: PathCentripetal, end: {-5.8, 0, 7.2}},
+        {kind: PathCentripetal, end: {-7.2, 0, 3.8}},
+        {kind: PathCentripetal, end: {-7.5, 0, 0.1}},
+        {kind: PathCentripetal, end: {-7.4, 0, -2.7}},
+        {kind: PathCentripetal, end: {-7.4, 0, -6.1}}
+      ]}
+      PathPoints: {points: [{0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}]}
+    }
+    Road road_4(width: 1.09, seed: 4) {
+      Path3D: {start: {-7.4, 0, -1.25}, segments: [
+        {kind: PathCentripetal, end: {-2.7, 0, -0.4}},
+        {kind: PathCentripetal, end: {3.2, 0, -0.4}},
+        {kind: PathCentripetal, end: {8.1, 0, 0.15}},
+        {kind: PathCentripetal, end: {10.4, 0, -0.7}},
+        {kind: PathCentripetal, end: {11.55, 0, -3.8}}
+      ]}
+      PathPoints: {points: [{0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}]}
+    }
+    Rampart wall_6(width: 0.44, height: 2.48, seed: 6) {
+      Path3D: {start: {-17.8, 0, -2.3}, segments: [
+        {kind: PathCentripetal, end: {-13.4, 0, -1.55}},
+        {kind: PathCentripetal, end: {-7.3, 0, -1.52}},
+        {kind: PathCentripetal, end: {-2.4, 0, -1.48}}
+      ]}
+      PathPoints: {points: [{0, 0}, {0, 0}, {0, 0}, {0, 0}]}
+    }
+    Fence fence_7(width: 0.25, height: 0.98, seed: 7) {
+      Path3D: {start: {1.1, 0, 2.4}, segments: [
+        {kind: PathCentripetal, end: {3.8, 0, 1.4}},
+        {kind: PathCentripetal, end: {6.9, 0, -0.15}},
+        {kind: PathCentripetal, end: {8.15, 0, -2.6}},
+        {kind: PathCentripetal, end: {7.6, 0, -4.2}}
+      ]}
+      PathPoints: {points: [{0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}]}
+    }
+    Gable house_8(footprint: pcg.rect(5.3, 4.1), width: 5.3, depth: 4.1, height: 3.42, rise: 2.18, finish: brick, seed: 8) {
+      Position: {-7.3, 0, -8.05}
+      Window window_15(side: 0, u: 0.114, y: 1.92, id: 15)
+      Window window_16(side: 0, u: 0.265, y: 1.94, id: 16)
+      Window window_17(side: 0, u: 0.93, y: 1.8, id: 17)
+      Chimney chimney_22(u: 0.94, across: 0, id: 22)
+      Dormer dormer_38(x: 0.37, z: 0.68, id: 38)
+    }
+    Gable house_9(footprint: pcg.rect(3.3, 3.6), width: 3.3, depth: 3.6, height: 4.43, rise: 1.85, bays: true, finish: slate, seed: 9) {
+      Position: {-3.48, 0, -9.16}
+      Window window_18(side: 1, u: 0.22, y: 1.9, id: 18)
+      Window window_42(side: 1, u: 0.39, y: 3.38, id: 42)
+    }
+    Gable house_10(footprint: pcg.rect(4.4, 4.4), width: 4.4, depth: 4.4, height: 4.81, rise: 2, bays: true, finish: ochre, seed: 10) {
+      Position: {2.12, 0, -7.2}
+      Window window_19(side: 3, u: 0.36, y: 1.93, id: 19)
+      Window window_20(side: 0, u: 0.64, y: 0.43, id: 20)
+      EntryDoor door_23(side: 0, u: 0.26, id: 23)
+      EntryDoor door_40(side: 0, u: 0.45, story: 1, id: 40)
+      Window window_43(side: 3, u: 0.21, y: 3.45, id: 43)
+    }
+    Lantern lantern_24(seed: 24) { Position: {-10.3, 0, -1.38} }
+    Ivy ivy_25(seed: 25) { Position: {-14.2, 0, -1.45} }
+    Ivy ivy_26(seed: 26) { Position: {4.1, 0, -5.1} }
+    Gable tower_32(footprint: pcg.rect(3.3, 3.3), form: RoofHip, width: 3.3, depth: 3.3, height: 5.14, rise: 3.2, bays: true, round: true, finish: brick, seed: 32) {
+      Position: {-9.71, 0, -9.55}
+      Window window_35(side: 0, u: 0.87, y: 2.38, id: 35)
+      Dormer dormer_39(x: 0.13, z: 0.56, id: 39)
+    }
+    Gable tower_44(footprint: pcg.rect(1.88, 1.88), form: RoofHip, width: 1.88, depth: 1.88, height: 2.14, rise: 1.45, round: true, finish: brick, seed: 44) {
+      Position: {-5.64, 2.22, -5.92}
+      Window window_45(side: 0, u: 0, y: 1.14, id: 45)
+    }
+    Rampart wall_47(width: 0.42, height: 0.85, seed: 47) {
+      Path3D: {start: {4, 0, -6}, segments: [
+        {kind: PathCentripetal, end: {5.54, 0, -4}},
+        {kind: PathCentripetal, end: {7.9, 0, -2.3}},
+        {kind: PathCentripetal, end: {10, 0, -1.72}}
+      ]}
+      PathPoints: {points: [{0, 0}, {0, 0}, {0, 0}, {0, 0}]}
+    }
+    Tree tree_501(canopy: 3.33, trunk: 2.96, clearance: 1.53, finish: canopy1, seed: 501) { Position: {-18.0000, 0, -10.0000} }
+    Tree tree_502(canopy: 4.02, trunk: 3.58, clearance: 1.53, finish: canopy2, seed: 502) { Position: {-16.0000, 0, -11.4000} }
+    Tree tree_503(canopy: 3.69, trunk: 3.28, clearance: 1.53, finish: canopy3, seed: 503) { Position: {-11.7000, 0, -12.7000} }
+    Tree tree_504(canopy: 3.61, trunk: 3.21, clearance: 1.53, finish: canopy0, seed: 504) { Position: {-2.7000, 0, -14.0000} }
+    Tree tree_505(canopy: 3.95, trunk: 3.52, clearance: 1.53, finish: canopy2, seed: 505) { Position: {4.8000, 0, -12.2000} }
+    Tree tree_506(canopy: 3.14, trunk: 2.79, clearance: 1.53, finish: canopy3, seed: 506) { Position: {8.1000, 0, -13.7000} }
+    Tree tree_507(canopy: 3.8, trunk: 3.38, clearance: 1.53, finish: canopy0, seed: 507) { Position: {14.8000, 0, -12.5000} }
+    Tree tree_508(canopy: 3.33, trunk: 2.96, clearance: 1.53, finish: canopy1, seed: 508) { Position: {18.0000, 0, -9.5000} }
+    Tree tree_509(canopy: 4.02, trunk: 3.58, clearance: 1.53, finish: canopy2, seed: 509) { Position: {19.1000, 0, -6.8000} }
+    Tree tree_510(canopy: 3.69, trunk: 3.28, clearance: 1.53, finish: canopy0, seed: 510) { Position: {20.0000, 0, -0.5000} }
+    Tree tree_511(canopy: 3.61, trunk: 3.21, clearance: 1.53, finish: canopy1, seed: 511) { Position: {-20.0000, 0, 1.0000} }
+    Tree tree_512(canopy: 3.95, trunk: 3.52, clearance: 1.53, finish: canopy2, seed: 512) { Position: {-19.3000, 0, 11.1000} }
+    Tree tree_513(canopy: 3.14, trunk: 2.79, clearance: 1.53, finish: canopy3, seed: 513) { Position: {-12.0000, 0, 12.9000} }
+    Tree tree_514(canopy: 3.8, trunk: 3.38, clearance: 1.53, finish: canopy0, seed: 514) { Position: {5.4000, 0, 13.0000} }
+    Tree tree_515(canopy: 3.33, trunk: 2.96, clearance: 1.53, finish: canopy2, seed: 515) { Position: {9.5000, 0, 12.2000} }
+    Tree tree_516(canopy: 4.02, trunk: 3.58, clearance: 1.53, finish: canopy3, seed: 516) { Position: {18.3000, 0, 13.4000} }
+    Tree tree_517(canopy: 3.69, trunk: 3.28, clearance: 1.53, finish: canopy0, seed: 517) { Position: {-19.8000, 0, -8.3382} }
+    Tree tree_518(canopy: 3.61, trunk: 3.21, clearance: 1.53, finish: canopy1, seed: 518) { Position: {-17.7200, 0, -8.3292} }
+    Tree tree_519(canopy: 3.95, trunk: 3.52, clearance: 1.53, finish: canopy2, seed: 519) { Position: {-15.6400, 0, -9.9174} }
+    Tree tree_520(canopy: 3.14, trunk: 2.79, clearance: 1.53, finish: canopy0, seed: 520) { Position: {-13.5600, 0, -10.8545} }
+    Tree tree_521(canopy: 3.8, trunk: 3.38, clearance: 1.53, finish: canopy1, seed: 521) { Position: {-11.4800, 0, -9.4280} }
+    Tree tree_522(canopy: 3.33, trunk: 2.96, clearance: 1.53, finish: canopy2, seed: 522) { Position: {-9.4000, 0, -8.1991} }
+    Tree tree_523(canopy: 4.02, trunk: 3.58, clearance: 1.53, finish: canopy3, seed: 523) { Position: {-7.3200, 0, -10.8280} }
+    Tree tree_524(canopy: 3.69, trunk: 3.28, clearance: 1.53, finish: canopy0, seed: 524) { Position: {-5.2400, 0, -7.9609} }
+    Tree tree_525(canopy: 3.61, trunk: 3.21, clearance: 1.53, finish: canopy2, seed: 525) { Position: {-3.1600, 0, -8.1851} }
+    Tree tree_526(canopy: 3.95, trunk: 3.52, clearance: 1.53, finish: canopy3, seed: 526) { Position: {-1.0800, 0, -9.8940} }
+    Tree tree_527(canopy: 3.14, trunk: 2.79, clearance: 1.53, finish: canopy0, seed: 527) { Position: {1.0000, 0, -10.9652} }
+    Tree tree_528(canopy: 3.8, trunk: 3.38, clearance: 1.53, finish: canopy1, seed: 528) { Position: {3.0800, 0, -8.0601} }
+    Tree tree_529(canopy: 3.33, trunk: 2.96, clearance: 1.53, finish: canopy2, seed: 529) { Position: {5.1600, 0, -10.1027} }
+    Tree tree_530(canopy: 4.02, trunk: 3.58, clearance: 1.53, finish: canopy0, seed: 530) { Position: {7.2400, 0, -8.4232} }
+    Tree tree_531(canopy: 3.69, trunk: 3.28, clearance: 1.53, finish: canopy1, seed: 531) { Position: {9.3200, 0, -8.1086} }
+    Tree tree_532(canopy: 3.61, trunk: 3.21, clearance: 1.53, finish: canopy2, seed: 532) { Position: {11.4000, 0, -8.4151} }
+    Tree tree_533(canopy: 3.95, trunk: 3.52, clearance: 1.53, finish: canopy3, seed: 533) { Position: {13.4800, 0, -10.0411} }
+    Tree tree_534(canopy: 3.14, trunk: 2.79, clearance: 1.53, finish: canopy0, seed: 534) { Position: {15.5600, 0, -7.9488} }
+    Tree tree_535(canopy: 3.8, trunk: 3.38, clearance: 1.53, finish: canopy2, seed: 535) { Position: {17.6400, 0, -9.9546} }
+    Tree tree_536(canopy: 3.33, trunk: 2.96, clearance: 1.53, finish: canopy3, seed: 536) { Position: {19.7200, 0, -10.2167} }
   }
 }

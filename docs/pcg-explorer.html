@@ -132,7 +132,6 @@ pre { margin: 12px 0 0; padding: 12px; background: #25362d; color: #edf2e6; bord
   <footer class="sources">
     <span>Browser simulation with illustrative Flecs Script fragments.</span>
     <a href="../include/box/pcg.h">Placement grammar</a>
-    <a href="../include/box/network.inl">Native network types</a>
     <a href="geometry.md">Geometry reference</a>
     <a href="../etc/scenes/pcg-medieval/cfg/kit.flecs">Medieval kit</a>
   </footer>
@@ -153,7 +152,7 @@ const stages = [
 const groups = {
   "Rule and region": ["Area", "Rule", "Band", "Lots", "Split", "Inset", "Stamp", "Grade"],
   "Placement": ["Scatter", "Cluster", "Along", "Choice", "Place", "When", "Kind", "At"],
-  "Native network": ["Network", "Contact", "Sockets"],
+  "Template assembly": ["Region", "Contact", "SocketFrame"],
   "Geometry": ["Path3D", "Profile2D", "Sweep", "Loft", "Lathe", "ProfileExtrusion", "Roof", "Arch", "ArchPanel", "Stairs", "SurfaceAttachment"]
 };
 
@@ -174,13 +173,13 @@ primitive("Scatter", 2, "Placement grammar", "Proposes deterministic points over
 primitive("Cluster", 2, "Placement grammar", "Generates multiple points around an existing point. Use it for groves, rubble piles or grouped props.", "pcg.Cluster: {count: {2, 3},\n  radius: VALUE, emit: Cover}", ["Cluster radius", 1, 6, 3, 0.5, " m"]);
 primitive("Along", 2, "Placement grammar", "Follows an edge or open path. It can place at a fixed spacing, fit items end to end or emit joints.", "pcg.Along: {spacing: VALUE,\n  items: [{EdgeProp, 0, 1}]}", ["Path spacing", 3, 12, 7, 1, " m"]);
 primitive("Choice", 2, "Placement grammar", "Chooses one rule or prefab by weight. Change the mix of tall and low cover without moving the candidate points.", "pcg.Choice: {options: [\n  {TallCover, VALUE},\n  {LowCover, 35}\n]}", ["Tall cover weight", 1, 100, 65, 1, ""]);
-primitive("Place", 2, "Placement grammar", "Places a prefab instance at a point. The scale range, orientation and kind tags can vary independently of the geometry.", "pcg.Place: {items: [{Cover, 1}],\n  scale: {0.75, VALUE}}", ["Maximum scale", 0.8, 2, 1.15, 0.05, "×"]);
+primitive("Place", 2, "Placement grammar", "Places a prefab instance at a point. The scale range, orientation and kind tags can vary independently of the geometry.", "pcg.Place: {items: [{Cover, 1}],\n  placement: {scale: {0.75, VALUE}}}", ["Maximum scale", 0.8, 2, 1.15, 0.05, "×"]);
 primitive("When", 2, "Placement grammar", "Filters a production by terrain, chance or distance to a kind. Here candidates near the road are rejected.", "pcg.When: {relations: [\n  {kind: road, min: VALUE}\n]}", ["Road clearance", 1, 14, 5, 1, " m"]);
 primitive("Kind", 2, "Placement grammar", "Turns a tag into a distance target. A relation measures from the object's disc, whose radius is set by the kind.", "Depot { pcg.Kind: {radius: VALUE} }\npcg.When: {relations: [\n  {kind: Depot, min: 2}\n]}", ["Building kind radius", 1, 10, 4, 1, " m"]);
-primitive("At", 4, "CPU socket placement", "Emits prefabs at sockets from another entity. It can apply their yaw and scale by socket width and height.", "pcg.At: {source: network,\n  kind: entrySlot, emit: Fixture,\n  orient: true, stretch: true}");
-primitive("Network", 4, "Native architectural solver", "Reads authored sites, solves relationships and publishes meshes, matches and sockets. A village gate and crossing are examples of built-in behaviors.", "pcg.Network: {rule: contacts,\n  finish: palette, terrain: ground,\n  sites: [\n    {id: 1, kind: Gable, width: 6,\n     depth: 5, height: 3}\n  ]}");
-primitive("Contact", 4, "Native architectural solver", "Tunes a built-in site interaction. A crossing can cut an opening where a strip meets a barrier.", "pcg.Contact: {op: CutOpening,\n  from: Barrier, to: Strip,\n  clearance: VALUE}", ["Opening clearance", 0, 3, 0.7, 0.1, " m"]);
-primitive("Sockets", 4, "Shared attachment data", "Stores typed attachment points with stable IDs, position, yaw, width and height. A network or another producer can supply them.", "pcg.Sockets: {points: [{\n  id: 42, kind: entrySlot,\n  position: {8, 2, 12}, yaw: 0,\n  width: 1, height: 1\n}]}");
+primitive("At", 4, "Socket placement", "Emits a template or prefab at each matching socket.", "pcg.At: {kind: entrySlot, emit: Fixture,\n  orient: true, stretch: true}");
+primitive("Region", 4, "Template interfaces", "A region gets its size from a footprint. Kit templates add their own properties and geometry.", "template Block : pcg.Region {\n  Shell: {footprint: footprint, height: 3}\n}\nBlock site(footprint: pcg.rect(6, 5))");
+primitive("Contact", 4, "Template assembly", "When two shapes meet, the first matching rule places a template at the crossing.", "pcg.Contact: {from: Barrier, to: Strip,\n  reach: VALUE, emit: Opening}", ["Opening reach", 0, 3, 0.7, 0.1, " m"]);
+primitive("SocketFrame", 4, "Attachment point", "The entity gives each socket its location and orientation. The frame supplies its kind and size.", "entry {\n  Position: {8, 2, 12}\n  pcg.SocketFrame: {kind: entrySlot,\n    width: 1, height: 1}\n}");
 primitive("Path3D", 0, "Geometry", "An editable 3D route that can drive a sweep or path placement. Change the bend to see the downstream layout move.", "Path3D: {start: {0, 0, 35},\n  segments: [{kind: CubicBezier,\n  control1: {28, 0, 42},\n  control2: {65, 0, BEND_Z},\n  end: {100, 0, 35}}]}", ["Bend strength", 0, 11, 6, 1, " m"]);
 primitive("Profile2D", 3, "Geometry", "Defines a closed cross section with optional holes. The same shape can be swept, extruded or used as a loft section.", "roadOutline {\n  Path2D: {start: {0, 0}, closed: true,\n    segments: [{end: {VALUE, 0}},\n      {end: {VALUE, 0.15}},\n      {end: {0, 0.15}}]}\n}\nroadProfile { Profile2D: {outer: roadOutline} }", ["Profile width", 4, 11, 6, 0.5, " m"]);
 primitive("Sweep", 3, "Geometry", "Carries a profile or open contour along a Path3D. A road ribbon, pipe and handrail can use the same operation.", "Sweep: {path: road,\n  contour: roadSection,\n  scale: {VALUE, 1}, rings: 64}", ["Profile scale", 0.65, 1.6, 1, 0.05, "×"]);
@@ -525,7 +524,7 @@ function building(p, lot, index) {
     for (const side of [-1, 1]) {
       const socketX = x + side * 1.22;
       box(socketX - 0.12, front + 0.12, 0.24, 0.27, ground + 1.64, 0.32, "#f4df9b", p.trim, "#f5d583");
-      if (focus("At", "Sockets", "Network")) {
+      if (focus("At", "SocketFrame", "Region")) {
         point(socketX, ground + 1.82, front + 0.42, 4.2, "#fff7ee", brandInk);
       }
     }
@@ -544,7 +543,7 @@ function crossing(p, x, roadWidth) {
       box(x - 0.39, along, 0.78, 0.92, 1.88, 0.55, top, p.roadEdge, p.front);
     }
   }
-  if (focus("Contact", "Network")) {
+  if (focus("Contact", "Region")) {
     polygon(rect(x - 1.2, z - clearance, 2.4, clearance * 2, 0.32), "#7356af55", brandInk, 1.6);
   }
 }

@@ -499,6 +499,7 @@ bool box_terrain_shape_distance(
     ecs_entity_t shape,
     const double origin[3],
     float width,
+    PathSection section,
     TexAreaDistance *out,
     double bounds[4]);
 

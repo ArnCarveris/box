@@ -278,7 +278,6 @@ void box_pcg_release(
     }
 
     ecs_remove_pair(world, e, EcsIsA, EcsWildcard);
-    ecs_remove(world, e, PcgSource);
     if (tag) {
         ecs_remove_id(world, e, tag);
     }
@@ -317,7 +316,10 @@ int32_t box_pcg_named_apply(
         }
 
         ecs_entity_t child = ecs_lookup_child(world, owner, name);
-        if (child && !ecs_has_pair(world, child, EcsIsA, pl->prefab)) {
+        bool prefab = ecs_has_id(world, pl->prefab, EcsPrefab);
+        if (child && !(prefab ? ecs_has_pair(world, child, EcsIsA, pl->prefab) :
+            ecs_has_id(world, child, pl->prefab)))
+        {
             if (box_pcg_declared(world, child)) {
                 box_pcg_release(world, child, tag);
             } else {
@@ -331,7 +333,7 @@ int32_t box_pcg_named_apply(
             result ++;
         }
 
-        if (!ecs_has_pair(world, child, EcsIsA, pl->prefab)) {
+        if (prefab && !ecs_has_pair(world, child, EcsIsA, pl->prefab)) {
             ecs_add_pair(world, child, EcsIsA, pl->prefab);
         }
 
@@ -347,14 +349,12 @@ int32_t box_pcg_named_apply(
             }
         }
 
-        if (pl->source.network) {
-            ecs_set_ptr(world, child, PcgSource, &pl->source);
-        } else if (ecs_has(world, child, PcgSource)) {
-            ecs_remove(world, child, PcgSource);
-        }
-
         Position p = { pl->p.x - offset[0], pl->p.y - offset[1], pl->p.z - offset[2] };
         box_pcg_pose(world, child, &p, &pl->r, &pl->s);
+        if (!prefab) {
+            box_pcg_place_value(world, child, pl);
+        }
+
         *ecs_vec_append_t(NULL, out, ecs_entity_t) = child;
     }
 

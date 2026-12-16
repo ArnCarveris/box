@@ -989,6 +989,7 @@ void box_draws_transform(
     const ShapeMesh *shape)
 {
     box_render_transform_world(out, transform, shape->scale);
+    out->cell[3] |= (int32_t)(shape->cuts << 1);
 }
 
 box_render_transform_t* box_draws_slot_frame(

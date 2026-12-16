@@ -16,7 +16,7 @@ prefab RelPinePrefab { RelPine }
 prefab RelWellPrefab { RelWell }
 prefab RelTreePrefab {}
 prefab RelBenchPrefab {}
-prefab RelMarker {}
+prefab RelMarker { RelStall }
 
 // Houses at 0.3 per 100 m², at least 12 m apart
 RelVillage {
@@ -101,7 +101,7 @@ RelLoop {
 // A marker that counts as a stall through the kinds of its pcg.Place
 RelMarkerSite {
   pcg.Rule
-  marker { pcg.Place: {items: [{RelMarker, 1}], kinds: [RelStall]} }
+  marker { pcg.Place: {items: [{RelMarker, 1}]} }
 }
 
 // Markers at 0.5 per 100 m², at least 10 m apart

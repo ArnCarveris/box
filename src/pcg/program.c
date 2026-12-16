@@ -595,7 +595,7 @@ static bool box_pcg_node_add(
         a[6] = box_pcg_bits(prod->place.scale_max);
         a[7] = box_pcg_bits(prod->place.sink);
         for (k = 0; k < BOX_PCG_ITEMS; k ++) {
-            const PcgItem *item = &prod->place.items[k];
+            const box_pcg_weight_t *item = &prod->place.items[k];
             float weight = item->prefab && item->weight > 0 ? item->weight : 0;
             box_pcg_item_add(b, i, item->prefab, weight, prod->place.item_kinds[k],
                 prod->place.kinds[0] ? prod->place.kinds : NULL);

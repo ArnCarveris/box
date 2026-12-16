@@ -198,7 +198,14 @@ static bool box_validate_sweep_hook(
     ecs_entity_t entity,
     void *ptr)
 {
-    return box_validate_asset_shape(world, entity, ecs_id(Sweep), ptr);
+    Sweep value = ptr ? *(Sweep*)ptr : (Sweep){0};
+    for (ecs_entity_t e = entity; !value.path && e; e = ecs_get_parent(world, e)) {
+        if (ecs_has(world, e, Path3D)) {
+            value.path = e;
+        }
+    }
+
+    return box_validate_asset_shape(world, entity, ecs_id(Sweep), ptr ? &value : NULL);
 }
 
 /** Validate hook for Loft.

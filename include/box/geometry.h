@@ -309,11 +309,10 @@ ECS_ENUM(SurfaceRegion, {
 
 /** Kind of a path segment */
 ECS_ENUM(PathSegmentKind, {
-    PathLine,       /**< Straight line to the end, the control points are ignored */
-    PathCubicBezier, /**< Cubic Bezier curve to the end through control1 and control2 */
-    PathCatmullRom   /**< Uniform Catmull-Rom curve to the end, the control points are ignored.
-                      *   Its tangents come from the anchors of the adjacent segments, which
-                      *   wrap around a closed path and are the endpoint at an open end */
+    PathLine,
+    PathCubicBezier,
+    PathCatmullRom,
+    PathCentripetal
 });
 
 /** Segment of a Path2D that continues from the end of the previous segment */
@@ -366,19 +365,60 @@ ECS_STRUCT(Path3D, {
  * profile x and y. With a MappingObject TextureMapping they are lengths in the units of the path
  * over the mapping size instead, so a road gets a texture density in meters.
  */
+ECS_ENUM(CutoutMode, {
+    CutSolid,
+    CutProjected
+});
+
+ECS_ENUM(CutoutAxis, {
+    CutZ,
+    CutX,
+    CutY
+});
+
+ECS_ENUM(CutoutFill, {
+    CutOuter,
+    CutInner
+});
+
+ECS_STRUCT(Cutout, {
+    ecs_entity_t target;
+    ecs_entity_t shape;
+    CutoutMode mode;
+    CutoutAxis axis;
+    float depth;
+    CutoutFill fill;
+    float grow;
+    bool hidden;
+});
+
+ECS_STRUCT(PathPoint, {
+    float width;
+    float height;
+});
+
+ECS_STRUCT(PathPoints, {
+    ecs_vec(PathPoint) points;
+});
+
+ECS_ENUM(PathSection, {
+    SectionFollow,
+    SectionOffset,
+    SectionUniform
+});
+
 ECS_STRUCT(Sweep, {
-    ecs_entity_t path;    /**< Entity with the Path3D to follow */
-    ecs_entity_t profile; /**< Entity with a Profile2D, 0 when contour is set */
-    ecs_entity_t contour; /**< Entity with an open Path2D swept as an uncapped strip, 0 when
-                           *   profile is set */
-    vec2 scale;           /**< Scale of the profile x and y, default 1, 1 */
-    float taper;          /**< Scale of the profile at the end of the path, default 1 */
-    float roll;           /**< Rotation of the profile about the path at its end, in radians */
-    bool cap_start;       /**< Close the start of the path, default true, not with a contour */
-    bool cap_end;         /**< Close the end of the path, default true, not with a contour */
-    int32_t segments;     /**< Steps of each curved segment of the profile, default 16,
-                           *   clamped to 1..64 */
-    int32_t rings;        /**< Steps along the path, default 24, clamped to 3..256 */
+    ecs_entity_t path;
+    ecs_entity_t profile;
+    ecs_entity_t contour;
+    vec2 scale;
+    float taper;
+    float roll;
+    bool cap_start;
+    bool cap_end;
+    int32_t segments;
+    int32_t rings;
+    PathSection section;
 });
 
 /** Section of a Loft: a profile placed in 3D */
@@ -1020,22 +1060,116 @@ ECS_ENUM(RoofForm, {
  * top of a texture toward the ridge. MappingUv with a TextureTransform scale of one over a size,
  * or MappingObject with that size, repeats the texture every size units on every face.
  */
+ECS_STRUCT(Shell, {
+    ecs_vec(PlanPoint) footprint;
+    bool round;
+    int32_t segments;
+    float height;
+    float thickness;
+    ecs_entity_t roof;
+});
+
+ECS_ENUM(CoursesPattern, {
+    CoursesAshlar,
+    CoursesRubble,
+    CoursesBrick,
+    CoursesTimber,
+    CoursesPlanks,
+    CoursesLattice
+});
+
+ECS_STRUCT(Courses, {
+    CoursesPattern pattern;
+    rgb stone;
+    rgb infill;
+    rgb frame;
+    rgb accent;
+    float height;
+    float length;
+    float jitter;
+    float relief;
+    float bevel;
+    float joint;
+    float shade;
+    float keep;
+    float spacing;
+    float brace;
+    float floors;
+    float margin;
+    int32_t seed;
+});
+
+ECS_ENUM(TilesPattern, {
+    TilesShingle,
+    TilesSlate
+});
+
+ECS_STRUCT(Tiles, {
+    TilesPattern pattern;
+    rgb color;
+    rgb accent;
+    vec2 size;
+    float jitter;
+    float lift;
+    float gap;
+    float shade;
+    float accent_chance;
+    float base_shade;
+    int32_t seed;
+});
+
+ECS_STRUCT(Foliage, {
+    float radius;
+    float trunk;
+    float trunk_radius;
+    int32_t lobes;
+    float density;
+    vec2 leaf;
+    float accent_chance;
+    rgb leaves;
+    rgb accent;
+    rgb wood;
+    int32_t seed;
+});
+
+ECS_STRUCT(Rock, {
+    float radius;
+    float height;
+    int32_t sides;
+    float drop;
+    rgb color;
+    int32_t seed;
+});
+
+ECS_STRUCT(Cloth, {
+    float width;
+    float height;
+    float point;
+    float fold;
+    int32_t columns;
+    int32_t rows;
+    float wave;
+    int32_t seed;
+});
+
+ECS_STRUCT(Plumb, {
+    ecs_entity_t types[4];
+    bool move;
+});
+
 ECS_STRUCT(Roof, {
-    ecs_vec(PlanPoint) footprint; /**< Corners of the wall line, 3 to 6 of a strictly convex
-                                   *   polygon in either winding */
-    RoofForm form;       /**< Form, default RoofHip */
-    float pitch;         /**< Slope of the faces in radians, default 45 degrees, clamped to
-                          *   0.02..1.4 */
-    int32_t ridge_edge;  /**< Edge from corner ridge_edge to the next that the ridge runs
-                          *   along: the gables are across it and a shed slopes down to it;
-                          *   the ridge and eaves sag along it */
-    float overhang;      /**< Distance the roof extends past every edge, default 0.4 */
-    float thickness;     /**< Thickness of the roof across its faces, 0 for a single surface,
-                          *   default 0.15 */
-    float sag;           /**< Depth the middle of the ridge and the eaves sink along
-                          *   ridge_edge, default 0 */
-    float half_hip;      /**< Part of the height of a gable a RoofHalfHip hips, 0..1, default
-                          *   0.4 */
+    ecs_vec(PlanPoint) footprint;
+    bool round;
+    int32_t segments;
+    RoofForm form;
+    float pitch;
+    int32_t ridge_edge;
+    float overhang;
+    float thickness;
+    float sag;
+    float half_hip;
+    float flare;
+    int32_t columns;
 });
 
 /** The underside of a Roof over an edge of its footprint, the result of box_roof_edge and the

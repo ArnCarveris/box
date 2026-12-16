@@ -391,6 +391,8 @@ typedef struct box_sweep_sample {
     box_sv tangent; /**< Unnormalized derivative along u */
 } box_sweep_sample;
 
+#include "section.inl"
+
 /** Analytically evaluate position, normal, and u derivative of a sweep side surface.
  *
  * @param d The surface data
@@ -454,10 +456,11 @@ static box_sweep_sample surface_sweep_sample(
     float roll = roll_delta * v;
     float cr = cosf(roll);
     float sr = sinf(roll);
-    float x = point.x * sf(d, 2, 0) * cr - point.y * sf(d, 2, 1) * sr;
-    float z = point.x * sf(d, 2, 0) * sr + point.y * sf(d, 2, 1) * cr;
-    float dx = profile_delta.x * sf(d, 2, 0) * cr - profile_delta.y * sf(d, 2, 1) * sr;
-    float dz = profile_delta.x * sf(d, 2, 0) * sr + profile_delta.y * sf(d, 2, 1) * cr;
+    box_sv section = surface_section(d, v);
+    float x = point.x * section.x * cr - (point.y * section.y + section.z) * sr;
+    float z = point.x * section.x * sr + (point.y * section.y + section.z) * cr;
+    float dx = profile_delta.x * section.x * cr - profile_delta.y * section.y * sr;
+    float dz = profile_delta.x * section.x * sr + profile_delta.y * section.y * cr;
     box_sv du = sv_mul(sv_add(sv_mul(axis, dx), sv_mul(binormal, dz)), taper);
     box_sv dv = sv_add(sv_mul(direction, 3.0f * (float)count),
         sv_add(sv_mul(axis_delta, x * taper), sv_mul(binormal_delta, z * taper)));
@@ -490,8 +493,9 @@ static box_sv surface_sweep_point(
     float v)
 {
     float taper = 1.0f + (sf(d, 1, 1) - 1.0f) * v;
-    float a = point.x * sf(d, 2, 0) * taper;
-    float b = point.y * sf(d, 2, 1) * taper;
+    box_sv section = surface_section(d, v);
+    float a = point.x * section.x * taper;
+    float b = (point.y * section.y + section.z) * taper;
     float roll = sf(d, 1, 2) * v;
     float x = a * cosf(roll) - b * sinf(roll);
     float z = a * sinf(roll) + b * cosf(roll);

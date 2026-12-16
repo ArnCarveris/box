@@ -708,11 +708,11 @@ static bool box_scatter_prepare(
     box_scatter_ctx_t *ctx)
 {
     static const double none[4] = {0, 0, 0, 0};
-    PcgItem items[BOX_WORLD_SCATTER_ITEMS];
+    box_pcg_weight_t items[BOX_WORLD_SCATTER_ITEMS];
     int32_t i;
     *ctx = (box_scatter_ctx_t){ .world = world, .config = config };
     for (i = 0; i < BOX_WORLD_SCATTER_ITEMS; i ++) {
-        items[i] = (PcgItem){ config->items[i].prefab, config->items[i].weight };
+        items[i] = (box_pcg_weight_t){ config->items[i].prefab, config->items[i].weight };
     }
 
     box_pcg_program_init(&ctx->program);
@@ -1065,7 +1065,7 @@ void box_scatter_lower_prod(
     ecs_add_id(world, place, PcgRule);
     ecs_set(world, prod, PcgScatter, { .density = config->density,
         .spacing = config->spacing, .mode = config->mode, .seed = config->seed,
-        .emit = place, .range = range });
+        .emit = {ecs_id(ecs_entity_t), &place}, .range = range });
 
     PcgWhen *when = ecs_ensure(world, prod, PcgWhen);
     ecs_vec_clear(&when->materials);
@@ -1106,13 +1106,19 @@ void box_scatter_lower_prod(
 
     ecs_modified(world, prod, PcgWhen);
 
-    PcgPlace pl = { .align = config->align, .yaw = config->yaw,
-        .scale = { config->scale_min, config->scale_max }, .sink = config->sink,
-        .kinds = { kind } };
+    PcgPlace pl = { .placement = { .align = config->align, .yaw = {0, config->yaw},
+        .scale = { config->scale_min, config->scale_max }, .sink = config->sink } };
+    ecs_entity_t targets[BOX_WORLD_SCATTER_ITEMS];
+    if (kind) {
+        ecs_add_pair(world, item, ecs_id(PcgKind), kind);
+    }
+
     for (i = 0; i < BOX_WORLD_SCATTER_ITEMS; i ++) {
         ecs_entity_t prefab = items ? items[i] : config->items[i].prefab;
         if (prefab && config->items[i].weight > 0) {
-            pl.items[n ++] = (PcgItem){ prefab, config->items[i].weight };
+            targets[i] = prefab;
+            pl.items[n ++] = (PcgItem){ {ecs_id(ecs_entity_t), &targets[i]},
+                config->items[i].weight };
         }
     }
 

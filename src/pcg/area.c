@@ -10,7 +10,8 @@
 #include "../terrain/tileset.h"
 #include <math.h>
 #include <stdlib.h>
-#include "network/editor.inl"
+#include "interfaces.inl"
+
 
 ECS_TAG_DECLARE(PcgRule);
 ECS_TAG_DECLARE(PcgPlaced);
@@ -371,6 +372,8 @@ static uint64_t box_pcg_config_hash(
     h = box_hash_bytes(h, &config->materials, ECS_SIZEOF(bool));
     h = box_hash_bytes(h, &config->chunk, ECS_SIZEOF(float));
     h = box_hash_bytes(h, &config->cap, ECS_SIZEOF(int32_t));
+    h = box_hash_bytes(h, &config->order, ECS_SIZEOF(int32_t));
+    h = box_hash_bytes(h, &config->exclusive, ECS_SIZEOF(bool));
 
     return h;
 }
@@ -446,27 +449,6 @@ static uint64_t box_pcg_area_roads(
     uint64_t h = BOX_HASH_SEED;
     int32_t i, k;
     for (i = 0; i < ecs_vec_count(&a->program.prods); i ++) {
-        if (prods[i].op == BoxPcgAt) {
-            ecs_entity_t source = prods[i].at.source;
-            bool seen = false;
-            for (k = 0; k < i; k ++) {
-                if (prods[k].op == BoxPcgAt && prods[k].at.source == source) {
-                    seen = true;
-                    break;
-                }
-            }
-
-            if (seen) {
-                continue;
-            }
-
-            const PcgSockets *s = source && ecs_is_alive(world, source)
-                ? ecs_get(world, source, PcgSockets) : NULL;
-            if (s) {
-                h = box_hash_bytes(h, ecs_vec_first(&s->points),
-                    ecs_vec_count(&s->points) * ECS_SIZEOF(PcgSocket));
-            }
-        }
 
         for (k = 0; prods[i].op == BoxPcgLots && k < prods[i].road_count; k ++) {
             ecs_entity_t road = prods[i].roads[k];
@@ -532,6 +514,7 @@ static void box_pcg_area_inputs(
     a->seed = config->seed;
     uint64_t h = box_pcg_config_hash(config, BOX_HASH_SEED);
     h = box_hash_bytes(h, &a->program.hash, ECS_SIZEOF(uint64_t));
+    h = pcg_conditions_hash(world, a, config, h);
     h = box_hash_bytes(h, &a->link, ECS_SIZEOF(uint64_t));
     h = box_hash_bytes(h, &shape, ECS_SIZEOF(ecs_entity_t));
     h = box_pcg_shape_hash(&a->shape, h);
@@ -782,8 +765,11 @@ static bool box_pcg_area_eval(
     box_pcg_ground_t ground;
     box_pcg_eval_t ev;
     box_pcg_ground_init(a->anchor[1], &ground);
+    ground.world = pw->world;
+    ground.terrain = a->ground ? a->ground : pcg_water_ground(pw->world, a->entity);
     box_pcg_eval_init(&ev, pw->world, &a->program, &ground, rect, out);
     ev.shape = a->shape.valid ? &a->shape : NULL;
+    ev.area = a->entity;
     ev.shape_entity = a->shape_entity;
     ev.cap = cap;
     ev.pw = pw->active ? pw : NULL;
@@ -1140,7 +1126,8 @@ static void BoxPcgUpdate(
         bool grid = ecs_has(world, ents[i], ChunkGrid);
         valid[i] = true;
         box_pcg_area_inputs(world, pw, ents[i], &config, a);
-        bool cpu = !a->ground && (!backend || !config.gpu || box_pcg_place_unsupported(a));
+        bool cpu = pcg_entity_rules(world, a) ||
+            (!a->ground && (!backend || !config.gpu || box_pcg_place_unsupported(a)));
         if (grid && !a->scanned) {
             box_pcg_area_scan(world, ents[i], a);
         } else if (!grid && cpu) {
@@ -1162,8 +1149,9 @@ static void BoxPcgUpdate(
         PcgArea config = *ecs_get(world, ents[i], PcgArea);
         PcgStatus status = {0};
         box_pcg_area_t *a = areas[i];
-        bool gpu = box_pcg_place_update(world, pw, &config, a, &status);
-        bool unplaced = !gpu && a->ground;
+        bool entities = pcg_entity_rules(world, a);
+        bool gpu = !entities && box_pcg_place_update(world, pw, &config, a, &status);
+        bool unplaced = !gpu && a->ground && !entities;
         if ((gpu || unplaced) && ecs_map_count(&a->chunks)) {
             box_pcg_chunks_clear(world, a, false);
         }
@@ -1176,7 +1164,7 @@ static void BoxPcgUpdate(
             pw->unavailable = true;
         }
 
-        if (!gpu && !a->ground) {
+        if (!gpu && !unplaced) {
             box_pcg_area_run(world, pw, ents[i], &config, a, &status);
             status.chunks = (int32_t)ecs_map_count(&a->chunks);
         }
@@ -1319,7 +1307,7 @@ void box_world_pcg_import(
 {
     box_pcg_world_t *ctx = ecs_os_calloc_t(box_pcg_world_t);
     box_pcg_world_init(ctx);
-    box_pcg_network_import(world);
+    box_pcg_model_import(world);
     ECS_COMPONENT_DEFINE(world, PcgAreaState);
     ecs_set_hooks(world, PcgAreaState, {
         .ctor = box_pcg_state_ctor,

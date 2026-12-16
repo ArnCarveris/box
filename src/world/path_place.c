@@ -751,7 +751,7 @@ static void box_path_place_evaluate(
     PathPlaceStatus st = {0};
     ecs_vec_t out;
     ecs_vec_init_t(NULL, &out, box_pcg_placement_t, 0);
-    box_pcg_along(world, e, config, &out, &st);
+    box_path_place_along(world, e, config, &out, &st);
     uint64_t h = box_path_place_hash_out(&out);
     if (h != *placed || st.invalid || !box_path_place_intact(world, owned)) {
         box_path_place_apply(world, e, &out, owned);

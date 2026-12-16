@@ -15,6 +15,7 @@
 #include "types.h"
 #include "world.h"
 #include "terrain.h"
+#include "transform.h"
 
 #ifdef BOX_WORLD_IMPL
 #define ECS_META_IMPL IMPL
@@ -26,7 +27,7 @@
 extern "C" {
 #endif
 
-#include "network.inl"
+
 
 /** Prefabs a pcg.Place picks from at most */
 #define BOX_PCG_ITEMS (16)
@@ -64,16 +65,208 @@ ECS_STRUCT(PcgCount, {
     int32_t max;         /**< Greatest count, below min for min */
 });
 
-/** A value drawn at random from min to max. In script {0.8, 2.2}. */
-ECS_STRUCT(PcgSpan, {
-    float min;           /**< Least value */
-    float max;           /**< Greatest value */
+ECS_STRUCT(PcgRegion, {
+    ecs_vec(PlanPoint) footprint;
+    bool round;
+    float width;
+    float depth;
+    float grade;
+    int32_t seed;
 });
 
-/** A prefab of a pcg.Place and how often it is picked. In script {oak, 3}. */
+ECS_STRUCT(PcgSpan, {
+    float length;
+    float width;
+    float max_width;
+    int32_t seed;
+});
+
+ECS_STRUCT(PcgCrossing, {
+    ecs_entity_t host;
+    ecs_entity_t other;
+    float angle;
+    float width;
+    float height;
+    float span;
+    float station;
+    int32_t side;
+    float ground;
+    float rise;
+    float water;
+    bool end;
+    int32_t seed;
+});
+
+ECS_STRUCT(PcgSocket, {
+    float width;
+    float height;
+    int32_t index;
+    int32_t seed;
+});
+
+ECS_BITMASK(PcgMeet, {
+    MeetCross = 1,
+    MeetEnd = 2,
+    MeetTouch = 4,
+    MeetEdges = 8,
+    MeetOverlap = 16
+});
+
+ECS_STRUCT(PcgContact, {
+    ecs_entity_t from;
+    ecs_entity_t to;
+    ecs_value_t emit;
+    PcgMeet meet;
+    float reach;
+    float reach_width;
+    float spacing;
+});
+
+ECS_STRUCT(PcgSocketFrame, {
+    ecs_entity_t kind;
+    float width;
+    float height;
+});
+
+ECS_STRUCT(PcgAt, {
+    ecs_entity_t kind;
+    ecs_value_t emit;
+    bool orient;
+    bool stretch;
+});
+
+ECS_STRUCT(PcgRuns, {
+    float breaks[4];
+    ecs_value_t emit[5];
+});
+
+ECS_STRUCT(PcgLink, {
+    ecs_entity_t kind;
+    PcgRange length;
+    float facing;
+    float rise;
+    float sag;
+    float sag_max;
+    float clearance;
+    ecs_entity_t avoid[4];
+    float split;
+    ecs_value_t emit;
+    ecs_value_t emit_low;
+});
+
+ECS_STRUCT(PcgPlacement, {
+    float align;
+    PcgRange yaw;
+    PcgRange scale;
+    float sink;
+    bool water;
+});
+
+ECS_BITMASK(PcgAvoid, {
+    AvoidVolumes = 1,
+    AvoidStreets = 2,
+    AvoidSlope = 4
+});
+
+ECS_STRUCT(PcgClaim, {
+    ecs_entity_t group;
+    vec3 size;
+    vec2 pad;
+    int32_t priority;
+    float slide;
+    float merge;
+    bool wrap;
+    float grow;
+    int32_t grow_min;
+    float snap;
+    bool force;
+    PcgAvoid avoid;
+    ecs_value_t emit;
+});
+
+ECS_STRUCT(PcgClaimed, {
+    float width;
+    float height;
+    float wrap_width;
+});
+
+ECS_STRUCT(PcgAttach, {
+    ecs_entity_t types[4];
+    float reach;
+    float snap;
+    float slide;
+    PcgRange free;
+    float pad;
+    ecs_value_t emit;
+    ecs_value_t emit_free;
+});
+
+ECS_STRUCT(PcgAttached, {
+    ecs_entity_t type;
+    float top;
+});
+
+ECS_STRUCT(PcgClear, {
+    float radius;
+    ecs_entity_t types[8];
+});
+
+ECS_STRUCT(PcgEdge, {
+    vec3 start;
+    vec3 end;
+    float length;
+    float yaw;
+    vec3 normal;
+});
+
+ECS_STRUCT(PcgFrame, {
+    vec3 position;
+    float yaw;
+    vec3 normal;
+    float length;
+});
+
+ECS_STRUCT(PcgSection, {
+    vec3 position;
+    float yaw;
+    float width;
+    float height;
+});
+
+ECS_STRUCT(PcgHit, {
+    bool hit;
+    vec3 position;
+    vec3 normal;
+    float distance;
+    ecs_entity_t entity;
+});
+
+ECS_STRUCT(PcgNear, {
+    ecs_entity_t entity;
+    float distance;
+    vec3 position;
+    vec3 normal;
+    float top;
+    float bottom;
+});
+
+ECS_STRUCT(PcgSeam, {
+    bool found;
+    vec3 position;
+    float length;
+    float low;
+    float high;
+});
+
 ECS_STRUCT(PcgItem, {
-    ecs_entity_t prefab; /**< The prefab, 0 for an unused slot */
-    float weight;        /**< Weight among the items, 0 for 1 */
+    ecs_value_t emit;
+    float weight;
+});
+
+ECS_STRUCT(PathPlaceItem, {
+    ecs_value_t emit;
+    float length;
+    float weight;
 });
 
 /** An option of a pcg.Choice: a rule or a prefab and how often it is picked. */
@@ -99,10 +292,10 @@ ECS_ENUM(PcgAxis, {
 
 /** How a pcg.Along puts its items along an edge */
 ECS_ENUM(PcgAlongMode, {
-    AlongSpacing,        /**< An item every spacing meters, picked by weight */
-    AlongFit,            /**< Items end to end along every edge by their lengths, longest first,
-                          *   stretched to fill it */
-    AlongPoints          /**< No items, only the joints at the corners */
+    AlongSpacing,
+    AlongFit,
+    AlongPoints,
+    AlongDivide
 });
 
 /** Marks an entity a rule of the grammar: its children are its productions, in order, each with
@@ -167,24 +360,23 @@ ECS_STRUCT(PcgRelation, {
  * @endcode
  */
 ECS_STRUCT(PcgScatter, {
-    float density;       /**< Points per 100 square meters, default 1; spacing caps it */
-    float spacing;       /**< Least distance between two points in meters, default 0 */
-    ScatterMode mode;    /**< How points spread, default ScatterJittered */
-    int32_t seed;        /**< Mixed into the seed the derivation gives the production */
-    ecs_entity_t emit;   /**< pcg.Rule run on every point, or a prefab placed upright with a
-                          *   random yaw */
-    float range;         /**< Meters from a focus within which a GPU area places what it
-                          *   derives, in tiles of the finest class whose ring reaches that
-                          *   far, 0 for the class of what it places */
+    float density;
+    float spacing;
+    ScatterMode mode;
+    int32_t seed;
+    ecs_value_t emit;
+    PcgPlacement placement;
+    float range;
 });
 
 /** A count of points around a point within a radius, each handed to emit. Children that land
  * outside the region are dropped; a chunk keeps the children that land in it, whichever chunk
  * their parent is in. */
 ECS_STRUCT(PcgCluster, {
-    PcgCount count;      /**< Points around each point, default {1, 1} */
-    float radius;        /**< Radius in meters, default 4 */
-    ecs_entity_t emit;   /**< pcg.Rule run on every point, or a prefab */
+    PcgCount count;
+    float radius;
+    ecs_value_t emit;
+    PcgPlacement placement;
 });
 
 /** An instance of a weighted prefab at a point: the end of a derivation. Instances are named
@@ -195,13 +387,9 @@ ECS_STRUCT(PcgCluster, {
  * @endcode
  */
 ECS_STRUCT(PcgPlace, {
-    PcgItem items[16];   /**< Prefabs with their weights, unused slots 0 */
-    float align;         /**< 0 stands upright, 1 along the normal of the ground, default 0 */
-    float yaw;           /**< Random yaw range in degrees, default 360 */
-    PcgSpan scale;       /**< Random uniform scale, default {1, 1} */
-    float sink;          /**< Meters an instance is lowered into the ground */
-    PcgFit fit;          /**< How an instance fits a rectangle element, default FitNone */
-    ecs_entity_t kinds[4]; /**< pcg.Kind tags added to the instances, unused slots 0 */
+    PcgItem items[16];
+    PcgPlacement placement;
+    PcgFit fit;
 });
 
 /** One of several rules or prefabs by weight, for the element it is given. */
@@ -230,14 +418,19 @@ ECS_STRUCT(PcgBand, {
  * @endcode
  */
 ECS_STRUCT(PcgAlong, {
-    PcgAlongMode mode;   /**< How items go along an edge, default AlongSpacing */
-    PathPlaceItem items[8]; /**< Items with their lengths and weights, unused slots 0 */
-    ecs_entity_t joint;  /**< Prefab at every corner, 0 for none */
-    float spacing;       /**< Meters between items of AlongSpacing, default 2 */
-    float inset;         /**< Meters inside the edge the instances stand */
-    bool inside;         /**< The +Z of the instances faces into the region */
-    bool open_front;     /**< Leave the front edge of a rectangle without instances */
-    float sink;          /**< Meters an instance is lowered into the ground */
+    PcgAlongMode mode;
+    PathPlaceItem items[8];
+    ecs_value_t joint;
+    ecs_value_t segment;
+    float spacing;
+    float inset;
+    bool inside;
+    bool open_front;
+    PcgPlacement placement;
+    PcgRange offset;
+    PcgRange jitter;
+    float chance;
+    bool caps;
 });
 
 /** Oriented rectangles along the frontage of roads, each handed to emit, whose front edge faces
@@ -255,8 +448,8 @@ ECS_STRUCT(PcgAlong, {
  */
 ECS_STRUCT(PcgLots, {
     ecs_vec(ecs_entity_t) along; /**< The roads, empty for the edges of the region */
-    PcgSpan width;       /**< Meters along the frontage, default {10, 10} */
-    PcgSpan depth;       /**< Meters away from the road, default {16, 16} */
+    PcgRange width;       /**< Meters along the frontage, default {10, 10} */
+    PcgRange depth;       /**< Meters away from the road, default {16, 16} */
     float setback;       /**< Meters between the edge of a road and the front of its lots */
     float gap;           /**< Meters between two lots along a road */
     ecs_entity_t emit;   /**< pcg.Rule run on every lot */
@@ -351,24 +544,22 @@ ECS_STRUCT(PcgGrade, {
  * @endcode
  */
 ECS_STRUCT(PcgWhen, {
-    PcgRange slope;      /**< Degrees of the slope of the ground */
-    PcgRange height;     /**< Meters of the height of the ground */
-    ecs_vec(ecs_entity_t) materials; /**< TerrainMaterials whose summed weight must reach
-                          *   material_min and then scales the density, the first 8 */
-    float material_min;  /**< Least summed weight of materials, default 0.5 */
-    PcgRange edge;       /**< Meters inside the edge of the region */
-    int32_t field;       /**< Channel 0 to 3 of the masks of the ground, -1 for none, default
-                          *   -1 */
-    PcgRange field_range; /**< Range of the field channel */
-    float chance;        /**< Share kept at random, default 1 */
-    ecs_vec(PcgRelation) relations; /**< Distances to objects of kinds, the first 8 */
-    ecs_entity_t tiles;  /**< Entity with the TileTerrain whose kinds filter, 0 for none */
-    ecs_entity_t kinds[8]; /**< Textures entities of the TileKinds of tiles a point must stand
-                          *   on, none for any */
-    ecs_entity_t exclude_kinds[8]; /**< Textures entities of the TileKinds of tiles a point may
-                          *   not stand on, with a hard edge */
-    float kind_edge;     /**< Meters outside the tiles that pass over which the weight fades to
-                          *   0, at most 32 tiles */
+    PcgRange slope;
+    PcgRange height;
+    ecs_vec(ecs_entity_t) materials;
+    float material_min;
+    PcgRange edge;
+    int32_t field;
+    PcgRange field_range;
+    float chance;
+    ecs_vec(PcgRelation) relations;
+    ecs_entity_t tiles;
+    ecs_entity_t kinds[8];
+    ecs_entity_t exclude_kinds[8];
+    float kind_edge;
+    PcgRange water;
+    ecs_entity_t within;
+    bool claims;
 });
 
 /** Starts a rule on a region and makes the instances of its derivations, named children of the
@@ -410,20 +601,18 @@ ECS_STRUCT(PcgWhen, {
  * @endcode
  */
 ECS_STRUCT(PcgArea, {
-    ecs_entity_t rule;   /**< pcg.Rule started on the region, 0 for none */
-    int32_t seed;        /**< Seed of the derivations */
-    ecs_entity_t ground; /**< Terrain to place on, 0 for the nearest Terrain ancestor, without
-                          *   one the plane Y 0 of the entity */
-    ecs_entity_t shape;  /**< Entity whose shape is the region, 0 for the entity itself */
-    bool materials;      /**< Run the productions bound to TerrainMaterials too */
-    float chunk;         /**< Edge of the tiles of an area without a ChunkGrid, default 64 */
-    float budget_ms;     /**< Milliseconds of evaluation per frame without a ChunkGrid, 0 for
-                          *   no limit; at least one chunk evaluates per frame */
-    int32_t cap;         /**< Instances at most, 0 for no limit */
-    bool gpu;            /**< Place on the plane on the GPU in tiles around the foci when a GPU
-                          *   backend runs, else on the CPU; always on a ground Terrain */
-    float entity_radius; /**< Meters from a focus within which the instances of hybrid and
-                          *   entity prefabs placed on the GPU are entities, default 48 */
+    ecs_entity_t rule;
+    int32_t seed;
+    ecs_entity_t ground;
+    ecs_entity_t shape;
+    bool materials;
+    float chunk;
+    float budget_ms;
+    int32_t cap;
+    bool gpu;
+    float entity_radius;
+    int32_t order;
+    bool exclusive;
 });
 
 /** How the instances of a prefab that a pcg.Area places on the GPU exist */
@@ -522,6 +711,18 @@ ecs_entity_t box_pcg_promote(
     ecs_world_t *world,
     ecs_entity_t area,
     uint64_t id);
+
+ecs_vec_t box_pcg_rect(float width, float depth);
+PcgEdge box_pcg_edge(const ecs_vec_t *footprint, int32_t side);
+Position box_pcg_along(PcgEdge edge, float t, float y);
+PcgFrame box_pcg_facade(const ecs_vec_t *footprint, bool round, int32_t side, float u, float y);
+int32_t box_pcg_pick(int32_t seed, int32_t count);
+float box_pcg_rand(float i, float j);
+PcgSection box_pcg_section(ecs_world_t *world, ecs_entity_t span, float station);
+float box_pcg_water(ecs_world_t *world, vec3 position);
+PcgHit box_pcg_raycast(ecs_world_t *world, ecs_entity_t type, vec3 from, vec3 dir);
+PcgNear box_pcg_nearest(ecs_world_t *world, ecs_entity_t type, vec3 position, float radius);
+PcgSeam box_pcg_seam(ecs_world_t *world, ecs_entity_t a, ecs_entity_t b);
 
 #ifdef __cplusplus
 }

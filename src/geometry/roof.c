@@ -14,14 +14,15 @@
  */
 
 #include "mesh_cache.h"
+#include "paths.h"
 #include <math.h>
 
 /** Most corners of a Roof footprint */
-#define BOX_ROOF_CORNERS (6)
+#define BOX_ROOF_CORNERS (48)
 
 /** Most corners of a face: the extended footprint clipped by the other planes, then split where
  * the corners of other faces touch its edges */
-#define BOX_ROOF_FACE_MAX (32)
+#define BOX_ROOF_FACE_MAX (96)
 
 /** Most distinct corners of all faces */
 #define BOX_ROOF_VERTEX_MAX (BOX_ROOF_CORNERS * BOX_ROOF_FACE_MAX)
@@ -46,6 +47,7 @@ typedef struct box_roof_params_t {
     float thickness;                    /**< Thickness across the faces */
     float sag;                          /**< Sag */
     float half_hip;                     /**< Part of a gable a half hip hips */
+    #include "roof_profile.inl"
 } box_roof_params_t;
 
 /** A Roof resolved into the planes of its faces */
@@ -64,6 +66,7 @@ typedef struct box_roof_t {
     double axis_max;                      /**< Highest projection of the outer corners on axis */
     double sag;                           /**< Sag */
     double rise;                          /**< Vertical distance between underside and top */
+    #include "roof_profile.inl"
 } box_roof_t;
 
 /** A face of a roof: a convex polygon of indices into the vertices of the roof */
@@ -90,6 +93,7 @@ typedef struct box_roof_key_t {
     float thickness;                      /**< Thickness */
     float sag;                            /**< Sag */
     float half_hip;                       /**< Half hip */
+    #include "roof_profile.inl"
 } box_roof_key_t;
 
 const char* box_roof_footprint_error(
@@ -98,9 +102,8 @@ const char* box_roof_footprint_error(
     int32_t count = ecs_vec_count(&roof->footprint);
     const PlanPoint *points = ecs_vec_first(&roof->footprint);
     const char *result = NULL;
-    float sign = 0.0f;
     if (count < 3 || count > BOX_ROOF_CORNERS) {
-        result = "footprint needs 3 to 6 corners";
+        result = "footprint needs 3 to 48 corners";
         goto done;
     }
 
@@ -108,11 +111,9 @@ const char* box_roof_footprint_error(
         const PlanPoint *a = &points[i], *b = &points[(i + 1) % count];
         const PlanPoint *c = &points[(i + 2) % count];
         float cross = (b->x - a->x) * (c->z - b->z) - (b->z - a->z) * (c->x - b->x);
-        if (!isfinite(cross) || fabsf(cross) < 0.000001f || (i && sign * cross < 0.0f)) {
-            result = "footprint must be finite, convex, and nondegenerate";
+        if (!isfinite(cross) || fabsf(cross) < 0.000001f) {
+            result = "footprint must be finite and nondegenerate";
         }
-
-        sign = cross;
     }
 
 done:
@@ -133,7 +134,7 @@ static bool box_roof_params(
     ecs_os_memset_t(out, 0, box_roof_params_t);
     if (box_roof_footprint_error(roof) || !isfinite(roof->pitch) ||
         !isfinite(roof->overhang) || !isfinite(roof->thickness) || !isfinite(roof->sag) ||
-        !isfinite(roof->half_hip))
+        !isfinite(roof->half_hip) || !isfinite(roof->flare))
     {
         goto done;
     }
@@ -145,7 +146,24 @@ static bool box_roof_params(
         out->points[i][1] = points[i].z;
     }
 
-    out->form = (int32_t)roof->form;
+    if (roof->round) {
+        float rx = 0, rz = 0;
+        for (int i = 0; i < out->count; i ++) {
+            rx = fmaxf(rx, fabsf(points[i].x));
+            rz = fmaxf(rz, fabsf(points[i].z));
+        }
+
+        out->count = roof->segments >= 3 ? glm_min(roof->segments, BOX_ROOF_CORNERS) : 24;
+        for (int i = 0; i < out->count; i ++) {
+            float a = 2 * GLM_PI * i / out->count;
+            out->points[i][0] = rx * sinf(a);
+            out->points[i][1] = rz * cosf(a);
+        }
+    }
+
+    out->columns = glm_clamp(roof->columns, 0, 256);
+    out->flare = glm_clamp(roof->flare, 0, 1);
+    out->form = roof->round ? RoofHip : (int32_t)roof->form;
     out->ridge_edge = roof->ridge_edge;
     out->pitch = roof->pitch;
     out->overhang = roof->overhang;
@@ -186,7 +204,15 @@ static double box_roof_envelope(
     double result = INFINITY;
     for (int32_t i = 0; i < r->count; i ++) {
         if (r->plane[i]) {
-            result = fmin(result, box_roof_plane(r, i, x));
+            if (r->concave) {
+                const double *a = r->p[i], *b = r->p[(i + 1) % r->count];
+                double u = b[0] - a[0], v = b[1] - a[1];
+                double dx = x[0] - a[0], dz = x[1] - a[1];
+                double t = fmax(0, fmin(1, (dx * u + dz * v) / (u * u + v * v)));
+                result = fmin(result, hypot(dx - t * u, dz - t * v) * r->k + r->c[i]);
+            } else {
+                result = fmin(result, box_roof_plane(r, i, x));
+            }
         }
     }
 
@@ -207,9 +233,16 @@ static double box_roof_sink(
 {
     double span = r->axis_max - r->axis_min;
     double s = span > 0.0 ? ((x[0] * r->axis[0] + x[1] * r->axis[1]) - r->axis_min) / span : 0.5;
-    double result = -r->sag * 4.0 * s * (1.0 - s);
+    double s0 = r->columns ? floor(s * r->columns) / r->columns : s;
+    double s1 = r->columns ? s0 + 1.0 / r->columns : s;
+    double result = -r->sag * 4.0 * (s0 * (1 - s0) + (s - s0) * (1 - s0 - s1));
+    if (r->flare) {
+        double h = box_roof_envelope(r, x);
+        result -= r->flare * h * exp(-fabs(h));
+    }
+
     if (gradient) {
-        double d = span > 0.0 ? -r->sag * 4.0 * (1.0 - 2.0 * s) / span : 0.0;
+        double d = span > 0.0 ? -r->sag * 4.0 * (1.0 - s0 - s1) / span : 0.0;
         gradient[0] = d * r->axis[0];
         gradient[1] = d * r->axis[1];
     }
@@ -310,6 +343,13 @@ static void box_roof_solve(
         r->n[i][1] = dir[i][0];
     }
 
+    for (int i = 0; i < n; i ++) {
+        int j = (i + 1) % n;
+        r->concave |= dir[i][0] * dir[j][1] < dir[j][0] * dir[i][1];
+    }
+
+    r->flare = params->flare;
+    r->columns = params->columns;
     int32_t ridge = ((params->ridge_edge % n) + n) % n;
     for (int32_t i = 0; i < n; i ++) {
         if (r->input[i] == ridge) {
@@ -604,6 +644,13 @@ static int32_t box_roof_surface_vertex(
     double sink = box_roof_sink(r, x, gradient);
     const double *n = r->n[plane];
     double gx = r->k * n[0] + gradient[0], gz = r->k * n[1] + gradient[1];
+    if (r->concave || r->flare) {
+        double u[2] = {x[0] + 0.0001, x[1]}, v[2] = {x[0], x[1] + 0.0001};
+        double h = box_roof_envelope(r, x) + sink;
+        gx = (box_roof_envelope(r, u) + box_roof_sink(r, u, NULL) - h) * 10000;
+        gz = (box_roof_envelope(r, v) + box_roof_sink(r, v, NULL) - h) * 10000;
+    }
+
     double gl = sqrt(gx * gx + 1.0 + gz * gz);
     float side = top ? 1.0f : -1.0f;
     vec3 position = { (float)x[0], (float)(y + sink), (float)x[1] };
@@ -820,12 +867,16 @@ static void box_roof_key(
     k->overhang = box_shape_quantize(glm_clamp(params.overhang, 0.0f, 100.0f));
     k->thickness = box_shape_quantize(fmaxf(params.thickness, 0.0f));
     k->sag = box_shape_quantize(glm_clamp(params.sag, 0.0f, 100.0f));
+    k->columns = params.columns;
+    k->flare = params.flare;
     k->half_hip = params.form == RoofHalfHip
         ? box_shape_quantize(glm_clamp(params.half_hip, 0.0f, 1.0f)) : 0.0f;
 
 done:
     return;
 }
+
+#include "roof_extra.inl"
 
 /** Generate the mesh of a Roof from its key: the top, and with thickness the underside and
  * the fascia, in the units of the footprint.
@@ -843,7 +894,7 @@ static void box_roof_generate(
     box_roof_params_t params = {
         .count = key->i[0], .form = key->i[1], .ridge_edge = key->i[2], .pitch = k->pitch,
         .overhang = k->overhang, .thickness = k->thickness, .sag = k->sag,
-        .half_hip = k->half_hip
+        .half_hip = k->half_hip, .flare = k->flare, .columns = k->columns
     };
     box_roof_t r;
     box_roof_faces_t *faces = NULL;
@@ -855,8 +906,17 @@ static void box_roof_generate(
     ecs_os_memcpy(params.points, k->points, ECS_SIZEOF(params.points));
     box_roof_solve(&params, &r);
     faces = ecs_os_calloc_t(box_roof_faces_t);
-    box_roof_faces(&r, faces);
+    if (r.concave) {
+        box_roof_concave_faces(&r, faces);
+    } else {
+        box_roof_faces(&r, faces);
+    }
+
     int32_t steps = box_roof_steps(&r);
+    if (r.concave || r.flare || (r.columns > 0 && r.sag > 0)) {
+        steps = glm_max(steps, r.concave ? 16 : r.flare ? 5 : glm_min(r.columns, 16));
+    }
+
     box_roof_surface(mesh, &r, faces, steps, true);
     if (r.rise > 0.0) {
         box_roof_surface(mesh, &r, faces, steps, false);

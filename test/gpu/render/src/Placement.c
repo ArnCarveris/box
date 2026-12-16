@@ -906,7 +906,7 @@ void Placement_fixed_align(void) {
     test_assert(ecs_script_run(world, "aligned", "using box.world\n"
         "PlUprightSite { pcg.Rule\n  stone { pcg.Place: {items: [{PlStone, 1}], fit: Center} } }\n"
         "PlTiltedSite { pcg.Rule\n  stone { pcg.Place: {items: [{PlStone, 1}], fit: Center, "
-        "align: 1} } }\n"
+        "placement: {align: 1}} } }\n"
         "PlUpright { pcg.Rule\n  site { pcg.Inset: {front: 1, back: 1, sides: 1, "
         "emit: PlUprightSite} } }\n"
         "PlTilted { pcg.Rule\n  site { pcg.Inset: {front: 1, back: 1, sides: 1, "

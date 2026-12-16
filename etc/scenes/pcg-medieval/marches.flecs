@@ -8,18 +8,10 @@ using box.view
 using box.material
 using box.light
 using box.geometry
-using box.world.pcg
+using box.world
 using box.app
 using flecs.script.math
 
-streetscape {
-  windows { Contact: {op: RepeatBays, from: Gable, spacing: 3.2, width: 0.83, height: 1.15} }
-  timber { Contact: {op: FitFrame, spacing: 2.3} }
-}
-construction {
-  tiles { Contact: {op: TileSurface, width: 0.43, height: 0.42, spacing: 0.34, offset: 0.065, clearance: 0.026, threshold: 0.35, seed: 47} }
-  canopies { Contact: {op: FillVolume, from: Marker, count: 5, spacing: 28, width: 0.31, height: 0.38, threshold: 0.25, offset: 0.078, seed: 727} }
-}
 linden { Finish: {wall: {132, 153, 70}, frame: {88, 56, 42}, accent: {175, 187, 81}} }
 elm { Finish: {wall: {77, 113, 68}, frame: {82, 62, 41}, accent: {100, 128, 68}} }
 
@@ -52,6 +44,42 @@ for axis in 0..2 {
   }
 }
 
+template Skyline : Structure {
+  const f = finish[Finish]
+  roof {
+    Position: {0, height, 0}
+    Roof: {footprint: footprint, round: round, segments: 12, form: form, pitch: atan2(rise, depth / 2), overhang: 0.22}
+    Rgb: paint(f.roof)
+  }
+  Shell: {footprint: footprint, round: round, segments: 12, height: height, roof: roof}
+  Rgb: paint(f.wall)
+}
+
+template CityBlock {
+  prop nearby: entity
+  prop faraway: entity
+  prop style: i32 = 0
+  prop x: f32 = 0
+  prop z: f32 = 0
+  const f = focus[DistrictFocus]
+  if abs(x - f.x) < f.radius && abs(z - f.z) < f.radius {
+    detailed {
+      (IsA, nearby)
+      _ : LampPost { Position: {13.8, 0, 13.8}; Scale: {1.5, 1.8, 1.5} }
+      if style % 3 == 0 {
+        _ : Produce { Position: {13.8, 0, -3}; Rotation: {0, PI / 2, 0} }
+        _ : Pottery { Position: {13.8, 0, -4.5} }
+      }
+      _ : Lupine { Position: {-13.6, 0, -6.7} }
+      _ : Daisy { Position: {-13.6, 0, -6.3} }
+      _ : Handcart { Position: {-5.7, 0, 13.9}; Rotation: {0, 0.16, 0} }
+    }
+  } else {
+    skyline { (IsA, faraway) }
+  }
+}
+
+const preset = App[App].camera
 for style in 0..16 {
   _ {
     const h = 6.3 + sin(style * 4.1) * 1.8
@@ -59,52 +87,126 @@ for style in 0..16 {
     const warm = style % 3 == 1
     const palette: entity = warm ? ochre : brick
     const accent: entity = style % 3 == 0 ? slate : sand
-    nearBlock {
-      prefab structures { ShapeMesh; box.material.texture.Architectural; BackFaceMode: {BackFacePlain}; Rgb: {255,255,255} }
-      prefab routes { ShapeMesh; box.material.texture.Architectural; BackFaceMode: {BackFacePlain}; Rgb: {255,255,255} }
-      prefab spans { ShapeMesh; box.material.texture.Architectural; BackFaceMode: {BackFacePlain}; Rgb: {255,255,255} }
-      prefab volumes { ShapeMesh; box.material.texture.Architectural; BackFaceMode: {BackFacePlain}; Rgb: {255,255,255} }
-      Network: {
-        rule: construction, cell_size: 40, finish: sand,
-        sites: [
-          {id: 1, kind: Gable, x: -10, z: 10, width: 6.4, depth: 6.3, height: h, pitch: 2.6, finish: palette, bays: true, timber: true},
-          {id: 2, kind: Gable, x: -3.35, z: 10, width: 6.3, depth: 6.4, height: 7.8 - sin(style * 5), pitch: 2.1, finish: accent, bays: true},
-          {id: 3, kind: Gable, x: 3.35, z: 10, width: 6.4, depth: 6.4, height: h + 0.7, pitch: 2.5, finish: brick, timber: true, bays: true},
-          {id: 4, kind: Hip, x: 10, z: 10, width: 6.1, depth: 6.1, height: tower ? 13 + style * 0.52 : h + 1, pitch: tower ? 5 : 2.6, finish: slate, round: tower, timber: !tower, bays: true},
-          {id: 5, kind: Gable, x: -10, z: -10, width: 6.3, depth: 6.4, height: h + 1.4, pitch: 2.5, rotation: 180, finish: slate, bays: true},
-          {id: 6, kind: Gable, x: -3.35, z: -10, width: 6.5, depth: 6.3, height: 5 + cos(style * 7), pitch: 2.6, rotation: 180, finish: brick, timber: true, bays: true},
-          {id: 7, kind: Gable, x: 3.35, z: -10, width: 6.2, depth: 6.4, height: h + 1, pitch: 2.3, rotation: 180, finish: palette, bays: true},
-          {id: 8, kind: Gable, x: 10, z: -10, width: 6.3, depth: 6.4, height: 8.2 + cos(style), pitch: 3, rotation: 90, finish: accent, bays: true},
-          {id: 9, kind: Gable, x: -10, z: -3.35, width: 6.4, depth: 6.4, height: 6.8, pitch: 2.4, rotation: -90, finish: ochre, bays: true},
-          {id: 10, kind: Gable, x: -10, z: 3.35, width: 6.4, depth: 6.3, height: h - 0.4, pitch: 2.2, rotation: -90, finish: accent, timber: true, bays: true},
-          {id: 11, kind: Gable, x: 10, z: -3.35, width: 6.4, depth: 6.4, height: h + 1, pitch: 2.7, rotation: 90, finish: palette, bays: true},
-          {id: 12, kind: Gable, x: 10, z: 3.35, width: 6.4, depth: 6.4, height: 5.1, pitch: 2.4, rotation: 90, finish: brick, timber: true, bays: true},
-          {id: 13, kind: Portal, host: 1, side: 0, u: 0.5},
-          {id: 14, kind: Portal, host: 2, side: 0, u: 0.35},
-          {id: 15, kind: Portal, host: 3, side: 0, u: 0.7},
-          {id: 16, kind: Portal, host: 5, side: 0, u: 0.35},
-          {id: 17, kind: Portal, host: 6, side: 0, u: 0.5},
-          {id: 18, kind: Portal, host: 7, side: 0, u: 0.35},
-          {id: 19, kind: Portal, host: 8, side: 0, u: 0.7},
-          {id: 20, kind: Portal, host: 9, side: 0, u: 0.35},
-          {id: 21, kind: Portal, host: 10, side: 0, u: 0.5},
-          {id: 22, kind: Portal, host: 11, side: 0, u: 0.35},
-          {id: 23, kind: Portal, host: 12, side: 0, u: 0.7},
-          {id: 24, kind: Strip, width: 1.7, count: 3, knots: [{-6.9, 3}, {0, 0}, {6.9, -3}]},
-          {id: 25, kind: Railing, width: 0.22, height: 1.1, count: 3, knots: [{1, 5}, {1, 1}, {6, 1}]},
-          {id: 26, kind: Barrier, width: 0.55, height: 1.4, count: 2, knots: [{-6, -1}, {-1, -1}]},
-          {id: 27, kind: Marker, x: -3, z: -4, width: 5, height: 6, finish: elm},
-          {id: 28, kind: Marker, x: 3, z: 4, width: 4, height: 5, finish: linden}
-        ]
+    prefab distant {
+      Skyline house_1(footprint: pcg.rect(6.4, 6.3), width: 6.4, depth: 6.3, height: h, rise: 2.6, bays: true, timber: true, finish: palette, seed: 1) {
+        Position: {-10, 0, 10}
+      }
+      Skyline house_2(footprint: pcg.rect(6.3, 6.4), width: 6.3, depth: 6.4, height: 7.8 - sin(style * 5), rise: 2.1, bays: true, finish: accent, seed: 2) {
+        Position: {-3.35, 0, 10}
+      }
+      Skyline house_3(footprint: pcg.rect(6.4, 6.4), width: 6.4, depth: 6.4, height: h + 0.7, rise: 2.5, bays: true, timber: true, finish: brick, seed: 3) {
+        Position: {3.35, 0, 10}
+      }
+      Skyline tower_4(footprint: pcg.rect(6.1, 6.1), form: RoofHip, width: 6.1, depth: 6.1, height: tower ? 13 + style * 0.52 : h + 1, rise: tower ? 5 : 2.6, bays: true, timber: !tower, round: tower, finish: slate, seed: 4) { Position: {10, 0, 10} }
+      Skyline house_5(footprint: pcg.rect(6.3, 6.4), width: 6.3, depth: 6.4, height: h + 1.4, rise: 2.5, bays: true, finish: slate, seed: 5) {
+        Position: {-10, 0, -10}
+        Rotation: {0, 3.1415927, 0}
+      }
+      Skyline house_6(footprint: pcg.rect(6.5, 6.3), width: 6.5, depth: 6.3, height: 5 + cos(style * 7), rise: 2.6, bays: true, timber: true, finish: brick, seed: 6) {
+        Position: {-3.35, 0, -10}
+        Rotation: {0, 3.1415927, 0}
+      }
+      Skyline house_7(footprint: pcg.rect(6.2, 6.4), width: 6.2, depth: 6.4, height: h + 1, rise: 2.3, bays: true, finish: palette, seed: 7) {
+        Position: {3.35, 0, -10}
+        Rotation: {0, 3.1415927, 0}
+      }
+      Skyline house_8(footprint: pcg.rect(6.3, 6.4), width: 6.3, depth: 6.4, height: 8.2 + cos(style), rise: 3, bays: true, finish: accent, seed: 8) {
+        Position: {10, 0, -10}
+        Rotation: {0, 1.5707963, 0}
+      }
+      Skyline house_9(footprint: pcg.rect(6.4, 6.4), width: 6.4, depth: 6.4, height: 6.8, rise: 2.4, bays: true, finish: ochre, seed: 9) {
+        Position: {-10, 0, -3.35}
+        Rotation: {0, -1.5707963, 0}
+      }
+      Skyline house_10(footprint: pcg.rect(6.4, 6.3), width: 6.4, depth: 6.3, height: h - 0.4, rise: 2.2, bays: true, timber: true, finish: accent, seed: 10) {
+        Position: {-10, 0, 3.35}
+        Rotation: {0, -1.5707963, 0}
+      }
+      Skyline house_11(footprint: pcg.rect(6.4, 6.4), width: 6.4, depth: 6.4, height: h + 1, rise: 2.7, bays: true, finish: palette, seed: 11) {
+        Position: {10, 0, -3.35}
+        Rotation: {0, 1.5707963, 0}
+      }
+      Skyline house_12(footprint: pcg.rect(6.4, 6.4), width: 6.4, depth: 6.4, height: 5.1, rise: 2.4, bays: true, timber: true, finish: brick, seed: 12) {
+        Position: {10, 0, 3.35}
+        Rotation: {0, 1.5707963, 0}
       }
     }
-    midBlock {
-      prefab structures { ShapeMesh; box.material.texture.Architectural; BackFaceMode: {BackFacePlain}; Rgb: {255,255,255} }
-      Network: {rule: streetscape, flat_trim: true, cell_size: 40, finish: sand, sites: nearBlock[Network].sites.filter((s) -> { s.id <= 12 })}
-    }
-    farBlock {
-      prefab structures { ShapeMesh; box.material.texture.Architectural; BackFaceMode: {BackFacePlain}; Rgb: {255,255,255} }
-      Network: {flat_trim: true, cell_size: 40, finish: sand, sites: nearBlock[Network].sites.filter((s) -> { s.id <= 12 })}
+    prefab block {
+      Gable house_1(footprint: pcg.rect(6.4, 6.3), width: 6.4, depth: 6.3, height: h, rise: 2.6, bays: true, timber: true, finish: palette, seed: 1) {
+        Position: {-10, 0, 10}
+        EntryDoor door_13(side: 0, u: 0.5, id: 13)
+      }
+      Gable house_2(footprint: pcg.rect(6.3, 6.4), width: 6.3, depth: 6.4, height: 7.8 - sin(style * 5), rise: 2.1, bays: true, finish: accent, seed: 2) {
+        Position: {-3.35, 0, 10}
+        EntryDoor door_14(side: 0, u: 0.35, id: 14)
+      }
+      Gable house_3(footprint: pcg.rect(6.4, 6.4), width: 6.4, depth: 6.4, height: h + 0.7, rise: 2.5, bays: true, timber: true, finish: brick, seed: 3) {
+        Position: {3.35, 0, 10}
+        EntryDoor door_15(side: 0, u: 0.7, id: 15)
+      }
+      Gable tower_4(footprint: pcg.rect(6.1, 6.1), form: RoofHip, width: 6.1, depth: 6.1, height: tower ? 13 + style * 0.52 : h + 1, rise: tower ? 5 : 2.6, bays: true, timber: !tower, round: tower, finish: slate, seed: 4) { Position: {10, 0, 10} }
+      Gable house_5(footprint: pcg.rect(6.3, 6.4), width: 6.3, depth: 6.4, height: h + 1.4, rise: 2.5, bays: true, finish: slate, seed: 5) {
+        Position: {-10, 0, -10}
+        Rotation: {0, 3.1415927, 0}
+        EntryDoor door_16(side: 0, u: 0.35, id: 16)
+      }
+      Gable house_6(footprint: pcg.rect(6.5, 6.3), width: 6.5, depth: 6.3, height: 5 + cos(style * 7), rise: 2.6, bays: true, timber: true, finish: brick, seed: 6) {
+        Position: {-3.35, 0, -10}
+        Rotation: {0, 3.1415927, 0}
+        EntryDoor door_17(side: 0, u: 0.5, id: 17)
+      }
+      Gable house_7(footprint: pcg.rect(6.2, 6.4), width: 6.2, depth: 6.4, height: h + 1, rise: 2.3, bays: true, finish: palette, seed: 7) {
+        Position: {3.35, 0, -10}
+        Rotation: {0, 3.1415927, 0}
+        EntryDoor door_18(side: 0, u: 0.35, id: 18)
+      }
+      Gable house_8(footprint: pcg.rect(6.3, 6.4), width: 6.3, depth: 6.4, height: 8.2 + cos(style), rise: 3, bays: true, finish: accent, seed: 8) {
+        Position: {10, 0, -10}
+        Rotation: {0, 1.5707963, 0}
+        EntryDoor door_19(side: 0, u: 0.7, id: 19)
+      }
+      Gable house_9(footprint: pcg.rect(6.4, 6.4), width: 6.4, depth: 6.4, height: 6.8, rise: 2.4, bays: true, finish: ochre, seed: 9) {
+        Position: {-10, 0, -3.35}
+        Rotation: {0, -1.5707963, 0}
+        EntryDoor door_20(side: 0, u: 0.35, id: 20)
+      }
+      Gable house_10(footprint: pcg.rect(6.4, 6.3), width: 6.4, depth: 6.3, height: h - 0.4, rise: 2.2, bays: true, timber: true, finish: accent, seed: 10) {
+        Position: {-10, 0, 3.35}
+        Rotation: {0, -1.5707963, 0}
+        EntryDoor door_21(side: 0, u: 0.5, id: 21)
+      }
+      Gable house_11(footprint: pcg.rect(6.4, 6.4), width: 6.4, depth: 6.4, height: h + 1, rise: 2.7, bays: true, finish: palette, seed: 11) {
+        Position: {10, 0, -3.35}
+        Rotation: {0, 1.5707963, 0}
+        EntryDoor door_22(side: 0, u: 0.35, id: 22)
+      }
+      Gable house_12(footprint: pcg.rect(6.4, 6.4), width: 6.4, depth: 6.4, height: 5.1, rise: 2.4, bays: true, timber: true, finish: brick, seed: 12) {
+        Position: {10, 0, 3.35}
+        Rotation: {0, 1.5707963, 0}
+        EntryDoor door_23(side: 0, u: 0.7, id: 23)
+      }
+      Road road_24(width: 1.7, seed: 24) {
+        Path3D: {start: {-6.9, 0, 3}, segments: [
+          {kind: PathCentripetal, end: {0, 0, 0}},
+          {kind: PathCentripetal, end: {6.9, 0, -3}}
+        ]}
+        PathPoints: {points: [{0, 0}, {0, 0}, {0, 0}]}
+      }
+      Fence fence_25(width: 0.22, height: 1.1, seed: 25) {
+        Path3D: {start: {1, 0, 5}, segments: [
+          {kind: PathCentripetal, end: {1, 0, 1}},
+          {kind: PathCentripetal, end: {6, 0, 1}}
+        ]}
+        PathPoints: {points: [{0, 0}, {0, 0}, {0, 0}]}
+      }
+      Rampart wall_26(width: 0.55, height: 1.4, seed: 26) {
+        Path3D: {start: {-6, 0, -1}, segments: [
+          {kind: PathCentripetal, end: {-1, 0, -1}}
+        ]}
+        PathPoints: {points: [{0, 0}, {0, 0}]}
+      }
+      Tree tree_27(canopy: 5, trunk: 6, finish: elm, seed: 27) { Position: {-3, 0, -4} }
+      Tree tree_28(canopy: 4, trunk: 5, finish: linden, seed: 28) { Position: {3, 0, 4} }
     }
     for row in 0..32 {
       for col in 0..32 {
@@ -112,23 +214,9 @@ for style in 0..16 {
           const x = (col - 15.5) * 31.25
           const z = (row - 15.5) * 31.25
           const angle = ((col * 3 + row * 11 + row * col + floor(row / 5) + floor(col / 3)) % 4) * PI / 2
-          _ {
+          CityBlock _(nearby: block, faraway: distant, style: style, x: x, z: z) {
             Position: {x, 0, z}
             Rotation: {0, angle, 0}
-            _ : nearBlock.structures { Position: {}; box.render.DrawRange: {far_: 88, fade: 6} }
-            _ : nearBlock.routes { Position: {}; box.render.DrawRange: {far_: 88, fade: 6} }
-            _ : nearBlock.spans { Position: {}; box.render.DrawRange: {far_: 88, fade: 6} }
-            _ : nearBlock.volumes { Position: {}; box.render.DrawRange: {far_: 115, fade: 6} }
-            _ : midBlock.structures { Position: {}; box.render.DrawRange: {near_: 88, far_: 350, fade: 6} }
-            _ : farBlock.structures { Position: {}; box.render.DrawRange: {near_: 350, fade: 6} }
-            _ : LampPost { Position: {13.8, 0, 13.8}; Scale: {1.5, 1.8, 1.5} }
-            if style % 3 == 0 {
-              _ : Produce { Position: {13.8, 0, -3}; Rotation: {0, PI / 2, 0} }
-              _ : Pottery { Position: {13.8, 0, -4.5} }
-            }
-            _ : Lupine { Position: {-13.6, 0, -6.7} }
-            _ : Daisy { Position: {-13.6, 0, -6.3} }
-            _ : Handcart { Position: {-5.7, 0, 13.9}; Rotation: {0, 0.16, 0} }
           }
         }
       }
@@ -163,7 +251,6 @@ rooftops {
   Camera: {fov: 65, near_: 0.1, far_: 1450}
 }
 
-const preset = App[App].camera
 if preset == "county" {
   county { CityControls: {speed: 120} }
 } else if preset == "district" {

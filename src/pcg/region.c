@@ -642,7 +642,7 @@ static int32_t box_pcg_along_pick(
     const box_pcg_elem_t *elem,
     float length)
 {
-    const PcgItem *items = prod->place.items;
+    const box_pcg_weight_t *items = prod->place.items;
     float total = 0, r;
     int32_t result = -1, i;
     for (i = 0; i < BOX_PCG_ALONG_ITEMS; i ++) {
@@ -817,6 +817,10 @@ void box_pcg_edges(
     double offset;
     int32_t i;
     if (!elem->region) {
+        goto done;
+    }
+
+    if (box_pcg_path_items(ev, prod, elem)) {
         goto done;
     }
 

@@ -1,5 +1,7 @@
 using flecs.script
-using box.world.pcg
+using flecs.script.math
+using box.std
+using box.world
 using box.transform
 using box.camera
 using box.atmosphere
@@ -11,203 +13,495 @@ using box.text
 using box.input
 using box.picking
 using box.ui
-using flecs.script.math
+using box.types
 
-village {
-  preview {
-    PickThrough
-    Position: {0, 0, 0}
-    Sockets: {}
+struct EditItem(path: string, kind: entity, value: string, position: string, rotation: string, curve: string, sections: string)
+struct EditSnapshot(path: string, items: EditItem[])
+struct Workbench(tool: entity, selected: entity, mode: entity, point: i32, insert: bool, hidden: bool, walking: bool, undo: EditSnapshot[], redo: EditSnapshot[])
+struct Handle(axis: i32, point: i32)
+
+ground { village {} }
+editor { Workbench: {point: -1, hidden: box.app.App[box.app.App].headless} }
+
+fn edit_type(e: entity) -> entity {
+  mut result: entity = 0
+  if e != 0 && reflect.alive(e) {
+    const kinds: entity[] = [Gable, EntryDoor, Window, Dormer, Chimney, Road, River, Fence, Rampart, FlowerBed, Lantern, Ivy, Terrace, Tree]
+    for k in kinds {
+      if e.has(k) {
+        result = k
+      }
+    }
   }
-  Selection: {point: -1, transform: Move}
-  Adjustment: {}
+  result
 }
 
-view { Outline: {width: 2.6, color: {255, 193, 62, 255}, hidden: 0.42} }
+fn edit_owner(hit: entity) -> entity {
+  mut e = hit
+  while e != 0 && e != ground.village && edit_type(e) == 0 {
+    e = e.parent()
+  }
+  e != 0 && e != ground.village && reflect.within(e, ground.village) ? e : 0
+}
+
+fn edit_select(e: entity) {
+  editor[Workbench].selected = e
+  editor[Workbench].point = -1
+  editor[Workbench].insert = false
+}
+
+fn edit_save(e: entity) -> EditItem {
+  const t = edit_type(e)
+  const root = e.parent() == ground.village
+  const item: EditItem = {path: e.path(), kind: t, value: reflect.get(e, t, ""),
+    position: root && e.has(Position) ? reflect.get(e, Position, "") : "",
+    rotation: root && e.has(Rotation) ? reflect.get(e, Rotation, "") : "",
+    curve: e.has(Path3D) ? reflect.get(e, Path3D, "") : "",
+    sections: e.has(PathPoints) ? reflect.get(e, PathPoints, "") : ""}
+  item
+}
+
+fn edit_snapshot(path: string) -> EditSnapshot {
+  const root: entity = 0
+  const e = root.lookup(path)
+  mut saved: EditSnapshot = {path: path}
+  if e != 0 {
+    saved.items.push(edit_save(e))
+    for child in shell.commands.core.ls(e) {
+      if edit_type(child) != 0 {
+        saved.items.push(edit_save(child))
+      }
+    }
+  }
+  saved
+}
+
+fn edit_begin(path: string) {
+  mut history = editor[Workbench].undo
+  history.push(edit_snapshot(path))
+  if history.count() > 100 {
+    history.remove(0)
+  }
+  editor[Workbench].undo = history
+  editor[Workbench].redo = []
+}
+
+fn edit_restore(s: EditSnapshot) {
+  const root: entity = 0
+  const current = root.lookup(s.path)
+  if s.items.count() == 0 && current != 0 {
+    edit_select(0)
+    shell.commands.core.rm(current)
+  }
+  for item in s.items {
+    mut e = root.lookup(item.path)
+    if e == 0 {
+      e = shell.commands.core.new(item.path)
+    }
+    if item.position != "" { shell.commands.core.set(e, Position, item.position) }
+    if item.rotation != "" { shell.commands.core.set(e, Rotation, item.rotation) }
+    if item.curve != "" { shell.commands.core.set(e, Path3D, item.curve) }
+    if item.sections != "" { shell.commands.core.set(e, PathPoints, item.sections) }
+    shell.commands.core.set(e, item.kind, item.value)
+  }
+  edit_select(root.lookup(s.path))
+}
+
+fn edit_history(back: bool) {
+  mut src = back ? editor[Workbench].undo : editor[Workbench].redo
+  mut dst = back ? editor[Workbench].redo : editor[Workbench].undo
+  if src.count() > 0 {
+    const last = src.last()
+    dst.push(edit_snapshot(last.path))
+    src.remove(src.count() - 1)
+    edit_restore(last)
+    editor[Workbench].undo = back ? src : dst
+    editor[Workbench].redo = back ? dst : src
+  }
+}
+
+fn edit_yaw(e: entity) -> f32 {
+  e.has(Rotation) ? e[Rotation].y : 0
+}
+
+fn edit_point(e: entity, i: i32) -> vec3 {
+  i == 0 ? e[Path3D].start : e[Path3D].segments[i - 1].end
+}
+
+fn edit_path(e: entity, i: i32, p: vec3, op: i32) {
+  mut line = e[Path3D]
+  mut points = e[PathPoints].points
+  const n = line.segments.count() + 1
+  while points.count() < n { points.push({}) }
+  if op == 1 {
+    mut parts: PathSegment3D[] = []
+    mut widths: PathPoint[] = []
+    for j in 0..n {
+      if j > 0 { parts.push(line.segments[j - 1]) }
+      widths.push(points[j])
+      if j == i {
+        parts.push({kind: PathCentripetal, end: p})
+        widths.push({})
+      }
+    }
+    line.segments = parts
+    points = widths
+    editor[Workbench].point = i + 1
+  } else if op == 2 && n > 2 && i >= 0 {
+    if i == 0 { line.start = line.segments[0].end }
+    line.segments.remove(max(0, i - 1))
+    points.remove(i)
+    if n <= 3 { line.closed = false }
+    editor[Workbench].point = min(i, n - 2)
+  } else if op == 0 && i >= 0 {
+    if i == 0 { line.start = p } else { line.segments[i - 1].end = p }
+  }
+  e[PathPoints].points = points
+  e[Path3D] = line
+}
+
+fn edit_on_host(e: entity, p: vec3) {
+  const host = e.parent()
+  const g = host[Gable]
+  const pos = host[Position]
+  const a = edit_yaw(host)
+  const x = (cos(a) * (p.x - pos.x) - sin(a) * (p.z - pos.z)) * 2 / g.width
+  const z = (sin(a) * (p.x - pos.x) + cos(a) * (p.z - pos.z)) * 2 / g.depth
+  const side: i32 = abs(z) > abs(x) ? (z > 0 ? 0 : 2) : (x > 0 ? 1 : 3)
+  const t = side == 0 ? x : side == 1 ? -z : side == 2 ? -x : z
+  const u = g.round ? (atan2(x, z) / (2 * PI) + 1) % 1 : clamp((t + 1) * 0.5, 0.05, 0.95)
+  if e.has(EntryDoor) {
+    mut req = e[EntryDoor]
+    req.side = side
+    req.u = u
+    req.story = max(0, floor((p.y - pos.y) / 2.35))
+    e[EntryDoor] = req
+  } else if e.has(Window) {
+    mut req = e[Window]
+    req.side = side
+    req.u = u
+    req.y = clamp(p.y - pos.y, 0.5, g.height - 0.45)
+    e[Window] = req
+  } else if e.has(Dormer) {
+    e[Dormer].x = clamp(x, -0.85, 0.85)
+    e[Dormer].z = clamp(z, -0.85, 0.85)
+  } else if e.has(Chimney) {
+    e[Chimney].u = clamp((x + 1) / 2, 0.06, 0.94)
+    e[Chimney].across = clamp(z, -1, 1)
+  }
+}
 
 tools {
-  select {
-    Action: {description: "Select"}
-    Tool: {op: Select}
-  }
-  house {
-    Action: {description: "House"}
-    Tool: {op: Create, site: {kind: Gable, width: 4.25, depth: 3.65, height: 2.86, pitch: 1.32, sag: 0.12}, finishes: [brick, slate, ochre, umber, moss, honey, pine, sage]}
-  }
-  tower {
-    Action: {description: "Tower"}
-    Tool: {op: Create, site: {kind: Hip, width: 3.05, depth: 3.05, height: 4.37, pitch: 2.47, round: true}, finishes: [brick, slate, ochre, umber, moss, honey, pine, sage]}
-  }
-  path {
-    Action: {description: "Path"}
-    Tool: {op: Create, site: {kind: Strip, payload: pathBiome, width: 1.25}}
-  }
-  wall {
-    Action: {description: "Wall"}
-    Tool: {op: Create, site: {kind: Barrier, height: 2.48, width: 0.44}}
-  }
-  fence {
-    Action: {description: "Fence"}
-    Tool: {op: Create, site: {kind: Railing, height: 0.98, width: 0.25}}
-  }
-  river {
-    Action: {description: "River"}
-    Tool: {op: Create, site: {kind: Channel, payload: pathBiome, width: 3.05}}
-  }
-  hill {
-    Action: {description: "Terrain"}
-    Tool: {op: Create, site: {kind: Plateau, width: 2.65, height: 0.9}}
-  }
-  door {
-    Action: {description: "Door"}
-    Tool: {op: Create, site: {kind: Portal, width: 0.94, inset: 0.12}}
-  }
-  window {
-    Action: {description: "Window"}
-    Tool: {op: Create, site: {kind: ApertureSite}}
-  }
-  chimney {
-    Action: {description: "Chimney"}
-    Tool: {op: Create, site: {kind: Stack}}
-  }
-  lantern {
-    Action: {description: "Lantern"}
-    Tool: {op: Create, site: {kind: Mount, payload: slotPole}}
-  }
-  ivy {
-    Action: {description: "Ivy"}
-    Tool: {op: Create, site: {kind: Climb, payload: slotBlossom}}
-  }
-  flowers {
-    Action: {description: "Flowers"}
-    Tool: {op: Create, site: {kind: Patch, width: 0.73}}
-  }
-  erase {
-    Action: {description: "Erase"}
-    Tool: {op: Erase}
-  }
-  undo {
-    Action: {description: "Undo"}
-    Tool: {op: Undo}
-  }
-  redo {
-    Action: {description: "Redo"}
-    Tool: {op: Redo}
-  }
-  clear {
-    Action: {description: "Clear"}
-    Tool: {op: Clear}
-  }
-  reset {
-    Action: {description: "Reset"}
-    Tool: {op: Reset}
-  }
-  prev {
-    Action: {description: "Previous"}
-    Tool: {op: Prev}
-  }
-  next {
-    Action: {description: "Next"}
-    Tool: {op: Next}
-  }
-  roof {
-    Action: {description: "Roof"}
-    Tool: {op: Roof}
-  }
-  shape {
-    Action: {description: "Shape"}
-    Tool: {op: Shape}
-  }
-  gallery {
-    Action: {description: "Gallery"}
-    Tool: {op: Gallery}
-  }
-  bays {
-    Action: {description: "Bays"}
-    Tool: {op: Bays}
-  }
-  flare {
-    Action: {description: "Flare"}
-    Tool: {op: Flare}
-  }
-  masonry {
-    Action: {description: "Masonry"}
-    Tool: {op: Masonry}
-  }
-  close {
-    Action: {description: "Loop"}
-    Tool: {op: Close}
-  }
-  insert {
-    Action: {description: "Add knot"}
-    Tool: {op: Insert}
-  }
-  remove {
-    Action: {description: "Drop knot"}
-    Tool: {op: Remove}
-  }
-  move { Action: {}
-    Tool: {op: Move} }
-  turn { Action: {}
-    Tool: {op: Turn} }
-  scale { Action: {}
-    Tool: {op: Scale} }
-  storefront { Action: {}
-    Tool: {op: Storefront} }
-  timber { Action: {}
-    Tool: {op: Timber} }
-  delete { Action: {}
-    Tool: {op: Delete} }
-  width { Action: {}
-    Tool: {op: Width} }
-  depth { Action: {}
-    Tool: {op: Depth} }
-  height { Action: {}
-    Tool: {op: Height} }
-  elevation { Action: {}
-    Tool: {op: Elevation} }
-  pitch { Action: {}
-    Tool: {op: Pitch} }
-  sag { Action: {}
-    Tool: {op: Sag} }
-  rendered { Action: {}
-    Tool: {op: Rendered} }
-  rotate { Action: {}
-    Tool: {op: Rotate} }
-  pointWidth { Action: {}
-    Tool: {op: PointWidth} }
-  defaultWidth { Action: {}
-    Tool: {op: DefaultWidth} }
-  resetWidths { Action: {}
-    Tool: {op: ResetWidths} }
-  pointDepth { Action: {}
-    Tool: {op: PointDepth} }
-  inset { Action: {}
-    Tool: {op: Inset} }
-  doorAuto { Action: {}
-    Tool: {op: DoorStyle, site: {door_style: DoorAuto}} }
-  doorRound { Action: {}
-    Tool: {op: DoorStyle, site: {door_style: DoorRound}} }
-  doorPointed { Action: {}
-    Tool: {op: DoorStyle, site: {door_style: DoorPointed}} }
-  doorFlat { Action: {}
-    Tool: {op: DoorStyle, site: {door_style: DoorFlat}} }
-  pointHeight { Action: {}
-    Tool: {op: PointHeight} }
-  defaultHeight { Action: {}
-    Tool: {op: DefaultHeight} }
-  flatten { Action: {}
-    Tool: {op: Flatten} }
-  chooseKnot { Action: {}
-    Tool: {op: ChooseKnot} }
-  rotateLeft { Action: {}
-    Tool: {op: Rotate, delta: -15} }
-  rotateRight { Action: {}
-    Tool: {op: Rotate, delta: 15} }
-  finish { Action: {}
-    Tool: {op: Finish, finishes: [brick, slate, ochre, umber, moss, honey, pine, sage]} }
+  select { Action: {description: "Select"} }
+  house { Action: {description: "House"} }
+  tower { Action: {description: "Tower"} }
+  path { Action: {description: "Path"} }
+  wall { Action: {description: "Wall"} }
+  fence { Action: {description: "Fence"} }
+  river { Action: {description: "River"} }
+  hill { Action: {description: "Hill"} }
+  door { Action: {description: "Door"} }
+  window { Action: {description: "Window"} }
+  chimney { Action: {description: "Chimney"} }
+  lantern { Action: {description: "Lantern"} }
+  ivy { Action: {description: "Ivy"} }
+  flowers { Action: {description: "Flowers"} }
+  erase { Action: {description: "Erase"} }
+  undo { Action: {description: "Undo"}; Binding: {key: Z, ctrl: true}; mac { Binding: {key: Z, meta: true} } }
+  redo { Action: {description: "Redo"}; Binding: {key: Z, ctrl: true, shift: true}; mac { Binding: {key: Z, meta: true, shift: true} } }
+  clear { Action: {description: "Clear"} }
+  reset { Action: {description: "Reset"} }
+  prev { Action: {description: "Prev"} }
+  next { Action: {description: "Next"} }
+  roof { Action: {description: "Roof"} }
+  shape { Action: {description: "Shape"} }
+  gallery { Action: {description: "Gallery"} }
+  bays { Action: {description: "Bays"} }
+  flare { Action: {description: "Flare"} }
+  masonry { Action: {description: "Masonry"} }
+  close { Action: {description: "Close"} }
+  insert { Action: {description: "Insert"} }
+  remove { Action: {description: "Remove"} }
+  move { Action: {description: "Move"} }
+  turn { Action: {description: "Turn"} }
+  scale { Action: {description: "Scale"} }
+  storefront { Action: {description: "Storefront"} }
+  timber { Action: {description: "Timber"} }
+  delete { Action: {description: "Delete"}; Binding: {key: Delete} }
+  width { Action: {description: "Width"} }
+  depth { Action: {description: "Depth"} }
+  height { Action: {description: "Height"} }
+  elevation { Action: {description: "Elevation"} }
+  pitch { Action: {description: "Pitch"} }
+  sag { Action: {description: "Sag"} }
+  rendered { Action: {description: "Rendered"} }
+  rotate { Action: {description: "Rotate"} }
+  pointWidth { Action: {description: "Pointwidth"} }
+  defaultWidth { Action: {description: "Defaultwidth"} }
+  resetWidths { Action: {description: "Resetwidths"} }
+  pointDepth { Action: {description: "Pointdepth"} }
+  inset { Action: {description: "Inset"} }
+  doorAuto { Action: {description: "Doorauto"} }
+  doorRound { Action: {description: "Doorround"} }
+  doorPointed { Action: {description: "Doorpointed"} }
+  doorFlat { Action: {description: "Doorflat"} }
+  pointHeight { Action: {description: "Pointheight"} }
+  defaultHeight { Action: {description: "Defaultheight"} }
+  flatten { Action: {description: "Flatten"} }
+  chooseKnot { Action: {description: "Chooseknot"} }
+  rotateLeft { Action: {description: "Rotateleft"}; Binding: {key: Q} }
+  rotateRight { Action: {description: "Rotateright"}; Binding: {key: E} }
+  finish { Action: {description: "Finish"} }
+  paint { Action: {description: "Paint"}; Binding: {key: MouseLeft} }
+  orbit { Action: {description: "Orbit"}; Binding: {key: MouseRight} }
+  pan { Action: {description: "Pan"}; Binding: {key: MouseMiddle} }
+  shift { Action: {description: "Shift"}; Binding: {key: ShiftLeft} }
+  cancel { Action: {description: "Cancel"}; Binding: {key: Escape} }
+  removeKey { Action: {description: "Removekey"}; Binding: {key: Backspace} }
+  hide { Action: {description: "Hide"}; Binding: {key: H} }
+  project { Action: {description: "Project"}; Binding: {key: O} }
+  walk { Action: {description: "Walk"}; Binding: {key: G} }
+  forward { Action: {description: "Forward"}; Binding: {key: W} }
+  back { Action: {description: "Back"}; Binding: {key: S} }
+  left { Action: {description: "Left"}; Binding: {key: A} }
+  right { Action: {description: "Right"}; Binding: {key: D} }
+  tree { Action: {description: "Tree"} }
 }
 
+fn edit_resize(e: entity, w: f32, d: f32) {
+  mut g = e[Gable]
+  g.width = max(0.8, w)
+  g.depth = max(0.8, d)
+  g.footprint = pcg.rect(g.width, g.depth)
+  e[Gable] = g
+}
+
+fn edit_create(tool: entity, hit: entity, p: vec3) -> entity {
+  const attachment = tool == tools.door || tool == tools.window || tool == tools.chimney
+  mut parent = attachment ? edit_owner(hit) : ground.village
+  if attachment && parent != 0 && parent.parent() != ground.village { parent = parent.parent() }
+  mut e: entity = 0
+  if tool == tools.door && parent != 0 && parent.has(Rampart) {
+    const road = pcg.nearest(Road, p, 1.5)
+    if road.entity != 0 {
+      edit_begin(parent.path())
+      mut gates = parent[Rampart].gates
+      gates.push(road.entity)
+      parent[Rampart].gates = gates
+    }
+  } else if !attachment || (parent != 0 && parent.has(Gable)) {
+    const name = reflect.unique_name(parent, "placed")
+    const path = "{parent.path()}.{name}"
+    edit_begin(path)
+    e = shell.commands.core.new(path)
+    if attachment {
+      if tool == tools.door {
+        shell.commands.core.set(e, EntryDoor, "\{inset: 0.12}")
+      } else if tool == tools.chimney {
+        shell.commands.core.set(e, Chimney, "\{}")
+      } else if p.y > parent[Position].y + parent[Gable].height || hit.has(Roof) {
+        shell.commands.core.set(e, Dormer, "\{}")
+      } else {
+        shell.commands.core.set(e, Window, "\{}")
+      }
+      edit_on_host(e, p)
+    } else {
+      shell.commands.core.add(e, Position)
+      shell.commands.core.add(e, Rotation)
+      if tool == tools.path || tool == tools.wall || tool == tools.fence || tool == tools.river {
+        const y = tool == tools.river ? -0.8 : 0
+        const line: Path3D = {start: {p.x, y, p.z}, segments: [{kind: PathCentripetal, end: {p.x + 0.15, y, p.z}}]}
+        shell.commands.core.add(e, Path3D)
+        e[Path3D] = line
+        shell.commands.core.set(e, PathPoints, "\{points: [\{}, \{}]}")
+        if tool == tools.path { shell.commands.core.set(e, Road, "\{width: 1.25}") }
+        if tool == tools.wall { shell.commands.core.set(e, Rampart, "\{width: 0.44}") }
+        if tool == tools.fence { shell.commands.core.set(e, Fence, "\{width: 0.25}") }
+        if tool == tools.river { shell.commands.core.set(e, River, "\{width: 3.05}") }
+      } else {
+        e[Position] = {p.x, 0, p.z}
+        if tool == tools.house || tool == tools.tower {
+          const tower = tool == tools.tower
+          const w = tower ? 3.05 : 4.25
+          const d = tower ? 3.05 : 3.65
+          const g: Gable = {footprint: pcg.rect(w, d), width: w, depth: d, height: tower ? 4.37 : 2.86,
+            rise: tower ? 2.47 : 1.32, round: tower, form: tower ? RoofHip : RoofGable, finish: brick, bays: true}
+          shell.commands.core.add(e, Gable)
+          e[Gable] = g
+        }
+        if tool == tools.hill { shell.commands.core.set(e, Terrace, "\{}") }
+        if tool == tools.tree { shell.commands.core.set(e, Tree, "\{}") }
+        if tool == tools.flowers { shell.commands.core.set(e, FlowerBed, "\{}") }
+        if tool == tools.lantern { shell.commands.core.set(e, Lantern, "\{}") }
+        if tool == tools.ivy { shell.commands.core.set(e, Ivy, "\{}") }
+      }
+    }
+  }
+  edit_select(e)
+  e
+}
+
+fn edit_turn(e: entity, angle: f32) {
+  if !e.has(Rotation) { shell.commands.core.add(e, Rotation) }
+  e[Rotation].y = angle
+}
+
+fn edit_remove(e: entity) {
+  edit_begin(e.path())
+  const i = editor[Workbench].point
+  if i >= 0 && e.has(Path3D) {
+    edit_path(e, i, edit_point(e, i), 2)
+  } else {
+    edit_select(0)
+    shell.commands.core.rm(e)
+  }
+}
+
+fn edit_nearest(p: vec3) -> entity {
+  const types: entity[] = [Road, River, Fence, Rampart, FlowerBed, Terrace]
+  mut best: entity = 0
+  mut range: f32 = 0.24
+  for t in types {
+    const near = pcg.nearest(t, p, range)
+    if near.entity != 0 {
+      best = near.entity
+      range = max(0, near.distance)
+    }
+  }
+  best
+}
+
+fn edit_insert(e: entity, p: vec3) {
+  const line = e[Path3D]
+  mut best: f32 = 100000
+  mut index: i32 = 0
+  mut at = p
+  const n = line.segments.count() + 1
+  for i in 0..(line.closed ? n : n - 1) {
+    const a = edit_point(e, i)
+    const b = edit_point(e, (i + 1) % n)
+    const dx = b.x - a.x
+    const dz = b.z - a.z
+    const u = clamp(((p.x - a.x) * dx + (p.z - a.z) * dz) / max(0.001, dx*dx + dz*dz), 0.04, 0.96)
+    const x = a.x + dx*u
+    const z = a.z + dz*u
+    const d = (x - p.x)*(x - p.x) + (z - p.z)*(z - p.z)
+    if d < best {
+      best = d
+      index = i
+      at = {x, a.y + (b.y - a.y)*u, z}
+    }
+  }
+  edit_begin(e.path())
+  edit_path(e, index, at, 1)
+  editor[Workbench].insert = false
+}
+
+fn adjust(action: entity, value: f32, start: bool) {
+  const e = editor[Workbench].selected
+  const t = edit_type(e)
+  const i = editor[Workbench].point
+  if e != 0 && t != 0 {
+    if start { edit_begin(e.path()) }
+    if action == tools.width {
+      if t == Gable { edit_resize(e, value, e[Gable].depth) }
+      else if t == Tree { e[Tree].canopy = value }
+      else if t == Terrace || t == FlowerBed { reflect.set(e, t, "radius", "{value}") }
+      else if t == Window || t == Dormer || t == EntryDoor { reflect.set(e, t, "wide", "{value}") }
+      else { reflect.set(e, t, "width", "{value}") }
+    } else if action == tools.depth {
+      edit_resize(e, e[Gable].width, value)
+    } else if action == tools.height {
+      if t == Tree { e[Tree].trunk = value }
+      else if t == Window { e[Window].tall = value }
+      else { reflect.set(e, t, "height", "{value}") }
+    } else if action == tools.elevation {
+      if t == Window { e[Window].y = value }
+      else if t == EntryDoor { e[EntryDoor].story = round(value) }
+      else { e[Position].y = value }
+    } else if action == tools.sag { e[Gable].sag = value }
+    else if action == tools.pitch { e[Gable].rise = value }
+    else if action == tools.inset { e[EntryDoor].inset = value }
+    else if action == tools.rotate { edit_turn(e, value * PI / 180) }
+    else if i >= 0 && action == tools.pointDepth {
+      mut p = edit_point(e, i)
+      p.y = -value
+      edit_path(e, i, p, 0)
+    } else if e.has(PathPoints) {
+      mut v = e[PathPoints].points
+      if i >= 0 && i < v.count() {
+        if action == tools.pointWidth { v[i].width = value }
+        if action == tools.pointHeight { v[i].height = value }
+      }
+      e[PathPoints].points = v
+    }
+  }
+}
+
+fn edit_button(action: entity) {
+  const e = editor[Workbench].selected
+  const t = edit_type(e)
+  const i = editor[Workbench].point
+  if action == tools.cancel || action == tools.select {
+    edit_select(0)
+    editor[Workbench].tool = tools.select
+    editor[Workbench].walking = false
+  } else if action == tools.undo || action == tools.redo {
+    edit_history(action == tools.undo)
+  } else if action == tools.hide {
+    editor[Workbench].hidden = !editor[Workbench].hidden
+  } else if action == tools.walk {
+    editor[Workbench].walking = !editor[Workbench].walking
+    camera[Camera].ortho = !editor[Workbench].walking
+  } else if action == tools.project {
+    camera[Camera].ortho = !camera[Camera].ortho
+  } else if action == tools.move || action == tools.turn || action == tools.scale {
+    editor[Workbench].mode = action
+  } else if action == tools.insert {
+    editor[Workbench].insert = !editor[Workbench].insert
+  } else if t != 0 {
+    if action == tools.remove || action == tools.delete || action == tools.removeKey {
+      edit_remove(e)
+    } else {
+      edit_begin(e.path())
+      if action == tools.rotateLeft || action == tools.rotateRight {
+        edit_turn(e, edit_yaw(e) + (action == tools.rotateLeft ? -1 : 1) * PI / 36)
+      } else if action == tools.close {
+        e[Path3D].closed = !e[Path3D].closed
+      } else if action == tools.defaultWidth || action == tools.defaultHeight {
+        adjust(action == tools.defaultWidth ? tools.pointWidth : tools.pointHeight, 0, false)
+      } else if action == tools.resetWidths || action == tools.flatten {
+        mut v = e[PathPoints].points
+        for j in 0..v.count() {
+          if action == tools.resetWidths { v[j].width = 0 } else { v[j].height = 0 }
+        }
+        e[PathPoints].points = v
+      } else if t == EntryDoor {
+        e[EntryDoor].auto = action == tools.doorAuto
+        e[EntryDoor].style = action == tools.doorFlat ? ArchFlat : action == tools.doorPointed ? ArchPointed : ArchRound
+      } else if t == Gable {
+        mut g = e[Gable]
+        if action == tools.roof { g.form = g.form == RoofHip ? RoofGable : RoofHip }
+        if action == tools.shape { g.round = !g.round }
+        if action == tools.flare { g.flare = !g.flare }
+        if action == tools.gallery { g.gallery = !g.gallery }
+        if action == tools.bays { g.bays = !g.bays }
+        if action == tools.timber { g.timber = !g.timber }
+        if action == tools.masonry { g.masonry = !g.masonry }
+        if action == tools.rendered { g.rendered = !g.rendered }
+        if action == tools.storefront { g.storefront = !g.storefront }
+        if action == tools.finish {
+          const finishes: entity[] = [brick, slate, ochre, umber, moss, honey, pine, sage, sand]
+          const old = g.finish
+          for j in 0..finishes.count() {
+            if finishes[j] == old { g.finish = finishes[(j + 1) % finishes.count()] }
+          }
+        }
+        e[Gable] = g
+      }
+    }
+  }
+}
 template Control {
   prop action: entity = 0
   prop disabled: bool = false
@@ -244,7 +538,7 @@ template ScrollPane {
 }
 
 template BuildTool : Control {
-  const chosen = village[Selection].tool
+  const chosen = editor[Workbench].tool
   const active = action == chosen || (chosen == 0 && action == tools.select)
   const ink: Rgb = active ? {255, 247, 220} : {69, 99, 78}
 
@@ -457,6 +751,7 @@ template Palette : ScrollPane {
   BuildTool ivy(action: tools.ivy)
   BuildTool flowers(action: tools.flowers)
   Break _()
+  BuildTool tree(action: tools.tree)
   BuildTool erase(action: tools.erase)
 }
 
@@ -583,12 +878,6 @@ template Check : Control {
   }
 }
 
-fn adjust(action: entity, value: f32, start: bool) {
-  village[Adjustment].value = value
-  if start { village[Adjustment].start = true }
-  village[Adjustment].action = action
-}
-
 fn drag_value(x: f32, low: f32, high: f32, step: f32) -> f32 {
   clamp(low + step * round((x + 127) * (high - low) / (254 * step)), low, high)
 }
@@ -657,50 +946,169 @@ template RangeField {
   }
 }
 
-template ChoiceList {
-  prop shapes: bool = false
-  prop count: i32 = 0
-  prop index: i32 = -1
-  mut expanded = false
 
-  Layout: {direction: Column}
-  Item: {width: {mode: Grow}}
-  button {
-    Interactive
-    Cursor: {CursorPointer}
+template Inspector : ScrollPane {
+  const state = editor[Workbench]
+  const e = state.selected
+  if e != 0 && reflect.alive(e) {
+    const t = edit_type(e)
+    const i = state.point
+    const curve = e.has(Path3D)
+    const building = t == Gable
+    Layout: {direction: Column, padding: {8, 14, 14, 14}}
+    Item: {h: Right, v: Top, x: -10, width: {mode: Fixed, value: 298}, height: {mode: Fit, max: 790}}
     Rect: {1, 1}
-    Border: {width: 1, radius: 6, color: {227, 230, 216, 255}}
-    Rgb: {241, 243, 233}
-    Layout: {direction: Row, v: Middle, padding: {0, 0, 9, 9}}
-    Item: {width: {mode: Grow}, height: {mode: Fixed, value: 32}}
-    caption {
-      Text: {value: shapes ? (index == 0 ? "Round" : "Square") : index < 0 ? "Select a point" : "Point {index + 1}", size: 13}
-      Rgb: {52, 85, 62}
+    Rgb: {249, 249, 241}
+    Border: {width: 1, radius: 12, color: {220, 224, 210, 255}}
+    BoxShadow: {offset_y: -4, blur: 16, color: {44, 57, 46, 44}}
+    heading { Text: {value: t.name(), size: 19}; Rgb: {38, 56, 45} }
+    if building || t == Tree || t == Terrace || t == FlowerBed {
+      Options transform {
+        ActionButton move(label: "Move", action: tools.move, active: state.mode == 0 || state.mode == tools.move)
+        ActionButton turn(label: "Rotate", action: tools.turn, active: state.mode == tools.turn)
+        ActionButton scale(label: "Scale", action: tools.scale, active: state.mode == tools.scale)
+      }
+      RangeField elevation(label: "Elevation", action: tools.elevation, value: e[Position].y, low: -1.3, high: 8)
+      RangeField rotation(label: "Rotation", action: tools.rotate, value: edit_yaw(e)*180/PI, low: -180, high: 180, step: 1, degrees: true)
     }
-    gap { Item: {width: {mode: Grow}} }
-    arrow { Text: {value: "▾", size: 14}; Rgb: {52, 85, 62} }
-  }
-  async {
-    while true {
-      await on.press(button)
-      expanded = !expanded
+    if building {
+      const g = e[Gable]
+      RangeField width(label: "Width", action: tools.width, value: g.width, low: 1, high: 20)
+      RangeField depth(label: "Depth", action: tools.depth, value: g.depth, low: 1, high: 20)
+      RangeField height(label: "Wall height", action: tools.height, value: g.height, low: 1.35, high: 24)
+      RangeField rise(label: "Roof rise", action: tools.pitch, value: g.rise, low: 0.37, high: 10)
+      RangeField sag(label: "Roof sag", action: tools.sag, value: g.sag, low: 0, high: 0.6, step: 0.01)
+      Check hip(label: "Hip roof", action: tools.roof, checked: g.form == RoofHip)
+      Check roundBody(label: "Round", action: tools.shape, checked: g.round)
+      Check flare(label: "Flared eaves", action: tools.flare, checked: g.flare)
+      Check gallery(label: "Gallery", action: tools.gallery, checked: g.gallery)
+      Check masonry(label: "Masonry", action: tools.masonry, checked: g.masonry)
+      Check plaster(label: "Plaster", action: tools.rendered, checked: g.rendered)
+      Check timber(label: "Timber frame", action: tools.timber, checked: g.timber)
+      Check bays(label: "Bay windows", action: tools.bays, checked: g.bays)
+      Check store(label: "Storefront", action: tools.storefront, checked: g.storefront)
+      ActionButton finish(label: "Change finish", action: tools.finish)
+    } else if curve {
+      const line = e[Path3D]
+      const w = reflect.get(e, t, "width").to_number()
+      const h = t == Rampart || t == Fence ? reflect.get(e, t, "height").to_number() : 0
+      RangeField band(label: "Default width", action: tools.width, value: w, low: 0.16, high: 6)
+      if h > 0 { RangeField high(label: "Default height", action: tools.height, value: h, low: 0.35, high: 6) }
+      Check loop(label: "Closed loop", action: tools.close, checked: line.closed, disabled: line.segments.count() < 2)
+      if i >= 0 && i < e[PathPoints].points.count() {
+        const sample = e[PathPoints].points[i]
+        RangeField localWidth(label: "Point width", action: tools.pointWidth, value: sample.width > 0 ? sample.width : w, low: 0.16, high: 6)
+        ActionButton useWidth(label: "Use default width", action: tools.defaultWidth)
+        if t == River {
+          RangeField depth(label: "Point depth", action: tools.pointDepth, value: -edit_point(e, i).y, low: 0.08, high: 2)
+        }
+        if h > 0 {
+          RangeField localHeight(label: "Point height", action: tools.pointHeight, value: sample.height > 0 ? sample.height : h, low: 0.35, high: 6)
+          ActionButton useHeight(label: "Use default height", action: tools.defaultHeight)
+        }
+      }
+      Options reset {
+        ActionButton widths(label: "Reset widths", action: tools.resetWidths)
+        ActionButton heights(label: "Flatten all", action: tools.flatten)
+      }
+      Options points {
+        ActionButton insert(label: "Insert point", action: tools.insert, active: state.insert)
+        ActionButton remove(label: "Remove point", action: tools.remove, disabled: i < 0 || line.segments.count() < 2)
+      }
+    } else if t == EntryDoor || t == Window || t == Dormer {
+      RangeField wide(label: "Width", action: tools.width, value: reflect.get(e, t, "wide").to_number(), low: 0.48, high: 2.4)
+      if t == EntryDoor {
+        RangeField inset(label: "Inset", action: tools.inset, value: e[EntryDoor].inset, low: 0, high: 0.55)
+        RangeField floor(label: "Floor", action: tools.elevation, value: e[EntryDoor].story, low: 0, high: 6, step: 1)
+        Options style {
+          ActionButton auto(label: "Auto", action: tools.doorAuto)
+          ActionButton roundTop(label: "Round", action: tools.doorRound)
+          ActionButton gothic(label: "Pointed", action: tools.doorPointed)
+          ActionButton flat(label: "Flat", action: tools.doorFlat)
+        }
+      }
+      if t == Window {
+        RangeField y(label: "Elevation", action: tools.elevation, value: e[Window].y, low: 0.4, high: 12)
+        RangeField tall(label: "Height", action: tools.height, value: e[Window].tall, low: 0.4, high: 3)
+      }
+    } else if t == Tree {
+      RangeField crown(label: "Canopy width", action: tools.width, value: e[Tree].canopy, low: 0.4, high: 9)
+      RangeField trunk(label: "Trunk height", action: tools.height, value: e[Tree].trunk, low: 0, high: 8)
+    } else if t == Terrace || t == FlowerBed {
+      RangeField radius(label: "Radius", action: tools.width, value: reflect.get(e, t, "radius").to_number(), low: 0.2, high: 8)
+      if t == Terrace { RangeField raise(label: "Height", action: tools.height, value: e[Terrace].height, low: 0.2, high: 4) }
+    }
+    Options commands {
+      ActionButton undo(label: "Undo", action: tools.undo)
+      ActionButton redo(label: "Redo", action: tools.redo)
+      ActionButton remove(label: "Remove", action: tools.delete)
     }
   }
-  if expanded {
-    for i in 0..count {
-      _ {
-        Interactive
-        Cursor: {CursorPointer}
-        Layout: {direction: Row, v: Middle, padding: {0, 0, 9, 9}}
-        Item: {width: {mode: Grow}, height: {mode: Fixed, value: 27}}
-        Rect: {1, 1}
-        Rgb: index == i ? {214, 227, 208} : {239, 243, 232}
-        label { Text: {value: shapes ? (i == 0 ? "Round" : "Square") : "Point {i + 1}", size: 13}; Rgb: {52, 85, 62} }
-        async {
-          while true {
-            await on.press(this)
-            adjust(shapes ? tools.shape : tools.chooseKnot, i, shapes)
-            expanded = false
+}
+
+template EditGizmo {
+  const state = editor[Workbench]
+  const e = state.selected
+  if e != 0 && !state.hidden {
+    if e.has(Path3D) {
+      const line = e[Path3D]
+      const n = line.segments.count() + 1
+      for i in 0..n {
+        const p = edit_point(e, i)
+        const h = max(0, p.y) + 0.19
+        "point_{i}" {
+          Handle: {axis: -1, point: i}
+          Position: {p.x, h, p.z}
+          if i == 0 || i == n - 1 { Box: {0.35, 0.35, 0.35} }
+          else { IcoSphere: {segments: 2, radius: 0.18} }
+          Rgb: i == state.point ? {255, 160, 49} : {252, 250, 219}
+        }
+        if i + 1 < n || line.closed {
+          const b = edit_point(e, (i + 1) % n)
+          const dx = b.x - p.x
+          const dz = b.z - p.z
+          const length = sqrt(dx*dx + dz*dz)
+          const band = pcg.section(e, 0).width
+          const angle = atan2(-dz, dx)
+          for j in 0..2 {
+            const edge = band * (j - 0.5)
+            _ {
+              Position: {p.x + dx/2 + sin(angle)*edge, h, p.z + dz/2 + cos(angle)*edge}
+              Rotation: {0, angle, 0}
+              Box: {max(0.01, length), 0.035, 0.035}
+              Rgb: {255, 193, 62}
+              PickThrough
+            }
+          }
+        }
+      }
+    } else if e.parent() == ground.village && e.has(Position) {
+      const pos = e[Position]
+      const w = e.has(Gable) ? e[Gable].width : 2
+      const h = e.has(Gable) ? e[Gable].height + e[Gable].rise : 2
+      const r = w / 2 + 0.72
+      Position: {pos.x, pos.y + h + 0.36, pos.z}
+      if state.mode == tools.turn {
+        ring {
+          Handle: {axis: 4, point: -1}
+          Torus: {radius: r, tube: 0.072}
+          Rgb: {255, 193, 62}
+        }
+      } else {
+        center {
+          Handle: {axis: 0, point: -1}
+          Box: {0.35, 0.35, 0.35}
+          Rgb: {255, 217, 116}
+        }
+        for k in 0..3 {
+          const x = k == 0
+          const y = k == 1
+          const z = k == 2
+          "axis_{k}" {
+            Handle: {axis: k + 1, point: -1}
+            Position: {x ? r/2 : 0, y ? r/2 : 0, z ? r/2 : 0}
+            Box: {x ? r : 0.1, y ? r : 0.1, z ? r : 0.1}
+            Rgb: x ? {246, 80, 58} : y ? {74, 196, 101} : {73, 136, 249}
           }
         }
       }
@@ -708,211 +1116,245 @@ template ChoiceList {
   }
 }
 
-inspectorFont { Font: {path: "etc/scenes/castle/fonts/Spectral-Regular.ttf"} }
+EditGizmo gizmo()
+view {
+  const selected = editor[Workbench].selected
+  Outline: {width: 2.6, color: {255, 193, 62, 255}, active_color: {255, 193, 62, 255}, hidden: 0.42,
+    entities: selected != 0 ? [selected] : [], active: selected}
+}
 
-template Inspector : ScrollPane {
-  const state = village[Selection]
-  const o = state.site
-  const kind = o.kind
-  const house = kind == SiteKind.Gable
-  const tower = kind == SiteKind.Hip
-  const wall = kind == SiteKind.Barrier
-  const fence = kind == SiteKind.Railing
-  const path = kind == SiteKind.Strip
-  const river = kind == SiteKind.Channel
-  const building = house || tower
-  const spline = path || river || wall || fence
-  const title = match kind {
-    Gable: "House"
-    Hip: "Tower"
-    Strip: "Path"
-    Channel: "River"
-    Barrier: "Wall"
-    Railing: "Fence"
-    Stack: "Chimney"
-    ApertureSite: "Window"
-    RoofOpening: "Dormer"
-    Portal: state.gate ? "Gate" : "Door"
-    Plateau: "Terrain"
-    Mount: "Lantern"
-    Climb: "Ivy"
-    Patch: "Flowers"
-    Marker: "Tree"
-    _: "Object"
+fn edit_camera() {
+  const m = Input[Input].mouse
+  const orbit = tools.orbit[ActionState].down
+  const shift = tools.shift[ActionState].down
+  const pan = tools.pan[ActionState].down || (orbit && shift)
+  const walk = editor[Workbench].walking
+  const a = camera[Rotation].y
+  const pitch = camera[Rotation].x
+  const span = camera[Camera].ortho_height
+  if orbit && !pan {
+    const b = a - m.delta.x * 0.006
+    const q = clamp(pitch - m.delta.y * 0.006, -1.48, walk ? 1.4 : -0.08)
+    if !walk {
+      camera[Position].x += (sin(b)*cos(q) - sin(a)*cos(pitch)) * 65
+      camera[Position].y += (sin(pitch) - sin(q)) * 65
+      camera[Position].z += (cos(b)*cos(q) - cos(a)*cos(pitch)) * 65
+    }
+    camera[Rotation] = {q, b, 0}
   }
+  if pan || walk {
+    const lateral = pan ? -m.delta.x * span / 800 : (tools.left[ActionState].down ? -0.1 : 0) + (tools.right[ActionState].down ? 0.1 : 0)
+    const ahead = pan ? -m.delta.y * span / 800 : (tools.forward[ActionState].down ? -0.1 : 0) + (tools.back[ActionState].down ? 0.1 : 0)
+    camera[Position].x += lateral*cos(a) + ahead*sin(a)
+    camera[Position].z += ahead*cos(a) - lateral*sin(a)
+    if walk {
+      camera[Position].y += (tools.rotateLeft[ActionState].down ? -0.08 : 0) + (tools.rotateRight[ActionState].down ? 0.08 : 0)
+    }
+  }
+  if m.scroll.y != 0 && PickStatus[PickStatus].handler == 0 {
+    camera[Camera].ortho_height = clamp(span * (1 - m.scroll.y * 0.085), 3, 110)
+    camera[Camera].fov = 2 * atan2(camera[Camera].ortho_height / 2, 65) * 180 / PI
+  }
+}
 
-  Layout: {direction: Column, padding: {8, 14, 14, 14}}
-  Item: {h: Right, v: Top, x: -10, width: {mode: Fixed, value: 298}, height: {mode: Fit}}
-  Rect: {1, 1}
-  Rgb: {249, 249, 241}
-  Border: {width: 1, radius: 12, color: {220, 224, 210, 255}}
-  BoxShadow: {offset_y: -4, blur: 16, color: {44, 57, 46, 44}}
-
-  heading { Text: {value: title, size: 20, font: inspectorFont}; Rgb: {38, 56, 45} }
-  if wall {
-    const low = state.min_height <= 1.18 && o.width <= 0.62
-    const high = state.max_height >= 2.85 && o.width >= 0.68
-    finish {
-      Text: {value: low && high ? "Rubble wall · Masonry wall · Castle wall" :
-        low ? (state.max_height > 1.18 ? "Rubble wall · Masonry wall" : "Rubble wall") :
-        high ? (state.min_height < 2.85 ? "Masonry wall · Castle wall" : "Castle wall") : "Masonry wall", size: 13}
-      Rgb: {82, 118, 84}
-    }
-  }
-  tip {
-    Text: {width: 270, size: 13, value:
-      tower ? "Raise a tower partway into another façade for a corbelled base. Open galleries keep their posts." :
-      house ? "Above 4.25 m, place a door on an upper floor to grow a balcony. Place windows on the roof for dormers." :
-      wall ? "Shift-drag a handle to change height. Battlements start at 2.85 m high and 0.68 m wide." :
-      fence ? "Shift-drag a handle to change height. Posts and rails follow the slope." :
-      river ? "Shift-drag a handle down to deepen the river or up to make it shallower." :
-      spline ? "Drag a handle to reshape the spline, or double-click the curve to add a point." :
-      o.crossing != 0 ? "Fits the road opening. Drag to another crossing or onto a building." :
-      o.host != 0 ? "Drag with Select to move along the building." : "Drag with Select to move this object."}
-    Rgb: {98, 116, 101}
-  }
-  if building || spline || kind == SiteKind.Plateau {
-    Options transform {
-      ActionButton move(label: "Move", action: tools.move, active: state.transform == Edit.Move)
-      if building || spline {
-        ActionButton turn(label: "Rotate", action: tools.turn, active: state.transform == Edit.Turn)
-      }
-      ActionButton scale(label: "Scale", action: tools.scale, active: state.transform == Edit.Scale)
-    }
-  }
-  space { Item: {height: {mode: Fixed, value: 16}} }
-  if building {
-    Check roof(label: "Roof", action: tools.roof, checked: !o.open)
-    Check bays(label: "Fill window bays", action: tools.bays, checked: o.bays)
-    Check storefront(label: "Shop frontage", action: tools.storefront, checked: o.storefront)
-    if house {
-      Check masonry(label: "Stone façade", action: tools.masonry, checked: o.masonry)
-    }
-    if tower {
-      if !o.round {
-        Check timber(label: "Timber façade", action: tools.timber, checked: o.timber)
-      }
-      if !o.open {
-        Check gallery(label: "Open gallery", action: tools.gallery, checked: o.gallery)
-      }
-      shape {
-        Layout: {direction: Column, spacing: 6, padding: {8, 8, 0, 0}}
-        Item: {width: {mode: Grow}}
-        label { Text: {value: "Shape", size: 13}; Rgb: {38, 56, 45} }
-        ChoiceList change(shapes: true, count: 2, index: o.round ? 0 : 1)
-      }
-    }
-    if !o.open {
-      Check flare(label: "Flared roof", action: tools.flare, checked: o.flare)
-    }
-    if (house && o.masonry) || (tower && (o.round || !o.timber)) {
-      Check render(label: "Plastered stone", action: tools.rendered, checked: o.rendered)
-    }
-    RangeField width(label: o.round ? "Diameter" : "Width", action: tools.width, value: o.width, low: house ? 2.8 : 1.8, high: house ? 24 : 16, step: house ? 0.1 : 0.05)
-    if house {
-      RangeField depth(label: "Depth", action: tools.depth, value: o.depth, low: 2.6, high: 20, step: 0.1)
-    }
-    RangeField height(label: "Wall height", action: tools.height, value: o.height, low: house ? 1.8 : 0.35, high: house ? 20 : 24)
-    RangeField elevation(label: "Elevation", action: tools.elevation, value: o.elevation, low: -1.3, high: 8)
-    if !o.open {
-      if house {
-        RangeField sag(label: "Roof sag", action: tools.sag, value: o.sag, low: 0, high: min(0.6, o.height * 0.5), step: 0.01)
-      }
-      RangeField pitch(label: "Roof rise", action: tools.pitch, value: o.pitch, low: house ? 0.37 : 0.65, high: house ? 8 : 10)
-    }
-    RangeField rotation(label: "Rotation", action: tools.rotate, value: o.rotation, low: -180, high: 180, step: 1, degrees: true)
-    Options rotationButtons {
-      ActionButton left(label: "Rotate left", action: tools.rotateLeft)
-      ActionButton right(label: "Rotate right", action: tools.rotateRight)
-    }
-  }
-  if spline {
-    if path || river {
-      RangeField pathWidth(label: "Default width", action: tools.width, value: o.width, low: path ? 0.55 : 0.8, high: path ? 2.8 : 5.1)
-    }
-    if river {
-      RangeField riverDepth(label: "Default depth", action: tools.depth, value: o.depth, low: 0.08, high: 1.8, step: 0.01)
-    }
-    if o.count >= 3 {
-      Check closed(label: "Closed loop", action: tools.close, checked: o.closed)
-    }
-    RuleLine border()
-    knotEditor {
-      Item: {width: {mode: Grow}}
-      Layout: {direction: Column, spacing: 6, padding: {10, 9, 0, 0}}
-      label { Text: {value: "Spline point", size: 13}; Rgb: {38, 56, 45} }
-      ChoiceList list(count: o.count, index: state.point)
-      if path || river {
-        if state.point >= 0 {
-          RangeField localWidth(label: "Point width", action: tools.pointWidth, value: state.point_width, low: path ? 0.55 : 0.8, high: path ? 2.8 : 5.1, step: 0.01)
+fn edit_align(e: entity, axis: i32, x: f32, z: f32) {
+  const g = e[Gable]
+  const a = edit_yaw(e)
+  const w = abs(cos(a)) * g.width + abs(sin(a)) * g.depth
+  const d = abs(cos(a)) * g.depth + abs(sin(a)) * g.width
+  mut sx: f32 = 0.18
+  mut sz: f32 = 0.18
+  mut at = e[Position]
+  at.x = x
+  at.z = z
+  for other in shell.commands.core.ls(ground.village) {
+    if other != e && other.has(Gable) && other.has(Position) {
+      const p = other[Position]
+      const b = edit_yaw(other)
+      const h = other[Gable]
+      const ow = abs(cos(b)) * h.width + abs(sin(b)) * h.depth
+      const od = abs(cos(b)) * h.depth + abs(sin(b)) * h.width
+      if abs(x-p.x) < (w + ow) / 2 + 1 && abs(z-p.z) < (d + od) / 2 + 1 {
+        for i in 0..5 {
+          const side = i % 2 == 0 ? 1 : -1
+          const tx = p.x + (i == 4 ? 0 : side * (ow + (i < 2 ? w : -w)) / 2)
+          const tz = p.z + (i == 4 ? 0 : side * (od + (i < 2 ? d : -d)) / 2)
+          if axis <= 1 && abs(tx-x) < sx { at.x = tx; sx = abs(tx-x) }
+          if (axis == 0 || axis == 3) && abs(tz-z) < sz { at.z = tz; sz = abs(tz-z) }
         }
-        if state.varying_width {
-          Options resetWidth {
-            if state.width_overridden {
-              ActionButton revertWidth(label: "Use default width", action: tools.defaultWidth)
+      }
+    }
+  }
+  e[Position] = at
+}
+
+fn edit_drag(e: entity, axis: i32, p: vec3, dx: f32, dz: f32, dy: f32, angle: f32) {
+  const t = edit_type(e)
+  const state = editor[Workbench]
+  const i = state.point
+  if e.has(Path3D) && i >= 0 {
+    mut q = edit_point(e, i)
+    if tools.shift[ActionState].down && t == River {
+      q.y = clamp(q.y + dy, -3, -0.05)
+    } else if tools.shift[ActionState].down && (t == Fence || t == Rampart) {
+      const h = e[PathPoints].points[i].height
+      const base = h > 0 ? h : reflect.get(e, t, "height").to_number()
+      adjust(tools.pointHeight, clamp(base + dy, 0.25, 7), false)
+    } else {
+      q.x = p.x
+      q.z = p.z
+    }
+    edit_path(e, i, q, 0)
+  } else if e.parent() != ground.village {
+    edit_on_host(e, p)
+  } else if e.has(Path3D) {
+    mut line = e[Path3D]
+    line.start.x += dx
+    line.start.z += dz
+    mut shifted: PathSegment3D[] = []
+    for seg in line.segments {
+      mut next = seg
+      next.end.x += dx
+      next.end.z += dz
+      shifted.push(next)
+    }
+    line.segments = shifted
+    e[Path3D] = line
+  } else if state.mode == tools.turn || axis == 4 {
+    edit_turn(e, tools.shift[ActionState].down ? round(angle * 12 / PI) * PI / 12 : angle)
+  } else if state.mode == tools.scale {
+    const scale = clamp(1 + dy * 0.25, 0.6, 1.4)
+    if t == Gable {
+      const g = e[Gable]
+      edit_resize(e, g.width * (axis == 0 || axis == 1 ? scale : 1), g.depth * (axis == 0 || axis == 3 ? scale : 1))
+      if axis == 0 || axis == 2 { e[Gable].height = max(1, g.height * scale) }
+    } else if t == Tree {
+      e[Tree].canopy = max(0.4, e[Tree].canopy * scale)
+      e[Tree].trunk = max(0.2, e[Tree].trunk * scale)
+    } else if t == Terrace || t == FlowerBed {
+      adjust(tools.width, max(0.2, reflect.get(e, t, "radius").to_number() * scale), false)
+    }
+  } else if e.has(Position) {
+    if axis <= 1 { e[Position].x += dx }
+    if axis == 2 { e[Position].y += dy }
+    if axis <= 0 || axis == 3 { e[Position].z += dz }
+  }
+}
+
+async {
+  const palette: entity[] = [tools.select, tools.house, tools.tower, tools.tree, tools.path, tools.wall,
+    tools.fence, tools.river, tools.hill, tools.door, tools.window, tools.chimney, tools.lantern, tools.ivy, tools.flowers, tools.erase]
+  const actions: entity[] = [tools.hide, tools.undo, tools.redo, tools.cancel, tools.walk, tools.project,
+    tools.move, tools.turn, tools.scale, tools.delete, tools.removeKey, tools.insert, tools.remove, tools.close,
+    tools.defaultHeight, tools.defaultWidth, tools.flatten, tools.resetWidths, tools.rotateLeft, tools.rotateRight,
+    tools.roof, tools.shape, tools.flare, tools.bays, tools.gallery, tools.storefront, tools.masonry, tools.timber,
+    tools.rendered, tools.finish, tools.doorAuto, tools.doorRound, tools.doorPointed, tools.doorFlat]
+  mut drag = false
+  mut drawing = false
+  mut changed = false
+  mut raw: vec3 = {}
+  mut axis: i32 = 0
+  mut last: vec3 = {}
+  mut angle: f32 = 0
+  mut clicked: f64 = -1
+  while true {
+    await next_frame()
+    for tool in palette {
+      if tool[ActionState].pressed {
+        edit_select(0)
+        editor[Workbench].tool = tool
+      }
+    }
+    for action in actions {
+      if action[ActionState].pressed && !(editor[Workbench].walking && (action == tools.rotateLeft || action == tools.rotateRight)) {
+        edit_button(action)
+      }
+    }
+    edit_camera()
+    const mouse = tools.paint[ActionState]
+    const state = editor[Workbench]
+    if (mouse.pressed && PickStatus[PickStatus].handler == 0) || drag {
+      const pos = Input[Input].mouse.position
+      const hit = box.picking.pick(view, pos.x, pos.y)
+      const d = -hit.origin.y / min(-0.001, hit.dir.y)
+      const p: vec3 = {hit.origin.x + d * hit.dir.x, 0, hit.origin.z + d * hit.dir.z}
+      const shift = tools.shift[ActionState].down
+      if mouse.pressed {
+        const handle = hit.entity != 0 && hit.entity.has(Handle)
+        const time = box.app.Status[box.app.Status].elapsed
+        const tool = state.tool
+        mut owner = edit_owner(hit.entity)
+        if owner == 0 { owner = edit_nearest(p) }
+        axis = handle ? hit.entity[Handle].axis : 0
+        if tool == tools.erase {
+          if owner != 0 { edit_select(owner); edit_remove(owner) }
+        } else if state.selected != 0 && state.selected.has(Path3D) && (state.insert || (owner == state.selected && time - clicked < 0.32)) {
+          edit_insert(state.selected, p)
+        } else if tool == 0 || tool == tools.select {
+          if handle {
+            editor[Workbench].point = hit.entity[Handle].point
+          } else {
+            edit_select(owner)
+          }
+          const sel = editor[Workbench].selected
+          if sel != 0 {
+            changed = false
+            if sel.has(Position) {
+              const at = sel[Position]
+              raw = {at.x, at.y, at.z}
             }
-            ActionButton uniform(label: "Reset all widths", action: tools.resetWidths)
+            drag = true
+            angle = edit_yaw(sel)
+          }
+        } else {
+          const attached = tool == tools.door || tool == tools.window || tool == tools.chimney
+          const created = edit_create(tool, hit.entity, attached ? hit.point : p)
+          drawing = created != 0 && created.has(Path3D)
+          drag = drawing
+        }
+        clicked = time
+        last = p
+      } else if drag && state.selected != 0 && mouse.down {
+        const e = state.selected
+        if drawing {
+          const n = e[Path3D].segments.count()
+          const a = edit_point(e, n - 1)
+          const delta = (p.x-a.x)*(p.x-a.x) + (p.z-a.z)*(p.z-a.z)
+          const q: vec3 = {p.x, a.y, p.z}
+          if delta > 0.001 { edit_path(e, n, q, 0) }
+          if !shift && delta > 1.44 { edit_path(e, n, {p.x + 0.02, a.y, p.z}, 1) }
+        } else {
+          const m = Input[Input].mouse
+          if m.delta.x != 0 || m.delta.y != 0 {
+            if !changed { edit_begin(e.path()); changed = true }
+            angle += m.delta.x * 0.013
+            if e.has(Gable) && axis != 2 && axis != 4 && state.mode != tools.turn && state.mode != tools.scale {
+              if axis <= 1 { raw.x += p.x - last.x }
+              if axis == 0 || axis == 3 { raw.z += p.z - last.z }
+              if shift { e[Position] = {raw.x, raw.y, raw.z} }
+              else { edit_align(e, axis, raw.x, raw.z) }
+            } else {
+              edit_drag(e, axis, e.parent() == ground.village ? p : hit.point,
+                p.x - last.x, p.z - last.z, -m.delta.y * camera[Camera].ortho_height / 800, angle)
+            }
           }
         }
+        last = p
       }
-      if wall || fence || river {
-        if state.point >= 0 && river {
-          RangeField localDepth(label: "Point depth", action: tools.pointDepth, value: state.point_height, low: 0.08, high: 1.8, step: 0.01)
-        }
-        if state.point >= 0 && !river {
-          RangeField localHeight(label: "Point height", action: tools.pointHeight, value: state.point_height, low: 0.35, high: wall ? 5.5 : 3, step: 0.01)
-        }
-        if state.profiled {
-          Options reset {
-            if state.overridden {
-              ActionButton revert(label: river ? "Use default depth" : "Use default", action: tools.defaultHeight)
-            }
-            ActionButton flatten(label: river ? "Reset all depths" : "Flatten all", action: tools.flatten)
+      if mouse.released || !mouse.down {
+        const e = state.selected
+        if drag && e != 0 && e.has(Path3D) {
+          const n = e[Path3D].segments.count()
+          const a = edit_point(e, 0)
+          const b = edit_point(e, n)
+          if n >= 3 && (drawing || state.point == 0 || state.point == n) && (a.x-b.x)*(a.x-b.x) + (a.z-b.z)*(a.z-b.z) < 0.25 {
+            edit_path(e, n, b, 2)
+            e[Path3D].closed = true
           }
         }
+        drawing = false
+        drag = false
       }
-      Options edit {
-        ActionButton insert(label: "Insert point", action: tools.insert, active: state.inserting, disabled: o.count >= 32)
-        ActionButton remove(label: "Remove point", action: tools.remove, disabled: state.point < 0 || o.count < 3)
-      }
-    }
-    if wall || fence {
-      RangeField lineWidth(label: "Width", action: tools.width, value: o.width, low: wall ? 0.22 : 0.16, high: wall ? 1.6 : 0.48, step: wall ? 0.01 : 0.05)
-      RangeField lineHeight(label: state.profiled ? "Default height" : wall ? "Wall height" : "Fence height", action: tools.height, value: o.height, low: 0.35, high: wall ? 5.5 : 3, step: 0.01)
-    }
-  }
-  if kind == SiteKind.Marker {
-    RangeField crown(label: "Canopy width", action: tools.width, value: o.width, low: 0.4, high: 9)
-    RangeField trunk(label: "Trunk height", action: tools.height, value: o.height, low: 0, high: 8)
-  }
-  if kind == SiteKind.Plateau {
-    RangeField radius(label: "Radius", action: tools.width, value: o.width, low: 1, high: 5.1)
-    RangeField rise(label: "Height", action: tools.height, value: o.height, low: 0.3, high: 2.2)
-  }
-  if kind == SiteKind.ApertureSite {
-    RangeField windowHeight(label: "Window height", action: tools.elevation, value: o.elevation, low: -1, high: 7)
-    RangeField windowWidth(label: "Window width", action: tools.width, value: o.width, low: 0.48, high: 2, step: 0.02)
-  }
-  if kind == SiteKind.RoofOpening {
-    RangeField dormer(label: "Dormer width", action: tools.width, value: o.width, low: 0.5, high: 1.55)
-  }
-  if kind == SiteKind.Portal && o.crossing == 0 {
-    Options doorStyle {
-      ActionButton autoTop(label: "Auto", action: tools.doorAuto, active: o.door_style == DoorStyle.DoorAuto)
-      ActionButton roundTop(label: "Round", action: tools.doorRound, active: o.door_style == DoorStyle.DoorRound)
-      ActionButton pointedTop(label: "Pointed", action: tools.doorPointed, active: o.door_style == DoorStyle.DoorPointed)
-      ActionButton flatTop(label: "Straight", action: tools.doorFlat, active: o.door_style == DoorStyle.DoorFlat)
-    }
-    RangeField inset(label: "Door inset", action: tools.inset, value: o.inset, low: 0, high: 0.55, step: 0.01)
-    RangeField floor(label: "Floor reference", action: tools.elevation, value: o.elevation, low: 0, high: 8)
-    RangeField doorWidth(label: "Door width", action: tools.width, value: o.width, low: 0.65, high: 2.4)
-  }
-  if o.id != 0 {
-    Options objectActions {
-      if building {
-        ActionButton finish(label: "Change finish", action: tools.finish)
-      }
-      ActionButton remove(label: "Remove", action: tools.delete)
     }
   }
 }
@@ -924,6 +1366,7 @@ hud {
   }
   view { View: {camera: hud.camera, lighting: {enabled: false}, culling: {enabled: false}} }
   guides { Position: {0, 0, -1} }
+  if !editor[Workbench].hidden {
   screen {
     Fill: {surface: window}
     Layout: {padding: {10, 10, 0, 0}}
@@ -934,24 +1377,10 @@ hud {
       Palette palette()
       DayClock time()
     }
-    if village[Selection].site.id != 0 {
+    if editor[Workbench].selected != 0 {
       Inspector inspector()
     }
   }
 }
 
-previewDressing {
-  Rule
-  Pennant { At: {source: village.preview, kind: slotPennant, emit: Flag, orient: true, stretch: false} }
-  Lamp { At: {source: village.preview, kind: slotLamp, emit: Sconce, orient: true, stretch: false} }
-  Pole { At: {source: village.preview, kind: slotPole, emit: LampPost, orient: true, stretch: false} }
-  Vine { At: {source: village.preview, kind: slotVine, emit: Climber, orient: true, stretch: true} }
-  Blossom { At: {source: village.preview, kind: slotBlossom, emit: flowers, orient: false, stretch: false} }
-  Pad { At: {source: village.preview, kind: slotPad, emit: Lily, orient: true, stretch: false} }
-}
-previewProps {
-  PickThrough
-  Position: {0, 0, 0}
-  box.terrain.Rectangle: {size: {44, 32}}
-  Area: {rule: previewDressing, seed: 31}
 }

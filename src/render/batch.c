@@ -1634,7 +1634,8 @@ static void box_draws_fill_material(
         }
 
         bool mesh = !box_draws_is_2d(b);
-        bool cutout = box_draws_scene_cutout(material.cutoff,
+        const ShapeMesh *shape = mesh ? ecs_get(it->world, it->entities[i], ShapeMesh) : NULL;
+        bool cutout = (shape && shape->cuts) || box_draws_scene_cutout(material.cutoff,
             box_draws_at(reveals, reveal_step, i), material.shape2d,
             mesh ? BOX_RENDER_FEATURE_ALPHA_CUTOUT : b->key.features);
         uint8_t blend = box_draws_scene_blend(box_draws_at(modes, mode_step, i), alpha, cutout,

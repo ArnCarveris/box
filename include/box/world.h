@@ -126,8 +126,9 @@ extern ECS_COMPONENT_DECLARE(ChunkGridGate);
 ECS_ENUM(ScatterMode, {
     ScatterJittered,     /**< One candidate per cell of a grid as large as the density asks,
                           *   jittered within it but spacing from the edges of the cell */
-    ScatterPoisson       /**< Poisson disk: candidates on a grid of spacing / sqrt(2), each
+    ScatterPoisson,      /**< Poisson disk: candidates on a grid of spacing / sqrt(2), each
                           *   kept when no candidate within spacing has a higher priority */
+    ScatterRandom
 });
 
 /** A prefab of a Scatter and how often it is picked. In script {tree, 3}. */
@@ -272,7 +273,7 @@ ECS_ENUM(PathPlaceGround, {
 });
 
 /** An item of a PathPlace. In script {wall_6, 6} or {lamp, 0, 2}. */
-ECS_STRUCT(PathPlaceItem, {
+ECS_STRUCT(PathPrefab, {
     ecs_entity_t prefab; /**< The prefab, 0 for an unused slot */
     float length;        /**< Length along the path in meters, from -length / 2 to length / 2
                           *   along the X of the prefab, needed by PathPlaceFit */
@@ -318,7 +319,7 @@ ECS_STRUCT(PathPlacePoint, {
 ECS_STRUCT(PathPlace, {
     ecs_entity_t path;   /**< Entity with a Path3D or a Path2D, 0 for this entity */
     PathPlaceMode mode;  /**< How items go along the path, default PathPlaceSpacing */
-    PathPlaceItem items[8]; /**< Items, unused slots 0 */
+    PathPrefab items[8]; /**< Items, unused slots 0 */
     ecs_entity_t joint;  /**< Prefab at the points between segments, 0 for none */
     PathPlacePoint at[16]; /**< Prefabs at chosen points, unused slots 0 */
     float spacing;       /**< Meters between items of PathPlaceSpacing, default 1; on a

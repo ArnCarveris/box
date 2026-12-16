@@ -12,6 +12,7 @@
 #define BOX_TERRAIN_H
 
 #include "types.h"
+#include "geometry.h"
 
 #ifdef BOX_TERRAIN_IMPL
 #define ECS_META_IMPL IMPL
@@ -175,21 +176,19 @@ ECS_ENUM(AreaMode, {
  * @endcode
  */
 ECS_STRUCT(TerrainArea, {
-    ecs_entity_t shape;     /**< Entity with a Path2D (x and y on x and z), Path3D (y ignored),
-                             *   Ellipse, Rectangle or TerrainPaint, placed by its transform; 0
-                             *   for this one */
-    int32_t channel;        /**< Mask of a TerrainPaint shape the coverage reads, 0 to 3 */
-    float width;            /**< Meters across a band along the outline: a road on an open path */
-    ecs_entity_t mask;      /**< Scalar texture graph node multiplied into the coverage, 0 for 1 */
-    ecs_entity_t biome;     /**< Biome the area draws */
-    int32_t priority;       /**< Order among its siblings, higher is on top */
-    float falloff;          /**< Meters across the edge over which the coverage fades, 1 when
-                             *   the component is added */
-    AreaNoise edge_noise;   /**< Makes the edge ragged */
-    float opacity;          /**< Factor of the coverage, 1 when the component is added */
-    AreaMode mode;          /**< How it composites, default AreaOver */
-    ecs_vec(ecs_entity_t) keep; /**< Materials below that show through the gaps of its biome */
-    bool keep_all;          /**< Every material below shows through its gaps */
+    ecs_entity_t shape;
+    int32_t channel;
+    float width;
+    ecs_entity_t mask;
+    ecs_entity_t biome;
+    int32_t priority;
+    float falloff;
+    AreaNoise edge_noise;
+    float opacity;
+    AreaMode mode;
+    ecs_vec(ecs_entity_t) keep;
+    bool keep_all;
+    PathSection section;
 });
 
 /** What a TerrainModifier does to the heights below it */
@@ -252,29 +251,31 @@ ECS_ENUM(TerrainModifierLimit, {
  * }
  * @endcode
  */
+ECS_STRUCT(TerrainWater, {
+    ecs_entity_t shape;
+    ecs_entity_t material;
+    TerrainModifierTarget target;
+    float height;
+    float width;
+    PathSection section;
+});
+
 ECS_STRUCT(TerrainModifier, {
-    TerrainModifierOp op;   /**< What it does, default ModifierFlatten */
-    ecs_entity_t shape;     /**< Entity with a Path2D (x and y on x and z), Path3D, Ellipse or
-                             *   Rectangle, placed by its transform; 0 for this one */
-    float width;            /**< Meters across a band along the outline: a road on an open path */
-    TerrainModifierTarget target; /**< Height of a ModifierFlatten, default TargetFixed */
-    float height;           /**< Meters added to the target, of a ModifierAdd the meters it raises,
-                             *   of a ModifierImage the factor of its source, 0 for 1 */
-    float falloff;          /**< Meters outside the shape over which the effect fades, at least a
-                             *   texel of the heights it shapes */
-    float bank;             /**< Steepest slope of the fade in degrees: widens the falloff where
-                             *   the cut or fill is deep, by at most BOX_TERRAIN_BANK_REACH; 0 for
-                             *   the falloff alone */
-    TerrainModifierLimit limit; /**< Which way a ModifierFlatten moves the ground */
-    float smooth;           /**< Of a path target the meters over which the profile along the
-                             *   path is smoothed, of a ModifierSmooth the radius of its blur */
-    ecs_entity_t source;    /**< Of a ModifierImage a texture entity, whose red spans its shape,
-                             *   or a scalar texture graph node over the world */
-    bool replace;           /**< A ModifierImage replaces the heights by its source instead of
-                             *   adding it */
-    float strength;         /**< Factor of the effect, 0..1, 1 when the component is added */
-    int32_t priority;       /**< Order among its siblings, higher applies later */
-    AreaNoise edge_noise;   /**< Makes the outline of the effect ragged */
+    TerrainModifierOp op;
+    ecs_entity_t shape;
+    float width;
+    TerrainModifierTarget target;
+    float height;
+    float falloff;
+    float bank;
+    TerrainModifierLimit limit;
+    float smooth;
+    ecs_entity_t source;
+    bool replace;
+    float strength;
+    int32_t priority;
+    AreaNoise edge_noise;
+    PathSection section;
 });
 
 /** The target heights of a TerrainModifier, written by the engine on the modifier entity, read

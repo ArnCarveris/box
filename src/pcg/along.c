@@ -841,7 +841,7 @@ done:
     *status = ctx.status;
 }
 
-void box_pcg_along(
+void box_path_place_along(
     ecs_world_t *world,
     ecs_entity_t e,
     const PathPlace *config,
