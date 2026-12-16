@@ -39,6 +39,7 @@ exits 1 when parsing, starting or the run fails.
 | `--async-loads` | `async_loads` | Headless frames don't wait for loads (timing like a window) |
 | `--fail-on-error` | `fail_on_error` | Exit 1 when any error was logged during the run |
 | `--no-audio` | `no_audio` | Open no audio output at all |
+| `--no-hot-reload` | `no_hot_reload` | Load files normally and ignore subsequent changes on disk |
 | `--gpu <value>` | - | Accepted and ignored |
 
 `App.unpaced` (ignore CPU budget) has no flag; set it from C.

@@ -1231,7 +1231,7 @@ static void BoxFileWatchPoll(
     float interval = settings ? settings->interval : BOX_FILE_WATCH_INTERVAL;
     const App *app = ecs_singleton_get(world, App);
     int32_t i;
-    if (!w || interval < 0 || (app && app->benchmark)) {
+    if (!w || interval < 0 || (app && (app->benchmark || app->no_hot_reload))) {
         goto done;
     }
 

@@ -139,6 +139,18 @@ void FileWatch_disabled(void) {
     ecs_fini(world);
 }
 
+void FileWatch_no_hot_reload_option(void) {
+    ecs_world_t *world = world_new(0);
+    char *argv[] = {"boxrun", "--no-hot-reload"};
+    test_int(box_app_parse(world, 2, argv), 0);
+
+    ecs_singleton_set(world, FileWatch, {.interval = 0});
+    ecs_progress(world, 0);
+    test_int(ecs_singleton_get(world, FileWatchStatus)->polls, 0);
+
+    ecs_fini(world);
+}
+
 void FileWatch_shared_file_counts_once(void) {
     // engine/file_watch
     ecs_world_t *world = world_new(0);

@@ -300,6 +300,8 @@ static const box_app_option_t box_app_options[] = {
         "render the gallery of design cameras, not with --camera" },
     { "no-audio", NULL, BoxAppOptionFlag, offsetof(App, no_audio), 0, 0, false, 0, NULL,
         "open no audio output" },
+    { "no-hot-reload", NULL, BoxAppOptionFlag, offsetof(App, no_hot_reload), 0, 0, false, 0,
+        NULL, "disable automatic reloading of all files" },
     { "no-texture-cache", NULL, BoxAppOptionFlag, offsetof(App, no_texture_cache), 0, 0, false,
         0, NULL, "evaluate every texture graph, don't read or write the image\n"
         "files next to the scripts" },

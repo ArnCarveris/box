@@ -94,6 +94,7 @@ ECS_STRUCT(App, {
                          *   the first frame, which computes the transforms of the scene, by
                          *   --edit */
     bool help;          /**< The usage was printed by --help or -h, the app exits with 0 */
+    bool no_hot_reload;
 });
 
 /** Frames a benchmark (App.benchmark) measures */

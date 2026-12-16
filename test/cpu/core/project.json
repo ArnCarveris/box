@@ -308,6 +308,7 @@
                 "testcases": [
                     "polls_every_frame",
                     "disabled",
+                    "no_hot_reload_option",
                     "shared_file_counts_once",
                     "new_path_stops_watching",
                     "remove_stops_watching",
