@@ -74,9 +74,9 @@ ground {
       ]}
       PathPoints: {points: [{0, 2.38}, {0, 1.67}, {0, 2.52}, {0, 2.84}, {0, 1.25}, {0, 3.3}]}
     }
-    FlowerBed flowerbed_12(seed: 12) { Position: {-2.54, 0, -2.59} }
-    FlowerBed flowerbed_13(seed: 13) { Position: {-1, 0, -2.13} }
-    FlowerBed flowerbed_14(seed: 14) { Position: {0.18, 0, -2.12} }
+    FlowerBed flowerbed_12(radius: 0.47, seed: 12) { Position: {-2.14, 2.06, -2.34} }
+    FlowerBed flowerbed_13(radius: 0.56, seed: 13) { Position: {-1.5, 2.06, -2.24} }
+    FlowerBed flowerbed_14(seed: 14) { Position: {0.16, 2.06, -2.24} }
     FlowerBed flowerbed_15(seed: 15) { Position: {2.82, 0, -1.65} }
     Terrace terrace_116(radius: 4.1, height: 2.06, finish: moss, seed: 116) { Position: {0, 0, -4.55} }
     Road road_117(width: 1.16, seed: 117) {

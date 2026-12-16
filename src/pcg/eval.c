@@ -531,10 +531,12 @@ static void box_pcg_place_point(
     float nx = n[0] * cy - n[2] * sy, nz = n[0] * sy + n[2] * cy;
     nx = nx < -1 ? -1 : nx > 1 ? 1 : nx;
     bool stretch = fitted && fit == FitStretch;
-    Position p = { x, g->y - (double)place->sink, z };
+    Position p = { x, g->y, z };
     if (prod->placement.water) {
-        p.y += box_pcg_water(ev->world, (vec3){ x, g->y, z });
+        box_pcg_water_sample(ev->world, (vec3){ x, g->y, z }, &p.y);
     }
+
+    p.y -= place->sink;
 
     Rotation r = { atan2f(nz, n[1]), yaw, asinf(-nx) };
     Scale s = { stretch ? (float)(2.0 * rect.h[0]) : scale, scale,
@@ -675,10 +677,12 @@ void box_pcg_put(
     yaw += glm_rad(glm_lerp(placement->yaw.min, placement->yaw.max, turn));
     float scale = placement->scale.max ?
         glm_lerp(placement->scale.min, placement->scale.max, size) : 1;
-    Position p = { elem->x, g.y - (double)placement->sink, elem->z };
+    Position p = { elem->x, g.y, elem->z };
     if (placement->water) {
-        p.y += box_pcg_water(ev->world, (vec3){ elem->x, g.y, elem->z });
+        box_pcg_water_sample(ev->world, (vec3){ elem->x, g.y, elem->z }, &p.y);
     }
+
+    p.y -= placement->sink;
 
     vec3 up = { 0, 1, 0 }, normal;
     glm_vec3_lerp(up, g.normal, glm_clamp(placement->align, 0, 1), normal);

@@ -352,7 +352,7 @@ float box_pcg_distance(const ecs_world_t *w, ecs_entity_t type, ecs_entity_t ski
     return pcg_nearest(w, type, skip, x, z, FLT_MAX).distance;
 }
 
-float box_pcg_water(ecs_world_t *w, vec3 position)
+float box_pcg_water_sample(ecs_world_t *w, vec3 position, double *level)
 {
     float depth = 0;
     ecs_iter_t it = ecs_each(w, TerrainWater);
@@ -385,12 +385,22 @@ float box_pcg_water(ecs_world_t *w, vec3 position)
                         break;
                     }
                 }
-                depth = fmaxf(depth, y - h);
+                if (y - h > depth) {
+                    depth = y - h;
+                    if (level) {
+                        *level = y;
+                    }
+                }
             }
             ecs_vec_fini_t(NULL, &shape.lines, pcg_line_t);
         }
     }
     return depth;
+}
+
+float box_pcg_water(ecs_world_t *w, vec3 position)
+{
+    return box_pcg_water_sample(w, position, NULL);
 }
 
 PcgHit box_pcg_raycast(ecs_world_t *w, ecs_entity_t type, vec3 from, vec3 dir)

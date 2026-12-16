@@ -24,14 +24,9 @@ static int pcg_water_clip(vec3 *input, int count, vec3 *output, int axis, float 
 
 static void pcg_water_window(const Mesh3 *mesh,
     pcg_pose_t frame,
-    const box_terrain_tile_t *tile,
-    const float *bounds,
+    const float *rect,
     Mesh3 *result)
 {
-    float half = tile->shape.size * 0.5f;
-    float x = tile->position[0], z = tile->position[2];
-    float rect[] = { fmaxf(bounds[0], x - half), fmaxf(bounds[1], z - half),
-        fminf(bounds[2], x + half), fminf(bounds[3], z + half) };
     const vec3 *v = ecs_vec_first(&mesh->vertices);
     const uint32_t *indices = ecs_vec_first(&mesh->indices);
     if (rect[0] >= rect[2] || rect[1] >= rect[3]) {
@@ -95,15 +90,22 @@ static void pcg_water_stream(ecs_world_t *w,
 {
     int n = 0;
     box_terrain_tile_t *const *tiles = ground ? box_terrain_tiles(w, ground, &n) : NULL;
-    if (!n) {
+    const Terrain *terrain = ground ? ecs_get(w, ground, Terrain) : NULL;
+    if (!terrain || (!n && terrain->extent <= 0 && terrain->extent_z <= 0)) {
         pcg_water_mesh(w, e, shape, water, mesh, 1);
         return;
     }
-    const Terrain *terrain = ecs_get(w, ground, Terrain);
     pcg_pose_t pose = pcg_pose(w, ground), frame = pcg_pose(w, shape);
     float dx = terrain->extent > 0 ? terrain->extent : FLT_MAX;
     float dz = terrain->extent_z > 0 ? terrain->extent_z : dx;
     float bounds[] = { pose.x - dx, pose.z - dz, pose.x + dx, pose.z + dz };
+    if (!n) {
+        Mesh3 source = { 0 };
+        pcg_water_mesh(w, e, shape, water, &source, 1);
+        pcg_water_window(&source, frame, bounds, mesh);
+        pcg_water_free(&source);
+        return;
+    }
     for (int level = 0; level < BOX_TERRAIN_LEVELS; level++) {
         Mesh3 source = { 0 };
         bool ready = false;
@@ -116,7 +118,11 @@ static void pcg_water_stream(ecs_world_t *w,
                 pcg_water_mesh(w, e, shape, water, &source, 1 << level);
                 ready = true;
             }
-            pcg_water_window(&source, frame, tile, bounds, mesh);
+            float half = tile->shape.size * 0.5f;
+            float x = tile->position[0], z = tile->position[2];
+            float rect[] = { fmaxf(bounds[0], x - half), fmaxf(bounds[1], z - half),
+                fminf(bounds[2], x + half), fminf(bounds[3], z + half) };
+            pcg_water_window(&source, frame, rect, mesh);
         }
         pcg_water_free(&source);
     }

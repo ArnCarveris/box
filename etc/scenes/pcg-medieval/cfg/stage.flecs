@@ -43,6 +43,8 @@ $ {
 
 shaders {
   opaque { MeshShader: {} }
+  masonry { MeshShader: {vertex_colors: true, alpha_cutout: true} }
+  stone_runs { MeshShader: {vertex_colors: true, surfaces: true, alpha_cutout: true} }
   surface { MeshShader: {surfaces: true} }
   detail { MeshShader: {alpha_cutout: true} }
   section { MeshShader: {surfaces: true, alpha_cutout: true} }

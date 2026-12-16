@@ -48,6 +48,8 @@ $ {
 
 shaders {
   opaque { MeshShader: {} }
+  masonry { MeshShader: {vertex_colors: true, alpha_cutout: true} }
+  stone_runs { MeshShader: {vertex_colors: true, surfaces: true, alpha_cutout: true} }
   water { MeshShader: {water: true} }
 }
 
@@ -1410,7 +1412,8 @@ template Chimney : parent Gable {
       Position: {0, tall / 2, 0}
       Box: {w, tall, w}
       Rgb: brick
-      Courses: {pattern: CoursesBrick, stone: brick, height: 0.09, length: 0.26, joint: 0.01, shade: 0.12, seed: id}
+      Courses: {pattern: CoursesBrick, stone: brick, infill: f.stone, height: 0.16, length: 0.31,
+        relief: 0.038, joint: 0.009, bevel: 0.014, jitter: 0.13, shade: 0.24, seed: id}
       Cutout: {mode: CutSolid}
     }
     cap {
@@ -1492,10 +1495,10 @@ prefab unit_outline {
 prefab unit_section { Profile2D: {outer: unit_outline} }
 
 prefab string_outline {
-  Path2D: {start: {-0.5, 0.29}, closed: true, segments: [
-    {kind: PathLine, end: {0.5, 0.29}},
-    {kind: PathLine, end: {0.5, 0.19}},
-    {kind: PathLine, end: {-0.5, 0.19}}
+  Path2D: {start: {-0.5, 0.33}, closed: true, segments: [
+    {kind: PathLine, end: {0.5, 0.33}},
+    {kind: PathLine, end: {0.5, 0.15}},
+    {kind: PathLine, end: {-0.5, 0.15}}
   ]}
 }
 prefab string_section { Profile2D: {outer: string_outline} }
@@ -1567,19 +1570,20 @@ template WallRun : pcg.Span, parent Rampart {
 }
 
 template RubbleRun : WallRun {
-  Courses: {pattern: CoursesRubble, stone: f.stone, infill: f.trim, height: 0.25, length: 0.74, jitter: 0.6,
-    relief: 0.085, bevel: 0.14, seed: seed}
+  const f = finish[Finish]
+  Courses: {pattern: CoursesRubble, stone: f.stone, infill: f.trim, height: 0.25, length: 0.51, jitter: 0.6,
+    relief: 0.085, bevel: 0.043, shade: 0.36, joint: 0.006, seed: seed}
 }
 
 template PlainRun : WallRun {
-  Courses: {pattern: CoursesAshlar, stone: f.stone, infill: f.stone, height: 0.35, length: 0.65, jitter: 0.25,
+  Courses: {pattern: CoursesAshlar, stone: f.stone, infill: f.stone, height: 0.35, length: 0.65, jitter: 0.075,
     relief: 0.082, bevel: 0.026, joint: 0.012, shade: 0.24, seed: seed}
   coping {
     Sweep: {profile: unit_section, scale: {width + 0.14, 0.146}, section: SectionOffset,
       rings: max(3, ceil(length / 0.065))}
     Rgb: f.trim
-    Courses: {pattern: CoursesAshlar, stone: f.trim, infill: f.trim, height: 0.146, length: 0.52, joint: 0.012,
-      shade: 0.12, seed: seed + 1}
+    Courses: {pattern: CoursesAshlar, stone: f.stone, infill: f.stone, height: 0.146, length: 0.52, joint: 0.009,
+      relief: 0.032, bevel: 0.014, shade: 0.16, seed: seed + 1}
   }
 }
 
@@ -1588,15 +1592,21 @@ template CastleRun : PlainRun {
     Position: {0, 0.19, 0}
     Sweep: {profile: unit_section, scale: {width + 0.25, 0.38}, section: SectionUniform}
     Rgb: f.stone
+    Courses: {pattern: CoursesAshlar, stone: f.stone, height: 0.38, length: 0.68, joint: 0.009,
+      relief: 0.028, bevel: 0.012, shade: 0.15, seed: seed + 2}
   }
   band {
     Position: {0, 0.38, 0}
     Sweep: {profile: unit_section, scale: {width + 0.12, 0.1}, section: SectionUniform}
     Rgb: f.trim
+    Courses: {pattern: CoursesAshlar, stone: f.trim, height: 0.1, length: 0.64, joint: 0.009,
+      relief: 0.028, bevel: 0.012, shade: 0.15, seed: seed + 3}
   }
   string_course {
-    Sweep: {profile: string_section, scale: {width + 0.1, 1}, section: SectionOffset}
+    Sweep: {profile: string_section, scale: {width + 0.14, 1}, section: SectionOffset}
     Rgb: f.trim
+    Courses: {pattern: CoursesAshlar, stone: f.trim, height: 0.18, length: 0.58, joint: 0.009,
+      relief: 0.028, bevel: 0.012, shade: 0.15, seed: seed + 4}
   }
   pcg.Rule parts {
     merlons { pcg.Along: {mode: AlongSpacing, spacing: 1.14, items: [{Merlon(finish: finish, thickness: width), 0, 1}]} }

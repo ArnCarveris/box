@@ -22,6 +22,7 @@ void box_pcg_model_import(ecs_world_t *world);
 bool box_pcg_derived(const ecs_world_t *world, ecs_entity_t type, ecs_entity_t base);
 void box_pcg_instantiate(ecs_world_t *world, ecs_entity_t e, ecs_entity_t type,
     ecs_value_t value, ecs_entity_t interface, const void *args);
+float box_pcg_water_sample(ecs_world_t *world, vec3 position, double *level);
 float box_pcg_distance(const ecs_world_t *world, ecs_entity_t type, ecs_entity_t skip,
     float x, float z);
 

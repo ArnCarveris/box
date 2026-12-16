@@ -97,8 +97,11 @@ static void primitive_shell(const box_shape_input_t *in, const box_shape_key_t *
             box_roof_edge(roof, i, &edge);
         }
         float cuts[] = { 0, edge.peak_from / len, edge.peak_to / len, 1 };
-        for (int k = 0; k < 3; k++) {
-            float u = cuts[k], v = cuts[k + 1];
+        int steps = roof && !s->round && (roof->sag || roof->flare) ? 8 : 1;
+        for (int k = 0; k < 3 * steps; k++) {
+            int part = k / steps;
+            float interval = (cuts[part + 1] - cuts[part]) / steps;
+            float u = cuts[part] + (k % steps) * interval, v = u + interval;
             if (v - u < 1e-6f) {
                 continue;
             }
@@ -190,41 +193,73 @@ static void primitive_branch(box_mesh_t *m, vec3 a, vec3 b, float r, rgb color)
     }
 }
 
+static float primitive_leaf_rand(int i, int j)
+{
+    double v = sin(i * 127.1 + j * 311.7) * 43758.5453123;
+    return (float)(v - floor(v));
+}
+
 static void primitive_foliage(
     const box_shape_input_t *in, const box_shape_key_t *key, box_mesh_t *m)
 {
     const Foliage *f = in->value;
     int n = glm_clamp(f->lobes, 1, 64);
-    int leaves = glm_clamp(f->density * f->radius * f->radius / n, 6, 512);
-    float r = f->radius, h = f->trunk, stem = f->trunk_radius;
+    float r = f->radius, h = f->trunk;
+    vec3 crown = { 0, h, 0 };
     (void)key;
-    primitive_branch(m, (vec3){ 0 }, (vec3){ 0, h, 0 }, stem, f->wood);
+    if (r <= 0) {
+        return;
+    }
+    if (h > 0) {
+        primitive_branch(m, (vec3){ 0 }, crown, f->trunk_radius, f->wood);
+    }
     for (int i = 0; i < n; i++) {
-        float a = i * 2.399963f, v = 1 - 2 * (i + 0.5f) / n, l = sqrtf(1 - v * v) * r * 0.61f;
-        vec3 center = { l * cosf(a), h + v * r * 0.58f, l * sinf(a) };
-        primitive_branch(m, (vec3){ 0, h * 0.52f, 0 }, center, stem * 0.38f, f->wood);
-        for (int j = 0; j < leaves; j++) {
-            int seed = f->seed + i * 71;
-            float t = primitive_rand(seed, j) * 2 * GLM_PI,
-                  y = primitive_rand(seed, j + leaves) * 2 - 1;
-            float xz = sqrtf(1 - y * y),
-                  rad = r * (0.2f + 0.32f * primitive_rand(seed, j + 2 * leaves));
-            vec3 normal = { cosf(t) * xz, y, sinf(t) * xz };
-            vec3 p, u = { sinf(t), 0, -cosf(t) }, b;
-            glm_vec3_scale(normal, rad, p);
+        float a = i * 2.39996f + f->seed, level = (float)i / n;
+        float radius = r * (0.49f + 0.27f * primitive_leaf_rand(f->seed, i));
+        float reach = (0.6f - 0.42f * level) * r;
+        vec3 center = { reach * cosf(a), h + r * (level - 0.51f) * 1.08f, reach * sinf(a) };
+        if (h > 0) {
+            primitive_branch(m, (vec3){ 0, h * 0.6f, 0 }, center, radius * 0.06f, f->wood);
+        }
+        int count = glm_clamp(radius * radius * f->density, 40, 560);
+        for (int j = 0; j < count; j++) {
+            int k = (int)((uint32_t)f->seed + i * 31 + j);
+            float y = 2 * (j + 0.5f) / count - 1, xz = sqrtf(1 - y * y);
+            float angle = j * 2.39996f + i, c = cosf(angle), s = sinf(angle);
+            vec3 normal = { c * xz, y, s * xz }, p, smooth;
+            glm_vec3_scale(normal, radius * (0.78f + 0.22f * primitive_leaf_rand(j, k)), p);
             glm_vec3_add(p, center, p);
-            glm_vec3_cross(normal, u, b);
-            glm_vec3_scale(u, f->leaf[0], u);
-            glm_vec3_scale(b, f->leaf[1], b);
-            vec3 A, B, C, D;
-            glm_vec3_sub(p, u, A);
-            glm_vec3_sub(p, b, B);
-            glm_vec3_add(p, u, C);
-            glm_vec3_add(p, b, D);
-            rgb color =
-                primitive_rand(seed, j + 3 * leaves) < f->accent_chance ? f->accent : f->leaves;
-            primitive_face(m, A, B, C, D, color);
-            primitive_face(m, D, C, B, A, color);
+            float tilt = primitive_leaf_rand(f->seed, k), bend = primitive_leaf_rand(k, f->seed) - 0.5f;
+            vec3 u = { -s, tilt - 0.5f, c };
+            vec3 v = { normal[0] - s * bend, y + 0.58f, normal[2] + c * bend };
+            glm_vec3_scale_as(u, radius * f->leaf[0] * (0.7f + 0.5f * tilt), u);
+            glm_vec3_scale_as(v, radius * f->leaf[1], v);
+            vec3 start, end, left, right, a1, a2, b1, b2;
+            glm_vec3_scale(v, -0.54f, start);
+            glm_vec3_add(start, p, start);
+            glm_vec3_add(p, v, end);
+            glm_vec3_sub(p, u, left);
+            glm_vec3_add(p, u, right);
+            glm_vec3_lerp(right, start, 0.24f, a1);
+            glm_vec3_lerp(right, end, 0.42f, a2);
+            glm_vec3_lerp(left, start, 0.24f, b1);
+            glm_vec3_lerp(left, end, 0.42f, b2);
+            rgb color = primitive_leaf_rand(k, 1) < f->accent_chance ? f->accent : f->leaves;
+            float shade = 0.78f + 0.29f * level + 0.24f * primitive_leaf_rand(k, i);
+            color.r = glm_min(255, color.r * shade);
+            color.g = glm_min(255, color.g * shade);
+            color.b = glm_min(255, color.b * shade);
+            int first = m->vertex_count;
+            primitive_face(m, start, a1, a2, end, color);
+            primitive_face(m, start, end, b2, b1, color);
+            glm_vec3_sub(p, crown, smooth);
+            glm_vec3_scale(smooth, 0.75f / r, smooth);
+            glm_vec3_add(smooth, normal, smooth);
+            smooth[1] += 0.35f;
+            glm_vec3_normalize(smooth);
+            for (int t = first; t < m->vertex_count; t++) {
+                glm_vec3_copy(smooth, m->vertices[t].normal);
+            }
         }
     }
 }

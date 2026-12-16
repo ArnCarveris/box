@@ -41,6 +41,7 @@
                     "cutout_retarget",
                     "projected_mesh",
                     "divide_and_update",
+                    "divide_rotated_parent",
                     "nested_templates",
                     "script_editor"
                 ]

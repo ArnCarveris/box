@@ -9,7 +9,6 @@
 
 #include "command.h"
 #include "../app/watch.h"
-#include "../app/script_load.inl"
 #include <string.h>
 
 /** Folder of the scripts that define commands, relative to the working directory or an ancestor */
@@ -74,7 +73,7 @@ static ecs_entity_t box_command_script_load(
             result = 0;
         }
     } else {
-        result = box_script_load_file(world, result, path);
+        result = ecs_script(world, { .entity = result, .filename = path });
     }
 
     ecs_set_scope(world, scope);

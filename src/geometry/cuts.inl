@@ -168,6 +168,14 @@ static int box_cut_record(ecs_world_t *w, ecs_entity_t shape, const Cutout *cut,
         v[7][2] = roof ? roof->form : 0;
         v[7][3] = n;
         const PlanPoint *p = ecs_vec_first(fp);
+        if (kind == 8 && shell && mesh->colors) {
+            glm_vec3_zero(center);
+            glm_vec3_zero(size);
+            for (int i = 0; i < n; i++) {
+                size[0] = fmaxf(size[0], fabsf(p[i].x));
+                size[2] = fmaxf(size[2], fabsf(p[i].z));
+            }
+        }
         for (int i = 0; i < n; i++) {
             int j = (i + 1) % n;
             glm_vec4_copy((vec4){ p[i].x, p[i].z, p[j].x, p[j].z }, v[i + 8]);
@@ -175,6 +183,10 @@ static int box_cut_record(ecs_world_t *w, ecs_entity_t shape, const Cutout *cut,
         float h = v[5][3] + v[6][3] * fmaxf(size[0], size[2]);
         size[1] = h * 0.5f;
         center[1] = size[1];
+    } else if (mesh->colors && ecs_has(w, shape, Box)) {
+        const Box *box = ecs_get(w, shape, Box);
+        glm_vec3_zero(center);
+        glm_vec3_copy((vec3){box->x * 0.5f, box->y * 0.5f, box->z * 0.5f}, size);
     }
     if (!kind && !frame && !arch && !panel && !ecs_has(w, shape, Box)) {
         kind = 9;
@@ -247,6 +259,9 @@ static void box_cut_detail(const ecs_world_t *w, ecs_entity_t e, vec4 *v)
 {
     const Courses *c = ecs_get(w, e, Courses);
     const Tiles *t = ecs_get(w, e, Tiles);
+    if (c && box_courses_baked(w, e)) {
+        c = NULL;
+    }
     const Cutout *cut = ecs_get(w, e, Cutout);
     v[0][3] = cut && cut->hidden;
     if (c || t) {
@@ -255,7 +270,7 @@ static void box_cut_detail(const ecs_world_t *w, ecs_entity_t e, vec4 *v)
     }
     if (c) {
         v[0][1] = 1 + c->pattern;
-        v[0][2] = c->seed;
+        v[0][2] = (uint32_t)c->seed % 65521u;
         box_cut_color(v[4], c->stone);
         box_cut_color(v[5], c->infill);
         box_cut_color(v[6], c->frame);
@@ -263,9 +278,22 @@ static void box_cut_detail(const ecs_world_t *w, ecs_entity_t e, vec4 *v)
         glm_vec4_copy((vec4){ c->height, c->length, c->jitter, c->relief }, v[8]);
         glm_vec4_copy((vec4){ c->bevel, c->joint, c->shade, c->keep }, v[9]);
         glm_vec4_copy((vec4){ c->spacing, c->brace, c->floors, c->margin }, v[10]);
+        const Shell *shell = ecs_get(w, e, Shell);
+        if (shell) {
+            v[4][3] = shell->height;
+            const PlanPoint *points = ecs_vec_first(&shell->footprint);
+            for (int i = 0; i < ecs_vec_count(&shell->footprint); i++) {
+                v[5][3] = fmaxf(v[5][3], fabsf(points[i].x));
+                v[6][3] = fmaxf(v[6][3], fabsf(points[i].z));
+            }
+        }
     } else if (t) {
         v[0][1] = 7 + t->pattern;
-        v[0][2] = t->seed;
+        v[0][2] = (uint32_t)t->seed % 65521u;
+        const Roof *roof = ecs_get(w, e, Roof);
+        if (roof && roof->round) {
+            v[10][0] = cosf(roof->pitch);
+        }
         box_cut_color(v[4], t->color);
         box_cut_color(v[7], t->accent);
         glm_vec4_copy((vec4){ t->size[0], t->size[1], t->jitter, t->lift }, v[8]);
@@ -344,6 +372,35 @@ static void box_cuts_changed(ecs_iter_t *it)
     table->dirty = true;
 }
 
+static void box_cut_bins(ecs_vec_t *data, int at, int count)
+{
+    if (count < 5) {
+        return;
+    }
+    int groups = (count + 23) / 24;
+    vec4 *bins = box_cut_append(data, 2 + groups * 16);
+    const vec4 *bounds = (const vec4 *)ecs_vec_first(data) + at + 11;
+    for (int axis = 0; axis < 3; axis++) {
+        float lo = bounds[0][axis], hi = bounds[1][axis];
+        for (int i = 1; i < count; i++) {
+            lo = fminf(lo, bounds[i * 2][axis]);
+            hi = fmaxf(hi, bounds[i * 2 + 1][axis]);
+        }
+        float scale = 16 / fmaxf(0.001f, hi - lo);
+        bins[0][axis] = lo;
+        bins[1][axis] = scale;
+        for (int i = 0; i < count; i++) {
+            float a = (bounds[i * 2][axis] - lo) * scale;
+            float b = (bounds[i * 2 + 1][axis] - lo) * scale;
+            int first = glm_clamp(a - 0.001f, 0, 15);
+            int last = glm_clamp(b + 0.001f, 0, 15);
+            for (int k = first; k <= last; k++) {
+                bins[2 + i / 24 * 16 + k][axis] += 1u << (i % 24);
+            }
+        }
+    }
+}
+
 static void box_cuts_update(ecs_iter_t *it)
 {
     ecs_world_t *w = it->world;
@@ -360,6 +417,9 @@ static void box_cuts_update(ecs_iter_t *it)
             for (int i = 0; i < q.count; i++) {
                 ecs_entity_t e = q.entities[i];
                 if (ecs_has_id(w, e, EcsPrefab) || ecs_has_id(w, e, EcsDisabled)) {
+                    continue;
+                }
+                if (t == 2 && box_courses_baked(w, e)) {
                     continue;
                 }
                 const Cutout *cut = t ? NULL : ecs_get(w, e, Cutout);
@@ -472,6 +532,7 @@ static void box_cuts_update(ecs_iter_t *it)
             }
         }
         ((vec4 *)ecs_vec_first(&table->data))[at][0] = count;
+        box_cut_bins(&table->data, at, count);
         ShapeMesh *shape = ecs_get_mut(w, e, ShapeMesh);
         if (shape && shape->cuts != at) {
             shape->cuts = at;

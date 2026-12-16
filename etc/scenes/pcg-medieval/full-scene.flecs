@@ -33,9 +33,10 @@ field {
   }
 }
 
+edge_bounds { Rectangle: {size: {63.6, 43.6}} }
+bank_bounds { Rectangle: {size: {63.8, 43.8}} }
 meadow_tufts {
   box.terrain.Rectangle: {size: {63.2, 43.1}}
-  pcg.Area: {rule: tufts, seed: 11}
 }
 
 camera {

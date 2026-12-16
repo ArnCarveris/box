@@ -61,9 +61,12 @@ typedef struct box_shape_t {
 /** Storage for a key of any registered size, with the surface of a baked mesh after it */
 typedef union box_shape_key_buf_t {
     box_shape_key_t key;                 /**< The key */
-    char bytes[BOX_SHAPE_KEY_SIZE_MAX + 20 * ECS_SIZEOF(vec4)]; /**< Room for the largest key and
+    char bytes[BOX_SHAPE_KEY_SIZE_MAX + 20 * ECS_SIZEOF(vec4) +
+        ECS_SIZEOF(Courses) + ECS_SIZEOF(Box)]; /**< Room for the largest key and
                                           *   the surface vectors of a baked mesh */
 } box_shape_key_buf_t;
+
+#include "course_types.inl"
 
 /** Mesh and instance scale an entity's shape resolved to; holds a reference to the mesh */
 typedef struct ShapeMesh {
@@ -178,7 +181,7 @@ uint32_t box_mesh_cache_acquire(
 uint32_t box_mesh_cache_acquire_surface(
     box_mesh_cache_t *cache,
     const box_shape_t *shape,
-    const void *value,
+    box_shape_value_t value,
     box_surface_data_t *surface,
     vec3 min,
     vec3 max);

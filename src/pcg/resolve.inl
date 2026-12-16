@@ -405,11 +405,12 @@ static void pcg_claims(ecs_world_t *w)
                     continue;
                 }
                 pcg_pose_t q = pcg_local(b->pose, x->pose);
-                if (!step && c->merge > 0 && b->c.merge > 0 && fabsf(q.y) < c->merge &&
+                float center = q.x + x->slide;
+                if (c->merge > 0 && b->c.merge > 0 && fabsf(q.y) < c->merge &&
                     fabsf(q.yaw) < 0.02f &&
-                    fabsf(q.x) < (b->result.width + x->result.width) / 2 + c->merge) {
-                    float lo = fminf(b->slide - b->result.width / 2, q.x - x->result.width / 2);
-                    float hi = fmaxf(b->slide + b->result.width / 2, q.x + x->result.width / 2);
+                    fabsf(center - b->slide) < (b->result.width + x->result.width) / 2 + c->merge) {
+                    float lo = fminf(b->slide - b->result.width / 2, center - x->result.width / 2);
+                    float hi = fmaxf(b->slide + b->result.width / 2, center + x->result.width / 2);
                     b->result.width = hi - lo;
                     b->slide = (hi + lo) / 2;
                     c->slide = 0;

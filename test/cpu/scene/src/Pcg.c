@@ -15,7 +15,6 @@
 #include "texture.h"
 #include "terrain.h"
 #include "../geometry/mesh_cache.h"
-#include "../app/script_load.inl"
 #include "render.h"
 #include <box_render_null.h>
 
@@ -819,7 +818,7 @@ void Pcg_cutout_retarget(void) {
 void Pcg_nested_templates(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    char *code = box_template_expand(
+    const char *code =
         "using box.world\nusing box.geometry\n"
         "template Left {\n"
         "  prop size: f32 = 2\n"
@@ -833,10 +832,8 @@ void Pcg_nested_templates(void) {
         "  template part : pcg.Claimed { Box: {width, height, 4} }\n"
         "  pcg.Claim: {size: {3, 3, 1}, force: true, emit: part}\n"
         "}\n"
-        "Left first(size: 5)\nRight second()\n");
-    test_assert(code != NULL);
+        "Left first(size: 5)\nRight second()\n";
     test_int(ecs_script_run(world, "scoped", code, NULL), 0);
-    ecs_os_free(code);
     ecs_progress(world, 0);
     test_uint(ecs_lookup(world, "part"), 0);
     ecs_entity_t a = ecs_lookup(world, "first.out_0000000000000001");
@@ -859,7 +856,9 @@ void Pcg_script_editor(void) {
     app->unpaced = true;
     ecs_singleton_modified(world, App);
     char *path = box_app_locate("etc/scenes/pcg-medieval/autumn-square.flecs");
-    ecs_entity_t scene = box_script_load_file(world, ecs_entity(world, {.name = "study"}), path);
+    ecs_entity_t scene = ecs_script(world, {
+        .entity = ecs_entity(world, {.name = "study"}), .filename = path
+    });
     ecs_os_free(path);
     test_assert(ecs_get(world, scene, EcsScript)->error == NULL);
     ecs_progress(world, 0);
@@ -977,5 +976,47 @@ void Pcg_divide_and_update(void) {
     test_assert(ecs_is_alive(world, first));
     test_flt(ecs_get(world, first, Box)->y, 5);
     test_int(ecs_count_id(world, interval), 3);
+    ecs_fini(world);
+}
+
+void Pcg_divide_rotated_parent(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, "rotated",
+        "using box.world\nusing box.geometry\nusing box.transform\n"
+        "template LineBand : pcg.Span {}\n"
+        "template Pillar : pcg.Socket {}\n"
+        "template Interval : pcg.Span {}\n"
+        "pcg.Rule Repeat { pcg.Along: {mode: AlongDivide, spacing: 1,"
+        " items: [{Pillar, 0, 1}], segment: Interval} }\n"
+        "block { Position: {10, 0, 5}; Rotation: {0, 1.5707963, 0}\n"
+        " LineBand band(width: 0.2) {\n"
+        "  Path3D: {start: {1, 0, 2}, segments: [{kind: Line, end: {3, 0, 2}}]}\n"
+        "  pcg.Area: {rule: Repeat}\n }\n}\n", NULL), 0);
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    ecs_entity_t pillar = ecs_lookup(world, "Pillar");
+    ecs_entity_t interval = ecs_lookup(world, "Interval");
+    test_int(ecs_count_id(world, pillar), 3);
+    test_int(ecs_count_id(world, interval), 2);
+    ecs_iter_t it = ecs_each_id(world, pillar);
+    while (ecs_each_next(&it)) {
+        for (int i = 0; i < it.count; i ++) {
+            const Position *p = ecs_get(world, it.entities[i], Position);
+            const PcgSocket *socket = ecs_get_id(world, it.entities[i], pillar);
+            test_assert(fabs(p->x - (1 + socket->index)) < 0.001f);
+            test_assert(fabs(p->z - 2) < 0.001f);
+        }
+    }
+    it = ecs_each_id(world, interval);
+    while (ecs_each_next(&it)) {
+        for (int i = 0; i < it.count; i ++) {
+            ecs_entity_t e = it.entities[i];
+            const Rotation *r = ecs_get(world, e, Rotation);
+            test_assert(fabsf(sinf(r->y)) < 0.001f);
+            test_assert(cosf(r->y) > 0);
+            test_assert(fabsf(box_pcg_section(world, e, 1).position[0] - 1) < 0.001f);
+        }
+    }
     ecs_fini(world);
 }

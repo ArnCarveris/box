@@ -6,7 +6,9 @@
  */
 
 #include "pcg.h"
+#include "../terrain/tileset.h"
 #include <inttypes.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -303,6 +305,16 @@ int32_t box_pcg_named_apply(
 {
     const box_pcg_placement_t *src = ecs_vec_first_t(placements, box_pcg_placement_t);
     int32_t i, k, count = ecs_vec_count(placements), result = 0;
+    float yaw = 0;
+    double c = 1, s = 0;
+    if (count) {
+        WorldTransform t;
+        box_terrain_transform(world, owner, &t);
+        yaw = atan2f(-t.basis[0][2], t.basis[0][0]);
+        c = cos(yaw);
+        s = sin(yaw);
+    }
+
     for (i = 0; i < count; i ++) {
         const box_pcg_placement_t *pl = &src[i];
         char buf[32];
@@ -349,8 +361,11 @@ int32_t box_pcg_named_apply(
             }
         }
 
-        Position p = { pl->p.x - offset[0], pl->p.y - offset[1], pl->p.z - offset[2] };
-        box_pcg_pose(world, child, &p, &pl->r, &pl->s);
+        double x = pl->p.x - offset[0], z = pl->p.z - offset[2];
+        Position p = { c * x - s * z, pl->p.y - offset[1], s * x + c * z };
+        Rotation r = pl->r;
+        r.y -= yaw;
+        box_pcg_pose(world, child, &p, &r, &pl->s);
         if (!prefab) {
             box_pcg_place_value(world, child, pl);
         }

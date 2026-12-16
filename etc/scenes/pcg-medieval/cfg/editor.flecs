@@ -21,7 +21,7 @@ struct Workbench(tool: entity, selected: entity, mode: entity, point: i32, inser
 struct Handle(axis: i32, point: i32)
 
 ground { village {} }
-editor { Workbench: {point: -1, hidden: box.app.App[box.app.App].headless} }
+editor { Workbench: {point: -1} }
 
 fn edit_type(e: entity) -> entity {
   mut result: entity = 0

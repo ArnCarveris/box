@@ -86,12 +86,30 @@ fn cut_discard(offset: u32, world: vec3f) -> bool {
     let at = offset + u32(cut_data[0].x);
     let h = cut_data[at];
     if (h.w > 0.0) { return true; }
-    for (var k = 0u; k < u32(h.x); k++) {
-        let i = at+11u+2u*k;
-        let lo = cut_data[i];
-        let hi = cut_data[i+1u];
-        if (all(world >= lo.xyz) && all(world <= hi.xyz)) {
-            if (cut_inside(u32(cut_data[0].x)+u32(lo.w),world)) { return true; }
+    let count = u32(h.x);
+    let bins = at + 11u + 2u * count;
+    var cell = vec3u(0u);
+    if (count >= 5u) {
+        let q = (world - cut_data[bins].xyz) * cut_data[bins + 1u].xyz;
+        cell = vec3u(clamp(q, vec3f(0.0), vec3f(15.0)));
+    }
+    for (var start = 0u; start < count; start += 24u) {
+        var mask: u32;
+        if (count >= 5u) {
+            let row = bins + 2u + (start / 24u) * 16u;
+            mask = u32(cut_data[row + cell.x].x) & u32(cut_data[row + cell.y].y)
+                & u32(cut_data[row + cell.z].z);
+        } else {
+            mask = (1u << count) - 1u;
+        }
+        while (mask != 0u) {
+            let i = at + 11u + 2u * (start + firstTrailingBit(mask));
+            let lo = cut_data[i];
+            let hi = cut_data[i + 1u];
+            if (all(world >= lo.xyz) && all(world <= hi.xyz)) {
+                if (cut_inside(u32(cut_data[0].x) + u32(lo.w), world)) { return true; }
+            }
+            mask &= mask - 1u;
         }
     }
     return false;

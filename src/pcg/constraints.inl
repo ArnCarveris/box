@@ -169,7 +169,8 @@ static bool pcg_avoids(ecs_world_t *w, pcg_claim_t *x, const ecs_vec_t *bounds)
             pcg_pose_t at = pcg_transform(p, (pcg_pose_t){ .x = half * j });
             PcgNear q = pcg_near_shape(w, s, at.x, at.z);
             if (q.distance < c->size[2] / 2 &&
-                (s->path || (p.y + c->size[1] / 2 > q.bottom && p.y - c->size[1] / 2 < q.top))) {
+                (s->path || (p.y + c->size[1] / 2 > q.bottom &&
+                 p.y - c->size[1] / 2 < q.top + pcg_roof_surface(w, s->e, at.x, at.z)))) {
                 return false;
             }
         }

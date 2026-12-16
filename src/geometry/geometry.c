@@ -8,7 +8,8 @@
 #include "paths.h"
 #include <math.h>
 #include "primitives.inl"
-#include "cuts.inl"
+static const Courses *box_shape_courses(
+    const ecs_world_t *w, ecs_entity_t e, const box_shape_t *shape);
 
 ECS_COMPONENT_DECLARE(ShapeMesh);
 ECS_COMPONENT_DECLARE(ShapeSurface);
@@ -122,9 +123,22 @@ static bool box_shape_has_surface(
  */
 static void box_shape_resolve_value(
     const box_shape_t *shape,
-    const void *value,
+    box_shape_value_t value,
     box_shape_resolved_t *resolved)
 {
+    Sweep sweep;
+    if (shape->desc.component == ecs_id(Sweep) && !((const Sweep*)value.ptr)->path) {
+        sweep = *(const Sweep*)value.ptr;
+        for (ecs_entity_t e = value.entity; e; e = ecs_get_parent(shape->world, e)) {
+            if (ecs_has(shape->world, e, Path3D)) {
+                sweep.path = e;
+                break;
+            }
+        }
+
+        value.ptr = &sweep;
+    }
+
     *resolved = (box_shape_resolved_t){0};
     ShapeSurface *surface = &resolved->surface;
     resolved->mesh.mesh = box_mesh_cache_acquire_surface(shape->cache, shape, value,
@@ -139,7 +153,7 @@ static void box_shape_resolve_value(
 
     if (shape->desc.scale) {
         shape->desc.scale(&(box_shape_input_t){
-            .world = shape->world, .value = value, .ctx = shape->desc.ctx
+            .world = shape->world, .value = value.ptr, .ctx = shape->desc.ctx
         }, resolved->mesh.scale);
     }
 }
@@ -169,7 +183,8 @@ static void box_shape_resolve(
     }
 
     for (int32_t i = 0; i < it->count; i ++) {
-        if (shared && shared->mesh) {
+        const Courses *courses = box_shape_courses(it->world, it->entities[i], shape);
+        if (shared && shared->mesh && !courses) {
             box_mesh_cache_keep(shape->cache, shared->mesh);
             resolved[i] = (box_shape_resolved_t){.mesh = *shared};
             if (shared_surface) {
@@ -177,20 +192,8 @@ static void box_shape_resolve(
             }
         } else {
             const void *value = ECS_ELEM(values, shape->size, self ? i : 0);
-            Sweep sweep;
-            if (shape->desc.component == ecs_id(Sweep) && !((const Sweep*)value)->path) {
-                sweep = *(const Sweep*)value;
-                for (ecs_entity_t e = it->entities[i]; e; e = ecs_get_parent(it->world, e)) {
-                    if (ecs_has(it->world, e, Path3D)) {
-                        sweep.path = e;
-                        break;
-                    }
-                }
-
-                value = &sweep;
-            }
-
-            box_shape_resolve_value(shape, value, &resolved[i]);
+            box_shape_resolve_value(shape,
+                (box_shape_value_t){value, courses, it->entities[i]}, &resolved[i]);
         }
     }
 }
@@ -284,9 +287,13 @@ void box_shape_apply(
     const void *value)
 {
     box_shape_resolved_t resolved;
-    box_shape_resolve_value(shape, value, &resolved);
+    const Courses *courses = box_shape_courses(world, e, shape);
+    box_shape_resolve_value(shape, (box_shape_value_t){value, courses, e}, &resolved);
     box_shape_write(world, stage, shape, e, &resolved);
 }
+
+#include "courses.inl"
+#include "cuts.inl"
 
 /** Resolve an entity with a host shape and a Bevel: the bevel mesh, or the plain host mesh
  * when the Bevel rounds no edge of the host so that the entity shares the batches of plain
@@ -801,6 +808,12 @@ void BoxGeometryImport(
     box_geometry_architecture_init(world);
     box_geometry_roof_init(world);
     primitive_import(world);
+    ecs_observer(world, {
+        .query.terms = {{ .id = ecs_id(Courses) }},
+        .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
+        .events = { EcsOnSet, EcsOnRemove },
+        .callback = box_courses_changed
+    });
     box_cut_import(world);
     box_geometry_shapes2d_init(world);
     box_geometry_validation_init(world);

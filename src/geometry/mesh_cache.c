@@ -249,18 +249,28 @@ static uint32_t box_mesh_cache_insert(
     box_mesh_cache_t *cache,
     const box_shape_t *shape,
     const box_shape_input_t *in,
-    const box_shape_key_t *key,
+    box_mesh_key_t key,
     const box_surface_data_t *surface)
 {
     ecs_size_t key_size = shape->desc.key_size +
         (surface ? ECS_SIZEOF(vec4) * BOX_BAKE_SURFACE_VECTORS : 0);
-    uint64_t hash = box_mesh_cache_hash(shape, key, key_size);
-    uint32_t handle = box_mesh_cache_find(cache, shape, key, key_size, hash);
+    const Courses *courses = key.courses;
+    if (courses) {
+        ecs_os_memcpy_t(key.buf->bytes + key_size, courses, Courses);
+        key_size += ECS_SIZEOF(Courses);
+        if (shape->desc.component == ecs_id(Box)) {
+            ecs_os_memcpy_t(key.buf->bytes + key_size, in->value, Box);
+            key_size += ECS_SIZEOF(Box);
+        }
+    }
+
+    uint64_t hash = box_mesh_cache_hash(shape, &key.buf->key, key_size);
+    uint32_t handle = box_mesh_cache_find(cache, shape, &key.buf->key, key_size, hash);
     if (!handle) {
         box_mesh_t mesh = {0};
         ecs_time_t start;
         ecs_os_get_time(&start);
-        shape->desc.generate(in, key, &mesh);
+        shape->desc.generate(in, &key.buf->key, &mesh);
 
         if (ecs_vec_count(&cache->free_list)) {
             handle = *ecs_vec_last_t(&cache->free_list, uint32_t);
@@ -275,7 +285,7 @@ static uint32_t box_mesh_cache_insert(
         *entry = (box_mesh_entry_t){
             .mesh = mesh,
             .shape = shape,
-            .key = ecs_os_memdup(key, key_size),
+            .key = ecs_os_memdup(key.buf->bytes, key_size),
             .key_size = key_size,
             .hash = hash,
             .generation = entry->generation + 1,
@@ -283,6 +293,17 @@ static uint32_t box_mesh_cache_insert(
         };
         if (surface) {
             box_mesh_cache_bake(entry, surface);
+        }
+
+        if (courses && mesh.vertex_count) {
+            box_mesh_courses(in, shape->desc.component, courses, &entry->mesh);
+            if (surface) {
+                int n = (entry->mesh.vertex_count + 3) / 4;
+                entry->mesh.surface_assets = ecs_os_realloc_n(entry->mesh.surface_assets, vec4, n);
+                ecs_os_memset_n(entry->mesh.surface_assets + entry->mesh.surface_asset_count,
+                    0, vec4, n - entry->mesh.surface_asset_count);
+                entry->mesh.surface_asset_count = n;
+            }
         }
 
         box_mesh_bounds(&entry->mesh);
@@ -356,7 +377,7 @@ static void box_mesh_cache_bake_key(
 uint32_t box_mesh_cache_acquire_surface(
     box_mesh_cache_t *cache,
     const box_shape_t *shape,
-    const void *value,
+    box_shape_value_t value,
     box_surface_data_t *surface,
     vec3 min,
     vec3 max)
@@ -367,30 +388,35 @@ uint32_t box_mesh_cache_acquire_surface(
     surface = surface ? surface : &local;
     min = min ? min : lmin;
     max = max ? max : lmax;
-    box_shape_input_t in = { .value = value };
+    box_shape_input_t in = { .value = value.ptr };
     box_mesh_cache_prepare(shape, &in, surface, min, max, &key);
     bool bake = box_mesh_cache_bakes(surface);
     if (bake) {
         box_mesh_cache_bake_key(shape, &key, surface);
     }
 
-    uint32_t handle = box_mesh_cache_insert(cache, shape, &in, &key.key,
-        bake ? surface : NULL);
+    uint32_t handle = box_mesh_cache_insert(cache, shape, &in,
+        (box_mesh_key_t){&key, value.courses}, bake ? surface : NULL);
     ecs_os_free(surface->assets);
     surface->assets = NULL;
     surface->asset_count = 0;
     cache->stats.acquired ++;
     box_mesh_entry_t *entry = box_mesh_cache_entry(cache, handle);
-    if (!entry->value && shape->desc.lod && shape->size > 0) {
+    if (!value.courses && !entry->value && shape->desc.lod && shape->size > 0) {
         entry->value = ecs_os_malloc(shape->size);
         if (shape->value_copy) {
-            shape->value_copy(entry->value, value);
+            shape->value_copy(entry->value, value.ptr);
         } else {
-            ecs_os_memcpy(entry->value, value, shape->size);
+            ecs_os_memcpy(entry->value, value.ptr, shape->size);
         }
     }
 
     if (surface->p[0][0] != 0.0f) {
+        if (value.courses) {
+            glm_vec3_minv(min, entry->mesh.min, min);
+            glm_vec3_maxv(max, entry->mesh.max, max);
+        }
+
         surface->assets = entry->baked ? entry->params : entry->mesh.surface_assets;
         surface->asset_count = entry->baked ? entry->param_count :
             entry->mesh.surface_asset_count;
@@ -404,7 +430,8 @@ uint32_t box_mesh_cache_acquire(
     const box_shape_t *shape,
     const void *value)
 {
-    return box_mesh_cache_acquire_surface(cache, shape, value, NULL, NULL, NULL);
+    return box_mesh_cache_acquire_surface(cache, shape,
+        (box_shape_value_t){.ptr = value}, NULL, NULL, NULL);
 }
 
 const box_shape_key_t* box_mesh_cache_key(
@@ -652,10 +679,10 @@ uint32_t box_mesh_cache_lod(
         (baked ? ECS_SIZEOF(vec4) * BOX_BAKE_SURFACE_VECTORS : 0);
     result = previous;
     if (baked == entry->baked && (before->key_size != key_size ||
-        ecs_os_memcmp(before->key, &key, key_size)))
+        ecs_os_memcmp(before->key, key.bytes, key_size)))
     {
-        result = box_mesh_cache_insert(cache, shape, &in, &key.key,
-            baked ? &surface : NULL);
+        result = box_mesh_cache_insert(cache, shape, &in,
+            (box_mesh_key_t){&key, NULL}, baked ? &surface : NULL);
         if (result == handle) {
             box_mesh_cache_release(cache, result);
         } else if (baked && !box_mesh_cache_entry(cache, result)->mesh.index_count) {

@@ -78,18 +78,36 @@ static void pcg_water_mesh(
     if (arc && arc->valid && !arc->closed) {
         int steps = glm_clamp(ceilf(arc->total * 5 / stride), 1, 16384);
         float width = pcg_float(w, shape, pcg_component(w, shape, ecs_id(PcgSpan)), "width");
+        int columns = glm_clamp(ceilf(fmaxf(width, t->width) * 4 / stride), 2, 32);
         for (int i = 0; i <= steps; i++) {
             PcgSection s = box_pcg_section(w, shape, arc->total * i / steps);
             float size = pcg_water_width(t, width, s.width);
             float h = t->target == TargetPath ? s.position[1] + t->height : y;
-            int index = ecs_vec_count(&m->vertices);
-            for (int j = -1; j <= 1; j += 2) {
-                pcg_water_point(m, s.position[0] + j * size * 0.5f * sinf(s.yaw), h,
-                    s.position[2] + j * size * 0.5f * cosf(s.yaw));
+            float dx = sinf(s.yaw), dz = cosf(s.yaw);
+            for (int j = 0; j <= columns; j++) {
+                float offset = size * ((float)j / columns - 0.5f);
+                int v = ecs_vec_count(&m->vertices);
+                pcg_water_point(m, s.position[0] + offset * dx, h, s.position[2] + offset * dz);
+                if (i && j) {
+                    pcg_water_face(m, v - columns - 2, v - columns - 1, v - 1);
+                    pcg_water_face(m, v - 1, v - columns - 1, v);
+                }
             }
-            if (i) {
-                pcg_water_face(m, index - 2, index - 1, index);
-                pcg_water_face(m, index, index - 1, index + 1);
+        }
+        for (int i = 0; i < 2; i++) {
+            PcgSection s = box_pcg_section(w, shape, i * arc->total);
+            float radius = pcg_water_width(t, width, s.width) / 2;
+            float h = t->target == TargetPath ? s.position[1] + t->height : y;
+            int start = ecs_vec_count(&m->vertices);
+            pcg_water_point(m, s.position[0], h, s.position[2]);
+            int n = glm_max(8, 2 * columns);
+            for (int j = 0; j <= n; j++) {
+                float angle = s.yaw + (i ? 1 : -1) * GLM_PI * j / n;
+                pcg_water_point(m, s.position[0] + radius * sinf(angle), h,
+                    s.position[2] + radius * cosf(angle));
+                if (j) {
+                    pcg_water_face(m, start, start + j, start + j + 1);
+                }
             }
         }
     } else if (oval || rect || (arc && arc->valid)) {
