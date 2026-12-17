@@ -66,18 +66,6 @@
 /** Bit of an entry of the page table with a resident page (TERRAIN_PAGE_VALID) */
 #define BOX_GPU_TERRAIN_PAGE_VALID (0x80000000u)
 
-/** A tile that draws as the wants of a cache see it */
-typedef struct box_gpu_terrain_cache_tile_t {
-    float min[2];           /**< Corner of the tile in the frame of the terrain, x and z */
-    float max[2];           /**< Opposite corner */
-    float low;              /**< Lowest height */
-    float high;             /**< Highest height */
-    float slope;            /**< Steepest slope it can have */
-    uint64_t key;           /**< Level, column and row of the tile */
-    uint64_t hash;          /**< Hash of its slot, of the heights and control in it and of its
-                             *   morph where it changes the control */
-} box_gpu_terrain_cache_tile_t;
-
 /** A page a view wants */
 typedef struct box_gpu_terrain_want_page_t {
     int32_t level;          /**< Level */
@@ -702,11 +690,12 @@ static void box_gpu_terrain_want_page(
     float min[3] = { (float)(x * span), 1e30f, (float)(z * span) };
     float max[3] = { (float)((x + 1) * span), -1e30f, (float)((z + 1) * span) };
     float slope = 0.0f;
+    bool pinned = level >= c->levels - BOX_GPU_TERRAIN_PINNED;
     int32_t *list = &w->lists[level * w->tile_count], n = 0, i, k;
     for (i = 0; i < count; i ++) {
         const box_gpu_terrain_cache_tile_t *t = &w->tiles[parent[i]];
-        if (t->max[0] <= min[0] || t->min[0] >= max[0] || t->max[1] <= min[2] ||
-            t->min[1] >= max[2])
+        if ((!pinned && t->direct) || t->max[0] <= min[0] || t->min[0] >= max[0] ||
+            t->max[1] <= min[2] || t->min[1] >= max[2])
         {
             continue;
         }
@@ -717,7 +706,6 @@ static void box_gpu_terrain_want_page(
         slope = t->slope > slope ? t->slope : slope;
     }
 
-    bool pinned = level >= c->levels - BOX_GPU_TERRAIN_PINNED;
     bool seen = n && box_gpu_terrain_want_sees(w, min, max);
     if (!n || (!seen && !pinned)) {
         goto done;
@@ -1638,6 +1626,10 @@ static void box_gpu_terrain_cache_run(
     qsort(tiles, (size_t)count, sizeof(box_gpu_terrain_cache_tile_t), box_gpu_terrain_tile_cmp);
     box_gpu_terrain_cache_changes(c, tiles, count);
     box_gpu_terrain_feedback_read(gpu, c, packet);
+    if (!ecs_vec_count(&job->slots)) {
+        c->requested_count = 0;
+    }
+
     box_gpu_terrain_want_camera(&w, v, job->index->frame, size[0], size[1]);
     w.anisotropy = (float)(packet->anisotropy ? packet->anisotropy : 1u);
     w.lists = ecs_os_malloc_n(int32_t, c->levels * (count ? count : 1));
@@ -1725,6 +1717,10 @@ static void box_gpu_terrain_cache_run(
     c->batch = job->rep->batch;
     c->mesh = job->rep->mesh;
     c->slot_count = (uint32_t)ecs_vec_count(&job->slots);
+    if (!c->slot_count) {
+        goto done;
+    }
+
     box_gpu_buffer_reserve(gpu, &c->slots, &c->slots_size,
         (uint64_t)c->slot_count * sizeof(box_gpu_visible_t), WGPUBufferUsage_Vertex, 256);
     box_gpu_queue_write_buffer(gpu->queue, c->slots, 0, ecs_vec_first(&job->slots),
@@ -1918,6 +1914,8 @@ void box_gpu_terrain_cache_update(
         hash = box_hash_bytes(hash, heights, ECS_SIZEOF(heights));
         hash = box_hash_bytes(hash, &control, ECS_SIZEOF(uint32_t));
         hash = box_gpu_terrain_morph_hash(hash, k);
+        bool direct = k->base_only && !job->group->blend.materials[0].flags &&
+            !job->group->blend.materials[0].variation;
         float low = k->low < k->high ? k->low : k->high;
         float high = k->low < k->high ? k->high : k->low;
         *ecs_vec_append_t(NULL, &job->tiles, box_gpu_terrain_cache_tile_t) =
@@ -1928,9 +1926,10 @@ void box_gpu_terrain_cache_update(
                 .high = high,
                 .slope = glm_clamp((high - low) / (float)span, 0.02f, 2.0f),
                 .key = box_gpu_terrain_page_key(k->level, k->ix, k->iz),
-                .hash = hash
+                .hash = hash,
+                .direct = direct
             };
-        if (k->batch == job->rep->batch) {
+        if (!direct && k->batch == job->rep->batch) {
             *ecs_vec_append_t(NULL, &job->slots, box_gpu_visible_t) = (box_gpu_visible_t){
                 .slot = k->instance, .asset_base = job->mesh->asset_base };
         }

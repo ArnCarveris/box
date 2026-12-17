@@ -199,6 +199,19 @@ typedef struct box_gpu_terrain_feedback_t {
     uint32_t epoch;                 /**< Start of the cache it was copied in */
 } box_gpu_terrain_feedback_t;
 
+/** A tile that draws as the wants of a cache see it */
+typedef struct box_gpu_terrain_cache_tile_t {
+    float min[2];           /**< Corner of the tile in the frame of the terrain, x and z */
+    float max[2];           /**< Opposite corner */
+    float low;              /**< Lowest height */
+    float high;             /**< Highest height */
+    float slope;            /**< Steepest slope it can have */
+    uint64_t key;           /**< Level, column and row of the tile */
+    uint64_t hash;          /**< Hash of its slot, of the heights and control in it and of its
+                             *   morph where it changes the control */
+    bool direct;
+} box_gpu_terrain_cache_tile_t;
+
 /** The material cache of a terrain with a biome (gpu_terrain_cache.c): the layers of its palette
  * in pages at levels of texels doubling in size from half a texel of its finest material.
  *
@@ -223,7 +236,7 @@ typedef struct box_gpu_terrain_cache_t {
     int32_t *free;          /**< Free pages of the pool */
     int32_t free_count;     /**< Pages in free */
     ecs_map_t lookup;       /**< Page key (box_gpu_terrain_page_key) to its page plus one */
-    struct box_gpu_terrain_cache_tile_t *drawn; /**< The tiles that drew at the last update,
+    box_gpu_terrain_cache_tile_t *drawn; /**< The tiles that drew at the last update,
                                      *   by key */
     int32_t drawn_count;    /**< Tiles in drawn */
     WGPUBuffer params;      /**< Parameters of the page bakes of a packet */

@@ -1078,7 +1078,7 @@ done:
 static void box_render_terrain_bakes(
     box_render_packet_t *p,
     box_render_draws_t *d,
-    const box_draw_batch_t *b)
+    box_draw_batch_t *b)
 {
     const RenderTerrainDraw *td = ecs_get(d->world, b->key.terrain, RenderTerrainDraw);
     int32_t count = td ? ecs_vec_count(&td->tiles) : 0, i;
@@ -1094,6 +1094,7 @@ static void box_render_terrain_bakes(
             continue;
         }
 
+        const box_render_surface_t *surface = box_draws_slot_surface(b, i);
         float edge = tile->size > 0.0f ? tile->size : 1.0f;
         *ecs_vec_append_t(NULL, &p->terrain_bakes, box_render_terrain_bake_t) =
             (box_render_terrain_bake_t){
@@ -1103,6 +1104,7 @@ static void box_render_terrain_bakes(
                 .instance = b->first + (uint32_t)i,
                 .index = index,
                 .level = tile->level,
+                .base_only = surface && surface->p[6][3] == 1.0f,
                 .ix = tile->ix,
                 .iz = tile->iz,
                 .low = tile->min_height,

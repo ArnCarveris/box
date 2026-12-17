@@ -94,6 +94,7 @@ typedef struct box_render_terrain_bake_t {
     float high;             /**< Highest height of the tile in the frame of its terrain */
     float focus[2];         /**< TerrainTile.focus over the size of the tile */
     float morph[2];         /**< TerrainTile.morph over the size of the tile */
+    bool base_only;
 } box_render_terrain_bake_t;
 
 /** The tiles of a Terrain that draw, which a bake reads the heights of beyond its own tile.
