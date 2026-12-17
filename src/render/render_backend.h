@@ -445,6 +445,7 @@ typedef struct box_render_texture_read_t {
 
 /** Cells over budget of a terrain tile the GPU backend resolved */
 typedef struct box_render_terrain_budget_t {
+    uint32_t control;
     ecs_entity_t tile;          /**< Texture entity of the heights of the tile */
     int32_t cells;              /**< Its cells whose deficit is above BOX_TERRAIN_DEFICIT */
 } box_render_terrain_budget_t;

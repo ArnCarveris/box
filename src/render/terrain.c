@@ -728,7 +728,6 @@ static uint32_t box_render_terrain_stack(
         s->fallback = st->lanes[st->fallback];
         s->hash = st->hash;
         s->passes = (uint32_t)st->passes;
-        ecs_os_memcpy(s->candidates, st->candidates, ECS_SIZEOF(s->candidates));
         for (i = 0; i < st->count; i ++) {
             uint32_t op = st->ops[i], id = (op >> BOX_TERRAIN_OP_SLICE) & 255u;
             s->ops[i] = (op & ~(255u << BOX_TERRAIN_OP_SLICE)) |
@@ -853,7 +852,7 @@ static void box_render_terrain_budgets(
     for (i = 0; i < ecs_vec_count(&state->budgets); i ++) {
         const box_render_terrain_budget_t *b = ecs_vec_get_t(&state->budgets,
             box_render_terrain_budget_t, i);
-        box_terrain_tile_budget(world, b->tile, b->cells);
+        box_terrain_tile_budget(world, b->tile, b->cells, b->control);
     }
 
     state->resolver = box_render_gpu_terrain_resolves(world, &state->resolves);

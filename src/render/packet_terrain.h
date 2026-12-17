@@ -31,7 +31,6 @@ typedef struct box_render_terrain_stack_t {
     uint32_t passes;        /**< Passes */
     uint32_t count;         /**< Ops */
     uint32_t materials;
-    uint32_t candidates[2];
     uint32_t ids[16];
     uint32_t fallback;      /**< Slice of the whole weight where no op weighs anything */
     uint32_t hash;          /**< Hash of the stack, never 0 */

@@ -1,32 +1,22 @@
-// The resolve of the biome of a Terrain on the GPU (gpu_terrain_resolve.c), per tile and per
-// level, the same algorithm as the CPU reference (src/terrain/resolve.c). Each pass renders a
-// rectangle of its target with a viewport, so the position of a fragment is its texel.
-//
-// fs_stack composites the rule images by the ops into the weights of 16 palette slices, 16 bytes
-// per texel of a layer of an rgba32uint array; a pass reads at most 14 images and continues the
-// weights of the pass before. The layers of an area composite into weights of their own, which
-// its composite op folds into the weights below by the coverage of the area. fs_pins finds the pin of every corner of the window, fs_palette the
-// four ids of every cell, fs_weights the weights of the texels of the cells in the control atlas
-// and fs_deficit the largest deficit of each cell.
-//
-// The window is the cells of the tile grown by a cell and a texel: geo.y intervals a cell, geo.z
-// cells across the tile, the first corner of the tile at texel geo.y + 1.
-#include "include/fullscreen.wgsl"
+struct Window {
+    geo: vec4u,
+    offsets: vec4u,
+    atlas: vec4u,
+    run: vec4u,
+    global_ids: array<vec4u, 4>,
+};
 
 struct Resolve {
-    geo: vec4u,             // texels of the window, intervals of a cell, cells, palette slices
-    run: vec4u,             // layer written by fs_stack, ops, 1 to continue, fallback slice
-    out: vec4u,             // corner of the rectangle written, images of the pass, 1 for the last
-    pad: vec4u,
-    global_ids: array<vec4u, 4>,
-    ops: array<vec4u, 32>,  // 128 ops: weight index, slice << 8, blend << 16, kind << 20, area << 24
-    keep: array<vec4u, 8>,  // slices kept below each of 16 areas, two words each
+    job: Window,
+    ops: array<vec4u, 32>,
+    keep: array<vec4u, 8>,
 };
 
 @group(0) @binding(0) var<uniform> r: Resolve;
-@group(0) @binding(1) var state: texture_2d_array<u32>;
-@group(0) @binding(2) var pins: texture_2d<u32>;
-@group(0) @binding(3) var ids: texture_2d<f32>;
+@group(0) @binding(1) var<storage, read_write> data: array<u32>;
+@group(0) @binding(2) var<storage, read_write> deficits: array<u32>;
+@group(0) @binding(3) var atlas: texture_storage_2d<rgba8unorm, write>;
+@group(0) @binding(18) var<storage, read> jobs: array<Window>;
 @group(0) @binding(4) var rule0: texture_2d<f32>;
 @group(0) @binding(5) var rule1: texture_2d<f32>;
 @group(0) @binding(6) var rule2: texture_2d<f32>;
@@ -42,7 +32,6 @@ struct Resolve {
 @group(0) @binding(16) var rule12: texture_2d<f32>;
 @group(0) @binding(17) var rule13: texture_2d<f32>;
 
-
 const NO_ID: u32 = 255u;
 const BLEND_ADD: u32 = 1u;
 const BLEND_MULTIPLY: u32 = 2u;
@@ -51,31 +40,6 @@ const AREA_ADD: u32 = 1u;
 const AREA_MULTIPLY: u32 = 2u;
 const OP_AREA_LAYER: u32 = 1u;
 const OP_COMPOSITE: u32 = 2u;
-
-// Layers of the state that hold the palette slices.
-fn state_layers() -> u32 {
-    return min((r.geo.w + 15u) / 16u, 4u);
-}
-
-// The bytes of the weights of a texel of the state, a palette slice each.
-fn state_bytes(p: vec2i) -> array<u32, 64> {
-    var b: array<u32, 64>;
-    for (var k = 0u; k < state_layers(); k++) {
-        let q = textureLoad(state, p, k, 0);
-        for (var c = 0u; c < 4u; c++) {
-            for (var j = 0u; j < 4u; j++) {
-                b[16u * k + 4u * c + j] = (q[c] >> (8u * j)) & 0xFFu;
-            }
-        }
-    }
-    return b;
-}
-
-// The byte of the weight of one palette slice at a texel of the state.
-fn state_byte(p: vec2i, slice: u32) -> u32 {
-    let q = textureLoad(state, p, min(slice / 16u, 3u), 0);
-    return (q[(slice % 16u) / 4u] >> (8u * (slice % 4u))) & 0xFFu;
-}
 
 fn rule_texel(i: u32, p: vec2i) -> vec4f {
     switch i {
@@ -96,279 +60,257 @@ fn rule_texel(i: u32, p: vec2i) -> vec4f {
     }
 }
 
-// Composite a weight onto weights by a BiomeBlend.
-fn stack_blend(w: ptr<function, array<f32, 64>>, slice: u32, blend: u32, value: f32) {
+fn words(w: Window) -> u32 {
+    return (w.geo.w + 3u) / 4u;
+}
+
+fn address(w: Window, p: vec2u) -> u32 {
+    return w.offsets.x + (p.y * w.geo.x + p.x) * words(w);
+}
+
+fn unpack(q: u32) -> vec4u {
+    return (vec4u(q) >> vec4u(0u, 8u, 16u, 24u)) & vec4u(255u);
+}
+
+fn material(w: Window, lane: u32) -> u32 {
+    if (lane == NO_ID) { return NO_ID; }
+    let word = w.global_ids[lane / 16u][(lane / 4u) % 4u];
+    return (word >> (8u * (lane % 4u))) & 255u;
+}
+
+var<workgroup> mix_weights: array<f32, 4096>;
+
+fn index(base: u32, lane: u32) -> u32 {
+    return base + lane * 32u;
+}
+
+fn stack_blend(w: u32, slice: u32, blend: u32, value: f32) {
     if (blend == BLEND_ADD) {
-        (*w)[slice] += value;
+        mix_weights[index(w, slice)] += value;
     } else if (blend == BLEND_MULTIPLY) {
-        (*w)[slice] *= value;
+        mix_weights[index(w, slice)] *= value;
     } else if (blend == BLEND_MAX) {
-        (*w)[slice] = max((*w)[slice], value);
+        mix_weights[index(w, slice)] = max(mix_weights[index(w, slice)], value);
     } else {
-        for (var m = 0u; m < r.geo.w; m++) {
-            (*w)[m] *= 1.0 - value;
+        for (var m = 0u; m < r.job.geo.w; m++) {
+            mix_weights[index(w, m)] *= 1.0 - value;
         }
-        (*w)[slice] += value;
+        mix_weights[index(w, slice)] += value;
     }
 }
 
-// Normalize weights to sum to 1, the whole weight to the fallback where they sum to 0.
-fn stack_normalize(w: ptr<function, array<f32, 64>>) {
+fn stack_normalize(w: u32) {
     var sum = 0.0;
-    for (var m = 0u; m < r.geo.w; m++) {
-        sum += (*w)[m];
+    for (var m = 0u; m < r.job.geo.w; m++) {
+        sum += mix_weights[index(w, m)];
     }
-    for (var m = 0u; m < r.geo.w; m++) {
+    for (var m = 0u; m < r.job.geo.w; m++) {
         if (sum > 1e-6) {
-            (*w)[m] = (*w)[m] / sum;
+            mix_weights[index(w, m)] = mix_weights[index(w, m)] / sum;
         } else {
-            (*w)[m] = select(0.0, 1.0, m == r.run.w);
+            mix_weights[index(w, m)] = select(0.0, 1.0, m == r.job.run.w);
         }
     }
 }
 
-// Composite the weights a of the biome of an area onto w by its coverage c, as the CPU
-// reference does (box_terrain_stack_composite), and clear a.
-fn stack_composite(w: ptr<function, array<f32, 64>>, a: ptr<function, array<f32, 64>>,
+fn stack_composite(w: u32, a: u32,
         op: u32, c: f32) {
-    let first = min((op >> 8u) & 0xFFu, r.geo.w - 1u);
+    let first = min((op >> 8u) & 0xFFu, r.job.geo.w - 1u);
     let mode = (op >> 16u) & 0xFu;
     let area = (op >> 24u) & 0xFu;
     let keep = vec2u(r.keep[area / 2u][2u * (area % 2u)], r.keep[area / 2u][2u * (area % 2u) + 1u]);
     stack_normalize(w);
     var sum = 0.0;
-    for (var m = 0u; m < r.geo.w; m++) {
-        sum += (*a)[m];
+    for (var m = 0u; m < r.job.geo.w; m++) {
+        sum += mix_weights[index(a, m)];
     }
     if (sum > 1.0) {
-        for (var m = 0u; m < r.geo.w; m++) {
-            (*a)[m] /= sum;
+        for (var m = 0u; m < r.job.geo.w; m++) {
+            mix_weights[index(a, m)] /= sum;
         }
     }
     sum = min(sum, 1.0);
     if (mode == AREA_ADD) {
-        for (var m = 0u; m < r.geo.w; m++) {
-            (*w)[m] += c * (*a)[m];
+        for (var m = 0u; m < r.job.geo.w; m++) {
+            mix_weights[index(w, m)] += c * mix_weights[index(a, m)];
         }
     } else if (mode == AREA_MULTIPLY) {
-        for (var m = 0u; m < r.geo.w; m++) {
-            (*w)[m] *= 1.0 - c * (*a)[m];
+        for (var m = 0u; m < r.job.geo.w; m++) {
+            mix_weights[index(w, m)] *= 1.0 - c * mix_weights[index(a, m)];
         }
     } else {
         var rest = 0.0;
-        for (var m = 0u; m < r.geo.w; m++) {
+        for (var m = 0u; m < r.job.geo.w; m++) {
             let kept = ((keep[m / 32u] >> (m % 32u)) & 1u) == 1u;
-            rest += select((*w)[m], 0.0, kept);
-            (*w)[m] = (1.0 - c) * (*w)[m] + c * ((*a)[m] + select(0.0, (1.0 - sum) * (*w)[m], kept));
+            rest += select(mix_weights[index(w, m)], 0.0, kept);
+            let below = mix_weights[index(w, m)];
+            let gap = select(0.0, (1.0 - sum) * below, kept);
+            mix_weights[index(w, m)] = (1.0 - c) * below + c * (mix_weights[index(a, m)] + gap);
         }
-        (*w)[first] += c * (1.0 - sum) * rest;
+        mix_weights[index(w, first)] += c * (1.0 - sum) * rest;
     }
     stack_normalize(w);
-    for (var m = 0u; m < r.geo.w; m++) {
-        (*a)[m] = 0.0;
+    for (var m = 0u; m < r.job.geo.w; m++) {
+        mix_weights[index(a, m)] = 0.0;
     }
 }
 
-@fragment fn fs_stack(v: FullscreenOut) -> @location(0) vec4u {
-    let p = vec2i(floor(v.pos.xy)) - vec2i(r.out.xy);
-    var w: array<f32, 64>;
-    var a: array<f32, 64>;
-    if (r.run.z != 0u) {
-        let b = state_bytes(p);
-        for (var m = 0u; m < r.geo.w; m++) {
-            w[m] = f32(b[m]) / 255.0;
+@compute @workgroup_size(8, 4)
+fn cs_stack(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_index) w: u32) {
+    let j = r.job;
+    if (any(gid.xy >= j.geo.xx)) { return; }
+    let p = vec2i(gid.xy);
+    let a = w + 2048u;
+    let base = address(j, gid.xy);
+    if (j.run.z != 0u) {
+        for (var i = 0u; i < words(j); i++) {
+            let b = unpack(data[base + i]);
+            for (var k = 0u; k < 4u; k++) {
+                mix_weights[index(w, i * 4u + k)] = f32(b[k]) / 255.0;
+            }
         }
     }
-    var inputs: array<vec4f, 14>;
-    for (var i = 0u; i < min(r.out.z, 14u); i++) {
-        inputs[i] = rule_texel(i, p);
-    }
-    for (var k = 0u; k < r.run.y; k++) {
+    var prev = 255u;
+    var input_value = vec4f(0.0);
+    for (var k = 0u; k < j.run.y; k++) {
         let op = r.ops[k / 4u][k % 4u];
-        let input = op & 0xFFu;
-        let slice = (op >> 8u) & 0xFFu;
-        let blend = (op >> 16u) & 0xFu;
-        let kind = (op >> 20u) & 0x3u;
-        let value = clamp(inputs[min(input / 4u, 13u)][input % 4u], 0.0, 1.0);
+        let input = op & 255u;
+        let slice = (op >> 8u) & 255u;
+        let blend = (op >> 16u) & 15u;
+        let kind = (op >> 20u) & 3u;
+        if (input / 4u != prev) {
+            prev = input / 4u;
+            input_value = rule_texel(prev, p);
+        }
+        let value = clamp(input_value[input % 4u], 0.0, 1.0);
         if (kind == OP_COMPOSITE) {
-            stack_composite(&w, &a, op, value);
-        } else if (slice < r.geo.w) {
-            if (kind == OP_AREA_LAYER) {
-                stack_blend(&a, slice, blend, value);
-            } else {
-                stack_blend(&w, slice, blend, value);
-            }
+            stack_composite(w, a, op, value);
+        } else {
+            stack_blend(select(w, a, kind == OP_AREA_LAYER), slice, blend, value);
         }
     }
     var sum = 0.0;
-    for (var m = 0u; m < r.geo.w; m++) {
-        sum += w[m];
+    for (var m = 0u; m < j.geo.w; m++) {
+        sum += mix_weights[index(w, m)];
     }
-    let last = r.out.w != 0u;
-    for (var m = 0u; m < r.geo.w; m++) {
-        if (sum > 1e-6) {
-            w[m] = w[m] / sum;
-        } else if (last) {
-            w[m] = select(0.0, 1.0, m == r.run.w);
-        }
-    }
-    let g = 16u * r.run.x;
-    return vec4u(
-        pack4x8unorm(vec4f(w[g], w[g + 1u], w[g + 2u], w[g + 3u])),
-        pack4x8unorm(vec4f(w[g + 4u], w[g + 5u], w[g + 6u], w[g + 7u])),
-        pack4x8unorm(vec4f(w[g + 8u], w[g + 9u], w[g + 10u], w[g + 11u])),
-        pack4x8unorm(vec4f(w[g + 12u], w[g + 13u], w[g + 14u], w[g + 15u])));
-}
-
-// Texel of the window of the first corner of the tile.
-fn window_origin() -> i32 {
-    return i32(r.geo.y) + 1;
-}
-
-@fragment fn fs_pins(v: FullscreenOut) -> @location(0) vec4u {
-    let c = vec2i(floor(v.pos.xy)) - vec2i(r.out.xy) - vec2i(1);
-    let center = vec2i(window_origin()) + c * i32(r.geo.y);
-    var sums: array<u32, 64>;
-    for (var dz = -1; dz <= 1; dz++) {
-        for (var dx = -1; dx <= 1; dx++) {
-            let b = state_bytes(center + vec2i(dx, dz));
-            for (var m = 0u; m < r.geo.w; m++) {
-                sums[m] += b[m];
+    for (var i = 0u; i < words(j); i++) {
+        var q = vec4f(0.0);
+        for (var k = 0u; k < 4u; k++) {
+            let m = 4u * i + k;
+            var value = mix_weights[index(w, m)];
+            if (sum > 1e-6) {
+                value /= sum;
+            } else if (j.run.x != 0u) {
+                value = select(0.0, 1.0, m == j.run.w);
             }
+            q[k] = value;
         }
+        data[base + i] = pack4x8unorm(q);
     }
-    var pin = r.run.w;
+}
+
+fn pin_index(w: Window, c: vec2u) -> u32 {
+    return w.offsets.y + c.y * (w.geo.z + 3u) + c.x;
+}
+
+fn cell_index(w: Window, c: vec2u) -> u32 {
+    return w.offsets.z + c.y * (w.geo.z + 2u) + c.x;
+}
+
+fn corner(i: u32) -> vec2u {
+    return vec2u(i % 2u, i / 2u);
+}
+
+@compute @workgroup_size(8, 8)
+fn cs_pins(@builtin(global_invocation_id) gid: vec3u) {
+    let w = jobs[gid.z];
+    if (w.geo.w == 1u || any(gid.xy >= vec2u(w.geo.z + 3u))) { return; }
+    let first = gid.xy * w.geo.y;
+    var pin = w.run.w;
     var best = 0u;
-    for (var m = 0u; m < r.geo.w; m++) {
-        if (sums[m] > best) {
-            best = sums[m];
-            pin = m;
+    for (var i = 0u; i < words(w); i++) {
+        var sum = vec4u(0u);
+        for (var t = 0u; t < 9u; t++) {
+            sum += unpack(data[address(w, first + vec2u(t % 3u, t / 3u)) + i]);
         }
-    }
-    return vec4u(pin, 0u, 0u, 0u);
-}
-
-// The pin of a corner, from -1 to cells + 1.
-fn pin_at(c: vec2i) -> u32 {
-    return textureLoad(pins, c + vec2i(1), 0).x;
-}
-
-@fragment fn fs_palette(v: FullscreenOut) -> @location(0) vec4f {
-    let k = vec2i(floor(v.pos.xy)) - vec2i(r.out.xy) - vec2i(1);
-    var chosen = array<u32, 4>(NO_ID, NO_ID, NO_ID, NO_ID);
-    var used = 0u;
-    for (var i = 0; i < 4; i++) {
-        let pin = pin_at(k + vec2i(i % 2, i / 2));
-        var seen = false;
-        for (var j = 0u; j < used; j++) {
-            seen = seen || chosen[j] == pin;
-        }
-        if (!seen) {
-            chosen[used] = pin;
-            used += 1u;
-        }
-    }
-    var sums: array<u32, 64>;
-    let first = vec2i(window_origin()) + k * i32(r.geo.y);
-    for (var z = 0; z <= i32(r.geo.y); z++) {
-        for (var x = 0; x <= i32(r.geo.y); x++) {
-            let b = state_bytes(first + vec2i(x, z));
-            for (var m = 0u; m < r.geo.w; m++) {
-                sums[m] += b[m];
+        for (var k = 0u; k < 4u; k++) {
+            if (sum[k] > best) {
+                best = sum[k];
+                pin = 4u * i + k;
             }
         }
     }
-    for (var j = 0u; j < used; j++) {
-        sums[chosen[j]] = 0u;
+    data[pin_index(w, gid.xy)] = pin;
+}
+
+var<workgroup> totals: array<vec4u, 64>;
+
+@compute @workgroup_size(64)
+fn cs_palette(@builtin(workgroup_id) gid: vec3u, @builtin(local_invocation_index) id: u32) {
+    let w = jobs[gid.z];
+    let c = gid.xy;
+    if (w.geo.w == 1u || any(c >= vec2u(w.geo.z + 2u))) { return; }
+    let side = w.geo.y + 1u;
+    let first = c * w.geo.y + vec2u(1u);
+    let count = words(w);
+    var sum = vec4u(0u);
+    for (var i = id; i < side * side * count; i += 64u) {
+        let t = i / count;
+        sum += unpack(data[address(w, first + vec2u(t % side, t / side)) + i % count]);
+    }
+    totals[id] = sum;
+    workgroupBarrier();
+    if (id < count) {
+        for (var i = id + count; i < 64u; i += count) {
+            sum += totals[i];
+        }
+        totals[id] = sum;
+    }
+    workgroupBarrier();
+    if (id != 0u) { return; }
+    var chosen = vec4u(NO_ID);
+    var used = 0u;
+    for (var i = 0u; i < 4u; i++) {
+        let pin = data[pin_index(w, c + corner(i))];
+        if (all(chosen != vec4u(pin))) {
+            chosen[used] = pin;
+            used++;
+            totals[pin / 4u][pin % 4u] = 0u;
+        }
     }
     while (used < 4u) {
         var best = 0u;
         var pick = NO_ID;
-        for (var m = 0u; m < r.geo.w; m++) {
-            if (sums[m] > best) {
-                best = sums[m];
+        for (var m = 0u; m < w.geo.w; m++) {
+            let value = totals[m / 4u][m % 4u];
+            if (value > best) {
+                best = value;
                 pick = m;
             }
         }
-        if (pick == NO_ID) {
-            break;
-        }
-        sums[pick] = 0u;
+        if (pick == NO_ID) { break; }
+        totals[pick / 4u][pick % 4u] = 0u;
         chosen[used] = pick;
-        used += 1u;
+        used++;
     }
-    for (var i = 1; i < 4; i++) {
-        var j = i;
-        while (j > 0 && chosen[j - 1] > chosen[j]) {
-            let swap = chosen[j];
-            chosen[j] = chosen[j - 1];
-            chosen[j - 1] = swap;
-            j -= 1;
+    for (var i = 1u; i < used; i++) {
+        var k = i;
+        while (k > 0u && chosen[k - 1u] > chosen[k]) {
+            let swap = chosen[k];
+            chosen[k] = chosen[k - 1u];
+            chosen[k - 1u] = swap;
+            k--;
         }
     }
-    for (var j = 0u; j < used; j++) {
-        let lane = chosen[j];
-        let word = r.global_ids[lane / 16u][(lane / 4u) % 4u];
-        chosen[j] = (word >> (8u * (lane % 4u))) & 255u;
-    }
-    return vec4f(f32(chosen[0]), f32(chosen[1]), f32(chosen[2]), f32(chosen[3])) / 255.0;
+    data[cell_index(w, c)] = chosen.x | (chosen.y << 8u) | (chosen.z << 16u) | (chosen.w << 24u);
 }
 
-// The ids of a cell, from -1 to cells.
-fn ids_at(k: vec2i) -> vec4u {
-    return vec4u(round(textureLoad(ids, k + vec2i(1), 0) * 255.0));
-}
+var<workgroup> supports: array<vec4f, 4>;
+var<workgroup> shares: array<vec4f, 4>;
+var<workgroup> worst: atomic<u32>;
 
-// Whether a slice is alive at a corner: in the ids of the four cells around it.
-fn alive(c: vec2i, slice: u32) -> bool {
-    var found = 0u;
-    for (var i = 0; i < 4; i++) {
-        let q = ids_at(c + vec2i(i % 2 - 1, i / 2 - 1));
-        found += select(0u, 1u, any(q == vec4u(slice)));
-    }
-    return found == 4u;
-}
-
-// The weights of a texel of a cell, in the order of its ids, and its deficit.
-struct CellTexel {
-    w: vec4f,
-    deficit: f32,
-};
-
-fn cell_texel(k: vec2i, t: vec2i) -> CellTexel {
-    let q = ids_at(k);
-    let cell = f32(r.geo.y);
-    let p = vec2i(window_origin()) + k * i32(r.geo.y) + t;
-    let u = f32(t.x) / cell;
-    let v = f32(t.y) / cell;
-    let b = array<f32, 4>((1.0 - u) * (1.0 - v), u * (1.0 - v), (1.0 - u) * v, u * v);
-    var kept = vec4f(0.0);
-    var share = vec4f(0.0);
-    var deficit = 1.0;
-    for (var s = 0u; s < 4u; s++) {
-        if (q[s] == NO_ID) {
-            continue;
-        }
-        let mask = (1u << (q[s] % 32u)) - 1u;
-        let lane = countOneBits(r.pad[q[s] / 32u] & mask) +
-            select(0u, countOneBits(r.pad.x), q[s] >= 32u);
-        var support = 0.0;
-        for (var c = 0; c < 4; c++) {
-            let corner = k + vec2i(c % 2, c / 2);
-            support += select(0.0, b[c], alive(corner, q[s]));
-            share[s] += select(0.0, b[c], pin_at(corner) == lane);
-        }
-        kept[s] = f32(state_byte(p, lane)) / 255.0 * support;
-        deficit -= kept[s];
-    }
-    return CellTexel(kept + deficit * share, deficit);
-}
-
-@fragment fn fs_weights(v: FullscreenOut) -> @location(0) vec4f {
-    let side = i32(r.geo.y) + 1;
-    let l = vec2i(floor(v.pos.xy)) - vec2i(r.out.xy);
-    let e = cell_texel(l / side, l % side);
-    var q = vec3i(floor(vec3f(0.5) + 255.0 * clamp(e.w.xyz, vec3f(0.0), vec3f(1.0))));
+fn quantize(value: vec4f) -> vec4f {
+    var q = vec3i(floor(vec3f(0.5) + 255.0 * clamp(value.xyz, vec3f(0.0), vec3f(1.0))));
     let total = q.x + q.y + q.z;
     if (total > 255) {
         var largest = 0;
@@ -382,13 +324,72 @@ fn cell_texel(k: vec2i, t: vec2i) -> CellTexel {
     return vec4f(vec3f(q) / 255.0, 1.0);
 }
 
-@fragment fn fs_deficit(v: FullscreenOut) -> @location(0) vec4f {
-    let k = vec2i(floor(v.pos.xy)) - vec2i(r.out.xy);
-    var worst = 0.0;
-    for (var z = 0; z <= i32(r.geo.y); z++) {
-        for (var x = 0; x <= i32(r.geo.y); x++) {
-            worst = max(worst, cell_texel(k, vec2i(x, z)).deficit);
+@compute @workgroup_size(64)
+fn cs_weights(@builtin(workgroup_id) gid: vec3u, @builtin(local_invocation_index) id: u32) {
+    let w = jobs[gid.z];
+    let k = gid.xy;
+    if (any(k >= w.geo.zz)) { return; }
+    let side = w.geo.y + 1u;
+    let fine = w.offsets.w != 0xffffffffu;
+    var lanes = vec4u(0u, NO_ID, NO_ID, NO_ID);
+    if (w.geo.w > 1u) {
+        lanes = unpack(data[cell_index(w, k + vec2u(1u))]);
+        if (id < 4u) {
+            let c = k + corner(id);
+            var alive = lanes != vec4u(NO_ID);
+            for (var i = 0u; i < 4u; i++) {
+                let q = unpack(data[cell_index(w, c + corner(i))]);
+                for (var s = 0u; s < 4u; s++) {
+                    alive[s] = alive[s] && any(q == vec4u(lanes[s]));
+                }
+            }
+            supports[id] = select(vec4f(0.0), vec4f(1.0), alive);
+            let pin = data[pin_index(w, c + vec2u(1u))];
+            shares[id] = select(vec4f(0.0), vec4f(1.0), lanes == vec4u(pin));
         }
     }
-    return vec4f(worst, 0.0, 0.0, 1.0);
+    if (id == 0u) {
+        let ids = vec4u(material(w, lanes.x), material(w, lanes.y),
+            material(w, lanes.z), material(w, lanes.w));
+        textureStore(atlas, w.atlas.zw + k, vec4f(ids) / 255.0);
+    }
+    workgroupBarrier();
+    var maximum = 0.0;
+    for (var i = id; i < side * side; i += 64u) {
+        let t = vec2u(i % side, i / side);
+        var value = vec4f(1.0, 0.0, 0.0, 1.0);
+        if (w.geo.w > 1u) {
+            let p = (k + vec2u(1u)) * w.geo.y + vec2u(1u) + t;
+            let uv = vec2f(t) / f32(w.geo.y);
+            let b = vec4f(1.0 - uv.x, uv.x, 1.0 - uv.x, uv.x) *
+                vec4f(1.0 - uv.y, 1.0 - uv.y, uv.y, uv.y);
+            var support = vec4f(0.0);
+            var share = vec4f(0.0);
+            for (var j = 0u; j < 4u; j++) {
+                support += b[j] * supports[j];
+                share += b[j] * shares[j];
+            }
+            var kept = vec4f(0.0);
+            var deficit = 1.0;
+            for (var j = 0u; j < 4u; j++) {
+                let m = lanes[j];
+                if (m != NO_ID) {
+                    let byte = unpack(data[address(w, p) + m / 4u])[m % 4u];
+                    kept[j] = f32(byte) / 255.0 * support[j];
+                    deficit -= kept[j];
+                }
+            }
+            maximum = max(maximum, deficit);
+            value = quantize(kept + deficit * share);
+        }
+        textureStore(atlas, w.atlas.xy + k * side + t, value);
+    }
+    if (fine) {
+        atomicMax(&worst, bitcast<u32>(maximum));
+    }
+    workgroupBarrier();
+    if (fine && id == 0u) {
+        let d = bitcast<f32>(atomicLoad(&worst));
+        deficits[w.offsets.w + k.y * w.geo.z + k.x] = pack4x8unorm(vec4f(d, 0.0, 0.0, 0.0));
+    }
 }

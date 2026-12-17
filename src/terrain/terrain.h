@@ -565,7 +565,8 @@ void box_terrain_control_quantize(
 void box_terrain_tile_budget(
     ecs_world_t *world,
     ecs_entity_t texture,
-    int32_t cells);
+    int32_t cells,
+    uint32_t control);
 
 /** Record that the renderer resolved the control of a tile of a terrain.
  *
