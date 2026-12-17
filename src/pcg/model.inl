@@ -2,13 +2,16 @@
 enum {
     PcgRenewClaim = 1,
     PcgRenewAttachment = 2,
-    PcgRenewGround = 4
+    PcgRenewGround = 4,
+    PcgRenewLink = 8
 };
 
 typedef struct pcg_changes_t {
     ecs_map_t watched, parents, pending, active, sockets, next_sockets;
     ecs_map_t kinds, claims, renewed, blocked;
     ecs_vec_t impacts;
+    ecs_vec_t links, next_links;
+    ecs_map_t kept_links;
     bool rebuild, templates, full;
     uint64_t ground_revision, water_revision;
     ecs_vec_t ground_samples;
@@ -249,7 +252,8 @@ static void pcg_model_update(ecs_iter_t *it)
             const pcg_ground_sample_t *p = samples + i;
             if (i >= retained || (p->owner && !pcg_dirty(s, p->owner) &&
                 !(p->other && pcg_dirty(s, p->other)) &&
-                !(p->producer && pcg_renewed(s, p->owner, p->producer)))) {
+                !(p->producer && pcg_renewed(s, p->owner, p->producer)) &&
+                !(p->other && p->producer && pcg_renewed(s, p->other, p->producer)))) {
                 samples[keep++] = *p;
             }
         }

@@ -130,6 +130,9 @@ static void pcg_changes_free(void *ctx)
     ecs_map_fini(&s->claims);
     ecs_map_fini(&s->renewed);
     ecs_map_fini(&s->blocked);
+    ecs_map_fini(&s->kept_links);
+    ecs_vec_fini_t(NULL, &s->links, pcg_connection_t);
+    ecs_vec_fini_t(NULL, &s->next_links, pcg_connection_t);
     ecs_map_fini(&s->watched);
     ecs_map_fini(&s->parents);
     ecs_map_fini(&s->pending);
@@ -148,6 +151,9 @@ static pcg_changes_t *pcg_changes_init(ecs_world_t *w)
     ecs_map_init(&s->claims, NULL);
     ecs_map_init(&s->renewed, NULL);
     ecs_map_init(&s->blocked, NULL);
+    ecs_map_init(&s->kept_links, NULL);
+    ecs_vec_init_t(NULL, &s->links, pcg_connection_t, 0);
+    ecs_vec_init_t(NULL, &s->next_links, pcg_connection_t, 0);
     ecs_map_init(&s->kinds, NULL);
     ecs_vec_init_t(NULL, &s->impacts, pcg_extent_t, 0);
     pcg_track_kind(s, ecs_id(PcgRegion));

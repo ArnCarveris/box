@@ -1727,3 +1727,36 @@ void Pcg_claim_merge_replay(void) {
     test_assert(ecs_has_id(world, c, occupied));
     ecs_fini(world);
 }
+
+void Pcg_local_link_pairing(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, "pairing",
+        "using box.world\nusing box.transform\n"
+        "Port {}\ntemplate Cable : pcg.Span {}\n"
+        "pcg.Rule Lines { pcg.Link: {kind: Port, length: {0,5}, facing: 0.8, emit: Cable} }\n"
+        "area { pcg.Area: {rule: Lines}\n"
+        " a { Position: {0,2,0}; pcg.SocketFrame: {kind: Port} }\n"
+        " b { Position: {0,2,2}; pcg.SocketFrame: {kind: Port} }\n"
+        " c { Position: {0,2,4}; Rotation: {0,3.14159265,0}; pcg.SocketFrame: {kind: Port} }\n"
+        " far { Position: {22,2,0}; pcg.SocketFrame: {kind: Port} }\n}", NULL), 0);
+    for (int i = 0; i < 3; i ++) {
+        ecs_progress(world, 0);
+    }
+    ecs_entity_t cable = pcg_first_instance(world, "Cable");
+    ecs_entity_t type = ecs_lookup(world, "Cable");
+    ecs_set(world, cable, Position, {11,0,0});
+    ecs_set(world, ecs_lookup(world, "area.far"), Position, {30,2,0});
+    ecs_progress(world, 0);
+    test_flt(ecs_get(world, cable, Position)->x, 11);
+    ecs_set(world, ecs_lookup(world, "area.b"), Position, {20,2,0});
+    ecs_progress(world, 0);
+    test_assert(!ecs_is_alive(world, cable));
+    test_int(ecs_count_id(world, type), 1);
+    ecs_entity_t next = pcg_first_instance(world, "Cable");
+    test_flt(((const PcgSpan*)ecs_get_id(world, next, type))->length, 4);
+    ecs_delete(world, ecs_lookup(world, "area.c"));
+    ecs_progress(world, 0);
+    test_int(ecs_count_id(world, type), 0);
+    ecs_fini(world);
+}
