@@ -101,6 +101,8 @@ PlantingPlot kitchen_garden(kind: Farm, width: 7, depth: 4, oval: false, row_spa
 
 Walls form piers where they meet and reserve space on building façades. A building beside a river can drive a millwheel. Buildings spanning a channel use the grade around their perimeter. Roads crossing rocky terraces cut a stepped flight into the hillside.
 
+Forest, Vegetation, Farm and Flowers share [plant models](cfg/plot-plants.flecs) across plots. Each procedural plant uses one of three seeded variants. The renderer bakes an impostor for each variant and for the two reed models. In orthographic view, trees switch to full geometry below a vertical span of 18 m and smaller plants below 14 m. In perspective and walk modes, nearby plants use full geometry and fade into impostors with distance.
+
 Moving a road, river or building clears plants from its footprint. Moving it away lets the same seed restore the planting. Road verges grow alongside plots, existing bank grass gives way at their edges, and market stalls and jars yield when planting occupies their clearance.
 
 The kit declares contacts under `pcg.Rule town`. A matching pair emits a template on the first instance, in the frame of the crossing. Each rampart's `gates` lists roads that get gate leaves. Doors, windows, dormers and chimneys are children of their host. The `pcg.Claim` and `pcg.Attach` components decide where to place details. Banners, laundry and trim use `pcg.SocketFrame`, `pcg.At` and `pcg.Link`.

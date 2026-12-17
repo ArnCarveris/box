@@ -326,7 +326,7 @@ prefab Tuft {
     Rgb: {135, 146, 70} }
 }
 
-prefab Sedge {
+prefab SedgeBlades {
   for i in 0..12 {
     const a = i * 2.4
     const h = 0.18 + 0.065 * (i % 4)
@@ -338,6 +338,8 @@ prefab Sedge {
     }
   }
 }
+
+prefab Sedge : SedgeBlades {}
 
 prefab BankGrass {
   for i in 0..9 {
@@ -369,7 +371,7 @@ prefab Cattails {
       Rgb: {127, 72, 42}
     }
   }
-  tuft : Sedge { Position: {0, 0, 0} }
+  tuft : SedgeBlades { Position: {0, 0, 0} }
 }
 
 prefab Shingle {

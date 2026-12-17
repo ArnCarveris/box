@@ -16,6 +16,7 @@
 #include "terrain.h"
 #include "../geometry/mesh_cache.h"
 #include "render.h"
+#include "stats.h"
 #include <box_render_null.h>
 
 /** Order two ids.
@@ -1182,6 +1183,83 @@ void Pcg_editor_transforms(void) {
     t = ecs_get(world, run, WorldTransform);
     test_assert(fabs(t->position[0] - 12) < 0.001);
     test_assert(fabs(t->position[2] + 2) < 0.001);
+    ecs_fini(world);
+}
+
+void Pcg_vegetation_impostors(void) {
+    ecs_world_t *world = pcg_editor_scene();
+    ecs_singleton_set(world, ImpostorBudget, {.frames = 64});
+    pcg_edit(world, "async { edit_clear() }");
+    pcg_edit(world,
+        "ground { village { PlantingPlot field(kind: Vegetation, width: 10, depth: 8,"
+        " seed: 140, falloff: 0) { box.transform.Position: {} } } }\n"
+        "async { camera[box.camera.Camera].ortho_height = 45 }");
+    ecs_entity_t plot = ecs_lookup(world, "ground.village.field");
+    test_assert(plot != 0);
+    int32_t count = ecs_get(world, plot, PcgStatus)->instances;
+    test_assert(count > 0);
+
+    box_render_draws_stats_t stats;
+    for (int i = 0; i < 60; i ++) {
+        ecs_progress(world, 0.016f);
+        box_render_draws_stats(world, &stats);
+        if (stats.impostors == count) {
+            break;
+        }
+    }
+    test_int(stats.impostors, count);
+    test_assert(stats.impostor_batches < count);
+
+    pcg_edit(world, "async { camera[box.camera.Camera].ortho_height = 6 }");
+    box_render_draws_stats(world, &stats);
+    test_int(stats.impostors, 0);
+    test_int(ecs_get(world, plot, PcgStatus)->instances, count);
+
+    pcg_edit(world, "async { camera[box.camera.Camera].ortho_height = 45 }");
+    box_render_draws_stats(world, &stats);
+    test_int(stats.impostors, count);
+    ecs_fini(world);
+}
+
+void Pcg_mixed_plot_impostors(void) {
+    ecs_world_t *world = pcg_editor_scene();
+    ecs_singleton_set(world, ImpostorBudget, {.frames = 64});
+    pcg_edit(world, "async { edit_clear() }");
+    pcg_edit(world,
+        "ground { village {\n"
+        "  PlantingPlot wood(kind: Forest, seed: 501, falloff: 0)"
+        " { box.transform.Position: {-12,0,0} }\n"
+        "  PlantingPlot crops(kind: Farm, seed: 140, falloff: 0)"
+        " { box.transform.Position: {} }\n"
+        "  PlantingPlot garden(kind: Flowers, seed: 510, falloff: 0)"
+        " { box.transform.Position: {12,0,0} }\n"
+        "} }\n"
+        "async { camera[box.camera.Camera].ortho_height = 21 }");
+
+    const char *plots[] = {"ground.village.wood", "ground.village.crops", "ground.village.garden"};
+    int32_t count = 0;
+    for (int i = 0; i < 3; i ++) {
+        ecs_entity_t plot = ecs_lookup(world, plots[i]);
+        const PcgStatus *status = ecs_get(world, plot, PcgStatus);
+        test_assert(status && status->instances > 0);
+        count += status->instances;
+    }
+
+    box_render_draws_stats_t stats;
+    for (int i = 0; i < 60; i ++) {
+        ecs_progress(world, 0.016f);
+        box_render_draws_stats(world, &stats);
+        if (stats.impostors == count) {
+            break;
+        }
+    }
+    test_int(stats.impostors, count);
+    pcg_edit(world, "async { camera[box.camera.Camera].ortho_height = 8 }");
+    box_render_draws_stats(world, &stats);
+    test_int(stats.impostors, 0);
+    pcg_edit(world, "async { camera[box.camera.Camera].ortho_height = 46 }");
+    box_render_draws_stats(world, &stats);
+    test_int(stats.impostors, count);
     ecs_fini(world);
 }
 

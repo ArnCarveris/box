@@ -251,6 +251,8 @@ typedef enum box_render_texture_codec_t {
 
 /** Values of the GPU backend that a publish copies: what it holds now and what it did last */
 typedef struct box_render_gpu_gauges_t {
+    int64_t impostor_frame;
+    int64_t impostor_retry;
     int32_t width;              /**< Width of the last configured target */
     int32_t height;             /**< Height of the last configured target */
     int32_t render_width;       /**< Render width of the last configured target */

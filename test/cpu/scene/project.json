@@ -51,6 +51,8 @@
                     "link_pairing",
                     "harvest_square_link",
                     "planting_overlap",
+                    "vegetation_impostors",
+                    "mixed_plot_impostors",
                     "editor_cursor",
                     "plot_preview",
                     "editor_transforms",

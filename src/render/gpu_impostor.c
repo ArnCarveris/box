@@ -19,12 +19,6 @@
  * alignment webgpu guarantees */
 #define BOX_GPU_IMPOSTOR_STRIDE (256u)
 
-/** A frame waiting for its copy */
-typedef struct box_gpu_impostor_frame_t {
-    box_render_impostor_blit_t blit; /**< Where it goes */
-    WGPUTexture texture;            /**< Reference to the image of its target */
-} box_gpu_impostor_frame_t;
-
 /** Parameters of a copy, the Params of impostor.wgsl */
 typedef struct box_gpu_impostor_params_t {
     int32_t cell[4];                /**< Corner of the cell, dilation */
@@ -38,7 +32,6 @@ typedef struct box_gpu_impostor_t {
                                      *   per color format */
     WGPUBuffer params;              /**< Parameters of the copies, BOX_GPU_IMPOSTOR_STRIDE apart */
     uint64_t params_size;           /**< Bytes of params */
-    ecs_vec_t frames;               /**< box_gpu_impostor_frame_t waiting for their copy */
 } box_gpu_impostor_t;
 
 /** Get the impostor state of the backend, creating it.
@@ -55,7 +48,6 @@ static box_gpu_impostor_t* box_gpu_impostor_get(
     }
 
     result = gpu->impostor = ecs_os_calloc_t(box_gpu_impostor_t);
-    ecs_vec_init_t(NULL, &result->frames, box_gpu_impostor_frame_t, 0);
     WGPUBindGroupLayoutEntry entries[2] = {
         box_gpu_entry_texture(0, WGPUShaderStage_Fragment, WGPUTextureSampleType_Float,
             WGPUTextureViewDimension_2D),
@@ -127,13 +119,19 @@ static void box_gpu_impostor_copy(
     box_gpu_t *gpu,
     box_gpu_impostor_t *s,
     WGPUCommandEncoder encoder,
-    const box_gpu_impostor_frame_t *frame,
+    const box_render_impostor_blit_t *frame,
     int32_t index,
     WGPURenderPipeline pipeline)
 {
-    const box_render_impostor_blit_t *b = &frame->blit;
+    const box_render_impostor_blit_t *b = frame;
+    box_gpu_target_t *t = ecs_map_get_deref(&gpu->targets, box_gpu_target_t, b->target);
+    if (!t || !t->output) {
+        gpu->gauge.impostor_retry = gpu->gauge.impostor_frame;
+        goto done;
+    }
+
     bool albedo = b->channel == BOX_RENDER_IMPOSTOR_ALBEDO;
-    uint32_t size = wgpuTextureGetWidth(frame->texture);
+    uint32_t size = wgpuTextureGetWidth(t->output);
     box_gpu_texture_t *atlas = box_gpu_texture_output(gpu, b->atlas, b->atlas_size,
         b->atlas_size, BOX_GPU_TEXTURE_FORMAT, albedo, false);
     box_gpu_impostor_params_t params = {
@@ -141,6 +139,7 @@ static void box_gpu_impostor_copy(
     };
     uint64_t offset = (uint64_t)index * BOX_GPU_IMPOSTOR_STRIDE;
     if (!atlas || b->x + size > b->atlas_size || b->y + size > b->atlas_size) {
+        gpu->gauge.impostor_retry = gpu->gauge.impostor_frame;
         goto done;
     }
 
@@ -155,7 +154,7 @@ static void box_gpu_impostor_copy(
     dst_desc.aspect = WGPUTextureAspect_All;
     dst_desc.usage = WGPUTextureUsage_RenderAttachment;
     WGPUTextureView dst = wgpuTextureCreateView(atlas->texture, &dst_desc);
-    WGPUTextureView src = wgpuTextureCreateView(frame->texture, NULL);
+    WGPUTextureView src = wgpuTextureCreateView(t->output, NULL);
     WGPUBindGroupEntry entries[2] = {
         { .binding = 0, .textureView = src },
         {
@@ -200,82 +199,32 @@ done:
     return;
 }
 
-/** Queue the frames of a packet behind the ones that wait, keeping the images of their targets,
- * which the next packet destroys.
- *
- * @param gpu The backend
- * @param s The impostor state
- * @param packet The packet
- */
-static void box_gpu_impostor_queue(
-    box_gpu_t *gpu,
-    box_gpu_impostor_t *s,
-    const box_render_packet_t *packet)
-{
-    int32_t i, count = ecs_vec_count(&packet->impostor_blits);
-    for (i = 0; i < count; i ++) {
-        const box_render_impostor_blit_t *b = ecs_vec_get_t(
-            &packet->impostor_blits, box_render_impostor_blit_t, i);
-        box_gpu_target_t *t = ecs_map_get_deref(&gpu->targets, box_gpu_target_t, b->target);
-        if (!t || !t->output) {
-            continue;
-        }
-
-        wgpuTextureAddRef(t->output);
-        box_gpu_impostor_frame_t *frame = ecs_vec_append_t(
-            NULL, &s->frames, box_gpu_impostor_frame_t);
-        frame->blit = *b;
-        frame->texture = t->output;
-    }
-}
-
-/** Release the frames that wait for their copy.
- *
- * @param s The impostor state
- */
-static void box_gpu_impostor_clear(
-    box_gpu_impostor_t *s)
-{
-    int32_t i;
-    for (i = 0; i < ecs_vec_count(&s->frames); i ++) {
-        wgpuTextureRelease(ecs_vec_get_t(&s->frames, box_gpu_impostor_frame_t, i)->texture);
-    }
-
-    ecs_vec_clear(&s->frames);
-}
-
 void box_gpu_impostor_render(
     box_gpu_t *gpu,
     const box_render_packet_t *packet)
 {
-    int32_t i, frames, reads = ecs_vec_count(&packet->impostor_reads);
-    box_gpu_impostor_t *s = gpu->impostor;
-    WGPUCommandEncoder encoder = NULL;
-    WGPURenderPipeline color = NULL, linear = NULL;
-    if (!s && !ecs_vec_count(&packet->impostor_blits) && !reads) {
-        goto done;
-    }
-
-    s = box_gpu_impostor_get(gpu);
-    box_gpu_impostor_queue(gpu, s, packet);
-    frames = ecs_vec_count(&s->frames);
+    int32_t i, frames = ecs_vec_count(&packet->impostor_blits);
+    int32_t reads = ecs_vec_count(&packet->impostor_reads);
     if (!frames && !reads) {
         goto done;
     }
 
+    box_gpu_impostor_t *s = box_gpu_impostor_get(gpu);
+    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
     if (frames) {
-        color = box_gpu_impostor_pipeline(gpu, s, BOX_GPU_TEXTURE_SRGB);
-        linear = box_gpu_impostor_pipeline(gpu, s, BOX_GPU_TEXTURE_FORMAT);
-    }
-
-    encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
-    if (color && linear) {
-        box_gpu_impostor_reserve(gpu, s, frames);
-        for (i = 0; i < frames; i ++) {
-            const box_gpu_impostor_frame_t *frame = ecs_vec_get_t(
-                &s->frames, box_gpu_impostor_frame_t, i);
-            box_gpu_impostor_copy(gpu, s, encoder, frame, i,
-                frame->blit.channel == BOX_RENDER_IMPOSTOR_ALBEDO ? color : linear);
+        WGPURenderPipeline color = box_gpu_impostor_pipeline(gpu, s, BOX_GPU_TEXTURE_SRGB);
+        WGPURenderPipeline linear = box_gpu_impostor_pipeline(gpu, s, BOX_GPU_TEXTURE_FORMAT);
+        gpu->gauge.impostor_frame = packet->frame;
+        if (!color || !linear || box_gpu_pipelines_building(gpu)) {
+            gpu->gauge.impostor_retry = packet->frame;
+        } else {
+            box_gpu_impostor_reserve(gpu, s, frames);
+            for (i = 0; i < frames; i ++) {
+                const box_render_impostor_blit_t *frame = ecs_vec_get_t(
+                    &packet->impostor_blits, box_render_impostor_blit_t, i);
+                box_gpu_impostor_copy(gpu, s, encoder, frame, i,
+                    frame->channel == BOX_RENDER_IMPOSTOR_ALBEDO ? color : linear);
+            }
         }
     }
 
@@ -293,9 +242,6 @@ void box_gpu_impostor_render(
     }
 
     box_gpu_submit(gpu, encoder);
-    if (color && linear) {
-        box_gpu_impostor_clear(s);
-    }
 
     for (i = 0; i < reads; i ++) {
         const box_render_impostor_read_t *r = ecs_vec_get_t(
@@ -319,8 +265,6 @@ void box_gpu_impostor_fini(
         goto done;
     }
 
-    box_gpu_impostor_clear(s);
-    ecs_vec_fini_t(NULL, &s->frames, box_gpu_impostor_frame_t);
     box_gpu_pipeline_set_fini(&s->pipelines);
     BOX_GPU_RELEASE(s->params, wgpuBufferRelease);
 

@@ -73,7 +73,7 @@ typedef struct box_impostor_t {
     bool rebake;                /**< box_impostor_rebake asked for a bake */
     int32_t settle;             /**< Frames until the bounds of the copy are read */
     bool baking;                /**< A bake is in progress */
-    int32_t next;               /**< Next view of the bake in progress */
+    int64_t first_frame, last_frame, next; /**< Next view of the bake in progress */
     int32_t frames;             /**< Views per axis of the bake in progress */
     int32_t resolution;         /**< Pixels of a view of the bake in progress */
     bool hemisphere;            /**< The bake in progress covers the upper hemisphere */
@@ -1138,6 +1138,10 @@ static void box_impostor_bake(
         goto done;
     }
 
+    if (!*budget && imp->next < views) {
+        goto done;
+    }
+
     if (!imp->copy || !box_impostor_bounds(world, imp->copy, min, max, 0)) {
         goto done;
     }
@@ -1147,6 +1151,7 @@ static void box_impostor_bake(
     }
 
     if (!imp->next) {
+        imp->first_frame = p->frame;
         glm_vec3_copy(min, imp->min);
         glm_vec3_copy(max, imp->max);
         ecs_os_get_time(&imp->started);
@@ -1159,15 +1164,13 @@ static void box_impostor_bake(
 
     while (*budget > 0 && imp->next < views) {
         box_impostor_send(world, s, imp, p, imp->next);
+        imp->last_frame = p->frame;
         imp->next ++;
         (*budget) --;
     }
 
     imp->status.baked = imp->next;
     imp->status_dirty = true;
-    if (imp->next == views) {
-        box_impostor_finish(world, s, imp);
-    }
 
 done:
     return;
@@ -1486,6 +1489,12 @@ static void BoxRenderExtractImpostors(
 
     ecs_vec_clear(&s->reads);
     d = box_draws_state(world);
+    box_render_gpu_stats_t stats;
+    bool gpu = box_render_gpu_stats(world, &stats);
+    if (gpu && stats.count.pipelines_building) {
+        budget = 0;
+    }
+
     for (i = 0; i < ecs_vec_count(&s->entities); i ++) {
         ecs_entity_t e = *ecs_vec_get_t(&s->entities, ecs_entity_t, i);
         box_impostor_t *imp = box_impostor_of(world, e);
@@ -1494,7 +1503,16 @@ static void BoxRenderExtractImpostors(
         }
 
         if (imp->baking) {
+            if (gpu && imp->next && stats.gauge.impostor_retry >= imp->first_frame) {
+                box_impostor_restart(imp);
+            }
+
             box_impostor_bake(world, s, imp, p, &budget);
+            if (imp->next == imp->frames * imp->frames &&
+                (!gpu || stats.gauge.impostor_frame >= imp->last_frame))
+            {
+                box_impostor_finish(world, s, imp);
+            }
         }
 
         if (imp->status_dirty) {

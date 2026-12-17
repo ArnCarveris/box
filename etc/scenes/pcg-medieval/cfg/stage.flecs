@@ -54,6 +54,9 @@ shaders {
   detail { MeshShader: {alpha_cutout: true} }
   section { MeshShader: {surfaces: true, alpha_cutout: true} }
   foliage { MeshShader: {vertex_colors: true} }
+  plant { MeshShader: {draw_range: true} }
+  plant_color { MeshShader: {vertex_colors: true, draw_range: true} }
+  plant_card { MeshShader: {impostors: true} }
   village { MeshShader: {vertex_data: true, double_sided: true} }
   river_water { MeshShader: {water: true} }
 }
