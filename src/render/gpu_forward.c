@@ -1051,9 +1051,13 @@ void box_gpu_draw_prewarm(
             .water = water
         };
         box_gpu_forward_pipeline(gpu, format, &b, false);
-        if (prepass && b.blend == Opaque) {
-            box_gpu_forward_pipeline(gpu, format, &b, true);
-            box_gpu_prepass_pipeline(gpu, &b, WGPUTextureFormat_Undefined);
+        if (b.blend == Opaque) {
+            box_gpu_forward_pipeline_pooled(gpu, format, &b, prepass);
+            if (prepass) {
+                box_gpu_forward_pipeline(gpu, format, &b, true);
+                box_gpu_prepass_pipeline(gpu, &b, WGPUTextureFormat_Undefined);
+                box_gpu_prepass_pipeline_pooled(gpu, &b, WGPUTextureFormat_Undefined);
+            }
         }
     }
 }
