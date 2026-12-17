@@ -306,16 +306,12 @@ fn sorted_row(x: vec3i, y: i32) -> mat3x4f {
         min(min(a[2], b[2]), c[2]));
 }
 
-// The sharp image mixed with the far field by the CoC of the pixel. The far field is upsampled
-// from the 2x2 texels around the pixel whose own blur is at least about a pixel, so a sharp
-// half resolution texel at the focus border does not spread over the blurred pixels next to it.
-fn composite_far(v: FullscreenOut) -> vec4f {
+fn far_layer(v: FullscreenOut) -> vec4f {
     let p = vec2i(v.pos.xy);
-    let src = textureLoad(input_texture, p, 0);
     let coc = circle_of_confusion(p, v.uv);
     let w = saturate(coc * dof.params.x * 2.0 - 0.5);
     if (w <= 0.0) {
-        return src;
+        return vec4f(0.0);
     }
 
     let size = vec2i(textureDimensions(aux_texture));
@@ -334,12 +330,22 @@ fn composite_far(v: FullscreenOut) -> vec4f {
         weight += tw;
     }
 
-    let blurred = select(src.rgb, sum / max(weight, 1e-6), weight > 1e-4);
-    return vec4f(mix(src.rgb, blurred, w), src.a);
+    let opacity = select(0.0, w, weight > 1e-4);
+    return vec4f(sum * (opacity / max(weight, 1e-6)), opacity);
+}
+
+@fragment fn fs_far_layer(v: FullscreenOut) -> @location(0) vec4f {
+    return far_layer(v);
+}
+
+@fragment fn fs_near_layer(v: FullscreenOut) -> @location(0) vec4f {
+    return textureSampleLevel(near_texture, input_sampler, v.uv, 0.0);
 }
 
 @fragment fn fs_composite(v: FullscreenOut) -> @location(0) vec4f {
-    let far = composite_far(v);
+    let src = textureLoad(input_texture, vec2i(v.pos.xy), 0);
+    let layer = far_layer(v);
+    let far = vec4f(layer.rgb + src.rgb * (1.0 - layer.a), src.a);
     if (dof.params.y < 0.5) {
         return far;
     }

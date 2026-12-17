@@ -1041,6 +1041,7 @@
                     "chromatic_aberration_zero_disabled_same_entity",
                     "depth_of_field_blurs_near_and_far",
                     "depth_of_field_clear_tiles",
+                    "depth_of_field_layered",
                     "depth_of_field_near_blur_off",
                     "depth_of_field_tilt_shift_stripes",
                     "depth_of_field_tilt_shift_center",

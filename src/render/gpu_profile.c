@@ -299,7 +299,13 @@ void box_gpu_fullscreen_pass(
         wgpuRenderPassEncoderSetBlendConstant(rp, pass->constant);
     }
 
-    box_gpu_pass_draw(rp, pass->quads ? 6 * pass->quads : 3, 1, 0, 0);
+    uint32_t vertices = pass->quads ? 6 * pass->quads : 3;
+    box_gpu_pass_draw(rp, vertices, 1, 0, 0);
+    if (pass->overlay) {
+        box_gpu_pass_bind_pipeline(rp, pass->overlay);
+        box_gpu_pass_draw(rp, vertices, 1, 0, 0);
+    }
+
     wgpuRenderPassEncoderEnd(rp);
     wgpuRenderPassEncoderRelease(rp);
 }

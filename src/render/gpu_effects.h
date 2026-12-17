@@ -87,6 +87,7 @@
 /** How a pass writes its output */
 typedef enum box_gpu_fx_blend_t {
     BOX_GPU_FX_REPLACE,     /**< Replace the output */
+    BOX_GPU_FX_OVER_RGB,
     BOX_GPU_FX_OVER         /**< Premultiplied alpha over the output */
 } box_gpu_fx_blend_t;
 
@@ -278,6 +279,7 @@ typedef struct box_gpu_fx_program_t {
 
 /** One fullscreen effect pass: its pipeline, inputs and output */
 typedef struct box_gpu_fx_pass_t {
+    const struct box_gpu_fx_pass_t *overlay;
     uint32_t quads;
     uint32_t shader;                /**< Shader handle */
     const char *vertex;             /**< Vertex entry point, NULL for vs */

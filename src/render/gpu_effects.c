@@ -640,6 +640,9 @@ static WGPURenderPipeline box_gpu_fx_pipeline(
         found->steps = steps;
     }
 
+    WGPUBlendState over_rgb = box_gpu_blend_over;
+    over_rgb.alpha.srcFactor = WGPUBlendFactor_Zero;
+    over_rgb.alpha.dstFactor = WGPUBlendFactor_One;
     WGPUConstantEntry constants[BOX_GPU_POST_STEPS];
     box_gpu_fx_constants(steps, constants);
 
@@ -649,7 +652,8 @@ static WGPURenderPipeline box_gpu_fx_pipeline(
         .vertex = pass->vertex,
         .fragment = pass->entry,
         .format = pass->format,
-        .blend = pass->blend == BOX_GPU_FX_OVER ? &box_gpu_blend_over : NULL,
+        .blend = pass->blend == BOX_GPU_FX_OVER ? &box_gpu_blend_over
+            : pass->blend == BOX_GPU_FX_OVER_RGB ? &over_rgb : NULL,
         .constants = pass->shader == BOX_RENDER_SHADER_RESOLVE ? constants : NULL,
         .constant_count = pass->shader == BOX_RENDER_SHADER_RESOLVE ? BOX_GPU_POST_STEPS : 0
     });
@@ -667,14 +671,15 @@ static void box_gpu_fx_record(
     box_gpu_t *gpu,
     const box_gpu_fx_ctx_t *ctx,
     const box_gpu_fx_pass_t *pass,
-    WGPURenderPipeline pipeline,
+    const WGPURenderPipeline pipeline[2],
     WGPUBindGroup group)
 {
     box_gpu_fullscreen_pass(gpu, ctx->encoder, &(box_gpu_fullscreen_t){
         .quads = pass->quads,
+        .overlay = pipeline[1],
         .view = pass->output,
         .load = pass->blend == BOX_GPU_FX_REPLACE ? WGPULoadOp_Clear : WGPULoadOp_Load,
-        .pipeline = pipeline,
+        .pipeline = pipeline[0],
         .group = group,
         .label = box_gpu_shader_label(gpu, box_gpu_shader_get(gpu, pass->shader))
     });
@@ -687,9 +692,13 @@ bool box_gpu_fx_draw(
 {
     box_gpu_effects_t *fx = gpu->effects;
     const box_gpu_fx_layout_t *l = box_gpu_fx_layout(fx, pass->shader);
-    WGPURenderPipeline pipeline = box_gpu_fx_pipeline(gpu, pass, l->pipeline_layout, 0);
+    WGPURenderPipeline pipeline[2] = {
+        box_gpu_fx_pipeline(gpu, pass, l->pipeline_layout, 0),
+        pass->overlay ? box_gpu_fx_pipeline(gpu, pass->overlay, l->pipeline_layout, 0) : NULL
+    };
+    bool ready = pipeline[0] && (!pass->overlay || pipeline[1]);
     uint32_t count = 3, i;
-    if (!pipeline) {
+    if (!ready) {
         goto done;
     }
 
@@ -728,7 +737,7 @@ bool box_gpu_fx_draw(
         l->layout, entries, count);
     box_gpu_fx_record(gpu, ctx, pass, pipeline, group);
 done:
-    return pipeline != NULL;
+    return ready;
 }
 
 box_gpu_fx_state_t* box_gpu_fx_state(
@@ -870,7 +879,7 @@ static bool box_gpu_fx_resolve(
         box_gpu_fx_post_entries(gpu, ctx, entries + 1);
         WGPUBindGroup group = box_gpu_group_find(gpu, &ctx->ft->groups, ctx->packet->frame,
             fx->resolve_layout, entries, 1 + BOX_GPU_FX_POST_BINDINGS);
-        box_gpu_fx_record(gpu, ctx, &pass, pipeline, group);
+        box_gpu_fx_record(gpu, ctx, &pass, (WGPURenderPipeline[]){pipeline, NULL}, group);
     }
 
     ecs_os_memset_t(p, 0, box_gpu_fx_program_t);
@@ -1833,7 +1842,17 @@ void box_gpu_effects_run(
         }
 
         bool ldr = r.image >= BOX_GPU_FX_LDR;
-        box_gpu_fx_image_t next = box_gpu_fx_output(gpu, &r, last, ldr);
+        box_gpu_fx_image_t next = r.image;
+        if (!last && e->kind == BOX_RENDER_EFFECT_DEPTH_OF_FIELD) {
+            r.ctx.input = ft->views[next];
+            r.ctx.input_encoded = ft->encoded[next];
+            r.ctx.output = r.ctx.input;
+            r.ctx.format = ldr ? BOX_GPU_FX_LDR_VIEW_FORMAT : BOX_GPU_HDR_FORMAT;
+            r.ctx.blend = BOX_GPU_FX_REPLACE;
+        } else {
+            next = box_gpu_fx_output(gpu, &r, last, ldr);
+        }
+
         if (box_gpu_fx_effect(gpu, &r.ctx, e)) {
             written = last;
             r.image = last ? r.image : next;

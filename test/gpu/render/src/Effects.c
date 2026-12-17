@@ -3709,6 +3709,29 @@ void Effects_depth_of_field_clear_tiles(void) {
     ecs_fini(world);
 }
 
+void Effects_depth_of_field_layered(void) {
+    ecs_entity_t camera, view;
+    ecs_world_t *world = dof_world(&camera, &view, "dof_layered.png");
+    DepthOfField value = dof_wide();
+    DepthOfField sharp = dof_wide();
+    sharp.mode = DofTiltShift;
+    sharp.tilt_center = 0.5f;
+    sharp.tilt_band = 1;
+    ecs_entity_t chain[] = {dof_effect(world, &value), dof_effect(world, &sharp)};
+    int32_t i;
+    for (i = 0; i < 2; i ++) {
+        value.near_blur = i == 0;
+        ecs_set_ptr(world, chain[0], DepthOfField, &value);
+        unsigned char *a = dof_frame(world, view, camera, chain, 1, true, "dof_layered.png");
+        unsigned char *b = dof_frame(world, view, camera, chain, 2, true, "dof_layered.png");
+        test_assert(dof_diff(a, b) <= 1);
+        ecs_os_free(a);
+        ecs_os_free(b);
+    }
+
+    ecs_fini(world);
+}
+
 void Effects_depth_of_field_near_blur_off(void) {
     // lighting/effects
     ecs_entity_t camera, view;
