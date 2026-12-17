@@ -31,6 +31,12 @@ def variant(key, count):
         values = {**defaults, key: count}
         if key == 'overlap':
             values['density'] = 4
+            if count == 16:
+                marker = '    if i >= 288 {'
+                if run.count(marker) != 1:
+                    raise ValueError(marker)
+                move = '    if i == 288 { ground.junction15[Position].x = 256 }'
+                run = run.replace(marker, move + '\n' + marker)
         for field, default in defaults.items():
             old = f'const {field} = {default}'
             if scene.count(old) != 1:
