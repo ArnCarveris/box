@@ -1395,8 +1395,8 @@ const CAUSTICS_IOR: vec3f = vec3f(1.329, 1.333, 1.338);
 // a whole number of times (2 to 5, either way) per phase, so the layer repeats when the phase
 // or the offset of its frame wraps.
 fn caustics_point(cell: vec2i, period: i32, phase: f32) -> vec2f {
-    let c = ((cell % vec2i(period)) + vec2i(period)) % vec2i(period);
-    let h = distortion_hash(vec3i(c, period));
+    let c = select(cell, cell + period, cell < vec2i(0));
+    let h = distortion_hash(vec3i(select(c, c - period, c >= vec2i(period)), period));
     let r = distortion_rehash(h);
     let a = unpack4x8unorm(h);
     let turns = f32(2u + (r & 3u)) * select(1.0, -1.0, (r & 4u) != 0u);
@@ -1418,23 +1418,35 @@ fn caustics_warp(p: vec2f, period: i32, phase: f32) -> vec2f {
 // Bright lines of a layer of WaterCaustics at a point in cells: the edges between the cells of
 // its moving feature points (the distance to the second nearest minus that to the nearest), 1 on
 // an edge falling to 0 at width, squared.
-fn caustics_layer(p: vec2f, period: i32, phase: f32, width: f32) -> f32 {
-    let w = caustics_warp(p, period, phase);
-    let base = floor(w);
-    let x = w - base;
-    let cell = vec2i(base);
-    var f1 = 64.0;
-    var f2 = 64.0;
+fn caustics_layer(r: vec2f, g: vec2f, b: vec2f, period: i32, phase: f32, width: f32)
+    -> vec3f
+{
+    let wr = caustics_warp(r, period, phase);
+    let wg = caustics_warp(g, period, phase);
+    let wb = caustics_warp(b, period, phase);
+    let red = vec2i(floor(wr)) % vec2i(period);
+    let green = vec2i(floor(wg)) % vec2i(period);
+    let blue = vec2i(floor(wb)) % vec2i(period);
+    let p = transpose(mat3x2f(fract(wr), fract(wg), fract(wb)));
+    var f1 = vec3f(64.0);
+    var f2 = vec3f(64.0);
     for (var k = 0; k < 9; k++) {
         let o = vec2i(k % 3 - 1, k / 3 - 1);
-        let q = vec2f(o) + caustics_point(cell + o, period, phase) - x;
-        let dd = dot(q, q);
-        if (dd < f1) {
-            f2 = f1;
-            f1 = dd;
-        } else if (dd < f2) {
-            f2 = dd;
+        let yg = caustics_point(green + o, period, phase);
+        var yr = yg;
+        var yb = yg;
+        if (any(red != green)) {
+            yr = caustics_point(red + o, period, phase);
         }
+        if (any(blue != green)) {
+            yb = caustics_point(blue + o, period, phase);
+        }
+        let point = transpose(mat3x2f(yr, yg, yb));
+        let dx = f32(o.x) + point[0] - p[0];
+        let dy = f32(o.y) + point[1] - p[1];
+        let dd = dx * dx + dy * dy;
+        f2 = min(f2, max(f1, dd));
+        f1 = min(f1, dd);
     }
     let line = saturate(1.0 - (sqrt(f2) - sqrt(f1)) / width);
     return line * line;
@@ -1443,11 +1455,13 @@ fn caustics_layer(p: vec2f, period: i32, phase: f32, width: f32) -> f32 {
 // Pattern of WaterCaustics at a point in cells, a mean of about 1: the lines of two layers of
 // different scales over a floor darkened by their mean (about 0.65 width each). Wider lines dim
 // by CAUSTICS_WIDTH / width, so the light they gather stays the same as they blur.
-fn caustics_pattern(p: vec2f, phase: f32, width: f32) -> f32 {
-    let a = caustics_layer(p, CAUSTICS_PERIOD, phase, width);
-    let b = caustics_layer(p * CAUSTICS_RATIO + vec2f(17.3, 41.7), CAUSTICS_PERIOD_FINE, phase,
-        width);
-    return max(1.0 + CAUSTICS_GAIN * CAUSTICS_WIDTH / width * (a + b - 1.3 * width), 0.0);
+fn caustics_pattern(r: vec2f, g: vec2f, b: vec2f, phase: f32, width: f32) -> vec3f {
+    let offset = vec2f(17.3, 41.7);
+    let coarse = caustics_layer(r, g, b, CAUSTICS_PERIOD, phase, width);
+    let fine = caustics_layer(r * CAUSTICS_RATIO + offset, g * CAUSTICS_RATIO + offset,
+        b * CAUSTICS_RATIO + offset, CAUSTICS_PERIOD_FINE, phase, width);
+    let lines = coarse + fine - 1.3 * width;
+    return max(1.0 + CAUSTICS_GAIN * CAUSTICS_WIDTH / width * lines, vec3f(0.0));
 }
 
 // Point in the cells of the frame of WaterCaustics whose sunlight reaches a world position at a
@@ -1503,14 +1517,10 @@ fn water_caustics(f: VertexOut, world: vec3f, d: f32, n: vec3f) -> vec3f {
     }
 
     let g = caustics_entry(world, d, n, l, CAUSTICS_IOR.y, c);
-    let green = caustics_pattern(g, c.phase, width);
-    var pattern = vec3f(green);
     let r = caustics_entry(world, d, n, l, CAUSTICS_IOR.x, c);
     let b = caustics_entry(world, d, n, l, CAUSTICS_IOR.z, c);
-    if (length(r - b) > 0.02 * width) {
-        pattern = vec3f(caustics_pattern(r, c.phase, width), green,
-            caustics_pattern(b, c.phase, width));
-    }
+    let split = length(r - b) > 0.02 * width;
+    let pattern = caustics_pattern(select(g, r, split), g, select(g, b, split), c.phase, width);
 
     return max(vec3f(1.0) + c.strength * (pattern - vec3f(1.0)) * (fade * k), vec3f(0.0));
 }
