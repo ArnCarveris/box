@@ -414,7 +414,9 @@ static bool RenderTerrainDrawile(
         shape_surface->surface.p[6][0] = ((float)tile->shape.ix + 0.5f) * size;
         shape_surface->surface.p[6][1] = ((float)tile->shape.iz + 0.5f) * size;
         shape_surface->surface.p[6][2] = size;
-        shape_surface->surface.p[6][3] = (float)tile->stack.materials;
+        const box_terrain_stack_t *stack = &tile->stack;
+        shape_surface->surface.p[6][3] = stack->materials
+            ? (float)(stack->ids[stack->materials - 1] + 1) : 0.0f;
     }
 
     box_draws_transform(&model, &world_transform, shape);
