@@ -605,6 +605,7 @@ typedef struct box_draw_record_stamp_t {
     uint32_t instances;     /**< Handle of the transform stream of its page */
     uint32_t first;         /**< First slot of its run */
     uint32_t count;         /**< Instances */
+    float lod_pixels;
     uint32_t lods[BOX_LOD_LEVELS_MAX]; /**< Mesh of each level of detail */
     uint32_t atlas[3];      /**< Albedo, depth and normal atlas of its impostor */
     float center[3];        /**< Center of the local bounds when bounded */
@@ -680,6 +681,7 @@ typedef struct box_draw_batch_t {
     float wind_min[3];      /**< Minimum corner of the box around the world box of every slot of
                              *   a wind caster batch, before its reach (box_draws_wind) */
     float wind_max[3];      /**< Maximum corner of that box */
+    float lod_pixels;
     uint32_t lods[BOX_LOD_LEVELS_MAX]; /**< Mesh of each level of detail the views of the packet
                              *   use, see box_render_batch_t.lods */
     int64_t record_frame;   /**< Frame of the packet its batch record was last sent in */

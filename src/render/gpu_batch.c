@@ -73,6 +73,7 @@ static void box_gpu_batch_levels_resolve(
         goto done;
     }
 
+    r->lod_pixels = b->lod_pixels;
     r->levels[0] = b->mesh;
     r->level_meshes[0] = r->mesh;
     for (l = 1; l < BOX_LOD_LEVELS_MAX; l ++) {
@@ -219,6 +220,10 @@ int32_t box_gpu_batch_levels(
     const box_gpu_batch_t *r,
     int32_t levels)
 {
+    if (levels == BOX_GPU_LOD_PROJECTED) {
+        levels = r->lod_pixels > 0.0f ? BOX_LOD_LEVELS_MAX : 0;
+    }
+
     int32_t result = levels < r->distinct ? levels : r->distinct;
 
     return levels >= 2 && r->reduced && r->reduced < levels ? result : 0;

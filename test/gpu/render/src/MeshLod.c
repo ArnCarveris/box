@@ -155,6 +155,47 @@ void MeshLod_levels_by_distance(void) {
     ecs_fini(world);
 }
 
+void MeshLod_projected_radius(void) {
+    ecs_world_t *world = world_new();
+    ecs_entity_t camera = camera_new(world);
+    ecs_entity_t view = view_new(world, camera, (LodSettings){0}, true, false);
+    ecs_entity_t manual = view_new(world, camera, lod_three, true, false);
+    ecs_entity_t sphere = 0;
+    for (int32_t i = 0; i < 4; i ++) {
+        sphere = sphere_new(world, -4, 1);
+        sphere_new(world, -10, 1);
+        sphere_new(world, -20, 1);
+        sphere_new(world, -40, 1);
+    }
+
+    frames(world, 2);
+    box_render_cull_stats_t stats;
+    test_bool(box_render_gpu_cull_stats(world, view, &stats), true);
+    test_int(stats.visible, 16);
+    for (int32_t l = 0; l < 4; l ++) {
+        test_int(stats.levels[l], 4);
+    }
+
+    test_bool(box_render_gpu_cull_stats(world, manual, &stats), true);
+    test_int(stats.visible, 16);
+    test_int(stats.levels[0], 8);
+    test_int(stats.levels[1], 4);
+    test_int(stats.levels[2], 4);
+
+    const float heights[] = {4, 10, 20, 40, 4};
+    for (int32_t i = 0; i < 5; i ++) {
+        ecs_set(world, camera, Camera, {.ortho = true, .ortho_height = heights[i],
+            .near_ = 0.1f, .far_ = 1000});
+        frames(world, 2);
+        test_bool(box_render_gpu_cull_stats(world, view, &stats), true);
+        test_int(stats.visible, 16);
+        test_int(stats.levels[i % 4], 16);
+        test_int(stats.indices, level_indices(world, sphere, i % 4) * 16);
+    }
+
+    ecs_fini(world);
+}
+
 void MeshLod_second_view_without_lod(void) {
     ecs_world_t *world = world_new();
     ecs_entity_t camera = camera_new(world);

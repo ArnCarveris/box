@@ -265,7 +265,7 @@ static void box_gpu_cull_cascade(
         vec4 *m = ECS_CONST_CAST(vec4*, plan->frustum[r]);
         box_gpu_cull_desc_init(f, v->view, slot, BOX_GPU_CASCADE_STATIC(cascade, r), index,
             BOX_GPU_CULL_CASTERS | BOX_GPU_CULL_STATIC | (plan->whole ? 0 : BOX_GPU_CULL_SPARSE));
-        f->lod = plan->lod;
+        f->lod = v->lod.levels > 1 ? plan->lod : plan->pixels;
         f->calm = plan->calm;
         f->ortho_height = camera->ortho ? camera->ortho_height : 0.0f;
         if (v->cull.enabled) {
@@ -279,6 +279,7 @@ static void box_gpu_cull_cascade(
         vec4 *m = ECS_CONST_CAST(vec4*, u->shadow_matrix[cascade]);
         box_gpu_cull_desc_init(f, v->view, slot, cascade, index, BOX_GPU_CULL_CASTERS |
             BOX_GPU_CULL_DYNAMIC | (receivers >= 0 ? BOX_GPU_CULL_DEFERRED : 0));
+        f->lod = v->lod.levels > 1 ? 0.0f : plan->pixels;
         f->calm = plan->calm;
         f->ortho_height = camera->ortho ? camera->ortho_height : 0.0f;
         if (v->cull.enabled) {
@@ -330,7 +331,6 @@ void box_gpu_cull_add(
     if (hiz) {
         history = box_gpu_hiz_history(gpu, t, v);
         box_gpu_hiz_ranges(gpu, history, packet, index);
-        glm_mat4_copy(ECS_CONST_CAST(vec4*, lens->view_proj), base.view_proj);
         base.hiz[0] = hiz->width;
         base.hiz[1] = hiz->height;
         base.hiz[2] = hiz->levels;
@@ -349,6 +349,7 @@ void box_gpu_cull_add(
     for (i = 0; first && i < copies; i ++) {
         box_gpu_cull_desc_t *copy = ecs_vec_append_t(NULL, &c->frustums, box_gpu_cull_desc_t);
         box_gpu_cull_desc_init(copy, v->view, slot, cascades + i, index, BOX_GPU_CULL_CASTERS);
+        copy->lod = v->lod.levels > 1 ? 0.0f : first->pixels;
         if (v->cull.enabled) {
             copy->flags |= v->cull.bounds ? BOX_GPU_CULL_BOUNDS : 0;
             box_gpu_cull_desc_project(copy, ECS_CONST_CAST(vec4*, u->shadow_matrix[0]),
@@ -356,7 +357,13 @@ void box_gpu_cull_add(
         }
     }
 
+    glm_mat4_copy(ECS_CONST_CAST(vec4*, lens->view_proj), base.view_proj);
     box_gpu_cull_lod_begin(c, v, lens->camera, &base);
+    if (!c->lod_levels) {
+        c->lod_levels = BOX_GPU_LOD_PROJECTED;
+        base.projection[2] = fabsf(lens->proj[1][1]) * (float)t->desc.render_height * 0.5f;
+    }
+
     c->pooling = true;
     c->casters = receivers >= 0;
     box_gpu_cull_groups_add(gpu, packet, v->scene, ecs_vec_first(&c->frustums),

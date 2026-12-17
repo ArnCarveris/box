@@ -742,14 +742,31 @@ fn cull_lod(
         let scale = max(max(length(m[0].xyz), length(m[1].xyz)), length(m[2].xyz));
         let radius = length(job.extent) * scale;
         var distance = max(length(center - cull.camera.xyz) - radius, 0.0);
-        if (job.lod > 0.0) {
-            distance = job.lod;
-        }
-
         var level = 0u;
-        for (var l = 1u; l < levels; l++) {
-            if (distance >= cull.lod[l]) {
-                level = l;
+        if (cull.projection.z > 0.0) {
+            var pixels = job.lod;
+            if (pixels == 0.0) {
+                pixels = cull.projection.z;
+                if (cull.projection.y > 0.0) {
+                    let depth = (cull.view_proj * vec4f(center, 1.0)).w;
+                    pixels /= max(depth - radius, 0.001);
+                }
+            }
+            var limit = job.view_height;
+            for (var l = 1u; l < levels; l++) {
+                if (radius * pixels <= limit) {
+                    level = l;
+                }
+                limit *= 0.5;
+            }
+        } else {
+            if (job.lod > 0.0) {
+                distance = job.lod;
+            }
+            for (var l = 1u; l < levels; l++) {
+                if (distance >= cull.lod[l]) {
+                    level = l;
+                }
             }
         }
 

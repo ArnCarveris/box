@@ -324,7 +324,8 @@ static void primitive_import(ecs_world_t *w)
     PRIMITIVE(Shell, primitive_shell);
     PRIMITIVE(Rock, primitive_rock);
     box_shape_register(w, &(box_shape_desc_t){.component = ecs_id(Cloth),
-        .key = primitive_key, .generate = primitive_cloth, .ctx = &ecs_id(Cloth), .lod = true});
+        .key = primitive_key, .generate = primitive_cloth, .ctx = &ecs_id(Cloth),
+        .lod = true, .lod_pixels = 64.0f});
     PRIMITIVE(Foliage, primitive_foliage);
 #undef PRIMITIVE
 }

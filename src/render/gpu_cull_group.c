@@ -275,7 +275,12 @@ static void box_gpu_cull_lod_add(
         job->range_limit = b->range_limit;
     }
 
-    job->range[3] = casters ? 1.0f : 0.0f;
+    if (c->lod_levels == BOX_GPU_LOD_PROJECTED) {
+        job->view_height = b->lod_pixels;
+    } else {
+        job->range[3] = casters ? 1.0f : 0.0f;
+    }
+
     job->lod = cv->lod;
 
     box_gpu_batch_bounds(gpu, b, job->center, job->extent);

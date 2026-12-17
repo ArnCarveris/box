@@ -102,11 +102,25 @@ void box_draws_lods(
     int32_t levels)
 {
     int32_t l;
+    b->lod_pixels = 0;
     ecs_os_memset_n(b->lods, 0, uint32_t, BOX_LOD_LEVELS_MAX);
     if (!b->ready || b->key.blend != Opaque || !box_render_is_mesh(b->key.pipeline) ||
         b->key.impostor)
     {
         goto done;
+    }
+
+    int32_t count = ecs_vec_count(&b->entities);
+    if (count >= 16 && !b->key.surface) {
+        const box_mesh_t *mesh = box_mesh_cache_get(cache, b->key.mesh);
+        if (mesh && mesh->index_count >= 72 && (int64_t)mesh->index_count * count >= 12288) {
+            ecs_entity_t component = box_mesh_cache_component(cache, b->key.mesh);
+            const box_shape_t *shape = box_mesh_cache_shape(cache, component);
+            if (shape && shape->desc.lod_pixels > 0.0f) {
+                b->lod_pixels = shape->desc.lod_pixels;
+                levels = BOX_LOD_LEVELS_MAX;
+            }
+        }
     }
 
     b->lods[0] = b->key.mesh;

@@ -10,6 +10,8 @@
 
 #ifdef BOX_RENDER_WGPU
 
+#define BOX_GPU_LOD_PROJECTED (-1)
+
 /** The pipelines of a batch for one color format, found in the packet */
 typedef struct box_gpu_batch_pipelines_t {
     WGPUTextureFormat format;       /**< Format of the color target of the forward pipelines */
@@ -34,6 +36,7 @@ typedef struct box_gpu_batch_t {
     uint32_t levels[BOX_LOD_LEVELS_MAX]; /**< Mesh handle of each level of detail, the level
                                      *   before for a level without a mesh */
     box_gpu_mesh_t *level_meshes[BOX_LOD_LEVELS_MAX]; /**< Mesh of each level */
+    float lod_pixels;
     int32_t reduced;                /**< First level with another mesh than the batch, 0 for a
                                      *   batch without levels */
     int32_t distinct;               /**< Levels up to the last with another mesh than the level

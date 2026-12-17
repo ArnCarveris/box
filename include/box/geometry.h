@@ -924,6 +924,7 @@ typedef struct box_shape_desc_t {
     ecs_size_t key_size;            /**< Size of the key, a struct that starts with a
                                      *   box_shape_key_t, at most BOX_SHAPE_KEY_SIZE_MAX;
                                      *   0 for a box_shape_key_t */
+    float lod_pixels;
 } box_shape_desc_t;
 
 /** Register a shape so that setting its component selects a cached mesh.

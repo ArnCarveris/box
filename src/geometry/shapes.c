@@ -1229,7 +1229,8 @@ static void box_shape_builtin(
         .key = key,
         .generate = generate,
         .scale = scale,
-        .lod = lod
+        .lod = lod,
+        .lod_pixels = lod ? 16.0f : 0.0f
     });
 }
 
