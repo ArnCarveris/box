@@ -1,6 +1,6 @@
 # Medieval kit benchmarks
 
-See the [incremental PCG results](INCREMENTAL.md) and the [earlier 4K bottleneck analysis](RESULTS.md).
+See the [terrain edit workloads and measurements](TERRAIN.md), [incremental PCG results](INCREMENTAL.md) and the [earlier 4K bottleneck analysis](RESULTS.md).
 
 From the Box repository root, use the release build with the GPU backend and timestamp queries. Run one workload at a time. The three commands below use the same offscreen 3840 × 2160 surface and disable pacing.
 
@@ -43,6 +43,6 @@ Each run warms up for 600 frames, then measures 980 frames. It keeps the kit's e
 
 The edit phases are interleaved. Place and delete means include the follow-up frames. Inspect the maximum for individual stalls. The same house tool is used across scenes so the surrounding scene is the variable.
 
-Wall time is the interval between frames. The main and render columns sample CPU work from Box's load panel. GPU busy time and pass labels come from timestamp queries matched to the frame that produced the render packet. The runner drains 32 frames after the last edit. The threads and GPU overlap and may be working on different packets. Their times should not be added. The last three columns of timings show peak main CPU, render CPU and GPU busy time. The three leading GPU passes are ranked by mean time per measured frame.
+Wall time is the interval between frames. The main and render columns sample CPU work from Box's load panel. GPU busy time and pass labels come from timestamp queries matched to the frame that produced the render packet. The runner drains 32 frames after the last edit. The threads and GPU overlap and may be working on different packets. Their times should not be added. The runner prints one row per timeline. Set `BOX_TERRAIN_TRACE` to a CSV path to keep per-packet counters and GPU pass times.
 
 The kit uses `Impostor.view_height` to select detail per view. Zero preserves distance-based behavior. At an orthographic height below the threshold, full meshes stay visible and cards are culled. At or above the threshold the configured distance and fade apply. Perspective views convert the height to a distance using the vertical field of view and preserve the fade as a fraction of that distance.
