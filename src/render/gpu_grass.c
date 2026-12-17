@@ -721,6 +721,11 @@ bool box_gpu_grass_draw(
         goto done;
     }
 
+    pipeline = box_gpu_grass_draw_pipeline(gpu, format);
+    if (!pipeline) {
+        goto done;
+    }
+
     ecs_map_iter_t it = ecs_map_iter(&s->entities);
     while (ecs_map_next(&it)) {
         box_gpu_grass_entity_t *e = ecs_map_ptr(&it);
@@ -731,12 +736,7 @@ bool box_gpu_grass_draw(
             continue;
         }
 
-        if (!pipeline) {
-            pipeline = box_gpu_grass_draw_pipeline(gpu, format);
-            if (!pipeline) {
-                goto done;
-            }
-
+        if (!result) {
             box_gpu_pass_bind_pipeline(pass, pipeline);
         }
 

@@ -210,6 +210,10 @@ uint32_t box_gpu_grass_cascades(
         }
     }
 
+    if (result) {
+        box_gpu_grass_shadow_pipeline(gpu, false);
+    }
+
 done:
     return result;
 }

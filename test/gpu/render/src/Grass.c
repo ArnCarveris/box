@@ -907,6 +907,40 @@ static box_render_gpu_stats_t gr_stats(
     return result;
 }
 
+void Grass_fields_prepare_blades(void) {
+    ecs_world_t *world = gr_world("test/assets/grass/materials.flecs", false, true);
+    ecs_remove(world, gr_lookup(world, "grass_everywhere"), Grass);
+    ecs_remove(world, gr_lookup(world, "grass_mixed"), Grass);
+    ecs_remove(world, gr_lookup(world, "grass_on_paving"), Grass);
+    ecs_remove(world, gr_lookup(world, "grass_short"), Grass);
+    ecs_entity_t meadow = gr_lookup(world, "grass_on_meadow");
+    Grass *g = ecs_get_mut(world, meadow, Grass);
+    g->field_pixels = 10;
+    g->shadow_distance = 60;
+    ecs_modified(world, meadow, Grass);
+    ecs_entity_t view = gr_lookup(world, "grass_view");
+    ecs_get_mut(world, view, View)->shadows.enabled = true;
+    ecs_modified(world, view, View);
+    ecs_entity_t camera = gr_lookup(world, "grass_walker");
+    Camera *c = ecs_get_mut(world, camera, Camera);
+    c->ortho = true;
+    c->ortho_height = 128;
+    ecs_modified(world, camera, Camera);
+    gr_terrain_wait(world, gr_lookup(world, "grass_hills"));
+    box_render_gpu_stats_t far_view = gr_stats(world);
+    test_int(far_view.count.grass_cascades, 0);
+
+    ecs_get_mut(world, camera, Camera)->ortho_height = 6;
+    ecs_modified(world, camera, Camera);
+    gr_frames(world, 2);
+    box_render_gpu_stats_t close_view = gr_stats(world);
+    test_assert(close_view.count.grass_cascades > 0);
+    test_int(far_view.count.pipelines, close_view.count.pipelines);
+    test_int(far_view.count.compiles, close_view.count.compiles);
+    gr_expect_no_errors(world);
+    ecs_fini(world);
+}
+
 void Grass_casts_into_cascades(void) {
     ecs_world_t *world = gr_world("test/assets/grass/plane.flecs", false, true);
     ecs_entity_t meadow = gr_lookup(world, "meadow");

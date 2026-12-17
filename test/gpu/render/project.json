@@ -1932,6 +1932,7 @@
                     "varies_over_world",
                     "wind_stiffness_and_phase",
                     "casts_into_cascades",
+                    "fields_prepare_blades",
                     "shadow_counts_apart",
                     "lights_only_when_enabled",
                     "reused_cascades_keep_casters",
