@@ -648,7 +648,6 @@ static void box_terrain_area_lower(
     float amp = isfinite(v->edge_noise.amplitude) ? fabsf(v->edge_noise.amplitude) : 0.0f;
     float scale = isfinite(v->edge_noise.scale) && v->edge_noise.scale > 0.0f
         ? v->edge_noise.scale : BOX_TERRAIN_AREA_NOISE_SCALE;
-    float opacity = isfinite(v->opacity) && v->opacity > 0.0f ? v->opacity : 0.0f;
     int32_t i;
     bool edges = false;
     if (a->lowered && ecs_is_alive(world, a->lowered)) {
@@ -693,12 +692,8 @@ static void box_terrain_area_lower(
         coverage = box_terrain_lower_product(&l, coverage, v->mask);
     }
 
-    if (opacity != 1.0f) {
-        ecs_entity_t scaled = box_terrain_lower_node(&l);
-        ecs_set(world, scaled, TexMultiply, { .a = coverage,
-            .b_value = { opacity, opacity, opacity, opacity } });
-        coverage = scaled;
-    }
+    a->opacity = box_terrain_lower_node(&l);
+    ecs_set(world, a->opacity, TexMultiply, { .a = coverage, .b_value = { 1, 1, 1, 1 } });
 
     for (i = 0; !painted && i < count; i ++) {
         edges |= box_terrain_range_set(&layers[i].edge);
@@ -709,7 +704,7 @@ static void box_terrain_area_lower(
         ecs_set(world, l.edge, TexMultiply, { .a = noisy, .b_value = { -1, -1, -1, -1 } });
     }
 
-    nodes[0] = coverage;
+    nodes[0] = a->opacity;
     for (i = 0; i < count; i ++) {
         nodes[i + 1] = box_terrain_lower_layer(&l, &layers[i]);
     }
@@ -991,10 +986,19 @@ static void box_terrain_area_update(
     lowering = box_hash_bytes(lowering, &v->mask, ECS_SIZEOF(ecs_entity_t));
     lowering = box_hash_bytes(lowering, &v->falloff, ECS_SIZEOF(float));
     lowering = box_hash_bytes(lowering, &v->edge_noise, ECS_SIZEOF(AreaNoise));
-    lowering = box_hash_bytes(lowering, &v->opacity, ECS_SIZEOF(float));
     if (lowering != a->lowering || !a->lowered || !ecs_is_alive(world, a->lowered)) {
         box_terrain_area_lower(world, frame, a, v, painted, layers, count);
         a->lowering = lowering;
+    }
+
+    float opacity = isfinite(v->opacity) && v->opacity > 0.0f ? v->opacity : 0.0f;
+    TexMultiply *scale = ecs_get_mut(world, a->opacity, TexMultiply);
+    if (scale->b_value[0] != opacity) {
+        for (int32_t i = 0; i < 4; i ++) {
+            scale->b_value[i] = opacity;
+        }
+
+        ecs_modified(world, a->opacity, TexMultiply);
     }
 
     box_terrain_area_ops(p, a, v, layers, slices, count);

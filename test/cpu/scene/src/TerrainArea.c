@@ -494,3 +494,44 @@ void TerrainArea_independent_rules(void) {
     test_assert(ecs_get(world, p->outputs[0], TexCombine)->r == noise);
     ecs_fini(world);
 }
+
+void TerrainArea_opacity_node(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Position, {0, 10, 0});
+    ecs_add_id(world, camera, WorldFocus);
+    ecs_entity_t flat = ecs_new(world), land = ecs_new(world);
+    ecs_set(world, flat, TexConstant, {0});
+    ecs_entity_t m = ecs_new(world), biome = ecs_new(world);
+    ecs_set(world, m, TerrainMaterial, {.size = 2});
+    Biome *b = ecs_ensure(world, biome, Biome);
+    *ecs_vec_append_t(NULL, &b->layers, BiomeLayer) = (BiomeLayer){.material = m};
+    ecs_modified(world, biome, Biome);
+    ecs_set(world, land, Terrain, {.height = flat, .biome = biome, .tile_size = 32,
+        .resolution = 17, .levels = 1, .lod_distance = 48});
+    ecs_entity_t patch = ecs_new_w_pair(world, EcsChildOf, land);
+    ecs_set(world, patch, Rectangle, {.size = {5, 5}});
+    float values[] = {1, 0.25f, 0, 1};
+    ecs_entity_t scale = 0, layer = 0;
+    for (int i = 0; i < 4; i ++) {
+        ecs_set(world, patch, TerrainArea, {.biome = biome, .opacity = values[i]});
+        ecs_progress(world, 0);
+        const TerrainPalette *p = ecs_get(world, land, TerrainPalette);
+        test_int(ecs_vec_count(&p->areas->list), 1);
+        box_terrain_area_t *a = *ecs_vec_first_t(&p->areas->list, box_terrain_area_t*);
+        const TexCombine *c = ecs_get(world, a->outputs[0], TexCombine);
+        test_assert(c != NULL);
+        if (!i) {
+            scale = c->r;
+            layer = c->g;
+        }
+        test_assert(c->r == scale && c->g == layer);
+        const TexMultiply *mul = ecs_get(world, scale, TexMultiply);
+        test_assert(mul && mul->b_value[0] == values[i]);
+    }
+    ecs_fini(world);
+}
