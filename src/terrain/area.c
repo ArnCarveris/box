@@ -1112,13 +1112,6 @@ int32_t box_terrain_tile_compose(
         areas[n ++] = a;
     }
 
-    for (i = 0; i < stack->count; i ++) {
-        uint32_t slice = (stack->ops[i] >> BOX_TERRAIN_OP_SLICE) & 0xFFu;
-        stack->materials = slice + 1u > stack->materials ? slice + 1u : stack->materials;
-    }
-
-    stack->materials = stack->fallback + 1u > stack->materials
-        ? stack->fallback + 1u : stack->materials;
     box_terrain_stack_plan(stack, units, unit_count);
 
     return n;

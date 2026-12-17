@@ -197,6 +197,24 @@ void box_terrain_stack_plan(
         image += units[i];
     }
 
+    stack->materials = 0;
+    stack->candidates[0] = stack->candidates[1] = 0;
+    ecs_os_memset(stack->lanes, 0xff, ECS_SIZEOF(stack->lanes));
+    ecs_os_memset(stack->ids, 0xff, ECS_SIZEOF(stack->ids));
+    for (i = -1; i < stack->count; i ++) {
+        uint32_t id = i < 0 ? stack->fallback : (stack->ops[i] >> BOX_TERRAIN_OP_SLICE) & 255u;
+        if (id < BOX_TERRAIN_MATERIALS) {
+            stack->candidates[id / 32u] |= 1u << (id % 32u);
+        }
+    }
+
+    for (i = 0; i < BOX_TERRAIN_MATERIALS; i ++) {
+        if (stack->candidates[i / 32] & (1u << (i % 32))) {
+            stack->lanes[i] = (uint8_t)stack->materials;
+            stack->ids[stack->materials ++] = (uint8_t)i;
+        }
+    }
+
     stack->images = image;
     stack->passes = pass + 1;
     stack->first[stack->passes] = (uint8_t)image;

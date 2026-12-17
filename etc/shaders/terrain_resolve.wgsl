@@ -18,6 +18,7 @@ struct Resolve {
     run: vec4u,             // layer written by fs_stack, ops, 1 to continue, fallback slice
     out: vec4u,             // corner of the rectangle written, images of the pass, 1 for the last
     pad: vec4u,
+    global_ids: array<vec4u, 4>,
     ops: array<vec4u, 32>,  // 128 ops: weight index, slice << 8, blend << 16, kind << 20, area << 24
     keep: array<vec4u, 8>,  // slices kept below each of 16 areas, two words each
 };
@@ -41,7 +42,7 @@ struct Resolve {
 @group(0) @binding(16) var rule12: texture_2d<f32>;
 @group(0) @binding(17) var rule13: texture_2d<f32>;
 
-const SLICES: u32 = 64u;
+
 const NO_ID: u32 = 255u;
 const BLEND_ADD: u32 = 1u;
 const BLEND_MULTIPLY: u32 = 2u;
@@ -104,7 +105,7 @@ fn stack_blend(w: ptr<function, array<f32, 64>>, slice: u32, blend: u32, value: 
     } else if (blend == BLEND_MAX) {
         (*w)[slice] = max((*w)[slice], value);
     } else {
-        for (var m = 0u; m < SLICES; m++) {
+        for (var m = 0u; m < r.geo.w; m++) {
             (*w)[m] *= 1.0 - value;
         }
         (*w)[slice] += value;
@@ -114,10 +115,10 @@ fn stack_blend(w: ptr<function, array<f32, 64>>, slice: u32, blend: u32, value: 
 // Normalize weights to sum to 1, the whole weight to the fallback where they sum to 0.
 fn stack_normalize(w: ptr<function, array<f32, 64>>) {
     var sum = 0.0;
-    for (var m = 0u; m < SLICES; m++) {
+    for (var m = 0u; m < r.geo.w; m++) {
         sum += (*w)[m];
     }
-    for (var m = 0u; m < SLICES; m++) {
+    for (var m = 0u; m < r.geo.w; m++) {
         if (sum > 1e-6) {
             (*w)[m] = (*w)[m] / sum;
         } else {
@@ -130,32 +131,32 @@ fn stack_normalize(w: ptr<function, array<f32, 64>>) {
 // reference does (box_terrain_stack_composite), and clear a.
 fn stack_composite(w: ptr<function, array<f32, 64>>, a: ptr<function, array<f32, 64>>,
         op: u32, c: f32) {
-    let first = min((op >> 8u) & 0xFFu, SLICES - 1u);
+    let first = min((op >> 8u) & 0xFFu, r.geo.w - 1u);
     let mode = (op >> 16u) & 0xFu;
     let area = (op >> 24u) & 0xFu;
     let keep = vec2u(r.keep[area / 2u][2u * (area % 2u)], r.keep[area / 2u][2u * (area % 2u) + 1u]);
     stack_normalize(w);
     var sum = 0.0;
-    for (var m = 0u; m < SLICES; m++) {
+    for (var m = 0u; m < r.geo.w; m++) {
         sum += (*a)[m];
     }
     if (sum > 1.0) {
-        for (var m = 0u; m < SLICES; m++) {
+        for (var m = 0u; m < r.geo.w; m++) {
             (*a)[m] /= sum;
         }
     }
     sum = min(sum, 1.0);
     if (mode == AREA_ADD) {
-        for (var m = 0u; m < SLICES; m++) {
+        for (var m = 0u; m < r.geo.w; m++) {
             (*w)[m] += c * (*a)[m];
         }
     } else if (mode == AREA_MULTIPLY) {
-        for (var m = 0u; m < SLICES; m++) {
+        for (var m = 0u; m < r.geo.w; m++) {
             (*w)[m] *= 1.0 - c * (*a)[m];
         }
     } else {
         var rest = 0.0;
-        for (var m = 0u; m < SLICES; m++) {
+        for (var m = 0u; m < r.geo.w; m++) {
             let kept = ((keep[m / 32u] >> (m % 32u)) & 1u) == 1u;
             rest += select((*w)[m], 0.0, kept);
             (*w)[m] = (1.0 - c) * (*w)[m] + c * ((*a)[m] + select(0.0, (1.0 - sum) * (*w)[m], kept));
@@ -163,7 +164,7 @@ fn stack_composite(w: ptr<function, array<f32, 64>>, a: ptr<function, array<f32,
         (*w)[first] += c * (1.0 - sum) * rest;
     }
     stack_normalize(w);
-    for (var m = 0u; m < SLICES; m++) {
+    for (var m = 0u; m < r.geo.w; m++) {
         (*a)[m] = 0.0;
     }
 }
@@ -174,7 +175,7 @@ fn stack_composite(w: ptr<function, array<f32, 64>>, a: ptr<function, array<f32,
     var a: array<f32, 64>;
     if (r.run.z != 0u) {
         let b = state_bytes(p);
-        for (var m = 0u; m < SLICES; m++) {
+        for (var m = 0u; m < r.geo.w; m++) {
             w[m] = f32(b[m]) / 255.0;
         }
     }
@@ -191,7 +192,7 @@ fn stack_composite(w: ptr<function, array<f32, 64>>, a: ptr<function, array<f32,
         let value = clamp(inputs[min(input / 4u, 13u)][input % 4u], 0.0, 1.0);
         if (kind == OP_COMPOSITE) {
             stack_composite(&w, &a, op, value);
-        } else if (slice < SLICES) {
+        } else if (slice < r.geo.w) {
             if (kind == OP_AREA_LAYER) {
                 stack_blend(&a, slice, blend, value);
             } else {
@@ -200,11 +201,11 @@ fn stack_composite(w: ptr<function, array<f32, 64>>, a: ptr<function, array<f32,
         }
     }
     var sum = 0.0;
-    for (var m = 0u; m < SLICES; m++) {
+    for (var m = 0u; m < r.geo.w; m++) {
         sum += w[m];
     }
     let last = r.out.w != 0u;
-    for (var m = 0u; m < SLICES; m++) {
+    for (var m = 0u; m < r.geo.w; m++) {
         if (sum > 1e-6) {
             w[m] = w[m] / sum;
         } else if (last) {
@@ -231,14 +232,14 @@ fn window_origin() -> i32 {
     for (var dz = -1; dz <= 1; dz++) {
         for (var dx = -1; dx <= 1; dx++) {
             let b = state_bytes(center + vec2i(dx, dz));
-            for (var m = 0u; m < SLICES; m++) {
+            for (var m = 0u; m < r.geo.w; m++) {
                 sums[m] += b[m];
             }
         }
     }
     var pin = r.run.w;
     var best = 0u;
-    for (var m = 0u; m < SLICES; m++) {
+    for (var m = 0u; m < r.geo.w; m++) {
         if (sums[m] > best) {
             best = sums[m];
             pin = m;
@@ -272,7 +273,7 @@ fn pin_at(c: vec2i) -> u32 {
     for (var z = 0; z <= i32(r.geo.y); z++) {
         for (var x = 0; x <= i32(r.geo.y); x++) {
             let b = state_bytes(first + vec2i(x, z));
-            for (var m = 0u; m < SLICES; m++) {
+            for (var m = 0u; m < r.geo.w; m++) {
                 sums[m] += b[m];
             }
         }
@@ -283,7 +284,7 @@ fn pin_at(c: vec2i) -> u32 {
     while (used < 4u) {
         var best = 0u;
         var pick = NO_ID;
-        for (var m = 0u; m < SLICES; m++) {
+        for (var m = 0u; m < r.geo.w; m++) {
             if (sums[m] > best) {
                 best = sums[m];
                 pick = m;
@@ -304,6 +305,11 @@ fn pin_at(c: vec2i) -> u32 {
             chosen[j - 1] = swap;
             j -= 1;
         }
+    }
+    for (var j = 0u; j < used; j++) {
+        let lane = chosen[j];
+        let word = r.global_ids[lane / 16u][(lane / 4u) % 4u];
+        chosen[j] = (word >> (8u * (lane % 4u))) & 255u;
     }
     return vec4f(f32(chosen[0]), f32(chosen[1]), f32(chosen[2]), f32(chosen[3])) / 255.0;
 }
@@ -343,13 +349,16 @@ fn cell_texel(k: vec2i, t: vec2i) -> CellTexel {
         if (q[s] == NO_ID) {
             continue;
         }
+        let mask = (1u << (q[s] % 32u)) - 1u;
+        let lane = countOneBits(r.pad[q[s] / 32u] & mask) +
+            select(0u, countOneBits(r.pad.x), q[s] >= 32u);
         var support = 0.0;
         for (var c = 0; c < 4; c++) {
             let corner = k + vec2i(c % 2, c / 2);
             support += select(0.0, b[c], alive(corner, q[s]));
-            share[s] += select(0.0, b[c], pin_at(corner) == q[s]);
+            share[s] += select(0.0, b[c], pin_at(corner) == lane);
         }
-        kept[s] = f32(state_byte(p, q[s])) / 255.0 * support;
+        kept[s] = f32(state_byte(p, lane)) / 255.0 * support;
         deficit -= kept[s];
     }
     return CellTexel(kept + deficit * share, deficit);

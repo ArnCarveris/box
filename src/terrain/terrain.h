@@ -117,7 +117,10 @@ typedef struct box_terrain_stack_t {
     uint8_t first[BOX_TERRAIN_STACK_PASSES + 1]; /**< First image of each pass, then images */
     uint32_t keep[BOX_TERRAIN_TILE_AREAS][2]; /**< Slices kept below each area, a bit each */
     uint32_t fallback;      /**< Slice of the whole weight where no op weighs anything */
-    uint32_t materials;     /**< Slices up to the last one an op or the fallback names */
+    uint32_t materials;
+    uint32_t candidates[2];
+    uint8_t ids[BOX_TERRAIN_MATERIALS];
+    uint8_t lanes[BOX_TERRAIN_MATERIALS];
     uint32_t hash;          /**< Hash of the other members, never 0 */
 } box_terrain_stack_t;
 

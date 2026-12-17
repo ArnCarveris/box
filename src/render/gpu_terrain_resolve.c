@@ -54,8 +54,7 @@ typedef enum box_gpu_resolve_pass_t {
 typedef struct box_gpu_resolve_params_t {
     uint32_t geo[4];                /**< Texels of the window, intervals of a cell, cells, slices */
     uint32_t run[4];                /**< Layer written, ops, 1 to continue, fallback slice */
-    uint32_t out[4];                /**< Corner of the rectangle written, images, 1 for the last */
-    uint32_t pad[4];                /**< Zero */
+    uint32_t out[4], pad[4], ids[16];/**< Corner of the rectangle written, images, 1 for the last */
     uint32_t ops[BOX_RENDER_TERRAIN_OPS]; /**< The ops of the pass, weights from its first image */
     uint32_t keep[BOX_RENDER_TERRAIN_AREAS][2]; /**< Slices kept below each area, a bit each */
 } box_gpu_resolve_params_t;
@@ -509,6 +508,8 @@ static void box_gpu_resolve_cells(
         .geo = { lv->texels, lv->cell, n, lv->stack->materials },
         .run = { 0, 0, 0, lv->stack->fallback }
     };
+    ecs_os_memcpy(params.ids, lv->stack->ids, ECS_SIZEOF(params.ids));
+    ecs_os_memcpy(params.pad, lv->stack->candidates, ECS_SIZEOF(lv->stack->candidates));
     WGPUTextureView pins_blank = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
         .format = WGPUTextureFormat_R32Uint
     });

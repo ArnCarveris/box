@@ -725,11 +725,25 @@ static uint32_t box_render_terrain_stack(
         ecs_os_memset_t(s, 0, box_render_terrain_stack_t);
         s->count = (uint32_t)st->count;
         s->materials = st->materials;
-        s->fallback = st->fallback;
+        s->fallback = st->lanes[st->fallback];
         s->hash = st->hash;
         s->passes = (uint32_t)st->passes;
-        ecs_os_memcpy_n(s->ops, st->ops, uint32_t, st->count);
-        ecs_os_memcpy(s->keep, st->keep, ECS_SIZEOF(s->keep));
+        ecs_os_memcpy(s->candidates, st->candidates, ECS_SIZEOF(s->candidates));
+        for (i = 0; i < st->count; i ++) {
+            uint32_t op = st->ops[i], id = (op >> BOX_TERRAIN_OP_SLICE) & 255u;
+            s->ops[i] = (op & ~(255u << BOX_TERRAIN_OP_SLICE)) |
+                ((uint32_t)st->lanes[id] << BOX_TERRAIN_OP_SLICE);
+        }
+
+        for (uint32_t lane = 0; lane < st->materials; lane ++) {
+            uint32_t id = st->ids[lane];
+            s->ids[lane / 4u] |= id << (8u * (lane % 4u));
+            for (int32_t a = 0; a < BOX_RENDER_TERRAIN_AREAS; a ++) {
+                uint32_t bit = (st->keep[a][id / 32u] >> (id % 32u)) & 1u;
+                s->keep[a][lane / 32u] |= bit << (lane % 32u);
+            }
+        }
+
         for (i = 0; i <= st->passes; i ++) {
             s->first[i] = st->first[i];
         }

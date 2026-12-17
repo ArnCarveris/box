@@ -535,6 +535,7 @@
                     "exact_within_budget",
                     "tile_edges_match",
                     "area_composite",
+                    "sparse_palette",
                     "area_passes"
                 ]
             },

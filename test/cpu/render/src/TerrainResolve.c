@@ -318,3 +318,34 @@ void TerrainResolve_area_passes(void) {
     test_assert(abs((int32_t)raw[1] - 127) <= 1);
     test_assert(abs((int32_t)raw[2] - 128) <= 1);
 }
+
+void TerrainResolve_sparse_palette(void) {
+    box_terrain_stack_t st = { .fallback = 23 };
+    st.ops[st.count ++] = box_terrain_op(0, 58, BlendAdd);
+    st.ops[st.count ++] = box_terrain_op(1, 7, BlendAdd);
+    st.ops[st.count ++] = box_terrain_op(2, 0, BlendAdd);
+    st.ops[st.count ++] = box_terrain_op(56, 58, BlendAdd);
+    int32_t units[15];
+    for (int i = 0; i < 15; i ++) {
+        units[i] = 1;
+    }
+
+    box_terrain_stack_plan(&st, units, 15);
+    test_int(st.materials, 4);
+    test_int(st.passes, 2);
+    test_int(st.ids[0], 0);
+    test_int(st.ids[1], 7);
+    test_int(st.ids[2], 23);
+    test_int(st.ids[3], 58);
+    test_int(st.lanes[58], 3);
+    test_int(st.lanes[57], BOX_TERRAIN_NO_ID);
+    uint8_t rules[60] = {0}, raw[BOX_TERRAIN_MATERIALS];
+    box_terrain_stack_run(&st, rules, 1, raw);
+    test_int(raw[23], 255);
+    rules[0] = rules[1] = rules[2] = rules[56] = 255;
+    box_terrain_stack_run(&st, rules, 1, raw);
+    test_int(raw[0], 43);
+    test_int(raw[7], 43);
+    test_int(raw[58], 170);
+    test_int(raw[23], 0);
+}
