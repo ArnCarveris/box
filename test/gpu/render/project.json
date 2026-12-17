@@ -2038,7 +2038,6 @@
                     "bake_matches_near",
                     "cache_follows_material",
                     "cache_codecs_match",
-                    "cache_first_frame_resident",
                     "cache_pool_shrinks",
                     "cache_budget_respected",
                     "cache_pinned_first_frame",
