@@ -237,6 +237,21 @@
                     "space_at_tree",
                     "codes_stay"
                 ]
+            },
+            {
+                "id": "PortalStream",
+                "testcases": [
+                    "status_sequence",
+                    "budget_per_frame",
+                    "door_waits_for_space",
+                    "unload_frees_content",
+                    "unloaded_not_traversed",
+                    "script_follows_status",
+                    "walker_stays_out_of_unloaded",
+                    "view_loads_space",
+                    "sensor_loads_space",
+                    "unload_frees_draws"
+                ]
             }
         ]
     }

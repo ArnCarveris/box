@@ -346,6 +346,7 @@ void box_render_portals(
             box_render_portals_camera(p, v, aspect, &camera);
             camera.space = box_render_portals_camera_space(world, index, v);
             box_portal_traverse(index, v->scene, &camera, &vis);
+            box_portal_index_seen(index, &vis);
             current = vis.root;
 
             if (frozen) {

@@ -137,6 +137,17 @@ int32_t box_job_group_working(
     ecs_world_t *world,
     box_job_group_t group);
 
+/** Count the jobs whose completion did not run yet for an entity or its descendants, in every
+ * group, such as the loads of the textures of a subtree. Call on the main thread.
+ *
+ * @param world The world
+ * @param root The entity
+ * @return Number of jobs in flight for root or an entity under it
+ */
+int32_t box_jobs_under(
+    ecs_world_t *world,
+    ecs_entity_t root);
+
 /** Queue a job. The first job of a world starts its workers.
  *
  * Jobs that have not completed when the world is deleted never reach their completion:

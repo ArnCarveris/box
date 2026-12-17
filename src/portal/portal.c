@@ -29,6 +29,27 @@ static void box_vis_portal_ctor(
     }
 }
 
+/** Construct SpaceStatus values: Loaded, as a space without a SpaceSource always is.
+ *
+ * @param ptr The values
+ * @param count Number of values
+ * @param ti Type info of SpaceStatus
+ */
+static void box_space_status_ctor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    SpaceStatus *statuses = ptr;
+    int32_t i;
+    (void)ti;
+
+    for (i = 0; i < count; i ++) {
+        statuses[i].state = SpaceStateLoaded;
+        statuses[i].progress = 1.0f;
+    }
+}
+
 void BoxPortalImport(
     ecs_world_t *world)
 {
@@ -50,6 +71,14 @@ void BoxPortalImport(
     ECS_META_COMPONENT(world, PortalSensor);
     ECS_META_COMPONENT(world, PortalStatus);
     ecs_add_id(world, ecs_id(PortalStatus), RuntimeState);
+    ECS_META_COMPONENT(world, SpaceState);
+    ECS_META_COMPONENT(world, SpaceStatus);
+    ecs_set_hooks(world, SpaceStatus, { .ctor = box_space_status_ctor });
+    ecs_add_id(world, ecs_id(SpaceStatus), RuntimeState);
+    ecs_add_pair(world, ecs_id(VisSpace), EcsWith, ecs_id(SpaceStatus));
+    ecs_add_pair(world, ecs_id(VisPortal), EcsWith, ecs_id(SpaceStatus));
+    ECS_META_COMPONENT(world, SpaceRequest);
+    ECS_META_COMPONENT(world, SpaceSource);
     ECS_META_COMPONENT(world, PortalTreeEntry);
     ECS_META_COMPONENT(world, PortalTree);
     ecs_add_id(world, ecs_id(PortalTree), RuntimeState);
@@ -58,6 +87,7 @@ void BoxPortalImport(
     box_portal_owners_import(world);
     box_portal_index_import(world);
     box_portal_sensors_import(world);
+    box_portal_streams_import(world);
     box_portal_actors_import(world);
     box_portal_commands_init(world);
 }

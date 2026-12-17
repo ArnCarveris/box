@@ -60,6 +60,7 @@ static void box_portal_index_release(
         ecs_map_fini(&index->frames);
         ecs_map_fini(&index->owners);
         ecs_map_fini(&index->slots);
+        ecs_map_fini(&index->seen);
         ecs_vec_fini_t(NULL, &index->free_slots, int32_t);
         ecs_vec_fini_t(NULL, &index->carried, int32_t);
         box_bvh_fini(&index->tree);
@@ -67,6 +68,24 @@ static void box_portal_index_release(
         ecs_os_free(index);
         ecs_os_free(ref);
     }
+}
+
+/** Get how far open a portal counts: shut while a space on one of its sides is not Loaded, so
+ * no view, actor or light passes into a space whose content is not there.
+ *
+ * @param index The index, its spaces built
+ * @param p The portal, its sides found
+ * @param open How far its VisPortal is open
+ * @return How far it counts as open
+ */
+static float box_portal_index_open(
+    const box_portal_index_t *index,
+    const box_portal_portal_t *p,
+    float open)
+{
+    const box_portal_space_t *spaces = ecs_vec_first_t(&index->spaces, box_portal_space_t);
+
+    return spaces[p->front].closed || spaces[p->back].closed ? 0.0f : open;
 }
 
 /** Get the scene of an entity: itself or its nearest ancestor with Scene.
@@ -372,6 +391,8 @@ static void box_portal_index_spaces(
             int32_t space = box_portal_space_slot(index, it.entities[i]);
             box_portal_space_t *a = ecs_vec_get_t(&index->spaces, box_portal_space_t, space);
             ecs_os_memset_t(a, 0, box_portal_space_t);
+            const SpaceStatus *status = ecs_get(world, it.entities[i], SpaceStatus);
+            a->closed = status && status->state != SpaceStateLoaded;
             a->entity = it.entities[i];
             a->scene = box_portal_scene_of(world, it.entities[i]);
             a->mover = box_portal_mover_slot(world, index, it.entities[i]);
@@ -540,6 +561,7 @@ static void box_portal_index_portals(
 
             p.front = box_portal_index_side(world, index, &p, src->front, -1.0f);
             p.back = box_portal_index_side(world, index, &p, src->back, 1.0f);
+            p.open = box_portal_index_open(index, &p, src->open);
 
             if (p.front == p.back) {
                 char *path = ecs_get_path(world, p.entity);
@@ -810,10 +832,15 @@ int32_t box_portal_index_space_kept(
     const float *p,
     int32_t current)
 {
-    bool keep = current > 0 && current < ecs_vec_count(&index->spaces) &&
-        box_portal_index_holds(index, current, scene, p);
+    bool known = current >= 0 && current < ecs_vec_count(&index->spaces);
+    bool keep = known && current > 0 && box_portal_index_holds(index, current, scene, p);
+    int32_t result = keep ? current : box_portal_index_space_at(index, scene, p);
 
-    return keep ? current : box_portal_index_space_at(index, scene, p);
+    if (known && ecs_vec_get_t(&index->spaces, box_portal_space_t, result)->closed) {
+        result = current;
+    }
+
+    return result;
 }
 
 int32_t box_portal_index_space(
@@ -1024,12 +1051,70 @@ static void BoxPortalIndexPortalChanged(
             : NULL;
 
         if (p && box_portal_same_opening(&p->source, &portals[i])) {
-            p->open = portals[i].open;
+            p->open = box_portal_index_open(index, p, portals[i].open);
             p->slide = portals[i].slide;
             p->source = portals[i];
         } else {
             index->dirty = true;
         }
+    }
+}
+
+/** Shut or open the portals of a space in place when its SpaceStatus turns Loaded or stops being
+ * Loaded. Its progress changes nothing here.
+ *
+ * @param it The observer iterator
+ */
+static void BoxPortalIndexStatusChanged(
+    ecs_iter_t *it)
+{
+    box_portal_index_ref_t *ref = it->ctx;
+    box_portal_index_t *index = ref->index;
+    const SpaceStatus *statuses = ecs_field(it, SpaceStatus, 0);
+    int32_t i, k;
+
+    for (i = 0; i < it->count && !index->dirty; i ++) {
+        int32_t at = box_portal_index_space(index, it->entities[i]);
+        box_portal_space_t *a = at > 0
+            ? ecs_vec_get_t(&index->spaces, box_portal_space_t, at)
+            : NULL;
+        bool closed = statuses[i].state != SpaceStateLoaded;
+
+        if (!a || a->closed == closed) {
+            continue;
+        }
+
+        a->closed = closed;
+
+        for (k = 0; k < a->link_count; k ++) {
+            int32_t portal = *ecs_vec_get_t(&index->links, int32_t, a->link_first + k);
+            box_portal_portal_t *p = ecs_vec_get_t(&index->portals, box_portal_portal_t,
+                portal);
+            p->open = box_portal_index_open(index, p, p->source.open);
+        }
+    }
+}
+
+void box_portal_index_seen(
+    const box_portal_index_t *index,
+    const box_portal_vis_t *vis)
+{
+    box_portal_index_t *writable = ECS_CONST_CAST(box_portal_index_t*, index);
+    const box_portal_space_t *spaces = ecs_vec_first_t(&index->spaces, box_portal_space_t);
+    int32_t i, count = ecs_vec_count(&vis->entries);
+
+    for (i = 0; i < count; i ++) {
+        const box_portal_entry_t *e = ecs_vec_get_t(&vis->entries, box_portal_entry_t, i);
+
+        if (spaces[e->space].entity) {
+            ecs_map_ensure(&writable->seen, spaces[e->space].entity);
+        }
+    }
+
+    count = ecs_vec_count(&vis->wanted);
+    for (i = 0; i < count; i ++) {
+        int32_t space = *ecs_vec_get_t(&vis->wanted, int32_t, i);
+        ecs_map_ensure(&writable->seen, spaces[space].entity);
     }
 }
 
@@ -1089,13 +1174,14 @@ void box_portal_index_import(
     ecs_map_init(&index->owners, NULL);
     ecs_map_init(&index->frozen, NULL);
     ecs_map_init(&index->slots, NULL);
+    ecs_map_init(&index->seen, NULL);
     ecs_vec_init_t(NULL, &index->free_slots, int32_t, 0);
     ecs_vec_init_t(NULL, &index->carried, int32_t, 0);
     box_bvh_init(&index->tree);
     index->slot_count = 1;
     index->dirty = true;
     ref->index = index;
-    ref->refs = 4;
+    ref->refs = 5;
     ids[0] = ecs_id(VisSpace);
     ids[1] = ecs_id(VisPortal);
     ids[2] = ecs_id(VisOccluder);
@@ -1129,6 +1215,18 @@ void box_portal_index_import(
             .ctx_free = box_portal_index_release
         });
     }
+
+    ecs_observer(world, {
+        .entity = ecs_entity(world, { .name = "SpaceStatusChanged" }),
+        .query.terms = {
+            { .id = ecs_id(SpaceStatus), .inout = EcsIn },
+            { .id = ecs_id(VisSpace), .inout = EcsInOutFilter }
+        },
+        .events = { EcsOnSet },
+        .callback = BoxPortalIndexStatusChanged,
+        .ctx = ref,
+        .ctx_free = box_portal_index_release
+    });
 
     box_transform_on_moved(world, box_portal_index_moved, ref, box_portal_index_release);
 }

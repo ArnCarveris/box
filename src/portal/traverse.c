@@ -38,6 +38,7 @@ void box_portal_vis_init(
     ecs_os_memset_t(vis, 0, box_portal_vis_t);
     ecs_vec_init_t(NULL, &vis->entries, box_portal_entry_t, 0);
     ecs_vec_init_t(NULL, &vis->pending, box_portal_entry_t, 0);
+    ecs_vec_init_t(NULL, &vis->wanted, int32_t, 0);
 }
 
 void box_portal_vis_fini(
@@ -45,6 +46,7 @@ void box_portal_vis_fini(
 {
     ecs_vec_fini_t(NULL, &vis->entries, box_portal_entry_t);
     ecs_vec_fini_t(NULL, &vis->pending, box_portal_entry_t);
+    ecs_vec_fini_t(NULL, &vis->wanted, int32_t);
 }
 
 void box_portal_vis_copy(
@@ -310,6 +312,37 @@ static bool box_portal_faces(
     return result;
 }
 
+/** Note the space behind a portal into a space that is not Loaded when the portal faces the eye
+ * within the frustum of the entry, open or not, so that seeing the door of a room loads it.
+ *
+ * @param camera The eye and its frustum
+ * @param vis The traversal, whose wanted spaces are added to
+ * @param p The portal
+ * @param e The entry the portal is looked at from
+ * @param from_front Whether the entry is the front space of the portal
+ * @param side Distance of the eye from the plane of the portal
+ * @param portals The portals of the index
+ * @param child The entry behind the portal, narrowed in a copy
+ */
+static void box_portal_want(
+    const box_portal_camera_t *camera,
+    box_portal_vis_t *vis,
+    const box_portal_portal_t *p,
+    const box_portal_entry_t *e,
+    bool from_front,
+    float side,
+    const box_portal_portal_t *portals,
+    const box_portal_entry_t *child)
+{
+    box_portal_entry_t narrowed = *child;
+
+    if (box_portal_faces(portals, p, e, from_front, side) &&
+        box_portal_narrow(camera, p, from_front, e, &narrowed))
+    {
+        *ecs_vec_append_t(NULL, &vis->wanted, int32_t) = child->space;
+    }
+}
+
 /** Look from an entry through one portal of its space, and queue the space behind it when the
  * portal is open, faces the eye and reaches into the frustum of the entry.
  *
@@ -328,6 +361,7 @@ static void box_portal_look(
     int32_t portal,
     const box_portal_blockers_t *blockers)
 {
+    const box_portal_space_t *spaces = ecs_vec_first_t(&index->spaces, box_portal_space_t);
     const box_portal_portal_t *portals = ecs_vec_first_t(&index->portals, box_portal_portal_t);
     const box_portal_portal_t *p = &portals[portal];
     const box_portal_entry_t *e = ecs_vec_get_t(&vis->entries, box_portal_entry_t, at);
@@ -344,6 +378,10 @@ static void box_portal_look(
     child.from_front = from_front;
     child.sky_only = p->sky_only && child.space == 0;
     child.standing = false;
+
+    if (spaces[child.space].closed) {
+        box_portal_want(camera, vis, p, e, from_front, side, portals, &child);
+    }
 
     if (p->open < BOX_PORTAL_SHUT) {
         vis->closed ++;
@@ -383,6 +421,7 @@ void box_portal_traverse(
 
     ecs_vec_clear(&vis->entries);
     ecs_vec_clear(&vis->pending);
+    ecs_vec_clear(&vis->wanted);
     blockers.count = 0;
     vis->scene = scene;
     vis->root = box_portal_index_space_kept(index, scene, camera->eye, camera->space);

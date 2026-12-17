@@ -186,6 +186,61 @@ ECS_STRUCT(PortalStatus, {
     bool truncated;         /**< The traversal ran out of entries */
 });
 
+/** Where the content of a space is in loading it */
+ECS_ENUM(SpaceState, {
+    SpaceStateUnloaded,  /**< Only its shell is in the world */
+    SpaceStateLoading,   /**< Its content is being created and its assets load */
+    SpaceStateLoaded,    /**< Its content is in the world */
+    SpaceStateUnloading, /**< Its content is being deleted */
+    SpaceStateFailed     /**< Its content could not be loaded: SpaceSource names no prefab */
+});
+
+/** How far a space is loaded, set on every VisSpace and VisPortal, read only.
+ *
+ * A space without a SpaceSource is Loaded. On a portal it is the status of its least loaded
+ * side, so a door reads this[SpaceStatus]. It changes with an OnSet: scripts that read it rerun.
+ *
+ * A portal with a side that is not Loaded is shut: views do not look through it, an actor that
+ * walks past it keeps its space until the space behind loads, and light does not cross it.
+ */
+ECS_STRUCT(SpaceStatus, {
+    SpaceState state;       /**< Where the content is in loading */
+    float progress;         /**< Part of the content created and of its assets loaded, 0 to 1 */
+});
+
+/** What a script asks of a streamed space */
+ECS_ENUM(SpaceRequest, {
+    SpaceRequestAuto,   /**< Load when a view sees a portal into it, a PortalSensor of one of
+                         *   its portals is near or a PortalActor stands in it; unload when
+                         *   unseen and empty for unload_after */
+    SpaceRequestLoad,   /**< Load it and keep it loaded */
+    SpaceRequestUnload  /**< Unload it and keep it unloaded */
+});
+
+/** Content a space streams: instances of the children of a prefab, created under a child
+ * named content of the space, a budget of entities per frame (docs/portal.md).
+ *
+ * The space and what else is under it, such as its portals, floor and walls, is its shell and
+ * stays while it is unloaded. A streamed space gives its shape and height, as its content is
+ * not always there to derive them from.
+ *
+ * @par A room whose furniture streams in:
+ * @code
+ * prefab VaultContent { desk : Desk { Position: {20, 0, 5} } }
+ * vault {
+ *   VisSpace: {shape: [{15, 0}, {25, 0}, {25, 10}, {15, 10}], height: 3}
+ *   SpaceSource: {prefab: VaultContent}
+ * }
+ * @endcode
+ */
+ECS_STRUCT(SpaceSource, {
+    ecs_entity_t prefab;    /**< Prefab whose children are the content */
+    float unload_after;     /**< Seconds unseen and without actors before it unloads, 0 for 10,
+                             *   negative for never */
+    int32_t budget;         /**< Entities created per frame, 0 for 64 */
+    SpaceRequest request;   /**< What scripts ask of it, Auto by default */
+});
+
 /** Entries of PortalTree at most, the entries a traversal visits at most */
 #define BOX_PORTAL_TREE_MAX (127)
 

@@ -750,6 +750,55 @@ int32_t box_job_group_working(
     return result;
 }
 
+/** Check whether an entity is a root or under it.
+ *
+ * @param world The world
+ * @param e The entity
+ * @param root The root
+ * @return Whether it is
+ */
+static bool box_jobs_entity_under(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    ecs_entity_t root)
+{
+    while (e && e != root && ecs_is_alive(world, e)) {
+        e = ecs_get_target(world, e, EcsChildOf, 0);
+    }
+
+    return e != 0 && e == root;
+}
+
+int32_t box_jobs_under(
+    ecs_world_t *world,
+    ecs_entity_t root)
+{
+    box_jobs_t *jobs = box_jobs_get(world);
+    int32_t i, result = 0;
+
+    if (jobs && root) {
+        ecs_os_mutex_lock(jobs->lock);
+    }
+
+    for (i = 0; jobs && root && i < jobs->group_count; i ++) {
+        const box_job_t *job = jobs->groups[i].head;
+
+        while (job) {
+            if (!job->cancelled && box_jobs_entity_under(world, job->desc.entity, root)) {
+                result ++;
+            }
+
+            job = job->next;
+        }
+    }
+
+    if (jobs && root) {
+        ecs_os_mutex_unlock(jobs->lock);
+    }
+
+    return result;
+}
+
 void BoxJobsImport(
     ecs_world_t *world)
 {

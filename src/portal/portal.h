@@ -75,6 +75,7 @@ typedef struct box_portal_space_t {
     bool exact;             /**< The boxes cover its volume and nothing else */
     int32_t mover;          /**< Slot of the mover that carries it in the movers of the index, -1
                              *   when it does not move */
+    bool closed;            /**< It is not Loaded (SpaceStatus): its portals are shut */
 } box_portal_space_t;
 
 /** Scene of a hole in the spaces of the index, which no view or scene has */
@@ -170,6 +171,8 @@ typedef struct box_portal_index_t {
     ecs_query_t *occluder_query; /**< Entities with VisOccluder */
     ecs_map_t frozen;       /**< box_portal_frozen_t of the views that keep a frozen traversal,
                              *   keyed by the view entity */
+    ecs_map_t seen;         /**< Space entities a view saw, or saw a portal into, since the
+                             *   streams last looked; kept across builds */
     bool dirty;             /**< A component or a transform changed since it was built */
     int32_t builds;         /**< Times it was built */
 } box_portal_index_t;
@@ -220,6 +223,8 @@ typedef struct box_portal_vis_t {
     int32_t occluded;       /**< Portals an occluder hid */
     bool sky;               /**< The outdoors is seen */
     bool truncated;         /**< It ran out of entries: spaces it did not reach may be seen */
+    ecs_vec_t wanted;       /**< int32_t, spaces that are not Loaded behind portals that face
+                             *   the eye within the frustum, open or not */
 } box_portal_vis_t;
 
 /** Get the index of a world, built again when a component or a transform changed.
@@ -261,13 +266,15 @@ int32_t box_portal_index_space_at(
 
 /** Find the space of a scene that holds a point, keeping the space it was in.
  *
- * Spaces may share a position: then only the space it was in tells them apart.
+ * Spaces may share a position: then only the space it was in tells them apart. A space that is
+ * not Loaded is never entered this way, as its portals are shut.
  *
  * @param index The index
  * @param scene The scene, 0 for the default scene
  * @param p The point, in world space
  * @param current Space it was in, -1 for none
- * @return current when it holds the point, else as box_portal_index_space_at
+ * @return current when it holds the point or the space that holds it is not Loaded, else as
+ * box_portal_index_space_at
  */
 int32_t box_portal_index_space_kept(
     const box_portal_index_t *index,
@@ -769,6 +776,24 @@ void box_portal_actors_import(
  */
 void box_portal_sensors_import(
     ecs_world_t *world);
+
+/** Register the system that loads and unloads the content of spaces with a SpaceSource, and
+ * keeps the SpaceStatus of their portals.
+ *
+ * @param world The world
+ */
+void box_portal_streams_import(
+    ecs_world_t *world);
+
+/** Note the spaces a view saw and the ones it wants loaded (box_portal_vis_t.wanted), for the
+ * streams of the next frame. Call for the traversals of views, not of lights or captures.
+ *
+ * @param index The index
+ * @param vis What the view saw
+ */
+void box_portal_index_seen(
+    const box_portal_index_t *index,
+    const box_portal_vis_t *vis);
 
 /** Register the system that gives each space without an outline the outline of its floor.
  *

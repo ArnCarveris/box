@@ -6,7 +6,11 @@
 // VisPortal.open, so visibility and light through the opening follow the panel. The clip plays
 // forward while the door is wanted open and backward while not: wanted while open is set, or with
 // auto_open while a PortalActor is within radius (PortalSensor), and never while the portal is
-// locked (VisPortal.locked).
+// locked (VisPortal.locked) or a space on one of its sides is not Loaded (SpaceStatus of the
+// portal, the state of its least loaded side): a door into a space that streams stays shut until
+// the space is ready. The door does not write VisPortal.locked, which stays the lock of scripts
+// such as the doors screen. With status_lamp a lamp over the door shows the state: red unloaded
+// or failed, amber loading or unloading, green loaded.
 //
 //   p_entry {
 //     Position: {0, 1.4, 0}
@@ -64,6 +68,7 @@ template PortalDoor {
   prop speed: f32 = 1.2               // Openings per second
   prop thickness: f32 = 0.06          // Thickness of the panel
   prop material: entity = 0           // Material prefab of the panel, 0 for the default
+  prop status_lamp: bool = false      // A lamp over the door shows the SpaceStatus of the portal
 
   const portal = this[VisPortal]
   const width: f32 = portal.size.x
@@ -143,7 +148,33 @@ template PortalDoor {
   // so a door that is not wanted open stays shut instead of closing once
   Animator: {clip: motion, mode: Once, time: 0.001}
 
+  // Match the state into numbers, as enums cannot be compared in script
+  const space = this[SpaceStatus]
+  const ready: f32 = match space.state {
+    Loaded: 1
+    _: 0
+  }
+  const waiting: f32 = match space.state {
+    Loading, Unloading: 1
+    _: 0
+  }
+
+  const lamp_r: f32 = ready > 0 ? 60 : (waiting > 0 ? 255 : 230)
+  const lamp_g: f32 = ready > 0 ? 220 : (waiting > 0 ? 170 : 40)
+  const lamp_b: f32 = ready > 0 ? 90 : 40
+
+  if status_lamp {
+    frame {
+      lamp {
+        Position: {0, height / 2 + 0.12, 0}
+        Box: {0.4, 0.1, 0.1}
+        Rgb: {lamp_r, lamp_g, lamp_b}
+        Emissive: {strength: 1, color: {lamp_r, lamp_g, lamp_b}}
+      }
+    }
+  }
+
   const sensed = this[PortalSensor].near
-  const wanted = !portal.locked && (open || sensed)
+  const wanted = !portal.locked && ready > 0 && (open || sensed)
   Animator = {speed: wanted ? 1 : -1}
 }
