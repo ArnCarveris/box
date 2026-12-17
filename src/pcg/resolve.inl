@@ -1284,7 +1284,7 @@ static void pcg_resolve(ecs_world_t *w, pcg_changes_t *changes)
     ecs_vec_clear(&changes->next_links);
     ecs_map_clear(&changes->kept_links);
     pcg_runs(w, changes);
-    pcg_invalidate_shapes(changes);
+    pcg_invalidate_shapes(w, changes);
     ecs_vec_t areas = pcg_entities(w, ecs_id(PcgArea));
     for (int i = 0; i < ecs_vec_count(&areas); i++) {
         ecs_entity_t e = *ecs_vec_get_t(&areas, ecs_entity_t, i);

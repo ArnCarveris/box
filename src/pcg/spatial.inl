@@ -18,6 +18,7 @@ typedef struct pcg_shape_t {
     float width, height, minx, minz, maxx, maxz;
     float overhang, radius;
     bool closed, path, loop, geometry;
+    uint64_t geometry_hash;
     const TerrainWater *water;
 } pcg_shape_t;
 
@@ -158,6 +159,13 @@ static void pcg_geometry_bounds(
     }
 }
 
+static uint64_t pcg_mesh_bounds(const ecs_world_t *w, ecs_entity_t e, WorldBounds *bounds)
+{
+    pcg_geometry_bounds(w, box_mesh_cache_of(w), e, bounds);
+    uint64_t h = box_hash_bytes(BOX_HASH_SEED, bounds->min, sizeof(bounds->min));
+    return box_hash_bytes(h, bounds->max, sizeof(bounds->max)) ^ bounds->valid;
+}
+
 static pcg_shape_t pcg_shape(const ecs_world_t *w, ecs_entity_t e, ecs_entity_t t)
 {
     pcg_pose_t p = pcg_pose(w, e);
@@ -229,7 +237,7 @@ static pcg_shape_t pcg_shape(const ecs_world_t *w, ecs_entity_t e, ecs_entity_t 
         if (!fp && !box && !rect && !oval && ecs_id(ShapeMesh)) {
             r.geometry = true;
             WorldBounds bounds = { 0 };
-            pcg_geometry_bounds(w, box_mesh_cache_of(w), e, &bounds);
+            r.geometry_hash = pcg_mesh_bounds(w, e, &bounds);
             if (bounds.valid) {
                 x = (bounds.max[0] - bounds.min[0]) / 2;
                 z = (bounds.max[2] - bounds.min[2]) / 2;

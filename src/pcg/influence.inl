@@ -63,7 +63,7 @@ static const pcg_shape_t *pcg_target_shape(const ecs_world_t *w, pcg_changes_t *
     ecs_entity_t base = type == ecs_id(TerrainArea) ? ecs_id(PcgSpan) : type;
     pcg_shape_t shape = pcg_shape(w, e, pcg_component(w, e, base));
     if (shape.geometry) {
-        ecs_map_ensure(&s->geometry, e);
+        *ecs_map_ensure(&s->geometry, e) = shape.geometry_hash;
     }
     float radius = 0;
     if (shape.path) {
@@ -94,14 +94,22 @@ static const pcg_shape_t *pcg_target_shape(const ecs_world_t *w, pcg_changes_t *
     return &target->shape;
 }
 
-static void pcg_invalidate_shapes(pcg_changes_t *s)
+static void pcg_invalidate_shapes(ecs_world_t *w, pcg_changes_t *s)
 {
     ecs_vec_clear(&s->impacts);
-    ecs_map_iter_t geometry = ecs_map_iter(&s->geometry);
-    while (ecs_map_next(&geometry)) {
-        ecs_map_ensure(&s->active, ecs_map_key(&geometry));
+    if (s->full) {
+        ecs_map_clear(&s->geometry);
+    } else {
+        ecs_map_iter_t geometry = ecs_map_iter(&s->geometry);
+        while (ecs_map_next(&geometry)) {
+            ecs_entity_t e = ecs_map_key(&geometry);
+            WorldBounds bounds = { 0 };
+            if (!pcg_dirty(s, e) && (!ecs_is_alive(w, e) ||
+                pcg_mesh_bounds(w, e, &bounds) != ecs_map_value(&geometry))) {
+                ecs_map_ensure(&s->active, e);
+            }
+        }
     }
-    ecs_map_clear(&s->geometry);
     ecs_map_iter_t it = ecs_map_iter(&s->kinds);
     while (ecs_map_next(&it)) {
         ecs_map_t *items = ecs_map_ptr(&it);
@@ -113,6 +121,9 @@ static void pcg_invalidate_shapes(pcg_changes_t *s)
                 ecs_entity_t e = ecs_map_key(&changes);
                 pcg_target_shape_t *old = ecs_map_get_deref(items, pcg_target_shape_t, e);
                 if (old) {
+                    if (old->shape.geometry) {
+                        ecs_map_remove(&s->geometry, e);
+                    }
                     *ecs_vec_append_t(NULL, &s->impacts, pcg_extent_t) = old->bounds;
                     ecs_vec_fini_t(NULL, &old->shape.lines, pcg_line_t);
                     ecs_map_remove_free(items, e);
