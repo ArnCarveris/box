@@ -1113,28 +1113,6 @@ fn terrain_grass_one(s: Surface, g: BlendGrass, share: f32, patches: vec3f, f: T
     return out;
 }
 
-// A Grass on the terrain (BlendUniforms.grass), read at a constant index: Metal's compiler slows
-// the whole fragment shader down where it indexes the array with a variable, even where that
-// code never runs.
-fn terrain_grass_at(i: u32) -> BlendGrass {
-    switch i {
-        case 0u: {
-            return blending.grass[0];
-        }
-        case 1u: {
-            return blending.grass[1];
-        }
-        case 2u: {
-            return blending.grass[2];
-        }
-        default: {
-            return blending.grass[3];
-        }
-    }
-}
-
-// The distance from the eye the nearest far field of the Grasses on the terrain starts to fade in
-// at, the first Grass being on, read at constant indices (terrain_grass_at).
 fn terrain_grass_reach(pixel: f32) -> f32 {
     let g = blending.grass[0];
     if (blending.grass[1].config.y != 0u || g.range.w < 1.8 * pixel * f32(g.config.w)) {
@@ -1143,11 +1121,6 @@ fn terrain_grass_reach(pixel: f32) -> f32 {
     return g.range.x;
 }
 
-// The surface of a fragment of a terrain tile under the far fields of the Grasses on the terrain,
-// each over what the ones before it left (terrain_grass_one) up to the first Grass that is off,
-// with the shares of their density and the patches of their variation from the field of the
-// tile, read where a far field reaches. The Grasses are read at constant indices
-// (terrain_grass_at).
 fn terrain_grass(f: TerrainOut, at: TerrainBakeAt, near: Surface, geometric: vec3f,
     covered: f32) -> Surface {
     var s = near;
@@ -1168,13 +1141,11 @@ fn terrain_grass(f: TerrainOut, at: TerrainBakeAt, near: Surface, geometric: vec
         patches = terrain_field(at, 2u).xyz;
     }
     for (var i = 0u; i < 4u; i++) {
-        let g = terrain_grass_at(i);
+        let g = blending.grass[i];
         if (g.config.y == 0u) {
             break;
         }
-        let share = select(select(shares.w, shares.z, i == 2u), select(shares.y, shares.x,
-            i == 0u), i < 2u);
-        s = terrain_grass_one(s, g, share, patches, f, v, d, pixel, geometric, covered);
+        s = terrain_grass_one(s, g, shares[i], patches, f, v, d, pixel, geometric, covered);
     }
     return s;
 }
