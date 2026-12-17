@@ -38,6 +38,7 @@
                     "cutout_coverage",
                     "material_change_rebakes",
                     "budget_spreads_bake",
+                    "bake_in_one_frame",
                     "not_ready_cannot_write",
                     "card_matches_full_render",
                     "view_height",

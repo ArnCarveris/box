@@ -512,6 +512,26 @@ void Impostor_budget_spreads_bake(void) {
     ecs_fini(world);
 }
 
+void Impostor_bake_in_one_frame(void) {
+    ecs_world_t *world = impostor_world("color_cube.flecs");
+    ecs_singleton_set(world, ImpostorBudget, {.frames = 1024});
+    ecs_entity_t cube = ecs_lookup(world, "ColorCube");
+    test_assert(cube != 0);
+    ecs_set(world, cube, Impostor, {
+        .frames = 32,
+        .resolution = 16,
+        .hemisphere = true,
+        .distance = 100,
+        .fade = 10
+    });
+
+    const ImpostorStatus *s = impostor_wait(world, cube, 1);
+    test_int(s->frames, 32);
+    test_int(s->baked, 1024);
+    test_bool(s->baking, false);
+    ecs_fini(world);
+}
+
 void Impostor_not_ready_cannot_write(void) {
     ecs_world_t *world = impostor_world("color_cube.flecs");
     ecs_entity_t cube = impostor_prefab(world, "ColorCube", true);

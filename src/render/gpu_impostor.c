@@ -19,6 +19,10 @@
  * alignment webgpu guarantees */
 #define BOX_GPU_IMPOSTOR_STRIDE (256u)
 
+/** Copies recorded per submit at most: each is a render pass with command buffers of its own, of
+ * which Metal has 4096 */
+#define BOX_GPU_IMPOSTOR_BATCH (256)
+
 /** Parameters of a copy, the Params of impostor.wgsl */
 typedef struct box_gpu_impostor_params_t {
     int32_t cell[4];                /**< Corner of the cell, dilation */
@@ -222,6 +226,11 @@ void box_gpu_impostor_render(
             for (i = 0; i < frames; i ++) {
                 const box_render_impostor_blit_t *frame = ecs_vec_get_t(
                     &packet->impostor_blits, box_render_impostor_blit_t, i);
+                if (i && !(i % BOX_GPU_IMPOSTOR_BATCH)) {
+                    box_gpu_submit(gpu, encoder);
+                    encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
+                }
+
                 box_gpu_impostor_copy(gpu, s, encoder, frame, i,
                     frame->channel == BOX_RENDER_IMPOSTOR_ALBEDO ? color : linear);
             }
