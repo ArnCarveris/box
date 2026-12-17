@@ -128,28 +128,17 @@ bool box_terrain_tile_rules(
     for (i = 0; i < count && same; i ++) {
         for (k = 0; k < (t->lean ? 1 : 2) && same; k ++) {
             ecs_entity_t g = k ? t->shape.coarse_rules[i] : t->shape.rules[i];
-            const TextureGraph *graph = g ? ecs_get(world, g, TextureGraph) : NULL;
+            const TextureGraph *graph = g && ecs_is_alive(world, g)
+                ? ecs_get(world, g, TextureGraph) : NULL;
             same = graph && graph->output == nodes[k][i];
         }
     }
 
     if (!same) {
-        for (i = 0; i < t->shape.rule_count; i ++) {
-            for (k = 0; k < 2; k ++) {
-                ecs_entity_t g = k ? t->shape.coarse_rules[i] : t->shape.rules[i];
-                if (!g) {
-                    continue;
-                }
-
-                ecs_map_remove(&tiles->ctx->textures, g);
-                if (g && ecs_is_alive(world, g)) {
-                    ecs_delete(world, g);
-                }
-            }
-        }
-
-        ecs_os_memset_n(t->shape.rules, 0, ecs_entity_t, BOX_TERRAIN_TILE_RULES);
-        ecs_os_memset_n(t->shape.coarse_rules, 0, ecs_entity_t, BOX_TERRAIN_TILE_RULES);
+        box_terrain_match_rules(world, &tiles->ctx->textures, t->shape.rules,
+            t->shape.rule_count, nodes[0], count);
+        box_terrain_match_rules(world, &tiles->ctx->textures, t->shape.coarse_rules,
+            t->shape.rule_count, nodes[1], t->lean ? 0 : count);
         box_terrain_rule_graphs(world, &(box_terrain_rule_desc_t){
             .container = tiles->set.container,
             .fine = nodes[0],

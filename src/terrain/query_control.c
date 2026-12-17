@@ -128,8 +128,13 @@ static void box_terrain_query_compose(
 
     if (!same) {
         ecs_entity_t chain = t->chain ? t->chain->output : 0;
-        box_terrain_query_rules_clear(world, c, true);
+        box_terrain_match_rules(world, NULL, c->rules, c->rule_count, nodes, count);
         for (i = 0; i < count; i ++) {
+            if (c->rules[i]) {
+                box_terrain_graph_heights(world, c->rules[i], s->height, chain);
+                continue;
+            }
+
             ecs_entity_t g = ecs_new_w_pair(world, EcsChildOf, q->set.container);
             ecs_set(world, g, TextureGraph, {
                 .output = nodes[i],

@@ -545,6 +545,44 @@ done:
     return;
 }
 
+void box_terrain_match_rules(
+    ecs_world_t *world,
+    ecs_map_t *textures,
+    ecs_entity_t *graphs,
+    int32_t previous,
+    const ecs_entity_t *nodes,
+    int32_t count)
+{
+    ecs_entity_t old[BOX_TERRAIN_TILE_RULES];
+    ecs_os_memcpy_n(old, graphs, ecs_entity_t, previous);
+    ecs_os_memset_n(graphs, 0, ecs_entity_t, BOX_TERRAIN_TILE_RULES);
+    for (int32_t i = 0; i < previous; i ++) {
+        ecs_entity_t e = old[i];
+        if (!e) {
+            continue;
+        }
+
+        bool alive = ecs_is_alive(world, e);
+        const TextureGraph *g = alive ? ecs_get(world, e, TextureGraph) : NULL;
+        int32_t j = 0;
+        while (j < count && (!g || graphs[j] || g->output != nodes[j])) {
+            j ++;
+        }
+
+        if (j < count) {
+            graphs[j] = e;
+        } else {
+            if (textures) {
+                ecs_map_remove(textures, e);
+            }
+
+            if (alive) {
+                ecs_delete(world, e);
+            }
+        }
+    }
+}
+
 void box_terrain_rule_graphs(
     ecs_world_t *world,
     const box_terrain_rule_desc_t *desc,
@@ -556,6 +594,10 @@ void box_terrain_rule_graphs(
     shape->rule_count = desc->count;
     for (i = 0; i < desc->count; i ++) {
         for (k = 0; k < (desc->lean ? 1 : 2); k ++) {
+            if (k ? shape->coarse_rules[i] : shape->rules[i]) {
+                continue;
+            }
+
             double spacing = cell * (double)(k + 1);
             int32_t texels = box_terrain_resolve_texels(cells >> k, intervals);
             double margin = spacing * (double)(intervals + 1);

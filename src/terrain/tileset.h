@@ -559,6 +559,14 @@ uint64_t box_terrain_distance_hash(
     const TexAreaDistance *d,
     uint64_t h);
 
+void box_terrain_match_rules(
+    ecs_world_t *world,
+    ecs_map_t *textures,
+    ecs_entity_t *graphs,
+    int32_t previous,
+    const ecs_entity_t *nodes,
+    int32_t count);
+
 /** What the rule images of a tile are made of (box_terrain_rule_graphs) */
 typedef struct box_terrain_rule_desc_t {
     ecs_entity_t container; /**< Parent of the texture entities */
