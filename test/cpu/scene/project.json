@@ -383,7 +383,8 @@
                 "testcases": [
                     "stroke_and_erase",
                     "save_load",
-                    "shapes_area"
+                    "shapes_area",
+                    "partial_atlas"
                 ]
             },
             {

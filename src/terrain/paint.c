@@ -44,6 +44,7 @@ struct box_terrain_paint_t {
     ecs_entity_t container; /**< Parent of the texture and the node */
     ecs_entity_t texture;   /**< Texture entity of the image */
     ecs_entity_t node;      /**< The TerrainPaintNode that reads it */
+    bool repack;
     bool changed;           /**< A texel or a tile changed since the image was written */
     bool reported;          /**< The image was reported too large */
     char *folder;           /**< Folder the tiles were read from, NULL before they were */
@@ -131,6 +132,7 @@ static box_terrain_paint_tile_t* box_terrain_paint_ensure(
         result->x = x;
         result->z = z;
         ecs_map_insert_ptr(&paint->tiles, box_terrain_paint_key(x, z), result);
+        paint->repack = true;
         paint->changed = true;
     }
 
@@ -272,11 +274,19 @@ static void box_terrain_paint_write(
     }
 
     TexturePixels *pixels = ecs_ensure(world, paint->texture, TexturePixels);
-    ecs_os_free(pixels->pixels);
-    pixels->width = width;
-    pixels->height = height;
-    pixels->single_channel = false;
-    pixels->pixels = ecs_os_calloc_n(uint8_t, width * height * 4);
+    int32_t changes = ecs_vec_count(&paint->dirty) / 4;
+    const double *rects = ecs_vec_first(&paint->dirty);
+    bool local = !paint->repack && changes && columns && pixels->pixels &&
+        pixels->width == width && pixels->height == height && node.columns == columns &&
+        node.rows == rows && node.per_row == per_row && node.x == x0 && node.z == z0;
+    if (!local) {
+        ecs_os_free(pixels->pixels);
+        pixels->width = width;
+        pixels->height = height;
+        pixels->single_channel = false;
+        pixels->pixels = ecs_os_calloc_n(uint8_t, width * height * 4);
+    }
+
     slot = 0;
     it = ecs_map_iter(&paint->tiles);
     while (columns && ecs_map_next(&it)) {
@@ -284,6 +294,21 @@ static void box_terrain_paint_write(
         uint8_t *entry = &pixels->pixels[((t->z - z0) * width + (t->x - x0)) * 4];
         int32_t ax = (slot % per_row) * n, az = rows + (slot / per_row) * n;
         slot ++;
+        if (local) {
+            double x = (double)t->x * BOX_TERRAIN_PAINT_SIZE;
+            double z = (double)t->z * BOX_TERRAIN_PAINT_SIZE;
+            bool hit = false;
+            for (int32_t i = 0; i < changes && !hit; i ++) {
+                const double *r = rects + i * 4;
+                hit = r[0] <= x + BOX_TERRAIN_PAINT_SIZE && r[2] >= x &&
+                    r[1] <= z + BOX_TERRAIN_PAINT_SIZE && r[3] >= z;
+            }
+
+            if (!hit) {
+                continue;
+            }
+        }
+
         entry[0] = (uint8_t)(slot >> 8);
         entry[1] = (uint8_t)(slot & 255);
         entry[3] = 255;
@@ -293,7 +318,18 @@ static void box_terrain_paint_write(
         }
     }
 
+    box_textures_t *textures = local ? box_textures_get(world) : NULL;
+    if (textures) {
+        textures->changed_rects = rects;
+        textures->changed_count = changes;
+        textures->changed_node = paint->texture;
+    }
+
     ecs_modified(world, paint->texture, TexturePixels);
+    if (textures) {
+        textures->changed_node = paint->node;
+    }
+
     node.x = x0;
     node.z = z0;
     node.columns = columns;
@@ -301,6 +337,13 @@ static void box_terrain_paint_write(
     node.per_row = per_row;
     node.serial ++;
     ecs_set_ptr(world, paint->node, TerrainPaintNode, &node);
+    if (textures) {
+        textures->changed_node = 0;
+        textures->changed_count = 0;
+        textures->changed_rects = NULL;
+    }
+
+    paint->repack = false;
     paint->changed = false;
 }
 
@@ -418,6 +461,7 @@ static void box_terrain_paint_prune(
                 deleted[1] = z;
                 ecs_map_remove(&paint->tiles, box_terrain_paint_key(x, z));
                 ecs_os_free(t);
+                paint->repack = true;
                 paint->changed = true;
             }
         }

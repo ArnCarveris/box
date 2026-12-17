@@ -11,6 +11,7 @@
 #include <box_render_null.h>
 #include "render.h"
 #include "tileset.h"
+#include "texture.h"
 
 void TerrainPaint_stroke_and_erase(void) {
     ecs_world_t *world = ecs_init();
@@ -173,4 +174,46 @@ void TerrainPaint_shapes_area(void) {
     test_assert(fabs(r[2] - 21.5) < 1e-6 && fabs(r[3] - 21.5) < 1e-6);
     ecs_fini(world);
     box_render_null_free(null);
+}
+
+void TerrainPaint_partial_atlas(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_entity_t scene = ecs_new(world);
+    for (int i = 0; i < 2; i ++) {
+        ecs_entity_t e = ecs_new(world);
+        ecs_set(world, e, TerrainPaint, {0});
+        test_assert(box_terrain_paint_stroke(world, e, 1, -32, -12, 2, 1));
+        test_assert(box_terrain_paint_stroke(world, e, 0, 76, 70, 4, 1));
+        box_terrain_paint_t *paint = box_terrain_paint_get(world, e);
+        if (!i) {
+            box_terrain_paint_flush(world, paint, scene, NULL);
+        }
+        test_assert(box_terrain_paint_stroke(world, e, 2, -32, -12, 3, 1));
+        test_assert(box_terrain_paint_stroke(world, e, 1, -32, -12, 1, -1));
+        box_terrain_paint_flush(world, paint, scene, NULL);
+    }
+
+    ecs_iter_t it = ecs_each(world, TexturePixels);
+    const TexturePixels *reference = NULL;
+    int count = 0;
+    while (ecs_each_next(&it)) {
+        const TexturePixels *images = ecs_field(&it, TexturePixels, 0);
+        for (int i = 0; i < it.count; i ++) {
+            if (ecs_get_parent(world, ecs_get_parent(world, it.entities[i])) != scene) {
+                continue;
+            }
+            const TexturePixels *image = &images[i];
+            if (reference) {
+                test_int(image->width, reference->width);
+                test_int(image->height, reference->height);
+                test_int(memcmp(image->pixels, reference->pixels,
+                    image->width * image->height * 4), 0);
+            }
+            reference = image;
+            count ++;
+        }
+    }
+    test_int(count, 2);
+    ecs_fini(world);
 }
