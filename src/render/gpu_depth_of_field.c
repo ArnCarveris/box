@@ -14,12 +14,31 @@
 
 #ifdef BOX_RENDER_WGPU
 
+#define BOX_GPU_DOF_BLOCK (4)
+#define BOX_GPU_DOF_TILE (16)
+
+enum {
+    DofMark = 0,
+    DofExpand,
+    DofPrefilter,
+    DofDilateX,
+    DofDilateY,
+    DofNear,
+    DofFar,
+    DofPostNear,
+    DofPostFar
+};
+
 void box_gpu_fx_dof_release(
     box_gpu_fx_target_t *ft)
 {
     int32_t i;
     for (i = 0; i < BOX_GPU_DOF_IMAGES; i ++) {
         box_gpu_texture_release(&ft->dof[i], &ft->dof_views[i]);
+    }
+
+    for (i = 0; i < 2; i ++) {
+        box_gpu_texture_release(&ft->dof_mask[i], &ft->dof_mask_views[i]);
     }
 }
 
@@ -40,6 +59,19 @@ static void box_gpu_fx_dof_images(
             ft->dof_views[i] = wgpuTextureCreateView(ft->dof[i], NULL);
         }
     }
+
+    for (i = 0; i < 2; i ++) {
+        if (!ft->dof_mask[i]) {
+            uint32_t edge = i ? BOX_GPU_DOF_TILE : BOX_GPU_DOF_BLOCK;
+            uint32_t x = (w + edge - 1) / edge;
+            uint32_t y = (h + edge - 1) / edge;
+            ft->dof_mask[i] = box_gpu_fx_texture(gpu, x, y, WGPUTextureFormat_RG8Unorm, 1);
+            ft->dof_mask_views[i] = wgpuTextureCreateView(ft->dof_mask[i], NULL);
+            if (i == 1) {
+                ft->dof_tiles = x * y;
+            }
+        }
+    }
 }
 
 /** Record a half resolution pass of a depth of field.
@@ -57,21 +89,40 @@ static bool box_gpu_fx_dof_pass(
     box_gpu_t *gpu,
     const box_gpu_fx_ctx_t *ctx,
     const box_gpu_fx_state_t *s,
-    const char *entry,
+    int32_t entry,
     WGPUTextureView input,
     WGPUTextureView aux,
     WGPUTextureView output)
 {
+    static const char *const stages[][2] = {
+        [DofMark] = { "fs_mark", NULL },
+        [DofExpand] = { "fs_expand", NULL },
+        [DofPrefilter] = { "fs_prefilter", "vs_blur" },
+        [DofDilateX] = { "fs_dilate_x", "vs_near" },
+        [DofDilateY] = { "fs_dilate_y", "vs_near" },
+        [DofNear] = { "fs_gather_near", "vs_near" },
+        [DofFar] = { "fs_gather_far", "vs_far" },
+        [DofPostNear] = { "fs_post", "vs_near" },
+        [DofPostFar] = { "fs_post", "vs_far" }
+    };
+    bool tiled = stages[entry][1] != NULL;
+    WGPUBindGroupEntry bindings[2] = {
+        { .binding = 8, .textureView = input },
+        { .binding = 9, .textureView = tiled ? ctx->ft->dof_mask_views[1] : input }
+    };
+
     return box_gpu_fx_draw(gpu, ctx, &(box_gpu_fx_pass_t){
         .shader = BOX_RENDER_SHADER_DEPTH_OF_FIELD,
-        .entry = entry,
+        .entry = stages[entry][0],
+        .vertex = stages[entry][1],
+        .quads = tiled ? ctx->ft->dof_tiles : 0,
         .input = input,
         .aux = aux,
-        .entries = &(WGPUBindGroupEntry){ .binding = 8, .textureView = input },
-        .entry_count = 1,
+        .entries = bindings,
+        .entry_count = 2,
         .uniforms = s->uniforms,
         .output = output,
-        .format = BOX_GPU_HDR_FORMAT,
+        .format = tiled ? BOX_GPU_HDR_FORMAT : WGPUTextureFormat_RG8Unorm,
         .blend = BOX_GPU_FX_REPLACE
     });
 }
@@ -92,6 +143,10 @@ bool box_gpu_fx_depth_of_field(
 
     box_gpu_fx_state_t *s = box_gpu_fx_state(gpu, ctx, e->entity, (int32_t)e->kind);
     ecs_os_memset_t(&u, 0, box_gpu_dof_uniforms_t);
+    u.grid[0] = (float)((ft->width + 1) / 2);
+    u.grid[1] = (float)((ft->height + 1) / 2);
+    u.grid[2] = BOX_GPU_DOF_TILE;
+    u.grid[3] = BOX_GPU_DOF_BLOCK;
     box_render_depth_of_field_linearize(&ctx->v->camera_data, u.depth);
     u.focus[0] = d->focus_distance;
     u.focus[1] = d->focus_range;
@@ -112,38 +167,45 @@ bool box_gpu_fx_depth_of_field(
     u.tilt_normal[2] = (float)ft->width / (float)ft->height;
     box_gpu_fx_uniforms(gpu, s, &u, sizeof(u));
     box_gpu_fx_dof_images(gpu, ft);
-    if (!box_gpu_fx_dof_pass(gpu, ctx, s, "fs_prefilter", ctx->input, NULL, img[0])) {
+    WGPUTextureView *mask = ft->dof_mask_views;
+    if (!box_gpu_fx_dof_pass(gpu, ctx, s, DofMark, ctx->input, NULL, mask[0]) ||
+        !box_gpu_fx_dof_pass(gpu, ctx, s, DofExpand, mask[0], NULL, mask[1]) ||
+        !box_gpu_fx_dof_pass(gpu, ctx, s, DofPrefilter, ctx->input, NULL, img[0]))
+    {
         goto done;
     }
 
-    if (d->near_blur) {
-        box_gpu_fx_dof_pass(gpu, ctx, s, "fs_dilate_x", img[0], NULL, img[1]);
-        box_gpu_fx_dof_pass(gpu, ctx, s, "fs_dilate_y", img[1], NULL, img[2]);
-        box_gpu_fx_dof_pass(gpu, ctx, s, "fs_gather_near", img[0], img[2], img[3]);
+    if (d->near_blur &&
+        (!box_gpu_fx_dof_pass(gpu, ctx, s, DofDilateX, img[0], NULL, img[1]) ||
+         !box_gpu_fx_dof_pass(gpu, ctx, s, DofDilateY, img[1], NULL, img[2]) ||
+         !box_gpu_fx_dof_pass(gpu, ctx, s, DofNear, img[0], img[2], img[3])))
+    {
+        goto done;
     }
 
-    box_gpu_fx_dof_pass(gpu, ctx, s, "fs_gather_far", img[0], NULL, img[1]);
-    box_gpu_fx_dof_pass(gpu, ctx, s, "fs_post", img[1], NULL, img[0]);
-    if (d->near_blur) {
-        box_gpu_fx_dof_pass(gpu, ctx, s, "fs_post", img[3], NULL, img[2]);
+    if (!box_gpu_fx_dof_pass(gpu, ctx, s, DofFar, img[0], NULL, img[1]) ||
+        !box_gpu_fx_dof_pass(gpu, ctx, s, DofPostFar, img[1], NULL, img[0]) ||
+        (d->near_blur && !box_gpu_fx_dof_pass(gpu, ctx, s, DofPostNear, img[3], NULL, img[2])))
+    {
+        goto done;
     }
 
-    box_gpu_fx_draw(gpu, ctx, &(box_gpu_fx_pass_t){
+    result = box_gpu_fx_draw(gpu, ctx, &(box_gpu_fx_pass_t){
         .shader = BOX_RENDER_SHADER_DEPTH_OF_FIELD,
         .entry = "fs_composite",
         .input = ctx->input,
         .aux = img[0],
-        .entries = &(WGPUBindGroupEntry){
-            .binding = 8, .textureView = d->near_blur ? img[2] : img[0]
+        .entries = (WGPUBindGroupEntry[]){
+            { .binding = 8, .textureView = d->near_blur ? img[2] : img[0] },
+            { .binding = 9, .textureView = mask[1] }
         },
-        .entry_count = 1,
+        .entry_count = 2,
         .uniforms = s->uniforms,
         .output = ctx->output,
         .format = ctx->format,
         .blend = ctx->blend
     });
 
-    result = true;
 done:
     return result;
 }

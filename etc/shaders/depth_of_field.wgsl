@@ -13,6 +13,7 @@
 #include "include/effect.wgsl"
 
 struct Dof {
+    grid: vec4f,
     // z = (x + y * d) / (z * d + w), the view depth of a reversed Z depth d
     depth: vec4f,
     // focus distance, focus range, near transition, far transition
@@ -31,6 +32,7 @@ struct Dof {
 @group(0) @binding(3) var depth_texture: texture_depth_2d;
 @group(0) @binding(4) var aux_texture: texture_2d<f32>;
 @group(0) @binding(8) var near_texture: texture_2d<f32>;
+@group(0) @binding(9) var blur_tiles: texture_2d<f32>;
 
 const TAPS: i32 = 48;
 // cos and sin of the golden angle, the turn from one tap to the next
@@ -87,6 +89,86 @@ fn circle_of_confusion(p: vec2i, uv: vec2f) -> f32 {
     }
 
     return depth_coc(view_depth(d));
+}
+
+@fragment fn fs_mark(v: FullscreenOut) -> @location(0) vec4f {
+    let edge = i32(dof.grid.w) * 2;
+    let start = vec2i(v.pos.xy) * edge;
+    let size = vec2i(textureDimensions(input_texture));
+    if (dof.tilt.w > 0.5) {
+        let a = (vec2f(start) + 0.5) / vec2f(size);
+        let b = (vec2f(min(start + edge, size)) - 0.5) / vec2f(size);
+        let coc = max(max(tilt_coc(a), tilt_coc(b)),
+            max(tilt_coc(vec2f(a.x, b.y)), tilt_coc(vec2f(b.x, a.y))));
+        return vec4f(0.0, select(0.0, 1.0, coc > 0.0), 0.0, 0.0);
+    }
+
+    var zmin = vec4f(1.0);
+    var zmax = vec4f(0.0);
+    let unit = 1.0 / vec2f(size);
+    for (var y = 1; y < edge; y += 4) {
+        for (var x = 1; x < edge; x += 4) {
+            let uv = vec2f(start + vec2i(x, y)) * unit;
+            let a = textureGather(depth_texture, input_sampler, uv);
+            let b = textureGather(depth_texture, input_sampler, uv, vec2i(2, 0));
+            let c = textureGather(depth_texture, input_sampler, uv, vec2i(0, 2));
+            let d = textureGather(depth_texture, input_sampler, uv, vec2i(2, 2));
+            zmin = min(zmin, min(min(a, b), min(c, d)));
+            zmax = max(zmax, max(max(a, b), max(c, d)));
+        }
+    }
+    let lo = min(min(zmin.x, zmin.y), min(zmin.z, zmin.w));
+    let hi = max(max(zmax.x, zmax.y), max(zmax.z, zmax.w));
+    let near = hi > 0.0 && depth_coc(view_depth(hi)) < 0.0;
+    let far = lo <= 0.0 || depth_coc(view_depth(lo)) > 0.0;
+    return vec4f(select(vec2f(0.0), vec2f(1.0), vec2<bool>(near, far)), 0.0, 0.0);
+}
+
+@fragment fn fs_expand(v: FullscreenOut) -> @location(0) vec4f {
+    let size = vec2i(textureDimensions(input_texture));
+    let n = i32(dof.grid.z / dof.grid.w);
+    let p = vec2i(v.pos.xy) * n;
+    let reach = i32(ceil((ceil(dof.params.x) + 2.0) / dof.grid.w));
+    let wide = reach > 4;
+    let r = select(reach, 1, wide || dof.params.y < 0.5);
+    var mask = vec2f(0.0);
+    for (var y = -r; y < n + r; y++) {
+        for (var x = -r; x < n + r; x++) {
+            let q = clamp(p + vec2i(x, y), vec2i(0), size - 1);
+            let m = textureLoad(input_texture, q, 0).xy;
+            mask.x = max(mask.x, m.x);
+            if (min(x, y) >= -1 && max(x, y) <= n) {
+                mask.y = max(mask.y, m.y);
+            }
+        }
+    }
+    return vec4f(select(mask.x, dof.params.y, wide), mask.y, 0.0, 0.0);
+}
+
+fn blur_quad(i: u32, index: u32, field: vec2f) -> FullscreenOut {
+    let cols = textureDimensions(blur_tiles).x;
+    let tile = vec2u(index % cols, index / cols);
+    let mask = textureLoad(blur_tiles, tile, 0).xy;
+    let corner = vec2f(select(0.0, 1.0, i == 2u || i == 3u || i == 5u),
+        select(0.0, 1.0, i == 1u || i >= 4u));
+    let uv = (vec2f(tile) + corner) * dof.grid.z / dof.grid.xy;
+    var o: FullscreenOut;
+    let pos = select(vec2f(0.0), uv, dot(field, mask) > 0.0);
+    o.pos = vec4f(pos * vec2f(2.0, -2.0) + vec2f(-1.0, 1.0), 0.0, 1.0);
+    o.uv = uv;
+    return o;
+}
+
+@vertex fn vs_blur(@builtin(vertex_index) index: u32) -> FullscreenOut {
+    return blur_quad(index % 6u, index / 6u, vec2f(1.0));
+}
+
+@vertex fn vs_near(@builtin(vertex_index) index: u32) -> FullscreenOut {
+    return blur_quad(index % 6u, index / 6u, vec2f(1.0, 0.0));
+}
+
+@vertex fn vs_far(@builtin(vertex_index) index: u32) -> FullscreenOut {
+    return blur_quad(index % 6u, index / 6u, vec2f(0.0, 1.0));
 }
 
 @fragment fn fs_prefilter(v: FullscreenOut) -> @location(0) vec4f {

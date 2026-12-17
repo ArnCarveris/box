@@ -127,6 +127,7 @@ typedef struct box_gpu_fx_layout_t {
 
 /** A render pipeline of an effect shader entry point, format, blend and steps */
 typedef struct box_gpu_fx_pipeline_t {
+    const char *vertex;
     uint32_t shader;                /**< Shader handle */
     const char *entry;              /**< Fragment entry point */
     WGPUTextureFormat format;       /**< Format of the output */
@@ -188,6 +189,9 @@ typedef struct box_gpu_fx_target_t {
     WGPUTextureView smaa_edges_view; /**< View of the edges */
     WGPUTexture smaa_weights;       /**< Blending weights of SMAA, created on first use */
     WGPUTextureView smaa_weights_view; /**< View of the blending weights */
+    WGPUTexture dof_mask[2];
+    WGPUTextureView dof_mask_views[2];
+    uint32_t dof_tiles;
     WGPUTexture dof[BOX_GPU_DOF_IMAGES]; /**< Half resolution images of the depth of field,
                                      *   created on first use */
     WGPUTextureView dof_views[BOX_GPU_DOF_IMAGES]; /**< Views of the depth of field images */
@@ -274,6 +278,7 @@ typedef struct box_gpu_fx_program_t {
 
 /** One fullscreen effect pass: its pipeline, inputs and output */
 typedef struct box_gpu_fx_pass_t {
+    uint32_t quads;
     uint32_t shader;                /**< Shader handle */
     const char *vertex;             /**< Vertex entry point, NULL for vs */
     const char *entry;              /**< Fragment entry point */
@@ -348,6 +353,7 @@ typedef struct box_gpu_chromatic_aberration_uniforms_t {
 
 /** Uniforms of the depth of field passes, matching Dof in etc/shaders/depth_of_field.wgsl */
 typedef struct box_gpu_dof_uniforms_t {
+    float grid[4];
     float depth[4];                 /**< View depth of a reversed Z depth d:
                                      *   (x + y * d) / (z * d + w) */
     float focus[4];                 /**< Focus distance, focus range, near and far transition */

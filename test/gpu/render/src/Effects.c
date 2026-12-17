@@ -3681,6 +3681,34 @@ void Effects_depth_of_field_blurs_near_and_far(void) {
     ecs_fini(world);
 }
 
+void Effects_depth_of_field_clear_tiles(void) {
+    ecs_entity_t camera, view;
+    ecs_world_t *world = dof_world(&camera, &view, "dof_tiles.png");
+    DepthOfField value = dof_wide();
+    ecs_entity_t dof = dof_effect(world, &value);
+    unsigned char *base = dof_frame(world, view, camera, NULL, 0, true, "dof_tiles.png");
+    unsigned char *blur = dof_frame(world, view, camera, &dof, 1, true, "dof_tiles.png");
+    test_assert(dof_edge(blur, 0) < dof_edge(base, 0) / 2);
+    test_assert(dof_edge(blur, 2) < dof_edge(base, 2) / 2);
+
+    value.mode = DofTiltShift;
+    value.tilt_center = 0.5f;
+    value.tilt_band = 1;
+    ecs_set_ptr(world, dof, DepthOfField, &value);
+    unsigned char *sharp = dof_frame(world, view, camera, &dof, 1, true, "dof_tiles.png");
+    test_assert(dof_diff(base, sharp) <= 1);
+    value = dof_wide();
+    ecs_set_ptr(world, dof, DepthOfField, &value);
+    unsigned char *again = dof_frame(world, view, camera, &dof, 1, true, "dof_tiles.png");
+    test_assert(dof_diff(blur, again) <= 1);
+
+    ecs_os_free(base);
+    ecs_os_free(blur);
+    ecs_os_free(sharp);
+    ecs_os_free(again);
+    ecs_fini(world);
+}
+
 void Effects_depth_of_field_near_blur_off(void) {
     // lighting/effects
     ecs_entity_t camera, view;

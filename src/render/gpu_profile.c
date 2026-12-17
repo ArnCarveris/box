@@ -299,7 +299,7 @@ void box_gpu_fullscreen_pass(
         wgpuRenderPassEncoderSetBlendConstant(rp, pass->constant);
     }
 
-    box_gpu_pass_draw(rp, 3, 1, 0, 0);
+    box_gpu_pass_draw(rp, pass->quads ? 6 * pass->quads : 3, 1, 0, 0);
     wgpuRenderPassEncoderEnd(rp);
     wgpuRenderPassEncoderRelease(rp);
 }
