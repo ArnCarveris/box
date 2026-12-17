@@ -283,13 +283,34 @@ char* box_texture_area_pack(
     ecs_os_memcpy(&out[4], header, 2 * ECS_SIZEOF(float));
     if (d->kind == ShapePolyline && n && ecs_vec_count(&d->scales) == n + 1) {
         const float *scales = ecs_vec_first(&d->scales);
-        if (n + 1 > max - written) {
-            result = flecs_asprintf("too many tapered path points (%d)", n + 1);
+        int32_t first = 0, last = n;
+        if (area) {
+            first = n;
+            last = 0;
+            for (i = 0; i < n; i ++) {
+                double dx = fmax(rect[0] - fmax(points[i][0], points[i + 1][0]),
+                    fmin(points[i][0], points[i + 1][0]) - rect[2]);
+                double dz = fmax(rect[1] - fmax(points[i][1], points[i + 1][1]),
+                    fmin(points[i][1], points[i + 1][1]) - rect[3]);
+                if (dx <= reach && dz <= reach) {
+                    first = i < first ? i : first;
+                    last = i + 1;
+                }
+            }
+
+            if (first >= last) {
+                *count = written;
+                goto done;
+            }
+        }
+
+        if (last - first + 1 > max - written) {
+            result = flecs_asprintf("too many tapered path points (%d)", last - first + 1);
             goto done;
         }
 
         out[3] = 1;
-        for (i = 0; i <= n; i ++) {
+        for (i = first; i <= last; i ++) {
             float v[4] = { (float)(points[i][0] - ox), (float)(points[i][1] - oz),
                 scales[i], 0 };
             ecs_os_memcpy(&out[written * 4], v, ECS_SIZEOF(v));

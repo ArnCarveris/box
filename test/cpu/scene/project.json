@@ -367,6 +367,7 @@
                 "id": "TerrainModifier",
                 "testcases": [
                     "bend_updates",
+                    "long_path_window",
                     "river_point_width",
                     "stack_order",
                     "dirty_tiles",

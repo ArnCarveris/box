@@ -1353,7 +1353,7 @@ ECS_ENUM(TextureShapeKind, {
 });
 
 /** Most segments of the outline of a TexAreaDistance a window of a graph holds */
-#define BOX_TEX_AREA_SEGMENTS (254)
+#define BOX_TEX_AREA_SEGMENTS (336)
 
 /** Node of a TextureGraph on DomainWorld whose Scalar value is the signed distance in meters to a
  * shape on the ground, negative inside: polygons, open lines, ellipses and rectangles, exact at
@@ -1385,7 +1385,7 @@ ECS_STRUCT(TexAreaDistance, {
 });
 
 /** Most segments of the line of a TexPathValue a window of a graph holds */
-#define BOX_TEX_PATH_SEGMENTS (128)
+#define BOX_TEX_PATH_SEGMENTS (336)
 
 /** Node of a TextureGraph on DomainWorld whose Scalar value is a value given at the points of an
  * open line on the ground, interpolated at the point of the line nearest each texel: the height

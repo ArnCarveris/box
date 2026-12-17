@@ -11,6 +11,7 @@
 #include <box_render_null.h>
 #include "render.h"
 #include "modifier.h"
+#include "texture.h"
 
 void TerrainModifier_stack_order(void) {
     ecs_world_t *world = ecs_init();
@@ -686,5 +687,41 @@ void TerrainModifier_bend_updates(void) {
     ecs_progress(world, 0);
     test_assert(far->restacks > restacks);
     test_assert(far->reshapes > reshapes);
+    ecs_fini(world);
+}
+
+void TerrainModifier_long_path_window(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_entity_t e = ecs_new(world);
+    Path3D *path = ecs_ensure(world, e, Path3D);
+    path->start[0] = -512;
+    for (int i = 1; i < 256; i ++) {
+        *ecs_vec_append_t(NULL, &path->segments, PathSegment3D) = (PathSegment3D){
+            .kind = PathCentripetal, .end = {4 * i - 512, 0, i == 127 ? 4 : 0} };
+    }
+    ecs_modified(world, e, Path3D);
+    double origin[3] = {0}, bounds[4];
+    TexAreaDistance distance = {0};
+    test_assert(box_terrain_shape_distance(world, e, origin, 4, SectionUniform,
+        &distance, bounds));
+    test_assert(bounds[3] >= 4);
+    int n = ecs_vec_count(&distance.points);
+    test_assert(n >= 256);
+    for (int i = 0; i < n; i ++) {
+        *ecs_vec_append_t(NULL, &distance.scales, float) = 1.0f - i * 0.001f;
+    }
+    distance.range = 1;
+    uint32_t words[4 * 32] = {0};
+    double area[] = { -258, -1, -254, 1 };
+    int32_t count = 0;
+    test_assert(box_texture_area_pack(&distance, origin, area, 32, words, &count) == NULL);
+    test_int(count, 7);
+    float first, last;
+    ecs_os_memcpy_t(&first, &words[8], float);
+    ecs_os_memcpy_t(&last, &words[24], float);
+    test_assert(first == -264 && last == -248);
+    ecs_vec_fini_t(NULL, &distance.scales, float);
+    ecs_vec_fini_t(NULL, &distance.points, vec2);
     ecs_fini(world);
 }
