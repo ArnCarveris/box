@@ -22,7 +22,11 @@ static bool box_terrain_finish_tiles(ecs_world_t *world, box_terrain_tiles_t *ti
         if (edits != t->restacks + t->reshapes) {
             tiles->edit_cursor = index + 1;
             submitted ++;
-            submit = submitted < tiles->settings.budget;
+            box_terrain_ctx_t *ctx = tiles->ctx;
+            ctx->edits ++;
+            double spent = (double)(ecs_os_now() - ctx->start) * 1e-6;
+            submit = submitted < tiles->settings.budget &&
+                spent + spent / (double)ctx->edits < ctx->main_left;
         }
 
         t->fresh = false;

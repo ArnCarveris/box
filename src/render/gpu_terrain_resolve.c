@@ -346,8 +346,15 @@ bool box_gpu_terrain_resolve_tile(
 
     key = key ? key : 1u;
     result = t->control_keys[h->slot] == key;
+    box_terrain_plan_t *plan = &gpu->terrain->plan;
+    box_terrain_work_t *work = &plan->work;
+    uint32_t samples = fine * fine + (levels == 2 ? coarse * coarse : 0u);
+    double units = (double)samples * (double)(st->materials + 2) / 32768.0;
+    double gpu_ms = (plan->gpu_rate ? plan->gpu_rate : .05) * units;
+    double render_ms = plan->render_rate ? plan->render_rate : .03;
+    bool fits = gpu_ms <= work->gpu_left && render_ms <= work->render_left;
     if (!result && (packet->spread ? r->resolved >= BOX_GPU_RESOLVE_TILES
-        : r->draws >= BOX_GPU_RESOLVE_DRAWS))
+        || (r->resolved && !fits) : r->draws >= BOX_GPU_RESOLVE_DRAWS))
     {
         goto done;
     }
@@ -381,6 +388,14 @@ bool box_gpu_terrain_resolve_tile(
             box_gpu_resolve_record(gpu, r, &lv[i], rules[i]);
         }
 
+        work->units += units;
+        work->tiles ++;
+        work->levels += levels;
+        work->lanes += (int32_t)st->materials;
+        work->cells += (int32_t)(cells * cells * (levels == 2 ? 5u : 4u) / 4u);
+        work->samples += (int32_t)samples;
+        work->render_left = fmax(0, work->render_left - render_ms);
+        work->gpu_left = fmax(0, work->gpu_left - gpu_ms);
         r->resolved ++;
         t->control_keys[h->slot] = key;
         t->control_serials[h->slot] = ++ r->serial ? r->serial : ++ r->serial;
@@ -515,6 +530,9 @@ void box_gpu_terrain_resolve_end(
     ecs_vec_append_t(NULL, &r->reads, box_gpu_resolve_read_t*)[0] = read;
     ecs_vec_clear(&r->entries);
 done:
+    gpu->terrain->plan.work.readbacks = ecs_vec_count(&r->reads);
+    gpu->terrain->plan.work.dispatches = r->draws;
+
     return;
 }
 

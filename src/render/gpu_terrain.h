@@ -357,6 +357,8 @@ typedef struct box_gpu_terrain_sample_t {
 /** Backend state of the terrains: their sampling, the walk of the tiles of the last packet
  * and the bakes of a packet */
 typedef struct box_gpu_terrain_t {
+    box_terrain_plan_t plan;
+    box_terrain_work_t history[BOX_GPU_PROFILE_SLOTS];
     WGPUBindGroupLayout sample_layout; /**< Bind group layout of a sampled terrain
                                      *   (terrain_sample.wgsl), compute, vertex and fragment */
     ecs_map_t samples;              /**< Terrain entity to its box_gpu_terrain_sample_t, the

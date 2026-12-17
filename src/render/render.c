@@ -115,6 +115,9 @@ box_render_packet_t* box_render_packet(
         result->effect_delta = box_effect_delta(real);
         result->fps = ecs_id(App) ? box_app_fps(real) : 0;
         result->headless = app && app->headless;
+        const LoadSamples *samples = ecs_id(LoadSamples)
+            ? ecs_singleton_get(real, LoadSamples) : NULL;
+        result->render_ms = samples ? box_frame_sample(&samples->render, 0) : 0;
         result->spread = !app || !app->headless || app->async_loads;
     }
 

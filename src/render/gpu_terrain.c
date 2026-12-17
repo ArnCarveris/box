@@ -373,6 +373,15 @@ void box_gpu_terrain_heights(
     WGPUCommandEncoder encoder = NULL;
     uint64_t stacks = box_gpu_terrain_stacks_hash(packet);
     bool pending = false;
+    int32_t next = 0;
+    uint64_t start = ecs_os_now();
+    box_terrain_plan_t *plan = &gpu->terrain->plan;
+    plan->work = (box_terrain_work_t){
+        .edits = packet->terrain_edits,
+        .main_ms = packet->terrain_ms,
+        .render_left = box_terrain_left(packet->render_ms, plan->record_ms),
+        .gpu_left = box_terrain_left(plan->gpu_base, 0)
+    };
     box_gpu_terrain_resolve_begin(gpu);
     box_gpu_terrain_t *t = gpu->terrain;
     bool changed = count != t->tile_count || (count &&
@@ -400,7 +409,8 @@ void box_gpu_terrain_heights(
 
     for (pass = 0; pass < 2; pass ++) {
         for (i = 0; i < count; i ++) {
-            const box_render_terrain_height_t *h = &heights[i];
+            int32_t index = pass && packet->spread ? (plan->cursor + i) % count : i;
+            const box_render_terrain_height_t *h = &heights[index];
             if (changed && !pass) {
                 ecs_map_t *inputs = &t->tile_inputs;
                 ecs_map_ensure(inputs, BOX_GPU_TERRAIN_MESH_KEY | h->mesh);
@@ -448,7 +458,12 @@ void box_gpu_terrain_heights(
             }
 
             if (h->stack && !box_gpu_terrain_resolve_tile(gpu, packet, m, h, false)) {
+                if (!pending) {
+                    next = index;
+                }
+
                 pending = true;
+                plan->work.pending ++;
             }
 
             if (h->waits || !m->terrain || m->terrain->slot_size != slot_size ||
@@ -468,9 +483,15 @@ void box_gpu_terrain_heights(
     }
 
     t->tile_stacks = stacks;
+    plan->cursor = next;
     t->tiles_dirty = pending;
 done:
     box_gpu_terrain_resolve_end(gpu);
+    plan->work.record_ms = plan->record_ms = (double)(ecs_os_now() - start) * 1e-6;
+    if (plan->work.tiles) {
+        plan->render_rate = box_terrain_estimate(plan->render_rate,
+            plan->record_ms / (double)plan->work.tiles);
+    }
 }
 
 /** Bindings of the bind group of a sampled terrain (terrain_sample.wgsl) */

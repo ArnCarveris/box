@@ -988,6 +988,10 @@ box_terrain_watch_t* box_terrain_derived_watch(
 int32_t box_terrain_derived(
     const ecs_world_t *world);
 
+double box_terrain_main_work(
+    const ecs_world_t *world,
+    int32_t *edits);
+
 /** Register the observers of the watches, part of BoxTerrainImport.
  *
  * @param world The world

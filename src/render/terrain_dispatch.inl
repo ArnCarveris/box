@@ -120,6 +120,10 @@ static void box_gpu_resolve_record(box_gpu_t *gpu, box_gpu_terrain_resolve_t *r,
     };
     ecs_os_memcpy(job->ids, st->ids, ECS_SIZEOF(job->ids));
     r->words += words;
+    box_terrain_work_t *work = &gpu->terrain->plan.work;
+    if ((int32_t)r->words > work->peak_words) {
+        work->peak_words = (int32_t)r->words;
+    }
     r->atlas = lv->atlas;
     r->cells = n > r->cells ? n : r->cells;
     if (!words) {

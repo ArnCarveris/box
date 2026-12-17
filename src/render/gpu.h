@@ -8,6 +8,8 @@
 #ifndef BOX_RENDER_GPU_H
 #define BOX_RENDER_GPU_H
 
+#define BOX_GPU_PROFILE_SLOTS (8)
+
 #include "gpu_types.h"
 #include "gpu_api.h"
 #include "packet_probe.h"

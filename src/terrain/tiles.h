@@ -7,6 +7,7 @@
 #define BOX_TERRAIN_TILES_H
 
 #include "tileset.h"
+#include "frame_budget.h"
 
 /** Reach of the TexBlur of the masks of a level above 0 in cells of the level: three standard
  * deviations, so a standard deviation of half a cell */
@@ -93,6 +94,9 @@ typedef struct box_terrain_tiles_t {
 
 /** State of box.terrain in a world */
 typedef struct box_terrain_ctx_t {
+    uint64_t start;
+    double main_left, main_ms;
+    int32_t edits;
     ecs_vec_t free_slots;   /**< int32_t, slots of the heights given back */
     int32_t next_slot;      /**< Slot after the highest one taken */
     ecs_map_t textures;     /**< Texture entity of a tile to the box_terrain_tiles_t of its

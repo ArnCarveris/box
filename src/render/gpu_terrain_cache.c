@@ -1470,7 +1470,7 @@ static int32_t box_gpu_terrain_cache_budget(
     float left = (t->budget_ms - t->fixed_ms - t->margin_ms) / t->page_ms;
     int32_t result = left < (float)BOX_GPU_TERRAIN_SCRATCH_PAGES
         ? (int32_t)floorf(left) : (int32_t)BOX_GPU_TERRAIN_SCRATCH_PAGES;
-    int32_t least = t->budget_ms >= gpu->options.terrain_bake_ms ? 1 : 0;
+    int32_t least = gpu->gauge.terrain_cache_baked == 0 ? 1 : 0;
 
     return result > least ? result : least;
 }
@@ -1869,7 +1869,9 @@ void box_gpu_terrain_cache_update(
     if (gpu->terrain->cache_frame != packet->frame) {
         gpu->terrain->cache_frame = packet->frame;
         gpu->terrain->cache_count = 0;
-        gpu->terrain->budget_ms = gpu->options.terrain_bake_ms;
+        box_terrain_work_t *work = &gpu->terrain->plan.work;
+        gpu->terrain->budget_ms = fminf(gpu->options.terrain_bake_ms,
+            (float)fmin(work->render_left, work->gpu_left));
         gpu->gauge.terrain_cache_wanted = 0;
         gpu->gauge.terrain_cache_baked = 0;
         gpu->gauge.terrain_cache_budget = 0;

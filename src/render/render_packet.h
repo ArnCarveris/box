@@ -9,6 +9,7 @@
 #define BOX_RENDER_PACKET_H
 
 #include <box.h>
+#include "../terrain/frame_budget.h"
 
 /** Byte alignment of every block in the data of a packet */
 #define BOX_RENDER_DATA_ALIGN (16)
@@ -1349,6 +1350,8 @@ typedef struct box_render_packet_t {
     float fps;              /**< Frame rate cap of the frame, box_app_fps, 0 uncapped */
     bool headless;          /**< App.headless: the frame waits for the pipelines it draws
                              *   with, so its output does not depend on how long they take */
+    double render_ms, terrain_ms;
+    int32_t terrain_edits;
     bool spread;            /**< The frame does not wait for its loads (a window, or
                              *   App.async_loads): the texture graphs to evaluate are spread
                              *   over the frames (box_gpu_texture_graphs_evaluate) */

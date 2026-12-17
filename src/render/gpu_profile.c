@@ -16,13 +16,11 @@
  */
 
 #include "gpu.h"
+#include "gpu_terrain.h"
 #include <stdlib.h>
 #include <string.h>
 
 #ifdef BOX_RENDER_WGPU
-
-/** Slots of the ring, frames whose timestamps are in flight at most */
-#define BOX_GPU_PROFILE_SLOTS (8)
 
 /** Passes a frame measures at most */
 #define BOX_GPU_PROFILE_PASSES (1024)
@@ -491,6 +489,30 @@ static void box_gpu_profile_read(
         }
 
         box_gpu_profile_timing(gpu, s, stamps, &t);
+        if (gpu->terrain) {
+            t.terrain = gpu->terrain->history[i];
+        }
+
+        if (gpu->terrain && !t.incomplete && t.busy_ms > 0) {
+            box_terrain_plan_t *plan = &gpu->terrain->plan;
+            double controls = 0, pages = 0;
+            for (int32_t j = 0; j < t.labels; j ++) {
+                const char *label = t.label[j];
+                if (!strcmp(label, "terrain stack") || !strcmp(label, "terrain pins") ||
+                    !strcmp(label, "terrain palette") || !strcmp(label, "terrain weights"))
+                {
+                    controls += t.label_ms[j];
+                } else if (!strncmp(label, "terrain cache", 13)) {
+                    pages += t.label_ms[j];
+                }
+            }
+
+            plan->gpu_base = box_terrain_estimate(plan->gpu_base, t.busy_ms - controls - pages);
+            if (controls && t.terrain.units) {
+                plan->gpu_rate = box_terrain_estimate(plan->gpu_rate, controls / t.terrain.units);
+            }
+        }
+
         box_gpu_readback_free(&s->copy);
         if (p->log) {
             box_gpu_profile_log(p, &t);
@@ -572,7 +594,8 @@ void box_gpu_profile_frame(
 {
     bool on = gpu->options.timing;
     bool stats = gpu->options.stats_detail;
-    box_gpu_profile_t *p = box_gpu_profile_get(gpu, on || stats);
+    bool terrain = packet->spread && ecs_vec_count(&packet->terrain_heights);
+    box_gpu_profile_t *p = box_gpu_profile_get(gpu, on || stats || terrain);
     WGPUCommandEncoder encoder = NULL;
     int32_t i;
     if (!p) {
@@ -591,6 +614,12 @@ void box_gpu_profile_frame(
     if (p->current >= 0) {
         box_gpu_profile_slot_t *s = &p->slots[p->current];
         s->copy.state = s->passes ? BOX_GPU_READBACK_WRITTEN : BOX_GPU_READBACK_FREE;
+        if (gpu->terrain) {
+            box_terrain_work_t *w = &gpu->terrain->history[p->current];
+            *w = gpu->terrain->plan.work;
+            w->pages = (int32_t)gpu->gauge.terrain_cache_baked;
+        }
+
         s->copy.frame = packet->frame;
         p->current = -1;
     }
@@ -607,7 +636,7 @@ void box_gpu_profile_frame(
 
     wgpuDevicePoll(gpu->device, false, NULL);
     box_gpu_profile_read(gpu, p, on);
-    p->on = on || p->log;
+    p->on = on || terrain || p->log;
     p->stats = stats;
 done:
     return;

@@ -1280,7 +1280,8 @@ static void box_terrain_status(
         status.tiles[t->shape.level] += t->drawn;
         status.drawn += t->drawn;
         status.over_budget += t->drawn ? t->over_budget : 0;
-        status.pending += (t->wanted && !t->ready) || (t->drawn && t->shape.palette &&
+        status.pending += t->restack_pending || t->reshape_pending ||
+            (t->wanted && !t->ready) || (t->drawn && t->shape.palette &&
             tiles->resolver && t->resolved != t->shape.control);
         status.gpu_bytes += bytes;
     }
@@ -1628,6 +1629,14 @@ static void BoxTerrainUpdate(
         ctx->kinds = true;
     }
 
+    const LoadSamples *load = ecs_id(LoadSamples)
+        ? ecs_singleton_get(it->world, LoadSamples) : NULL;
+    const App *app = ecs_id(App) ? ecs_singleton_get(it->world, App) : NULL;
+    bool spread = load && app && (!app->headless || app->async_loads);
+    ctx->main_left = spread ? box_terrain_left(box_frame_sample(&load->main, 0), ctx->main_ms)
+        : DBL_MAX;
+    ctx->edits = 0;
+    ctx->start = ecs_os_now();
     ecs_vec_clear(&ctx->frames);
     while (ecs_iter_next(it)) {
         const Terrain *values = ecs_field(it, Terrain, 0);
@@ -1662,6 +1671,8 @@ static void BoxTerrainUpdate(
     for (i = 0; i < count; i ++) {
         box_terrain_query_update(it->world, &frames[i]);
     }
+
+    ctx->main_ms = (double)(ecs_os_now() - ctx->start) * 1e-6;
 }
 
 box_terrain_watch_t* box_terrain_derived_watch(
@@ -1671,6 +1682,18 @@ box_terrain_watch_t* box_terrain_derived_watch(
         ? ecs_singleton_get(world, TerrainState) : NULL;
 
     return state && state->state ? &state->state->watch : NULL;
+}
+
+double box_terrain_main_work(
+    const ecs_world_t *world,
+    int32_t *edits)
+{
+    const TerrainState *state = ecs_id(TerrainState)
+        ? ecs_singleton_get(world, TerrainState) : NULL;
+    const box_terrain_ctx_t *ctx = state ? state->state : NULL;
+    *edits = ctx ? ctx->edits : 0;
+
+    return ctx ? ctx->main_ms : 0;
 }
 
 int32_t box_terrain_derived(

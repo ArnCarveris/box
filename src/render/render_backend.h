@@ -674,6 +674,7 @@ bool box_render_gpu_device(
  * a tiled GPU overlap, so the times of the labels add up to busy_ms, the time the GPU worked.
  */
 typedef struct box_render_gpu_timing_t {
+    box_terrain_work_t terrain;
     bool incomplete;
     int64_t frame;          /**< Frame the packet was extracted in, box_render_packet_t.frame */
     double busy_ms;         /**< Milliseconds the GPU worked on the passes of the packet */
