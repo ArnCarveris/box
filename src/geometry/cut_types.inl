@@ -1,7 +1,11 @@
+enum { BoxCutPage = 4096 / sizeof(vec4) };
+
 typedef struct BoxCutTable {
     ecs_vec_t data;
     ecs_vec_t sources;
     ecs_vec_t masks;
+    ecs_vec_t pages;
+    uint64_t revision;
 } BoxCutTable;
 
 extern ECS_COMPONENT_DECLARE(BoxCutTable);

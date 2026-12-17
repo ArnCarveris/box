@@ -560,7 +560,7 @@ static void box_cuts_update(ecs_iter_t *it)
     ecs_world_t *w = it->world;
     BoxCutTable *table = ecs_singleton_get_mut(w, BoxCutTable);
     scan->updating = true;
-    scan->revision++;
+    table->revision = ++scan->revision;
     if (!ecs_vec_count(&table->data)) {
         box_cut_append(&table->data, 1);
     }
@@ -599,7 +599,8 @@ static void box_cut_import(ecs_world_t *w)
     ECS_COMPONENT_DEFINE(w, BoxCutTable);
     box_owned_hooks(w, BoxCutTable, BOX_OWNED_VEC(BoxCutTable, data, vec4),
         BOX_OWNED_VEC(BoxCutTable, sources, ecs_entity_t),
-        BOX_OWNED_VEC(BoxCutTable, masks, box_cut_mask_t));
+        BOX_OWNED_VEC(BoxCutTable, masks, box_cut_mask_t),
+        BOX_OWNED_VEC(BoxCutTable, pages, uint64_t));
     ecs_singleton_set(w, BoxCutTable, {0});
     ecs_id_t inputs[] = { ecs_id(Cutout), ecs_id(Courses), ecs_id(Tiles), ecs_id(ShapeMesh),
         ecs_id(Position), ecs_id(Rotation), ecs_id(Scale), ecs_pair(EcsChildOf, EcsWildcard),

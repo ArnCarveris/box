@@ -70,6 +70,16 @@ static int box_cut_reserve(BoxCutTable *table, box_cut_scan_t *scan, box_cut_spa
         } else {
             span->at = ecs_vec_count(&table->data);
             box_cut_append(&table->data, 1 << bin);
+            int pages = (ecs_vec_count(&table->data) + BoxCutPage - 1) / BoxCutPage;
+            while (ecs_vec_count(&table->pages) < pages) {
+                *ecs_vec_append_t(NULL, &table->pages, uint64_t) = scan->revision;
+            }
+        }
+    }
+    if (count) {
+        int last = (span->at + count - 1) / BoxCutPage;
+        for (int i = span->at / BoxCutPage; i <= last; i++) {
+            *ecs_vec_get_t(&table->pages, uint64_t, i) = scan->revision;
         }
     }
     span->count = count;
