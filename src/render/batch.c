@@ -1197,6 +1197,26 @@ static void box_draws_send_batch(
         goto done;
     }
 
+    if (b->key.impostor && b->key.view_height > 0.0f) {
+        bool visible = false;
+        for (int32_t i = 0; i < ecs_vec_count(&p->views); i ++) {
+            const box_render_view_t *v = ecs_vec_get_t(&p->views, box_render_view_t, i);
+            const Camera *camera = box_render_view_cull_camera(v);
+            if (v->scene == b->key.scene &&
+                (!camera->ortho || camera->ortho_height >= b->key.view_height))
+            {
+                visible = true;
+                break;
+            }
+        }
+
+        if (!visible) {
+            d->stats.impostor_batches --;
+            d->stats.impostors -= (int32_t)count;
+            goto done;
+        }
+    }
+
     box_render_batch_t *out = box_render_packet_batch(p);
     b->record_frame = p->frame;
     b->record = ecs_vec_count(&p->batches) - 1;
