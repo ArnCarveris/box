@@ -1,9 +1,7 @@
 typedef struct BoxCutTable {
     ecs_vec_t data;
-    ecs_vec_t targets;
     ecs_vec_t sources;
     ecs_vec_t masks;
-    bool dirty;
 } BoxCutTable;
 
 extern ECS_COMPONENT_DECLARE(BoxCutTable);

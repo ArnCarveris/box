@@ -2041,3 +2041,120 @@ void Pcg_linear_station(void) {
     }
     ecs_fini(world);
 }
+
+void Pcg_cutout_inputs(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_entity_t wall = ecs_new(world);
+    ecs_set(world, wall, Box, {12, 2, 2});
+    ecs_set(world, wall, Position, {0, 0, 0});
+    ecs_entity_t other = ecs_new(world);
+    ecs_set(world, other, Box, {12, 2, 2});
+    ecs_set(world, other, Position, {0, 0, 0});
+    ecs_entity_t sources[8];
+    for (int i = 0; i < 8; i ++) {
+        sources[i] = ecs_new(world);
+        ecs_set(world, sources[i], Box, {0.5f, 1, 1});
+        ecs_set(world, sources[i], Position, {i - 4, 0, 0});
+        ecs_set(world, sources[i], Cutout, {.target = wall});
+    }
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    uint32_t at = ecs_get(world, wall, ShapeMesh)->cuts;
+    test_assert(at != 0);
+    test_assert(box_cut_contains(world, at, (vec3){-2, 0, 0}));
+    test_assert(!box_cut_contains_except(world, at, (vec3){-2, 0, 0}, sources[2]));
+    ecs_set(world, sources[2], Cutout, {.target = other});
+    ecs_delete(world, sources[5]);
+    ecs_set(world, sources[0], Position, {4, 0, 0});
+    ecs_progress(world, 0);
+    test_uint(ecs_get(world, wall, ShapeMesh)->cuts, at);
+    test_assert(!box_cut_contains(world, at, (vec3){-2, 0, 0}));
+    test_assert(!box_cut_contains(world, at, (vec3){1, 0, 0}));
+    test_assert(!box_cut_contains(world, at, (vec3){-4, 0, 0}));
+    test_assert(box_cut_contains(world, at, (vec3){4, 0, 0}));
+    test_assert(box_cut_contains(world, at, (vec3){-1, 0, 0}));
+    uint32_t second = ecs_get(world, other, ShapeMesh)->cuts;
+    test_assert(box_cut_contains(world, second, (vec3){-2, 0, 0}));
+    ecs_enable(world, sources[2], false);
+    ecs_progress(world, 0);
+    test_uint(ecs_get(world, other, ShapeMesh)->cuts, 0);
+    ecs_enable(world, sources[2], true);
+    ecs_progress(world, 0);
+    second = ecs_get(world, other, ShapeMesh)->cuts;
+    test_assert(box_cut_contains(world, second, (vec3){-2, 0, 0}));
+    ecs_fini(world);
+}
+
+void Pcg_cutout_descendants(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_entity_t host = ecs_new(world);
+    ecs_set(world, host, Position, {0, 0, 0});
+    ecs_set(world, host, Box, {12, 4, 2});
+    ecs_entity_t group = ecs_new(world);
+    ecs_set(world, group, Position, {-2, 0, 0});
+    ecs_entity_t cut = ecs_new(world);
+    ecs_set(world, cut, Cutout, {.target = host, .shape = group});
+    ecs_progress(world, 0);
+    ecs_entity_t first = ecs_new_w_pair(world, EcsChildOf, group);
+    ecs_set(world, first, Position, {0, 0, 0});
+    ecs_set(world, first, Box, {1, 1, 1});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    uint32_t at = ecs_get(world, host, ShapeMesh)->cuts;
+    test_assert(box_cut_contains(world, at, (vec3){-2, 0, 0}));
+    ecs_entity_t next = ecs_new_w_pair(world, EcsChildOf, group);
+    ecs_set(world, next, Position, {2, 0, 0});
+    ecs_set(world, next, Box, {1, 1, 1});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_assert(box_cut_contains(world, at, (vec3){0, 0, 0}));
+    ecs_remove_pair(world, first, EcsChildOf, group);
+    ecs_set(world, group, Position, {1, 0, 0});
+    ecs_progress(world, 0);
+    test_assert(!box_cut_contains(world, at, (vec3){-2, 0, 0}));
+    test_assert(!box_cut_contains(world, at, (vec3){1, 0, 0}));
+    test_assert(box_cut_contains(world, at, (vec3){3, 0, 0}));
+    ecs_delete(world, group);
+    ecs_progress(world, 0);
+    test_uint(ecs_get(world, host, ShapeMesh)->cuts, 0);
+    ecs_fini(world);
+}
+
+void Pcg_cutout_shared_mask(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, "mask",
+        "using box.geometry\nusing box.transform\n"
+        "surface { Position: {}; Box: {10, 4, 2} }\n"
+        "shape { Position: {}; Mesh3: {vertices: [{-1, -1, 0}, {1, -1, 0}, {-1, 1, 0}]} }\n",
+        NULL), 0);
+    ecs_entity_t shape = ecs_lookup(world, "shape");
+    ecs_entity_t surface = ecs_lookup(world, "surface");
+    ecs_entity_t a = ecs_new(world);
+    ecs_entity_t b = ecs_new(world);
+    Cutout cut = {.target = surface, .shape = shape, .mode = CutProjected, .axis = CutZ};
+    ecs_set_ptr(world, a, Cutout, &cut);
+    ecs_set_ptr(world, b, Cutout, &cut);
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    uint32_t at = ecs_get(world, surface, ShapeMesh)->cuts;
+    test_assert(box_cut_contains_except(world, at, (vec3){-0.3f, -0.3f, 0}, a));
+    test_assert(box_cut_contains_except(world, at, (vec3){-0.3f, -0.3f, 0}, b));
+    ecs_delete(world, a);
+    ecs_progress(world, 0);
+    test_assert(box_cut_contains(world, at, (vec3){-0.3f, -0.3f, 0}));
+    test_assert(!box_cut_contains_except(world, at, (vec3){-0.3f, -0.3f, 0}, b));
+    for (int i = 0; i < 32; i ++) {
+        float x = i % 2 ? 1 : -1;
+        ecs_set(world, shape, Position, {x, 0, 0});
+        ecs_progress(world, 0);
+        test_assert(box_cut_contains(world, at, (vec3){x - 0.3f, -0.3f, 0}));
+        test_assert(!box_cut_contains(world, at, (vec3){x + 0.3f, 0.3f, 0}));
+    }
+    ecs_delete(world, b);
+    ecs_progress(world, 0);
+    test_uint(ecs_get(world, surface, ShapeMesh)->cuts, 0);
+    ecs_fini(world);
+}

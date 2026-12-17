@@ -2,20 +2,6 @@ ECS_COMPONENT_DECLARE(BoxCutTable);
 
 #include "cut_test.inl"
 
-typedef struct box_cut_pair_t {
-    ecs_entity_t target, source;
-    uint32_t first, count, header;
-} box_cut_pair_t;
-
-static int box_cut_compare(const void *a, const void *b)
-{
-    const box_cut_pair_t *x = a, *y = b;
-    if (x->target != y->target) {
-        return x->target < y->target ? -1 : 1;
-    }
-    return x->source < y->source ? -1 : x->source > y->source;
-}
-
 static WorldTransform box_cut_transform(const ecs_world_t *w, ecs_entity_t e)
 {
     for (; e; e = ecs_get_parent(w, e)) {
@@ -213,33 +199,8 @@ static int box_cut_record(ecs_world_t *w, ecs_entity_t shape, const Cutout *cut,
     return 8 + n;
 }
 
-static void box_cut_watch(ecs_map_t *watched, const ecs_world_t *w, ecs_entity_t e)
-{
-    for (; e; e = ecs_get_parent(w, e)) {
-        ecs_map_val_t *seen = ecs_map_ensure(watched, e);
-        if (*seen) {
-            break;
-        }
-        *seen = 1;
-    }
-}
-
-typedef struct box_cut_target_t {
-    ecs_entity_t entity;
-    vec3 lo, hi;
-    int next;
-    bool mesh;
-} box_cut_target_t;
-
-typedef struct box_cut_tree_t {
-    ecs_vec_t targets;
-    bool dirty, used;
-} box_cut_tree_t;
-
-typedef struct box_cut_scan_t {
-    ecs_map_t roots, members, changed, watched;
-    bool updating;
-} box_cut_scan_t;
+#include "cut_store.inl"
+#include "cut_watch.inl"
 
 static void box_cut_clear_tree(box_cut_scan_t *scan, box_cut_tree_t *tree)
 {
@@ -277,42 +238,34 @@ static void box_cut_scan(const ecs_world_t *w, ecs_entity_t e, box_cut_scan_t *s
 
 static void box_cut_prune(box_cut_scan_t *scan)
 {
-    ecs_vec_t unused;
-    ecs_vec_init_t(NULL, &unused, ecs_entity_t, 0);
-    ecs_map_iter_t it = ecs_map_iter(&scan->roots);
+    ecs_map_iter_t it = ecs_map_iter(&scan->retired);
     while (ecs_map_next(&it)) {
-        box_cut_tree_t *tree = ecs_map_ptr(&it);
-        if (!tree->used) {
+        ecs_entity_t root = ecs_map_key(&it);
+        box_cut_tree_t *tree = ecs_map_get_deref(&scan->roots, box_cut_tree_t, root);
+        if (!tree->refs) {
             box_cut_clear_tree(scan, tree);
             ecs_vec_fini_t(NULL, &tree->targets, box_cut_target_t);
-            *ecs_vec_append_t(NULL, &unused, ecs_entity_t) = ecs_map_key(&it);
+            ecs_map_remove_free(&scan->roots, root);
         }
-        tree->used = false;
     }
-    for (int i = 0; i < ecs_vec_count(&unused); i++) {
-        ecs_map_remove_free(&scan->roots, *ecs_vec_get_t(&unused, ecs_entity_t, i));
-    }
-    ecs_vec_fini_t(NULL, &unused, ecs_entity_t);
+    ecs_map_clear(&scan->retired);
     ecs_map_clear(&scan->changed);
 }
 
-static void box_cut_collect(const ecs_world_t *w,
-    ecs_entity_t root,
-    box_cut_pair_t pair,
-    const vec4 *v,
-    ecs_vec_t *pairs,
-    box_cut_scan_t *scan)
+static box_cut_tree_t *box_cut_tree(const ecs_world_t *w, box_cut_scan_t *scan,
+    box_cut_input_t *input, ecs_entity_t root)
 {
     box_cut_tree_t *tree = ecs_map_get_deref(&scan->roots, box_cut_tree_t, root);
     if (!tree) {
         tree = ecs_map_ensure_alloc_t(&scan->roots, box_cut_tree_t, root);
+        *tree = (box_cut_tree_t){ .dirty = true };
         ecs_vec_init_t(NULL, &tree->targets, box_cut_target_t, 0);
-        tree->dirty = true;
-        tree->used = false;
     }
-    if (!tree->used) {
-        tree->used = true;
-        box_cut_watch(&scan->watched, w, root);
+    tree->refs++;
+    input->root = root;
+    box_cut_watch_path(w, scan, input, root);
+    if (tree->checked != scan->revision) {
+        tree->checked = scan->revision;
         for (ecs_entity_t p = root; !tree->dirty && p; p = ecs_get_parent(w, p)) {
             tree->dirty = ecs_map_get(&scan->changed, p) != NULL;
         }
@@ -322,10 +275,17 @@ static void box_cut_collect(const ecs_world_t *w,
             tree->dirty = false;
         }
     }
+    return tree;
+}
+
+static void box_cut_collect(box_cut_scan_t *scan, box_cut_input_t *input,
+    const box_cut_tree_t *tree, int record)
+{
+    const vec4 *v = (const vec4 *)ecs_vec_first(&scan->records) + record;
     const box_cut_target_t *targets = ecs_vec_first(&tree->targets);
     for (int i = 0; i < ecs_vec_count(&tree->targets);) {
         const box_cut_target_t *t = &targets[i];
-        if (t->entity == pair.source) {
+        if (t->entity == input->entity) {
             i = t->next;
             continue;
         }
@@ -333,8 +293,7 @@ static void box_cut_collect(const ecs_world_t *w,
         if (t->mesh && t->hi[0] >= v[3][0] && t->lo[0] <= v[4][0] &&
             t->hi[1] >= v[3][1] && t->lo[1] <= v[4][1] &&
             t->hi[2] >= v[3][2] && t->lo[2] <= v[4][2]) {
-            pair.target = t->entity;
-            *ecs_vec_append_t(NULL, pairs, box_cut_pair_t) = pair;
+            box_cut_pair(scan, input, t->entity, record);
         }
     }
 }
@@ -392,48 +351,49 @@ static void box_cut_detail(const ecs_world_t *w, ecs_entity_t e, vec4 *v)
     }
 }
 
-static void box_cut_source(ecs_world_t *w,
-    ecs_entity_t shape,
-    const Cutout *cut,
-    box_cut_pair_t pair,
-    ecs_entity_t root,
-    ecs_vec_t *records,
-    ecs_vec_t *pairs,
-    box_cut_scan_t *scan)
+static void box_cut_source(ecs_world_t *w, box_cut_scan_t *scan, box_cut_input_t *input,
+    const box_cut_tree_t *tree, ecs_entity_t shape, const Cutout *cut)
 {
-    pair.first = ecs_vec_count(records);
-    pair.count = box_cut_record(w, shape, cut, records);
-    if (ecs_has(w, shape, ShapeMesh)) {
-        box_cut_watch(&scan->watched, w, shape);
+    int record = ecs_vec_count(&scan->records);
+    box_cut_watch(scan, input, shape, BoxCutValue);
+    const Shell *shell = ecs_get(w, shape, Shell);
+    if (shell && shell->roof) {
+        box_cut_watch(scan, input, shell->roof, BoxCutValue);
     }
-    if (pair.count) {
-        box_cut_collect(w, root, pair, (vec4 *)ecs_vec_first(records) + pair.first, pairs,
-            scan);
+    if (box_cut_record(w, shape, cut, &scan->records)) {
+        box_cut_collect(scan, input, tree, record);
         return;
     }
+    box_cut_watch(scan, input, shape, BoxCutChildren);
     ecs_iter_t children = ecs_children(w, shape);
     while (ecs_children_next(&children)) {
         for (int i = 0; i < children.count; i++) {
             ecs_entity_t child = children.entities[i];
-            if (child != pair.source && !ecs_has_id(w, child, EcsDisabled)) {
-                box_cut_source(w, child, cut, pair, root, records, pairs, scan);
+            if (child != input->entity) {
+                if (ecs_has_id(w, child, EcsDisabled)) {
+                    box_cut_watch(scan, input, child, BoxCutValue);
+                } else {
+                    box_cut_source(w, scan, input, tree, child, cut);
+                }
             }
         }
     }
 }
 
-static bool box_cut_geometry(const ecs_world_t *w, ecs_entity_t e, ecs_entity_t skip)
+static bool box_cut_geometry(const ecs_world_t *w, box_cut_scan_t *scan,
+    box_cut_input_t *input, ecs_entity_t e)
 {
-    if (e == skip) {
+    if (e == input->entity) {
         return false;
     }
+    box_cut_watch(scan, input, e, BoxCutValue | BoxCutChildren);
     if (ecs_has(w, e, ShapeMesh)) {
         return true;
     }
     ecs_iter_t it = ecs_children(w, e);
     while (ecs_children_next(&it)) {
         for (int i = 0; i < it.count; i++) {
-            if (box_cut_geometry(w, it.entities[i], skip)) {
+            if (box_cut_geometry(w, scan, input, it.entities[i])) {
                 ecs_iter_fini(&it);
                 return true;
             }
@@ -442,43 +402,68 @@ static bool box_cut_geometry(const ecs_world_t *w, ecs_entity_t e, ecs_entity_t 
     return false;
 }
 
-static void box_cuts_changed(ecs_iter_t *it)
+static ecs_entity_t box_cut_root(const ecs_world_t *w, box_cut_scan_t *scan,
+    box_cut_input_t *input)
 {
-    if (ecs_is_fini(it->world)) {
-        return;
-    }
-    BoxCutTable *table = ecs_singleton_get_mut(it->world, BoxCutTable);
-    box_cut_scan_t *scan = it->ctx;
-    if (!table || scan->updating) {
-        return;
-    }
-    ecs_id_t id = it->event_id;
-    bool parent = ECS_IS_PAIR(id);
-    bool mesh = id == ecs_id(ShapeMesh);
-    if (!parent && !mesh && id != ecs_id(Position) && id != ecs_id(Rotation) &&
-        id != ecs_id(Scale) && id != ecs_id(WorldTransform)) {
-        table->dirty = true;
-        return;
-    }
-    for (int i = 0; i < it->count; i++) {
-        ecs_entity_t e = it->entities[i];
-        if (!(mesh && it->event != EcsOnSet) && !ecs_map_get(&scan->watched, e) &&
-            !ecs_map_get(&scan->members, e) &&
-            !(parent && ecs_map_get(&scan->members, ecs_pair_second(it->world, id)))) {
-            continue;
+    ecs_entity_t parent = ecs_get_parent(w, input->entity);
+    for (ecs_entity_t p = parent; p; p = ecs_get_parent(w, p)) {
+        if (ecs_has(w, p, ShapeMesh) || ecs_has(w, p, Path3D)) {
+            return p;
         }
-        table->dirty = true;
-        if (!ecs_map_count(&scan->roots)) {
-            continue;
+    }
+    for (ecs_entity_t p = parent; p; p = ecs_get_parent(w, p)) {
+        if (box_cut_geometry(w, scan, input, p)) {
+            return p;
         }
-        ecs_map_ensure(&scan->changed, e);
-        for (ecs_entity_t p = e; p; p = ecs_get_parent(it->world, p)) {
-            box_cut_tree_t *tree = ecs_map_get_deref(&scan->roots, box_cut_tree_t, p);
-            if (tree) {
-                tree->dirty = true;
+    }
+    return 0;
+}
+
+static void box_cut_update_input(ecs_world_t *w, BoxCutTable *table, box_cut_scan_t *scan,
+    ecs_entity_t e)
+{
+    box_cut_input_t *input = ecs_map_get_deref(&scan->inputs, box_cut_input_t, e);
+    if (input) {
+        box_cut_detach(table, scan, input);
+        box_cut_unwatch(scan, input);
+    }
+    bool active = ecs_is_alive(w, e) && !ecs_has_id(w, e, EcsPrefab) &&
+        !ecs_has_id(w, e, EcsDisabled);
+    const Cutout *cut = active ? ecs_get(w, e, Cutout) : NULL;
+    bool tiles = active && ecs_has(w, e, Tiles);
+    bool courses = active && ecs_has(w, e, Courses);
+    if (!cut && !tiles && !courses) {
+        if (input) {
+            box_cut_reserve(table, scan, &input->records, 0);
+            box_cut_free_input(input);
+            ecs_map_remove_free(&scan->inputs, e);
+        }
+        return;
+    }
+    if (!input) {
+        input = ecs_map_ensure_alloc_t(&scan->inputs, box_cut_input_t, e);
+        *input = (box_cut_input_t){ .entity = e };
+        ecs_vec_init_t(NULL, &input->targets, ecs_entity_t, 0);
+        ecs_vec_init_t(NULL, &input->watches, ecs_entity_t, 0);
+        ecs_vec_init_t(NULL, &input->masks, int, 0);
+    }
+    box_cut_watch_path(w, scan, input, e);
+    if (tiles || (courses && !box_courses_baked(w, e)) || (cut && cut->hidden)) {
+        box_cut_pair(scan, input, e, -1);
+    }
+    ecs_vec_clear(&scan->records);
+    if (cut) {
+        ecs_entity_t shape = cut->shape ? cut->shape : e;
+        ecs_entity_t root = cut->target ? cut->target : box_cut_root(w, scan, input);
+        if (root && ecs_is_alive(w, root) && ecs_is_alive(w, shape)) {
+            if (shape != e) {
+                box_cut_watch_path(w, scan, input, shape);
             }
+            box_cut_tree_t *tree = box_cut_tree(w, scan, input, root);
+            box_cut_source(w, scan, input, tree, shape, cut);
         }
     }
+    box_cut_store(table, scan, input);
 }
 
 static void box_cut_bins(ecs_vec_t *data, int at, int count)
@@ -486,8 +471,7 @@ static void box_cut_bins(ecs_vec_t *data, int at, int count)
     if (count < 5) {
         return;
     }
-    int groups = (count + 23) / 24;
-    vec4 *bins = box_cut_append(data, 2 + groups * 16);
+    vec4 *bins = (vec4 *)ecs_vec_first(data) + at + count * 2;
     const vec4 *bounds = (const vec4 *)ecs_vec_first(data) + at;
     for (int axis = 0; axis < 3; axis++) {
         float lo = bounds[0][axis], hi = bounds[1][axis];
@@ -512,238 +496,114 @@ static void box_cut_bins(ecs_vec_t *data, int at, int count)
 
 enum { BoxCutHeader = 11 };
 
-static void box_cut_slots(ecs_world_t *w, BoxCutTable *table, box_cut_pair_t *a, int n)
+static void box_cut_publish(ecs_world_t *w, BoxCutTable *table, box_cut_scan_t *scan,
+    ecs_entity_t e)
 {
-    int old = ecs_vec_count(&table->targets), count = 0;
-    ecs_entity_t *targets = ecs_vec_first(&table->targets);
-    bool *used = old ? ecs_os_calloc_n(bool, old) : NULL;
+    box_cut_output_t *out = ecs_map_get_deref(&scan->outputs, box_cut_output_t, e);
+    ShapeMesh *shape = ecs_is_alive(w, e) ? ecs_get_mut(w, e, ShapeMesh) : NULL;
+    int n = ecs_vec_count(&out->pairs);
+    if (!n || !shape) {
+        box_cut_reserve(table, scan, &out->header, 0);
+        box_cut_reserve(table, scan, &out->bounds, 0);
+        if (!n) {
+            ecs_vec_fini_t(NULL, &out->pairs, box_cut_pair_t);
+            ecs_map_remove_free(&scan->outputs, e);
+        }
+        if (shape && shape->cuts) {
+            shape->cuts = 0;
+            ecs_modified(w, e, ShapeMesh);
+        }
+        return;
+    }
+    const box_cut_pair_t *pairs = ecs_vec_first(&out->pairs);
+    int count = 0;
     for (int i = 0; i < n; i++) {
-        ecs_entity_t e = a[i].target;
-        if (i && a[i - 1].target == e) {
+        count += pairs[i].record >= 0;
+    }
+    int size = count * 2 + (count < 5 ? 0 : 2 + (count + 23) / 24 * 16);
+    uint32_t at = box_cut_reserve(table, scan, &out->header, BoxCutHeader);
+    int offset = box_cut_reserve(table, scan, &out->bounds, size);
+    vec4 *data = ecs_vec_first(&table->data);
+    vec4 *header = data + at;
+    memset(header, 0, sizeof(vec4) * BoxCutHeader);
+    box_cut_detail(w, e, header);
+    header[0][0] = count;
+    header[7][3] = offset;
+    vec4 *bounds = data + offset;
+    memset(bounds, 0, size * sizeof(vec4));
+    for (int i = 0; i < n; i++) {
+        if (pairs[i].record < 0) {
             continue;
         }
-        const ShapeMesh *shape = ecs_get(w, e, ShapeMesh);
-        if (!shape) {
-            continue;
-        }
-        count++;
-        if (shape->cuts) {
-            uint32_t slot = (shape->cuts - 1) / BoxCutHeader;
-            if (slot < (uint32_t)old && targets[slot] == e) {
-                a[i].header = 1 + slot * BoxCutHeader;
-                used[slot] = true;
-            }
-        }
+        const box_cut_input_t *input = ecs_map_get_deref(
+            &scan->inputs, box_cut_input_t, pairs[i].source);
+        int first = input->records.at + pairs[i].record;
+        glm_vec3_copy(data[first + 3], bounds[0]);
+        glm_vec3_copy(data[first + 4], bounds[1]);
+        bounds[0][3] = first;
+        bounds[1][3] = input->records.at / 8;
+        bounds += 2;
     }
-    for (int i = 0; i < old; i++) {
-        if (!used[i] && targets[i]) {
-            ecs_entity_t e = targets[i];
-            ShapeMesh *shape = ecs_is_alive(w, e) ? ecs_get_mut(w, e, ShapeMesh) : NULL;
-            if (shape && shape->cuts) {
-                shape->cuts = 0;
-                ecs_modified(w, e, ShapeMesh);
-            }
-            targets[i] = 0;
-        }
+    box_cut_bins(&table->data, offset, count);
+    if (shape->cuts != at) {
+        shape->cuts = at;
+        ecs_modified(w, e, ShapeMesh);
     }
-    ecs_os_free(used);
-    while (old && !targets[old - 1]) {
-        old--;
-    }
-    int slots = old > 2 * count ? count : (old > count ? old : count);
-    if (slots < old) {
-        old = 0;
-        for (int i = 0; i < n; i++) {
-            a[i].header = 0;
-        }
-    }
-    ecs_vec_set_count_t(NULL, &table->targets, ecs_entity_t, slots);
-    targets = ecs_vec_first(&table->targets);
-    if (slots > old) {
-        memset(targets + old, 0, (slots - old) * sizeof(ecs_entity_t));
-    }
-    box_cut_append(&table->data, 1 + slots * BoxCutHeader);
 }
 
 static void box_cuts_update(ecs_iter_t *it)
 {
-    ecs_world_t *w = it->world;
-    BoxCutTable *table = ecs_singleton_get_mut(w, BoxCutTable);
-    if (!table->dirty) {
+    box_cut_scan_t *scan = it->ctx;
+    if (!ecs_map_count(&scan->changed) && !ecs_map_count(&scan->pending)) {
         return;
     }
-    box_cut_scan_t *scan = it->ctx;
+    ecs_world_t *w = it->world;
+    BoxCutTable *table = ecs_singleton_get_mut(w, BoxCutTable);
     scan->updating = true;
-    ecs_map_t *watched = &scan->watched;
-    ecs_map_clear(watched);
-    ecs_vec_t pairs, records;
-    ecs_vec_init_t(NULL, &pairs, box_cut_pair_t, 0);
-    ecs_vec_init_t(NULL, &records, vec4, 0);
-    ecs_id_t types[] = { ecs_id(Cutout), ecs_id(Tiles), ecs_id(Courses) };
-    for (int t = 0; t < 3; t++) {
-        ecs_iter_t q = ecs_each_id(w, types[t]);
-        while (ecs_each_next(&q)) {
-            for (int i = 0; i < q.count; i++) {
-                ecs_entity_t e = q.entities[i];
-                if (ecs_has_id(w, e, EcsPrefab) || ecs_has_id(w, e, EcsDisabled)) {
-                    continue;
-                }
-                if (t == 2 && box_courses_baked(w, e)) {
-                    continue;
-                }
-                const Cutout *cut = t ? NULL : ecs_get(w, e, Cutout);
-                if (!cut || cut->hidden) {
-                    *ecs_vec_append_t(NULL, &pairs, box_cut_pair_t) =
-                        (box_cut_pair_t){ .target = e };
-                }
-                if (cut) {
-                    ecs_entity_t shape = cut->shape ? cut->shape : e;
-                    if (!ecs_is_alive(w, shape)) {
-                        continue;
-                    }
-                    box_cut_pair_t pair = { .source = e };
-                    ecs_entity_t root = cut->target;
-                    if (!root) {
-                        ecs_entity_t parent = ecs_get_parent(w, e);
-                        root = parent;
-                        while (root && !ecs_has(w, root, ShapeMesh) && !ecs_has(w, root, Path3D)) {
-                            root = ecs_get_parent(w, root);
-                        }
-                        if (!root) {
-                            root = parent;
-                            while (root && !box_cut_geometry(w, root, e)) {
-                                root = ecs_get_parent(w, root);
-                            }
-                        }
-                    }
-                    if (root && ecs_is_alive(w, root)) {
-                        box_cut_source(w, shape, cut, pair, root, &records, &pairs, scan);
-                    }
-                }
-            }
-        }
+    scan->revision++;
+    if (!ecs_vec_count(&table->data)) {
+        box_cut_append(&table->data, 1);
     }
+    box_cut_enqueue(scan);
+    ecs_map_iter_t changes = ecs_map_iter(&scan->pending);
+    while (ecs_map_next(&changes)) {
+        box_cut_update_input(w, table, scan, ecs_map_key(&changes));
+    }
+    ecs_map_clear(&scan->pending);
     box_cut_prune(scan);
-    int n = ecs_vec_count(&pairs);
-    box_cut_pair_t *a = ecs_vec_first(&pairs);
-    if (n > 1) {
-        qsort(a, n, sizeof(*a), box_cut_compare);
+    box_cut_prune_masks(table, scan);
+    ecs_map_iter_t outputs = ecs_map_iter(&scan->publish);
+    while (ecs_map_next(&outputs)) {
+        box_cut_publish(w, table, scan, ecs_map_key(&outputs));
     }
-    ecs_vec_clear(&table->data);
-    ecs_vec_clear(&table->sources);
-    box_cut_slots(w, table, a, n);
-    for (int i = 0; i < ecs_vec_count(&table->masks); i++) {
-        ecs_vec_get_t(&table->masks, box_cut_mask_t, i)->layer = 0;
-    }
-    for (int i = 0; i < n; i++) {
-        if (!a[i].count) {
-            continue;
-        }
-        vec4 *record = (vec4 *)ecs_vec_first(&records) + a[i].first;
-        if (record[3][3] == 9) {
-            int index = (int)record[7][2];
-            box_cut_mask_t *mask = ecs_vec_get_t(&table->masks, box_cut_mask_t, index);
-            if (!mask->layer) {
-                mask->layer = ecs_vec_count(&table->data);
-                memcpy(box_cut_append(&table->data, 1024), mask->distance, sizeof(mask->distance));
-            }
-        }
-    }
-    int first = ecs_vec_count(&table->data);
-    int total = ecs_vec_count(&records);
-    if (total) {
-        vec4 *dst = box_cut_append(&table->data, total);
-        memcpy(dst, ecs_vec_first(&records), total * sizeof(vec4));
-        for (int k = 0; k < total; k += 8 + (int)dst[k + 7][3]) {
-            if (dst[k + 3][3] == 9) {
-                int index = (int)dst[k + 7][2];
-                dst[k + 7][2] = ecs_vec_get_t(&table->masks, box_cut_mask_t, index)->layer;
-            }
-        }
-    }
-    ecs_entity_t *targets = ecs_vec_first(&table->targets);
-    int slot = 0;
-    for (int i = 0; i < n;) {
-        ecs_entity_t e = a[i].target;
-        int start = i;
-        while (i < n && a[i].target == e) {
-            i++;
-        }
-        if (!ecs_is_alive(w, e) || !ecs_has(w, e, ShapeMesh)) {
-            continue;
-        }
-        uint32_t at = a[start].header;
-        if (!at) {
-            while (targets[slot]) {
-                slot++;
-            }
-            targets[slot] = e;
-            at = 1 + slot++ * BoxCutHeader;
-        }
-        box_cut_watch(watched, w, e);
-        vec4 *header = (vec4 *)ecs_vec_first(&table->data) + at;
-        box_cut_detail(w, e, header);
-        int offset = ecs_vec_count(&table->data);
-        header[7][3] = offset;
-        int count = 0;
-        for (int k = start; k < i; k++) {
-            if (a[k].count) {
-                vec4 *bounds = box_cut_append(&table->data, 2);
-                const vec4 *record = (vec4 *)ecs_vec_first(&records) + a[k].first;
-                glm_vec3_copy(ECS_CONST_CAST(float *, record[3]), bounds[0]);
-                glm_vec3_copy(ECS_CONST_CAST(float *, record[4]), bounds[1]);
-                bounds[0][3] = first + a[k].first;
-                bounds[1][3] = ecs_vec_count(&table->sources);
-                *ecs_vec_append_t(NULL, &table->sources, ecs_entity_t) = a[k].source;
-                count++;
-            }
-        }
-        ((vec4 *)ecs_vec_first(&table->data))[at][0] = count;
-        box_cut_bins(&table->data, offset, count);
-        ShapeMesh *shape = ecs_get_mut(w, e, ShapeMesh);
-        if (shape && shape->cuts != at) {
-            shape->cuts = at;
-            ecs_modified(w, e, ShapeMesh);
-        }
-    }
-    ecs_vec_fini_t(NULL, &pairs, box_cut_pair_t);
-    ecs_vec_fini_t(NULL, &records, vec4);
-    for (int i = ecs_vec_count(&table->masks) - 1; i >= 0; i--) {
-        if (!ecs_vec_get_t(&table->masks, box_cut_mask_t, i)->layer) {
-            ecs_vec_remove_t(&table->masks, box_cut_mask_t, i);
-        }
-    }
-    table->dirty = false;
+    ecs_map_clear(&scan->publish);
     scan->updating = false;
-}
-
-static void box_cut_watch_free(void *ctx)
-{
-    box_cut_scan_t *scan = ctx;
-    box_cut_prune(scan);
-    ecs_map_fini(&scan->members);
-    ecs_map_fini(&scan->watched);
-    ecs_map_fini(&scan->changed);
-    ecs_map_fini(&scan->roots);
-    ecs_os_free(ctx);
 }
 
 static void box_cut_import(ecs_world_t *w)
 {
     box_cut_scan_t *scan = ecs_os_calloc_t(box_cut_scan_t);
+    ecs_map_init(&scan->inputs, NULL);
+    ecs_map_init(&scan->outputs, NULL);
+    ecs_map_init(&scan->pending, NULL);
+    ecs_map_init(&scan->publish, NULL);
+    ecs_map_init(&scan->retired, NULL);
+    ecs_vec_init_t(NULL, &scan->records, vec4, 0);
+    for (int i = 0; i < BoxCutBins; i++) {
+        ecs_vec_init_t(NULL, &scan->free[i], int, 0);
+    }
     ecs_map_init(&scan->members, NULL);
     ecs_map_init(&scan->watched, NULL);
     ecs_map_init(&scan->changed, NULL);
     ecs_map_init(&scan->roots, NULL);
     ECS_COMPONENT_DEFINE(w, BoxCutTable);
     box_owned_hooks(w, BoxCutTable, BOX_OWNED_VEC(BoxCutTable, data, vec4),
-        BOX_OWNED_VEC(BoxCutTable, targets, ecs_entity_t),
         BOX_OWNED_VEC(BoxCutTable, sources, ecs_entity_t),
         BOX_OWNED_VEC(BoxCutTable, masks, box_cut_mask_t));
-    ecs_singleton_set(w, BoxCutTable, { .dirty = true });
+    ecs_singleton_set(w, BoxCutTable, {0});
     ecs_id_t inputs[] = { ecs_id(Cutout), ecs_id(Courses), ecs_id(Tiles), ecs_id(ShapeMesh),
         ecs_id(Position), ecs_id(Rotation), ecs_id(Scale), ecs_pair(EcsChildOf, EcsWildcard),
-        ecs_id(WorldTransform), EcsDisabled };
+        ecs_id(WorldTransform), ecs_id(Path3D), ecs_id(Roof), EcsDisabled, EcsPrefab };
     for (size_t i = 0; i < sizeof(inputs) / sizeof(*inputs); i++) {
         ecs_observer(w, { .query.terms = { { .id = inputs[i] } },
                             .query.flags = EcsQueryMatchDisabled | EcsQueryMatchPrefab,

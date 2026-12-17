@@ -116,7 +116,7 @@ bool box_cut_contains_except(
 
 typedef struct box_cut_mask_t {
     uint64_t key;
-    int layer;
+    int layer, refs;
     float distance[64 * 64];
 } box_cut_mask_t;
 
@@ -130,6 +130,7 @@ static int box_cut_project(
     for (int i = 0; i < ecs_vec_count(&table->masks); i++) {
         box_cut_mask_t *mask = ecs_vec_get_t(&table->masks, box_cut_mask_t, i);
         if (mask->key == key) {
+            mask->refs++;
             return i;
         }
     }
@@ -167,7 +168,18 @@ static int box_cut_project(
             }
         }
     }
-    box_cut_mask_t *mask = ecs_vec_append_t(NULL, &table->masks, box_cut_mask_t);
+    box_cut_mask_t *mask = NULL;
+    for (int i = 0; i < ecs_vec_count(&table->masks); i++) {
+        box_cut_mask_t *previous = ecs_vec_get_t(&table->masks, box_cut_mask_t, i);
+        if (!previous->layer && !previous->refs) {
+            mask = previous;
+            break;
+        }
+    }
+    if (!mask) {
+        mask = ecs_vec_append_t(NULL, &table->masks, box_cut_mask_t);
+    }
+    mask->refs = 1;
     mask->key = key;
     mask->layer = 0;
     float dx = size[u] / 32, dy = size[v] / 32;
