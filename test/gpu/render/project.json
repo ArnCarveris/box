@@ -1603,6 +1603,7 @@
                     "vector_node_full_precision",
                     "param_edit_no_recompile",
                     "structure_edit_recompiles",
+                    "shared_node_source",
                     "shared_structure",
                     "recreated_structure_compiles_nothing",
                     "compile_failure_reports_node",

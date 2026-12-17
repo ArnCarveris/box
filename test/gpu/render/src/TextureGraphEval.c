@@ -1783,3 +1783,38 @@ void TextureGraphEval_curvature_matches_cpu(void) {
     ecs_os_free(cpu);
     ecs_fini(world);
 }
+
+void TextureGraphEval_shared_node_source(void) {
+    ecs_world_t *world = tg_world();
+    char *src = flecs_asprintf("%s%s", tg_scalar_wgsl, tg_splat_wgsl);
+    ecs_entity_t a = tg_register(world, "TgScalar", ECS_SIZEOF(TgScalar),
+        &(box_texture_node_desc_t){
+            .output = TexScalar,
+            .inputs = {{ "in", offsetof(TgScalar, in), TexVector, "in_value",
+                offsetof(TgScalar, in_value) }},
+            .params = {{ "value", offsetof(TgScalar, value), 4, BOX_TEXTURE_PARAM_F32 }},
+            .function = "tg_scalar",
+            .source = src
+        });
+    ecs_entity_t b = tg_register(world, "TgSplat", ECS_SIZEOF(TgSplat),
+        &(box_texture_node_desc_t){
+            .output = TexVector,
+            .inputs = {{ "in", offsetof(TgSplat, in), TexScalar, "in_value",
+                offsetof(TgSplat, in_value) }},
+            .function = "tg_splat",
+            .source = src
+        });
+    ecs_os_free(src);
+    ecs_entity_t scalar = ecs_new(world), splat = ecs_new(world), tex = ecs_new(world);
+    TgScalar s = {.value = 0.5f, .in_value = {0.75f}};
+    TgSplat t = {.in = scalar};
+    ecs_set_id(world, scalar, a, ECS_SIZEOF(TgScalar), &s);
+    ecs_set_id(world, splat, b, ECS_SIZEOF(TgSplat), &t);
+    ecs_set(world, tex, TextureGraph, {.output = splat, .width = 8, .height = 4, .format = GraphHdr});
+    test_int(tg_wait(world, tex, 1)->state, LoadReady);
+    float *image = tg_read(world, tex, 0, 8, 4);
+    const float expected[] = {0.375f, 0.375f, 0.375f, 1};
+    tg_expect(image, 8, 4, 2, expected, TG_TOLERANCE_16);
+    ecs_os_free(image);
+    ecs_fini(world);
+}
