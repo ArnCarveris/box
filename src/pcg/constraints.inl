@@ -3,25 +3,31 @@ typedef struct PcgPlumbState {
     float height, extent;
 } PcgPlumbState;
 
-typedef struct PcgHidden {
-    int64_t frame;
-} PcgHidden;
-
 static ECS_COMPONENT_DECLARE(PcgPlumbState);
-static ECS_COMPONENT_DECLARE(PcgHidden);
+static ECS_TAG_DECLARE(PcgHidden);
 
-static void pcg_hide_tree(ecs_world_t *w, ecs_entity_t e, int64_t frame, ecs_vec_t *add)
+static bool pcg_blocked(const ecs_world_t *w, const pcg_changes_t *s, ecs_entity_t e)
 {
-    PcgHidden *h = ecs_get_mut(w, e, PcgHidden);
-    if (h) {
-        h->frame = frame;
-    } else if (!ecs_has_id(w, e, EcsDisabled)) {
-        *ecs_vec_append_t(NULL, add, ecs_entity_t) = e;
+    for (; e; e = ecs_get_parent(w, e)) {
+        if (ecs_map_get(&s->blocked, e)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void pcg_visibility(ecs_world_t *w, const pcg_changes_t *s, ecs_entity_t e,
+    bool blocked, ecs_map_t *changed)
+{
+    blocked |= ecs_map_get(&s->blocked, e) != NULL;
+    if ((blocked && !ecs_has_id(w, e, EcsDisabled)) ||
+        (!blocked && ecs_has_id(w, e, PcgHidden))) {
+        *ecs_map_ensure(changed, e) = blocked;
     }
     ecs_iter_t children = ecs_children(w, e);
     while (ecs_children_next(&children)) {
         for (int i = 0; i < children.count; i++) {
-            pcg_hide_tree(w, children.entities[i], frame, add);
+            pcg_visibility(w, s, children.entities[i], blocked, changed);
         }
     }
 }
@@ -59,10 +65,6 @@ static bool pcg_clear_blocked(ecs_world_t *w, pcg_changes_t *changes, ecs_map_t 
 
 static void pcg_clear(ecs_world_t *w, pcg_changes_t *changes)
 {
-    int64_t frame = ecs_get_world_info(w)->frame_count_total;
-    ecs_vec_t add, remove;
-    ecs_vec_init_t(NULL, &add, ecs_entity_t, 0);
-    ecs_vec_init_t(NULL, &remove, ecs_entity_t, 0);
     ecs_map_t sets;
     ecs_map_init(&sets, NULL);
     ecs_iter_t it = ecs_each(w, PcgClear);
@@ -76,6 +78,7 @@ static void pcg_clear(ecs_world_t *w, pcg_changes_t *changes)
             pcg_pose_t p = pcg_pose(w, e);
             if (pcg_dirty(changes, e) ||
                 pcg_affected(changes, p, c[i].radius, c[i].types, 8)) {
+                bool blocked = ecs_map_get(&changes->blocked, e) != NULL;
                 ecs_map_remove(&changes->blocked, e);
                 for (int j = 0; j < 8 && c[i].types[j]; j++) {
                     if (pcg_clear_blocked(w, changes, &sets, c[i].types[j], e, p, c[i].radius)) {
@@ -83,9 +86,9 @@ static void pcg_clear(ecs_world_t *w, pcg_changes_t *changes)
                         break;
                     }
                 }
-            }
-            if (ecs_map_get(&changes->blocked, e)) {
-                pcg_hide_tree(w, e, frame, &add);
+                if (blocked != (ecs_map_get(&changes->blocked, e) != NULL)) {
+                    ecs_map_ensure(&changes->visibility, e);
+                }
             }
         }
     }
@@ -95,27 +98,31 @@ static void pcg_clear(ecs_world_t *w, pcg_changes_t *changes)
         ecs_os_free(ecs_map_ptr(&iter));
     }
     ecs_map_fini(&sets);
-    it = ecs_each(w, PcgHidden);
-    while (ecs_each_next(&it)) {
-        const PcgHidden *h = ecs_field(&it, PcgHidden, 0);
-        for (int i = 0; i < it.count; i++) {
-            if (h[i].frame != frame) {
-                *ecs_vec_append_t(NULL, &remove, ecs_entity_t) = it.entities[i];
-            }
+    if (!ecs_map_count(&changes->visibility)) {
+        return;
+    }
+    ecs_map_t changed;
+    ecs_map_init(&changed, NULL);
+    iter = ecs_map_iter(&changes->visibility);
+    while (ecs_map_next(&iter)) {
+        ecs_entity_t e = ecs_map_key(&iter);
+        if (ecs_is_alive(w, e)) {
+            pcg_visibility(w, changes, e, pcg_blocked(w, changes, ecs_get_parent(w, e)), &changed);
         }
     }
-    for (int i = 0; i < ecs_vec_count(&add); i++) {
-        ecs_entity_t e = *ecs_vec_get_t(&add, ecs_entity_t, i);
-        ecs_set(w, e, PcgHidden, { frame });
-        ecs_add_id(w, e, EcsDisabled);
+    ecs_map_clear(&changes->visibility);
+    iter = ecs_map_iter(&changed);
+    while (ecs_map_next(&iter)) {
+        ecs_entity_t e = ecs_map_key(&iter);
+        if (ecs_map_value(&iter)) {
+            ecs_add_id(w, e, PcgHidden);
+            ecs_add_id(w, e, EcsDisabled);
+        } else {
+            ecs_remove_id(w, e, EcsDisabled);
+            ecs_remove_id(w, e, PcgHidden);
+        }
     }
-    for (int i = 0; i < ecs_vec_count(&remove); i++) {
-        ecs_entity_t e = *ecs_vec_get_t(&remove, ecs_entity_t, i);
-        ecs_remove_id(w, e, EcsDisabled);
-        ecs_remove(w, e, PcgHidden);
-    }
-    ecs_vec_fini_t(NULL, &add, ecs_entity_t);
-    ecs_vec_fini_t(NULL, &remove, ecs_entity_t);
+    ecs_map_fini(&changed);
 }
 
 static float pcg_roof_surface(const ecs_world_t *w, ecs_entity_t e, float x, float z)

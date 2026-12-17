@@ -51,6 +51,7 @@
                     "incremental_claim_equivalence",
                     "reparent_and_retag",
                     "crossing_water_changes",
+                    "nested_clear_changes",
                     "projected_mesh",
                     "divide_and_update",
                     "divide_rotated_parent",

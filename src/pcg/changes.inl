@@ -81,7 +81,9 @@ static void pcg_changed(ecs_iter_t *it)
     bool local = isa || hierarchy || id == ecs_id(Position) || id == ecs_id(Rotation) ||
         id == EcsDisabled || id == ecs_id(Box) || id == ecs_id(Rectangle) ||
         id == ecs_id(Ellipse);
-    bool input = !local || pcg_input(s, it->table);
+    bool visibility = hierarchy && (ecs_table_has_id(it->world, it->table, PcgHidden) ||
+        (ecs_map_count(&s->blocked) && pcg_blocked(it->world, s, ecs_pair_second(it->world, id))));
+    bool input = visibility || !local || pcg_input(s, it->table);
     for (int i = 0; i < it->count; i++) {
         ecs_entity_t e = it->entities[i];
         if (!input && !ecs_map_get(&s->parents, e)) {
@@ -92,6 +94,9 @@ static void pcg_changed(ecs_iter_t *it)
         }
         if (id == ecs_id(PcgClear) && it->event == EcsOnRemove) {
             ecs_map_remove(&s->blocked, e);
+            ecs_map_ensure(&s->visibility, e);
+        } else if (visibility) {
+            ecs_map_ensure(&s->visibility, e);
         }
         ecs_map_ensure(&s->pending, e);
     }
@@ -149,6 +154,7 @@ static void pcg_changes_free(void *ctx)
     ecs_map_fini(&s->claims);
     ecs_map_fini(&s->renewed);
     ecs_map_fini(&s->geometry);
+    ecs_map_fini(&s->visibility);
     ecs_map_fini(&s->blocked);
     ecs_map_fini(&s->kept_links);
     ecs_vec_fini_t(NULL, &s->links, pcg_connection_t);
@@ -172,6 +178,7 @@ static pcg_changes_t *pcg_changes_init(ecs_world_t *w)
     box_bvh_init(&s->occupied);
     ecs_map_init(&s->renewed, NULL);
     ecs_map_init(&s->geometry, NULL);
+    ecs_map_init(&s->visibility, NULL);
     ecs_map_init(&s->blocked, NULL);
     ecs_map_init(&s->kept_links, NULL);
     ecs_vec_init_t(NULL, &s->links, pcg_connection_t, 0);

@@ -1876,3 +1876,34 @@ void Pcg_crossing_water_changes(void) {
     test_flt(((const PcgCrossing*)ecs_get_id(world, marker, type))->water, 0);
     ecs_fini(world);
 }
+
+void Pcg_nested_clear_changes(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_entity_t obstacle = ecs_new(world);
+    ecs_set(world, obstacle, Box, {4, 2, 4});
+    ecs_entity_t outer = ecs_new(world);
+    ecs_set(world, outer, PcgClear, {.types = {ecs_id(Box)}});
+    ecs_entity_t inner = ecs_new_w_pair(world, EcsChildOf, outer);
+    ecs_set(world, inner, PcgClear, {.types = {ecs_id(Box)}});
+    ecs_entity_t off = ecs_new_w_pair(world, EcsChildOf, inner);
+    ecs_add_id(world, off, EcsDisabled);
+    for (int i = 0; i < 3; i ++) {
+        ecs_progress(world, 0);
+    }
+    ecs_entity_t child = ecs_new_w_pair(world, EcsChildOf, inner);
+    ecs_progress(world, 0);
+    test_assert(ecs_has_id(world, child, EcsDisabled));
+    ecs_remove(world, outer, PcgClear);
+    ecs_progress(world, 0);
+    test_assert(!ecs_has_id(world, outer, EcsDisabled));
+    test_assert(ecs_has_id(world, child, EcsDisabled));
+    ecs_add_pair(world, child, EcsChildOf, outer);
+    ecs_progress(world, 0);
+    test_assert(!ecs_has_id(world, child, EcsDisabled));
+    ecs_delete(world, obstacle);
+    ecs_progress(world, 0);
+    test_assert(!ecs_has_id(world, inner, EcsDisabled));
+    test_assert(ecs_has_id(world, off, EcsDisabled));
+    ecs_fini(world);
+}

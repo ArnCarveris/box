@@ -10,7 +10,7 @@ enum {
 
 typedef struct pcg_changes_t {
     ecs_map_t watched, parents, pending, active, sockets, next_sockets;
-    ecs_map_t kinds, claims, renewed, blocked, geometry;
+    ecs_map_t kinds, claims, renewed, blocked, visibility, geometry;
     ecs_vec_t impacts;
     ecs_vec_t links, next_links;
     ecs_map_t kept_links;
@@ -339,7 +339,7 @@ void box_pcg_model_import(ecs_world_t *w)
     ecs_singleton_set(w, PcgGroundSamples, { 0 });
     ECS_COMPONENT_DEFINE(w, PcgOutput);
     ECS_COMPONENT_DEFINE(w, PcgOccupied);
-    ECS_COMPONENT_DEFINE(w, PcgHidden);
+    ECS_TAG_DEFINE(w, PcgHidden);
     ECS_COMPONENT_DEFINE(w, PcgPlumbState);
     ECS_COMPONENT_DEFINE(w, PcgWaterMesh);
     ecs_entity_t module = ecs_lookup_child(w, ecs_get_scope(w), "pcg");
