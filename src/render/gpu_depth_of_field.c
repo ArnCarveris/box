@@ -67,6 +67,8 @@ static bool box_gpu_fx_dof_pass(
         .entry = entry,
         .input = input,
         .aux = aux,
+        .entries = &(WGPUBindGroupEntry){ .binding = 8, .textureView = input },
+        .entry_count = 1,
         .uniforms = s->uniforms,
         .output = output,
         .format = BOX_GPU_HDR_FORMAT,
@@ -131,22 +133,15 @@ bool box_gpu_fx_depth_of_field(
         .entry = "fs_composite",
         .input = ctx->input,
         .aux = img[0],
+        .entries = &(WGPUBindGroupEntry){
+            .binding = 8, .textureView = d->near_blur ? img[2] : img[0]
+        },
+        .entry_count = 1,
         .uniforms = s->uniforms,
         .output = ctx->output,
         .format = ctx->format,
         .blend = ctx->blend
     });
-    if (d->near_blur) {
-        box_gpu_fx_draw(gpu, ctx, &(box_gpu_fx_pass_t){
-            .shader = BOX_RENDER_SHADER_DEPTH_OF_FIELD,
-            .entry = "fs_near",
-            .input = img[2],
-            .uniforms = s->uniforms,
-            .output = ctx->output,
-            .format = ctx->format,
-            .blend = BOX_GPU_FX_OVER
-        });
-    }
 
     result = true;
 done:

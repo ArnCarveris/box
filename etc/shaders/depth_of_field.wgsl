@@ -6,12 +6,6 @@
 // else the sharpest far one, so a sharp pixel never spreads into the far field. fs_dilate_x and
 // fs_dilate_y take the max of the near CoC of the pixels that can reach a pixel, the radius the
 // near field gathers over, so a blurred foreground spreads over the sharp pixels behind it.
-// fs_gather_far and fs_gather_near gather a disc of 48 golden angle taps; each tap only counts
-// as far as its own CoC reaches, and a far tap no farther than the CoC of the center, so a sharp
-// background never bleeds into a blurred foreground and the reverse. fs_post is a 3x3 median
-// against undersampling. fs_composite mixes the sharp image with the far field by the CoC of each
-// full resolution pixel, upsampled from the texels that are blurred themselves, and fs_near draws
-// the premultiplied near field over it.
 //
 // circle_of_confusion is the one function that turns a pixel into its CoC, by mode: depth_coc
 // by its view depth, or tilt_coc by its distance to the sharp band of a tilt shift. A tilt shift
@@ -36,6 +30,7 @@ struct Dof {
 @group(0) @binding(2) var<uniform> dof: Dof;
 @group(0) @binding(3) var depth_texture: texture_depth_2d;
 @group(0) @binding(4) var aux_texture: texture_2d<f32>;
+@group(0) @binding(8) var near_texture: texture_2d<f32>;
 
 const TAPS: i32 = 48;
 // cos and sin of the golden angle, the turn from one tap to the next
@@ -237,7 +232,7 @@ fn sort_pair(m: ptr<function, array<vec4f, 9>>, a: i32, b: i32) {
 // The sharp image mixed with the far field by the CoC of the pixel. The far field is upsampled
 // from the 2x2 texels around the pixel whose own blur is at least about a pixel, so a sharp
 // half resolution texel at the focus border does not spread over the blurred pixels next to it.
-@fragment fn fs_composite(v: FullscreenOut) -> @location(0) vec4f {
+fn composite_far(v: FullscreenOut) -> vec4f {
     let p = vec2i(v.pos.xy);
     let src = textureLoad(input_texture, p, 0);
     let coc = circle_of_confusion(p, v.uv);
@@ -266,6 +261,12 @@ fn sort_pair(m: ptr<function, array<vec4f, 9>>, a: i32, b: i32) {
     return vec4f(mix(src.rgb, blurred, w), src.a);
 }
 
-@fragment fn fs_near(v: FullscreenOut) -> @location(0) vec4f {
-    return textureSampleLevel(input_texture, input_sampler, v.uv, 0.0);
+@fragment fn fs_composite(v: FullscreenOut) -> @location(0) vec4f {
+    let far = composite_far(v);
+    if (dof.params.y < 0.5) {
+        return far;
+    }
+
+    let near = textureSampleLevel(near_texture, input_sampler, v.uv, 0.0);
+    return near + far * (1.0 - near.a);
 }

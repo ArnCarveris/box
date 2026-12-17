@@ -342,8 +342,10 @@ void box_gpu_effects_init(
     float unit[4] = { 0.0f, 1.0f, 0.0f, 0.0f };
     box_gpu_fx_layout_init(gpu, l ++, BOX_RENDER_SHADER_FXAA, 0, frag, NULL, 0);
     box_gpu_fx_layout_init(gpu, l ++, BOX_RENDER_SHADER_CHROMATIC_ABERRATION, 0, frag, NULL, 0);
+    WGPUBindGroupLayoutEntry near_field = box_gpu_entry_texture(8, frag,
+        WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D);
     box_gpu_fx_layout_init(gpu, l ++, BOX_RENDER_SHADER_DEPTH_OF_FIELD,
-        BOX_GPU_FX_DEPTH | BOX_GPU_FX_AUX, frag, NULL, 0);
+        BOX_GPU_FX_DEPTH | BOX_GPU_FX_AUX, frag, &near_field, 1);
     box_gpu_fx_layout_init(gpu, l ++, BOX_RENDER_SHADER_BLOOM, BOX_GPU_FX_AUX, frag, NULL, 0);
     box_gpu_fx_layout_init(gpu, l ++, BOX_RENDER_SHADER_SMAA, 0, frag | WGPUShaderStage_Vertex,
         smaa, 4);
