@@ -454,17 +454,20 @@ void box_gpu_terrain_heights(
                 continue;
             }
 
-            if (!h->waits) {
-                box_gpu_terrain_masks(gpu, m, h, false, &encoder);
-            }
-
-            if (h->stack && !box_gpu_terrain_resolve_tile(gpu, packet, m, h, false)) {
+            if ((h->tile && !h->stack) ||
+                (h->stack && !box_gpu_terrain_resolve_tile(gpu, packet, m, h, false)))
+            {
                 if (!pending) {
                     next = index;
                 }
 
                 pending = true;
                 plan->work.pending ++;
+                continue;
+            }
+
+            if (!h->waits) {
+                box_gpu_terrain_masks(gpu, m, h, false, &encoder);
             }
 
             if (h->waits || !m->terrain || m->terrain->slot_size != slot_size ||
