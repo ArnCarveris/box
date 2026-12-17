@@ -4,7 +4,7 @@ ECS_COMPONENT_DECLARE(BoxCutTable);
 
 typedef struct box_cut_pair_t {
     ecs_entity_t target, source;
-    uint32_t first, count;
+    uint32_t first, count, header;
 } box_cut_pair_t;
 
 static int box_cut_compare(const void *a, const void *b)
@@ -424,7 +424,7 @@ static void box_cut_bins(ecs_vec_t *data, int at, int count)
     }
     int groups = (count + 23) / 24;
     vec4 *bins = box_cut_append(data, 2 + groups * 16);
-    const vec4 *bounds = (const vec4 *)ecs_vec_first(data) + at + 11;
+    const vec4 *bounds = (const vec4 *)ecs_vec_first(data) + at;
     for (int axis = 0; axis < 3; axis++) {
         float lo = bounds[0][axis], hi = bounds[1][axis];
         for (int i = 1; i < count; i++) {
@@ -444,6 +444,61 @@ static void box_cut_bins(ecs_vec_t *data, int at, int count)
             }
         }
     }
+}
+
+enum { BoxCutHeader = 11 };
+
+static void box_cut_slots(ecs_world_t *w, BoxCutTable *table, box_cut_pair_t *a, int n)
+{
+    int old = ecs_vec_count(&table->targets), count = 0;
+    ecs_entity_t *targets = ecs_vec_first(&table->targets);
+    bool *used = old ? ecs_os_calloc_n(bool, old) : NULL;
+    for (int i = 0; i < n; i++) {
+        ecs_entity_t e = a[i].target;
+        if (i && a[i - 1].target == e) {
+            continue;
+        }
+        const ShapeMesh *shape = ecs_get(w, e, ShapeMesh);
+        if (!shape) {
+            continue;
+        }
+        count++;
+        if (shape->cuts) {
+            uint32_t slot = (shape->cuts - 1) / BoxCutHeader;
+            if (slot < (uint32_t)old && targets[slot] == e) {
+                a[i].header = 1 + slot * BoxCutHeader;
+                used[slot] = true;
+            }
+        }
+    }
+    for (int i = 0; i < old; i++) {
+        if (!used[i] && targets[i]) {
+            ecs_entity_t e = targets[i];
+            ShapeMesh *shape = ecs_is_alive(w, e) ? ecs_get_mut(w, e, ShapeMesh) : NULL;
+            if (shape && shape->cuts) {
+                shape->cuts = 0;
+                ecs_modified(w, e, ShapeMesh);
+            }
+            targets[i] = 0;
+        }
+    }
+    ecs_os_free(used);
+    while (old && !targets[old - 1]) {
+        old--;
+    }
+    int slots = old > 2 * count ? count : (old > count ? old : count);
+    if (slots < old) {
+        old = 0;
+        for (int i = 0; i < n; i++) {
+            a[i].header = 0;
+        }
+    }
+    ecs_vec_set_count_t(NULL, &table->targets, ecs_entity_t, slots);
+    targets = ecs_vec_first(&table->targets);
+    if (slots > old) {
+        memset(targets + old, 0, (slots - old) * sizeof(ecs_entity_t));
+    }
+    box_cut_append(&table->data, 1 + slots * BoxCutHeader);
 }
 
 static void box_cuts_update(ecs_iter_t *it)
@@ -512,7 +567,7 @@ static void box_cuts_update(ecs_iter_t *it)
     }
     ecs_vec_clear(&table->data);
     ecs_vec_clear(&table->sources);
-    box_cut_append(&table->data, 1);
+    box_cut_slots(w, table, a, n);
     for (int i = 0; i < ecs_vec_count(&table->masks); i++) {
         ecs_vec_get_t(&table->masks, box_cut_mask_t, i)->layer = 0;
     }
@@ -542,25 +597,10 @@ static void box_cuts_update(ecs_iter_t *it)
             }
         }
     }
-    ecs_vec_t next = { 0 };
-    int old = 0;
-    for (int i = 0; i < n || old < ecs_vec_count(&table->targets);) {
-        ecs_entity_t e = i < n ? a[i].target : UINT64_MAX;
-        ecs_entity_t prev = old < ecs_vec_count(&table->targets)
-                                ? *ecs_vec_get_t(&table->targets, ecs_entity_t, old)
-                                : UINT64_MAX;
-        if (prev < e) {
-            old++;
-            if (ecs_is_alive(w, prev)) {
-                ShapeMesh *shape = ecs_get_mut(w, prev, ShapeMesh);
-                if (shape && shape->cuts) {
-                    shape->cuts = 0;
-                    ecs_modified(w, prev, ShapeMesh);
-                }
-            }
-            continue;
-        }
-        old += prev == e;
+    ecs_entity_t *targets = ecs_vec_first(&table->targets);
+    int slot = 0;
+    for (int i = 0; i < n;) {
+        ecs_entity_t e = a[i].target;
         int start = i;
         while (i < n && a[i].target == e) {
             i++;
@@ -568,10 +608,19 @@ static void box_cuts_update(ecs_iter_t *it)
         if (!ecs_is_alive(w, e) || !ecs_has(w, e, ShapeMesh)) {
             continue;
         }
-        *ecs_vec_append_t(NULL, &next, ecs_entity_t) = e;
-        uint32_t at = ecs_vec_count(&table->data);
+        uint32_t at = a[start].header;
+        if (!at) {
+            while (targets[slot]) {
+                slot++;
+            }
+            targets[slot] = e;
+            at = 1 + slot++ * BoxCutHeader;
+        }
         box_cut_watch(watched, w, e);
-        box_cut_detail(w, e, box_cut_append(&table->data, 11));
+        vec4 *header = (vec4 *)ecs_vec_first(&table->data) + at;
+        box_cut_detail(w, e, header);
+        int offset = ecs_vec_count(&table->data);
+        header[7][3] = offset;
         int count = 0;
         for (int k = start; k < i; k++) {
             if (a[k].count) {
@@ -586,15 +635,13 @@ static void box_cuts_update(ecs_iter_t *it)
             }
         }
         ((vec4 *)ecs_vec_first(&table->data))[at][0] = count;
-        box_cut_bins(&table->data, at, count);
+        box_cut_bins(&table->data, offset, count);
         ShapeMesh *shape = ecs_get_mut(w, e, ShapeMesh);
         if (shape && shape->cuts != at) {
             shape->cuts = at;
             ecs_modified(w, e, ShapeMesh);
         }
     }
-    ecs_vec_fini_t(NULL, &table->targets, ecs_entity_t);
-    table->targets = next;
     ecs_vec_fini_t(NULL, &pairs, box_cut_pair_t);
     ecs_vec_fini_t(NULL, &records, vec4);
     for (int i = ecs_vec_count(&table->masks) - 1; i >= 0; i--) {

@@ -94,7 +94,7 @@ bool box_cut_contains_except(
     if (data[offset][3]) {
         return true;
     }
-    const vec4 *v = data + offset + 11;
+    const vec4 *v = data + (int)data[offset + 7][3];
     for (int i = 0; i < (int)data[offset][0]; i++) {
         if (box_cut_inside(data, data + (int)v[0][3], world)) {
             if (ignore) {

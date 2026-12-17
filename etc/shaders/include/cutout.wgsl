@@ -87,7 +87,9 @@ fn cut_discard(offset: u32, world: vec3f) -> bool {
     let h = cut_data[at];
     if (h.w > 0.0) { return true; }
     let count = u32(h.x);
-    let bins = at + 11u + 2u * count;
+    if (count == 0u) { return false; }
+    let bounds = u32(cut_data[0].x) + u32(cut_data[at + 7u].w);
+    let bins = bounds + 2u * count;
     var cell = vec3u(0u);
     if (count >= 5u) {
         let q = (world - cut_data[bins].xyz) * cut_data[bins + 1u].xyz;
@@ -103,7 +105,7 @@ fn cut_discard(offset: u32, world: vec3f) -> bool {
             mask = (1u << count) - 1u;
         }
         while (mask != 0u) {
-            let i = at + 11u + 2u * (start + firstTrailingBit(mask));
+            let i = bounds + 2u * (start + firstTrailingBit(mask));
             let lo = cut_data[i];
             let hi = cut_data[i + 1u];
             if (all(world >= lo.xyz) && all(world <= hi.xyz)) {
