@@ -492,7 +492,8 @@ bool box_draws_dynamic_caster(
     const box_draw_batch_t *b)
 {
     return b->key.skin || b->key.dynamic_transform || b->key.mover ||
-        b->key.range[0] > 0.0f || b->key.range[1] > 0.0f;
+        b->key.range[0] > 0.0f || b->key.range_limit > 0.0f ||
+        (b->key.range[1] > 0.0f && !b->key.view_height);
 }
 
 bool box_draws_shadow_records(

@@ -471,9 +471,14 @@ done:
 
 bool box_gpu_shadow_dynamic(
     const box_render_batch_t *b,
-    float calm)
+    float calm,
+    float height)
 {
-    return b->moving || box_render_batch_ranged(b) || (b->wind && b->wind_reach > calm);
+    bool full = height > 0.0f && height < b->view_height &&
+        !b->range[0] && !b->range_limit;
+
+    return b->moving || (!full && box_render_batch_ranged(b)) ||
+        (b->wind && b->wind_reach > calm);
 }
 
 bool box_gpu_shadow_poolable(

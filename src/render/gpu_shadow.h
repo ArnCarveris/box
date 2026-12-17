@@ -532,7 +532,8 @@ void box_gpu_shadow_invalidate(
  */
 bool box_gpu_shadow_dynamic(
     const box_render_batch_t *b,
-    float calm);
+    float calm,
+    float height);
 
 /** Fit the cascades of a view to its projection, plan what each renders in the packet and write
  * the shadow members of its uniforms.

@@ -428,6 +428,7 @@ static uint64_t box_gpu_cull_replay_key(
         int64_t desc[6] = { (int64_t)fd->view, fd->slot, fd->cascade, fd->index,
             (int64_t)fd->flags << 1 | fd->report, (int64_t)lod << 32 | calm };
         result = box_hash_bytes(result, desc, ECS_SIZEOF(desc));
+        result = box_hash_bytes(result, &fd->ortho_height, ECS_SIZEOF(float));
     }
 
     return result;

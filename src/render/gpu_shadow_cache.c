@@ -535,18 +535,20 @@ static void box_gpu_cascade_pieces(
  */
 static bool box_gpu_cascade_dynamic(
     const box_render_packet_t *packet,
-    ecs_entity_t scene,
+    const box_render_view_t *scene,
     mat4 m,
     float calm)
 {
+    const Camera *camera = box_render_view_cull_camera(scene);
+    float height = camera->ortho ? camera->ortho_height : 0.0f;
     bool result = false;
     int32_t b, i, k;
     for (b = 0; b < ecs_vec_count(&packet->batches) && !result; b ++) {
         const box_render_batch_t *batch = ecs_vec_get_t(&packet->batches, box_render_batch_t, b);
         bool inside = true;
-        if (batch->scene != scene || batch->view != -1 || batch->blend != Opaque ||
+        if (batch->scene != scene->scene || batch->view != -1 || batch->blend != Opaque ||
             !batch->shadow || !batch->instance_count || !box_render_is_mesh(batch->pipeline) ||
-            !box_gpu_shadow_dynamic(batch, calm))
+            !box_gpu_shadow_dynamic(batch, calm, height))
         {
             continue;
         }
@@ -824,7 +826,7 @@ static void box_gpu_cascade_plan(
     plan->pixels = 0.5f * (float)n / glm_max(0.5f * fit->texel * (float)n, 1e-6f);
     box_gpu_cascade_pieces(gpu, plan, m, n, ((fit->center[0] - l->anchor[0]) % n + n) % n,
         ((l->anchor[1] - fit->center[1]) % n + n) % n);
-    plan->dynamic = box_gpu_cascade_dynamic(packet, v->scene, fit->matrix, plan->calm);
+    plan->dynamic = box_gpu_cascade_dynamic(packet, v, fit->matrix, plan->calm);
     plan->grass = grass;
     plan->compose = !l->composed || plan->rects || moved || plan->dynamic || grass ||
         l->dynamic || l->partial;
@@ -864,6 +866,21 @@ void box_gpu_shadow_uniforms(
     cs->cascades = n;
     box_gpu_cascade_store_t *store = box_gpu_cascade_slot_store(gpu, cs);
     uint64_t key = box_gpu_cascade_key(v);
+    const Camera *camera = box_render_view_cull_camera(v);
+    if (camera->ortho) {
+        float threshold = 0.0f;
+        for (i = 0; i < ecs_vec_count(&packet->batches); i ++) {
+            const box_render_batch_t *b = ecs_vec_get_t(&packet->batches, box_render_batch_t, i);
+            if (b->scene == v->scene && b->shadow && b->view_height > camera->ortho_height &&
+                (!threshold || b->view_height < threshold))
+            {
+                threshold = b->view_height;
+            }
+        }
+
+        key = box_hash_bytes(key, &threshold, ECS_SIZEOF(float));
+    }
+
     bool reset = store->key != key || store->overflow ||
         store->revision != gpu->shadows->revision;
     uint32_t refresh = reset ? (1u << n) - 1u : box_gpu_cascade_budget(store, s);
