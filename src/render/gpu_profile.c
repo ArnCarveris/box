@@ -25,7 +25,7 @@
 #define BOX_GPU_PROFILE_SLOTS (8)
 
 /** Passes a frame measures at most */
-#define BOX_GPU_PROFILE_PASSES (128)
+#define BOX_GPU_PROFILE_PASSES (1024)
 
 /** Labels the profile tells apart at most */
 #define BOX_GPU_PROFILE_LABELS (BOX_RENDER_GPU_TIMING_LABELS)
@@ -46,7 +46,7 @@
 typedef struct box_gpu_profile_slot_t {
     box_gpu_readback_t copy;    /**< Copy of its resolved timestamps, with the frame of the
                                  *   packet the passes rendered */
-    int32_t passes;             /**< Passes that wrote timestamps */
+    int32_t passes, overflow;             /**< Passes that wrote timestamps */
     const char *labels[BOX_GPU_PROFILE_PASSES]; /**< Label of each pass */
     WGPUQuerySet borrowed[BOX_GPU_PROFILE_PASSES]; /**< Query set of a pass that writes its own
                                  *   timestamps, NULL for a pass that writes into the slot */
@@ -65,7 +65,7 @@ typedef struct box_gpu_profile_pass_t {
 
 /** The profile of a backend */
 typedef struct box_gpu_profile_t {
-    WGPUQuerySet queries;       /**< Two queries per pass per slot */
+    WGPUQuerySet queries[BOX_GPU_PROFILE_SLOTS]; /**< Two queries per pass per slot */
     WGPUBuffer resolve;         /**< Resolved timestamps of every slot */
     WGPUBuffer borrowed;        /**< Resolved borrowed timestamps of a frame, one per
                                  *   BOX_GPU_PROFILE_ALIGN bytes */
@@ -105,10 +105,6 @@ static box_gpu_profile_t* box_gpu_profile_get(
     }
 
     p = ecs_os_calloc_t(box_gpu_profile_t);
-    p->queries = wgpuDeviceCreateQuerySet(gpu->device, &(WGPUQuerySetDescriptor){
-        .type = WGPUQueryType_Timestamp,
-        .count = 2 * BOX_GPU_PROFILE_PASSES * BOX_GPU_PROFILE_SLOTS
-    });
     p->resolve = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
         .usage = WGPUBufferUsage_QueryResolve | WGPUBufferUsage_CopySrc,
         .size = BOX_GPU_PROFILE_SLOT_BYTES * BOX_GPU_PROFILE_SLOTS
@@ -118,6 +114,10 @@ static box_gpu_profile_t* box_gpu_profile_get(
         .size = 2 * BOX_GPU_PROFILE_PASSES * BOX_GPU_PROFILE_ALIGN
     });
     for (i = 0; i < BOX_GPU_PROFILE_SLOTS; i ++) {
+        p->queries[i] = wgpuDeviceCreateQuerySet(gpu->device, &(WGPUQuerySetDescriptor){
+            .type = WGPUQueryType_Timestamp,
+            .count = 2 * BOX_GPU_PROFILE_PASSES
+        });
         box_gpu_readback_reserve(gpu, &p->slots[i].copy, BOX_GPU_PROFILE_SLOT_BYTES);
     }
 
@@ -154,11 +154,14 @@ static box_gpu_profile_slot_t* box_gpu_profile_slot(
             p->current = i;
             p->slots[i].copy.state = BOX_GPU_READBACK_RECORDING;
             p->slots[i].passes = 0;
+            p->slots[i].overflow = false;
         }
     }
 
     if (p->current >= 0 && p->slots[p->current].passes < BOX_GPU_PROFILE_PASSES) {
         result = &p->slots[p->current];
+    } else if (p->current >= 0) {
+        p->slots[p->current].overflow = true;
     }
 
 done:
@@ -215,10 +218,10 @@ const WGPUPassTimestampWrites* box_gpu_profile_writes(
         goto done;
     }
 
-    uint32_t query = (uint32_t)(p->current * BOX_GPU_PROFILE_PASSES + s->passes) * 2u;
+    uint32_t query = (uint32_t)s->passes * 2u;
     box_gpu_profile_add(p, s, label, NULL, 0, 0);
     *out = (WGPUPassTimestampWrites){
-        .querySet = p->queries,
+        .querySet = p->queries[p->current],
         .beginningOfPassWriteIndex = query,
         .endOfPassWriteIndex = query + 1u
     };
@@ -364,6 +367,8 @@ static void box_gpu_profile_label(
 
     if (l < t->labels) {
         t->label_ms[l] += ms;
+    } else {
+        t->incomplete = true;
     }
 }
 
@@ -412,6 +417,7 @@ static void box_gpu_profile_timing(
         box_gpu_profile_label(t, passes[i].label, ms);
     }
 
+    t->incomplete |= s->overflow || count != s->passes;
     t->passes = count;
     t->span_ms = last > first ? (double)(last - first) * period : 0;
 }
@@ -544,8 +550,8 @@ static void box_gpu_profile_resolve(
     uint64_t offset = (uint64_t)slot * BOX_GPU_PROFILE_SLOT_BYTES;
     uint64_t pair = 2 * sizeof(uint64_t);
     int32_t i, run;
-    box_gpu_encoder_resolve_queries(encoder, p->queries,
-        (uint32_t)(slot * BOX_GPU_PROFILE_PASSES * 2), (uint32_t)s->passes * 2u,
+    box_gpu_encoder_resolve_queries(encoder, p->queries[slot],
+        0, (uint32_t)s->passes * 2u,
         p->resolve, offset);
     for (i = 0; i < s->passes; i = run) {
         for (run = i; run < s->passes && !s->borrowed[run]; run ++) { }
@@ -623,12 +629,12 @@ void box_gpu_profile_fini(
     }
 
     for (i = 0; i < BOX_GPU_PROFILE_SLOTS; i ++) {
+        wgpuQuerySetRelease(p->queries[i]);
         box_gpu_readback_fini(&p->slots[i].copy);
     }
 
     wgpuBufferRelease(p->borrowed);
     wgpuBufferRelease(p->resolve);
-    wgpuQuerySetRelease(p->queries);
     ecs_os_free(p);
     gpu->profile = NULL;
 done:

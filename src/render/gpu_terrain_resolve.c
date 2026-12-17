@@ -373,47 +373,7 @@ static uint32_t box_gpu_resolve_params(
     return result;
 }
 
-/** Record a pass of the resolve: a rectangle of its target drawn with a bind group.
- *
- * @param gpu The backend
- * @param encoder The encoder
- * @param pipeline The pipeline
- * @param target The attachment view
- * @param group The bind group, released after
- * @param offset Offset of the parameters
- * @param rect Corner and size of the rectangle
- */
-static void box_gpu_resolve_draw(
-    box_gpu_t *gpu,
-    WGPUCommandEncoder encoder,
-    WGPURenderPipeline pipeline,
-    WGPUTextureView target,
-    WGPUBindGroup group,
-    uint32_t offset,
-    const uint32_t *rect)
-{
-    WGPURenderPassColorAttachment attachment = {
-        .view = target,
-        .depthSlice = WGPU_DEPTH_SLICE_UNDEFINED,
-        .loadOp = WGPULoadOp_Load,
-        .storeOp = WGPUStoreOp_Store
-    };
-    WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, encoder,
-        &(WGPURenderPassDescriptor){
-            .colorAttachmentCount = 1,
-            .colorAttachments = &attachment
-        }, "terrain resolve");
-    box_gpu_pass_bind_pipeline(pass, pipeline);
-    box_gpu_pass_bind_group(pass, 0, group, 1, &offset);
-    wgpuRenderPassEncoderSetViewport(pass, (float)rect[0], (float)rect[1], (float)rect[2],
-        (float)rect[3], 0.0f, 1.0f);
-    wgpuRenderPassEncoderSetScissorRect(pass, rect[0], rect[1], rect[2], rect[3]);
-    box_gpu_pass_draw(pass, 3, 1, 0, 0);
-    wgpuRenderPassEncoderEnd(pass);
-    wgpuRenderPassEncoderRelease(pass);
-    wgpuBindGroupRelease(group);
-    gpu->terrain->resolve->draws ++;
-}
+#include "terrain_dispatch.inl"
 
 /** Create the bind group of a pass of the resolve.
  *
@@ -517,7 +477,7 @@ static int32_t box_gpu_resolve_stack(
             WGPUBindGroup group = box_gpu_resolve_group(gpu, r, r->stack_layout,
                 r->state_arrays[src], bound, NULL);
             box_gpu_resolve_draw(gpu, encoder, pipeline, r->state_layers[1 - src][g], group,
-                offset, rect);
+                offset, rect, "terrain stack");
         }
 
         src = 1 - src;
@@ -560,11 +520,11 @@ static void box_gpu_resolve_cells(
     uint32_t offset = box_gpu_resolve_params(gpu, r, &params);
     box_gpu_resolve_draw(gpu, encoder, pipelines[BOX_GPU_RESOLVE_PINS], r->pins_view,
         box_gpu_resolve_group(gpu, r, r->cells_layout, view, &pins_blank, ids_blank),
-        offset, rect);
+        offset, rect, "terrain pins");
     rect[2] = rect[3] = n + 2u;
     box_gpu_resolve_draw(gpu, encoder, pipelines[BOX_GPU_RESOLVE_PALETTE], r->ids_view,
         box_gpu_resolve_group(gpu, r, r->cells_layout, view, &r->pins_view, ids_blank),
-        offset, rect);
+        offset, rect, "terrain palette");
     box_gpu_encoder_copy_texture(encoder,
         &(WGPUTexelCopyTextureInfo){
             .texture = r->ids,
@@ -583,7 +543,7 @@ static void box_gpu_resolve_cells(
     offset = box_gpu_resolve_params(gpu, r, &params);
     box_gpu_resolve_draw(gpu, encoder, pipelines[BOX_GPU_RESOLVE_WEIGHTS], lv->atlas,
         box_gpu_resolve_group(gpu, r, r->cells_layout, view, &r->pins_view, r->ids_view),
-        offset, rect);
+        offset, rect, "terrain weights");
     if (lv->deficit < 0) {
         goto done;
     }
@@ -594,7 +554,7 @@ static void box_gpu_resolve_cells(
     offset = box_gpu_resolve_params(gpu, r, &params);
     box_gpu_resolve_draw(gpu, encoder, pipelines[BOX_GPU_RESOLVE_DEFICIT], r->deficits_view,
         box_gpu_resolve_group(gpu, r, r->cells_layout, view, &r->pins_view, r->ids_view),
-        offset, rect);
+        offset, rect, "terrain deficit");
 done:
     return;
 }

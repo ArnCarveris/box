@@ -3,16 +3,20 @@
 #include "app/stats.h"
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
-enum { Warmup, Steady, Near, Far, Zoom, Place, Move, Resize, Delete, Drain };
+enum { Warmup, Steady, Near, Far, Zoom, Place, Move, Resize, Delete, Drain, Selected, Bend, River, Forest, House, Mask, Mound, Settled, Between, Phases };
 static const char *names[] = {
-    "warmup", "steady", "near", "far", "zoom", "place", "move", "resize", "delete"
+    "warmup", "steady", "near", "far", "zoom", "place", "move", "resize", "delete",
+    "drain", "selected", "bend", "river", "forest", "house", "mask", "mound", "settled", "transition"
 };
 
 typedef struct {
     int phase;
-    double wall, main, render;
+    double wall, main, render, wait;
+    int pending, over_budget;
+    int64_t bytes;
     box_render_gpu_timing_t gpu;
 } sample_t;
 
@@ -22,70 +26,78 @@ static bool finished, invalid;
 static int missed;
 
 static void report(int count) {
-    printf("3840x2160, milliseconds, CPU and GPU columns are means\n");
-    printf("phase   frames  main   render    GPU   wall   p50    p99     max  >8.3ms"
-           "    peak main/render/GPU    leading GPU passes\n");
-    for (int phase = Steady; phase < Drain; phase ++) {
-        double intervals[Capacity], main = 0, render = 0, gpu = 0;
-        int n = 0, late = 0, timed = 0, passes = 0;
-        double peak_main = 0, peak_render = 0, peak_gpu = 0;
-        const char *labels[BOX_RENDER_GPU_TIMING_LABELS];
-        double totals[BOX_RENDER_GPU_TIMING_LABELS] = {0};
-        for (int i = 0; i < count; i ++) {
-            const sample_t *s = &samples[i];
-            if (s->phase == phase) {
-                intervals[n ++] = s->wall;
-                main += s->main;
-                render += s->render;
-                const box_render_gpu_timing_t *g = &s->gpu;
-                gpu += g->busy_ms;
-                timed += g->passes > 0;
-                peak_main = fmax(peak_main, s->main);
-                peak_render = fmax(peak_render, s->render);
-                peak_gpu = fmax(peak_gpu, g->busy_ms);
-                for (int j = 0; j < g->labels; j ++) {
-                    int k = 0;
-                    while (k < passes && strcmp(g->label[j], labels[k])) {
-                        k ++;
-                    }
-                    if (k < BOX_RENDER_GPU_TIMING_LABELS) {
-                        if (k == passes) {
-                            labels[passes ++] = g->label[j];
-                        }
-                        totals[k] += g->label_ms[j];
-                    }
-                }
-                late += s->wall > 8.3;
-            }
-        }
-        if (!n) {
-            fprintf(stderr, "Missing phase %s\n", names[phase]);
-            invalid = true;
+    const char *path = getenv("BOX_TERRAIN_TRACE");
+    FILE *trace = path ? fopen(path, "w") : NULL;
+    if (path && !trace) {
+        perror(path);
+        invalid = true;
+    }
+    if (trace) {
+        fprintf(trace, "frame,phase,wall,main,render,wait,gpu,span,passes,pending,over_budget,bytes,labels\n");
+    }
+    int counts[Phases] = {0};
+    for (int i = 0; i < count; i ++) {
+        const sample_t *s = &samples[i];
+        const box_render_gpu_timing_t *g = &s->gpu;
+        counts[s->phase] ++;
+        if (s->phase == Warmup || s->phase == Drain) {
             continue;
         }
-        box_series_stats_t stats;
-        box_series_stats(intervals, n, &stats);
-        printf("%-8s %5d %6.2f %6.2f %6.2f %6.2f %6.2f %6.2f %7.2f %5d",
-            names[phase], n, main / n, render / n, timed ? gpu / timed : 0,
-            stats.mean, stats.p50, stats.p99, stats.max, late);
-        printf("   %6.2f %6.2f %6.2f ", peak_main, peak_render, peak_gpu);
-        for (int j = 0; timed && j < 3 && j < passes; j ++) {
-            int best = 0;
-            for (int k = 1; k < passes; k ++) {
-                if (totals[k] > totals[best]) {
-                    best = k;
-                }
-            }
-            const char *file = strrchr(labels[best], '/');
-            printf("  %s %.2f", file ? file + 1 : labels[best], totals[best] / timed);
-            totals[best] = -1;
-        }
-        printf("\n");
-        if (timed != n) {
+        if (!g->passes || g->incomplete || g->frame != i) {
+            fprintf(stderr, "Incomplete GPU timing for frame %d (%d passes)\n", i, g->passes);
             invalid = true;
-            printf("GPU timestamps for %d of %d frames\n", timed, n);
         }
-        missed += late;
+        if (trace) {
+            fprintf(trace, "%d,%s,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%d,%d,%d,%lld,\"",
+                i, names[s->phase], s->wall, s->main, s->render, s->wait, g->busy_ms,
+                g->span_ms, g->passes, s->pending, s->over_budget, (long long)s->bytes);
+            for (int j = 0; j < g->labels; j ++) {
+                fprintf(trace, "%s=%.6f|", g->label[j], g->label_ms[j]);
+            }
+            fprintf(trace, "\"\n");
+        }
+    }
+    if (trace && fclose(trace)) {
+        invalid = true;
+    }
+    const int expected[] = {0,180,180,180,184,32,96,96,32,0,96,96,96,96,96,96,96,96,140};
+    const char *metrics[] = {"wall", "main", "render", "gpu"};
+    printf("3840x2160    frames   mean    p95    p99     max   worst   >8.3ms\n");
+    for (int phase = Steady; phase < Phases; phase ++) {
+        if (phase == Drain || (!counts[phase] && ((phase < Drain) == !!counts[Selected]))) {
+            continue;
+        }
+        if (counts[phase] != expected[phase]) {
+            fprintf(stderr, "Expected %d frames for %s, got %d\n",
+                expected[phase], names[phase], counts[phase]);
+            invalid = true;
+        }
+        for (int k = 0; k < 4; k ++) {
+            double values[Capacity], peak = -1;
+            int n = 0, worst = 0, late = 0;
+            for (int i = 0; i < count; i ++) {
+                const sample_t *s = &samples[i];
+                if (s->phase != phase) {
+                    continue;
+                }
+                double v = k == 0 ? s->wall : k == 1 ? s->main :
+                    k == 2 ? s->render : s->gpu.busy_ms;
+                if (v > peak) {
+                    peak = v;
+                    worst = i;
+                }
+                values[n ++] = v;
+                late += v > 8.3;
+            }
+            if (n) {
+                box_series_stats_t stats;
+                box_series_stats(values, n, &stats);
+                printf("%-11s %-6s %4d %7.2f %6.2f %6.2f %7.2f %6d %6d\n",
+                    names[phase], metrics[k], n, stats.mean, stats.p95, stats.p99,
+                    stats.max, worst, late);
+                missed += late;
+            }
+        }
     }
     finished = !invalid;
 }
@@ -116,7 +128,7 @@ static void measure(ecs_iter_t *it) {
     ecs_entity_t trial = ecs_lookup(world, "trial");
     ecs_entity_t type = ecs_lookup(world, "Trial");
     const int32_t *phase = trial && type ? ecs_get_id(world, trial, type) : NULL;
-    if (!phase || *phase < Warmup || *phase > Drain) {
+    if (!phase || *phase < Warmup || *phase >= Phases) {
         fprintf(stderr, "Expected a run-*.flecs benchmark workload\n");
         ecs_quit(world);
         return;
@@ -139,8 +151,16 @@ static void measure(ecs_iter_t *it) {
     s->phase = *phase;
     s->wall = ecs_singleton_get(world, FrameTiming)->interval_ms;
     if (!isfinite(s->wall) || s->wall <= 0) {
-        invalid |= *phase > Warmup && *phase < Drain;
+        invalid |= *phase > Warmup && *phase != Drain;
     }
+    ecs_entity_t ground = ecs_lookup(world, "ground");
+    const TerrainStatus *status = ground ? ecs_get(world, ground, TerrainStatus) : NULL;
+    if (status) {
+        s->pending = status->pending;
+        s->over_budget = status->over_budget;
+        s->bytes = status->gpu_bytes;
+    }
+    s->wait = box_frame_sample(&load->gpu, 0);
     s->main = box_frame_sample(&load->main, 0);
     s->render = box_frame_sample(&load->render, 0);
     if (*phase == Drain && frame >= 32 && samples[frame - 32].phase == Drain) {

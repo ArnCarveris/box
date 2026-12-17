@@ -662,7 +662,7 @@ bool box_render_gpu_device(
 
 /** Pass labels a GPU timing tells apart at most; the passes of further labels count only in
  * the totals */
-#define BOX_RENDER_GPU_TIMING_LABELS (48)
+#define BOX_RENDER_GPU_TIMING_LABELS (96)
 
 /** Timings the GPU backend keeps until box_render_gpu_timings takes them; it drops newer ones */
 #define BOX_RENDER_GPU_TIMING_KEEP (1024)
@@ -673,6 +673,7 @@ bool box_render_gpu_device(
  * a tiled GPU overlap, so the times of the labels add up to busy_ms, the time the GPU worked.
  */
 typedef struct box_render_gpu_timing_t {
+    bool incomplete;
     int64_t frame;          /**< Frame the packet was extracted in, box_render_packet_t.frame */
     double busy_ms;         /**< Milliseconds the GPU worked on the passes of the packet */
     double span_ms;         /**< Milliseconds from the start of the first pass to the end of the
