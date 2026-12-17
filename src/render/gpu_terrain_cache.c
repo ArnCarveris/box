@@ -1468,7 +1468,6 @@ static int32_t box_gpu_terrain_cache_budget(
  * the gauges.
  *
  * @param gpu The backend
- * @param packet The packet
  * @param c The cache
  * @param wanted Pages it wanted
  * @param budget Pages the budget allowed
@@ -1476,14 +1475,13 @@ static int32_t box_gpu_terrain_cache_budget(
  */
 static void box_gpu_terrain_cache_spend(
     box_gpu_t *gpu,
-    const box_render_packet_t *packet,
     const box_gpu_terrain_cache_t *c,
     int32_t wanted,
     int32_t budget,
     int32_t absent)
 {
     box_gpu_terrain_t *t = gpu->terrain;
-    if (packet->spread && c->baked) {
+    if (c->baked) {
         t->budget_ms -= t->fixed_ms + t->page_ms * (float)c->baked;
     }
 
@@ -1504,7 +1502,6 @@ static void box_gpu_terrain_cache_spend(
  * @param frame Frame of the packet
  * @param budget Pages to list at most
  * @param list Receives the pages of the pool
- * @param missing Receives how many of the listed pages were taken
  * @return Pages listed
  */
 static int32_t box_gpu_terrain_cache_take(
@@ -1513,8 +1510,7 @@ static int32_t box_gpu_terrain_cache_take(
     int32_t wanted,
     int64_t frame,
     int32_t budget,
-    int32_t *list,
-    int32_t *missing)
+    int32_t *list)
 {
     int32_t i, taken = 0;
     for (i = 0; i < wanted && taken < budget; i ++) {
@@ -1532,16 +1528,6 @@ static int32_t box_gpu_terrain_cache_take(
             .x = pages[i].x, .z = pages[i].z, .level = pages[i].level, .used = frame };
         ecs_map_insert(&c->lookup, key, (ecs_map_val_t)index + 1u);
         list[taken ++] = index;
-    }
-
-    *missing = taken;
-    for (i = 0; i < wanted && taken < budget; i ++) {
-        ecs_map_val_t *e = ecs_map_get(&c->lookup,
-            box_gpu_terrain_page_key(pages[i].level, pages[i].x, pages[i].z));
-        if (e && c->pool[*e - 1].stale) {
-            c->pool[*e - 1].stale = false;
-            list[taken ++] = (int32_t)*e - 1;
-        }
     }
 
     return taken;
@@ -1573,7 +1559,7 @@ static void box_gpu_terrain_cache_run(
     box_gpu_terrain_cache_t *c = g->cache;
     box_gpu_terrain_cache_tile_t *tiles = ecs_vec_first(&job->tiles);
     uint32_t view_offset = (uint32_t)slot * BOX_GPU_VIEW_STRIDE;
-    int32_t count = ecs_vec_count(&job->tiles), i, missing = 0, budget, taken = 0;
+    int32_t count = ecs_vec_count(&job->tiles), i, budget, taken = 0;
     uint32_t version = c->version, codec = box_render_texture_codec_select(
         gpu->options.palette_codec, gpu->texture_bc, gpu->texture_astc);
     if (c->direct) {
@@ -1669,18 +1655,34 @@ static void box_gpu_terrain_cache_run(
         }
     }
 
-    int32_t pinned = 0, absent = 0;
-    while (pinned < wanted && pages[pinned].level >= c->levels - BOX_GPU_TERRAIN_PINNED) {
+    int32_t pinned = 0, absent = 0, stale = 0;
+    int32_t *list = ecs_os_malloc_n(int32_t, wanted ? wanted : 1);
+    for (i = 0; i < wanted; i ++) {
         ecs_map_val_t *e = ecs_map_get(&c->lookup, box_gpu_terrain_page_key(
-            pages[pinned].level, pages[pinned].x, pages[pinned].z));
-        absent += !e || !c->pool[*e - 1].baked;
-        pinned ++;
+            pages[i].level, pages[i].x, pages[i].z));
+        if (pages[i].level >= c->levels - BOX_GPU_TERRAIN_PINNED) {
+            absent += !e || !c->pool[*e - 1].baked;
+            pinned ++;
+        }
+
+        if (e && c->pool[*e - 1].stale) {
+            list[stale ++] = (int32_t)*e - 1;
+        }
     }
 
-    budget = packet->spread ? box_gpu_terrain_cache_budget(gpu) : wanted + c->capacity;
-    int32_t *list = ecs_os_malloc_n(int32_t, wanted + c->capacity);
-    taken = box_gpu_terrain_cache_take(c, pages, wanted, packet->frame,
-        budget > absent ? budget : absent, list, &missing);
+    budget = box_gpu_terrain_cache_budget(gpu);
+    int32_t limit = budget > absent ? budget : absent;
+    if (!packet->spread) {
+        if (!c->ready) {
+            limit = wanted;
+        } else if (limit < absent + stale) {
+            limit = absent + stale;
+        }
+    }
+
+    taken = stale < limit - absent ? stale : limit - absent;
+    taken += box_gpu_terrain_cache_take(c, pages, wanted, packet->frame,
+        limit - taken, list + taken);
     c->wanted = wanted;
 
     int32_t timing = taken && taken <= (int32_t)BOX_GPU_TERRAIN_SCRATCH_PAGES
@@ -1692,20 +1694,16 @@ static void box_gpu_terrain_cache_run(
             c->codec != BOX_RENDER_CODEC_NONE);
     }
 
-    box_gpu_terrain_cache_spend(gpu, packet, c, wanted, budget, absent);
+    box_gpu_terrain_cache_spend(gpu, c, wanted, budget, absent);
 
-    for (i = 0; i < missing; i ++) {
+    for (i = 0; i < taken; i ++) {
         if (!c->pool[list[i]].baked) {
             box_gpu_terrain_page_drop(c, list[i]);
             c->free[c->free_count ++] = list[i];
         }
     }
 
-    for (i = missing; i < taken; i ++) {
-        c->pool[list[i]].stale |= c->baked == 0;
-    }
-
-    c->fades |= c->baked != 0 && packet->spread;
+    c->fades |= c->baked != 0;
     c->ready = true;
     for (i = 0; i < pinned && c->ready; i ++) {
         ecs_map_val_t *e = ecs_map_get(&c->lookup,
