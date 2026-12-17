@@ -441,6 +441,7 @@ void box_gpu_mesh_apply(
     const box_render_mesh_desc_t *desc)
 {
     box_gpu_mesh_t *m = ecs_map_get_deref(&gpu->meshes, box_gpu_mesh_t, handle);
+    box_gpu_terrain_input_changed(gpu, BOX_GPU_TERRAIN_MESH_KEY | handle);
     if (m) {
         ecs_map_remove(&gpu->meshes, handle);
         box_gpu_mesh_free(gpu, m);

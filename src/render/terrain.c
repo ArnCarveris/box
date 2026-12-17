@@ -40,9 +40,9 @@ static ECS_COMPONENT_DECLARE(RenderTerrainSample);
 typedef struct RenderTerrainDraw {
     ecs_entity_t terrain;   /**< The terrain entity, 0 before the extract visits it */
     int32_t batch;          /**< Index of its batch, -1 for none */
-    uint32_t mesh;          /**< Grid mesh of its tiles, a reference taken from the mesh cache,
+    uint32_t mesh, flat_mesh; /**< Grid mesh of its tiles, a reference taken from the mesh cache,
                              *   0 for none */
-    int32_t vertices;       /**< Vertices per edge of the grid mesh */
+    int32_t vertices, flat_count; /**< Vertices per edge of the grid mesh */
     int32_t version;        /**< Version of the tiles its instances were written for
                              *   (box_terrain_tiles_version), -1 to write them again */
     box_render_mesh_shading_t shading; /**< Shading of every instance */
@@ -349,6 +349,8 @@ static void box_render_terrain_draw_clear(
     RenderTerrainDraw *td)
 {
     box_render_terrain_draw_empty(world, d, state, td);
+    box_mesh_cache_release(cache, td->flat_mesh);
+    td->flat_mesh = 0;
     box_mesh_cache_release(cache, td->mesh);
     td->mesh = 0;
     td->vertices = 0;
@@ -412,6 +414,7 @@ static bool RenderTerrainDrawile(
         shape_surface->surface.p[6][0] = ((float)tile->shape.ix + 0.5f) * size;
         shape_surface->surface.p[6][1] = ((float)tile->shape.iz + 0.5f) * size;
         shape_surface->surface.p[6][2] = size;
+        shape_surface->surface.p[6][3] = (float)tile->stack.materials;
     }
 
     box_draws_transform(&model, &world_transform, shape);
@@ -512,6 +515,9 @@ static void box_render_terrain_draw(
         td->waited = version;
     }
 
+    const Terrain *value = ecs_get(world, e, Terrain);
+    bool constant = value && value->height && ecs_is_alive(world, value->height) &&
+        ecs_has(world, value->height, TexConstant);
     for (i = 0; i < count; i ++) {
         if (tiles[i]->enabled) {
             first = first < 0 ? i : first;
@@ -567,7 +573,6 @@ static void box_render_terrain_draw(
     ecs_os_memset_t(&shading, 0, box_render_mesh_shading_t);
     box_draws_mesh_shading(&shading, box_draws_planet_material(
         box_draws_material_id(world, d, e, true, key.dynamic_material), key.planet), &material);
-    const Terrain *value = ecs_get(world, e, Terrain);
     bool placed = value && value->biome;
     if (placed != td->placed) {
         td->placed = placed;
@@ -591,6 +596,7 @@ static void box_render_terrain_draw(
     }
 
     bool written = version != td->version;
+    td->flat_count = 0;
     ecs_vec_set_count_t(NULL, &td->tiles, TerrainTile, drawn);
     for (i = 0; i < count; i ++) {
         const box_terrain_tile_t *tile = tiles[i];
@@ -612,12 +618,23 @@ static void box_render_terrain_draw(
             kinds |= BOX_DRAW_SHADING;
         }
 
-        *ecs_vec_get_t(&td->tiles, TerrainTile, slot) = tile->shape;
+        TerrainTile *draw = ecs_vec_get_t(&td->tiles, TerrainTile, slot);
+        *draw = tile->shape;
+        draw->flat = vertices > 5 && ((tile->measured && tile->low == tile->high) ||
+            (constant && !tile->chains[0] && !tile->chains[1]));
+        td->flat_count += draw->flat;
         if (kinds) {
             box_draws_slot_changed(b, slot, kinds);
         }
 
         slot ++;
+    }
+
+    if (td->flat_count && !td->flat_mesh) {
+        const box_shape_t *grid = box_mesh_cache_shape(cache, ecs_id(TerrainTile));
+        TerrainTile flat = *any;
+        flat.flat = true;
+        td->flat_mesh = box_mesh_cache_acquire(cache, grid, &flat);
     }
 
     state->dirty = state->dirty || written;
@@ -1102,6 +1119,18 @@ void box_draws_send_nearest(
         box_render_terrain_bakes(p, d, b);
     }
 
+    const RenderTerrainDraw *td = ecs_get(d->world, b->key.terrain, RenderTerrainDraw);
+    int32_t flat = 0;
+    if (td && td->flat_count && td->flat_mesh && ecs_vec_count(&td->tiles) == count &&
+        box_draws_mesh_send(p, d, box_mesh_cache_of(d->world), td->flat_mesh))
+    {
+        flat = td->flat_count;
+    }
+
+    if (flat == count) {
+        out->terrain_grid = td->flat_mesh;
+    }
+
     if (count < 2) {
         goto done;
     }
@@ -1146,13 +1175,25 @@ void box_draws_send_nearest(
     const uint32_t *order = ecs_vec_first_t(&b->nearest, uint32_t);
     uint32_t *slots = box_render_packet_reserve(p,
         (uint32_t)count * (uint32_t)sizeof(uint32_t), &offset);
+    int32_t detailed = count - flat, next = 0, next_flat = detailed;
+    const TerrainTile *tiles = flat ? ecs_vec_first(&td->tiles) : NULL;
     for (i = 0; i < count; i ++) {
-        slots[i] = b->first + order[i];
+        uint32_t slot = order[i];
+        int32_t index = tiles && tiles[slot].flat ? next_flat ++ : next ++;
+        slots[index] = b->first + slot;
     }
 
     out->first_instance = 0;
     out->listed = true;
     out->slots = offset;
+    if (flat && detailed) {
+        out->instance_count = (uint32_t)detailed;
+        box_render_batch_t coarse = *out;
+        coarse.terrain_grid = td->flat_mesh;
+        coarse.instance_count = (uint32_t)flat;
+        coarse.slots += (uint32_t)detailed * sizeof(uint32_t);
+        *box_render_packet_batch(p) = coarse;
+    }
 done:
     return;
 }

@@ -159,6 +159,17 @@ static void box_render_grass(
     box_render_grass_ranges(&g, &out);
     if (g.terrain) {
         box_render_grass_table(world, &g, &out);
+        if (out.materials && g.field_pixels) {
+            int32_t fields = 0;
+            for (i = 0; i < ecs_vec_count(&p->grasses); i ++) {
+                const box_render_grass_t *prev = ecs_vec_get_t(&p->grasses, box_render_grass_t, i);
+                fields += prev->terrain == g.terrain;
+            }
+
+            if (fields < BOX_RENDER_GRASS_FAR_MAX) {
+                out.field_pixels = g.field_pixels;
+            }
+        }
     }
 
     out.density = g.density;
@@ -242,6 +253,7 @@ void box_render_grass_far(
     out->config[0] = g->field >= 0 ? (uint32_t)g->field + 1u : 0u;
     out->config[1] = 1u;
     out->config[2] = g->materials ? 1u : 0u;
+    out->config[3] = g->field_pixels;
 }
 
 bool box_render_grass_far_of(

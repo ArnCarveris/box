@@ -237,6 +237,11 @@ static double box_roof_sink(
     double s0 = r->columns ? floor(s * r->columns) / r->columns : s;
     double s1 = r->columns ? s0 + 1.0 / r->columns : s;
     double result = -r->sag * 4.0 * (s0 * (1 - s0) + (s - s0) * (1 - s0 - s1));
+    if (r->level_eaves && r->sag > 0) {
+        double h = fmax(0, box_roof_envelope(r, x));
+        result *= h / (h + r->sag);
+    }
+
     if (r->flare) {
         double h = box_roof_envelope(r, x);
         result -= r->flare * h * exp(-fabs(h));
@@ -425,6 +430,7 @@ static void box_roof_solve(
         r->axis_max = fmax(r->axis_max, s);
     }
 
+    r->level_eaves = params->level_eaves && form == RoofHip;
     r->sag = glm_clamp(params->sag, 0.0f, 100.0f);
     r->rise = fmax(params->thickness, 0.0f) / cos((double)pitch);
 }
@@ -649,7 +655,7 @@ static int32_t box_roof_surface_vertex(
     double sink = box_roof_sink(r, x, gradient);
     const double *n = r->n[plane];
     double gx = r->k * n[0] + gradient[0], gz = r->k * n[1] + gradient[1];
-    if (r->concave || r->flare) {
+    if (r->concave || r->flare || (r->level_eaves && r->sag > 0)) {
         double u[2] = {x[0] + 0.0001, x[1]}, v[2] = {x[0], x[1] + 0.0001};
         double h = box_roof_envelope(r, x) + sink;
         gx = (box_roof_envelope(r, u) + box_roof_sink(r, u, NULL) - h) * 10000;

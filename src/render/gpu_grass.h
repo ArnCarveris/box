@@ -197,6 +197,7 @@ typedef struct box_gpu_grass_cache_t {
     float camera[3];                /**< Local camera of the last validate */
     int32_t window[2];              /**< Absolute patch of the corner of its window */
     float corner[2];                /**< Local x and z of that corner */
+    uint64_t prepared;
     uint64_t recorded;              /**< Recording of the last view that culled its blades */
     uint32_t offset;                /**< Offset of the frame of that cull in the ring */
     bool late;                      /**< That view culled them after its depth pyramid */

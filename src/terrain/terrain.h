@@ -227,6 +227,7 @@ typedef struct TerrainTile {
     int32_t ix;             /**< Column of the tile in the grid of its level */
     int32_t iz;             /**< Row of the tile in the grid of its level */
     int32_t resolution;     /**< Vertices along an edge */
+    bool flat;
     int32_t slot;           /**< Slot of its heights in the surface assets of the grid mesh */
     float size;             /**< Edge in meters */
     float focus[2];         /**< Nearest focus relative to the center of the tile, x and z */

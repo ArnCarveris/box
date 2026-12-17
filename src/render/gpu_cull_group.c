@@ -796,7 +796,11 @@ static void box_gpu_cull_batch_part(
         d->count = range->count;
         pg->used += range->count * (twice ? 2u : 1u);
         for (i = 0; i < (twice ? 2 : 1); i ++) {
-            box_gpu_cull_args_add(gpu, r->mesh, d->base + (uint32_t)i * d->count);
+            box_gpu_cull_args_add(gpu, r->geometry, d->base + (uint32_t)i * d->count);
+            if (b->terrain_grid) {
+                uint32_t *args = ecs_vec_first(&c->arg_data);
+                args[(d->args + i) * BOX_GPU_DRAW_ARGS + BOX_GPU_DRAW_ASSETS] = r->mesh->asset_base;
+            }
         }
 
         d->lod = UINT32_MAX;

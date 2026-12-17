@@ -1034,7 +1034,7 @@ void box_gpu_terrain_resolve_begin(
     ecs_vec_clear(&r->requests);
     ecs_os_mutex_unlock(gpu->lock);
     if (ecs_vec_count(&r->wanted)) {
-        gpu->terrain->tile_count = -1;
+        gpu->terrain->tiles_dirty = true;
     }
 
     for (k = 0; k < ecs_vec_count(&r->reads); k ++) {

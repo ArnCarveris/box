@@ -6,6 +6,8 @@
 #ifndef BOX_RENDER_GPU_TERRAIN_H
 #define BOX_RENDER_GPU_TERRAIN_H
 
+#define BOX_GPU_TERRAIN_MESH_KEY (1ull << 32)
+
 #include "gpu.h"
 #include "packet_texture_graph.h"
 
@@ -253,6 +255,7 @@ typedef struct box_gpu_terrain_cache_t {
     double start;           /**< Time of the packet the cache started at */
     float now;              /**< Seconds since the cache started of the last update */
     bool fades;             /**< Pages baked by the updates fade in, not the first ones */
+    bool direct;
     bool ready;             /**< Every page of the pinned levels under the tiles is resident, so
                              *   the tiles draw (box_gpu_terrain_unshaded) */
 } box_gpu_terrain_cache_t;
@@ -362,8 +365,8 @@ typedef struct box_gpu_terrain_t {
     box_render_terrain_height_t *tiles; /**< The terrain tiles of the last packet whose
                                      *   heights and masks were walked (box_gpu_terrain_heights) */
     int32_t tile_count;             /**< Tiles in tiles, -1 before the first walk */
-    uint32_t tile_textures;         /**< Texture serial of the backend after that walk */
-    uint32_t tile_meshes;           /**< Mesh serial of the backend at that walk */
+    ecs_map_t tile_inputs;
+    bool tiles_dirty;
     uint64_t tile_stacks;           /**< Hash of the stacks of the packet of that walk */
     WGPUBindGroupLayout bake_layout; /**< Group 3 of the terrain bake pipelines: the
                                      *   terrain indices and the parameters of a bake, made on
@@ -434,6 +437,14 @@ typedef struct box_gpu_terrain_t {
     struct box_gpu_terrain_resolve_t *resolve; /**< The resolve of the tiles with a biome, made
                                      *   on first use */
 } box_gpu_terrain_t;
+
+static inline void box_gpu_terrain_input_changed(box_gpu_t *gpu, uint64_t key)
+{
+    box_gpu_terrain_t *t = gpu->terrain;
+    if (t && !t->tiles_dirty && ecs_map_get(&t->tile_inputs, key)) {
+        t->tiles_dirty = true;
+    }
+}
 
 /** Where a cell of the control atlas of a terrain grid mesh keeps the control of a tile, in
  * texels from the corner of the cell: the weights of its cells and of the cells of the next

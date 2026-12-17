@@ -127,14 +127,23 @@ static float box_shadow_sphere(
 {
     vec2 lo, hi;
     box_shadow_extent(proj, near_, lo);
-    box_shadow_extent(proj, far_, hi);
     float a = lo[0] * lo[0] + lo[1] * lo[1];
-    float b = hi[0] * hi[0] + hi[1] * hi[1];
-    float z = (b + far_ * far_ - a - near_ * near_) / (2.0f * glm_max(far_ - near_, 1e-6f));
-    z = glm_clamp(z, near_, far_);
-    float to_far = b + (far_ - z) * (far_ - z);
-    float to_near = a + (near_ - z) * (near_ - z);
-    *radius = sqrtf(glm_max(to_far, to_near));
+    float z;
+    if (proj[2][3] == 0.0f) {
+        float half = (far_ - near_) * 0.5f;
+        float r = sqrtf(a + half * half);
+        float step = exp2f(floorf(log2f(glm_max(r, 1e-6f))) - 3.0f);
+        *radius = ceilf(r / step) * step;
+        z = near_ + half;
+    } else {
+        box_shadow_extent(proj, far_, hi);
+        float b = hi[0] * hi[0] + hi[1] * hi[1];
+        z = (b + far_ * far_ - a - near_ * near_) / (2.0f * glm_max(far_ - near_, 1e-6f));
+        z = glm_clamp(z, near_, far_);
+        float to_far = b + (far_ - z) * (far_ - z);
+        float to_near = a + (near_ - z) * (near_ - z);
+        *radius = sqrtf(glm_max(to_far, to_near));
+    }
 
     return z;
 }

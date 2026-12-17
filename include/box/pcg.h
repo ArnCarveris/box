@@ -98,6 +98,7 @@ ECS_STRUCT(PcgCrossing, {
     int32_t index;
     float other_station;
     float gap;
+    bool through;
 });
 
 ECS_STRUCT(PcgSocket, {

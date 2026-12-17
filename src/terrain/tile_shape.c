@@ -87,6 +87,7 @@ static void box_terrain_tile_key(
 {
     const TerrainTile *t = in->value;
     key->i[0] = box_terrain_vertices(t->resolution);
+    key->i[1] = t->flat;
 }
 
 /** Scale of a TerrainTile: its edge along x and z.
@@ -157,7 +158,7 @@ static void box_terrain_tile_generate(
     const box_shape_key_t *key,
     box_mesh_t *mesh)
 {
-    int32_t n = box_terrain_vertices(key->i[0]), i, j;
+    int32_t n = key->i[1] ? 5 : box_terrain_vertices(key->i[0]), i, j;
     float last = (float)(n - 1);
     (void)in;
     for (j = 0; j < n; j ++) {

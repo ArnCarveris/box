@@ -39,6 +39,7 @@ void box_gpu_batches_begin(
 
     box_gpu_batch_t *records = ecs_vec_first(&s->records);
     for (i = 0; i < count; i ++) {
+        records[i].geometry = NULL;
         records[i].mesh = NULL;
         records[i].page = NULL;
         records[i].ready = false;
@@ -144,7 +145,9 @@ void box_gpu_batches_resolve(
             &gpu->buffers, box_gpu_buffer_t, b->instances);
         r->mesh = ecs_map_get_deref(&gpu->meshes, box_gpu_mesh_t, b->mesh);
         r->page = page && (page->usage & BOX_RENDER_BUFFER_STORAGE) ? page : NULL;
-        r->ready = r->mesh && r->page;
+        r->geometry = b->terrain_grid
+            ? ecs_map_get_deref(&gpu->meshes, box_gpu_mesh_t, b->terrain_grid) : r->mesh;
+        r->ready = r->mesh && r->geometry && r->page;
         r->data = r->mesh && r->mesh->data_size && box_render_is_mesh(b->pipeline);
         if (r->mesh) {
             box_gpu_batch_levels_resolve(gpu, b, r);

@@ -1901,6 +1901,7 @@
             {
                 "id": "TerrainModifier",
                 "testcases": [
+                    "river_uses_cached_heights",
                     "region_perimeter_grade",
                     "analytic_heights",
                     "shared_edges",

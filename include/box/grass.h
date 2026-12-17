@@ -107,6 +107,7 @@ ECS_STRUCT(Grass, {
     bool shadow_lights;     /**< The blades cast into the spot and point light tiles too,
                              *   which then render every frame, default false */
     float roughness;
+    uint32_t field_pixels;
 });
 
 /** Register the box.grass module.

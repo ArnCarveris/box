@@ -1,0 +1,40 @@
+include cfg/common
+include cfg/autumn
+include cfg/editor
+
+using box.world
+using box.transform
+using box.geometry
+using box.material
+using box.light
+using box.atmosphere
+using box.grass
+
+sun {
+  LightPalette: {sunlight: 4.69, sky: {159, 151, 182}, earth: {173, 114, 90}, brightness: 0.82, backdrop: {139, 179, 223}}
+  TimeOfDay: {hour: 16.8333, day_of_year: 172, latitude: 48, north: 210.31, sun: sun}
+  Rgb: {255, 206, 127}
+}
+ground { Rgb: {187, 138, 78} }
+field {
+  Grass: {
+    terrain: ground, materials: [{grassSurface, 1}], density: 166, min_height: 0.1, max_height: 0.38,
+    min_width: 0.021, max_width: 0.04, base_color: {131, 79, 42}, tip_color: {232, 176, 84},
+    clump_size: 0.8, clump_follow: 0.72, variation: 0.72, lod: [76, 92, 108], field_pixels: 15, seed: 23
+  }
+}
+
+camera {
+  Position: {-30.22686, 26.94783, 49.9923}
+  Rotation: {-0.36, -0.52, 0}
+  box.camera.Camera: {ortho: true, ortho_height: 13.55, near_: 0.1, far_: 180}
+}
+
+ground { village {
+  box.terrain.Rectangle: {size: {44, 32}}
+  pcg.Area: {rule: town, seed: 31}
+} }
+async {
+  adjust(tools.terrainSize, 128, false)
+  camera[box.camera.Camera].ortho_height = 110
+}

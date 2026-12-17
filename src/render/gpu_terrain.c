@@ -374,32 +374,46 @@ void box_gpu_terrain_heights(
     uint64_t stacks = box_gpu_terrain_stacks_hash(packet);
     bool pending = false;
     box_gpu_terrain_resolve_begin(gpu);
-    if (count == gpu->terrain->tile_count && gpu->terrain->tile_textures == gpu->texture_serial &&
-        gpu->terrain->tile_meshes == gpu->mesh_serial && gpu->terrain->tile_stacks == stacks &&
-        (!count || !ecs_os_memcmp(heights, gpu->terrain->tiles,
-            count * ECS_SIZEOF(box_render_terrain_height_t))))
-    {
+    box_gpu_terrain_t *t = gpu->terrain;
+    bool changed = count != t->tile_count || (count &&
+        ecs_os_memcmp(heights, t->tiles, count * ECS_SIZEOF(box_render_terrain_height_t)));
+    if (!changed && !t->tiles_dirty && t->tile_stacks == stacks) {
         goto done;
     }
 
     gpu->pending.terrain_height_scans ++;
-    if (!count) {
-        ecs_os_free(gpu->terrain->tiles);
-        gpu->terrain->tiles = NULL;
-        gpu->terrain->tile_count = 0;
-    } else if (count != gpu->terrain->tile_count) {
-        gpu->terrain->tiles = ecs_os_realloc_n(gpu->terrain->tiles, box_render_terrain_height_t,
-            count);
-        gpu->terrain->tile_count = count;
-    }
+    if (changed) {
+        ecs_map_clear(&t->tile_inputs);
+        if (!count) {
+            ecs_os_free(t->tiles);
+            t->tiles = NULL;
+        } else {
+            if (count != t->tile_count) {
+                t->tiles = ecs_os_realloc_n(t->tiles, box_render_terrain_height_t, count);
+            }
 
-    if (count) {
-        ecs_os_memcpy_n(gpu->terrain->tiles, heights, box_render_terrain_height_t, count);
+            ecs_os_memcpy_n(t->tiles, heights, box_render_terrain_height_t, count);
+        }
+
+        t->tile_count = count;
     }
 
     for (pass = 0; pass < 2; pass ++) {
         for (i = 0; i < count; i ++) {
             const box_render_terrain_height_t *h = &heights[i];
+            if (changed && !pass) {
+                ecs_map_t *inputs = &t->tile_inputs;
+                ecs_map_ensure(inputs, BOX_GPU_TERRAIN_MESH_KEY | h->mesh);
+                ecs_map_ensure(inputs, h->texture);
+                ecs_map_ensure(inputs, h->rough);
+                ecs_map_ensure(inputs, h->masks);
+                ecs_map_ensure(inputs, h->coarse);
+                for (uint32_t j = 0; j < h->rule_count; j ++) {
+                    ecs_map_ensure(inputs, h->rules[j]);
+                    ecs_map_ensure(inputs, h->coarse_rules[j]);
+                }
+            }
+
             box_gpu_mesh_t *m = ecs_map_get_deref(&gpu->meshes, box_gpu_mesh_t, h->mesh);
             box_gpu_texture_t *tex = box_gpu_texture_get(gpu, h->texture);
             box_gpu_texture_t *rough = h->rough ? box_gpu_texture_get(gpu, h->rough) : NULL;
@@ -453,13 +467,8 @@ void box_gpu_terrain_heights(
         }
     }
 
-    gpu->terrain->tile_textures = gpu->texture_serial;
-    gpu->terrain->tile_meshes = gpu->mesh_serial;
-    gpu->terrain->tile_stacks = stacks;
-    if (pending) {
-        gpu->terrain->tile_count = -1;
-    }
-
+    t->tile_stacks = stacks;
+    t->tiles_dirty = pending;
 done:
     box_gpu_terrain_resolve_end(gpu);
 }
@@ -496,6 +505,7 @@ void box_gpu_terrain_init(
             .entries = entries
         });
     ecs_map_init(&t->samples, NULL);
+    ecs_map_init(&t->tile_inputs, NULL);
     t->tile_count = -1;
     box_gpu_terrain_resolve_init(gpu);
     t->bake_empty_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
@@ -537,6 +547,7 @@ void box_gpu_terrain_fini(
     }
 
     ecs_map_fini(&t->samples);
+    ecs_map_fini(&t->tile_inputs);
     box_gpu_terrain_resolve_fini(gpu);
     ecs_os_free(t->tiles);
     BOX_GPU_RELEASE(t->sample_layout, wgpuBindGroupLayoutRelease);

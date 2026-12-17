@@ -285,7 +285,7 @@ fn edit_on_host(e: entity, p: vec3) {
     mut req = e[Window]
     req.side = side
     req.u = u
-    req.y = clamp(p.y - pos.y, 0, g.height - 0.45)
+    req.y = clamp(p.y - pos.y, 0, g.height + (req.bay && !g.open && !g.round && g.form == RoofGable && side % 2 == 1 ? g.rise : 0) - 0.45)
     if window_at_grade(req, req.y, g) {
       const door = window_door(req)
       shell.commands.core.rm(e, Window)
@@ -298,7 +298,7 @@ fn edit_on_host(e: entity, p: vec3) {
     e[Dormer].x = clamp(x, -0.85, 0.85)
     e[Dormer].z = clamp(z, -0.85, 0.85)
   } else if e.has(Chimney) {
-    e[Chimney].u = clamp((x + 1) / 2, 0.06, 0.94)
+    e[Chimney].u = clamp((x + 1) / 2, 0, 1)
     e[Chimney].across = clamp(z, -1, 1)
   }
   }
@@ -369,6 +369,8 @@ tools {
   material { Action: {} }
   decorations { Action: {} }
   props { Action: {} }
+  planters { Action: {} }
+  shutters { Action: {} }
   roof { Action: {description: "Roof"} }
   shape { Action: {description: "Shape"} }
   gallery { Action: {description: "Gallery"} }
@@ -686,6 +688,11 @@ fn selected_door_settings(e: entity) -> CrossingDoorSettings {
   crossing_door_settings(crossing.host[Gable].doors, crossing.other, crossing.index)
 }
 
+fn board_near() -> f32 {
+  const board = ground[box.terrain.Terrain]
+  camera[Camera].ortho ? min(0.1, 55 - sqrt(board.extent * board.extent + board.extent_z * board.extent_z)) : 0.1
+}
+
 fn adjust(action: entity, value: f32, start: bool) {
   const e = editor[Workbench].selected
   const t = edit_type(e)
@@ -699,6 +706,7 @@ fn adjust(action: entity, value: f32, start: bool) {
     terrain.extent = size / 2
     terrain.extent_z = terrain.extent * ratio
     ground[box.terrain.Terrain] = terrain
+    camera[Camera].near_ = board_near()
     plinth[Box].x = size
     plinth[Box].z = terrain.extent_z * 2
     ground.village[box.terrain.Rectangle].size = {size, terrain.extent_z * 2}
@@ -856,6 +864,7 @@ fn edit_button(action: entity) {
       camera[Camera].ortho = action == tools.ortho || action == tools.walk || (action == tools.project && !camera[Camera].ortho)
       editor[Workbench].walking = false
     }
+    camera[Camera].near_ = board_near()
   } else if action == tools.insert {
     editor[Workbench].tool = tools.select
     editor[Workbench].insert = !editor[Workbench].insert
@@ -905,6 +914,8 @@ fn edit_button(action: entity) {
         if action == tools.gallery { g.gallery = !g.gallery }
         if action == tools.bays { g.bays = !g.bays }
         if action == tools.props { g.props = !g.props }
+        if action == tools.planters { g.planters = !g.planters }
+        if action == tools.shutters { g.shutters = !g.shutters }
         e[Gable] = g
       }
     }
@@ -1643,7 +1654,11 @@ template Inspector : ScrollPane {
         FinishFields finish(material: g.finish, finish: g.rendered ? 1 : g.masonry ? 1 + max(1, g.bond) : 0)
       } else {
         Check props(label: "Props", action: tools.props, checked: g.props)
-        Check gallery(label: "Gallery", action: tools.gallery, checked: g.gallery)
+        Check planters(label: "Planters", action: tools.planters, checked: g.planters)
+        Check shutters(label: "Shutters", action: tools.shutters, checked: g.shutters)
+        if !g.open && (g.round || g.form == RoofHip) {
+          Check gallery(label: "Gallery", action: tools.gallery, checked: g.gallery)
+        }
         Check bays(label: "Bay windows", action: tools.bays, checked: g.bays)
         if g.bays {
           RangeField bayWidth(label: "Bay width", action: tools.bayWidth, value: g.bay_width, low: 0.48, high: 2.4)
@@ -2186,7 +2201,7 @@ async {
   mut actions: entity[] = [tools.copy, tools.paste, tools.ortho, tools.perspective, tools.focus, tools.environment, tools.hide, tools.clear, tools.undo, tools.redo, tools.cancel, tools.walk, tools.project,
     tools.select, tools.erase, tools.move, tools.turn, tools.scale, tools.delete, tools.removeKey, tools.insert, tools.remove, tools.close,
     tools.defaultHeight, tools.defaultWidth, tools.flatten, tools.resetWidths, tools.rotateLeft, tools.rotateRight,
-    tools.footprint, tools.roof, tools.material, tools.decorations, tools.shape, tools.flare, tools.bays, tools.gallery, tools.props,
+    tools.footprint, tools.roof, tools.material, tools.decorations, tools.shape, tools.flare, tools.bays, tools.gallery, tools.props, tools.planters, tools.shutters,
     tools.mix, tools.reseed, tools.doorAuto, tools.doorRound, tools.doorPointed, tools.doorFlat]
   for option in shell.commands.core.ls(tools.species) { actions.push(option) }
   mut drag = false

@@ -124,6 +124,35 @@ static ecs_vec_t pcg_productions(const ecs_world_t *w, ecs_entity_t area)
     return list;
 }
 
+static bool pcg_through(const pcg_shape_t *region, const pcg_shape_t *path,
+    pcg_line_t edge, pcg_line_t segment, float station)
+{
+    const pcg_line_t *edges = ecs_vec_first(&region->lines);
+    const pcg_line_t *lines = ecs_vec_first(&path->lines);
+    int n = ecs_vec_count(&region->lines);
+    float area = 0;
+    for (int i = 0; i < n; i++) {
+        area += edges[i].x * edges[i].dz - edges[i].z * edges[i].dx;
+    }
+    bool forward = (edge.dx * segment.dz - edge.dz * segment.dx) * area > 0;
+    for (int j = 0; j < ecs_vec_count(&path->lines); j++) {
+        pcg_line_t m = lines[j];
+        if (!path->loop && (forward ? m.station + m.arc_length <= station : m.station >= station)) {
+            continue;
+        }
+        for (int i = 0; i < n; i++) {
+            float t, u;
+            if (pcg_intersect(edges[i], m, &t, &u)) {
+                float delta = m.station + u * m.arc_length - station;
+                if (path->loop ? fabsf(delta) > 0.002f : (forward ? delta : -delta) > 0.002f) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
 static void pcg_meet(ecs_world_t *w,
     const ecs_vec_t *rules,
     const pcg_shape_t *a,
@@ -175,6 +204,8 @@ static void pcg_meet(ecs_world_t *w,
             .ground = pcg_surface(w, a->e, p) - p.y,
             .rise = b->pose.y + other.position[1] + other.height - p.y,
             .end = how == MeetEnd,
+            .through = a->closed && b->path && (how == MeetCross || (how == MeetEnd && !gap)) &&
+                pcg_through(a, b, l, m, od),
             .water = box_pcg_water(w, (vec3){ p.x, p.y, p.z }),
             .seed = (int)(seed & INT32_MAX) };
         pcg_emit_at(w, a->e, key, c->emit, pcg_local(a->pose, p), ecs_id(PcgCrossing), &x);

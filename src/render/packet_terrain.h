@@ -192,6 +192,7 @@ typedef struct box_render_grass_t {
                              *   slope */
     float density;          /**< Blades per square meter */
     float height[2];        /**< Shortest and tallest blade */
+    uint32_t field_pixels;
     float fold;             /**< Height below which blades fold into a V, 0 for none */
     float width[2];         /**< Narrowest and widest blade */
     float base[3];          /**< Linear color at the base */

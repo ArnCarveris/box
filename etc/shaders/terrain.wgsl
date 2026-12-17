@@ -148,7 +148,7 @@ fn terrain_vertex_out(v: VertexIn) -> TerrainOut {
         }
     }
     o.tile = vec4u(u32(t.grid.x), pack2x16float(t.morph.xy / size),
-        pack2x16float(t.morph.zw / size), 0u);
+        pack2x16float(t.morph.zw / size), u32(ground.w));
     o.material = vec4u(pack2x16float(vec2f(material.metallic, material.roughness)),
         pack2x16float(vec2f(mapped, material.uv.y / max(material.mapping_size, 1e-6))),
         pack2x16float(material.emissive.xy),
@@ -377,6 +377,19 @@ fn terrain_cache_layers(f: TerrainOut, geometric: vec3f) -> TerrainBaked {
     var m: TerrainBaked;
     m.valid = false;
     if (blending.cache.pool.z == 0u) {
+        return m;
+    }
+    let mat = blending.materials[0];
+    if (blending.cache.pool.z == 2u ||
+        (f.tile.w == 1u && mat.flags == 0u && mat.variation == 0u)) {
+        let color = textureSampleGrad(blend_albedo, material_sampler, g * mat.scale, 0u,
+            jx * mat.scale, jy * mat.scale);
+        m.layers.albedo = vec4f(color.rgb, 1.0);
+        m.layers.emissive = vec3f(1.0);
+        m.layers.orm = vec3f(1.0);
+        m.layers.normal = geometric;
+        m.low = 0.5;
+        m.valid = true;
         return m;
     }
     let lambda = terrain_cache_lambda(length(jx), length(jy));
@@ -1065,12 +1078,13 @@ fn terrain_grass_variation(patches: vec3f, amount: f32) -> vec4f {
 // rough specular that roughens with distance, the occlusion between the blades and the
 // brightness of the waves of the wind.
 fn terrain_grass_one(s: Surface, g: BlendGrass, share: f32, patches: vec3f, f: TerrainOut,
-    v: vec3f, d: f32, geometric: vec3f, covered: f32) -> Surface
+    v: vec3f, d: f32, pixel: f32, geometric: vec3f, covered: f32) -> Surface
 {
     var out = s;
     let density = select(1.0, saturate(share), g.config.z != 0u);
     let span = g.range;
-    let fade = smoothstep(span.x, max(span.y, span.x + 1e-3), d);
+    let field = grass_field_fade(span.w, f32(g.config.w), pixel);
+    let fade = max(smoothstep(span.x, max(span.y, span.x + 1e-3), d), field);
     if (fade <= 0.0 || density <= 0.0) {
         return out;
     }
@@ -1082,7 +1096,16 @@ fn terrain_grass_one(s: Surface, g: BlendGrass, share: f32, patches: vec3f, f: T
     let k = fade * density * cover * (1.0 - saturate(covered));
     let grazing = 1.0 - ndv;
     let tips = mix(TERRAIN_GRASS_TIPS_TOP, TERRAIN_GRASS_TIPS_GRAZING, grazing);
-    let color = mix(g.base.rgb, g.tip.rgb, tips) * variation.rgb *
+    var grain = 1.0;
+    if (field > 0.0) {
+        let p = f.ground / max(span.w, 1e-4);
+        let q = vec2f(p.x - 0.5 * p.y, p.y + 0.5 * p.x);
+        let lean = sin(q.y * 2.1 + sin(q.x * 1.7));
+        let tuft = grass_field_noise(vec2f(q.x + lean * 0.32, q.y) * vec2f(6.0, 1.8), 6u);
+        let detail = 1.0 - smoothstep(0.12, 0.32, pixel / max(span.w, 1e-4));
+        grain += (tuft - 0.5) * 0.96 * field * detail;
+    }
+    let color = mix(g.base.rgb, g.tip.rgb, tips) * variation.rgb * grain *
         terrain_grass_wind(g, f.world.xz, v);
     let upright = normalize(mix(geometric, vec3f(0.0, 1.0, 0.0), TERRAIN_GRASS_UPRIGHT));
     let facing = normalize(mix(upright, v, TERRAIN_GRASS_FACING * grazing * grazing));
@@ -1122,19 +1145,12 @@ fn terrain_grass_at(i: u32) -> BlendGrass {
 
 // The distance from the eye the nearest far field of the Grasses on the terrain starts to fade in
 // at, the first Grass being on, read at constant indices (terrain_grass_at).
-fn terrain_grass_reach() -> f32 {
-    var reach = blending.grass[0].range.x;
-    if (blending.grass[1].config.y != 0u) {
-        reach = min(reach, blending.grass[1].range.x);
+fn terrain_grass_reach(pixel: f32) -> f32 {
+    let g = blending.grass[0];
+    if (blending.grass[1].config.y != 0u || g.range.w < 1.8 * pixel * f32(g.config.w)) {
+        return -1.0;
     }
-    if (blending.grass[2].config.y != 0u) {
-        reach = min(reach, blending.grass[2].range.x);
-    }
-    if (blending.grass[3].config.y != 0u) {
-        reach = min(reach, blending.grass[3].range.x);
-    }
-
-    return reach;
+    return g.range.x;
 }
 
 // The surface of a fragment of a terrain tile under the far fields of the Grasses on the terrain,
@@ -1150,7 +1166,8 @@ fn terrain_grass(f: TerrainOut, at: TerrainBakeAt, near: Surface, geometric: vec
     }
     let to_eye = view.camera.xyz - f.world;
     let d = length(to_eye);
-    if (d <= terrain_grass_reach()) {
+    let pixel = 2.0 * view.cluster.y * view.viewport.w * select(d, 1.0, view.lights.w != 0u);
+    if (d <= terrain_grass_reach(pixel)) {
         return s;
     }
     let v = to_eye / max(d, 1e-6);
@@ -1167,7 +1184,7 @@ fn terrain_grass(f: TerrainOut, at: TerrainBakeAt, near: Surface, geometric: vec
         }
         let share = select(select(shares.w, shares.z, i == 2u), select(shares.y, shares.x,
             i == 0u), i < 2u);
-        s = terrain_grass_one(s, g, share, patches, f, v, d, geometric, covered);
+        s = terrain_grass_one(s, g, share, patches, f, v, d, pixel, geometric, covered);
     }
     return s;
 }

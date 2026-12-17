@@ -1544,8 +1544,9 @@ static bool box_gpu_cull_draw_mesh(
     WGPUBindGroup *bound)
 {
     box_gpu_cull_t *c = gpu->cull;
-    box_gpu_mesh_t *m = level ? r->level_meshes[level] : r->mesh;
-    WGPUBindGroup instances = box_gpu_page_group(gpu, r->page, b->instances, m, shading);
+    box_gpu_mesh_t *m = level ? r->level_meshes[level] : r->geometry;
+    WGPUBindGroup instances = box_gpu_page_group(gpu, r->page, b->instances,
+        level ? m : r->mesh, shading);
     bool result = instances && args != UINT32_MAX && (m->data_size || !r->data);
     if (!result) {
         goto done;

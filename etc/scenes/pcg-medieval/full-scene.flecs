@@ -30,7 +30,7 @@ field {
   Grass: {
     terrain: ground, field: 1, materials: [{grassSurface, 1}], density: 106, min_height: 0.07, max_height: 0.24,
     min_width: 0.015, max_width: 0.032, base_color: {125, 138, 71}, tip_color: {194, 199, 113},
-    clump_size: 0.8, clump_follow: 0.72, variation: 0.72, lod: [76, 92, 108], seed: 23
+    clump_size: 0.8, clump_follow: 0.72, variation: 0.72, lod: [76, 92, 108], field_pixels: 15, seed: 23
   }
 }
 

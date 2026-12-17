@@ -592,12 +592,18 @@ void box_gpu_grass_record(
     const box_gpu_view_uniforms_t *u = box_gpu_grass_uniforms(gpu, slot);
     const box_gpu_lens_t *lens = box_gpu_lens(gpu, slot);
     bool late = box_gpu_cull_occludes(gpu, slot);
+    float scale[4] = {0};
+    box_gpu_grass_pixel(v, lens, u, scale);
     s->recording ++;
     s->view = v;
     ecs_map_iter_t it = ecs_map_iter(&s->entities);
     while (ecs_map_next(&it)) {
         box_gpu_grass_entity_t *e = ecs_map_ptr(&it);
-        if (e->frame != packet->frame || e->grass.scene != v->scene) {
+        float distance = fmaxf(0.0f, lens->camera[1] - e->grass.ground[1]);
+        float pixel = scale[0] * distance + scale[1];
+        if (e->frame != packet->frame || e->grass.scene != v->scene ||
+            e->grass.height[1] <= pixel * e->grass.field_pixels)
+        {
             continue;
         }
 
@@ -606,7 +612,11 @@ void box_gpu_grass_record(
             pass = box_gpu_grass_pass(gpu, encoder);
         }
 
-        box_gpu_grass_update(gpu, s, pass, packet, e, c, lens->camera);
+        if (!box_gpu_grass_update(gpu, s, pass, packet, e, c, lens->camera)) {
+            continue;
+        }
+
+        c->prepared = s->recording;
         if (!late) {
             box_gpu_grass_cull_view(gpu, s, pass, packet, e, c, v, lens, u, NULL);
         }
@@ -644,7 +654,9 @@ void box_gpu_grass_record_late(
     while (ecs_map_next(&it)) {
         box_gpu_grass_entity_t *e = ecs_map_ptr(&it);
         box_gpu_grass_cache_t *c = box_gpu_grass_cache_find(e, v->view);
-        if (e->frame != packet->frame || e->grass.scene != v->scene || !c) {
+        if (e->frame != packet->frame || e->grass.scene != v->scene || !c ||
+            c->prepared != s->recording)
+        {
             continue;
         }
 

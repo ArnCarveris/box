@@ -516,6 +516,7 @@ static void box_gpu_grass_config(
     out->ground[2] = g->plane;
     out->lod[0] = g->lod[0];
     out->lod[1] = g->lod[2];
+    out->lod[2] = (float)g->field_pixels;
     ecs_os_memcpy_n(out->slope, g->slope, float, 4);
     ecs_os_memcpy_n(out->altitude, g->altitude, float, 4);
     out->slope[3] = g->terrain ? out->slope[3] : 0.0f;

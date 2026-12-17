@@ -481,10 +481,14 @@ template Structure : pcg.Region {
   prop timber: bool = false
   prop rendered: bool = false
   prop props: bool = true
+  prop shutters: bool = true
+  prop planters: bool = true
   prop bay_style: i32 = 0
   prop bays: bool = false
   prop finish: entity = sand
 }
+
+const crown_inset = 0.24 + 0.065 * 1.42 + 0.33 * 0.24 * 1.5
 
 template RoofTrim : parent Structure {
   const hip = round || form == RoofHip
@@ -531,17 +535,35 @@ template RoofTrim : parent Structure {
 
     }
   } else {
-    if !round && !flare {
-      for c in 0..4 {
-        const p = footprint[c]
-        const inset = crowned && !gallery ? 0.451 : 0
-        const x = p.x * (1 - inset * 2 / width)
-        const z = p.z * (1 - inset * 2 / depth)
-        "hip_{c}" {
-          Position: {x / 2, deck + rise / 2, z / 2}
-          Rotation: {0, atan2(-z, x), -atan2(rise, sqrt(x * x + z * z))}
-          Box: {sqrt(x * x + z * z + rise * rise), 0.09, 0.12}
-          Rgb: paint(shade(f.roof, 1.1))
+    const cover = this.parent().lookup("roof")
+    if !round {
+      const margin = crowned ? (gallery ? 0 : -crown_inset) : eave
+      const rx = width / 2 + margin
+      const rz = depth / 2 + margin
+      const run = min(rx, rz)
+      const strips = sag > 0 || flare ? 10 : 1
+      for c in 0..5 {
+        const ridge = c == 4
+        const sx = c == 0 || c == 3 ? -1 : 1
+        const sz = c < 2 ? 1 : -1
+        const x = ridge ? run - rx : sx * rx
+        const z = ridge ? run - rz : sz * rz
+        const dx = (ridge ? -2 * x : -sx * run) / strips
+        const dz = (ridge ? -2 * z : -sz * run) / strips
+        const span = sqrt(dx * dx + dz * dz)
+        if span > 0.001 {
+          for i in 0..strips {
+            const a = x + dx * i
+            const b = z + dz * i
+            const h0 = roof_height(cover, a, b)
+            const h1 = roof_height(cover, a + dx, b + dz)
+            "hip_{c}_{i}" {
+              Position: {a + dx / 2, deck + (h0 + h1) / 2 + 0.045, b + dz / 2}
+              Rotation: {0, atan2(-dz, dx), atan2(h1 - h0, span)}
+              Box: {sqrt(span * span + (h1 - h0) * (h1 - h0)) + 0.012, 0.105, 0.12}
+              Rgb: paint(shade(f.roof, 1.1))
+            }
+          }
         }
       }
     }
@@ -885,6 +907,7 @@ template Window : parent Structure {
     prop inset: f32 = 0
     prop auto: bool = true
     prop shutters: bool = false
+    prop planters: bool = false
     prop turn: i32 = 1
     prop masonry: bool = false
     prop f: Finish = {}
@@ -914,11 +937,13 @@ template Window : parent Structure {
           pcg.SocketFrame: {kind: Port, width: max(width, 1.1)}
         }
       }
-      if shutters && !corner {
+      if planters && !corner {
         planter {
           Position: {0, -h / 2 - 0.13, 0.24}
           pcg.Claim: {group: Facade, size: {width, 0.33, 0.24}, priority: 4, emit: ledge}
         }
+      }
+      if shutters && !corner {
         for k in 0..2 {
           "shutter_{k}" {
             Position: {(k * 2 - 1) * (width + 0.44) / 2, 0, 0.14}
@@ -948,8 +973,7 @@ template Window : parent Structure {
   const face = pcg.facade(footprint, round, side, u, 0)
   const w0 = min(wide, face.length * 0.63)
   const h = bay ? tall : min(tall, height * 0.46)
-  const shutters = !stone || rendered || (round && height < 4.2)
-  const bare = bay && open && !shutters
+  const bare = bay && open && stone && !rendered && !(round && height < 4.2)
   const bay_y = bare ? min(y, max(h / 2 + 0.15, height - h / 2 - 0.78)) : y
   const cy = bay ? bay_y : clamp(y, 0.15, height - h / 2 - 0.13)
   const low = !bay && cy - h / 2 <= grade + 0.11
@@ -958,45 +982,12 @@ template Window : parent Structure {
   Position: {face.position.x, cy, face.position.z}
   Rotation: {0, face.yaw, 0}
   if height >= 1.1 {
-    pcg.Claim: {group: Facade, size: {w0, h, 0.2}, pad: {bay && !bare ? 0.70 - w0 / 2 : shutters ? 0.44 : 0.16, bay ? 0.15 : 0.1},
+    pcg.Claim: {group: Facade, size: {w0, h, 0.2}, pad: {shutters ? 0.30 : 0.14, bay ? 0.15 : 0.1},
       priority: bay ? 5 : 6, slide: bay ? 0 : 0.48, merge: bay ? 0 : 0.21, wrap: !round,
       avoid: 1, emit: body(h: h, stone: stone, rendered: rendered, low: low,
-        style: style, inset: inset, auto: auto, glow: glow, shutters: props && shutters, turn: u > 0.5 ? 1 : -1, masonry: masonry,
+        style: style, inset: inset, auto: auto, glow: glow, shutters: shutters, planters: planters, turn: u > 0.5 ? 1 : -1, masonry: masonry,
         f: f, finish: finish, level: level, seed: seed, id: id)}
   }
-}
-
-template AtticWindow : parent Structure {
-  template body : pcg.Claimed {
-    prop h: f32 = 1
-    prop pointed: bool = false
-    prop f: Finish = {}
-    prop glow: bool = false
-    prop props: bool = true
-    prop style: ArchStyle = ArchFlat
-    Glazing: {w: 0.64, h: h, f: f, style: style, pointed: pointed, glow: glow}
-    if props && !pointed {
-      for k in 0..2 {
-        "shutter_{k}" {
-          Position: {(k * 2 - 1) * 0.54, 0, 0.14}
-          pcg.SocketFrame: {kind: Jamb, width: 1, height: h}
-        }
-      }
-      planter {
-        Position: {0, -h / 2 - 0.13, 0.24}
-        pcg.SocketFrame: {kind: Sill, width: 0.64, height: 1}
-      }
-    }
-  }
-  prop side: i32 = 1
-  const f = finish[Finish]
-  const face = pcg.facade(footprint, false, side, 0.5, 0)
-  const h = min(1.05, rise * 0.55)
-  const pointed = bay_style == 3 || (bay_style == 0 && masonry && !rendered)
-  Position: {face.position.x, height + 0.18 + h / 2, face.position.z}
-  Rotation: {0, face.yaw, 0}
-  pcg.Claim: {group: Facade, size: {0.64, h, 0.24}, pad: {pointed ? 0.1 : 0.44, 0.13},
-    priority: 5, avoid: 1, emit: body(h: h, pointed: pointed, style: bay_style == 2 ? ArchRound : ArchFlat, props: props, f: f, glow: pcg.rand(seed, side) < 0.68)}
 }
 
 template FreeBanner : parent Structure {
@@ -1324,7 +1315,7 @@ template Dormer : parent Structure {
   const edge = max(0, (hip && !round ? run - reach * 0.7 : width / 2) - w / 2 - 0.13)
   const offset = round ? 0 : clamp((x * width * cos(facing) - z * depth * sin(facing)) / 2, -edge, edge)
   const crowned = hip && !gallery && masonry && height >= 4.65
-  const scale = crowned ? max(0.1, 1 - 0.9022 / width) : 1
+  const scale = crowned ? max(0.1, 1 - 2 * crown_inset / width) : 1
   const px = (offset * cos(facing) + run * sin(facing)) * scale
   const pz = (run * cos(facing) - offset * sin(facing)) * scale
   const roof = this.parent().lookup("roof")
@@ -1356,9 +1347,11 @@ template Chimney : parent Structure {
   prop id: i32 = 0
   const hip = round || form == RoofHip
   const f = finish[Finish]
-  const outside = !hip && abs(across) > 0.94
-  const px = clamp(u * 2 - 1, -0.88, 0.88) * width / 2
-  const pz = outside ? (across > 0 ? 1 : -1) * (depth / 2 + 0.15) : clamp(across, -0.85, 0.85) * depth / 2
+  const along = u * 2 - 1
+  const end_wall = !round && abs(along) > 0.94 && abs(along) >= abs(across)
+  const outside = end_wall || (!round && abs(across) > 0.94)
+  const px = end_wall ? (along > 0 ? 1 : -1) * (width / 2 + 0.15) : clamp(along, -0.88, 0.88) * width / 2
+  const pz = outside && !end_wall ? (across > 0 ? 1 : -1) * (depth / 2 + 0.15) : clamp(across, -0.85, 0.85) * depth / 2
   const top = height + (gallery && hip ? 1.65 : 0) + roof_height(this.parent().lookup("roof"), px, pz)
   const near = pcg.nearest(Gable, {px, top, pz}, 0.68, this.parent())
   const nudged = near.entity != 0 && near.top > top - 0.5
@@ -1377,6 +1370,12 @@ template Chimney : parent Structure {
   if !open {
     Position: {x, base, z}
     pcg.Claim: {group: Volume, size: {w, tall, w}, priority: 10, force: true}
+    if outside {
+      clearance {
+        Position: {0, tall / 2, 0}
+        pcg.Claim: {group: Facade, size: {w, tall, w}, priority: 10, force: true}
+      }
+    }
     stack {
       Position: {0, tall / 2, 0}
       Box: {w, tall, w}
@@ -1898,13 +1897,26 @@ template Gable : Structure {
     const stone = masonry
     const crowned = hip && !open && ((masonry && height >= 4.65) || gallery)
     const deck = height + (gallery && !open && hip ? 1.65 : 0)
-    const inset = crowned && !gallery ? 0.24 + 0.065 * 1.42 + 0.33 * 0.24 * 1.5 : 0
+    const inset = crowned && !gallery ? crown_inset : 0
     const faces = round ? 1 : 4
     const window_height = bay_height > 0 ? bay_height : hip ? 1.23 : 1.03
     const eave = crowned ? 0 : 0.24
-    const run = max(0.01, depth / 2 - inset + eave)
+    const run = max(0.01, (hip ? min(width, depth) : depth) / 2 - inset + eave)
 
     roof {}
+    if !open {
+      roof {
+        Position: {0, deck, 0}
+        Roof: {footprint: inset > 0 ? pcg.rect(width - 2 * inset, depth - 2 * inset) : footprint,
+          round: round, segments: 32, form: round ? RoofHip : form, ridge_edge: hip && depth > width ? 1 : 0, pitch: atan2(rise, run), sag: min(sag, height * 0.5),
+          flare: flare ? 1 : 0, overhang: eave, level_eaves: true, thickness: 0.04, columns: hip ? 0 : 14}
+        Rgb: paint(f.roof)
+        const tiles = construction[Construction]
+        Tiles: {pattern: TilesShingle, color: f.roof, accent: f.accent, size: {tiles.tile_width, tiles.tile_height}, jitter: tiles.jitter,
+          lift: 0.065, gap: 0.026, shade: 0.35, accent_chance: 0, base_shade: hip ? 0.74 : 0.72, seed: 47}
+      }
+      RoofTrim trim()
+    }
     Shell: {footprint: footprint, round: round, segments: 32, height: height, roof: open || crowned ? 0 : roof}
     Rgb: paint(rendered ? f.wall : stone ? shade(f.trim, 0.81) : mix(f.frame, f.wall, 0.52))
     if rendered { PbrTextures: {albedo: plaster.image, normal: plaster.normal} }
@@ -1922,17 +1934,19 @@ template Gable : Structure {
           Rotation: {0, face.yaw, 0}
           const bays = max(1, round(length / 1.7))
           const span = length / bays
+          const sagging = !open && !hip && side % 2 == 0 && sag > 0
+          const drop = sagging ? max(0, 0.06 - roof_height(roof, face.position.x, face.position.z)) : 0
           if !rendered {
             sill { Position: {0, 0.105, 0}; Box: {length, 0.16, 0.115}; Rgb: paint(shade(f.frame, 0.84)) }
             const boards = max(2, ceil(height / 0.28))
             const gable = !open && !hip && side % 2 == 1
             const attic = gable ? roof_height(roof, face.position.x, face.position.z) : 0
-            const step = height / boards
+            const step = (height - drop) / boards
             for k in 0..(boards + floor(max(0, attic) / step)) {
               const y = (k + 1) * step
               const half = k < boards ? length / 2 : gable_half(roof, face, y - height)
               "weatherboard_{k}" {
-                Position: {0, (k + 0.5) * height / boards, 0.013}
+                Position: {0, (k + 0.5) * step, 0.013}
                 Rotation: {-0.046, 0, 0}
                 Box: {half * 2, step - 0.016, 0.035}
                 Rgb: paint(mix(f.frame, f.wall, 0.38 + pcg.rand(k + seed, side) * 0.21))
@@ -1971,7 +1985,7 @@ template Gable : Structure {
           }
           for k in 1..(floors + 1) {
             "plate_{k}" {
-              Position: {0, level * k - 0.09, 0}
+              Position: {0, level * k - 0.09 - (k == floors ? drop : 0), 0}
               Box: {length, 0.12, 0.11}
               Rgb: paint(f.frame)
             }
@@ -1980,48 +1994,37 @@ template Gable : Structure {
       }
     }
 
-    if !open {
-      roof {
-        Position: {0, deck, 0}
-        Roof: {footprint: inset > 0 ? pcg.rect(width - 2 * inset, depth - 2 * inset) : footprint,
-          round: round, segments: 32, form: round ? RoofHip : form, ridge_edge: 0, pitch: atan2(rise, run), sag: min(sag, height * 0.5),
-          flare: flare ? 1 : 0, overhang: eave, level_eaves: true, thickness: 0.04, columns: hip ? 0 : 14}
-        Rgb: paint(f.roof)
-        const tiles = construction[Construction]
-        Tiles: {pattern: TilesShingle, color: f.roof, accent: f.accent, size: {tiles.tile_width, tiles.tile_height}, jitter: tiles.jitter,
-          lift: 0.065, gap: 0.026, shade: 0.35, accent_chance: 0, base_shade: hip ? 0.74 : 0.72, seed: 47}
-      }
-      RoofTrim trim()
-    }
     if crowned || open {
       Crown crown()
     }
     if props && hip && (crowned || height > 4.65) && !open {
       peak {
-        Position: {0, deck + rise, 0}
+        Position: {0, deck + roof_height(roof, 0, 0), 0}
         pcg.SocketFrame: {kind: Pennant}
       }
     }
+    const attic = !hip && !open && rise >= 1.5
     if bays && height >= 1.35 {
-      for k in 0..floors {
-        for s in 0..faces {
+      for k in 0..(floors + (attic ? 1 : 0)) {
+        const upper = k == floors
+        for i in 0..(upper ? 2 : faces) {
+          const s = upper ? 1 + 2 * i : i
           const face = pcg.facade(footprint, round, s, 0, 0)
-          const n = max(1, round(face.length / max(0.55, bay_spacing)))
+          const clearance = bay_width + (shutters ? 0.84 : 0.5)
+          const capacity = floor(face.length / clearance)
+          const n = upper ? 1 : max(1, min(capacity, round(face.length / max(0.55, bay_spacing))))
+          const h = upper ? min(1.05, rise * 0.55) : min(window_height, level * 0.8)
           for j in 0..n {
-            const slot = "bay_{k}_{s}_{j}"
+            const slot = upper ? "attic_{s}" : "bay_{k}_{s}_{j}"
             "{slot}" {
-              Window: bay_settings({slot: slot, side: s, u: (j + 0.5) / n, y: level * (k + 0.55), tall: min(window_height, level * 0.8),
-                wide: bay_width, inset: bay_inset, auto: bay_style == 0, style: bay_style == 3 ? ArchPointed : bay_style == 2 ? ArchRound : ArchFlat, bay: true, id: seed * 31 + k * 7 + s * 5 + j}, windows)
+              Window: bay_settings({slot: slot, side: s, u: (j + 0.5) / n, y: upper ? height + 0.18 + h / 2 : level * (k + 0.55), tall: h,
+                wide: upper ? 0.64 : bay_width, inset: bay_inset, auto: bay_style == 0, style: bay_style == 3 ? ArchPointed : bay_style == 2 ? ArchRound : ArchFlat, bay: true, id: seed * 31 + k * 7 + s * 5 + j}, windows)
             }
           }
         }
       }
     }
-    if bays && !round && !hip && !open && rise >= 1.5 {
-      AtticWindow attic_1(side: 1)
-      AtticWindow attic_3(side: 3)
-    }
-    if props && height >= 4.2 && !gallery {
+    if props && height >= 4.2 && !(gallery && hip && !open) {
       for s in 0..faces {
         "banner_{s}" { FreeBanner: {side: s} }
       }
@@ -2297,18 +2300,51 @@ template MillWheel : pcg.Claimed {
   }
 }
 
+struct WheelMount(x: f32, z: f32, yaw: f32, radius: f32, reach: f32)
+
+fn mill_mount(host: entity, river: entity, house: Gable) -> WheelMount {
+  mut best: WheelMount = {}
+  mut score: f32 = 2
+  const count = house.round ? 16 : 4
+  for i in 0..count {
+    const face = pcg.facade(house.footprint, house.round, i, house.round ? i / count : 0.5, 0)
+    const radius = min(1.36, min(house.height * 0.39, (house.round ? house.width : face.length) * 0.28))
+    const room = max(0, face.length / 2 - radius * 1.06 - 0.08)
+    for j in 0..(house.round ? 1 : 5) {
+      const shift = house.round ? 0 : (j - 2) * room / 2
+      const x = face.position.x + cos(face.yaw) * shift
+      const z = face.position.z - sin(face.yaw) * shift
+      const bank = pcg.nearest(River, {x, 0, z}, 0.94, host)
+      const aligned = -bank.normal.x * face.normal.x - bank.normal.z * face.normal.z
+      const reach = max(0.52, bank.distance / max(aligned, 0.75) + 0.46)
+      const cost = reach + abs(shift) * 0.11 + (1 - aligned)
+      if bank.entity == river && aligned > 0.75 && cost < score && radius > 0.36 {
+        const wet = pcg.nearest(River, {x + face.normal.x * reach, 0, z + face.normal.z * reach}, 0.1, host)
+        if wet.entity == river && wet.distance < -0.18 {
+          score = cost
+          best = {x, z, face.yaw, radius, reach}
+        }
+      }
+    }
+  }
+  best
+}
+
 template MillSite : pcg.Crossing {
   const house = host[Gable]
-  const face = pcg.facade(house.footprint, house.round, side, 0.5, 0)
-  const radius = min(1.36, min(house.height * 0.39, face.length * 0.28))
+  const mount = mill_mount(host, other, house)
+  const radius = mount.radius
   const level = box.transform.world(other).position.y + other[TerrainWater].height - box.transform.world(host).position.y
   const center = level + radius * 0.84
-  const reach = max(0.46, gap - width / 2 + 0.32)
-  if radius > 0.36 && center > 0 && center < house.height && reach < 1.6 {
+  if radius > 0 && center > 0 && center < house.height {
+    const yaw = this[Rotation].y
+    const x = mount.x - this[Position].x
+    const z = mount.z - this[Position].z
     mill {
-      Position: {0, center, 0}
+      Position: {cos(yaw) * x - sin(yaw) * z, center, sin(yaw) * x + cos(yaw) * z}
+      Rotation: {0, mount.yaw - yaw, 0}
       pcg.Claim: {group: Facade, size: {2 * radius + 0.1, 2 * radius, 0.8}, priority: 8,
-        emit: MillWheel(radius: radius, offset: reach, speed: 0.45 * cos(angle) / radius, finish: house.finish)}
+        emit: MillWheel(radius: radius, offset: mount.reach, speed: 0.45 * cos(angle + yaw - mount.yaw) / radius, finish: house.finish)}
     }
   }
 }
@@ -2830,12 +2866,33 @@ template Steps : pcg.Crossing {
 }
 
 template Entrance : pcg.Crossing {
+  prop road: bool = true
   const h = host[Gable]
-  if h.height >= 1.35 {
+  if through && h.height >= 1.35 {
+    const face = pcg.facade(h.footprint, h.round, side, 0, 0)
+    const room = h.round ? min(h.width, h.depth) : face.length
+    const wide = min(room - 0.48, (width + 0.22) / max(0.45, abs(sin(angle))))
+    const margin = wide / 2 + 0.24
+    const shift = h.round ? 0 : clamp(station, margin, room - margin) - station
+    const top = min(h.height - 0.34, 2.55)
+    const arch = min(wide / 2, top * 0.4)
+    passage {
+      Position: {shift, -0.05, 0}
+      StoneArch frame(wide: wide, spring: top + 0.05 - arch, rise: arch, thickness: 0.38, finish: h.finish)
+      clearance {
+        Position: {0, top / 2, 0}
+        pcg.Claim: {group: Facade, size: {wide + 0.5, top + 0.5, 0.7}, priority: 12, force: true}
+      }
+      front {
+        Position: {0, top / 2, 0}
+        pcg.Claim: {group: Front, size: {wide + 0.5, top + 0.5, 0.7}, priority: 12, force: true}
+      }
+    }
+  } else if h.height >= 1.35 && road {
     door { RoadDoor: {host: host, other: other, angle: angle, width: width, station: station, side: side,
       ground: ground, water: water, end: end, seed: seed, index: index} }
   } else {
-    if end && h.gallery && h.form == RoofHip && !h.open && h.height + h.grade <= 1.5 {
+    if end && road && h.gallery && h.form == RoofHip && !h.open && h.height + h.grade <= 1.5 {
       stairs {
         Position: {0, ground + (h.height - ground) / 2, 0.5}
         Stairs: {x: width + 0.17, y: h.height - ground, z: 0.99, steps: max(2, ceil((h.height - ground) / 0.18))}
@@ -3034,6 +3091,7 @@ pcg.Rule town {
   rail_joints { pcg.Contact: {from: Fence, to: Fence, meet: 1 | 2 | 4, reach: 0.06, reach_width: 0.5, spacing: 0.32, emit: RailJoint} }
   rail_walls { pcg.Contact: {from: Fence, to: Rampart, meet: 1 | 2 | 4, reach: 0.085, spacing: 0.36, emit: FenceOpening(wall: true)} }
   rail_banks { pcg.Contact: {from: Fence, to: River, meet: 1, spacing: 0.36, emit: FenceOpening} }
+  channels { pcg.Contact: {from: Gable, to: River, meet: 1 | 2, emit: Entrance(road: false)} }
   entrances { pcg.Contact: {from: Gable, to: Road, meet: 1 | 2, reach_width: 0.48, emit: Entrance} }
   road_arches { pcg.Contact: {from: Rampart, to: Road, meet: 1 | 2, spacing: 0.62, emit: WallOpening} }
   water_arches { pcg.Contact: {from: Rampart, to: River, meet: 1, spacing: 0.62, emit: WaterArch} }

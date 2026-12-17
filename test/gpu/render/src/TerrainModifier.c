@@ -519,3 +519,78 @@ void TerrainModifier_region_perimeter_grade(void) {
     test_flt(((const PcgRegion*)ecs_get_id(world, panel, type))->grade, -2);
     ecs_fini(world);
 }
+
+void TerrainModifier_river_uses_cached_heights(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    char *path = box_app_locate("etc/scenes/pcg-medieval/bench-river.flecs");
+    test_assert(path != NULL);
+    ecs_entity_t scene = ecs_script(world, {
+        .entity = ecs_entity(world, {.name = "study"}), .filename = path
+    });
+    ecs_os_free(path);
+    test_assert(ecs_get(world, scene, EcsScript)->error == NULL);
+    ecs_entity_t terrain = ecs_lookup(world, "ground");
+    ecs_entity_t river = ecs_lookup(world, "ground.village.river_1");
+    ecs_entity_t camera = ecs_lookup(world, "camera");
+    ecs_entity_t window = ecs_lookup(world, "window");
+    test_assert(terrain && river && camera && window);
+    ecs_set(world, window, Surface, {.width = 256, .height = 144, .resolution_scale = 1});
+
+    box_render_gpu_stats_t stats[5] = {0};
+    int32_t reshapes[5] = {0};
+    for (int phase = 0; phase < 5; phase ++) {
+        if (phase == 3) {
+            TerrainModifier *cut = ecs_get_mut(world, river, TerrainModifier);
+            test_assert(cut != NULL);
+            cut->strength = 0.5f;
+            ecs_modified(world, river, TerrainModifier);
+        }
+
+        int frames = phase == 0 ? 220 : phase == 3 ? 60 : 16;
+        for (int i = 0; i < frames; i ++) {
+            if (phase == 2) {
+                ecs_get_mut(world, camera, Camera)->ortho_height = 108 - i * 2;
+                ecs_modified(world, camera, Camera);
+                ecs_get_mut(world, camera, Position)->x += 0.25;
+                ecs_modified(world, camera, Position);
+            }
+
+            ecs_progress(world, 1.0f / 60.0f);
+            box_render_sync(world);
+        }
+
+        int32_t count = 0;
+        box_terrain_tile_t *const *tiles = box_terrain_tiles(world, terrain, &count);
+        test_assert(count > 0);
+        for (int i = 0; i < count; i ++) {
+            reshapes[phase] += tiles[i]->reshapes;
+        }
+
+        test_bool(box_render_gpu_stats(world, &stats[phase]), true);
+        test_int(stats[phase].count.errors, 0);
+        printf("phase %d: %d tiles, %d reshapes, %lld dispatches, %lld scans\n",
+            phase, count, reshapes[phase], (long long)stats[phase].count.texture_graph_dispatches,
+            (long long)stats[phase].count.terrain_height_scans);
+    }
+
+    test_assert(stats[0].count.texture_graph_dispatches > 0);
+    for (int i = 1; i < 5; i ++) {
+        const box_render_gpu_counters_t *prev = &stats[i - 1].count;
+        const box_render_gpu_counters_t *now = &stats[i].count;
+        if (i == 3) {
+            test_assert(reshapes[i] > reshapes[i - 1]);
+            test_assert(now->texture_graph_dispatches > prev->texture_graph_dispatches);
+        } else {
+            test_int(reshapes[i], reshapes[i - 1]);
+            test_int(now->texture_graph_dispatches, prev->texture_graph_dispatches);
+            test_int(now->terrain_height_scans, prev->terrain_height_scans);
+        }
+    }
+    ecs_fini(world);
+}

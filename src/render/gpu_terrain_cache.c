@@ -1240,7 +1240,7 @@ static void box_gpu_terrain_cache_upload(
     u.params[3] = (float)c->levels;
     u.layout[0] = BOX_GPU_TERRAIN_PAGE_BORDER;
     u.layout[1] = BOX_GPU_TERRAIN_POOL_COLUMNS;
-    u.layout[2] = (uint32_t)ready;
+    u.layout[2] = c->direct ? 2u : (uint32_t)ready;
     u.layout[3] = c->codec == BOX_RENDER_CODEC_ASTC ? 1u : 0u;
     u.wind[0] = c->wind_dir[0];
     u.wind[1] = c->wind_dir[1];
@@ -1526,14 +1526,6 @@ static int32_t box_gpu_terrain_cache_take(
     int32_t *missing)
 {
     int32_t i, taken = 0;
-    for (i = 0; i < wanted; i ++) {
-        ecs_map_val_t *e = ecs_map_get(&c->lookup,
-            box_gpu_terrain_page_key(pages[i].level, pages[i].x, pages[i].z));
-        if (e) {
-            c->pool[*e - 1].used = frame;
-        }
-    }
-
     for (i = 0; i < wanted && taken < budget; i ++) {
         uint64_t key = box_gpu_terrain_page_key(pages[i].level, pages[i].x, pages[i].z);
         if (ecs_map_get(&c->lookup, key)) {
@@ -1593,6 +1585,15 @@ static void box_gpu_terrain_cache_run(
     int32_t count = ecs_vec_count(&job->tiles), i, missing = 0, budget, taken = 0;
     uint32_t version = c->version, codec = box_render_texture_codec_select(
         gpu->options.palette_codec, gpu->texture_bc, gpu->texture_astc);
+    if (c->direct) {
+        if (c->entries) {
+            box_gpu_terrain_cache_clear(gpu, c);
+        }
+
+        c->ready = true;
+        goto done;
+    }
+
     float bounds[4] = { 1e30f, 1e30f, -1e30f, -1e30f };
     box_gpu_terrain_want_t w = { .cache = c, .tiles = tiles, .tile_count = count };
     for (i = 0; i < count; i ++) {
@@ -1643,7 +1644,25 @@ static void box_gpu_terrain_cache_run(
 
     const box_gpu_terrain_want_page_t *pages = ecs_vec_first(&w.pages);
     int32_t wanted = ecs_vec_count(&w.pages);
-    box_gpu_terrain_cache_fit(gpu, encoder, c, wanted);
+    for (i = 0; i < wanted; i ++) {
+        ecs_map_val_t *e = ecs_map_get(&c->lookup,
+            box_gpu_terrain_page_key(pages[i].level, pages[i].x, pages[i].z));
+        if (e) {
+            c->pool[*e - 1].used = packet->frame;
+        }
+    }
+
+    int32_t working_set = wanted;
+    for (i = 0; i < c->capacity; i ++) {
+        const box_gpu_terrain_page_t *page = &c->pool[i];
+        if (page->baked && page->used < packet->frame &&
+            page->used >= packet->frame - BOX_GPU_TERRAIN_POOL_SHRINK)
+        {
+            working_set ++;
+        }
+    }
+
+    box_gpu_terrain_cache_fit(gpu, encoder, c, working_set);
     for (i = 0; i < c->capacity; i ++) {
         box_gpu_terrain_page_t *page = &c->pool[i];
         if (page->fading && page->baked && c->now - page->born >= BOX_GPU_TERRAIN_FADE) {
@@ -1699,9 +1718,6 @@ static void box_gpu_terrain_cache_run(
 
     ecs_os_free(list);
     ecs_vec_fini_t(NULL, &w.pages, box_gpu_terrain_want_page_t);
-    box_gpu_terrain_cache_wind(gpu, encoder, packet, job, group, view_offset);
-    box_gpu_terrain_cache_upload(gpu, encoder, g, packet->anisotropy);
-    c->frame = packet->frame;
     c->view = slot;
     c->batch = job->rep->batch;
     c->mesh = job->rep->mesh;
@@ -1714,6 +1730,10 @@ static void box_gpu_terrain_cache_run(
         gpu->terrain->caches[gpu->terrain->cache_count ++] = c;
     }
 
+done:
+    c->frame = packet->frame;
+    box_gpu_terrain_cache_wind(gpu, encoder, packet, job, group, view_offset);
+    box_gpu_terrain_cache_upload(gpu, encoder, g, packet->anisotropy);
     if (c->version != version) {
         box_gpu_blend_group_rebind(gpu, g);
     }
@@ -1799,6 +1819,8 @@ static box_gpu_terrain_cache_job_t* box_gpu_terrain_cache_job(
         ecs_map_init(&g->cache->lookup, NULL);
     }
 
+    g->cache->direct = g->blend.count == 1 && !g->blend.materials[0].flags &&
+        !g->blend.materials[0].variation && g->blend.layers[0][BOX_RENDER_BLEND_ALBEDO];
     result = &jobs[(*count) ++];
     *result = (box_gpu_terrain_cache_job_t){
         .group = g,
@@ -1864,8 +1886,8 @@ void box_gpu_terrain_cache_update(
 
         box_gpu_terrain_cache_job_t *job = box_gpu_terrain_cache_job(gpu, packet, k, list,
             &jobs, bases);
-        if (!job || job->index->terrain != ecs_vec_get_t(&packet->terrain_indices,
-            box_render_terrain_index_t, k->index)->terrain)
+        if (!job || job->group->cache->direct || job->index->terrain !=
+            ecs_vec_get_t(&packet->terrain_indices, box_render_terrain_index_t, k->index)->terrain)
         {
             continue;
         }
@@ -1908,7 +1930,7 @@ void box_gpu_terrain_cache_update(
     }
 
     for (i = 0; i < jobs; i ++) {
-        if (ecs_vec_count(&list[i].tiles)) {
+        if (list[i].group->cache->direct || ecs_vec_count(&list[i].tiles)) {
             box_gpu_terrain_cache_run(gpu, encoder, packet, v, &list[i], group, slot, size);
         }
 

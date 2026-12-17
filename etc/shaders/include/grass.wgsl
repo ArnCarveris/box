@@ -15,6 +15,7 @@
 #pragma once
 
 #include "grass_wind.wgsl"
+#include "grass_field.wgsl"
 #include "math.wgsl"
 
 // Levels of detail (BOX_GRASS_LODS)
@@ -186,20 +187,29 @@ fn grass_size(b: GrassBlade, d: f32) -> GrassSized {
     }
 
     out.lod = select(select(2u, 1u, d < grass_frame.lod.y), 0u, d < grass_frame.lod.x);
-    let t = grass_thin_from(d, grass_frame.lod.z);
+    let footprint = select(0.0, grass_pixel(d), grass_config.lod.z > 0.0);
+    let pixels = grass_config.blade.y / max(footprint, 1e-6);
+    out.lod = max(out.lod, select(select(0u, 1u, pixels < 16.0), 2u, pixels < 8.0));
+    let field = grass_field_fade(grass_config.blade.y, grass_config.lod.z, footprint);
+    if (field > 0.0) {
+        out.lod = max(out.lod, select(1u, 2u, field > 0.25));
+    }
+    let thinning = grass_thin_from(d, grass_frame.lod.z);
+    let t = max(thinning, max(grass_thin_from(16.0, pixels), field * 3.0));
     var keep = 1.0 - smoothstep(grass_frame.lod.w, grass_frame.camera.w, d);
     if (b.level < GRASS_THIN_LEVELS) {
         keep *= clamp((f32(b.level) + 1.0 - t) * 2.0, 0.0, 1.0);
     }
 
-    var width = b.width * min(exp2(2.0 * t), GRASS_WIDEN_MAX);
+    let widen = max(thinning, min(t, 1.0));
+    var width = b.width * min(exp2(2.0 * widen), GRASS_WIDEN_MAX);
     let pixel = GRASS_MIN_PIXELS * grass_pixel(d);
     if (width < pixel) {
         keep *= saturate((width / pixel - b.share) * 8.0);
         width = pixel;
     }
 
-    out.height = b.height * keep;
+    out.height = b.height * keep * (1.0 - field);
     out.width = width;
     out.keep = out.height >= 0.05 * grass_config.blade.x;
     return out;

@@ -66,12 +66,34 @@ done
 
 The Marches repeats 16 block designs. Each block contains instances of the kit's building templates. The `Skyline` template uses a shared shell and roof for distant buildings. The street and close views use the detailed `Gable` template in nearby blocks. As the camera moves, the detailed blocks follow its position and viewing direction.
 
+## Editor benchmarks
+
+[Empty board](bench-empty.flecs) sets the land width to 128 m and zooms out to the maximum orthographic height of 110 m. [Single river](bench-river.flecs) adds a 25 m diagonal channel on a board of the same size, viewed from above. [Forest zoom](bench-forest.flecs) repeatedly zooms between 6 and 22 m over a 39 × 29 m forest. This crosses both vegetation detail thresholds with tilt shift off.
+
+Run each release benchmark for 600 measured frames at 3840 × 2160. Check the **Frame** row for the 99th percentile and maximum in milliseconds. The empty board and single river targets are under 8.3 ms per frame. The interactive editor caps the frame rate at 60 FPS.
+
+```sh
+for scene in bench-empty bench-river bench-forest; do
+  bake3 run apps/boxrun --local-env --cfg release -- --headless --benchmark "etc/scenes/pcg-medieval/$scene.flecs"
+done
+```
+
+Flat tiles use a smaller grid while the river channel keeps its detailed grid. The editor sets `Grass.field_pixels` to 15. As the tallest blades shrink from 27 to 15 pixels, the terrain shader gradually takes over drawing the grass. Setting the threshold to zero disables this transition.
+
+The river test checks that idle frames, panning and zooming reuse the cached heights. It changes the strength of the cut and checks that the terrain updates and then settles again.
+
+```sh
+BOX_HEADLESS_ONLY=1 bake3 run test/gpu/render --local-env -- TerrainModifier.river_uses_cached_heights
+```
+
 ## Editing
 
 - Click **Clear scene** in the history section to remove all editable objects and their attachments. The base terrain and lighting stay in place. Click **Undo** to restore everything in one step.
 - Open **World** on the top toolbar to change the time of day, season and terrain size. The time slider displays local solar time. Terrain size preserves the board’s aspect ratio and accommodates its placed objects.
 - Select an object to open the floating inspector. Click empty ground or press Escape to dismiss it. On smaller screens, scroll the build menu and inspector to reach the remaining controls.
-- In the building inspector, **Footprint** controls width, depth, height, elevation, rotation and round walls. **Roof** sets the form, rise, sag and flare. **Material** pairs a wall finish with a palette. Wood, plaster, ashlar, rubble and brick continue up the gable ends. **Decorations** controls props, galleries, bay windows and bay style. Select an individual bay to override its settings.
+- In the building inspector, **Footprint** controls width, depth, height, elevation, rotation and round walls. **Roof** sets the form, rise, sag and flare. **Material** pairs a wall finish with a palette. Wood, plaster, ashlar, rubble and brick continue up the gable ends. **Decorations** has separate switches for **Shutters**, **Planters** and exterior **Props**. **Gallery** appears on buildings with hip or conical roofs. Select any bay window, including the one in a gable end, to override its settings.
+- Drag a chimney to any of the four edges of a rectangular roof to extend the stack down the outside wall.
+- Draw a path or river through a house to cut arched openings where it enters and leaves. End a path at the wall to create a door. Run a river alongside a house to place a millwheel where the paddles can reach the water.
 - Place a forest, vegetation, farm or flower plot, then set its width, depth, rotation, density and oval or rectangular footprint. Plots can extend past the map edges. **Edge falloff (m)** is the distance inside the perimeter over which planting thins. Zero keeps density uniform to the edge. Overlapping plots each contribute plants.
 - Choose **Subtract** and place the red outline over a clearing. **Clear from plots** chooses the source plots and **Species to remove** chooses the plants. Both lists start fully checked. Uncheck anything you want to preserve. Click the cleared ground to select the outline again. Moving or deleting the outline restores the original planting. The soil stays in place.
 - Use the **Species** checkboxes to choose which assets a plot can grow. Click **Mix** to cycle among three plant communities for each plot type. **New planting pattern** changes the seed. Forests combine trees with holly, hazel, bracken, fallen logs, stumps and fungi. Heath, flowering scrub and prairie have different proportions of heather, flowering broom, sage and seed heads. Foxgloves grow where woods meet open vegetation or flowers. Crop rows thin in shade, and heavy woodland growth gives way at cultivated plots. **Row spacing** and the plot rotation control the farm layout.
@@ -80,7 +102,7 @@ The Marches repeats 16 block designs. Each block contains instances of the kit's
 - Choose **Move**, **Rotate** or **Scale** before or after picking an object. The tool stays active when you select another object. Dragging stops at the map edge without resizing the selection. **Erase** removes the object you click. Drag a colored axis to constrain movement or scaling, the center square for uniform scale, or the ring for rotation. Hold Shift to rotate in 15° increments. Q and E turn the selection by 5°.
 - With **Select**, click a wall face, fence, path or river to edit its spline. The transform tools act on the entire spline. Drag a handle to reshape it. Choose Straight or Curved for the segment leading to a selected point. Double-click the guide to insert a point, or choose Insert point and click once. Shift-drag a wall or fence handle to set its height. Use default clears that point's override and Flatten all clears every override.
 - Drag a square endpoint onto the opposite endpoint to close a loop with at least three distinct points. You can also finish drawing at the starting point. Toggle Closed loop to reopen it.
-- Right drag to orbit, middle drag or Shift and right drag to pan, and scroll to zoom. O changes projection. The top toolbar switches between orthographic, perspective and first-person views. In first person, walk with WASD and right-drag to look around. Toggle tilt shift there, or open World for lighting and terrain controls. Escape returns to selection.
+- Right drag to orbit, middle drag or Shift and right drag to pan, and scroll to zoom. O changes projection. The top toolbar switches between orthographic, perspective and first-person views. In first person, walk with WASD and right-drag to look around. Toggle tilt shift there, or open World for lighting and terrain controls. Above a vertical span of 55 m, both camera modes use simpler shadows and skip ambient occlusion, tilt shift, bloom and antialiasing. Perspective estimates the span from camera height and field of view. Escape returns to selection.
 - Click a spline handle and press Delete or Backspace to remove that point. The next point stays selected, or the preceding one if you removed the last point. A spline keeps at least two points. With no handle selected, Delete removes the whole object and its attachments.
 - Choose **Door** and click where a road passes through a fence or wall. Fences get timber gates. Walls get gates or fitted doors according to their height. Use **Erase** on the gate to reopen the crossing. The door follows the crossing as you edit the road. Low walls leave road and river crossings open. Click a generated house door to set its width, inset and arch independently. Select a path to switch between Earth, Granite setts and Sandstone. Bridges follow the selected surface.
 - While dragging a path, follow its highlighted centerline and point handles. The terrain and crossing rules apply to the provisional path as you draw.

@@ -28,7 +28,7 @@ typedef struct box_draw_placed_tile_t {
     uint64_t generation;       /**< Generation of the records the slots were written for */
     uint64_t shown_revision;   /**< Revision of the records that draw the slots are of */
     uint64_t looks;            /**< Hash of the looks the slots were written with */
-    uint64_t parts;            /**< Hash of the keys and shading of the parts and cards the
+    ecs_vec_t parts;           /**< Hash of the keys and shading of the parts and cards the
                                 *   slots were written with */
     uint64_t found;            /**< placed_revision of the draws parts was hashed at */
     int64_t tick;              /**< Update the tile was last in the rings in */
@@ -116,6 +116,7 @@ void box_draws_placed_observers(
 static void box_draws_placed_tile_free(
     box_draw_placed_tile_t *t)
 {
+    ecs_vec_fini_t(NULL, &t->parts, uint64_t);
     ecs_vec_fini_t(NULL, &t->first, int32_t);
     ecs_vec_fini_t(NULL, &t->handles, int32_t);
     ecs_os_free(t);
@@ -303,25 +304,29 @@ done:
  * @param v The records of the tile
  * @return The hash
  */
-static uint64_t box_draws_placed_parts_hash(
+static ecs_vec_t box_draws_placed_parts_hash(
     ecs_world_t *world,
     box_render_draws_t *d,
     const box_pcg_visual_t *v)
 {
-    uint64_t result = BOX_HASH_SEED;
+    ecs_vec_t result;
+    ecs_vec_init_t(NULL, &result, uint64_t, v->item_count);
     int32_t i, k;
     for (i = 0; i < v->item_count; i ++) {
         const box_pcg_look_t *l = &v->items[i];
+        uint64_t hash = BOX_HASH_SEED;
         for (k = 0; k < l->parts; k ++) {
             uint64_t h = box_draws_placed_part(world, d, v->parts[l->part + k].entity, v->area,
                 l->impostor)->hash;
-            result = box_hash_bytes(result, &h, ECS_SIZEOF(uint64_t));
+            hash = box_hash_bytes(hash, &h, ECS_SIZEOF(uint64_t));
         }
 
         if (l->parts && l->impostor) {
             uint64_t h = box_draws_placed_part(world, d, 0, v->area, l->impostor)->hash;
-            result = box_hash_bytes(result, &h, ECS_SIZEOF(uint64_t));
+            hash = box_hash_bytes(hash, &h, ECS_SIZEOF(uint64_t));
         }
+
+        *ecs_vec_append_t(NULL, &result, uint64_t) = hash;
     }
 
     return result;
@@ -423,7 +428,8 @@ static void box_draws_placed_show(
     int32_t i)
 {
     const uint32_t *r = &v->records[i * BOX_PCG_RECORD_WORDS];
-    int32_t item = (int32_t)r[BOX_PCG_REC_ITEM], k, first = ecs_vec_count(&t->handles);
+    int32_t item = (int32_t)r[BOX_PCG_REC_ITEM], k;
+    int32_t first = *ecs_vec_get_t(&t->first, int32_t, i);
     const box_pcg_look_t *l = item >= 0 && item < v->item_count ? &v->items[item] : NULL;
     WorldTransform transform;
     float f[7];
@@ -431,6 +437,12 @@ static void box_draws_placed_show(
         goto done;
     }
 
+    if (first < 0) {
+        first = ecs_vec_count(&t->handles);
+        ecs_vec_set_count_t(NULL, &t->handles, int32_t, first + l->parts + (l->impostor != 0));
+    }
+
+    int32_t *handles = ecs_vec_first_t(&t->handles, int32_t) + first;
     ecs_os_memcpy_n(f, r, float, 7);
     Scale scale = { f[6], f[6], f[6] };
     uint64_t id = box_pcg_id_value((box_pcg_id_t){ r[BOX_PCG_REC_ID], r[BOX_PCG_REC_ID + 1] });
@@ -450,14 +462,14 @@ static void box_draws_placed_show(
         const box_pcg_part_t *part = &v->parts[l->part + k];
         const box_draw_placed_part_t *pp = box_draws_placed_part(world, d, part->entity,
             v->area, l->impostor);
-        *ecs_vec_append_t(NULL, &t->handles, int32_t) = box_draws_placed_add(world, d, pp,
+        handles[k] = box_draws_placed_add(world, d, pp,
             part->entity, &transform, &part->local);
     }
 
     if (l->impostor) {
         const box_draw_placed_part_t *card = box_draws_placed_part(world, d, 0, v->area,
             l->impostor);
-        *ecs_vec_append_t(NULL, &t->handles, int32_t) = box_draws_placed_add(world, d, card,
+        handles[k] = box_draws_placed_add(world, d, card,
             l->impostor, &transform, NULL);
     }
 
@@ -533,15 +545,23 @@ static void box_draws_placed_sync(
     const box_pcg_visual_t *v)
 {
     int32_t i;
-    uint64_t parts = t->parts;
-    if (t->found != d->placed_found || t->looks != v->looks || !t->found) {
-        parts = box_draws_placed_parts_hash(world, d, v);
+    bool rebuild = t->generation != v->generation || t->looks != v->looks ||
+        ecs_vec_count(&t->first) != v->count || ecs_vec_count(&t->parts) != v->item_count;
+    bool changed = false;
+    ecs_vec_t previous;
+    if (rebuild || t->found != d->placed_found || !t->found) {
+        previous = t->parts;
+        t->parts = box_draws_placed_parts_hash(world, d, v);
+        changed = !rebuild && v->item_count && memcmp(
+            ecs_vec_first(&previous), ecs_vec_first(&t->parts), sizeof(uint64_t) * v->item_count);
+        if (!changed) {
+            ecs_vec_fini_t(NULL, &previous, uint64_t);
+        }
+
         t->found = d->placed_found;
     }
 
-    bool rebuild = t->generation != v->generation || t->looks != v->looks ||
-        t->parts != parts || ecs_vec_count(&t->first) != v->count;
-    if (!rebuild && t->shown_revision == v->shown_revision) {
+    if (!rebuild && !changed && t->shown_revision == v->shown_revision) {
         goto done;
     }
 
@@ -554,7 +574,21 @@ static void box_draws_placed_sync(
     }
 
     for (i = 0; i < v->count; i ++) {
-        bool drawn = *ecs_vec_get_t(&t->first, int32_t, i) >= 0;
+        int32_t *first = ecs_vec_get_t(&t->first, int32_t, i);
+        bool drawn = *first >= 0;
+        if (drawn && changed && v->shown[i]) {
+            uint32_t item = v->records[i * BOX_PCG_RECORD_WORDS + BOX_PCG_REC_ITEM];
+            if (item < (uint32_t)v->item_count &&
+                *ecs_vec_get_t(&previous, uint64_t, item) !=
+                *ecs_vec_get_t(&t->parts, uint64_t, item))
+            {
+                int32_t offset = *first;
+                box_draws_placed_hide(world, d, t, v, i);
+                *first = offset;
+                drawn = false;
+            }
+        }
+
         if (v->shown[i] && !drawn) {
             box_draws_placed_show(world, d, t, v, i);
         } else if (!v->shown[i] && drawn) {
@@ -565,7 +599,10 @@ static void box_draws_placed_sync(
     t->generation = v->generation;
     t->shown_revision = v->shown_revision;
     t->looks = v->looks;
-    t->parts = parts;
+    if (changed) {
+        ecs_vec_fini_t(NULL, &previous, uint64_t);
+    }
+
 done:
     return;
 }
@@ -597,6 +634,7 @@ void box_draws_placed_update(
             t = ecs_os_calloc_t(box_draw_placed_tile_t);
             t->area = v[i].area;
             t->tile = v[i].tile;
+            ecs_vec_init_t(NULL, &t->parts, uint64_t, 0);
             ecs_vec_init_t(NULL, &t->first, int32_t, 0);
             ecs_vec_init_t(NULL, &t->handles, int32_t, 0);
             ecs_map_insert_ptr(&d->placed_tiles, key, t);

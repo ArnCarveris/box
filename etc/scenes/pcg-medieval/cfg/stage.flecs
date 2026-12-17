@@ -86,13 +86,16 @@ view {
   edge { Vignette: {intensity: 0.22, radius: 0.78, smoothness: 0.55} }
   const day = sun[TimeOfDayStatus].daylight
   const bg = sun[LightPalette].backdrop
+  const lens = camera[Camera]
+  const span = lens.ortho ? lens.ortho_height : 2 * camera[Position].y * tan(lens.fov * PI / 360)
+  const overview = span > 55
   View: {
     camera: camera,
     clear: {enabled: true, color: {
       27 + (bg.r - 27) * day, 37 + (bg.g - 37) * day, 61 + (bg.b - 61) * day, 255
     }},
-    shadows: {enabled: true, cascades: 2, resolution: 2048, max_distance: 105, split_lambda: 0.08, filter_size: 5},
-    effects: [{effect: view.contact}, {effect: focus}, {effect: bloom}, {effect: grade}, {effect: edge}, {effect: view.aa}]
+    shadows: {enabled: true, cascades: 2, resolution: 2048, max_distance: 105, split_lambda: 0.08, filter_size: overview ? 1 : 5},
+    effects: [{effect: view.contact, enabled: !overview}, {effect: focus, enabled: !overview && worldSettings[WorldSettings].dof}, {effect: bloom, enabled: !overview}, {effect: grade}, {effect: edge}, {effect: view.aa, enabled: !overview}]
   }
 }
 
@@ -101,7 +104,7 @@ grassSurface {
   tone { nodes.Ramp: {input: tufts, keys: [{0.18, {158, 167, 94}}, {0.82, {196, 199, 123}}]} }
   image { Graph: {output: tone, width: 128} }
   PbrTextures: {albedo: image}
-  TerrainMaterial: {size: 5, sharpness: 1}
+  TerrainMaterial: {size: 5, sharpness: 1, variation: {tiling: 0, rotation: 0, macro: 0}}
 }
 template LaneSurface {
   prop paved: bool = false
@@ -146,7 +149,7 @@ field {
   Grass: {
     terrain: ground, materials: [{grassSurface, 1}], density: 106, min_height: 0.07, max_height: 0.24,
     min_width: 0.015, max_width: 0.032, base_color: {125, 138, 71}, tip_color: {194, 199, 113},
-    clump_size: 0.8, clump_follow: 0.72, variation: 0.72, lod: [76, 92, 108], seed: 23
+    clump_size: 0.8, clump_follow: 0.72, variation: 0.72, lod: [76, 92, 108], field_pixels: 15, seed: 23
   }
 }
 

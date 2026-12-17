@@ -27,6 +27,7 @@ typedef struct box_gpu_batch_pipelines_t {
  * are resolved once per packet after the instance pages were written, the binding on first use
  * after the resources of the packet were applied. */
 typedef struct box_gpu_batch_t {
+    box_gpu_mesh_t *geometry;
     box_gpu_mesh_t *mesh;           /**< Mesh of the batch, NULL when the backend has none */
     box_gpu_buffer_t *page;         /**< Transform stream of its instance page, NULL when the
                                      *   page is missing or not a storage buffer */

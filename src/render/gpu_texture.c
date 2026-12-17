@@ -16,6 +16,7 @@
 #include "gpu_material.h"
 #include "gpu_texture.h"
 #include "gpu_texture_graph.h"
+#include "gpu_terrain.h"
 #include <stddef.h>
 
 #ifdef BOX_RENDER_WGPU
@@ -636,6 +637,7 @@ void box_gpu_texture_apply(
     uint32_t handle,
     const box_render_texture_desc_t *desc)
 {
+    box_gpu_terrain_input_changed(gpu, handle);
     if (op == BOX_RENDER_UPDATE && desc) {
         box_gpu_texture_update(gpu, handle, (const box_render_texture_region_t*)desc);
         goto done;
@@ -699,6 +701,7 @@ box_gpu_texture_t* box_gpu_texture_output(
         goto done;
     }
 
+    box_gpu_terrain_input_changed(gpu, handle);
     box_gpu_materials_forget(gpu, handle);
     if (result) {
         space = result->space;
@@ -735,6 +738,7 @@ void box_gpu_texture_output_written(
         goto done;
     }
 
+    box_gpu_terrain_input_changed(gpu, handle);
     tex->serial = ++ gpu->texture_serial;
     if (tex->mips == 1 || !tex->mipped) {
         goto done;
