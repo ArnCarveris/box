@@ -25,7 +25,9 @@
 static bool box_gpu_shadow_base(
     uint32_t key)
 {
-    return !(key & ~(BOX_GPU_SHADOW_CUTOUT | BOX_GPU_SHADOW_POINT));
+    uint32_t mode = key & ~BOX_GPU_SHADOW_CUTOUT;
+
+    return mode == 0 || mode == BOX_GPU_SHADOW_POINT || mode == BOX_GPU_SHADOW_POOLED;
 }
 
 /** Release the shadow pipelines made on first use of the cascades or the point light octants.
@@ -50,7 +52,7 @@ void box_gpu_shadow_pipelines_fini(
 {
     box_gpu_shadows_t *s = gpu->shadows;
     box_gpu_pipelines_release(s->pipelines, BOX_GPU_SHADOW_KEYS);
-    box_gpu_pipelines_release(s->next, 4);
+    box_gpu_pipelines_release(s->next, BOX_GPU_SHADOW_BASE_COUNT);
     box_gpu_pipelines_release(s->point_next, 2);
     box_gpu_pipelines_release(&s->clear, 1);
     box_gpu_pipelines_release(&s->restore, 1);
@@ -285,18 +287,23 @@ WGPURenderPipeline box_gpu_shadow_pipeline(
     }
 
     if (sh->requested != s->revision) {
-        box_gpu_pipelines_release(sh->next, 4);
+        box_gpu_pipelines_release(sh->next, BOX_GPU_SHADOW_BASE_COUNT);
         sh->requested = s->revision;
         sh->next[0] = box_gpu_shadow_create(gpu, s->module, 0, false);
         sh->next[1] = box_gpu_shadow_create(gpu, s->module, BOX_GPU_SHADOW_CUTOUT, false);
         sh->next[2] = box_gpu_shadow_clear_create(gpu, s->module);
         sh->next[3] = box_gpu_shadow_restore_create(gpu, s->module);
+        sh->next[4] = box_gpu_shadow_create(gpu, s->module, BOX_GPU_SHADOW_POOLED, false);
+        sh->next[5] = box_gpu_shadow_create(gpu, s->module,
+            BOX_GPU_SHADOW_POOLED | BOX_GPU_SHADOW_CUTOUT, false);
     }
 
-    box_gpu_pipeline_t **current[4] = {
-        &sh->pipelines[0], &sh->pipelines[BOX_GPU_SHADOW_CUTOUT], &sh->clear, &sh->restore
+    box_gpu_pipeline_t **current[BOX_GPU_SHADOW_BASE_COUNT] = {
+        &sh->pipelines[0], &sh->pipelines[BOX_GPU_SHADOW_CUTOUT], &sh->clear, &sh->restore,
+        &sh->pipelines[BOX_GPU_SHADOW_POOLED],
+        &sh->pipelines[BOX_GPU_SHADOW_POOLED | BOX_GPU_SHADOW_CUTOUT]
     };
-    if (sh->next[0] && box_gpu_pipelines_swap(current, sh->next, 4)) {
+    if (sh->next[0] && box_gpu_pipelines_swap(current, sh->next, BOX_GPU_SHADOW_BASE_COUNT)) {
         box_gpu_shadow_variants_release(gpu, false);
         sh->revision = sh->requested;
     }

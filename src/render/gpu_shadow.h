@@ -62,6 +62,8 @@
  * surface, data and alpha tested variants) */
 #define BOX_GPU_SHADOW_POOLED (1u << 8)
 
+#define BOX_GPU_SHADOW_BASE_COUNT (6)
+
 /** Shadow pipeline keys */
 #define BOX_GPU_SHADOW_KEYS (512)
 
@@ -261,8 +263,7 @@ typedef struct box_gpu_shadows_t {
                                      *   of each key: the plain and alpha tested ones of the
                                      *   cascades and of the point light octants once they exist,
                                      *   the others made on first use by box_gpu_shadow_variant */
-    box_gpu_pipeline_t *next[4];    /**< Held entries of the plain, alpha tested, clear and
-                                     *   restore pipelines being created, else NULL */
+    box_gpu_pipeline_t *next[BOX_GPU_SHADOW_BASE_COUNT];
     box_gpu_pipeline_t *point_next[2]; /**< Held entries of the plain and alpha tested point
                                      *   light pipelines of the requested variant while they are
                                      *   created, else NULL */
