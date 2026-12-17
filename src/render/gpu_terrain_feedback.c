@@ -9,7 +9,6 @@
 #include "gpu_forward.h"
 #include "gpu_material.h"
 #include "gpu_terrain.h"
-#include "../app/load.h"
 
 #ifdef BOX_RENDER_WGPU
 
@@ -28,21 +27,13 @@ void box_gpu_terrain_feedback_read(
         }
 
         const void *mapped = box_gpu_readback_poll(gpu, &f->copy);
-#ifndef __EMSCRIPTEN__
-        while (!mapped && !packet->spread && (f->copy.state == BOX_GPU_READBACK_COPIED ||
-            f->copy.state == BOX_GPU_READBACK_MAPPING))
-        {
-            int32_t prev = box_load_wait();
-            wgpuDevicePoll(gpu->device, true, NULL);
-            box_load_resume(prev);
-            mapped = box_gpu_readback_poll(gpu, &f->copy);
-        }
-#endif
         if (!mapped) {
             continue;
         }
 
-        if (f->epoch != c->epoch || (latest && latest->copy.frame > f->copy.frame)) {
+        if (f->epoch != c->epoch || f->copy.frame <= c->requested_frame ||
+            (latest && latest->copy.frame > f->copy.frame))
+        {
             box_gpu_readback_free(&f->copy);
             continue;
         }
@@ -59,6 +50,7 @@ void box_gpu_terrain_feedback_read(
         goto done;
     }
 
+    c->requested_frame = latest->copy.frame;
     c->requested_bias = latest->bias;
     c->requested_count = 0;
     for (w = 0; w < BOX_GPU_TERRAIN_FEEDBACK_WORDS; w ++) {

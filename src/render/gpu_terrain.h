@@ -246,6 +246,7 @@ typedef struct box_gpu_terrain_cache_t {
     box_gpu_terrain_feedback_t feedbacks[BOX_GPU_TERRAIN_FEEDBACKS]; /**< Read backs of it */
     int32_t *requested;     /**< Level, column and row of each page the last read back wanted */
     int32_t requested_count; /**< Pages in requested */
+    int64_t requested_frame;
     float requested_bias;
     int32_t requested_size; /**< Pages requested holds */
     uint32_t epoch;         /**< Starts of the cache, a read back of another start is dropped */

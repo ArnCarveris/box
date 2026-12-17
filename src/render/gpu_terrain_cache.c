@@ -315,6 +315,7 @@ static void box_gpu_terrain_cache_clear(
     c->free_count = 0;
     c->levels = 0;
     c->bias = 0.0f;
+    c->requested_frame = -1;
     c->requested_bias = 0.0f;
     c->dirty = 0;
     ecs_map_clear(&c->lookup);
@@ -1627,6 +1628,7 @@ static void box_gpu_terrain_cache_run(
     box_gpu_terrain_cache_changes(c, tiles, count);
     box_gpu_terrain_feedback_read(gpu, c, packet);
     if (!ecs_vec_count(&job->slots)) {
+        c->requested_frame = packet->frame;
         c->requested_count = 0;
     }
 
