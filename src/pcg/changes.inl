@@ -88,6 +88,9 @@ static void pcg_changed(ecs_iter_t *it)
         } else {
             pcg_track_parents(it->world, s, e);
         }
+        if (id == ecs_id(PcgClear) && it->event == EcsOnRemove) {
+            ecs_map_remove(&s->blocked, e);
+        }
         ecs_map_ensure(&s->pending, e);
     }
 }
@@ -126,6 +129,7 @@ static void pcg_changes_free(void *ctx)
     pcg_extents_clear(&s->claims);
     ecs_map_fini(&s->claims);
     ecs_map_fini(&s->renewed);
+    ecs_map_fini(&s->blocked);
     ecs_map_fini(&s->watched);
     ecs_map_fini(&s->parents);
     ecs_map_fini(&s->pending);
@@ -143,6 +147,7 @@ static pcg_changes_t *pcg_changes_init(ecs_world_t *w)
     ecs_map_init(&s->watched, NULL);
     ecs_map_init(&s->claims, NULL);
     ecs_map_init(&s->renewed, NULL);
+    ecs_map_init(&s->blocked, NULL);
     ecs_map_init(&s->kinds, NULL);
     ecs_vec_init_t(NULL, &s->impacts, pcg_extent_t, 0);
     pcg_track_kind(s, ecs_id(PcgRegion));

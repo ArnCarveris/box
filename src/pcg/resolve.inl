@@ -108,7 +108,11 @@ static void pcg_prune(ecs_world_t *w, const pcg_changes_t *s)
                 continue;
             }
             if (o->producer == ecs_id(PcgClaimed) && !s->full &&
-                !ecs_map_get(&s->renewed, o->owner)) {
+                !pcg_renewed(s, o->owner, PcgRenewClaim)) {
+                continue;
+            }
+            if (o->producer == ecs_id(PcgAttached) && !pcg_dirty(s, o->owner) &&
+                !pcg_renewed(s, o->owner, PcgRenewAttachment)) {
                 continue;
             }
             if (o->producer == ecs_id(PcgSocket) || o->producer == ecs_id(PcgRuns) ||
@@ -441,6 +445,7 @@ typedef struct pcg_claim_state_t {
     int tier, index;
     int64_t frame;
     float reach;
+    PcgOccupied occupied;
 } pcg_claim_state_t;
 
 typedef struct pcg_claim_t {
@@ -541,13 +546,16 @@ static void pcg_claim_expire(ecs_world_t *w, pcg_changes_t *changes, ecs_vec_t *
         pcg_claim_state_t *state = ecs_map_ptr(&it);
         if (state->frame != frame) {
             pcg_claim_impact(changed, state);
+            if (state->occupied.width) {
+                pcg_occupancy_impact(changes, &state->occupied);
+            }
             *ecs_vec_append_t(NULL, &expired, ecs_entity_t) = ecs_map_key(&it);
         }
     }
     for (int i = 0; i < ecs_vec_count(&expired); i++) {
         ecs_entity_t e = *ecs_vec_get_t(&expired, ecs_entity_t, i);
         ecs_map_remove_free(&changes->claims, e);
-        ecs_map_ensure(&changes->renewed, e);
+        *ecs_map_ensure(&changes->renewed, e) |= PcgRenewClaim;
         if (ecs_is_alive(w, e)) {
             ecs_remove(w, e, PcgOccupied);
         }
@@ -726,9 +734,22 @@ static void pcg_claims(ecs_world_t *w, pcg_changes_t *changes)
         state->index = i;
         pcg_decision_t old = state->decision;
         bool solve = pcg_claim_affected(changes, &changed, x);
+        if (!solve && old.merged) {
+            const pcg_claim_state_t *target =
+                ecs_map_get_deref(&changes->claims, pcg_claim_state_t, old.merged);
+            solve = !target || target->index >= i || a[target->index].e != old.merged ||
+                !a[target->index].result.width;
+        }
         if (solve) {
             state->decision = (pcg_decision_t){ 0 };
+            PcgGroundSamples *samples = ecs_singleton_get_mut(w, PcgGroundSamples);
+            samples->owner = x->e;
+            samples->producer = PcgRenewGround;
+            if (x->c.avoid & AvoidSlope) {
+                *ecs_map_ensure(&changes->renewed, x->e) |= PcgRenewGround;
+            }
             pcg_claim_solve(w, &tree, &bounds, a, i);
+            samples->owner = samples->producer = 0;
             state->decision.result = x->result;
             state->decision.slide = x->slide;
         } else {
@@ -775,14 +796,19 @@ static void pcg_claims(ecs_world_t *w, pcg_changes_t *changes)
             if (!moved && !a[i].dirty) {
                 continue;
             }
-            ecs_map_ensure(&changes->renewed, a[i].e);
+            *ecs_map_ensure(&changes->renewed, a[i].e) |= PcgRenewClaim;
             if (moved) {
+                pcg_occupancy_impact(changes, old);
+                pcg_occupancy_impact(changes, &space);
+                a[i].state->occupied = space;
                 ecs_set_ptr(w, a[i].e, PcgOccupied, &space);
             }
             pcg_emit_at(w, a[i].e, 1, a[i].c.emit, (pcg_pose_t){ .x = a[i].slide },
                 ecs_id(PcgClaimed), &a[i].result);
         } else if (old) {
-            ecs_map_ensure(&changes->renewed, a[i].e);
+            *ecs_map_ensure(&changes->renewed, a[i].e) |= PcgRenewClaim;
+            pcg_occupancy_impact(changes, old);
+            a[i].state->occupied.width = 0;
             ecs_remove(w, a[i].e, PcgOccupied);
         }
     }
@@ -884,13 +910,20 @@ static bool pcg_free(ecs_world_t *w, pcg_pose_t p, const PcgAttach *c)
     return true;
 }
 
-static void pcg_attachments(ecs_world_t *w)
+static void pcg_attachments(ecs_world_t *w, pcg_changes_t *changes)
 {
     ecs_vec_t v = pcg_entities(w, ecs_id(PcgAttach));
     for (int i = 0; i < ecs_vec_count(&v); i++) {
         ecs_entity_t e = *ecs_vec_get_t(&v, ecs_entity_t, i);
         PcgAttach c = *ecs_get(w, e, PcgAttach);
         pcg_pose_t p = pcg_pose(w, e), out = { 0 };
+        ecs_entity_t occupied = ecs_id(PcgOccupied);
+        if (!pcg_dirty(changes, e) && !pcg_affected(changes, p, c.reach, c.types, 4) &&
+            (!(c.free.max || c.pad) || !pcg_affected(changes, p,
+                c.reach + c.slide + 2 * c.pad + 0.06f, &occupied, 1))) {
+            continue;
+        }
+        *ecs_map_ensure(&changes->renewed, e) |= PcgRenewAttachment;
         PcgNear hit = { .distance = c.reach };
         PcgAttached data = { 0 };
         for (int j = 0; j < 4 && c.types[j]; j++) {
@@ -1172,7 +1205,7 @@ static void pcg_resolve(ecs_world_t *w, pcg_changes_t *changes)
     }
     pcg_influence(w, changes);
     pcg_claims(w, changes);
-    pcg_attachments(w);
+    pcg_attachments(w, changes);
     for (int i = 0; i < ecs_vec_count(&areas); i++) {
         ecs_entity_t e = *ecs_vec_get_t(&areas, ecs_entity_t, i);
         ecs_vec_t rules = pcg_productions(w, e);
@@ -1184,8 +1217,8 @@ static void pcg_resolve(ecs_world_t *w, pcg_changes_t *changes)
     changes->sockets = changes->next_sockets;
     changes->next_sockets = previous;
     ecs_map_clear(&changes->next_sockets);
-    pcg_plumb(w);
-    pcg_clear(w);
+    pcg_plumb(w, changes);
+    pcg_clear(w, changes);
     pcg_water_update(w);
     pcg_prune(w, changes);
 }

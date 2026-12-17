@@ -59,7 +59,7 @@ static bool pcg_clear_blocked(ecs_world_t *w, ecs_map_t *sets, ecs_entity_t type
     return false;
 }
 
-static void pcg_clear(ecs_world_t *w)
+static void pcg_clear(ecs_world_t *w, pcg_changes_t *changes)
 {
     int64_t frame = ecs_get_world_info(w)->frame_count_total;
     ecs_vec_t add, remove;
@@ -76,11 +76,18 @@ static void pcg_clear(ecs_world_t *w)
         for (int i = 0; i < it.count; i++) {
             ecs_entity_t e = it.entities[i];
             pcg_pose_t p = pcg_pose(w, e);
-            for (int j = 0; j < 8 && c[i].types[j]; j++) {
-                if (pcg_clear_blocked(w, &sets, c[i].types[j], e, p, c[i].radius)) {
-                    pcg_hide_tree(w, e, frame, &add);
-                    break;
+            if (pcg_dirty(changes, e) ||
+                pcg_affected(changes, p, c[i].radius, c[i].types, 8)) {
+                ecs_map_remove(&changes->blocked, e);
+                for (int j = 0; j < 8 && c[i].types[j]; j++) {
+                    if (pcg_clear_blocked(w, &sets, c[i].types[j], e, p, c[i].radius)) {
+                        ecs_map_ensure(&changes->blocked, e);
+                        break;
+                    }
                 }
+            }
+            if (ecs_map_get(&changes->blocked, e)) {
+                pcg_hide_tree(w, e, frame, &add);
             }
         }
     }
@@ -124,7 +131,7 @@ static float pcg_roof_surface(const ecs_world_t *w, ecs_entity_t e, float x, flo
     return roof ? box_roof_height(roof, local.x, local.z) : 0;
 }
 
-static void pcg_plumb(ecs_world_t *w)
+static void pcg_plumb(ecs_world_t *w, pcg_changes_t *changes)
 {
     ecs_vec_t list = pcg_entities(w, ecs_id(Plumb));
     for (int i = 0; i < ecs_vec_count(&list); i++) {
@@ -141,7 +148,15 @@ static void pcg_plumb(ecs_world_t *w)
             .height = old && old->extent == height ? old->height : height };
         pcg_pose_t p = pcg_world_pose(w, ecs_get_parent(w, e),
             (pcg_pose_t){ .x = v.x, .y = st.y, .z = v.z });
+        if (old && !pcg_dirty(changes, e) && !pcg_affected(changes, p, 0, pl->types, 4)) {
+            continue;
+        }
+        PcgGroundSamples *samples = ecs_singleton_get_mut(w, PcgGroundSamples);
+        samples->owner = e;
+        samples->producer = PcgRenewGround;
+        *ecs_map_ensure(&changes->renewed, e) |= PcgRenewGround;
         float floor = pcg_surface(w, e, p);
+        samples->owner = samples->producer = 0;
         float top = p.y + st.height / 2;
         for (int k = 0; k < 4 && pl->types[k]; k++) {
             ecs_vec_t targets = pcg_instances(w, pl->types[k]);

@@ -85,11 +85,13 @@ typedef struct pcg_ground_sample_t {
     ecs_entity_t terrain, owner, other;
     float x, z, height;
     bool found;
+    int producer;
 } pcg_ground_sample_t;
 
 typedef struct PcgGroundSamples {
     ecs_vec_t *collect;
     ecs_entity_t owner, other;
+    int producer;
 } PcgGroundSamples;
 
 static ECS_COMPONENT_DECLARE(PcgGroundSamples);
@@ -100,7 +102,8 @@ static bool pcg_height(const ecs_world_t *w, ecs_entity_t terrain, float x, floa
     const PcgGroundSamples *samples = ecs_singleton_get(w, PcgGroundSamples);
     if (samples && samples->collect) {
         *ecs_vec_append_t(NULL, samples->collect, pcg_ground_sample_t) =
-            (pcg_ground_sample_t){ terrain, samples->owner, samples->other, x, z, *height, found };
+            (pcg_ground_sample_t){ terrain, samples->owner, samples->other, x, z, *height, found,
+                samples->producer };
     }
     return found;
 }

@@ -121,3 +121,13 @@ static bool pcg_affected(const pcg_changes_t *s, pcg_pose_t p, float radius,
     }
     return false;
 }
+
+static void pcg_occupancy_impact(pcg_changes_t *s, const PcgOccupied *space)
+{
+    if (space && !s->full) {
+        float r = (space->width + space->depth) * 0.5f;
+        pcg_pose_t p = space->pose;
+        *ecs_vec_append_t(NULL, &s->impacts, pcg_extent_t) =
+            (pcg_extent_t){ 0, ecs_id(PcgOccupied), p.x - r, p.z - r, p.x + r, p.z + r };
+    }
+}

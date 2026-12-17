@@ -1,7 +1,13 @@
 #include "../geometry/paths.h"
+enum {
+    PcgRenewClaim = 1,
+    PcgRenewAttachment = 2,
+    PcgRenewGround = 4
+};
+
 typedef struct pcg_changes_t {
     ecs_map_t watched, parents, pending, active, sockets, next_sockets;
-    ecs_map_t kinds, claims, renewed;
+    ecs_map_t kinds, claims, renewed, blocked;
     ecs_vec_t impacts;
     bool rebuild, templates, full;
     uint64_t ground_revision, water_revision;
@@ -11,6 +17,12 @@ typedef struct pcg_changes_t {
 static bool pcg_dirty(const pcg_changes_t *s, ecs_entity_t e)
 {
     return s->full || ecs_map_get(&s->active, e);
+}
+
+static bool pcg_renewed(const pcg_changes_t *s, ecs_entity_t e, int flags)
+{
+    const ecs_map_val_t *value = ecs_map_get(&s->renewed, e);
+    return value && (*value & flags);
 }
 
 static void pcg_mark_tree(const ecs_world_t *w, pcg_changes_t *s, ecs_entity_t e)
@@ -223,23 +235,25 @@ static void pcg_model_update(ecs_iter_t *it)
             while (ecs_map_next(&it)) {
                 pcg_mark_tree(w, s, ecs_map_key(&it));
             }
-            pcg_ground_sample_t *samples = ecs_vec_first(&s->ground_samples);
-            int keep = 0;
-            for (int i = 0; i < ecs_vec_count(&s->ground_samples); i++) {
-                const pcg_ground_sample_t *p = samples + i;
-                if (p->owner && !pcg_dirty(s, p->owner) &&
-                    !(p->other && pcg_dirty(s, p->other))) {
-                    samples[keep++] = *p;
-                }
-            }
-            ecs_vec_set_count_t(NULL, &s->ground_samples, pcg_ground_sample_t, keep);
         }
         ecs_map_clear(&s->pending);
+        int retained = ecs_vec_count(&s->ground_samples);
         ecs_singleton_get_mut(w, PcgGroundSamples)->collect = &s->ground_samples;
         pcg_derive(w, ecs_id(PcgRegion), s);
         pcg_derive(w, ecs_id(PcgSpan), s);
         pcg_resolve(w, s);
         ecs_singleton_get_mut(w, PcgGroundSamples)->collect = NULL;
+        pcg_ground_sample_t *samples = ecs_vec_first(&s->ground_samples);
+        int keep = 0;
+        for (int i = 0; i < ecs_vec_count(&s->ground_samples); i++) {
+            const pcg_ground_sample_t *p = samples + i;
+            if (i >= retained || (p->owner && !pcg_dirty(s, p->owner) &&
+                !(p->other && pcg_dirty(s, p->other)) &&
+                !(p->producer && pcg_renewed(s, p->owner, p->producer)))) {
+                samples[keep++] = *p;
+            }
+        }
+        ecs_vec_set_count_t(NULL, &s->ground_samples, pcg_ground_sample_t, keep);
     } else if (stream) {
         pcg_water_update(w);
     }
