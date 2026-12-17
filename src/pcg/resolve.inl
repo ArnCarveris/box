@@ -241,6 +241,9 @@ static void pcg_meet(ecs_world_t *w,
                 pcg_through(a, b, l, m, od),
             .water = box_pcg_water(w, (vec3){ p.x, p.y, p.z }),
             .seed = (int)(seed & INT32_MAX) };
+        *ecs_vec_append_t(NULL, samples->collect, pcg_ground_sample_t) =
+            (pcg_ground_sample_t){ .owner = a->e, .other = b->e,
+                .x = p.x, .y = p.y, .z = p.z, .height = x.water, .water = true };
         samples->owner = samples->other = 0;
         pcg_emit_at(w, a->e, key, c->emit, pcg_local(a->pose, p), ecs_id(PcgCrossing), &x);
     }

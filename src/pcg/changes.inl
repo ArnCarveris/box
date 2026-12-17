@@ -64,6 +64,9 @@ static void pcg_changed(ecs_iter_t *it)
         s->rebuild = true;
         return;
     }
+    if (id == ecs_id(TerrainWater)) {
+        s->water = true;
+    }
     if (id == ecs_id(Roof)) {
         s->roofs = true;
     }

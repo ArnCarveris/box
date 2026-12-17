@@ -1848,3 +1848,31 @@ void Pcg_reparent_and_retag(void) {
     test_assert(!ecs_has_id(world, item, EcsDisabled));
     ecs_fini(world);
 }
+
+void Pcg_crossing_water_changes(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    char *path = box_app_locate("test/assets/world/pcg_templates.flecs");
+    test_int(ecs_script_run_file(world, path), 0);
+    ecs_os_free(path);
+    for (int i = 0; i < 4; i ++) {
+        ecs_progress(world, 0);
+    }
+    ecs_entity_t marker = pcg_first_instance(world, "Marker");
+    ecs_entity_t type = ecs_lookup(world, "Marker");
+    ecs_entity_t lake = ecs_new(world), shape = ecs_new(world);
+    ecs_set(world, shape, Rectangle, {.size = {4, 4}});
+    ecs_set(world, lake, TerrainWater, {.shape = shape, .height = 2});
+    ecs_progress(world, 0);
+    test_flt(((const PcgCrossing*)ecs_get_id(world, marker, type))->water, 2);
+    ecs_set(world, shape, Position, {10, 0, 0});
+    ecs_progress(world, 0);
+    test_flt(((const PcgCrossing*)ecs_get_id(world, marker, type))->water, 0);
+    ecs_remove(world, shape, Position);
+    ecs_progress(world, 0);
+    test_flt(((const PcgCrossing*)ecs_get_id(world, marker, type))->water, 2);
+    ecs_delete(world, lake);
+    ecs_progress(world, 0);
+    test_flt(((const PcgCrossing*)ecs_get_id(world, marker, type))->water, 0);
+    ecs_fini(world);
+}

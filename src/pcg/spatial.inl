@@ -86,6 +86,8 @@ typedef struct pcg_ground_sample_t {
     float x, z, height;
     bool found;
     int producer;
+    float y;
+    bool water;
 } pcg_ground_sample_t;
 
 typedef struct PcgGroundSamples {
@@ -103,7 +105,7 @@ static bool pcg_height(const ecs_world_t *w, ecs_entity_t terrain, float x, floa
     if (samples && samples->collect) {
         *ecs_vec_append_t(NULL, samples->collect, pcg_ground_sample_t) =
             (pcg_ground_sample_t){ terrain, samples->owner, samples->other, x, z, *height, found,
-                samples->producer };
+                samples->producer, 0, false };
     }
     return found;
 }

@@ -16,7 +16,7 @@ typedef struct pcg_changes_t {
     ecs_map_t kept_links;
     box_bvh_t occupied;
     int claim_count;
-    bool rebuild, templates, targets, roofs, full;
+    bool rebuild, templates, targets, roofs, water, full;
     uint64_t ground_revision, water_revision;
     ecs_vec_t ground_samples;
 } pcg_changes_t;
@@ -205,6 +205,37 @@ static void pcg_derive(ecs_world_t *w, ecs_entity_t base, pcg_changes_t *changes
     ecs_vec_fini_t(NULL, &v, ecs_entity_t);
 }
 
+static void pcg_water_dependencies(ecs_world_t *w, pcg_changes_t *s)
+{
+    bool changed = s->water;
+    s->water = false;
+    ecs_iter_t it = ecs_each(w, TerrainWater);
+    while (ecs_each_next(&it)) {
+        const TerrainWater *v = ecs_field(&it, TerrainWater, 0);
+        for (int i = 0; i < it.count; i++) {
+            ecs_entity_t shape = v[i].shape;
+            if (shape && ecs_is_alive(w, shape)) {
+                ecs_map_ensure(&s->parents, shape);
+                pcg_track_parents(w, s, shape);
+            }
+            changed |= pcg_dirty(s, it.entities[i]) || (shape && pcg_dirty(s, shape));
+        }
+    }
+    if (s->full || !changed) {
+        return;
+    }
+    box_pcg_eval_t ev = { .world = w };
+    const pcg_ground_sample_t *samples = ecs_vec_first(&s->ground_samples);
+    for (int i = 0; i < ecs_vec_count(&s->ground_samples); i++) {
+        const pcg_ground_sample_t *p = samples + i;
+        if (p->water && !pcg_dirty(s, p->owner) && !pcg_dirty(s, p->other) &&
+            box_pcg_eval_water(&ev, (vec3){ p->x, p->y, p->z }, NULL) != p->height) {
+            ecs_map_ensure(&s->active, p->owner);
+        }
+    }
+    box_pcg_model_cache_fini(&ev);
+}
+
 static void pcg_model_update(ecs_iter_t *it)
 {
     ecs_world_t *w = it->world;
@@ -220,6 +251,9 @@ static void pcg_model_update(ecs_iter_t *it)
         const pcg_ground_sample_t *samples = ecs_vec_first(&s->ground_samples);
         for (int i = 0; i < ecs_vec_count(&s->ground_samples); i++) {
             const pcg_ground_sample_t *p = &samples[i];
+            if (p->water) {
+                continue;
+            }
             float height = 0;
             bool found = ecs_is_alive(w, p->terrain) &&
                 box_terrain_height(w, p->terrain, p->x, p->z, &height);
@@ -274,6 +308,7 @@ static void pcg_model_update(ecs_iter_t *it)
             }
         }
         s->roofs = false;
+        pcg_water_dependencies(w, s);
         ecs_map_clear(&s->pending);
         int retained = ecs_vec_count(&s->ground_samples);
         ecs_singleton_get_mut(w, PcgGroundSamples)->collect = &s->ground_samples;
