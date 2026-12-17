@@ -40,8 +40,8 @@ static ECS_COMPONENT_DECLARE(RenderTerrainSample);
 typedef struct RenderTerrainDraw {
     ecs_entity_t terrain;   /**< The terrain entity, 0 before the extract visits it */
     int32_t batch;          /**< Index of its batch, -1 for none */
-    uint32_t mesh, flat_mesh; /**< Grid mesh of its tiles, a reference taken from the mesh cache,
-                             *   0 for none */
+    uint32_t mesh, flat_mesh, materials[2]; /**< Grid mesh of its tiles, a reference taken from the
+                             *   mesh cache, 0 for none */
     int32_t vertices, flat_count; /**< Vertices per edge of the grid mesh */
     int32_t version;        /**< Version of the tiles its instances were written for
                              *   (box_terrain_tiles_version), -1 to write them again */
@@ -61,6 +61,18 @@ typedef struct RenderTerrainDraw {
 } RenderTerrainDraw;
 
 static ECS_COMPONENT_DECLARE(RenderTerrainDraw);
+
+uint64_t box_render_terrain_materials(
+    const ecs_world_t *world,
+    ecs_entity_t terrain)
+{
+    const RenderTerrainDraw *draw = ecs_id(RenderTerrainDraw)
+        ? ecs_get(world, terrain, RenderTerrainDraw) : NULL;
+
+    uint64_t mask = draw ? draw->materials[0] | ((uint64_t)draw->materials[1] << 32) : 0;
+
+    return mask ? mask : UINT64_MAX;
+}
 
 /** State of the extract of the terrain tiles */
 typedef struct box_render_terrain_t {
@@ -520,8 +532,17 @@ static void box_render_terrain_draw(
     const Terrain *value = ecs_get(world, e, Terrain);
     bool constant = value && value->height && ecs_is_alive(world, value->height) &&
         ecs_has(world, value->height, TexConstant);
+    uint32_t materials[2] = {0};
     for (i = 0; i < count; i ++) {
         if (tiles[i]->enabled) {
+            const box_terrain_tile_t *tile = tiles[i];
+            materials[0] |= tile->stack.candidates[0];
+            materials[1] |= tile->stack.candidates[1];
+            if (tile->restack_pending || tile->shape.control != tile->resolved) {
+                materials[0] |= td->materials[0];
+                materials[1] |= td->materials[1];
+            }
+
             first = first < 0 ? i : first;
             drawn ++;
         }
@@ -561,7 +582,11 @@ static void box_render_terrain_draw(
         shape_surface.max);
     box_draws_terrain_key(world, d, e, &shape, &shape_surface, &key, &material);
     bool masked = box_render_terrain_masked(world, e);
-    if (masked != td->masked) {
+    if (masked != td->masked || materials[0] != td->materials[0] ||
+        materials[1] != td->materials[1])
+    {
+        td->materials[0] = materials[0];
+        td->materials[1] = materials[1];
         box_draws_material_changed(d, e);
         td->masked = masked;
     }

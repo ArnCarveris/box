@@ -1284,9 +1284,15 @@ void box_draws_batch_palette(
 {
     const TerrainPalette *palette = ecs_get(d->world, e, TerrainPalette);
     int32_t s, count = palette ? palette->count : 0;
+    uint64_t materials = box_render_terrain_materials(d->world, e);
     r->palette = 1;
-    r->count = count > 0 ? (uint32_t)count : 1;
+    r->count = 1;
     for (s = 0; s < count; s ++) {
+        if (!((materials >> s) & 1u)) {
+            continue;
+        }
+
+        r->count = (uint32_t)s + 1u;
         ecs_entity_t m = palette->materials[s];
         bool alive = m && ecs_is_alive(d->world, m);
         const PbrTextures *textures = alive ? ecs_get(d->world, m, PbrTextures) : NULL;

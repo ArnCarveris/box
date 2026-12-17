@@ -654,6 +654,10 @@ void box_draws_batch_palette(
     ecs_entity_t e,
     box_render_texture_blend_t *r);
 
+uint64_t box_render_terrain_materials(
+    const ecs_world_t *world,
+    ecs_entity_t terrain);
+
 /** Check whether a batch key has TextureLayers: a layer entity in some slot.
  *
  * @param key The key
