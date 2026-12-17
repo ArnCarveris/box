@@ -158,6 +158,7 @@ typedef struct box_gpu_cull_view_t {
                                      *   _SPARSE, _DEFERRED, _STATIC, _DYNAMIC */
     float lod;                      /**< Distance its casters pick their levels of detail at, 0
                                      *   for their distance to the camera */
+    float ortho_height;
     bool unready;                   /**< A batch it draws was not ready, so it drew without it */
     uint32_t counter;               /**< Index of its counters */
     box_gpu_hiz_t *hiz;             /**< Pyramid of a view that culls by occlusion, else NULL */
@@ -194,8 +195,8 @@ typedef struct box_gpu_cull_draw_t {
     uint32_t lod_stride;            /**< Entries of a run of the early or only phase, count, or
                                      *   twice count with a late phase, which appends to it */
     int32_t levels;                 /**< Levels it draws, 0 for none */
-    int32_t first_level;            /**< First level a pass draws: 1 for a shadow caster
-                                     *   frustum, whose level job never picks the first */
+    int32_t first_level;
+    bool distance_range;
     bool merged;                    /**< The late phase ran, so the merged arguments draw what
                                      *   both phases kept */
     uint32_t pool[BOX_LOD_LEVELS_MAX]; /**< Pool plus one each level, or the mesh without levels,

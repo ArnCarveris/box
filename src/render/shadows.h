@@ -13,6 +13,7 @@
 /** A cascade fitted to a slice of the view frustum */
 typedef struct box_render_cascade_t {
     mat4 matrix;            /**< World to shadow clip space, reversed Z: 1 nearest the light */
+    float ortho_height;
     float texel;            /**< World size of a texel of the cascade */
     float depth_range;      /**< World distance the depth of the cascade spans */
     int32_t center[2];      /**< Center of the cascade along the light space x and y axes in

@@ -1210,7 +1210,8 @@ static void box_draws_send_batch(
             const box_render_view_t *v = ecs_vec_get_t(&p->views, box_render_view_t, i);
             const Camera *camera = box_render_view_cull_camera(v);
             if (v->scene == b->key.scene &&
-                (!camera->ortho || camera->ortho_height >= b->key.view_height))
+                (!camera->ortho || camera->ortho_height >= b->key.view_height ||
+                (b->key.shadow && v->shadow_settings.enabled && v->light_settings.enabled)))
             {
                 visible = true;
                 break;

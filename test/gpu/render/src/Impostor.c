@@ -856,3 +856,47 @@ void Impostor_view_height(void) {
     }
     ecs_fini(world);
 }
+
+void Impostor_cascade_view_height(void) {
+    ecs_entity_t tower, inst;
+    ecs_world_t *world = impostor_draw_world("Tower", (Position){0, 3, 0}, &tower, &inst);
+    ecs_singleton_set(world, AmbientLight, {.intensity = 0});
+    ecs_entity_t floor = ecs_new(world);
+    ecs_set(world, floor, Position, {0, -0.1f, 0});
+    ecs_set(world, floor, Box, {80, 0.2f, 80});
+    ecs_set(world, floor, Rgb, {255, 255, 255});
+    ecs_set(world, floor, PbrMaterial, {.roughness = 1});
+    ecs_entity_t sun = ecs_new(world);
+    ecs_set(world, sun, Rotation, {1.0f, 0, 0});
+    ecs_set(world, sun, DirectionalLight, {.intensity = GLM_PIf});
+    ecs_entity_t view = impostor_view(world, (Position){0, 45, 0}, -(float)GLM_PI_2, 40, true);
+    ecs_entity_t camera = ecs_get(world, view, View)->camera;
+    ecs_set(world, camera, Camera, {.ortho = true, .ortho_height = 24,
+        .near_ = 0.1f, .far_ = 1000});
+    impostor_wait(world, tower, 1);
+    impostor_range(world, tower, 20, 1);
+    int size = IMPOSTOR_SHADOW_IMAGE;
+    unsigned char *card = impostor_capture(world, "impostor_wide.png", size);
+    ecs_get_mut(world, tower, Impostor)->view_height = 28;
+    impostor_range(world, tower, 20, 1);
+    unsigned char *mixed = impostor_capture(world, "impostor_mixed.png", size);
+    box_render_draws_stats_t stats;
+    box_render_draws_stats(world, &stats);
+    test_int(stats.impostors, 1);
+    test_assert(impostor_shadowed(mixed) > 80);
+    int changes = 0;
+    for (int y = 0; y < size; y ++) {
+        for (int x = 0; x < size; x ++) {
+            int p = (y * size + x) * 4;
+            if (abs(y - size / 2) > 8) {
+                test_int(mixed[p], card[p]);
+            } else {
+                changes += mixed[p] != card[p];
+            }
+        }
+    }
+    test_assert(changes > 0);
+    stbi_image_free(mixed);
+    stbi_image_free(card);
+    ecs_fini(world);
+}

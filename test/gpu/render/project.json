@@ -43,7 +43,8 @@
                     "card_matches_full_render",
                     "view_height",
                     "crossfade_covers_once",
-                    "card_casts_shadow"
+                    "card_casts_shadow",
+                    "cascade_view_height"
                 ]
             },
             {

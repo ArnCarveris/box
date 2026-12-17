@@ -173,6 +173,7 @@ typedef struct box_gpu_cascade_plan_t {
     box_gpu_cascade_piece_t piece[BOX_GPU_CASCADE_PIECES]; /**< The pieces */
     float lod;                      /**< Distance the static casters pick their levels at */
     float pixels;                   /**< Texels per world unit of the cascade */
+    float ortho_height;
     float calm;                     /**< Largest wind reach of a static caster, a caster its cache
                                      *   keeps at rest (box_gpu_shadow_dynamic) */
     bool compose;                   /**< Its layer of the shadow map is drawn again: the cache,

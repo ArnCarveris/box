@@ -259,7 +259,6 @@ static void box_gpu_cull_cascade(
     const box_gpu_cascade_plan_t *plan = box_gpu_shadow_plan(gpu, slot, cascade);
     uint32_t bounds = v->cull.bounds ? BOX_GPU_CULL_BOUNDS : 0;
     int32_t r;
-    const Camera *camera = box_render_view_cull_camera(v);
     for (r = 0; plan && r < plan->rects; r ++) {
         box_gpu_cull_desc_t *f = ecs_vec_append_t(NULL, &c->frustums, box_gpu_cull_desc_t);
         vec4 *m = ECS_CONST_CAST(vec4*, plan->frustum[r]);
@@ -267,7 +266,7 @@ static void box_gpu_cull_cascade(
             BOX_GPU_CULL_CASTERS | BOX_GPU_CULL_STATIC | (plan->whole ? 0 : BOX_GPU_CULL_SPARSE));
         f->lod = v->lod.levels > 1 ? plan->lod : plan->pixels;
         f->calm = plan->calm;
-        f->ortho_height = camera->ortho ? camera->ortho_height : 0.0f;
+        f->ortho_height = plan->ortho_height;
         if (v->cull.enabled) {
             f->flags |= bounds;
             box_gpu_cull_desc_project(f, m, plan->pixels, v->shadows.min_texels, false);
@@ -281,7 +280,7 @@ static void box_gpu_cull_cascade(
             BOX_GPU_CULL_DYNAMIC | (receivers >= 0 ? BOX_GPU_CULL_DEFERRED : 0));
         f->lod = v->lod.levels > 1 ? 0.0f : plan->pixels;
         f->calm = plan->calm;
-        f->ortho_height = camera->ortho ? camera->ortho_height : 0.0f;
+        f->ortho_height = plan->ortho_height;
         if (v->cull.enabled) {
             f->flags |= bounds;
             box_gpu_cull_desc_project(f, m, plan->pixels, v->shadows.min_texels, false);

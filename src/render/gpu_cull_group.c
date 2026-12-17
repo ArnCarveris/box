@@ -528,8 +528,14 @@ static uint32_t box_gpu_cull_job(
 
     if (b->range[0] > 0.0f || b->range[1] > 0.0f) {
         ecs_os_memcpy_n(job->range, b->range, float, 3);
-        job->view_height = b->view_height;
-        job->range_limit = b->range_limit;
+        if (draw->distance_range) {
+            if (b->range_limit > 0.0f) {
+                job->range[1] = glm_min(job->range[1], b->range_limit);
+            }
+        } else {
+            job->view_height = b->view_height;
+            job->range_limit = b->range_limit;
+        }
     }
 
     box_gpu_batch_bounds(gpu, b, job->center, job->extent);
@@ -817,6 +823,7 @@ static void box_gpu_cull_batch_part(
         d->lod_base = 0;
         d->lod_stride = 0;
         d->levels = levels;
+        d->distance_range = b->view_height > 0.0f && cv->ortho_height >= b->view_height;
         d->first_level = levels > 1 && c->lod_levels != BOX_GPU_LOD_PROJECTED &&
             (cv->flags & BOX_GPU_CULL_CASTERS) ? 1 : 0;
         d->merged = false;
@@ -978,6 +985,7 @@ static void box_gpu_cull_batch_add(
         box_render_is_mesh(b->pipeline);
     int32_t levels = box_gpu_batch_levels(box_gpu_batch_at(gpu, range->batch), c->lod_levels);
     uint32_t part = 0;
+    bool ranged = false;
     uint64_t slots = 0;
     int32_t f;
     for (f = 0; f < g->view_count; f ++) {
@@ -986,12 +994,16 @@ static void box_gpu_cull_batch_add(
         }
 
         uint64_t own = box_gpu_cull_draw_slots(range->count, late && f == hist, levels);
-        if (part && slots + own > box_gpu_cull_window(gpu)) {
+        const box_gpu_cull_view_t *cv = ecs_vec_get_t(
+            &c->views, box_gpu_cull_view_t, g->first_view + f);
+        bool distance = b->view_height > 0.0f && cv->ortho_height >= b->view_height;
+        if (part && (ranged != distance || slots + own > box_gpu_cull_window(gpu))) {
             box_gpu_cull_batch_part(gpu, packet, group, range, part, filled, history, hist);
             part = 0;
             slots = 0;
         }
 
+        ranged = distance;
         part |= 1u << f;
         slots += own;
     }
@@ -1431,6 +1443,7 @@ static void box_gpu_cull_group_add(
         cv->cascade = fd->cascade;
         cv->flags = block[f].flags[1];
         cv->lod = fd->lod;
+        cv->ortho_height = fd->ortho_height;
         cv->counter = (uint32_t)(g->first_view + f);
         cv->report = fd->report;
         cv->hiz = f == hist ? hiz : NULL;

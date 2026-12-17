@@ -220,6 +220,7 @@ void box_render_shadow_cascade(
     out->matrix[2][2] = -forward[2] / range;
     out->matrix[3][2] = d_far / range;
     out->matrix[3][3] = 1.0f;
+    out->ortho_height = proj[2][3] == 0.0f ? 2.0f * extent : 0.0f;
     out->texel = texel;
     out->depth_range = range;
     out->center[0] = (int32_t)kx;
