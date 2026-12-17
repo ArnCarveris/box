@@ -5,6 +5,7 @@
 
 #include "mesh_cache.h"
 #include "mesh_gen.h"
+#include "../types/hash.inl"
 #include <math.h>
 #include <stddef.h>
 
@@ -1162,7 +1163,7 @@ static uint64_t box_hash_vec(
     int32_t count = ecs_vec_count(vec);
     hash = box_hash_bytes(hash, &count, ECS_SIZEOF(count));
 
-    return box_hash_bytes(hash, ecs_vec_first(vec), count * size);
+    return box_xxh64(hash, ecs_vec_first(vec), (size_t)count * size);
 }
 
 /** Key of a Mesh3, a hash of its contents.
