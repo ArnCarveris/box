@@ -1520,6 +1520,41 @@ void Pcg_fence_gate_and_bridge(void) {
     ecs_fini(world);
 }
 
+void Pcg_bridge_at_sample_boundary(void) {
+    ecs_world_t *world = pcg_editor_scene();
+    pcg_edit(world, "async { edit_clear() }");
+    pcg_edit(world, "using box.geometry\nground { village {\n"
+        " River stream(width: 3.4) { Path3D: {start: {-1,0,-8}, segments: [{kind: Line, end: {1,0,8}}]} }\n"
+        " Road lane(width: 1.5) { Path3D: {start: {-9,0,0}, segments: [{kind: Line, end: {9,0,0}}]} }\n"
+        "} }");
+    ecs_entity_t crossing = ecs_lookup(world, "StreamCrossing");
+    test_int(ecs_count_id(world, crossing), 1);
+    ecs_iter_t it = ecs_each_id(world, crossing);
+    test_assert(ecs_each_next(&it));
+    const PcgCrossing *c = ecs_get_id(world, it.entities[0], crossing);
+    test_assert(fabsf(c->station - 9) < 0.001f);
+    ecs_iter_fini(&it);
+    ecs_fini(world);
+}
+
+void Pcg_fence_contacts(void) {
+    ecs_world_t *world = pcg_editor_scene();
+    pcg_edit(world, "async { edit_clear() }");
+    pcg_edit(world, "using box.geometry\nground { village {\n"
+        " Fence rail(width: 0.22) { Path3D: {start: {-6,0,0}, segments: [{kind: Line, end: {6,0,0}}]} }\n"
+        " Fence branch(width: 0.22) { Path3D: {start: {-3,0,-3}, segments: [{kind: Line, end: {-3,0,3}}]} }\n"
+        " Rampart wall(width: 0.59, height: 0.8) { Path3D: {start: {0,0,-3}, segments: [{kind: Line, end: {0,0,3}}]} }\n"
+        " River brook(width: 1.9) { Path3D: {start: {3,0,-6}, segments: [{kind: Line, end: {3,0,6}}]} }\n"
+        "} }");
+    ecs_entity_t ends = ecs_lookup(world, "FenceEnd");
+    test_int(ecs_count_id(world, ends), 5);
+    test_int(ecs_count_id(world, ecs_lookup(world, "GateSocket")), 0);
+    ecs_set(world, ecs_lookup(world, "ground.village.rail"), Position, {0, 0, 9});
+    ecs_progress(world, 0.016f);
+    test_int(ecs_count_id(world, ends), 0);
+    ecs_fini(world);
+}
+
 void Pcg_editor_gable_finish(void) {
     ecs_world_t *world = pcg_editor_scene();
     pcg_edit(world, "async { edit_clear() }");

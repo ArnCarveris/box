@@ -323,13 +323,13 @@ static PcgNear pcg_near_shape(const ecs_world_t *w, const pcg_shape_t *s, float 
 
 static bool pcg_intersect(pcg_line_t a, pcg_line_t b, float *t, float *u)
 {
-    float det = a.dx * b.dz - a.dz * b.dx;
-    if (fabsf(det) < 1e-7f) {
+    double det = (double)a.dx * b.dz - (double)a.dz * b.dx;
+    if (fabs(det) < 1e-7) {
         return false;
     }
-    float x = b.x - a.x, z = b.z - a.z;
-    *t = (x * b.dz - z * b.dx) / det;
-    *u = (x * a.dz - z * a.dx) / det;
+    double x = (double)b.x - a.x, z = (double)b.z - a.z;
+    *t = (float)((x * b.dz - z * b.dx) / det);
+    *u = (float)((x * a.dz - z * a.dx) / det);
     return *t >= 0 && *u >= 0 && *t <= 1 && *u <= 1;
 }
 

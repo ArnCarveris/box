@@ -949,12 +949,13 @@ template BuildTool : Control {
   prop pressed: bool = false
   const chosen = editor[Workbench].tool
   const active = pressed || action == chosen || (chosen == 0 && action == tools.select)
-  const ink: Rgb = active ? {255, 247, 220} : {69, 99, 78}
+  const destructive = action == tools.clear || action == tools.erase
+  const ink: Rgb = disabled ? {145, 154, 141} : active ? {255, 247, 220} : destructive ? {148, 67, 49} : {43, 76, 62}
 
   Layout: {direction: Column, h: Center, v: Middle, spacing: 2}
-  Item: {width: {mode: Fixed, value: 53}, height: {mode: Fixed, value: 53}}
+  Item: {width: {mode: Fixed, value: 60}, height: {mode: Fixed, value: 48}}
   Rect: {1, 1}
-  Rgb: active ? {61, 96, 74} : hover ? {231, 236, 222} : {249, 250, 241}
+  Rgb: active ? (destructive ? {148, 67, 49} : {45, 88, 68}) : hover && !disabled ? (destructive ? {250, 228, 214} : {224, 235, 217}) : {249, 250, 241}
   Border: {radius: 6}
   icon {
     Item: {width: {mode: Fixed, value: 21}, height: {mode: Fixed, value: 21}}
@@ -1262,15 +1263,17 @@ template BuildTool : Control {
     }
   }
   caption {
-    Text: {value: action[Action].description, size: 10}
+    Text: {value: action[Action].description, size: 11}
     Rgb: ink
   }
 }
 
-template Break {
-  Item: {width: {mode: Fixed, value: 104}, height: {mode: Fixed, value: 8}}
-  Layout: {h: Center, v: Middle}
-  rule { Rect: {104, 1}; Rgb: {227, 230, 216} }
+template ToolGroup {
+  prop label: string = ""
+  Layout: {direction: Row, spacing: 8, v: Middle, padding: {0, 0, 6, 6}}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: 26}}
+  title { Text: {value: label, size: 11}; Rgb: {77, 102, 79} }
+  line { Item: {width: {mode: Grow}, height: {mode: Fixed, value: 1}}; Rect: {1, 1}; Rgb: {208, 219, 198} }
 }
 
 template ActionButton : Control {
@@ -1283,7 +1286,7 @@ template ActionButton : Control {
   Rgb: active ? {61, 96, 74} : hover && !disabled ? {231, 236, 222} : {245, 247, 238}
   caption {
     Text: {value: label, size: 12}
-    Rgb: active ? {255, 247, 220} : disabled ? {154, 162, 150} : {48, 77, 60}
+    Rgb: active ? {255, 247, 220} : disabled ? {154, 162, 150} : action == tools.delete ? {148, 67, 49} : {48, 77, 60}
   }
 }
 
@@ -1294,73 +1297,68 @@ template Options {
 
 template Palette : ScrollPane {
   Layout: {direction: Column, h: Center, padding: {5, 5, 5, 5}}
-  Item: {width: {mode: Fixed, value: 122}, height: {mode: Grow, max: 796, content_min: false}}
+  Item: {width: {mode: Fixed, value: 196}, height: {mode: Grow, max: 576, content_min: false}}
   Rect: {1, 1}
   Rgb: {249, 250, 241}
   Border: {radius: 11, width: 1, color: {217, 224, 208, 255}}
   BoxShadow: {offset_y: -4, blur: 12, color: {57, 71, 61, 22}}
-  selection {
+  ToolGroup editGroup(label: "EDIT")
+  selectRow {
     Layout: {direction: Row, spacing: 2}
     BuildTool select(action: tools.select)
     BuildTool erase(action: tools.erase)
   }
-  transform {
+  moveRow {
     Layout: {direction: Row, spacing: 2}
     BuildTool move(action: tools.move)
     BuildTool turn(action: tools.turn)
+    BuildTool scale(action: tools.scale)
   }
-  BuildTool scale(action: tools.scale)
-  Break _()
-  woods {
-    Layout: {direction: Row, spacing: 2}
-    BuildTool forest(action: tools.forest)
-    BuildTool vegetation(action: tools.vegetation)
-  }
-  gardens {
-    Layout: {direction: Row, spacing: 2}
-    BuildTool farm(action: tools.farm)
-    BuildTool flowers(action: tools.flowers)
-  }
-  BuildTool subtract(action: tools.subtract)
-  Break _()
-  buildings {
+  ToolGroup buildGroup(label: "BUILD")
+  houseRow {
     Layout: {direction: Row, spacing: 2}
     BuildTool house(action: tools.house)
     BuildTool tower(action: tools.tower)
+    BuildTool chimney(action: tools.chimney)
   }
-  routes {
-    Layout: {direction: Row, spacing: 2}
-    BuildTool path(action: tools.path)
-    BuildTool river(action: tools.river)
-  }
-  boundaries {
-    Layout: {direction: Row, spacing: 2}
-    BuildTool wall(action: tools.wall)
-    BuildTool fence(action: tools.fence)
-  }
-  land {
-    Layout: {direction: Row, spacing: 2}
-    BuildTool hill(action: tools.hill)
-    BuildTool ivy(action: tools.ivy)
-  }
-  Break _()
-  openings {
+  doorRow {
     Layout: {direction: Row, spacing: 2}
     BuildTool door(action: tools.door)
     BuildTool window(action: tools.window)
-  }
-  fixtures {
-    Layout: {direction: Row, spacing: 2}
-    BuildTool chimney(action: tools.chimney)
     BuildTool lantern(action: tools.lantern)
   }
-  Break _()
-  history {
+  ToolGroup landscapeGroup(label: "LANDSCAPE")
+  pathRow {
     Layout: {direction: Row, spacing: 2}
-    BuildTool undo(action: tools.undo)
-    BuildTool redo(action: tools.redo)
+    BuildTool path(action: tools.path)
+    BuildTool river(action: tools.river)
+    BuildTool hill(action: tools.hill)
   }
-  BuildTool clear(action: tools.clear)
+  wallRow {
+    Layout: {direction: Row, spacing: 2}
+    BuildTool wall(action: tools.wall)
+    BuildTool fence(action: tools.fence)
+    BuildTool ivy(action: tools.ivy)
+  }
+  ToolGroup plantGroup(label: "PLANT")
+  forestRow {
+    Layout: {direction: Row, spacing: 2}
+    BuildTool forest(action: tools.forest)
+    BuildTool vegetation(action: tools.vegetation)
+    BuildTool farm(action: tools.farm)
+  }
+  flowersRow {
+    Layout: {direction: Row, spacing: 2}
+    BuildTool flowers(action: tools.flowers)
+    BuildTool subtract(action: tools.subtract)
+  }
+  ToolGroup historyGroup(label: "HISTORY")
+  undoRow {
+    Layout: {direction: Row, spacing: 2}
+    BuildTool undo(action: tools.undo, disabled: editor[Workbench].undo.count() == 0)
+    BuildTool redo(action: tools.redo, disabled: editor[Workbench].redo.count() == 0)
+    BuildTool clear(action: tools.clear)
+  }
 }
 
 template RuleLine {
@@ -1430,7 +1428,7 @@ template RangeField {
     spacer { Item: {width: {mode: Grow}} }
     number {
       Text: {value: action == tools.hour ? (minutes < 10 ? "{hours}:0{minutes}" : "{hours}:{minutes}") : degrees ? "{value:.0}°" : "{value:.2}{unit}", size: 12}
-      Rgb: {104, 128, 106}
+      Rgb: {53, 91, 71}
     }
   }
   track {
@@ -1597,9 +1595,18 @@ template Inspector : ScrollPane {
     Rgb: {249, 249, 241}
     Border: {width: 1, radius: 12, color: {220, 224, 210, 255}}
     BoxShadow: {offset_y: -4, blur: 16, color: {44, 57, 46, 44}}
-    const title = building ? (e[Gable].tower ? "Tower" : "House") : t == SubtractPlot ? "Subtract plot" : t != PlantingPlot ? t.name() : e[PlantingPlot].kind == Planting.Forest ? "Forest plot" :
+    const title = t == Road ? "Path" : t == Rampart ? "Wall" : t == Terrace ? "Hill" : t == EntryDoor || t == RoadDoor ? "Door" :
+      building ? (e[Gable].tower ? "Tower" : "House") : t == SubtractPlot ? "Subtract plot" : t != PlantingPlot ? t.name() : e[PlantingPlot].kind == Planting.Forest ? "Forest plot" :
       e[PlantingPlot].kind == Planting.Farm ? "Farm plot" : e[PlantingPlot].kind == Planting.Flowers ? "Flower plot" : "Vegetation plot"
-    heading { Text: {value: title, size: 19}; Rgb: {38, 56, 45} }
+    heading {
+      Layout: {direction: Row, v: Middle}
+      Item: {width: {mode: Grow}, height: {mode: Fixed, value: 36}}
+      name { Text: {value: title, size: 19}; Rgb: {38, 56, 45} }
+      spacer { Item: {width: {mode: Grow}} }
+      if curve && i >= 0 {
+        point { Text: {value: "Point {i + 1}", size: 13}; Rgb: {61, 96, 74} }
+      }
+    }
     const page = state.page == 0 ? tools.footprint : state.page
     if building {
       Options top {
@@ -1610,6 +1617,9 @@ template Inspector : ScrollPane {
         ActionButton material(label: "Material", action: tools.material, active: page == tools.material)
         ActionButton decorations(label: "Decorations", action: tools.decorations, active: page == tools.decorations)
       }
+    }
+    if t == Rampart || t == Fence {
+      tip { Text: {value: "Use Door at a path crossing to add a gate.", size: 12}; Rgb: {66, 99, 78} }
     }
     if (building && page == tools.footprint) || is_plot(e) || t == Tree || t == Terrace || t == FlowerBed {
       if !is_plot(e) { RangeField elevation(label: "Elevation", action: tools.elevation, value: e[Position].y, low: -1.3, high: 8) }
@@ -1709,7 +1719,7 @@ template Inspector : ScrollPane {
       } else {
         const plot = e[PlantingPlot]
         RangeField density(label: "Plant density", action: tools.density, value: plot.density, unit: "×", low: 0.2, high: 2.5)
-        RangeField falloff(label: "Edge falloff (m)", action: tools.falloff, value: plot.falloff, low: 0, high: max(8, min(plot.width, plot.depth) / 2))
+        RangeField falloff(label: "Edge falloff", action: tools.falloff, value: plot.falloff, low: 0, high: max(8, min(plot.width, plot.depth) / 2))
         ActionButton mix(label: planting_mix_name(plot.kind, planting_mix(plot.mix, plot.seed)), action: tools.mix)
         if plot.kind == Planting.Farm {
           RangeField rows(label: "Row spacing", action: tools.rowSpacing, value: plot.row_spacing, low: 0.4, high: 2)
@@ -2374,25 +2384,32 @@ hud {
   if !editor[Workbench].hidden {
   screen {
     Fill: {surface: window}
-    Layout: {padding: {10, 10, 0, 0}}
+    const compact = window.has(box.surface.Status) && window[box.surface.Status].point_width < 960
+    Layout: {padding: {compact ? 76 : 10, 10, 0, 0}}
     FocusScope
-    build {
-      Layout: {direction: Column, spacing: 12, padding: {10, 6, 0, 0}}
-      Item: {h: Left, v: Top, x: 16, width: {mode: Fixed, value: 122}, height: {mode: Grow, content_min: false}}
-      Palette palette()
+    if !compact || !worldSettings[WorldSettings].show {
+      build {
+        Layout: {direction: Column}
+        Item: {h: Left, v: Top, x: 10, width: {mode: Fixed, value: 196}, height: {mode: Grow, content_min: false}}
+        Palette palette()
+      }
     }
     scene {
-      Layout: {direction: Column, spacing: 4}
-      Item: {h: Center, v: Top, width: {mode: Fixed, value: 286}}
+      Layout: {direction: Column, h: Center, spacing: 4}
+      Item: {h: Center, v: Top, y: compact ? 66 : 0, width: {mode: Fixed, value: 326}}
       InputBlocker
       bar {
-      Layout: {direction: Row, h: Center, spacing: 4}
-      Item: {width: {mode: Grow}}
-      BuildTool ortho(action: tools.ortho, pressed: camera[Camera].ortho)
-      BuildTool perspective(action: tools.perspective, pressed: !camera[Camera].ortho && !editor[Workbench].walking)
-      BuildTool walk(action: tools.walk, pressed: editor[Workbench].walking)
-      BuildTool focus(action: tools.focus, pressed: worldSettings[WorldSettings].dof)
-      BuildTool environment(action: tools.environment, pressed: worldSettings[WorldSettings].show)
+        Layout: {direction: Row, h: Center, spacing: 4, padding: {5, 5, 5, 5}}
+        Item: {width: {mode: Grow}}
+        Rect: {1, 1}
+        Rgb: {249, 250, 241}
+        Border: {radius: 11, width: 1, color: {217, 224, 208, 255}}
+        BoxShadow: {offset_y: -4, blur: 12, color: {57, 71, 61, 32}}
+        BuildTool ortho(action: tools.ortho, pressed: camera[Camera].ortho)
+        BuildTool perspective(action: tools.perspective, pressed: !camera[Camera].ortho && !editor[Workbench].walking)
+        BuildTool walk(action: tools.walk, pressed: editor[Workbench].walking)
+        BuildTool focus(action: tools.focus, pressed: worldSettings[WorldSettings].dof)
+        BuildTool environment(action: tools.environment, pressed: worldSettings[WorldSettings].show)
       }
       if worldSettings[WorldSettings].show {
         settings {
@@ -2401,13 +2418,15 @@ hud {
           InputBlocker
           Rect: {1, 1}
           Rgb: {249, 249, 241}
+          Border: {radius: 11, width: 1, color: {217, 224, 208, 255}}
+          BoxShadow: {offset_y: -4, blur: 12, color: {57, 71, 61, 32}}
           RangeField time(label: "Time of day", action: tools.hour, value: sun[TimeOfDay].hour, low: 0, high: 24, step: 0.16666667)
           RangeField season(label: "Season", action: tools.season, value: worldSettings[WorldSettings].season, unit: "", step: 0.01)
           RangeField size(label: "Terrain size", action: tools.terrainSize, value: ground[box.terrain.Terrain].extent * 2, low: occupied_width(), high: max(128, occupied_width()), step: 1)
         }
       }
     }
-    if editor[Workbench].selected != 0 {
+    if editor[Workbench].selected != 0 && !(compact && worldSettings[WorldSettings].show) {
       Inspector inspector()
     }
   }

@@ -86,34 +86,60 @@ canopy1 { Finish: {wall: {133, 165, 100}, frame: {116, 83, 59}, accent: {155, 19
 canopy2 { Finish: {wall: {167, 185, 93}, frame: {116, 83, 59}, accent: {195, 216, 108}} }
 canopy3 { Finish: {wall: {79, 120, 75}, frame: {116, 83, 59}, accent: {92, 140, 87}} }
 
+fn botanical_whorl(count: i32, reach: f32, breadth: f32, rise: f32, arch: f32, fold: f32, spike: f32, ragged: f32) -> Mesh3 {
+  mut mesh: Mesh3 = {}
+  for i in 0..count {
+    const angle = (spike == 0 ? i * 2 * PI / count : i * 2.39996) + 0.11 * sin(i * 7.13)
+    const c = cos(angle)
+    const s = sin(angle)
+    const u = i / max(1.0, count - 1.0)
+    const length = reach * (0.9 + 0.13 * cos(i * 3.74)) * (spike != 0 ? 1 - u * 0.53 : 1)
+    const start = mesh.vertices.count()
+    for row in 0..8 {
+      const t = row / 7.0
+      const mid = sin(t * PI)
+      const w = breadth * (0.012 + mid * (0.45 + 0.64 * t)) * (1 + ragged * cos(row * PI)) * (spike != 0 ? 1 - u * 0.45 : 1)
+      const x = t * length
+      for side in 0..3 {
+        const n = side - 1
+        const z = n * w + 0.09 * length * t * t * sin(i + 1)
+        const y = spike * u + rise * t + arch * mid + fold * abs(n) * mid + ragged * w * sin(i * 3 + row + n)
+        mesh.vertices.push({x*c-z*s, y, x*s+z*c})
+      }
+      if row > 0 {
+        for side in 0..2 {
+          const j = start + (row-1)*3 + side
+          mesh.indices.push(j); mesh.indices.push(j+1); mesh.indices.push(j+3)
+          mesh.indices.push(j+1); mesh.indices.push(j+4); mesh.indices.push(j+3)
+          mesh.indices.push(j+3); mesh.indices.push(j+1); mesh.indices.push(j)
+          mesh.indices.push(j+3); mesh.indices.push(j+4); mesh.indices.push(j+1)
+        }
+      }
+    }
+  }
+  mesh
+}
+
+prefab daisy_corolla { Mesh3: botanical_whorl(15, 1, 0.26, 0.08, 0.1, 0.05, 0, 0.035) }
+prefab lily_corolla { Mesh3: botanical_whorl(9, 1, 0.42, 0.53, -0.13, 0.16, 0, 0) }
+prefab pea_flower { Mesh3: botanical_whorl(4, 0.82, 0.95, 0.65, 0.27, -0.24, 0, 0.05) }
+prefab herb_rosette { Mesh3: botanical_whorl(8, 1, 0.37, 0.55, 0.25, -0.08, 0, 0.13) }
+prefab hawthorn_flower { Mesh3: botanical_whorl(5, 1, 0.88, 0.27, 0.06, 0.11, 0, 0.04) }
+
 prefab Planter {
-  part0 { Position: {0, 0, 0}
-    Box: {0.94, 0.19, 0.25}
-    Rgb: {113, 80, 57} }
-  part1 { Position: {-0.296, 0.145, 0.0}
-    IcoSphere: {radius: 0.107}
-    Rgb: {86, 134, 62} }
-  part2 { Position: {-0.148, 0.145, 0.04}
-    IcoSphere: {radius: 0.107}
-    Rgb: {86, 134, 62} }
-  part3 { Position: {0.0, 0.145, 0.0}
-    IcoSphere: {radius: 0.107}
-    Rgb: {86, 134, 62} }
-  part4 { Position: {0.148, 0.145, 0.04}
-    IcoSphere: {radius: 0.107}
-    Rgb: {86, 134, 62} }
-  part5 { Position: {0.296, 0.145, 0.0}
-    IcoSphere: {radius: 0.107}
-    Rgb: {86, 134, 62} }
-  part6 { Position: {-0.292, 0.241, 0}
-    IcoSphere: {radius: 0.063}
-    Rgb: {255, 243, 218} }
-  part7 { Position: {0.0, 0.241, 0}
-    IcoSphere: {radius: 0.063}
-    Rgb: {255, 243, 218} }
-  part8 { Position: {0.146, 0.241, 0}
-    IcoSphere: {radius: 0.063}
-    Rgb: {227, 135, 130} }
+  trough { Position: {}; Box: {0.94, 0.17, 0.25}; Rgb: {116, 74, 48} }
+  lip { Position: {0, 0.074, 0}; Box: {0.98, 0.045, 0.28}; Rgb: {172, 122, 72} }
+  for i in 0..5 {
+    const x = (i - 2) * 0.17
+    _ : herb_rosette { Position: {x, 0.096, 0}; Rotation: {0.48, i, 0}; Scale: {0.18, 0.16, 0.15}; Rgb: {76 + 9 * i, 130 + 4 * i, 68} }
+    _ : hawthorn_flower {
+      Position: {x, 0.19 + 0.034 * sin(i * 5), 0.086}
+      Rotation: {0.84, i, 0}
+      Scale: {0.091, 0.09, 0.091}
+      Rgb: i % 2 == 0 ? {255, 243, 218} : {228, 107, 96}
+      pollen { Position: {0, 0.12, 0}; IcoSphere: {radius: 0.28}; Rgb: {239, 170, 51} }
+    }
+  }
 }
 
 prefab Shutter {
@@ -141,96 +167,65 @@ prefab Flag {
   part1 { Position: {0, 0.97, 0}
     IcoSphere: {radius: 0.057}
     Rgb: {239, 195, 108} }
-  part2 { Position: {0.34, 0.74, 0}
-    Box: {0.68, 0.34, 0.044}
-    Rgb: {167, 73, 66} }
+  pennant {
+    Position: {0, 0.735, 0}
+    Rotation: {0, 0, PI / 2}
+    Cloth: {width: 0.35, height: 0.52, point: 0.22, fold: 0.014, wave: 0.046, wind: true}
+    WindSway: {flutter: 0.115, flutter_frequency: 1.8, pivots: true}
+    Rgb: {181, 65, 55}
+  }
 }
 
 prefab Produce {
-  part0 { Position: {0, 0.17, 0}
-    Box: {1.22, 0.32, 0.52}
-    Rgb: {182, 133, 73} }
-  part1 { Position: {-0.465, 0.37, -0.174}
-    IcoSphere: {radius: 0.115}
-    Rgb: {220, 163, 57} }
-  part2 { Position: {-0.465, 0.37, 0.0}
-    IcoSphere: {radius: 0.115}
-    Rgb: {220, 163, 57} }
-  part3 { Position: {-0.465, 0.37, 0.174}
-    IcoSphere: {radius: 0.115}
-    Rgb: {220, 163, 57} }
-  part4 { Position: {-0.279, 0.37, -0.174}
-    IcoSphere: {radius: 0.115}
-    Rgb: {220, 163, 57} }
-  part5 { Position: {-0.279, 0.37, 0.0}
-    IcoSphere: {radius: 0.115}
-    Rgb: {220, 163, 57} }
-  part6 { Position: {-0.279, 0.37, 0.174}
-    IcoSphere: {radius: 0.115}
-    Rgb: {220, 163, 57} }
-  part7 { Position: {-0.093, 0.37, -0.174}
-    IcoSphere: {radius: 0.115}
-    Rgb: {220, 163, 57} }
-  part8 { Position: {-0.093, 0.37, 0.0}
-    IcoSphere: {radius: 0.115}
-    Rgb: {220, 163, 57} }
-  part9 { Position: {-0.093, 0.37, 0.174}
-    IcoSphere: {radius: 0.115}
-    Rgb: {220, 163, 57} }
-  part10 { Position: {0.093, 0.37, -0.174}
-    IcoSphere: {radius: 0.115}
-    Rgb: {174, 80, 64} }
-  part11 { Position: {0.093, 0.37, 0.0}
-    IcoSphere: {radius: 0.115}
-    Rgb: {174, 80, 64} }
-  part12 { Position: {0.093, 0.37, 0.174}
-    IcoSphere: {radius: 0.115}
-    Rgb: {174, 80, 64} }
-  part13 { Position: {0.279, 0.37, -0.174}
-    IcoSphere: {radius: 0.115}
-    Rgb: {174, 80, 64} }
-  part14 { Position: {0.279, 0.37, 0.0}
-    IcoSphere: {radius: 0.115}
-    Rgb: {174, 80, 64} }
-  part15 { Position: {0.279, 0.37, 0.174}
-    IcoSphere: {radius: 0.115}
-    Rgb: {174, 80, 64} }
-  part16 { Position: {0.465, 0.37, -0.174}
-    IcoSphere: {radius: 0.115}
-    Rgb: {174, 80, 64} }
-  part17 { Position: {0.465, 0.37, 0.0}
-    IcoSphere: {radius: 0.115}
-    Rgb: {174, 80, 64} }
-  part18 { Position: {0.465, 0.37, 0.174}
-    IcoSphere: {radius: 0.115}
-    Rgb: {174, 80, 64} }
+  bed { Position: {0, 0.23, 0}; Box: {1.2, 0.09, 0.51}; Rgb: {97, 63, 40} }
+  for i in 0..3 {
+    _ { Position: {(i - 1) * 0.59, 0.19, 0}; Box: {0.046, 0.38, 0.51}; Rgb: {129, 82, 49} }
+    for side in 0..2 {
+      _ { Position: {0, 0.09 + i * 0.11, (side - 0.5) * 0.48}
+        Box: {1.23, 0.094, 0.037}; Rgb: {163 + i * 9, 111 + i * 7, 66} }
+    }
+  }
+  for i in 0..6 {
+    for j in 0..3 {
+      const r = 0.084 + 0.012 * pcg.rand(28 + i, j)
+      _ {
+        Position: {(i - 2.5) * 0.19, 0.275 + r, (j - 1) * 0.155}
+        IcoSphere: {radius: r, segments: 1}
+        Rgb: paint(shade(i < 3 ? {234, 166, 54} : {190, 68, 44}, 0.87 + 0.22 * pcg.rand(i, j)))
+        if (i + j) % 2 == 0 {
+          leaf { Position: {0.019, r, 0}; Rotation: {0, i, 0.37}; Scale: {1, 0.27, 0.52}; IcoSphere: {radius: 0.046}; Rgb: {88, 123, 56} }
+        }
+      }
+    }
+  }
 }
 
 prefab Pottery {
-  part0 { Position: {-0.18, 0.17, 0}
-    Cylinder: {radius: 0.134, length: 0.34, segments: 8}
-    Rgb: {177, 98, 76} }
-  part1 { Position: {-0.18, 0.42, 0}
-    IcoSphere: {radius: 0.205}
-    Rgb: {134, 166, 66} }
-  part2 { Position: {0.18, 0.17, 0}
-    Cylinder: {radius: 0.16, length: 0.34, segments: 8}
-    Rgb: {167, 134, 88} }
+  for i in 0..2 {
+    const clay: box.types.rgb = i == 0 ? {178, 88, 61} : {188, 136, 80}
+    _ {
+      Position: {(i - 0.5) * 0.36, 0, 0}
+      Scale: {1, i == 0 ? 1 : 0.78, 1}
+      base { Position: {0, 0.045, 0}; Cylinder: {radius: 0.114, length: 0.09, segments: 10}; Rgb: paint(clay) }
+      belly { Position: {0, 0.17, 0}; Scale: {1, 1.08, 1}; IcoSphere: {radius: 0.173, segments: 2}; Rgb: paint(clay) }
+      neck { Position: {0, 0.31, 0}; Cylinder: {radius: 0.12, length: 0.117, segments: 12}; Rgb: paint(clay) }
+      rim { Position: {0, 0.37, 0}; Torus: {radius: 0.12, tube: 0.023, segments: 12, rings: 6}; Rgb: paint(shade(clay, 1.14)) }
+      inside { Position: {0, 0.37, 0}; Cylinder: {radius: 0.104, length: 0.007, segments: 12}; Rgb: {72, 44, 37} }
+      if i == 0 {
+        leaves : herb_rosette { Position: {0, 0.37, 0}; Scale: {0.22, 0.32, 0.22}; Rgb: {109, 154, 69} }
+      }
+    }
+  }
 }
 
 prefab BirdNest {
-  part0 { Position: {0, 0.04, 0}
-    Cylinder: {radius: 0.31, length: 0.16, segments: 8}
-    Rgb: {138, 101, 58} }
-  part1 { Position: {-0.095, 0.15, 0}
-    IcoSphere: {radius: 0.07}
-    Rgb: {247, 238, 217} }
-  part2 { Position: {0.0, 0.15, 0}
-    IcoSphere: {radius: 0.07}
-    Rgb: {247, 238, 217} }
-  part3 { Position: {0.095, 0.15, 0}
-    IcoSphere: {radius: 0.07}
-    Rgb: {247, 238, 217} }
+  bed { Position: {0, 0.037, 0}; Cylinder: {radius: 0.25, length: 0.088, segments: 10}; Rgb: {95, 66, 44} }
+  for i in 0..3 {
+    _ { Position: {0, 0.044 + i * 0.039, 0}; Rotation: {0.08 * cos(i*2), i, 0.065 * sin(i*2)}
+      Torus: {radius: 0.218 + i * 0.021, tube: 0.046, segments: 11, rings: 5}; Rgb: {124 + 18 * i, 85 + 14 * i, 51 + 7 * i} }
+    _ { Position: {cos(i * 2.1) * 0.094, 0.139, sin(i * 2.1) * 0.094}; Rotation: {0, i * 2.1, 0.49}
+      Scale: {1, 1.34, 1}; IcoSphere: {radius: 0.067, segments: 1}; Rgb: {248, 237, 211} }
+  }
 }
 
 prefab Handcart {
@@ -261,54 +256,31 @@ prefab Handcart {
 }
 
 prefab Lupine {
-  part0 { Position: {0, 0.24, 0}
-    Cylinder: {radius: 0.016, length: 0.48, segments: 8}
-    Rgb: {72, 119, 57} }
-  part1 { Position: {-0.076, 0.155, 0.02}
-    IcoSphere: {radius: 0.116}
-    Rgb: {85, 130, 65} }
-  part2 { Position: {0.076, 0.155, 0.02}
-    IcoSphere: {radius: 0.116}
-    Rgb: {85, 130, 65} }
-  part3 { Position: {0, 0.33, 0}
-    IcoSphere: {radius: 0.115}
-    Rgb: {184, 121, 197} }
-  part4 { Position: {0, 0.413, 0}
-    IcoSphere: {radius: 0.10200000000000001}
-    Rgb: {146, 89, 178} }
-  part5 { Position: {0, 0.496, 0}
-    IcoSphere: {radius: 0.08900000000000001}
-    Rgb: {184, 121, 197} }
-  part6 { Position: {0, 0.579, 0}
-    IcoSphere: {radius: 0.07600000000000001}
-    Rgb: {146, 89, 178} }
-  part7 { Position: {0, 0.662, 0}
-    IcoSphere: {radius: 0.063}
-    Rgb: {184, 121, 197} }
+  stem { Position: {0, 0.35, 0}; Cylinder: {radius: 0.013, length: 0.7, segments: 5}; Rgb: {72, 119, 57} }
+  leaves : herb_rosette { Position: {0, 0.09, 0}; Scale: {0.21, 0.25, 0.21}; Rgb: {85, 130, 65} }
+  for i in 0..14 {
+    const a = i * 2.4
+    const r = 0.117 - i * 0.005
+    _ : pea_flower {
+      Position: {cos(a) * r * 0.46, 0.29 + i * 0.031, sin(a) * r * 0.46}
+      Rotation: {0, -a, 0.47}
+      Scale: {r, r, r}
+      Rgb: {145 + i * 4, 87 + i * 4, 177 + i * 3}
+    }
+  }
 }
 
 prefab Daisy {
-  part0 { Position: {0, 0.17, 0}
-    Cylinder: {radius: 0.015, length: 0.34, segments: 8}
-    Rgb: {69, 115, 51} }
-  part1 { Position: {0, 0.33, 0}
-    IcoSphere: {radius: 0.105}
-    Rgb: {245, 220, 202} }
-  part2 { Position: {0.05, 0.12, 0}
-    IcoSphere: {radius: 0.126}
-    Rgb: {103, 146, 69} }
+  stem { Position: {0, 0.17, 0}; Cylinder: {radius: 0.012, length: 0.34, segments: 5}; Rgb: {69, 115, 51} }
+  rays : daisy_corolla { Position: {0, 0.34, 0}; Rotation: {0.21, 0, 0.18}; Scale: {0.129, 0.13, 0.129}; Rgb: {255, 236, 215} }
+  pollen { Position: {0, 0.351, 0}; Scale: {1, 0.6, 1}; IcoSphere: {radius: 0.045}; Rgb: {245, 173, 45} }
+  leaves : herb_rosette { Position: {0, 0.06, 0}; Scale: {0.18, 0.19, 0.18}; Rgb: {103, 146, 69} }
 }
 
 prefab Lily {
-  part0 { Position: {0, 0.01, 0}
-    Cylinder: {radius: 0.153, length: 0.028, segments: 8}
-    Rgb: {96, 148, 67} }
-  part1 { Position: {0, 0.075, 0}
-    IcoSphere: {radius: 0.08}
-    Rgb: {240, 144, 152} }
-  part2 { Position: {0, 0.137, 0}
-    IcoSphere: {radius: 0.045}
-    Rgb: {230, 165, 64} }
+  pad { Position: {0, 0.01, 0}; Cylinder: {radius: 0.153, length: 0.018, segments: 10}; Rgb: {96, 148, 67} }
+  cup : lily_corolla { Position: {0, 0.021, 0}; Scale: {0.118, 0.13, 0.118}; Rgb: {240, 144, 152} }
+  heart { Position: {0, 0.061, 0}; IcoSphere: {radius: 0.034}; Rgb: {249, 185, 67} }
 }
 
 prefab Tuft {
@@ -388,10 +360,10 @@ prefab StoneChip {
 }
 
 prefab Streamer {
-  part0 { Position: {}
-    Cloth: {wind: true, width: 0.24, height: 0.22, point: 0.08, fold: 0.018, wave: 0.015}
-    WindSway: {flutter: 0.095, flutter_frequency: 2, pivots: true}
-    Rgb: {214, 116, 93} }
+  Position: {}
+  Cloth: {wind: true, width: 0.24, height: 0.22, point: 0.08, fold: 0.018, wave: 0.015}
+  WindSway: {flutter: 0.095, flutter_frequency: 2, pivots: true}
+  Rgb: {214, 116, 93}
 }
 
 prefab StackBrick {
@@ -413,125 +385,55 @@ prefab StackBrick {
   }
 }
 
-prefab Sconce {
-  part0 { Position: {0, 0, 0}
-    Box: {0.19, 0.24, 0.19}
-    Rgb: {255, 180, 87}
-    Emissive: {strength: night_strength() * 5, color: {255, 168, 62}}
-  }
-  part1 { Position: {0, -0.14, 0}
-    Box: {0.24, 0.06, 0.24}
-    Rgb: {54, 72, 72} }
-  part2 { Position: {0, 0.17, 0}
-    Cone: {segments: 5, radius: 0.18, length: 0.14}
-    Rgb: {53, 69, 72} }
+prefab LanternGlass {
+  glass { Position: {}; Box: {0.19, 0.24, 0.19}; Rgb: {255, 180, 87}; Emissive: {strength: night_strength() * 5, color: {255, 168, 62}} }
+  base { Position: {0, -0.14, 0}; Box: {0.24, 0.055, 0.24}; Bevel: {radius: 0.01}; Rgb: {54, 72, 72} }
+  rim { Position: {0, 0.119, 0}; Box: {0.25, 0.031, 0.25}; Rgb: {86, 103, 91} }
+  hood { Position: {0, 0.176, 0}; Rotation: {0, PI / 4, 0}; Cone: {segments: 4, radius: 0.179, length: 0.125}; Rgb: {53, 69, 72} }
   for i in 0..4 {
-    _ {
-      Position: {(i % 2 - 0.5) * 0.19, 0, (floor(i / 2) - 0.5) * 0.19}
-      Box: {0.02, 0.24, 0.02}
-      Rgb: {54, 72, 72}
-    }
+    _ { Position: {(i % 2 - 0.5) * 0.19, 0, (floor(i / 2) - 0.5) * 0.19}
+      Box: {0.02, 0.24, 0.02}; Rgb: {54, 72, 72} }
   }
-  part3 { Position: {0, 0.23, -0.17}
-    Box: {0.05, 0.05, 0.43}
-    Rgb: {54, 72, 72} }
-  light {
-    Rgb: {255, 170, 93}
-    PointLight: {intensity: night_strength() * 2.85, range: 3.6}
-  }
+  light { Position: {}; Rgb: {255, 170, 93}; PointLight: {intensity: night_strength() * 2.85, range: 3.6} }
+}
+
+prefab Sconce : LanternGlass {
+  arm { Position: {0, 0.23, -0.17}; Box: {0.05, 0.05, 0.43}; Rgb: {54, 72, 72} }
+  brace { Position: {0, 0.15, -0.265}; Rotation: {-0.81, 0, 0}; Box: {0.039, 0.037, 0.24}; Rgb: {54, 72, 72} }
 }
 
 prefab LampPost {
-  part0 { Position: {0, 0.93, 0}
-    Box: {0.19, 0.24, 0.19}
-    Rgb: {255, 180, 87}
-    Emissive: {strength: night_strength() * 5, color: {255, 168, 62}}
-  }
-  part1 { Position: {0, 0.79, 0}
-    Box: {0.24, 0.06, 0.24}
-    Rgb: {54, 72, 72} }
-  part2 { Position: {0, 1.1, 0}
-    Cone: {segments: 5, radius: 0.18, length: 0.14}
-    Rgb: {53, 69, 72} }
-  part3 { Position: {0, 0.45, 0}
-    Cylinder: {radius: 0.042, length: 0.9, segments: 8}
-    Rgb: {96, 71, 51} }
-  light {
-    Position: {0, 0.93, 0}
-    Rgb: {255, 170, 93}
-    PointLight: {intensity: night_strength() * 2.85, range: 3.6}
+  lamp : LanternGlass { Position: {0, 1.15, 0} }
+  finial { Position: {0, 1.396, 0}; IcoSphere: {radius: 0.042}; Rgb: {209, 157, 70} }
+  post { Position: {0, 0.5, 0}; Cylinder: {radius: 0.057, length: 1, segments: 8}; Rgb: {96, 71, 51} }
+  foot { Position: {0, 0.125, 0}; Cylinder: {radius: 0.107, length: 0.25, segments: 8}; Rgb: {120, 114, 98} }
+  for i in 0..2 {
+    _ { Position: {0, 0.26 + i * 0.68, 0}; Cylinder: {radius: 0.076, length: 0.065, segments: 8}; Rgb: {54, 72, 72} }
   }
 }
 
 prefab Climber {
-  stem { Position: {0, 0.46, 0}
-    Cylinder: {radius: 0.025, length: 0.92, segments: 5}
-    Rgb: {96, 99, 48} }
-  part0 { Position: {-0.080, 0.090, 0.02}
-    Rotation: {0.27, 0.35, -0.150}
-    Scale: {1, 0.26, 0.56}
-    IcoSphere: {radius: 0.164}
-    Rgb: {83, 115, 64} }
-  part1 { Position: {0.098, 0.161, 0.02}
-    Rotation: {0.27, 0.35, 0.240}
-    Scale: {1, 0.26, 0.56}
-    IcoSphere: {radius: 0.164}
-    Rgb: {115, 148, 82} }
-  part2 { Position: {-0.116, 0.232, 0.02}
-    Rotation: {0.27, 0.35, -0.330}
-    Scale: {1, 0.26, 0.56}
-    IcoSphere: {radius: 0.164}
-    Rgb: {154, 189, 84} }
-  part3 { Position: {0.080, 0.303, 0.02}
-    Rotation: {0.27, 0.35, 0.420}
-    Scale: {1, 0.26, 0.56}
-    IcoSphere: {radius: 0.164}
-    Rgb: {83, 115, 64} }
-  part4 { Position: {-0.098, 0.374, 0.02}
-    Rotation: {0.27, 0.35, -0.150}
-    Scale: {1, 0.26, 0.56}
-    IcoSphere: {radius: 0.164}
-    Rgb: {115, 148, 82} }
-  part5 { Position: {0.116, 0.445, 0.02}
-    Rotation: {0.27, 0.35, 0.240}
-    Scale: {1, 0.26, 0.56}
-    IcoSphere: {radius: 0.164}
-    Rgb: {154, 189, 84} }
-  part6 { Position: {-0.080, 0.516, 0.02}
-    Rotation: {0.27, 0.35, -0.330}
-    Scale: {1, 0.26, 0.56}
-    IcoSphere: {radius: 0.164}
-    Rgb: {83, 115, 64} }
-  part7 { Position: {0.098, 0.587, 0.02}
-    Rotation: {0.27, 0.35, 0.420}
-    Scale: {1, 0.26, 0.56}
-    IcoSphere: {radius: 0.164}
-    Rgb: {115, 148, 82} }
-  part8 { Position: {-0.116, 0.658, 0.02}
-    Rotation: {0.27, 0.35, -0.150}
-    Scale: {1, 0.26, 0.56}
-    IcoSphere: {radius: 0.164}
-    Rgb: {154, 189, 84} }
-  part9 { Position: {0.080, 0.729, 0.02}
-    Rotation: {0.27, 0.35, 0.240}
-    Scale: {1, 0.26, 0.56}
-    IcoSphere: {radius: 0.164}
-    Rgb: {83, 115, 64} }
-  part10 { Position: {-0.098, 0.800, 0.02}
-    Rotation: {0.27, 0.35, -0.330}
-    Scale: {1, 0.26, 0.56}
-    IcoSphere: {radius: 0.164}
-    Rgb: {115, 148, 82} }
-  part11 { Position: {0.116, 0.871, 0.02}
-    Rotation: {0.27, 0.35, 0.420}
-    Scale: {1, 0.26, 0.56}
-    IcoSphere: {radius: 0.164}
-    Rgb: {154, 189, 84} }
-  part12 { Position: {-0.080, 0.942, 0.02}
-    Rotation: {0.27, 0.35, -0.150}
-    Scale: {1, 0.26, 0.56}
-    IcoSphere: {radius: 0.164}
-    Rgb: {83, 115, 64} }
+  stem { Position: {0, 0.46, 0}; Cylinder: {radius: 0.016, length: 0.92, segments: 5}; Rgb: {96, 99, 48} }
+  for i in 0..15 {
+    const sign = i % 2 == 0 ? -1 : 1
+    const reach = (0.13 + 0.073 * sin(i * 1.72)) * (1 - i * 0.018)
+    const y = 0.045 + i * 0.062
+    const size = 0.155 - 0.0035 * i
+    const tone = mix({58, 108, 70}, {149, 179, 76}, pcg.rand(i, 127))
+    _ {
+      Position: {sign * reach / 2, y, 0.016}
+      Rotation: {0, 0, sign * 0.26}
+      Box: {reach + 0.018, 0.012, 0.016}
+      Rgb: {98, 115, 56}
+      leaf {
+        Position: {sign * reach / 2, 0, 0.023}
+        Rotation: {0.47 + 0.19 * sin(i), sign * 0.18, sign * 0.33}
+        Scale: {1, 0.23, 0.62}
+        IcoSphere: {radius: size}
+        Rgb: paint(tone)
+      }
+    }
+  }
 }
 
 pcg.Rule flowers {
@@ -1866,7 +1768,13 @@ template CastleRun : PlainRun {
   pcg.Area: {rule: parts, seed: seed}
 }
 
+FenceEnd {}
+
 template FencePost : pcg.Socket {
+  prop terminal: bool = false
+  if terminal { FenceEnd } else {
+    pcg.Clear: {radius: max(0.27, width * 0.82), types: [FenceEnd]}
+  }
   prop finish: entity = sand
   prop fence: i32 = 0
   const f = finish[Finish]
@@ -2015,6 +1923,7 @@ template Gable : Structure {
           const bays = max(1, round(length / 1.7))
           const span = length / bays
           if !rendered {
+            sill { Position: {0, 0.105, 0}; Box: {length, 0.16, 0.115}; Rgb: paint(shade(f.frame, 0.84)) }
             const boards = max(2, ceil(height / 0.28))
             const gable = !open && !hip && side % 2 == 1
             const attic = gable ? roof_height(roof, face.position.x, face.position.z) : 0
@@ -2046,7 +1955,7 @@ template Gable : Structure {
             const top = height + roof_height(roof, face.position.x + cos(face.yaw) * half, face.position.z - sin(face.yaw) * half)
             collar { Position: {0, top - 0.12, 0}; Box: {half * 2, 0.105, 0.105}; Rgb: paint(f.frame) }
           }
-          if timber && !round {
+          if (timber || (!rendered && !bays)) && !round {
             const reach = min(0.58, span * 0.44)
             for k in 1..(floors + 1) {
               for end in 0..2 {
@@ -2204,6 +2113,15 @@ template Terrace {
         Rock: {radius: reach, height: bed * (1.04 + 0.18 * grain), sides: 7 + i % 3,
           drop: 0.27, color: shade(f.stone, 0.81 + 0.06 * (j % 3) + grain * 0.16), seed: seed + i + j * 71}
         pcg.Clear: {radius: reach * 0.65, types: [Terrace]}
+        if j == 0 && grain > 0.32 {
+          scree {
+            Position: {reach * 0.49, -0.055, -reach * 0.82}
+            Rotation: {0, a, 0}
+            Rock: {radius: reach * 0.44, height: bed * (0.28 + 0.21 * grain), sides: 7,
+              drop: 0.36, color: shade(f.stone, 0.76 + 0.19 * grain), seed: seed + i + 31}
+            pcg.Clear: {radius: reach * 0.39, types: [Road, River, Gable]}
+          }
+        }
       }
     }
   }
@@ -2396,11 +2314,14 @@ template MillSite : pcg.Crossing {
 }
 
 template RailJoint : pcg.Crossing {
-  const f = host[Fence].finish[Finish]
-  post {
-    Position: {0, 0.58, 0}
-    Box: {0.34, 1.16, width + 0.12}
-    Rgb: paint(f.trim)
+  const h = pcg.section(host, station).height
+  const bottom = min(0, rise - height)
+  if host < other && min(h, rise) > max(0, rise - height) {
+    joint {
+      Position: {0, bottom, 0}
+      FencePost: {terminal: true, width: max(0.37, max(span, width) * 1.55), height: max(h, rise) - bottom + 0.09,
+        finish: host[Fence].finish, fence: host[Fence].seed, index: index}
+    }
   }
 }
 
@@ -2421,10 +2342,35 @@ template GateLeaves {
         Courses: {pattern: CoursesPlanks, spacing: wide / 9, frame: f.metal, accent: f.accent, seed: seed + l}
       }
     }
-    gem {
-      Position: {0, tall * 0.45, 0.05}
-      IcoSphere: {radius: 0.05}
-      Rgb: paint(f.accent)
+    const spring = tall - rise
+    seam { Position: {0, tall / 2, 0}; Box: {0.021, tall - 0.04, 0.078}; Rgb: paint(shade(f.frame, 0.46)) }
+    for i in 0..2 {
+      const sign = i * 2 - 1
+      for j in 0..2 {
+        "hinge_{i}_{j}" {
+          Position: {sign * wide * 0.32, spring * (0.2 + j * 0.64), 0}
+          Box: {wide * 0.36, 0.073, 0.096}
+          Bevel: {radius: 0.01}
+          Rgb: paint(f.metal)
+          for b in 0..3 {
+            _ {
+              Position: {(b - 1) * wide * 0.133, 0, 0}
+              Rotation: {PI / 2, 0, 0}
+              Cylinder: {radius: 0.019, length: 0.111, segments: 6}
+              Rgb: paint(f.trim)
+            }
+          }
+        }
+      }
+      for face in 0..2 {
+        "pull_{i}_{face}" {
+          Position: {sign * min(0.145, wide * 0.14), spring * 0.57, (face * 2 - 1) * 0.063}
+          Rotation: {PI / 2, 0, 0}
+          Torus: {radius: 0.062, tube: 0.014, segments: 12, rings: 6}
+          Rgb: paint(f.accent)
+          pin { Position: {0, 0, -0.063}; Cylinder: {radius: 0.032, length: 0.082, segments: 8}; Rgb: paint(f.metal) }
+        }
+      }
     }
   } else {
     for k in 0..2 {
@@ -2439,10 +2385,13 @@ template GateLeaves {
         Rgb: paint(f.board)
       }
     }
-    for p in 0..floor((wide - 0.2) / 0.16) {
+    const boards = max(2, round((wide - 0.2) / 0.16))
+    const pitch = (wide - 0.2) / boards
+    for p in 0..boards {
       "plank_{p}" {
-        Position: {-wide / 2 + 0.18 + p * 0.16, tall / 2, 0}
-        Box: {0.12, tall - 0.12, 0.03}
+        Position: {(p + 0.5 - boards / 2) * pitch, tall / 2, 0}
+        Box: {pitch * 0.82, tall - 0.12, 0.048}
+        Bevel: {radius: 0.008}
         Rgb: paint(shade(f.board, 0.85 + 0.25 * pcg.rand(seed, p)))
       }
     }
@@ -2453,8 +2402,17 @@ template GateLeaves {
         Rgb: paint(f.frame)
       }
     }
+    for i in 0..2 {
+      "strap_{i}" {
+        Position: {-wide / 2 + 0.15, (tall - 0.11) * (i == 0 ? 0.27 : 0.79), 0.056}
+        Box: {0.25, 0.055, 0.024}
+        Rgb: paint(f.metal)
+        stud { Position: {0.08, 0, 0.013}; IcoSphere: {radius: 0.021}; Rgb: paint(f.trim) }
+      }
+    }
+    latch { Position: {wide / 2 - 0.115, tall * 0.62, 0.055}; Box: {0.25, 0.05, 0.04}; Rgb: paint(f.metal) }
     brace {
-      Position: {0, (tall - 0.11) * 0.53, 0.035}
+      Position: {0, (tall - 0.11) * 0.53, -0.037}
       Rotation: {0, 0, atan2((tall - 0.11) * 0.52, wide - 0.2)}
       Box: {sqrt((wide - 0.2) * (wide - 0.2) + (tall - 0.11) * (tall - 0.11) * 0.27), 0.06, 0.03}
       Rgb: paint(f.frame)
@@ -2571,7 +2529,7 @@ template WaterArch : pcg.Crossing {
   const spring = clamp(h * 0.29, 0.26, 0.85)
   const radius = min(wide / 2, 1.05)
   const room = h - spring - 0.08
-  const arched = room >= min(radius, 0.4)
+  const arched = h >= 1.18 && room >= min(radius, 0.4)
   if arched {
     StoneArch arch(wide: wide, spring: spring, rise: min(room, radius), thickness: span + 0.25, finish: wall.finish)
   } else {
@@ -2583,34 +2541,52 @@ template WaterArch : pcg.Crossing {
   }
 }
 
-template FenceGate : pcg.Crossing {
+template FenceOpening : pcg.Crossing {
+  prop road: bool = false
+  prop wall: bool = false
   const center = pcg.section(host, station)
   const h = center.height
-  const wide = clamp(width / max(0.62, abs(sin(angle))) + 0.14, 0.63, 4.8)
-  gap {
-    Position: {0, h / 2, 0}
-    Box: {wide, h + 0.5, span + 0.4}
-    Cutout: {mode: CutSolid, hidden: true}
-    leaves {
-      Position: {0, -h / 2, 0}
-      const spec: GateLeaves = {wide: wide, tall: h, arched: false, finish: host[Fence].finish, seed: seed}
-      GateSocket: {host, other, spec, max(0.6, span)}
+  const post = max(0.08, span * 0.62)
+  const projected = (width + span * abs(cos(angle))) / max(0.35, abs(sin(angle)))
+  const length = path_length(host)
+  const endpoint = !host[Path3D].closed && (station < 0.001 || station > length - 0.001)
+  const depth = wall && endpoint ? max(0, -pcg.nearest(Rampart, {}, 0.1, this).distance) : width / 2
+  const wide = road ? clamp(projected + 0.14, 0.63, 6.5) :
+    wall ? (2 * depth + span * abs(cos(angle))) / max(0.35, abs(sin(angle))) + 0.055 : projected + 0.29
+  if !wall || (rise > 0 && rise - height < h && abs(sin(angle)) > 0.25) {
+    gap {
+      Position: {0, h / 2, 0}
+      const left = pcg.section(host, max(0, station - wide / 2))
+      const right = pcg.section(host, min(length, station + wide / 2))
+      Box: {wide, 2 * max(h, max(left.height, right.height)) - h + 0.5, span + 0.4}
+      Cutout: {mode: CutSolid, hidden: true}
+      if road {
+        leaves {
+          Position: {0, -h / 2, 0}
+          const spec: GateLeaves = {wide: wide, tall: h, arched: false, finish: host[Fence].finish, seed: seed}
+          GateSocket: {host, other, spec, max(0.6, span)}
+        }
+      }
+    }
+    for i in 0..2 {
+      const d = station + (i * 2 - 1) * (wide + post) / 2
+      if (d >= 0 && d <= length) || host[Path3D].closed {
+        const end = pcg.section(host, d < 0 ? d + length : d > length ? d - length : d)
+        const dx = end.position.x - center.position.x
+        const dz = end.position.z - center.position.z
+        "gatepost_{i}" {
+          Position: {cos(center.yaw)*dx-sin(center.yaw)*dz, end.position.y-center.position.y, sin(center.yaw)*dx+cos(center.yaw)*dz}
+          Rotation: {0, end.yaw-center.yaw, 0}
+          FencePost: {terminal: true, width: end.width, height: end.height, finish: host[Fence].finish, fence: host[Fence].seed, index: i}
+        }
+      }
     }
   }
-  for i in 0..2 {
-    const x = (i * 2 - 1) * (wide / 2 + max(0.08, span * 0.62) / 2)
-    const end = pcg.section(host, clamp(station+x, 0, path_length(host)))
-    const dx = end.position.x-center.position.x
-    const dz = end.position.z-center.position.z
-    "gatepost_{i}" {
-      Position: {cos(center.yaw)*dx-sin(center.yaw)*dz, end.position.y-center.position.y, sin(center.yaw)*dx+cos(center.yaw)*dz}
-      Rotation: {0, end.yaw-center.yaw, 0}
-      FencePost: {width: end.width, height: end.height, finish: host[Fence].finish, fence: host[Fence].seed, index: i}
-    }
-  }
-  if pcg.water({wide * 0.8 + 0.55, 0, span / 2 + 0.6}, this) == 0 {
+  const parking: box.types.vec3 = {wide * 0.8 + 0.55, 0, span / 2 + 0.6}
+  if road && pcg.water(parking, this) == 0 && pcg.nearest(Road, parking, 0.52, this).entity == 0 {
     cart {
-      Position: {wide * 0.8 + 0.55, 0, span / 2 + 0.6}
+      Position: {parking.x, parking.y, parking.z}
+      pcg.Clear: {radius: 0.52, types: [Gable, Rampart, River, PlantingPlot]}
       pcg.SocketFrame: {kind: Cart}
     }
   }
@@ -2707,50 +2683,79 @@ template StoneBridge {
 
 template StreamCrossing : pcg.Crossing {
   const f = sand[Finish]
-  const run = width / max(0.2, abs(sin(angle))) + 0.48
-  const bridge = width > 2.15 || span > 1.55
-  pcg.Clear: {radius: 0, types: [Gable]}
   const surface = host[Road].surface
-  if surface == stoneBiome || surface == sandstoneBiome {
+  const paved = surface == stoneBiome || surface == sandstoneBiome
+  const bridge = width > 2.15 || span > 1.55 || paved
+  const run = (width + (bridge ? span * abs(cos(angle)) : 0)) / max(0.2, abs(sin(angle))) + 0.48
+  pcg.Clear: {radius: 0, types: [Gable]}
+  if paved {
     StoneBridge masonry(run: run, span: span, finish: surface == stoneBiome ? slate : sand, seed: seed)
   } else if bridge {
     const planks = ceil(run / 0.24)
+    const lift = clamp(run * 0.047, 0.12, 0.32)
     for p in 0..planks {
       const t = (p + 0.5) / planks
       "plank_{p}" {
-        Position: {(t - 0.5) * run, 0.075 + 0.16 * sin(t * 3.14159265), 0}
-        Box: {run / planks - 0.007, 0.155, span + 0.13}
+        const slope = lift * PI * cos(t * PI) / run
+        Position: {(t - 0.5) * run, 0.043 + lift * sin(t * PI), 0}
+        Rotation: {0, 0, atan2(slope, 1)}
+        Box: {run / planks - 0.006, 0.105, span + 0.21 + 0.04 * pcg.rand(p, seed)}
+        Bevel: {radius: 0.009}
         Rgb: paint(shade(f.board, 0.88 + 0.24 * pcg.rand(seed, p)))
+        for side in 0..2 {
+          _ {
+            Position: {0, 0.053, (side - 0.5) * span * 0.84}
+            Cylinder: {segments: 6, radius: 0.017, length: 0.009}
+            Rgb: paint(f.metal)
+          }
+        }
       }
     }
-    const n = ceil(run / 0.85)
+    const n = max(2, ceil(run / 0.91))
+    const step = run / n
     for k in 0..2 {
-      const z = (k * 2 - 1) * (span + 0.13) / 2
+      const z = (k - 0.5) * (span + 0.045)
       for q in 0..(n + 1) {
-        const y = 0.16 * sin(q / n * 3.14159265)
+        const y = lift * sin(q * PI / n)
+        const end = q == 0 || q == n
+        const w = end ? 0.145 : 0.106
         "post_{k}_{q}" {
-          Position: {(q / n - 0.5) * run, y + 0.32, z}
-          Box: {0.085, 0.68, 0.085}
-          Rgb: paint(f.frame)
+          Position: {(q / n - 0.5) * run, y, z}
+          shaft { Position: {0, 0.31, 0}; Box: {w, 0.87, w}; Bevel: {radius: 0.009}; Rgb: paint(f.frame) }
+          band { Position: {0, 0.697, 0}; Box: {w + 0.014, 0.045, w + 0.014}; Rgb: paint(f.metal) }
+          cap { Position: {0, 0.759, 0}; Box: {w + 0.034, 0.045, w + 0.034}; Bevel: {radius: 0.012}; Rgb: paint(f.board) }
+          if end {
+            footing { Position: {0, -0.14, 0}; Box: {0.39, 0.44, 0.35}; Bevel: {radius: 0.035}; Rgb: paint(f.stone) }
+          }
         }
         if q < n {
-          const dy = 0.16 * sin((q + 1) / n * 3.14159265) - y
-          "rail_{k}_{q}" {
-            Position: {((q + 0.5) / n - 0.5) * run, y + dy / 2 + 0.61, z}
-            Rotation: {0, 0, atan2(dy, run / n)}
-            Box: {run / n + 0.025, 0.065, 0.065}
-            Rgb: paint(f.frame)
+          const dy = lift * sin((q + 1) * PI / n) - y
+          const len = sqrt(step * step + dy * dy)
+          "bay_{k}_{q}" {
+            Position: {((q + 0.5) / n - 0.5) * run, y + dy / 2, z}
+            Rotation: {0, 0, atan2(dy, step)}
+            beam { Position: {0, -0.07, (0.5 - k) * 0.19}; Box: {len + 0.035, 0.19, 0.17}; Rgb: paint(f.frame) }
+            rail { Position: {0, 0.625, 0}; Box: {len + 0.018, 0.079, 0.086}; Bevel: {radius: 0.012}; Rgb: paint(f.board) }
+            brace {
+              Position: {0, 0.37, 0}
+              Rotation: {0, 0, (q * 2 < n ? 1 : -1) * atan2(0.49, len)}
+              Box: {sqrt(len * len + 0.24), 0.058, 0.061}
+              Rgb: paint(f.frame)
+            }
           }
         }
       }
     }
   } else {
-    for p in 0..ceil(run / 0.51) {
+    const n = ceil(run / 0.48)
+    for p in 0..n {
+      const r = run / n * 0.65
+      const grain = pcg.rand(seed, p)
       "stone_{p}" {
-        Position: {-run / 2 + (p + 0.5) * 0.51, 0, (p % 2 == 0 ? 0.155 : -0.155)}
-        Scale: {1, 0.45, 1}
-        IcoSphere: {radius: 0.31}
-        Rgb: paint(f.stone)
+        Position: {((p + 0.5) / n - 0.5) * run, -0.12, (p % 2 == 0 ? 1 : -1) * min(0.14, span * 0.13)}
+        Rotation: {0, grain * PI, 0}
+        Rock: {radius: r, height: 0.20 + grain * 0.03, sides: 7 + p % 3, drop: 0.09,
+          color: mix(f.stone, f.trim, grain * 0.73), seed: seed + p}
       }
     }
   }
@@ -2805,6 +2810,7 @@ template Steps : pcg.Crossing {
           treadstone {
             Position: {0, -0.095, 0}
             Box: {tread + 0.015, 0.19, wide}
+            Bevel: {radius: 0.017}
             Plumb: {}
             Rgb: paint(shade(f.trim, 0.92 + pcg.rand(i, seed) * 0.12))
           }
@@ -2812,6 +2818,7 @@ template Steps : pcg.Crossing {
             "cheek_{side}" {
               Position: {0, 0.005, (side - 0.5) * (wide + 0.15)}
               Box: {tread + 0.02, 0.23, 0.18}
+              Bevel: {radius: 0.015}
               Plumb: {}
               Rgb: paint(f.stone)
             }
@@ -2843,12 +2850,20 @@ template Entrance : pcg.Crossing {
   }
 }
 
+template Pennon : pcg.Socket {
+  const dye: box.types.rgb[] = [{191, 77, 62}, {240, 183, 72}, {81, 139, 137}, {250, 224, 174}]
+  pennon : Streamer {
+    Position: {}
+    Rgb: paint(dye[index % 4])
+  }
+}
+
 template Bunting : pcg.Span {
   const f = sand[Finish]
   Sweep: {profile: rope_section, scale: {0.026, 0.026}, segments: 5, rings: max(3, ceil(length / 0.13))}
   Rgb: paint(f.frame)
   pcg.Rule flags {
-    pcg.Along: {mode: AlongSpacing, spacing: 0.39, items: [{Streamer, 0, 1}]}
+    pcg.Along: {mode: AlongSpacing, spacing: 0.39, items: [{Pennon, 0, 1}]}
   }
   pcg.Area: {rule: flags, seed: seed}
 }
@@ -3016,11 +3031,13 @@ pcg.Rule town {
   mills { pcg.Contact: {from: Gable, to: River, meet: 32, reach: 0.94, reach_width: 0.5, emit: MillSite} }
   wall_hidden { pcg.Contact: {from: Rampart, to: Gable, meet: 16, emit: Hidden} }
   rail_hidden { pcg.Contact: {from: Fence, to: Gable, meet: 16, emit: Hidden} }
-  rail_joints { pcg.Contact: {from: Fence, to: Rampart, meet: 4, reach: 0.085, spacing: 0.36, emit: RailJoint} }
+  rail_joints { pcg.Contact: {from: Fence, to: Fence, meet: 1 | 2 | 4, reach: 0.06, reach_width: 0.5, spacing: 0.32, emit: RailJoint} }
+  rail_walls { pcg.Contact: {from: Fence, to: Rampart, meet: 1 | 2 | 4, reach: 0.085, spacing: 0.36, emit: FenceOpening(wall: true)} }
+  rail_banks { pcg.Contact: {from: Fence, to: River, meet: 1, spacing: 0.36, emit: FenceOpening} }
   entrances { pcg.Contact: {from: Gable, to: Road, meet: 1 | 2, reach_width: 0.48, emit: Entrance} }
-  road_arches { pcg.Contact: {from: Rampart, to: Road, meet: 1, spacing: 0.62, emit: WallOpening} }
+  road_arches { pcg.Contact: {from: Rampart, to: Road, meet: 1 | 2, spacing: 0.62, emit: WallOpening} }
   water_arches { pcg.Contact: {from: Rampart, to: River, meet: 1, spacing: 0.62, emit: WaterArch} }
-  gates { pcg.Contact: {from: Fence, to: Road, meet: 1, spacing: 0.23, emit: FenceGate} }
+  gates { pcg.Contact: {from: Fence, to: Road, meet: 1 | 2, spacing: 0.23, emit: FenceOpening(road: true)} }
   crossings { pcg.Contact: {from: Road, to: River, meet: 1, emit: StreamCrossing} }
   steps { pcg.Contact: {from: Road, to: Terrace, meet: 1, emit: Steps} }
   lines { pcg.Link: {kind: Port, length: {0.75, 6.7}, facing: 0.76, rise: 1, sag: 0.11, sag_max: 0.55,

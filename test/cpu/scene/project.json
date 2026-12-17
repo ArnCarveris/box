@@ -60,6 +60,8 @@
                     "editor_gable_finish",
                     "subtract_plot",
                     "fence_gate_and_bridge",
+                    "bridge_at_sample_boundary",
+                    "fence_contacts",
                     "script_editor"
                 ]
             },
