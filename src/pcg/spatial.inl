@@ -16,7 +16,7 @@ typedef struct pcg_shape_t {
     pcg_pose_t pose;
     ecs_vec_t lines;
     float width, height, minx, minz, maxx, maxz;
-    float overhang;
+    float overhang, radius;
     bool closed, path, loop, geometry;
     const TerrainWater *water;
 } pcg_shape_t;
@@ -679,6 +679,7 @@ uint64_t box_pcg_kind_refresh(const ecs_world_t *w, box_pcg_kind_t *kind,
             const pcg_line_t *line = ecs_vec_get_t(&s.lines, pcg_line_t, j);
             radius = fmaxf(radius, (line->width + fmaxf(0, line->width_delta)) / 2);
         }
+        s.radius = radius;
         bool lines = ecs_vec_count(&s.lines) != 0;
         kind->bounds[0] = fmin(kind->bounds[0], (lines ? s.minx : s.pose.x) - radius);
         kind->bounds[1] = fmin(kind->bounds[1], (lines ? s.minz : s.pose.z) - radius);
@@ -718,17 +719,18 @@ static float pcg_shape_distance_xz(const pcg_shape_t *s, float x, float z)
 }
 
 float box_pcg_kind_distance(
-    const ecs_world_t *w, const box_pcg_kind_t *kind, ecs_entity_t skip, float x, float z)
+    const ecs_world_t *w, const box_pcg_kind_t *kind, ecs_entity_t skip, float x, float z, float limit)
 {
     const pcg_shape_t *s = ecs_vec_first(&kind->instances);
     float best = FLT_MAX;
     for (int i = 0; i < ecs_vec_count(&kind->instances); i++) {
-        if (s[i].e == skip || !ecs_is_alive(w, s[i].e)) {
+        float reach = fminf(best, limit) + s[i].radius + 0.001f;
+        if (ecs_vec_count(&s[i].lines) &&
+            (s[i].minx - x > reach || x - s[i].maxx > reach ||
+                s[i].minz - z > reach || z - s[i].maxz > reach)) {
             continue;
         }
-        if (!s[i].path && s[i].closed &&
-            (s[i].minx - x > best || x - s[i].maxx > best || s[i].minz - z > best ||
-                z - s[i].maxz > best)) {
+        if (s[i].e == skip || !ecs_is_alive(w, s[i].e)) {
             continue;
         }
         best = fminf(best, pcg_shape_distance_xz(s + i, x, z));

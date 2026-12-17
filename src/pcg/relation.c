@@ -1606,8 +1606,9 @@ float box_pcg_relations_weight(
         } else {
             PcgRange range = { r->min, r->max > 0 ? r->max : -1.0f, r->fade };
             const box_pcg_shape_t *s = ecs_vec_first_t(&kind->shapes, box_pcg_shape_t);
+            float limit = fmaxf(0, fmaxf(range.min, range.max)) + fmaxf(0, range.fade);
             double nearest = kind->model ? box_pcg_kind_distance(ev->world, kind,
-                ev->shape_entity, elem->x, elem->z) : 1e30;
+                ev->shape_entity, elem->x, elem->z, limit) : 1e30;
             for (k = 0; k < ecs_vec_count(&kind->shapes); k ++) {
                 double d = box_pcg_shape_distance(&s[k], elem->x, elem->z) -
                     (double)kind->radius;
