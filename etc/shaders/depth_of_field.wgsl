@@ -201,32 +201,27 @@ fn tap_texel(p: vec2f, o: vec2f) -> vec4f {
     return vec4f(sum / max(weight, 1e-4) * alpha, alpha);
 }
 
-// Put the smaller of two entries first.
-fn sort_pair(m: ptr<function, array<vec4f, 9>>, a: i32, b: i32) {
-    let lo = min((*m)[a], (*m)[b]);
-    let hi = max((*m)[a], (*m)[b]);
-    (*m)[a] = lo;
-    (*m)[b] = hi;
+fn median3(a: vec4f, b: vec4f, c: vec4f) -> vec4f {
+    return max(min(a, b), min(max(a, b), c));
+}
+
+fn sorted_row(x: vec3i, y: i32) -> mat3x4f {
+    let a = textureLoad(input_texture, vec2i(x.x, y), 0);
+    let b = textureLoad(input_texture, vec2i(x.y, y), 0);
+    let c = textureLoad(input_texture, vec2i(x.z, y), 0);
+    return mat3x4f(min(min(a, b), c), median3(a, b, c), max(max(a, b), c));
 }
 
 // Median of each channel of the 3x3 pixels around a pixel.
 @fragment fn fs_post(v: FullscreenOut) -> @location(0) vec4f {
     let size = vec2i(textureDimensions(input_texture));
     let p = vec2i(v.pos.xy);
-    var m: array<vec4f, 9>;
-    for (var i = 0; i < 9; i++) {
-        let q = clamp(p + vec2i(i % 3 - 1, i / 3 - 1), vec2i(0), size - 1);
-        m[i] = textureLoad(input_texture, q, 0);
-    }
-
-    sort_pair(&m, 1, 2); sort_pair(&m, 4, 5); sort_pair(&m, 7, 8);
-    sort_pair(&m, 0, 1); sort_pair(&m, 3, 4); sort_pair(&m, 6, 7);
-    sort_pair(&m, 1, 2); sort_pair(&m, 4, 5); sort_pair(&m, 7, 8);
-    sort_pair(&m, 0, 3); sort_pair(&m, 5, 8); sort_pair(&m, 4, 7);
-    sort_pair(&m, 3, 6); sort_pair(&m, 1, 4); sort_pair(&m, 2, 5);
-    sort_pair(&m, 4, 7); sort_pair(&m, 4, 2); sort_pair(&m, 6, 4);
-    sort_pair(&m, 4, 2);
-    return m[4];
+    let x = vec3i(max(p.x - 1, 0), p.x, min(p.x + 1, size.x - 1));
+    let a = sorted_row(x, max(p.y - 1, 0));
+    let b = sorted_row(x, p.y);
+    let c = sorted_row(x, min(p.y + 1, size.y - 1));
+    return median3(max(max(a[0], b[0]), c[0]), median3(a[1], b[1], c[1]),
+        min(min(a[2], b[2]), c[2]));
 }
 
 // The sharp image mixed with the far field by the CoC of the pixel. The far field is upsampled
