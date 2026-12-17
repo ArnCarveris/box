@@ -208,6 +208,8 @@ static WGPUTextureFormat box_gpu_blend_array_from(
     return result;
 }
 
+#include "palette_reuse.inl"
+
 /** The images of a build of a compressed palette array */
 typedef struct box_gpu_palette_build_t {
     WGPUTexture staging;            /**< One slice as stored, with its mip levels */
@@ -452,7 +454,8 @@ static void box_gpu_blend_array_build(
         box_gpu_blend_array_release(gpu, a);
         WGPUTextureDescriptor desc = {
             .usage = WGPUTextureUsage_TextureBinding | (packed
-                ? WGPUTextureUsage_CopyDst : WGPUTextureUsage_RenderAttachment),
+                ? WGPUTextureUsage_CopyDst : WGPUTextureUsage_RenderAttachment) |
+                (a->key.palette ? WGPUTextureUsage_CopySrc | WGPUTextureUsage_CopyDst : 0),
             .dimension = WGPUTextureDimension_2D,
             .size = { width, height, a->key.count },
             .format = stored,
@@ -502,6 +505,14 @@ static void box_gpu_blend_array_build(
     }
 
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
+    if (a->key.palette) {
+        dirty = box_gpu_palette_reuse(gpu, encoder, a, width, height, mips, packed, dirty);
+        if (!dirty) {
+            box_gpu_submit(gpu, encoder);
+            goto done;
+        }
+    }
+
     if (packed) {
         build = (box_gpu_palette_build_t){ .blit = pipeline, .encode = encode,
             .format = format, .storage = storage, .width = width, .height = height,
