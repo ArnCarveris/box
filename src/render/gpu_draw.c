@@ -262,8 +262,7 @@ static int32_t box_gpu_view_write(
         box_gpu_light_uniforms(gpu, v, proj, u);
         box_gpu_lens_t *lens = box_gpu_lens_write(gpu, t, v, result);
         box_gpu_lens_shadow_plane(lens->view, u->shadow_plane);
-        box_gpu_shadow_uniforms(gpu, packet, v, lens->proj, result,
-            box_gpu_grass_cascades(gpu, packet, v), u);
+        box_gpu_shadow_uniforms(gpu, packet, v, lens->proj, result, u);
         box_gpu_atlas_uniforms(gpu, v, u);
         box_gpu_atmosphere_uniforms(gpu, v, u);
         box_gpu_environment_uniforms(gpu, v, u);

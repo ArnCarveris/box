@@ -197,20 +197,28 @@ uint32_t box_gpu_grass_cascades(
     const box_render_packet_t *packet,
     const box_render_view_t *v)
 {
-    uint32_t result = 0;
-    int32_t i, count = ecs_vec_count(&packet->grasses);
-    if (!box_gpu_grass_drawn(gpu, packet, v)) {
+    box_gpu_grass_t *s = gpu->grass;
+    uint32_t result = 0, casters = 0;
+    if (!s || s->view != v) {
         goto done;
     }
 
-    for (i = 0; i < count; i ++) {
-        const box_render_grass_t *g = ecs_vec_get_t(&packet->grasses, box_render_grass_t, i);
-        if (g->scene == v->scene) {
-            result |= box_render_grass_cascades(g, &v->shadows);
+    ecs_map_iter_t it = ecs_map_iter(&s->entities);
+    while (ecs_map_next(&it)) {
+        box_gpu_grass_entity_t *e = ecs_map_ptr(&it);
+        if (e->frame != packet->frame || e->grass.scene != v->scene) {
+            continue;
+        }
+
+        uint32_t mask = box_render_grass_cascades(&e->grass, &v->shadows);
+        casters |= mask;
+        const box_gpu_grass_cache_t *c = box_gpu_grass_cache_find(e, v->view);
+        if (c && c->shadow_recorded && c->shadow_recorded == s->recording) {
+            result |= mask;
         }
     }
 
-    if (result) {
+    if (casters) {
         box_gpu_grass_shadow_pipeline(gpu, false);
     }
 

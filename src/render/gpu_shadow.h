@@ -178,7 +178,6 @@ typedef struct box_gpu_cascade_plan_t {
     bool compose;                   /**< Its layer of the shadow map is drawn again: the cache,
                                      *   then the dynamic casters and the grass over it */
     bool dynamic;                   /**< Its dynamic casters draw over the cache */
-    bool grass;                     /**< The grass casts into it */
     int32_t window;                 /**< Uniform block of the matrix of the cascade */
     int32_t restore;                /**< Uniform block of its restore uniforms */
     uint32_t mask;                  /**< First word of the receiver mask that culls its dynamic
@@ -550,7 +549,6 @@ bool box_gpu_shadow_dynamic(
  * @param v The view
  * @param proj Projection of the camera the view culls with (box_gpu_lens_t)
  * @param slot Slot of the view in the view buffer
- * @param grass Mask of the cascades the grass casts into (box_gpu_grass_cascades)
  * @param u The uniforms
  */
 void box_gpu_shadow_uniforms(
@@ -559,7 +557,6 @@ void box_gpu_shadow_uniforms(
     const box_render_view_t *v,
     mat4 proj,
     int32_t slot,
-    uint32_t grass,
     box_gpu_view_uniforms_t *u);
 
 /** Get what a cascade of a view renders in the packet, after box_gpu_shadow_uniforms.

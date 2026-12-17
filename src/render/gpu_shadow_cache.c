@@ -759,7 +759,6 @@ static int32_t box_gpu_cascade_restore(
  * @param cascade The cascade
  * @param whole Whether the cache renders whole: the view reset its caches or the budget picked
  * it for a new light direction
- * @param grass Whether the grass casts into the cascade
  * @param plan Receives the plan
  * @param fit Receives the window
  */
@@ -771,7 +770,6 @@ static void box_gpu_cascade_plan(
     box_gpu_cascade_store_t *store,
     int32_t cascade,
     bool whole,
-    bool grass,
     box_gpu_cascade_plan_t *plan,
     box_render_cascade_t *fit)
 {
@@ -827,8 +825,7 @@ static void box_gpu_cascade_plan(
     box_gpu_cascade_pieces(gpu, plan, m, n, ((fit->center[0] - l->anchor[0]) % n + n) % n,
         ((l->anchor[1] - fit->center[1]) % n + n) % n);
     plan->dynamic = box_gpu_cascade_dynamic(packet, v, fit->matrix, plan->calm);
-    plan->grass = grass;
-    plan->compose = !l->composed || plan->rects || moved || plan->dynamic || grass ||
+    plan->compose = !l->composed || plan->rects || moved || plan->dynamic ||
         l->dynamic || l->partial;
     plan->mask = 0;
     plan->window = box_gpu_cascade_block(gpu, fit->matrix);
@@ -844,7 +841,6 @@ void box_gpu_shadow_uniforms(
     const box_render_view_t *v,
     mat4 proj,
     int32_t slot,
-    uint32_t grass,
     box_gpu_view_uniforms_t *u)
 {
     const box_render_view_shadows_t *s = &v->shadows;
@@ -888,7 +884,7 @@ void box_gpu_shadow_uniforms(
     store->revision = gpu->shadows->revision;
     for (i = 0; i < n; i ++) {
         box_gpu_cascade_plan(gpu, packet, v, proj, store, i, (refresh >> i) & 1u,
-            (grass >> i) & 1u, &cs->plans[i], &fit);
+            &cs->plans[i], &fit);
         box_gpu_shadow_cascade_uniforms(u, i, &fit, s->depth_bias, s->normal_offset,
             s->resolution);
     }
@@ -1045,10 +1041,8 @@ static bool box_gpu_cascade_compose(
         result = cv->draw_count > 0;
     }
 
-    if (plan->grass) {
-        result = box_gpu_grass_shadow(gpu, pass, v, cascade, (const float*)ecs_vec_get_t(
-            &blocks->data, uint8_t, plan->window * BOX_GPU_CASCADE_STRIDE)) || result;
-    }
+    result = box_gpu_grass_shadow(gpu, pass, v, cascade, (const float*)ecs_vec_get_t(
+        &blocks->data, uint8_t, plan->window * BOX_GPU_CASCADE_STRIDE)) || result;
 
     wgpuRenderPassEncoderEnd(pass);
     wgpuRenderPassEncoderRelease(pass);
@@ -1080,6 +1074,7 @@ void box_gpu_shadow_render(
         goto done;
     }
 
+    uint32_t grass = box_gpu_grass_cascades(gpu, packet, v);
     bool revised = store->revision != gpu->shadows->revision;
     for (i = 0; i < cs->cascades; i ++) {
         const box_gpu_cascade_plan_t *plan = &cs->plans[i];
@@ -1089,7 +1084,7 @@ void box_gpu_shadow_render(
         }
 
         l->valid = l->valid && !revised;
-        if (plan->compose) {
+        if (plan->compose || (grass & (1u << i))) {
             l->partial = masked && plan->mask && plan->dynamic;
             l->dynamic = box_gpu_cascade_compose(gpu, encoder, packet, v, store, plan, slot, i,
                 l->partial);
