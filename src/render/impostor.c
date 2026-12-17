@@ -91,7 +91,7 @@ typedef struct box_impostor_t {
                                  *   the next extract */
     vec3 extent;                /**< Half extents of the bounds the last bake framed */
     int32_t card_revision;      /**< Bake revision whose grid the card mesh holds */
-    float distance;             /**< Impostor.distance the ranges of the cards have, -1 for none */
+    float distance, view_height; /**< Impostor.distance the ranges of the cards have, -1 for none */
     float fade;                 /**< Impostor.fade the ranges of the cards have */
 } box_impostor_t;
 
@@ -1366,7 +1366,7 @@ static void box_impostor_cards(
     float fade = value && isfinite(value->fade) ? glm_max(value->fade, 0.0f) : 0.0f;
     if (!imp->status.ready || !imp->front[ImpostorAlbedo] || distance <= 0.0f) {
         if (imp->distance >= 0.0f) {
-            box_draws_impostor(world, d, e, 0, 0.0f, 0.0f);
+            box_draws_impostor(world, d, e, 0, 0.0f, 0.0f, 0.0f);
             imp->distance = -1.0f;
         }
 
@@ -1376,7 +1376,7 @@ static void box_impostor_cards(
     }
 
     if (!imp->card || !ecs_is_alive(world, imp->card)) {
-        box_draws_impostor(world, d, e, 0, 0.0f, 0.0f);
+        box_draws_impostor(world, d, e, 0, 0.0f, 0.0f, 0.0f);
         box_impostor_card_prefab(world, imp);
     }
 
@@ -1385,10 +1385,12 @@ static void box_impostor_cards(
         imp->card_revision = imp->status.revision;
     }
 
-    if (distance != imp->distance || fade != imp->fade) {
+    float height = isfinite(value->view_height) ? glm_max(value->view_height, 0.0f) : 0.0f;
+    if (distance != imp->distance || fade != imp->fade || height != imp->view_height) {
+        imp->view_height = height;
         imp->distance = distance;
         imp->fade = fade;
-        box_draws_impostor(world, d, e, imp->card, distance, fade);
+        box_draws_impostor(world, d, e, imp->card, distance, fade, height);
     }
 
     if (imp->dirty) {
@@ -1620,7 +1622,7 @@ static void box_impostor_record_on_remove(
 
         r[i].state = NULL;
         box_draws_impostor(it->world, box_draws_state(it->world), it->entities[i], 0, 0.0f,
-            0.0f);
+            0.0f, 0.0f);
         if (imp->scene && ecs_is_alive(it->world, imp->scene)) {
             ecs_delete(it->world, imp->scene);
         }

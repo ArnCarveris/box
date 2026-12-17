@@ -1229,6 +1229,8 @@ typedef struct box_render_batch_t {
     float range[3];             /**< DrawRange near, far and fade of the instances, all 0 for none:
                                  *   the cull pass drops those out of range and the passes
                                  *   dither the fades */
+    float view_height;
+    float range_limit;
     bool impostor;              /**< Impostor cards (ImpostorDraw), drawn by every pass with the
                                  *   _impostor entry points of its shader: the card from per vertex
                                  *   data, albedo, depth and normal atlases from textures 0, 2, 3 */

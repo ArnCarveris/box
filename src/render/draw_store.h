@@ -63,7 +63,8 @@ const DrawRange* box_draws_card_range(
     const box_render_draws_t *d,
     ecs_entity_t e,
     const DrawRange *own,
-    DrawRange *out);
+    DrawRange *out,
+    box_draw_key_t *key);
 
 /** Get the range of the shapes of an instance of the prefab of an impostor with cards: its own
  * range, with the far end no farther than the distance of the impostor and its fade.
@@ -78,7 +79,8 @@ const DrawRange* box_draws_impostor_range(
     const box_render_draws_t *d,
     ecs_entity_t impostor,
     const DrawRange *own,
-    DrawRange *out);
+    DrawRange *out,
+    box_draw_key_t *key);
 
 /** Find the key, mesh and material of the cards of an impostor that draw the records of GPU
  * placement of an area beyond the distance of the impostor, in placed batches.
@@ -188,7 +190,8 @@ void box_draws_impostor(
     ecs_entity_t impostor,
     ecs_entity_t card,
     float distance,
-    float fade);
+    float fade,
+    float height);
 
 /** Give an instance of the prefab of an impostor a card: a slot in the card batch of the
  * impostor at the transform of the instance, which no entity holds. Nothing happens when the

@@ -1572,6 +1572,8 @@ void box_draws_batch_record(
     out->wind_reach = b->key.wind ? b->wind_reach : 0.0f;
     out->moving = b->key.dynamic_transform || b->key.mover || b->key.skin;
     ecs_os_memcpy_n(out->range, b->key.range, float, 3);
+    out->view_height = b->key.view_height;
+    out->range_limit = b->key.range_limit;
     out->placed = b->key.placed;
     out->mesh = b->key.mesh;
     box_draws_batch_textures(d, b, out);
@@ -1604,23 +1606,26 @@ void box_draws_batch_textures(
     out->wrap = b->key.wrap;
 }
 
-bool box_draws_range(
+bool box_draws_resolve_range(
     const ecs_world_t *world,
     const box_render_draws_t *d,
     ecs_entity_t e,
-    float *out)
+    float *out,
+    box_draw_key_t *key)
 {
     const DrawRange *range = NULL;
     DrawRange card, placed;
+    key->view_height = 0.0f;
+    key->range_limit = 0.0f;
     ecs_entity_t cur = e;
     out[0] = out[1] = out[2] = 0.0f;
     while (cur && !range) {
-        range = box_draws_card_range(d, cur, ecs_get(world, cur, DrawRange), &card);
+        range = box_draws_card_range(d, cur, ecs_get(world, cur, DrawRange), &card, key);
         cur = ecs_get_parent(world, cur);
     }
 
     if (d && d->placed_impostor) {
-        range = box_draws_impostor_range(d, d->placed_impostor, range, &placed);
+        range = box_draws_impostor_range(d, d->placed_impostor, range, &placed, key);
     }
 
     if (range) {

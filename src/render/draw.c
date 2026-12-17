@@ -911,7 +911,7 @@ bool box_draws_key(
     key->back_face = back_face ? (uint8_t)*back_face : (uint8_t)BackFaceCull;
     key->pipeline = BOX_RENDER_SHADER_SHAPE2D;
     if (!shape2d) {
-        box_draws_range(world, d, e, key->range);
+        box_draws_resolve_range(world, d, e, key->range, key);
     }
 
     if (!shape2d && box_draws_terrain(world, e)) {

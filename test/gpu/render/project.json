@@ -40,6 +40,7 @@
                     "budget_spreads_bake",
                     "not_ready_cannot_write",
                     "card_matches_full_render",
+                    "view_height",
                     "crossfade_covers_once",
                     "card_casts_shadow"
                 ]

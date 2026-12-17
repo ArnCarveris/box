@@ -23,6 +23,7 @@ struct Cull {
     lod: vec4f,
     // The render origin as box_gpu_origin_split packs it (render_origin.wgsl)
     origin: vec4i,
+    projection: vec4f,
 };
 
 struct Frustum {
@@ -69,6 +70,8 @@ struct Job {
     // Distance a job of cull_lod picks the level of every instance at, the static casters of a
     // cascade; 0 for the distance of the instance to the camera.
     lod: f32,
+    view_height: f32,
+    range_limit: f32,
 };
 
 // Words of the arguments of a draw: its indexed indirect draw arguments, the instance count the
@@ -282,7 +285,28 @@ fn occluded(job: Job, own_box: InstanceBox, m: mat4x4f) -> bool {
 fn range_at(job: Job, m: mat4x4f) -> vec2u {
     var result = vec2u(255u, 0u);
     if (cull.camera.w != 0.0 && range_set(job.range)) {
-        result = range_thresholds(job.range, length(m[3].xyz - cull.camera.xyz));
+        var limits = job.range;
+        if (job.view_height > 0.0) {
+            if (cull.projection.y > 0.0) {
+                let edge = job.view_height * cull.projection.y;
+                if (job.range.y == 0.0) {
+                    limits.z *= edge / limits.x;
+                    limits.x = edge;
+                } else {
+                    limits.z *= edge / limits.y;
+                    limits.y = edge;
+                }
+            } else if (cull.projection.x < job.view_height) {
+                if (job.range.y == 0.0) {
+                    return vec2u(0u);
+                }
+                limits.y = job.range_limit;
+            }
+            if (job.range_limit > 0.0) {
+                limits.y = min(limits.y, job.range_limit);
+            }
+        }
+        result = range_thresholds(limits, length(m[3].xyz - cull.camera.xyz));
     }
     return result;
 }

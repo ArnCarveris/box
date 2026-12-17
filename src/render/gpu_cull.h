@@ -314,7 +314,8 @@ typedef struct box_gpu_cull_job_t {
                                      *   tested with its own local bounds, 0 for the others */
     float lod;                      /**< Distance a level job picks the level of every instance
                                      *   at, 0 for the distance of the instance to the camera */
-    uint32_t pad[2];                /**< Zero, the size of Job in cull.wgsl */
+    float view_height;
+    float range_limit;
 } box_gpu_cull_job_t;
 
 /** Workgroups along x of a cull_lod dispatch at most; each one strides over the instances */
@@ -404,6 +405,7 @@ typedef struct box_gpu_cull_uniforms_t {
                                      *   starts for levels 1 to 3, LodSettings.distances */
     int32_t origin[4];              /**< The render origin, which the world positions are
                                      *   relative to, as box_gpu_origin_split packs it */
+    float projection[4];
 } box_gpu_cull_uniforms_t;
 
 /** The frustums one pass of the cull shader tests together: a view of a target and the

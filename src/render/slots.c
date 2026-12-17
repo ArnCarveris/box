@@ -30,7 +30,7 @@ typedef struct box_draw_card_t {
 /** The cards of an impostor */
 typedef struct box_draw_impostor_t {
     ecs_entity_t card;      /**< Prefab with the mesh and material of the cards */
-    DrawRange range;        /**< Range of the cards: near at Impostor.distance, its fade */
+    Impostor range;        /**< Range of the cards: near at Impostor.distance, its fade */
     int32_t count;          /**< Cards of the instances of the impostor */
 } box_draw_impostor_t;
 
@@ -158,28 +158,32 @@ const DrawRange* box_draws_card_range(
     const box_render_draws_t *d,
     ecs_entity_t e,
     const DrawRange *own,
-    DrawRange *out)
+    DrawRange *out,
+    box_draw_key_t *key)
 {
     const box_draw_card_t *c = box_draws_card_get(d, e);
 
-    return box_draws_impostor_range(d, c ? c->impostor : 0, own, out);
+    return box_draws_impostor_range(d, c ? c->impostor : 0, own, out, key);
 }
 
 const DrawRange* box_draws_impostor_range(
     const box_render_draws_t *d,
     ecs_entity_t impostor,
     const DrawRange *own,
-    DrawRange *out)
+    DrawRange *out,
+    box_draw_key_t *key)
 {
     const box_draw_impostor_t *imp = impostor
         ? ecs_map_get_deref(&d->impostors, box_draw_impostor_t, impostor)
         : NULL;
     const DrawRange *result = own;
     if (imp) {
+        key->view_height = imp->range.view_height;
+        key->range_limit = own && own->far_ > 0.0f ? own->far_ : 0.0f;
         out->near_ = own ? own->near_ : 0.0f;
-        out->far_ = imp->range.near_;
+        out->far_ = imp->range.distance;
         out->fade = imp->range.fade;
-        if (own && own->far_ > 0.0f && own->far_ < out->far_) {
+        if (!key->view_height && key->range_limit && key->range_limit < out->far_) {
             out->far_ = own->far_;
         }
 
@@ -266,7 +270,8 @@ static bool box_draws_card_key(
     key->shadow = !ecs_get_target_for_id(world, inst, EcsChildOf, NoShadow);
     key->fixture = key->shadow &&
         ecs_get_target_for_id(world, inst, EcsChildOf, LightFixture) != 0;
-    key->range[0] = imp->range.near_;
+    key->view_height = imp->range.view_height;
+    key->range[0] = imp->range.distance;
     key->range[2] = imp->range.fade;
     if (key->features & BOX_RENDER_FEATURE_PLANET_LIGHT) {
         ecs_entity_t planet = box_draws_planet_of(world, inst);
@@ -520,7 +525,8 @@ void box_draws_impostor(
     ecs_entity_t impostor,
     ecs_entity_t card,
     float distance,
-    float fade)
+    float fade,
+    float height)
 {
     box_draw_impostor_t *imp = d
         ? ecs_map_get_deref(&d->impostors, box_draw_impostor_t, impostor) : NULL;
@@ -547,8 +553,10 @@ void box_draws_impostor(
         changed = true;
     }
 
-    if (imp->range.near_ != distance || imp->range.fade != fade) {
-        imp->range = (DrawRange){ .near_ = distance, .fade = fade };
+    if (imp->range.distance != distance || imp->range.fade != fade ||
+        imp->range.view_height != height)
+    {
+        imp->range = (Impostor){ .distance = distance, .fade = fade, .view_height = height };
         moved = true;
     }
 

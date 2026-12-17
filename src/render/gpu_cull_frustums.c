@@ -115,6 +115,13 @@ static void box_gpu_cull_lod_begin(
     int32_t i;
     glm_vec3_copy(ECS_CONST_CAST(float*, camera), base->camera);
     base->camera[3] = 1.0f;
+    const Camera *lens = box_render_view_cull_camera(v);
+    if (lens->ortho) {
+        base->projection[0] = lens->ortho_height;
+    } else {
+        base->projection[1] = 0.5f / glm_max(0.001f, tanf(glm_rad(lens->fov) * 0.5f));
+    }
+
     c->lod_levels = v->lod.levels > 1 ? v->lod.levels : 0;
     if (!c->lod_levels) {
         goto done;

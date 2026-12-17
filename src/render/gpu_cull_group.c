@@ -270,6 +270,8 @@ static void box_gpu_cull_lod_add(
 
     if (box_render_batch_ranged(b)) {
         ecs_os_memcpy_n(job->range, b->range, float, 3);
+        job->view_height = b->view_height;
+        job->range_limit = b->range_limit;
     }
 
     job->range[3] = casters ? 1.0f : 0.0f;
@@ -520,6 +522,8 @@ static uint32_t box_gpu_cull_job(
 
     if (b->range[0] > 0.0f || b->range[1] > 0.0f) {
         ecs_os_memcpy_n(job->range, b->range, float, 3);
+        job->view_height = b->view_height;
+        job->range_limit = b->range_limit;
     }
 
     box_gpu_batch_bounds(gpu, b, job->center, job->extent);

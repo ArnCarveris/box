@@ -243,6 +243,8 @@ typedef struct box_draw_key_t {
     float range[3];         /**< DrawRange near, far and fade of 3D shapes with one, own or on a
                              *   ChildOf ancestor (box_draws_range), else 0: the cull pass drops
                              *   instances out of range, the pipelines dither fades (draw_range) */
+    float view_height;
+    float range_limit;
     ecs_entity_t impostor;  /**< Entity with the Impostor whose cards the batch draws, one per
                              *   instance (box_draws_card), 0 for shapes: a batch of cards is
                              *   opaque, alpha tested and draws the atlases of the impostor */

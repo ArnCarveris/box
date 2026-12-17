@@ -368,11 +368,22 @@ float box_draws_alpha(
  * @param out Receives near, far and fade, all 0 without a DrawRange
  * @return Whether the shape has a near or a far distance
  */
-bool box_draws_range(
+bool box_draws_resolve_range(
     const ecs_world_t *world,
     const box_render_draws_t *d,
     ecs_entity_t e,
-    float *out);
+    float *out,
+    box_draw_key_t *key);
+
+static inline bool box_draws_range(
+    const ecs_world_t *world,
+    const box_render_draws_t *d,
+    ecs_entity_t e,
+    float *out)
+{
+    box_draw_key_t key;
+    return box_draws_resolve_range(world, d, e, out, &key);
+}
 
 /** Initialize the material table with its default slot 0.
  *

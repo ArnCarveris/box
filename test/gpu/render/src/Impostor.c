@@ -812,3 +812,27 @@ void Impostor_card_casts_shadow(void) {
     stbi_image_free(none);
     ecs_fini(world);
 }
+
+void Impostor_view_height(void) {
+    ecs_entity_t panel, inst;
+    ecs_world_t *world = impostor_draw_world("Panel", (Position){0, 0, -40}, &panel, &inst);
+    ecs_entity_t view = impostor_view(world, (Position){0, 0, 0}, 0, 12, false);
+    ecs_entity_t camera = ecs_get(world, view, View)->camera;
+    impostor_wait(world, panel, 1);
+    for (int i = 0; i < 4; i ++) {
+        bool near = !(i % 2);
+        ecs_set(world, camera, Camera, {.ortho = i < 2, .ortho_height = near ? 6 : 10,
+            .fov = near ? 8 : 15, .near_ = 0.1f, .far_ = 1000});
+        ecs_get_mut(world, panel, Impostor)->view_height = 0;
+        impostor_range(world, panel, near ? 1000 : 10, 0);
+        unsigned char *expected = impostor_capture(world, "impostor_ref.png", IMPOSTOR_IMAGE);
+        ecs_get_mut(world, panel, Impostor)->view_height = 8;
+        impostor_range(world, panel, 10, 0);
+        unsigned char *actual = impostor_capture(world, "impostor_height.png", IMPOSTOR_IMAGE);
+        test_assert(impostor_covered(expected, IMPOSTOR_IMAGE) > 100);
+        test_assert(!memcmp(actual, expected, IMPOSTOR_IMAGE * IMPOSTOR_IMAGE * 4));
+        stbi_image_free(actual);
+        stbi_image_free(expected);
+    }
+    ecs_fini(world);
+}
