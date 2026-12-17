@@ -1,6 +1,6 @@
 # Medieval kit benchmarks
 
-See the [4K measurements and bottleneck analysis](RESULTS.md).
+See the [incremental PCG results](INCREMENTAL.md) and the [earlier 4K bottleneck analysis](RESULTS.md).
 
 From the Box repository root, use the release build with the GPU backend and timestamp queries. Run one workload at a time. The three commands below use the same offscreen 3840 × 2160 surface and disable pacing.
 
