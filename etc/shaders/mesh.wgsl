@@ -1109,24 +1109,24 @@ fn water_layers(f: VertexOut, geometric: vec3f, m: Material) -> WaterLayers {
     return o;
 }
 
-// The normal of a Water fragment under the travelling waves of a set of the wave table: the
-// analytic normal of the sum of its Gerstner waves at the world XZ of the fragment, with the
-// normal map normal blended over it (whiteout), its tilt scaled by detail. The surface is taken
-// to face +Y, as Water is seen from above. Each wave fades out as its wavelength shrinks from 4
-// to 2 pixels along the screen axes (dx and dy, the world XZ derivatives of the fragment), so
-// distant water does not alias; the steepness lifts by Q / count of the waves (Gerstner).
-// water_waves_variance gives the slope variance the fading takes away.
-fn water_waves_normal(index: u32, xz: vec2f, dx: vec2f, dy: vec2f, mapped: vec3f) -> vec3f {
-    let s = water_wave_sets[min(index, WATER_WAVE_SETS - 1u)];
-    return water_slope_normal(water_waves_slope(index, xz, dx, dy), mapped, s.detail);
+fn water_waves_height(height: f32, total: f32) -> f32 {
+    return select(0.0, clamp(height / total, -1.0, 1.0), total > 0.0);
 }
 
-// The slope of the travelling waves of a set of the wave table at the world XZ of a fragment
-// (xy, faded like water_waves_normal) and the lift of their Gerstner steepness (z).
-fn water_waves_slope(index: u32, xz: vec2f, dx: vec2f, dy: vec2f) -> vec3f {
+struct WaterWaveSample {
+    slope: vec3f,
+    height: f32,
+    variance: f32,
+    detail: f32,
+};
+
+fn water_waves_sample(index: u32, xz: vec2f, dx: vec2f, dy: vec2f) -> WaterWaveSample {
     let s = water_wave_sets[min(index, WATER_WAVE_SETS - 1u)];
     let count = f32(max(s.count, 1u));
     var slope = vec2f(0.0);
+    var height = 0.0;
+    var total = 0.0;
+    var variance = 0.0;
     var lift = 0.0;
     for (var i = 0u; i < 4u; i++) {
         let w = s.waves[i];
@@ -1137,9 +1137,15 @@ fn water_waves_slope(index: u32, xz: vec2f, dx: vec2f, dy: vec2f) -> vec3f {
         let fade = water_wave_fade(w, dx, dy);
         let theta = k * dot(w.a.xy, xz) - w.a.w;
         slope += w.a.xy * (w.b.x * fade * cos(theta));
-        lift += w.b.y * fade * sin(theta) / count;
+        let amplitude = w.b.x / k;
+        let wave = fade * sin(theta);
+        lift += w.b.y * wave / count;
+        height += amplitude * wave;
+        total += amplitude;
+        variance += 0.5 * w.b.x * w.b.x * (1.0 - fade);
     }
-    return vec3f(slope, lift);
+    let h = water_waves_height(height, total);
+    return WaterWaveSample(vec3f(slope, lift), h, variance, s.detail);
 }
 
 // The normal of waves of a slope along world X and Z (slope.xy) and a Gerstner lift (slope.z)
@@ -1181,58 +1187,11 @@ fn water_spectrum_sample(xz: vec2f, dx: vec2f, dy: vec2f) -> WaterSpectrumSample
     return o;
 }
 
-// Height of the travelling waves of a set of the wave table at the world XZ of a fragment over
-// the sum of their amplitudes, -1 in the troughs to 1 on the crests: the sum of the heights
-// (amplitude times sin theta, whose slope water_waves_normal follows) of the waves faded like
-// their normals (water_wave_fade), so distant water flattens toward 0. 0 without waves.
-fn water_waves_height(index: u32, xz: vec2f, dx: vec2f, dy: vec2f) -> f32 {
-    let s = water_wave_sets[min(index, WATER_WAVE_SETS - 1u)];
-    var height = 0.0;
-    var total = 0.0;
-    for (var i = 0u; i < 4u; i++) {
-        let w = s.waves[i];
-        let k = w.a.z;
-        if (k <= 0.0 || w.b.x <= 0.0) {
-            continue;
-        }
-        let amplitude = w.b.x / k;
-        let theta = k * dot(w.a.xy, xz) - w.a.w;
-        height += amplitude * water_wave_fade(w, dx, dy) * sin(theta);
-        total += amplitude;
-    }
-    return select(0.0, clamp(height / total, -1.0, 1.0), total > 0.0);
-}
-
 // Weight of a wave of the wave table at a fragment of world XZ derivatives dx and dy: 1 where its
 // wavelength is at least 4 pixels along the screen axes, fading to 0 at 2 pixels.
 fn water_wave_fade(w: WaterWave, dx: vec2f, dy: vec2f) -> f32 {
     let per_pixel = w.a.z * max(abs(dot(w.a.xy, dx)), abs(dot(w.a.xy, dy)));
     return smoothstep(2.0, 4.0, 6.2831853 / max(per_pixel, 1e-6));
-}
-
-// Slope variance of a Water fragment under the travelling waves of a set of the wave table that
-// filtering took away: for every wave the variance of its slope, (amplitude times k)^2 / 2,
-// times how much it faded (water_wave_fade), plus the variance the normal map lost (mapped),
-// scaled by the square of the detail that scales its slopes. Close water, whose waves are all
-// resolved, adds nothing for the waves.
-fn water_waves_variance(index: u32, dx: vec2f, dy: vec2f, mapped: f32) -> f32 {
-    let s = water_wave_sets[min(index, WATER_WAVE_SETS - 1u)];
-    return mapped * s.detail * s.detail + water_waves_faded(index, dx, dy);
-}
-
-// Slope variance the fading of the travelling waves of a set of the wave table took away, the
-// part of water_waves_variance without the normal map.
-fn water_waves_faded(index: u32, dx: vec2f, dy: vec2f) -> f32 {
-    let s = water_wave_sets[min(index, WATER_WAVE_SETS - 1u)];
-    var variance = 0.0;
-    for (var i = 0u; i < 4u; i++) {
-        let w = s.waves[i];
-        if (w.a.z <= 0.0 || w.b.x <= 0.0) {
-            continue;
-        }
-        variance += 0.5 * w.b.x * w.b.x * (1.0 - water_wave_fade(w, dx, dy));
-    }
-    return variance;
 }
 
 // Height of a cell of the window of the field of WaterRipples, 0 outside the window.
@@ -1762,44 +1721,35 @@ fn water_fragment(f: VertexOut, front: bool) -> vec4f {
     var layers = w.layers;
     var variance = w.variance;
     let waves = vo_water_waves(f);
-    var height = 0.0;
+    var wave: WaterWaveSample;
+    if (waves != 0u) {
+        wave = water_waves_sample(waves, f.world.xz, dx, dy);
+    }
 #ifdef BOX_TEXTURE_LAYERS
     let l = apply_layers(layer_maps, 0u, f, LayerSurface(layers.albedo.rgb, 0.0, layers.orm.g,
         1.0, layers.normal, geometric, 0.0));
     if (front) {
         layers.normal = l.normal;
     }
-    if (waves != 0u) {
-        variance = water_waves_variance(waves, dx, dy, variance);
-        layers.normal = water_waves_normal(waves, f.world.xz, dx, dy, layers.normal);
-        height = water_waves_height(waves, f.world.xz, dx, dy);
-    }
+    let spectrum_on = false;
 #else
-    if (vo_water_spectrum(f) && view.spectrum_c.x != 0u) {
-        // The slopes of the spectrum add to those of the waves, the normal map blends over
-        // both by the detail of the spectrum
-        let detail = view.spectrum_a.z;
+    let spectrum_on = vo_water_spectrum(f) && view.spectrum_c.x != 0u;
+    if (spectrum_on) {
         let spectrum = water_spectrum_sample(f.world.xz, dx, dy);
-        var slope = vec3f(spectrum.slope, 0.0);
-        variance = variance * detail * detail + spectrum.variance;
-        height = spectrum.height;
-        if (waves != 0u) {
-            slope += water_waves_slope(waves, f.world.xz, dx, dy);
-            variance += water_waves_faded(waves, dx, dy);
-            height += water_waves_height(waves, f.world.xz, dx, dy);
-        }
-        layers.normal = water_slope_normal(slope, layers.normal, detail);
-        height = clamp(height, -1.0, 1.0);
-    } else if (waves != 0u) {
-        variance = water_waves_variance(waves, dx, dy, variance);
-        layers.normal = water_waves_normal(waves, f.world.xz, dx, dy, layers.normal);
-        height = water_waves_height(waves, f.world.xz, dx, dy);
+        wave.slope += vec3f(spectrum.slope, 0.0);
+        wave.height = clamp(wave.height + spectrum.height, -1.0, 1.0);
+        wave.variance += spectrum.variance;
+        wave.detail = view.spectrum_a.z;
     }
 #endif
+    if (spectrum_on || waves != 0u) {
+        layers.normal = water_slope_normal(wave.slope, layers.normal, wave.detail);
+        variance = variance * wave.detail * wave.detail + wave.variance;
+    }
     layers.normal = water_ripples_normal(f.world, layers.normal);
     var s = surface_of(f, front, geometric, layers);
     s.roughness = water_roughness(s.roughness, variance);
-    return water_lit(f, s, height);
+    return water_lit(f, s, wave.height);
 }
 #endif
 
