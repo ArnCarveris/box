@@ -1,4 +1,6 @@
 #include "../geometry/paths.h"
+#include "../spatial/bvh.h"
+
 enum {
     PcgRenewClaim = 1,
     PcgRenewAttachment = 2,
@@ -12,6 +14,8 @@ typedef struct pcg_changes_t {
     ecs_vec_t impacts;
     ecs_vec_t links, next_links;
     ecs_map_t kept_links;
+    box_bvh_t occupied;
+    int claim_count;
     bool rebuild, templates, full;
     uint64_t ground_revision, water_revision;
     ecs_vec_t ground_samples;

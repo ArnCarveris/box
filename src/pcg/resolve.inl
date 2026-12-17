@@ -1,5 +1,3 @@
-#include "../spatial/bvh.h"
-
 typedef struct PcgOutput {
     ecs_entity_t type, owner, producer, other;
     int64_t frame;
@@ -447,6 +445,7 @@ typedef struct pcg_claim_state_t {
     int64_t frame;
     float reach;
     PcgOccupied occupied;
+    bool expanded;
 } pcg_claim_state_t;
 
 typedef struct pcg_claim_t {
@@ -725,13 +724,20 @@ static void pcg_claims(ecs_world_t *w, pcg_changes_t *changes)
     if (avoid & AvoidStreets) {
         pcg_bounds(w, &bounds, ecs_id(TerrainArea));
     }
-    box_bvh_t tree;
-    box_bvh_init(&tree);
+    box_bvh_t *tree = &changes->occupied;
+    for (int i = n; i < changes->claim_count; i++) {
+        if (box_bvh_has(tree, i)) {
+            box_bvh_remove(tree, i);
+        }
+    }
+    changes->claim_count = n;
     vec3 min, max;
     for (int i = 0; i < n; i++) {
         pcg_claim_t *x = a + i;
         PcgClaim *c = &x->c;
         pcg_claim_state_t *state = x->state;
+        bool refit = state->index != i || state->expanded;
+        state->expanded = false;
         state->index = i;
         pcg_decision_t old = state->decision;
         bool solve = pcg_claim_affected(changes, &changed, x);
@@ -749,7 +755,7 @@ static void pcg_claims(ecs_world_t *w, pcg_changes_t *changes)
             if (x->c.avoid & AvoidSlope) {
                 *ecs_map_ensure(&changes->renewed, x->e) |= PcgRenewGround;
             }
-            pcg_claim_solve(w, &tree, &bounds, a, i);
+            pcg_claim_solve(w, tree, &bounds, a, i);
             samples->owner = samples->producer = 0;
             state->decision.result = x->result;
             state->decision.slide = x->slide;
@@ -770,7 +776,8 @@ static void pcg_claims(ecs_world_t *w, pcg_changes_t *changes)
             occupied->slide = decision->merged_slide;
             occupied->result.width = decision->merged_width;
             pcg_claim_bounds(occupied, min, max);
-            box_bvh_move(&tree, target->index, min, max);
+            target->expanded = true;
+            box_bvh_move(tree, target->index, min, max);
         }
         if (different && occupied->result.width) {
             pcg_claim_bounds(occupied, min, max);
@@ -779,12 +786,20 @@ static void pcg_claims(ecs_world_t *w, pcg_changes_t *changes)
                 pcg_claim_impact(&changed, state);
             }
         }
-        if (x->result.width) {
-            pcg_claim_bounds(x, min, max);
-            box_bvh_insert(&tree, min, max, i);
+        if (different || refit) {
+            bool present = box_bvh_has(tree, i);
+            if (x->result.width) {
+                pcg_claim_bounds(x, min, max);
+                if (present) {
+                    box_bvh_move(tree, i, min, max);
+                } else {
+                    box_bvh_insert(tree, min, max, i);
+                }
+            } else if (present) {
+                box_bvh_remove(tree, i);
+            }
         }
     }
-    box_bvh_fini(&tree);
     for (int i = 0; i < n; i++) {
         if (!ecs_is_alive(w, a[i].e)) {
             continue;

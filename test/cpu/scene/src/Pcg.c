@@ -1760,3 +1760,58 @@ void Pcg_local_link_pairing(void) {
     test_int(ecs_count_id(world, type), 0);
     ecs_fini(world);
 }
+
+void Pcg_incremental_claim_equivalence(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_entity_t occupied = ecs_lookup_symbol(world, "PcgOccupied", false, false);
+    const ecs_type_info_t *info = ecs_get_type_info(world, occupied);
+    ecs_entity_t group = ecs_new(world), refresh = ecs_new(world);
+    ecs_set(world, refresh, PcgAt, {0});
+    enum { Count = 48 };
+    ecs_entity_t ids[Count];
+    void *saved[Count];
+    for (int i = 0; i < Count; i ++) {
+        ids[i] = ecs_new(world);
+        ecs_set(world, ids[i], Position, {i % 12, 0, i / 12});
+        ecs_set(world, ids[i], PcgClaim, {.group = group, .size = {1.3f, 1, 1.1f},
+            .priority = i % 5, .slide = i % 3 * 0.15f, .merge = i % 2 * 0.2f,
+            .grow = i % 5 == 0 ? 0.1f : 0, .snap = i % 7 == 0 ? 0.35f : 0});
+        saved[i] = ecs_os_malloc(info->size);
+    }
+    ecs_progress(world, 0);
+    for (int step = 0; step < 96; step ++) {
+        int k = step * 17 % Count;
+        if (!(step % 11)) {
+            ecs_remove(world, ids[k], PcgClaim);
+        } else if (!(step % 4)) {
+            ecs_set(world, ids[k], PcgClaim, {.group = group, .priority = step % 7,
+                .size = {0.7f + 0.1f * (step % 15), 1, 1.6f}, .merge = 0.3f});
+        } else {
+            ecs_set(world, ids[k], Position, {(step * 31 % 65) * 0.2f, 0, step % 4});
+            ecs_set(world, ids[k], Rotation, {0, step % 3 * 0.41f, 0});
+        }
+        ecs_progress(world, 0);
+        bool present[Count];
+        for (int i = 0; i < Count; i ++) {
+            const void *data = ecs_get_id(world, ids[i], occupied);
+            present[i] = data != NULL;
+            if (data) {
+                memcpy(saved[i], data, info->size);
+            }
+        }
+        ecs_modified(world, refresh, PcgAt);
+        ecs_progress(world, 0);
+        for (int i = 0; i < Count; i ++) {
+            const void *data = ecs_get_id(world, ids[i], occupied);
+            test_bool(data != NULL, present[i]);
+            if (data) {
+                test_int(memcmp(saved[i], data, info->size), 0);
+            }
+        }
+    }
+    for (int i = 0; i < Count; i ++) {
+        ecs_os_free(saved[i]);
+    }
+    ecs_fini(world);
+}

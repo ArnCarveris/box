@@ -48,6 +48,7 @@
                     "claim_propagation",
                     "claim_merge_replay",
                     "local_link_pairing",
+                    "incremental_claim_equivalence",
                     "projected_mesh",
                     "divide_and_update",
                     "divide_rotated_parent",
