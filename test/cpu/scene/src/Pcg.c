@@ -1582,3 +1582,44 @@ void Pcg_editor_gable_finish(void) {
     test_assert(ecs_has(world, house, PbrTextures));
     ecs_fini(world);
 }
+
+void Pcg_cutout_hierarchy(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_entity_t parent = ecs_new(world);
+    ecs_set(world, parent, Position, {0, 0, 0});
+    ecs_entity_t root = ecs_new_w_pair(world, EcsChildOf, parent);
+    ecs_set(world, root, Position, {0, 0, 0});
+    ecs_entity_t child = ecs_new_w_pair(world, EcsChildOf, root);
+    ecs_set(world, child, Position, {0, 0, 0});
+    ecs_set(world, child, Box, {4, 4, 4});
+    ecs_entity_t source = ecs_new(world);
+    ecs_set(world, source, Position, {0, 0, 0});
+    ecs_set(world, source, Box, {1, 1, 1});
+    ecs_set(world, source, Cutout, {.target = root});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    uint32_t at = ecs_get(world, child, ShapeMesh)->cuts;
+    test_assert(at != 0);
+    ecs_set(world, parent, Position, {8, 0, 0});
+    ecs_progress(world, 0);
+    test_int(ecs_get(world, child, ShapeMesh)->cuts, 0);
+    ecs_set(world, source, Position, {8, 0, 0});
+    ecs_progress(world, 0);
+    at = ecs_get(world, child, ShapeMesh)->cuts;
+    test_assert(at != 0);
+    test_assert(box_cut_contains(world, at, (vec3){8, 0, 0}));
+    ecs_entity_t extra = ecs_new_w_pair(world, EcsChildOf, root);
+    ecs_set(world, extra, Box, {1, 1, 1});
+    ecs_set(world, extra, Position, {0, 0, 0});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_assert(ecs_get(world, extra, ShapeMesh)->cuts != 0);
+    test_uint(ecs_get(world, child, ShapeMesh)->cuts, at);
+    ecs_remove_pair(world, extra, EcsChildOf, root);
+    ecs_progress(world, 0);
+    test_int(ecs_get(world, extra, ShapeMesh)->cuts, 0);
+    ecs_delete(world, root);
+    ecs_progress(world, 0);
+    ecs_fini(world);
+}

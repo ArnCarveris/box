@@ -43,6 +43,7 @@
                     "rotated_claims",
                     "runs_and_links",
                     "cutout_retarget",
+                    "cutout_hierarchy",
                     "projected_mesh",
                     "divide_and_update",
                     "divide_rotated_parent",
