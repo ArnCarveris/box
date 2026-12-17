@@ -349,3 +349,45 @@ void TerrainResolve_sparse_palette(void) {
     test_int(raw[58], 170);
     test_int(raw[23], 0);
 }
+
+void TerrainResolve_compact_windows(void) {
+    ecs_os_set_api_defaults();
+    const int cell = 4, cells = 3, t = box_terrain_resolve_texels(cells, cell);
+    int units[15];
+    for (int i = 0; i < 15; i ++) {
+        units[i] = 1;
+    }
+    uint8_t *rules = ecs_os_malloc_n(uint8_t, t * t * 60);
+    uint8_t *raw = ecs_os_malloc_n(uint8_t, t * t * BOX_TERRAIN_MATERIALS);
+    uint32_t seed = 31;
+    for (int run = 0; run < 36; run ++) {
+        box_terrain_stack_t st = {.fallback = 58};
+        st.ops[st.count ++] = box_terrain_op(0, 23, BlendAdd);
+        st.ops[st.count ++] = box_terrain_op(1, 7, BlendOver);
+        st.ops[st.count ++] = box_terrain_op(2, 23, run % 4);
+        st.ops[st.count ++] = box_terrain_op(3, 52, BlendMax);
+        st.ops[st.count ++] = box_terrain_op_ex(57, 0, BlendAdd, BOX_TERRAIN_OP_AREA_LAYER, 0);
+        st.ops[st.count ++] = box_terrain_op_ex(58, 58, BlendAdd, BOX_TERRAIN_OP_AREA_LAYER, 0);
+        st.ops[st.count ++] = box_terrain_op_ex(56, 0, run % 3, BOX_TERRAIN_OP_COMPOSITE, 0);
+        st.keep[0][0] = run % 2 ? 1u << 7 : UINT32_MAX;
+        st.keep[0][1] = UINT32_MAX;
+        box_terrain_stack_plan(&st, units, 15);
+        for (int i = 0; i < t * t * 60; i ++) {
+            seed = seed * 1664525u + 1013904223u;
+            rules[i] = run ? (uint8_t)(seed >> 24) : 0;
+        }
+        box_terrain_control_t full = {.cell = cell, .cells = cells}, local = full;
+        box_terrain_stack_run(&st, rules, t, raw);
+        box_terrain_control_resolve(raw, st.fallback, &full);
+        box_terrain_control_compact(&st, rules, &local);
+        int n = cells * cells;
+        test_int(memcmp(full.ids, local.ids, n * 4), 0);
+        test_int(memcmp(full.deficits, local.deficits, n * sizeof(float)), 0);
+        test_int(memcmp(full.weights, local.weights,
+            n * (cell + 1) * (cell + 1) * 4 * sizeof(float)), 0);
+        box_terrain_control_fini(&full);
+        box_terrain_control_fini(&local);
+    }
+    ecs_os_free(raw);
+    ecs_os_free(rules);
+}

@@ -198,7 +198,6 @@ static bool box_terrain_query_resolve(
     }
 
     uint8_t *rules = ecs_os_malloc_n(uint8_t, (int64_t)c->rule_count * n * 4);
-    uint8_t *raw = ecs_os_malloc_n(uint8_t, (int64_t)n * BOX_TERRAIN_MATERIALS);
     for (i = 0; i < c->rule_count; i ++) {
         box_texture_readback(world, c->rules[i], &copy);
         uint8_t *image = &rules[(size_t)i * (size_t)n * 4u];
@@ -219,15 +218,13 @@ static bool box_terrain_query_resolve(
         }
     }
 
-    box_terrain_stack_run(&c->stack, rules, c->texels, raw);
     box_terrain_control_fini(&c->cells);
     c->cells.cells = BOX_TERRAIN_QUERY_CONTROL_CELLS;
     c->cells.cell = BOX_TERRAIN_QUERY_CELL;
-    box_terrain_control_resolve(raw, c->stack.fallback, &c->cells);
+    box_terrain_control_compact(&c->stack, rules, &c->cells);
     ecs_os_memcpy_n(c->materials, p->materials, ecs_entity_t, BOX_TERRAIN_MATERIALS);
     c->key = key;
     ecs_os_free(rules);
-    ecs_os_free(raw);
     result = true;
 done:
     return result;

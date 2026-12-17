@@ -541,6 +541,16 @@ void box_terrain_control_resolve(
     uint32_t fallback,
     box_terrain_control_t *out);
 
+void box_terrain_stack_translate(
+    const box_terrain_stack_t *stack,
+    uint32_t *ops,
+    uint32_t keep[][2]);
+
+void box_terrain_control_compact(
+    const box_terrain_stack_t *stack,
+    const uint8_t *rules,
+    box_terrain_control_t *out);
+
 /** Free the arrays of a control.
  *
  * @param control The control

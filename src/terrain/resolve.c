@@ -10,7 +10,7 @@
 
 /** The geometry of the window of a resolve and the palettes of its cells */
 typedef struct box_terrain_window_geo_t {
-    int32_t cells;          /**< Cells along an edge of the tile */
+    int32_t cells, materials; /**< Cells along an edge of the tile */
     int32_t cell;           /**< Intervals along an edge of a cell */
     int32_t texels;         /**< Texels along an edge of the window */
     int32_t origin;         /**< Texel of the first corner of the tile */
@@ -37,146 +37,7 @@ int32_t box_terrain_resolve_texels(
     return cells * cell + 2 * (cell + 1) + 1;
 }
 
-/** Apply an op of a stack to the weights of a texel.
- *
- * @param w The weights of the slices
- * @param op The op
- * @param value The weight of its input, 0..1
- */
-static void box_terrain_stack_op(
-    float *w,
-    uint32_t op,
-    float value)
-{
-    uint32_t slice = (op >> BOX_TERRAIN_OP_SLICE) & 0xFFu;
-    uint32_t blend = (op >> BOX_TERRAIN_OP_BLEND) & 0xFu;
-    int32_t m;
-    if (slice >= BOX_TERRAIN_MATERIALS) {
-        goto done;
-    }
-
-    if (blend == BlendAdd) {
-        w[slice] += value;
-    } else if (blend == BlendMultiply) {
-        w[slice] *= value;
-    } else if (blend == BlendMax) {
-        w[slice] = w[slice] > value ? w[slice] : value;
-    } else {
-        for (m = 0; m < BOX_TERRAIN_MATERIALS; m ++) {
-            w[m] *= 1.0f - value;
-        }
-
-        w[slice] += value;
-    }
-
-done:
-    return;
-}
-
-/** Normalize weights to sum to 1, the whole weight to a slice where they sum to 0.
- *
- * @param w The weights
- * @param fallback Slice of the whole weight where nothing weighs
- */
-static void box_terrain_stack_normalize(
-    float *w,
-    uint32_t fallback)
-{
-    float sum = 0.0f;
-    int32_t m;
-    for (m = 0; m < BOX_TERRAIN_MATERIALS; m ++) {
-        sum += w[m];
-    }
-
-    for (m = 0; m < BOX_TERRAIN_MATERIALS; m ++) {
-        w[m] = sum > 1e-6f ? w[m] / sum : (uint32_t)m == fallback ? 1.0f : 0.0f;
-    }
-}
-
-/** Composite the materials of the biome of an area onto the weights of a texel by its coverage.
- *
- * Over: (1 - c) W + c (A + (1 - a) K(W)), with K(W) the kept weights of W and the share of the
- * others on the first layer of the biome. Add: W + c A, multiply: W (1 - c A), both normalized.
- *
- * @param w The weights, normalized first
- * @param a The weights of the biome of the area, scaled to sum to at most 1
- * @param op The composite op
- * @param c The coverage, 0..1
- * @param keep The keep mask of the area
- * @param fallback Slice of the whole weight where nothing weighs
- */
-static void box_terrain_stack_composite(
-    float *w,
-    float *a,
-    uint32_t op,
-    float c,
-    const uint32_t *keep,
-    uint32_t fallback)
-{
-    uint32_t first = (op >> BOX_TERRAIN_OP_SLICE) & 0xFFu;
-    uint32_t mode = (op >> BOX_TERRAIN_OP_BLEND) & 0xFu;
-    float sum = 0.0f, rest = 0.0f;
-    int32_t m;
-    box_terrain_stack_normalize(w, fallback);
-    for (m = 0; m < BOX_TERRAIN_MATERIALS; m ++) {
-        sum += a[m];
-    }
-
-    for (m = 0; sum > 1.0f && m < BOX_TERRAIN_MATERIALS; m ++) {
-        a[m] /= sum;
-    }
-
-    sum = sum > 1.0f ? 1.0f : sum;
-    if (mode == AreaAdd) {
-        for (m = 0; m < BOX_TERRAIN_MATERIALS; m ++) {
-            w[m] += c * a[m];
-        }
-    } else if (mode == AreaMultiply) {
-        for (m = 0; m < BOX_TERRAIN_MATERIALS; m ++) {
-            w[m] *= 1.0f - c * a[m];
-        }
-    } else {
-        for (m = 0; m < BOX_TERRAIN_MATERIALS; m ++) {
-            bool kept = (keep[m / 32] >> (m % 32)) & 1u;
-            rest += kept ? 0.0f : w[m];
-            w[m] = (1.0f - c) * w[m] + c * (a[m] + (kept ? (1.0f - sum) * w[m] : 0.0f));
-        }
-
-        w[first < BOX_TERRAIN_MATERIALS ? first : 0] += c * (1.0f - sum) * rest;
-    }
-
-    box_terrain_stack_normalize(w, fallback);
-    for (m = 0; m < BOX_TERRAIN_MATERIALS; m ++) {
-        a[m] = 0.0f;
-    }
-}
-
-/** Normalize the weights of a texel at the end of a pass of the stack and store them as bytes.
- *
- * @param w The weights
- * @param last Whether the pass is the last, which gives a texel without weight to fallback
- * @param fallback Slice of the whole weight where nothing weighs
- * @param out Receives the bytes
- */
-static void box_terrain_stack_store(
-    float *w,
-    bool last,
-    uint32_t fallback,
-    uint8_t *out)
-{
-    float sum = 0.0f;
-    int32_t m;
-    for (m = 0; m < BOX_TERRAIN_MATERIALS; m ++) {
-        sum += w[m];
-    }
-
-    for (m = 0; m < BOX_TERRAIN_MATERIALS; m ++) {
-        float v = sum > 1e-6f ? w[m] / sum : last && (uint32_t)m == fallback ? 1.0f :
-            last ? 0.0f : w[m];
-        v = v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v;
-        out[m] = (uint8_t)floorf(0.5f + 255.0f * v);
-    }
-}
+#include "stack_evaluate.inl"
 
 void box_terrain_stack_plan(
     box_terrain_stack_t *stack,
@@ -223,43 +84,34 @@ void box_terrain_stack_plan(
     stack->hash = (uint32_t)(h ^ (h >> 32)) | 1u;
 }
 
+void box_terrain_stack_translate(
+    const box_terrain_stack_t *stack,
+    uint32_t *ops,
+    uint32_t keep[][2])
+{
+    for (int32_t i = 0; i < stack->count; i ++) {
+        uint32_t op = stack->ops[i], id = (op >> BOX_TERRAIN_OP_SLICE) & 255u;
+        ops[i] = (op & ~(255u << BOX_TERRAIN_OP_SLICE)) |
+            ((uint32_t)stack->lanes[id] << BOX_TERRAIN_OP_SLICE);
+    }
+
+    ecs_os_memset(keep, 0, ECS_SIZEOF(stack->keep));
+    for (uint32_t lane = 0; lane < stack->materials; lane ++) {
+        uint32_t id = stack->ids[lane];
+        for (int32_t a = 0; a < BOX_TERRAIN_TILE_AREAS; a ++) {
+            uint32_t bit = (stack->keep[a][id / 32u] >> (id % 32u)) & 1u;
+            keep[a][lane / 32u] |= bit << (lane % 32u);
+        }
+    }
+}
+
 void box_terrain_stack_run(
     const box_terrain_stack_t *stack,
     const uint8_t *rules,
     int32_t texels,
     uint8_t *raw)
 {
-    int32_t t, p, k, m, n = texels * texels;
-    for (t = 0; t < n; t ++) {
-        float w[BOX_TERRAIN_MATERIALS] = {0}, a[BOX_TERRAIN_MATERIALS] = {0};
-        uint8_t *out = &raw[(size_t)t * BOX_TERRAIN_MATERIALS];
-        for (p = 0; p < stack->passes; p ++) {
-            for (m = 0; p && m < BOX_TERRAIN_MATERIALS; m ++) {
-                w[m] = (float)out[m] / 255.0f;
-                a[m] = 0.0f;
-            }
-
-            for (k = 0; k < stack->count; k ++) {
-                uint32_t op = stack->ops[k], input = op & BOX_TERRAIN_OP_INPUT;
-                uint32_t kind = (op >> BOX_TERRAIN_OP_KIND) & 0x3u;
-                int32_t image = (int32_t)(input / 4u);
-                if (image < stack->first[p] || image >= stack->first[p + 1]) {
-                    continue;
-                }
-
-                uint8_t byte = rules[((size_t)image * (size_t)n + (size_t)t) * 4u + input % 4u];
-                float value = (float)byte / 255.0f;
-                if (kind == BOX_TERRAIN_OP_COMPOSITE) {
-                    box_terrain_stack_composite(w, a, op, value,
-                        stack->keep[(op >> BOX_TERRAIN_OP_AREA) & 0xFu], stack->fallback);
-                } else {
-                    box_terrain_stack_op(kind == BOX_TERRAIN_OP_AREA_LAYER ? a : w, op, value);
-                }
-            }
-
-            box_terrain_stack_store(w, p == stack->passes - 1, stack->fallback, out);
-        }
-    }
+    box_terrain_stack_evaluate(stack, rules, texels, raw, BOX_TERRAIN_MATERIALS);
 }
 
 void box_terrain_stack(
@@ -298,7 +150,7 @@ static const uint8_t* box_terrain_raw_at(
     int32_t x,
     int32_t z)
 {
-    return &g->raw[((size_t)z * (size_t)g->texels + (size_t)x) * BOX_TERRAIN_MATERIALS];
+    return &g->raw[((size_t)z * (size_t)g->texels + (size_t)x) * (size_t)g->materials];
 }
 
 /** Find the pin of every corner of a window: the slice of the largest sum of its bytes over the
@@ -320,13 +172,13 @@ static void box_terrain_resolve_pins(
             for (dz = -1; dz <= 1; dz ++) {
                 for (dx = -1; dx <= 1; dx ++) {
                     const uint8_t *r = box_terrain_raw_at(g, x + dx, z + dz);
-                    for (m = 0; m < BOX_TERRAIN_MATERIALS; m ++) {
+                    for (m = 0; m < g->materials; m ++) {
                         sums[m] += r[m];
                     }
                 }
             }
 
-            for (m = 0; m < BOX_TERRAIN_MATERIALS; m ++) {
+            for (m = 0; m < g->materials; m ++) {
                 if (sums[m] > best) {
                     best = sums[m];
                     pin = (uint8_t)m;
@@ -372,7 +224,7 @@ static void box_terrain_resolve_cell(
         for (x = 0; x <= g->cell; x ++) {
             const uint8_t *r = box_terrain_raw_at(g, g->origin + kx * g->cell + x,
                 g->origin + kz * g->cell + z);
-            for (m = 0; m < BOX_TERRAIN_MATERIALS; m ++) {
+            for (m = 0; m < g->materials; m ++) {
                 sums[m] += r[m];
             }
         }
@@ -385,7 +237,7 @@ static void box_terrain_resolve_cell(
     while (used < 4) {
         uint32_t best = 0;
         int32_t pick = -1;
-        for (m = 0; m < BOX_TERRAIN_MATERIALS; m ++) {
+        for (m = 0; m < g->materials; m ++) {
             if (sums[m] > best) {
                 best = sums[m];
                 pick = m;
@@ -483,52 +335,37 @@ static float box_terrain_resolve_texel(
     return deficit;
 }
 
+#include "control_evaluate.inl"
+
 void box_terrain_control_resolve(
     const uint8_t *raw,
     uint32_t fallback,
     box_terrain_control_t *out)
 {
-    int32_t n = out->cells, side = out->cell + 1, kx, kz, x, z, row = n + 2;
-    box_terrain_window_geo_t g = {
-        .cells = n,
-        .cell = out->cell,
-        .texels = box_terrain_resolve_texels(n, out->cell),
-        .origin = out->cell + 1,
-        .raw = raw,
-        .pins = ecs_os_calloc_n(uint8_t, (n + 3) * (n + 3)),
-        .ids = ecs_os_calloc_n(uint8_t, row * row * 4)
-    };
-    box_terrain_resolve_pins(&g, fallback);
-    for (kz = -1; kz <= n; kz ++) {
-        for (kx = -1; kx <= n; kx ++) {
-            box_terrain_resolve_cell(&g, kx, kz, &g.ids[((kz + 1) * row + kx + 1) * 4]);
+    box_terrain_control_evaluate(raw, fallback, BOX_TERRAIN_MATERIALS, out);
+}
+
+void box_terrain_control_compact(
+    const box_terrain_stack_t *stack,
+    const uint8_t *rules,
+    box_terrain_control_t *out)
+{
+    int32_t texels = box_terrain_resolve_texels(out->cells, out->cell);
+    int32_t count = (int32_t)stack->materials;
+    uint8_t *raw = ecs_os_malloc_n(uint8_t, (int64_t)texels * texels * count);
+    box_terrain_stack_t local = *stack;
+    box_terrain_stack_translate(stack, local.ops, local.keep);
+    local.fallback = stack->lanes[stack->fallback];
+    box_terrain_stack_evaluate(&local, rules, texels, raw, count);
+    box_terrain_control_evaluate(raw, local.fallback, count, out);
+    for (int32_t i = 0; i < out->cells * out->cells * 4; i ++) {
+        uint8_t lane = out->ids[i];
+        if (lane != BOX_TERRAIN_NO_ID) {
+            out->ids[i] = stack->ids[lane];
         }
     }
 
-    out->ids = ecs_os_malloc_n(uint8_t, n * n * 4);
-    out->weights = ecs_os_malloc_n(float, n * n * side * side * 4);
-    out->deficits = ecs_os_malloc_n(float, n * n);
-    for (kz = 0; kz < n; kz ++) {
-        for (kx = 0; kx < n; kx ++) {
-            int32_t index = kz * n + kx;
-            float worst = -1.0f;
-            ecs_os_memcpy_n(&out->ids[index * 4], &g.ids[((kz + 1) * row + kx + 1) * 4],
-                uint8_t, 4);
-            for (z = 0; z < side; z ++) {
-                for (x = 0; x < side; x ++) {
-                    float *w = &out->weights[((size_t)index * (size_t)(side * side) +
-                        (size_t)(z * side + x)) * 4];
-                    float d = box_terrain_resolve_texel(&g, kx, kz, x, z, w);
-                    worst = d > worst ? d : worst;
-                }
-            }
-
-            out->deficits[index] = worst;
-        }
-    }
-
-    ecs_os_free(g.pins);
-    ecs_os_free(g.ids);
+    ecs_os_free(raw);
 }
 
 void box_terrain_control_fini(

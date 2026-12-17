@@ -730,19 +730,9 @@ static uint32_t box_render_terrain_stack(
         s->fallback = st->lanes[st->fallback];
         s->hash = st->hash;
         s->passes = (uint32_t)st->passes;
-        for (i = 0; i < st->count; i ++) {
-            uint32_t op = st->ops[i], id = (op >> BOX_TERRAIN_OP_SLICE) & 255u;
-            s->ops[i] = (op & ~(255u << BOX_TERRAIN_OP_SLICE)) |
-                ((uint32_t)st->lanes[id] << BOX_TERRAIN_OP_SLICE);
-        }
-
+        box_terrain_stack_translate(st, s->ops, s->keep);
         for (uint32_t lane = 0; lane < st->materials; lane ++) {
-            uint32_t id = st->ids[lane];
-            s->ids[lane / 4u] |= id << (8u * (lane % 4u));
-            for (int32_t a = 0; a < BOX_RENDER_TERRAIN_AREAS; a ++) {
-                uint32_t bit = (st->keep[a][id / 32u] >> (id % 32u)) & 1u;
-                s->keep[a][lane / 32u] |= bit << (lane % 32u);
-            }
+            s->ids[lane / 4u] |= (uint32_t)st->ids[lane] << (8u * (lane % 4u));
         }
 
         for (i = 0; i <= st->passes; i ++) {

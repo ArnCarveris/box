@@ -530,6 +530,7 @@
             {
                 "id": "TerrainResolve",
                 "testcases": [
+                    "compact_windows",
                     "weights_sum_to_one",
                     "cell_edges_match",
                     "exact_within_budget",
