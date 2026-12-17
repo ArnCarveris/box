@@ -241,7 +241,7 @@ static bool box_gpu_palette_slice(
     WGPUCommandEncoder encoder,
     const box_gpu_blend_array_t *a,
     const box_gpu_palette_build_t *p,
-    uint32_t slice,
+    uint64_t slice,
     box_gpu_texture_t *tex,
     box_gpu_texture_t *height)
 {
@@ -298,13 +298,17 @@ static bool box_gpu_palette_slice(
                 .texture = p->blocks[level],
                 .aspect = WGPUTextureAspect_All
             }, &buffer, &(WGPUExtent3D){ bw, bh, 1 });
-        box_gpu_encoder_copy_buffer_to_texture(encoder, &buffer,
-            &(WGPUTexelCopyTextureInfo){
-                .texture = a->texture,
-                .mipLevel = level,
-                .origin = { 0, 0, slice },
-                .aspect = WGPUTextureAspect_All
-            }, &(WGPUExtent3D){ bw * 4u, bh * 4u, 1 });
+        for (uint32_t i = 0; i < a->key.count; i ++) {
+            if ((slice >> i) & 1u) {
+                box_gpu_encoder_copy_buffer_to_texture(encoder, &buffer,
+                    &(WGPUTexelCopyTextureInfo){
+                        .texture = a->texture,
+                        .mipLevel = level,
+                        .origin = { 0, 0, i },
+                        .aspect = WGPUTextureAspect_All
+                    }, &(WGPUExtent3D){ bw * 4u, bh * 4u, 1 });
+            }
+        }
     }
 
     return result;
@@ -364,10 +368,25 @@ static void box_gpu_palette_build(
     });
     for (s = 0; s < a->key.count; s ++) {
         box_gpu_texture_t *tex = src[s] ? src[s] : box_gpu_blend_array_default(gpu, a, s);
-        if (((dirty >> s) & 1u) &&
-            !box_gpu_palette_slice(gpu, encoder, a, p, s, tex, heights[s]))
-        {
-            a->serials[s] = UINT32_MAX;
+        if (!((dirty >> s) & 1u)) {
+            continue;
+        }
+
+        uint64_t slices = 1ull << s;
+        for (uint32_t i = s + 1; i < a->key.count; i ++) {
+            if (((dirty >> i) & 1u) && box_gpu_palette_same(a, s, a, i)) {
+                slices |= 1ull << i;
+            }
+        }
+
+        dirty &= ~slices;
+        if (!box_gpu_palette_slice(gpu, encoder, a, p, slices, tex, heights[s])) {
+            for (uint32_t i = s; i < a->key.count; i ++) {
+                if ((slices >> i) & 1u) {
+                    a->serials[i] = UINT32_MAX;
+                }
+            }
+
             gpu->blends->retry = true;
         }
     }
