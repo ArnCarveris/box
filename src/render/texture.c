@@ -312,9 +312,13 @@ static void box_render_texture_graph_send(
         box_render_texture_graph_node_t);
     uint32_t textures = (uint32_t)graph->texture_count * (uint32_t)sizeof(
         box_render_texture_graph_texture_t);
-    box_render_texture_handle_of(t, tex);
+    bool prepare = !tex->entity;
+    if (!prepare) {
+        box_render_texture_handle_of(t, tex);
+    }
+
     box_render_texture_graph_t *desc = box_render_packet_resource(p,
-        BOX_RENDER_TEXTURE_GRAPH, BOX_RENDER_CREATE, tex->handle,
+        BOX_RENDER_TEXTURE_GRAPH, prepare ? BOX_RENDER_PREPARE : BOX_RENDER_CREATE, tex->handle,
         (uint32_t)sizeof(box_render_texture_graph_t) + nodes + (uint32_t)graph->param_size +
         textures);
     desc->width = (uint32_t)graph->width;
@@ -359,7 +363,7 @@ static void box_render_texture_graph_send(
         (uint8_t*)(out + graph->node_count) + graph->param_size);
     for (i = 0; i < graph->texture_count; i ++) {
         box_texture_graph_texture_t *src = &graph->textures[i];
-        src->handle = box_render_texture_graph_source(world, t, src->entity);
+        src->handle = prepare ? 0 : box_render_texture_graph_source(world, t, src->entity);
         bound[i].handle = src->handle;
         bound[i].flags = src->linear ? BOX_RENDER_TEXTURE_GRAPH_LINEAR : 0u;
     }
@@ -479,7 +483,7 @@ static void box_render_texture_graphs_send(
     box_render_texture_graphs_rebind(world, state, t);
     count = ecs_vec_count(&t->graph_queued);
     queued = ecs_vec_first(&t->graph_queued);
-    if (count) {
+    if (count || ecs_vec_count(&t->graph_programs)) {
         box_render_texture_kinds_send(world, p, t);
         gpu = box_render_gpu(world) != NULL;
     }
@@ -502,6 +506,13 @@ static void box_render_texture_graphs_send(
         }
     }
 
+    for (i = 0; i < ecs_vec_count(&t->graph_programs); i ++) {
+        box_texture_graph_t *graph = *ecs_vec_get_t(&t->graph_programs, box_texture_graph_t*, i);
+        box_render_texture_graph_send(world, p, t, &(box_texture_t){ .graph = graph }, false);
+        box_texture_graph_free(graph);
+    }
+
+    ecs_vec_clear(&t->graph_programs);
     ecs_vec_clear(&t->graph_queued);
 }
 

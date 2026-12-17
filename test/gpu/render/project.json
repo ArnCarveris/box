@@ -1606,6 +1606,7 @@
                     "scalar_node_readback",
                     "neighbourhood_materialized",
                     "vector_node_full_precision",
+                    "prepare_program",
                     "param_edit_no_recompile",
                     "structure_edit_recompiles",
                     "shared_node_source",

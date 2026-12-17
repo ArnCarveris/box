@@ -272,6 +272,7 @@ typedef struct box_gpu_texgraphs_t {
     ecs_map_t kinds;            /**< Kind id to box_gpu_tg_kind_t* */
     ecs_map_t graphs;           /**< Texture handle to box_gpu_tg_graph_t* */
     ecs_map_t programs;         /**< Key to box_gpu_tg_program_t*, also of the idle programs */
+    ecs_vec_t prepare;
     ecs_vec_t idle;             /**< box_gpu_tg_program_t* no graph uses, kept for a graph of
                                  *   their key, the least recently released first */
     ecs_map_t stages;           /**< Shader handle of a stage to its box_gpu_tg_program_t* */

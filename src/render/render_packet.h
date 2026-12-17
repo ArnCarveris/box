@@ -430,6 +430,7 @@ typedef enum box_render_resource_kind_t {
 typedef enum box_render_resource_op_t {
     BOX_RENDER_CREATE,   /**< Create the object, or recreate it when the handle exists */
     BOX_RENDER_UPDATE,   /**< Change the object in place */
+    BOX_RENDER_PREPARE,
     BOX_RENDER_DESTROY   /**< Release the object and its handle */
 } box_render_resource_op_t;
 

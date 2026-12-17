@@ -35,6 +35,7 @@ static box_gpu_texgraphs_t* box_gpu_tg_get(
     ecs_map_init(&tg->kinds, NULL);
     ecs_map_init(&tg->graphs, NULL);
     ecs_map_init(&tg->programs, NULL);
+    ecs_vec_init_t(NULL, &tg->prepare, box_gpu_tg_graph_t*, 0);
     ecs_vec_init_t(NULL, &tg->idle, box_gpu_tg_program_t*, 0);
     ecs_map_init(&tg->stages, NULL);
     ecs_vec_init_t(NULL, &tg->layouts, box_gpu_tg_layout_t*, 0);
@@ -978,7 +979,7 @@ void box_gpu_texture_graph_apply(
 {
     box_gpu_texgraphs_t *tg = op == BOX_RENDER_DESTROY ? gpu->texture_graphs
         : box_gpu_tg_get(gpu);
-    box_gpu_tg_graph_t *graph = tg
+    box_gpu_tg_graph_t *graph = tg && op != BOX_RENDER_PREPARE
         ? ecs_map_get_deref(&tg->graphs, box_gpu_tg_graph_t, handle) : NULL;
     uint64_t nodes_size, textures_size, total;
     if (op == BOX_RENDER_DESTROY || !desc) {
@@ -1005,7 +1006,17 @@ void box_gpu_texture_graph_apply(
         graph->eval = -1;
         graph->blended = NAN;
         ecs_vec_init_t(NULL, &graph->forced, int32_t, 0);
-        ecs_map_insert_ptr(&tg->graphs, handle, graph);
+        if (op == BOX_RENDER_PREPARE) {
+            if (ecs_vec_count(&tg->prepare) == BOX_GPU_TG_IDLE_PROGRAMS) {
+                box_gpu_tg_graph_free(gpu, tg, *ecs_vec_first_t(&tg->prepare, box_gpu_tg_graph_t*));
+                ecs_vec_remove_ordered_t(&tg->prepare, box_gpu_tg_graph_t*, 0);
+            }
+
+            *ecs_vec_append_t(NULL, &tg->prepare, box_gpu_tg_graph_t*) = graph;
+        } else {
+            ecs_map_insert_ptr(&tg->graphs, handle, graph);
+        }
+
         gpu->gauge.texture_graphs ++;
     }
 
@@ -1044,6 +1055,10 @@ void box_gpu_texture_graph_apply(
     graph->dirty = true;
     graph->params_sent = false;
     graph->keys_valid = false;
+    if (op == BOX_RENDER_PREPARE) {
+        goto done;
+    }
+
     box_gpu_tg_activate(tg, graph);
     if (!desc->interpolate || !(desc->rate > 0) || desc->format == GraphSingle ||
         desc->format == GraphFloat || desc->format == GraphFloat4)
@@ -1540,6 +1555,18 @@ void box_gpu_texture_graphs_evaluate(
         box_gpu_tg_requests(gpu, tg);
     }
 
+    if (tg->prelude && ecs_vec_count(&tg->prepare)) {
+        for (i = ecs_vec_count(&tg->prepare) - 1; i >= 0; i --) {
+            box_gpu_tg_graph_t *graph = *ecs_vec_get_t(&tg->prepare, box_gpu_tg_graph_t*, i);
+            if (box_gpu_tg_graph_ready(gpu, tg, graph) || graph->invalid ||
+                (graph->pending && graph->pending->failed))
+            {
+                box_gpu_tg_graph_free(gpu, tg, graph);
+                ecs_vec_remove_t(&tg->prepare, box_gpu_tg_graph_t*, i);
+            }
+        }
+    }
+
     box_gpu_tg_stamps_init(gpu, tg);
     ecs_vec_t *evals = &tg->evals, *order = &tg->order;
     ecs_vec_clear(evals);
@@ -1709,6 +1736,10 @@ void box_gpu_texture_graphs_fini(
         goto done;
     }
 
+    for (int32_t j = 0; j < ecs_vec_count(&tg->prepare); j ++) {
+        box_gpu_tg_graph_free(gpu, tg, *ecs_vec_get_t(&tg->prepare, box_gpu_tg_graph_t*, j));
+    }
+
     ecs_map_iter_t it = ecs_map_iter(&tg->graphs);
     while (ecs_map_next(&it)) {
         box_gpu_tg_graph_free(gpu, tg, ecs_map_ptr(&it));
@@ -1762,6 +1793,7 @@ void box_gpu_texture_graphs_fini(
     ecs_map_fini(&tg->kinds);
     ecs_map_fini(&tg->graphs);
     ecs_map_fini(&tg->programs);
+    ecs_vec_fini_t(NULL, &tg->prepare, box_gpu_tg_graph_t*);
     ecs_vec_fini_t(NULL, &tg->idle, box_gpu_tg_program_t*);
     ecs_map_fini(&tg->stages);
     ecs_map_fini(&tg->cache);

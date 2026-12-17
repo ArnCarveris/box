@@ -1818,3 +1818,38 @@ void TextureGraphEval_shared_node_source(void) {
     ecs_os_free(image);
     ecs_fini(world);
 }
+
+void TextureGraphEval_prepare_program(void) {
+    ecs_world_t *world = tg_world();
+    tg_frames(world, 3);
+    ecs_entity_t node = ecs_new(world);
+    ecs_set(world, node, TexConstant, {.value = {1, 0, 0, 1}});
+    ecs_entity_t blur = ecs_new(world);
+    ecs_set(world, blur, TexBlur, {.input = node, .radius = 1});
+    TextureGraph desc = {.output = blur, .width = 32, .height = 32,
+        .domain = DomainWorld, .window = {.width = 12, .depth = 12}, .format = GraphLinear};
+    box_render_gpu_stats_t before, ready, after;
+    test_bool(box_render_gpu_stats(world, &before), true);
+    box_texture_graph_prepare(world, &desc);
+    tg_frames(world, 12);
+    test_bool(box_render_gpu_stats(world, &ready), true);
+    test_int(ready.gauge.texture_graphs, before.gauge.texture_graphs);
+    test_int(ready.gauge.texture_graph_programs, before.gauge.texture_graph_programs);
+    test_int(ready.count.texture_graph_evaluations, before.count.texture_graph_evaluations);
+    test_assert(ready.count.compiles > before.count.compiles);
+    ecs_entity_t tex = ecs_new(world);
+    desc.window.x = -80;
+    desc.width = 16;
+    ecs_set(world, node, TexConstant, {.value = {0, 1, 0, 1}});
+    ecs_set_ptr(world, tex, TextureGraph, &desc);
+    test_int(tg_wait(world, tex, 1)->state, LoadReady);
+    test_bool(box_render_gpu_stats(world, &after), true);
+    test_int(after.count.compiles, ready.count.compiles);
+    test_int(after.gauge.texture_graph_programs, before.gauge.texture_graph_programs + 1);
+    test_int(after.count.texture_graph_evaluations, ready.count.texture_graph_evaluations + 1);
+    float *px = tg_read(world, tex, 0, 16, 32);
+    test_assert(px[1] > 0.99f);
+    test_assert(px[0] < 0.01f);
+    ecs_os_free(px);
+    ecs_fini(world);
+}

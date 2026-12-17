@@ -32,6 +32,7 @@ struct box_texture_graph_build_t {
     float spacing[2];           /**< Meters between neighbouring texels on DomainWorld */
     ecs_vec_t window;           /**< uint8_t, window elements of the nodes on DomainWorld, which
                                  *   follow the parameter bytes of every node */
+    bool prepare;
     ecs_vec_t areas;            /**< int32_t, nodes on DomainWorld whose array parameter is packed
                                  *   for the area of the graph once its apron is known */
 };
@@ -161,6 +162,11 @@ void box_texture_graphs_fini(
     box_textures_t *t)
 {
     box_graph_kinds_fini(&t->node_kinds);
+    for (int32_t i = 0; i < ecs_vec_count(&t->graph_programs); i ++) {
+        box_texture_graph_free(*ecs_vec_get_t(&t->graph_programs, box_texture_graph_t*, i));
+    }
+
+    ecs_vec_fini_t(NULL, &t->graph_programs, box_texture_graph_t*);
     ecs_vec_fini_t(NULL, &t->graph_queued, ecs_entity_t);
     ecs_vec_fini_t(NULL, &t->graph_released, uint32_t);
     ecs_vec_fini_t(NULL, &t->reload, ecs_entity_t);
@@ -879,6 +885,10 @@ static int32_t box_texture_graph_sample(
     int32_t result = -1, width, height, revision = 0;
     ecs_map_t textures, nodes;
     bool cycle;
+    if (b->prepare) {
+        goto bind;
+    }
+
     if (!texture) {
         box_graph_walk_node_error(&b->walk, e, "samples no texture");
         goto done;
@@ -1341,6 +1351,44 @@ static bool box_texture_graph_deferred(
     return box_render_gpu_device(world, &device) && !device.failed;
 }
 
+void box_texture_graph_prepare(
+    ecs_world_t *world,
+    const TextureGraph *desc)
+{
+    box_textures_t *t = box_textures_get(world);
+    if (!t || !box_texture_graph_deferred(world)) {
+        goto done;
+    }
+
+    box_texture_graph_build_t *b = box_texture_graph_make(world, t);
+    b->prepare = true;
+    b->domain = desc->domain;
+    b->walk.kinds = &t->node_kinds;
+    b->walk.node = box_texture_graph_node;
+    b->walk.result_size = ECS_SIZEOF(int32_t);
+    b->walk.incomplete = &box_texture_graph_incomplete;
+    b->walk.limit = BOX_TEXTURE_GRAPH_NODES;
+    b->walk.substitute = desc->substitute;
+    b->walk.substitute_with = desc->substitute_with;
+    if (desc->domain == DomainWorld) {
+        box_texture_graph_window(desc, desc->width, desc->height, b->origin, b->spacing);
+    }
+
+    int32_t output;
+    char *error = NULL;
+    box_graph_walk_state_t state = box_graph_walk_run(&b->walk, desc->output, &output);
+    box_texture_graph_t *program = box_texture_graph_make_end(b, desc, &error);
+    ecs_os_free(error);
+    if (state != BOX_GRAPH_WALK_OK || !program) {
+        box_texture_graph_free(program);
+        goto done;
+    }
+
+    *ecs_vec_append_t(NULL, &t->graph_programs, box_texture_graph_t*) = program;
+done:
+    return;
+}
+
 void box_texture_graph_queue(
     box_textures_t *t,
     box_texture_t *tex)
@@ -1618,6 +1666,7 @@ void box_texture_graphs_init(
     box_textures_t *t)
 {
     box_graph_kinds_init(&t->node_kinds, box_texture_node_kind_strings_free);
+    ecs_vec_init_t(NULL, &t->graph_programs, box_texture_graph_t*, 0);
     ecs_vec_init_t(NULL, &t->graph_queued, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &t->graph_released, uint32_t, 0);
     ecs_vec_init_t(NULL, &t->reload, ecs_entity_t, 0);

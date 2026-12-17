@@ -65,6 +65,10 @@ typedef struct box_texture_t {
                              *   the image of the graph is not kept in a file */
 } box_texture_t;
 
+void box_texture_graph_prepare(
+    ecs_world_t *world,
+    const TextureGraph *desc);
+
 /** A node of a graph as the CPU function of its kind sees it: whole images of double values,
  * row by row, a Scalar with one value per texel and a Vector with four */
 typedef struct box_texture_cpu_node_t {
@@ -247,6 +251,7 @@ typedef struct box_textures_t {
                                  *   and their derived textures */
     ecs_query_t *gen_query;     /**< Entities with a TextureGen */
     box_graph_kinds_t node_kinds; /**< box_texture_node_kind_t, the node kinds */
+    ecs_vec_t graph_programs;
     ecs_vec_t graph_queued;     /**< ecs_entity_t, textures with a compiled graph to send */
     ecs_vec_t graph_released;   /**< uint32_t, handles of sent graphs to destroy */
     ecs_vec_t reload;           /**< ecs_entity_t, textures to load at the next graph build,
