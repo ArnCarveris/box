@@ -45,6 +45,7 @@ typedef struct box_pcg_tile_t {
 
 /** The placement on the GPU of an area */
 typedef struct box_pcg_gpu_area_t {
+    bool from_chunks;
     box_pcg_gpu_t program;     /**< Its program */
     uint64_t compiled;         /**< Hash of what the program was compiled from */
     uint64_t items;            /**< Hash of the program and the prefabs of its items */
@@ -77,7 +78,6 @@ typedef struct box_pcg_gpu_area_t {
     uint64_t looked;           /**< box_pcg_world_t.looks_epoch the looks were found at, 0 for
                                 *   never */
     uint64_t looked_items;     /**< items the looks were found for */
-    ecs_map_t promoted;        /**< Ids of records made entities by box_pcg_promote */
     double entity_radius;      /**< Meters from a focus within which hybrid and entity records
                                 *   are entities */
     double foci[2 * (BOX_PCG_FOCI + 1)]; /**< Foci of the rings this frame, x and z */

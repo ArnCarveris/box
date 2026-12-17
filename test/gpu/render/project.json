@@ -1975,6 +1975,8 @@
                     "fixed_align",
                     "visual_records",
                     "visual_outline",
+                    "chunk_records",
+                    "chunk_prefab_modes",
                     "hybrid",
                     "overrides",
                     "pick",

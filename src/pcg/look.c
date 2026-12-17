@@ -535,7 +535,7 @@ bool box_pcg_record_entity(
     uint64_t id = box_pcg_id_value((box_pcg_id_t){ r[BOX_PCG_REC_ID], r[BOX_PCG_REC_ID + 1] });
     bool result = true;
     char name[32];
-    if (!l || ecs_map_get(&p->promoted, id)) {
+    if (!l || ecs_map_get(&a->promoted, id)) {
         goto done;
     }
 
@@ -567,7 +567,6 @@ void box_pcg_looks_fini(
 {
     ecs_vec_fini_t(NULL, &p->looks, box_pcg_look_t);
     ecs_vec_fini_t(NULL, &p->parts, box_pcg_part_t);
-    ecs_map_fini(&p->promoted);
 }
 
 void box_pcg_visuals(
@@ -580,7 +579,7 @@ void box_pcg_visuals(
     ecs_vec_clear(out);
     for (i = 0; i < count; i ++) {
         const box_pcg_gpu_area_t *p = areas[i]->place;
-        if (!p || !p->active || !ecs_vec_count(&p->parts)) {
+        if (!p || (!p->active && !p->from_chunks) || !ecs_vec_count(&p->parts)) {
             continue;
         }
 
@@ -673,10 +672,14 @@ bool box_pcg_pick_instance_except(
         }
 
         const box_pcg_gpu_area_t *p = areas[i]->place;
-        const box_pcg_look_t *looks = p ? ecs_vec_first_t(&p->looks, box_pcg_look_t) : NULL;
-        int32_t look_count = p ? ecs_vec_count(&p->looks) : 0;
-        ecs_map_iter_t it = p && p->active ? ecs_map_iter(&p->tiles) : (ecs_map_iter_t){0};
-        while (p && p->active && ecs_map_next(&it)) {
+        if (!p || (!p->active && !p->from_chunks)) {
+            continue;
+        }
+
+        const box_pcg_look_t *looks = ecs_vec_first_t(&p->looks, box_pcg_look_t);
+        int32_t look_count = ecs_vec_count(&p->looks);
+        ecs_map_iter_t it = ecs_map_iter(&p->tiles);
+        while (ecs_map_next(&it)) {
             const box_pcg_tile_t *t = ecs_map_ptr(&it);
             const uint32_t *w = ecs_vec_first_t(&t->records, uint32_t);
             int32_t n = ecs_vec_count(&t->records) / BOX_PCG_RECORD_WORDS;

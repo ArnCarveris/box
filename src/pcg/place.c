@@ -10,6 +10,7 @@
 
 #include "place_area.h"
 #include "instances.inl"
+#include "record_storage.inl"
 #include "../terrain/tileset.h"
 #include "../tile_terrain/tile_terrain.h"
 #include <math.h>
@@ -185,11 +186,7 @@ static void box_pcg_tile_free(
     box_pcg_tile_t *t)
 {
     box_pcg_tile_hide(world, a, t);
-    ecs_vec_fini_t(NULL, &t->records, uint32_t);
-    ecs_vec_fini_t(NULL, &t->entities, ecs_entity_t);
-    ecs_vec_fini_t(NULL, &t->shown, uint8_t);
-    ecs_vec_fini_t(NULL, &t->is_entity, uint8_t);
-    ecs_os_free(t);
+    box_pcg_records_free(t);
 }
 
 /** Find which records of a tile are entities and which draw without one.
@@ -240,6 +237,8 @@ static bool box_pcg_tile_split(
     return !same;
 }
 
+#include "promote.inl"
+
 /** Make the records of a tile that are entities its instances, releasing those it no longer
  * has, and mark which records draw without an entity.
  *
@@ -256,10 +255,8 @@ static void box_pcg_tile_show(
     box_pcg_tile_t *t,
     PcgStatus *status)
 {
-    const box_pcg_item_t *items = ecs_vec_first_t(&p->program.items, box_pcg_item_t);
     const uint32_t *w = ecs_vec_first_t(&t->records, uint32_t);
     int32_t i, n = ecs_vec_count(&t->records) / BOX_PCG_RECORD_WORDS;
-    int32_t item_count = ecs_vec_count(&p->program.items);
     uint8_t *entity = ecs_os_malloc_n(uint8_t, n ? n : 1);
     ecs_vec_t placements;
     a->visible -= t->visible;
@@ -268,33 +265,9 @@ static void box_pcg_tile_show(
     ecs_vec_init_t(NULL, &placements, box_pcg_placement_t, n);
     for (i = 0; i < n; i ++) {
         const uint32_t *r = &w[i * BOX_PCG_RECORD_WORDS];
-        float f[7];
-        int32_t item = (int32_t)r[BOX_PCG_REC_ITEM];
-        if (!entity[i] || item < 0 || item >= item_count || !items[item].prefab) {
-            continue;
-        }
-
-        ecs_os_memcpy_n(f, r, float, 7);
-        uint64_t id = box_pcg_id_value((box_pcg_id_t){ r[BOX_PCG_REC_ID],
-            r[BOX_PCG_REC_ID + 1] });
-        const ecs_map_val_t *fi = items[item].node < 0 ? ecs_map_get(&p->fixed_ids, id) : NULL;
-        const box_pcg_fixed_t *fx = fi ? ecs_vec_get_t(&p->fixed, box_pcg_fixed_t,
-            (int32_t)*fi - 1) : NULL;
-        if (items[item].node < 0 && !fx) {
-            continue;
-        }
-
-        box_pcg_placement_t *pl = ecs_vec_append_t(NULL, &placements, box_pcg_placement_t);
-        *pl = (box_pcg_placement_t){
-            .id = id, .prefab = items[item].prefab, .item = item, .kinds = items[item].kinds,
-            .tags = items[item].tags[0] ? items[item].tags : NULL, .group = -1,
-            .p = { p->frame[0] + (double)f[0], p->frame[1] + (double)f[1],
-                p->frame[2] + (double)f[2] },
-            .r = { f[3], f[4], f[5] }, .s = { f[6], f[6], f[6] }
-        };
-        if (fx) {
-            pl->s = fx->s;
-            pl->s.y = fx->ground & BOX_PCG_GROUND_SKIRT ? f[6] : fx->s.y;
+        box_pcg_placement_t pl;
+        if (entity[i] && box_pcg_record_read(p, r, &pl)) {
+            *ecs_vec_append_t(NULL, &placements, box_pcg_placement_t) = pl;
         }
     }
 
@@ -842,15 +815,13 @@ static void box_pcg_tiles_want(
                 }
 
                 if (!t) {
-                    t = ecs_os_calloc_t(box_pcg_tile_t);
-                    *t = (box_pcg_tile_t){ .key = key, .c = c, .tx = x, .tz = z,
-                        .rect = { tr[0], tr[1], tr[2], tr[3] },
-                        .entry_cap = BOX_PCG_ENTRY_CAP, .record_cap = BOX_PCG_RECORD_CAP };
-                    ecs_vec_init_t(NULL, &t->records, uint32_t, 0);
-                    ecs_vec_init_t(NULL, &t->entities, ecs_entity_t, 0);
-                    ecs_vec_init_t(NULL, &t->shown, uint8_t, 0);
-                    ecs_vec_init_t(NULL, &t->is_entity, uint8_t, 0);
-                    ecs_map_insert_ptr(&p->tiles, key, t);
+                    t = box_pcg_records_tile(p, key);
+                    t->c = c;
+                    t->tx = x;
+                    t->tz = z;
+                    ecs_os_memcpy_n(t->rect, tr, double, 4);
+                    t->entry_cap = BOX_PCG_ENTRY_CAP;
+                    t->record_cap = BOX_PCG_RECORD_CAP;
                     pw->epoch ++;
                 }
 
@@ -1080,17 +1051,7 @@ bool box_pcg_place_update(
     }
 
     if (!p) {
-        p = a->place = ecs_os_calloc_t(box_pcg_gpu_area_t);
-        box_pcg_gpu_init(&p->program);
-        ecs_map_init(&p->tiles, NULL);
-        ecs_vec_init_t(NULL, &p->fixed, box_pcg_fixed_t, 0);
-        ecs_vec_init_t(NULL, &p->scatters, box_pcg_scatter_t, 0);
-        ecs_vec_init_t(NULL, &p->fixed_items, int32_t, 0);
-        ecs_map_init(&p->fixed_ids, NULL);
-        ecs_vec_init_t(NULL, &p->looks, box_pcg_look_t, 0);
-        ecs_vec_init_t(NULL, &p->parts, box_pcg_part_t, 0);
-        ecs_map_init(&p->promoted, NULL);
-        p->fixed_revision = -1;
+        p = box_pcg_records_new(a);
     }
 
     double frame[3] = { p->frame[0], p->frame[1], p->frame[2] };
@@ -1556,8 +1517,8 @@ static box_pcg_area_t* box_pcg_area_find(
     box_pcg_area_t *result = NULL;
     int32_t i;
     for (i = 0; i < ecs_vec_count(&pw->areas) && !result; i ++) {
-        result = areas[i]->entity == e && areas[i]->place && areas[i]->place->active ?
-            areas[i] : NULL;
+        const box_pcg_gpu_area_t *p = areas[i]->place;
+        result = areas[i]->entity == e && p && (p->active || p->from_chunks) ? areas[i] : NULL;
     }
 
     return result;
@@ -1577,7 +1538,7 @@ static void box_pcg_job_done(
     uint32_t count)
 {
     box_pcg_area_t *a = box_pcg_area_find(pw, ref->area);
-    box_pcg_tile_t *t = a && a->place ?
+    box_pcg_tile_t *t = a && box_pcg_place_active(a) ?
         ecs_map_get_deref(&a->place->tiles, box_pcg_tile_t, ref->tile) : NULL;
     if (!t || t->running != ref->inputs) {
         goto done;
@@ -1636,7 +1597,7 @@ static void box_pcg_job_done(
                 n * BOX_PCG_RECORD_WORDS);
         }
 
-        t->generation ++;
+        t->generation = ++ a->generation;
         t->apply = true;
     }
 
@@ -1863,8 +1824,13 @@ ecs_entity_t box_pcg_promote(
                 r[BOX_PCG_REC_ID + 1] });
             if (v == id) {
                 PcgStatus status = {0};
-                ecs_map_ensure(&p->promoted, id);
-                box_pcg_tile_show(world, a, p, t, &status);
+                ecs_map_ensure(&a->promoted, id);
+                if (p->from_chunks) {
+                    box_pcg_chunk_promote(world, a, t, mid);
+                } else {
+                    box_pcg_tile_show(world, a, p, t, &status);
+                }
+
                 box_pcg_slot_name(id, name);
                 result = ecs_lookup_child(world, area, name);
                 break;
@@ -1896,7 +1862,7 @@ bool box_pcg_place_gpu(
 bool box_pcg_place_unsupported(
     const box_pcg_area_t *a)
 {
-    return a->place && !a->place->program.valid;
+    return a->place && !a->place->from_chunks && !a->place->program.valid;
 }
 
 bool box_pcg_place_active(

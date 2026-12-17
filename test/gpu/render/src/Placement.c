@@ -2756,3 +2756,112 @@ void Placement_inputs_check_again(void) {
     pl_expect_no_errors(world);
     ecs_fini(world);
 }
+
+void Placement_chunk_records(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = pl_world(&terrain);
+    char *path = box_app_locate("test/assets/pcg/looks.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+    test_int(ecs_script_run(world, "records",
+        "using box.world\nusing box.geometry\nusing box.transform\n"
+        "template PlBand : pcg.Span {}\n"
+        "pcg.Rule PlRow { pcg.Along: {mode: AlongDivide, spacing: 2,"
+        " items: [{PlRock, 0, 1}]} }\n"
+        "PlBand row(width: 1) {\n"
+        " Path3D: {start: {-10, 0, 0}, segments: [{kind: Line, end: {10, 0, 0}}]}\n"
+        " pcg.Area: {rule: PlRow, ground: place_hills, chunk: 8}\n}\n", NULL), 0);
+    ecs_entity_t area = ecs_lookup(world, "row");
+    pl_settle(world, area);
+    box_render_placed_stats_t placed;
+    test_int(ecs_get(world, area, PcgStatus)->instances, 11);
+    test_assert(box_render_draws_placed(world, &placed));
+    test_int(placed.slots, 11);
+    ecs_entity_t hit = 0;
+    uint64_t ids[2];
+    int32_t i;
+    for (i = 0; i < 2; i ++) {
+        double origin[3] = {-2 + 4 * i, 100, 0};
+        float dir[3] = {0, -1, 0};
+        test_assert(box_pcg_pick_instance(world, origin, dir, 200, &hit, &ids[i], NULL));
+        test_uint(hit, area);
+    }
+
+    test_assert(ids[0] != ids[1]);
+    ecs_entity_t child = box_pcg_promote(world, area, ids[0]);
+    test_assert(child != 0);
+    test_uint(box_pcg_promote(world, area, ids[0]), child);
+    test_uint(box_pcg_instance_id(world, child), ids[0]);
+    char *code = flecs_asprintf("row { p%016llx { box.material.Rgb: {1, 2, 3} } }\n",
+        (unsigned long long)ids[1]);
+    ecs_entity_t script = ecs_script(world, {
+        .entity = ecs_entity(world, { .name = "custom" }), .code = code });
+    test_assert(script != 0);
+    ecs_os_free(code);
+    pl_settle(world, area);
+    ecs_entity_t declared = box_pcg_instance(world, area, ids[1]);
+    test_assert(declared != 0);
+    test_assert(ecs_has_id(world, declared, PcgPlaced));
+    test_assert(box_render_draws_placed(world, &placed));
+    test_int(placed.slots, 9);
+    ecs_set(world, area, Position, {128, 1, -4});
+    pl_settle(world, area);
+    test_int(ecs_get(world, area, PcgStatus)->instances, 11);
+    test_assert(box_render_draws_placed(world, &placed));
+    test_int(placed.slots, 9);
+    test_uint(box_pcg_instance(world, area, ids[1]), declared);
+    test_assert(box_pcg_instance(world, area, ids[0]) != 0);
+    test_assert(box_pcg_pick_instance(world, (double[3]){128, 100, -4},
+        (float[3]){0, -1, 0}, 200, &hit, &ids[0], NULL));
+    ecs_delete(world, area);
+    ecs_progress(world, PL_DELTA);
+    box_render_sync(world);
+    test_assert(box_render_draws_placed(world, &placed));
+    test_int(placed.slots, 0);
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}
+
+void Placement_chunk_prefab_modes(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = pl_world(&terrain);
+    char *path = box_app_locate("test/assets/pcg/looks.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+    ecs_entity_t area = pl_area(world, terrain, "PlRocks", 96);
+    PcgArea *cfg = ecs_get_mut(world, area, PcgArea);
+    cfg->exclusive = true;
+    cfg->cap = 7;
+    ecs_modified(world, area, PcgArea);
+    pl_settle(world, area);
+    box_render_placed_stats_t placed;
+    test_int(ecs_get(world, area, PcgStatus)->instances, 7);
+    test_assert(box_render_draws_placed(world, &placed));
+    test_int(placed.slots, 7);
+    ecs_entity_t rock = ecs_lookup(world, "PlRock");
+    ecs_set(world, rock, PcgInstancing, {InstanceEntity});
+    pl_settle(world, area);
+    ecs_vec_t v;
+    pl_collect(world, area, &v);
+    test_int(ecs_vec_count(&v), 7);
+    ecs_vec_fini_t(NULL, &v, pl_instance_t);
+    test_assert(box_render_draws_placed(world, &placed));
+    test_int(placed.slots, 0);
+    ecs_remove(world, rock, PcgInstancing);
+    pl_settle(world, area);
+    test_assert(box_render_draws_placed(world, &placed));
+    test_int(placed.slots, 7);
+    cfg = ecs_get_mut(world, area, PcgArea);
+    cfg->rule = ecs_lookup(world, "PlLamps");
+    ecs_modified(world, area, PcgArea);
+    pl_settle(world, area);
+    pl_collect(world, area, &v);
+    test_int(ecs_vec_count(&v), 7);
+    ecs_vec_fini_t(NULL, &v, pl_instance_t);
+    test_assert(box_render_draws_placed(world, &placed));
+    test_int(placed.slots, 0);
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}

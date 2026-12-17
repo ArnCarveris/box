@@ -7,6 +7,7 @@
 
 #include "place_area.h"
 #include "instances.inl"
+#include "record_storage.inl"
 #include "../terrain/terrain.h"
 #include "../terrain/tileset.h"
 #include <math.h>
@@ -55,6 +56,8 @@ static void box_pcg_chunk_dirty(
         *ecs_vec_append_t(NULL, &a->queue, int64_t) = c->key;
     }
 }
+
+#include "chunk_records.inl"
 
 /** Get a chunk of an area, made when missing.
  *
@@ -109,6 +112,7 @@ static int32_t box_pcg_chunk_clear(
         }
     }
 
+    box_pcg_chunk_records_drop(a, c);
     ecs_vec_clear(&c->entities);
     a->instances -= result;
 
@@ -181,6 +185,7 @@ static void box_pcg_area_free(
     box_pcg_layout_free(deleting ? NULL : world, a);
     ecs_map_fini(&a->chunks);
     ecs_map_fini(&a->owners);
+    ecs_map_fini(&a->promoted);
     ecs_vec_fini_t(NULL, &a->queue, int64_t);
     ecs_vec_fini_t(NULL, &a->exclusions, ecs_entity_t);
     box_pcg_program_fini(&a->program);
@@ -890,7 +895,9 @@ static bool box_pcg_chunk_eval(
     box_pcg_stats_t stats = {0};
     ecs_vec_t placements;
     int32_t held = ecs_vec_count(&c->entities);
-    int32_t cap = config->cap > 0 ? config->cap - (a->instances - held) : 0;
+    box_pcg_tile_t *tile = config->cap > 0 ? box_pcg_chunk_tile(a, c) : NULL;
+    held += tile ? tile->visible : 0;
+    int32_t cap = config->cap > 0 ? config->cap - (a->instances + a->visible - held) : 0;
     cap = config->cap > 0 && cap <= 0 ? -1 : cap;
     bool result = box_pcg_layout_ready(world, pw, a);
     if (!result) {
@@ -905,6 +912,7 @@ static bool box_pcg_chunk_eval(
     }
 
     box_pcg_placements_sort(&placements);
+    box_pcg_chunk_records(world, pw, a, c, &placements);
     box_pcg_instances_apply(world, a, (uint64_t)c->key, &c->entities, &placements, status);
     status->candidates += stats.candidates;
     status->thinned += stats.thinned;
@@ -1003,6 +1011,7 @@ static box_pcg_area_t* box_pcg_area_get(
         s->area = ecs_os_calloc_t(box_pcg_area_t);
         ecs_map_init(&s->area->chunks, NULL);
         ecs_map_init(&s->area->owners, NULL);
+        ecs_map_init(&s->area->promoted, NULL);
         ecs_vec_init_t(NULL, &s->area->queue, int64_t, 0);
         ecs_vec_init_t(NULL, &s->area->emitted, box_pcg_emitted_ent_t, 0);
         ecs_vec_init_t(NULL, &s->area->exclusions, ecs_entity_t, 0);
@@ -1107,6 +1116,7 @@ static void BoxPcgUpdate(
     if (box_terrain_watch_take(world, &pw->looks)) {
         box_terrain_watch_clear(&pw->looks);
         pw->looks_epoch ++;
+        pw->settled = false;
     }
 
     uint64_t placed = box_hash_bytes(BOX_HASH_SEED, ecs_vec_first(&entities),
@@ -1126,7 +1136,9 @@ static void BoxPcgUpdate(
     box_pcg_world_update(world, pw);
     box_pcg_area_t **areas = ecs_vec_first_t(&pw->areas, box_pcg_area_t*);
     for (i = 0; i < count && pw->settled; i ++) {
-        pw->settled = areas[i]->inputs && !areas[i]->stations_revision &&
+        box_pcg_gpu_area_t *p = areas[i]->place;
+        pw->settled = (!p || p->declared == areas[i]->declared) &&
+            areas[i]->inputs && !areas[i]->stations_revision &&
             !ecs_vec_count(&areas[i]->queue);
     }
 
@@ -1169,6 +1181,8 @@ static void BoxPcgUpdate(
         box_pcg_area_t *a = areas[i];
         bool entities = pcg_entity_rules(world, a);
         pw->settled &= entities;
+        box_pcg_chunk_records_prepare(world, pw, a, entities,
+            backend && (a->ground || config.gpu));
         bool gpu = !entities && box_pcg_place_update(world, pw, &config, a, &status);
         bool unplaced = !gpu && a->ground && !entities;
         if ((gpu || unplaced) && ecs_map_count(&a->chunks)) {
@@ -1198,7 +1212,7 @@ static void BoxPcgUpdate(
         status.areas = a->areas;
         status.layout = a->program.layout && a->laid &&
             box_pcg_layout_ready(world, pw, a);
-        status.instances = a->instances + (gpu ? a->visible : 0);
+        status.instances = a->instances + a->visible;
         status.evaluations = gpu ? status.evaluations : a->evaluations;
         status.strata = a->strata;
         status.cached = a->cached;
