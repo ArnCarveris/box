@@ -83,7 +83,8 @@ static void pcg_water_mesh(
     const box_path_arc_t *arc = box_path_arc_get(w, shape);
     if (arc && arc->valid && (!arc->closed || t->width > 0)) {
         int steps = glm_clamp(ceilf(arc->total * 5 / stride), 1, 16384);
-        float width = pcg_float(w, shape, pcg_component(w, shape, ecs_id(PcgSpan)), "width");
+        pcg_sections_t sections = pcg_sections(w, shape, arc, pcg_component(w, shape, ecs_id(PcgSpan)));
+        float width = sections.width;
         int columns = glm_clamp(ceilf(fmaxf(width, t->width) * 4 / stride), 2, 32);
         int sample = 0, knot = 1;
         while (sample <= steps) {
@@ -96,7 +97,7 @@ static void pcg_water_mesh(
                 }
                 sample++;
             }
-            PcgSection s = box_pcg_section(w, shape, station);
+            PcgSection s = pcg_section_at(&sections, station);
             float size = pcg_water_width(t, width, s.width);
             float h = t->target == TargetPath ? s.position[1] + t->height : y;
             float dx = sinf(s.yaw), dz = cosf(s.yaw);
@@ -111,7 +112,7 @@ static void pcg_water_mesh(
             }
         }
         for (int i = 0; !arc->closed && i < 2; i++) {
-            PcgSection s = box_pcg_section(w, shape, i * arc->total);
+            PcgSection s = pcg_section_at(&sections, i * arc->total);
             float radius = pcg_water_width(t, width, s.width) / 2;
             float h = t->target == TargetPath ? s.position[1] + t->height : y;
             int start = ecs_vec_count(&m->vertices);

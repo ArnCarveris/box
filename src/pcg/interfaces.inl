@@ -195,35 +195,63 @@ void box_pcg_instantiate(ecs_world_t *w,
     ecs_value_fini(w, &v);
 }
 
-PcgSection box_pcg_section(ecs_world_t *w, ecs_entity_t e, float station)
+typedef struct pcg_sections_t {
+    const box_path_arc_t *arc;
+    const PathPoint *points;
+    int count;
+    float width, height;
+} pcg_sections_t;
+
+static pcg_sections_t pcg_sections(const ecs_world_t *w, ecs_entity_t e,
+    const box_path_arc_t *arc, ecs_entity_t type)
 {
-    PcgSection r = { 0 };
-    const box_path_arc_t *arc = e && ecs_is_alive(w, e) ? box_path_arc_get(w, e) : NULL;
-    if (!arc || !arc->valid || !arc->count) {
-        return r;
-    }
+    const PathPoints *pp = ecs_get(w, e, PathPoints);
+    return (pcg_sections_t){
+        .arc = arc,
+        .points = pp ? ecs_vec_first(&pp->points) : NULL,
+        .count = pp ? ecs_vec_count(&pp->points) : 0,
+        .width = pcg_float(w, e, type, "width"),
+        .height = pcg_float(w, e, type, "height")
+    };
+}
+
+static PcgSection pcg_section_at(const pcg_sections_t *sections, float station)
+{
+    const box_path_arc_t *arc = sections->arc;
+    PcgSection r = { .width = sections->width, .height = sections->height };
     vec3 t;
     box_path_arc_eval(arc, station, r.position, t);
     r.yaw = atan2f(-t[2], t[0]);
-    ecs_entity_t type = pcg_component(w, e, ecs_id(PcgSpan));
-    r.width = pcg_float(w, e, type, "width");
-    r.height = pcg_float(w, e, type, "height");
-    const PathPoints *pp = ecs_get(w, e, PathPoints);
-    if (pp && ecs_vec_count(&pp->points)) {
-        int i = 0, n = ecs_vec_count(&pp->points);
-        while (i + 1 < arc->count && station > arc->anchors[i + 1]) {
-            i++;
+    if (sections->count) {
+        int i = 0, hi = arc->count, n = sections->count;
+        while (i + 1 < hi) {
+            int mid = (i + hi) / 2;
+            if (station > arc->anchors[mid]) {
+                i = mid;
+            } else {
+                hi = mid;
+            }
         }
         float f = glm_clamp(
             (station - arc->anchors[i]) / fmaxf(0.00001f, arc->anchors[i + 1] - arc->anchors[i]), 0,
             1);
-        const PathPoint *p = ecs_vec_first(&pp->points);
+        const PathPoint *p = sections->points;
         PathPoint a = i < n ? p[i] : (PathPoint){ 0 };
         PathPoint b = i + 1 < n ? p[i + 1] : arc->closed ? p[0] : (PathPoint){ 0 };
         r.width = glm_lerp(a.width ? a.width : r.width, b.width ? b.width : r.width, f);
         r.height = glm_lerp(a.height ? a.height : r.height, b.height ? b.height : r.height, f);
     }
     return r;
+}
+
+PcgSection box_pcg_section(ecs_world_t *w, ecs_entity_t e, float station)
+{
+    const box_path_arc_t *arc = e && ecs_is_alive(w, e) ? box_path_arc_get(w, e) : NULL;
+    if (!arc || !arc->valid || !arc->count) {
+        return (PcgSection){0};
+    }
+    pcg_sections_t sections = pcg_sections(w, e, arc, pcg_component(w, e, ecs_id(PcgSpan)));
+    return pcg_section_at(&sections, station);
 }
 
 #include "spatial.inl"
