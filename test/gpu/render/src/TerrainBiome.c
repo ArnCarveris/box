@@ -882,3 +882,86 @@ void TerrainBiome_cache_idle_bakes_nothing(void) {
     test_int(stats.count.errors, 0);
     ecs_fini(world);
 }
+
+void TerrainBiome_packed_lane_groups(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    ecs_entity_t capture = ecs_entity(world, { .name = "capture" });
+    ecs_set(world, capture, Surface, {.width = 128, .height = 96, .resolution_scale = 1});
+    char *path = box_app_locate("test/assets/terrain/biome_resolve.flecs");
+    test_assert(path != NULL);
+    test_int(ecs_script_run_file(world, path), 0);
+    ecs_os_free(path);
+    ecs_entity_t land = ecs_lookup(world, "terrain_resolve.land");
+    ecs_entity_t biome = ecs_get(world, land, Terrain)->biome;
+    ecs_entity_t image = ecs_lookup(world, "terrain_resolve.a0");
+    ecs_entity_t materials[64];
+    for (int i = 0; i < 64; i ++) {
+        materials[i] = ecs_new(world);
+        ecs_set(world, materials[i], PbrTextures, {.albedo = image});
+        ecs_set(world, materials[i], TerrainMaterial, {.size = 2});
+    }
+    int counts[] = {12, 17, 33, 64, 12, 12};
+    for (int k = 0; k < 6; k ++) {
+        int expected[] = {0, 1, k == 4 ? 4 : 2, k == 4 ? 5 : 3};
+        Biome *b = ecs_get_mut(world, biome, Biome);
+        ecs_vec_clear(&b->layers);
+        for (int i = 0; i < counts[k]; i ++) {
+            *ecs_vec_append_t(NULL, &b->layers, BiomeLayer) = (BiomeLayer){
+                .material = materials[i], .blend = BlendAdd,
+                .amount = i < 2 || i == expected[2] || i == expected[3] ? 1 :
+                    k == 5 && i == 4 ? 0.6f : 0.05f };
+        }
+        ecs_modified(world, biome, Biome);
+        const TerrainStatus *status = NULL;
+        for (int i = 0; i < 300; i ++) {
+            ecs_progress(world, 1.0f / 60.0f);
+            box_render_sync(world);
+            status = ecs_get(world, land, TerrainStatus);
+            if (i > 8 && status && !status->pending && status->drawn) {
+                break;
+            }
+        }
+        test_assert(status && status->drawn && !status->pending);
+        test_int(ecs_get(world, land, TerrainPalette)->count, counts[k]);
+        int count;
+        box_terrain_tile_t *const *tiles = box_terrain_tiles(world, land, &count);
+        int i = 0;
+        while (i < count && !tiles[i]->drawn) {
+            i ++;
+        }
+        test_assert(i < count);
+        uint32_t slot = (uint32_t)tiles[i]->shape.slot;
+        test_assert(box_render_gpu_terrain_control_read(world, slot));
+        ecs_vec_t reads = {0};
+        for (i = 0; i < 60 && !ecs_vec_count(&reads); i ++) {
+            ecs_progress(world, 1.0f / 60.0f);
+            box_render_sync(world);
+            box_render_gpu_terrain_control_reads(world, &reads);
+        }
+        test_int(ecs_vec_count(&reads), 1);
+        box_render_terrain_control_read_t *got = ecs_vec_first(&reads);
+        test_uint(got->slot, slot);
+        for (int level = 0; level < 2; level ++) {
+            int cells = got->cells >> level;
+            int x = (got->cell + 1 + level) * got->cells;
+            int y = (got->cell + 1) * (got->cells / 2);
+            for (int z = 0; z < cells; z ++) {
+                for (int j = 0; j < cells; j ++) {
+                    const uint8_t *ids = &got->texels[((y + z) * got->width + x + j) * 4];
+                    for (int lane = 0; lane < 4; lane ++) {
+                        test_int(ids[lane], expected[lane]);
+                    }
+                }
+            }
+        }
+        ecs_os_free(got->texels);
+        ecs_vec_fini_t(NULL, &reads, box_render_terrain_control_read_t);
+    }
+    ecs_fini(world);
+}

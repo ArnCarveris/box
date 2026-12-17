@@ -253,15 +253,18 @@ fn cs_palette(@builtin(workgroup_id) gid: vec3u, @builtin(local_invocation_index
     let side = w.geo.y + 1u;
     let first = c * w.geo.y + vec2u(1u);
     let count = words(w);
+    let threads = 64u / count;
+    let word = id % count;
     var sum = vec4u(0u);
-    for (var i = id; i < side * side * count; i += 64u) {
-        let t = i / count;
-        sum += unpack(data[address(w, first + vec2u(t % side, t / side)) + i % count]);
+    if (id < threads * count) {
+        for (var t = id / count; t < side * side; t += threads) {
+            sum += unpack(data[address(w, first + vec2u(t % side, t / side)) + word]);
+        }
     }
     totals[id] = sum;
     workgroupBarrier();
     if (id < count) {
-        for (var i = id + count; i < 64u; i += count) {
+        for (var i = id + count; i < threads * count; i += count) {
             sum += totals[i];
         }
         totals[id] = sum;
