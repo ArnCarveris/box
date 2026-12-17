@@ -1,7 +1,16 @@
+enum {
+    PcgObserved = 1,
+    PcgModelInput = 2
+};
+
 static void pcg_track_types(pcg_changes_t *s, const ecs_entity_t *types, int count)
 {
     for (int i = 0; i < count && types[i]; i++) {
-        ecs_map_ensure(&s->watched, types[i]);
+        ecs_map_val_t *flags = ecs_map_ensure(&s->watched, types[i]);
+        *flags |= PcgModelInput;
+        if (!(*flags & PcgObserved)) {
+            s->targets = true;
+        }
         pcg_track_kind(s, types[i]);
     }
 }
@@ -30,7 +39,8 @@ static bool pcg_input(const pcg_changes_t *s, const ecs_table_t *table)
     const ecs_type_t *ids = ecs_table_get_type(table);
     for (int i = 0; i < ids->count; i++) {
         ecs_id_t id = ids->array[i];
-        if (ecs_map_get(&s->watched, id) || id == ecs_id(PcgArea) || id == ecs_id(Plumb) ||
+        const ecs_map_val_t *flags = ecs_map_get(&s->watched, id);
+        if ((flags && (*flags & PcgModelInput)) || id == ecs_id(PcgArea) || id == ecs_id(Plumb) ||
             id == ecs_id(PcgClaim) || id == ecs_id(PcgAttach) || id == ecs_id(PcgClear) ||
             id == ecs_id(PcgSocketFrame) || id == ecs_id(TerrainWater) || id == ecs_id(Path3D) ||
             id == ecs_id(Shell) || id == ecs_id(PcgRuns) || id == ecs_id(PcgRegion) ||
@@ -81,11 +91,7 @@ static void pcg_changed(ecs_iter_t *it)
         if (!input && !ecs_map_get(&s->parents, e)) {
             continue;
         }
-        if (it->event == EcsOnRemove) {
-            if (hierarchy) {
-                ecs_map_remove(&s->parents, e);
-            }
-        } else {
+        if (it->event != EcsOnRemove) {
             pcg_track_parents(it->world, s, e);
         }
         if (id == ecs_id(PcgClear) && it->event == EcsOnRemove) {
@@ -104,6 +110,19 @@ static void pcg_watch(ecs_world_t *w, pcg_changes_t *s, ecs_id_t id)
                         .ctx = s });
 }
 
+static void pcg_watch_targets(ecs_world_t *w, pcg_changes_t *s)
+{
+    s->targets = false;
+    ecs_map_iter_t it = ecs_map_iter(&s->watched);
+    while (ecs_map_next(&it)) {
+        ecs_entity_t type = ecs_map_key(&it);
+        if (!(ecs_map_value(&it) & PcgObserved) && ecs_is_alive(w, type)) {
+            ecs_map_value(&it) |= PcgObserved;
+            pcg_watch(w, s, type);
+        }
+    }
+}
+
 static void pcg_watch_templates(ecs_world_t *w, pcg_changes_t *s)
 {
     s->templates = false;
@@ -111,11 +130,11 @@ static void pcg_watch_templates(ecs_world_t *w, pcg_changes_t *s)
     for (int i = 0; i < ecs_vec_count(&v); i++) {
         ecs_entity_t type = *ecs_vec_get_t(&v, ecs_entity_t, i);
         const ecs_map_val_t *registered = ecs_map_get(&s->watched, type);
-        if (!ecs_get(w, type, EcsScript)->template_ || (registered && *registered)) {
+        if (!ecs_get(w, type, EcsScript)->template_ || (registered && (*registered & PcgObserved))) {
             continue;
         }
         if (ecs_has_pair(w, type, EcsIsA, EcsWildcard) || ecs_has_id(w, type, EcsInheritable)) {
-            *ecs_map_ensure(&s->watched, type) = 1;
+            *ecs_map_ensure(&s->watched, type) = PcgObserved | PcgModelInput;
             pcg_watch(w, s, type);
         }
     }
@@ -174,6 +193,7 @@ static pcg_changes_t *pcg_changes_init(ecs_world_t *w)
         EcsDisabled, ecs_pair(EcsChildOf, EcsWildcard), ecs_id(EcsScript), ecs_pair(EcsIsA, EcsWildcard) };
     for (size_t i = 0; i < sizeof(inputs) / sizeof(*inputs); i++) {
         pcg_watch(w, s, inputs[i]);
+        *ecs_map_ensure(&s->watched, inputs[i]) = PcgObserved;
     }
     return s;
 }

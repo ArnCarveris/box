@@ -1815,3 +1815,36 @@ void Pcg_incremental_claim_equivalence(void) {
     }
     ecs_fini(world);
 }
+
+void Pcg_reparent_and_retag(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ECS_TAG(world, Blocker);
+    ecs_entity_t a = ecs_new(world), b = ecs_new(world);
+    ecs_set(world, b, Position, {10, 0, 0});
+    ecs_entity_t group = ecs_new_w_pair(world, EcsChildOf, a);
+    ecs_entity_t obstacle = ecs_new_w_pair(world, EcsChildOf, group);
+    ecs_set(world, obstacle, Box, {2, 2, 2});
+    ecs_add(world, obstacle, Blocker);
+    ecs_entity_t item = ecs_new(world);
+    ecs_set(world, item, PcgClear, {.types = {Blocker}});
+    ecs_progress(world, 0);
+    test_assert(ecs_has_id(world, item, EcsDisabled));
+    ecs_add_pair(world, group, EcsChildOf, b);
+    ecs_progress(world, 0);
+    test_assert(!ecs_has_id(world, item, EcsDisabled));
+    ecs_set(world, b, Position, {0, 0, 0});
+    ecs_progress(world, 0);
+    test_assert(ecs_has_id(world, item, EcsDisabled));
+    ecs_progress(world, 0);
+    ecs_remove(world, obstacle, Blocker);
+    ecs_progress(world, 0);
+    test_assert(!ecs_has_id(world, item, EcsDisabled));
+    ecs_add(world, obstacle, Blocker);
+    ecs_progress(world, 0);
+    test_assert(ecs_has_id(world, item, EcsDisabled));
+    ecs_delete(world, group);
+    ecs_progress(world, 0);
+    test_assert(!ecs_has_id(world, item, EcsDisabled));
+    ecs_fini(world);
+}

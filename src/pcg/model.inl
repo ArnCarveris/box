@@ -16,7 +16,7 @@ typedef struct pcg_changes_t {
     ecs_map_t kept_links;
     box_bvh_t occupied;
     int claim_count;
-    bool rebuild, templates, full;
+    bool rebuild, templates, targets, full;
     uint64_t ground_revision, water_revision;
     ecs_vec_t ground_samples;
 } pcg_changes_t;
@@ -202,6 +202,9 @@ static void pcg_model_update(ecs_iter_t *it)
     if (s->templates) {
         pcg_watch_templates(w, s);
     }
+    if (s->targets) {
+        pcg_watch_targets(w, s);
+    }
     uint64_t ground = box_terrain_revision(w);
     if (!s->rebuild && ground != s->ground_revision) {
         const pcg_ground_sample_t *samples = ecs_vec_first(&s->ground_samples);
@@ -240,7 +243,13 @@ static void pcg_model_update(ecs_iter_t *it)
         } else {
             ecs_map_iter_t it = ecs_map_iter(&s->pending);
             while (ecs_map_next(&it)) {
-                pcg_mark_tree(w, s, ecs_map_key(&it));
+                ecs_entity_t e = ecs_map_key(&it);
+                if (!ecs_is_alive(w, e)) {
+                    ecs_map_remove(&s->parents, e);
+                } else if (ecs_map_get(&s->parents, e)) {
+                    pcg_track_parents(w, s, e);
+                }
+                pcg_mark_tree(w, s, e);
             }
         }
         ecs_map_clear(&s->pending);
