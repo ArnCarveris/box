@@ -1,0 +1,32 @@
+include bench-city
+include cfg/terrain-camera
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.terrain
+
+cityTrial {}
+async {
+  mut i = 0
+  while i < 1504 {
+    if i == 780 { edit_select(ground.mask) }
+    if i == 960 { edit_select(0) }
+    terrain_camera(camera, 0, 0, i)
+    await next_frame()
+    i += 1
+  }
+  i = 0
+  while i < 384 {
+    const d = 1.4 * sin(PI * (i % 96) / 24)
+    trial[Trial].phase = i < 96 ? 15 : i < 192 ? 20 : i < 288 ? 21 : 22
+    ground.mask[Position] = {i < 96 || i >= 288 ? -16 + d : 32 + d, 0,
+      i >= 192 && i < 288 ? 32 + d : -16}
+    if i >= 288 {
+      ground.mask[TerrainArea].opacity = (1 + cos(PI * (i - 288) / 24)) / 2
+      paint_stroke(ground.ink, 0, -16 + d, -16, 4, i % 24 < 12 ? 0.15 : -0.15)
+    }
+    await next_frame()
+    i += 1
+  }
+  trial[Trial].phase = 9
+}

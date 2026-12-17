@@ -1,0 +1,80 @@
+include bench-paths
+include cfg/terrain-camera
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.terrain
+
+pathsTrial {}
+camera { box.world.WorldFocus }
+
+async {
+  mut i = 0
+  const mid = path_count() / 2
+  while i < 1504 {
+    if i == 780 { edit_select(ground.village.bend) }
+    if i == 960 { edit_select(0) }
+    terrain_camera(camera, 0, 0, i)
+    await next_frame()
+    i += 1
+  }
+  i = 0
+  while i < 816 {
+    const j = i % 96
+    const d = 1.4 * sin(PI * j / 24)
+    const river = ground.village.bend
+    if i == 0 || i == 96 || i == 192 || i == 288 {
+      edit_select(river)
+      editor[Workbench].tool = tools.move
+      edit_begin(river.path())
+    }
+    if i < 96 {
+      trial[Trial].phase = 11
+      edit_path(river, mid, {0, 0, 4 + d}, 0)
+    } else if i < 192 {
+      trial[Trial].phase = 12
+      if i == 96 { edit_path(river, mid, {0, 0, 4}, 0) }
+      edit_drag(river, 1, {}, j < 48 ? 0.04 : -0.04, 0, 0, 0)
+    } else if i < 288 {
+      trial[Trial].phase = 24
+      river[River].width = 3.05 + d
+      river[River].depth = 0.8 + d * 0.2
+    } else if i < 384 {
+      trial[Trial].phase = 30
+      if j == 0 { edit_path(river, mid, {2, 0, 3}, 1) }
+      if j == 12 { edit_path(river, mid + 1, {}, 2) }
+      if j == 24 { edit_path(river, 0, {-4 * mid, 0, 2}, 0) }
+      if j == 36 { river[Path3D].closed = true }
+      if j == 48 { river[Path3D].closed = false }
+      if j == 60 { edit_button(tools.cancel) }
+      if j == 72 { edit_history(true) }
+      if j == 84 { edit_history(false) }
+    } else if i < 480 {
+      trial[Trial].phase = 29
+      camera[Position].x = 256 * sin(PI * j / 96)
+    } else if i < 720 {
+      trial[Trial].phase = 31
+      const a = (i - 480) * PI / 120
+      camera[Rotation] = {-0.67, a, 0}
+      camera[Position] = {50.951 * sin(a), 40.361, 50.951 * cos(a)}
+      edit_path(i % 2 == 0 ? river : ground.village.other, i % 2 == 0 ? mid : 8, {0, 0, 4 + d}, 0)
+    } else {
+      trial[Trial].phase = 32
+      if i == 720 {
+        camera[Rotation] = {-0.67, 0, 0}
+        camera[Position] = {0, 40.361, 306.951}
+      }
+      if i == 744 {
+        mut rules = pathBiome[Biome]
+        rules.layers[0].noise = {scale: 5, seed: 97}
+        pathBiome[Biome] = rules
+      }
+      if i == 745 { edit_remove(ground.village.other) }
+      if i == 792 { camera[Position] = {0, 40.361, 50.951} }
+    }
+    await next_frame()
+    i += 1
+  }
+  trial[Trial].phase = 9
+}

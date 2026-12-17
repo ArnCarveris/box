@@ -1,0 +1,11 @@
+include medieval_town
+using box.transform
+using box.camera
+
+v2_terrain { town { squares { Position: {0, 0, 0} } } }
+player {
+  view { box.view.Outline: {width: 2.6, hidden: 0.42} }
+  Position: {32, 40.361, 3.951}
+  Rotation: {-0.67, 0, 0}
+  Camera: {ortho: true, ortho_height: 48, near_: 0.1, far_: 1000}
+}
