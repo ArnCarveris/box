@@ -9,6 +9,7 @@
  */
 
 #include "place_area.h"
+#include "instances.inl"
 #include "../terrain/tileset.h"
 #include "../tile_terrain/tile_terrain.h"
 #include <math.h>
@@ -260,12 +261,11 @@ static void box_pcg_tile_show(
     int32_t i, n = ecs_vec_count(&t->records) / BOX_PCG_RECORD_WORDS;
     int32_t item_count = ecs_vec_count(&p->program.items);
     uint8_t *entity = ecs_os_malloc_n(uint8_t, n ? n : 1);
-    ecs_vec_t placements, next;
+    ecs_vec_t placements;
     a->visible -= t->visible;
     box_pcg_tile_split(world, a, p, t, entity);
     a->visible += t->visible;
     ecs_vec_init_t(NULL, &placements, box_pcg_placement_t, n);
-    ecs_vec_init_t(NULL, &next, ecs_entity_t, n);
     for (i = 0; i < n; i ++) {
         const uint32_t *r = &w[i * BOX_PCG_RECORD_WORDS];
         float f[7];
@@ -299,36 +299,7 @@ static void box_pcg_tile_show(
     }
 
     ecs_os_free(entity);
-    status->created += box_pcg_named_apply(world, a->entity, PcgPlaced, &placements, a->anchor,
-        &next);
-    ecs_map_t kept;
-    ecs_map_init(&kept, NULL);
-    const ecs_entity_t *e = ecs_vec_first_t(&next, ecs_entity_t);
-    for (i = 0; i < ecs_vec_count(&next); i ++) {
-        ecs_map_ensure(&kept, e[i]);
-        ecs_map_val_t *owner = ecs_map_get(&a->owners, e[i]);
-        if (!owner) {
-            ecs_map_insert(&a->owners, e[i], (ecs_map_val_t)t->key);
-            a->instances ++;
-        } else {
-            *owner = (ecs_map_val_t)t->key;
-        }
-    }
-
-    const ecs_entity_t *old = ecs_vec_first_t(&t->entities, ecs_entity_t);
-    for (i = 0; i < ecs_vec_count(&t->entities); i ++) {
-        const ecs_map_val_t *owner = ecs_map_get(&a->owners, old[i]);
-        if (!ecs_map_get(&kept, old[i]) && owner && *owner == (ecs_map_val_t)t->key) {
-            ecs_map_remove(&a->owners, old[i]);
-            box_pcg_release(world, old[i], PcgPlaced);
-            status->deleted ++;
-            a->instances --;
-        }
-    }
-
-    ecs_map_fini(&kept);
-    ecs_vec_fini_t(NULL, &t->entities, ecs_entity_t);
-    t->entities = next;
+    box_pcg_instances_apply(world, a, t->key, &t->entities, &placements, status);
     t->apply = false;
     ecs_vec_fini_t(NULL, &placements, box_pcg_placement_t);
 }

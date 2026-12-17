@@ -6,6 +6,7 @@
  */
 
 #include "place_area.h"
+#include "instances.inl"
 #include "../terrain/terrain.h"
 #include "../terrain/tileset.h"
 #include <math.h>
@@ -872,7 +873,6 @@ done:
  *
  * @param world The world
  * @param pw The relations
- * @param e The area entity
  * @param config The area
  * @param a The area runtime
  * @param c The chunk
@@ -882,15 +882,14 @@ done:
 static bool box_pcg_chunk_eval(
     ecs_world_t *world,
     box_pcg_world_t *pw,
-    ecs_entity_t e,
     const PcgArea *config,
     box_pcg_area_t *a,
     box_pcg_chunk_t *c,
     PcgStatus *status)
 {
     box_pcg_stats_t stats = {0};
-    ecs_vec_t placements, next;
-    int32_t i, held = ecs_vec_count(&c->entities);
+    ecs_vec_t placements;
+    int32_t held = ecs_vec_count(&c->entities);
     int32_t cap = config->cap > 0 ? config->cap - (a->instances - held) : 0;
     cap = config->cap > 0 && cap <= 0 ? -1 : cap;
     bool result = box_pcg_layout_ready(world, pw, a);
@@ -905,45 +904,11 @@ static bool box_pcg_chunk_eval(
         goto done;
     }
 
-    ecs_vec_init_t(NULL, &next, ecs_entity_t, 0);
     box_pcg_placements_sort(&placements);
-    status->created += box_pcg_named_apply(world, e, PcgPlaced, &placements, a->anchor,
-        &next);
+    box_pcg_instances_apply(world, a, (uint64_t)c->key, &c->entities, &placements, status);
     status->candidates += stats.candidates;
     status->thinned += stats.thinned;
     status->filtered += stats.filtered;
-
-    const ecs_entity_t *n = ecs_vec_first_t(&next, ecs_entity_t);
-    ecs_map_t kept;
-    ecs_map_init(&kept, NULL);
-    for (i = 0; i < ecs_vec_count(&next); i ++) {
-        ecs_map_ensure(&kept, n[i]);
-    }
-
-    const ecs_entity_t *old = ecs_vec_first_t(&c->entities, ecs_entity_t);
-    for (i = 0; i < held; i ++) {
-        const ecs_map_val_t *owner = ecs_map_get(&a->owners, old[i]);
-        if (!ecs_map_get(&kept, old[i]) && owner && (int64_t)*owner == c->key) {
-            ecs_map_remove(&a->owners, old[i]);
-            box_pcg_release(world, old[i], PcgPlaced);
-            status->deleted ++;
-            a->instances --;
-        }
-    }
-
-    for (i = 0; i < ecs_vec_count(&next); i ++) {
-        ecs_map_val_t *owner = ecs_map_get(&a->owners, n[i]);
-        if (!owner) {
-            ecs_map_insert(&a->owners, n[i], (ecs_map_val_t)c->key);
-            a->instances ++;
-        } else {
-            *owner = (ecs_map_val_t)c->key;
-        }
-    }
-
-    ecs_map_fini(&kept);
-    ecs_vec_fini_t(NULL, &c->entities, ecs_entity_t);
-    c->entities = next;
     ecs_vec_fini_t(NULL, &placements, box_pcg_placement_t);
     c->dirty = false;
     a->evaluations ++;
@@ -1008,7 +973,7 @@ static void box_pcg_area_run(
             if (c) {
                 c->queued = false;
             }
-        } else if (over || !box_pcg_chunk_eval(world, pw, e, config, a, c, status)) {
+        } else if (over || !box_pcg_chunk_eval(world, pw, config, a, c, status)) {
             *ecs_vec_append_t(NULL, &left, int64_t) = key;
             status->waiting += !over;
         } else {
