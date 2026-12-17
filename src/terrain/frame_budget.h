@@ -12,7 +12,7 @@ typedef struct box_terrain_work_t {
 typedef struct box_terrain_plan_t {
     box_terrain_work_t work;
     double gpu_base, gpu_rate, render_rate, record_ms;
-    int32_t cursor;
+    int32_t cursor, minimum;
 } box_terrain_plan_t;
 
 static inline double box_terrain_estimate(double previous, double current)

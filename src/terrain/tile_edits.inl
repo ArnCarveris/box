@@ -6,6 +6,8 @@ static bool box_terrain_finish_tiles(ecs_world_t *world, box_terrain_tiles_t *ti
     box_terrain_tile_t **list = ecs_vec_first(&tiles->set.list);
     int32_t tile_count = ecs_vec_count(&tiles->set.list);
     int32_t start = tiles->edit_cursor, submitted = 0;
+    int32_t minimum = (tiles->edit_backlog + 3) / 4;
+    tiles->edit_backlog = 0;
     bool submit = true;
     tiles->edit_pending = false;
     for (int32_t i = 0; i < tile_count; i ++) {
@@ -18,7 +20,8 @@ static bool box_terrain_finish_tiles(ecs_world_t *world, box_terrain_tiles_t *ti
             restyle, edited, submit);
         bool reshaped = !fresh && (shaped || t->reshape_pending) &&
             box_terrain_tile_rechain(world, tiles, t, submit);
-        tiles->edit_pending |= t->restack_pending || t->reshape_pending;
+        tiles->edit_backlog += t->restack_pending || t->reshape_pending;
+        tiles->edit_pending = tiles->edit_backlog != 0;
         if (edits != t->restacks + t->reshapes) {
             tiles->edit_cursor = index + 1;
             submitted ++;
@@ -26,7 +29,7 @@ static bool box_terrain_finish_tiles(ecs_world_t *world, box_terrain_tiles_t *ti
             ctx->edits ++;
             double spent = (double)(ecs_os_now() - ctx->start) * 1e-6;
             submit = submitted < tiles->settings.budget &&
-                spent + spent / (double)ctx->edits < ctx->main_left;
+                (submitted < minimum || spent + spent / (double)ctx->edits < ctx->main_left);
         }
 
         t->fresh = false;

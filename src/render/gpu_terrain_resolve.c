@@ -354,7 +354,7 @@ bool box_gpu_terrain_resolve_tile(
     double render_ms = plan->render_rate ? plan->render_rate : .03;
     bool fits = gpu_ms <= work->gpu_left && render_ms <= work->render_left;
     if (!result && (packet->spread ? r->resolved >= BOX_GPU_RESOLVE_TILES
-        || (r->resolved && !fits) : r->draws >= BOX_GPU_RESOLVE_DRAWS))
+        || (r->resolved >= plan->minimum && !fits) : r->draws >= BOX_GPU_RESOLVE_DRAWS))
     {
         goto done;
     }

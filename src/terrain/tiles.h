@@ -54,7 +54,7 @@ typedef struct box_terrain_tiles_t {
     ecs_entity_t rule_filters[BOX_TERRAIN_LEVELS + 1][BOX_TERRAIN_RULES]; /**< TexBlur node of
                              *   each rule node of each level above 0, 0 until made */
     box_terrain_settings_t settings; /**< Settings the tiles were made with */
-    int32_t edit_cursor;
+    int32_t edit_cursor, edit_backlog;
     bool edit_pending;
     bool made;              /**< settings holds the settings of the tiles */
     double foci[BOX_TERRAIN_FOCI][3]; /**< Foci the tiles are selected for and morph around, x

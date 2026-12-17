@@ -376,6 +376,7 @@ void box_gpu_terrain_heights(
     int32_t next = 0;
     uint64_t start = ecs_os_now();
     box_terrain_plan_t *plan = &gpu->terrain->plan;
+    plan->minimum = 1 + plan->work.pending / 4;
     plan->work = (box_terrain_work_t){
         .edits = packet->terrain_edits,
         .main_ms = packet->terrain_ms,
