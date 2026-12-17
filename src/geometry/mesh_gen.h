@@ -336,6 +336,21 @@ void box_mesh_gen_bevel(
     const float *radii,
     int32_t segments);
 
+typedef struct box_mesh_reduce_params_t {
+    box_vertex_t *vertices;
+    uint32_t *indices;
+    int32_t vertex_count;
+    int32_t index_count;
+    float error;
+    float longest;
+    const void *ctx;
+    float (*overlap)(const void *, int32_t, int32_t);
+    float min_overlap;
+} box_mesh_reduce_params_t;
+
+int32_t box_mesh_reduce(
+    const box_mesh_reduce_params_t *params);
+
 /** Convert an authored mesh, deriving face normals when it has none.
  *
  * @param mesh The mesh
