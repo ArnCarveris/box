@@ -1974,6 +1974,7 @@
                     "bounded_edges",
                     "fixed_align",
                     "visual_records",
+                    "visual_outline",
                     "hybrid",
                     "overrides",
                     "pick",

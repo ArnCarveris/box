@@ -974,6 +974,42 @@ void Placement_visual_records(void) {
     ecs_fini(world);
 }
 
+void Placement_visual_outline(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = pl_world(&terrain);
+    char *path = box_app_locate("test/assets/pcg/looks.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+    ecs_entity_t parent = ecs_new(world);
+    ecs_entity_t area = pl_area(world, terrain, "PlRocks", 64);
+    ecs_add_pair(world, area, EcsChildOf, parent);
+    pl_settle(world, area);
+    ecs_entity_t view = ecs_lookup(world, "place_view");
+    ViewOutline *o = ecs_ensure(world, view, ViewOutline);
+    *ecs_vec_append_t(NULL, &o->entities, ecs_entity_t) = parent;
+    o->width = 3;
+    o->active = parent;
+    o->active_color = (rgba){0, 255, 0, 255};
+    ecs_modified(world, view, ViewOutline);
+    ecs_progress(world, PL_DELTA);
+    box_render_sync(world);
+    box_render_draws_t *d = box_draws_state(world);
+    int32_t count = ecs_vec_count(&d->outlines), i;
+    test_assert(count > 0);
+    test_int(count, ecs_get(world, area, PcgStatus)->instances);
+    for (i = 0; i < count; i ++) {
+        test_int(ecs_vec_get_t(&d->outlines, box_render_outline_t, i)->active, 1);
+    }
+
+    ecs_delete(world, area);
+    ecs_progress(world, PL_DELTA);
+    box_render_sync(world);
+    test_int(ecs_vec_count(&d->outlines), 0);
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}
+
 void Placement_hybrid(void) {
     ecs_entity_t terrain;
     ecs_world_t *world = pl_world(&terrain);

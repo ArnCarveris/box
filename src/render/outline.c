@@ -90,7 +90,6 @@ done:
 /** Add the mesh instance of an entity to the outline of a view: an entity whose batch is in
  * the packet, draws a 3D mesh other than a terrain tile and belongs to the scene of the view.
  *
- * @param world The world
  * @param d The state
  * @param p The packet
  * @param v The view
@@ -99,27 +98,25 @@ done:
  * @param out The instances, appended to
  */
 static void box_draws_outline_add(
-    const ecs_world_t *world,
     box_render_draws_t *d,
     const box_render_packet_t *p,
     const box_render_view_t *v,
-    ecs_entity_t e,
+    const DrawSlot *e,
     bool active,
     ecs_vec_t *out)
 {
-    const DrawSlot *s = ecs_get(world, e, DrawSlot);
-    box_draw_batch_t *b = s && s->batch >= 0 ? box_draws_batch(d, s->batch) : NULL;
+    box_draw_batch_t *b = e && e->batch >= 0 ? box_draws_batch(d, e->batch) : NULL;
     if (!b || !b->alive || !b->ready || b->record_frame != p->frame ||
         b->key.scene != v->scene || !box_render_is_mesh(b->key.pipeline) || b->key.terrain ||
-        s->slot < 0 || s->slot >= ecs_vec_count(&b->entities))
+        e->slot < 0 || e->slot >= ecs_vec_count(&b->entities))
     {
         goto done;
     }
 
     box_render_outline_t *o = ecs_vec_append_t(NULL, out, box_render_outline_t);
     o->batch = b->record;
-    o->slot = b->first + (uint32_t)s->slot;
-    o->level = box_draws_outline_level(d, b, s->slot, v);
+    o->slot = b->first + (uint32_t)e->slot;
+    o->level = box_draws_outline_level(d, b, e->slot, v);
     o->active = active ? 1u : 0u;
 done:
     return;
@@ -146,7 +143,25 @@ static void box_draws_outline_walk(
     ecs_vec_t *out)
 {
     int32_t i;
-    box_draws_outline_add(world, d, p, v, e, active, out);
+    box_draws_outline_add(d, p, v, ecs_get(world, e, DrawSlot), active, out);
+    if (ecs_map_count(&d->placed_tiles) && ecs_has(world, e, PcgArea)) {
+        ecs_map_iter_t tiles = ecs_map_iter(&d->placed_tiles);
+        while (ecs_map_next(&tiles)) {
+            const box_draw_placed_tile_t *tile = ecs_map_ptr(&tiles);
+            if (tile->area != e) {
+                continue;
+            }
+
+            const int32_t *handles = ecs_vec_first(&tile->handles);
+            for (i = 0; i < ecs_vec_count(&tile->handles); i ++) {
+                if (handles[i] >= 0) {
+                    const DrawSlot *s = ecs_vec_get_t(&d->placed_slots, DrawSlot, handles[i]);
+                    box_draws_outline_add(d, p, v, s, active, out);
+                }
+            }
+        }
+    }
+
     ecs_iter_t it = ecs_children(world, e);
     while (ecs_children_next(&it)) {
         for (i = 0; i < it.count; i ++) {

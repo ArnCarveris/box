@@ -21,22 +21,6 @@
 #include "render.h"
 #include "../pcg/place.h"
 
-/** The slots of a tile of an area */
-typedef struct box_draw_placed_tile_t {
-    ecs_entity_t area;         /**< The pcg.Area entity */
-    uint64_t tile;             /**< Key of the tile */
-    uint64_t generation;       /**< Generation of the records the slots were written for */
-    uint64_t shown_revision;   /**< Revision of the records that draw the slots are of */
-    uint64_t looks;            /**< Hash of the looks the slots were written with */
-    ecs_vec_t parts;           /**< Hash of the keys and shading of the parts and cards the
-                                *   slots were written with */
-    uint64_t found;            /**< placed_revision of the draws parts was hashed at */
-    int64_t tick;              /**< Update the tile was last in the rings in */
-    ecs_vec_t first;           /**< int32_t per record, its first handle in handles, -1 when
-                                *   it does not draw */
-    ecs_vec_t handles;         /**< int32_t, handles of the slots of the parts of the records */
-} box_draw_placed_tile_t;
-
 /** The key and material of a part or of the card of an impostor in this update */
 typedef struct box_draw_placed_part_t {
     bool drawn;                /**< The part draws in a placed batch */
