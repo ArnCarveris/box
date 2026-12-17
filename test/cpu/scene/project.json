@@ -371,6 +371,7 @@
                     "bend_updates",
                     "long_path_window",
                     "river_point_width",
+                    "river_strip",
                     "stack_order",
                     "dirty_tiles",
                     "target_resolution",

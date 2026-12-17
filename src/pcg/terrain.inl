@@ -75,6 +75,59 @@ static float pcg_water_height(
     return y;
 }
 
+typedef struct pcg_water_row_t {
+    vec2 edge[2];
+    float height;
+    bool dense;
+} pcg_water_row_t;
+
+static bool pcg_water_flat(const pcg_water_row_t *a, const pcg_water_row_t *b)
+{
+    if (a->height != b->height) {
+        return false;
+    }
+    for (int side = 0; side < 2; side++) {
+        float x = b->edge[side][0] - a->edge[side][0];
+        float z = b->edge[side][1] - a->edge[side][1];
+        if (x * (a->edge[1][1] - a->edge[0][1]) <= z * (a->edge[1][0] - a->edge[0][0]) ||
+            x * (b->edge[1][1] - b->edge[0][1]) <= z * (b->edge[1][0] - b->edge[0][0])) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void pcg_water_strip(Mesh3 *mesh, const pcg_water_row_t *rows, int count, int columns)
+{
+    int last = 0, previous = 0;
+    for (int i = 0; i < count; i++) {
+        const pcg_water_row_t *row = rows + i;
+        int n = row->dense ? columns : 1;
+        int at = ecs_vec_count(&mesh->vertices);
+        const float *a = row->edge[0], *b = row->edge[1];
+        pcg_water_point(mesh, a[0], row->height, a[1]);
+        for (int j = 1; j < n; j++) {
+            float t = (float)j / n;
+            pcg_water_point(mesh, glm_lerp(a[0], b[0], t), row->height, glm_lerp(a[1], b[1], t));
+        }
+        pcg_water_point(mesh, b[0], row->height, b[1]);
+        if (i) {
+            int u = 0, v = 0;
+            while (u < previous || v < n) {
+                if ((u + 1) * n <= (v + 1) * previous) {
+                    pcg_water_face(mesh, last + u, last + u + 1, at + v);
+                    u++;
+                } else {
+                    pcg_water_face(mesh, at + v, last + u, at + v + 1);
+                    v++;
+                }
+            }
+        }
+        last = at;
+        previous = n;
+    }
+}
+
 static void pcg_water_mesh(
     ecs_world_t *w, ecs_entity_t shape, const TerrainWater *t, Mesh3 *m, int stride, float y)
 {
@@ -86,7 +139,8 @@ static void pcg_water_mesh(
         pcg_sections_t sections = pcg_sections(w, shape, arc, pcg_component(w, shape, ecs_id(PcgSpan)));
         float width = sections.width;
         int columns = glm_clamp(ceilf(fmaxf(width, t->width) * 4 / stride), 2, 32);
-        int sample = 0, knot = 1;
+        pcg_water_row_t *rows = ecs_os_malloc_n(pcg_water_row_t, steps + arc->count + 1);
+        int sample = 0, knot = 1, count = 0;
         while (sample <= steps) {
             float station = arc->total * sample / steps;
             if (knot < arc->count && arc->anchors[knot] < station) {
@@ -101,16 +155,19 @@ static void pcg_water_mesh(
             float size = pcg_water_width(t, width, s.width);
             float h = t->target == TargetPath ? s.position[1] + t->height : y;
             float dx = sinf(s.yaw), dz = cosf(s.yaw);
-            for (int j = 0; j <= columns; j++) {
-                float offset = size * ((float)j / columns - 0.5f);
-                int v = ecs_vec_count(&m->vertices);
-                pcg_water_point(m, s.position[0] + offset * dx, h, s.position[2] + offset * dz);
-                if (v > columns && j) {
-                    pcg_water_face(m, v - columns - 2, v - columns - 1, v - 1);
-                    pcg_water_face(m, v - 1, v - columns - 1, v);
-                }
+            float half = size * 0.5f;
+            pcg_water_row_t *row = &rows[count++];
+            *row = (pcg_water_row_t){
+                .edge = { { s.position[0] - half * dx, s.position[2] - half * dz },
+                          { s.position[0] + half * dx, s.position[2] + half * dz } },
+                .height = h
+            };
+            if (row != rows && !pcg_water_flat(row - 1, row)) {
+                row[-1].dense = row->dense = true;
             }
         }
+        pcg_water_strip(m, rows, count, columns);
+        ecs_os_free(rows);
         for (int i = 0; !arc->closed && i < 2; i++) {
             PcgSection s = pcg_section_at(&sections, i * arc->total);
             float radius = pcg_water_width(t, width, s.width) / 2;

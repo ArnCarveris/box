@@ -725,3 +725,50 @@ void TerrainModifier_long_path_window(void) {
     ecs_vec_fini_t(NULL, &distance.points, vec2);
     ecs_fini(world);
 }
+
+void TerrainModifier_river_strip(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_entity_t material = ecs_new(world), river = ecs_new(world);
+    Path3D *path = ecs_ensure(world, river, Path3D);
+    for (int i = 1; i <= 3; i ++) {
+        *ecs_vec_append_t(NULL, &path->segments, PathSegment3D) = (PathSegment3D){
+            .kind = PathLine, .end = {i * 8, i == 1 ? 0 : 1, 0} };
+    }
+    ecs_modified(world, river, Path3D);
+    ecs_set(world, river, TerrainWater, {
+        .material = material, .width = 4, .target = TargetPath });
+    ecs_progress(world, 0);
+
+    int flat = 0, slope = 0;
+    double area = 0;
+    ecs_iter_t it = ecs_children(world, river);
+    while (ecs_children_next(&it)) {
+        for (int i = 0; i < it.count; i ++) {
+            const Mesh3 *mesh = ecs_get(world, it.entities[i], Mesh3);
+            if (!mesh) {
+                continue;
+            }
+            const vec3 *v = ecs_vec_first(&mesh->vertices);
+            const uint32_t *idx = ecs_vec_first(&mesh->indices);
+            for (int j = 0; j < ecs_vec_count(&mesh->indices); j += 3) {
+                const float *a = v[idx[j]], *b = v[idx[j + 1]], *c = v[idx[j + 2]];
+                float x = (a[0] + b[0] + c[0]) / 3;
+                if (x <= 0 || x >= 24) {
+                    continue;
+                }
+                double twice = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
+                test_assert(twice >= 0);
+                area += twice * 0.5;
+                if (x < 8) {
+                    flat ++;
+                } else if (x < 16) {
+                    slope ++;
+                }
+            }
+        }
+    }
+    test_assert(fabs(area - 96) < 0.001);
+    test_assert(flat > 0 && flat < slope);
+    ecs_fini(world);
+}
