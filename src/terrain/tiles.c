@@ -1632,7 +1632,8 @@ static void BoxTerrainUpdate(
     const LoadSamples *load = ecs_id(LoadSamples)
         ? ecs_singleton_get(it->world, LoadSamples) : NULL;
     const App *app = ecs_id(App) ? ecs_singleton_get(it->world, App) : NULL;
-    bool spread = load && app && (!app->headless || app->async_loads);
+    const AppStatus *status = ecs_id(AppStatus) ? ecs_singleton_get(it->world, AppStatus) : NULL;
+    bool spread = load && app && status && status->running && (!app->headless || app->async_loads);
     ctx->main_left = spread ? box_terrain_left(box_frame_sample(&load->main, 0), ctx->main_ms)
         : DBL_MAX;
     ctx->edits = 0;
