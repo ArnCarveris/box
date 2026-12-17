@@ -116,8 +116,25 @@ static pcg_changes_t *pcg_changes_init(ecs_world_t *w)
     return s;
 }
 
+static bool pcg_excludes_area(
+    const ecs_world_t *w, ecs_entity_t area, ecs_entity_t mask, const PcgExclude *filter)
+{
+    if (ecs_get_parent(w, area) != ecs_get_parent(w, mask) ||
+        !filter->type || !ecs_is_alive(w, filter->type) || !ecs_has_id(w, area, filter->type)) {
+        return false;
+    }
+    const char *name = ecs_get_name(w, area);
+    const ecs_string_t *skip = ecs_vec_first(&filter->skip);
+    for (int i = 0; name && i < ecs_vec_count(&filter->skip); i++) {
+        if (skip[i] && !ecs_os_strcmp(name, skip[i])) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static uint64_t pcg_conditions_hash(
-    const ecs_world_t *w, const box_pcg_area_t *a, const PcgArea *cfg,
+    const ecs_world_t *w, box_pcg_area_t *a, const PcgArea *cfg,
     box_terrain_watch_t *watch, uint64_t h)
 {
     const box_pcg_prod_t *prod = ecs_vec_first(&a->program.prods);
@@ -130,6 +147,31 @@ static uint64_t pcg_conditions_hash(
         }
         water |= when->check_water || prod[i].placement.water;
         claims |= when->claims;
+    }
+    ecs_vec_clear(&a->exclusions);
+    ecs_iter_t masks = ecs_each(w, PcgExclude);
+    while (ecs_each_next(&masks)) {
+        const PcgExclude *filters = ecs_field(&masks, PcgExclude, 0);
+        for (int i = 0; i < masks.count; i++) {
+            ecs_entity_t mask = masks.entities[i];
+            if (pcg_excludes_area(w, a->entity, mask, &filters[i])) {
+                pcg_watch_input(w, watch, mask);
+                box_pcg_shape_t shape;
+                bool overlap = box_pcg_shape_init(w, mask, 0, &shape) &&
+                    shape.bounds[0] <= a->bounds[2] && shape.bounds[2] >= a->bounds[0] &&
+                    shape.bounds[1] <= a->bounds[3] && shape.bounds[3] >= a->bounds[1];
+                if (overlap) {
+                    h = box_pcg_shape_hash(&shape, h);
+                }
+                box_pcg_shape_fini(&shape);
+                if (!overlap) {
+                    continue;
+                }
+                *ecs_vec_append_t(NULL, &a->exclusions, ecs_entity_t) = mask;
+                h = box_hash_bytes(h, ecs_vec_first(&filters[i].keep),
+                    ecs_vec_count(&filters[i].keep) * ECS_SIZEOF(ecs_entity_t));
+            }
+        }
     }
     if (cfg->exclusive) {
         ecs_iter_t it = ecs_each(w, PcgArea);
@@ -177,4 +219,34 @@ static uint64_t pcg_conditions_hash(
         }
     }
     return h;
+}
+
+static void box_pcg_exclude(
+    const ecs_world_t *world,
+    ecs_entity_t mask,
+    ecs_vec_t *placements)
+{
+    if (!ecs_vec_count(placements)) {
+        return;
+    }
+    const PcgExclude *filter = ecs_get(world, mask, PcgExclude);
+    box_pcg_shape_t shape;
+    if (box_pcg_shape_init(world, mask, 0, &shape)) {
+        const ecs_entity_t *keep = ecs_vec_first(&filter->keep);
+        const box_pcg_placement_t *items = ecs_vec_first(placements);
+        for (int32_t i = ecs_vec_count(placements) - 1; i >= 0; i --) {
+            const Position *p = &items[i].p;
+            if (box_pcg_shape_distance(&shape, p->x, p->z) > 0) {
+                continue;
+            }
+            int32_t j = 0;
+            while (j < ecs_vec_count(&filter->keep) && keep[j] != items[i].prefab) {
+                j ++;
+            }
+            if (j == ecs_vec_count(&filter->keep)) {
+                ecs_vec_remove_t(placements, box_pcg_placement_t, i);
+            }
+        }
+    }
+    box_pcg_shape_fini(&shape);
 }

@@ -34,4 +34,5 @@ shaders {
 grassBiome {}
 pathBiome {}
 stoneBiome {}
+sandstoneBiome {}
 river_water {}

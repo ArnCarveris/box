@@ -180,6 +180,7 @@ static void box_pcg_area_free(
     ecs_map_fini(&a->chunks);
     ecs_map_fini(&a->owners);
     ecs_vec_fini_t(NULL, &a->queue, int64_t);
+    ecs_vec_fini_t(NULL, &a->exclusions, ecs_entity_t);
     box_pcg_program_fini(&a->program);
     box_pcg_shape_fini(&a->shape);
     ecs_os_free(a);
@@ -795,6 +796,9 @@ static bool box_pcg_area_eval(
     ev.group = group;
     if (cap >= 0) {
         box_pcg_eval_run(&ev, a->seed);
+        for (int32_t i = 0; i < ecs_vec_count(&a->exclusions); i ++) {
+            box_pcg_exclude(pw->world, *ecs_vec_get_t(&a->exclusions, ecs_entity_t, i), out);
+        }
     }
 
     bool result = !ev.failed;
@@ -1125,6 +1129,7 @@ static void BoxPcgUpdate(
         box_terrain_watch_kind(world, &pw->inputs, ecs_id(PcgArea));
         box_terrain_watch_kind(world, &pw->inputs, ecs_id(EcsScript));
         box_terrain_watch_kind(world, &pw->inputs, ecs_id(PcgOccupied));
+        box_terrain_watch_kind(world, &pw->inputs, ecs_id(PcgExclude));
         box_terrain_watch_kind(world, &pw->inputs, ecs_id(TerrainWater));
         pw->watching = true;
     }

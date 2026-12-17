@@ -219,6 +219,7 @@ static void box_world_pcg_register(
     ECS_META_COMPONENT(world, PcgStamp);
     ECS_META_COMPONENT(world, PcgGrade);
     ECS_META_COMPONENT(world, PcgWhen);
+    ECS_META_COMPONENT(world, PcgExclude);
     ECS_META_COMPONENT(world, PcgArea);
     ECS_META_COMPONENT(world, PcgInstanceMode);
     ECS_META_COMPONENT(world, PcgInstancing);
@@ -242,6 +243,8 @@ static void box_world_pcg_register(
         BOX_OWNED_VEC(PcgWhen, relations, PcgRelation));
     box_types_default(world, PcgWhen, { .material_min = 0.5f, .field = -1, .chance = 1,
         .water = {0, -1} });
+    box_owned_hooks(world, PcgExclude, BOX_OWNED_VEC_OF(PcgExclude, skip, ecs_string_t),
+        BOX_OWNED_VEC(PcgExclude, keep, ecs_entity_t));
     box_types_default(world, PcgArea, { .chunk = 64 });
 }
 

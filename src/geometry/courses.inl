@@ -32,6 +32,7 @@ typedef struct course_span_t {
     float length, height, rx, rz;
     vec3 start, along;
     int side;
+    bool reversed;
 } course_span_t;
 
 typedef struct course_section_t {
@@ -240,6 +241,21 @@ static void course_fieldstone(box_mesh_t *m, const course_span_t *span, float le
     }
 }
 
+static float course_gable_limit(const course_span_t *span, float outside, float peak, float rise)
+{
+    for (int i = 0; i < 10; i++) {
+        float at = (outside + peak) * 0.5f;
+        float x = span->start[0] + span->along[0] * at;
+        float z = span->start[2] + span->along[2] * at;
+        if (box_roof_height(span->roof, x, z) > rise) {
+            peak = at;
+        } else {
+            outside = at;
+        }
+    }
+    return peak;
+}
+
 static void course_rows(box_mesh_t *m, course_span_t *span)
 {
     const Courses *c = span->c;
@@ -252,16 +268,29 @@ static void course_rows(box_mesh_t *m, course_span_t *span)
         return;
     }
     int rows = glm_clamp(rubble ? ceilf(h / c->height) : roundf(h / c->height), 1, 256);
+    RoofEdge edge = {0};
+    if (span->roof && !span->rx && span->roof->form == RoofGable) {
+        box_roof_edge(span->roof, span->side, &edge);
+    }
+    int extra = edge.gable ? glm_clamp(ceilf(edge.peak / c->height), 0, 256) : 0;
+    float peak = (edge.peak_from + edge.peak_to) * 0.5f;
+    if (span->reversed) {
+        peak = span->length - peak;
+    }
     float bottom = 0;
-    for (int i = 0; i < rows; i++) {
+    for (int i = 0; i < rows + extra; i++) {
         int seed = (int)((uint32_t)c->seed * 31u + i * 37u);
-        float top =
-            i == rows - 1
-                ? h
-                : h *
-                      (i + 1 +
-                       (primitive_rand(seed, 0) - 0.5f) * course_jitter * (rubble ? 0.32f : 1.5f)) /
-                      rows;
+        float top = h;
+        float limits[] = {-FLT_MAX, FLT_MAX};
+        if (i >= rows) {
+            float rise = bottom - h + c->joint + 0.02f;
+            limits[0] = course_gable_limit(span, 0, peak, rise);
+            limits[1] = course_gable_limit(span, span->length, peak, rise);
+            top = bottom + c->height;
+        } else if (i < rows - 1) {
+            float shift = (primitive_rand(seed, 0) - 0.5f) * course_jitter;
+            top = h * (i + 1 + shift * (rubble ? 0.32f : 1.5f)) / rows;
+        }
         seed = (int)((uint32_t)seed + span->side * 1009u);
         float length =
             c->length * (1 + course_jitter * (primitive_rand(seed, 14) - 0.5f) * (rubble ? 0.3f : 2));
@@ -295,8 +324,12 @@ static void course_rows(box_mesh_t *m, course_span_t *span)
                     overhang =
                         c->joint * 0.5f + c->relief * (0.18f + 0.32f * primitive_rand(stone, 10));
                 }
-                float a = left - (!j ? overhang : 0);
-                float b = right + (j == n - 1 ? overhang : 0);
+                float a = fmaxf(left - (!j ? overhang : 0), limits[0]);
+                float b = fminf(right + (j == n - 1 ? overhang : 0), limits[1]);
+                if (b - a <= c->joint) {
+                    left = right;
+                    continue;
+                }
                 if (rubble) {
                     course_fieldstone(m, span, a, b, bottom, top, stone, color);
                 } else {
@@ -394,6 +427,7 @@ void box_mesh_courses(const box_shape_input_t *in, ecs_entity_t component, const
                 int j = (i + 1) % n;
                 PlanPoint a = p[area > 0 ? j : i], b = p[area > 0 ? i : j];
                 span.side = i;
+                span.reversed = area > 0;
                 glm_vec3_copy((vec3){a.x, box ? -box->y * 0.5f : 0, a.z}, span.start);
                 glm_vec3_copy((vec3){b.x - a.x, 0, b.z - a.z}, span.along);
                 span.length = glm_vec3_norm(span.along);

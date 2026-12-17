@@ -105,6 +105,7 @@ grassSurface {
 }
 template LaneSurface {
   prop paved: bool = false
+  prop granite: bool = false
   warpNoise { nodes.Noise: {frequency: 12, octaves: 3, channels: 3, seed: 13} }
   warp { nodes.Warp: {offset: warpNoise, amount_value: 0.014} }
   stone { nodes.Cells: {coords: warp, distance: CellsEdge, count: paved ? 100 : 280, edge: 0.12, jitter: paved ? 0.44 : 1, seed: 60} }
@@ -114,7 +115,8 @@ template LaneSurface {
   worn { nodes.Mix: {a: banks, b: grain, factor_value: {0.32, 0, 0, 0}} }
   gravel { nodes.Multiply: {a: seam, b: banks} }
   relief { nodes.Mix: {a: worn, b: paved ? seam : gravel, factor_value: {paved ? 0.78 : 0.42, 0, 0, 0}} }
-  tone { nodes.Ramp: {input: relief, keys: paved ?
+  tone { nodes.Ramp: {input: relief, keys: granite ?
+    [{0.05, {56, 63, 77}}, {0.27, {103, 117, 133}}, {0.47, {147, 161, 177}}, {0.86, {192, 204, 218}}] : paved ?
     [{0.05, {91, 86, 74}}, {0.27, {144, 134, 111}}, {0.47, {183, 175, 155}}, {0.86, {206, 194, 166}}] :
     [{0.13, {123, 93, 59}}, {0.33, {173, 131, 84}}, {0.53, {211, 175, 123}}, {0.68, {224, 197, 153}}, {0.87, {165, 152, 124}}]} }
   bumps { nodes.Normal: {height: relief, strength: paved ? 2.6 : 1.5} }
@@ -125,7 +127,9 @@ template LaneSurface {
 }
 LaneSurface pathSurface()
 LaneSurface settSurface(paved: true)
-stoneBiome { Biome: {layers: [{material: settSurface}]} }
+LaneSurface graniteSurface(paved: true, granite: true)
+sandstoneBiome { Biome: {layers: [{material: settSurface}]} }
+stoneBiome { Biome: {layers: [{material: graniteSurface}]} }
 grassBiome { Biome: {layers: [{material: grassSurface}]} }
 pathBiome { Biome: {layers: [{material: pathSurface}]} }
 

@@ -568,6 +568,12 @@ ECS_STRUCT(PcgWhen, {
     bool claims;
 });
 
+ECS_STRUCT(PcgExclude, {
+    ecs_entity_t type;
+    ecs_vec(char*) skip;
+    ecs_vec(ecs_entity_t) keep;
+});
+
 /** Starts a rule on a region and makes the instances of its derivations, named children of the
  * entity named after their id.
  *

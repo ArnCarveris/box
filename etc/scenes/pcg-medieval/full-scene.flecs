@@ -86,7 +86,7 @@ ground {
       ]}
       PathPoints: {points: [{0, 0}, {0, 0}, {1.2, 0}, {0, 0}, {2.4, 0}]}
     }
-    Road road_10(width: 1.85, seed: 10, surface: pathBiome) {
+    Road road_10(width: 1.85, seed: 10, surface: sandstoneBiome) {
       Path3D: {start: {-32, 0, -4}, closed: false, segments: [
         {kind: PathCentripetal, end: {-26, 0, -3}},
         {kind: PathCentripetal, end: {-19, 0, -2}},
@@ -100,7 +100,7 @@ ground {
       ]}
       PathPoints: {points: [{0, 0}, {0, 0}, {0, 0}, {1.5, 0}, {2.4, 0}, {4.6, 0}, {2.25, 0}, {2, 0}, {0, 0}, {1.25, 0}]}
     }
-    Road road_11(width: 2.1, seed: 11, surface: pathBiome) {
+    Road road_11(width: 2.1, seed: 11, surface: stoneBiome) {
       Path3D: {start: {-9, 0, 22}, closed: false, segments: [
         {kind: PathCentripetal, end: {-6, 0, 15}},
         {kind: PathCentripetal, end: {-5, 0, 9}},
@@ -345,7 +345,7 @@ ground {
       Position: {-22, 1.54, -16.6}
       Rotation: {0, -0.20944, 0}
     }
-    Gable house_110(footprint: pcg.rect(4.35, 3.8), width: 4.35, depth: 3.8, height: 3.85, rise: 2.28, sag: 0.18, storefront: true, bays: true, finish: brick, seed: 110) {
+    Gable house_110(footprint: pcg.rect(4.35, 3.8), width: 4.35, depth: 3.8, height: 3.85, rise: 2.28, sag: 0.18, bays: true, finish: brick, seed: 110) {
       Position: {-12, 0, -6.3}
       Rotation: {0, 0.05236, 0}
       EntryDoor door_202(side: 0, u: 0.32, auto: false, style: ArchRound, inset: 0.08, id: 202)
@@ -364,14 +364,14 @@ ground {
       Position: {-10.6, 2.28, -4.6}
       Window window_246(side: 0, u: 0, y: 1.18, id: 246)
     }
-    Gable house_113(footprint: pcg.rect(3.87, 3.7), width: 3.87, depth: 3.7, height: 4.32, rise: 2.12, sag: 0.2, storefront: true, bays: true, finish: honey, seed: 113) {
+    Gable house_113(footprint: pcg.rect(3.87, 3.7), width: 3.87, depth: 3.7, height: 4.32, rise: 2.12, sag: 0.2, bays: true, finish: honey, seed: 113) {
       Position: {-1.96, 0, -6.65}
       EntryDoor door_204(side: 0, u: 0.5, auto: false, style: ArchPointed, inset: 0.08, id: 204)
       Window window_247(side: 1, u: 0.5, y: 2.6, id: 247)
       Dormer dormer_263(x: 0.33, z: 0.68, id: 263)
       Chimney chimney_273(u: 0.86, id: 273)
     }
-    Gable house_114(footprint: pcg.rect(3.65, 3.5), width: 3.65, depth: 3.5, height: 4.62, rise: 2.48, sag: 0.16, flare: true, storefront: true, bays: true, finish: pine, seed: 114) {
+    Gable house_114(footprint: pcg.rect(3.65, 3.5), width: 3.65, depth: 3.5, height: 4.62, rise: 2.48, sag: 0.16, flare: true, bays: true, finish: pine, seed: 114) {
       Position: {3.97, 0, -6.7}
       EntryDoor door_205(side: 0, u: 0.4, auto: false, style: ArchRound, inset: 0.08, id: 205)
       Window window_248(side: 3, u: 0.5, y: 2.62, id: 248)
@@ -421,7 +421,7 @@ ground {
       EntryDoor door_211(side: 0, u: 0.4, auto: false, style: ArchFlat, inset: 0.08, id: 211)
       Window window_253(side: 1, u: 0.5, y: 2.1, id: 253)
     }
-    Gable house_123(footprint: pcg.rect(4.48, 3.76), width: 4.48, depth: 3.76, height: 3.62, rise: 2.28, sag: 0.21, storefront: true, bays: true, finish: brick, seed: 123) {
+    Gable house_123(footprint: pcg.rect(4.48, 3.76), width: 4.48, depth: 3.76, height: 3.62, rise: 2.28, sag: 0.21, bays: true, finish: brick, seed: 123) {
       Position: {27.7, 0, -7.5}
       Rotation: {0, -0.139626, 0}
       EntryDoor door_212(side: 0, u: 0.4, auto: false, style: ArchRound, inset: 0.08, id: 212)
@@ -474,7 +474,7 @@ ground {
       EntryDoor door_217(side: 0, u: 0.52, auto: false, style: ArchFlat, inset: 0.08, id: 217)
       Chimney chimney_279(u: 0.86, id: 279)
     }
-    Gable house_133(footprint: pcg.rect(4.28, 3.5), width: 4.28, depth: 3.5, height: 2.85, rise: 2.12, sag: 0.22, storefront: true, bays: true, finish: honey, seed: 133) {
+    Gable house_133(footprint: pcg.rect(4.28, 3.5), width: 4.28, depth: 3.5, height: 2.85, rise: 2.12, sag: 0.22, bays: true, finish: honey, seed: 133) {
       Position: {-1.2, 0, 11.06}
       Rotation: {0, -0.069813, 0}
       EntryDoor door_218(side: 0, u: 0.5, auto: false, style: ArchRound, inset: 0.08, id: 218)

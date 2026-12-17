@@ -456,6 +456,7 @@ typedef struct box_pcg_area_t {
     uint64_t inputs;           /**< Hash of what every chunk depends on */
     uint64_t seen;             /**< Refresh of the tiles */
     bool scanned;              /**< Whether the loaded cells of its grid were added */
+    ecs_vec_t exclusions;
     box_pcg_shape_t shape;     /**< Its region */
     uint64_t shape_hash;       /**< Hash of what the shape was measured from */
     ecs_entity_t ground;       /**< Its ground terrain */

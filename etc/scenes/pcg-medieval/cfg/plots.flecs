@@ -236,6 +236,17 @@ template PlantingPlot {
   pcg.Area: {rule: planting, shape: this, seed: seed, chunk: 6, budget_ms: 1.25}
 }
 
+template SubtractPlot {
+  prop width: f32 = 4
+  prop depth: f32 = 3
+  prop oval: bool = true
+  prop skip: string[] = []
+  prop keep: entity[] = []
+  if oval { box.terrain.Ellipse: {radius: {width / 2, depth / 2}} }
+  else { box.terrain.Rectangle: {size: {width, depth}} }
+  pcg.Exclude: {type: PlantingPlot, skip: skip, keep: keep}
+}
+
 prefab LaneGravel {
   flint { IcoSphere: {radius: 0.094}; Scale: {1, 0.27, 0.68}; Rgb: {156, 139, 109} }
   chip { Position: {0.093, 0, 0.048}; IcoSphere: {radius: 0.052}; Scale: {1, 0.36, 0.82}; Rgb: {188, 168, 130} }

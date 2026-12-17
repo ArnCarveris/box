@@ -1425,3 +1425,125 @@ void Pcg_plot_preview(void) {
     test_assert(ecs_has(world, outline->active, Shell));
     ecs_fini(world);
 }
+
+void Pcg_editor_modes_and_edges(void) {
+    ecs_world_t *world = pcg_editor_scene();
+    pcg_edit(world, "async { edit_clear() }");
+    pcg_edit(world, "async { edit_button(tools.move)\n"
+        " const h = edit_create(tools.house, ground, {0, 0, 0}) }");
+    ecs_entity_t house = ecs_lookup(world, "ground.village.placed");
+    test_assert(ecs_lookup(world, "guides.gizmo.axis_0") != 0);
+    pcg_edit(world, "async { edit_drag(editor[Workbench].selected, 0, {}, 90, 0, 0, 0)\n"
+        " edit_button(tools.turn) }");
+    test_assert(ecs_lookup(world, "guides.gizmo.ring") != 0);
+    test_assert(ecs_lookup(world, "guides.gizmo.axis_0") == 0);
+    test_assert(fabs(ecs_get(world, house, Position)->x - 19.545) < 0.001);
+    pcg_edit(world, "async { edit_button(tools.scale) }");
+    test_assert(ecs_has(world, ecs_lookup(world, "guides.gizmo.axis_0.tip"), Box));
+    pcg_edit(world, "async { edit_button(tools.select) }");
+    test_assert(ecs_lookup(world, "guides.gizmo.axis_0") == 0);
+    pcg_edit(world, "async { const r = edit_create(tools.path, ground, {-1, 0, 4})\n"
+        " edit_path(r, 1, {2, 0, 4}, 0)\n editor[Workbench].point = 1\n"
+        " edit_drag(r, -1, {90, 0, 4}, 0, 0, 0, 0) }");
+    ecs_entity_t road = ecs_lookup(world, "ground.village.placed_2");
+    const Path3D *path = ecs_get(world, road, Path3D);
+    test_flt(path->start[0], -1);
+    test_flt(ecs_vec_first_t(&path->segments, PathSegment3D)->end[0], 21.375f);
+    test_flt(ecs_get(world, road, Position)->x, 0);
+    pcg_edit(world, "async { edit_button(tools.move)\n"
+        " edit_drag(editor[Workbench].selected, 0, {}, 3, 20, 0, 0) }");
+    path = ecs_get(world, road, Path3D);
+    test_flt(path->start[0], -1);
+    test_flt(path->start[2], 15.375f);
+    test_flt(ecs_vec_first_t(&path->segments, PathSegment3D)->end[2], 15.375f);
+    ecs_fini(world);
+}
+
+void Pcg_subtract_plot(void) {
+    ecs_world_t *world = pcg_editor_scene();
+    pcg_edit(world, "async { edit_clear() }");
+    pcg_edit(world, "ground { village {\n"
+        " PlantingPlot garden(kind: Flowers, width: 5, depth: 4, falloff: 0, seed: 91)"
+        " { box.transform.Position: {} }\n"
+        " PlantingPlot field(kind: Farm, width: 5, depth: 4, falloff: 0, seed: 13)"
+        " { box.transform.Position: {} }\n} }");
+    ecs_entity_t garden = ecs_lookup(world, "ground.village.garden");
+    ecs_entity_t field = ecs_lookup(world, "ground.village.field");
+    int32_t flowers = ecs_get(world, garden, PcgStatus)->instances;
+    int32_t crops = ecs_get(world, field, PcgStatus)->instances;
+    test_assert(flowers > 0 && crops > 0);
+    pcg_edit(world, "async { const m = edit_create(tools.subtract, ground, {})\n"
+        " adjust(tools.width, 52, true)\n adjust(tools.depth, 41, true)\n"
+        " toggle_plot(m, \"field\") }");
+    ecs_entity_t mask = ecs_lookup(world, "ground.village.placed");
+    test_flt(ecs_get(world, mask, Ellipse)->radius[0], 26);
+    test_flt(ecs_get(world, mask, Ellipse)->radius[1], 20.5f);
+    test_int(ecs_get(world, garden, PcgStatus)->instances, 0);
+    test_int(ecs_get(world, field, PcgStatus)->instances, crops);
+    pcg_edit(world, "async { toggle_plot(ground.village.placed, \"field\") }");
+    test_int(ecs_get(world, field, PcgStatus)->instances, 0);
+    pcg_edit(world, "async { edit_button(tools.species.MeadowDaisy) }");
+    int32_t daisies = ecs_get(world, garden, PcgStatus)->instances;
+    test_assert(daisies > 0 && daisies < flowers);
+    pcg_edit(world, "async { edit_remove(ground.village.placed) }");
+    test_int(ecs_get(world, garden, PcgStatus)->instances, flowers);
+    test_int(ecs_get(world, field, PcgStatus)->instances, crops);
+    pcg_edit(world, "async { edit_history(true) }");
+    test_int(ecs_get(world, garden, PcgStatus)->instances, daisies);
+    ecs_fini(world);
+}
+
+void Pcg_fence_gate_and_bridge(void) {
+    ecs_world_t *world = pcg_editor_scene();
+    pcg_edit(world, "async { edit_clear() }");
+    pcg_edit(world, "using box.geometry\nground { village {\n"
+        " Road street(width: 2) { Path3D: {start: {-8,0,0}, segments: [{kind: Line, end: {8,0,0}}]} }\n"
+        " River brook(width: 3) { Path3D: {start: {4,0,-6}, segments: [{kind: Line, end: {4,0,6}}]} }\n"
+        " Fence hedge(width: 0.2) { Path3D: {start: {-4,0,-6}, segments: [{kind: Line, end: {-4,0,6}}]} }\n"
+        "} }");
+    ecs_entity_t leaves = ecs_lookup(world, "GateLeaves");
+    ecs_entity_t bridge = ecs_lookup(world, "StoneBridge");
+    test_int(ecs_count_id(world, leaves), 0);
+    test_int(ecs_count_id(world, bridge), 0);
+    pcg_edit(world, "async { const gate = edit_create(tools.door, ground, {-4,0,0}) }");
+    test_int(ecs_count_id(world, leaves), 1);
+    pcg_edit(world, "async { edit_history(true) }");
+    test_int(ecs_count_id(world, leaves), 0);
+    pcg_edit(world, "async { edit_history(false) }");
+    test_int(ecs_count_id(world, leaves), 1);
+    pcg_edit(world, "async { edit_select(ground.village.street)\n edit_choice(tools.paving, 1) }");
+    test_int(ecs_count_id(world, bridge), 1);
+    pcg_edit(world, "async { edit_choice(tools.paving, 2) }");
+    test_int(ecs_count_id(world, bridge), 1);
+    pcg_edit(world, "async { edit_choice(tools.paving, 0) }");
+    test_int(ecs_count_id(world, bridge), 0);
+    ecs_fini(world);
+}
+
+void Pcg_editor_gable_finish(void) {
+    ecs_world_t *world = pcg_editor_scene();
+    pcg_edit(world, "async { edit_clear() }");
+    pcg_edit(world, "async { const h = edit_create(tools.house, ground, {})\n"
+        " edit_button(tools.roof)\n adjust(tools.pitch, 2.2, true) }");
+    ecs_entity_t house = ecs_lookup(world, "ground.village.placed");
+    test_assert(ecs_lookup(world, "ground.village.placed.framing_1.weatherboard_11") != 0);
+    pcg_edit(world, "async { edit_button(tools.material)\n edit_choice(tools.wallFinish, 4) }");
+    test_int(ecs_get(world, house, Courses)->pattern, CoursesBrick);
+    const box_mesh_t *mesh = box_mesh_cache_get(box_mesh_cache_of(world),
+        ecs_get(world, house, ShapeMesh)->mesh);
+    const Shell *shell = ecs_get(world, house, Shell);
+    bool left = false, right = false;
+    for (int32_t i = 0; i < mesh->vertex_count; i ++) {
+        const float *p = mesh->vertices[i].position;
+        if (p[1] > shell->height + 0.5f) {
+            left |= p[0] < -2.13f;
+            right |= p[0] > 2.13f;
+        }
+    }
+    test_assert(left && right);
+    pcg_edit(world, "async { edit_choice(tools.wallFinish, 1)\n"
+        " edit_button(tools.decorations)\n edit_choice(tools.bayStyle, 3) }");
+    test_assert(!ecs_has(world, house, Courses));
+    test_assert(ecs_has(world, house, PbrTextures));
+    ecs_fini(world);
+}

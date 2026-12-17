@@ -56,6 +56,10 @@
                     "editor_cursor",
                     "plot_preview",
                     "editor_transforms",
+                    "editor_modes_and_edges",
+                    "editor_gable_finish",
+                    "subtract_plot",
+                    "fence_gate_and_bridge",
                     "script_editor"
                 ]
             },

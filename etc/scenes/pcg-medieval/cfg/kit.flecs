@@ -578,7 +578,8 @@ template Structure : pcg.Region {
   prop masonry: bool = false
   prop timber: bool = false
   prop rendered: bool = false
-  prop storefront: bool = false
+  prop props: bool = true
+  prop bay_style: i32 = 0
   prop bays: bool = false
   prop finish: entity = sand
 }
@@ -976,7 +977,6 @@ template Window : parent Structure {
     prop h: f32 = 1
     prop stone: bool = false
     prop rendered: bool = false
-    prop storefront: bool = false
     prop low: bool = false
     prop glow: bool = false
     prop style: ArchStyle = ArchFlat
@@ -991,7 +991,7 @@ template Window : parent Structure {
     prop seed: i32 = 0
     prop id: i32 = 0
     const corner = wrap_width > 0
-    const pointed = auto ? stone && !rendered && !storefront && !corner : style == ArchPointed
+    const pointed = auto ? stone && !rendered && !corner : style == ArchPointed
 
     if low {
       door {
@@ -1046,7 +1046,7 @@ template Window : parent Structure {
   const face = pcg.facade(footprint, round, side, u, 0)
   const w0 = min(wide, face.length * 0.63)
   const h = bay ? tall : min(tall, height * 0.46)
-  const shutters = !stone || rendered || storefront || (round && height < 4.2)
+  const shutters = !stone || rendered || (round && height < 4.2)
   const bare = bay && open && !shutters
   const bay_y = bare ? min(y, max(h / 2 + 0.15, height - h / 2 - 0.78)) : y
   const cy = bay ? bay_y : clamp(y, 0.15, height - h / 2 - 0.13)
@@ -1058,8 +1058,8 @@ template Window : parent Structure {
   if height >= 1.1 {
     pcg.Claim: {group: Facade, size: {w0, h, 0.2}, pad: {bay && !bare ? 0.70 - w0 / 2 : shutters ? 0.44 : 0.16, bay ? 0.15 : 0.1},
       priority: bay ? 5 : 6, slide: bay ? 0 : 0.48, merge: bay ? 0 : 0.21, wrap: !round,
-      avoid: 1, emit: body(h: h, stone: stone, rendered: rendered, storefront: storefront, low: low,
-        style: style, inset: inset, auto: auto, glow: glow, shutters: shutters, turn: u > 0.5 ? 1 : -1, masonry: masonry,
+      avoid: 1, emit: body(h: h, stone: stone, rendered: rendered, low: low,
+        style: style, inset: inset, auto: auto, glow: glow, shutters: props && shutters, turn: u > 0.5 ? 1 : -1, masonry: masonry,
         f: f, finish: finish, level: level, seed: seed, id: id)}
   }
 }
@@ -1070,8 +1070,10 @@ template AtticWindow : parent Structure {
     prop pointed: bool = false
     prop f: Finish = {}
     prop glow: bool = false
-    Glazing: {w: 0.64, h: h, f: f, pointed: pointed, glow: glow}
-    if !pointed {
+    prop props: bool = true
+    prop style: ArchStyle = ArchFlat
+    Glazing: {w: 0.64, h: h, f: f, style: style, pointed: pointed, glow: glow}
+    if props && !pointed {
       for k in 0..2 {
         "shutter_{k}" {
           Position: {(k * 2 - 1) * 0.54, 0, 0.14}
@@ -1088,11 +1090,11 @@ template AtticWindow : parent Structure {
   const f = finish[Finish]
   const face = pcg.facade(footprint, false, side, 0.5, 0)
   const h = min(1.05, rise * 0.55)
-  const pointed = masonry && !rendered && !storefront
+  const pointed = bay_style == 3 || (bay_style == 0 && masonry && !rendered)
   Position: {face.position.x, height + 0.18 + h / 2, face.position.z}
   Rotation: {0, face.yaw, 0}
   pcg.Claim: {group: Facade, size: {0.64, h, 0.24}, pad: {pointed ? 0.1 : 0.44, 0.13},
-    priority: 5, avoid: 1, emit: body(h: h, pointed: pointed, f: f, glow: pcg.rand(seed, side) < 0.68)}
+    priority: 5, avoid: 1, emit: body(h: h, pointed: pointed, style: bay_style == 2 ? ArchRound : ArchFlat, props: props, f: f, glow: pcg.rand(seed, side) < 0.68)}
 }
 
 template FreeBanner : parent Structure {
@@ -1167,7 +1169,7 @@ template DoorDressing {
   prop across: f32 = 3
   prop at_grade: bool = true
   prop finish: entity = sand
-  prop storefront: bool = false
+  prop props: bool = true
   prop round: bool = false
   prop top: f32 = 3
   prop left: f32 = 0
@@ -1214,31 +1216,31 @@ template DoorDressing {
       }
     }
   }
-  if storefront && top - bottom > clear + 1.4 {
+  if props && top - bottom > clear + 1.4 {
     sign {
       Position: {0, clear + 0.76, 0.19}
       pcg.Claim: {group: Facade, size: {0.86, 0.28, 0.19}, priority: 3, emit: board(id: id)}
     }
   }
-  if at_grade {
+  if props && at_grade {
     for k in 0..2 {
       const sgn = k * 2 - 1
       const room = k == 0 ? left : right
       const broad = wide / 2 + 1.51
       const small = wide / 2 + 0.89
-      if (round || room >= broad) && (storefront || k == 0 || (!round && left < broad && right > broad + 0.45)) {
+      if (round || room >= broad) && (k == 0 || (!round && left < broad && right > broad + 0.45)) {
         "market_{k}" {
           Position: {sgn * ((wide + 1.36) / 2 + 0.18), 0, 0.56}
           pcg.Claim: {group: Ground, size: {1.36, 0.88, 0.52}, priority: 4, avoid: 2 | 4, emit: stall}
         }
       }
-      if room >= small && (storefront || (left < broad && right < broad && (k == 0 || left < small))) {
+      if room >= small && left < broad && right < broad && (k == 0 || left < small) {
         "pots_{k}" {
           Position: {sgn * ((wide + 0.72) / 2 + 0.18), 0, 0.56}
           pcg.Claim: {group: Ground, size: {0.72, 0.88, 0.4}, priority: 2, avoid: 2 | 4, emit: jars}
         }
       }
-      if storefront && round {
+      if round {
         "extra_{k}" {
           Position: {sgn * (wide / 2 + 2.62), 0, 0.56}
           pcg.Claim: {group: Ground, size: {1.36, 0.88, 0.52}, priority: 1, avoid: 2 | 4, emit: stall}
@@ -1246,7 +1248,7 @@ template DoorDressing {
       }
     }
   }
-  if clear >= 1.58 && (round || left > wide / 2 + 0.5 || right > wide / 2 + 0.5) {
+  if props && clear >= 1.58 && (round || left > wide / 2 + 0.5 || right > wide / 2 + 0.5) {
     const sgn = round || (right > wide / 2 + 0.5 && (right < left || left < wide / 2 + 0.7)) ? 1 : -1
     lamp {
       Position: {sgn * (wide / 2 + 0.39), 1.58, 0.34}
@@ -1357,7 +1359,7 @@ template EntryDoor : parent Structure {
     prop id: i32 = 0
     prop bottom: f32 = 0
     prop grade: f32 = 0
-    prop storefront: bool = false
+    prop props: bool = true
     prop round: bool = false
     prop story: i32 = 0
     prop top_height: f32 = 0
@@ -1374,7 +1376,7 @@ template EntryDoor : parent Structure {
     }
     dressing {
       DoorDressing: {wide: wide, clear: clear, bottom: bottom, at_grade: abs(bottom - grade) < 0.27, finish: finish,
-        storefront: storefront, round: round, top: top_height, grade: grade, across: depth, left: left, right: right, id: id}
+        props: props, round: round, top: top_height, grade: grade, across: depth, left: left, right: right, id: id}
     }
     if story > 0 {
       Balcony balcony(finish: finish, left: left, right: right, depth: depth)
@@ -1400,7 +1402,7 @@ template EntryDoor : parent Structure {
   pcg.Claim: {group: Front, size: {wide, clear, 1.18}, priority: 6, snap: 1.5,
     emit: body(wide: wide, clear: clear, auto: auto, style: style, inset: inset, finish: finish,
       masonry: masonry, hip: hip, seed: seed, id: id, bottom: bottom, grade: grade,
-      storefront: storefront, round: round, story: story, top_height: height,
+      props: props, round: round, story: story, top_height: height,
       left: face.length * u, right: face.length * (1 - u), depth: side % 2 == 0 ? depth : width)}
 }
 
@@ -1934,6 +1936,7 @@ template FenceRail : pcg.Span {
 }
 
 template Fence : pcg.Span {
+  prop gates: entity[] = []
   prop height: f32 = 0.98
   prop finish: entity = sand
   pcg.Rule parts {
@@ -1960,6 +1963,17 @@ fn bay_settings(defaults: Window, overrides: BayOverride[]) -> Window {
   result
 }
 
+fn gable_half(roof: entity, face: pcg.Frame, y: f32) -> f32 {
+  mut low: f32 = 0
+  mut high = face.length / 2
+  for j in 0..9 {
+    const mid = (low + high) / 2
+    const top = roof_height(roof, face.position.x + cos(face.yaw) * mid, face.position.z - sin(face.yaw) * mid)
+    if top >= y { low = mid } else { high = mid }
+  }
+  high
+}
+
 template Gable : Structure {
   prop windows: BayOverride[] = []
   prop doors: CrossingDoorOverride[] = []
@@ -1967,7 +1981,6 @@ template Gable : Structure {
   prop bay_height: f32 = 0
   prop bay_spacing: f32 = 2.1
   prop bay_inset: f32 = 0
-  prop bay_arch: i32 = 0
   prop bond: i32 = 0
   if footprint.count() >= 3 && width > 0 && depth > 0 {
     const hip = round || form == RoofHip
@@ -2003,11 +2016,16 @@ template Gable : Structure {
           const span = length / bays
           if !rendered {
             const boards = max(2, ceil(height / 0.28))
-            for k in 0..boards {
+            const gable = !open && !hip && side % 2 == 1
+            const attic = gable ? roof_height(roof, face.position.x, face.position.z) : 0
+            const step = height / boards
+            for k in 0..(boards + floor(max(0, attic) / step)) {
+              const y = (k + 1) * step
+              const half = k < boards ? length / 2 : gable_half(roof, face, y - height)
               "weatherboard_{k}" {
                 Position: {0, (k + 0.5) * height / boards, 0.013}
                 Rotation: {-0.046, 0, 0}
-                Box: {length, height / boards - 0.016, 0.035}
+                Box: {half * 2, step - 0.016, 0.035}
                 Rgb: paint(mix(f.frame, f.wall, 0.38 + pcg.rand(k + seed, side) * 0.21))
               }
             }
@@ -2069,7 +2087,7 @@ template Gable : Structure {
     if crowned || open {
       Crown crown()
     }
-    if hip && (crowned || height > 4.65) && !open {
+    if props && hip && (crowned || height > 4.65) && !open {
       peak {
         Position: {0, deck + rise, 0}
         pcg.SocketFrame: {kind: Pennant}
@@ -2084,7 +2102,7 @@ template Gable : Structure {
             const slot = "bay_{k}_{s}_{j}"
             "{slot}" {
               Window: bay_settings({slot: slot, side: s, u: (j + 0.5) / n, y: level * (k + 0.55), tall: min(window_height, level * 0.8),
-                wide: bay_width, inset: bay_inset, auto: bay_arch == 0, style: bay_arch == 3 ? ArchPointed : bay_arch == 2 ? ArchRound : ArchFlat, bay: true, id: seed * 31 + k * 7 + s * 5 + j}, windows)
+                wide: bay_width, inset: bay_inset, auto: bay_style == 0, style: bay_style == 3 ? ArchPointed : bay_style == 2 ? ArchRound : ArchFlat, bay: true, id: seed * 31 + k * 7 + s * 5 + j}, windows)
             }
           }
         }
@@ -2094,7 +2112,7 @@ template Gable : Structure {
       AtticWindow attic_1(side: 1)
       AtticWindow attic_3(side: 3)
     }
-    if height >= 4.2 && !gallery {
+    if props && height >= 4.2 && !gallery {
       for s in 0..faces {
         "banner_{s}" { FreeBanner: {side: s} }
       }
@@ -2131,7 +2149,7 @@ template RoadDoorBody : pcg.Claimed {
   if !drain {
     dressing {
       DoorDressing: {wide: wide, clear: clear, bottom: 0, at_grade: true, finish: h.finish,
-        storefront: h.storefront, round: h.round, top: h.height, grade: h.grade, across: depth, left: left, right: right, id: seed}
+        props: h.props, round: h.round, top: h.height, grade: h.grade, across: depth, left: left, right: right, id: seed}
     }
   }
 }
@@ -2446,9 +2464,10 @@ template GateLeaves {
 
 struct PlacementSocket(accepts: entity, kind: entity, value: string, owner: entity, write_type: entity, member: string, write_value: string, width: f32, depth: f32, height: f32, occupied: bool)
 
-fn with_gate(existing: entity[], road: entity) -> string {
-  mut gates = existing
-  gates.push(road)
+fn toggle_gate(existing: entity[], road: entity) -> string {
+  mut gates: entity[] = []
+  for entry in existing { if entry != road { gates.push(entry) } }
+  if !existing.contains(road) { gates.push(road) }
   "{gates}"
 }
 
@@ -2457,10 +2476,11 @@ template GateSocket {
   prop road: entity = 0
   prop leaves: GateLeaves = {}
   prop thickness: f32 = 0.5
-  const gates = wall[Rampart].gates
+  const fence = wall.has(Fence)
+  const gates = fence ? wall[Fence].gates : wall[Rampart].gates
   const occupied = gates.contains(road)
   PlacementSocket: {accepts: EntryDoor, kind: GateLeaves, value: "{leaves}", owner: wall,
-    write_type: Rampart, member: "gates", write_value: occupied ? "" : with_gate(gates, road), width: leaves.wide,
+    write_type: fence ? Fence : Rampart, member: "gates", write_value: toggle_gate(gates, road), width: leaves.wide,
     depth: thickness, height: leaves.tall, occupied: occupied}
   if occupied { GateLeaves: leaves }
 }
@@ -2571,6 +2591,11 @@ template FenceGate : pcg.Crossing {
     Position: {0, h / 2, 0}
     Box: {wide, h + 0.5, span + 0.4}
     Cutout: {mode: CutSolid, hidden: true}
+    leaves {
+      Position: {0, -h / 2, 0}
+      const spec: GateLeaves = {wide: wide, tall: h, arched: false, finish: host[Fence].finish, seed: seed}
+      GateSocket: {host, other, spec, max(0.6, span)}
+    }
   }
   for i in 0..2 {
     const x = (i * 2 - 1) * (wide / 2 + max(0.08, span * 0.62) / 2)
@@ -2591,27 +2616,103 @@ template FenceGate : pcg.Crossing {
   }
 }
 
+template StoneBridge {
+  prop run: f32 = 4
+  prop span: f32 = 2
+  prop finish: entity = slate
+  prop seed: i32 = 0
+  const f = finish[Finish]
+  const lift = clamp(run * 0.097, 0.17, 0.58)
+  const n = max(5, 2 * floor(run / 0.62) + 1)
+  const step = run / n
+  const lanes = max(1, round(span / 0.32))
+  const band = span + 0.44
+  for i in 0..n {
+    const a = i * step - run / 2
+    const b = a + step
+    const y0 = lift * sin(PI * i / n)
+    const y1 = lift * sin(PI * (i + 1) / n)
+    const r0 = 2 * a / run
+    const r1 = 2 * b / run
+    const h0 = lift - 0.21 - (lift + 0.42) * r0 * r0
+    const h1 = lift - 0.21 - (lift + 0.42) * r1 * r1
+    const key = i * 2 + 1 == n
+    const breadth = band + (key ? 0.14 : 0.045)
+    "vault_{i}" {
+      Position: {0, 0, -band / 2}
+      Rotation: {PI / 2, 0, 0}
+      Shell: {footprint: [{a, -y0}, {b, -y1}, {b, -h1}, {a, -h0}], height: band, thickness: run}
+      Rgb: paint(shade(f.stone, 0.75 + pcg.rand(i, seed) * 0.19))
+    }
+    "voussoir_{i}" {
+      Position: {0, 0, -breadth / 2}
+      Rotation: {PI / 2, 0, 0}
+      Shell: {footprint: [{a * 1.04 + 0.005, -h0 - 0.19}, {b * 1.04 - 0.005, -h1 - 0.19},
+        {b - 0.005, -h1 + 0.05}, {a + 0.005, -h0 + 0.05}], height: breadth, thickness: run}
+      Rgb: paint(shade(f.trim, key ? 1.12 : 0.84 + 0.16 * pcg.rand(seed, i)))
+    }
+    "deck_{i}" {
+      const len = sqrt(step * step + (y1-y0) * (y1-y0))
+      const bend = lift * step * PI * PI * sin((i + 0.5) * PI / n) / (run * run)
+      Position: {(a + b) / 2, (y0 + y1) / 2, 0}
+      Rotation: {0, 0, atan2(y1 - y0, step)}
+      bed { Box: {len + 0.016, 0.082, band + 0.05}; Rgb: paint(shade(f.stone, 0.76)) }
+      const offset = i % 2 == 1 && lanes > 1 ? 0.5 : 0
+      for j in 0..(lanes + (offset > 0 ? 1 : 0)) {
+        const lo = max(0, j - offset) * span / lanes
+        const hi = min(lanes, j + 1 - offset) * span / lanes
+        "sett_{j}" {
+          Position: {0, 0.05, (lo + hi - span) / 2}
+          Box: {len - 0.007, 0.058, hi - lo - 0.009}
+          Bevel: {radius: 0.009}
+          Rgb: paint(mix(f.stone, f.trim, pcg.rand(i * 137 + seed, j)))
+        }
+      }
+      for k in 0..2 {
+        "parapet_{k}" {
+          Position: {0, 0, (k * 2 - 1) * (span / 2 + 0.11)}
+          sill { Position: {0, 0.073, 0}; Box: {len + 0.01, 0.082, 0.29}; Bevel: {radius: 0.012}; Rgb: paint(f.trim) }
+          mortar { Position: {0, 0.29, 0}; Box: {len + 0.06, 0.37, 0.18}; Rgb: paint(shade(f.stone, 0.68)) }
+          for j in 0..2 {
+            "block_{j}" {
+              Position: {0, 0.2 + j * 0.18, 0}
+              Box: {len + (0.2 + j * 0.18) * bend - 0.006, 0.179, 0.21}
+              Bevel: {radius: 0.014}
+              Rgb: paint(mix(f.stone, f.trim, pcg.rand(seed + i, k + j * 7) * 0.75))
+            }
+          }
+          cap { Position: {0, 0.515, 0}; Box: {len + 0.51 * bend - 0.005, 0.1, 0.285}; Bevel: {radius: 0.021}; Rgb: paint(shade(f.trim, 0.9 + pcg.rand(i, k) * 0.15)) }
+        }
+      }
+    }
+  }
+  for end in 0..2 {
+    "abutment_{end}" {
+      Position: {(end * 2 - 1) * (run / 2 - 0.11), -0.49, 0}
+      Box: {0.48, 0.99, band + 0.1}
+      Courses: {pattern: CoursesAshlar, stone: f.stone, infill: f.trim, height: 0.24, length: 0.42, relief: 0.026, bevel: 0.014, joint: 0.009, seed: seed}
+      Rgb: paint(f.stone)
+      for k in 0..2 {
+        "pier_{k}" {
+          Position: {0, 0.49, (k * 2 - 1) * (span / 2 + 0.14)}
+          foot { Box: {0.51, 0.31, 0.45}; Bevel: {radius: 0.025}; Rgb: paint(f.stone) }
+          shaft { Position: {0, 0.398, 0}; Box: {0.37, 0.51, 0.35}; Bevel: {radius: 0.023}; Rgb: paint(f.trim) }
+          collar { Position: {0, 0.62, 0}; Box: {0.43, 0.072, 0.4}; Rgb: paint(f.stone) }
+          crown { Position: {0, 0.712, 0}; Box: {0.48, 0.12, 0.45}; Bevel: {radius: 0.033}; Rgb: paint(f.trim) }
+        }
+      }
+    }
+  }
+}
+
 template StreamCrossing : pcg.Crossing {
   const f = sand[Finish]
   const run = width / max(0.2, abs(sin(angle))) + 0.48
   const bridge = width > 2.15 || span > 1.55
   pcg.Clear: {radius: 0, types: [Gable]}
-  if host[Road].surface == stoneBiome {
-    const stones = max(5, ceil(run / 0.31))
-    for i in 0..stones {
-      const t = (i + 0.5) / stones
-      const lift = 0.24 * sin(t * PI)
-      "vault_{i}" {
-        Position: {(t - 0.5) * run, lift, 0}
-        Rotation: {0, 0, atan2(0.24 * PI * cos(t * PI), run)}
-        Box: {run / stones + 0.015, 0.26, span + 0.32}
-        Rgb: paint(shade(f.stone, 0.88 + 0.21 * pcg.rand(seed, i)))
-        for side in 0..2 {
-          "coping_{side}" { Position: {0, 0.28, (side * 2 - 1) * (span / 2 + 0.09)}
-            Box: {run / stones - 0.009, 0.47, 0.18}; Rgb: paint(shade(f.trim, 0.93 + 0.12 * pcg.rand(i, side))) }
-        }
-      }
-    }
+  const surface = host[Road].surface
+  if surface == stoneBiome || surface == sandstoneBiome {
+    StoneBridge masonry(run: run, span: span, finish: surface == stoneBiome ? slate : sand, seed: seed)
   } else if bridge {
     const planks = ceil(run / 0.24)
     for p in 0..planks {
