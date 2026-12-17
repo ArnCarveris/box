@@ -90,17 +90,25 @@ fn bspline_weight(d: f32) -> f32 {
     return r * r * r / 6.0;
 }
 
-fn downsample_first_at(pos: vec2f) -> vec3f {
-    // The 13 tap filter at a 2x reduction, its taps at pixel corners, as weights of the 6x6
-    // pixels under it: half the outer 3x3 taps (a) and half the inner 2x2 taps (b).
-    var a = array<f32, 6>(0.125, 0.125, 0.25, 0.25, 0.125, 0.125);
-    var b = array<f32, 6>(0.0, 0.25, 0.25, 0.25, 0.25, 0.0);
+var<workgroup> bloom_quads: array<Quad, 100>;
+
+fn bloom_prefetch(origin: vec2u, thread: u32, side: u32) {
     let texel = 1.0 / vec2f(textureDimensions(input_texture, 0));
-    let corner = floor(pos) * 2.0 - 1.0;
+    let start = vec2f(origin * 2u) - f32(side - 9u);
+    for (var i = thread; i < side * side; i += 64u) {
+        let offset = vec2f(f32(i % side), f32(i / side));
+        bloom_quads[i] = quad(start + 2.0 * offset, texel);
+    }
+    workgroupBarrier();
+}
+
+fn downsample_first_at(index: u32) -> vec3f {
+    let a = array<f32, 6>(0.125, 0.125, 0.25, 0.25, 0.125, 0.125);
+    let b = array<f32, 6>(0.0, 0.25, 0.25, 0.25, 0.25, 0.0);
     var sum = vec3f(0.0);
     for (var y = 0; y < 6; y += 2) {
         for (var x = 0; x < 6; x += 2) {
-            let q = quad(corner + vec2f(f32(x), f32(y)), texel);
+            let q = bloom_quads[index + u32(5 * y + x / 2)];
             let a0 = vec2f(a[x], a[y]);
             let a1 = vec2f(a[x + 1], a[y + 1]);
             let b0 = vec2f(b[x], b[y]);
@@ -112,18 +120,15 @@ fn downsample_first_at(pos: vec2f) -> vec3f {
     return sum;
 }
 
-fn downsample_first_tent_at(pos: vec2f) -> vec3f {
-    // A 4x4 tent at a 2x reduction, 1 3 3 1 / 8 along each axis, as 2x2 quads
-    let texel = 1.0 / vec2f(textureDimensions(input_texture, 0));
-    let corner = floor(pos) * 2.0;
+fn downsample_first_tent_at(index: u32) -> vec3f {
     let outer = vec2f(0.125);
     let inner = vec2f(0.375);
-    var sum = quad_sum(quad(corner, texel), outer, inner);
-    sum += quad_sum(quad(corner + vec2f(2.0, 0.0), texel), vec2f(0.375, 0.125),
+    var sum = quad_sum(bloom_quads[index], outer, inner);
+    sum += quad_sum(bloom_quads[index + 1u], vec2f(0.375, 0.125),
         vec2f(0.125, 0.375));
-    sum += quad_sum(quad(corner + vec2f(0.0, 2.0), texel), vec2f(0.125, 0.375),
+    sum += quad_sum(bloom_quads[index + 9u], vec2f(0.125, 0.375),
         vec2f(0.375, 0.125));
-    sum += quad_sum(quad(corner + vec2f(2.0, 2.0), texel), inner, outer);
+    sum += quad_sum(bloom_quads[index + 10u], inner, outer);
     return sum;
 }
 
@@ -169,17 +174,24 @@ fn bloom_uv(id: vec3u) -> vec2f {
     return bloom_texel(id) / vec2f(textureDimensions(bloom_out));
 }
 
-@compute @workgroup_size(8, 8) fn downsample_first(@builtin(global_invocation_id) id: vec3u) {
+@compute @workgroup_size(8, 8) fn downsample_first(@builtin(global_invocation_id) id: vec3u,
+    @builtin(local_invocation_id) local: vec3u, @builtin(local_invocation_index) thread: u32)
+{
+    bloom_prefetch(id.xy - local.xy, thread, 10u);
     if (bloom_inside(id)) {
-        textureStore(bloom_out, id.xy, vec4f(downsample_first_at(bloom_texel(id)), 1.0));
+        let value = downsample_first_at(local.y * 10u + local.x);
+        textureStore(bloom_out, id.xy, vec4f(value, 1.0));
     }
 }
 
 @compute @workgroup_size(8, 8) fn downsample_first_tent(
-    @builtin(global_invocation_id) id: vec3u)
+    @builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_id) local: vec3u,
+    @builtin(local_invocation_index) thread: u32)
 {
+    bloom_prefetch(id.xy - local.xy, thread, 9u);
     if (bloom_inside(id)) {
-        textureStore(bloom_out, id.xy, vec4f(downsample_first_tent_at(bloom_texel(id)), 1.0));
+        let value = downsample_first_tent_at(local.y * 9u + local.x);
+        textureStore(bloom_out, id.xy, vec4f(value, 1.0));
     }
 }
 
