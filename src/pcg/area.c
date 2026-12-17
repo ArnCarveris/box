@@ -1040,6 +1040,10 @@ static box_pcg_area_t* box_pcg_area_get(
         ecs_map_init(&s->area->owners, NULL);
         ecs_vec_init_t(NULL, &s->area->queue, int64_t, 0);
         ecs_vec_init_t(NULL, &s->area->emitted, box_pcg_emitted_ent_t, 0);
+        ecs_vec_init_t(NULL, &s->area->exclusions, ecs_entity_t, 0);
+        ecs_vec_init_t(NULL, &s->area->fixed, box_pcg_fixed_t, 0);
+        ecs_vec_init_t(NULL, &s->area->scatters, box_pcg_scatter_t, 0);
+        ecs_vec_init_t(NULL, &s->area->stations, box_pcg_fixed_t, 0);
         ecs_iter_t it = ecs_children(world, e);
         while (ecs_children_next(&it)) {
             for (int32_t i = 0; i < it.count; i ++) {

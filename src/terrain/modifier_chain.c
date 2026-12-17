@@ -494,9 +494,10 @@ static ecs_entity_t box_terrain_chain_build(
         },
         .height = mods->height
     };
-    ecs_vec_t step = {0};
+    ecs_vec_t step;
     int32_t i;
     ecs_vec_init_t(NULL, &l.steps, box_terrain_step_word_t, 0);
+    ecs_vec_init_t(NULL, &step, box_terrain_step_word_t, 0);
     chain->count = 0;
     for (i = 0; i < plan->count; i ++) {
         box_terrain_modifier_t *m = plan->mods[i];

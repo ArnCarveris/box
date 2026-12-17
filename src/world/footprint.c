@@ -521,9 +521,10 @@ static void box_footprint_compute(
     ecs_vec_t *out,
     double origin[2])
 {
-    ecs_vec_t shapes = {0};
+    ecs_vec_t shapes;
     int32_t i, j, k, count, kept = 0;
     double lo[2] = { DBL_MAX, DBL_MAX }, hi[2] = { -DBL_MAX, -DBL_MAX };
+    ecs_vec_init_t(NULL, &shapes, box_footprint_shape_t, 0);
     box_footprint_gather(world, state, &shapes);
     box_footprint_shape_t *s = ecs_vec_first(&shapes);
     count = ecs_vec_count(&shapes);
@@ -680,7 +681,7 @@ static void BoxTerrainFootprints(
     ecs_world_t *world = it->world;
     int32_t i;
     for (i = 0; i < it->count; i ++) {
-        ecs_vec_t shapes = {0};
+        ecs_vec_t shapes;
         double origin[2];
         if (!fp[i].filter) {
             box_footprint_unwatch(world, &state[i]);
@@ -696,6 +697,7 @@ static void BoxTerrainFootprints(
         }
 
         state[i].dirty = false;
+        ecs_vec_init_t(NULL, &shapes, TexFootprintShape, 0);
         box_footprint_compute(world, &fp[i], &state[i], &shapes, origin);
         if (box_footprint_differs(&fp[i], &shapes, origin)) {
             ecs_vec_fini_t(NULL, &fp[i].shapes, TexFootprintShape);

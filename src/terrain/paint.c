@@ -145,6 +145,8 @@ static box_terrain_paint_t* box_terrain_paint_new(void)
 {
     box_terrain_paint_t *result = ecs_os_calloc_t(box_terrain_paint_t);
     ecs_map_init(&result->tiles, NULL);
+    ecs_vec_init_t(NULL, &result->deleted, int32_t, 0);
+    ecs_vec_init_t(NULL, &result->dirty, double, 0);
 
     return result;
 }

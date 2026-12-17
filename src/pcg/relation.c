@@ -364,6 +364,7 @@ static int32_t box_pcg_kind_add(
     kind->model = !pk && !area;
     kind->radius = pk && pk->radius > 0 && isfinite(pk->radius) ? pk->radius : 0;
     ecs_vec_init_t(NULL, &kind->shapes, box_pcg_shape_t, 0);
+    box_pcg_kind_clear(kind);
     pw->shapes |= !kind->tag;
 
 done:

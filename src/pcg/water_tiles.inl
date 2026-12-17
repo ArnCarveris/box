@@ -1,3 +1,11 @@
+static void pcg_water_init(Mesh3 *mesh)
+{
+    ecs_vec_init_t(NULL, &mesh->vertices, vec3, 0);
+    ecs_vec_init_t(NULL, &mesh->normals, vec3, 0);
+    ecs_vec_init_t(NULL, &mesh->uvs, vec2, 0);
+    ecs_vec_init_t(NULL, &mesh->indices, uint32_t, 0);
+}
+
 static void pcg_water_free(Mesh3 *mesh)
 {
     ecs_vec_fini_t(NULL, &mesh->vertices, vec3);
@@ -115,6 +123,7 @@ static void pcg_water_stream(ecs_world_t *w,
     float bounds[] = { pose.x - dx, pose.z - dz, pose.x + dx, pose.z + dz };
     if (!n) {
         Mesh3 source = { 0 };
+        pcg_water_init(&source);
         pcg_water_mesh(w, shape, water, &source, 1, height);
         pcg_water_world_vertices(&source, frame);
         pcg_water_window(&source, frame, bounds, mesh);
@@ -123,6 +132,7 @@ static void pcg_water_stream(ecs_world_t *w,
     }
     for (int level = 0; level < BOX_TERRAIN_LEVELS; level++) {
         Mesh3 source = { 0 };
+        pcg_water_init(&source);
         bool ready = false;
         for (int i = 0; i < n; i++) {
             const box_terrain_tile_t *tile = tiles[i];

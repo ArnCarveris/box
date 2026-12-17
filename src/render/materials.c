@@ -651,6 +651,7 @@ void box_draws_materials_init(
     ecs_vec_init_t(NULL, &m->transiting, uint32_t, 0);
     ecs_vec_init_t(NULL, &m->scrolling, uint32_t, 0);
     ecs_vec_init_t(NULL, &m->uploaded, box_draw_material_upload_t, 0);
+    ecs_vec_init_t(NULL, &m->cut_data, vec4, 0);
     ecs_map_init(&m->owned, NULL);
     ecs_map_init(&m->contents, NULL);
     m->uploaded_frame = -1;

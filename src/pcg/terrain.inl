@@ -160,7 +160,8 @@ static void pcg_water_mesh(
             }
             pcg_water_point(m, points[i][0], y, points[i][1]);
         }
-        ecs_vec_t indices = { 0 };
+        ecs_vec_t indices;
+        ecs_vec_init_t(NULL, &indices, int, 0);
         if (box_triangulate(points, n, n, &indices)) {
             const int *v = ecs_vec_first(&indices);
             for (int i = 0; i < ecs_vec_count(&indices); i += 3) {
@@ -208,6 +209,7 @@ static void pcg_water_update(ecs_world_t *w)
         pcg_position(w, child, pcg_local(pcg_pose(w, e), pcg_pose(w, shape)));
         if (changed) {
             Mesh3 mesh = { 0 };
+            pcg_water_init(&mesh);
             pcg_water_stream(w, shape, ground, &t, &mesh, height);
             if (ecs_vec_count(&mesh.indices)) {
                 ecs_set_ptr(w, child, Mesh3, &mesh);

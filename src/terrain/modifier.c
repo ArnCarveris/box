@@ -316,7 +316,8 @@ static void box_terrain_modifier_target(
         goto done;
     }
 
-    ecs_vec_t line = {0};
+    ecs_vec_t line;
+    ecs_vec_init_t(NULL, &line, double, 0);
     count = box_terrain_shape_profile(world, shape, mods->local, BOX_TERRAIN_MODIFIER_POINTS,
         &line);
     const double *p = ecs_vec_first(&line);
@@ -744,6 +745,10 @@ static box_terrain_modifiers_t* box_terrain_modifiers_ensure(
         c->mods->terrain = terrain;
         ecs_map_init(&c->mods->chains, NULL);
         ecs_map_init(&c->mods->anchors, NULL);
+        ecs_vec_init_t(NULL, &c->mods->list, box_terrain_modifier_t*, 0);
+        ecs_vec_init_t(NULL, &c->mods->sources, box_terrain_modifier_src_t, 0);
+        ecs_vec_init_t(NULL, &c->mods->dirty, double, 0);
+        ecs_vec_init_t(NULL, &c->mods->emitted, ecs_entity_t, 0);
         ecs_modified(world, terrain, TerrainModifiers);
     }
 
@@ -791,10 +796,11 @@ static void box_terrain_modifiers_match(
     ecs_world_t *world,
     box_terrain_modifiers_t *mods)
 {
-    ecs_vec_t list = {0};
+    ecs_vec_t list;
     box_terrain_modifier_t **prev = ecs_vec_first(&mods->list);
     int32_t i, k, prev_count = ecs_vec_count(&mods->list);
     const box_terrain_modifier_src_t *src = ecs_vec_first(&mods->sources);
+    ecs_vec_init_t(NULL, &list, box_terrain_modifier_t*, 0);
     for (i = 0; i < ecs_vec_count(&mods->sources); i ++) {
         box_terrain_modifier_t *m = NULL;
         for (k = 0; k < prev_count && !m; k ++) {
@@ -806,6 +812,10 @@ static void box_terrain_modifiers_match(
 
         if (!m) {
             m = ecs_os_calloc_t(box_terrain_modifier_t);
+            ecs_vec_init_t(NULL, &m->line, vec3, 0);
+            ecs_vec_init_t(NULL, &m->profile, vec3, 0);
+            ecs_vec_init_t(NULL, &m->probes, box_terrain_probe_t, 0);
+            ecs_vec_init_t(NULL, &m->samples, float, 0);
             m->entity = src[i].entity;
         }
 
@@ -972,7 +982,8 @@ static void box_terrain_anchors_update(
     bool aim)
 {
     int32_t i, below = box_terrain_modifiers_authored(mods);
-    ecs_vec_t gone = {0};
+    ecs_vec_t gone;
+    ecs_vec_init_t(NULL, &gone, ecs_entity_t, 0);
     ecs_map_iter_t mit = ecs_map_iter(&mods->anchors);
     while (ecs_map_next(&mit)) {
         ((box_terrain_anchor_t*)ecs_map_ptr(&mit))->seen = false;

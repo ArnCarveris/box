@@ -1,7 +1,8 @@
 static void box_roof_concave_faces(const box_roof_t *r, box_roof_faces_t *faces)
 {
     vec4 v[BOX_ROOF_CORNERS];
-    ecs_vec_t triangles = { 0 };
+    ecs_vec_t triangles;
+    ecs_vec_init_t(NULL, &triangles, int, 0);
     for (int i = 0; i < r->count; i++) {
         v[i][0] = faces->v[i][0] = r->outer[i][0];
         v[i][1] = faces->v[i][1] = r->outer[i][1];

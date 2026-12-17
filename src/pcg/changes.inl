@@ -105,6 +105,7 @@ static pcg_changes_t *pcg_changes_init(ecs_world_t *w)
     pcg_changes_t *s = ecs_os_calloc_t(pcg_changes_t);
     s->templates = s->dirty = true;
     ecs_map_init(&s->watched, NULL);
+    ecs_vec_init_t(NULL, &s->ground_samples, pcg_ground_sample_t, 0);
     ecs_id_t inputs[] = { ecs_id(Position), ecs_id(Rotation), ecs_id(Path3D), ecs_id(PathPoints),
         ecs_id(PcgContact), ecs_id(PcgArea), ecs_id(PcgLink), ecs_id(PcgAt), ecs_id(PcgSocketFrame),
         ecs_id(PcgClaim), ecs_id(PcgAttach), ecs_id(PcgClear), ecs_id(PcgRuns), ecs_id(Plumb),

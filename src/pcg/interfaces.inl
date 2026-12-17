@@ -9,7 +9,7 @@ ecs_vec_t box_pcg_rect(float width, float depth)
 {
     float x = width / 2, z = depth / 2;
     PlanPoint points[] = { { -x, z }, { x, z }, { x, -z }, { -x, -z } };
-    ecs_vec_t result = { 0 };
+    ecs_vec_t result;
     ecs_vec_init_t(NULL, &result, PlanPoint, 4);
     ecs_vec_set_count_t(NULL, &result, PlanPoint, 4);
     ecs_os_memcpy(ecs_vec_first(&result), points, sizeof(points));

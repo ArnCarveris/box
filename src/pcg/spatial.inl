@@ -163,6 +163,7 @@ static pcg_shape_t pcg_shape(const ecs_world_t *w, ecs_entity_t e, ecs_entity_t 
         .minz = FLT_MAX,
         .maxx = -FLT_MAX,
         .maxz = -FLT_MAX };
+    ecs_vec_init_t(NULL, &r.lines, pcg_line_t, 0);
     const Shell *shell = ecs_get(w, e, Shell);
     const Ellipse *oval = ecs_get(w, e, Ellipse);
     const Box *box = ecs_get(w, e, Box);
@@ -335,7 +336,8 @@ static bool pcg_intersect(pcg_line_t a, pcg_line_t b, float *t, float *u)
 
 static ecs_vec_t pcg_entities(const ecs_world_t *w, ecs_entity_t id)
 {
-    ecs_vec_t v = { 0 };
+    ecs_vec_t v;
+    ecs_vec_init_t(NULL, &v, ecs_entity_t, 0);
     ecs_iter_t it = ecs_each_id(w, id);
     while (ecs_each_next(&it)) {
         if (ecs_table_has_id(w, it.table, EcsPrefab) ||
@@ -464,6 +466,8 @@ static pcg_model_cache_t *pcg_model_cache(box_pcg_eval_t *ev)
 {
     if (!ev->model) {
         ev->model = ecs_os_calloc_t(pcg_model_cache_t);
+        ecs_vec_init_t(NULL, &ev->model->water, pcg_water_body_t, 0);
+        ecs_vec_init_t(NULL, &ev->model->clips, pcg_clip_t, 0);
     }
     return ev->model;
 }
@@ -643,7 +647,7 @@ void box_pcg_kind_clear(box_pcg_kind_t *kind)
         ecs_vec_fini_t(NULL, &s->lines, pcg_line_t);
     }
     ecs_vec_fini_t(NULL, &kind->instances, pcg_shape_t);
-    kind->instances = (ecs_vec_t){ 0 };
+    ecs_vec_init_t(NULL, &kind->instances, pcg_shape_t, 0);
 }
 
 uint64_t box_pcg_kind_refresh(const ecs_world_t *w, box_pcg_kind_t *kind,
@@ -868,6 +872,8 @@ static void pcg_segment(ecs_world_t *w, ecs_entity_t e, PcgSection a, PcgSection
         (pcg_pose_t){ b.position[0], b.position[1], b.position[2], 0 });
     Path3D path = { 0 };
     PathPoints pp = { 0 };
+    ecs_vec_init_t(NULL, &path.segments, PathSegment3D, 0);
+    ecs_vec_init_t(NULL, &pp.points, PathPoint, 0);
     *ecs_vec_append_t(NULL, &path.segments, PathSegment3D) =
         (PathSegment3D){ .end = { p.x, p.y, p.z } };
     *ecs_vec_append_t(NULL, &pp.points, PathPoint) = (PathPoint){ a.width, a.height };

@@ -127,7 +127,8 @@ static void primitive_shell(const box_shape_input_t *in, const box_shape_key_t *
                 glm_vec4_copy(tmp, ring[n - i - 1]);
             }
         }
-        ecs_vec_t tris = { 0 };
+        ecs_vec_t tris;
+        ecs_vec_init_t(NULL, &tris, int, 0);
         if (box_triangulate(ring, n, n, &tris)) {
             const int *ix = ecs_vec_first(&tris);
             for (int side = 0; side < 2; side++) {

@@ -1133,6 +1133,21 @@ void box_pcg_gpu_fini(
     ecs_os_memset_t(p, 0, box_pcg_gpu_t);
 }
 
+/** Initialize the tables of a build.
+ *
+ * @param b The build
+ */
+static void box_pcg_build_init(
+    box_pcg_build_t *b)
+{
+    ecs_vec_t *v[] = { &b->nodes, &b->options, &b->items, &b->whens, &b->rels, &b->shapes,
+        &b->points, &b->materials, &b->grids };
+    int32_t i;
+    for (i = 0; i < 9; i ++) {
+        ecs_vec_init_t(NULL, v[i], uint32_t, 0);
+    }
+}
+
 /** Free the tables of a build.
  *
  * @param b The build
@@ -1316,6 +1331,7 @@ void box_pcg_gpu_compile(
             ecs_get(world, a->ground, TerrainPalette) : NULL
     };
     int32_t i, pass;
+    box_pcg_build_init(&b);
     ecs_os_memcpy_n(b.frame, frame, double, 3);
     const Terrain *terrain = a->ground ? ecs_get(world, a->ground, Terrain) : NULL;
     b.tile_size = tile_size;

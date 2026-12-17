@@ -576,7 +576,9 @@ static void box_cuts_update(ecs_iter_t *it)
     scan->updating = true;
     ecs_map_t *watched = &scan->watched;
     ecs_map_clear(watched);
-    ecs_vec_t pairs = { 0 }, records = { 0 };
+    ecs_vec_t pairs, records;
+    ecs_vec_init_t(NULL, &pairs, box_cut_pair_t, 0);
+    ecs_vec_init_t(NULL, &records, vec4, 0);
     ecs_id_t types[] = { ecs_id(Cutout), ecs_id(Tiles), ecs_id(Courses) };
     for (int t = 0; t < 3; t++) {
         ecs_iter_t q = ecs_each_id(w, types[t]);

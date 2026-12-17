@@ -62,7 +62,9 @@ static bool pcg_clear_blocked(ecs_world_t *w, ecs_map_t *sets, ecs_entity_t type
 static void pcg_clear(ecs_world_t *w)
 {
     int64_t frame = ecs_get_world_info(w)->frame_count_total;
-    ecs_vec_t add = { 0 }, remove = { 0 };
+    ecs_vec_t add, remove;
+    ecs_vec_init_t(NULL, &add, ecs_entity_t, 0);
+    ecs_vec_init_t(NULL, &remove, ecs_entity_t, 0);
     ecs_map_t sets;
     ecs_map_init(&sets, NULL);
     ecs_iter_t it = ecs_each(w, PcgClear);

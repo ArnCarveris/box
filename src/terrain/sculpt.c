@@ -96,6 +96,7 @@ static box_terrain_sculpt_t* box_terrain_sculpt_new(void)
     box_terrain_sculpt_t *result = ecs_os_calloc_t(box_terrain_sculpt_t);
     int32_t k;
     ecs_map_init(&result->tiles, NULL);
+    ecs_vec_init_t(NULL, &result->added, int32_t, 0);
     for (k = 0; k < BOX_TERRAIN_SCULPT_LEVELS; k ++) {
         ecs_map_init(&result->images[k], NULL);
     }

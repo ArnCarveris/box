@@ -108,7 +108,8 @@ static void pcg_prune(ecs_world_t *w)
 static ecs_vec_t pcg_productions(const ecs_world_t *w, ecs_entity_t area)
 {
     const PcgArea *a = ecs_get(w, area, PcgArea);
-    ecs_vec_t list = { 0 };
+    ecs_vec_t list;
+    ecs_vec_init_t(NULL, &list, ecs_entity_t, 0);
     if (a && a->rule && ecs_is_alive(w, a->rule)) {
         *ecs_vec_append_t(NULL, &list, ecs_entity_t) = a->rule;
         ecs_iter_t it = ecs_children(w, a->rule);
@@ -332,7 +333,8 @@ static void pcg_pair(ecs_world_t *w,
 
 static void pcg_contacts(ecs_world_t *w, ecs_entity_t root, const ecs_vec_t *rules)
 {
-    ecs_vec_t list = { 0 };
+    ecs_vec_t list;
+    ecs_vec_init_t(NULL, &list, pcg_shape_t, 0);
     ecs_map_t known;
     ecs_map_init(&known, NULL);
     float base = 0, by_width = 0, widest = 0;
@@ -494,7 +496,8 @@ static void pcg_claims(ecs_world_t *w)
         }
     }
     qsort(a, n, sizeof(*a), pcg_claim_order);
-    ecs_vec_t bounds = { 0 };
+    ecs_vec_t bounds;
+    ecs_vec_init_t(NULL, &bounds, pcg_shape_t, 0);
     int avoid = 0;
     for (int i = 0; i < n; i++) {
         avoid |= a[i].c.avoid;
@@ -657,6 +660,8 @@ static void pcg_runs(ecs_world_t *w)
             if (child) {
                 Path3D path = { .closed = arc->closed && d == 0 && end == arc->total };
                 PathPoints points = { 0 };
+                ecs_vec_init_t(NULL, &path.segments, PathSegment3D, 0);
+                ecs_vec_init_t(NULL, &points.points, PathPoint, 0);
                 pcg_position(
                     w, child, (pcg_pose_t){ a.position[0], a.position[1], a.position[2], 0 });
                 float max_width = a.width;
@@ -825,7 +830,9 @@ static void pcg_link(
 {
     int n = 0;
     pcg_port_t *ports = ecs_os_calloc_n(pcg_port_t, ecs_vec_count(sockets) + 1);
-    ecs_vec_t pairs = { 0 }, bounds = { 0 };
+    ecs_vec_t pairs, bounds;
+    ecs_vec_init_t(NULL, &pairs, pcg_pair_t, 0);
+    ecs_vec_init_t(NULL, &bounds, pcg_shape_t, 0);
     for (int i = 0; i < 4 && link->avoid[i]; i++) {
         pcg_bounds(w, &bounds, link->avoid[i]);
     }
@@ -891,6 +898,7 @@ static void pcg_link(
             pcg_position(w, e, (pcg_pose_t){ 0 });
             pcg_pose_t end = pcg_local(a->pose, b->pose);
             Path3D path = { 0 };
+            ecs_vec_init_t(NULL, &path.segments, PathSegment3D, 0);
             *ecs_vec_append_t(NULL, &path.segments, PathSegment3D) =
                 (PathSegment3D){ .kind = PathCubicBezier,
                     .end = { end.x, end.y, end.z },
@@ -912,7 +920,8 @@ static void pcg_link(
 
 static void pcg_sockets(ecs_world_t *w, ecs_entity_t root, const ecs_vec_t *rules)
 {
-    ecs_vec_t sockets = { 0 };
+    ecs_vec_t sockets;
+    ecs_vec_init_t(NULL, &sockets, ecs_entity_t, 0);
     bool found = false;
     for (int k = 0; k < ecs_vec_count(rules); k++) {
         ecs_entity_t rule = *ecs_vec_get_t(rules, ecs_entity_t, k);

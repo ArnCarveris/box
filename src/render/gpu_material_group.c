@@ -1230,6 +1230,7 @@ void box_gpu_blends_init(
     box_gpu_t *gpu)
 {
     gpu->blends = ecs_os_calloc_t(box_gpu_blends_t);
+    ecs_vec_init_t(NULL, &gpu->blends->arrays, box_gpu_blend_array_t*, 0);
     ecs_map_init(&gpu->blends->array_lookup, NULL);
     ecs_map_init(&gpu->blends->layer_buffers, NULL);
 }

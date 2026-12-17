@@ -727,6 +727,7 @@ void box_world_scatter_grid_import(
     ctx->version = 1;
     ctx->transform = ecs_lookup(world, "box.transform");
     ECS_COMPONENT_DEFINE(world, ScatterGridState);
+    ecs_set_hooks(world, ScatterGridState, { .ctor = flecs_default_ctor });
     ecs_set_hooks(world, ScatterGridState, {
         .on_remove = box_scatter_grid_on_remove
     });

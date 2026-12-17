@@ -851,9 +851,10 @@ static void box_gpu_terrain_cache_changes(
     const box_gpu_terrain_cache_tile_t *tiles,
     int32_t count)
 {
-    ecs_vec_t rects = {0};
+    ecs_vec_t rects;
     const box_gpu_terrain_cache_tile_t *last = c->drawn;
     int32_t i = 0, j = 0, k, p;
+    ecs_vec_init_t(NULL, &rects, vec4, 0);
     while (i < count || j < c->drawn_count) {
         const box_gpu_terrain_cache_tile_t *changed = NULL;
         if (j == c->drawn_count || (i < count && tiles[i].key < last[j].key)) {
@@ -1597,6 +1598,7 @@ static void box_gpu_terrain_cache_run(
 
     float bounds[4] = { 1e30f, 1e30f, -1e30f, -1e30f };
     box_gpu_terrain_want_t w = { .cache = c, .tiles = tiles, .tile_count = count };
+    ecs_vec_init_t(NULL, &w.pages, box_gpu_terrain_want_page_t, 0);
     for (i = 0; i < count; i ++) {
         bounds[0] = tiles[i].min[0] < bounds[0] ? tiles[i].min[0] : bounds[0];
         bounds[1] = tiles[i].min[1] < bounds[1] ? tiles[i].min[1] : bounds[1];
@@ -1831,6 +1833,8 @@ static box_gpu_terrain_cache_job_t* box_gpu_terrain_cache_job(
         .index = ecs_vec_get_t(&packet->terrain_indices, box_render_terrain_index_t, k->index),
         .base = bases[k->index]
     };
+    ecs_vec_init_t(NULL, &result->tiles, box_gpu_terrain_cache_tile_t, 0);
+    ecs_vec_init_t(NULL, &result->slots, box_gpu_visible_t, 0);
 done:
     return result;
 }

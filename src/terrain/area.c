@@ -377,6 +377,7 @@ bool box_terrain_shape_distance(
     int32_t i, n = 0;
     bool result = false;
     ecs_os_memset_t(out, 0, TexAreaDistance);
+    ecs_vec_init_t(NULL, &out->scales, float, 0);
     bounds[0] = bounds[1] = DBL_MAX;
     bounds[2] = bounds[3] = -DBL_MAX;
     p2 = p2 && box_path2_valid(p2) ? p2 : NULL;
@@ -389,7 +390,8 @@ bool box_terrain_shape_distance(
         bool sections = !closed && points && ecs_vec_count(&points->points) &&
             section != SectionUniform;
         int stride = sections ? 4 : 2;
-        ecs_vec_t pts = {0};
+        ecs_vec_t pts;
+        ecs_vec_init_t(NULL, &pts, double, 0);
         n = box_terrain_shape_outline(p2, p3, &t, origin, closed, BOX_TEX_AREA_SEGMENTS, stride,
             &pts);
         const double *v = ecs_vec_first(&pts);
@@ -586,6 +588,9 @@ void box_terrain_areas_materials(
 
     if (!p->areas) {
         p->areas = ecs_os_calloc_t(box_terrain_areas_t);
+        ecs_vec_init_t(NULL, &p->areas->list, box_terrain_area_t*, 0);
+        ecs_vec_init_t(NULL, &p->areas->dirty, double, 0);
+        ecs_vec_init_t(NULL, &p->areas->sources, box_terrain_area_src_t, 0);
     }
 
     ecs_vec_t *sources = &p->areas->sources;
@@ -1016,12 +1021,13 @@ void box_terrain_areas_update(
     TerrainPalette *p)
 {
     box_terrain_areas_t *areas = p->areas;
-    ecs_vec_t list = {0};
+    ecs_vec_t list;
     int32_t i, k;
     if (!areas) {
         goto done;
     }
 
+    ecs_vec_init_t(NULL, &list, box_terrain_area_t*, 0);
     ecs_vec_clear(&areas->dirty);
     areas->removed = false;
     box_terrain_area_t **prev = ecs_vec_first(&areas->list);

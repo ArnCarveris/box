@@ -364,7 +364,8 @@ static bool box_pcg_road_init(
         ecs_get(world, e, TerrainArea) : NULL;
     ecs_entity_t shape = ta && ta->shape ? ta->shape : e;
     float width = ta && isfinite(ta->width) && ta->width > 0 ? ta->width : 0.0f;
-    ecs_vec_t line = {0};
+    ecs_vec_t line;
+    ecs_vec_init_t(NULL, &line, double, 0);
     int32_t i, n = ecs_is_alive(world, shape) ?
         box_terrain_shape_profile(world, shape, origin, BOX_PCG_ROAD_POINTS, &line) : 0;
     const double *p = ecs_vec_first(&line);
