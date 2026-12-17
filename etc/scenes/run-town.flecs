@@ -9,10 +9,11 @@ using box.terrain
 townTrial {}
 async {
   const lane = v2_terrain.town.castle_lane
+  const none: entity = 0
   mut i = 0
   while i < 1504 {
     if i == 780 { player.view[box.view.Outline].active = lane }
-    if i == 960 { player.view[box.view.Outline].active = 0 }
+    if i == 960 { player.view[box.view.Outline].active = none }
     terrain_camera(player, 32, -47, i)
     await next_frame()
     i += 1
