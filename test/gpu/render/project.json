@@ -800,6 +800,7 @@
                 "id": "CascadeReuse",
                 "testcases": [
                     "static_scene_renders_no_casters",
+                    "projected_full_detail_casters",
                     "moved_caster_renders_its_region",
                     "added_and_removed_casters",
                     "replaced_caster_renders_only_a_change",

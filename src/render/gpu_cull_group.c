@@ -817,7 +817,8 @@ static void box_gpu_cull_batch_part(
         d->lod_base = 0;
         d->lod_stride = 0;
         d->levels = levels;
-        d->first_level = levels > 1 && (cv->flags & BOX_GPU_CULL_CASTERS) ? 1 : 0;
+        d->first_level = levels > 1 && c->lod_levels != BOX_GPU_LOD_PROJECTED &&
+            (cv->flags & BOX_GPU_CULL_CASTERS) ? 1 : 0;
         d->merged = false;
         d->dormant = false;
         ecs_os_memset_n(d->pool, 0, uint32_t, BOX_LOD_LEVELS_MAX);

@@ -191,6 +191,31 @@ void CascadeReuse_static_scene_renders_no_casters(void) {
     ecs_fini(s.world);
 }
 
+void CascadeReuse_projected_full_detail_casters(void) {
+    reuse_scene_t s;
+    unsigned char *px = NULL;
+    ShadowSettings settings = reuse_settings(1, 1);
+    settings.max_distance = 15;
+    settings.resolution = 1024;
+    reuse_scene(&settings, &s);
+    for (int i = 0; i < 16; i ++) {
+        ecs_entity_t e = ecs_new(s.world);
+        ecs_set(s.world, e, Position, {3, 5, 0});
+        ecs_set(s.world, e, Sphere, {.radius = 1, .segments = 32, .smooth = true});
+    }
+
+    reuse_frame(&s);
+    box_render_cull_stats_t stats;
+    test_assert(box_render_gpu_cull_frustum(s.world, s.view,
+        BOX_GPU_CASCADE_STATIC(0, 0), &stats));
+    test_int(stats.levels[0], 18);
+    reuse_frame_to(&s, "reuse_projected.png", &px);
+    test_assert(px[(32 * REUSE_SIZE + 48) * 4] < 30);
+    test_assert(px[(32 * REUSE_SIZE + 32) * 4] > 200);
+    stbi_image_free(px);
+    ecs_fini(s.world);
+}
+
 void CascadeReuse_moved_caster_renders_its_region(void) {
     // lighting/shadows
     reuse_scene_t s;
