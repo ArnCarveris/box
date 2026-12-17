@@ -2,6 +2,7 @@ static void pcg_track_types(pcg_changes_t *s, const ecs_entity_t *types, int cou
 {
     for (int i = 0; i < count && types[i]; i++) {
         ecs_map_ensure(&s->watched, types[i]);
+        pcg_track_kind(s, types[i]);
     }
 }
 
@@ -121,6 +122,10 @@ static void pcg_watch_templates(ecs_world_t *w, pcg_changes_t *s)
 static void pcg_changes_free(void *ctx)
 {
     pcg_changes_t *s = ctx;
+    pcg_influence_fini(s);
+    pcg_extents_clear(&s->claims);
+    ecs_map_fini(&s->claims);
+    ecs_map_fini(&s->renewed);
     ecs_map_fini(&s->watched);
     ecs_map_fini(&s->parents);
     ecs_map_fini(&s->pending);
@@ -136,6 +141,12 @@ static pcg_changes_t *pcg_changes_init(ecs_world_t *w)
     pcg_changes_t *s = ecs_os_calloc_t(pcg_changes_t);
     s->templates = s->rebuild = true;
     ecs_map_init(&s->watched, NULL);
+    ecs_map_init(&s->claims, NULL);
+    ecs_map_init(&s->renewed, NULL);
+    ecs_map_init(&s->kinds, NULL);
+    ecs_vec_init_t(NULL, &s->impacts, pcg_extent_t, 0);
+    pcg_track_kind(s, ecs_id(PcgRegion));
+    pcg_track_kind(s, ecs_id(TerrainArea));
     ecs_map_init(&s->parents, NULL);
     ecs_map_init(&s->pending, NULL);
     ecs_map_init(&s->active, NULL);

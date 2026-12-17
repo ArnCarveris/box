@@ -1,6 +1,8 @@
 #include "../geometry/paths.h"
 typedef struct pcg_changes_t {
     ecs_map_t watched, parents, pending, active, sockets, next_sockets;
+    ecs_map_t kinds, claims, renewed;
+    ecs_vec_t impacts;
     bool rebuild, templates, full;
     uint64_t ground_revision, water_revision;
     ecs_vec_t ground_samples;
@@ -28,6 +30,7 @@ static void pcg_mark_tree(const ecs_world_t *w, pcg_changes_t *s, ecs_entity_t e
     }
 }
 
+#include "influence.inl"
 #include "resolve.inl"
 #include "changes.inl"
 #include "queries.inl"
@@ -212,6 +215,7 @@ static void pcg_model_update(ecs_iter_t *it)
         s->full = s->rebuild;
         s->rebuild = false;
         ecs_map_clear(&s->active);
+        ecs_map_clear(&s->renewed);
         if (s->full) {
             ecs_vec_clear(&s->ground_samples);
         } else {

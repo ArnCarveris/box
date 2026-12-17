@@ -1,0 +1,123 @@
+typedef struct pcg_extent_t {
+    ecs_entity_t e, type;
+    float minx, minz, maxx, maxz;
+} pcg_extent_t;
+
+static bool pcg_overlaps(const pcg_extent_t *box, pcg_pose_t p, float radius)
+{
+    return p.x + radius >= box->minx && p.z + radius >= box->minz &&
+        p.x - radius <= box->maxx && p.z - radius <= box->maxz;
+}
+
+static void pcg_track_kind(pcg_changes_t *s, ecs_entity_t type)
+{
+    if (!ecs_map_get(&s->kinds, type)) {
+        ecs_map_t *map = ecs_map_ensure_alloc_t(&s->kinds, ecs_map_t, type);
+        ecs_map_init(map, NULL);
+    }
+}
+
+static void pcg_extents_clear(ecs_map_t *items)
+{
+    ecs_map_iter_t it = ecs_map_iter(items);
+    while (ecs_map_next(&it)) {
+        ecs_os_free(ecs_map_ptr(&it));
+    }
+    ecs_map_clear(items);
+}
+
+static void pcg_influence_fini(pcg_changes_t *s)
+{
+    ecs_map_iter_t it = ecs_map_iter(&s->kinds);
+    while (ecs_map_next(&it)) {
+        ecs_map_t *items = ecs_map_ptr(&it);
+        pcg_extents_clear(items);
+        ecs_map_fini(items);
+        ecs_os_free(items);
+    }
+    ecs_map_fini(&s->kinds);
+    ecs_vec_fini_t(NULL, &s->impacts, pcg_extent_t);
+}
+
+static pcg_extent_t pcg_extent(const ecs_world_t *w, ecs_entity_t e, ecs_entity_t type)
+{
+    ecs_entity_t base = type == ecs_id(TerrainArea) ? ecs_id(PcgSpan) : type;
+    pcg_shape_t shape = pcg_shape(w, e, pcg_component(w, e, base));
+    float radius = 0;
+    if (shape.path) {
+        float width = shape.width;
+        const pcg_line_t *lines = ecs_vec_first(&shape.lines);
+        for (int i = 0; i < ecs_vec_count(&shape.lines); i++) {
+            width = fmaxf(width, lines[i].width + fmaxf(0, lines[i].width_delta));
+        }
+        radius = shape.water ? pcg_water_width(shape.water, shape.width, width) : width;
+    }
+    const Shell *shell = ecs_get(w, e, Shell);
+    if (shell && shell->roof && ecs_is_alive(w, shell->roof)) {
+        const Roof *roof = ecs_get(w, shell->roof, Roof);
+        radius += roof ? fmaxf(0, roof->overhang) : 0;
+    }
+    if (!ecs_vec_count(&shape.lines)) {
+        shape.minx = shape.maxx = shape.pose.x;
+        shape.minz = shape.maxz = shape.pose.z;
+    }
+    ecs_vec_fini_t(NULL, &shape.lines, pcg_line_t);
+    radius += 0.001f;
+    return (pcg_extent_t){ e, type, shape.minx - radius, shape.minz - radius,
+        shape.maxx + radius, shape.maxz + radius };
+}
+
+static void pcg_influence(ecs_world_t *w, pcg_changes_t *s)
+{
+    ecs_vec_clear(&s->impacts);
+    ecs_map_iter_t it = ecs_map_iter(&s->kinds);
+    while (ecs_map_next(&it)) {
+        ecs_entity_t type = ecs_map_key(&it);
+        ecs_map_t *items = ecs_map_ptr(&it);
+        if (s->full) {
+            pcg_extents_clear(items);
+        } else {
+            ecs_map_iter_t changes = ecs_map_iter(&s->active);
+            while (ecs_map_next(&changes)) {
+                ecs_entity_t e = ecs_map_key(&changes);
+                const pcg_extent_t *old = ecs_map_get_deref(items, pcg_extent_t, e);
+                if (old) {
+                    *ecs_vec_append_t(NULL, &s->impacts, pcg_extent_t) = *old;
+                    ecs_map_remove_free(items, e);
+                }
+            }
+        }
+        if (!ecs_is_alive(w, type)) {
+            continue;
+        }
+        ecs_vec_t list = pcg_instances(w, type);
+        for (int i = 0; i < ecs_vec_count(&list); i++) {
+            ecs_entity_t e = *ecs_vec_get_t(&list, ecs_entity_t, i);
+            if (ecs_map_get(items, e)) {
+                continue;
+            }
+            pcg_extent_t *box = ecs_map_ensure_alloc_t(items, pcg_extent_t, e);
+            *box = pcg_extent(w, e, type);
+            if (!s->full) {
+                *ecs_vec_append_t(NULL, &s->impacts, pcg_extent_t) = *box;
+            }
+        }
+        ecs_vec_fini_t(NULL, &list, ecs_entity_t);
+    }
+}
+
+static bool pcg_affected(const pcg_changes_t *s, pcg_pose_t p, float radius,
+    const ecs_entity_t *types, int count)
+{
+    const pcg_extent_t *boxes = ecs_vec_first(&s->impacts);
+    for (int i = 0; i < ecs_vec_count(&s->impacts); i++) {
+        if (pcg_overlaps(&boxes[i], p, radius)) {
+            for (int j = 0; j < count && types[j]; j++) {
+                if (types[j] == boxes[i].type) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}

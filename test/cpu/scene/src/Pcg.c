@@ -1667,3 +1667,63 @@ void Pcg_local_model_edits(void) {
     test_assert(!ecs_is_alive(world, pad));
     ecs_fini(world);
 }
+
+void Pcg_claim_propagation(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_entity_t occupied = ecs_lookup_symbol(world, "PcgOccupied", false, false);
+    ecs_entity_t group = ecs_new(world), parent = ecs_new(world), e[8];
+    for (int i = 0; i < 8; i ++) {
+        e[i] = i ? ecs_new(world) : ecs_new_w_pair(world, EcsChildOf, parent);
+        ecs_set(world, e[i], Position, {i * 1.5f, 0, 0});
+        ecs_set(world, e[i], PcgClaim, {.size = {2, 1, 1}, .group = group, .priority = 9 - i});
+    }
+    ecs_progress(world, 0);
+    for (int i = 0; i < 8; i ++) {
+        test_bool(ecs_has_id(world, e[i], occupied), i % 2 == 0);
+    }
+    ecs_set(world, parent, Position, {30, 0, 0});
+    ecs_progress(world, 0);
+    for (int i = 1; i < 8; i ++) {
+        test_bool(ecs_has_id(world, e[i], occupied), i % 2 == 1);
+    }
+    ecs_set(world, parent, Position, {0, 0, 0});
+    ecs_progress(world, 0);
+    for (int i = 0; i < 8; i ++) {
+        test_bool(ecs_has_id(world, e[i], occupied), i % 2 == 0);
+    }
+    ecs_delete(world, parent);
+    ecs_progress(world, 0);
+    for (int i = 1; i < 8; i ++) {
+        test_bool(ecs_has_id(world, e[i], occupied), i % 2 == 1);
+    }
+    ecs_fini(world);
+}
+
+void Pcg_claim_merge_replay(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, "merge",
+        "using box.world\nusing box.transform\n"
+        "Group {}\ntemplate Span : pcg.Claimed {}\n"
+        "a { pcg.Claim: {group: Group, size: {2, 1, 1}, priority: 3, merge: 0.2, emit: Span} }\n"
+        "b { Position: {1.5,0,0}; pcg.Claim: {group: Group, size: {2,1,1}, priority: 2, merge: 0.2} }\n"
+        "c { Position: {3,0,0}; pcg.Claim: {group: Group, size: {2,1,1}, priority: 1} }\n"
+        "far { Position: {50,0,0}; pcg.Claim: {group: Group, size: {2,1,1}} }", NULL), 0);
+    ecs_entity_t occupied = ecs_lookup_symbol(world, "PcgOccupied", false, false);
+    ecs_entity_t type = ecs_lookup(world, "Span"), c = ecs_lookup(world, "c");
+    ecs_progress(world, 0);
+    ecs_entity_t span = pcg_first_instance(world, "Span");
+    test_flt(((const PcgClaimed*)ecs_get_id(world, span, type))->width, 3.5);
+    test_assert(!ecs_has_id(world, c, occupied));
+    ecs_set(world, span, Position, {20, 0, 0});
+    ecs_set(world, ecs_lookup(world, "far"), Position, {60, 0, 0});
+    ecs_progress(world, 0);
+    test_flt(ecs_get(world, span, Position)->x, 20);
+    test_assert(!ecs_has_id(world, c, occupied));
+    ecs_delete(world, ecs_lookup(world, "b"));
+    ecs_progress(world, 0);
+    test_flt(((const PcgClaimed*)ecs_get_id(world, span, type))->width, 2);
+    test_assert(ecs_has_id(world, c, occupied));
+    ecs_fini(world);
+}

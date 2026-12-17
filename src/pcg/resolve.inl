@@ -107,6 +107,10 @@ static void pcg_prune(ecs_world_t *w, const pcg_changes_t *s)
             if (o->frame == frame) {
                 continue;
             }
+            if (o->producer == ecs_id(PcgClaimed) && !s->full &&
+                !ecs_map_get(&s->renewed, o->owner)) {
+                continue;
+            }
             if (o->producer == ecs_id(PcgSocket) || o->producer == ecs_id(PcgRuns) ||
                 o->producer == ecs_id(PcgCrossing)) {
                 if (!pcg_dirty(s, o->owner) && !(o->other && pcg_dirty(s, o->other))) {
@@ -423,6 +427,22 @@ static void pcg_contacts(ecs_world_t *w, ecs_entity_t root, const ecs_vec_t *rul
     ecs_vec_fini_t(NULL, &list, pcg_shape_t);
 }
 
+typedef struct pcg_decision_t {
+    PcgClaimed result;
+    float slide;
+    ecs_entity_t merged;
+    float merged_width, merged_slide;
+} pcg_decision_t;
+
+typedef struct pcg_claim_state_t {
+    pcg_pose_t pose;
+    pcg_decision_t decision;
+    pcg_extent_t space;
+    int tier, index;
+    int64_t frame;
+    float reach;
+} pcg_claim_state_t;
+
 typedef struct pcg_claim_t {
     ecs_entity_t e;
     pcg_pose_t pose;
@@ -430,6 +450,8 @@ typedef struct pcg_claim_t {
     PcgClaimed result;
     float slide;
     int tier;
+    pcg_claim_state_t *state;
+    bool dirty;
 } pcg_claim_t;
 
 #include "constraints.inl"
@@ -502,31 +524,186 @@ static int pcg_claim_hit(ecs_world_t *w, const box_bvh_t *tree, pcg_claim_t *cla
     return q.first;
 }
 
-static void pcg_claims(ecs_world_t *w)
+static void pcg_claim_impact(ecs_vec_t *changed, const pcg_claim_state_t *state)
 {
-    ecs_vec_t active = pcg_entities(w, ecs_id(PcgOccupied));
-    for (int i = 0; i < ecs_vec_count(&active); i++) {
-        ecs_entity_t e = *ecs_vec_get_t(&active, ecs_entity_t, i);
-        if (!ecs_has(w, e, PcgClaim)) {
+    if (state->decision.result.width || state->decision.merged) {
+        *ecs_vec_append_t(NULL, changed, pcg_extent_t) = state->space;
+    }
+}
+
+static void pcg_claim_expire(ecs_world_t *w, pcg_changes_t *changes, ecs_vec_t *changed)
+{
+    int64_t frame = ecs_get_world_info(w)->frame_count_total;
+    ecs_vec_t expired;
+    ecs_vec_init_t(NULL, &expired, ecs_entity_t, 0);
+    ecs_map_iter_t it = ecs_map_iter(&changes->claims);
+    while (ecs_map_next(&it)) {
+        pcg_claim_state_t *state = ecs_map_ptr(&it);
+        if (state->frame != frame) {
+            pcg_claim_impact(changed, state);
+            *ecs_vec_append_t(NULL, &expired, ecs_entity_t) = ecs_map_key(&it);
+        }
+    }
+    for (int i = 0; i < ecs_vec_count(&expired); i++) {
+        ecs_entity_t e = *ecs_vec_get_t(&expired, ecs_entity_t, i);
+        ecs_map_remove_free(&changes->claims, e);
+        ecs_map_ensure(&changes->renewed, e);
+        if (ecs_is_alive(w, e)) {
             ecs_remove(w, e, PcgOccupied);
         }
     }
-    ecs_vec_fini_t(NULL, &active, ecs_entity_t);
-    ecs_vec_t v = pcg_entities(w, ecs_id(PcgClaim));
-    int n = ecs_vec_count(&v);
-    if (!n) {
-        return;
+    ecs_vec_fini_t(NULL, &expired, ecs_entity_t);
+}
+
+static bool pcg_claim_affected(const pcg_changes_t *changes, const ecs_vec_t *changed,
+    const pcg_claim_t *x)
+{
+    if (x->dirty) {
+        return true;
     }
-    pcg_claim_t *a = ecs_os_calloc_n(pcg_claim_t, n);
-    for (int i = 0; i < n; i++) {
-        ecs_entity_t e = *ecs_vec_get_t(&v, ecs_entity_t, i);
-        a[i] = (pcg_claim_t){ e, pcg_pose(w, e), *ecs_get(w, e, PcgClaim), { 0 }, 0, 0 };
-        for (ecs_entity_t p = ecs_get_parent(w, e); p; p = ecs_get_parent(w, p)) {
-            const PcgClaim *parent = ecs_get(w, p, PcgClaim);
-            a[i].tier += parent && parent->group == a[i].c.group;
+    float reach = x->state->reach;
+    const pcg_extent_t *boxes = ecs_vec_first(changed);
+    for (int i = 0; i < ecs_vec_count(changed); i++) {
+        if (boxes[i].type == x->c.group && pcg_overlaps(&boxes[i], x->pose, reach)) {
+            return true;
         }
     }
-    qsort(a, n, sizeof(*a), pcg_claim_order);
+    ecs_entity_t types[2];
+    int n = 0;
+    if (x->c.avoid & AvoidVolumes) {
+        types[n++] = ecs_id(PcgRegion);
+    }
+    if (x->c.avoid & AvoidStreets) {
+        types[n++] = ecs_id(TerrainArea);
+    }
+    return n && pcg_affected(changes, x->pose, reach, types, n);
+}
+
+static void pcg_claim_solve(ecs_world_t *w, box_bvh_t *tree, const ecs_vec_t *bounds,
+    pcg_claim_t *a, int i)
+{
+    pcg_claim_t *x = &a[i];
+    PcgClaim *c = &x->c;
+    pcg_claim_state_t *state = x->state;
+    x->result = (PcgClaimed){ c->size[0], c->size[1], 0 };
+    if (c->snap > 0) {
+        float best = c->snap;
+        for (int j = 0; j < i; j++) {
+            if (!a[j].result.width || a[j].c.group != c->group) {
+                continue;
+            }
+            pcg_pose_t q = pcg_local(x->pose, a[j].pose);
+            if (fabsf(q.x) < best && fabsf(q.z) < c->size[2] / 2 && fabsf(q.yaw) < 0.05f) {
+                best = fabsf(q.x);
+                x->slide = q.x + a[j].slide;
+            }
+        }
+    }
+    float snap = x->slide;
+    state->reach = fabsf(c->size[0]) * 0.5f + fabsf(c->size[2]) * 0.5f +
+        fabsf(c->pad[0]) + fabsf(snap) + c->slide + c->snap + 8 * c->grow + 0.002f;
+    bool won = c->force;
+    for (int step = 0; !won && step <= 2 * ceilf(c->slide / 0.05f); step++) {
+        x->slide = snap + (step % 2 ? -1 : 1) * fminf(c->slide, ((step + 1) / 2) * 0.05f);
+        if (c->avoid && !pcg_avoids(w, x, bounds)) {
+            continue;
+        }
+        int j = pcg_claim_hit(w, tree, a, i);
+        won = j == i;
+        if (!won) {
+            pcg_claim_t *b = a + j;
+            pcg_pose_t q = pcg_local(b->pose, x->pose);
+            float center = q.x + x->slide;
+            if (c->merge > 0 && b->c.merge > 0 && fabsf(q.y) < c->merge &&
+                fabsf(q.yaw) < 0.02f &&
+                fabsf(center - b->slide) < (b->result.width + x->result.width) / 2 + c->merge) {
+                float lo = fminf(b->slide - b->result.width / 2, center - x->result.width / 2);
+                float hi = fmaxf(b->slide + b->result.width / 2, center + x->result.width / 2);
+                b->result.width = hi - lo;
+                b->slide = (hi + lo) / 2;
+                state->decision.merged = b->e;
+                state->decision.merged_width = b->result.width;
+                state->decision.merged_slide = b->slide;
+                c->slide = 0;
+            }
+        }
+    }
+    if (!won) {
+        x->result.width = 0;
+        return;
+    }
+    ecs_entity_t host = ecs_get_parent(w, x->e);
+    while (host && (c->wrap || c->grow > 0) && !ecs_has(w, host, Shell)) {
+        host = ecs_get_parent(w, host);
+    }
+    const Shell *shell = host ? ecs_get(w, host, Shell) : NULL;
+    float limit = FLT_MAX;
+    if (shell && !shell->round && (c->wrap || c->grow > 0)) {
+        pcg_pose_t p = pcg_local(pcg_pose(w, host), x->pose);
+        for (int k = 0; k < ecs_vec_count(&shell->footprint); k++) {
+            PcgEdge edge = box_pcg_edge(&shell->footprint, k);
+            if (cosf(p.yaw - edge.yaw) > 0.99f) {
+                float u = (p.x - edge.start[0]) * cosf(edge.yaw) -
+                          (p.z - edge.start[2]) * sinf(edge.yaw) + x->slide;
+                limit = fminf(u, edge.length - u);
+                if (c->wrap && limit < x->result.width / 2) {
+                    x->result.wrap_width =
+                        fminf(x->result.width / 2, x->result.width / 2 - limit);
+                    x->result.width -= x->result.wrap_width;
+                    x->slide += (u > edge.length / 2 ? -1 : 1) * x->result.wrap_width / 2;
+                }
+            }
+        }
+    }
+    if (c->grow > 0) {
+        for (int k = 1; k < 16 && x->result.width + c->grow <= 2 * limit; k++) {
+            x->result.width += c->grow;
+            if (pcg_claim_hit(w, tree, a, i) != i) {
+                x->result.width -= c->grow;
+                break;
+            }
+        }
+        if (!c->force && x->result.width + 1e-5f < c->grow * c->grow_min) {
+            x->result.width = 0;
+        }
+    }
+}
+
+static void pcg_claims(ecs_world_t *w, pcg_changes_t *changes)
+{
+    ecs_vec_t changed;
+    ecs_vec_init_t(NULL, &changed, pcg_extent_t, 0);
+    ecs_vec_t v = pcg_entities(w, ecs_id(PcgClaim));
+    int n = ecs_vec_count(&v);
+    int64_t frame = ecs_get_world_info(w)->frame_count_total;
+    pcg_claim_t *a = n ? ecs_os_calloc_n(pcg_claim_t, n) : NULL;
+    for (int i = 0; i < n; i++) {
+        ecs_entity_t e = *ecs_vec_get_t(&v, ecs_entity_t, i);
+        pcg_claim_state_t *state = ecs_map_get_deref(&changes->claims, pcg_claim_state_t, e);
+        bool dirty = !state || pcg_dirty(changes, e);
+        if (!state) {
+            state = ecs_map_ensure_alloc_t(&changes->claims, pcg_claim_state_t, e);
+            *state = (pcg_claim_state_t){ 0 };
+        } else if (dirty) {
+            pcg_claim_impact(&changed, state);
+        }
+        const PcgClaim *c = ecs_get(w, e, PcgClaim);
+        if (dirty) {
+            state->pose = pcg_pose(w, e);
+            state->tier = 0;
+            for (ecs_entity_t p = ecs_get_parent(w, e); p; p = ecs_get_parent(w, p)) {
+                const PcgClaim *parent = ecs_get(w, p, PcgClaim);
+                state->tier += parent && parent->group == c->group;
+            }
+        }
+        state->frame = frame;
+        a[i] = (pcg_claim_t){ .e = e, .pose = state->pose, .c = *c,
+            .tier = state->tier, .state = state, .dirty = dirty };
+    }
+    pcg_claim_expire(w, changes, &changed);
+    if (n > 1) {
+        qsort(a, n, sizeof(*a), pcg_claim_order);
+    }
     ecs_vec_t bounds;
     ecs_vec_init_t(NULL, &bounds, pcg_shape_t, 0);
     int avoid = 0;
@@ -545,83 +722,39 @@ static void pcg_claims(ecs_world_t *w)
     for (int i = 0; i < n; i++) {
         pcg_claim_t *x = a + i;
         PcgClaim *c = &x->c;
-        x->result = (PcgClaimed){ c->size[0], c->size[1], 0 };
-        if (c->snap > 0) {
-            float best = c->snap;
-            for (int j = 0; j < i; j++) {
-                if (!a[j].result.width || a[j].c.group != c->group) {
-                    continue;
-                }
-                pcg_pose_t q = pcg_local(x->pose, a[j].pose);
-                if (fabsf(q.x) < best && fabsf(q.z) < c->size[2] / 2 && fabsf(q.yaw) < 0.05f) {
-                    best = fabsf(q.x);
-                    x->slide = q.x + a[j].slide;
-                }
-            }
+        pcg_claim_state_t *state = x->state;
+        state->index = i;
+        pcg_decision_t old = state->decision;
+        bool solve = pcg_claim_affected(changes, &changed, x);
+        if (solve) {
+            state->decision = (pcg_decision_t){ 0 };
+            pcg_claim_solve(w, &tree, &bounds, a, i);
+            state->decision.result = x->result;
+            state->decision.slide = x->slide;
+        } else {
+            x->result = old.result;
+            x->slide = old.slide;
         }
-        float snap = x->slide;
-        bool won = c->force;
-        for (int step = 0; !won && step <= 2 * ceilf(c->slide / 0.05f); step++) {
-            x->slide = snap + (step % 2 ? -1 : 1) * fminf(c->slide, ((step + 1) / 2) * 0.05f);
-            if (c->avoid && !pcg_avoids(w, x, &bounds)) {
-                continue;
-            }
-            int j = pcg_claim_hit(w, &tree, a, i);
-            won = j == i;
-            if (!won) {
-                pcg_claim_t *b = a + j;
-                pcg_pose_t q = pcg_local(b->pose, x->pose);
-                float center = q.x + x->slide;
-                if (c->merge > 0 && b->c.merge > 0 && fabsf(q.y) < c->merge &&
-                    fabsf(q.yaw) < 0.02f &&
-                    fabsf(center - b->slide) < (b->result.width + x->result.width) / 2 + c->merge) {
-                    float lo = fminf(b->slide - b->result.width / 2, center - x->result.width / 2);
-                    float hi = fmaxf(b->slide + b->result.width / 2, center + x->result.width / 2);
-                    b->result.width = hi - lo;
-                    b->slide = (hi + lo) / 2;
-                    c->slide = 0;
-                    pcg_claim_bounds(b, min, max);
-                    box_bvh_move(&tree, j, min, max);
-                }
-            }
+        pcg_decision_t *decision = &state->decision;
+        bool different = x->dirty || memcmp(&old, decision, sizeof(old));
+        if (different && !x->dirty && (old.result.width || old.merged)) {
+            *ecs_vec_append_t(NULL, &changed, pcg_extent_t) = state->space;
         }
-        if (!won) {
-            x->result.width = 0;
-            continue;
+        pcg_claim_t *occupied = x;
+        if (decision->merged) {
+            pcg_claim_state_t *target =
+                ecs_map_get_deref(&changes->claims, pcg_claim_state_t, decision->merged);
+            occupied = &a[target->index];
+            occupied->slide = decision->merged_slide;
+            occupied->result.width = decision->merged_width;
+            pcg_claim_bounds(occupied, min, max);
+            box_bvh_move(&tree, target->index, min, max);
         }
-        ecs_entity_t host = ecs_get_parent(w, x->e);
-        while (host && (c->wrap || c->grow > 0) && !ecs_has(w, host, Shell)) {
-            host = ecs_get_parent(w, host);
-        }
-        const Shell *shell = host ? ecs_get(w, host, Shell) : NULL;
-        float limit = FLT_MAX;
-        if (shell && !shell->round && (c->wrap || c->grow > 0)) {
-            pcg_pose_t p = pcg_local(pcg_pose(w, host), x->pose);
-            for (int k = 0; k < ecs_vec_count(&shell->footprint); k++) {
-                PcgEdge edge = box_pcg_edge(&shell->footprint, k);
-                if (cosf(p.yaw - edge.yaw) > 0.99f) {
-                    float u = (p.x - edge.start[0]) * cosf(edge.yaw) -
-                              (p.z - edge.start[2]) * sinf(edge.yaw) + x->slide;
-                    limit = fminf(u, edge.length - u);
-                    if (c->wrap && limit < x->result.width / 2) {
-                        x->result.wrap_width =
-                            fminf(x->result.width / 2, x->result.width / 2 - limit);
-                        x->result.width -= x->result.wrap_width;
-                        x->slide += (u > edge.length / 2 ? -1 : 1) * x->result.wrap_width / 2;
-                    }
-                }
-            }
-        }
-        if (c->grow > 0) {
-            for (int k = 1; k < 16 && x->result.width + c->grow <= 2 * limit; k++) {
-                x->result.width += c->grow;
-                if (pcg_claim_hit(w, &tree, a, i) != i) {
-                    x->result.width -= c->grow;
-                    break;
-                }
-            }
-            if (!c->force && x->result.width + 1e-5f < c->grow * c->grow_min) {
-                x->result.width = 0;
+        if (different && occupied->result.width) {
+            pcg_claim_bounds(occupied, min, max);
+            state->space = (pcg_extent_t){ occupied->e, c->group, min[0], min[2], max[0], max[2] };
+            if (!changes->full) {
+                pcg_claim_impact(&changed, state);
             }
         }
         if (x->result.width) {
@@ -634,21 +767,28 @@ static void pcg_claims(ecs_world_t *w)
         if (!ecs_is_alive(w, a[i].e)) {
             continue;
         }
+        const PcgOccupied *old = ecs_get(w, a[i].e, PcgOccupied);
         if (a[i].result.width > 0) {
             PcgOccupied space = { pcg_transform(a[i].pose, (pcg_pose_t){ .x = a[i].slide }),
                 a[i].result.width, a[i].result.height, a[i].c.size[2] };
-            const PcgOccupied *old = ecs_get(w, a[i].e, PcgOccupied);
-            if (!old || memcmp(old, &space, sizeof(space))) {
+            bool moved = !old || memcmp(old, &space, sizeof(space));
+            if (!moved && !a[i].dirty) {
+                continue;
+            }
+            ecs_map_ensure(&changes->renewed, a[i].e);
+            if (moved) {
                 ecs_set_ptr(w, a[i].e, PcgOccupied, &space);
             }
             pcg_emit_at(w, a[i].e, 1, a[i].c.emit, (pcg_pose_t){ .x = a[i].slide },
                 ecs_id(PcgClaimed), &a[i].result);
-        } else if (ecs_has(w, a[i].e, PcgOccupied)) {
+        } else if (old) {
+            ecs_map_ensure(&changes->renewed, a[i].e);
             ecs_remove(w, a[i].e, PcgOccupied);
         }
     }
     pcg_bounds_fini(&bounds);
     ecs_os_free(a);
+    ecs_vec_fini_t(NULL, &changed, pcg_extent_t);
     ecs_vec_fini_t(NULL, &v, ecs_entity_t);
 }
 
@@ -1030,7 +1170,8 @@ static void pcg_resolve(ecs_world_t *w, pcg_changes_t *changes)
         pcg_contacts(w, e, &rules, changes);
         ecs_vec_fini_t(NULL, &rules, ecs_entity_t);
     }
-    pcg_claims(w);
+    pcg_influence(w, changes);
+    pcg_claims(w, changes);
     pcg_attachments(w);
     for (int i = 0; i < ecs_vec_count(&areas); i++) {
         ecs_entity_t e = *ecs_vec_get_t(&areas, ecs_entity_t, i);

@@ -45,6 +45,8 @@
                     "cutout_retarget",
                     "cutout_hierarchy",
                     "local_model_edits",
+                    "claim_propagation",
+                    "claim_merge_replay",
                     "projected_mesh",
                     "divide_and_update",
                     "divide_rotated_parent",
