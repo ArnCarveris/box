@@ -14,9 +14,9 @@
 // draws without a surface the size of a pixel at their distance (cookie_pixel).
 #pragma once
 #include "cloud_shape.wgsl"
+#include "repeat_sampler.wgsl"
 
 @group(0) @binding(17) var cookie_texture: texture_2d_array<f32>;
-@group(0) @binding(18) var cookie_sampler: sampler;
 
 // Smallest ramp of the remap, which makes a softness of 0 a step at the threshold.
 const COOKIE_MIN_RAMP: f32 = 1e-5;
@@ -100,7 +100,7 @@ fn cookie_texel(uv: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
         i++;
     }
 
-    return textureSampleGrad(cookie_texture, cookie_sampler, at, code & 0xfu, dx * scale,
+    return textureSampleGrad(cookie_texture, repeat_sampler, at, code & 0xfu, dx * scale,
         dy * scale);
 }
 
@@ -115,7 +115,7 @@ fn cookie_fragment(world: vec3f) {
         let uv = cookie_uv(world, l);
         var t: vec4f;
         if (view.cookie_config.w <= 1u) {
-            t = textureSample(cookie_texture, cookie_sampler, uv, view.cookie_config.z & 0xfu);
+            t = textureSample(cookie_texture, repeat_sampler, uv, view.cookie_config.z & 0xfu);
         } else {
             let k = view.cookie.x;
             t = cookie_texel(uv, cookie_project(cookie_dx, l) * k,

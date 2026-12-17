@@ -1177,7 +1177,7 @@ fn water_spectrum_sample(xz: vec2f, dx: vec2f, dy: vec2f) -> WaterSpectrumSample
     let footprint = max(length(dx), length(dy)) * texels;
     for (var c = 0u; c < cascades; c++) {
         let inv = view.spectrum_b[c];
-        let t = textureSampleGrad(water_spectrum, cookie_sampler, p * inv, c, dx * inv,
+        let t = textureSampleGrad(water_spectrum, repeat_sampler, p * inv, c, dx * inv,
             dy * inv);
         o.slope += t.xy;
         o.height += t.z;

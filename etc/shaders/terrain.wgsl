@@ -22,6 +22,7 @@
 #include "include/mesh_shade.wgsl"
 #include "include/terrain_bake.wgsl"
 #include "include/grass_field.wgsl"
+#include "include/repeat_sampler.wgsl"
 #include "include/grass_wind.wgsl"
 #include "include/hex_tiling.wgsl"
 #ifdef BOX_TEXTURE_LAYERS
@@ -1012,18 +1013,7 @@ fn terrain_wind_band(u: vec2f, dir: vec2f) -> f32 {
     if (w.z == 0.0 || any(abs(w.xy - dir) > vec2f(1e-4))) {
         return wind_band(u, dir);
     }
-    let size = i32(TERRAIN_WIND_PERIOD * TERRAIN_WIND_TEXELS);
-    let t = u * TERRAIN_WIND_TEXELS - vec2f(0.5);
-    let f = floor(t);
-    let a = t - f;
-    let c = vec2i(f);
-    let c0 = ((c % size) + size) % size;
-    let c1 = (((c + 1) % size) + size) % size;
-    let v00 = textureLoad(terrain_wind, c0, 0).r;
-    let v10 = textureLoad(terrain_wind, vec2i(c1.x, c0.y), 0).r;
-    let v01 = textureLoad(terrain_wind, vec2i(c0.x, c1.y), 0).r;
-    let v11 = textureLoad(terrain_wind, c1, 0).r;
-    return mix(mix(v00, v10, a.x), mix(v01, v11, a.x), a.y);
+    return textureSampleLevel(terrain_wind, repeat_sampler, u / TERRAIN_WIND_PERIOD, 0.0).r;
 }
 
 // Brightness of the canopy of a grass far field at a local world x and z in the wave of the
