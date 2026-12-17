@@ -246,6 +246,8 @@
             {
                 "id": "Mesh3",
                 "testcases": [
+                    "reduce_two_sided",
+                    "preserve_channels",
                     "with_normals",
                     "derive_normals",
                     "no_indices",

@@ -1190,6 +1190,7 @@ static void box_key_mesh3(
     key->i[1] = (int32_t)(uint32_t)(hash >> 32);
     key->i[2] = ecs_vec_count(&v->vertices);
     key->i[3] = ecs_vec_count(&v->indices);
+    key->f[0] = (float)in->level;
 }
 
 /** Generate the mesh of a Mesh3.
@@ -1203,9 +1204,10 @@ static void box_gen_mesh3(
     const box_shape_key_t *key,
     box_mesh_t *mesh)
 {
-    (void)key;
-    box_mesh_gen_mesh3(mesh, in->value);
+    box_mesh_gen_mesh3(mesh, in->value, (int32_t)key->f[0]);
 }
+
+#include "mesh3.inl"
 
 /** Register one built-in shape.
  *
@@ -1281,7 +1283,7 @@ void box_geometry_shapes_init(
         });
     }
 
-    box_shape_builtin(world, ecs_id(Mesh3), box_key_mesh3, box_gen_mesh3, NULL, false);
+    box_mesh3_register(world);
     box_shape_builtin(world, ecs_id(NGon), box_key_ngon, box_gen_ngon, box_scale_ngon, false);
     box_shape_builtin(world, ecs_id(Sphere), box_key_sphere, box_gen_sphere,
         box_scale_sphere, true);

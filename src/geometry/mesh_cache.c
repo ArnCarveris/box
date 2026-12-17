@@ -402,7 +402,9 @@ uint32_t box_mesh_cache_acquire_surface(
     surface->asset_count = 0;
     cache->stats.acquired ++;
     box_mesh_entry_t *entry = box_mesh_cache_entry(cache, handle);
-    if (!value.courses && !entry->value && shape->desc.lod && shape->size > 0) {
+    if (!value.courses && !entry->value && shape->desc.lod && shape->size > 0 &&
+        (!shape->has_lod || shape->has_lod(value.ptr)))
+    {
         entry->value = ecs_os_malloc(shape->size);
         if (shape->value_copy) {
             shape->value_copy(entry->value, value.ptr);
@@ -681,11 +683,13 @@ uint32_t box_mesh_cache_lod(
     if (baked == entry->baked && (before->key_size != key_size ||
         ecs_os_memcmp(before->key, key.bytes, key_size)))
     {
+        int32_t count = before->mesh.index_count;
         result = box_mesh_cache_insert(cache, shape, &in,
             (box_mesh_key_t){&key, NULL}, baked ? &surface : NULL);
+        int32_t reduced = box_mesh_cache_entry(cache, result)->mesh.index_count;
         if (result == handle) {
             box_mesh_cache_release(cache, result);
-        } else if (baked && !box_mesh_cache_entry(cache, result)->mesh.index_count) {
+        } else if ((baked && !reduced) || (shape->desc.lod_pixels > 0 && reduced >= count)) {
             box_mesh_cache_release(cache, result);
             result = previous;
         }

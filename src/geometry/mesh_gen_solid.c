@@ -732,7 +732,8 @@ void box_mesh_gen_bevel(
 
 void box_mesh_gen_mesh3(
     box_mesh_t *mesh,
-    const Mesh3 *src)
+    const Mesh3 *src,
+    int32_t level)
 {
     int32_t count = ecs_vec_count(&src->vertices);
     const vec3 *positions = ecs_vec_first(&src->vertices);
@@ -789,6 +790,10 @@ void box_mesh_gen_mesh3(
     }
 
     if (!normals) {
+        if (level) {
+            box_mesh_reduce_faces(mesh, positions, level);
+        }
+
         box_mesh_facet(mesh);
     }
 }

@@ -346,6 +346,8 @@ typedef struct box_mesh_reduce_params_t {
     const void *ctx;
     float (*overlap)(const void *, int32_t, int32_t);
     float min_overlap;
+    bool simplify_boundary;
+    bool *paired;
 } box_mesh_reduce_params_t;
 
 int32_t box_mesh_reduce(
@@ -358,7 +360,8 @@ int32_t box_mesh_reduce(
  */
 void box_mesh_gen_mesh3(
     box_mesh_t *mesh,
-    const Mesh3 *src);
+    const Mesh3 *src,
+    int32_t level);
 
 #ifdef __cplusplus
 }

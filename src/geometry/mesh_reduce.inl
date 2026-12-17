@@ -17,6 +17,7 @@ typedef struct mesh_reduce_t {
     double (*q)[10];
     ecs_vec_t *faces;
     bool *locked;
+    int32_t *border;
     bool *dead;
     bool *gone;
     int32_t *stamp;
@@ -59,7 +60,8 @@ static void box_mesh_reduce_push(
     int32_t from,
     int32_t to)
 {
-    if (r->locked[from] || r->dead[from] || r->dead[to] ||
+    if (from == to || r->locked[from] || r->dead[from] || r->dead[to] ||
+        (r->border && r->border[from] && !r->border[to]) ||
         glm_vec3_distance2(r->v[from].position, r->v[to].position) > r->longest ||
         (r->params->overlap && r->params->overlap(r->params->ctx, from, to) <
             r->params->min_overlap))
@@ -202,6 +204,16 @@ static bool box_mesh_reduce_valid(
         result = la > 1e-12f && glm_vec3_dot(before, after) > 0.3f * lb * la;
     }
 
+    if (r->border) {
+        if (r->border[e->from] && r->border[e->to]) {
+            return result && shared == 1 && common == 1 && (na > 2 || nb > 2);
+        }
+
+        if (na == 3 && nb == 3) {
+            return false;
+        }
+    }
+
     return result && shared == 2 && common == 2;
 }
 
@@ -243,6 +255,26 @@ static void box_mesh_reduce_collapse(
     }
 }
 
+static void box_mesh_reduce_border(
+    mesh_reduce_t *r,
+    uint32_t a,
+    uint32_t b,
+    int32_t t)
+{
+    const uint32_t *tri = &r->tris[t * 3];
+    uint32_t c = tri[0] ^ tri[1] ^ tri[2] ^ a ^ b;
+    vec3 edge, other, normal, plane;
+    glm_vec3_sub(r->v[b].position, r->v[a].position, edge);
+    glm_vec3_sub(r->v[c].position, r->v[a].position, other);
+    glm_vec3_cross(edge, other, normal);
+    glm_vec3_crossn(normal, edge, plane);
+    double d = -glm_vec3_dot(plane, r->v[a].position);
+    box_mesh_quadric_add(r->q[a], plane, d);
+    box_mesh_quadric_add(r->q[b], plane, d);
+    r->border[a] ++;
+    r->border[b] ++;
+}
+
 static void box_mesh_reduce_init(
     mesh_reduce_t *r)
 {
@@ -264,7 +296,16 @@ static void box_mesh_reduce_init(
         for (k = 0; k < 3; k ++) {
             uint32_t a = c[k], b = c[(k + 1) % 3];
             uint64_t key = a < b ? ((uint64_t)a << 32) | b : ((uint64_t)b << 32) | a;
-            (*ecs_map_ensure(&edges, key)) ++;
+            ecs_map_val_t *value = ecs_map_ensure(&edges, key);
+            if (!*value) {
+                *value = (uint64_t)t << 32;
+            } else if (r->params->paired &&
+                r->params->paired[*value >> 32] != r->params->paired[t])
+            {
+                r->locked[a] = r->locked[b] = true;
+            }
+
+            (*value) ++;
             *ecs_vec_append_t(NULL, &r->faces[a], int32_t) = t;
             if (len > 1e-12f) {
                 box_mesh_quadric_add(r->q[a], n, d);
@@ -275,13 +316,23 @@ static void box_mesh_reduce_init(
     ecs_map_iter_t it = ecs_map_iter(&edges);
     while (ecs_map_next(&it)) {
         uint64_t key = ecs_map_key(&it);
-        if (ecs_map_value(&it) != 2) {
-            r->locked[key >> 32] = true;
-            r->locked[key & 0xFFFFFFFF] = true;
+        uint64_t value = ecs_map_value(&it);
+        uint32_t a = (uint32_t)(key >> 32), b = (uint32_t)key;
+        if (r->border && (uint32_t)value == 1) {
+            box_mesh_reduce_border(r, a, b, (int32_t)(value >> 32));
+        } else if ((uint32_t)value != 2) {
+            r->locked[a] = r->locked[b] = true;
         }
     }
 
     ecs_map_fini(&edges);
+    if (r->border) {
+        for (int32_t i = 0; i < r->vertex_count; i ++) {
+            if (r->border[i] && r->border[i] != 2) {
+                r->locked[i] = true;
+            }
+        }
+    }
 }
 
 int32_t box_mesh_reduce(
@@ -305,6 +356,10 @@ int32_t box_mesh_reduce(
     r.q = ecs_os_calloc(ECS_SIZEOF(double[10]) * r.vertex_count);
     r.faces = ecs_os_calloc_n(ecs_vec_t, r.vertex_count);
     r.locked = ecs_os_calloc_n(bool, r.vertex_count);
+    if (params->simplify_boundary) {
+        r.border = ecs_os_calloc_n(int32_t, r.vertex_count);
+    }
+
     r.dead = ecs_os_calloc_n(bool, r.vertex_count);
     r.stamp = ecs_os_calloc_n(int32_t, r.vertex_count);
     r.gone = ecs_os_calloc_n(bool, r.tri_count);
@@ -330,6 +385,10 @@ int32_t box_mesh_reduce(
     int32_t written = 0;
     for (i = 0; i < r.tri_count; i ++) {
         if (!r.gone[i]) {
+            if (params->paired) {
+                params->paired[written / 3] = params->paired[i];
+            }
+
             for (k = 0; k < 3; k ++) {
                 r.tris[written ++] = r.tris[3 * i + k];
             }
@@ -344,9 +403,77 @@ int32_t box_mesh_reduce(
     ecs_os_free(r.q);
     ecs_os_free(r.faces);
     ecs_os_free(r.locked);
+    ecs_os_free(r.border);
     ecs_os_free(r.dead);
     ecs_os_free(r.stamp);
     ecs_os_free(r.gone);
 
     return written;
+}
+
+static void box_mesh_reduce_faces(
+    box_mesh_t *mesh,
+    const vec3 *positions,
+    int32_t level)
+{
+    int32_t total = mesh->index_count;
+    if (total < 12) {
+        return;
+    }
+
+    box_mesh_bounds(mesh);
+    float diameter = glm_vec3_distance(mesh->min, mesh->max);
+    if (!(diameter > 0.0f) || !isfinite(diameter)) {
+        return;
+    }
+
+    for (int32_t i = 0; i < mesh->vertex_count; i ++) {
+        float *p = mesh->vertices[i].position;
+        glm_vec3_sub(p, mesh->min, p);
+        glm_vec3_scale(p, 1.0f / diameter, p);
+    }
+
+    bool *paired = ecs_os_calloc_n(bool, total / 3);
+    uint32_t *indices = mesh->indices;
+    ecs_map_t edges;
+    ecs_map_init(&edges, NULL);
+    int32_t count = 0;
+    for (int32_t i = 0; i < total; i += 3) {
+        const uint32_t *tri = indices + i;
+        int32_t k = tri[0] < tri[1] ? 0 : 1;
+        k = tri[k] < tri[2] ? k : 2;
+        uint32_t a = tri[k], b = tri[(k + 1) % 3], c = tri[(k + 2) % 3];
+        const ecs_map_val_t *other = ecs_map_get(&edges, (uint64_t)a << 32 | c);
+        if (other && indices[*other + 2] == b && !paired[*other / 3]) {
+            paired[*other / 3] = true;
+        } else {
+            *ecs_map_ensure(&edges, (uint64_t)a << 32 | b) = (uint64_t)count;
+            indices[count ++] = a;
+            indices[count ++] = b;
+            indices[count ++] = c;
+        }
+    }
+
+    ecs_map_fini(&edges);
+    int32_t reduced = box_mesh_reduce(&(box_mesh_reduce_params_t){
+        .vertices = mesh->vertices, .vertex_count = mesh->vertex_count,
+        .indices = indices, .index_count = count,
+        .error = ldexpf(1.0f, level - 7), .longest = 1.0f,
+        .simplify_boundary = true, .paired = paired
+    });
+
+    for (int32_t i = 0; i < mesh->vertex_count; i ++) {
+        ecs_os_memcpy_t(mesh->vertices[i].position, positions[i], vec3);
+    }
+
+    mesh->index_count = reduced;
+    for (int32_t i = 0; i < reduced; i += 3) {
+        if (paired[i / 3]) {
+            indices[mesh->index_count ++] = indices[i + 2];
+            indices[mesh->index_count ++] = indices[i + 1];
+            indices[mesh->index_count ++] = indices[i];
+        }
+    }
+
+    ecs_os_free(paired);
 }
