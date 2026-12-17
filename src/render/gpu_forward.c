@@ -1032,7 +1032,12 @@ void box_gpu_draw_prewarm(
             ((uint64_t)outline << 63);
         bool transmissive = m->features & BOX_RENDER_FEATURE_TRANSMISSIVE;
         bool water = m->features & BOX_RENDER_FEATURE_WATER;
-        if (ecs_map_get(&gpu->forward_prewarmed, key) || !box_gpu_shader_get(gpu, m->shader)) {
+        if (ecs_map_get(&gpu->forward_prewarmed, key)) {
+            continue;
+        }
+
+        WGPUShaderModule shader = box_gpu_shader_get(gpu, m->shader);
+        if (!shader) {
             continue;
         }
 
@@ -1053,17 +1058,30 @@ void box_gpu_draw_prewarm(
             .water = water
         };
         box_gpu_forward_pipeline(gpu, format, &b, false);
-        if (outline) {
+        WGPUShaderModule depth = box_gpu_shader_get(gpu, m->depth);
+        box_gpu_layout_use_t use = {0};
+        if (outline && box_gpu_shader_use(gpu, depth,
+            (WGPUStringView){ "fs_mask", WGPU_STRLEN }, &use))
+        {
             box_gpu_outline_pipeline(gpu, &b, false);
             box_gpu_outline_pipeline(gpu, &b, true);
         }
 
         if (b.blend == Opaque) {
-            box_gpu_forward_pipeline_pooled(gpu, format, &b, prepass);
+            if (box_gpu_shader_use(gpu, shader, (WGPUStringView){ "vs_pool", WGPU_STRLEN },
+                &use))
+            {
+                box_gpu_forward_pipeline_pooled(gpu, format, &b, prepass);
+            }
+
             if (prepass) {
                 box_gpu_forward_pipeline(gpu, format, &b, true);
                 box_gpu_prepass_pipeline(gpu, &b, WGPUTextureFormat_Undefined);
-                box_gpu_prepass_pipeline_pooled(gpu, &b, WGPUTextureFormat_Undefined);
+                if (box_gpu_shader_use(gpu, depth,
+                    (WGPUStringView){ "vs_depth_pool", WGPU_STRLEN }, &use))
+                {
+                    box_gpu_prepass_pipeline_pooled(gpu, &b, WGPUTextureFormat_Undefined);
+                }
             }
         }
     }
