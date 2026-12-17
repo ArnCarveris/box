@@ -56,6 +56,7 @@
                     "divide_and_update",
                     "divide_long_rotated_path",
                     "divide_within_mask",
+                    "divide_closed_mask",
                     "divide_rotated_parent",
                     "nested_templates",
                     "link_clearance",

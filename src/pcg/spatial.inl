@@ -1004,46 +1004,7 @@ static void pcg_path_put(box_pcg_eval_t *ev,
     }
 }
 
-static void pcg_path_range(const double *bounds, const pcg_sections_t *sections,
-    const PcgAlong *c, pcg_pose_t base, float step, int *begin, int *end)
-{
-    const box_path_arc_t *arc = sections->arc;
-    if (arc->closed || c->mode == AlongPoints || !(step > 0) || *end < 32) {
-        return;
-    }
-    float width = fabsf(sections->width);
-    for (int i = 0; i < sections->count; i ++) {
-        width = fmaxf(width, fabsf(sections->points[i].width));
-    }
-    float reach = fabsf(c->inset) + width * 0.5f + fmaxf(fabsf(c->offset.min), fabsf(c->offset.max));
-    float cs = cosf(base.yaw), sn = sinf(base.yaw);
-    int first = arc->count, last = -1;
-    for (int i = 0; i < arc->count; i ++) {
-        int outside = 15;
-        for (int j = 0; j < 4 && outside; j ++) {
-            const float *p = arc->cubics[i][j];
-            float x = base.x + cs * p[0] + sn * p[2];
-            float z = base.z - sn * p[0] + cs * p[2];
-            float r = reach + 0.001f + 32 * FLT_EPSILON *
-                (fabsf(base.x) + fabsf(base.z) + fabsf(p[0]) + fabsf(p[2]) + reach);
-            outside &= (x + r < bounds[0]) | ((z + r < bounds[1]) << 1) |
-                ((x - r > bounds[2]) << 2) | ((z - r > bounds[3]) << 3);
-        }
-        if (!outside) {
-            if (last < 0) {
-                first = i;
-            }
-            last = i;
-        }
-    }
-    if (last < 0) {
-        *end = -1;
-        return;
-    }
-    float pad = 2 + fmaxf(fabsf(c->jitter.min), fabsf(c->jitter.max));
-    *begin = (int)fmaxf(0, floorf(arc->anchors[first] / step - pad));
-    *end = (int)fminf(*end, ceilf(arc->anchors[last + 1] / step + pad));
-}
+#include "path_ranges.inl"
 
 bool box_pcg_path_items(box_pcg_eval_t *ev, const box_pcg_prod_t *prod, const box_pcg_elem_t *elem)
 {
@@ -1086,37 +1047,39 @@ bool box_pcg_path_items(box_pcg_eval_t *ev, const box_pcg_prod_t *prod, const bo
                       1, BOX_PCG_MAX_CANDIDATES);
     float step = arc->total / n;
     bool sides = c->offset.min || c->offset.max || c->caps;
-    int begin = 0, end_index = n;
-    pcg_path_range(bounds, &sections, c, base, step, &begin, &end_index);
-    for (int i = begin; i <= end_index && i < BOX_PCG_MAX_CANDIDATES; i++) {
-        if (i == n && (arc->closed || c->mode == AlongSpacing)) {
-            break;
-        }
-        float d = c->mode == AlongPoints ? arc->anchors[i]
-                                         : (i + (c->mode == AlongSpacing ? 0.5f : 0)) * step;
-        for (int side = 0; side < 1 + sides; side++) {
-            uint64_t id = box_pcg_hash(elem->id, prod->index, i * 2 + side);
-            int seed = (int)(id & 0x7fffffff);
-            if (box_pcg_rand(seed, 1) >= c->chance) {
-                continue;
+    pcg_path_ranges_t ranges = { .limit = n, .step = step };
+    pcg_path_ranges(bounds, &sections, c, base, &ranges);
+    for (int k = 0; k < ranges.count; k++) {
+        for (int i = ranges.first[k]; i <= ranges.last[k] && i < BOX_PCG_MAX_CANDIDATES; i++) {
+            if (i == n && (arc->closed || c->mode == AlongSpacing)) {
+                break;
             }
-            float station = d;
-            if (c->jitter.max) {
-                station +=
-                    (glm_lerp(c->jitter.min, c->jitter.max, box_pcg_rand(seed, 2)) - 0.5f) * step;
+            float d = c->mode == AlongPoints ? arc->anchors[i]
+                                             : (i + (c->mode == AlongSpacing ? 0.5f : 0)) * step;
+            for (int side = 0; side < 1 + sides; side++) {
+                uint64_t id = box_pcg_hash(elem->id, prod->index, i * 2 + side);
+                int seed = (int)(id & 0x7fffffff);
+                if (box_pcg_rand(seed, 1) >= c->chance) {
+                    continue;
+                }
+                float station = d;
+                if (c->jitter.max) {
+                    station +=
+                        (glm_lerp(c->jitter.min, c->jitter.max, box_pcg_rand(seed, 2)) - 0.5f) * step;
+                }
+                PcgSection a = pcg_section_at(&sections, station), b;
+                float off = c->inset + (sides ? (a.width / 2 + glm_lerp(c->offset.min, c->offset.max,
+                                                                   box_pcg_rand(seed, 3))) *
+                                                    (side ? -1 : 1)
+                                              : 0);
+                bool segment = i < n && pcg_target(c->segment);
+                if (segment) {
+                    b = pcg_section_at(&sections,
+                        c->mode == AlongPoints ? arc->anchors[i + 1] : fminf(arc->total, d + step));
+                }
+                pcg_path_put(
+                    ev, prod, elem, c, base, a, segment ? &b : NULL, i, id, off, 0, false, sides);
             }
-            PcgSection a = pcg_section_at(&sections, station), b;
-            float off = c->inset + (sides ? (a.width / 2 + glm_lerp(c->offset.min, c->offset.max,
-                                                               box_pcg_rand(seed, 3))) *
-                                                (side ? -1 : 1)
-                                          : 0);
-            bool segment = i < n && pcg_target(c->segment);
-            if (segment) {
-                b = pcg_section_at(&sections,
-                    c->mode == AlongPoints ? arc->anchors[i + 1] : fminf(arc->total, d + step));
-            }
-            pcg_path_put(
-                ev, prod, elem, c, base, a, segment ? &b : NULL, i, id, off, 0, false, sides);
         }
     }
     if (prod->joint) {
