@@ -104,6 +104,40 @@ void box_pcg_world_init(
     ecs_map_init(&pw->copy_hashes, NULL);
 }
 
+void box_pcg_world_areas_clear(
+    box_pcg_world_t *pw)
+{
+    box_pcg_area_t **areas = ecs_vec_first_t(&pw->areas, box_pcg_area_t*);
+    int32_t i;
+    for (i = 0; i < ecs_vec_count(&pw->areas); i ++) {
+        areas[i]->pw = NULL;
+    }
+
+    ecs_vec_clear(&pw->areas);
+}
+
+void box_pcg_world_area_add(
+    box_pcg_world_t *pw,
+    box_pcg_area_t *a)
+{
+    a->pw = pw;
+    *ecs_vec_append_t(NULL, &pw->areas, box_pcg_area_t*) = a;
+}
+
+void box_pcg_world_area_remove(
+    box_pcg_area_t *a)
+{
+    box_pcg_world_t *pw = a->pw;
+    int32_t i, count = pw ? ecs_vec_count(&pw->areas) : 0;
+    box_pcg_area_t **areas = pw ? ecs_vec_first_t(&pw->areas, box_pcg_area_t*) : NULL;
+    for (i = 0; i < count && areas[i] != a; i ++) { }
+    if (i < count) {
+        ecs_vec_remove_t(&pw->areas, box_pcg_area_t*, i);
+    }
+
+    a->pw = NULL;
+}
+
 /** Free the shapes of the kinds.
  *
  * @param pw The relations
@@ -172,6 +206,7 @@ void box_pcg_world_fini(
     box_pcg_kinds_fini(pw);
     box_pcg_hand_clear(pw);
     box_pcg_place_world_fini(pw);
+    box_pcg_world_areas_clear(pw);
     ecs_map_fini(&pw->observers);
     ecs_map_fini(&pw->hand);
     ecs_map_fini(&pw->buckets);

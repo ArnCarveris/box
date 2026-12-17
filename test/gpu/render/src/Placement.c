@@ -19,6 +19,7 @@
 #include "terrain.h"
 #include "gpu_probes.h"
 #include "place.h"
+#include "place_area.h"
 #include "modifier.h"
 
 /** Seconds of a frame */
@@ -1271,6 +1272,44 @@ void Placement_pick_view(void) {
     test_assert(ecs_is_alive(world, promoted));
     test_uint(ecs_get_parent(world, promoted), area);
     test_assert(ecs_has_pair(world, promoted, EcsIsA, ecs_lookup(world, "PlRock")));
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}
+
+void Placement_pick_deleted_area(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = pl_world(&terrain);
+    char *path = box_app_locate("test/assets/pcg/looks.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+    ecs_entity_t area = pl_area(world, terrain, "PlRocks", 160);
+    ecs_entity_t ignore = ecs_new(world), hit_area = 0;
+    uint64_t id = 0;
+    double origin[3] = {0, 200, 0};
+    float down[3] = {0, -1, 0};
+    int32_t x, z;
+    pl_settle(world, area);
+    for (x = 20; x < 44 && !hit_area; x ++) {
+        for (z = 20; z < 44 && !hit_area; z ++) {
+            origin[0] = x;
+            origin[2] = z;
+            box_pcg_pick_instance(world, origin, down, 1000, &hit_area, &id, NULL);
+        }
+    }
+
+    test_uint(hit_area, area);
+    test_int(ecs_vec_count(&box_pcg_world_get(world)->areas), 1);
+    ecs_delete(world, area);
+    test_int(ecs_vec_count(&box_pcg_world_get(world)->areas), 0);
+    test_bool(box_pcg_pick_instance(world, origin, down, 1000, &hit_area, &id, NULL), false);
+    test_uint(hit_area, 0);
+    test_uint(id, 0);
+    test_bool(box_pcg_pick_instance_except(world, origin, down, 1000, ignore, &hit_area, &id,
+        NULL), false);
+    test_uint(hit_area, 0);
+    ecs_progress(world, PL_DELTA);
+    test_bool(box_pcg_pick_instance(world, origin, down, 1000, &hit_area, &id, NULL), false);
     pl_expect_no_errors(world);
     ecs_fini(world);
 }

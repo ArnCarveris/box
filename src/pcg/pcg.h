@@ -445,6 +445,7 @@ typedef struct box_pcg_object_t {
 /** The runtime of a pcg.Area */
 typedef struct box_pcg_area_t {
     ecs_entity_t entity;       /**< The area entity */
+    struct box_pcg_world_t *pw;
     ecs_map_t chunks;          /**< Key to box_pcg_chunk_t* */
     ecs_map_t owners;          /**< Instance entity to the key of the chunk that holds it */
     ecs_vec_t queue;           /**< int64_t keys of the chunks waiting for an evaluation */
@@ -1341,6 +1342,16 @@ void box_pcg_eval_fini(
  */
 void box_pcg_world_init(
     box_pcg_world_t *pw);
+
+void box_pcg_world_areas_clear(
+    box_pcg_world_t *pw);
+
+void box_pcg_world_area_add(
+    box_pcg_world_t *pw,
+    box_pcg_area_t *a);
+
+void box_pcg_world_area_remove(
+    box_pcg_area_t *a);
 
 /** Free the relations of the areas, deleting the observers of the kinds when world is alive.
  *

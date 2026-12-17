@@ -174,6 +174,7 @@ static void box_pcg_area_free(
     box_pcg_area_t *a,
     bool deleting)
 {
+    box_pcg_world_area_remove(a);
     box_pcg_chunks_clear(world, a, deleting);
     box_pcg_place_free(deleting ? NULL : world, a);
     box_pcg_layout_free(deleting ? NULL : world, a);
@@ -1143,14 +1144,14 @@ static void BoxPcgUpdate(
         count * ECS_SIZEOF(ecs_entity_t));
     pw->epoch += box_terrain_watch_take(world, &pw->anchors) || placed != pw->placed;
     pw->placed = placed;
-    ecs_vec_clear(&pw->areas);
+    box_pcg_world_areas_clear(pw);
     const ecs_entity_t *ents = ecs_vec_first_t(&entities, ecs_entity_t);
     bool *valid = NULL;
     for (i = 0; i < count; i ++) {
         box_pcg_area_t *a = box_pcg_area_get(world, ents[i]);
         box_pcg_area_compile(world, ecs_get(world, ents[i], PcgArea), a, pw->revision);
         a->cached = 0;
-        *ecs_vec_append_t(NULL, &pw->areas, box_pcg_area_t*) = a;
+        box_pcg_world_area_add(pw, a);
     }
 
     box_pcg_world_update(world, pw);

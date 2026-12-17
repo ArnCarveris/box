@@ -1977,6 +1977,7 @@
                     "placed_shadows_lod",
                     "pooled_draws",
                     "pick_view",
+                    "pick_deleted_area",
                     "placed_follow_prefab",
                     "static_meshes_visual",
                     "scatter_lowered",
