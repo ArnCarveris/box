@@ -375,6 +375,7 @@
                     "long_path_window",
                     "river_point_width",
                     "river_strip",
+                    "river_straight_spans",
                     "stack_order",
                     "dirty_tiles",
                     "target_resolution",

@@ -128,6 +128,32 @@ static void pcg_water_strip(Mesh3 *mesh, const pcg_water_row_t *rows, int count,
     }
 }
 
+static int pcg_water_linear_end(const pcg_sections_t *sections, const TerrainWater *water,
+    int knot, int steps)
+{
+    const box_path_arc_t *arc = sections->arc;
+    const vec3 *c = arc->cubics[knot - 1];
+    if (!(arc->total > 0) || (sections->count && water->section != SectionUniform) ||
+        (water->target == TargetPath && c[0][1] != c[3][1]) || !pcg_linear_segment(c)) {
+        return 0;
+    }
+
+    float end = arc->anchors[knot];
+    int next = (int)ceilf((end / arc->total) * steps);
+    while (next > 0 && arc->total * (next - 1) / steps >= end) {
+        next--;
+    }
+    if (knot < arc->count) {
+        const vec3 *b = arc->cubics[knot];
+        float x = c[3][0] - c[0][0], z = c[3][2] - c[0][2];
+        float dx = b[1][0] - b[0][0], dz = b[1][2] - b[0][2];
+        if (x * dz != z * dx || x * dx + z * dz <= 0) {
+            next--;
+        }
+    }
+    return next;
+}
+
 static void pcg_water_mesh(
     ecs_world_t *w, ecs_entity_t shape, const TerrainWater *t, Mesh3 *m, int stride, float y)
 {
@@ -150,6 +176,10 @@ static void pcg_water_mesh(
                     knot++;
                 }
                 sample++;
+            }
+            if (station == arc->anchors[knot - 1]) {
+                int end = pcg_water_linear_end(&sections, t, knot, steps);
+                sample = sample > end ? sample : end;
             }
             PcgSection s = pcg_section_at(&sections, station);
             float size = pcg_water_width(t, width, s.width);
