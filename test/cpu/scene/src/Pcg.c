@@ -1907,3 +1907,39 @@ void Pcg_nested_clear_changes(void) {
     test_assert(ecs_has_id(world, off, EcsDisabled));
     ecs_fini(world);
 }
+
+void Pcg_divide_long_rotated_path(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, "long",
+        "using box.world\nusing box.geometry\nusing box.transform\n"
+        "template LineBand : pcg.Span {}\n"
+        "template Pillar : pcg.Socket {}\n"
+        "pcg.Rule Repeat { pcg.Along: {mode: AlongDivide, spacing: 1,"
+        " items: [{Pillar, 0, 1}]} }\n"
+        "block { Position: {-35, 0, 5}; Rotation: {0, 1.5707963, 0}\n"
+        " LineBand band(width: 1) {\n"
+        "  Path3D: {start: {-64, 0, 0}, segments: [{kind: Line, end: {-32, 0, 0}},"
+        " {kind: Line, end: {0, 0, 0}}, {kind: Line, end: {32, 0, 0}},"
+        " {kind: Line, end: {64, 0, 0}}]}\n"
+        "  pcg.Area: {rule: Repeat}\n }\n}\n", NULL), 0);
+    for (int i = 0; i < 16; i ++) {
+        ecs_progress(world, 0);
+    }
+    ecs_entity_t pillar = ecs_lookup(world, "Pillar");
+    test_int(ecs_count_id(world, pillar), 129);
+    bool seen[129] = {0};
+    ecs_iter_t it = ecs_each_id(world, pillar);
+    while (ecs_each_next(&it)) {
+        for (int i = 0; i < it.count; i ++) {
+            const Position *p = ecs_get(world, it.entities[i], Position);
+            const PcgSocket *socket = ecs_get_id(world, it.entities[i], pillar);
+            test_assert(socket->index >= 0 && socket->index <= 128);
+            test_assert(!seen[socket->index]);
+            seen[socket->index] = true;
+            test_assert(fabs(p->x - (socket->index - 64)) < 0.001);
+            test_assert(fabs(p->z) < 0.001);
+        }
+    }
+    ecs_fini(world);
+}
