@@ -192,6 +192,7 @@ typedef struct box_gpu_terrain_page_t {
 /** A read back of the pages the fragments of a view wanted of a material cache, with the
  * windows the bits of its pages were relative to */
 typedef struct box_gpu_terrain_feedback_t {
+    float bias;
     box_gpu_readback_t copy;        /**< The copy of the wanted pages */
     int32_t origins[BOX_GPU_TERRAIN_CACHE_LEVELS][2]; /**< Window of each level */
     int32_t levels;                 /**< Levels */
@@ -232,6 +233,7 @@ typedef struct box_gpu_terrain_cache_t {
     box_gpu_terrain_feedback_t feedbacks[BOX_GPU_TERRAIN_FEEDBACKS]; /**< Read backs of it */
     int32_t *requested;     /**< Level, column and row of each page the last read back wanted */
     int32_t requested_count; /**< Pages in requested */
+    float requested_bias;
     int32_t requested_size; /**< Pages requested holds */
     uint32_t epoch;         /**< Starts of the cache, a read back of another start is dropped */
     WGPUBuffer slots;       /**< Instance slots of the tiles the feedback pass draws */

@@ -59,6 +59,7 @@ void box_gpu_terrain_feedback_read(
         goto done;
     }
 
+    c->requested_bias = latest->bias;
     c->requested_count = 0;
     for (w = 0; w < BOX_GPU_TERRAIN_FEEDBACK_WORDS; w ++) {
         for (b = 0; b < 32 && (bits[w] >> b); b ++) {
@@ -225,6 +226,7 @@ static void box_gpu_terrain_feedback_record(
     box_gpu_readback_copied(&f->copy, bytes, packet->frame);
     ecs_os_memcpy(f->origins, c->origins, ECS_SIZEOF(c->origins));
     f->levels = c->levels;
+    f->bias = c->bias;
     f->epoch = c->epoch;
 done:
     return;

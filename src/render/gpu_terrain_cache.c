@@ -327,6 +327,7 @@ static void box_gpu_terrain_cache_clear(
     c->free_count = 0;
     c->levels = 0;
     c->bias = 0.0f;
+    c->requested_bias = 0.0f;
     c->dirty = 0;
     ecs_map_clear(&c->lookup);
     ecs_os_free(c->drawn);
@@ -1378,9 +1379,6 @@ static int box_gpu_terrain_want_order(
  * those the camera can see the tiles under BOX_GPU_TERRAIN_AHEAD levels coarser than the
  * footprint, which show where the fragments did not tell yet, with the coarsest levels.
  *
- * The bias of the level of the footprint steps up while the pool cannot hold them and back down
- * while it holds them twice.
- *
  * @param w The wants, with the camera
  * @param c The cache
  * @param bounds Corners of the tiles
@@ -1412,10 +1410,13 @@ static void box_gpu_terrain_cache_wants(
 
     ecs_vec_set_count_t(NULL, &w->pages, box_gpu_terrain_want_page_t, count);
     int32_t limit = box_gpu_terrain_pool_limit(c->codec);
-    if (count > limit) {
-        c->bias += BOX_GPU_TERRAIN_BIAS_STEP;
-    } else if (c->bias > 0.0f && count * 2 < limit) {
-        c->bias -= BOX_GPU_TERRAIN_BIAS_STEP;
+    if (c->requested_bias == c->bias) {
+        int32_t child_pages = count * 4;
+        if (count > limit && c->bias < (float)(c->levels - 1)) {
+            c->bias += BOX_GPU_TERRAIN_BIAS_STEP;
+        } else if (c->bias > 0.0f && child_pages < limit) {
+            c->bias -= BOX_GPU_TERRAIN_BIAS_STEP;
+        }
     }
 }
 
