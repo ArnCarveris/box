@@ -614,3 +614,77 @@ void TerrainModifier_river_point_width(void) {
 
     ecs_fini(world);
 }
+
+void TerrainModifier_bend_updates(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Position, {0, 20, 0});
+    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
+    ecs_add_id(world, camera, WorldFocus);
+    ecs_entity_t view = ecs_new(world);
+    ecs_set(world, view, View, {.camera = camera});
+    ecs_entity_t flat = ecs_new(world), grass = ecs_new(world), soil = ecs_new(world);
+    ecs_set(world, flat, TexConstant, {0});
+    ecs_set(world, grass, TerrainMaterial, {.size = 2});
+    ecs_set(world, soil, TerrainMaterial, {.size = 2});
+    ecs_entity_t base = ecs_new(world), bank = ecs_new(world);
+    Biome *b = ecs_ensure(world, base, Biome);
+    *ecs_vec_append_t(NULL, &b->layers, BiomeLayer) = (BiomeLayer){ .material = grass };
+    ecs_modified(world, base, Biome);
+    b = ecs_ensure(world, bank, Biome);
+    *ecs_vec_append_t(NULL, &b->layers, BiomeLayer) = (BiomeLayer){ .material = soil };
+    ecs_modified(world, bank, Biome);
+    ecs_entity_t land = ecs_new(world);
+    ecs_set(world, land, Terrain, {.height = flat, .biome = base, .tile_size = 16,
+        .resolution = 65, .levels = 1, .lod_distance = 128, .budget = 1000});
+    ecs_entity_t e = ecs_new_w_pair(world, EcsChildOf, land);
+    Path3D *path = ecs_ensure(world, e, Path3D);
+    path->start[0] = -128;
+    for (int i = 1; i <= 64; i ++) {
+        *ecs_vec_append_t(NULL, &path->segments, PathSegment3D) = (PathSegment3D){
+            .kind = PathCentripetal, .end = {4 * i - 128, 0, i == 32 ? 2 : 0} };
+    }
+    ecs_modified(world, e, Path3D);
+    ecs_set(world, e, TerrainArea, {.width = 3, .opacity = 1, .falloff = 0.3f, .biome = bank});
+    ecs_set(world, e, TerrainModifier, {.width = 3, .target = TargetPath, .strength = 1,
+        .op = ModifierFlatten, .height = -1, .falloff = 1});
+    for (int i = 0; i < 4; i ++) {
+        ecs_progress(world, 0);
+    }
+    int count;
+    box_terrain_tile_t *const *tiles = box_terrain_tiles(world, land, &count);
+    const box_terrain_tile_t *far = NULL;
+    for (int i = 0; i < count; i ++) {
+        if (tiles[i]->shape.ix == -5 && tiles[i]->shape.iz == 0) {
+            far = tiles[i];
+        }
+    }
+    test_assert(far != NULL);
+    int restacks = far->restacks, reshapes = far->reshapes;
+    uint32_t control = far->shape.control;
+    path = ecs_get_mut(world, e, Path3D);
+    ecs_vec_get_t(&path->segments, PathSegment3D, 31)->end[2] = 4;
+    ecs_modified(world, e, Path3D);
+    ecs_progress(world, 0);
+    for (int k = 0; k < 2; k ++) {
+        const double *r = k ? box_terrain_area_dirty(world, land, &count) :
+            box_terrain_modifier_dirty(world, land, &count);
+        test_assert(count > 0);
+        for (int i = 0; i < count; i ++) {
+            test_assert(r[i * 4] >= -32 && r[i * 4 + 2] <= 32);
+        }
+    }
+    ecs_progress(world, 0);
+    test_int(far->restacks, restacks);
+    test_int(far->reshapes, reshapes);
+    test_uint(far->shape.control, control);
+    ecs_set(world, e, Position, {0, 0, 5});
+    ecs_progress(world, 0);
+    test_assert(far->restacks > restacks);
+    test_assert(far->reshapes > reshapes);
+    ecs_fini(world);
+}

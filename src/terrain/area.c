@@ -6,6 +6,8 @@
  */
 
 #include "tileset.h"
+#include "../texture/texture.h"
+#include "path_edits.inl"
 #include "../geometry/paths.h"
 #include <float.h>
 #include <math.h>
@@ -834,7 +836,6 @@ static uint64_t box_terrain_area_inputs(
     h = box_hash_bytes(h, ecs_vec_first(&v->keep),
         ecs_vec_count(&v->keep) * ECS_SIZEOF(ecs_entity_t));
     h = box_hash_bytes(h, frame->local, ECS_SIZEOF(double) * 3);
-    h = box_terrain_shape_hash(world, shape, h);
     for (i = 0; i < src->depth; i ++) {
         h = box_hash_bytes(h, &src->chain[i], ECS_SIZEOF(ecs_entity_t));
         h = box_hash_bytes(h, &src->priorities[i], ECS_SIZEOF(int32_t));
@@ -918,7 +919,7 @@ static void box_terrain_area_update(
     BiomeLayer layers[BOX_TERRAIN_AREA_LAYERS];
     uint8_t slices[BOX_TERRAIN_AREA_LAYERS] = {0};
     int32_t count = box_terrain_area_layers(world, p, v->biome, layers, slices);
-    uint64_t inputs = box_terrain_area_inputs(world, frame, src, layers, slices, count);
+    uint64_t layout = box_terrain_area_inputs(world, frame, src, layers, slices, count);
     if (!a->container || !ecs_is_alive(world, a->container)) {
         a->container = ecs_new_w_pair(world, EcsChildOf, p->container);
         a->distance = ecs_new_w_pair(world, EcsChildOf, a->container);
@@ -929,6 +930,7 @@ static void box_terrain_area_update(
     }
 
     ecs_entity_t shape = v->shape && ecs_is_alive(world, v->shape) ? v->shape : src->entity;
+    uint64_t inputs = box_terrain_shape_hash(world, shape, layout);
     box_terrain_paint_t *paint = box_terrain_paint_get(world, shape);
     ecs_entity_t painted = 0;
     double bounds[4];
@@ -951,7 +953,40 @@ static void box_terrain_area_update(
     }
 
     d.range = box_terrain_area_range(v, layers, count);
+    const TexAreaDistance *prev = ecs_get(world, a->distance, TexAreaDistance);
+    bool local = a->drawn && shaped && count && !paint && prev && a->layout == layout &&
+        d.kind == ShapePolyline && prev->kind == ShapePolyline && d.width == prev->width;
+    ecs_vec_clear(&a->segments);
+    double reach = 0.5 * d.width + d.range;
+    if (d.kind == ShapePolyline && shaped && !paint) {
+        const vec2 *points = ecs_vec_first(&d.points);
+        for (int32_t i = 1; i < ecs_vec_count(&d.points); i ++) {
+            box_terrain_segment_edit(&a->segments, points[i - 1], points[i], d.x, d.z,
+                reach - BOX_TERRAIN_AREA_RANGE);
+        }
+    }
+
+    int32_t start = ecs_vec_count(&p->areas->dirty);
+    box_textures_t *textures = local ? box_textures_get(world) : NULL;
+    if (local) {
+        box_terrain_path_edits(&p->areas->dirty, prev, &d, reach);
+    }
+
+    if (textures) {
+        textures->changed_node = a->distance;
+        textures->changed_count = (ecs_vec_count(&p->areas->dirty) - start) / 4;
+        textures->changed_rects = textures->changed_count ?
+            ecs_vec_first_t(&p->areas->dirty, double) + start : NULL;
+    }
+
+    uint64_t distance = box_terrain_distance_hash(&d, BOX_HASH_SEED);
     box_terrain_area_distance_set(world, a, &d);
+    if (textures) {
+        textures->changed_node = 0;
+        textures->changed_count = 0;
+        textures->changed_rects = NULL;
+    }
+
     uint64_t lowering = box_terrain_biome_hash(frame->value.height, layers, count);
     lowering = box_hash_bytes(lowering, &painted, ECS_SIZEOF(ecs_entity_t));
     lowering = box_hash_bytes(lowering, &v->channel, ECS_SIZEOF(int32_t));
@@ -973,13 +1008,13 @@ static void box_terrain_area_update(
     bounds[2] += grow;
     bounds[3] += grow;
     bool drawn = shaped && count > 0;
-    uint64_t state = box_terrain_distance_hash(&d, lowering);
+    uint64_t state = box_hash_bytes(lowering, &distance, ECS_SIZEOF(uint64_t));
     state = box_hash_bytes(state, a->ops, a->count * ECS_SIZEOF(uint32_t));
     state = box_hash_bytes(state, a->keep, ECS_SIZEOF(a->keep));
     state = box_hash_bytes(state, bounds, ECS_SIZEOF(bounds));
     state = box_hash_bytes(state, &drawn, ECS_SIZEOF(bool));
     state = box_hash_bytes(state, &inputs, ECS_SIZEOF(uint64_t));
-    if (state != a->state) {
+    if (state != a->state && !local) {
         if (a->drawn) {
             box_terrain_areas_dirty_add(p->areas, a->bounds);
         }
@@ -991,6 +1026,7 @@ static void box_terrain_area_update(
 
     ecs_os_memcpy_n(a->bounds, bounds, double, 4);
     a->drawn = drawn;
+    a->layout = layout;
     a->state = state;
     a->inputs = inputs;
     ecs_vec_fini_t(NULL, &d.points, vec2);
@@ -1012,6 +1048,7 @@ static void box_terrain_area_free(
         ecs_delete(world, a->container);
     }
 
+    ecs_vec_fini_t(NULL, &a->segments, double);
     ecs_os_free(a);
 }
 
@@ -1091,9 +1128,22 @@ int32_t box_terrain_tile_compose(
         if (!a->drawn || n >= BOX_TERRAIN_TILE_AREAS ||
             stack->images + a->images > BOX_TERRAIN_TILE_RULES ||
             stack->count + a->count > BOX_TERRAIN_STACK_OPS ||
-            a->bounds[0] > window[2] || a->bounds[2] < window[0] ||
-            a->bounds[1] > window[3] || a->bounds[3] < window[1])
+            (!ecs_vec_count(&a->segments) && (a->bounds[0] > window[2] ||
+                a->bounds[2] < window[0] || a->bounds[1] > window[3] ||
+                a->bounds[3] < window[1])))
         {
+            continue;
+        }
+
+        const double *segments = ecs_vec_first(&a->segments);
+        int32_t length = ecs_vec_count(&a->segments);
+        bool hit = !length;
+        for (k = 0; k < length && !hit; k += 4) {
+            hit = segments[k] <= window[2] && segments[k + 2] >= window[0] &&
+                segments[k + 1] <= window[3] && segments[k + 3] >= window[1];
+        }
+
+        if (!hit) {
             continue;
         }
 
@@ -1141,7 +1191,9 @@ void box_terrain_areas_free(
     }
 
     for (i = 0; i < ecs_vec_count(&areas->list); i ++) {
-        ecs_os_free(ecs_vec_get_t(&areas->list, box_terrain_area_t*, i)[0]);
+        box_terrain_area_t *a = ecs_vec_get_t(&areas->list, box_terrain_area_t*, i)[0];
+        ecs_vec_fini_t(NULL, &a->segments, double);
+        ecs_os_free(a);
     }
 
     ecs_vec_fini_t(NULL, &areas->list, box_terrain_area_t*);

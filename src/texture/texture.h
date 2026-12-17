@@ -224,6 +224,9 @@ extern ECS_COMPONENT_DECLARE(TextureReadbackEntry);
 
 /** Main thread state of the textures of a world */
 typedef struct box_textures_t {
+    ecs_entity_t changed_node;
+    const double *changed_rects;
+    int32_t changed_count;
     ecs_world_t *world;         /**< The world of the registry */
     ecs_query_t *entries;       /**< Entities with a TextureEntry */
     ecs_vec_t queued;           /**< ecs_entity_t, textures with pixels to send */

@@ -5,6 +5,7 @@
  */
 
 #include "modifier.h"
+#include "path_edits.inl"
 #include <float.h>
 #include <math.h>
 
@@ -432,9 +433,20 @@ static void box_terrain_modifier_measure(
     float amp = isfinite(v->edge_noise.amplitude) ? fabsf(v->edge_noise.amplitude) : 0.0f;
     bool bank = isfinite(v->bank) && v->bank > 0.0f &&
         (v->op == ModifierFlatten || v->op == ModifierAdd);
+    m->local_edit = false;
     m->emitted = src->emitted != 0;
     if (inputs == m->inputs) {
         goto done;
+    }
+
+    TexAreaDistance old = m->distance;
+    ecs_vec_t profile = {0};
+    bool compare = m->last_drawn && old.kind == ShapePolyline &&
+        !ecs_os_memcmp(v, &m->value, ECS_SIZEOF(TerrainModifier)) &&
+        v->op == ModifierFlatten && v->target == TargetPath && !v->source;
+    if (compare) {
+        profile = m->profile;
+        m->profile = (ecs_vec_t){0};
     }
 
     m->inputs = inputs;
@@ -447,8 +459,6 @@ static void box_terrain_modifier_measure(
     m->grow = amp + (bank ? BOX_TERRAIN_BANK_REACH : 0.0f);
     m->reach = v->op == ModifierSmooth && isfinite(v->smooth) && v->smooth > 0.0f
         ? v->smooth : 0.0f;
-    ecs_vec_fini_t(NULL, &m->distance.points, vec2);
-    ecs_vec_fini_t(NULL, &m->distance.scales, float);
     if (sculpt) {
         ecs_os_memset_t(&m->distance, 0, TexAreaDistance);
         m->shaped = box_terrain_sculpt_bounds(sculpt, m->core);
@@ -475,6 +485,40 @@ static void box_terrain_modifier_measure(
         box_terrain_profile_targets(m, v);
     }
 
+    if (compare && m->shaped && m->distance.kind == ShapePolyline &&
+        old.width == m->distance.width && old.range == m->distance.range)
+    {
+        double reach = old.range + 0.5 * old.width + fmax(1.0, 0.5 * v->width);
+        box_terrain_path_edits(&mods->dirty, &old, &m->distance, reach);
+        const vec3 *a = ecs_vec_first(&profile), *b = ecs_vec_first(&m->profile);
+        int32_t n = ecs_vec_count(&profile), count = ecs_vec_count(&m->profile);
+        int32_t first = 0, last = 0;
+        while (first < n && first < count &&
+            !ecs_os_memcmp(a[first], b[first], ECS_SIZEOF(vec3)))
+        {
+            first ++;
+        }
+
+        while (last < n - first && last < count - first &&
+            !ecs_os_memcmp(a[n - last - 1], b[count - last - 1], ECS_SIZEOF(vec3)))
+        {
+            last ++;
+        }
+
+        for (int k = 0; k < 2; k ++) {
+            const vec3 *points = k ? b : a;
+            int end = k ? count : n;
+            for (int i = first ? first - 1 : 0; i + 1 < end && i < end - last; i ++) {
+                box_terrain_segment_edit(&mods->dirty, points[i], points[i + 1], 0, 0, reach);
+            }
+        }
+
+        m->local_edit = true;
+    }
+
+    ecs_vec_fini_t(NULL, &profile, vec3);
+    ecs_vec_fini_t(NULL, &old.points, vec2);
+    ecs_vec_fini_t(NULL, &old.scales, float);
 done:
     return;
 }
@@ -1058,7 +1102,9 @@ static void box_terrain_modifier_mark(
         state = box_hash_bytes(state, m->bounds, ECS_SIZEOF(double) * 4);
     }
 
-    if (state != m->state && !kept) {
+    bool localized = m->local_edit && m->drawn && m->last_drawn && below == m->below;
+    m->below = below;
+    if (state != m->state && !kept && !localized) {
         if (m->last_drawn) {
             box_terrain_modifiers_dirty_add(mods, m->last);
         }

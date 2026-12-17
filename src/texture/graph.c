@@ -217,6 +217,26 @@ void box_texture_graphs_touch(
     const ecs_entity_t *g = box_graph_reach_graphs(&t->reach, e, &count);
     for (i = 0; i < count; i ++) {
         box_texture_t *tex = box_texture_entry(t, g[i]);
+        const box_texture_graph_t *graph = tex ? tex->graph : NULL;
+        if (e == t->changed_node && graph && graph->domain == DomainWorld &&
+            graph->spacing[0] > 0 && graph->spacing[1] > 0)
+        {
+            double sx = graph->spacing[0], sz = graph->spacing[1];
+            double x = graph->origin[0], z = graph->origin[1];
+            int32_t apron = graph->apron + 1;
+            bool hit = false;
+            for (int32_t j = 0; j < t->changed_count && !hit; j ++) {
+                const double *b = t->changed_rects + j * 4;
+                hit = b[0] <= x + (graph->width - 1 + apron) * sx &&
+                    b[1] <= z + (graph->height - 1 + apron) * sz &&
+                    b[2] >= x - apron * sx && b[3] >= z - apron * sz;
+            }
+
+            if (!hit) {
+                continue;
+            }
+        }
+
         if (tex) {
             tex->graph_dirty = true;
             box_texture_graph_list(t, tex);

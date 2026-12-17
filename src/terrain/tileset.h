@@ -327,6 +327,8 @@ uint64_t box_terrain_biome_hash(
 
 /** An area of a terrain as its palette keeps it (area.c) */
 typedef struct box_terrain_area_t {
+    uint64_t layout;
+    ecs_vec_t segments;
     ecs_entity_t entity;    /**< The TerrainArea entity */
     ecs_entity_t container; /**< Parent of its nodes, a child of the palette container */
     ecs_entity_t lowered;   /**< Parent of the nodes of its coverage and layers, made again when
