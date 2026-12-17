@@ -4,6 +4,9 @@
 #include <math.h>
 
 typedef struct box_terrain_work_t {
+    double modifiers_ms, biome_ms, query_ms, tiles_ms;
+    int32_t requests, superseded, oldest, cpu_pending, cached, uploads;
+    int32_t generation, oldest_submit, latest_submit;
     double units, record_ms, main_ms, render_left, gpu_left;
     int32_t edits, tiles, levels, samples, cells, lanes, dispatches, pages;
     int32_t pending, readbacks, peak_words;

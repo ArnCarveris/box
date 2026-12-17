@@ -1634,9 +1634,10 @@ static void BoxTerrainUpdate(
     const App *app = ecs_id(App) ? ecs_singleton_get(it->world, App) : NULL;
     const AppStatus *status = ecs_id(AppStatus) ? ecs_singleton_get(it->world, AppStatus) : NULL;
     bool spread = load && app && status && status->running && (!app->headless || app->async_loads);
-    ctx->main_left = spread ? box_terrain_left(box_frame_sample(&load->main, 0), ctx->main_ms)
+    ctx->main_left = spread ? box_terrain_left(box_frame_sample(&load->main, 0), ctx->work.main_ms)
         : DBL_MAX;
-    ctx->edits = 0;
+    ctx->work = (box_terrain_work_t){
+        .generation = (int32_t)ecs_get_world_info(it->world)->frame_count_total };
     ctx->start = ecs_os_now();
     ecs_vec_clear(&ctx->frames);
     while (ecs_iter_next(it)) {
@@ -1659,21 +1660,30 @@ static void BoxTerrainUpdate(
     for (i = 0; i < count; i ++) {
         if (derive) {
             box_terrain_watch_add(it->world, &ctx->watch, frames[i].entity);
+            uint64_t begin = ecs_os_now();
             box_terrain_modifiers_update(it->world, &frames[i]);
+            uint64_t split = ecs_os_now();
             box_terrain_biome_update(it->world, &frames[i]);
+            ctx->work.modifiers_ms += (double)(split - begin) * 1e-6;
+            ctx->work.biome_ms += (double)(ecs_os_now() - split) * 1e-6;
             ctx->busy |= box_terrain_derived_busy(it->world, frames[i].entity);
         } else {
             box_terrain_biome_kept(it->world, &frames[i]);
         }
 
+        uint64_t begin = ecs_os_now();
         box_terrain_update(it->world, ctx, &frames[i]);
+        ctx->work.tiles_ms += (double)(ecs_os_now() - begin) * 1e-6;
     }
 
+    uint64_t queries = ecs_os_now();
     for (i = 0; i < count; i ++) {
         box_terrain_query_update(it->world, &frames[i]);
     }
 
-    ctx->main_ms = (double)(ecs_os_now() - ctx->start) * 1e-6;
+    uint64_t end = ecs_os_now();
+    ctx->work.query_ms = (double)(end - queries) * 1e-6;
+    ctx->work.main_ms = (double)(end - ctx->start) * 1e-6;
 }
 
 box_terrain_watch_t* box_terrain_derived_watch(
@@ -1685,16 +1695,14 @@ box_terrain_watch_t* box_terrain_derived_watch(
     return state && state->state ? &state->state->watch : NULL;
 }
 
-double box_terrain_main_work(
-    const ecs_world_t *world,
-    int32_t *edits)
+box_terrain_work_t box_terrain_main_work(
+    const ecs_world_t *world)
 {
     const TerrainState *state = ecs_id(TerrainState)
         ? ecs_singleton_get(world, TerrainState) : NULL;
     const box_terrain_ctx_t *ctx = state ? state->state : NULL;
-    *edits = ctx ? ctx->edits : 0;
 
-    return ctx ? ctx->main_ms : 0;
+    return ctx ? ctx->work : (box_terrain_work_t){0};
 }
 
 int32_t box_terrain_derived(

@@ -182,7 +182,11 @@ bool box_terrain_tile_restack(
     }
 
     bool changed = false;
-    t->restack_pending |= touched || repalette;
+    if (touched || repalette) {
+        t->restack_pending = true;
+        box_terrain_track_edit(tiles, t);
+    }
+
     bool removed = palette && palette->areas && palette->areas->removed;
     if (t->restack_pending && (submit || repalette || removed)) {
         t->restack_pending = false;

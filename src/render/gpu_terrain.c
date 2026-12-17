@@ -341,6 +341,7 @@ static void box_gpu_terrain_copy(
             .buffer = m->surface_assets
         },
         &(WGPUExtent3D){ width, height, 1 });
+    gpu->terrain->plan.work.uploads += (int32_t)(width * height * 4u);
     *copied = serial;
 done:
     return;
@@ -377,12 +378,9 @@ void box_gpu_terrain_heights(
     uint64_t start = ecs_os_now();
     box_terrain_plan_t *plan = &gpu->terrain->plan;
     plan->minimum = 1 + plan->work.pending / 4;
-    plan->work = (box_terrain_work_t){
-        .edits = packet->terrain_edits,
-        .main_ms = packet->terrain_ms,
-        .render_left = box_terrain_left(packet->render_ms, plan->record_ms),
-        .gpu_left = box_terrain_left(plan->gpu_base, 0)
-    };
+    plan->work = packet->terrain_work;
+    plan->work.render_left = box_terrain_left(packet->render_ms, plan->record_ms);
+    plan->work.gpu_left = box_terrain_left(plan->gpu_base, 0);
     box_gpu_terrain_resolve_begin(gpu);
     box_gpu_terrain_t *t = gpu->terrain;
     bool changed = count != t->tile_count || (count &&

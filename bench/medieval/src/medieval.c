@@ -67,7 +67,7 @@ static void report(int count) {
         invalid = true;
     }
     if (trace) {
-        fprintf(trace, "frame,phase,wall,main,render,wait,gpu,span,passes,pending,over_budget,bytes,terrain_ms,record_ms,edits,resolves,levels,cells,samples,lanes,dispatches,pages,queued,readbacks,scratch,render_left,gpu_left,labels\n");
+        fprintf(trace, "frame,phase,wall,main,render,wait,gpu,span,passes,pending,over_budget,bytes,terrain_ms,record_ms,edits,resolves,levels,cells,samples,lanes,dispatches,pages,queued,readbacks,scratch,render_left,gpu_left,generation,requests,superseded,cpu_pending,oldest,oldest_submit,latest_submit,modifiers_ms,biome_ms,tiles_ms,query_ms,cached,height_bytes,labels\n");
     }
     int counts[Phases] = {0};
     for (int i = 0; i < count; i ++) {
@@ -86,10 +86,14 @@ static void report(int count) {
             fprintf(trace, "%d,%s,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%d,%d,%d,%lld,",
                 i, names[s->phase], s->wall, s->main, s->render, s->wait, g->busy_ms,
                 g->span_ms, g->passes, s->pending, s->over_budget, (long long)s->bytes);
-            fprintf(trace, "%.6f,%.6f,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.6f,%.6f,\"",
+            fprintf(trace, "%.6f,%.6f,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.6f,%.6f,",
                 w->main_ms, w->record_ms, w->edits, w->tiles, w->levels, w->cells, w->samples,
                 w->lanes, w->dispatches, w->pages, w->pending, w->readbacks, w->peak_words * 4,
                 w->render_left, w->gpu_left);
+            fprintf(trace, "%d,%d,%d,%d,%d,%d,%d,%.6f,%.6f,%.6f,%.6f,%d,%d,\"",
+                w->generation, w->requests, w->superseded, w->cpu_pending, w->oldest,
+                w->oldest_submit, w->latest_submit, w->modifiers_ms, w->biome_ms, w->tiles_ms,
+                w->query_ms, w->cached, w->uploads);
             for (int j = 0; j < g->labels; j ++) {
                 fprintf(trace, "%s=%.6f|", g->label[j], g->label_ms[j]);
             }

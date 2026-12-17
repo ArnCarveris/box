@@ -840,7 +840,10 @@ bool box_terrain_tile_rechain(
     bool changed = false;
     if (mods && ecs_vec_count(&mods->dirty)) {
         box_terrain_tile_reach(&tiles->settings, t->shape.level, t->shape.ix, t->shape.iz, reach);
-        t->reshape_pending |= box_terrain_modifiers_touch(mods, reach);
+        if (box_terrain_modifiers_touch(mods, reach)) {
+            t->reshape_pending = true;
+            box_terrain_track_edit(tiles, t);
+        }
     }
 
     if (t->reshape_pending && submit) {

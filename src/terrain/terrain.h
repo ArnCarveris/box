@@ -7,6 +7,7 @@
 #define BOX_TERRAIN_INTERNAL_H
 
 #include <box.h>
+#include "frame_budget.h"
 
 /** Find where a ray first hits the surface of one Terrain, marching through its resident
  * heights as box_terrain_ray does.
@@ -290,6 +291,7 @@ typedef struct box_terrain_tile_t {
     box_terrain_stack_t stack; /**< The stack its rules are composited by */
     ecs_entity_t areas[BOX_TERRAIN_TILE_AREAS]; /**< Areas that draw on it, bottom first */
     int32_t area_count;     /**< Areas in areas */
+    int32_t queued_at, requested_at;
     bool restack_pending;
     int32_t restacks;       /**< Times an edit of an area made it compose its stack again */
     struct box_terrain_chain_t *chains[2]; /**< Chains of the modifiers its heights and rough
@@ -1000,9 +1002,8 @@ box_terrain_watch_t* box_terrain_derived_watch(
 int32_t box_terrain_derived(
     const ecs_world_t *world);
 
-double box_terrain_main_work(
-    const ecs_world_t *world,
-    int32_t *edits);
+box_terrain_work_t box_terrain_main_work(
+    const ecs_world_t *world);
 
 /** Register the observers of the watches, part of BoxTerrainImport.
  *

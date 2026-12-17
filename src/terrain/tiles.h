@@ -7,7 +7,6 @@
 #define BOX_TERRAIN_TILES_H
 
 #include "tileset.h"
-#include "frame_budget.h"
 
 /** Reach of the TexBlur of the masks of a level above 0 in cells of the level: three standard
  * deviations, so a standard deviation of half a cell */
@@ -95,8 +94,8 @@ typedef struct box_terrain_tiles_t {
 /** State of box.terrain in a world */
 typedef struct box_terrain_ctx_t {
     uint64_t start;
-    double main_left, main_ms;
-    int32_t edits;
+    double main_left;
+    box_terrain_work_t work;
     ecs_vec_t free_slots;   /**< int32_t, slots of the heights given back */
     int32_t next_slot;      /**< Slot after the highest one taken */
     ecs_map_t textures;     /**< Texture entity of a tile to the box_terrain_tiles_t of its
@@ -109,6 +108,19 @@ typedef struct box_terrain_ctx_t {
     bool busy;              /**< Their last update changed something, so the next one runs */
     int32_t derived;        /**< Updates of the modifiers and biomes since the start */
 } box_terrain_ctx_t;
+
+static inline void box_terrain_track_edit(box_terrain_tiles_t *tiles, box_terrain_tile_t *t)
+{
+    box_terrain_work_t *w = &tiles->ctx->work;
+    if (t->requested_at != w->generation) {
+        w->requests ++;
+        w->superseded += t->queued_at != 0;
+        t->requested_at = w->generation;
+        if (!t->queued_at) {
+            t->queued_at = w->generation;
+        }
+    }
+}
 
 /** Get the edge of a tile of a level.
  *

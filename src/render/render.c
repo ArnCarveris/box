@@ -117,6 +117,7 @@ box_render_packet_t* box_render_packet(
         result->headless = app && app->headless;
         const LoadSamples *samples = ecs_id(LoadSamples)
             ? ecs_singleton_get(real, LoadSamples) : NULL;
+        result->terrain_work = (box_terrain_work_t){0};
         result->render_ms = samples ? box_frame_sample(&samples->render, 0) : 0;
         result->spread = !app || !app->headless || app->async_loads;
     }

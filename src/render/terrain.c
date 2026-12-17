@@ -900,7 +900,7 @@ static void BoxRenderExtractTerrain(
         box_render_packet_t *p = box_render_packet(world);
         int32_t base = ecs_vec_count(&p->terrain_stacks);
         int32_t stacks = ecs_vec_count(&state->stacks);
-        p->terrain_ms = box_terrain_main_work(world, &p->terrain_edits);
+        p->terrain_work = box_terrain_main_work(world);
         box_render_terrain_height_t *h = ecs_vec_grow_t(NULL, &p->terrain_heights,
             box_render_terrain_height_t, count);
         ecs_os_memcpy_n(h, ecs_vec_first(&state->heights), box_render_terrain_height_t, count);

@@ -348,6 +348,7 @@ bool box_gpu_terrain_resolve_tile(
     result = t->control_keys[h->slot] == key;
     box_terrain_plan_t *plan = &gpu->terrain->plan;
     box_terrain_work_t *work = &plan->work;
+    work->cached += result;
     uint32_t samples = fine * fine + (levels == 2 ? coarse * coarse : 0u);
     double units = (double)samples * (double)(st->materials + 2) / 32768.0;
     double gpu_ms = (plan->gpu_rate ? plan->gpu_rate : .05) * units;
