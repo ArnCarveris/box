@@ -213,23 +213,30 @@ static int box_cut_record(ecs_world_t *w, ecs_entity_t shape, const Cutout *cut,
     return 8 + n;
 }
 
-static void box_cut_watch(const ecs_world_t *w, ecs_entity_t e)
+static void box_cut_watch(ecs_map_t *watched, const ecs_world_t *w, ecs_entity_t e)
 {
-    BoxCutTable *table = ecs_singleton_get_mut(w, BoxCutTable);
     for (; e; e = ecs_get_parent(w, e)) {
-        *ecs_vec_append_t(NULL, &table->watched, ecs_entity_t) = e;
+        ecs_map_val_t *seen = ecs_map_ensure(watched, e);
+        if (*seen) {
+            break;
+        }
+        *seen = 1;
     }
 }
 
-static void box_cut_collect(
-    const ecs_world_t *w, ecs_entity_t e, box_cut_pair_t pair, const vec4 *v, ecs_vec_t *pairs)
+static void box_cut_collect(const ecs_world_t *w,
+    ecs_entity_t e,
+    box_cut_pair_t pair,
+    const vec4 *v,
+    ecs_vec_t *pairs,
+    ecs_map_t *watched)
 {
     if (!e || e == pair.source || !ecs_is_alive(w, e)) {
         return;
     }
     vec3 center, size, lo, hi;
     if (ecs_has(w, e, ShapeMesh)) {
-        box_cut_watch(w, e);
+        box_cut_watch(watched, w, e);
     }
     if (box_cut_mesh(w, e, center, size)) {
         WorldTransform tr = box_cut_transform(w, e);
@@ -246,7 +253,7 @@ static void box_cut_collect(
     ecs_iter_t it = ecs_children(w, e);
     while (ecs_children_next(&it)) {
         for (int i = 0; i < it.count; i++) {
-            box_cut_collect(w, it.entities[i], pair, v, pairs);
+            box_cut_collect(w, it.entities[i], pair, v, pairs, watched);
         }
     }
 }
@@ -310,15 +317,17 @@ static void box_cut_source(ecs_world_t *w,
     box_cut_pair_t pair,
     ecs_entity_t root,
     ecs_vec_t *records,
-    ecs_vec_t *pairs)
+    ecs_vec_t *pairs,
+    ecs_map_t *watched)
 {
     pair.first = ecs_vec_count(records);
     pair.count = box_cut_record(w, shape, cut, records);
     if (ecs_has(w, shape, ShapeMesh)) {
-        box_cut_watch(w, shape);
+        box_cut_watch(watched, w, shape);
     }
     if (pair.count) {
-        box_cut_collect(w, root, pair, (vec4 *)ecs_vec_first(records) + pair.first, pairs);
+        box_cut_collect(w, root, pair, (vec4 *)ecs_vec_first(records) + pair.first, pairs,
+            watched);
         return;
     }
     ecs_iter_t children = ecs_children(w, shape);
@@ -326,7 +335,7 @@ static void box_cut_source(ecs_world_t *w,
         for (int i = 0; i < children.count; i++) {
             ecs_entity_t child = children.entities[i];
             if (child != pair.source && !ecs_has_id(w, child, EcsDisabled)) {
-                box_cut_source(w, child, cut, pair, root, records, pairs);
+                box_cut_source(w, child, cut, pair, root, records, pairs, watched);
             }
         }
     }
@@ -365,10 +374,8 @@ static void box_cuts_changed(ecs_iter_t *it)
     if (id == ecs_id(Position) || id == ecs_id(Rotation) || id == ecs_id(Scale) ||
         id == ecs_id(WorldTransform) || ECS_IS_PAIR(id) ||
         (id == ecs_id(ShapeMesh) && it->event == EcsOnSet)) {
-        int n = ecs_vec_count(&table->watched);
-        for (int i = 0; i < it->count && n; i++) {
-            if (bsearch(it->entities + i, ecs_vec_first(&table->watched), n, sizeof(ecs_entity_t),
-                    box_entity_compare)) {
+        for (int i = 0; i < it->count; i++) {
+            if (ecs_map_get(it->ctx, it->entities[i])) {
                 table->dirty = true;
                 return;
             }
@@ -414,7 +421,8 @@ static void box_cuts_update(ecs_iter_t *it)
     if (!table->dirty) {
         return;
     }
-    ecs_vec_clear(&table->watched);
+    ecs_map_t *watched = it->ctx;
+    ecs_map_clear(watched);
     ecs_vec_t pairs = { 0 }, records = { 0 };
     ecs_id_t types[] = { ecs_id(Cutout), ecs_id(Tiles), ecs_id(Courses) };
     for (int t = 0; t < 3; t++) {
@@ -454,7 +462,7 @@ static void box_cuts_update(ecs_iter_t *it)
                         }
                     }
                     if (root && ecs_is_alive(w, root)) {
-                        box_cut_source(w, shape, cut, pair, root, &records, &pairs);
+                        box_cut_source(w, shape, cut, pair, root, &records, &pairs, watched);
                     }
                 }
             }
@@ -525,7 +533,7 @@ static void box_cuts_update(ecs_iter_t *it)
         }
         *ecs_vec_append_t(NULL, &next, ecs_entity_t) = e;
         uint32_t at = ecs_vec_count(&table->data);
-        box_cut_watch(w, e);
+        box_cut_watch(watched, w, e);
         box_cut_detail(w, e, box_cut_append(&table->data, 11));
         int count = 0;
         for (int k = start; k < i; k++) {
@@ -557,26 +565,21 @@ static void box_cuts_update(ecs_iter_t *it)
             ecs_vec_remove_t(&table->masks, box_cut_mask_t, i);
         }
     }
-    int watched = ecs_vec_count(&table->watched);
-    if (watched > 1) {
-        ecs_entity_t *v = ecs_vec_first(&table->watched);
-        qsort(v, watched, sizeof(ecs_entity_t), box_entity_compare);
-        int keep = 1;
-        for (int i = 1; i < watched; i++) {
-            if (v[i] != v[keep - 1]) {
-                v[keep++] = v[i];
-            }
-        }
-        ecs_vec_set_count_t(NULL, &table->watched, ecs_entity_t, keep);
-    }
     table->dirty = false;
+}
+
+static void box_cut_watch_free(void *ctx)
+{
+    ecs_map_fini(ctx);
+    ecs_os_free(ctx);
 }
 
 static void box_cut_import(ecs_world_t *w)
 {
+    ecs_map_t *watched = ecs_os_calloc_t(ecs_map_t);
+    ecs_map_init(watched, NULL);
     ECS_COMPONENT_DEFINE(w, BoxCutTable);
     box_owned_hooks(w, BoxCutTable, BOX_OWNED_VEC(BoxCutTable, data, vec4),
-        BOX_OWNED_VEC(BoxCutTable, watched, ecs_entity_t),
         BOX_OWNED_VEC(BoxCutTable, targets, ecs_entity_t),
         BOX_OWNED_VEC(BoxCutTable, sources, ecs_entity_t),
         BOX_OWNED_VEC(BoxCutTable, masks, box_cut_mask_t));
@@ -587,10 +590,13 @@ static void box_cut_import(ecs_world_t *w)
     for (size_t i = 0; i < sizeof(inputs) / sizeof(*inputs); i++) {
         ecs_observer(w, { .query.terms = { { .id = inputs[i] } },
                             .events = { EcsOnAdd, EcsOnRemove, EcsOnSet },
+                            .ctx = watched,
                             .callback = box_cuts_changed });
     }
     ecs_system(w, { .entity = ecs_entity(w, { .name = "CollectCuts" }),
                       .phase = EcsPreStore,
+                      .ctx = watched,
+                      .ctx_free = box_cut_watch_free,
                       .callback = box_cuts_update,
                       .immediate = true });
 }

@@ -3,7 +3,6 @@ typedef struct BoxCutTable {
     ecs_vec_t targets;
     ecs_vec_t sources;
     ecs_vec_t masks;
-    ecs_vec_t watched;
     bool dirty;
 } BoxCutTable;
 
