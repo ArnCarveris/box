@@ -44,10 +44,9 @@ struct TerrainSampleParams {
                             // of a tile, foci; no levels before a tile draws
     strides: vec4u,         // Floats of a row of heights, floats of a slot, texels along an edge
                             // of the masks of a tile (0 without masks), cells across the atlas
-    origin_whole: vec4i,    // Absolute x and z of the frame of the terrain, whole meters, then 1
-                            // when the terrain is bounded, then the control atlas of a terrain
-                            // with a biome: tile cells | cell intervals << 9 | atlas cells
-                            // across << 16, 0 without one
+    origin_whole: vec2i,
+    extent_z: f32,
+    controls: u32,
     origin: vec4f,          // The rest of x and z, the extent of a bounded terrain and the local
                             // y of the frame of the terrain
     foci: array<vec4f, 4>,  // Two foci per vec4, x and z from the corner of the window of level 0
@@ -92,10 +91,10 @@ fn terrain_sample_find(whole: vec2i, rest: vec2f) -> TerrainSampleTile {
         return result;
     }
 
-    if (terrain_sample_params.origin_whole.z != 0) {
+    if (terrain_sample_params.origin.z > 0.0) {
         let q = vec2f(whole - terrain_sample_params.origin_whole.xy) +
             (rest - terrain_sample_params.origin.xy);
-        if (any(abs(q) > vec2f(terrain_sample_params.origin.z))) {
+        if (any(abs(q) > vec2f(terrain_sample_params.origin.z, terrain_sample_params.extent_z))) {
             return result;
         }
     }
@@ -155,10 +154,10 @@ fn terrain_sample_level(l: u32, whole: vec2i, rest: vec2f) -> TerrainSampleTile 
         return result;
     }
 
-    if (terrain_sample_params.origin_whole.z != 0) {
+    if (terrain_sample_params.origin.z > 0.0) {
         let q = vec2f(whole - terrain_sample_params.origin_whole.xy) +
             (rest - terrain_sample_params.origin.xy);
-        if (any(abs(q) > vec2f(terrain_sample_params.origin.z))) {
+        if (any(abs(q) > vec2f(terrain_sample_params.origin.z, terrain_sample_params.extent_z))) {
             return result;
         }
     }
@@ -294,7 +293,7 @@ struct TerrainSampleControl {
 
 // Whether the terrain has the control of its tiles, a terrain with a biome.
 fn terrain_sample_controlled() -> bool {
-    return terrain_sample_params.origin_whole.w != 0;
+    return terrain_sample_params.controls != 0u;
 }
 
 // The control of a tile at its point, at its own level without the merge of its morph band: the
@@ -303,7 +302,7 @@ fn terrain_sample_controlled() -> bool {
 fn terrain_sample_tile_control(tile: TerrainSampleTile) -> TerrainSampleControl {
     var o: TerrainSampleControl;
     o.w = vec4f(1.0, 0.0, 0.0, 0.0);
-    let packed = u32(terrain_sample_params.origin_whole.w);
+    let packed = terrain_sample_params.controls;
     if (packed == 0u) {
         return o;
     }

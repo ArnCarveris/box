@@ -76,7 +76,7 @@ fn cut_inside(i: u32, world: vec3f) -> bool {
                 }
             }
         }
-        return (inside || d <= extra.y) && q.y <= s.w + center.w*d + extra.y;
+        return (inside || (kind == 7u && d <= extra.y)) && q.y <= s.w + center.w*d + extra.y;
     }
     return true;
 }

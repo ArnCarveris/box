@@ -35,8 +35,12 @@
                     "remove_area_deletes_instances",
                     "template_interfaces",
                     "contact_reconcile",
+                    "independent_contact_rules",
                     "claim_priority_and_attach",
                     "clear_and_plumb",
+                    "moving_hidden_placement",
+                    "elliptical_cut_footprint",
+                    "rotated_claims",
                     "runs_and_links",
                     "cutout_retarget",
                     "projected_mesh",
@@ -46,7 +50,9 @@
                     "link_clearance",
                     "link_pairing",
                     "harvest_square_link",
+                    "planting_overlap",
                     "editor_cursor",
+                    "plot_preview",
                     "editor_transforms",
                     "script_editor"
                 ]
@@ -335,6 +341,7 @@
                 "testcases": [
                     "stack_order",
                     "dirty_rects",
+                    "remove_with_queued_edits",
                     "idle_derives_nothing",
                     "inputs_derive_again"
                 ]
@@ -342,6 +349,7 @@
             {
                 "id": "TerrainModifier",
                 "testcases": [
+                    "river_point_width",
                     "stack_order",
                     "dirty_tiles",
                     "target_resolution",

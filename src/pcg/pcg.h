@@ -145,8 +145,7 @@ typedef struct box_pcg_elem_t {
 
 /** The ground of an evaluation on the CPU: a plane */
 typedef struct box_pcg_ground_t {
-    const ecs_world_t *world;
-    ecs_entity_t terrain;
+    box_terrain_sampler_t *sampler;
     double plane;              /**< Absolute Y of the plane */
 } box_pcg_ground_t;
 
@@ -396,6 +395,7 @@ struct box_pcg_gather_t;
 
 /** An evaluation of a program over a chunk */
 typedef struct box_pcg_eval_t {
+    struct pcg_model_cache_t *model;
     ecs_entity_t area;
     ecs_world_t *world;        /**< The world */
     const box_pcg_program_t *program; /**< The program */
@@ -1328,6 +1328,9 @@ void box_pcg_layout_free(
  *
  * @param ev The evaluation
  */
+void box_pcg_model_cache_fini(box_pcg_eval_t *ev);
+float box_pcg_eval_water(box_pcg_eval_t *ev, vec3 position, double *level);
+
 void box_pcg_eval_fini(
     box_pcg_eval_t *ev);
 

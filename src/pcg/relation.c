@@ -1129,10 +1129,15 @@ void box_pcg_kinds_refresh(
         }
 
         if (kind->model) {
+            double before[4];
+            ecs_os_memcpy_n(before, kind->bounds, double, 4);
             h = box_pcg_kind_refresh(world, kind, &pw->inputs, pw->refresh);
             if (kind->shape_hash && h != kind->shape_hash) {
-                double all[] = { -BOX_PCG_FAR, -BOX_PCG_FAR, BOX_PCG_FAR, BOX_PCG_FAR };
-                box_pcg_changed(pw, 1ull << i, all);
+                double changed[] = {
+                    fmin(before[0], kind->bounds[0]), fmin(before[1], kind->bounds[1]),
+                    fmax(before[2], kind->bounds[2]), fmax(before[3], kind->bounds[3])
+                };
+                box_pcg_changed(pw, 1ull << i, changed);
             }
 
             kind->shape_hash = h;
@@ -1269,6 +1274,7 @@ void box_pcg_eval_fini(
         ecs_os_free(ev->gathered[i].objects);
     }
 
+    box_pcg_model_cache_fini(ev);
     ecs_os_free(ev->gathered);
     ev->gathered = NULL;
 }

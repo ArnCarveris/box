@@ -406,3 +406,51 @@ void TerrainArea_inputs_derive_again(void) {
     ecs_fini(world);
     box_render_null_free(null);
 }
+
+void TerrainArea_remove_with_queued_edits(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_null_t *null = box_render_null_new();
+    box_render_backend_t backend = box_render_null_backend(null);
+    box_render_set_backend(world, &backend);
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Position, {0, 20, 0});
+    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
+    ecs_add_id(world, camera, WorldFocus);
+    ecs_set(world, ecs_new(world), View, {.camera = camera});
+    ecs_entity_t height = ecs_new(world);
+    ecs_set(world, height, TexConstant, {0});
+    ecs_entity_t material = ecs_new(world), biome = ecs_new(world);
+    ecs_set(world, material, TerrainMaterial, {.size = 2});
+    Biome *b = ecs_ensure(world, biome, Biome);
+    *ecs_vec_append_t(NULL, &b->layers, BiomeLayer) = (BiomeLayer){.material = material};
+    ecs_modified(world, biome, Biome);
+    ecs_entity_t land = ecs_new(world), area = ecs_new_w_pair(world, EcsChildOf, land);
+    ecs_set(world, land, Terrain, {.height = height, .biome = biome, .tile_size = 8,
+        .resolution = 17, .levels = 2, .lod_distance = 48, .budget = 1000});
+    ecs_set(world, area, Rectangle, {.size = {64, 64}});
+    ecs_set(world, area, TerrainArea, {.biome = biome, .opacity = 1});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    int32_t count = 0, covered = 0;
+    box_terrain_tile_t *const *tiles = box_terrain_tiles(world, land, &count);
+    for (int32_t i = 0; i < count; i ++) {
+        covered += tiles[i]->area_count != 0;
+    }
+    test_assert(covered > 2);
+    ecs_get_mut(world, land, Terrain)->budget = 1;
+    ecs_modified(world, land, Terrain);
+    ecs_delete(world, area);
+    ecs_progress(world, 0);
+    tiles = box_terrain_tiles(world, land, &count);
+    for (int32_t i = 0; i < count; i ++) {
+        test_int(tiles[i]->area_count, 0);
+        const TerrainTile *tile = &tiles[i]->shape;
+        for (int32_t r = 0; r < tile->rule_count; r ++) {
+            const TextureGraph *graph = ecs_get(world, tile->rules[r], TextureGraph);
+            test_assert(graph && ecs_is_alive(world, graph->output));
+        }
+    }
+    ecs_fini(world);
+    box_render_null_free(null);
+}

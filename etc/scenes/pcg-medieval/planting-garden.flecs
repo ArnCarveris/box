@@ -1,0 +1,53 @@
+include cfg/common
+include cfg/summer
+include cfg/editor
+
+using box.world
+using box.transform
+using box.geometry
+using box.terrain
+
+camera {
+  Position: {-9.4, 41.8, 48.7}
+  Rotation: {-0.70, -0.18, 0}
+  box.camera.Camera: {ortho: true, ortho_height: 20, near_: 0.1, far_: 180}
+}
+
+ground {
+  village {
+    Rectangle: {size: {44, 32}}
+    pcg.Area: {rule: town, seed: 67}
+
+    PlantingPlot coppice(width: 13, depth: 9, mix: 2, falloff: 2.1, seed: 732) {
+      Position: {-7.5, 0, -2.5}
+    }
+    PlantingPlot pinewood(width: 9.5, depth: 8, mix: 1, falloff: 2.5, seed: 409) {
+      Position: {-12, 0, -5.1}
+    }
+    PlantingPlot heath(kind: Vegetation, width: 11, depth: 8.2, mix: 0, falloff: 1.7, seed: 670) {
+      Position: {-1.8, 0, -0.4}; Rotation: {0, 0.29, 0}
+    }
+    PlantingPlot flower_border(kind: Flowers, width: 10.5, depth: 4.8, mix: 0, falloff: 1.25, seed: 275) {
+      Position: {3.7, 0, 2.1}; Rotation: {0, -0.17, 0}
+    }
+    PlantingPlot kitchen_garden(kind: Farm, width: 7.8, depth: 5.4, oval: false, mix: 1, row_spacing: 0.84, falloff: 0.82, seed: 821) {
+      Position: {7.8, 0, -2.4}; Rotation: {0, -0.21, 0}
+    }
+
+    River brook(width: 1.85, depth: 0.65, seed: 62) {
+      Path3D: {start: {-20, 0, -7.2}, segments: [
+        {kind: PathCentripetal, end: {-10, 0, -7.4}}, {kind: PathCentripetal, end: {-1, 0, -4}},
+        {kind: PathCentripetal, end: {7, 0, -6.4}}, {kind: PathCentripetal, end: {20, 0, -4.7}}]}
+      PathPoints: {points: [{2.8}, {1.2}, {2.7}, {1.5}, {2.3}]}
+    }
+    Road garden_walk(width: 1, seed: 81) {
+      Path3D: {start: {-14, 0, 4.8}, segments: [
+        {kind: PathCentripetal, end: {-7, 0, 2.1}}, {kind: PathCentripetal, end: {-1, 0, 2.4}},
+        {kind: PathCentripetal, end: {4.5, 0, -0.4}}, {kind: PathCentripetal, end: {12.5, 0, 1.8}}]}
+    }
+    Gable potting_shed(footprint: pcg.rect(2.8, 2.2), width: 2.8, depth: 2.2,
+      height: 1.8, rise: 1.35, timber: true, finish: moss, seed: 838) {
+      Position: {11.8, 0, -0.3}; Rotation: {0, -0.21, 0}
+    }
+  }
+}

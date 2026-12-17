@@ -100,11 +100,6 @@ ground {
       ]}
       PathPoints: {points: [{0, 0}, {0, 0}, {0, 0}]}
     }
-    FlowerBed flowerbed_23(seed: 23) { Position: {-2.5, 0, -0.48} }
-    FlowerBed flowerbed_24(seed: 24) { Position: {-1.2, 0, -0.3} }
-    FlowerBed flowerbed_25(seed: 25) { Position: {2.9, 0, -2.95} }
-    FlowerBed flowerbed_26(seed: 26) { Position: {5, 0, 0.92} }
-    FlowerBed flowerbed_27(seed: 27) { Position: {7, 0, 1.03} }
     Gable tower_128(tower: true, footprint: pcg.rect(3.61, 3.61), form: RoofHip, width: 3.61, depth: 3.61, height: 2.56, rise: 2.36, bays: true, timber: true, finish: pine, seed: 128) {
       Position: {-1.7, 5.35, -2.42}
       Dormer dormer_18(x: 0, z: 0.53, id: 18)
@@ -118,46 +113,12 @@ ground {
       ]}
       PathPoints: {points: [{0, 0}, {0, 0}, {0, 0}, {0, 0}]}
     }
-    Tree tree_135(canopy: 1.67, trunk: 0.46, finish: maple, seed: 135) { Position: {-6.00, 0, -0.35} }
-    Tree tree_136(canopy: 1.23, trunk: 0.46, finish: amber, seed: 136) { Position: {-5.40, 0, -0.35} }
-    Tree tree_137(canopy: 1.53, trunk: 0.46, finish: maple, seed: 137) { Position: {-3.40, 0, -0.35} }
-    Tree tree_138(canopy: 1.16, trunk: 0.46, finish: maple, seed: 138) { Position: {-2.80, 0, -0.35} }
-    Tree tree_139(canopy: 1.11, trunk: 0.46, finish: amber, seed: 139) { Position: {1.00, 0, -0.35} }
-    Tree tree_140(canopy: 1.39, trunk: 0.46, finish: amber, seed: 140) { Position: {1.60, 0, -0.35} }
-    Tree tree_141(canopy: 1.38, trunk: 0.46, finish: amber, seed: 141) { Position: {2.40, 0, -0.35} }
-    Tree tree_142(canopy: 1.25, trunk: 0.46, finish: amber, seed: 142) { Position: {3.10, 0, -0.35} }
-    Tree tree_143(canopy: 1.41, trunk: 0.46, finish: amber, seed: 143) { Position: {4.70, 0, -0.35} }
-    Tree tree_144(canopy: 1.58, trunk: 0.46, finish: maple, seed: 144) { Position: {5.40, 0, -0.35} }
-    Tree tree_145(canopy: 1.56, trunk: 0.46, finish: maple, seed: 145) { Position: {7.70, 0, -0.35} }
-    Tree tree_146(canopy: 5.91, trunk: 4.12, finish: amber, seed: 146) { Position: {-15.27, 0, -9.13} }
-    Tree tree_147(canopy: 5.75, trunk: 3.63, finish: amber, seed: 147) { Position: {-11.70, 0, -10.24} }
-    Tree tree_148(canopy: 5.26, trunk: 5.16, finish: amber, seed: 148) { Position: {-8.65, 0, -8.88} }
-    Tree tree_149(canopy: 4.03, trunk: 4.38, finish: maple, seed: 149) { Position: {-6.47, 0, -9.95} }
-    Tree tree_150(canopy: 4.38, trunk: 3.26, finish: amber, seed: 150) { Position: {-2.97, 0, -9.11} }
-    Tree tree_151(canopy: 6.06, trunk: 3.46, finish: amber, seed: 151) { Position: {0.15, 0, -8.85} }
-    Tree tree_152(canopy: 5.41, trunk: 3.48, finish: rose, seed: 152) { Position: {2.69, 0, -10.06} }
-    Tree tree_153(canopy: 4.09, trunk: 5.13, finish: rose, seed: 153) { Position: {6.23, 0, -10.11} }
-    Tree tree_154(canopy: 4.94, trunk: 3.51, finish: amber, seed: 154) { Position: {8.40, 0, -8.66} }
-    Tree tree_155(canopy: 5.54, trunk: 3.84, finish: amber, seed: 155) { Position: {11.87, 0, -9.54} }
-    Tree tree_156(canopy: 5.53, trunk: 3.67, finish: amber, seed: 156) { Position: {14.96, 0, -10.16} }
-    Tree tree_157(canopy: 4.84, trunk: 4.61, finish: rose, seed: 157) { Position: {-14.94, 0, -13.18} }
-    Tree tree_158(canopy: 5.30, trunk: 4.12, finish: amber, seed: 158) { Position: {-11.51, 0, -13.50} }
-    Tree tree_159(canopy: 4.53, trunk: 4.11, finish: rose, seed: 159) { Position: {-8.43, 0, -12.09} }
-    Tree tree_160(canopy: 5.52, trunk: 4.24, finish: maple, seed: 160) { Position: {-5.76, 0, -12.37} }
-    Tree tree_161(canopy: 4.99, trunk: 5.40, finish: amber, seed: 161) { Position: {-2.61, 0, -13.51} }
-    Tree tree_162(canopy: 4.03, trunk: 5.63, finish: rose, seed: 162) { Position: {0.06, 0, -11.85} }
-    Tree tree_163(canopy: 5.85, trunk: 3.47, finish: amber, seed: 163) { Position: {3.08, 0, -13.25} }
-    Tree tree_164(canopy: 5.13, trunk: 3.60, finish: rose, seed: 164) { Position: {6.25, 0, -11.97} }
-    Tree tree_165(canopy: 5.69, trunk: 3.23, finish: amber, seed: 165) { Position: {9.09, 0, -13.09} }
-    Tree tree_166(canopy: 4.00, trunk: 4.07, finish: rose, seed: 166) { Position: {11.44, 0, -12.90} }
-    Tree tree_167(canopy: 5.35, trunk: 5.49, finish: amber, seed: 167) { Position: {14.37, 0, -12.34} }
-    Tree tree_168(canopy: 4.92, trunk: 3.85, finish: rose, seed: 168) { Position: {-10.21, 0, -6.00} }
-    Tree tree_169(canopy: 4.10, trunk: 4.13, finish: rose, seed: 169) { Position: {-13.77, 0, -4.95} }
-    Tree tree_170(canopy: 5.35, trunk: 2.93, finish: rose, seed: 170) { Position: {-13.97, 0, -2.55} }
-    Tree tree_171(canopy: 3.98, trunk: 3.88, finish: amber, seed: 171) { Position: {-13.56, 0, -0.15} }
-    Tree tree_172(canopy: 5.00, trunk: 3.14, finish: rose, seed: 172) { Position: {11.40, 0, -6.00} }
-    Tree tree_173(canopy: 4.90, trunk: 4.24, finish: maple, seed: 173) { Position: {11.51, 0, -3.60} }
-    Tree tree_174(canopy: 4.94, trunk: 3.02, finish: amber, seed: 174) { Position: {11.32, 0, -1.20} }
-    Tree tree_175(canopy: 3.68, trunk: 2.96, finish: maple, seed: 175) { Position: {10.17, 0, 1.20} }
+    PlantingPlot north_wood(kind: Forest, width: 34, depth: 7.5, seed: 501) { Position: {0, 0, -11.2} }
+    PlantingPlot west_copse(kind: Forest, width: 5.4, depth: 9.5, seed: 502) { Position: {-12, 0, -3.1} }
+    PlantingPlot east_copse(kind: Forest, width: 4.6, depth: 9.5, seed: 503) { Position: {10.5, 0, -3.4} }
+    PlantingPlot low_border(kind: Vegetation, width: 15, depth: 1.7, seed: 504) { Position: {0, 0, -1.3} }
+    PlantingPlot flower_border_1(kind: Flowers, width: 2.76, depth: 1.64, seed: 510) { Position: {-1.85, 0, -0.39} }
+    PlantingPlot flower_border_2(kind: Flowers, width: 1.46, depth: 1.46, seed: 511) { Position: {2.9, 0, -2.95} }
+    PlantingPlot flower_border_3(kind: Flowers, width: 3.46, depth: 1.57, seed: 512) { Position: {6, 0, 0.975} }
   }
 }

@@ -126,7 +126,7 @@ static void box_gpu_grass_cache_size(
     out[0] = (uint32_t)n;
     out[1] = cells;
     out[2] = (most + BOX_GPU_GRASS_PAGE - 1u) / BOX_GPU_GRASS_PAGE;
-    out[3] = pool < BOX_GPU_GRASS_POOL_MAX ? pool : BOX_GPU_GRASS_POOL_MAX;
+    out[3] = pool;
     out[3] = out[3] ? out[3] : 1u;
 }
 
@@ -245,6 +245,8 @@ static void box_gpu_grass_cache_groups(
         s->layouts[BOX_GPU_GRASS_PATCHES], patches, 6);
     box_gpu_group_get(gpu, &c->groups[BOX_GPU_GRASS_CULL], s->layouts[BOX_GPU_GRASS_CULL],
         cull, 7);
+    box_gpu_group_get(gpu, &c->groups[BOX_GPU_GRASS_COUNT_VISIBLE],
+        s->layouts[BOX_GPU_GRASS_COUNT_VISIBLE], cull, 7);
     box_gpu_group_get(gpu, &c->draw_group, s->draw_layout, draw, 4);
 }
 
@@ -274,7 +276,28 @@ box_gpu_grass_cache_t* box_gpu_grass_cache(
         box_gpu_grass_terrain_t, g->terrain) : NULL;
     uint32_t size[4], caps[BOX_GPU_GRASS_MODES], i, list = 0;
     uint32_t shadow = g->shadow > 0.0f ? box_gpu_grass_shadow_capacity(g) : 0u;
-    box_gpu_grass_cache_size(g, size);
+    const box_gpu_terrain_sample_t *ts = g->terrain ? ecs_map_get_deref(
+        &gpu->terrain->samples, box_gpu_terrain_sample_t, g->terrain) : NULL;
+    box_render_grass_t field = *g;
+    uint32_t max_pages = BOX_GPU_GRASS_POOL_MAX < 65535u ? BOX_GPU_GRASS_POOL_MAX : 65535u;
+    for (;;) {
+        box_gpu_grass_cache_size(&field, size);
+        if (ts && ts->written.origin[2] > 0 && ts->written.extent_z > 0) {
+            double nx = 1 + ceil(2.0 * ts->written.origin[2] / BOX_GPU_GRASS_PATCH);
+            double nz = 1 + ceil(2.0 * ts->written.extent_z / BOX_GPU_GRASS_PATCH);
+            double bounded = nx * nz * size[2];
+            size[3] = bounded < size[3] ? (uint32_t)bounded : size[3];
+        }
+
+        if (size[3] <= max_pages) {
+            break;
+        }
+
+        double cells = floor(size[1] * sqrt((double)max_pages / size[3]));
+        double density = fmax(1, cells) / BOX_GPU_GRASS_PATCH;
+        field.density = (float)(density * density);
+    }
+
     caps[BOX_GPU_GRASS_VIEW] = box_gpu_grass_capacity(g);
     caps[BOX_GPU_GRASS_CASTERS] = shadow;
     caps[BOX_GPU_GRASS_LIGHTS] = g->shadow_lights ? shadow : 0u;
@@ -513,6 +536,8 @@ static void box_gpu_grass_config(
         h = box_gpu_grass_hash(h, ts->written.counts, sizeof(ts->written.counts));
         h = box_gpu_grass_hash(h, ts->written.layout, sizeof(ts->written.layout));
         h = box_gpu_grass_hash(h, ts->written.origin_whole, sizeof(ts->written.origin_whole));
+        h = box_gpu_grass_hash(h, &ts->written.extent_z, sizeof(ts->written.extent_z));
+        h = box_gpu_grass_hash(h, &ts->written.controls, sizeof(ts->written.controls));
         h = box_gpu_grass_hash(h, ts->written.origin, sizeof(ts->written.origin));
     }
 
@@ -681,6 +706,7 @@ bool box_gpu_grass_cull(
     static const uint32_t dispatch[4] = { 0, 1, 1, 0 };
     uint32_t mode = (uint32_t)frame->window[2], l;
     uint32_t draws[BOX_GPU_GRASS_MODE_WORDS] = {0};
+    uint32_t visible[BOX_GRASS_LODS] = {0};
     bool result = false;
     if (mode >= BOX_GPU_GRASS_MODES || !c->groups[BOX_GPU_GRASS_CULL].group ||
         !box_gpu_grass_frame_write(gpu, s, frame, offset))
@@ -693,6 +719,9 @@ bool box_gpu_grass_cull(
         draws[l * 4u + 2u] = l * BOX_GPU_GRASS_LOD_VERTICES;
     }
 
+    box_gpu_queue_write_buffer(gpu->queue, c->state,
+        (BOX_GPU_GRASS_TOP + 1u + mode * BOX_GRASS_LODS) * sizeof(uint32_t),
+        visible, sizeof(visible));
     draws[BOX_GRASS_LODS * 4u] = c->lists[mode];
     draws[BOX_GRASS_LODS * 4u + 1u] = c->caps[mode];
     box_gpu_queue_write_buffer(gpu->queue, c->state,
@@ -708,6 +737,15 @@ bool box_gpu_grass_cull(
         box_gpu_compute_set_pipeline(&s->passes, BOX_GPU_GRASS_PATCHES));
     box_gpu_compute_dispatch(pass,
         (slots + BOX_GPU_GRASS_SLOT_GROUP - 1u) / BOX_GPU_GRASS_SLOT_GROUP, 1, 1);
+    if (c->pool * BOX_GPU_GRASS_PAGE > c->caps[mode]) {
+        box_gpu_compute_bind_group(pass, 1, c->groups[BOX_GPU_GRASS_COUNT_VISIBLE].group,
+            1, offset);
+        box_gpu_compute_bind_pipeline(pass,
+            box_gpu_compute_set_pipeline(&s->passes, BOX_GPU_GRASS_COUNT_VISIBLE));
+        box_gpu_compute_dispatch_indirect(pass, c->work,
+            (BOX_GPU_GRASS_WORK_CULL + (uint64_t)mode * 4u) * sizeof(uint32_t));
+    }
+
     box_gpu_compute_bind_group(pass, 1, c->groups[BOX_GPU_GRASS_CULL].group, 1, offset);
     box_gpu_compute_bind_pipeline(pass,
         box_gpu_compute_set_pipeline(&s->passes, BOX_GPU_GRASS_CULL));

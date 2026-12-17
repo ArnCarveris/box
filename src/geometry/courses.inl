@@ -244,7 +244,9 @@ static void course_rows(box_mesh_t *m, course_span_t *span)
 {
     const Courses *c = span->c;
     bool rubble = c->pattern == CoursesRubble;
+    bool brick = c->pattern == CoursesBrick;
     float jitter = glm_clamp(c->jitter, 0, rubble ? 0.9f : 0.6f);
+    float course_jitter = brick ? 0 : jitter;
     float h = span->height;
     if (span->length < 0.01f || h < 0.01f) {
         return;
@@ -258,11 +260,11 @@ static void course_rows(box_mesh_t *m, course_span_t *span)
                 ? h
                 : h *
                       (i + 1 +
-                       (primitive_rand(seed, 0) - 0.5f) * jitter * (rubble ? 0.32f : 1.5f)) /
+                       (primitive_rand(seed, 0) - 0.5f) * course_jitter * (rubble ? 0.32f : 1.5f)) /
                       rows;
         seed = (int)((uint32_t)seed + span->side * 1009u);
         float length =
-            c->length * (1 + jitter * (primitive_rand(seed, 14) - 0.5f) * (rubble ? 0.3f : 2));
+            c->length * (1 + course_jitter * (primitive_rand(seed, 14) - 0.5f) * (rubble ? 0.3f : 2));
         int count = glm_clamp(roundf(span->length / length), span->rx ? 5 : 1, 2048);
         float step = span->length / count;
         bool stagger = (i % 2) && !rubble;
@@ -271,7 +273,7 @@ static void course_rows(box_mesh_t *m, course_span_t *span)
         int n = count + (stagger && !span->rx);
         for (int j = 0; j < n; j++) {
             int stone = (int)((uint32_t)seed * 4099u + j);
-            float shift = (primitive_rand(stone, 0) - 0.5f) * jitter;
+            float shift = (primitive_rand(stone, 0) - 0.5f) * (brick ? fminf(jitter, 0.1f) : jitter);
             float right =
                 j == n - 1 ? span->length + origin
                            : (j + 1 - (stagger ? 0.5f : 0) + shift * (rubble ? 1.0f : 1.5f)) * step;

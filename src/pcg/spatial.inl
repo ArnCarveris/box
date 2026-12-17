@@ -8,6 +8,7 @@ typedef struct pcg_pose_t {
 typedef struct pcg_line_t {
     float x, z, dx, dz, length, station;
     int side;
+    float arc_length, width, width_delta;
 } pcg_line_t;
 
 typedef struct pcg_shape_t {
@@ -16,7 +17,7 @@ typedef struct pcg_shape_t {
     ecs_vec_t lines;
     float width, height, minx, minz, maxx, maxz;
     float overhang;
-    bool closed, path, geometry;
+    bool closed, path, loop, geometry;
     const TerrainWater *water;
 } pcg_shape_t;
 
@@ -169,22 +170,38 @@ static pcg_shape_t pcg_shape(const ecs_world_t *w, ecs_entity_t e, ecs_entity_t 
     const box_path_arc_t *arc = ecs_has(w, e, Path3D) ? box_path_arc_get(w, e) : NULL;
     if (arc && arc->valid) {
         r.path = true;
+        r.loop = arc->closed;
         r.width = pcg_float(w, e, t, "width");
         const TerrainWater *water = ecs_get(w, e, TerrainWater);
         if (!r.width && water) {
             r.width = water->width;
         }
         pcg_pose_t prev = { 0 };
+        const PathPoints *pp = ecs_get(w, e, PathPoints);
+        const PathPoint *points = pp ? ecs_vec_first(&pp->points) : NULL;
+        int sections = pp ? ecs_vec_count(&pp->points) : 0;
         for (int i = 0; i <= arc->count; i++) {
             int n = i ? (int)fminf(24, ceilf((arc->anchors[i] - arc->anchors[i - 1]) * 3)) : 1;
             float step = i && n ? (arc->anchors[i] - arc->anchors[i - 1]) / n : 0;
+            int next = arc->closed && i == arc->count ? 0 : i;
+            float start = i && i - 1 < sections ? points[i - 1].width : 0;
+            float end = next < sections ? points[next].width : 0;
+            start = start > 0 ? start : r.width;
+            end = end > 0 ? end : r.width;
             for (int j = 0; j < n; j++) {
                 float d = arc->anchors[i] - (n - 1 - j) * step;
                 vec3 x;
                 box_path_arc_eval(arc, d, x, NULL);
                 pcg_pose_t q = pcg_transform(p, (pcg_pose_t){ x[0], x[1], x[2], 0 });
                 if (i) {
+                    int before = ecs_vec_count(&r.lines);
                     pcg_line(&r, prev, q, d - step, i - 1);
+                    if (ecs_vec_count(&r.lines) != before) {
+                        pcg_line_t *line = ecs_vec_last_t(&r.lines, pcg_line_t);
+                        line->arc_length = step;
+                        line->width_delta = (end - start) / n;
+                        line->width = start + j * line->width_delta;
+                    }
                 }
                 prev = q;
             }
@@ -269,7 +286,7 @@ static PcgNear pcg_near_shape(const ecs_world_t *w, const pcg_shape_t *s, float 
         float t = pcg_project(&l, x, z), px = l.x + t * l.dx, pz = l.z + t * l.dz;
         float d = (px - x) * (px - x) + (pz - z) * (pz - z);
         if (d < r.distance) {
-            station = l.station + t * l.length;
+            station = l.station + t * l.arc_length;
             r.distance = d;
             r.position[0] = px;
             r.position[2] = pz;
@@ -427,49 +444,121 @@ float box_pcg_distance(const ecs_world_t *w, ecs_entity_t type, ecs_entity_t ski
     return pcg_nearest(w, type, skip, x, z, FLT_MAX).distance;
 }
 
-float box_pcg_water_sample(ecs_world_t *w, vec3 position, double *level)
+typedef struct pcg_water_body_t {
+    pcg_shape_t shape;
+    ecs_entity_t terrain;
+    float level, margin;
+} pcg_water_body_t;
+
+typedef struct pcg_clip_t {
+    ecs_entity_t entity;
+    box_pcg_shape_t shape;
+} pcg_clip_t;
+
+typedef struct pcg_model_cache_t {
+    ecs_vec_t water, clips;
+    bool water_ready;
+} pcg_model_cache_t;
+
+static pcg_model_cache_t *pcg_model_cache(box_pcg_eval_t *ev)
 {
+    if (!ev->model) {
+        ev->model = ecs_os_calloc_t(pcg_model_cache_t);
+    }
+    return ev->model;
+}
+
+void box_pcg_model_cache_fini(box_pcg_eval_t *ev)
+{
+    pcg_model_cache_t *cache = ev->model;
+    if (!cache) {
+        return;
+    }
+    for (int i = 0; i < ecs_vec_count(&cache->clips); i++) {
+        box_pcg_shape_fini(&ecs_vec_get_t(&cache->clips, pcg_clip_t, i)->shape);
+    }
+    for (int i = 0; i < ecs_vec_count(&cache->water); i++) {
+        ecs_vec_fini_t(NULL, &ecs_vec_get_t(&cache->water, pcg_water_body_t, i)->shape.lines,
+            pcg_line_t);
+    }
+    ecs_vec_fini_t(NULL, &cache->water, pcg_water_body_t);
+    ecs_vec_fini_t(NULL, &cache->clips, pcg_clip_t);
+    ecs_os_free(cache);
+    ev->model = NULL;
+}
+
+float box_pcg_eval_water(box_pcg_eval_t *ev, vec3 position, double *level)
+{
+    pcg_model_cache_t *cache = pcg_model_cache(ev);
+    ecs_world_t *w = ev->world;
+    if (!cache->water_ready) {
+        ecs_iter_t it = ecs_each(w, TerrainWater);
+        while (ecs_each_next(&it)) {
+            const TerrainWater *water = ecs_field(&it, TerrainWater, 0);
+            for (int i = 0; i < it.count; i++) {
+                ecs_entity_t e = water[i].shape ? water[i].shape : it.entities[i];
+                if (!ecs_is_alive(w, e) || ecs_has_id(w, it.entities[i], EcsPrefab)) {
+                    continue;
+                }
+                pcg_water_body_t *body = ecs_vec_append_t(NULL, &cache->water, pcg_water_body_t);
+                body->shape = pcg_shape(w, e, pcg_component(w, e, ecs_id(PcgSpan)));
+                body->shape.water = water + i;
+                body->margin = 0;
+                if (body->shape.path) {
+                    const pcg_line_t *lines = ecs_vec_first(&body->shape.lines);
+                    for (int j = 0; j < ecs_vec_count(&body->shape.lines); j++) {
+                        float widest = lines[j].width + fmaxf(0, lines[j].width_delta);
+                        body->margin = fmaxf(body->margin,
+                            pcg_water_width(water + i, body->shape.width, widest) * 0.5f);
+                    }
+                }
+                if (body->shape.path && water[i].width <= 0 && ecs_get(w, e, Path3D)->closed) {
+                    body->shape.closed = true;
+                    body->shape.path = false;
+                }
+                body->level = water[i].height + (water[i].target == TargetPath ? 0 :
+                    water[i].target == TargetGround ? pcg_surface(w, e, body->shape.pose) :
+                    pcg_pose(w, it.entities[i]).y);
+                body->terrain = e;
+                while (body->terrain && !ecs_has(w, body->terrain, Terrain)) {
+                    body->terrain = ecs_get_parent(w, body->terrain);
+                }
+            }
+        }
+        cache->water_ready = true;
+    }
     float depth = 0;
-    ecs_iter_t it = ecs_each(w, TerrainWater);
-    while (ecs_each_next(&it)) {
-        const TerrainWater *water = ecs_field(&it, TerrainWater, 0);
-        for (int i = 0; i < it.count; i++) {
-            ecs_entity_t e = water[i].shape ? water[i].shape : it.entities[i];
-            if (!e || !ecs_is_alive(w, e) || ecs_has_id(w, it.entities[i], EcsPrefab)) {
-                continue;
+    for (int i = 0; i < ecs_vec_count(&cache->water); i++) {
+        const pcg_water_body_t *body = ecs_vec_get_t(&cache->water, pcg_water_body_t, i);
+        const pcg_shape_t *shape = &body->shape;
+        if (ecs_vec_count(&shape->lines) && (position[0] < shape->minx - body->margin ||
+            position[0] > shape->maxx + body->margin || position[2] < shape->minz - body->margin ||
+            position[2] > shape->maxz + body->margin)) {
+            continue;
+        }
+        PcgNear q = pcg_near_shape(w, shape, position[0], position[2]);
+        if (q.distance <= 0) {
+            float y = body->level + (body->shape.water->target == TargetPath ? q.bottom : 0);
+            float h = body->shape.path ? q.bottom : position[1], surface;
+            if (body->terrain && pcg_height(w, body->terrain, position[0], position[2], &surface)) {
+                h = surface;
             }
-            pcg_shape_t shape = pcg_shape(w, e, pcg_component(w, e, ecs_id(PcgSpan)));
-            shape.water = water + i;
-            if (shape.path && ecs_get(w, e, Path3D)->closed) {
-                shape.closed = true;
-                shape.path = false;
-            }
-            PcgNear q = pcg_near_shape(w, &shape, position[0], position[2]);
-            if (q.distance <= 0) {
-                float y = water[i].height + (water[i].target == TargetPath ? q.bottom
-                                                : water[i].target == TargetGround
-                                                    ? pcg_surface(w, e, shape.pose)
-                                                    : pcg_pose(w, it.entities[i]).y);
-                float h = shape.path ? q.bottom : position[1];
-                for (ecs_entity_t a = e; a; a = ecs_get_parent(w, a)) {
-                    if (ecs_has(w, a, Terrain)) {
-                        float surface;
-                        if (pcg_height(w, a, position[0], position[2], &surface)) {
-                            h = surface;
-                        }
-                        break;
-                    }
-                }
-                if (y - h > depth) {
-                    depth = y - h;
-                    if (level) {
-                        *level = y;
-                    }
+            if (y - h > depth) {
+                depth = y - h;
+                if (level) {
+                    *level = y;
                 }
             }
-            ecs_vec_fini_t(NULL, &shape.lines, pcg_line_t);
         }
     }
+    return depth;
+}
+
+float box_pcg_water_sample(ecs_world_t *w, vec3 position, double *level)
+{
+    box_pcg_eval_t ev = { .world = w };
+    float depth = box_pcg_eval_water(&ev, position, level);
+    box_pcg_model_cache_fini(&ev);
     return depth;
 }
 
@@ -567,12 +656,15 @@ uint64_t box_pcg_kind_refresh(const ecs_world_t *w, box_pcg_kind_t *kind,
     }
     box_pcg_kind_clear(kind);
     kind->measured = true;
+    kind->bounds[0] = kind->bounds[1] = FLT_MAX;
+    kind->bounds[2] = kind->bounds[3] = -FLT_MAX;
     uint64_t h = BOX_HASH_SEED;
     for (int i = 0; i < ecs_vec_count(&entities); i++) {
         ecs_entity_t e = *ecs_vec_get_t(&entities, ecs_entity_t, i);
         pcg_shape_t s = pcg_shape(w, e, pcg_component(w, e, kind->entity));
         pcg_watch_input(w, watch, e);
         kind->measured &= !s.geometry;
+        h = box_hash_bytes(h, &s.e, sizeof(s.e));
         h = box_hash_bytes(h, &s.pose, sizeof(s.pose));
         h = box_hash_bytes(h, &s.width, sizeof(float));
         h = box_hash_bytes(
@@ -582,10 +674,47 @@ uint64_t box_pcg_kind_refresh(const ecs_world_t *w, box_pcg_kind_t *kind,
             h = box_hash_bytes(
                 h, ecs_vec_first(&pp->points), ecs_vec_count(&pp->points) * sizeof(PathPoint));
         }
+        float radius = fmaxf(0, s.width) / 2;
+        for (int j = 0; s.path && j < ecs_vec_count(&s.lines); j++) {
+            const pcg_line_t *line = ecs_vec_get_t(&s.lines, pcg_line_t, j);
+            radius = fmaxf(radius, (line->width + fmaxf(0, line->width_delta)) / 2);
+        }
+        bool lines = ecs_vec_count(&s.lines) != 0;
+        kind->bounds[0] = fmin(kind->bounds[0], (lines ? s.minx : s.pose.x) - radius);
+        kind->bounds[1] = fmin(kind->bounds[1], (lines ? s.minz : s.pose.z) - radius);
+        kind->bounds[2] = fmax(kind->bounds[2], (lines ? s.maxx : s.pose.x) + radius);
+        kind->bounds[3] = fmax(kind->bounds[3], (lines ? s.maxz : s.pose.z) + radius);
         *ecs_vec_append_t(NULL, &kind->instances, pcg_shape_t) = s;
     }
     ecs_vec_fini_t(NULL, &entities, ecs_entity_t);
     return h;
+}
+
+static float pcg_shape_distance_xz(const pcg_shape_t *s, float x, float z)
+{
+    int count = ecs_vec_count(&s->lines);
+    if (!count) {
+        return hypotf(x - s->pose.x, z - s->pose.z);
+    }
+    const pcg_line_t *lines = ecs_vec_first(&s->lines);
+    float squared = FLT_MAX, width = 0;
+    bool inside = false;
+    for (int i = 0; i < count; i++) {
+        const pcg_line_t *l = &lines[i];
+        if (s->closed && (l->z > z) != (l->z + l->dz > z) &&
+            x < l->x + (z - l->z) * l->dx / l->dz) {
+            inside = !inside;
+        }
+        float t = pcg_project(l, x, z);
+        float dx = x - l->x - t * l->dx, dz = z - l->z - t * l->dz;
+        float d = dx * dx + dz * dz;
+        if (d < squared) {
+            squared = d;
+            width = l->width + t * l->width_delta;
+        }
+    }
+    float d = sqrtf(squared);
+    return s->path ? d - width * 0.5f : inside ? -d : d;
 }
 
 float box_pcg_kind_distance(
@@ -602,7 +731,7 @@ float box_pcg_kind_distance(
                 z - s[i].maxz > best)) {
             continue;
         }
-        best = fminf(best, pcg_near_shape(w, s + i, x, z).distance);
+        best = fminf(best, pcg_shape_distance_xz(s + i, x, z));
         if (best <= 0) {
             break;
         }
@@ -636,16 +765,27 @@ bool box_pcg_when_model(box_pcg_eval_t *ev, const box_pcg_when_t *when, float x,
         }
     }
     if (when->within) {
-        box_pcg_shape_t s;
-        box_pcg_shape_init(ev->world, when->within, 0, &s);
-        bool inside = box_pcg_shape_distance(&s, x, z) <= 0;
-        box_pcg_shape_fini(&s);
-        if (!inside) {
+        pcg_model_cache_t *cache = pcg_model_cache(ev);
+        const box_pcg_shape_t *shape = NULL;
+        for (int i = 0; i < ecs_vec_count(&cache->clips); i++) {
+            const pcg_clip_t *clip = ecs_vec_get_t(&cache->clips, pcg_clip_t, i);
+            if (clip->entity == when->within) {
+                shape = &clip->shape;
+                break;
+            }
+        }
+        if (!shape) {
+            pcg_clip_t *clip = ecs_vec_append_t(NULL, &cache->clips, pcg_clip_t);
+            clip->entity = when->within;
+            box_pcg_shape_init(ev->world, clip->entity, 0, &clip->shape);
+            shape = &clip->shape;
+        }
+        if (box_pcg_shape_distance(shape, x, z) > 0) {
             return false;
         }
     }
     if (when->check_water) {
-        float d = box_pcg_water(ev->world, (vec3){ x, 0, z });
+        float d = box_pcg_eval_water(ev, (vec3){ x, 0, z }, NULL);
         if (d < when->water.min || (when->water.max >= when->water.min && d > when->water.max)) {
             return false;
         }
@@ -684,12 +824,12 @@ static ecs_value_t pcg_choice(
             }
             float sum = 0;
             for (int i = 0; i < BOX_PCG_ITEMS && pcg_target(p->items[i].emit); i++) {
-                sum += p->items[i].weight > 0 ? p->items[i].weight : 1;
+                sum += p->items[i].weight == 0 ? 1 : fmaxf(0, p->items[i].weight);
             }
             float f = box_pcg_rand(seed, 29) * sum;
             for (int i = 0; i < BOX_PCG_ITEMS && pcg_target(p->items[i].emit); i++) {
-                f -= p->items[i].weight > 0 ? p->items[i].weight : 1;
-                if (f <= 0) {
+                f -= p->items[i].weight == 0 ? 1 : fmaxf(0, p->items[i].weight);
+                if (f <= 0 && p->items[i].weight >= 0) {
                     return p->items[i].emit;
                 }
             }
@@ -704,7 +844,7 @@ static void pcg_path_set(
 {
     const Path3D *old = ecs_get(w, e, Path3D);
     int n = ecs_vec_count(&path->segments);
-    if (!old || old->closed != path->closed || old->quadratic_ends != path->quadratic_ends ||
+    if (!old || old->closed != path->closed || old->closing != path->closing || old->quadratic_ends != path->quadratic_ends ||
         memcmp(old->start, path->start, sizeof(vec3)) ||
         ecs_vec_count(&old->segments) != n ||
         memcmp(ecs_vec_first(&old->segments), ecs_vec_first(&path->segments),

@@ -779,8 +779,12 @@ static bool box_pcg_area_eval(
     box_pcg_ground_t ground;
     box_pcg_eval_t ev;
     box_pcg_ground_init(a->anchor[1], &ground);
-    ground.world = pw->world;
-    ground.terrain = a->ground ? a->ground : pcg_water_ground(pw->world, a->entity);
+    ecs_entity_t terrain = a->ground ? a->ground : pcg_water_ground(pw->world, a->entity);
+    box_terrain_sampler_t sampler;
+    if (terrain && box_terrain_sampler_init(pw->world, terrain, &sampler)) {
+        ground.sampler = &sampler;
+    }
+
     box_pcg_eval_init(&ev, pw->world, &a->program, &ground, rect, out);
     ev.shape = a->shape.valid ? &a->shape : NULL;
     ev.area = a->entity;
@@ -955,6 +959,7 @@ static double box_pcg_area_budget(
     ecs_entity_t e,
     const PcgArea *config)
 {
+    const App *app = ecs_singleton_get(world, App);
     const ChunkGrid *grid = ecs_get(world, e, ChunkGrid);
     const ChunkGridStatus *gs = grid ? ecs_get(world, e, ChunkGridStatus) : NULL;
     double result = grid ? (double)grid->budget_ms : (double)config->budget_ms;
@@ -963,7 +968,7 @@ static double box_pcg_area_budget(
         result = result > 0 ? result : -1.0;
     }
 
-    return result;
+    return app && app->headless && !app->async_loads ? 0 : result;
 }
 
 /** Evaluate the chunks of an area that wait, nearest the queue first, within the budget.

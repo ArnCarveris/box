@@ -159,7 +159,8 @@ typedef struct box_render_terrain_sample_t {
     bool masks;             /**< The tiles have masks in the mask atlas of the mesh */
     double origin[3];       /**< Absolute position of the frame of the terrain */
     double tile_size;       /**< Edge of a tile of level 0 in meters */
-    double extent;          /**< Half size of a bounded terrain, 0 unbounded */
+    double extent;
+    double extent_z;
     double foci[BOX_RENDER_TERRAIN_FOCI][2]; /**< Foci the tiles morph around in the frame of
                              *   the terrain, x and z */
     int32_t first[BOX_RENDER_TERRAIN_LEVELS][2]; /**< Column and row of the tile of the first

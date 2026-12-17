@@ -68,6 +68,7 @@ static void pcg_changed(ecs_iter_t *it)
 static void pcg_watch(ecs_world_t *w, pcg_changes_t *s, ecs_id_t id)
 {
     ecs_observer(w, { .query.terms = { { .id = id } },
+                        .query.flags = EcsQueryMatchDisabled,
                         .events = { EcsOnSet, EcsOnAdd, EcsOnRemove },
                         .callback = pcg_changed,
                         .ctx = s });

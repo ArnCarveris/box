@@ -6,7 +6,7 @@
  * nothing.
  */
 
-#include "modifier.h"
+#include "query.h"
 
 /** The watches of a world */
 typedef struct box_terrain_watches_t {
@@ -154,7 +154,8 @@ static void box_terrain_watch_values(
 {
     ecs_id_t values[] = {
         ecs_id(Position), ecs_id(Rotation), ecs_id(Scale), ecs_id(Path2D), ecs_id(Path3D),
-        ecs_id(Ellipse), ecs_id(Rectangle), ecs_pair(ecs_id(EcsIdentifier), EcsName),
+        ecs_id(PathPoints), ecs_id(TerrainPathScale), ecs_id(Ellipse), ecs_id(Rectangle),
+        ecs_pair(ecs_id(EcsIdentifier), EcsName),
         ecs_id(EcsParent), ecs_id(TextureStatus), ecs_id(TextureGraph), ecs_id(TexturePath),
         ecs_id(TextureGen), ecs_id(TexturePixels)
     };
@@ -344,7 +345,12 @@ bool box_terrain_derived_busy(
     const box_terrain_modifiers_t *mods = box_terrain_modifiers_get(world, e);
     const TerrainPalette *p = ecs_get(world, e, TerrainPalette);
 
-    return (mods && (ecs_vec_count(&mods->dirty) || mods->probing)) ||
+    const box_terrain_tiles_t *tiles = box_terrain_tiles_get(world, e);
+
+    const box_terrain_query_t *query = box_terrain_query_get(world, e);
+
+    return (query && query->edit_pending) || (tiles && tiles->edit_pending) ||
+        (mods && (ecs_vec_count(&mods->dirty) || mods->probing)) ||
         (p && p->areas && ecs_vec_count(&p->areas->dirty));
 }
 

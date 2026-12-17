@@ -73,7 +73,7 @@ static bool box_cut_inside(const vec4 *data, const vec4 *v, const vec3 world)
                 }
             }
         }
-        return (inside || d <= extra[1]) && p[1] + center[1] <= s[3] + center[3] * d + extra[1];
+        return (inside || (kind == 7 && d <= extra[1])) && p[1] + center[1] <= s[3] + center[3] * d + extra[1];
     }
     return true;
 }

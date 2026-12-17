@@ -1184,3 +1184,166 @@ void Pcg_editor_transforms(void) {
     test_assert(fabs(t->position[2] + 2) < 0.001);
     ecs_fini(world);
 }
+
+void Pcg_planting_overlap(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
+    ecs_singleton_get_mut(world, App)->headless = true;
+    ecs_singleton_modified(world, App);
+    char *path = box_app_locate("etc/scenes/pcg-medieval/cfg/common.flecs");
+    test_assert(path != NULL);
+    test_int(ecs_script_run_file(world, path), 0);
+    ecs_os_free(path);
+
+    test_int(ecs_script_run(world, "planting",
+        "using box.transform\n"
+        "ground { village { box.terrain.Rectangle: {size: {32,24}}\n"
+        "  PlantingPlot heath(kind: Vegetation, width: 6, depth: 5, seed: 82, falloff: 0)"
+        " { Position: {} }\n"
+        "  PlantingPlot scrub(kind: Vegetation, width: 6, depth: 5, seed: 15)"
+        " { Position: {} }\n"
+        "  PlantingPlot woods(kind: Forest, width: 8, depth: 8, seed: 9)"
+        " { Position: {11,0,0} }\n"
+        "} }", NULL), 0);
+    ecs_entity_t heath = ecs_lookup(world, "ground.village.heath");
+    ecs_entity_t scrub = ecs_lookup(world, "ground.village.scrub");
+    ecs_entity_t woods = ecs_lookup(world, "ground.village.woods");
+    ecs_entity_t foxglove = ecs_lookup(world, "Foxglove");
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+
+    int dense = ecs_get(world, heath, PcgStatus)->instances;
+    test_assert(dense > 0);
+    test_assert(ecs_get(world, scrub, PcgStatus)->instances > 0);
+    test_int(ecs_count_id(world, foxglove), 0);
+
+    test_assert(ecs_script(world, {.code =
+        "async { ground.village.heath[PlantingPlot].falloff = 2.5 }"}) != 0);
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    int feathered = ecs_get(world, heath, PcgStatus)->instances;
+    test_assert(feathered > 0 && feathered < dense);
+
+    ecs_set(world, woods, Position, {0, 0, 0});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_assert(ecs_count_id(world, foxglove) > 0);
+    ecs_set(world, woods, Position, {11, 0, 0});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_int(ecs_count_id(world, foxglove), 0);
+    test_int(ecs_get(world, heath, PcgStatus)->instances, feathered);
+    ecs_fini(world);
+}
+
+void Pcg_moving_hidden_placement(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_entity_t obstacle = ecs_new(world);
+    ecs_set(world, obstacle, Box, {2, 2, 2});
+    ecs_set(world, obstacle, Position, {0});
+    ecs_entity_t item = ecs_new(world);
+    ecs_set(world, item, PcgClear, {.types = {ecs_id(Box)}});
+    ecs_set(world, item, Position, {0});
+    for (int i = 0; i < 4; i ++) {
+        ecs_progress(world, 0);
+    }
+    test_assert(ecs_has_id(world, item, EcsDisabled));
+    ecs_set(world, item, Position, {3, 0, 0});
+    ecs_progress(world, 0);
+    test_assert(!ecs_has_id(world, item, EcsDisabled));
+    ecs_fini(world);
+}
+
+void Pcg_elliptical_cut_footprint(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, "cut", "using box.geometry\nusing box.transform\n"
+        "target { Position: {}; Box: {6, 4, 6}\n"
+        "  cutter { Position: {}; Shell: {round: true, height: 2, "
+        "footprint: [{-2,-1},{2,-1},{2,1},{-2,1}]}; Cutout: {mode: CutSolid} }\n}\n",
+        NULL), 0);
+    for (int i = 0; i < 3; i ++) {
+        ecs_progress(world, 0);
+    }
+    uint32_t offset = ecs_get(world, ecs_lookup(world, "target"), ShapeMesh)->cuts;
+    test_assert(box_cut_contains(world, offset, (vec3){1.2f, 1, 0.5f}));
+    test_assert(!box_cut_contains(world, offset, (vec3){1.8f, 1, 0.8f}));
+    ecs_fini(world);
+}
+
+void Pcg_rotated_claims(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_entity_t group = ecs_new(world);
+    ecs_entity_t occupied = ecs_lookup_symbol(world, "PcgOccupied", false, false);
+    test_assert(occupied != 0);
+    ecs_entity_t across = ecs_new(world), along = ecs_new(world);
+    ecs_set(world, across, Rotation, {0, GLM_PI_2f, 0});
+    ecs_set(world, across, PcgClaim, {.size = {4, 1, 0.2f}, .group = group, .priority = 2});
+    ecs_set(world, along, Position, {2.6f, 0, 0});
+    ecs_set(world, along, PcgClaim, {.size = {4, 1, 0.2f}, .group = group, .priority = 1});
+    ecs_progress(world, 0);
+    test_assert(ecs_has_id(world, across, occupied));
+    test_assert(ecs_has_id(world, along, occupied));
+    ecs_set(world, along, Position, {0, 0, 1.2f});
+    ecs_progress(world, 0);
+    test_assert(!ecs_has_id(world, along, occupied));
+    ecs_fini(world);
+}
+
+void Pcg_independent_contact_rules(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    char *path = box_app_locate("test/assets/world/pcg_templates.flecs");
+    test_int(ecs_script_run_file(world, path), 0);
+    ecs_os_free(path);
+    test_int(ecs_script_run(world, "contacts",
+        "using box.world\n"
+        "template Mount : pcg.Crossing {}\n"
+        "template Margin : pcg.Crossing {}\n"
+        "Assembly { mount { pcg.Contact: {from: Track, to: Segment, meet: 1, emit: Mount} }\n"
+        "bank { pcg.Contact: {from: Panel, to: Track, meet: 32, reach: 2, reach_width: 0.5, emit: Margin} } }",
+        NULL), 0);
+    ecs_progress(world, 0);
+    test_int(ecs_count_id(world, ecs_lookup(world, "Marker")), 1);
+    test_int(ecs_count_id(world, ecs_lookup(world, "Mount")), 1);
+    ecs_entity_t margin = ecs_lookup(world, "Margin");
+    test_int(ecs_count_id(world, margin), 1);
+    ecs_iter_t it = ecs_each_id(world, margin);
+    test_assert(ecs_each_next(&it));
+    const PcgCrossing *near = ecs_get_id(world, it.entities[0], margin);
+    test_flt(near->gap, 3);
+    test_flt(near->other_station, 8);
+    ecs_iter_fini(&it);
+    ecs_set(world, ecs_lookup(world, "sheet.panel"), Position, {30, 0, 0});
+    ecs_progress(world, 0);
+    test_int(ecs_count_id(world, margin), 0);
+    ecs_fini(world);
+}
+
+void Pcg_plot_preview(void) {
+    ecs_world_t *world = pcg_editor_scene();
+    ecs_entity_t camera = ecs_lookup(world, "camera");
+    ecs_entity_t view = ecs_lookup(world, "view");
+    ecs_set(world, camera, Position, {15, 20, 32});
+    ecs_set(world, camera, Rotation, {-0.78539816f, 0, 0});
+    box_input_mouse_move(world, 0.5f, 0.5f, true);
+    pcg_edit(world, "async { editor[Workbench].tool = tools.forest }");
+    ecs_entity_t plot = ecs_lookup(world, "ground.village.placed");
+    test_assert(plot != 0);
+    test_assert(ecs_has_id(world, plot, ecs_lookup(world, "PlantingPlot")));
+    test_assert(!ecs_has(world, plot, Opacity));
+    const ViewOutline *outline = ecs_get(world, view, ViewOutline);
+    test_int(ecs_vec_count(&outline->entities), 0);
+    test_int(outline->active, 0);
+    test_assert(ecs_has(world, ecs_lookup(world, "guides.plot_outline"), Path3D));
+    pcg_edit(world, "async { editor[Workbench].tool = tools.house }");
+    outline = ecs_get(world, view, ViewOutline);
+    test_int(ecs_vec_count(&outline->entities), 1);
+    test_assert(ecs_has(world, outline->active, Shell));
+    ecs_fini(world);
+}

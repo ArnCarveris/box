@@ -621,14 +621,14 @@ static void box_gpu_terrain_params(
         }
 
         if (m->terrain->control.view && m->terrain->control_serials) {
-            out->origin_whole[3] = (int32_t)(m->terrain->control_cells |
+            out->controls = (int32_t)(m->terrain->control_cells |
                 (m->terrain->control_cell << 9) | (m->terrain->control.columns << 16));
         }
     }
 
     box_gpu_terrain_split(s->origin[0], &out->origin_whole[0], &out->origin[0]);
     box_gpu_terrain_split(s->origin[2], &out->origin_whole[1], &out->origin[1]);
-    out->origin_whole[2] = s->extent > 0.0 ? 1 : 0;
+    out->extent_z = (float)s->extent_z;
     out->origin[2] = (float)s->extent;
     out->origin[3] = (float)(s->origin[1] - packet->origin[1]);
     double corner[2] = {
@@ -719,7 +719,7 @@ static void box_gpu_terrain_sample(
                 v = 0;
             }
 
-            if (v && params.origin_whole[3] && (slot >= m->terrain->control.columns *
+            if (v && params.controls && (slot >= m->terrain->control.columns *
                 m->terrain->control.rows || !m->terrain->control_serials[slot]))
             {
                 v = 0;

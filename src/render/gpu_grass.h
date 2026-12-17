@@ -71,6 +71,7 @@ typedef enum box_gpu_grass_pass_t {
     BOX_GPU_GRASS_GENERATE,         /**< Make the blades of the queued slots */
     BOX_GPU_GRASS_PATCHES,          /**< List the pages of the patches a frame culls */
     BOX_GPU_GRASS_CULL,             /**< Cull their blades into the lists of the frame */
+    BOX_GPU_GRASS_COUNT_VISIBLE,
     BOX_GPU_GRASS_PASSES            /**< Passes */
 } box_gpu_grass_pass_t;
 

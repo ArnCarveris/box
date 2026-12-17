@@ -284,9 +284,11 @@ typedef struct box_terrain_tile_t {
     box_terrain_stack_t stack; /**< The stack its rules are composited by */
     ecs_entity_t areas[BOX_TERRAIN_TILE_AREAS]; /**< Areas that draw on it, bottom first */
     int32_t area_count;     /**< Areas in areas */
+    bool restack_pending;
     int32_t restacks;       /**< Times an edit of an area made it compose its stack again */
     struct box_terrain_chain_t *chains[2]; /**< Chains of the modifiers its heights and rough
                              *   heights read, NULL for the height node */
+    bool reshape_pending;
     int32_t reshapes;       /**< Times an edit of a modifier made it make its chains again */
 } box_terrain_tile_t;
 
@@ -672,7 +674,8 @@ typedef struct box_terrain_window_t {
     int32_t resolution;     /**< Vertices along an edge of a tile */
     int32_t focus_count;    /**< Foci in foci */
     double tile_size;       /**< Edge of a tile of level 0 in meters */
-    double extent;          /**< Half size of a bounded terrain, 0 unbounded */
+    double extent;
+    double extent_z;
     double foci[BOX_TERRAIN_FOCI][2]; /**< Foci the tiles morph around, x and z in the frame of
                              *   the terrain */
     int32_t first[BOX_TERRAIN_LEVELS][2]; /**< Column and row of the first tile of the window of
@@ -789,6 +792,7 @@ typedef struct box_terrain_query_tile_t {
     bool before;            /**< Its wanted before the update that runs */
     struct box_terrain_chain_t *chain; /**< Chain of the modifiers its heights read, NULL for the
                              *   height node */
+    bool reshape_pending;
     int32_t reshapes;       /**< Times an edit of a modifier made it make its chain again */
     box_terrain_query_control_t *control; /**< Its materials, NULL until a query of the materials
                              *   of a terrain with a biome wants them */

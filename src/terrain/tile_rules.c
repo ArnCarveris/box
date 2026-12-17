@@ -182,7 +182,8 @@ bool box_terrain_tile_restack(
     box_terrain_tile_t *t,
     const TerrainPalette *palette,
     bool repalette,
-    bool edited)
+    bool edited,
+    bool submit)
 {
     double window[4];
     bool touched = false;
@@ -191,10 +192,16 @@ bool box_terrain_tile_restack(
         touched = box_terrain_areas_touch(palette, window);
     }
 
-    t->restacks += touched;
+    bool changed = false;
+    t->restack_pending |= touched || repalette;
+    bool removed = palette && palette->areas && palette->areas->removed;
+    if (t->restack_pending && (submit || repalette || removed)) {
+        t->restack_pending = false;
+        t->restacks ++;
+        changed = box_terrain_tile_rules(world, tiles, t, (float)-t->distance);
+    }
 
-    return (repalette || touched) && box_terrain_tile_rules(world, tiles, t,
-        (float)-t->distance);
+    return changed;
 }
 
 const box_terrain_stack_t* box_terrain_tile_stack(

@@ -1,5 +1,6 @@
 include stage
 include kit
+include plots
 
 using box.world
 

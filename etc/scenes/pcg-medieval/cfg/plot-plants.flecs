@@ -1,0 +1,479 @@
+using flecs.script.math
+using box.world
+using box.geometry
+using box.transform
+using box.material
+using box.terrain
+
+fn botanical_whorl(count: i32, reach: f32, breadth: f32, rise: f32, arch: f32, fold: f32, spike: f32, ragged: f32) -> Mesh3 {
+  mut mesh: Mesh3 = {}
+  for i in 0..count {
+    const angle = (spike == 0 ? i * 2 * PI / count : i * 2.39996) + 0.11 * sin(i * 7.13)
+    const c = cos(angle)
+    const s = sin(angle)
+    const u = i / max(1.0, count - 1.0)
+    const length = reach * (0.9 + 0.13 * cos(i * 3.74)) * (spike != 0 ? 1 - u * 0.53 : 1)
+    const start = mesh.vertices.count()
+    for row in 0..8 {
+      const t = row / 7.0
+      const mid = sin(t * PI)
+      const w = breadth * (0.012 + mid * (0.45 + 0.64 * t)) * (1 + ragged * cos(row * PI)) * (spike != 0 ? 1 - u * 0.45 : 1)
+      const x = t * length
+      for side in 0..3 {
+        const n = side - 1
+        const z = n * w + 0.09 * length * t * t * sin(i + 1)
+        const y = spike * u + rise * t + arch * mid + fold * abs(n) * mid + ragged * w * sin(i * 3 + row + n)
+        mesh.vertices.push({x*c-z*s, y, x*s+z*c})
+      }
+      if row > 0 {
+        for side in 0..2 {
+          const j = start + (row-1)*3 + side
+          mesh.indices.push(j); mesh.indices.push(j+1); mesh.indices.push(j+3)
+          mesh.indices.push(j+1); mesh.indices.push(j+4); mesh.indices.push(j+3)
+          mesh.indices.push(j+3); mesh.indices.push(j+1); mesh.indices.push(j)
+          mesh.indices.push(j+3); mesh.indices.push(j+4); mesh.indices.push(j+1)
+        }
+      }
+    }
+  }
+  mesh
+}
+
+fn botanical_bell(lobes: i32, waist: f32) -> Mesh3 {
+  mut mesh: Mesh3 = {}
+  const sides = lobes * 3
+  for row in 0..6 {
+    const t = row / 5.0
+    for j in 0..sides {
+      const a = j * 2 * PI / sides
+      const lobe = cos(lobes * a)
+      const r = 0.17 + 0.48*sin(t * 2.48) + waist*t*t + 0.1*lobe*t*t
+      mesh.vertices.push({r*cos(a), -t + 0.14*lobe*t*t*t, r*sin(a)})
+      if row > 0 {
+        const k = (row-1)*sides+j
+        const next = (row-1)*sides+(j+1)%sides
+        mesh.indices.push(k); mesh.indices.push(next); mesh.indices.push(k+sides)
+        mesh.indices.push(next); mesh.indices.push(next+sides); mesh.indices.push(k+sides)
+        mesh.indices.push(k+sides); mesh.indices.push(next); mesh.indices.push(k)
+        mesh.indices.push(k+sides); mesh.indices.push(next+sides); mesh.indices.push(next)
+      }
+    }
+  }
+  mesh
+}
+
+fn squash_fruit(lobes: i32) -> Mesh3 {
+  mut mesh: Mesh3 = {}
+  const sides = lobes * 4
+  for row in 0..11 {
+    const t = row / 10.0
+    const profile = max(0.015, sin(t * PI))
+    for j in 0..sides {
+      const a = 2 * PI * j / sides
+      const rib = 0.5 + 0.5 * cos(lobes * a + 0.4*t)
+      const r = profile * (0.82 + 0.18 * rib)
+      mesh.vertices.push({r*cos(a), -cos(t*PI) * (0.69 + 0.27 * profile + 0.08 * rib), r*sin(a)})
+      if row > 0 {
+        const k = (row-1)*sides+j
+        const next = (row-1)*sides+(j+1)%sides
+        mesh.indices.push(k); mesh.indices.push(k+sides); mesh.indices.push(next)
+        mesh.indices.push(next); mesh.indices.push(k+sides); mesh.indices.push(next+sides)
+      }
+    }
+  }
+  mesh
+}
+
+prefab ribbed_squash { Mesh3: squash_fruit(9) }
+prefab spruce_skirt { Mesh3: botanical_whorl(13, 1, 0.29, -0.83, -0.09, -0.21, 0.13, 0.34) }
+prefab spruce_tips { Mesh3: botanical_whorl(17, 1, 0.17, -0.8, -0.17, -0.15, 0.15, 0.39) }
+prefab poppy_corolla { Mesh3: botanical_whorl(5, 1, 1.04, 0.34, -0.11, 0.29, 0, 0.13) }
+prefab daisy_corolla { Mesh3: botanical_whorl(15, 1, 0.26, 0.08, 0.1, 0.05, 0, 0.035) }
+prefab drooping_corolla { Mesh3: botanical_whorl(13, 1, 0.26, -0.47, 0.04, 0.07, 0, 0.06) }
+prefab lily_corolla { Mesh3: botanical_whorl(9, 1, 0.42, 0.53, -0.13, 0.16, 0, 0) }
+prefab pea_flower { Mesh3: botanical_whorl(4, 0.82, 0.95, 0.65, 0.27, -0.24, 0, 0.05) }
+prefab hawthorn_flower { Mesh3: botanical_whorl(5, 1, 0.88, 0.27, 0.06, 0.11, 0, 0.04) }
+prefab herb_rosette { Mesh3: botanical_whorl(8, 1, 0.37, 0.55, 0.25, -0.08, 0, 0.13) }
+prefab cabbage_outer { Mesh3: botanical_whorl(10, 1, 0.93, 0.75, -0.17, 0.26, 0.13, 0.22) }
+prefab cabbage_inner { Mesh3: botanical_whorl(8, 0.79, 0.92, 1.0, 0.18, 0.48, 0.12, 0.14) }
+prefab blade_tuft { Mesh3: botanical_whorl(17, 0.62, 0.113, 0.97, 0.38, 0.038, 0, 0) }
+prefab barley_head { Mesh3: botanical_whorl(26, 0.36, 0.22, 0.27, 0.025, 0.09, 1.1, 0) }
+prefab barley_awns { Mesh3: botanical_whorl(29, 0.46, 0.021, 0.99, 0.05, 0.016, 1.04, 0) }
+prefab plume_head { Mesh3: botanical_whorl(38, 0.39, 0.067, 0.52, 0.09, 0.03, 1.05, 0.07) }
+prefab foxglove_bell { Mesh3: botanical_bell(5, 0.39) }
+prefab heather_bell { Mesh3: botanical_bell(4, -0.28) }
+
+template WoodlandTree : pcg.Socket {
+  prop tall: bool = false
+  const k = seed % 65521
+  const radius = (tall ? 1.06 : 1.48) * (0.79 + pcg.rand(k, 1) * 0.43)
+  const stem = (tall ? 2.95 : 2.05) * (0.78 + pcg.rand(k, 2) * 0.48)
+  const colors: entity[] = [canopy0, canopy1, canopy2, canopy3]
+  const f = colors[seed % 4][Finish]
+  const crown = construction[Construction]
+  Foliage: {radius: radius, trunk: stem, trunk_radius: radius * (tall ? 0.068 : 0.095),
+    lobes: (tall ? 5 : 9) + seed % 5, density: crown.density,
+    leaf: {crown.leaf_width, crown.leaf_height}, accent_chance: 0.18 + pcg.rand(k, 3) * 0.18,
+    leaves: shade(f.wall, 0.85 + pcg.rand(k, 4) * 0.16), accent: f.accent, wood: f.frame, seed: k}
+}
+
+template Spruce : pcg.Socket {
+  const k = seed % 65521
+  const h = 3.2 + 1.35 * pcg.rand(k, 1)
+  const r = 0.78 + 0.32 * pcg.rand(k, 2)
+  const tiers = 3 + seed % 2
+  const green = elder[Finish]
+  stem { Position: {0, h * 0.39, 0}; Cylinder: {radius: r * 0.09, length: h * 0.78, segments: 7}; Rgb: paint(green.frame) }
+  for i in 0..tiers {
+    const u = i / (tiers - 1.0)
+    const length = h * (0.47 - 0.17 * u)
+    "boughs_{i}" : spruce_skirt {
+      Position: {0, h * (0.19 + 0.50 * u) + length * 0.91, 0}
+      Rotation: {0.04 * (pcg.rand(k, i + 4) - 0.5), pcg.rand(k, i + 8) * PI, 0}
+      const reach = r * (1 - 0.63 * u)
+      Scale: {reach, length, reach}
+      needles : spruce_tips { Rotation: {0, 0.27, 0}; Scale: {0.89, 0.88, 0.89}; Rgb: paint(shade(green.accent, 0.75 + 0.12 * u)) }
+      Rgb: paint(shade(green.wall, 0.8 + 0.27 * u + 0.12 * pcg.rand(k, 3)))
+    }
+  }
+}
+
+template Poppy : pcg.Socket {
+  const k = seed % 65521
+  const h = 0.24 + 0.22 * pcg.rand(k, 1)
+  const petals = 4 + seed % 3
+  const color: box.types.rgb = {222 + 29 * pcg.rand(k, 2), 83 + 61 * pcg.rand(k, 3), 68}
+  stalk { Position: {0, h / 2, 0}; Cylinder: {radius: 0.012, length: h, segments: 4}; Rgb: {85, 126, 58} }
+  leaves : herb_rosette { Scale: {0.16, h * 0.34, 0.13}; Rgb: {85, 131, 78} }
+  cup : poppy_corolla { Position: {0, h, 0}; Rotation: {0.15 * sin(k), petals, 0.14}; Scale: {0.14, 0.16, 0.15}; Rgb: paint(color) }
+  center { Position: {0, h + 0.014, 0}; IcoSphere: {radius: 0.033}; Rgb: {91, 72, 46} }
+}
+
+template Hazel : pcg.Socket {
+  const k = seed % 65521
+  const f = (seed % 3 == 0 ? willow : elder)[Finish]
+  const r = 0.48 + pcg.rand(k, 1) * 0.38
+  Foliage: {radius: r, trunk: r * (0.67 + pcg.rand(k, 2) * 0.28),
+    trunk_radius: 0.03, lobes: 5 + seed % 4, density: 320 / (r*r), leaf: {0.15, 0.19},
+    leaves: f.wall, accent: f.accent, wood: f.frame, accent_chance: 0.22, seed: k}
+}
+
+template Barley : pcg.Socket {
+  const k = seed % 65521
+  const ripe = pcg.rand(k, 2)
+  blades : blade_tuft { Scale: {0.19, 0.32, 0.18}; Rgb: {128, 146, 69} }
+  for i in 0..(4 + seed % 4) {
+    const a = i * 2.4
+    const h = 0.41 + pcg.rand(k, 10+i) * 0.34
+    "stalk_{i}" {
+      Position: {cos(a) * 0.07, h / 2, sin(a) * 0.07}
+      Rotation: {0, -a, -0.09 * (i % 3)}
+      Cylinder: {radius: 0.012, length: h, segments: 4}
+      Rgb: {157, 143, 66}
+      ear : barley_head { Position: {0, h / 2, 0}; Scale: {0.12, 0.17, 0.12}; Rgb: {166 + ripe * 70, 156 + ripe * 34, 65 + ripe * 25} }
+      awns : barley_awns { Position: {0, h / 2, 0}; Scale: {0.13, 0.17, 0.13}; Rgb: {216, 198, 123} }
+    }
+  }
+}
+
+template Cabbage : pcg.Socket {
+  const red = seed % 5 == 0
+  const k = seed % 65521
+  const r = 0.23 + pcg.rand(k, 2) * 0.08
+  wrapper : cabbage_outer { Scale: {r, r*0.76, r}; Rgb: red ? {114, 77, 109} : {83, 137, 89} }
+  middle : cabbage_inner { Rotation: {0, 0.87, 0}; Scale: {r*0.8, r*0.83, r*0.8}; Rgb: red ? {145, 94, 140} : {125, 170, 115} }
+  heart : cabbage_inner { Position: {0, r*0.21, 0}; Scale: {r*0.47, r*0.71, r*0.47}; Rgb: red ? {168, 126, 160} : {167, 192, 134} }
+}
+
+template FallenLog : pcg.Socket {
+  const k = seed % 65521
+  const l = 1.15 + 1.1 * pcg.rand(k, 1)
+  const r = 0.14 + 0.13 * pcg.rand(k, 2)
+  wood {
+    Position: {0, r * 0.86, 0}; Rotation: {0, 0, PI / 2}
+    Cylinder: {radius: r, length: l, segments: 9}; Rgb: {82, 68, 54}
+    for i in 0..2 {
+      _ { Position: {0, (i - 0.5) * (l + 0.006), 0}
+        Cylinder: {radius: r * 0.82, length: 0.012, segments: 9}; Rgb: {185, 145, 97}
+        heart { Cylinder: {radius: r * 0.51, length: 0.016, segments: 8}; Rgb: {139, 102, 72} }
+      }
+    }
+  }
+  for i in 0..(2 + seed % 3) {
+    const x = (pcg.rand(k, i + 10) - 0.5) * l * 0.78
+    _ { Position: {x, r * 1.73, r * 0.23}; Scale: {1.9, 0.49, 1}
+      IcoSphere: {radius: r * (0.59 + pcg.rand(k, i+20) * 0.32)}; Rgb: {100, 129, 62} }
+  }
+  snag { Position: {l * 0.28, r * 1.85, -r * 0.48}; Rotation: {-0.63, 0, -0.48}
+    Cylinder: {radius: r * 0.28, length: r * 2.4, segments: 6}; Rgb: {91, 70, 49} }
+}
+
+template NurseStump : pcg.Socket {
+  const k = seed % 65521
+  const h = 0.38 + 0.46 * pcg.rand(k, 1)
+  const r = 0.22 + 0.1 * pcg.rand(k, 2)
+  bole { Position: {0, h / 2, 0}; Cylinder: {radius: r, length: h, segments: 8}; Rgb: {89, 69, 50} }
+  rings { Position: {0, h, 0}; Cylinder: {radius: r * 0.89, length: 0.023, segments: 8}; Rgb: {181, 143, 94}
+    heart { Cylinder: {radius: r * 0.59, length: 0.028, segments: 8}; Rgb: {143, 103, 67} } }
+  for i in 0..5 {
+    const a = i * 1.26 + pcg.rand(k, i + 3) * 0.38
+    _ { Position: {cos(a) * r, h * 0.23, sin(a) * r}; Rotation: {0, -a, -0.74}
+      Scale: {1, 2.6, 0.73}; IcoSphere: {radius: r * 0.61}; Rgb: {99, 80, 55} }
+  }
+}
+
+template Toadstools : pcg.Socket {
+  const k = seed % 65521
+  const russet = seed % 3 != 0
+  for i in 0..(3 + seed % 4) {
+    const a = i * 2.4
+    const r = 0.09 + 0.22 * pcg.rand(k, 3 + i)
+    const h = 0.11 + 0.15 * pcg.rand(k, 11 + i)
+    _ { Position: {cos(a) * r, h * 0.5, sin(a) * r}
+      Cylinder: {radius: h * 0.16, length: h, segments: 5}; Rgb: {218, 202, 163}
+      cap { Position: {0, h * 0.48, 0}; Scale: {1, 0.56, 0.95}
+        IcoSphere: {radius: h * 0.64}; Rgb: russet ? {179, 87, 50} : {219, 178, 105} }
+    }
+  }
+}
+
+fn fern_frond(bend: f32, leaflets: i32) -> Mesh3 {
+  mut mesh: Mesh3 = {}
+  for i in 0..leaflets {
+    const t = (i + 0.5) / leaflets
+    const w = 0.08 + 0.16 * sin(PI * t)
+    const y = 0.06 + bend * sin(1.9 * t)
+    for side in 0..2 {
+      const sign = side * 2 - 1
+      const j = mesh.vertices.count()
+      mesh.vertices.push({t * 0.66, y, 0})
+      mesh.vertices.push({t * 0.66 + 0.072, y + 0.016, sign * w * 0.43})
+      mesh.vertices.push({t * 0.66 + 0.15, y - 0.025, sign * w})
+      mesh.vertices.push({t * 0.66 + 0.031, y, sign * w * 0.54})
+      mesh.indices.push(j)
+      mesh.indices.push(j + (side == 0 ? 1 : 2))
+      mesh.indices.push(j + (side == 0 ? 2 : 1))
+      mesh.indices.push(j)
+      mesh.indices.push(j + (side == 0 ? 2 : 3))
+      mesh.indices.push(j + (side == 0 ? 3 : 2))
+    }
+  }
+  mesh
+}
+
+template Bracken : pcg.Socket {
+  const k = seed % 65521
+  const fronds = 5 + seed % 3
+  for i in 0..fronds {
+    const reach = 0.68 + 0.47 * pcg.rand(k, i + 2)
+    _ { Rotation: {0, i * 2 * PI / fronds, 0}
+      Scale: {reach, reach, reach}; Mesh3: fern_frond(0.3 + 0.18 * pcg.rand(k, i+12), 7)
+      Rgb: {66 + i * 5, 127 + i * 5, 73} }
+  }
+}
+
+template Holly : pcg.Socket {
+  const k = seed % 65521
+  const h = 0.62 + 0.44 * pcg.rand(k, 1)
+  const r = h * 0.57
+  Foliage: {radius: r, trunk: h * 0.42, trunk_radius: 0.043, lobes: 5 + seed % 4,
+    density: 365 / (r*r), leaf: {0.14, 0.22}, leaves: {40, 87, 67}, accent: {72, 128, 86}, accent_chance: 0.29, wood: {84, 67, 49}, seed: k}
+  for i in 0..(3 + seed % 4) {
+    const a = i * 2.4
+    _ { Position: {cos(a) * h * 0.41, h * (0.61 + pcg.rand(k, i + 3) * 0.28), sin(a) * h * 0.41}
+      IcoSphere: {radius: 0.046}; Rgb: {189, 49, 41} }
+  }
+}
+
+template Heather : pcg.Socket {
+  const k = seed % 65521
+  const blooms = 6 + seed % 4
+  for i in 0..blooms {
+    const a = i * 2.4
+    const h = 0.34 + 0.38 * pcg.rand(k, i + 2)
+    _ { Position: {cos(a) * 0.11, h * 0.43, sin(a) * 0.11}; Rotation: {0, -a, -0.35}
+      Cylinder: {radius: 0.012, length: h * 0.88, segments: 5}; Rgb: {94, 107, 67}
+      needles : plume_head { Position: {0, -h*0.43, 0}; Scale: {0.20, h * 0.56, 0.20}; Rgb: {77, 116, 78} }
+      for j in 0..6 {
+        const t = j / 6.0
+        "bells_{j}" : heather_bell { Position: {sin(j*2.4)*0.042, h*(0.03+0.40*t), cos(j*2.4)*0.042}
+          Rotation: {0.59, j*2.4, 0}; Scale: {0.063-0.016*t, 0.07, 0.062-0.015*t}
+          Rgb: {153 + i * 5, 91 + j * 8, 161 + j * 6} }
+      }
+    }
+  }
+}
+
+template Broom : pcg.Socket {
+  const k = seed % 65521
+  const stems = 5 + seed % 4
+  for i in 0..stems {
+    const a = i * 2.4
+    const h = 0.53 + 0.54 * pcg.rand(k, i + 3)
+    _ { Position: {cos(a) * 0.16, h * 0.48, sin(a) * 0.16}; Rotation: {0, -a, -0.29}
+      Cone: {radius: 0.057, length: h, segments: 5}; Rgb: {80, 117, 60}
+      for j in 0..3 {
+        _ : pea_flower { Position: {(j % 2 - 0.5) * 0.08, h * (0.03 + j * 0.14), 0}
+          Scale: {0.086, 0.08, 0.082}; Rgb: {241, 199 + j * 8, 52} }
+      }
+    }
+  }
+}
+
+template Sage : pcg.Socket {
+  const k = seed % 65521
+  const r = 0.29 + pcg.rand(k, 2)*0.15
+  foliage : herb_rosette { Scale: {r, r*1.3, r}; Rgb: {110, 154, 128} }
+  shoots : herb_rosette { Position: {0, r*0.23, 0}; Rotation: {0, 0.61, 0}; Scale: {r*0.7, r*1.13, r*0.71}; Rgb: {141, 175, 149} }
+}
+
+template PlumeGrass : pcg.Socket {
+  const k = seed % 65521
+  blades : blade_tuft { Scale: {0.66, 0.84, 0.66}; Rgb: {116, 141, 79} }
+  for i in 0..(6 + seed % 5) {
+    const a = i * 2.4
+    const h = 0.62 + 0.49 * pcg.rand(k, i + 2)
+    _ { Position: {cos(a) * 0.18, h * 0.43, sin(a) * 0.18}; Rotation: {0, -a, -0.24 - (i % 3) * 0.09}
+      Cone: {radius: 0.041, length: h, segments: 3}; Rgb: {107, 137, 80}
+      plume : plume_head { Position: {0, h * 0.36, 0}; Scale: {0.23, 0.22, 0.23}; Rgb: {199 + i * 3, 177 + i * 2, 143} }
+    }
+  }
+}
+
+template PumpkinVine : pcg.Socket {
+  const k = seed % 65521
+  const fruits = 1 + seed % 3
+  for i in 0..fruits {
+    const a = i * 2.4
+    const r = 0.11 + pcg.rand(k, 2+i) * 0.11
+    _ { Position: {cos(a) * 0.13, r * 0.76, sin(a) * 0.13}
+      fruit : ribbed_squash { Scale: {r * 1.13, r * 0.79, r}; Rgb: {206 + i * 11, 113 + i * 13, 48} }
+      stem { Position: {0, r * 0.67, 0}; Rotation: {0, 0, 0.32}; Cylinder: {radius: 0.021, length: 0.087, segments: 5}; Rgb: {82, 92, 49} } }
+    _ : herb_rosette { Position: {-cos(a) * 0.21, 0.12, -sin(a) * 0.21}; Rotation: {0.23, -a, 0.28}
+      Scale: {0.25, 0.11, 0.21}; Rgb: {87, 131, 76} }
+  }
+}
+
+template Coneflower : pcg.Socket {
+  const k = seed % 65521
+  const h = 0.44 + 0.32 * pcg.rand(k, 1)
+  const petals = 7 + seed % 4
+  const pink = seed % 3 != 0
+  stalk { Position: {0, h / 2, 0}; Cylinder: {radius: 0.017, length: h, segments: 5}; Rgb: {83, 124, 60} }
+  leaves : herb_rosette { Scale: {0.19, h * 0.45, 0.18}; Rgb: {87, 130, 75} }
+  rays : drooping_corolla { Position: {0, h, 0}; Rotation: {0, petals, 0.12}; Scale: {0.19, 0.16, 0.18}
+    Rgb: pink ? {217, 126, 171} : {243, 201, 81} }
+  cone { Position: {0, h + 0.014, 0}; Cone: {radius: 0.064, length: 0.086, segments: 9}; Rgb: {148, 87, 46} }
+}
+
+template BirchStand : pcg.Socket {
+  const k = seed % 65521
+  const colors: entity[] = [canopy1, canopy2, willow]
+  const f = colors[seed % 3][Finish]
+  for i in 0..(2 + seed % 2) {
+    const a = 2.4 * i
+    const h = 1.68 + pcg.rand(k, i + 1) * 1.12
+    const r = 0.56 + pcg.rand(k, i + 5) * 0.43
+    _ { Position: {cos(a) * 0.22, 0, sin(a) * 0.22}; Rotation: {0, -a, -0.12 - pcg.rand(k, i+9) * 0.14}
+      Foliage: {radius: r, trunk: h, trunk_radius: 0.063, lobes: 5 + i, density: 350 / (r*r),
+        leaf: {0.114, 0.155}, leaves: f.wall, accent: f.accent, accent_chance: 0.32, wood: {206, 199, 166}, seed: k + i}
+      for j in 0..4 {
+        _ { Position: {0, h * (0.17 + j * 0.21), 0}; Rotation: {0.08, a, 0.06}
+          Cylinder: {radius: 0.067 - j * 0.007, length: 0.026 + i * 0.012, segments: 7}; Rgb: {99, 98, 85} }
+      }
+    }
+  }
+}
+
+template Hawthorn : pcg.Socket {
+  const k = seed % 65521
+  const n = 3 + seed % 3
+  const f = (seed % 3 == 0 ? willow : elder)[Finish]
+  for i in 0..n {
+    const a = 2.4 * i
+    const h = 0.64 + 0.74 * pcg.rand(k, i + 1)
+    const r = 0.23 + 0.18 * pcg.rand(k, i + 7)
+    _ { Position: {cos(a) * 0.23, 0, sin(a) * 0.23}; Rotation: {0, -a, -0.28}
+      Foliage: {radius: r, trunk: h * 0.6, trunk_radius: 0.037, lobes: 4 + i, density: 210 / (r*r),
+        leaf: {0.18, 0.22}, leaves: f.wall, accent: f.accent, accent_chance: 0.23, wood: {106, 80, 58}, seed: k + i}
+      for j in 0..3 {
+        const b = j * 2.4
+        _ { Position: {cos(b) * r * 0.65, h * 0.6 + r * (0.24 + j * 0.27), sin(b) * r * 0.65}
+          for q in 0..5 {
+            const u = q * 2.4 + b
+            _ : hawthorn_flower {
+              Position: {cos(u)*0.065, 0.028*sin(q), sin(u)*0.065}
+              Rotation: {0.54, u, 0.12}
+              Scale: {0.056, 0.06, 0.056}
+              Rgb: {247, 226 + q * 5, 209 + q * 7}
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+template Foxglove : pcg.Socket {
+  const k = seed % 65521
+  const h = 0.72 + 0.4 * pcg.rand(k, 1)
+  leaves : herb_rosette { Scale: {0.24, 0.25, 0.22}; Rgb: {87, 131, 77} }
+  const n = 7 + seed % 4
+  stalk { Position: {0, h / 2, 0}; Cylinder: {radius: 0.018, length: h, segments: 5}; Rgb: {82, 118, 63} }
+  for i in 0..n {
+    const a = i * 2.4
+    const u = i / (n - 1.0)
+    _ : foxglove_bell { Position: {cos(a) * 0.045, h * (0.42 + 0.55 * u), sin(a) * 0.045}; Rotation: {0, -a, 1.02}
+      Scale: {0.087-0.037*u, 0.14-0.061*u, 0.091-0.04*u}
+      Rgb: {184 + i * 4, 99 + i * 7, 161 + i * 5} }
+  }
+}
+
+template MeadowDaisy : pcg.Socket {
+  const k = seed % 65521
+  const stems = 1 + seed % 3
+  const petals = 7 + seed % 4
+  for i in 0..stems {
+    const h = 0.26 + 0.22 * pcg.rand(k, i + 2)
+    const a = i * 2.4
+    _ { Position: {cos(a) * 0.08, h / 2, sin(a) * 0.08}; Rotation: {0, -a, -0.16}
+      Cylinder: {radius: 0.012, length: h, segments: 4}; Rgb: {81, 127, 64}
+      rays : daisy_corolla { Position: {0, h / 2, 0}; Rotation: {0, petals, 0.12}; Scale: {0.126, 0.13, 0.121}; Rgb: {247, 241, 211 + i * 9} }
+      pollen { Position: {0, h / 2 + 0.009, 0}; Scale: {1, 0.5, 1}
+        IcoSphere: {radius: 0.042}; Rgb: {234, 174, 50} }
+    }
+  }
+}
+
+template GardenLupine : pcg.Socket {
+  const k = seed % 65521
+  const h = 0.49 + 0.39 * pcg.rand(k, 1)
+  const n = 11 + seed % 5
+  const blue = seed % 3 != 0
+  stalk { Position: {0, h / 2, 0}; Cylinder: {radius: 0.013, length: h, segments: 4}; Rgb: {87, 127, 71} }
+  for i in 0..n {
+    const t = i / (n - 1.0)
+    const a = 2.4 * i
+    const r = 0.049 * (1 - 0.7 * t)
+    _ : pea_flower { Position: {cos(a) * r, h * (0.44 + 0.55 * t), sin(a) * r}; Rotation: {0, -a, 0.59}
+      Scale: {0.091-0.045*t, 0.095-0.051*t, 0.083-0.047*t}
+      Rgb: blue ? {109 + 59 * t, 95 + 54 * t, 173 + 39 * t} : {192 + 33 * t, 109 + 38 * t, 164 + 28 * t} }
+  }
+  palmate : herb_rosette { Position: {0, h*0.16, 0}; Scale: {0.19, 0.16, 0.19}; Rgb: {92, 136, 77} }
+}
+
+template Waterlilies : pcg.Socket {
+  const k = seed % 65521
+  for i in 0..(1 + seed % 3) {
+    const a = i * 2.4
+    const r = 0.12 + 0.075 * pcg.rand(k, i + 2)
+    _ { Position: {cos(a) * i * 0.13, 0, sin(a) * i * 0.13}
+      Scale: {1.13, 1, 0.94}; Cylinder: {radius: r, length: 0.011, segments: 10}
+      Rgb: {78 + i * 9, 132 + i * 8, 83}
+      if i == 0 && seed % 4 != 0 {
+        cup : lily_corolla { Position: {0, 0.017, 0}; Scale: {0.112, 0.13, 0.112}; Rgb: seed % 3 == 0 ? {245, 231, 199} : {235, 158, 177} }
+        heart { Position: {0, 0.057, 0}; IcoSphere: {radius: 0.033}; Rgb: {237, 184, 66} }
+      }
+    }
+  }
+}

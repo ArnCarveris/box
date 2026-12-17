@@ -326,9 +326,9 @@ typedef struct box_gpu_terrain_sample_params_t {
     uint32_t layout[4];             /**< Floats of a row of the heights of a slot, floats of a
                                      *   slot, texels along an edge of the masks of a tile (0
                                      *   without masks), cells across the mask atlas */
-    int32_t origin_whole[4];        /**< World x and z of the frame, whole meters, 1 when
-                                     *   bounded, then tile cells | cell intervals << 9 | atlas
-                                     *   cells across << 16 of a control atlas, else 0 */
+    int32_t origin_whole[2];
+    float extent_z;
+    uint32_t controls;
     float origin[4];                /**< The rest of x and z, the extent of a bounded terrain and
                                      *   the y of the frame of the terrain relative to the render
                                      *   origin */

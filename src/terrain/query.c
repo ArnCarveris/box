@@ -804,7 +804,7 @@ bool box_terrain_settled(
         for (ix = ix0; ix <= ix1 && result; ix ++) {
             const box_terrain_query_tile_t *t = box_terrain_query_find(q, 0, ix, iz);
             const box_terrain_query_control_t *c = q->controlled ? t->control : NULL;
-            result = box_terrain_query_current(world, t->heights) &&
+            result = !t->reshape_pending && box_terrain_query_current(world, t->heights) &&
                 box_terrain_query_current(world, t->masks) && (!q->controlled || (c && c->key));
             for (i = 0; c && result && i < c->rule_count; i ++) {
                 result = box_terrain_query_current(world, c->rules[i]);
@@ -1499,7 +1499,8 @@ void box_terrain_query_update(
 
     box_terrain_query_refresh(world, f);
     if (q) {
-        box_terrain_query_rechain(world, f->entity, q->settings.height, &q->set);
+        box_terrain_query_rechain(world, f->entity, q->settings.height, &q->set,
+            q->settings.budget, &q->edit_cursor, &q->edit_pending);
         if (q->made && box_terrain_query_control_update(world, q, f)) {
             q->ctx->serial ++;
             q->unsettled = true;

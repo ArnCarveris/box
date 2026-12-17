@@ -160,6 +160,7 @@ static void box_path_fit_fn(const ecs_function_ctx_t *ctx, int32_t argc,
     Path3D *path = result->ptr;
     ecs_vec_clear(&path->segments);
     path->closed = false;
+    path->closing = PathCloseAuto;
     path->quadratic_ends = false;
     glm_vec3_zero(path->start);
     if (!count || !isfinite(tolerance) || tolerance < 0) {
@@ -177,4 +178,53 @@ static void box_path_fit_fn(const ecs_function_ctx_t *ctx, int32_t argc,
         glm_vec3_copy(points[0], path->start);
     }
     ecs_os_free(lengths);
+}
+
+static void box_path_axis_bounds(const float v[4], float *min, float *max)
+{
+    *min = fminf(*min, fminf(v[0], v[3]));
+    *max = fmaxf(*max, fmaxf(v[0], v[3]));
+    double a = v[3] - 3.0 * v[2] + 3.0 * v[1] - v[0];
+    double b = v[0] - 2.0 * v[1] + v[2], c = v[1] - v[0];
+    double disc = b * b - a * c;
+    if (disc <= 0) {
+        return;
+    }
+
+    double q = -b - copysign(sqrt(disc), b);
+    double roots[2] = { a ? q / a : -1, q ? c / q : -1 };
+    for (int i = 0; i < 2; i ++) {
+        double t = roots[i], u = 1.0 - t;
+        if (t > 0 && t < 1) {
+            float value = (float)(u*u*u*v[0] + 3*t*u*u*v[1] + 3*t*t*u*v[2] + t*t*t*v[3]);
+            *min = fminf(*min, value);
+            *max = fmaxf(*max, value);
+        }
+    }
+}
+
+static void box_path_bounds_xz_fn(const ecs_function_ctx_t *ctx, int32_t argc,
+    const ecs_value_t *argv, ecs_value_t *result)
+{
+    const Path3D *path = argv[0].ptr;
+    float angle = *(float*)argv[1].ptr, co = cosf(angle), si = sinf(angle);
+    float *out = result->ptr;
+    out[0] = out[2] = co * path->start[0] + si * path->start[2];
+    out[1] = out[3] = co * path->start[2] - si * path->start[0];
+    (void)ctx;
+    (void)argc;
+    if (ecs_vec_count(&path->segments)) {
+        int count = box_path3_count(path);
+        for (int i = 0; i < count; i ++) {
+            vec3 cp[4];
+            float x[4], z[4];
+            box_path3_cubic(path, i, cp);
+            for (int j = 0; j < 4; j ++) {
+                x[j] = co * cp[j][0] + si * cp[j][2];
+                z[j] = co * cp[j][2] - si * cp[j][0];
+            }
+            box_path_axis_bounds(x, &out[0], &out[2]);
+            box_path_axis_bounds(z, &out[1], &out[3]);
+        }
+    }
 }

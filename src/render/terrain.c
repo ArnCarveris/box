@@ -1198,6 +1198,7 @@ static void box_render_terrain_sample_build(
     s->masks = value && (value->masks || value->biome);
     s->tile_size = w.tile_size;
     s->extent = w.extent;
+    s->extent_z = w.extent_z;
     ecs_os_memcpy_n(s->foci, w.foci, double, BOX_RENDER_TERRAIN_FOCI * 2);
     for (level = 0; level < w.levels; level ++) {
         s->first[level][0] = w.first[level][0];

@@ -64,6 +64,9 @@ camera {
   Camera: {ortho: true, ortho_height: 30, near_: 0.1, far_: 180}
 }
 
+struct WorldSettings(dof: bool, season: f32, show: bool)
+worldSettings { WorldSettings: {dof: true, season: 0.42} }
+
 view {
   contact { Gtao: {radius: 0.65, final_value_power: 1.85} }
   aa { Smaa: {} }
@@ -71,8 +74,8 @@ view {
     const cam = camera[Camera]
     const span = cam.ortho_height
     DepthOfField: {
-      focus_distance: 65, focus_range: cam.ortho ? max(8, (span - 12) * 2.2) : 180,
-      near_transition: 6, far_transition: 12, max_radius: 0.006, near_blur: true
+      focus_distance: 65, focus_range: max(8, (span - 12) * 2.2),
+      near_transition: 6, far_transition: 12, max_radius: worldSettings[WorldSettings].dof ? 0.006 : 0, near_blur: true
     }
   }
   bloom { Bloom: {intensity: 0.18, threshold: 0.97, threshold_softness: 0.4} }
@@ -97,13 +100,29 @@ grassSurface {
   PbrTextures: {albedo: image}
   TerrainMaterial: {size: 5, sharpness: 1}
 }
-pathSurface {
-  grain { nodes.Noise: {frequency: 36, octaves: 2, seed: 42} }
-  tone { nodes.Ramp: {input: grain, keys: [{0.1, {190, 151, 97}}, {0.9, {245, 207, 151}}]} }
-  image { Graph: {output: tone, width: 128} }
-  PbrTextures: {albedo: image}
+template LaneSurface {
+  prop paved: bool = false
+  warpNoise { nodes.Noise: {frequency: 12, octaves: 3, channels: 3, seed: 13} }
+  warp { nodes.Warp: {offset: warpNoise, amount_value: 0.014} }
+  stone { nodes.Cells: {coords: warp, distance: CellsEdge, count: paved ? 100 : 280, edge: 0.12, jitter: paved ? 0.44 : 1, seed: 60} }
+  seam { nodes.Split: {input: stone, channel: ChannelR} }
+  grain { nodes.Noise: {frequency: 29, octaves: 3, seed: 42} }
+  banks { nodes.Noise: {frequency: 3, octaves: 3, seed: 17} }
+  worn { nodes.Mix: {a: banks, b: grain, factor_value: {0.32, 0, 0, 0}} }
+  gravel { nodes.Multiply: {a: seam, b: banks} }
+  relief { nodes.Mix: {a: worn, b: paved ? seam : gravel, factor_value: {paved ? 0.78 : 0.42, 0, 0, 0}} }
+  tone { nodes.Ramp: {input: relief, keys: paved ?
+    [{0.05, {91, 86, 74}}, {0.27, {144, 134, 111}}, {0.47, {183, 175, 155}}, {0.86, {206, 194, 166}}] :
+    [{0.13, {123, 93, 59}}, {0.33, {173, 131, 84}}, {0.53, {211, 175, 123}}, {0.68, {224, 197, 153}}, {0.87, {165, 152, 124}}]} }
+  bumps { nodes.Normal: {height: relief, strength: paved ? 2.6 : 1.5} }
+  image { Graph: {output: tone, width: 256} }
+  normal { Graph: {output: bumps, width: 256, format: GraphLinear} }
+  PbrTextures: {albedo: image, normal: normal}
   TerrainMaterial: {size: 2.4, sharpness: 1}
 }
+LaneSurface pathSurface()
+LaneSurface settSurface(paved: true)
+stoneBiome { Biome: {layers: [{material: settSurface}]} }
 grassBiome { Biome: {layers: [{material: grassSurface}]} }
 pathBiome { Biome: {layers: [{material: pathSurface}]} }
 
@@ -113,7 +132,7 @@ ground {
   Rgb: {255, 255, 255}
   flat { nodes.Constant: {value: {0, 0, 0, 0}} }
   Terrain: {height: flat, tile_size: 5.5, levels: 1, resolution: 65, extent: 22, extent_z: 16,
-    lod_distance: 85, min_height: -2, max_height: 6, budget: 80, biome: grassBiome}
+    lod_distance: 85, min_height: -2, max_height: 6, budget: 6, biome: grassBiome}
 }
 
 field {

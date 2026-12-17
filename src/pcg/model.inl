@@ -41,6 +41,47 @@ static void pcg_fn(
 #undef RETURN
 }
 
+static float pcg_region_ground(const ecs_world_t *w, ecs_entity_t terrain,
+    pcg_pose_t pose, const PcgRegion *r)
+{
+    int faces = ecs_vec_count(&r->footprint), found = 0;
+    float samples[16], perimeter = 0, along = 0;
+    for (int i = 0; i < faces; i++) {
+        perimeter += box_pcg_edge(&r->footprint, i).length;
+    }
+    int side = 0;
+    PcgEdge edge = box_pcg_edge(&r->footprint, side);
+    for (int i = 0; i < 16 && perimeter > 0; i++) {
+        float u = (i + 0.5f) / 16;
+        float station = u * perimeter;
+        while (side + 1 < faces && station > along + edge.length) {
+            along += edge.length;
+            edge = box_pcg_edge(&r->footprint, ++side);
+        }
+        Position v = r->round
+            ? (Position){ sinf(2 * GLM_PI * u) * r->width / 2, 0,
+                          cosf(2 * GLM_PI * u) * r->depth / 2 }
+            : box_pcg_along(edge, (station - along) / fmaxf(edge.length, 1e-6f), 0);
+        pcg_pose_t p = pcg_transform(pose, (pcg_pose_t){ .x = v.x, .z = v.z });
+        float h = 0;
+        if (pcg_height(w, terrain, p.x, p.z, &h)) {
+            int j = found++;
+            while (j && samples[j - 1] > h) {
+                samples[j] = samples[j - 1];
+                j--;
+            }
+            samples[j] = h;
+        }
+    }
+    float h = 0;
+    if (found) {
+        h = (samples[(found - 1) / 2] + samples[found / 2]) * 0.5f;
+    } else {
+        pcg_height(w, terrain, pose.x, pose.z, &h);
+    }
+    return h;
+}
+
 static void pcg_derive(ecs_world_t *w, ecs_entity_t base)
 {
     ecs_vec_t v = pcg_instances(w, base);
@@ -83,10 +124,7 @@ static void pcg_derive(ecs_world_t *w, ecs_entity_t base)
             r.grade = -p.y;
             for (ecs_entity_t a = e; a; a = ecs_get_parent(w, a)) {
                 if (ecs_has(w, a, Terrain)) {
-                    float h;
-                    if (pcg_height(w, a, p.x, p.z, &h)) {
-                        r.grade += h;
-                    }
+                    r.grade += pcg_region_ground(w, a, p, &r);
                     break;
                 }
             }

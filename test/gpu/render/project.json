@@ -1901,6 +1901,7 @@
             {
                 "id": "TerrainModifier",
                 "testcases": [
+                    "region_perimeter_grade",
                     "analytic_heights",
                     "shared_edges",
                     "query_matches_drawn",
@@ -1942,6 +1943,7 @@
                     "far_from_origin",
                     "coarse_levels_further_out",
                     "beyond_windows_not_found",
+                    "rectangular_resize",
                     "untagged_has_no_bindings",
                     "grid_built_on_change",
                     "ground_layer",

@@ -715,6 +715,7 @@ void BoxGeometryImport(
         {.name = "PathCentripetal", .value = PathCentripetal}}});
     ECS_META_COMPONENT(world, PathSegment2D);
     ECS_META_COMPONENT(world, PathSegment3D);
+    ECS_META_COMPONENT(world, PathClosure);
     ECS_META_COMPONENT(world, Path2D);
     ECS_META_COMPONENT(world, Path3D);
     ECS_META_COMPONENT(world, PlanPoint);

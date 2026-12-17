@@ -41,44 +41,13 @@ ground {
     }
     Ivy ivy_10(seed: 10) { Position: {4.32, 0, -2.82} }
     Lantern lantern_11(seed: 11) { Position: {4.42, 0, -3.03} }
-    FlowerBed flowerbed_12(seed: 12) { Position: {-5, 0, -3.1} }
-    FlowerBed flowerbed_13(seed: 13) { Position: {0.07, 0, -2.54} }
-    FlowerBed flowerbed_14(seed: 14) { Position: {4.5, 0, -2.23} }
-    Tree tree_501(canopy: 3.33, trunk: 2.96, clearance: 1.53, finish: canopy1, seed: 501) { Position: {-18.0000, 0, -10.0000} }
-    Tree tree_502(canopy: 4.02, trunk: 3.58, clearance: 1.53, finish: canopy2, seed: 502) { Position: {-16.0000, 0, -11.4000} }
-    Tree tree_503(canopy: 3.69, trunk: 3.28, clearance: 1.53, finish: canopy3, seed: 503) { Position: {-11.7000, 0, -12.7000} }
-    Tree tree_504(canopy: 3.61, trunk: 3.21, clearance: 1.53, finish: canopy0, seed: 504) { Position: {-2.7000, 0, -14.0000} }
-    Tree tree_505(canopy: 3.95, trunk: 3.52, clearance: 1.53, finish: canopy2, seed: 505) { Position: {4.8000, 0, -12.2000} }
-    Tree tree_506(canopy: 3.14, trunk: 2.79, clearance: 1.53, finish: canopy3, seed: 506) { Position: {8.1000, 0, -13.7000} }
-    Tree tree_507(canopy: 3.8, trunk: 3.38, clearance: 1.53, finish: canopy0, seed: 507) { Position: {14.8000, 0, -12.5000} }
-    Tree tree_508(canopy: 3.33, trunk: 2.96, clearance: 1.53, finish: canopy1, seed: 508) { Position: {18.0000, 0, -9.5000} }
-    Tree tree_509(canopy: 4.02, trunk: 3.58, clearance: 1.53, finish: canopy2, seed: 509) { Position: {19.1000, 0, -6.8000} }
-    Tree tree_510(canopy: 3.69, trunk: 3.28, clearance: 1.53, finish: canopy0, seed: 510) { Position: {20.0000, 0, -0.5000} }
-    Tree tree_511(canopy: 3.61, trunk: 3.21, clearance: 1.53, finish: canopy1, seed: 511) { Position: {-20.0000, 0, 1.0000} }
-    Tree tree_512(canopy: 3.95, trunk: 3.52, clearance: 1.53, finish: canopy2, seed: 512) { Position: {-19.3000, 0, 11.1000} }
-    Tree tree_513(canopy: 3.14, trunk: 2.79, clearance: 1.53, finish: canopy3, seed: 513) { Position: {-12.0000, 0, 12.9000} }
-    Tree tree_514(canopy: 3.8, trunk: 3.38, clearance: 1.53, finish: canopy0, seed: 514) { Position: {5.4000, 0, 13.0000} }
-    Tree tree_515(canopy: 3.33, trunk: 2.96, clearance: 1.53, finish: canopy2, seed: 515) { Position: {9.5000, 0, 12.2000} }
-    Tree tree_516(canopy: 4.02, trunk: 3.58, clearance: 1.53, finish: canopy3, seed: 516) { Position: {18.3000, 0, 13.4000} }
-    Tree tree_517(canopy: 3.69, trunk: 3.28, clearance: 1.53, finish: canopy0, seed: 517) { Position: {-19.8000, 0, -8.3382} }
-    Tree tree_518(canopy: 3.61, trunk: 3.21, clearance: 1.53, finish: canopy1, seed: 518) { Position: {-17.7200, 0, -8.3292} }
-    Tree tree_519(canopy: 3.95, trunk: 3.52, clearance: 1.53, finish: canopy2, seed: 519) { Position: {-15.6400, 0, -9.9174} }
-    Tree tree_520(canopy: 3.14, trunk: 2.79, clearance: 1.53, finish: canopy0, seed: 520) { Position: {-13.5600, 0, -10.8545} }
-    Tree tree_521(canopy: 3.8, trunk: 3.38, clearance: 1.53, finish: canopy1, seed: 521) { Position: {-11.4800, 0, -9.4280} }
-    Tree tree_522(canopy: 3.33, trunk: 2.96, clearance: 1.53, finish: canopy2, seed: 522) { Position: {-9.4000, 0, -8.1991} }
-    Tree tree_523(canopy: 4.02, trunk: 3.58, clearance: 1.53, finish: canopy3, seed: 523) { Position: {-7.3200, 0, -10.8280} }
-    Tree tree_524(canopy: 3.69, trunk: 3.28, clearance: 1.53, finish: canopy0, seed: 524) { Position: {-5.2400, 0, -7.9609} }
-    Tree tree_525(canopy: 3.61, trunk: 3.21, clearance: 1.53, finish: canopy2, seed: 525) { Position: {-3.1600, 0, -8.1851} }
-    Tree tree_526(canopy: 3.95, trunk: 3.52, clearance: 1.53, finish: canopy3, seed: 526) { Position: {-1.0800, 0, -9.8940} }
-    Tree tree_527(canopy: 3.14, trunk: 2.79, clearance: 1.53, finish: canopy0, seed: 527) { Position: {1.0000, 0, -10.9652} }
-    Tree tree_528(canopy: 3.8, trunk: 3.38, clearance: 1.53, finish: canopy1, seed: 528) { Position: {3.0800, 0, -8.0601} }
-    Tree tree_529(canopy: 3.33, trunk: 2.96, clearance: 1.53, finish: canopy2, seed: 529) { Position: {5.1600, 0, -10.1027} }
-    Tree tree_530(canopy: 4.02, trunk: 3.58, clearance: 1.53, finish: canopy0, seed: 530) { Position: {7.2400, 0, -8.4232} }
-    Tree tree_531(canopy: 3.69, trunk: 3.28, clearance: 1.53, finish: canopy1, seed: 531) { Position: {9.3200, 0, -8.1086} }
-    Tree tree_532(canopy: 3.61, trunk: 3.21, clearance: 1.53, finish: canopy2, seed: 532) { Position: {11.4000, 0, -8.4151} }
-    Tree tree_533(canopy: 3.95, trunk: 3.52, clearance: 1.53, finish: canopy3, seed: 533) { Position: {13.4800, 0, -10.0411} }
-    Tree tree_534(canopy: 3.14, trunk: 2.79, clearance: 1.53, finish: canopy0, seed: 534) { Position: {15.5600, 0, -7.9488} }
-    Tree tree_535(canopy: 3.8, trunk: 3.38, clearance: 1.53, finish: canopy2, seed: 535) { Position: {17.6400, 0, -9.9546} }
-    Tree tree_536(canopy: 3.33, trunk: 2.96, clearance: 1.53, finish: canopy3, seed: 536) { Position: {19.7200, 0, -10.2167} }
+    PlantingPlot north_wood(kind: Forest, width: 40, depth: 7.4, seed: 501) { Position: {0, 0, -11.4} }
+    PlantingPlot west_copse(kind: Forest, width: 4.7, depth: 18, seed: 502) { Position: {-19, 0, 2} }
+    PlantingPlot east_copse(kind: Forest, width: 5.1, depth: 17, seed: 503) { Position: {18.7, 0, -1} }
+    PlantingPlot south_grove(kind: Forest, width: 8, depth: 4.6, seed: 504) { Position: {7.4, 0, 12.9} }
+    PlantingPlot brook_brush(kind: Vegetation, width: 7.8, depth: 4.1, seed: 505) { Position: {-12.1, 0, 9.7} }
+    PlantingPlot flower_border_1(kind: Flowers, width: 1.46, depth: 1.46, seed: 510) { Position: {-5, 0, -3.1} }
+    PlantingPlot flower_border_2(kind: Flowers, width: 1.46, depth: 1.46, seed: 511) { Position: {0.07, 0, -2.54} }
+    PlantingPlot flower_border_3(kind: Flowers, width: 1.46, depth: 1.46, seed: 512) { Position: {4.5, 0, -2.23} }
   }
 }

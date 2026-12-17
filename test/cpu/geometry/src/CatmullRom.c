@@ -513,3 +513,17 @@ void CatmullRom_invalid_kind(void)
     ecs_vec_fini_t(NULL, &path.segments, PathSegment2D);
     ecs_fini(world);
 }
+
+void CatmullRom_closing_kind(void) {
+    ecs_world_t *world = catmull_world();
+    Path3D path = {.closed = true};
+    catmull_segment3(&path, PathLine, 3, 0, 0);
+    catmull_segment3(&path, PathCentripetal, 3, 0, 2);
+    vec3 points[4];
+    test_int(box_path3_cubic(&path, 2, points), PathCentripetal);
+    path.closing = PathCloseLine;
+    test_int(box_path3_cubic(&path, 2, points), PathLine);
+    test_int(box_path3_cubic(&path, 1, points), PathCentripetal);
+    ecs_vec_fini_t(NULL, &path.segments, PathSegment3D);
+    ecs_fini(world);
+}

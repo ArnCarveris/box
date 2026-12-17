@@ -61,7 +61,8 @@ struct GrassSlot {
 struct GrassState {
     modes: array<atomic<u32>, 48>,
     top: atomic<i32>,
-    pad: array<u32, 15>,
+    visible: array<atomic<u32>, 9>,
+    pad: array<u32, 6>,
     stack: array<u32>,
 };
 
@@ -712,10 +713,9 @@ fn patches(@builtin(global_invocation_id) id: vec3u) {
 // Cull the blades of a listed page into the lists of the mode of the frame: an invocation per
 // blade, counted per level in the workgroup, which reserves the range of each level with a single
 // atomic of the arguments of the draws.
-@compute @workgroup_size(64)
-fn cull(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) local: u32) {
+fn grass_cull_page(page: u32, local: u32, counting: bool) {
     let mode = u32(grass_frame.window.z);
-    let entry = work_read[grass_work_list(mode) + wg.x];
+    let entry = work_read[grass_work_list(mode) + page];
     let count = (entry >> 24u) + 1u;
     if (local < GRASS_LODS) {
         atomicStore(&cull_kept[local], 0u);
@@ -726,15 +726,18 @@ fn cull(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) local
     }
     workgroupBarrier();
 
+    let cap = grass_config.caps[mode];
+    let pages = work_read[WORK_CULL + mode * 4u];
     var kept = false;
     var lod = 0u;
     var record = vec4u(0u);
-    if (local < count) {
+    if (local < count && (!counting || pages > cap / GRASS_PAGE)) {
         let index = (entry & 0xffffffu) * GRASS_PAGE + local;
-        let b = grass_unpack(blades[index]);
+        let packed = blades[index];
+        let b = grass_unpack(packed);
         let d = length(b.position - grass_frame.camera.xyz);
         let sized = grass_size(b, d);
-        if (d < grass_frame.camera.w) {
+        if (!counting && d < grass_frame.camera.w) {
             atomicAdd(&cull_generated[sized.lod], 1u);
         }
         let bound = select(0.6, GRASS_WIND_BOUND, grass_frame.wind.strength.x > 0.0);
@@ -746,9 +749,18 @@ fn cull(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) local
             } else {
                 kept = true;
                 lod = sized.lod;
-                let wind = grass_wind_bend(b);
-                record = vec4u(index, pack2x16float(vec2f(sized.height, sized.width)),
-                    pack2x16float(wind.xy), pack2x16float(wind.zw));
+                if (!counting) {
+                    let total = atomicLoad(&state.visible[mode * GRASS_LODS + lod]);
+                    if (total > cap) {
+                        let priority = grass_unit(hash_pcg(packed.a.w ^ hash_pcg(packed.b.y)));
+                        kept = priority * f32(total) < f32(cap) - 4.0 * sqrt(f32(cap));
+                    }
+                    if (kept) {
+                        let wind = grass_wind_bend(b);
+                        record = vec4u(index, pack2x16float(vec2f(sized.height, sized.width)),
+                            pack2x16float(wind.xy), pack2x16float(wind.zw));
+                    }
+                }
             }
         }
     }
@@ -759,15 +771,28 @@ fn cull(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) local
     }
     workgroupBarrier();
 
+    if (counting) {
+        if (local < GRASS_LODS) {
+            let n = atomicLoad(&cull_kept[local]);
+            if (n != 0u) {
+                atomicAdd(&state.visible[mode * GRASS_LODS + local], n);
+            }
+        }
+        return;
+    }
     if (local < GRASS_LODS) {
         let kept_count = atomicLoad(&cull_kept[local]);
         var base = 0u;
         if (kept_count != 0u) {
-            base = atomicAdd(&state.modes[mode * MODE_WORDS + local * 4u + 1u], kept_count);
+            let counter = mode * MODE_WORDS + local * 4u + 1u;
+            base = atomicAdd(&state.modes[counter], kept_count);
+            if (base + kept_count > cap) {
+                atomicMin(&state.modes[counter], cap);
+            }
         }
         cull_base[local] = base;
         if (mode == 0u && kept_count != 0u) {
-            atomicAdd(&stats.drawn[local], kept_count);
+            atomicAdd(&stats.drawn[local], min(kept_count, cap - min(base, cap)));
         }
         let generated = atomicLoad(&cull_generated[local]);
         if (mode == 0u && generated != 0u) {
@@ -782,9 +807,18 @@ fn cull(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) local
     }
     workgroupBarrier();
 
-    let cap = grass_config.caps[mode];
     let slot = cull_base[lod] + at;
     if (kept && slot < cap) {
         instances[grass_config.lists[mode] + lod * cap + slot] = record;
     }
+}
+
+@compute @workgroup_size(64)
+fn count_visible(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) local: u32) {
+    grass_cull_page(wg.x, local, true);
+}
+
+@compute @workgroup_size(64)
+fn cull(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) local: u32) {
+    grass_cull_page(wg.x, local, false);
 }

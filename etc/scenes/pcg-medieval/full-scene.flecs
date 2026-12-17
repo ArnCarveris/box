@@ -22,9 +22,9 @@ ground {
   WorldFocus
   centerPoint { nodes.Center: {} }
   distanceToCenter { nodes.Abs: {input: centerPoint} }
-  meadow { nodes.Step: {edge: distanceToCenter, input_value: {31.9, 21.9, 0, 0}} }
+  meadow { nodes.Step: {edge: distanceToCenter, input_value: {plinth[Box].x/2 - 0.1, plinth[Box].z/2 - 0.1, 0, 0}} }
   Terrain: {height: ground.flat, masks: meadow, tile_size: 5.5, levels: 1, resolution: 65, extent: 32, extent_z: 22,
-    lod_distance: 110, min_height: -2, max_height: 6, budget: 128, biome: grassBiome}
+    lod_distance: 110, min_height: -2, max_height: 6, budget: 6, biome: grassBiome}
 }
 field {
   Grass: {
@@ -526,97 +526,17 @@ ground {
     Lantern lantern_331(seed: 331) { Position: {22, 0, 12} }
     Lantern lantern_332(seed: 332) { Position: {10.8, 0, 2} }
     Lantern lantern_333(seed: 333) { Position: {21, 0, 5} }
-    FlowerBed bed_350(seed: 350) { Position: {-29, 0, 4} }
-    FlowerBed bed_351(seed: 351) { Position: {-17, 0, 5.8} }
-    FlowerBed bed_352(seed: 352) { Position: {-10, 0, 5.7} }
-    FlowerBed bed_353(seed: 353) { Position: {-2.6, 0, 6} }
-    FlowerBed bed_354(seed: 354) { Position: {3.3, 0, 4.8} }
-    FlowerBed bed_355(seed: 355) { Position: {9, 0, 6} }
-    FlowerBed bed_356(seed: 356) { Position: {14, 0, 3} }
-    FlowerBed bed_357(seed: 357) { Position: {16.5, 0, -13} }
-    FlowerBed bed_358(seed: 358) { Position: {-15.6, 0, 16} }
-    FlowerBed bed_359(seed: 359) { Position: {29, 0, 6.2} }
-    FlowerBed bed_360(seed: 360) { Position: {-26, 0, 16} }
-    FlowerBed bed_361(seed: 361) { Position: {-18, 0, 16} }
-    FlowerBed bed_362(seed: 362) { Position: {-11, 0, 12} }
-    FlowerBed bed_363(seed: 363) { Position: {-1, 0, 12.9} }
-    FlowerBed bed_364(seed: 364) { Position: {5, 0, 12} }
-    FlowerBed bed_365(seed: 365) { Position: {13, 0, 16} }
-    FlowerBed bed_366(seed: 366) { Position: {18, 0, 15} }
-    FlowerBed bed_367(seed: 367) { Position: {18, 0, 14} }
-    FlowerBed bed_368(seed: 368) { Position: {22, 0, 16} }
-    FlowerBed bed_369(seed: 369) { Position: {-14, 0, 0} }
-    FlowerBed bed_370(seed: 370) { Position: {-8, 0, 2} }
-    FlowerBed bed_371(seed: 371) { Position: {4, 0, 2} }
-    FlowerBed bed_372(seed: 372) { Position: {-12, 0, -13} }
-    FlowerBed bed_373(seed: 373) { Position: {-17, 0, -13} }
-    FlowerBed bed_374(seed: 374) { Position: {26, 0, -5} }
-    FlowerBed bed_380(seed: 380) { Position: {13, 0, 10.6} }
-    FlowerBed bed_381(seed: 381) { Position: {14.2, 0, 10.5} }
-    FlowerBed bed_382(seed: 382) { Position: {18, 0, 10.3} }
-    FlowerBed bed_383(seed: 383) { Position: {17.8, 0, 16.2} }
-    FlowerBed bed_384(seed: 384) { Position: {-8.5, 0, 16} }
-    FlowerBed bed_385(seed: 385) { Position: {9, 0, 11.5} }
-    Tree tree_490(canopy: 2.7, trunk: 2.55, clearance: 1.3, finish: rose, seed: 490) { Position: {12.7, 0, 14.4} }
-    Tree tree_491(canopy: 2.4, trunk: 2.55, clearance: 1.3, finish: rose, seed: 491) { Position: {18.6, 0, 16.5} }
-    Tree tree_492(canopy: 2.75, trunk: 2.65, clearance: 1.4, finish: willow, seed: 492) { Position: {-2.2, 0, 17.3} }
-    Tree tree_493(canopy: 2.8, trunk: 2.6, clearance: 1.35, finish: canopy2, seed: 493) { Position: {9.4, 0, 10.9} }
-    Tree tree_494(canopy: 2.5, trunk: 2.4, clearance: 1.3, finish: amber, seed: 494) { Position: {-8.3, 0, 16.9} }
-    Tree tree_495(canopy: 2.4, trunk: 2.3, clearance: 1.3, finish: willow, seed: 495) { Position: {-2.4, 0, 1.9} }
-    Tree tree_500(canopy: 3.46, trunk: 3.18, clearance: 1.35, finish: amber, seed: 500) { Position: {-30, 0, -18} }
-    Tree tree_501(canopy: 4.18, trunk: 3.85, clearance: 1.35, finish: canopy0, seed: 501) { Position: {-28, 0, -19} }
-    Tree tree_502(canopy: 2.93, trunk: 2.7, clearance: 1.35, finish: elder, seed: 502) { Position: {-25, 0, -19} }
-    Tree tree_503(canopy: 3.65, trunk: 3.36, clearance: 1.35, finish: rose, seed: 503) { Position: {-30, 0, -10} }
-    Tree tree_504(canopy: 3.2, trunk: 2.94, clearance: 1.35, finish: willow, seed: 504) { Position: {-28, 0, -9} }
-    Tree tree_505(canopy: 3.85, trunk: 3.54, clearance: 1.35, finish: canopy1, seed: 505) { Position: {-30, 0, 0} }
-    Tree tree_506(canopy: 2.75, trunk: 2.53, clearance: 1.35, finish: elder, seed: 506) { Position: {-29, 0, 1} }
-    Tree tree_507(canopy: 3.46, trunk: 3.18, clearance: 1.35, finish: canopy1, seed: 507) { Position: {-30, 0, 9} }
-    Tree tree_508(canopy: 4.18, trunk: 3.85, clearance: 1.35, finish: willow, seed: 508) { Position: {-28, 0, 12} }
-    Tree tree_509(canopy: 2.93, trunk: 2.7, clearance: 1.35, finish: canopy3, seed: 509) { Position: {-30, 0, 19} }
-    Tree tree_510(canopy: 3.65, trunk: 3.36, clearance: 1.35, finish: canopy2, seed: 510) { Position: {-18, 0, -19} }
-    Tree tree_511(canopy: 3.2, trunk: 2.94, clearance: 1.35, finish: amber, seed: 511) { Position: {-13, 0, -20} }
-    Tree tree_512(canopy: 3.85, trunk: 3.54, clearance: 1.35, finish: canopy0, seed: 512) { Position: {-10, 0, -20} }
-    Tree tree_513(canopy: 2.75, trunk: 2.53, clearance: 1.35, finish: elder, seed: 513) { Position: {-1, 0, -20} }
-    Tree tree_514(canopy: 3.46, trunk: 3.18, clearance: 1.35, finish: rose, seed: 514) { Position: {2, 0, -19} }
-    Tree tree_515(canopy: 4.18, trunk: 3.85, clearance: 1.35, finish: willow, seed: 515) { Position: {8, 0, -20} }
-    Tree tree_516(canopy: 2.93, trunk: 2.7, clearance: 1.35, finish: canopy1, seed: 516) { Position: {13, 0, -19} }
-    Tree tree_517(canopy: 3.65, trunk: 3.36, clearance: 1.35, finish: elder, seed: 517) { Position: {15, 0, -20} }
-    Tree tree_518(canopy: 3.2, trunk: 2.94, clearance: 1.35, finish: canopy1, seed: 518) { Position: {21, 0, -20} }
-    Tree tree_519(canopy: 3.85, trunk: 3.54, clearance: 1.35, finish: willow, seed: 519) { Position: {30, 0, -20} }
-    Tree tree_520(canopy: 2.75, trunk: 2.53, clearance: 1.35, finish: canopy3, seed: 520) { Position: {-25, 0, -7} }
-    Tree tree_521(canopy: 3.46, trunk: 3.18, clearance: 1.35, finish: canopy2, seed: 521) { Position: {-21, 0, -11} }
-    Tree tree_522(canopy: 3.1, trunk: 2.85, clearance: 1.35, finish: amber, seed: 522) { Position: {-21, 0, 0} }
-    Tree tree_523(canopy: 2.6, trunk: 2.39, clearance: 1.35, finish: canopy0, seed: 523) { Position: {-18, 0, 2} }
-    Tree tree_524(canopy: 2.3, trunk: 2.12, clearance: 1.35, finish: elder, seed: 524) { Position: {-12, 0, 2} }
-    Tree tree_525(canopy: 2.9, trunk: 2.67, clearance: 1.35, finish: rose, seed: 525) { Position: {-10, 0, 2} }
-    Tree tree_526(canopy: 3.1, trunk: 2.85, clearance: 1.35, finish: willow, seed: 526) { Position: {9, 0, 2} }
-    Tree tree_527(canopy: 2.6, trunk: 2.39, clearance: 1.35, finish: canopy1, seed: 527) { Position: {13, 0, 1} }
-    Tree tree_528(canopy: 2.3, trunk: 2.12, clearance: 1.35, finish: elder, seed: 528) { Position: {18, 0, 1} }
-    Tree tree_529(canopy: 2.9, trunk: 2.67, clearance: 1.35, finish: canopy1, seed: 529) { Position: {22, 0, 1} }
-    Tree tree_530(canopy: 2.93, trunk: 2.7, clearance: 1.35, finish: willow, seed: 530) { Position: {29, 0, 2} }
-    Tree tree_531(canopy: 3.65, trunk: 3.36, clearance: 1.35, finish: canopy3, seed: 531) { Position: {30, 0, -4} }
-    Tree tree_532(canopy: 3.2, trunk: 2.94, clearance: 1.35, finish: canopy2, seed: 532) { Position: {30, 0, -12} }
-    Tree tree_533(canopy: 3.85, trunk: 3.54, clearance: 1.35, finish: amber, seed: 533) { Position: {13, 0, -13} }
-    Tree tree_534(canopy: 2.75, trunk: 2.53, clearance: 1.35, finish: canopy0, seed: 534) { Position: {18, 0, -8} }
-    Tree tree_535(canopy: 3.46, trunk: 3.18, clearance: 1.35, finish: elder, seed: 535) { Position: {3, 0, -14} }
-    Tree tree_536(canopy: 4.18, trunk: 3.85, clearance: 1.35, finish: rose, seed: 536) { Position: {-12, 0, -9} }
-    Tree tree_537(canopy: 2.93, trunk: 2.7, clearance: 1.35, finish: willow, seed: 537) { Position: {-17, 0, -17} }
-    Tree tree_538(canopy: 3.65, trunk: 3.36, clearance: 1.35, finish: canopy1, seed: 538) { Position: {-28, 0, 18} }
-    Tree tree_539(canopy: 2.6, trunk: 2.39, clearance: 1.35, finish: elder, seed: 539) { Position: {-21, 0, 20} }
-    Tree tree_540(canopy: 2.3, trunk: 2.12, clearance: 1.35, finish: canopy1, seed: 540) { Position: {-18, 0, 20} }
-    Tree tree_541(canopy: 2.9, trunk: 2.67, clearance: 1.35, finish: willow, seed: 541) { Position: {-12, 0, 10} }
-    Tree tree_542(canopy: 3.1, trunk: 2.85, clearance: 1.35, finish: canopy3, seed: 542) { Position: {-9, 0, 17} }
-    Tree tree_543(canopy: 2.6, trunk: 2.39, clearance: 1.35, finish: canopy2, seed: 543) { Position: {-10, 0, 19} }
-    Tree tree_544(canopy: 2.3, trunk: 2.12, clearance: 1.35, finish: amber, seed: 544) { Position: {-3, 0, 18} }
-    Tree tree_545(canopy: 2.9, trunk: 2.67, clearance: 1.35, finish: canopy0, seed: 545) { Position: {2, 0, 19} }
-    Tree tree_546(canopy: 3.1, trunk: 2.85, clearance: 1.35, finish: elder, seed: 546) { Position: {4, 0, 18} }
-    Tree tree_547(canopy: 2.6, trunk: 2.39, clearance: 1.35, finish: rose, seed: 547) { Position: {10, 0, 17} }
-    Tree tree_548(canopy: 2.3, trunk: 2.12, clearance: 1.35, finish: willow, seed: 548) { Position: {12, 0, 19} }
-    Tree tree_549(canopy: 2.9, trunk: 2.67, clearance: 1.35, finish: canopy1, seed: 549) { Position: {18, 0, 18} }
-    Tree tree_550(canopy: 3.1, trunk: 2.85, clearance: 1.35, finish: elder, seed: 550) { Position: {18, 0, 11} }
-    Tree tree_551(canopy: 2.6, trunk: 2.39, clearance: 1.35, finish: canopy1, seed: 551) { Position: {22, 0, 10} }
-    Tree tree_552(canopy: 3.65, trunk: 3.36, clearance: 1.35, finish: willow, seed: 552) { Position: {29, 0, 16} }
-    Tree tree_553(canopy: 3.2, trunk: 2.94, clearance: 1.35, finish: canopy3, seed: 553) { Position: {28, 0, 18} }
-    Tree tree_554(canopy: 3.85, trunk: 3.54, clearance: 1.35, finish: canopy2, seed: 554) { Position: {30, 0, 20} }
+    PlantingPlot north_wood(kind: Forest, width: 58, depth: 5.8, seed: 501) { Position: {0, 0, -18.2} }
+    PlantingPlot west_copse(kind: Forest, width: 6.2, depth: 23, seed: 502) { Position: {-28, 0, -6.3} }
+    PlantingPlot east_copse(kind: Forest, width: 6.3, depth: 25, seed: 503) { Position: {28, 0, -6} }
+    PlantingPlot orchard(kind: Forest, width: 14, depth: 5.2, seed: 504) { Position: {13, 0, 17.8} }
+    PlantingPlot west_grove(kind: Forest, width: 15, depth: 5.2, seed: 505) { Position: {-22.6, 0, 18.1} }
+    PlantingPlot mill_field(kind: Farm, width: 9, depth: 5.8, seed: 506, oval: false) { Position: {-22.5, 0, 12.9} }
+    PlantingPlot kitchen_garden(kind: Farm, width: 6.5, depth: 4.4, seed: 507, oval: false) { Position: {10.8, 0, 13} }
+    PlantingPlot south_meadow(kind: Flowers, width: 9, depth: 3.2, seed: 508) { Position: {1, 0, 12.5} }
+    PlantingPlot garden_border(kind: Flowers, width: 3.5, depth: 6, seed: 509) { Position: {17.7, 0, 12.8} }
+    PlantingPlot brook_flowers(kind: Flowers, width: 8, depth: 3.1, seed: 510) { Position: {-14, 0, 5.7} }
+    PlantingPlot mill_bank(kind: Vegetation, width: 12, depth: 3.6, seed: 511) { Position: {-23, 0, 4.8} }
+    PlantingPlot east_bank(kind: Vegetation, width: 12, depth: 4.5, seed: 512) { Position: {22, 0, 6.1} }
   }
 }

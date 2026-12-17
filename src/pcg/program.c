@@ -450,6 +450,8 @@ static int32_t box_pcg_emit_node(
     a[4] = box_pcg_bits(360.0f);
     a[5] = box_pcg_bits(1.0f);
     a[6] = box_pcg_bits(1.0f);
+    a[8] = box_pcg_bits(prod->placement.edge_distance);
+    a[9] = box_pcg_bits(prod->placement.edge_scale);
     *ecs_vec_append_t(NULL, &b->out->nodes, int32_t) = -1;
     box_pcg_item_add(b, result, emit->prefab, 1.0f, emit->kinds, NULL);
 
@@ -594,6 +596,8 @@ static bool box_pcg_node_add(
         a[5] = box_pcg_bits(prod->place.scale_min);
         a[6] = box_pcg_bits(prod->place.scale_max);
         a[7] = box_pcg_bits(prod->place.sink);
+        a[8] = box_pcg_bits(prod->placement.edge_distance);
+        a[9] = box_pcg_bits(prod->placement.edge_scale);
         for (k = 0; k < BOX_PCG_ITEMS; k ++) {
             const box_pcg_weight_t *item = &prod->place.items[k];
             float weight = item->prefab && item->weight > 0 ? item->weight : 0;

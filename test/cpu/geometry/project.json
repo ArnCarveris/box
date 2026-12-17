@@ -425,6 +425,7 @@
                 "id": "CatmullRom",
                 "testcases": [
                     "anchors_2d",
+                    "closing_kind",
                     "anchors_3d",
                     "slope_continuous",
                     "slope_continuous_closed",
@@ -495,6 +496,7 @@
                     "half_hip",
                     "shed",
                     "overhang",
+                    "level_eaves",
                     "thickness",
                     "sag",
                     "uv_metres",

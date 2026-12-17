@@ -21,8 +21,8 @@ river {
 }
 
 template Channel : pcg.Span {
-  TerrainModifier: {op: ModifierFlatten, target: TargetPath, limit: LimitCut, width: width * 0.12,
-    falloff: width * 0.44, strength: 1, edge_noise: {amplitude: width * 0.026, scale: 0.62, seed: 1}}
+  TerrainModifier: {op: ModifierFlatten, target: TargetPath, limit: LimitCut, width: max_width, core_fraction: 0.12,
+    falloff: max_width * 0.44, strength: 1, edge_noise: {amplitude: width * 0.026, scale: 0.62, seed: 1}}
   TerrainWater: {material: river, target: TargetFixed, height: -0.025, width: width}
 }
 
@@ -34,5 +34,6 @@ ground {
       {kind: PathCentripetal, end: {4, -0.745, -0.4}},
       {kind: PathCentripetal, end: {8, -0.745, 1.3}}
     ]}
+    PathPoints: {points: [{0}, {1.3}, {3.8}, {2}, {0}]}
   }
 }

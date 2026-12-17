@@ -475,3 +475,47 @@ void TerrainModifier_programs_independent_of_count(void) {
     test_int(after.count.errors, 0);
     ecs_fini(world);
 }
+
+void TerrainModifier_region_perimeter_grade(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    ecs_entity_t capture = ecs_entity(world, { .name = "capture" });
+    ecs_set(world, capture, Surface, {.width = 64, .height = 48, .resolution_scale = 1});
+    char *path = box_app_locate("test/assets/world/pcg_templates.flecs");
+    test_int(ecs_script_run_file(world, path), 0);
+    ecs_os_free(path);
+    test_int(ecs_script_run(world, "perimeter",
+        "using box.terrain\nusing box.texture\n"
+        "sheet { box.world.WorldFocus\n box.transform.Position: {}\n flat { nodes.Constant: {value: {0,0,0,0}} }\n"
+        "  Terrain: {height: flat, query_only: true, query_spacing: 0.25, query_radius: 20, extent: 32, tile_size: 8, resolution: 33}\n"
+        "  channel { Rectangle: {size: {32, 1}}; TerrainModifier: {op: ModifierAdd, height: -2, strength: 1} } }",
+        NULL), 0);
+    ecs_entity_t terrain = ecs_lookup(world, "sheet");
+    ecs_entity_t panel = ecs_lookup(world, "sheet.panel"), type = ecs_lookup(world, "Panel");
+    bool ready = false;
+    float center = 0;
+    for (int i = 0; i < 180 && !ready; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+        ready = box_terrain_resident(world, terrain, 7, -2, 13, 2) &&
+            box_terrain_height(world, terrain, 10, 0, &center) && center == -2;
+    }
+    test_assert(ready);
+    ecs_progress(world, 1.0f / 60.0f);
+    test_flt(((const PcgRegion*)ecs_get_id(world, panel, type))->grade, 0);
+    ecs_set(world, ecs_lookup(world, "sheet.channel"), Rectangle, {.size = {32, 12}});
+    for (int i = 0; i < 180; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+        if (((const PcgRegion*)ecs_get_id(world, panel, type))->grade == -2) {
+            break;
+        }
+    }
+    test_flt(((const PcgRegion*)ecs_get_id(world, panel, type))->grade, -2);
+    ecs_fini(world);
+}

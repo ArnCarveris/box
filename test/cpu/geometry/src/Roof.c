@@ -483,3 +483,22 @@ void Roof_script(void) {
     test_flt(handles->z, -5.0f);
     ecs_fini(world);
 }
+
+void Roof_level_eaves(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, BoxGeometry);
+    for (int i = 0; i < 3; i ++) {
+        ecs_entity_t e = ecs_new(world);
+        ecs_set(world, e, Roof, {
+            .footprint = BOX_VEC_VIEW(PlanPoint, {-3, 2}, {3, 2}, {2, -2}, {-2, -2}),
+            .form = RoofHip, .pitch = 0.4f + 0.4f * i, .overhang = 0.4f, .level_eaves = true});
+        const Roof *roof = ecs_get(world, e, Roof);
+        test_assert(fabsf(box_roof_height(roof, 0, 2.4f)) < 0.0001f);
+        const box_mesh_t *mesh = box_mesh_cache_get(box_mesh_cache_of(world),
+            ecs_get(world, e, ShapeMesh)->mesh);
+        for (int j = 0; j < mesh->vertex_count; j ++) {
+            test_assert(mesh->vertices[j].position[1] >= -0.001f);
+        }
+    }
+    ecs_fini(world);
+}

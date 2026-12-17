@@ -81,12 +81,22 @@ static void pcg_water_mesh(
     const Ellipse *oval = ecs_get(w, shape, Ellipse);
     const Rectangle *rect = ecs_get(w, shape, Rectangle);
     const box_path_arc_t *arc = box_path_arc_get(w, shape);
-    if (arc && arc->valid && !arc->closed) {
+    if (arc && arc->valid && (!arc->closed || t->width > 0)) {
         int steps = glm_clamp(ceilf(arc->total * 5 / stride), 1, 16384);
         float width = pcg_float(w, shape, pcg_component(w, shape, ecs_id(PcgSpan)), "width");
         int columns = glm_clamp(ceilf(fmaxf(width, t->width) * 4 / stride), 2, 32);
-        for (int i = 0; i <= steps; i++) {
-            PcgSection s = box_pcg_section(w, shape, arc->total * i / steps);
+        int sample = 0, knot = 1;
+        while (sample <= steps) {
+            float station = arc->total * sample / steps;
+            if (knot < arc->count && arc->anchors[knot] < station) {
+                station = arc->anchors[knot++];
+            } else {
+                if (knot < arc->count && arc->anchors[knot] == station) {
+                    knot++;
+                }
+                sample++;
+            }
+            PcgSection s = box_pcg_section(w, shape, station);
             float size = pcg_water_width(t, width, s.width);
             float h = t->target == TargetPath ? s.position[1] + t->height : y;
             float dx = sinf(s.yaw), dz = cosf(s.yaw);
@@ -94,13 +104,13 @@ static void pcg_water_mesh(
                 float offset = size * ((float)j / columns - 0.5f);
                 int v = ecs_vec_count(&m->vertices);
                 pcg_water_point(m, s.position[0] + offset * dx, h, s.position[2] + offset * dz);
-                if (i && j) {
+                if (v > columns && j) {
                     pcg_water_face(m, v - columns - 2, v - columns - 1, v - 1);
                     pcg_water_face(m, v - 1, v - columns - 1, v);
                 }
             }
         }
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; !arc->closed && i < 2; i++) {
             PcgSection s = box_pcg_section(w, shape, i * arc->total);
             float radius = pcg_water_width(t, width, s.width) / 2;
             float h = t->target == TargetPath ? s.position[1] + t->height : y;

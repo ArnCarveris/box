@@ -455,6 +455,9 @@ static void box_terrain_modifier_measure(
     } else {
         m->shaped = box_terrain_shape_distance(world, shape, mods->local, v->width,
             v->section, &m->distance, m->core);
+        if (m->shaped && v->core_fraction > 0 && v->core_fraction <= 1) {
+            m->distance.width *= v->core_fraction;
+        }
     }
 
     double edge = fmax((double)m->falloff, mods->spacing) + (double)m->grow;

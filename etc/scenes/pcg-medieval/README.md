@@ -12,6 +12,7 @@ Replace the filename with any scene below. The studies below open in the same ed
 | Scene | Source |
 | --- | --- |
 | [Full scene](full-scene.flecs) | Threewaters, a fortified market town with eight river crossings |
+| [Planting garden](planting-garden.flecs) | Two overlapping woods, a heather heath, a flower border and a kitchen garden along a brook and footpath |
 | [River example](river-example.flecs) | An isolated path with a terrain modifier and water layer |
 | [Brookvale](brookvale.flecs) | Brookvale, the 47 objects from the demo's sampleScene plus its surrounding vegetation |
 | [Courtyard](courtyard.flecs) | Reconstructed study |
@@ -32,7 +33,7 @@ Replace the filename with any scene below. The studies below open in the same ed
 
 The full scene covers 64 × 44 m, twice Brookvale’s area. The keep overlooks a market street between the two main bridges. Follow the river west to a ford through a low wall or east to a bridge under a single arch shared by the road and river. The south garden has a closed fence with three road openings.
 
-The kit builds a timber bridge when the channel is wider than 2.15 m or the road is wider than 1.55 m at the crossing. Smaller crossings get stepping stones. The table lists site IDs for editing each combination.
+Stone paths cross the water on arched masonry bridges. Earth paths get a timber bridge when the channel is wider than 2.15 m or the road is wider than 1.55 m at the crossing. Smaller earth crossings get stepping stones. The table lists site IDs for editing each combination.
 
 | Road | Channel | Where to look |
 | --- | --- | --- |
@@ -67,26 +68,40 @@ The Marches repeats 16 block designs. Each block contains instances of the kit's
 
 ## Editing
 
-- Click **Clear scene** at the top to remove all editable objects and their attachments. The base terrain and lighting stay in place. Click **Undo** to restore everything in one step.
-- Drag the vertical slider below the build menu to change local solar time. The middle of the track is noon. The clock above it shows the current time.
+- Click **Clear scene** in the history section to remove all editable objects and their attachments. The base terrain and lighting stay in place. Click **Undo** to restore everything in one step.
+- Open **World** on the top toolbar to change the time of day, season and terrain size. The time slider displays local solar time. Terrain size preserves the board’s aspect ratio and accommodates its placed objects.
 - Select an object to open the floating inspector. Click empty ground or press Escape to dismiss it. On smaller screens, scroll the build menu and inspector to reach the remaining controls.
-- Choose the roof in the building inspector, including an open top. Round towers have a conical roof option and a single width control. Adjust roof sag and flare, toggle plaster on stone façades, or change the building finish. Select a tree to resize its canopy or change its trunk height.
+- Choose the roof in the building inspector, including an open top. Round towers have a conical roof option and a single width control. Adjust roof sag and flare, choose a wood, plaster or masonry wall finish, or change its palette. Buildings and walls share masonry palettes and bond patterns. Set the bay spacing, dimensions, inset and arch on a house, or select one bay to override individual properties.
+- The four planting tools sit below the transform controls. Place a plot, then set its width, depth, rotation, density and oval or rectangular footprint. **Edge falloff (m)** is the distance inside the perimeter over which planting thins. Zero keeps density uniform to the edge. Overlapping plots each contribute plants.
+- Use the **Species** checkboxes to choose which assets a plot can grow. Click **Mix** to cycle among three plant communities for each plot type. **New planting pattern** changes the seed. Forests combine trees with holly, hazel, bracken, fallen logs, stumps and fungi. Heath, flowering scrub and prairie have different proportions of heather, flowering broom, sage and seed heads. Foxgloves grow where woods meet open vegetation or flowers. Crop rows thin in shade, and heavy woodland growth gives way at cultivated plots. **Row spacing** and the plot rotation control the farm layout.
 - Pick a tool on the left to preview the object and its interactions at the pointer. Click to place it. For paths, rivers, walls and fences, drag to shape the spline and release to place it. Hold Shift to draw a straight segment. Escape cancels the preview. Doors and windows attach to façades. Set the shape and inset of an opening in the inspector. Drag a window down to the ground to turn it into a door. Click a roof with Window to add a dormer.
 - Choose Select and click a surface to outline its owner and open its properties on the right. Drag the object to move it. Hold Shift to bypass building alignment. Drag doors, windows and chimneys along their host.
-- Use Move, Rotate or Scale in the inspector. The rotation ring is available in both Move and Rotate. Drag a colored axis to constrain movement or scaling, the center square for uniform scale, or the ring for rotation. Hold Shift to rotate in 15° increments. Q and E turn the selection by 5°.
-- Click a wall face, fence, path or river to edit its spline. Drag a handle to reshape it. Double-click the guide to insert a point, or choose Insert point and click once. Shift-drag a wall or fence handle to set its height. Use default clears that point's override and Flatten all clears every override.
+- Choose Move, Rotate or Scale at the top of the build menu. Rotate shows a ring around the selection. Drag a colored axis to constrain movement or scaling, the center square for uniform scale, or the ring for rotation. Hold Shift to rotate in 15° increments. Q and E turn the selection by 5°.
+- Click a wall face, fence, path or river to edit its spline. Drag a handle to reshape it. Choose Straight or Curved for the segment leading to a selected point. Double-click the guide to insert a point, or choose Insert point and click once. Shift-drag a wall or fence handle to set its height. Use default clears that point's override and Flatten all clears every override.
 - Drag a square endpoint onto the opposite endpoint to close a loop with at least three distinct points. You can also finish drawing at the starting point. Toggle Closed loop to reopen it.
-- Right drag to orbit, middle drag or Shift and right drag to pan, and scroll to zoom. O changes projection. G toggles walking with WASD and Q or E for height. Escape returns to selection.
+- Right drag to orbit, middle drag or Shift and right drag to pan, and scroll to zoom. O changes projection. The top toolbar switches between orthographic, perspective and first-person views. In first person, walk with WASD and right-drag to look around. Toggle tilt shift there, or open World for lighting and terrain controls. Escape returns to selection.
 - Click a spline handle and press Delete or Backspace to remove that point. The next point stays selected, or the preceding one if you removed the last point. A spline keeps at least two points. With no handle selected, Delete removes the whole object and its attachments.
-- Choose Door and click where a road passes through a wall. The opening gets a timber gate or a fitted door according to the wall height. The door follows the crossing as you edit the road. Low walls leave road and river crossings open.
+- Choose Door and click where a road passes through a wall. The opening gets a timber gate or a fitted door according to the wall height. The door follows the crossing as you edit the road. Low walls leave road and river crossings open. Click a generated house door to set its width, inset and arch independently. Select a path to switch between earth and stone paving. Bridges follow the selected surface.
 - While dragging a path, follow its highlighted centerline and point handles. The terrain and crossing rules apply to the provisional path as you draw.
-- Ctrl or Command and Z undo the last edit. Add Shift to redo. Edits are in memory. Change the scene file to retain a layout.
+- Ctrl+C and Ctrl+V copy and paste the selection with its settings and attachments. Command works on macOS. Ctrl or Command and Z undo the last edit. Add Shift to redo. Edits are in memory. Change the scene file to retain a layout.
 
 ## Building a scene
 
 The town studies include [cfg/common.flecs](cfg/common.flecs), a seasonal palette and [cfg/editor.flecs](cfg/editor.flecs). [cfg/stage.flecs](cfg/stage.flecs) sets up terrain, views and lighting. [cfg/kit.flecs](cfg/kit.flecs) holds the geometry, materials and placement rules. Set the initial lighting on `sun` with `TimeOfDay` and `LightPalette`.
 
-Put the town inside the terrain and set `pcg.Area: {rule: town}` on its container. Add templates such as `Gable`, `Road`, `River` and `Rampart` as children. Use XZ coordinates in metres and rotations in radians. A region takes a footprint such as `pcg.rect(6, 4)`. A span takes a `Path3D` and optional `PathPoints` overrides. The engine computes dimensions and length from the authored geometry.
+Put the town inside the terrain and set `pcg.Area: {rule: town}` on its container. Add templates such as `Gable`, `Road`, `River` and `Rampart` as children. Use XZ coordinates in metres and rotations in radians. A region takes a footprint such as `pcg.rect(6, 4)`. A span takes a `Path3D` and optional `PathPoints` overrides. A river interpolates full channel widths in metres between knots. A zero uses the river’s default width. The engine computes dimensions and length from the authored geometry.
+
+[The planting kit](cfg/plots.flecs) uses seeded rules for woodland canopy and understory, mixed brush, crop rows, and flowers with lilies in shallow water. For example, this field grows barley and cabbage in rows spaced about 0.8 m apart.
+
+```flecs
+PlantingPlot kitchen_garden(kind: Farm, width: 7, depth: 4, oval: false, row_spacing: 0.8, density: 1, seed: 42) {
+  Position: {8, 0, 5}
+}
+```
+
+Walls form piers where they meet and reserve space on building façades. A building beside a river can drive a millwheel. Buildings spanning a channel use the grade around their perimeter. Roads crossing rocky terraces cut a stepped flight into the hillside.
+
+Moving a road, river or building clears plants from its footprint. Moving it away lets the same seed restore the planting. Road verges grow alongside plots, existing bank grass gives way at their edges, and market stalls and jars yield when planting occupies their clearance.
 
 The kit declares contacts under `pcg.Rule town`. A matching pair emits a template on the first instance, in the frame of the crossing. Each rampart's `gates` lists roads that get gate leaves. Doors, windows, dormers and chimneys are children of their host. The `pcg.Claim` and `pcg.Attach` components decide where to place details. Banners, laundry and trim use `pcg.SocketFrame`, `pcg.At` and `pcg.Link`.
 

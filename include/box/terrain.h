@@ -276,6 +276,7 @@ ECS_STRUCT(TerrainModifier, {
     int32_t priority;
     AreaNoise edge_noise;
     PathSection section;
+    float core_fraction;
 });
 
 /** The target heights of a TerrainModifier, written by the engine on the modifier entity, read

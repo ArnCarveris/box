@@ -167,6 +167,7 @@ static bool box_roof_params(
     out->ridge_edge = roof->ridge_edge;
     out->pitch = roof->pitch;
     out->overhang = roof->overhang;
+    out->level_eaves = roof->level_eaves;
     out->thickness = roof->thickness;
     out->sag = roof->sag;
     out->half_hip = roof->half_hip;
@@ -405,6 +406,10 @@ static void box_roof_solve(
     double overhang = glm_clamp(params->overhang, 0.0f, 100.0f);
     for (int32_t i = 0; i < n; i ++) {
         const double *a = r->n[(i + n - 1) % n], *b = r->n[i];
+        if (params->level_eaves) {
+            r->c[i] += overhang * r->k;
+        }
+
         double scale = overhang / (1.0 + a[0] * b[0] + a[1] * b[1]);
         r->outer[i][0] = r->p[i][0] - (a[0] + b[0]) * scale;
         r->outer[i][1] = r->p[i][1] - (a[1] + b[1]) * scale;
@@ -864,6 +869,7 @@ static void box_roof_key(
     }
 
     k->pitch = box_shape_quantize(glm_clamp(params.pitch, 0.02f, 1.4f));
+    k->level_eaves = params.level_eaves;
     k->overhang = box_shape_quantize(glm_clamp(params.overhang, 0.0f, 100.0f));
     k->thickness = box_shape_quantize(fmaxf(params.thickness, 0.0f));
     k->sag = box_shape_quantize(glm_clamp(params.sag, 0.0f, 100.0f));
@@ -893,7 +899,8 @@ static void box_roof_generate(
     const box_roof_key_t *k = (const box_roof_key_t*)key;
     box_roof_params_t params = {
         .count = key->i[0], .form = key->i[1], .ridge_edge = key->i[2], .pitch = k->pitch,
-        .overhang = k->overhang, .thickness = k->thickness, .sag = k->sag,
+        .level_eaves = k->level_eaves, .overhang = k->overhang,
+        .thickness = k->thickness, .sag = k->sag,
         .half_hip = k->half_hip, .flare = k->flare, .columns = k->columns
     };
     box_roof_t r;
@@ -953,7 +960,7 @@ bool box_roof_edge(
         }
     }
 
-    if (out->gable) {
+    if (out->gable || params.level_eaves) {
         double from, to;
         double peak = box_roof_peak(&r, a, b, &from, &to);
         double x[2] = { a[0] + (b[0] - a[0]) * from, a[1] + (b[1] - a[1]) * from };

@@ -189,13 +189,11 @@ void box_pcg_sample(
     box_pcg_sample_t *out)
 {
     *out = (box_pcg_sample_t){ .x = x, .z = z, .y = g->plane, .normal = {0, 1, 0} };
-    float h;
-    if (g->terrain && box_terrain_height(g->world, g->terrain, x, z, &h)) {
+    double h;
+    if (g->sampler && box_terrain_sampler_ground(g->sampler, x, z, &h, out->normal)) {
         out->y = h;
-        out->height = h - g->plane;
-        if (box_terrain_normal(g->world, g->terrain, x, z, out->normal)) {
-            out->slope = glm_deg(acosf(glm_clamp(out->normal[1], -1, 1)));
-        }
+        out->height = (float)(h - g->plane);
+        out->slope = glm_deg(acosf(glm_clamp(out->normal[1], -1, 1)));
     }
 }
 
@@ -461,6 +459,14 @@ static void box_pcg_append(
         .tags = tags, .origin = elem->origin, .rank = elem->rank, .stratum = prod->stratum,
         .group = prod->group, .gate = ev->gate
     };
+    if (prod->placement.edge_distance > 0) {
+        float inside = (float)-box_pcg_region_distance(ev, elem->in, p->x, p->z);
+        float t = glm_clamp(inside / prod->placement.edge_distance, 0, 1);
+        float scale = glm_lerp(prod->placement.edge_scale, 1, t * t * (3 - 2 * t));
+        out->s.x *= scale;
+        out->s.y *= scale;
+        out->s.z *= scale;
+    }
 
 done:
     return;
@@ -533,7 +539,7 @@ static void box_pcg_place_point(
     bool stretch = fitted && fit == FitStretch;
     Position p = { x, g->y, z };
     if (prod->placement.water) {
-        box_pcg_water_sample(ev->world, (vec3){ x, g->y, z }, &p.y);
+        box_pcg_eval_water(ev, (vec3){ x, g->y, z }, &p.y);
     }
 
     p.y -= place->sink;
@@ -679,7 +685,7 @@ void box_pcg_put(
         glm_lerp(placement->scale.min, placement->scale.max, size) : 1;
     Position p = { elem->x, g.y, elem->z };
     if (placement->water) {
-        box_pcg_water_sample(ev->world, (vec3){ elem->x, g.y, elem->z }, &p.y);
+        box_pcg_eval_water(ev, (vec3){ elem->x, g.y, elem->z }, &p.y);
     }
 
     p.y -= placement->sink;
@@ -768,6 +774,18 @@ static void box_pcg_scatter(
     }
 
     box_pcg_region_bounds(ev, elem->in, b);
+    if (prod->when.within && ecs_is_alive(ev->world, prod->when.within)) {
+        box_pcg_shape_t mask;
+        if (box_pcg_shape_init(ev->world, prod->when.within, 0, &mask)) {
+            b[0] = fmax(b[0], mask.bounds[0]);
+            b[1] = fmax(b[1], mask.bounds[1]);
+            b[2] = fmin(b[2], mask.bounds[2]);
+            b[3] = fmin(b[3], mask.bounds[3]);
+        }
+
+        box_pcg_shape_fini(&mask);
+    }
+
     r[0] = r[0] > b[0] ? r[0] : b[0];
     r[1] = r[1] > b[1] ? r[1] : b[1];
     r[2] = r[2] < b[2] ? r[2] : b[2];

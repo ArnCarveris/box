@@ -548,3 +548,69 @@ void TerrainModifier_inputs_update_again(void) {
     ecs_fini(world);
     box_render_null_free(null);
 }
+
+void TerrainModifier_river_point_width(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
+    ecs_singleton_get_mut(world, App)->headless = true;
+    ecs_singleton_modified(world, App);
+
+    char *path = box_app_locate("etc/scenes/pcg-medieval/river-example.flecs");
+    test_assert(path != NULL);
+    test_int(ecs_script_run_file(world, path), 0);
+    ecs_os_free(path);
+    test_int(ecs_script_run(world, "straight_channel",
+        "using box.geometry\n"
+        "ground { stream {\n"
+        "  Path3D: {start: {-6,0,0}, segments: [{kind: Line,end: {0,0,0}},"
+        "{kind: Line,end: {6,0,0}}]}\n"
+        "  PathPoints: {points: [{6}, {2}, {0}]}\n"
+        "} }\n", NULL), 0);
+
+    ecs_entity_t ground = ecs_lookup(world, "ground");
+    ecs_entity_t river = ecs_lookup_child(world, ground, "stream");
+    float widths[] = {2, 5, 2};
+    for (int pass = 0; pass < 3; pass ++) {
+        PathPoints *points = ecs_get_mut(world, river, PathPoints);
+        ecs_vec_get_t(&points->points, PathPoint, 1)->width = widths[pass];
+        ecs_modified(world, river, PathPoints);
+        ecs_progress(world, 0);
+        ecs_progress(world, 0);
+
+        const box_terrain_modifiers_t *mods = box_terrain_modifiers_get(world, ground);
+        test_assert(mods != NULL);
+        test_int(ecs_vec_count(&mods->list), 1);
+        const box_terrain_modifier_t *bed = *ecs_vec_first_t(&mods->list, box_terrain_modifier_t*);
+        test_int(ecs_vec_count(&bed->distance.scales), 3);
+        const float *scales = ecs_vec_first(&bed->distance.scales);
+        test_flt(bed->distance.width, 6 * 0.12f);
+        test_flt(scales[0], 1);
+        test_flt(scales[1], widths[pass] / 6);
+        test_flt(scales[2], 2.6f / 6);
+
+        float left = 0, right = 0;
+        ecs_iter_t it = ecs_children(world, river);
+        while (ecs_children_next(&it)) {
+            for (int i = 0; i < it.count; i ++) {
+                const Mesh3 *mesh = ecs_get(world, it.entities[i], Mesh3);
+                if (!mesh) {
+                    continue;
+                }
+                const vec3 *vertices = ecs_vec_first(&mesh->vertices);
+                for (int j = 0; j < ecs_vec_count(&mesh->vertices); j ++) {
+                    if (fabsf(vertices[j][0]) < 0.001f) {
+                        left = fminf(left, vertices[j][2]);
+                        right = fmaxf(right, vertices[j][2]);
+                    }
+                }
+            }
+        }
+
+        test_flt(right - left, widths[pass]);
+    }
+
+    ecs_fini(world);
+}

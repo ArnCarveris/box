@@ -137,7 +137,8 @@ static void pcg_meet(ecs_world_t *w,
     int *counts,
     pcg_pose_t *last)
 {
-    float d = l.station + t * l.length, od = m.station + u * m.length;
+    float d = l.station + t * (a->path ? l.arc_length : l.length);
+    float od = m.station + u * (b->path ? m.arc_length : m.length);
     PcgSection self = a->path ? box_pcg_section(w, a->e, d)
                               : (PcgSection){ .width = a->width, .height = a->height };
     PcgSection other = b->path ? box_pcg_section(w, b->e, od)
@@ -145,7 +146,8 @@ static void pcg_meet(ecs_world_t *w,
     for (int k = 0; k < ecs_vec_count(rules); k++) {
         ecs_entity_t rule = *ecs_vec_get_t(rules, ecs_entity_t, k);
         const PcgContact *c = ecs_get(w, rule, PcgContact);
-        if (!c || (c->meet && !(c->meet & how)) || !box_pcg_derived(w, a->type, c->from) ||
+        if (!c || (c->meet ? !(c->meet & how) : how == MeetNear) ||
+            !box_pcg_derived(w, a->type, c->from) ||
             !box_pcg_derived(w, b->type, c->to) ||
             gap > c->reach + c->reach_width * other.width + 1e-4f) {
             continue;
@@ -153,7 +155,7 @@ static void pcg_meet(ecs_world_t *w,
         pcg_pose_t p = { l.x + l.dx * t, a->pose.y + self.position[1], l.z + l.dz * t,
             atan2f(-l.dz, l.dx) };
         if (counts[k] && hypotf(p.x - last[k].x, p.z - last[k].z) < fmaxf(c->spacing, 0.002f)) {
-            return;
+            continue;
         }
         last[k] = p;
         int index = counts[k]++;
@@ -161,11 +163,14 @@ static void pcg_meet(ecs_world_t *w,
         uint64_t seed = box_pcg_hash(pcg_seed(w, a->e), pcg_seed(w, b->e), index);
         PcgCrossing x = { .host = a->e,
             .other = b->e,
+            .index = index,
             .angle = atan2f(-m.dz, m.dx) - p.yaw,
             .width = other.width,
             .height = other.height,
             .span = self.width,
             .station = d,
+            .other_station = od,
+            .gap = gap,
             .side = l.side,
             .ground = pcg_surface(w, a->e, p) - p.y,
             .rise = b->pose.y + other.position[1] + other.height - p.y,
@@ -173,7 +178,21 @@ static void pcg_meet(ecs_world_t *w,
             .water = box_pcg_water(w, (vec3){ p.x, p.y, p.z }),
             .seed = (int)(seed & INT32_MAX) };
         pcg_emit_at(w, a->e, key, c->emit, pcg_local(a->pose, p), ecs_id(PcgCrossing), &x);
-        return;
+    }
+}
+
+typedef struct pcg_closest_t {
+    float gap, middle, t, u;
+    int i, j;
+} pcg_closest_t;
+
+static void pcg_closest(pcg_closest_t *best, pcg_line_t l, pcg_line_t m,
+    int i, int j, float t, float u)
+{
+    float gap = hypotf(l.x + l.dx * t - m.x - m.dx * u, l.z + l.dz * t - m.z - m.dz * u);
+    float middle = fabsf(t - 0.5f);
+    if (gap < best->gap - 1e-5f || (fabsf(gap - best->gap) < 1e-5f && middle < best->middle)) {
+        *best = (pcg_closest_t){ gap, middle, t, u, i, j };
     }
 }
 
@@ -192,7 +211,16 @@ static void pcg_pair(ecs_world_t *w,
     memset(counts, 0, ecs_vec_count(rules) * sizeof(int));
     pcg_line_t *ls = ecs_vec_first(&a->lines), *ms = ecs_vec_first(&b->lines);
     int n = ecs_vec_count(&a->lines), k = ecs_vec_count(&b->lines);
-    bool overlap = false;
+    bool overlap = false, proximity = false;
+    for (int r = 0; r < ecs_vec_count(rules); r++) {
+        const PcgContact *c = ecs_get(w, *ecs_vec_get_t(rules, ecs_entity_t, r), PcgContact);
+        if (c && (c->meet & MeetNear) && box_pcg_derived(w, a->type, c->from) &&
+            box_pcg_derived(w, b->type, c->to)) {
+            proximity = true;
+            break;
+        }
+    }
+    pcg_closest_t best = { .gap = FLT_MAX };
     if (!n || !k) {
         return;
     }
@@ -202,9 +230,19 @@ static void pcg_pair(ecs_world_t *w,
             pcg_line_t m = ms[j];
             float t, u;
             if (!pcg_intersect(l, m, &t, &u)) {
+                if (proximity) {
+                    for (int f = 0; f <= 2; f++) {
+                        t = f * 0.5f;
+                        u = pcg_project(&m, l.x + t * l.dx, l.z + t * l.dz);
+                        pcg_closest(&best, l, m, i, j, t, u);
+                        u = f * 0.5f;
+                        t = pcg_project(&l, m.x + u * m.dx, m.z + u * m.dz);
+                        pcg_closest(&best, l, m, i, j, t, u);
+                    }
+                }
                 continue;
             }
-            bool end = b->path && ((j == 0 && u < 1e-4f) || (j == k - 1 && u > 0.9999f));
+            bool end = b->path && !b->loop && ((j == 0 && u < 1e-4f) || (j == k - 1 && u > 0.9999f));
             PcgMeet how = end                                                  ? MeetEnd
                           : a->closed && b->closed                             ? MeetEdges
                           : a->path && b->closed && !ecs_has(w, b->e, Ellipse) ? MeetEdges
@@ -213,7 +251,14 @@ static void pcg_pair(ecs_world_t *w,
             overlap = true;
         }
     }
-    if (b->path) {
+    bool inside_b = b->closed && !overlap && pcg_near_shape(w, b, ls[0].x, ls[0].z).distance < 0;
+    bool inside_a = a->closed && !overlap && (b->closed || proximity) &&
+        pcg_near_shape(w, a, ms[0].x, ms[0].z).distance < 0;
+    if (!overlap && !inside_a && !inside_b && best.gap <= reach) {
+        pcg_meet(w, rules, a, b, ls[best.i], ms[best.j], best.t, best.u, MeetNear,
+            best.gap, counts, last);
+    }
+    if (b->path && !b->loop) {
         for (int j = 0; j < 2; j++) {
             pcg_line_t m = ms[j ? k - 1 : 0];
             float x = m.x + j * m.dx, z = m.z + j * m.dz, gap = FLT_MAX, t = 0;
@@ -232,18 +277,22 @@ static void pcg_pair(ecs_world_t *w,
             }
         }
     }
-    if (a->path && b->path) {
+    if (a->path && !a->loop) {
         for (int i = 0; i < 2; i++) {
             pcg_line_t l = ls[i ? n - 1 : 0];
-            float x = l.x + i * l.dx, z = l.z + i * l.dz;
-            PcgNear q = pcg_near_shape(w, b, x, z);
-            if (q.distance <= reach) {
-                pcg_meet(w, rules, a, b, l, ms[0], i, 0, MeetTouch, q.distance, counts, last);
+            pcg_closest_t end = { .gap = FLT_MAX };
+            for (int j = 0; j < k; j++) {
+                float u = pcg_project(ms + j, l.x + i * l.dx, l.z + i * l.dz);
+                pcg_closest(&end, l, ms[j], i, j, i, u);
+            }
+            pcg_line_t m = ms[end.j];
+            float gap = end.gap - (b->path ? (m.width + end.u * m.width_delta) * 0.5f : 0);
+            if (gap <= reach) {
+                pcg_meet(w, rules, a, b, l, m, i, end.u, MeetTouch, fmaxf(0, gap), counts, last);
             }
         }
     }
-    if (b->closed && (overlap || pcg_near_shape(w, b, ls[0].x, ls[0].z).distance < 0 ||
-                         (a->closed && pcg_near_shape(w, a, ms[0].x, ms[0].z).distance < 0))) {
+    if (b->closed && (overlap || inside_b || inside_a)) {
         pcg_meet(w, rules, a, b, ls[0], ms[0], 0, 0, MeetOverlap, 0, counts, last);
     }
 }
@@ -253,13 +302,14 @@ static void pcg_contacts(ecs_world_t *w, ecs_entity_t root, const ecs_vec_t *rul
     ecs_vec_t list = { 0 };
     ecs_map_t known;
     ecs_map_init(&known, NULL);
-    float reach = 0;
+    float base = 0, by_width = 0, widest = 0;
     for (int k = 0; k < ecs_vec_count(rules); k++) {
         const PcgContact *c = ecs_get(w, *ecs_vec_get_t(rules, ecs_entity_t, k), PcgContact);
         if (!c) {
             continue;
         }
-        reach = fmaxf(reach, c->reach + 10 * c->reach_width);
+        base = fmaxf(base, c->reach);
+        by_width = fmaxf(by_width, c->reach_width);
         for (int side = 0; side < 2; side++) {
             ecs_entity_t type = side ? c->to : c->from;
             if (!type || ecs_map_get(&known, type)) {
@@ -282,6 +332,14 @@ static void pcg_contacts(ecs_world_t *w, ecs_entity_t root, const ecs_vec_t *rul
     ecs_map_fini(&known);
     pcg_shape_t *sites = ecs_vec_first(&list);
     int n = ecs_vec_count(&list), nr = ecs_vec_count(rules);
+    for (int i = 0; i < n; i++) {
+        widest = fmaxf(widest, sites[i].width);
+        const pcg_line_t *line = ecs_vec_first(&sites[i].lines);
+        for (int j = 0; sites[i].path && j < ecs_vec_count(&sites[i].lines); j++) {
+            widest = fmaxf(widest, line[j].width + fmaxf(0, line[j].width_delta));
+        }
+    }
+    float reach = base + widest * (0.5f + by_width);
     if (n) {
         int *counts = ecs_os_calloc_n(int, nr);
         pcg_pose_t *last = ecs_os_calloc_n(pcg_pose_t, nr);
@@ -332,10 +390,16 @@ static bool pcg_conflict(ecs_world_t *w, pcg_claim_t *a, pcg_claim_t *b)
         return false;
     }
     pcg_pose_t q = pcg_local(b->pose, pcg_transform(a->pose, (pcg_pose_t){ .x = a->slide }));
-    return fabsf(q.z) < (a->c.size[2] + b->c.size[2]) * 0.5f + 0.001f &&
-           fabsf(q.y) < (a->result.height + b->result.height) * 0.5f + a->c.pad[1] + b->c.pad[1] &&
-           fabsf(q.x - b->slide) <
-               (a->result.width + b->result.width) * 0.5f + a->c.pad[0] + b->c.pad[0];
+    float ax = a->result.width * 0.5f + a->c.pad[0], az = a->c.size[2] * 0.5f;
+    float bx = b->result.width * 0.5f + b->c.pad[0], bz = b->c.size[2] * 0.5f;
+    float x = q.x - b->slide, z = q.z;
+    float c = cosf(q.yaw), s = sinf(q.yaw);
+    float ac = fabsf(c), as = fabsf(s);
+    return fabsf(q.y) < (a->result.height + b->result.height) * 0.5f + a->c.pad[1] + b->c.pad[1] &&
+        fabsf(x) < bx + ac * ax + as * az &&
+        fabsf(z) < bz + as * ax + ac * az + 0.001f &&
+        fabsf(x*c - z*s) < ax + ac * bx + as * bz &&
+        fabsf(x*s + z*c) < az + as * bx + ac * bz + 0.001f;
 }
 
 static void pcg_claims(ecs_world_t *w)

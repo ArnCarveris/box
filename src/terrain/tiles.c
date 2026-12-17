@@ -1396,6 +1396,8 @@ static uint8_t box_terrain_tile_bits(
     return (uint8_t)((t->wanted ? 1 : 0) | (t->drawn ? 2 : 0) | (t->keep ? 4 : 0));
 }
 
+#include "tile_edits.inl"
+
 /** Update the tiles of a terrain: select the tiles the foci want, make the missing ones nearest
  * first within the budget, find which tiles draw, drop the others within the budget and keep
  * the TerrainTile and the position of each tile current.
@@ -1464,8 +1466,12 @@ static void box_terrain_update(
     tiles->query_only = value->query_only;
     budget = s.budget;
     s.budget = tiles->settings.budget;
+    bool resized = s.extent != tiles->settings.extent || s.extent_z != tiles->settings.extent_z;
+    box_terrain_settings_t prev = tiles->settings;
+    prev.extent = s.extent;
+    prev.extent_z = s.extent_z;
     if (tiles->made &&
-        ecs_os_memcmp(&tiles->settings, &s, ECS_SIZEOF(box_terrain_settings_t)))
+        ecs_os_memcmp(&prev, &s, ECS_SIZEOF(box_terrain_settings_t)))
     {
         box_terrain_drop_all(world, tiles);
     }
@@ -1570,39 +1576,10 @@ static void box_terrain_update(
     }
 
     drops = box_terrain_tileset_drop(world, &tiles->set, s.budget * BOX_TERRAIN_DROPS);
-    list = ecs_vec_first(&tiles->set.list);
-    for (i = 0; i < ecs_vec_count(&tiles->set.list); i ++) {
-        box_terrain_tile_t *t = list[i];
-        bool fresh = t->fresh;
-        bool measured = !fresh && box_terrain_measure(world, t);
-        bool restacked = !fresh && box_terrain_tile_restack(world, tiles, t, palette,
-            repalette, edited);
-        bool reshaped = !fresh && shaped && box_terrain_tile_rechain(world, tiles, t);
-        t->fresh = false;
-        changed |= reshaped;
-        if (fresh || refocus || restyle || measured || restacked) {
-            box_terrain_tile_write(world, tiles, &s, e, t);
-        }
+    changed |= box_terrain_finish_tiles(world, tiles, local, palette, edited, shaped,
+        restyle, refocus || resized, moved);
 
-        if (fresh || moved) {
-            box_terrain_tile_place(tiles, &s, t, local);
-        }
-
-        changed |= measured || t->drawn != t->enabled ||
-            box_terrain_tile_bits(t) != t->before;
-        if (t->drawn != t->enabled) {
-            t->enabled = t->drawn;
-            tiles->version ++;
-        }
-
-        bool resident = t->retained && t->ready && !t->drawn;
-        if (resident != t->resident) {
-            t->resident = resident;
-            tiles->version ++;
-        }
-    }
-
-    tiles->active = changed || made || drops;
+    tiles->active = tiles->edit_pending || changed || made || drops;
 status:
     box_terrain_status(world, e, tiles, missing);
 done:

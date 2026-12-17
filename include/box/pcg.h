@@ -95,6 +95,9 @@ ECS_STRUCT(PcgCrossing, {
     float water;
     bool end;
     int32_t seed;
+    int32_t index;
+    float other_station;
+    float gap;
 });
 
 ECS_STRUCT(PcgSocket, {
@@ -109,7 +112,8 @@ ECS_BITMASK(PcgMeet, {
     MeetEnd = 2,
     MeetTouch = 4,
     MeetEdges = 8,
-    MeetOverlap = 16
+    MeetOverlap = 16,
+    MeetNear = 32
 });
 
 ECS_STRUCT(PcgContact, {
@@ -160,6 +164,8 @@ ECS_STRUCT(PcgPlacement, {
     PcgRange scale;
     float sink;
     bool water;
+    float edge_distance;
+    float edge_scale;
 });
 
 ECS_BITMASK(PcgAvoid, {

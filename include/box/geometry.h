@@ -316,6 +316,12 @@ ECS_ENUM(PathSegmentKind, {
     PathCentripetal
 });
 
+ECS_ENUM(PathClosure, {
+    PathCloseAuto,
+    PathCloseLine,
+    PathCloseCurved
+});
+
 /** Segment of a Path2D that continues from the end of the previous segment */
 ECS_STRUCT(PathSegment2D, {
     PathSegmentKind kind; /**< Line, cubic Bezier or Catmull-Rom */
@@ -343,6 +349,7 @@ ECS_STRUCT(Path2D, {
     ecs_vec(PathSegment2D) segments; /**< Segments, in order */
     bool closed;                    /**< The path loops back to its start */
     bool quadratic_ends;
+    PathClosure closing;
 });
 
 /** 3D path asset that a Sweep follows, inherited by instances.
@@ -356,6 +363,7 @@ ECS_STRUCT(Path3D, {
     ecs_vec(PathSegment3D) segments; /**< Segments, in order */
     bool closed;                    /**< The path loops back to its start */
     bool quadratic_ends;
+    PathClosure closing;
 });
 
 /** Sweeps a profile along a Path3D, with u around the profile and v along the path.
@@ -1172,6 +1180,7 @@ ECS_STRUCT(Roof, {
     float thickness;
     float sag;
     float half_hip;
+    bool level_eaves;
     float flare;
     int32_t columns;
 });

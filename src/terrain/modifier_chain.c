@@ -831,24 +831,24 @@ void box_terrain_tile_repoint(
 bool box_terrain_tile_rechain(
     ecs_world_t *world,
     box_terrain_tiles_t *tiles,
-    box_terrain_tile_t *t)
+    box_terrain_tile_t *t,
+    bool submit)
 {
     box_terrain_modifiers_t *mods = box_terrain_modifiers_get(world, tiles->entity);
-    const box_terrain_settings_t *s = &tiles->settings;
     double reach[4];
-    bool result = false;
-    if (!mods || !ecs_vec_count(&mods->dirty)) {
-        goto done;
+    bool changed = false;
+    if (mods && ecs_vec_count(&mods->dirty)) {
+        box_terrain_tile_reach(&tiles->settings, t->shape.level, t->shape.ix, t->shape.iz, reach);
+        t->reshape_pending |= box_terrain_modifiers_touch(mods, reach);
     }
 
-    box_terrain_tile_reach(s, t->shape.level, t->shape.ix, t->shape.iz, reach);
-    if (box_terrain_modifiers_touch(mods, reach)) {
+    if (t->reshape_pending && submit) {
+        t->reshape_pending = false;
         t->reshapes ++;
-        result = box_terrain_tile_aim(world, tiles, t, mods);
+        changed = box_terrain_tile_aim(world, tiles, t, mods);
     }
 
-done:
-    return result;
+    return changed;
 }
 
 void box_terrain_tile_unchain(
@@ -966,24 +966,38 @@ void box_terrain_query_rechain(
     ecs_world_t *world,
     ecs_entity_t terrain,
     ecs_entity_t height,
-    box_terrain_tileset_t *set)
+    box_terrain_tileset_t *set,
+    int32_t budget,
+    int32_t *cursor,
+    bool *pending)
 {
     box_terrain_modifiers_t *mods = box_terrain_modifiers_get(world, terrain);
-    int32_t i, count = box_terrain_tileset_count(set);
-    box_terrain_chain_desc_t desc;
-    if (!mods || !ecs_vec_count(&mods->dirty)) {
+    bool edited = mods && ecs_vec_count(&mods->dirty);
+    if (!edited && !*pending) {
         goto done;
     }
 
-    for (i = 0; i < count; i ++) {
-        box_terrain_query_tile_t *t = box_terrain_tileset_get(set, i);
-        box_terrain_query_reach(t, &desc);
-        if (box_terrain_modifiers_touch(mods, desc.rect)) {
+    int32_t count = box_terrain_tileset_count(set), start = *cursor, submitted = 0;
+    *pending = false;
+    for (int32_t i = 0; i < count; i ++) {
+        int32_t index = (start + i) % count;
+        box_terrain_query_tile_t *t = box_terrain_tileset_get(set, index);
+        if (edited) {
+            box_terrain_chain_desc_t desc;
+            box_terrain_query_reach(t, &desc);
+            t->reshape_pending |= box_terrain_modifiers_touch(mods, desc.rect);
+        }
+
+        if (t->reshape_pending && submitted < budget) {
+            t->reshape_pending = false;
             t->reshapes ++;
             box_terrain_query_aim(world, mods, height, t);
+            *cursor = index + 1;
+            submitted ++;
         }
-    }
 
+        *pending |= t->reshape_pending;
+    }
 done:
     return;
 }

@@ -74,10 +74,6 @@ ground {
       ]}
       PathPoints: {points: [{0, 2.38}, {0, 1.67}, {0, 2.52}, {0, 2.84}, {0, 1.25}, {0, 3.3}]}
     }
-    FlowerBed flowerbed_12(radius: 0.47, seed: 12) { Position: {-2.14, 2.06, -2.34} }
-    FlowerBed flowerbed_13(radius: 0.56, seed: 13) { Position: {-1.5, 2.06, -2.24} }
-    FlowerBed flowerbed_14(seed: 14) { Position: {0.16, 2.06, -2.24} }
-    FlowerBed flowerbed_15(seed: 15) { Position: {2.82, 0, -1.65} }
     Terrace terrace_116(radius: 4.1, height: 2.06, finish: moss, seed: 116) { Position: {0, 0, -4.55} }
     Road road_117(width: 1.16, seed: 117) {
       Path3D: {start: {1.62, 0, 0.24}, segments: [
@@ -90,50 +86,13 @@ ground {
     Ivy ivy_119(seed: 119) { Position: {-3.1, 0, 2.62} }
     Ivy ivy_120(seed: 120) { Position: {0, 0, 2.32} }
     Ivy ivy_121(seed: 121) { Position: {-1.64, 0, -2.2} }
-    Tree tree_123(canopy: 1.26, trunk: 0.61, finish: willow, seed: 123) { Position: {-6.00, 0, -1.00} }
-    Tree tree_124(canopy: 1.61, trunk: 0.61, finish: willow, seed: 124) { Position: {-5.00, 0, -1.00} }
-    Tree tree_125(canopy: 1.67, trunk: 0.61, finish: willow, seed: 125) { Position: {-4.60, 0, -1.00} }
-    Tree tree_126(canopy: 1.35, trunk: 0.61, finish: willow, seed: 126) { Position: {-3.56, 0, -1.00} }
-    Tree tree_127(canopy: 1.26, trunk: 0.61, finish: willow, seed: 127) { Position: {2.60, 0, -1.00} }
-    Tree tree_128(canopy: 1.80, trunk: 0.61, finish: willow, seed: 128) { Position: {3.10, 0, -1.00} }
-    Tree tree_129(canopy: 1.66, trunk: 0.61, finish: willow, seed: 129) { Position: {4.30, 0, -1.00} }
-    Tree tree_130(canopy: 1.27, trunk: 0.61, finish: willow, seed: 130) { Position: {6.00, 0, -1.00} }
-    FlowerBed flowerbed_131(radius: 0.65, seed: 131) { Position: {-3, 0, 3.24} }
-    FlowerBed flowerbed_132(radius: 0.65, seed: 132) { Position: {-2, 0, 3.24} }
-    FlowerBed flowerbed_133(radius: 0.65, seed: 133) { Position: {-1.36, 0, 3.24} }
-    FlowerBed flowerbed_134(radius: 0.65, seed: 134) { Position: {-0.5, 0, 3.24} }
-    FlowerBed flowerbed_135(radius: 0.65, seed: 135) { Position: {0.2, 0, 3.24} }
-    FlowerBed flowerbed_136(radius: 0.65, seed: 136) { Position: {2.5, 0, 3.24} }
-    FlowerBed flowerbed_137(radius: 0.65, seed: 137) { Position: {3.3, 0, 3.24} }
-    Tree tree_138(canopy: 5.61, trunk: 3.27, finish: elder, seed: 138) { Position: {-14.91, 0, -9.15} }
-    Tree tree_139(canopy: 4.60, trunk: 3.37, finish: elder, seed: 139) { Position: {-11.38, 0, -9.51} }
-    Tree tree_140(canopy: 5.30, trunk: 3.31, finish: willow, seed: 140) { Position: {-9.63, 0, -8.66} }
-    Tree tree_141(canopy: 6.03, trunk: 2.70, finish: elder, seed: 141) { Position: {-6.19, 0, -8.68} }
-    Tree tree_142(canopy: 5.29, trunk: 3.43, finish: willow, seed: 142) { Position: {-3.45, 0, -9.24} }
-    Tree tree_143(canopy: 5.22, trunk: 2.56, finish: willow, seed: 143) { Position: {-0.44, 0, -9.51} }
-    Tree tree_144(canopy: 4.33, trunk: 3.37, finish: willow, seed: 144) { Position: {2.66, 0, -9.04} }
-    Tree tree_145(canopy: 4.47, trunk: 2.86, finish: willow, seed: 145) { Position: {6.21, 0, -9.53} }
-    Tree tree_146(canopy: 5.37, trunk: 3.16, finish: willow, seed: 146) { Position: {9.61, 0, -9.19} }
-    Tree tree_147(canopy: 4.74, trunk: 2.61, finish: willow, seed: 147) { Position: {12.34, 0, -9.25} }
-    Tree tree_148(canopy: 4.71, trunk: 3.38, finish: willow, seed: 148) { Position: {15.65, 0, -8.76} }
-    Tree tree_149(canopy: 5.59, trunk: 3.38, finish: elder, seed: 149) { Position: {-15.60, 0, -13.36} }
-    Tree tree_150(canopy: 6.00, trunk: 2.60, finish: willow, seed: 150) { Position: {-11.51, 0, -13.11} }
-    Tree tree_151(canopy: 4.39, trunk: 2.80, finish: willow, seed: 151) { Position: {-9.02, 0, -12.40} }
-    Tree tree_152(canopy: 6.06, trunk: 2.95, finish: elder, seed: 152) { Position: {-6.44, 0, -13.55} }
-    Tree tree_153(canopy: 4.37, trunk: 3.22, finish: elder, seed: 153) { Position: {-3.34, 0, -13.55} }
-    Tree tree_154(canopy: 5.26, trunk: 3.14, finish: willow, seed: 154) { Position: {-0.36, 0, -12.91} }
-    Tree tree_155(canopy: 5.74, trunk: 2.62, finish: willow, seed: 155) { Position: {2.45, 0, -11.85} }
-    Tree tree_156(canopy: 5.38, trunk: 3.22, finish: willow, seed: 156) { Position: {5.87, 0, -12.12} }
-    Tree tree_157(canopy: 6.20, trunk: 2.80, finish: willow, seed: 157) { Position: {8.76, 0, -12.11} }
-    Tree tree_158(canopy: 5.60, trunk: 2.53, finish: willow, seed: 158) { Position: {12.02, 0, -13.38} }
-    Tree tree_159(canopy: 5.29, trunk: 3.03, finish: elder, seed: 159) { Position: {14.60, 0, -12.85} }
-    Tree tree_160(canopy: 3.63, trunk: 2.85, finish: elder, seed: 160) { Position: {-8.56, 0, -6.00} }
-    Tree tree_161(canopy: 4.16, trunk: 3.86, finish: elder, seed: 161) { Position: {-12.69, 0, -4.95} }
-    Tree tree_162(canopy: 4.23, trunk: 4.44, finish: willow, seed: 162) { Position: {-12.65, 0, -2.55} }
-    Tree tree_163(canopy: 3.54, trunk: 4.51, finish: elder, seed: 163) { Position: {-11.97, 0, -0.15} }
-    Tree tree_164(canopy: 4.28, trunk: 3.83, finish: willow, seed: 164) { Position: {9.15, 0, -6.00} }
-    Tree tree_165(canopy: 3.90, trunk: 3.87, finish: willow, seed: 165) { Position: {9.26, 0, -3.60} }
-    Tree tree_166(canopy: 5.47, trunk: 3.20, finish: willow, seed: 166) { Position: {8.21, 0, -1.20} }
-    Tree tree_167(canopy: 3.26, trunk: 3.09, finish: elder, seed: 167) { Position: {8.96, 0, 1.20} }
+    PlantingPlot north_wood(kind: Forest, width: 34, depth: 7.5, seed: 501) { Position: {0, 0, -11.2} }
+    PlantingPlot west_copse(kind: Forest, width: 5.4, depth: 9.5, seed: 502) { Position: {-12, 0, -3.1} }
+    PlantingPlot east_copse(kind: Forest, width: 4.6, depth: 9.5, seed: 503) { Position: {10.5, 0, -3.4} }
+    PlantingPlot low_border(kind: Vegetation, width: 15, depth: 1.7, seed: 504) { Position: {0, 0, -1.3} }
+    PlantingPlot flower_border_1(kind: Flowers, width: 3.5, depth: 1.46, seed: 510) { Position: {-0.86, 0, -2.24} }
+    PlantingPlot flower_border_2(kind: Flowers, width: 1.46, depth: 1.46, seed: 511) { Position: {2.82, 0, -1.65} }
+    PlantingPlot flower_border_3(kind: Flowers, width: 4.5, depth: 1.3, seed: 512) { Position: {-1.4, 0, 3.24} }
+    PlantingPlot flower_border_4(kind: Flowers, width: 2.1, depth: 1.3, seed: 513) { Position: {2.9, 0, 3.24} }
   }
 }

@@ -583,3 +583,28 @@ void TerrainSample_level(void) {
     ts_expect_no_errors(world);
     ecs_fini(world);
 }
+
+void TerrainSample_rectangular_resize(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = ts_world(&terrain);
+    Terrain *t = ecs_get_mut(world, terrain, Terrain);
+    t->extent = 60;
+    t->extent_z = 40;
+    ecs_modified(world, terrain, Terrain);
+    const double points[][2] = {{35, 32}, {32, 35}, {32, -35}};
+    ts_result_t results[3];
+    ts_wait(world, terrain, 30, 30, 36, 36);
+    ts_probe_absolute(world, terrain, points, 3, results);
+    test_flt(results[1].found, 1);
+    t = ecs_get_mut(world, terrain, Terrain);
+    t->extent_z = 33;
+    ecs_modified(world, terrain, Terrain);
+    ts_frame(world);
+    ts_wait(world, terrain, 30, 30, 36, 32);
+    ts_probe_absolute(world, terrain, points, 3, results);
+    test_flt(results[0].found, 1);
+    test_flt(results[1].found, 0);
+    test_flt(results[2].found, 0);
+    ts_expect_no_errors(world);
+    ecs_fini(world);
+}

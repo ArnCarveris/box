@@ -112,6 +112,7 @@ bool box_terrain_window(
     out->focus_count = tiles->focus_count;
     out->tile_size = s->tile_size;
     out->extent = s->extent;
+    out->extent_z = s->extent_z;
     for (i = 0; i < tiles->focus_count; i ++) {
         out->foci[i][0] = tiles->foci[i][0];
         out->foci[i][1] = tiles->foci[i][1];

@@ -412,7 +412,8 @@ void box_terrain_tile_chain(
 bool box_terrain_tile_rechain(
     ecs_world_t *world,
     box_terrain_tiles_t *tiles,
-    box_terrain_tile_t *t);
+    box_terrain_tile_t *t,
+    bool submit);
 
 /** Point the graphs of a drawn tile at the chains it has, after its rule images were made
  * again (modifier_chain.c).
@@ -462,7 +463,10 @@ void box_terrain_query_rechain(
     ecs_world_t *world,
     ecs_entity_t terrain,
     ecs_entity_t height,
-    box_terrain_tileset_t *set);
+    box_terrain_tileset_t *set,
+    int32_t budget,
+    int32_t *cursor,
+    bool *pending);
 
 /** Give back the chain of a query tile (modifier_chain.c).
  *

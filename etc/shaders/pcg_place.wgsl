@@ -321,8 +321,8 @@ fn sample_at(p: vec2f) -> TerrainSampleTile {
 
 // Whether a point of the frame of the terrain lies outside a bounded terrain, which has no ground
 fn outside(p: vec2f) -> bool {
-    return !plane && terrain_sample_params.origin_whole.z != 0 &&
-        any(abs(p) > vec2f(terrain_sample_params.origin.z));
+    return !plane && terrain_sample_params.origin.z > 0.0 &&
+        any(abs(p) > vec2f(terrain_sample_params.origin.z, terrain_sample_params.extent_z));
 }
 
 // Height of the finest tile that draws at a point, else of the tile of the level of the job
@@ -911,7 +911,10 @@ fn place(n: u32, e: Elem) {
     let align = clamp(PF(a + 3u), 0.0, 1.0);
     let yaw = elem_random(e, SALT_YAW + salt) * PF(a + 4u) * PI / 180.0;
     let t = elem_random(e, SALT_SCALE + salt);
-    let scale = PF(a + 5u) + (PF(a + 6u) - PF(a + 5u)) * t;
+    var scale = PF(a + 5u) + (PF(a + 6u) - PF(a + 5u)) * t;
+    if (PF(a + 8u) > 0.0) {
+        scale *= mix(PF(a + 9u), 1.0, smoothstep(0.0, PF(a + 8u), -region_distance(e.p)));
+    }
     var nrm = vec3f(0.0, 1.0, 0.0);
     if (align > 0.0) {
         let m = mix(nrm, ground_normal(tile), align);

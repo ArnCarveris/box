@@ -77,9 +77,9 @@ static void box_gpu_grass_layouts(
         box_gpu_entry_readonly(3, WGPUShaderStage_Vertex, 0)
     };
     const WGPUBindGroupLayoutEntry *entries[BOX_GPU_GRASS_PASSES] = {
-        validate, generate, patches, cull
+        validate, generate, patches, cull, cull
     };
-    int32_t counts[BOX_GPU_GRASS_PASSES] = { 7, 8, 6, 7 }, i;
+    int32_t counts[BOX_GPU_GRASS_PASSES] = { 7, 8, 6, 7, 7 }, i;
     WGPUBindGroupLayoutEntry hiz = box_gpu_entry_texture(0, c,
         WGPUTextureSampleType_UnfilterableFloat, WGPUTextureViewDimension_2D);
     s->hiz_layout = box_gpu_bind_layout_create(gpu,
@@ -435,7 +435,8 @@ bool box_gpu_grass_pipelines(
         { s->pipeline_layouts[BOX_GPU_GRASS_VALIDATE], "validate" },
         { s->pipeline_layouts[BOX_GPU_GRASS_GENERATE], "generate" },
         { s->pipeline_layouts[BOX_GPU_GRASS_PATCHES], "patches" },
-        { s->pipeline_layouts[BOX_GPU_GRASS_CULL], "cull" }
+        { s->pipeline_layouts[BOX_GPU_GRASS_CULL], "cull" },
+        { s->pipeline_layouts[BOX_GPU_GRASS_COUNT_VISIBLE], "count_visible" }
     };
 
     return box_gpu_compute_set_update(gpu, &s->passes, BOX_RENDER_SHADER_GRASS_PLACE, entries,

@@ -163,7 +163,8 @@ PathSegmentKind box_path##D##_cubic(const PATH *path, int index, vec3 out[4]) \
     int total = box_path##D##_count(path); \
     const SEGMENT *segments = ecs_vec_first(&path->segments); \
     const SEGMENT *s = index < count ? &segments[index] : NULL; \
-    PathSegmentKind kind = s ? s->kind : \
+    PathSegmentKind kind = s ? s->kind : path->closing == PathCloseLine ? PathLine : \
+        path->closing == PathCloseCurved ? PathCentripetal : \
         (segments[count - 1].kind >= PathCatmullRom ? segments[count - 1].kind : PathLine); \
     int previous, next; \
     if (path->closed) { \
@@ -356,6 +357,12 @@ void box_geometry_paths_init(
     ecs_add_pair(world, ecs_id(Path2D), EcsOnInstantiate, EcsInherit);
     ecs_add_pair(world, ecs_id(Path3D), EcsOnInstantiate, EcsInherit);
 
+    ecs_function(world, {
+        .name = "path_bounds_xz", .return_type = ecs_id(vec4),
+        .params = {{ .name = "path", .type = ecs_id(Path3D) },
+            { .name = "yaw", .type = ecs_id(ecs_f32_t) }},
+        .callback = box_path_bounds_xz_fn
+    });
     ecs_function(world, {
         .name = "path_fit", .return_type = ecs_id(Path3D),
         .params = {{ .name = "samples", .type = flecs_script_vector_type(world, ecs_id(vec3)) },
