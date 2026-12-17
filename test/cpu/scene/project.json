@@ -42,6 +42,7 @@
                     "elliptical_cut_footprint",
                     "rotated_claims",
                     "runs_and_links",
+                    "socket_groups",
                     "cutout_retarget",
                     "cutout_hierarchy",
                     "cutout_inputs",

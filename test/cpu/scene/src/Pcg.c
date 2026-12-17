@@ -2158,3 +2158,51 @@ void Pcg_cutout_shared_mask(void) {
     test_uint(ecs_get(world, surface, ShapeMesh)->cuts, 0);
     ecs_fini(world);
 }
+
+void Pcg_socket_groups(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, "groups",
+        "using box.world\n"
+        "A {}\nB {}\n"
+        "template AnySocket : pcg.Socket {}\n"
+        "template Bracket : pcg.Socket {}\n"
+        "pcg.Rule Rules {\n"
+        "  all { pcg.At: {emit: AnySocket} }\n"
+        "  some { pcg.At: {kind: A, emit: Bracket} }\n"
+        "}\n"
+        "root { pcg.Area: {rule: Rules}\n"
+        "  first { pcg.SocketFrame: {kind: A, width: 1} }\n"
+        "  middle { pcg.SocketFrame: {kind: B, width: 4} }\n"
+        "  nested { last { pcg.SocketFrame: {kind: A, width: 2} } }\n"
+        "  blank { pcg.SocketFrame: {width: 8} }\n"
+        "}\n"
+        "outside { pcg.SocketFrame: {kind: A} }\n", NULL), 0);
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    ecs_entity_t any = ecs_lookup(world, "AnySocket");
+    ecs_entity_t bracket = ecs_lookup(world, "Bracket");
+    test_int(ecs_count_id(world, any), 4);
+    test_int(ecs_count_id(world, bracket), 2);
+    ecs_iter_t it = ecs_each_id(world, bracket);
+    int indices = 0, widths = 0;
+    while (ecs_each_next(&it)) {
+        for (int i = 0; i < it.count; i ++) {
+            const PcgSocket *socket = ecs_get_id(world, it.entities[i], bracket);
+            indices |= 1 << socket->index;
+            widths += socket->width;
+        }
+    }
+    test_int(indices, 3);
+    test_int(widths, 3);
+    ecs_entity_t e = ecs_lookup(world, "root.middle");
+    ecs_set(world, e, PcgSocketFrame, {.kind = ecs_lookup(world, "A"), .width = 5});
+    ecs_progress(world, 0);
+    test_int(ecs_count_id(world, any), 4);
+    test_int(ecs_count_id(world, bracket), 3);
+    ecs_delete(world, ecs_lookup(world, "root.nested"));
+    ecs_progress(world, 0);
+    test_int(ecs_count_id(world, any), 3);
+    test_int(ecs_count_id(world, bracket), 2);
+    ecs_fini(world);
+}

@@ -75,6 +75,11 @@ static bool pcg_link_clear(ecs_world_t *w, const PcgLink *link, const ecs_vec_t 
     return true;
 }
 
+typedef struct pcg_socket_t {
+    ecs_entity_t entity;
+    PcgSocketFrame frame;
+} pcg_socket_t;
+
 static void pcg_link(
     ecs_world_t *w, ecs_entity_t root, ecs_entity_t rule, const PcgLink *link,
     const ecs_vec_t *sockets, pcg_changes_t *changes)
@@ -89,17 +94,14 @@ static void pcg_link(
     for (int i = 0; i < 4 && link->avoid[i]; i++) {
         pcg_bounds(w, changes, &bounds, link->avoid[i]);
     }
-    const ecs_entity_t *v = ecs_vec_first(sockets);
+    const pcg_socket_t *v = ecs_vec_first(sockets);
     for (int i = 0; i < ecs_vec_count(sockets); i++) {
-        const PcgSocketFrame *socket = ecs_get(w, v[i], PcgSocketFrame);
-        if (socket->kind != link->kind) {
-            continue;
-        }
-        pcg_pose_t p = pcg_pose(w, v[i]);
-        float half = socket->width / 2;
-        uint64_t key = box_pcg_hash(rule, root, v[i]);
+        ecs_entity_t e = v[i].entity;
+        pcg_pose_t p = pcg_pose(w, e);
+        float half = v[i].frame.width / 2;
+        uint64_t key = box_pcg_hash(rule, root, e);
         float reach = link->length.max > 0 ? link->length.max + half + 0.06f : FLT_MAX;
-        bool dirty = pcg_dirty(changes, v[i]) || !ecs_map_get(&changes->sockets, key) ||
+        bool dirty = pcg_dirty(changes, e) || !ecs_map_get(&changes->sockets, key) ||
             pcg_affected(changes, p, reach, link->avoid, 4);
         if (dirty && half > 0) {
             pcg_pose_t left = pcg_transform(p, (pcg_pose_t){ .x = -half });
@@ -110,11 +112,11 @@ static void pcg_link(
             }
         }
         if (dirty) {
-            *ecs_map_ensure(&changes->renewed, v[i]) |= PcgRenewLink;
+            *ecs_map_ensure(&changes->renewed, e) |= PcgRenewLink;
         }
         ecs_map_ensure(&changes->next_sockets, key);
-        ecs_map_insert(&indices, v[i], n);
-        ports[n++] = (pcg_port_t){ v[i], pcg_port_host(w, v[i]), p, false, dirty };
+        ecs_map_insert(&indices, e, n);
+        ports[n++] = (pcg_port_t){ e, pcg_port_host(w, e), p, false, dirty };
     }
     const pcg_connection_t *old = ecs_vec_first(&changes->links);
     for (int k = 0; k < ecs_vec_count(&changes->links); k++) {
@@ -222,41 +224,75 @@ static void pcg_link(
     ecs_os_free(ports);
 }
 
+static void pcg_socket_collect(const ecs_world_t *w, ecs_entity_t root, ecs_map_t *groups,
+    ecs_vec_t *all)
+{
+    ecs_iter_t it = ecs_each(w, PcgSocketFrame);
+    while (ecs_each_next(&it)) {
+        if (ecs_table_has_id(w, it.table, EcsPrefab) ||
+            ecs_table_has_id(w, it.table, EcsDisabled)) {
+            continue;
+        }
+        ecs_entity_t parent = ecs_table_get_target(w, it.table, EcsChildOf, 0);
+        bool under = parent && pcg_under(w, parent, root);
+        const PcgSocketFrame *frames = ecs_field(&it, PcgSocketFrame, 0);
+        for (int i = 0; i < it.count; i++) {
+            ecs_entity_t e = it.entities[i];
+            if (!(parent ? under || e == root : pcg_under(w, e, root))) {
+                continue;
+            }
+            const PcgSocketFrame *frame = &frames[i];
+            ecs_vec_t *group = ecs_map_get_deref(groups, ecs_vec_t, frame->kind);
+            if (!group) {
+                group = ecs_map_ensure_alloc_t(groups, ecs_vec_t, frame->kind);
+                ecs_vec_init_t(NULL, group, pcg_socket_t, 0);
+            }
+            pcg_socket_t socket = {e, *frame};
+            *ecs_vec_append_t(NULL, group, pcg_socket_t) = socket;
+            if (all) {
+                *ecs_vec_append_t(NULL, all, pcg_socket_t) = socket;
+            }
+        }
+    }
+}
+
 static void pcg_sockets(ecs_world_t *w, ecs_entity_t root, const ecs_vec_t *rules,
     pcg_changes_t *changes)
 {
-    ecs_vec_t sockets;
-    ecs_vec_init_t(NULL, &sockets, ecs_entity_t, 0);
-    bool found = false;
+    bool needed = false, wildcard = false;
     for (int k = 0; k < ecs_vec_count(rules); k++) {
         ecs_entity_t rule = *ecs_vec_get_t(rules, ecs_entity_t, k);
         const PcgAt *at = ecs_get(w, rule, PcgAt);
+        needed |= at || ecs_has(w, rule, PcgLink);
+        wildcard |= at && !at->kind;
+    }
+    if (!needed) {
+        return;
+    }
+    ecs_map_t groups;
+    ecs_vec_t all;
+    ecs_map_init(&groups, NULL);
+    ecs_vec_init_t(NULL, &all, pcg_socket_t, 0);
+    pcg_socket_collect(w, root, &groups, wildcard ? &all : NULL);
+    for (int k = 0; k < ecs_vec_count(rules); k++) {
+        ecs_entity_t rule = *ecs_vec_get_t(rules, ecs_entity_t, k);
         const PcgLink *link = ecs_get(w, rule, PcgLink);
-        if (!at && !link) {
+        if (link) {
+            const ecs_vec_t *ports = ecs_map_get_deref(&groups, ecs_vec_t, link->kind);
+            if (ports) {
+                pcg_link(w, root, rule, link, ports, changes);
+            }
+        }
+        const PcgAt *at = ecs_get(w, rule, PcgAt);
+        if (!at) {
             continue;
         }
-        if (!found) {
-            ecs_vec_t all = pcg_entities(w, ecs_id(PcgSocketFrame));
-            for (int i = 0; i < ecs_vec_count(&all); i++) {
-                ecs_entity_t e = *ecs_vec_get_t(&all, ecs_entity_t, i);
-                if (pcg_under(w, e, root)) {
-                    *ecs_vec_append_t(NULL, &sockets, ecs_entity_t) = e;
-                }
-            }
-            ecs_vec_fini_t(NULL, &all, ecs_entity_t);
-            found = true;
-        }
-        if (link) {
-            pcg_link(w, root, rule, link, &sockets, changes);
-        }
-        int index = 0;
-        for (int i = 0; at && i < ecs_vec_count(&sockets); i++) {
-            ecs_entity_t e = *ecs_vec_get_t(&sockets, ecs_entity_t, i);
-            PcgSocketFrame f = *ecs_get(w, e, PcgSocketFrame);
-            if (at->kind && at->kind != f.kind) {
-                continue;
-            }
-            int ordinal = index++;
+        const ecs_vec_t *sockets = at->kind
+            ? ecs_map_get_deref(&groups, ecs_vec_t, at->kind) : &all;
+        for (int ordinal = 0; sockets && ordinal < ecs_vec_count(sockets); ordinal++) {
+            const pcg_socket_t *socket = ecs_vec_get_t(sockets, pcg_socket_t, ordinal);
+            ecs_entity_t e = socket->entity;
+            PcgSocketFrame f = socket->frame;
             uint64_t key = box_pcg_hash(root, rule, ordinal);
             const ecs_map_val_t *previous = ecs_map_get(&changes->sockets, key);
             *ecs_map_ensure(&changes->next_sockets, key) = e;
@@ -285,5 +321,11 @@ static void pcg_sockets(ecs_world_t *w, ecs_entity_t root, const ecs_vec_t *rule
             }
         }
     }
-    ecs_vec_fini_t(NULL, &sockets, ecs_entity_t);
+    ecs_map_iter_t it = ecs_map_iter(&groups);
+    while (ecs_map_next(&it)) {
+        ecs_vec_fini_t(NULL, ecs_map_ptr(&it), pcg_socket_t);
+        ecs_os_free(ecs_map_ptr(&it));
+    }
+    ecs_map_fini(&groups);
+    ecs_vec_fini_t(NULL, &all, pcg_socket_t);
 }
