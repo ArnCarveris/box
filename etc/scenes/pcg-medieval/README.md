@@ -7,10 +7,15 @@ bake3 --local-env
 bake3 run apps/boxrun --local-env -- etc/scenes/pcg-medieval/full-scene.flecs
 ```
 
+See the [4K benchmark runner](../../../bench/medieval/README.md) for automated camera and editor workloads.
+
 Replace the filename with any scene below. The studies below open in the same editor. Press **H** to show or hide the controls.
 
 | Scene | Source |
 | --- | --- |
+| [Geometry benchmark](bench-geometry.flecs) | 96 detailed houses and towers |
+| [Interaction benchmark](bench-interactions.flecs) | 230 intersections of roads, fences, ramparts and canals |
+| [Plot benchmark](bench-plots.flecs) | 80 overlapping plots and five clearings |
 | [Full scene](full-scene.flecs) | Threewaters, a fortified market town with eight river crossings |
 | [Planting garden](planting-garden.flecs) | Two overlapping woods, a heather heath, a flower border and a kitchen garden along a brook and footpath |
 | [River example](river-example.flecs) | An isolated path with a terrain modifier and water layer |

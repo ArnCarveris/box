@@ -1,0 +1,24 @@
+include cfg/benchmark
+
+using box.transform
+
+ground { village {
+  for row in 0..8 {
+    for col in 0..10 {
+      const n = row * 10 + col
+      const x = (col - 4.5) * 8.5
+      const z = (row - 3.5) * 7.7
+      const style = (col + row * 3) % 4
+      PlantingPlot "plot_{n}"(kind: style == 0 ? Planting.Forest : style == 1 ?
+        Planting.Farm : style == 2 ? Planting.Flowers : Planting.Vegetation,
+        width: 8.8, depth: 8, oval: style == 3, seed: 101 + n, falloff: 1) {
+        Position: {x, 0, z}
+      }
+    }
+  }
+  for i in 0..5 {
+    SubtractPlot "clearing_{i}"(width: 3, depth: 61, oval: false) {
+      Position: {(i - 2) * 17, 0, 0}
+    }
+  }
+} }

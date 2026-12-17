@@ -1,0 +1,11 @@
+{
+    "id": "bench_medieval",
+    "type": "application",
+    "value": {
+        "public": false,
+        "use": ["box"]
+    },
+    "lang.c": {
+        "include": ["../../src"]
+    }
+}
