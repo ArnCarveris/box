@@ -19,14 +19,16 @@ static const char *names[] = {
 typedef struct {
     int phase;
     double wall, main, render, wait;
-    int pending, over_budget;
-    int64_t bytes;
+    int pending, over_budget, query_pending;
+    int64_t bytes, query_bytes;
     box_render_gpu_timing_t gpu;
 } sample_t;
 
 enum { Capacity = 4096 };
 static sample_t samples[Capacity];
 static bool finished, invalid;
+static int64_t last_packet = -1;
+static bool queued;
 static int missed, idle;
 static int expected[Phases];
 
@@ -67,7 +69,7 @@ static void report(int count) {
         invalid = true;
     }
     if (trace) {
-        fprintf(trace, "frame,phase,wall,main,render,wait,gpu,span,passes,pending,over_budget,bytes,terrain_ms,record_ms,edits,resolves,levels,cells,samples,lanes,dispatches,pages,queued,readbacks,scratch,render_left,gpu_left,generation,requests,superseded,cpu_pending,oldest,oldest_submit,latest_submit,modifiers_ms,biome_ms,tiles_ms,query_ms,cached,height_bytes,labels\n");
+        fprintf(trace, "frame,phase,wall,main,render,wait,gpu,span,passes,pending,over_budget,bytes,terrain_ms,record_ms,edits,resolves,levels,cells,samples,lanes,dispatches,pages,queued,readbacks,scratch,render_left,gpu_left,generation,requests,superseded,cpu_pending,oldest,oldest_submit,latest_submit,modifiers_ms,biome_ms,tiles_ms,query_ms,cached,height_bytes,query_pending,query_bytes,labels\n");
     }
     int counts[Phases] = {0};
     for (int i = 0; i < count; i ++) {
@@ -90,10 +92,10 @@ static void report(int count) {
                 w->main_ms, w->record_ms, w->edits, w->tiles, w->levels, w->cells, w->samples,
                 w->lanes, w->dispatches, w->pages, w->pending, w->readbacks, w->peak_words * 4,
                 w->render_left, w->gpu_left);
-            fprintf(trace, "%d,%d,%d,%d,%d,%d,%d,%.6f,%.6f,%.6f,%.6f,%d,%d,\"",
+            fprintf(trace, "%d,%d,%d,%d,%d,%d,%d,%.6f,%.6f,%.6f,%.6f,%d,%d,%d,%lld,\"",
                 w->generation, w->requests, w->superseded, w->cpu_pending, w->oldest,
                 w->oldest_submit, w->latest_submit, w->modifiers_ms, w->biome_ms, w->tiles_ms,
-                w->query_ms, w->cached, w->uploads);
+                w->query_ms, w->cached, w->uploads, s->query_pending, (long long)s->query_bytes);
             for (int j = 0; j < g->labels; j ++) {
                 fprintf(trace, "%s=%.6f|", g->label[j], g->label_ms[j]);
             }
@@ -161,6 +163,11 @@ static void measure(ecs_iter_t *it) {
     for (int i = 0; i < n; i ++) {
         if (timing[i].frame >= 0 && timing[i].frame < Capacity) {
             samples[timing[i].frame].gpu = timing[i];
+            if (timing[i].frame > last_packet) {
+                last_packet = timing[i].frame;
+                const box_terrain_work_t *w = &timing[i].terrain;
+                queued = w->pending || w->readbacks || w->cpu_pending;
+            }
         }
     }
     if (frame < 0) {
@@ -207,11 +214,16 @@ static void measure(ecs_iter_t *it) {
         s->over_budget = status->over_budget;
         s->bytes = status->gpu_bytes;
     }
+    const TerrainQueryStatus *queries = ground ? ecs_get(world, ground, TerrainQueryStatus) : NULL;
+    if (queries) {
+        s->query_pending = queries->pending;
+        s->query_bytes = queries->cpu_bytes;
+    }
     s->wait = box_frame_sample(&load->gpu, 0);
     s->main = box_frame_sample(&load->main, 0);
     s->render = box_frame_sample(&load->render, 0);
     if (*phase != Drain) return;
-    if (s->pending) {
+    if (s->pending || s->query_pending || queued) {
         idle = 0;
     } else {
         idle ++;
