@@ -26,10 +26,45 @@ static void pcg_hide_tree(ecs_world_t *w, ecs_entity_t e, int64_t frame, ecs_vec
     }
 }
 
+static void pcg_bounds_fini(ecs_vec_t *bounds);
+
+static bool pcg_clear_blocked(ecs_world_t *w, ecs_map_t *sets, ecs_entity_t type,
+    ecs_entity_t owner, pcg_pose_t p, float radius)
+{
+    ecs_vec_t *bounds = ecs_map_get_deref(sets, ecs_vec_t, type);
+    if (!bounds) {
+        bounds = ecs_map_ensure_alloc_t(sets, ecs_vec_t, type);
+        ecs_vec_t entities = pcg_instances(w, type);
+        ecs_vec_init_t(NULL, bounds, pcg_shape_t, ecs_vec_count(&entities));
+        for (int i = 0; i < ecs_vec_count(&entities); i++) {
+            ecs_entity_t e = *ecs_vec_get_t(&entities, ecs_entity_t, i);
+            *ecs_vec_append_t(NULL, bounds, pcg_shape_t) =
+                pcg_shape(w, e, pcg_component(w, e, type));
+        }
+        ecs_vec_fini_t(NULL, &entities, ecs_entity_t);
+    }
+    const pcg_shape_t *shapes = ecs_vec_first(bounds);
+    for (int i = 0; i < ecs_vec_count(bounds); i++) {
+        const pcg_shape_t *s = &shapes[i];
+        if (!s->path && ecs_vec_count(&s->lines) &&
+            (p.x < s->minx - radius || p.x > s->maxx + radius ||
+             p.z < s->minz - radius || p.z > s->maxz + radius)) {
+            continue;
+        }
+        if (pcg_near_shape(w, s, p.x, p.z).distance <= radius &&
+            !pcg_under(w, owner, s->e) && !pcg_under(w, s->e, owner)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static void pcg_clear(ecs_world_t *w)
 {
     int64_t frame = ecs_get_world_info(w)->frame_count_total;
     ecs_vec_t add = { 0 }, remove = { 0 };
+    ecs_map_t sets;
+    ecs_map_init(&sets, NULL);
     ecs_iter_t it = ecs_each(w, PcgClear);
     while (ecs_each_next(&it)) {
         if (ecs_table_has_id(w, it.table, EcsPrefab)) {
@@ -40,13 +75,19 @@ static void pcg_clear(ecs_world_t *w)
             ecs_entity_t e = it.entities[i];
             pcg_pose_t p = pcg_pose(w, e);
             for (int j = 0; j < 8 && c[i].types[j]; j++) {
-                if (pcg_nearest(w, c[i].types[j], e, p.x, p.z, c[i].radius).entity) {
+                if (pcg_clear_blocked(w, &sets, c[i].types[j], e, p, c[i].radius)) {
                     pcg_hide_tree(w, e, frame, &add);
                     break;
                 }
             }
         }
     }
+    ecs_map_iter_t iter = ecs_map_iter(&sets);
+    while (ecs_map_next(&iter)) {
+        pcg_bounds_fini(ecs_map_ptr(&iter));
+        ecs_os_free(ecs_map_ptr(&iter));
+    }
+    ecs_map_fini(&sets);
     it = ecs_each(w, PcgHidden);
     while (ecs_each_next(&it)) {
         const PcgHidden *h = ecs_field(&it, PcgHidden, 0);
