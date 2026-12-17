@@ -76,7 +76,7 @@ static void pcg_water_index(const Mesh3 *mesh, pcg_water_node_t *tree,
 }
 
 static void pcg_water_window(const Mesh3 *mesh,
-    const pcg_water_node_t *tree, int at,
+    const pcg_water_node_t *tree, int at, int *vertices,
     pcg_pose_t frame,
     const float *rect,
     Mesh3 *result)
@@ -95,8 +95,8 @@ static void pcg_water_window(const Mesh3 *mesh,
         begin = tree[at].begin;
         end = tree[at].end;
         if (end - begin > 48) {
-            pcg_water_window(mesh, tree, at * 2, frame, rect, result);
-            pcg_water_window(mesh, tree, at * 2 + 1, frame, rect, result);
+            pcg_water_window(mesh, tree, at * 2, vertices, frame, rect, result);
+            pcg_water_window(mesh, tree, at * 2 + 1, vertices, frame, rect, result);
             return;
         }
     }
@@ -106,6 +106,24 @@ static void pcg_water_window(const Mesh3 *mesh,
             (p[2] < rect[1] && q[2] < rect[1] && r[2] < rect[1]) ||
             (p[0] > rect[2] && q[0] > rect[2] && r[0] > rect[2]) ||
             (p[2] > rect[3] && q[2] > rect[3] && r[2] > rect[3])) {
+            continue;
+        }
+        if (vertices && p[0] >= rect[0] && p[0] <= rect[2] && p[2] >= rect[1] && p[2] <= rect[3] &&
+            q[0] >= rect[0] && q[0] <= rect[2] && q[2] >= rect[1] && q[2] <= rect[3] &&
+            r[0] >= rect[0] && r[0] <= rect[2] && r[2] >= rect[1] && r[2] <= rect[3])
+        {
+            int face[3];
+            for (int k = 0; k < 3; k ++) {
+                uint32_t index = indices[j + k];
+                if (vertices[index] < 0) {
+                    const float *a = v[index];
+                    pcg_pose_t local = pcg_local(frame, (pcg_pose_t){ a[0], a[1], a[2], 0 });
+                    vertices[index] = ecs_vec_count(&result->vertices);
+                    pcg_water_point(result, local.x, local.y, local.z);
+                }
+                face[k] = vertices[index];
+            }
+            pcg_water_face(result, face[0], face[1], face[2]);
             continue;
         }
         vec3 a[8], b[8];
@@ -177,7 +195,7 @@ static void pcg_water_stream(ecs_world_t *w,
         pcg_water_init(&source);
         pcg_water_mesh(w, shape, water, &source, 1, height);
         pcg_water_world_vertices(&source, frame);
-        pcg_water_window(&source, NULL, 0, frame, bounds, mesh);
+        pcg_water_window(&source, NULL, 0, NULL, frame, bounds, mesh);
         pcg_water_free(&source);
         return;
     }
@@ -185,6 +203,7 @@ static void pcg_water_stream(ecs_world_t *w,
         Mesh3 source = { 0 };
         pcg_water_init(&source);
         pcg_water_node_t *tree = NULL;
+        int *vertices = NULL;
         bool ready = false;
         for (int i = 0; i < n; i++) {
             const box_terrain_tile_t *tile = tiles[i];
@@ -196,6 +215,9 @@ static void pcg_water_stream(ecs_world_t *w,
                 pcg_water_world_vertices(&source, frame);
                 int count = ecs_vec_count(&source.indices);
                 if (count > 48) {
+                    int size = ecs_vec_count(&source.vertices);
+                    vertices = ecs_os_malloc_n(int, size);
+                    ecs_os_memset_n(vertices, 0xff, int, size);
                     int leaves = 1;
                     while (leaves * 48 < count) {
                         leaves *= 2;
@@ -209,8 +231,9 @@ static void pcg_water_stream(ecs_world_t *w,
             float x = tile->position[0], z = tile->position[2];
             float rect[] = { fmaxf(bounds[0], x - half), fmaxf(bounds[1], z - half),
                 fminf(bounds[2], x + half), fminf(bounds[3], z + half) };
-            pcg_water_window(&source, tree, 1, frame, rect, mesh);
+            pcg_water_window(&source, tree, 1, vertices, frame, rect, mesh);
         }
+        ecs_os_free(vertices);
         ecs_os_free(tree);
         pcg_water_free(&source);
     }
