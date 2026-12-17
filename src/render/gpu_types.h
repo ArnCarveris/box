@@ -357,12 +357,14 @@ typedef struct box_gpu_mesh_t {
 } box_gpu_mesh_t;
 
 /** A visible entry of a mesh draw, its vertex stream at slot 1: the slot of an instance with the
- * surface asset base and baseVertex of the mesh of the draw, which the cull pass copies from
- * the arguments of the draw (BOX_GPU_DRAW_ARGS) */
+ * surface asset base and baseVertex of the mesh of the draw and the owner code of its batch,
+ * which the cull pass copies from the arguments of the draw (BOX_GPU_DRAW_ARGS) */
 typedef struct box_gpu_visible_t {
     uint32_t slot;                  /**< Page slot of the instance, with its dither code */
     uint32_t asset_base;            /**< box_gpu_mesh_t.asset_base */
     uint32_t base_vertex;           /**< box_gpu_mesh_t.base_vertex */
+    uint32_t owner;                 /**< Owner code of the batch (box_render_batch_t.space), whose
+                                     *   single space shades its fragments (space_fragment) */
 } box_gpu_visible_t;
 
 /** Frames the CPU may submit before it waits for the GPU to finish the oldest */

@@ -624,7 +624,12 @@ static void box_portal_index_occluders(
             glm_vec3_copy(frame[3], o.center);
             glm_vec2_copy(ECS_CONST_CAST(float*, src->size), o.size);
             o.auto_orient_y = src->auto_orient_y;
-            o.space = box_portal_index_space_at(index, o.scene, o.center);
+            o.space = box_portal_space_owned(world, index, it.entities[i], o.center);
+
+            if (o.space < 0) {
+                o.space = box_portal_index_space_at(index, o.scene, o.center);
+            }
+
             *ecs_vec_append_t(NULL, &index->occluders, box_portal_occluder_t) = o;
         }
     }
@@ -835,6 +840,7 @@ int32_t box_portal_index_space(
  * @param space Space of the point, a side of the portal
  * @param from Where the point was
  * @param to Where it is now
+ * @param t Receives where along the segment it passed the portal, 0 at from and 1 at to
  * @return The space on the other side when the point passed the open portal from the side of
  * its space, -1 when it did not
  */
@@ -843,7 +849,8 @@ static int32_t box_portal_index_crossed(
     ecs_entity_t scene,
     int32_t space,
     const float *from,
-    const float *to)
+    const float *to,
+    float *t)
 {
     float d0 = glm_vec3_dot(ECS_CONST_CAST(float*, portal->normal), ECS_CONST_CAST(float*, from));
     float d1 = glm_vec3_dot(ECS_CONST_CAST(float*, portal->normal), ECS_CONST_CAST(float*, to));
@@ -858,8 +865,8 @@ static int32_t box_portal_index_crossed(
     if (portal->scene == scene && portal->open > BOX_PORTAL_SHUT && (forward || backward)) {
         vec3 hit, offset;
 
-        glm_vec3_lerp(ECS_CONST_CAST(float*, from), ECS_CONST_CAST(float*, to), d0 / (d0 - d1),
-            hit);
+        *t = d0 / (d0 - d1);
+        glm_vec3_lerp(ECS_CONST_CAST(float*, from), ECS_CONST_CAST(float*, to), *t, hit);
         glm_vec3_sub(hit, ECS_CONST_CAST(float*, portal->center), offset);
 
         if (fabsf(glm_vec3_dot(offset, ECS_CONST_CAST(float*, portal->right))) <=
@@ -874,7 +881,7 @@ static int32_t box_portal_index_crossed(
     return result;
 }
 
-int32_t box_portal_index_space_follow(
+int32_t box_portal_index_space_walk(
     const box_portal_index_t *index,
     ecs_entity_t scene,
     const float *from,
@@ -883,18 +890,49 @@ int32_t box_portal_index_space_follow(
 {
     const box_portal_portal_t *portals = ecs_vec_first_t(&index->portals, box_portal_portal_t);
     const int32_t *links = ecs_vec_first_t(&index->links, int32_t);
-    int32_t i, result = -1;
+    int32_t i, step, result = current;
+    vec3 at;
 
-    if (current >= 0 && current < ecs_vec_count(&index->spaces)) {
-        const box_portal_space_t *a = ecs_vec_get_t(&index->spaces, box_portal_space_t, current);
+    glm_vec3_copy(ECS_CONST_CAST(float*, from), at);
 
-        for (i = 0; i < a->link_count && result < 0; i ++) {
-            result = box_portal_index_crossed(&portals[links[a->link_first + i]], scene, current,
-                from, to);
+    for (step = 0; step < BOX_PORTAL_WALK_MAX; step ++) {
+        const box_portal_space_t *a = result >= 0 && result < ecs_vec_count(&index->spaces)
+            ? ecs_vec_get_t(&index->spaces, box_portal_space_t, result)
+            : NULL;
+        int32_t next = -1;
+        float nearest = 2.0f;
+
+        for (i = 0; a && i < a->link_count; i ++) {
+            float t = 2.0f;
+            int32_t other = box_portal_index_crossed(&portals[links[a->link_first + i]], scene,
+                result, at, to, &t);
+
+            if (other >= 0 && t < nearest) {
+                next = other;
+                nearest = t;
+            }
         }
+
+        if (next < 0) {
+            break;
+        }
+
+        glm_vec3_lerp(at, ECS_CONST_CAST(float*, to), nearest, at);
+        result = next;
     }
 
-    return box_portal_index_space_kept(index, scene, to, result >= 0 ? result : current);
+    return result;
+}
+
+int32_t box_portal_index_space_follow(
+    const box_portal_index_t *index,
+    ecs_entity_t scene,
+    const float *from,
+    const float *to,
+    int32_t current)
+{
+    return box_portal_index_space_kept(index, scene, to,
+        box_portal_index_space_walk(index, scene, from, to, current));
 }
 
 int32_t box_portal_index_portal(

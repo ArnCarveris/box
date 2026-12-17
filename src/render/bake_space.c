@@ -119,6 +119,12 @@ void box_bake_space_release(
     }
 }
 
+int32_t box_bake_space_index(
+    const box_bake_volume_t *v)
+{
+    return v->space_data ? v->space_data->index : -1;
+}
+
 void box_bake_space_fini(
     box_bake_volume_t *v)
 {

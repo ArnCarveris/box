@@ -15,7 +15,8 @@ struct VertexIn {
     @location(1) normal: vec3f,
     @location(2) uv: vec2f,
     @location(3) slot: u32,
-    @location(8) draw: vec2u,
+    // Surface asset base and baseVertex of the mesh, owner code of the batch (box_gpu_visible_t)
+    @location(8) draw: vec3u,
 };
 
 // The index of a vertex in its mesh.

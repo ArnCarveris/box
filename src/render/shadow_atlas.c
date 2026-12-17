@@ -725,6 +725,39 @@ done:
     return;
 }
 
+/** Give the shadow tiles of a scene in a packet the spaces their lights light, so a tile skips
+ * the casters of the spaces its light does not reach.
+ *
+ * @param l The state
+ * @param s The scene
+ * @param p The packet
+ * @param tiles The tiles of the scene in the packet
+ * @param count Tiles
+ */
+static void box_lights_shadow_lit(
+    box_render_lights_t *l,
+    const box_light_scene_t *s,
+    box_render_packet_t *p,
+    box_render_shadow_tile_t *tiles,
+    int32_t count)
+{
+    const box_light_list_t *list = &s->lists[BOX_LIGHTS_VIEW];
+    const ecs_entity_t *entities = ecs_vec_first_t(&list->entities, ecs_entity_t);
+    int32_t i, j, lights = ecs_vec_count(&list->entities);
+
+    for (i = 0; i < count; i ++) {
+        j = 0;
+        while (j < lights && entities[j] != tiles[i].light) {
+            j ++;
+        }
+
+        if (j < lights) {
+            box_render_portal_lights_lit(l->portals, s->scene,
+                ecs_vec_get_t(&list->lights, box_render_light_t, j), p, &tiles[i]);
+        }
+    }
+}
+
 /** Send the shadow atlas of a scene, its tile records when they changed and its tiles; release
  * it when the scene has no tile.
  *
@@ -785,8 +818,10 @@ static void box_lights_atlas_send(
     atlas->resolution = a->resolution;
     atlas->first = ecs_vec_count(&p->shadow_tiles);
     atlas->count = count;
-    ecs_os_memcpy_n(ecs_vec_grow_t(NULL, &p->shadow_tiles, box_render_shadow_tile_t, count),
-        ecs_vec_first(&a->tiles), box_render_shadow_tile_t, count);
+    box_render_shadow_tile_t *tiles = ecs_vec_grow_t(NULL, &p->shadow_tiles,
+        box_render_shadow_tile_t, count);
+    ecs_os_memcpy_n(tiles, ecs_vec_first(&a->tiles), box_render_shadow_tile_t, count);
+    box_lights_shadow_lit(l, s, p, tiles, count);
 done:
     return;
 }

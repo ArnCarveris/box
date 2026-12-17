@@ -98,12 +98,19 @@ fn space_facing(p: vec3f, n: vec3f) -> i32 {
 }
 
 // Find the space of a fragment at world, relative to the render origin, with the geometric
-// normal, for the space functions: the space whose box holds it, else the one it faces
-// (space_facing).
-fn space_fragment(relative: vec3f, geometric: vec3f) {
+// normal, for the space functions: the space of its owner code when one space owns it (code of
+// the space plus one, 1 < owned < 4096), as spaces that share a position never shade each
+// other's surfaces; else the space whose box holds it, else the one it faces (space_facing).
+fn space_fragment(relative: vec3f, geometric: vec3f, owned: u32) {
     fragment_space = -1;
     let header = space_block[0];
     if (header.w == 0.0) {
+        return;
+    }
+
+    if (owned > 1u && owned - 1u < u32(header.y)) {
+        fragment_space = i32(owned - 1u);
+        fragment_record = u32(header.z) + SPACE_RECORD * (owned - 1u);
         return;
     }
 

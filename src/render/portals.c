@@ -223,8 +223,9 @@ static void box_render_portals_camera(
     box_portal_camera_init(camera, view_proj, eye);
 }
 
-/** Find the space the camera of a view is in: the space it carries (InSpace) when it is a
- * PortalActor, which tells spaces that share a position apart, else -1 to find it from the eye.
+/** Find the space the camera of a view is in: the space it carries (InSpace, kept by a
+ * PortalActor), which tells spaces that share a position apart, else -1 to find it from the
+ * eye.
  *
  * @param world The world
  * @param index The index
@@ -236,13 +237,7 @@ static int32_t box_render_portals_camera_space(
     const box_portal_index_t *index,
     const box_render_view_t *v)
 {
-    int32_t result = -1;
-
-    if (v->camera && ecs_is_alive(world, v->camera) && ecs_has(world, v->camera, PortalActor)) {
-        result = box_portal_index_space(index, ecs_get_target(world, v->camera, InSpace, 0));
-    }
-
-    return result;
+    return box_portal_space_carried(world, index, v->camera);
 }
 
 void box_render_portals_capture(

@@ -101,12 +101,15 @@ typedef struct box_gpu_cull_history_t {
 #define BOX_GPU_INDIRECT_ARGS (5)
 
 /** Words of the arguments of a draw of the cull pass: its indexed indirect draw arguments, then
- * the surface asset base of its mesh, which the cull pass writes with baseVertex into the visible
- * entries of the draw (box_gpu_visible_t, ARGS of cull.wgsl) */
-#define BOX_GPU_DRAW_ARGS (6)
+ * the surface asset base of its mesh and the owner code of its batch, which the cull pass writes
+ * with baseVertex into the visible entries of the draw (box_gpu_visible_t, ARGS of cull.wgsl) */
+#define BOX_GPU_DRAW_ARGS (7)
 
 /** Word of the surface asset base in the arguments of a draw */
 #define BOX_GPU_DRAW_ASSETS (5)
+
+/** Word of the owner code of the batch in the arguments of a draw (box_render_batch_t.space) */
+#define BOX_GPU_DRAW_OWNER (6)
 
 /** Scan words of a workgroup of a parallel dispatch: two mask words and its count or offset */
 #define BOX_GPU_CULL_SCAN_WORDS (3)
@@ -314,7 +317,8 @@ typedef struct box_gpu_cull_desc_t {
     int32_t portal_count;           /**< vec4 of that block */
     const bool *sunlit;             /**< Per space of the portal index whether the sun lights it,
                                      *   for a cascade of a view that does not see the outdoors,
-                                     *   whose casters of other spaces it skips; NULL for none */
+                                     *   or whether the light of a shadow tile lights it; the
+                                     *   frustum skips the casters of other spaces; NULL for none */
     int32_t sunlit_count;           /**< Spaces of those flags */
 } box_gpu_cull_desc_t;
 
@@ -801,13 +805,17 @@ bool box_gpu_cull_capture_draws(
  * @param gpu The backend
  * @param b The batch
  * @param scene Scene of the captures
+ * @param space Index of the space of the grid, whose owner code or the outdoors' the batch must
+ * belong to (box_portal_owner_admits): the room sees the outdoors through its doors, never a
+ * space at its own place. -1 for any
  * @return Whether the batch has opaque meshes of the scene that a mover carries, and the
  * backend has its mesh and storage instance buffer
  */
 bool box_gpu_cull_carried_draws(
     box_gpu_t *gpu,
     const box_render_batch_t *b,
-    ecs_entity_t scene);
+    ecs_entity_t scene,
+    int32_t space);
 
 /** Record the dispatches of every cull view in one compute pass.
  *

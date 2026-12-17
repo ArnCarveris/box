@@ -209,9 +209,11 @@ bool box_render_portal_lights_seen(
 }
 
 void box_render_portal_lights_tag(
+    const ecs_world_t *world,
     const box_render_portal_lights_t *s,
     ecs_entity_t scene,
-    ecs_vec_t *lights)
+    ecs_vec_t *lights,
+    const ecs_vec_t *entities)
 {
     int32_t i, count = ecs_vec_count(lights);
     bool spaces = s->index && box_portal_index_has(s->index, scene);
@@ -220,11 +222,48 @@ void box_render_portal_lights_tag(
         box_render_light_t *l = ecs_vec_get_t(lights, box_render_light_t, i);
         l->space = 0;
         if (spaces && l->range > 0) {
+            ecs_entity_t e = *ecs_vec_get_t(entities, ecs_entity_t, i);
             vec3 at;
             box_render_portal_lights_world(s, l->position, at);
-            l->space = (uint32_t)box_portal_light_space(s->index, scene, at) + 1u;
+            int32_t space = box_portal_space_owned(world, s->index, e, at);
+
+            if (space < 0) {
+                space = box_portal_light_space(s->index, scene, at);
+            }
+
+            l->space = (uint32_t)space + 1u;
         }
     }
+}
+
+void box_render_portal_lights_lit(
+    box_render_portal_lights_t *s,
+    ecs_entity_t scene,
+    const box_render_light_t *light,
+    box_render_packet_t *p,
+    box_render_shadow_tile_t *tile)
+{
+    int32_t spaces = s->index ? ecs_vec_count(&s->index->spaces) : 0;
+    box_portal_light_t from = {
+        .range = light->range,
+        .space = (int32_t)light->space - 1
+    };
+
+    tile->lit_first = 0;
+    tile->lit_count = 0;
+
+    if (!spaces || !light->space || !box_portal_index_has(s->index, scene)) {
+        goto done;
+    }
+
+    box_render_portal_lights_world(s, light->position, from.position);
+    tile->lit_first = ecs_vec_count(&p->sunlit);
+    tile->lit_count = spaces;
+    box_portal_light_lit(s->index, &s->apertures, &from,
+        ecs_vec_grow_t(NULL, &p->sunlit, bool, spaces));
+
+done:
+    return;
 }
 
 /** Fill the scratch lights with the lights of a view as the portals see them.

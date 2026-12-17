@@ -450,7 +450,7 @@ fn fogged(out: vec4f, f: VertexOut) -> vec4f {
     }
 
     let toward = dot(f.normal, view.camera.xyz - f.fog_world) >= 0.0;
-    space_fragment(f.fog_world, select(-f.normal, f.normal, toward));
+    space_fragment(f.fog_world, select(-f.normal, f.normal, toward), 0u);
     let space = space_fog(f.fog_world);
     let volumes = fog_froxels(f.pos, f.fog_world);
 

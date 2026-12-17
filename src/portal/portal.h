@@ -117,7 +117,8 @@ typedef struct box_portal_portal_t {
 typedef struct box_portal_occluder_t {
     ecs_entity_t entity;    /**< Entity with the VisOccluder */
     ecs_entity_t scene;     /**< Scene of the entity, 0 for the default scene */
-    int32_t space;          /**< Space that holds its center, 0 for the outdoors */
+    int32_t space;          /**< Space that owns it (box_portal_space_owned), else the one that
+                             *   holds its center, 0 for the outdoors */
     vec3 center;            /**< Center */
     vec3 normal;            /**< Unit normal */
     vec2 size;              /**< Width and height */
@@ -284,9 +285,30 @@ int32_t box_portal_index_space(
     const box_portal_index_t *index,
     ecs_entity_t space);
 
+/** Portals a walk along a segment passes at most (box_portal_index_space_walk) */
+#define BOX_PORTAL_WALK_MAX (8)
+
+/** Walk a point along a segment from a space: it changes space at each open portal of its space
+ * it passes from its side, nearest first, and is never looked up by position, so it stays in its
+ * space where that shares a position with another.
+ *
+ * @param index The index
+ * @param scene The scene, 0 for the default scene
+ * @param from Start of the segment, in world space
+ * @param to End of the segment, in world space
+ * @param current Space at from, -1 for none
+ * @return Space at to, current when it passed no portal
+ */
+int32_t box_portal_index_space_walk(
+    const box_portal_index_t *index,
+    ecs_entity_t scene,
+    const float *from,
+    const float *to,
+    int32_t current);
+
 /** Follow a point that moved from one position to another into its space: it changes space
- * where the segment passes an open portal of its space from its side, and stays in its space
- * while that holds it, else it is looked up (a teleport).
+ * where the segment passes an open portal of its space from its side (box_portal_index_space_walk),
+ * and stays in its space while that holds it, else it is looked up (a teleport).
  *
  * @param index The index
  * @param scene The scene, 0 for the default scene
@@ -598,6 +620,47 @@ bool box_portal_owner_seen(
     uint32_t owner,
     const bool *seen,
     int32_t count);
+
+/** Check whether an owner code belongs to a space: the space owns it, a portal of the space owns
+ * it, or the index does not hold its owner (the code 0).
+ *
+ * @param owner The owner code
+ * @param space Index of the space, 0 for the outdoors
+ * @return Whether the space holds what the code owns
+ */
+bool box_portal_owner_admits(
+    uint32_t owner,
+    int32_t space);
+
+/** Find the space an entity carries: the target of its own InSpace, which an actor keeps as it
+ * passes portals (PortalActor) and which tells spaces that share a position apart. An actor
+ * without one is outdoors.
+ *
+ * @param world The world
+ * @param index The index
+ * @param e The entity, 0 for none
+ * @return Index of the space, -1 when it is no actor and has no InSpace of a space of the index
+ */
+int32_t box_portal_space_carried(
+    const ecs_world_t *world,
+    const box_portal_index_t *index,
+    ecs_entity_t e);
+
+/** Find the space an entity belongs to by its owner (box_portal_owner): the space that owns it,
+ * or for a portal owner the side of the portal a point is on.
+ *
+ * @param world The world
+ * @param index The index
+ * @param e The entity
+ * @param p A point of the entity, in world space, that picks the side of a portal owner
+ * @return Index of the space, -1 when no space or portal of the index owns it, so its space is
+ * found from its position
+ */
+int32_t box_portal_space_owned(
+    const ecs_world_t *world,
+    const box_portal_index_t *index,
+    ecs_entity_t e,
+    const float *p);
 
 /** Write the owner codes of the spaces and portals of a freshly built index.
  *

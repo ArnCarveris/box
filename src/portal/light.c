@@ -418,22 +418,68 @@ int32_t box_portal_through(
     return w.count;
 }
 
-/** Check whether a light reaches a seen space through the portals of a space it shines into.
+/** Find the space a light shines into through a portal of the space it is in.
  *
  * @param index The index
  * @param apertures The openings of its portals
  * @param light The light
- * @param seen Per space, whether it is seen
+ * @param space The space it is in
+ * @param from The portal it came by, -1 for none
+ * @param portal The portal
+ * @return The space behind the portal when the light passes its open opening within its range
+ * from the side of its space, else -1
+ */
+static int32_t box_portal_light_passes(
+    const box_portal_index_t *index,
+    const box_portal_aperture_t *apertures,
+    const box_portal_light_t *light,
+    int32_t space,
+    int32_t from,
+    int32_t portal)
+{
+    const box_portal_portal_t *p = ecs_vec_get_t(&index->portals, box_portal_portal_t, portal);
+    const box_portal_aperture_t *x = &apertures[portal];
+    int32_t across = p->front == space ? p->back : p->front;
+    float side = p->back == across ? 1.0f : -1.0f;
+    int32_t result = -1;
+    vec3 d;
+
+    if (portal == from || across == space || !x->open) {
+        goto done;
+    }
+
+    glm_vec3_sub(ECS_CONST_CAST(float*, light->position), ECS_CONST_CAST(float*, x->center), d);
+    if (glm_vec3_dot(d, ECS_CONST_CAST(float*, x->normal)) * side > 0 ||
+        box_portal_light_reach(light->position, x) >= light->range)
+    {
+        goto done;
+    }
+
+    result = across;
+
+done:
+    return result;
+}
+
+/** Check whether a light reaches a seen space through the portals of a space it shines into,
+ * and mark the spaces it reaches.
+ *
+ * @param index The index
+ * @param apertures The openings of its portals
+ * @param light The light
+ * @param seen Per space, whether it is seen; NULL to look on through every portal
+ * @param lit Per space, set where the light reaches it; NULL for none
  * @param space The space it shines into
  * @param from The portal it came by, -1 for none
  * @param depth Portals it passed
- * @return Whether it reaches one
+ * @return Whether it reaches a seen space
  */
 static bool box_portal_light_spreads(
     const box_portal_index_t *index,
     const box_portal_aperture_t *apertures,
     const box_portal_light_t *light,
     const bool *seen,
+    bool *lit,
     int32_t space,
     int32_t from,
     int32_t depth)
@@ -445,29 +491,44 @@ static bool box_portal_light_spreads(
 
     for (i = 0; i < a->link_count && !result; i ++) {
         int32_t portal = links[a->link_first + i];
-        const box_portal_portal_t *p = ecs_vec_get_t(&index->portals, box_portal_portal_t, portal);
-        const box_portal_aperture_t *x = &apertures[portal];
-        int32_t across = p->front == space ? p->back : p->front;
-        float side = p->back == across ? 1.0f : -1.0f;
-        vec3 d;
+        int32_t across = box_portal_light_passes(index, apertures, light, space, from, portal);
 
-        if (portal == from || across == space || !x->open) {
+        if (across < 0) {
             continue;
         }
 
-        glm_vec3_sub(ECS_CONST_CAST(float*, light->position), ECS_CONST_CAST(float*, x->center),
-            d);
-        if (glm_vec3_dot(d, ECS_CONST_CAST(float*, x->normal)) * side > 0 ||
-            box_portal_light_reach(light->position, x) >= light->range)
-        {
-            continue;
+        if (lit) {
+            lit[across] = true;
         }
 
-        result = seen[across] || (depth + 1 < BOX_PORTAL_LIGHT_DEPTH &&
-            box_portal_light_spreads(index, apertures, light, seen, across, portal, depth + 1));
+        result = (seen && seen[across]) || (depth + 1 < BOX_PORTAL_LIGHT_DEPTH &&
+            box_portal_light_spreads(index, apertures, light, seen, lit, across, portal,
+                depth + 1));
     }
 
     return result;
+}
+
+void box_portal_light_lit(
+    const box_portal_index_t *index,
+    const ecs_vec_t *apertures,
+    const box_portal_light_t *light,
+    bool *lit)
+{
+    int32_t count = ecs_vec_count(&index->spaces);
+
+    ecs_os_memset_n(lit, 0, bool, count);
+
+    if (light->space < 0 || light->space >= count) {
+        ecs_os_memset_n(lit, 1, bool, count);
+    } else {
+        lit[light->space] = true;
+
+        if (ecs_vec_count(apertures) == ecs_vec_count(&index->portals)) {
+            box_portal_light_spreads(index, ecs_vec_first_t(apertures, box_portal_aperture_t),
+                light, NULL, lit, light->space, -1, 0);
+        }
+    }
 }
 
 bool box_portal_light_reaches(
@@ -481,7 +542,7 @@ bool box_portal_light_reaches(
 
     if (!result && ecs_vec_count(apertures) == ecs_vec_count(&index->portals)) {
         result = box_portal_light_spreads(index, ecs_vec_first_t(apertures,
-            box_portal_aperture_t), light, seen, light->space, -1, 0);
+            box_portal_aperture_t), light, seen, NULL, light->space, -1, 0);
     }
 
     return result;

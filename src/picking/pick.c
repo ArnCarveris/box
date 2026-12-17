@@ -48,6 +48,7 @@ typedef struct box_pick_cast_t {
     const ecs_world_t *world;  /**< The world */
     box_pick_state_t *st;      /**< The module state, which collects the candidates */
     const box_pick_ray_t *ray; /**< The ray */
+    box_pick_space_t space;    /**< The space the ray starts in */
 } box_pick_cast_t;
 
 /** Get the transform of an entity, the identity when it has none.
@@ -719,6 +720,7 @@ static bool box_pick_filter(
 
     result = result && (ray->max_distance <= 0 || t <= ray->max_distance);
     result = result && box_pick_in_range(cast->world, e, t);
+    result = result && box_pick_space_admits(cast->world, &cast->space, ray, e, t);
     if (result && (ui || ecs_has(cast->world, e, Line))) {
         vec3 point;
         glm_vec3_scale(ECS_CONST_CAST(float*, ray->dir), t, point);
@@ -1039,6 +1041,7 @@ static bool box_pick_cast(
     };
     glm_vec3_copy(ECS_CONST_CAST(float*, ray->origin), desc.origin);
     glm_vec3_copy(ECS_CONST_CAST(float*, ray->dir), desc.dir);
+    box_pick_space_begin(world, ray, &cast.space);
     ecs_vec_clear(&st->candidates);
     box_spatial_ray(world, &desc, &hit);
 
@@ -1099,6 +1102,7 @@ static bool box_pick_view_ray(
     ray->scene = box_view_scene_of(world, camera);
     ray->ortho = c->ortho;
     ray->ignore = 0;
+    ray->from = camera;
     result = glm_vec3_norm(ray->dir) > 0;
 done:
     return result;

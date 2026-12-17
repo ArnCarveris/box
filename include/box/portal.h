@@ -56,7 +56,9 @@ ECS_STRUCT(VisSpace, {
                                  *   roofless spaces, default 0 */
     vec4 fog;                   /**< Fog color in x, y, z and density in w, density 0 for none */
     vec3 hub;                   /**< Point of the space that routes between spaces */
-    bool no_terrain;            /**< The terrain does not cut into the space */
+    bool no_terrain;            /**< Marks a space the terrain does not reach; the engine does
+                                 *   not read it: a Terrain belongs to the outdoors, or to the
+                                 *   space its InSpace names, for collision and picking alike */
     bool no_nav;                /**< Routes do not pass through the space */
 });
 

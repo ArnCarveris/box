@@ -848,8 +848,9 @@ static void box_gpu_draw_levels(
  * @param phase 0 for every draw of a view without occlusion, 1 for the opaque meshes of the
  * early phase, 2 for what the late phase kept, the 2D shapes and the blended draws, 3 for every
  * draw of a view after its depth prepasses. A view with portal regions draws only the batches
- * of the spaces it sees, those of one space tested against its region but for the opaque meshes
- * of phase 3; phase 0 and 1 draw the opaque meshes level by level first (box_gpu_draw_levels)
+ * of the spaces it sees, those of one space tested against its region, the Equal draws of phase 3
+ * too, as a space at the place of another has the same depths; phase 0 and 1 draw the opaque
+ * meshes level by level first (box_gpu_draw_levels)
  */
 static void box_gpu_draw_batches(
     box_gpu_t *gpu,
@@ -907,9 +908,8 @@ static void box_gpu_draw_batches(
         }
 
         box_gpu_portal_test_t test = box_gpu_portal_stencil_of(tests, i);
-        bool portal = test.tested && !(phase == 3 && box_gpu_prepass_draws(b));
         WGPURenderPipeline pipeline = box_gpu_forward_pipeline_tested(gpu, format, b,
-            phase == 3, false, portal);
+            phase == 3, false, test.tested);
         bool mesh = b->view == -1 && box_render_is_mesh(b->pipeline);
         if (!sky && !mesh) {
             sky = true;

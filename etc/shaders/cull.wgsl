@@ -62,15 +62,18 @@ struct Job {
 };
 
 // Words of the arguments of a draw: its indexed indirect draw arguments, the instance count the
-// second and baseVertex the fourth, then the surface asset base of its mesh.
-const ARGS: u32 = 6u;
+// second and baseVertex the fourth, then the surface asset base of its mesh and the owner code
+// of its batch (BOX_GPU_DRAW_ARGS).
+const ARGS: u32 = 7u;
 
 // A visible entry of a draw, the vertex stream of its instances: the slot of an instance with the
-// surface asset base and baseVertex of the mesh of the draw (box_gpu_visible_t).
+// surface asset base and baseVertex of the mesh of the draw and the owner code of its batch
+// (box_gpu_visible_t).
 struct Visible {
     slot: u32,
     asset_base: u32,
     base_vertex: u32,
+    owner: u32,
 };
 
 // Words of the counters of a cull view: drawn, frustum culled, range culled and one unused.
@@ -308,7 +311,7 @@ fn ranged_slot(slot: u32, t: vec2u) -> u32 {
 // The visible entry of an instance slot drawn by the arguments of a draw.
 fn visible_entry(slot: u32, draw: u32) -> Visible {
     return Visible(slot, atomicLoad(&args[draw * ARGS + 5u]),
-        atomicLoad(&args[draw * ARGS + 3u]));
+        atomicLoad(&args[draw * ARGS + 3u]), atomicLoad(&args[draw * ARGS + 6u]));
 }
 
 // Whether the light of a frustum is inside a world space box, inclusive; false for a frustum

@@ -190,11 +190,12 @@ static const WGPUVertexAttribute box_gpu_mesh_vertex_attrs[3] = {
 };
 
 /** Attributes of the visible entries of a mesh draw (box_gpu_visible_t): the slot of the
- * instance, then the surface asset base and baseVertex of the mesh (VertexIn.draw) */
+ * instance, then the surface asset base and baseVertex of the mesh and the owner code of the
+ * batch (VertexIn.draw) */
 static const WGPUVertexAttribute box_gpu_mesh_slot_attrs[2] = {
     { .format = WGPUVertexFormat_Uint32, .offset = 0, .shaderLocation = 3 },
     {
-        .format = WGPUVertexFormat_Uint32x2,
+        .format = WGPUVertexFormat_Uint32x3,
         .offset = offsetof(box_gpu_visible_t, asset_base),
         .shaderLocation = 8
     }

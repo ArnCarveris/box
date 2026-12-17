@@ -382,6 +382,15 @@ void box_bake_space_release(
 void box_bake_space_fini(
     box_bake_volume_t *v);
 
+/** Get the index of the space of a space grid in the portal index, whose carried batches its
+ * captures draw (box_portal_owner_admits).
+ *
+ * @param v The volume
+ * @return Index of the space, -1 for a scene or a space the index does not hold
+ */
+int32_t box_bake_space_index(
+    const box_bake_volume_t *v);
+
 /** Check whether a probe of a volume is one a static surface can use.
  *
  * @param v The volume

@@ -204,8 +204,8 @@ done:
     return result;
 }
 
-/** Check whether a space of an owner code is lit by the sun for a frustum: true for the outdoors,
- * for no space and for a space the flags do not hold.
+/** Check whether a space of an owner code is lit by the sun of a cascade or by the light of a
+ * shadow tile: true for the outdoors, for no space and for a space the flags do not hold.
  *
  * @param f The frustum, with its sunlit flags
  * @param code A space index plus one, 0 for none
@@ -220,8 +220,9 @@ static bool box_gpu_cull_sunlit(
     return space < 0 || space >= f->sunlit_count || f->sunlit[space];
 }
 
-/** Check whether a shadow cascade skips a batch because the sun lights none of its spaces: only
- * for a cascade with sunlit flags, never for what the outdoors or a single view owns.
+/** Check whether a shadow cascade or a shadow tile skips a batch because its sun or its light
+ * lights none of the spaces of the batch: only for a frustum with sunlit flags, never for what
+ * the outdoors or a single view owns.
  *
  * @param b The batch
  * @param f The frustum
@@ -671,17 +672,19 @@ done:
 }
 
 /** Add the arguments of a draw of a mesh before culling: its indices, no instances, the first
- * index and vertex of the mesh in its page, the first instance of its visible entries and the
- * surface asset base of the mesh.
+ * index and vertex of the mesh in its page, the first instance of its visible entries, the
+ * surface asset base of the mesh and the owner code of the batch.
  *
  * @param gpu The backend
  * @param m The mesh
  * @param first First visible entry of the draw
+ * @param owner Owner code of the batch (box_render_batch_t.space)
  */
 static void box_gpu_cull_args_add(
     box_gpu_t *gpu,
     const box_gpu_mesh_t *m,
-    uint32_t first)
+    uint32_t first,
+    uint32_t owner)
 {
     uint32_t *args = ecs_vec_grow_t(NULL, &gpu->cull->arg_data, uint32_t, BOX_GPU_DRAW_ARGS);
     args[0] = m->index_count;
@@ -690,6 +693,7 @@ static void box_gpu_cull_args_add(
     args[3] = m->base_vertex;
     args[4] = gpu->first_instance ? first : 0;
     args[BOX_GPU_DRAW_ASSETS] = m->asset_base;
+    args[BOX_GPU_DRAW_OWNER] = owner;
 }
 
 /** Add the draws of a batch to some of the frustums of the group being added that draw it,
@@ -771,7 +775,7 @@ static void box_gpu_cull_batch_part(
         d->count = range->count;
         pg->used += range->count * (twice ? 2u : 1u);
         for (i = 0; i < (twice ? 2 : 1); i ++) {
-            box_gpu_cull_args_add(gpu, r->mesh, d->base + (uint32_t)i * d->count);
+            box_gpu_cull_args_add(gpu, r->mesh, d->base + (uint32_t)i * d->count, b->space);
         }
 
         d->lod = UINT32_MAX;
@@ -793,7 +797,7 @@ static void box_gpu_cull_batch_part(
                             (uint32_t)l * d->count;
                     }
 
-                    box_gpu_cull_args_add(gpu, r->level_meshes[l], run);
+                    box_gpu_cull_args_add(gpu, r->level_meshes[l], run, b->space);
                 }
             }
 
@@ -1645,6 +1649,12 @@ void box_gpu_cull_casters_add(
 
             glm_vec3_copy(ECS_CONST_CAST(float*, tiles[i].position), f->frustum.light);
             f->frustum.light[3] = 1.0f;
+            if (tiles[i].lit_count > 0 &&
+                tiles[i].lit_first + tiles[i].lit_count <= ecs_vec_count(&packet->sunlit))
+            {
+                f->sunlit = ecs_vec_get_t(&packet->sunlit, bool, tiles[i].lit_first);
+                f->sunlit_count = tiles[i].lit_count;
+            }
         }
     }
 
@@ -1696,10 +1706,12 @@ bool box_gpu_cull_capture_draws(
 bool box_gpu_cull_carried_draws(
     box_gpu_t *gpu,
     const box_render_batch_t *b,
-    ecs_entity_t scene)
+    ecs_entity_t scene,
+    int32_t space)
 {
     bool result = b->scene == scene && b->carried && b->view == -1 && b->blend == Opaque &&
-        box_render_is_mesh(b->pipeline) && b->instance_count;
+        box_render_is_mesh(b->pipeline) && b->instance_count && (space < 0 ||
+        box_portal_owner_admits(b->space, space) || box_portal_owner_admits(b->space, 0));
     if (result) {
         const box_gpu_batch_t *r = box_gpu_batch_resolved(gpu, b);
         result = r && r->ready;

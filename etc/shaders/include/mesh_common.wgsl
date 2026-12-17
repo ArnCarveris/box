@@ -261,10 +261,11 @@ struct VertexOut {
     // BOX_DISTORTION pipelines, the Distortion of the material (vo_distortion).
     @location(8) @interpolate(flat) flat4: vec4u,
 #endif
-    // Low byte: planar reflection slot of the view plus one whose image the instance shows, 0
-    // for none or without BOX_PLANAR (planar_owner). Second byte: the planet light slot of the
-    // instance, 0 for none or without BOX_PLANET_LIGHT. High half: the dither code of the
-    // DrawRange of the instance with draw_range (range_code), 0 without. One varying, as the
+    // Bits 0..1: planar reflection slot of the view plus one whose image the instance shows, 0
+    // for none or without BOX_PLANAR (planar_owner). Bits 2..9: the planet light slot of the
+    // instance, 0 for none or without BOX_PLANET_LIGHT. Bits 10..18: the dither code of the
+    // DrawRange of the instance with draw_range (range_code), 0 without. Bits 19..30: the owner
+    // code of its batch when one space owns it, 0 otherwise (vertex_owner). One varying, as the
     // fragment stage has no inter stage variable left.
     @location(9) @interpolate(flat) planar: u32,
 };
@@ -297,14 +298,14 @@ fn placed_wind(v: VertexIn, p: Placed) -> Placed {
 // Make the sun of the planet of a fragment light it, with BOX_PLANET_LIGHT.
 fn planet_fragment(f: VertexOut) {
 #ifdef BOX_PLANET_LIGHT
-    fragment_planet = (f.planar >> 8u) & 0xFFu;
+    fragment_planet = (f.planar >> 2u) & 0xFFu;
 #endif
 }
 
 // Discard a fragment the dither of the DrawRange of its instance drops, with draw_range.
 fn range_fragment(f: VertexOut) {
 #ifdef BOX_DRAW_RANGE
-    if (!range_keeps(f.planar >> 16u, f.pos.xy)) {
+    if (!range_keeps((f.planar >> 10u) & 0x1FFu, f.pos.xy)) {
         discard;
     }
 #endif
@@ -885,7 +886,16 @@ fn planar_owner(slot: u32) -> u32 {
 #ifndef BOX_DEPTH_ONLY
 // Pass the dither code of the DrawRange of an instance with draw_range.
 fn vertex_range_out(o: ptr<function, VertexOut>, v: VertexIn) {
-    (*o).planar |= vertex_range(v.slot) << 16u;
+    (*o).planar |= vertex_range(v.slot) << 10u;
+}
+
+// Pass the owner code of the batch of an instance when one space owns it (1 < code < 4096), which
+// shades its fragments wherever another space shares its position (space_fragment); 0 for the
+// outdoors, a portal or no owner, whose fragments take their space by position.
+fn vertex_owner_out(o: ptr<function, VertexOut>, v: VertexIn) {
+    if (v.draw.z > 1u && v.draw.z < 4096u) {
+        (*o).planar |= v.draw.z << 19u;
+    }
 }
 #endif
 
@@ -911,9 +921,10 @@ fn mesh_vertex(v: VertexIn) -> VertexOut {
     o.planar = planar_owner(slot_of(v.slot));
 #endif
 #ifdef BOX_PLANET_LIGHT
-    o.planar |= shading_planet(shading) << 8u;
+    o.planar |= shading_planet(shading) << 2u;
 #endif
     vertex_range_out(&o, v);
+    vertex_owner_out(&o, v);
     return o;
 }
 

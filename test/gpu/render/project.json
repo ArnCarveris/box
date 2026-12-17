@@ -1910,6 +1910,15 @@
                 ]
             },
             {
+                "id": "SpaceIsolation",
+                "testcases": [
+                    "sees_own_props",
+                    "other_sees_own_props",
+                    "lamp_stays_in_space",
+                    "portal_opens_view"
+                ]
+            },
+            {
                 "id": "RenderOriginLayers",
                 "testcases": [
                     "coplanar_steady",

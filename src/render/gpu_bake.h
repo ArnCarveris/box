@@ -293,6 +293,9 @@ typedef struct box_gpu_bake_pass_t {
     bool carried;                   /**< The faces draw the batches a mover carries, not the
                                      *   static ones, and the ambient group is a space grid
                                      *   that covers every fragment (View.reflection.z) */
+    int32_t space;                  /**< Index of the space whose carried batches the faces
+                                     *   draw (box_render_bake_batch_t.space_index), -1 for
+                                     *   every carried batch */
 } box_gpu_bake_pass_t;
 
 /** The compute pipelines of the bake shader the captures use, in the set of box_gpu_bake_t */

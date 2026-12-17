@@ -86,11 +86,13 @@ struct CullJob {
 };
 
 // A visible entry of a draw: the slot of an instance with the surface asset base and baseVertex
-// of its mesh, 0 as the bake binds the vertices of each mesh at their offset.
+// of its mesh, 0 as the bake binds the vertices of each mesh at their offset, and the owner code
+// of its batch, 0 as the captures shade without spaces (box_gpu_visible_t).
 struct Visible {
     slot: u32,
     asset_base: u32,
     base_vertex: u32,
+    owner: u32,
 };
 
 @group(0) @binding(0) var<uniform> params: Params;
@@ -477,7 +479,7 @@ fn cull(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) la
             if (((mask >> f) & 1u) != 0u) {
                 let at = (probe * 6u + f) * job.stride + job.region + running[f] +
                     face_count(before, f);
-                slots[at] = Visible(slot, job.asset_base, 0u);
+                slots[at] = Visible(slot, job.asset_base, 0u, 0u);
             }
 
             running[f] += face_count(total, f);

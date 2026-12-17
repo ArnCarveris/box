@@ -138,6 +138,22 @@ bool box_portal_light_reaches(
     const box_portal_light_t *light,
     const bool *seen);
 
+/** Mark the spaces a light lights: its own and those it shines into through up to
+ * BOX_PORTAL_LIGHT_DEPTH open portals within its range. Its shadow takes casters of those spaces
+ * only.
+ *
+ * @param index The index
+ * @param apertures The openings of its portals (box_portal_apertures)
+ * @param light The light
+ * @param lit Receives per space of the index whether the light lights it; every space for a
+ * light without a space of the index
+ */
+void box_portal_light_lit(
+    const box_portal_index_t *index,
+    const ecs_vec_t *apertures,
+    const box_portal_light_t *light,
+    bool *lit);
+
 /** Check whether a light a space or a portal owns lights a space that is seen: one of its
  * spaces, or one it shines into from them through up to BOX_PORTAL_LIGHT_DEPTH open portals
  * within its range. Its own space may be out of view, behind the eye, while its light still

@@ -517,6 +517,17 @@
                 ]
             },
             {
+                "id": "SpaceIsolation",
+                "testcases": [
+                    "pick_own_space",
+                    "pick_through_portal",
+                    "walk_own_space",
+                    "lights_owned",
+                    "shadow_casters_own_space",
+                    "camera_sees_own_space"
+                ]
+            },
+            {
                 "id": "BatchBounds",
                 "testcases": [
                     "none_without_view_bounds",

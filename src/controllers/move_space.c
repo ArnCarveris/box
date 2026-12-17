@@ -42,20 +42,13 @@ bool box_move_space_admits(
     const box_move_space_t *space,
     ecs_entity_t e)
 {
-    uint32_t code = 0;
     bool result = true;
 
-    if (!space->index) {
-        goto done;
+    if (space->index) {
+        result = box_portal_owner_admits(
+            box_portal_owner_code(space->index, box_portal_owner(world, e)),
+            (int32_t)space->code - 1);
     }
 
-    code = box_portal_owner_code(space->index, box_portal_owner(world, e));
-
-    if (code != 0) {
-        result = code % BOX_PORTAL_OWNER_SECOND == space->code ||
-            code / BOX_PORTAL_OWNER_SECOND == space->code;
-    }
-
-done:
     return result;
 }

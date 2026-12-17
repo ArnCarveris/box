@@ -444,6 +444,7 @@ static void box_gpu_bake_jobs(
  * @param packet The packet
  * @param scene Scene of the captures
  * @param carried Whether the faces draw the carried batches, not the static ones
+ * @param space Index of the space whose carried batches the faces draw, -1 for every one
  * @param chunk Probes per chunk
  */
 static void box_gpu_bake_draws(
@@ -452,6 +453,7 @@ static void box_gpu_bake_draws(
     const box_render_packet_t *packet,
     ecs_entity_t scene,
     bool carried,
+    int32_t space,
     int32_t chunk)
 {
     int32_t i, d, count = ecs_vec_count(&packet->batches);
@@ -463,7 +465,7 @@ static void box_gpu_bake_draws(
     for (i = 0; i < count; i ++) {
         const box_render_batch_t *rb = ecs_vec_get_t(&packet->batches, box_render_batch_t, i);
         bool draws = carried
-            ? box_gpu_cull_carried_draws(gpu, rb, scene)
+            ? box_gpu_cull_carried_draws(gpu, rb, scene, space)
             : box_gpu_cull_capture_draws(gpu, rb, scene, -1);
         if (draws) {
             const box_gpu_batch_t *r = box_gpu_batch_at(gpu, i);
@@ -1441,6 +1443,7 @@ static void box_gpu_bake_pass_probes(
     out->probes = ecs_vec_get_t(&packet->probes, box_render_probe_capture_t, batch->first);
     out->count = batch->count;
     out->carried = batch->space;
+    out->space = batch->space ? batch->space_index : -1;
     if (out->volume && batch->space) {
         out->ambient = batch->source == BOX_RENDER_BAKE_BLACK
             ? gpu->probe_volumes->none->group[0]
@@ -1490,6 +1493,7 @@ static void box_gpu_bake_pass_reflect(
     out->probes = ecs_vec_get_t(&packet->probes, box_render_probe_capture_t, batch->first);
     out->count = batch->count;
     out->carried = batch->carried;
+    out->space = -1;
     out->ambient = volume && batch->volume_buffer < 2
         ? volume->group[batch->volume_buffer]
         : gpu->probe_volumes->none->group[0];
@@ -1634,7 +1638,7 @@ static void box_gpu_bake_batch(
     }
 
     box_gpu_bake_atlas(gpu, &b->sets[pass->kind], pass->size, chunk);
-    box_gpu_bake_draws(gpu, b, packet, pass->scene, pass->carried, chunk);
+    box_gpu_bake_draws(gpu, b, packet, pass->scene, pass->carried, pass->space, chunk);
     box_gpu_bake_bounds_check(b, pass);
     for (first = 0; first < pass->count; first += chunk) {
         int32_t count = pass->count - first < chunk ? pass->count - first : chunk;

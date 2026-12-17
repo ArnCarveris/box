@@ -79,6 +79,60 @@ bool box_portal_owner_seen(
     return result;
 }
 
+bool box_portal_owner_admits(
+    uint32_t owner,
+    int32_t space)
+{
+    uint32_t code = (uint32_t)space + 1u;
+
+    return owner == 0 || owner % BOX_PORTAL_OWNER_SECOND == code ||
+        owner / BOX_PORTAL_OWNER_SECOND == code;
+}
+
+int32_t box_portal_space_carried(
+    const ecs_world_t *world,
+    const box_portal_index_t *index,
+    ecs_entity_t e)
+{
+    ecs_entity_t space = 0;
+    int32_t result = -1;
+
+    if (InSpace && e && ecs_is_alive(world, e)) {
+        space = ecs_get_target(world, e, InSpace, 0);
+    }
+
+    if (space || (e && ecs_is_alive(world, e) && ecs_has(world, e, PortalActor))) {
+        result = box_portal_index_space(index, space);
+    }
+
+    return result;
+}
+
+int32_t box_portal_space_owned(
+    const ecs_world_t *world,
+    const box_portal_index_t *index,
+    ecs_entity_t e,
+    const float *p)
+{
+    ecs_entity_t owner = box_portal_owner(world, e);
+    int32_t result = owner ? box_portal_index_space(index, owner) : -1;
+
+    if (owner && result < 0) {
+        int32_t portal = box_portal_index_portal(index, owner);
+
+        if (portal >= 0) {
+            const box_portal_portal_t *a = ecs_vec_get_t(&index->portals, box_portal_portal_t,
+                portal);
+            float side = glm_vec3_dot(ECS_CONST_CAST(float*, a->normal),
+                ECS_CONST_CAST(float*, p)) + a->d;
+
+            result = side < 0 ? a->front : a->back;
+        }
+    }
+
+    return result;
+}
+
 void box_portal_owners_index(
     box_portal_index_t *index)
 {

@@ -87,17 +87,40 @@ bool box_render_portal_lights_seen(
     float range,
     ecs_entity_t owner);
 
-/** Write the space of every point and spot light of a list into the light (box_render_light_t
- * space), 0 for a scene without spaces.
+/** Write the spaces a shadowed light lights into the sunlit flags of a packet for its shadow
+ * tile, whose casters of other spaces the tile skips: its own space and those behind the open
+ * portals it shines through (box_portal_light_lit). A light of no space leaves the tile without
+ * flags.
  *
+ * @param s The state
+ * @param scene Scene of the light
+ * @param light The light, its space tagged (box_render_portal_lights_tag)
+ * @param p The packet
+ * @param tile The tile of the light in the packet
+ */
+void box_render_portal_lights_lit(
+    box_render_portal_lights_t *s,
+    ecs_entity_t scene,
+    const box_render_light_t *light,
+    box_render_packet_t *p,
+    box_render_shadow_tile_t *tile);
+
+/** Write the space of every point and spot light of a list into the light (box_render_light_t
+ * space), 0 for a scene without spaces: the space that owns the light (box_portal_space_owned),
+ * else the one that holds it (box_portal_light_space).
+ *
+ * @param world The world
  * @param s The state
  * @param scene Scene of the lights
  * @param lights box_render_light_t, the lights of the scene
+ * @param entities ecs_entity_t, the entity of each light
  */
 void box_render_portal_lights_tag(
+    const ecs_world_t *world,
     const box_render_portal_lights_t *s,
     ecs_entity_t scene,
-    ecs_vec_t *lights);
+    ecs_vec_t *lights,
+    const ecs_vec_t *entities);
 
 /** Pack the shading block of a view into the spaces of the packet and point the view at it.
  *

@@ -490,7 +490,7 @@ struct PlanarLookup {
 fn planar_lookup(f: VertexOut) -> PlanarLookup {
     var slot = 0u;
 #ifdef BOX_PLANAR
-    let planar = f.planar & 0xFFu;
+    let planar = f.planar & 0x3u;
     if (planar > 0u && planar <= 2u && view.planar[planar - 1u].w > 0.0) {
         slot = planar;
     }
@@ -1702,7 +1702,7 @@ fn lit(f: VertexOut, shaded: Surface) -> vec4f {
     range_fragment(f);
     planet_fragment(f);
     var s = shaded;
-    space_fragment(f.world, s.geometric);
+    space_fragment(f.world, s.geometric, f.planar >> 19u);
     s.occlusion *= vo_occlusion(f);
 #ifndef BOX_BLENDED
     s.occlusion = min(s.occlusion, view_occlusion(f.pos));

@@ -1255,6 +1255,7 @@ static void box_bake_batch(
     batch->baked_directional = v->lights.baked_directional;
     batch->environment = v->base.env_handle;
     batch->space = v->space != 0;
+    batch->space_index = box_bake_space_index(v);
     for (int32_t k = 0; k < 3; k ++) {
         double shift = batch->space ? 0.0 : p->origin[k];
         batch->bounds_min[k] = (float)((double)v->min[k] - shift);

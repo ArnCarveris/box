@@ -1,0 +1,280 @@
+/**
+ * @file SpaceIsolation.c
+ * @brief Two spaces at one position render apart: a camera in one sees only what its space owns,
+ * its lamp lights and shadows nothing of the other, and the portal between them opens the view
+ * from one into the other.
+ *
+ * Seen from above, x to the right and z down: rooms a and b share one outline at one position,
+ * each with its own floor at one height. Prop a and prop b stand under the lamp of a, prop b
+ * between the lamp and the floor the camera sees; the lamp of b hangs beside the gate, far from
+ * them. The cameras of a and b stand at one point and look along -z, the gate out of their view;
+ * the gate camera of a looks along +x through the gate at the far prop of b.
+ *
+ *   z  0 +-----------------+
+ *        |            gate | far prop of b and lamp of b behind it, at x 4
+ *   z  5 | a b *           |   *  the lamp of a
+ *   z  7 |   b             |
+ *        |   o             |   o  the cameras of a and b
+ *   z 10 +-----------------+
+ *       x -5              5
+ */
+
+#include <box.h>
+#include <bake_test.h>
+#include <stdlib.h>
+#include "render.h"
+
+#define STB_IMAGE_IMPLEMENTATION
+#define STB_IMAGE_STATIC
+#include <stb_image.h>
+
+/** Width in pixels of the images */
+#define ISO_WIDTH (96)
+
+/** Height in pixels of the images */
+#define ISO_HEIGHT (64)
+
+/** Seconds of a frame */
+#define ISO_DELTA (1.0f / 60.0f)
+
+/** Frames rendered after a change before the image is kept, so shadows and lights settle */
+#define ISO_SETTLE (4)
+
+/** Largest channel difference between two images that show the same */
+#define ISO_SAME (2)
+
+/** Least channel difference between two images that show something else */
+#define ISO_CHANGED (16)
+
+/** The rooms, the gate, the floors, the props and the lamps */
+static const char *iso_scene =
+    "using box.transform\n"
+    "using box.geometry\n"
+    "using box.portal\n"
+    "using box.material\n"
+    "using box.light\n"
+    "twin {\n"
+    "  a {\n"
+    "    VisSpace: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3,\n"
+    "      ambient: {0.02, 0.02, 0.02}}\n"
+    "  }\n"
+    "  b {\n"
+    "    VisSpace: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3,\n"
+    "      ambient: {0.02, 0.02, 0.02}}\n"
+    "  }\n"
+    "  gate {\n"
+    "    Position: {3, 1.2, 1}\n"
+    "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {1, 0, 0}}\n"
+    "  }\n"
+    "  floor_a { Position: {0, -0.1, 5}; Box: {10, 0.2, 10}; Rgb: {200, 200, 200}; (InSpace, a) }\n"
+    "  floor_b { Position: {0, -0.1, 5}; Box: {10, 0.2, 10}; Rgb: {200, 200, 200}; (InSpace, b) }\n"
+    "  prop_a { Position: {-3.5, 0.5, 4}; Box: {1, 1, 1}; Rgb: {220, 60, 60}; (InSpace, a) }\n"
+    "  prop_b { Position: {-3.5, 0.5, 7}; Box: {1, 1, 1}; Rgb: {60, 220, 60}; (InSpace, b) }\n"
+    "  far_b { Position: {4.2, 1, 1}; Box: {0.6, 1.2, 0.6}; Rgb: {60, 60, 220}; (InSpace, b) }\n"
+    "  lamp_a {\n"
+    "    Position: {-3.5, 2.6, 6}\n"
+    "    PointLight: {intensity: 4, range: 5, shadows: true}\n"
+    "    (InSpace, a)\n"
+    "  }\n"
+    "  lamp_b {\n"
+    "    Position: {4, 2.6, 2}\n"
+    "    PointLight: {intensity: 4, range: 3, shadows: true}\n"
+    "    (InSpace, b)\n"
+    "  }\n"
+    "}\n";
+
+/** Where a camera of the scene looks from */
+typedef enum iso_camera_t {
+    ISO_A,      /**< In a, along -z at the props */
+    ISO_B,      /**< In b, from the same point as ISO_A */
+    ISO_GATE    /**< In a, along +x through the gate at the far prop of b */
+} iso_camera_t;
+
+/** Create a headless world with the scene and a view of one camera.
+ *
+ * @param camera The camera of the view
+ * @return The world
+ */
+static ecs_world_t* iso_world(
+    iso_camera_t camera)
+{
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    ecs_singleton_set(world, Scene, {.punctual_shadows = true});
+
+    test_int(ecs_script_run(world, "isolation", iso_scene, NULL), 0);
+
+    ecs_entity_t gate = ecs_lookup(world, "twin.gate");
+    VisPortal *portal = ecs_ensure(world, gate, VisPortal);
+    portal->front = ecs_lookup(world, "twin.a");
+    portal->back = ecs_lookup(world, "twin.b");
+    ecs_modified(world, gate, VisPortal);
+
+    ecs_entity_t c = ecs_new(world);
+    if (camera == ISO_GATE) {
+        ecs_set(world, c, Position, {1, 1.2f, 1});
+        ecs_set(world, c, Rotation, {0, -GLM_PIf * 0.5f, 0});
+    } else {
+        ecs_set(world, c, Position, {-3.5f, 1.8f, 9.8f});
+        ecs_set(world, c, Rotation, {-0.3f, 0, 0});
+    }
+
+    ecs_entity_t space = ecs_lookup(world, camera == ISO_B ? "twin.b" : "twin.a");
+    ecs_add_pair(world, c, InSpace, space);
+    ecs_set(world, c, Camera, {.fov = 40, .near_ = 0.05f, .far_ = 100});
+
+    ecs_entity_t view = ecs_new(world);
+    ecs_add(world, view, View);
+    View *v = ecs_get_mut(world, view, View);
+    v->camera = c;
+    v->clear = (ClearSettings){.enabled = true, .color = {0, 0, 0, 255}};
+    v->lighting.enabled = true;
+    v->shadows.enabled = true;
+    v->culling.enabled = true;
+    v->culling.portals = true;
+    ecs_modified(world, view, View);
+
+    return world;
+}
+
+/** Render ISO_SETTLE frames, the last into an image file of the temporary folder, and load it.
+ *
+ * @param world The world
+ * @param file Image file
+ * @return The RGBA pixels, freed with stbi_image_free
+ */
+static unsigned char* iso_frame(
+    ecs_world_t *world,
+    const char *file)
+{
+    ecs_entity_t e = ecs_lookup(world, "capture");
+    if (!e) {
+        e = ecs_entity(world, { .name = "capture" });
+    }
+
+    for (int32_t i = 0; i < ISO_SETTLE; i ++) {
+        ecs_progress(world, ISO_DELTA);
+        box_render_sync(world);
+    }
+
+    ecs_set(world, e, Surface, {.width = ISO_WIDTH, .height = ISO_HEIGHT,
+        .write_to_file = ECS_CONST_CAST(char*, file), .resolution_scale = 1});
+    ecs_progress(world, ISO_DELTA);
+    box_render_sync(world);
+
+    char *path = flecs_asprintf("%s/%s", ecs_singleton_get(world, AppStatus)->tmp_dir, file);
+    int w = 0, h = 0, n = 0;
+    unsigned char *result = stbi_load(path, &w, &h, &n, 4);
+    test_assert(result != NULL);
+    test_int(w, ISO_WIDTH);
+    test_int(h, ISO_HEIGHT);
+    ecs_os_free(path);
+
+    return result;
+}
+
+/** Delete an entity of the scene.
+ *
+ * @param world The world
+ * @param name Its name under twin
+ */
+static void iso_delete(
+    ecs_world_t *world,
+    const char *name)
+{
+    char *path = flecs_asprintf("twin.%s", name);
+    ecs_entity_t e = ecs_lookup(world, path);
+    test_assert(e != 0);
+    ecs_delete(world, e);
+    ecs_os_free(path);
+}
+
+/** Get the largest channel difference between two images.
+ *
+ * @param a The first image
+ * @param b The second image
+ * @return The difference, 0 to 255
+ */
+static int32_t iso_worst(
+    const unsigned char *a,
+    const unsigned char *b)
+{
+    int32_t worst = 0, i;
+    for (i = 0; i < ISO_WIDTH * ISO_HEIGHT * 4; i ++) {
+        int32_t d = abs((int)a[i] - (int)b[i]);
+        worst = (i & 3) != 3 && d > worst ? d : worst;
+    }
+
+    return worst;
+}
+
+/** Render the image of a camera, then again without some entities of the scene, and check that
+ * the two images are the same or differ as expected.
+ *
+ * @param camera The camera
+ * @param names Names under twin of the entities to delete, NULL terminated
+ * @param same Whether the images must be the same, else they must differ
+ */
+static void iso_expect(
+    iso_camera_t camera,
+    const char **names,
+    bool same)
+{
+    ecs_world_t *world = iso_world(camera);
+    unsigned char *before = iso_frame(world, "space_iso_before.png");
+    for (int32_t i = 0; names[i]; i ++) {
+        iso_delete(world, names[i]);
+    }
+
+    unsigned char *after = iso_frame(world, "space_iso_after.png");
+    int32_t worst = iso_worst(before, after);
+    printf("camera %d, %s deleted: worst %d\n", (int)camera, names[0], worst);
+    if (same) {
+        test_assert(worst <= ISO_SAME);
+    } else {
+        test_assert(worst >= ISO_CHANGED);
+    }
+
+    stbi_image_free(before);
+    stbi_image_free(after);
+    ecs_fini(world);
+}
+
+void SpaceIsolation_sees_own_props(void) {
+    // portals/space_isolation
+    /* The camera of a sees prop a and the floor of a; prop b and the floor of b, at the same
+     * place, neither show nor shadow the floor of a under the lamp of a. */
+    const char *others[] = { "prop_b", "floor_b", NULL };
+    const char *own[] = { "prop_a", NULL };
+    iso_expect(ISO_A, others, true);
+    iso_expect(ISO_A, own, false);
+}
+
+void SpaceIsolation_other_sees_own_props(void) {
+    // portals/space_isolation
+    /* The camera of b, at the same point, sees prop b and the floor of b and nothing of a. */
+    const char *others[] = { "prop_a", "floor_a", NULL };
+    const char *own[] = { "prop_b", NULL };
+    iso_expect(ISO_B, others, true);
+    iso_expect(ISO_B, own, false);
+}
+
+void SpaceIsolation_lamp_stays_in_space(void) {
+    // portals/space_isolation
+    /* The lamp of a lights the floor and prop of a but leaves prop b and the floor of b dark,
+     * though they share their place with what it lights. */
+    const char *lamp[] = { "lamp_a", NULL };
+    iso_expect(ISO_A, lamp, false);
+    iso_expect(ISO_B, lamp, true);
+}
+
+void SpaceIsolation_portal_opens_view(void) {
+    // portals/space_isolation
+    /* Through the gate the camera of a sees the far prop of b, lit by the lamp of b. */
+    const char *far[] = { "far_b", NULL };
+    iso_expect(ISO_GATE, far, false);
+}

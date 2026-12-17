@@ -111,6 +111,10 @@ typedef struct box_render_shadow_tile_t {
     bool render;            /**< The tile renders in this packet: it is new, moved or resized, or
                              *   its light or a caster within its range changed since it last
                              *   rendered; else the atlas keeps what it holds */
+    int32_t lit_first;      /**< First of its flags in the sunlit flags of the packet: per space
+                             *   of the portal index whether its light lights the space, whose
+                             *   casters alone it takes (box_render_portal_lights_lit) */
+    int32_t lit_count;      /**< Spaces of those flags, 0 to take the casters of every space */
 } box_render_shadow_tile_t;
 
 /** The shadow atlas of a scene in a packet: its tiles that render, once per packet before the

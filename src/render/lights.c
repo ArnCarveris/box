@@ -954,15 +954,18 @@ static void box_lights_remove(
 /** Write the space of every point and spot light the views of a portal-room scene are lit
  * with into the light.
  *
+ * @param world The world
  * @param l The state
  */
 static void box_lights_tag(
+    const ecs_world_t *world,
     box_render_lights_t *l)
 {
     int32_t i;
     for (i = 0; i < ecs_vec_count(&l->scenes); i ++) {
         box_light_scene_t *s = ecs_vec_get_t(&l->scenes, box_light_scene_t, i);
-        box_render_portal_lights_tag(l->portals, s->scene, &s->lists[BOX_LIGHTS_VIEW].lights);
+        box_render_portal_lights_tag(world, l->portals, s->scene,
+            &s->lists[BOX_LIGHTS_VIEW].lights, &s->lists[BOX_LIGHTS_VIEW].entities);
     }
 }
 
@@ -1116,8 +1119,8 @@ static void BoxRenderExtractLights(
     box_lights_atmos_unlit(l);
     box_lights_atmos_moonlight(l);
     box_lights_collect_ambient(world, l);
+    box_lights_tag(world, l);
     box_lights_shadows(world, l, p);
-    box_lights_tag(l);
     box_lights_send(l, p);
     box_lights_views(world, l, p);
     box_lights_atmos_status(it, l);
