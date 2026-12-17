@@ -491,6 +491,7 @@ template Structure : pcg.Region {
 const crown_inset = 0.24 + 0.065 * 1.42 + 0.33 * 0.24 * 1.5
 
 template RoofTrim : parent Structure {
+  prop cover: entity = 0
   const hip = round || form == RoofHip
   const stone = masonry
   const crowned = hip && !open && ((masonry && height >= 4.65) || gallery)
@@ -498,7 +499,6 @@ template RoofTrim : parent Structure {
   const f = finish[Finish]
   const eave = 0.24
   if !hip {
-    const cover = this.parent().lookup("roof")
     const strips = sag > 0 ? 10 : 1
     const span = (width + eave * 2) / strips
     for i in 0..strips {
@@ -535,7 +535,6 @@ template RoofTrim : parent Structure {
 
     }
   } else {
-    const cover = this.parent().lookup("roof")
     if !round {
       const margin = crowned ? (gallery ? 0 : -crown_inset) : eave
       const rx = width / 2 + margin
@@ -568,7 +567,7 @@ template RoofTrim : parent Structure {
       }
     }
     if !crowned {
-      const y = roof_height(this.parent().lookup("roof"), 0, depth / 2 + 0.22)
+      const y = roof_height(cover, 0, depth / 2 + 0.22)
       eaves {
         Position: {0, deck + y - 0.07, 0}
         Shell: {footprint: pcg.rect(width + 0.44, depth + 0.44), round: round, segments: 32, height: 0.1, thickness: 0.04}
@@ -1915,7 +1914,7 @@ template Gable : Structure {
         Tiles: {pattern: TilesShingle, color: f.roof, accent: f.accent, size: {tiles.tile_width, tiles.tile_height}, jitter: tiles.jitter,
           lift: 0.065, gap: 0.026, shade: 0.35, accent_chance: 0, base_shade: hip ? 0.74 : 0.72, seed: 47}
       }
-      RoofTrim trim()
+      RoofTrim trim(roof)
     }
     Shell: {footprint: footprint, round: round, segments: 32, height: height, roof: open || crowned ? 0 : roof}
     Rgb: paint(rendered ? f.wall : stone ? shade(f.trim, 0.81) : mix(f.frame, f.wall, 0.52))
