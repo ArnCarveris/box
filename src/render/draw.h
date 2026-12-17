@@ -619,6 +619,7 @@ typedef struct box_draw_record_stamp_t {
 /** A batch: the entities of its slots, their instance data and what the GPU still needs */
 typedef struct box_draw_batch_t {
     box_draw_key_t key;     /**< Key of the batch */
+    uint64_t caster_hash;
     bool alive;             /**< The batch is in use, else it is on the free list */
     int32_t next;           /**< Next batch with the same hash, -1 for none */
     int32_t page;           /**< Instance page of its run, -1 before it has one */

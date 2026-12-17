@@ -23,6 +23,7 @@
 #include "packet_texture_graph.h"
 #include "textures.h"
 #include "captures.h"
+#include "../types/hash.inl"
 #include <math.h>
 
 /** Most slots of one blended draw, so the ordered cull pass spreads a long run over jobs */
@@ -246,7 +247,7 @@ int32_t box_draws_batch_ensure(
     box_render_draws_t *d,
     const box_draw_key_t *key)
 {
-    uint64_t hash = box_hash_bytes(BOX_HASH_SEED, key, ECS_SIZEOF(box_draw_key_t));
+    uint64_t hash = box_xxh64(BOX_HASH_SEED, key, sizeof(*key));
     uint64_t *head = ecs_map_get(&d->lookup, hash);
     int32_t result = head ? (int32_t)*head - 1 : -1;
     uint32_t limit = box_draws_key_limit(d, key);
@@ -286,6 +287,13 @@ int32_t box_draws_batch_ensure(
 
     box_draws_batch_streams(b, from, &box_draws_key_store(d, key)->layout);
     b->key = *key;
+    b->caster_hash = hash;
+    if (key->placed) {
+        box_draw_key_t caster = *key;
+        caster.placed = false;
+        b->caster_hash = box_xxh64(BOX_HASH_SEED, &caster, sizeof(caster));
+    }
+
     b->alive = true;
     b->stamp.flags = 0;
     b->local_valid = false;
@@ -332,7 +340,7 @@ static void box_draws_batch_free(
     int32_t index)
 {
     box_draw_batch_t *b = box_draws_batch(d, index);
-    uint64_t hash = box_hash_bytes(BOX_HASH_SEED, &b->key, ECS_SIZEOF(box_draw_key_t));
+    uint64_t hash = box_xxh64(BOX_HASH_SEED, &b->key, sizeof(b->key));
     uint64_t *head = ecs_map_get(&d->lookup, hash);
     int32_t s, prev = -1, cur = head ? (int32_t)*head - 1 : -1;
     while (cur != -1 && cur != index) {
@@ -518,12 +526,10 @@ void box_draws_shadow_region(
     {
         region.change = (int8_t)change;
         if (change && !b->key.cutout && !region.dynamic) {
-            box_draw_key_t key = b->key;
-            key.placed = false;
-            region.caster = box_hash_bytes(box_hash_bytes(BOX_HASH_SEED, &key,
-                ECS_SIZEOF(box_draw_key_t)), transform, ECS_SIZEOF(box_render_transform_t));
-            region.caster = surface ? box_hash_bytes(region.caster, surface,
-                ECS_SIZEOF(box_render_surface_t)) : region.caster;
+            region.caster = box_xxh64(b->caster_hash, transform, sizeof(*transform));
+            if (surface) {
+                region.caster = box_xxh64(region.caster, surface, sizeof(*surface));
+            }
         }
 
         *ecs_vec_append_t(NULL, &d->shadow_regions, box_render_shadow_region_t) = region;
