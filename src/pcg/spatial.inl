@@ -759,6 +759,21 @@ float box_pcg_kind_distance(
     return best;
 }
 
+static const box_pcg_shape_t *pcg_clip_shape(box_pcg_eval_t *ev, ecs_entity_t e)
+{
+    pcg_model_cache_t *cache = pcg_model_cache(ev);
+    for (int i = 0; i < ecs_vec_count(&cache->clips); i++) {
+        const pcg_clip_t *clip = ecs_vec_get_t(&cache->clips, pcg_clip_t, i);
+        if (clip->entity == e) {
+            return &clip->shape;
+        }
+    }
+    pcg_clip_t *clip = ecs_vec_append_t(NULL, &cache->clips, pcg_clip_t);
+    clip->entity = e;
+    box_pcg_shape_init(ev->world, e, 0, &clip->shape);
+    return &clip->shape;
+}
+
 bool box_pcg_when_model(box_pcg_eval_t *ev, const box_pcg_when_t *when, float x, float z)
 {
     const PcgArea *a = ev->area ? ecs_get(ev->world, ev->area, PcgArea) : NULL;
@@ -784,25 +799,8 @@ bool box_pcg_when_model(box_pcg_eval_t *ev, const box_pcg_when_t *when, float x,
             }
         }
     }
-    if (when->within) {
-        pcg_model_cache_t *cache = pcg_model_cache(ev);
-        const box_pcg_shape_t *shape = NULL;
-        for (int i = 0; i < ecs_vec_count(&cache->clips); i++) {
-            const pcg_clip_t *clip = ecs_vec_get_t(&cache->clips, pcg_clip_t, i);
-            if (clip->entity == when->within) {
-                shape = &clip->shape;
-                break;
-            }
-        }
-        if (!shape) {
-            pcg_clip_t *clip = ecs_vec_append_t(NULL, &cache->clips, pcg_clip_t);
-            clip->entity = when->within;
-            box_pcg_shape_init(ev->world, clip->entity, 0, &clip->shape);
-            shape = &clip->shape;
-        }
-        if (box_pcg_shape_distance(shape, x, z) > 0) {
-            return false;
-        }
+    if (when->within && box_pcg_shape_distance(pcg_clip_shape(ev, when->within), x, z) > 0) {
+        return false;
     }
     if (when->check_water) {
         float d = box_pcg_eval_water(ev, (vec3){ x, 0, z }, NULL);
@@ -1006,7 +1004,7 @@ static void pcg_path_put(box_pcg_eval_t *ev,
     }
 }
 
-static void pcg_path_range(const box_pcg_eval_t *ev, const pcg_sections_t *sections,
+static void pcg_path_range(const double *bounds, const pcg_sections_t *sections,
     const PcgAlong *c, pcg_pose_t base, float step, int *begin, int *end)
 {
     const box_path_arc_t *arc = sections->arc;
@@ -1028,8 +1026,8 @@ static void pcg_path_range(const box_pcg_eval_t *ev, const pcg_sections_t *secti
             float z = base.z - sn * p[0] + cs * p[2];
             float r = reach + 0.001f + 32 * FLT_EPSILON *
                 (fabsf(base.x) + fabsf(base.z) + fabsf(p[0]) + fabsf(p[2]) + reach);
-            outside &= (x + r < ev->own[0]) | ((z + r < ev->own[1]) << 1) |
-                ((x - r > ev->own[2]) << 2) | ((z - r > ev->own[3]) << 3);
+            outside &= (x + r < bounds[0]) | ((z + r < bounds[1]) << 1) |
+                ((x - r > bounds[2]) << 2) | ((z - r > bounds[3]) << 3);
         }
         if (!outside) {
             if (last < 0) {
@@ -1060,6 +1058,24 @@ bool box_pcg_path_items(box_pcg_eval_t *ev, const box_pcg_prod_t *prod, const bo
     if (!c || !arc || !arc->valid || !arc->count || c->mode == AlongFit) {
         return false;
     }
+    double bounds[4];
+    memcpy(bounds, ev->own, sizeof(bounds));
+    if (prod->has_when && prod->when.within &&
+        !(ev->stage == BOX_PCG_REGIONS && box_pcg_when_deferred(prod))) {
+        const box_pcg_shape_t *mask = pcg_clip_shape(ev, prod->when.within);
+        if (!mask->valid) {
+            return true;
+        }
+        for (int i = 0; i < 2; i++) {
+            double pad = 0.001 + 32 * FLT_EPSILON *
+                (fabs(mask->bounds[i]) + fabs(mask->bounds[i + 2]));
+            bounds[i] = fmax(bounds[i], mask->bounds[i] - pad);
+            bounds[i + 2] = fmin(bounds[i + 2], mask->bounds[i + 2] + pad);
+            if (bounds[i] > bounds[i + 2]) {
+                return true;
+            }
+        }
+    }
     pcg_sections_t sections = pcg_sections(w, e, arc, type);
     pcg_pose_t base = pcg_pose(w, e);
     float spacing = c->spacing > 0 ? c->spacing : 1;
@@ -1071,7 +1087,7 @@ bool box_pcg_path_items(box_pcg_eval_t *ev, const box_pcg_prod_t *prod, const bo
     float step = arc->total / n;
     bool sides = c->offset.min || c->offset.max || c->caps;
     int begin = 0, end_index = n;
-    pcg_path_range(ev, &sections, c, base, step, &begin, &end_index);
+    pcg_path_range(bounds, &sections, c, base, step, &begin, &end_index);
     for (int i = begin; i <= end_index && i < BOX_PCG_MAX_CANDIDATES; i++) {
         if (i == n && (arc->closed || c->mode == AlongSpacing)) {
             break;

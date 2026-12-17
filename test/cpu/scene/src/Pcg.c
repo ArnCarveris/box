@@ -1943,3 +1943,39 @@ void Pcg_divide_long_rotated_path(void) {
     }
     ecs_fini(world);
 }
+
+void Pcg_divide_within_mask(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, "clip",
+        "using box.world\nusing box.geometry\nusing box.transform\n"
+        "template Band : pcg.Span {}\n"
+        "template Pillar : pcg.Socket {}\n"
+        "clip { Position: {-13, 0, 0}; box.terrain.Rectangle: {size: {8.2, 8}} }\n"
+        "pcg.Rule Repeat { pcg.Along: {mode: AlongDivide, spacing: 1,"
+        " items: [{Pillar, 0, 1}]}\n pcg.When: {within: clip}\n }\n"
+        "Band band(width: 1) {\n"
+        " Path3D: {start: {-80, 0, 0}, segments: [{kind: Line, end: {-40, 0, 0}},"
+        " {kind: Line, end: {0, 0, 0}}, {kind: Line, end: {40, 0, 0}},"
+        " {kind: Line, end: {80, 0, 0}}]}\n"
+        " pcg.Area: {rule: Repeat}\n}\n", NULL), 0);
+    for (int i = 0; i < 16; i ++) {
+        ecs_progress(world, 0);
+    }
+    ecs_entity_t pillar = ecs_lookup(world, "Pillar");
+    test_int(ecs_count_id(world, pillar), 9);
+    bool seen[9] = {0};
+    ecs_iter_t it = ecs_each_id(world, pillar);
+    while (ecs_each_next(&it)) {
+        for (int i = 0; i < it.count; i ++) {
+            const PcgSocket *socket = ecs_get_id(world, it.entities[i], pillar);
+            const Position *p = ecs_get(world, it.entities[i], Position);
+            int slot = socket->index - 63;
+            test_assert(slot >= 0 && slot < 9);
+            test_assert(!seen[slot]);
+            seen[slot] = true;
+            test_assert(fabs(p->x - (slot - 17)) < 0.001);
+        }
+    }
+    ecs_fini(world);
+}
