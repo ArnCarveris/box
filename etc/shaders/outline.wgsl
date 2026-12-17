@@ -17,16 +17,21 @@ struct Outline {
 
 @group(0) @binding(2) var tiles: texture_2d<f32>;
 
+@group(0) @binding(3) var mask_sampler: sampler;
+
 const tile_size = 16;
 
 @fragment fn fs_tiles(f: FullscreenOut) -> @location(0) f32 {
     let start = vec2i(f.pos.xy) * tile_size;
-    let end = min(start + vec2i(tile_size), vec2i(textureDimensions(mask)));
-    for (var y = start.y; y < end.y; y++) {
-        for (var x = start.x; x < end.x; x++) {
-            if (textureLoad(mask, vec2i(x, y), 0).r > 0.5) {
-                return 1.0;
-            }
+    let texel = 1.0 / vec2f(textureDimensions(mask));
+    for (var y = 1; y < tile_size; y += 2) {
+        var sum = 0.0;
+        for (var x = 1; x < tile_size; x += 2) {
+            let uv = vec2f(start + vec2i(x, y)) * texel;
+            sum += textureSampleLevel(mask, mask_sampler, uv, 0.0).r;
+        }
+        if (sum > 0.0) {
+            return 1.0;
         }
     }
     return 0.0;

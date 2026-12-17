@@ -79,8 +79,13 @@ void box_gpu_outline_init(
         box_gpu_entry_texture(2, WGPUShaderStage_Fragment,
             WGPUTextureSampleType_UnfilterableFloat, WGPUTextureViewDimension_2D)
     };
+    WGPUBindGroupLayoutEntry tile_entries[2] = {
+        box_gpu_entry_texture(1, WGPUShaderStage_Fragment,
+            WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
+        box_gpu_entry_sampler(3, WGPUShaderStage_Fragment, WGPUSamplerBindingType_Filtering)
+    };
     o->tiles_layout = box_gpu_bind_layout_create(gpu,
-        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 1, .entries = &entries[1] });
+        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 2, .entries = tile_entries });
     o->tiles_pipeline_layout = box_gpu_layout_get(gpu, &o->tiles_layout, 1);
     o->layout = box_gpu_bind_layout_create(gpu,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 3, .entries = entries });
@@ -481,8 +486,11 @@ void box_gpu_outline_record(
             .textureView = mask->view[BOX_OUTLINE_TILES]
         }
     };
+    WGPUBindGroupEntry tile_entries[2] = {
+        entries[1], { .binding = 3, .sampler = gpu->sampler }
+    };
     WGPUBindGroup tile_inputs = box_gpu_group_get(gpu, &mask->group[BOX_OUTLINE_TILES],
-        o->tiles_layout, &entries[1], 1);
+        o->tiles_layout, tile_entries, 2);
     box_gpu_fullscreen_pass(gpu, encoder, &(box_gpu_fullscreen_t){
         .view = mask->view[BOX_OUTLINE_TILES], .load = WGPULoadOp_Clear, .pipeline = tiles,
         .group = tile_inputs, .label = "outline tiles" });
