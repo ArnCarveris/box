@@ -14,6 +14,7 @@
 
 /** A tile of a class of an area */
 typedef struct box_pcg_tile_t {
+    int32_t stats[3];
     uint64_t key;              /**< Key in the tiles of the area */
     int32_t c;                 /**< Class */
     int32_t tx;                /**< Column */
@@ -60,9 +61,6 @@ typedef struct box_pcg_gpu_area_t {
     double velocity[2];        /**< Its velocity */
     bool focused;              /**< focus holds a position */
     int32_t jobs;              /**< Jobs that finished */
-    int32_t stats[3];          /**< Candidates, thinned and filtered of the jobs that finished
-                                *   last */
-    uint64_t stats_frame;      /**< Frame the jobs of stats finished in */
     ecs_vec_t fixed;           /**< box_pcg_fixed_t, the instances of the regions of its layout */
     ecs_vec_t scatters;        /**< box_pcg_scatter_t, the scatters of the regions of its layout */
     ecs_vec_t fixed_items;     /**< int32_t item of each fixed point */

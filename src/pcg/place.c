@@ -910,6 +910,9 @@ static void box_pcg_tiles_want(
         }
 
         status->chunks ++;
+        status->candidates += t->stats[0];
+        status->thinned += t->stats[1];
+        status->filtered += t->stats[2];
         status->waiting += !t->ready;
         status->pending += t->want != t->inputs || !t->inputs;
         if (t->ready && t->want != t->inputs && !t->running && pw->frame >= t->retry) {
@@ -1174,9 +1177,6 @@ bool box_pcg_place_update(
     box_pcg_tiles_trim(world, pw, a, p);
     box_pcg_tiles_show(world, a, p, status);
     status->evaluations = p->jobs;
-    status->candidates = p->stats[0];
-    status->thinned = p->stats[1];
-    status->filtered = p->stats[2];
     status->strata = p->program.strata;
 done:
     if (!result && p && p->active) {
@@ -1606,12 +1606,17 @@ static void box_pcg_job_done(
     uint32_t count)
 {
     box_pcg_area_t *a = box_pcg_area_find(pw, ref->area);
-    box_pcg_tile_t *t = a ? ecs_map_get_deref(&a->place->tiles, box_pcg_tile_t, ref->tile) : NULL;
+    box_pcg_tile_t *t = a && a->place ?
+        ecs_map_get_deref(&a->place->tiles, box_pcg_tile_t, ref->tile) : NULL;
     if (!t || t->running != ref->inputs) {
         goto done;
     }
 
     t->running = 0;
+    if (ref->inputs != t->want) {
+        goto done;
+    }
+
     if (!words || ref->base + BOX_PCG_COUNTER_WORDS > count) {
         t->retry = pw->frame + 2;
         goto done;
@@ -1668,14 +1673,9 @@ static void box_pcg_job_done(
     t->inputs = ref->inputs;
     pw->epoch ++;
     a->place->jobs ++;
-    if (a->place->stats_frame != pw->frame) {
-        ecs_os_memset_n(a->place->stats, 0, int32_t, 3);
-        a->place->stats_frame = pw->frame;
-    }
-
-    a->place->stats[0] += (int32_t)c[BOX_PCG_COUNT_CANDIDATES];
-    a->place->stats[1] += (int32_t)c[BOX_PCG_COUNT_THINNED];
-    a->place->stats[2] += (int32_t)c[BOX_PCG_COUNT_FILTERED];
+    t->stats[0] = (int32_t)c[BOX_PCG_COUNT_CANDIDATES];
+    t->stats[1] = (int32_t)c[BOX_PCG_COUNT_THINNED];
+    t->stats[2] = (int32_t)c[BOX_PCG_COUNT_FILTERED];
 done:
     return;
 }
