@@ -3125,6 +3125,35 @@ void Effects_chain_same_effect_twice_applies_twice(void) {
     ecs_fini(world);
 }
 
+void Effects_chain_reuses_resolve(void) {
+    ecs_entity_t camera, view;
+    const char *file = "chain_resolve.png";
+    ecs_world_t *world = vignette_world(&camera, &view, 64, 64, file);
+    Vignette value = vignette_defaults();
+    value.intensity = 0.7f;
+    value.radius = 0.4f;
+    value.smoothness = 0.3f;
+    ecs_entity_t vignette = vignette_effect(world, &value);
+    ecs_entity_t tonemap = ecs_new(world), aa = ecs_new(world);
+    ecs_add(world, tonemap, Tonemap);
+    ecs_add(world, aa, Smaa);
+    ecs_entity_t first[] = {tonemap, vignette, aa};
+    ecs_entity_t second[] = {vignette, tonemap};
+    unsigned char *a = vignette_frame(world, view, camera, first, 3, 64, 64, file);
+    box_render_gpu_stats_t before, after;
+    test_bool(box_render_gpu_stats(world, &before), true);
+    unsigned char *b = vignette_frame(world, view, camera, second, 2, 64, 64, file);
+    test_bool(box_render_gpu_stats(world, &after), true);
+    test_int(after.count.pipelines, before.count.pipelines);
+    test_int(after.count.compiles, before.count.compiles);
+    test_int(after.count.errors, 0);
+    test_assert(vignette_diff(a, b, 64 * 64) > 1);
+    test_assert(abs(vignette_px(a, 64, 32, 32)[0] - vignette_px(b, 64, 32, 32)[0]) <= 2);
+    ecs_os_free(b);
+    ecs_os_free(a);
+    ecs_fini(world);
+}
+
 void Effects_chain_pointwise_effects_one_pass(void) {
     // lighting/effects
     ecs_entity_t camera, view;

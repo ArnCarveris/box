@@ -133,7 +133,6 @@ typedef struct box_gpu_fx_pipeline_t {
     const char *entry;              /**< Fragment entry point */
     WGPUTextureFormat format;       /**< Format of the output */
     box_gpu_fx_blend_t blend;       /**< How the output is written */
-    uint32_t steps;                 /**< Steps of a resolve pass, its override constant */
     box_gpu_render_stage_t stage;   /**< The pipeline */
 } box_gpu_fx_pipeline_t;
 
@@ -200,13 +199,6 @@ typedef struct box_gpu_fx_target_t {
                                      *   of the chains of its views */
 } box_gpu_fx_target_t;
 
-/** The compute pipelines of the entry points that apply the steps of a chain before them, for
- * one set of steps: the steps are pipeline constants (step0 to step7 of post.wgsl) */
-typedef struct box_gpu_fx_specialized_t {
-    uint32_t steps;                 /**< The steps, 4 bits each, the first in the lowest bits */
-    box_gpu_compute_set_t measure;  /**< The luminance histogram of an exposure */
-} box_gpu_fx_specialized_t;
-
 struct box_gpu_effects_t {
     box_gpu_fx_layout_t layouts[BOX_GPU_FX_LAYOUTS]; /**< Bindings of the passes of each
                                      *   effect shader */
@@ -223,7 +215,6 @@ struct box_gpu_effects_t {
     WGPUBindGroupLayout smaa_layout; /**< Bindings of the SMAA weights compute pass */
     WGPUPipelineLayout smaa_pipeline_layout; /**< Pipeline layout of the SMAA weights */
     box_gpu_compute_set_t smaa;     /**< Pipeline of the SMAA weights */
-    ecs_vec_t specialized;          /**< box_gpu_fx_specialized_t, by the steps they apply */
     WGPUTextureView placeholder_view; /**< Image bound where a pass reads no second image */
     WGPUTextureView placeholder_3d_view; /**< Volume a tone map without the Tony McMapface
                                      *   LUT binds */
@@ -258,7 +249,10 @@ typedef struct box_gpu_vignette_uniforms_t {
 
 /** Uniforms of the steps of a resolve pass, matching Post in etc/shaders/include/post.wgsl */
 typedef struct box_gpu_post_uniforms_t {
-    float bloom[4];                 /**< Blend of the first mip of a BOX_GPU_POST_BLOOM step */
+    float bloom;
+    uint32_t steps;
+    uint32_t measure_steps;
+    uint32_t pad;
     box_gpu_grading_uniforms_t grading; /**< The grading of a BOX_GPU_POST_GRADING step */
     box_gpu_vignette_uniforms_t vignette; /**< The vignette of a BOX_GPU_POST_VIGNETTE step */
 } box_gpu_post_uniforms_t;
@@ -267,7 +261,6 @@ typedef struct box_gpu_post_uniforms_t {
  * the image: at most one step of each kind, so a step of a kind it holds resolves it first */
 typedef struct box_gpu_fx_program_t {
     box_gpu_post_uniforms_t u;      /**< Uniforms of the steps */
-    uint32_t steps;                 /**< The steps, 4 bits each, the first in the lowest bits */
     int32_t count;                  /**< Steps */
     uint32_t kinds;                 /**< Bit 1 << box_gpu_post_step_t of each step, both tone
                                      *   maps at the bit of BOX_GPU_POST_PBR_NEUTRAL */

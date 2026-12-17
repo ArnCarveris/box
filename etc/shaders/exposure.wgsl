@@ -44,7 +44,7 @@ fn histogram_main(
     if (pixel.x < size.x && pixel.y < size.y) {
         let center = vec2f(pixel) + 0.5;
         let c = post_apply(textureLoad(input_texture, vec2i(pixel), 0), center,
-            center / vec2f(size));
+            center / vec2f(size), post.measure_steps);
         if (c.a > 0.0) {
             let luma = luminance(max(c.rgb, vec3f(0.0)));
             var bin = 0u;

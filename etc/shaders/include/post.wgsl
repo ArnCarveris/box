@@ -3,10 +3,6 @@
 // The resolve pass (resolve.wgsl) applies them to its image in one pass; an auto exposure that
 // reads the image as of its place in the chain applies the steps before it to what it reads
 // (exposure.wgsl).
-//
-// The steps are pipeline constants, one code per step and 0 past the last, so a pipeline holds
-// the code of its own steps alone. Their bindings are 16 to 21 of group 0, after those of the
-// shader that includes them; a step that does not run binds a placeholder.
 #pragma once
 #include "math.wgsl"
 #include "color.wgsl"
@@ -15,8 +11,9 @@
 #include "exposure.wgsl"
 
 struct Post {
-    // x: blend of the first mip of the bloom, y, z, w: unused
-    bloom: vec4f,
+    bloom: f32,
+    steps: u32,
+    measure_steps: u32,
     grading: Grading,
     vignette: Vignette,
 };
@@ -27,15 +24,6 @@ const POST_PBR_NEUTRAL: u32 = 3u;
 const POST_TONY: u32 = 4u;
 const POST_GRADING: u32 = 5u;
 const POST_VIGNETTE: u32 = 6u;
-
-override step0: u32 = 0u;
-override step1: u32 = 0u;
-override step2: u32 = 0u;
-override step3: u32 = 0u;
-override step4: u32 = 0u;
-override step5: u32 = 0u;
-override step6: u32 = 0u;
-override step7: u32 = 0u;
 
 @group(0) @binding(16) var<uniform> post: Post;
 // Linear clamp sampler of the bloom, the LUTs of the tone map and the grading
@@ -102,50 +90,43 @@ fn bspline(t: texture_2d<f32>, uv: vec2f) -> vec3f {
     return sum;
 }
 
-// A color after one step: a code of 0 or past the last step leaves it as it is.
-fn post_step(color: vec4f, pixel: vec2f, uv: vec2f, step: u32) -> vec4f {
-    var c = color;
-    switch (step) {
-        case POST_BLOOM: {
-            c = vec4f(c.rgb + bspline(post_glow, uv) * post.bloom.x, c.a);
-        }
-        case POST_EXPOSURE: {
-            c = vec4f(max(c.rgb, vec3f(0.0)) * post_exposure.scale, c.a);
-        }
-        case POST_PBR_NEUTRAL: {
-            c = vec4f(pbr_neutral(max(c.rgb, vec3f(0.0))), c.a);
-        }
-        case POST_TONY: {
-            c = vec4f(tony_mc_mapface(max(c.rgb, vec3f(0.0)), pixel), c.a);
-        }
-        case POST_GRADING: {
-            c = vec4f(grade(post.grading, c.rgb), c.a);
-        }
-        case POST_VIGNETTE: {
-            c = vec4f(vignette_apply(post.vignette, c.rgb, uv), c.a);
-        }
-        default: {
-        }
-    }
-
-    return c;
-}
-
 // A color of the image at a pixel, its center and uv, after the steps. Without steps the color
 // is copied, its negative channels clamped to 0 as a tone map clamps them.
-fn post_apply(color: vec4f, pixel: vec2f, uv: vec2f) -> vec4f {
-    var c = color;
-    if (step0 == 0u) {
-        c = vec4f(max(c.rgb, vec3f(0.0)), c.a);
+fn post_apply(color: vec4f, pixel: vec2f, uv: vec2f, steps: u32) -> vec4f {
+    if (steps == 0u) {
+        return vec4f(max(color.rgb, vec3f(0.0)), color.a);
     }
-
-    c = post_step(c, pixel, uv, step0);
-    c = post_step(c, pixel, uv, step1);
-    c = post_step(c, pixel, uv, step2);
-    c = post_step(c, pixel, uv, step3);
-    c = post_step(c, pixel, uv, step4);
-    c = post_step(c, pixel, uv, step5);
-    c = post_step(c, pixel, uv, step6);
-    c = post_step(c, pixel, uv, step7);
-    return c;
+    var c = color.rgb;
+    var remaining = steps;
+    while (remaining != 0u) {
+        let start = remaining;
+        if ((remaining & 15u) == POST_BLOOM) {
+            c = c + bspline(post_glow, uv) * post.bloom;
+            remaining >>= 4u;
+        }
+        if ((remaining & 15u) == POST_EXPOSURE) {
+            c = max(c, vec3f(0.0)) * post_exposure.scale;
+            remaining >>= 4u;
+        }
+        if ((remaining & 15u) == POST_PBR_NEUTRAL) {
+            c = pbr_neutral(max(c, vec3f(0.0)));
+            remaining >>= 4u;
+        }
+        if ((remaining & 15u) == POST_TONY) {
+            c = tony_mc_mapface(max(c, vec3f(0.0)), pixel);
+            remaining >>= 4u;
+        }
+        if ((remaining & 15u) == POST_GRADING) {
+            c = grade(post.grading, c);
+            remaining >>= 4u;
+        }
+        if ((remaining & 15u) == POST_VIGNETTE) {
+            c = vignette_apply(post.vignette, c, uv);
+            remaining >>= 4u;
+        }
+        if (remaining == start) {
+            break;
+        }
+    }
+    return vec4f(c, color.a);
 }

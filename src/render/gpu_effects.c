@@ -377,7 +377,6 @@ void box_gpu_effects_init(
     fx->unit_exposure = box_gpu_fx_buffer(gpu, sizeof(unit), WGPUBufferUsage_Storage);
     box_gpu_queue_write_buffer(gpu->queue, fx->unit_exposure, 0, unit, sizeof(unit));
     ecs_vec_init_t(NULL, &fx->pipelines, box_gpu_fx_pipeline_t, 0);
-    ecs_vec_init_t(NULL, &fx->specialized, box_gpu_fx_specialized_t, 0);
     gpu->effects = fx;
 }
 
@@ -507,13 +506,6 @@ static void box_gpu_fx_pipelines_free(
     box_gpu_compute_set_release(&fx->measure);
     box_gpu_compute_set_release(&fx->bloom);
     box_gpu_compute_set_release(&fx->smaa);
-    for (i = 0; i < ecs_vec_count(&fx->specialized); i ++) {
-        box_gpu_fx_specialized_t *sp = ecs_vec_get_t(&fx->specialized,
-            box_gpu_fx_specialized_t, i);
-        box_gpu_compute_set_release(&sp->measure);
-    }
-
-    ecs_vec_fini_t(NULL, &fx->specialized, box_gpu_fx_specialized_t);
 }
 
 void box_gpu_effects_fini(
@@ -550,69 +542,18 @@ done:
     return;
 }
 
-/** Fill the override constants of a set of steps: step0 to step7 of post.wgsl.
- *
- * @param steps The steps, 4 bits each, the first in the lowest bits
- * @param out Receives BOX_GPU_POST_STEPS constants
- */
-static void box_gpu_fx_constants(
-    uint32_t steps,
-    WGPUConstantEntry *out)
-{
-    static const char *keys[BOX_GPU_POST_STEPS] = {
-        "step0", "step1", "step2", "step3", "step4", "step5", "step6", "step7"
-    };
-    int32_t i;
-    for (i = 0; i < BOX_GPU_POST_STEPS; i ++) {
-        out[i] = (WGPUConstantEntry){
-            .key = { .data = keys[i], .length = WGPU_STRLEN },
-            .value = (double)((steps >> (4 * i)) & 15u)
-        };
-    }
-}
-
-/** Get the compute pipelines of the entry points that apply a set of steps, created the first
- * time a chain applies it.
- *
- * @param gpu The backend
- * @param steps The steps
- * @return The pipelines
- */
-static box_gpu_fx_specialized_t* box_gpu_fx_specialized(
-    box_gpu_t *gpu,
-    uint32_t steps)
-{
-    box_gpu_effects_t *fx = gpu->effects;
-    box_gpu_fx_specialized_t *result = NULL;
-    int32_t i;
-    for (i = 0; i < ecs_vec_count(&fx->specialized); i ++) {
-        result = ecs_vec_get_t(&fx->specialized, box_gpu_fx_specialized_t, i);
-        if (result->steps == steps) {
-            goto done;
-        }
-    }
-
-    result = ecs_vec_append_t(NULL, &fx->specialized, box_gpu_fx_specialized_t);
-    ecs_os_memset_t(result, 0, box_gpu_fx_specialized_t);
-    result->steps = steps;
-done:
-    return result;
-}
-
 /** Get the pipeline of an effect entry point, created on first use and again when its shader
  * was recompiled, keeping the previous one until then, with the layout of its shader.
  *
  * @param gpu The backend
  * @param pass The pass
  * @param layout Pipeline layout of the pass
- * @param steps The steps of a resolve pass, 0 for another pass
  * @return The pipeline, NULL while the shader has no module
  */
 static WGPURenderPipeline box_gpu_fx_pipeline(
     box_gpu_t *gpu,
     const box_gpu_fx_pass_t *pass,
-    WGPUPipelineLayout layout,
-    uint32_t steps)
+    WGPUPipelineLayout layout)
 {
     box_gpu_effects_t *fx = gpu->effects;
     box_gpu_fx_pipeline_t *found = NULL;
@@ -620,7 +561,7 @@ static WGPURenderPipeline box_gpu_fx_pipeline(
     for (i = 0; i < ecs_vec_count(&fx->pipelines); i ++) {
         box_gpu_fx_pipeline_t *p = ecs_vec_get_t(&fx->pipelines, box_gpu_fx_pipeline_t, i);
         if (p->shader == pass->shader && p->format == pass->format &&
-            p->blend == pass->blend && p->steps == steps &&
+            p->blend == pass->blend &&
             (p->vertex == pass->vertex || (p->vertex && pass->vertex &&
                 !strcmp(p->vertex, pass->vertex))) && !strcmp(p->entry, pass->entry))
         {
@@ -637,14 +578,11 @@ static WGPURenderPipeline box_gpu_fx_pipeline(
         found->entry = pass->entry;
         found->format = pass->format;
         found->blend = pass->blend;
-        found->steps = steps;
     }
 
     WGPUBlendState over_rgb = box_gpu_blend_over;
     over_rgb.alpha.srcFactor = WGPUBlendFactor_Zero;
     over_rgb.alpha.dstFactor = WGPUBlendFactor_One;
-    WGPUConstantEntry constants[BOX_GPU_POST_STEPS];
-    box_gpu_fx_constants(steps, constants);
 
     return box_gpu_render_stage(gpu, &found->stage, &(box_gpu_pass_desc_t){
         .shader = pass->shader,
@@ -653,9 +591,7 @@ static WGPURenderPipeline box_gpu_fx_pipeline(
         .fragment = pass->entry,
         .format = pass->format,
         .blend = pass->blend == BOX_GPU_FX_OVER ? &box_gpu_blend_over
-            : pass->blend == BOX_GPU_FX_OVER_RGB ? &over_rgb : NULL,
-        .constants = pass->shader == BOX_RENDER_SHADER_RESOLVE ? constants : NULL,
-        .constant_count = pass->shader == BOX_RENDER_SHADER_RESOLVE ? BOX_GPU_POST_STEPS : 0
+            : pass->blend == BOX_GPU_FX_OVER_RGB ? &over_rgb : NULL
     });
 }
 
@@ -693,8 +629,8 @@ bool box_gpu_fx_draw(
     box_gpu_effects_t *fx = gpu->effects;
     const box_gpu_fx_layout_t *l = box_gpu_fx_layout(fx, pass->shader);
     WGPURenderPipeline pipeline[2] = {
-        box_gpu_fx_pipeline(gpu, pass, l->pipeline_layout, 0),
-        pass->overlay ? box_gpu_fx_pipeline(gpu, pass->overlay, l->pipeline_layout, 0) : NULL
+        box_gpu_fx_pipeline(gpu, pass, l->pipeline_layout),
+        pass->overlay ? box_gpu_fx_pipeline(gpu, pass->overlay, l->pipeline_layout) : NULL
     };
     bool ready = pipeline[0] && (!pass->overlay || pipeline[1]);
     uint32_t count = 3, i;
@@ -800,7 +736,7 @@ void box_gpu_fx_step_add(
 {
     ecs_assert(p->count < BOX_GPU_POST_STEPS, ECS_INTERNAL_ERROR, NULL);
     ecs_assert(!(p->kinds & box_gpu_fx_step_kind(step)), ECS_INTERNAL_ERROR, NULL);
-    p->steps |= (uint32_t)step << (4 * p->count);
+    p->u.steps |= (uint32_t)step << (4 * p->count);
     p->kinds |= box_gpu_fx_step_kind(step);
     p->count ++;
 }
@@ -869,8 +805,15 @@ static bool box_gpu_fx_resolve(
         .format = ctx->format,
         .blend = ctx->blend
     };
-    WGPURenderPipeline pipeline = box_gpu_fx_pipeline(gpu, &pass, fx->resolve_pipeline_layout,
-        p->steps);
+    WGPURenderPipeline pipeline = box_gpu_fx_pipeline(gpu, &pass, fx->resolve_pipeline_layout);
+    box_gpu_fx_blend_t target = ctx->v->clear.enabled ? BOX_GPU_FX_REPLACE : BOX_GPU_FX_OVER;
+    if (pass.format != ctx->t->format || pass.blend != target) {
+        box_gpu_fx_pass_t last = pass;
+        last.format = ctx->t->format;
+        last.blend = target;
+        box_gpu_fx_pipeline(gpu, &last, fx->resolve_pipeline_layout);
+    }
+
     WGPUBindGroupEntry entries[1 + BOX_GPU_FX_POST_BINDINGS] = {
         { .binding = 0, .textureView = ctx->input }
     };
@@ -892,34 +835,18 @@ static bool box_gpu_fx_resolve(
  * the previous ones stay until the new ones exist.
  *
  * @param gpu The backend
- * @param steps The steps of the chain the histogram applies
- * @param out Receives the pipelines that apply the steps
  * @return Whether both pipelines exist
  */
 static bool box_gpu_fx_measure_pipelines(
-    box_gpu_t *gpu,
-    uint32_t steps,
-    box_gpu_fx_specialized_t **out)
+    box_gpu_t *gpu)
 {
     box_gpu_effects_t *fx = gpu->effects;
-    WGPUConstantEntry constants[BOX_GPU_POST_STEPS];
-    box_gpu_fx_constants(steps, constants);
-    box_gpu_compute_entry_t histogram = {
-        .layout = fx->measure_pipeline_layout,
-        .entry = "histogram_main",
-        .constants = constants,
-        .constant_count = BOX_GPU_POST_STEPS
+    box_gpu_compute_entry_t entries[2] = {
+        { .layout = fx->measure_pipeline_layout, .entry = "histogram_main" },
+        { .layout = fx->measure_pipeline_layout, .entry = "adapt_main" }
     };
-    box_gpu_compute_entry_t adapt = {
-        .layout = fx->measure_pipeline_layout,
-        .entry = "adapt_main"
-    };
-    *out = box_gpu_fx_specialized(gpu, steps);
-    bool result = box_gpu_compute_set_update(gpu, &(*out)->measure, BOX_RENDER_SHADER_EXPOSURE,
-        &histogram, 1);
 
-    return box_gpu_compute_set_update(gpu, &fx->measure, BOX_RENDER_SHADER_EXPOSURE, &adapt, 1) &&
-        result;
+    return box_gpu_compute_set_update(gpu, &fx->measure, BOX_RENDER_SHADER_EXPOSURE, entries, 2);
 }
 
 /** Fill the uniforms of the exposure passes from resolved settings.
@@ -966,9 +893,8 @@ static WGPUBuffer box_gpu_fx_measure(
 {
     box_gpu_effects_t *fx = gpu->effects;
     box_gpu_measure_uniforms_t u;
-    box_gpu_fx_specialized_t *sp = NULL;
     WGPUBuffer result = NULL;
-    if (!box_gpu_fx_measure_pipelines(gpu, ctx->program->steps, &sp)) {
+    if (!box_gpu_fx_measure_pipelines(gpu)) {
         goto done;
     }
 
@@ -984,6 +910,7 @@ static WGPUBuffer box_gpu_fx_measure(
         stride *= 2;
     }
 
+    ctx->program->u.measure_steps = ctx->program->u.steps;
     box_gpu_fx_measure_settings(&e->auto_exposure, ctx->packet->delta, &u);
     u.frame[2] = (float)stride;
     box_gpu_fx_uniforms(gpu, s, &u, sizeof(u));
@@ -1001,11 +928,11 @@ static WGPUBuffer box_gpu_fx_measure(
     h = (h + stride - 1) / stride;
     WGPUComputePassEncoder cp = box_gpu_compute_pass(gpu, ctx->encoder, NULL, "auto exposure");
     box_gpu_compute_bind_group(cp, 0, group, 0, NULL);
-    box_gpu_compute_bind_pipeline(cp, box_gpu_compute_set_pipeline(&sp->measure, 0));
+    box_gpu_compute_bind_pipeline(cp, box_gpu_compute_set_pipeline(&fx->measure, 0));
     box_gpu_compute_dispatch(cp,
         (w + BOX_GPU_EXPOSURE_GROUP - 1) / BOX_GPU_EXPOSURE_GROUP,
         (h + BOX_GPU_EXPOSURE_GROUP - 1) / BOX_GPU_EXPOSURE_GROUP, 1);
-    box_gpu_compute_bind_pipeline(cp, box_gpu_compute_set_pipeline(&fx->measure, 0));
+    box_gpu_compute_bind_pipeline(cp, box_gpu_compute_set_pipeline(&fx->measure, 1));
     box_gpu_compute_dispatch(cp, 1, 1, 1);
     box_gpu_compute_pass_end(cp);
     result = s->exposure;
@@ -1463,7 +1390,7 @@ static void box_gpu_fx_bloom(
     ctx->program->glow = temporal
         ? box_gpu_fx_bloom_history(gpu, ctx, s, &desc, &h, first)
         : first;
-    ctx->program->u.bloom[0] = u.params[1];
+    ctx->program->u.bloom = u.params[1];
     box_gpu_fx_step_add(ctx->program, BOX_GPU_POST_BLOOM);
 done:
     return;
