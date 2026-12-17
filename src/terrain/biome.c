@@ -348,29 +348,61 @@ static void box_terrain_biome_lower(
     const BiomeLayer *layers,
     int32_t count)
 {
-    int32_t i;
-    if (p->lowered && ecs_is_alive(world, p->lowered)) {
-        ecs_delete(world, p->lowered);
-    }
-
-    p->lowered = ecs_new_w_pair(world, EcsChildOf, p->container);
-    box_terrain_lowering_t l = { .world = world, .parent = p->lowered, .height = height };
-    ecs_entity_t nodes[BOX_TERRAIN_BIOME_LAYERS] = {0};
-    float values[BOX_TERRAIN_BIOME_LAYERS] = {0};
-    for (i = 0; i < count; i ++) {
-        nodes[i] = box_terrain_lower_layer(&l, &layers[i], &values[i]);
+    if (!p->lowered || !ecs_is_alive(world, p->lowered)) {
+        p->lowered = ecs_new_w_pair(world, EcsChildOf, p->container);
+        ecs_os_memset_n(p->groups, 0, ecs_entity_t, BOX_TERRAIN_RULES);
     }
 
     p->rules = (count + 3) / 4;
-    for (i = 0; i < p->rules; i ++) {
+    for (int32_t i = 0; i < BOX_TERRAIN_RULES; i ++) {
+        bool exists = p->groups[i] && ecs_is_alive(world, p->groups[i]);
+        if (i >= p->rules) {
+            if (exists) {
+                ecs_delete(world, p->groups[i]);
+                p->groups[i] = 0;
+            }
+
+            continue;
+        }
+
+        BiomeLayer input[4] = {0};
+        int32_t n = count - 4 * i < 4 ? count - 4 * i : 4;
+        bool heights = false;
+        for (int32_t j = 0; j < n; j ++) {
+            input[j] = layers[4 * i + j];
+            input[j].material = 0;
+            input[j].blend = BlendOver;
+            heights |= box_terrain_range_set(&input[j].slope) ||
+                box_terrain_range_set(&input[j].height) ||
+                box_terrain_range_set(&input[j].curvature);
+        }
+
+        uint64_t key = box_terrain_biome_hash(heights ? height : 0, input, n);
+        if (exists && key == p->rule_hashes[i] && ecs_is_alive(world, p->outputs[i])) {
+            continue;
+        }
+
+        if (exists) {
+            ecs_delete(world, p->groups[i]);
+        }
+
+        p->groups[i] = ecs_new_w_pair(world, EcsChildOf, p->lowered);
+        p->rule_hashes[i] = key;
+        box_terrain_lowering_t l = { .world = world, .parent = p->groups[i], .height = height };
+        ecs_entity_t nodes[4] = {0};
+        float values[4] = {0};
+        for (int32_t j = 0; j < n; j ++) {
+            nodes[j] = box_terrain_lower_layer(&l, &input[j], &values[j]);
+        }
+
         if (!p->outputs[i] || !ecs_is_alive(world, p->outputs[i])) {
             p->outputs[i] = ecs_new_w_pair(world, EcsChildOf, p->container);
         }
 
         ecs_set(world, p->outputs[i], TexCombine, {
-            .r = nodes[4 * i], .g = nodes[4 * i + 1], .b = nodes[4 * i + 2],
-            .a = nodes[4 * i + 3], .r_value = values[4 * i], .g_value = values[4 * i + 1],
-            .b_value = values[4 * i + 2], .a_value = values[4 * i + 3] });
+            .r = nodes[0], .g = nodes[1], .b = nodes[2], .a = nodes[3],
+            .r_value = values[0], .g_value = values[1], .b_value = values[2],
+            .a_value = values[3] });
     }
 }
 

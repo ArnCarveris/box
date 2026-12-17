@@ -454,3 +454,43 @@ void TerrainArea_remove_with_queued_edits(void) {
     ecs_fini(world);
     box_render_null_free(null);
 }
+
+void TerrainArea_independent_rules(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Position, {0, 10, 0});
+    ecs_add_id(world, camera, WorldFocus);
+    ecs_entity_t flat = ecs_new(world), biome = ecs_new(world), land = ecs_new(world);
+    ecs_set(world, flat, TexConstant, {0});
+    ecs_entity_t m = ecs_new(world);
+    ecs_set(world, m, TerrainMaterial, {.size = 2});
+    Biome *b = ecs_ensure(world, biome, Biome);
+    for (int i = 0; i < 5; i ++) {
+        *ecs_vec_append_t(NULL, &b->layers, BiomeLayer) = (BiomeLayer){
+            .material = m, .noise = {.scale = 4, .seed = i + 1} };
+    }
+    ecs_modified(world, biome, Biome);
+    ecs_set(world, land, Terrain, {.height = flat, .biome = biome, .tile_size = 32,
+        .resolution = 65, .levels = 1, .lod_distance = 48});
+    ecs_progress(world, 0);
+    const TerrainPalette *p = ecs_get(world, land, TerrainPalette);
+    test_assert(p != NULL);
+    test_int(p->rules, 2);
+    ecs_entity_t first = p->groups[0], second = p->groups[1];
+    ecs_entity_t noise = ecs_get(world, p->outputs[0], TexCombine)->r;
+    b = ecs_get_mut(world, biome, Biome);
+    ecs_vec_get_t(&b->layers, BiomeLayer, 4)->noise.seed ++;
+    ecs_modified(world, biome, Biome);
+    ecs_progress(world, 0);
+    p = ecs_get(world, land, TerrainPalette);
+    test_assert(p->groups[0] == first);
+    test_assert(p->groups[1] != second);
+    test_assert(!ecs_is_alive(world, second));
+    test_assert(ecs_is_alive(world, noise));
+    test_assert(ecs_get(world, p->outputs[0], TexCombine)->r == noise);
+    ecs_fini(world);
+}

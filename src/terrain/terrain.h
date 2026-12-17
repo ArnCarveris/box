@@ -165,6 +165,8 @@ typedef struct TerrainPalette {
     ecs_entity_t container; /**< Parent of the nodes, in the scene of the terrain */
     ecs_entity_t lowered;   /**< Parent of the nodes of the layers, made again when they
                              *   change */
+    uint64_t rule_hashes[BOX_TERRAIN_RULES];
+    ecs_entity_t groups[BOX_TERRAIN_RULES];
     ecs_entity_t outputs[BOX_TERRAIN_RULES]; /**< Vector node of the weights of four layers
                              *   each, kept while the palette exists */
     uint32_t ops[BOX_TERRAIN_BIOME_LAYERS]; /**< The stack: an op per layer (box_terrain_op) */

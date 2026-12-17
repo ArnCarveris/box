@@ -356,6 +356,7 @@
             {
                 "id": "TerrainArea",
                 "testcases": [
+                    "independent_rules",
                     "stack_order",
                     "dirty_rects",
                     "remove_with_queued_edits",
