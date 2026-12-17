@@ -143,3 +143,20 @@ fn box_tex_noise(p: array<vec4u, 4>, i: array<vec4f, 4>, coords: vec4f, window: 
     }
     return r;
 }
+
+fn box_tex_noise_weight(p: array<vec4u, 4>, i: array<vec4f, 4>, coords: vec4f, window: u32)
+    -> vec4f {
+    var weight = i[0].x;
+    if (p[1].y != 0u) {
+        let config = array<vec4u, 4>(
+            vec4u(p[0].x, p[1].y, bitcast<u32>(2.0), bitcast<u32>(0.5)),
+            vec4u(p[0].y, 0u, bitcast<u32>(1.0), 1u), vec4u(0u), vec4u(0u));
+        let n = box_tex_noise_fractal(config, box_texgraph_hash(p[0].y), coords, 0.0, window);
+        let edges = bitcast<vec2f>(p[0].zw);
+        let d = edges.y - edges.x;
+        let t = clamp((n - edges.x) / select(d, 1.0, d == 0.0), 0.0, 1.0);
+        let s = t * t * (3.0 - 2.0 * t);
+        weight *= select(s, select(0.0, 1.0, n >= edges.x), d == 0.0);
+    }
+    return vec4f(weight * bitcast<f32>(p[1].x));
+}

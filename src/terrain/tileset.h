@@ -305,13 +305,13 @@ bool box_terrain_range_set(
  *
  * @param l The lowering
  * @param layer The layer
- * @param constant Receives the weight of a layer without a node
- * @return The node of the weight, 0 for the constant
  */
 ecs_entity_t box_terrain_lower_layer(
     box_terrain_lowering_t *l,
-    const BiomeLayer *layer,
-    float *constant);
+    const BiomeLayer *layer);
+
+void box_terrain_weight_node_kind(
+    ecs_world_t *world);
 
 /** Hash what the nodes of a biome are lowered from: the height node and every field of the
  * layers drawn (biome.c).

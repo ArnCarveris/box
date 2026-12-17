@@ -965,3 +965,61 @@ void TerrainBiome_packed_lane_groups(void) {
     }
     ecs_fini(world);
 }
+
+void TerrainBiome_noise_parameters(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    ecs_entity_t capture = ecs_entity(world, { .name = "capture" });
+    ecs_set(world, capture, Surface, {.width = 128, .height = 96, .resolution_scale = 1});
+    char *path = box_app_locate("test/assets/terrain/biome.flecs");
+    test_assert(path != NULL);
+    test_int(ecs_script_run_file(world, path), 0);
+    ecs_os_free(path);
+    ecs_entity_t land = ecs_lookup(world, "terrain_biome.land");
+    ecs_entity_t biome = ecs_get(world, land, Terrain)->biome;
+    box_render_gpu_stats_t initial = {0};
+    for (int k = 0; k < 3; k ++) {
+        Biome *b = ecs_get_mut(world, biome, Biome);
+        BiomeLayer *layer = ecs_vec_get_t(&b->layers, BiomeLayer, 1);
+        layer->noise = (BiomeNoise){.scale = k == 1 ? 12 : 0, .threshold = 2, .seed = k};
+        layer->amount = k == 1 ? 0.75f : 1.0f;
+        ecs_modified(world, biome, Biome);
+        for (int i = 0; i < 90; i ++) {
+            ecs_progress(world, 1.0f / 60.0f);
+            box_render_sync(world);
+        }
+        ecs_set(world, capture, Surface, {.width = 128, .height = 96, .resolution_scale = 1,
+            .write_to_file = "biome_noise.png"});
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+        box_render_gpu_stats_t stats;
+        test_assert(box_render_gpu_stats(world, &stats));
+        test_int(stats.count.errors, 0);
+        if (k == 0) {
+            initial = stats;
+        } else {
+            test_int(stats.count.compiles, initial.count.compiles);
+            test_int(stats.count.pipelines, initial.count.pipelines);
+        }
+        path = flecs_asprintf("%s/biome_noise.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
+        int w, h, n;
+        unsigned char *px = stbi_load(path, &w, &h, &n, 4);
+        ecs_os_free(path);
+        test_assert(px != NULL);
+        test_int(w, 128);
+        test_int(h, 96);
+        int warm = 0;
+        for (int x = 32; x <= 96; x += 64) {
+            const unsigned char *color = &px[(48 * w + x) * 4];
+            warm += color[0] > color[2] + 15;
+        }
+        test_int(warm, k == 1 ? 2 : 1);
+        stbi_image_free(px);
+    }
+    ecs_fini(world);
+}

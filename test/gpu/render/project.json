@@ -2042,6 +2042,7 @@
             {
                 "id": "TerrainBiome",
                 "testcases": [
+                    "noise_parameters",
                     "packed_lane_groups",
                     "two_materials",
                     "bake_matches_near",

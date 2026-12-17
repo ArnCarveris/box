@@ -1626,6 +1626,7 @@ static void BoxTerrainUpdate(
     if (!ctx->kinds && textures) {
         box_terrain_node_kinds(it->world);
         box_terrain_paint_node_kind(it->world);
+        box_terrain_weight_node_kind(it->world);
         ctx->kinds = true;
     }
 

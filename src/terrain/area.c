@@ -643,7 +643,6 @@ static void box_terrain_area_lower(
     int32_t count)
 {
     ecs_entity_t nodes[4 * BOX_TERRAIN_STACK_IMAGES] = {0};
-    float values[4 * BOX_TERRAIN_STACK_IMAGES] = {0};
     float falloff = isfinite(v->falloff) && v->falloff > BOX_TERRAIN_AREA_FALLOFF
         ? v->falloff : BOX_TERRAIN_AREA_FALLOFF;
     float amp = isfinite(v->edge_noise.amplitude) ? fabsf(v->edge_noise.amplitude) : 0.0f;
@@ -712,7 +711,7 @@ static void box_terrain_area_lower(
 
     nodes[0] = coverage;
     for (i = 0; i < count; i ++) {
-        nodes[i + 1] = box_terrain_lower_layer(&l, &layers[i], &values[i + 1]);
+        nodes[i + 1] = box_terrain_lower_layer(&l, &layers[i]);
     }
 
     a->images = (count + 4) / 4;
@@ -723,8 +722,7 @@ static void box_terrain_area_lower(
 
         ecs_set(world, a->outputs[i], TexCombine, {
             .r = nodes[4 * i], .g = nodes[4 * i + 1], .b = nodes[4 * i + 2],
-            .a = nodes[4 * i + 3], .r_value = values[4 * i], .g_value = values[4 * i + 1],
-            .b_value = values[4 * i + 2], .a_value = values[4 * i + 3] });
+            .a = nodes[4 * i + 3] });
     }
 }
 

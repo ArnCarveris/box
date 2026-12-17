@@ -234,39 +234,11 @@ static ecs_entity_t box_terrain_lower_curvature(
     return box_terrain_lower_range(l, l->ridges, r);
 }
 
-/** Lower the noise of a layer: a smoothstep of a noise of the ground around its threshold.
- *
- * @param l The lowering
- * @param n The noise
- * @return The node of the weight, 0 without noise
- */
-static ecs_entity_t box_terrain_lower_noise(
-    box_terrain_lowering_t *l,
-    const BiomeNoise *n)
-{
-    ecs_entity_t result = 0;
-    if (!(isfinite(n->scale) && n->scale > 0.0f)) {
-        goto done;
-    }
-
-    float fade = isfinite(n->fade) && n->fade > 0.0f ? n->fade : 0.0f;
-    float threshold = isfinite(n->threshold) ? n->threshold : 0.5f;
-    ecs_entity_t noise = box_terrain_lower_node(l);
-    ecs_set(l->world, noise, TexNoise, { .frequency = 1.0f / n->scale,
-        .octaves = BOX_TERRAIN_NOISE_OCTAVES, .lacunarity = 2.0f, .gain = 0.5f, .seed = n->seed,
-        .offset = 1.0f, .channels = 1 });
-    result = box_terrain_lower_node(l);
-    ecs_set(l->world, result, TexSmoothstep, { .input = noise,
-        .edge0_value = { threshold - fade, 0, 0, 0 },
-        .edge1_value = { threshold + fade, 0, 0, 0 } });
-done:
-    return result;
-}
+#include "biome_weight.inl"
 
 ecs_entity_t box_terrain_lower_layer(
     box_terrain_lowering_t *l,
-    const BiomeLayer *layer,
-    float *constant)
+    const BiomeLayer *layer)
 {
     ecs_entity_t result = layer->weight && ecs_is_alive(l->world, layer->weight)
         ? layer->weight : 0;
@@ -290,16 +262,7 @@ ecs_entity_t box_terrain_lower_layer(
             box_terrain_lower_range(l, l->edge, &layer->edge));
     }
 
-    result = box_terrain_lower_product(l, result, box_terrain_lower_noise(l, &layer->noise));
-    *constant = result ? 1.0f : amount;
-    if (result && amount != 1.0f) {
-        ecs_entity_t scaled = box_terrain_lower_node(l);
-        ecs_set(l->world, scaled, TexMultiply, { .a = result,
-            .b_value = { amount, amount, amount, amount } });
-        result = scaled;
-    }
-
-    return result;
+    return box_terrain_lower_weight(l, result, amount, &layer->noise);
 }
 
 uint64_t box_terrain_biome_hash(
@@ -390,9 +353,8 @@ static void box_terrain_biome_lower(
         p->rule_hashes[i] = key;
         box_terrain_lowering_t l = { .world = world, .parent = p->groups[i], .height = height };
         ecs_entity_t nodes[4] = {0};
-        float values[4] = {0};
         for (int32_t j = 0; j < n; j ++) {
-            nodes[j] = box_terrain_lower_layer(&l, &input[j], &values[j]);
+            nodes[j] = box_terrain_lower_layer(&l, &input[j]);
         }
 
         if (!p->outputs[i] || !ecs_is_alive(world, p->outputs[i])) {
@@ -400,9 +362,7 @@ static void box_terrain_biome_lower(
         }
 
         ecs_set(world, p->outputs[i], TexCombine, {
-            .r = nodes[0], .g = nodes[1], .b = nodes[2], .a = nodes[3],
-            .r_value = values[0], .g_value = values[1], .b_value = values[2],
-            .a_value = values[3] });
+            .r = nodes[0], .g = nodes[1], .b = nodes[2], .a = nodes[3] });
     }
 }
 
@@ -755,6 +715,7 @@ void box_terrain_biome_import(
         .falloff = 1.0f,
         .opacity = 1.0f
     });
+    ECS_COMPONENT_DEFINE(world, TerrainWeightNode);
     ECS_COMPONENT_DEFINE(world, TerrainPalette);
     ecs_set_hooks(world, TerrainPalette, {
         .ctor = flecs_default_ctor,
