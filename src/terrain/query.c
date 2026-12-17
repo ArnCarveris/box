@@ -1500,7 +1500,7 @@ void box_terrain_query_update(
     box_terrain_query_refresh(world, f);
     if (q) {
         box_terrain_query_rechain(world, f->entity, q->settings.height, &q->set,
-            q->settings.budget, &q->edit_cursor, &q->edit_pending);
+            q->settings.budget, f->deadline, &q->edit_cursor, &q->edit_pending);
         if (q->made && box_terrain_query_control_update(world, q, f)) {
             q->ctx->serial ++;
             q->unsettled = true;

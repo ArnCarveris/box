@@ -182,8 +182,10 @@ static bool box_terrain_query_resolve(
     int32_t i, x, z, n = c->texels * c->texels;
     bool result = false;
     for (i = 0; i < c->rule_count; i ++) {
-        if (!box_texture_readback(world, c->rules[i], &copy) || copy.width != c->texels ||
-            copy.height != c->texels)
+        const TextureStatus *status = ecs_get(world, c->rules[i], TextureStatus);
+        if (!status || status->state != LoadReady ||
+            !box_texture_readback(world, c->rules[i], &copy) || copy.revision < status->revision ||
+            copy.width != c->texels || copy.height != c->texels)
         {
             goto done;
         }
@@ -249,6 +251,7 @@ bool box_terrain_query_control_update(
         }
 
         q->control_stack = 0;
+        q->control_pending = false;
         q->controlled = false;
         goto done;
     }
@@ -278,16 +281,17 @@ bool box_terrain_query_control_update(
 
     q->control_serial = serial;
     q->control_pending = false;
+    int32_t start = q->control_cursor;
     for (i = 0; i < count; i ++) {
-        box_terrain_query_tile_t *t = box_terrain_tileset_get(&q->set, i);
-        if (budget <= 0) {
-            q->control_pending = true;
-            break;
-        }
-
+        int32_t index = (start + i) % count;
+        box_terrain_query_tile_t *t = box_terrain_tileset_get(&q->set, index);
         if (box_terrain_query_resolve(world, p, t)) {
-            budget --;
             result = true;
+            if (!-- budget || (f->deadline && ecs_os_now() >= f->deadline)) {
+                q->control_cursor = index + 1;
+                q->control_pending = i + 1 < count;
+                break;
+            }
         }
     }
 

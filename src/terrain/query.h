@@ -70,7 +70,7 @@ typedef struct box_terrain_query_t {
                              *   it was last asked in (frames) */
     int64_t frames;         /**< Updates of the terrain */
     box_terrain_query_settings_t settings; /**< Settings the tiles were made with */
-    int32_t edit_cursor;
+    int32_t edit_cursor, control_cursor;
     bool edit_pending;
     bool made;              /**< settings holds the settings of the tiles */
     double local[3];        /**< Position of the terrain of the last frame */

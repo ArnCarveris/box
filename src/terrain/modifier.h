@@ -467,6 +467,7 @@ void box_terrain_query_rechain(
     ecs_entity_t height,
     box_terrain_tileset_t *set,
     int32_t budget,
+    uint64_t deadline,
     int32_t *cursor,
     bool *pending);
 

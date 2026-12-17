@@ -1678,6 +1678,7 @@ static void BoxTerrainUpdate(
 
     uint64_t queries = ecs_os_now();
     for (i = 0; i < count; i ++) {
+        frames[i].deadline = spread ? ctx->start + (uint64_t)(ctx->main_left * 1e6) : 0;
         box_terrain_query_update(it->world, &frames[i]);
     }
 

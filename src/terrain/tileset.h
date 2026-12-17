@@ -56,6 +56,7 @@ typedef struct box_terrain_tileset_t {
 
 /** What the updates of the sets of a terrain read in a frame, computed once per terrain */
 typedef struct box_terrain_frame_t {
+    uint64_t deadline;
     ecs_entity_t entity;    /**< The terrain */
     Terrain value;          /**< Its Terrain */
     ecs_entity_t scene;     /**< Its scene */
