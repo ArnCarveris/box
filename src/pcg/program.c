@@ -40,6 +40,7 @@ typedef struct box_pcg_build_t {
     int32_t levels;            /**< Levels of the terrain */
     double rings[BOX_PCG_CLASSES]; /**< Largest range of the root scatters of a class */
     bool unranged[BOX_PCG_CLASSES]; /**< A root scatter of a class has no range */
+    uint64_t placed;           /**< Kinds the productions the GPU runs place */
     box_pcg_gpu_t *out;        /**< The program */
 } box_pcg_build_t;
 
@@ -454,6 +455,7 @@ static int32_t box_pcg_emit_node(
     a[9] = box_pcg_bits(prod->placement.edge_scale);
     *ecs_vec_append_t(NULL, &b->out->nodes, int32_t) = -1;
     box_pcg_item_add(b, result, emit->prefab, 1.0f, emit->kinds, NULL);
+    b->placed |= b->cpu[prod - b->prods] ? 0u : emit->kinds;
 
     return result;
 }
@@ -1267,14 +1269,8 @@ static bool box_pcg_regions_find(
 static bool box_pcg_deferred_check(
     const box_pcg_build_t *b)
 {
-    const box_pcg_item_t *items = ecs_vec_first_t(&b->out->items, box_pcg_item_t);
-    uint64_t placed = 0;
     int32_t i, k;
     bool result = true;
-    for (k = 0; k < ecs_vec_count(&b->out->items); k ++) {
-        placed |= items[k].node >= 0 && !b->cpu[items[k].node] ? items[k].kinds : 0u;
-    }
-
     for (i = 0; i < b->prod_count && result; i ++) {
         const uint32_t *n = ecs_vec_get_t(&b->nodes, uint32_t, i * BOX_PCG_NODE_WORDS);
         uint32_t when = n[BOX_PCG_N_WHEN];
@@ -1287,7 +1283,7 @@ static bool box_pcg_deferred_check(
         for (k = 0; k < (int32_t)w[BOX_PCG_W_REL_COUNT] && result; k ++) {
             const uint32_t *r = ecs_vec_get_t(&b->rels, uint32_t,
                 (int32_t)(w[BOX_PCG_W_REL_FIRST] + (uint32_t)k) * BOX_PCG_REL_WORDS);
-            result = !r[BOX_PCG_R_TAG] || !(placed & (1ull << r[BOX_PCG_R_KIND]));
+            result = !r[BOX_PCG_R_TAG] || !(b->placed & (1ull << r[BOX_PCG_R_KIND]));
         }
     }
 
