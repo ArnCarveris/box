@@ -316,20 +316,38 @@ fn corner_vertical(w: vec2f, uv: vec4f, d: vec2f) -> vec2f {
     return w * saturate(factor);
 }
 
-// Blending weights of the edges of a pixel, SMAA 1x (subsample indices 0): rg for its top edge,
-// ba for its left edge. A pixel without edges writes none, the blend reads none of it.
-@compute @workgroup_size(8, 8) fn weights(@builtin(global_invocation_id) id: vec3u) {
+const SMAA_TILE = 16u;
+const SMAA_PIXELS = SMAA_TILE * SMAA_TILE;
+var<workgroup> horizontal: atomic<u32>;
+var<workgroup> vertical: atomic<u32>;
+var<workgroup> edges_in_tile: array<u32, SMAA_PIXELS>;
+
+@compute @workgroup_size(SMAA_TILE, SMAA_TILE) fn weights(@builtin(workgroup_id) group: vec3u,
+    @builtin(local_invocation_index) index: u32, @builtin(global_invocation_id) id: vec3u)
+{
     let m = smaa.metrics;
-    if (any(vec2f(id.xy) >= m.zw)) {
+    if (all(vec2f(id.xy) < m.zw)) {
+        let flags = textureLoad(edges_texture, id.xy, 0).rg;
+        if (flags.y > 0.0) {
+            let slot = atomicAdd(&horizontal, 1u);
+            edges_in_tile[slot] = index | (u32(flags.x) << 16u) | (1u << 17u);
+        } else if (flags.x > 0.0) {
+            let slot = SMAA_PIXELS - 1u - atomicAdd(&vertical, 1u);
+            edges_in_tile[slot] = index | (1u << 16u);
+        } else {
+            textureStore(weights_out, id.xy, vec4f(0.0));
+        }
+    }
+    workgroupBarrier();
+    let bits = edges_in_tile[index];
+    if (bits == 0u) {
         return;
     }
 
-    var e = textureLoad(edges_texture, vec2i(id.xy), 0).rg;
-    if (all(e == vec2f(0.0))) {
-        return;
-    }
-
-    let pixcoord = vec2f(id.xy) + 0.5;
+    let key = bits & 0xffffu;
+    let pixel = group.xy * SMAA_TILE + vec2u(key % SMAA_TILE, key / SMAA_TILE);
+    var e = vec2f(f32((bits >> 16u) & 1u), f32(bits >> 17u));
+    let pixcoord = vec2f(pixel) + 0.5;
     let uv = pixcoord * m.xy;
     let offset0 = m.xyxy * vec4f(-0.25, -0.125, 1.25, -0.125) + uv.xyxy;
     let offset1 = m.xyxy * vec4f(-0.125, -0.25, -0.125, 1.25) + uv.xyxy;
@@ -383,7 +401,7 @@ fn corner_vertical(w: vec2f, uv: vec4f, d: vec2f) -> vec2f {
         w.w = ba.y;
     }
 
-    textureStore(weights_out, vec2i(id.xy), w);
+    textureStore(weights_out, vec2i(pixel), w);
 }
 
 // Mix the pixel with the neighbor across its strongest edge by the weights, in linear light.
@@ -393,23 +411,9 @@ fn corner_vertical(w: vec2f, uv: vec4f, d: vec2f) -> vec2f {
     let last = vec2i(m.zw) - 1;
     let right = min(p + vec2i(1, 0), last);
     let bottom = min(p + vec2i(0, 1), last);
-    let e = textureLoad(edges_texture, p, 0).rg;
-    let e_right = textureLoad(edges_texture, right, 0).r;
-    let e_bottom = textureLoad(edges_texture, bottom, 0).g;
-    var a = vec4f(0.0);
-    if (any(e > vec2f(0.0))) {
-        let here = textureLoad(weights_texture, p, 0);
-        a.z = here.z;
-        a.w = here.x;
-    }
-
-    if (e_right > 0.0) {
-        a.x = textureLoad(weights_texture, right, 0).a;
-    }
-
-    if (e_bottom > 0.0) {
-        a.y = textureLoad(weights_texture, bottom, 0).g;
-    }
+    let here = textureLoad(weights_texture, p, 0);
+    let a = vec4f(textureLoad(weights_texture, right, 0).a,
+        textureLoad(weights_texture, bottom, 0).g, here.z, here.x);
 
     if (dot(a, vec4f(1.0)) < 1e-5) {
         return textureSampleLevel(input_texture, input_sampler, v.uv, 0.0);

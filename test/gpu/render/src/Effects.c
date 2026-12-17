@@ -1814,6 +1814,47 @@ void Effects_smaa_softens_diagonal_edge(void) {
     ecs_fini(world);
 }
 
+void Effects_smaa_partial_groups(void) {
+    ecs_entity_t camera;
+    ecs_world_t *world = effects_world(&camera);
+    ecs_entity_t tonemap = ecs_new(world), smaa = ecs_new(world);
+    ecs_add(world, tonemap, Tonemap);
+    ecs_add(world, smaa, Smaa);
+    ecs_entity_t chain[2] = {tonemap, smaa};
+    smaa_view_set(world, ecs_new(world), camera, true, chain, 2);
+    smaa_quad(world, 4.8f);
+    ecs_set(world, ecs_new(world), Surface, {.width = 63, .height = 61,
+        .write_to_file = "smaa_partial.png", .resolution_scale = 1});
+    ecs_progress(world, 1.0f / 60);
+    ecs_progress(world, 1.0f / 60);
+    box_render_sync(world);
+    char *path = flecs_asprintf("%s/smaa_partial.png",
+        ecs_singleton_get(world, AppStatus)->tmp_dir);
+    int w, h, n;
+    unsigned char *px = stbi_load(path, &w, &h, &n, 4);
+    test_assert(px != NULL);
+    test_int(w, 63);
+    test_int(h, 61);
+    int x, y, right = 0, bottom = 0;
+    for (y = 0; y < h; y ++) {
+        for (x = 0; x < w; x ++) {
+            int c = px[4 * (y * w + x)];
+            if (c > 8 && c < 247) {
+                right += x >= 48;
+                bottom += y >= 48;
+            }
+        }
+    }
+
+    test_assert(right >= 8);
+    test_assert(bottom >= 8);
+    test_assert(px[(30 * w + 31) * 4] > 250);
+    test_assert(px[(60 * w + 62) * 4] < 4);
+    stbi_image_free(px);
+    ecs_os_free(path);
+    ecs_fini(world);
+}
+
 void Effects_smaa_keeps_flat_areas(void) {
     // lighting/effects
     ecs_entity_t camera;

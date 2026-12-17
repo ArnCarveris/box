@@ -51,7 +51,7 @@
 #define BOX_GPU_BLOOM_GROUP (8)
 
 /** Invocations along each axis of a workgroup of the SMAA weights */
-#define BOX_GPU_SMAA_GROUP (8)
+#define BOX_GPU_SMAA_GROUP (16)
 
 /** Bytes between the blends of the upsample steps, the uniform offset alignment */
 #define BOX_GPU_BLOOM_STEP (256)

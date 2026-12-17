@@ -1019,6 +1019,7 @@
                     "bloom_temporal_keeps_last_frame",
                     "smaa_softens_diagonal_edge",
                     "smaa_keeps_flat_areas",
+                    "smaa_partial_groups",
                     "smaa_leaves_later_view",
                     "smaa_last_composites_over",
                     "color_grading_defaults_no_op",
