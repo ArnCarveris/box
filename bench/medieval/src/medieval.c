@@ -6,10 +6,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { Warmup, Steady, Near, Far, Zoom, Place, Move, Resize, Delete, Drain, Selected, Bend, River, Forest, House, Mask, Mound, Settled, Between, Phases };
+enum { Warmup, Steady, Near, Far, Zoom, Place, Move, Resize, Delete, Drain, Selected, Bend, River, Forest, House, Mask, Mound, Settled, Between,
+    Converge, Seam, Corner, FadeAction, Lane, Width, Priority, Falloff, Paving, Bank, Travel,
+    Topology, Alternate, Teleport, HoldSelection, Phases };
 static const char *names[] = {
     "warmup", "steady", "near", "far", "zoom", "place", "move", "resize", "delete",
-    "drain", "selected", "bend", "river", "forest", "house", "mask", "mound", "settled", "transition"
+    "drain", "selected", "bend", "river", "forest", "house", "mask", "mound", "settled", "transition",
+    "converge", "seam", "corner", "opacity", "lane", "width", "priority", "falloff", "paving",
+    "bank", "travel", "topology", "alternate", "teleport", "focused"
 };
 
 typedef struct {
@@ -23,7 +27,37 @@ typedef struct {
 enum { Capacity = 4096 };
 static sample_t samples[Capacity];
 static bool finished, invalid;
-static int missed;
+static int missed, idle;
+static int expected[Phases];
+
+static void workload(ecs_world_t *world) {
+    bool city = ecs_lookup(world, "cityTrial") != 0;
+    bool town = ecs_lookup(world, "townTrial") != 0;
+    bool paths = ecs_lookup(world, "pathsTrial") != 0;
+    bool life = ecs_lookup(world, "lifeTrial") != 0;
+    if (ecs_lookup(world, "riverTrial")) {
+        for (int i = Selected; i <= Settled; i ++) expected[i] = 96;
+        expected[Between] = 140;
+        return;
+    }
+    expected[Steady] = expected[Near] = expected[Far] = 180;
+    expected[Zoom] = 184;
+    if (city || town || paths || life) expected[HoldSelection] = 180;
+    if (city) {
+        expected[Mask] = expected[Seam] = expected[Corner] = expected[FadeAction] = 96;
+    } else if (town) {
+        for (int i = Lane; i <= Travel; i ++) expected[i] = 96;
+    } else if (paths) {
+        expected[Bend] = expected[River] = expected[Width] = expected[Travel] = 96;
+        expected[Topology] = 96;
+        expected[Alternate] = 240;
+        expected[Teleport] = 96;
+    } else {
+        int kinds = life ? 6 : 1;
+        expected[Place] = expected[Delete] = kinds * 32;
+        expected[Move] = expected[Resize] = kinds * 96;
+    }
+}
 
 static void report(int count) {
     const char *path = getenv("BOX_TERRAIN_TRACE");
@@ -33,7 +67,7 @@ static void report(int count) {
         invalid = true;
     }
     if (trace) {
-        fprintf(trace, "frame,phase,wall,main,render,wait,gpu,span,passes,pending,over_budget,bytes,labels\n");
+        fprintf(trace, "frame,phase,wall,main,render,wait,gpu,span,passes,pending,over_budget,bytes,terrain_ms,record_ms,edits,resolves,levels,cells,samples,lanes,dispatches,pages,queued,readbacks,scratch,render_left,gpu_left,labels\n");
     }
     int counts[Phases] = {0};
     for (int i = 0; i < count; i ++) {
@@ -48,9 +82,14 @@ static void report(int count) {
             invalid = true;
         }
         if (trace) {
-            fprintf(trace, "%d,%s,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%d,%d,%d,%lld,\"",
+            const box_terrain_work_t *w = &g->terrain;
+            fprintf(trace, "%d,%s,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%d,%d,%d,%lld,",
                 i, names[s->phase], s->wall, s->main, s->render, s->wait, g->busy_ms,
                 g->span_ms, g->passes, s->pending, s->over_budget, (long long)s->bytes);
+            fprintf(trace, "%.6f,%.6f,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.6f,%.6f,\"",
+                w->main_ms, w->record_ms, w->edits, w->tiles, w->levels, w->cells, w->samples,
+                w->lanes, w->dispatches, w->pages, w->pending, w->readbacks, w->peak_words * 4,
+                w->render_left, w->gpu_left);
             for (int j = 0; j < g->labels; j ++) {
                 fprintf(trace, "%s=%.6f|", g->label[j], g->label_ms[j]);
             }
@@ -60,14 +99,17 @@ static void report(int count) {
     if (trace && fclose(trace)) {
         invalid = true;
     }
-    const int expected[] = {0,180,180,180,184,32,96,96,32,0,96,96,96,96,96,96,96,96,140};
+    if (counts[Warmup] != 600 || counts[Drain] < 32) {
+        fprintf(stderr, "Invalid warmup or drain duration\n");
+        invalid = true;
+    }
     const char *metrics[] = {"wall", "main", "render", "gpu"};
     printf("3840x2160    frames   mean    p95    p99     max   worst   >8.3ms\n");
     for (int phase = Steady; phase < Phases; phase ++) {
-        if (phase == Drain || (!counts[phase] && ((phase < Drain) == !!counts[Selected]))) {
+        if (phase == Drain || (!counts[phase] && !expected[phase])) {
             continue;
         }
-        if (counts[phase] != expected[phase]) {
+        if (phase != Converge && counts[phase] != expected[phase]) {
             fprintf(stderr, "Expected %d frames for %s, got %d\n",
                 expected[phase], names[phase], counts[phase]);
             invalid = true;
@@ -154,6 +196,7 @@ static void measure(ecs_iter_t *it) {
         invalid |= *phase > Warmup && *phase != Drain;
     }
     ecs_entity_t ground = ecs_lookup(world, "ground");
+    if (!ground) ground = ecs_lookup(world, "v2_terrain");
     const TerrainStatus *status = ground ? ecs_get(world, ground, TerrainStatus) : NULL;
     if (status) {
         s->pending = status->pending;
@@ -163,7 +206,17 @@ static void measure(ecs_iter_t *it) {
     s->wait = box_frame_sample(&load->gpu, 0);
     s->main = box_frame_sample(&load->main, 0);
     s->render = box_frame_sample(&load->render, 0);
-    if (*phase == Drain && frame >= 32 && samples[frame - 32].phase == Drain) {
+    if (*phase != Drain) return;
+    if (s->pending) {
+        idle = 0;
+    } else {
+        idle ++;
+    }
+    if (idle < 5 && (ecs_lookup(world, "riverTrial") || ecs_lookup(world, "cityTrial") ||
+        ecs_lookup(world, "pathsTrial") || ecs_lookup(world, "townTrial") ||
+        ecs_lookup(world, "lifeTrial"))) s->phase = Converge;
+    if (idle >= 37) {
+        workload(world);
         report(frame);
         ecs_quit(world);
     }

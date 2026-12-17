@@ -6,6 +6,7 @@ using box.camera
 
 $ { box.app.FpsTarget: {0} }
 struct Trial(phase: i32)
+riverTrial {}
 trial { Trial: {} }
 
 async {
