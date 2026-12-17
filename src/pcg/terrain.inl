@@ -191,7 +191,7 @@ static void pcg_water_update(ecs_world_t *w)
         float height = pcg_water_height(w, e, shape, &t);
         hash = box_hash_bytes(hash, &height, sizeof(height));
         hash = pcg_water_tiles(w, ground, hash);
-        ecs_entity_t child = pcg_output(w, e, ecs_id(TerrainWater), ecs_id(Mesh3));
+        ecs_entity_t child = pcg_output(w, e, ecs_id(TerrainWater), ecs_id(Mesh3), ecs_id(TerrainWater), 0);
         const PcgWaterMesh *old = ecs_get(w, child, PcgWaterMesh);
         bool changed = !old || old->hash != hash;
         ecs_id_t kinds[] = { ecs_id(Rgb), ecs_id(PbrMaterial), ecs_id(Water), ecs_id(WaterWaves),

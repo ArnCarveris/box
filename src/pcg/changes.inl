@@ -1,10 +1,3 @@
-typedef struct pcg_changes_t {
-    ecs_map_t watched;
-    bool dirty, templates;
-    uint64_t ground_revision, water_revision;
-    ecs_vec_t ground_samples;
-} pcg_changes_t;
-
 static void pcg_track_types(pcg_changes_t *s, const ecs_entity_t *types, int count)
 {
     for (int i = 0; i < count && types[i]; i++) {
@@ -31,37 +24,70 @@ static void pcg_track_targets(ecs_iter_t *it, pcg_changes_t *s)
     }
 }
 
+static bool pcg_input(const pcg_changes_t *s, const ecs_table_t *table)
+{
+    const ecs_type_t *ids = ecs_table_get_type(table);
+    for (int i = 0; i < ids->count; i++) {
+        ecs_id_t id = ids->array[i];
+        if (ecs_map_get(&s->watched, id) || id == ecs_id(PcgArea) || id == ecs_id(Plumb) ||
+            id == ecs_id(PcgClaim) || id == ecs_id(PcgAttach) || id == ecs_id(PcgClear) ||
+            id == ecs_id(PcgSocketFrame) || id == ecs_id(TerrainWater) || id == ecs_id(Path3D) ||
+            id == ecs_id(Shell) || id == ecs_id(PcgRuns) || id == ecs_id(PcgRegion) ||
+            id == ecs_id(PcgSpan)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void pcg_track_parents(const ecs_world_t *w, pcg_changes_t *s, ecs_entity_t e)
+{
+    while ((e = ecs_get_parent(w, e))) {
+        if (ecs_map_get(&s->parents, e)) {
+            break;
+        }
+        ecs_map_ensure(&s->parents, e);
+    }
+}
+
 static void pcg_changed(ecs_iter_t *it)
 {
     if (ecs_is_fini(it->world)) {
         return;
     }
     pcg_changes_t *s = it->ctx;
-    if (it->event_id == ecs_id(EcsScript) || ECS_IS_PAIR(it->event_id)) {
+    ecs_id_t id = it->event_id;
+    bool isa = ECS_IS_PAIR(id) && ECS_PAIR_FIRST(id) == EcsIsA;
+    if (id == ecs_id(EcsScript) || (isa && ecs_table_has_id(it->world, it->table, ecs_id(EcsComponent)))) {
         s->templates = true;
-        s->dirty = true;
+        s->rebuild = true;
         return;
     }
-    if (it->event_id != ecs_id(Position) && it->event_id != ecs_id(Rotation)) {
-        if (it->event == EcsOnSet) {
-            pcg_track_targets(it, s);
+    if (it->event == EcsOnSet) {
+        pcg_track_targets(it, s);
+    }
+    if (id == ecs_id(PcgContact) || id == ecs_id(PcgAt) || id == ecs_id(PcgLink)) {
+        s->rebuild = true;
+        return;
+    }
+    bool hierarchy = ECS_IS_PAIR(id) && !isa;
+    bool local = isa || hierarchy || id == ecs_id(Position) || id == ecs_id(Rotation) ||
+        id == EcsDisabled || id == ecs_id(Box) || id == ecs_id(Rectangle) ||
+        id == ecs_id(Ellipse);
+    bool input = !local || pcg_input(s, it->table);
+    for (int i = 0; i < it->count; i++) {
+        ecs_entity_t e = it->entities[i];
+        if (!input && !ecs_map_get(&s->parents, e)) {
+            continue;
         }
-        s->dirty = true;
-        return;
-    }
-    if (s->dirty) {
-        return;
-    }
-    const ecs_type_t *ids = ecs_table_get_type(it->table);
-    for (int i = 0; i < ids->count; i++) {
-        ecs_id_t id = ids->array[i];
-        if (ecs_map_get(&s->watched, id) || id == ecs_id(PcgArea) || id == ecs_id(Plumb) ||
-            id == ecs_id(PcgClaim) || id == ecs_id(PcgAttach) || id == ecs_id(PcgClear) ||
-            id == ecs_id(PcgSocketFrame) || id == ecs_id(TerrainWater) || id == ecs_id(Path3D) ||
-            id == ecs_id(Shell)) {
-            s->dirty = true;
-            break;
+        if (it->event == EcsOnRemove) {
+            if (hierarchy) {
+                ecs_map_remove(&s->parents, e);
+            }
+        } else {
+            pcg_track_parents(it->world, s, e);
         }
+        ecs_map_ensure(&s->pending, e);
     }
 }
 
@@ -96,6 +122,11 @@ static void pcg_changes_free(void *ctx)
 {
     pcg_changes_t *s = ctx;
     ecs_map_fini(&s->watched);
+    ecs_map_fini(&s->parents);
+    ecs_map_fini(&s->pending);
+    ecs_map_fini(&s->active);
+    ecs_map_fini(&s->sockets);
+    ecs_map_fini(&s->next_sockets);
     ecs_vec_fini_t(NULL, &s->ground_samples, pcg_ground_sample_t);
     ecs_os_free(s);
 }
@@ -103,14 +134,20 @@ static void pcg_changes_free(void *ctx)
 static pcg_changes_t *pcg_changes_init(ecs_world_t *w)
 {
     pcg_changes_t *s = ecs_os_calloc_t(pcg_changes_t);
-    s->templates = s->dirty = true;
+    s->templates = s->rebuild = true;
     ecs_map_init(&s->watched, NULL);
+    ecs_map_init(&s->parents, NULL);
+    ecs_map_init(&s->pending, NULL);
+    ecs_map_init(&s->active, NULL);
+    ecs_map_init(&s->sockets, NULL);
+    ecs_map_init(&s->next_sockets, NULL);
     ecs_vec_init_t(NULL, &s->ground_samples, pcg_ground_sample_t, 0);
     ecs_id_t inputs[] = { ecs_id(Position), ecs_id(Rotation), ecs_id(Path3D), ecs_id(PathPoints),
         ecs_id(PcgContact), ecs_id(PcgArea), ecs_id(PcgLink), ecs_id(PcgAt), ecs_id(PcgSocketFrame),
         ecs_id(PcgClaim), ecs_id(PcgAttach), ecs_id(PcgClear), ecs_id(PcgRuns), ecs_id(Plumb),
         ecs_id(TerrainWater), ecs_id(TerrainModifier), ecs_id(Roof), ecs_id(Shell),
-        ecs_id(EcsScript), ecs_pair(EcsIsA, EcsWildcard) };
+        ecs_id(Box), ecs_id(Rectangle), ecs_id(Ellipse),
+        EcsDisabled, ecs_pair(EcsChildOf, EcsWildcard), ecs_id(EcsScript), ecs_pair(EcsIsA, EcsWildcard) };
     for (size_t i = 0; i < sizeof(inputs) / sizeof(*inputs); i++) {
         pcg_watch(w, s, inputs[i]);
     }

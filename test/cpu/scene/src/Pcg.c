@@ -1623,3 +1623,47 @@ void Pcg_cutout_hierarchy(void) {
     ecs_progress(world, 0);
     ecs_fini(world);
 }
+
+static ecs_entity_t pcg_first_instance(ecs_world_t *world, const char *name) {
+    ecs_iter_t it = ecs_each_id(world, ecs_lookup(world, name));
+    test_assert(ecs_each_next(&it));
+    ecs_entity_t result = it.entities[0];
+    ecs_iter_fini(&it);
+    return result;
+}
+
+void Pcg_local_model_edits(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    char *path = box_app_locate("test/assets/world/pcg_templates.flecs");
+    test_int(ecs_script_run_file(world, path), 0);
+    ecs_os_free(path);
+    for (int i = 0; i < 4; i ++) {
+        ecs_progress(world, 0);
+    }
+    ecs_entity_t marker = pcg_first_instance(world, "Marker");
+    ecs_entity_t pad = pcg_first_instance(world, "Pad");
+    ecs_entity_t bar = ecs_lookup(world, "sheet.bar");
+    ecs_entity_t panel = ecs_lookup(world, "sheet.panel");
+    ecs_set(world, marker, Position, {77, 0, 0});
+    ecs_set(world, pad, Position, {22, 0, 0});
+    ecs_set(world, ecs_lookup(world, "sheet.low"), Position, {6, 0, 0});
+    ecs_progress(world, 0);
+    test_flt(ecs_get(world, marker, Position)->x, 77);
+    test_flt(ecs_get(world, pad, Position)->x, 22);
+    ecs_set(world, bar, Position, {1, 0, 0});
+    ecs_progress(world, 0);
+    test_flt(ecs_get(world, marker, Position)->x, 1);
+    test_flt(ecs_get(world, pad, Position)->x, 22);
+    ecs_set(world, panel, Position, {12, 0, 0});
+    ecs_progress(world, 0);
+    test_flt(ecs_get(world, pad, Position)->x, 0);
+    ecs_delete(world, bar);
+    ecs_progress(world, 0);
+    test_assert(!ecs_is_alive(world, marker));
+    test_assert(ecs_is_alive(world, pad));
+    ecs_remove(world, ecs_lookup(world, "sheet.panel.pad"), PcgSocketFrame);
+    ecs_progress(world, 0);
+    test_assert(!ecs_is_alive(world, pad));
+    ecs_fini(world);
+}

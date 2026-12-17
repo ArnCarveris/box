@@ -44,6 +44,7 @@
                     "runs_and_links",
                     "cutout_retarget",
                     "cutout_hierarchy",
+                    "local_model_edits",
                     "projected_mesh",
                     "divide_and_update",
                     "divide_rotated_parent",

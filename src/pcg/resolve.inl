@@ -1,7 +1,7 @@
 #include "../spatial/bvh.h"
 
 typedef struct PcgOutput {
-    ecs_entity_t type;
+    ecs_entity_t type, owner, producer, other;
     int64_t frame;
 } PcgOutput;
 
@@ -47,7 +47,8 @@ static void pcg_position(ecs_world_t *w, ecs_entity_t e, pcg_pose_t pose)
     }
 }
 
-static ecs_entity_t pcg_output(ecs_world_t *w, ecs_entity_t parent, uint64_t key, ecs_entity_t type)
+static ecs_entity_t pcg_output(ecs_world_t *w, ecs_entity_t parent, uint64_t key,
+    ecs_entity_t type, ecs_entity_t producer, ecs_entity_t other)
 {
     if (!type || !ecs_is_alive(w, type)) {
         return 0;
@@ -65,7 +66,7 @@ static ecs_entity_t pcg_output(ecs_world_t *w, ecs_entity_t parent, uint64_t key
         o = ecs_ensure(w, e, PcgOutput);
     }
     if (o) {
-        *o = (PcgOutput){ type, ecs_get_world_info(w)->frame_count_total };
+        *o = (PcgOutput){ type, parent, producer, other, ecs_get_world_info(w)->frame_count_total };
     }
     return e;
 }
@@ -84,7 +85,8 @@ static ecs_entity_t pcg_emit_at(ecs_world_t *w,
         value = pcg_choice(w, value, seed, NULL);
     }
     ecs_entity_t t = pcg_target(value);
-    ecs_entity_t e = pcg_output(w, parent, key, t);
+    ecs_entity_t other = base == ecs_id(PcgCrossing) ? ((const PcgCrossing *)args)->other : 0;
+    ecs_entity_t e = pcg_output(w, parent, key, t, base, other);
     if (e) {
         pcg_position(w, e, pose);
         box_pcg_instantiate(w, e, t, value, base, args);
@@ -92,17 +94,35 @@ static ecs_entity_t pcg_emit_at(ecs_world_t *w,
     return e;
 }
 
-static void pcg_prune(ecs_world_t *w)
+static void pcg_prune(ecs_world_t *w, const pcg_changes_t *s)
 {
-    ecs_vec_t list = pcg_entities(w, ecs_id(PcgOutput));
-    for (int i = 0; i < ecs_vec_count(&list); i++) {
-        ecs_entity_t e = *ecs_vec_get_t(&list, ecs_entity_t, i);
-        if (ecs_is_alive(w, e) &&
-            ecs_get(w, e, PcgOutput)->frame != ecs_get_world_info(w)->frame_count_total) {
+    int64_t frame = ecs_get_world_info(w)->frame_count_total;
+    ecs_vec_t remove;
+    ecs_vec_init_t(NULL, &remove, ecs_entity_t, 0);
+    ecs_iter_t it = ecs_each(w, PcgOutput);
+    while (ecs_each_next(&it)) {
+        const PcgOutput *out = ecs_field(&it, PcgOutput, 0);
+        for (int i = 0; i < it.count; i++) {
+            const PcgOutput *o = &out[i];
+            if (o->frame == frame) {
+                continue;
+            }
+            if (o->producer == ecs_id(PcgSocket) || o->producer == ecs_id(PcgRuns) ||
+                o->producer == ecs_id(PcgCrossing)) {
+                if (!pcg_dirty(s, o->owner) && !(o->other && pcg_dirty(s, o->other))) {
+                    continue;
+                }
+            }
+            *ecs_vec_append_t(NULL, &remove, ecs_entity_t) = it.entities[i];
+        }
+    }
+    for (int i = 0; i < ecs_vec_count(&remove); i++) {
+        ecs_entity_t e = *ecs_vec_get_t(&remove, ecs_entity_t, i);
+        if (ecs_is_alive(w, e)) {
             ecs_delete(w, e);
         }
     }
-    ecs_vec_fini_t(NULL, &list, ecs_entity_t);
+    ecs_vec_fini_t(NULL, &remove, ecs_entity_t);
 }
 
 static ecs_vec_t pcg_productions(const ecs_world_t *w, ecs_entity_t area)
@@ -193,6 +213,9 @@ static void pcg_meet(ecs_world_t *w,
         int index = counts[k]++;
         uint64_t key = box_pcg_hash(rule, b->e, index);
         uint64_t seed = box_pcg_hash(pcg_seed(w, a->e), pcg_seed(w, b->e), index);
+        PcgGroundSamples *samples = ecs_singleton_get_mut(w, PcgGroundSamples);
+        samples->owner = a->e;
+        samples->other = b->e;
         PcgCrossing x = { .host = a->e,
             .other = b->e,
             .index = index,
@@ -211,6 +234,7 @@ static void pcg_meet(ecs_world_t *w,
                 pcg_through(a, b, l, m, od),
             .water = box_pcg_water(w, (vec3){ p.x, p.y, p.z }),
             .seed = (int)(seed & INT32_MAX) };
+        samples->owner = samples->other = 0;
         pcg_emit_at(w, a->e, key, c->emit, pcg_local(a->pose, p), ecs_id(PcgCrossing), &x);
     }
 }
@@ -331,7 +355,8 @@ static void pcg_pair(ecs_world_t *w,
     }
 }
 
-static void pcg_contacts(ecs_world_t *w, ecs_entity_t root, const ecs_vec_t *rules)
+static void pcg_contacts(ecs_world_t *w, ecs_entity_t root, const ecs_vec_t *rules,
+    const pcg_changes_t *changes)
 {
     ecs_vec_t list;
     ecs_vec_init_t(NULL, &list, pcg_shape_t, 0);
@@ -379,8 +404,14 @@ static void pcg_contacts(ecs_world_t *w, ecs_entity_t root, const ecs_vec_t *rul
         int *counts = ecs_os_calloc_n(int, nr);
         pcg_pose_t *last = ecs_os_calloc_n(pcg_pose_t, nr);
         for (int i = 0; i < n; i++) {
+            if (!pcg_dirty(changes, sites[i].e)) {
+                continue;
+            }
             for (int j = 0; j < n; j++) {
                 pcg_pair(w, rules, sites + i, sites + j, reach, counts, last);
+                if (!pcg_dirty(changes, sites[j].e)) {
+                    pcg_pair(w, rules, sites + j, sites + i, reach, counts, last);
+                }
             }
         }
         ecs_os_free(counts);
@@ -621,11 +652,14 @@ static void pcg_claims(ecs_world_t *w)
     ecs_vec_fini_t(NULL, &v, ecs_entity_t);
 }
 
-static void pcg_runs(ecs_world_t *w)
+static void pcg_runs(ecs_world_t *w, const pcg_changes_t *changes)
 {
     ecs_vec_t v = pcg_entities(w, ecs_id(PcgRuns));
     for (int k = 0; k < ecs_vec_count(&v); k++) {
         ecs_entity_t e = *ecs_vec_get_t(&v, ecs_entity_t, k);
+        if (!pcg_dirty(changes, e)) {
+            continue;
+        }
         const box_path_arc_t *arc = box_path_arc_get(w, e);
         if (!arc || !arc->valid) {
             continue;
@@ -656,7 +690,7 @@ static void pcg_runs(ecs_world_t *w)
                 slot++;
             }
             ecs_entity_t type = pcg_target(runs.emit[slot]);
-            ecs_entity_t child = pcg_output(w, e, ++index, type);
+            ecs_entity_t child = pcg_output(w, e, ++index, type, ecs_id(PcgRuns), 0);
             if (child) {
                 Path3D path = { .closed = arc->closed && d == 0 && end == arc->total };
                 PathPoints points = { 0 };
@@ -893,7 +927,7 @@ static void pcg_link(
                                 ? link->emit_low
                                 : link->emit;
         ecs_entity_t t = pcg_target(value);
-        ecs_entity_t e = pcg_output(w, a->e, box_pcg_hash(rule, b->e, 0), t);
+        ecs_entity_t e = pcg_output(w, a->e, box_pcg_hash(rule, b->e, 0), t, ecs_id(PcgLink), b->e);
         if (e) {
             pcg_position(w, e, (pcg_pose_t){ 0 });
             pcg_pose_t end = pcg_local(a->pose, b->pose);
@@ -918,7 +952,8 @@ static void pcg_link(
     ecs_os_free(ports);
 }
 
-static void pcg_sockets(ecs_world_t *w, ecs_entity_t root, const ecs_vec_t *rules)
+static void pcg_sockets(ecs_world_t *w, ecs_entity_t root, const ecs_vec_t *rules,
+    pcg_changes_t *changes)
 {
     ecs_vec_t sockets;
     ecs_vec_init_t(NULL, &sockets, ecs_entity_t, 0);
@@ -951,8 +986,15 @@ static void pcg_sockets(ecs_world_t *w, ecs_entity_t root, const ecs_vec_t *rule
             if (at->kind && at->kind != f.kind) {
                 continue;
             }
+            int ordinal = index++;
+            uint64_t key = box_pcg_hash(root, rule, ordinal);
+            const ecs_map_val_t *previous = ecs_map_get(&changes->sockets, key);
+            *ecs_map_ensure(&changes->next_sockets, key) = e;
+            if (previous && *previous == e && !pcg_dirty(changes, e)) {
+                continue;
+            }
             uint64_t seed = box_pcg_hash(pcg_seed(w, e), pcg_seed(w, rule), 0);
-            PcgSocket args = { f.width, f.height, index++, (int)(seed & INT32_MAX) };
+            PcgSocket args = { f.width, f.height, ordinal, (int)(seed & INT32_MAX) };
             pcg_pose_t pose = { .yaw = at->orient ? 0 : -pcg_pose(w, e).yaw };
             PcgPlacement place = { 0 };
             ecs_value_t value = pcg_choice(w, at->emit, args.seed, &place);
@@ -978,14 +1020,14 @@ static void pcg_sockets(ecs_world_t *w, ecs_entity_t root, const ecs_vec_t *rule
 
 #include "terrain.inl"
 
-static void pcg_resolve(ecs_world_t *w)
+static void pcg_resolve(ecs_world_t *w, pcg_changes_t *changes)
 {
-    pcg_runs(w);
+    pcg_runs(w, changes);
     ecs_vec_t areas = pcg_entities(w, ecs_id(PcgArea));
     for (int i = 0; i < ecs_vec_count(&areas); i++) {
         ecs_entity_t e = *ecs_vec_get_t(&areas, ecs_entity_t, i);
         ecs_vec_t rules = pcg_productions(w, e);
-        pcg_contacts(w, e, &rules);
+        pcg_contacts(w, e, &rules, changes);
         ecs_vec_fini_t(NULL, &rules, ecs_entity_t);
     }
     pcg_claims(w);
@@ -993,12 +1035,16 @@ static void pcg_resolve(ecs_world_t *w)
     for (int i = 0; i < ecs_vec_count(&areas); i++) {
         ecs_entity_t e = *ecs_vec_get_t(&areas, ecs_entity_t, i);
         ecs_vec_t rules = pcg_productions(w, e);
-        pcg_sockets(w, e, &rules);
+        pcg_sockets(w, e, &rules, changes);
         ecs_vec_fini_t(NULL, &rules, ecs_entity_t);
     }
     ecs_vec_fini_t(NULL, &areas, ecs_entity_t);
+    ecs_map_t previous = changes->sockets;
+    changes->sockets = changes->next_sockets;
+    changes->next_sockets = previous;
+    ecs_map_clear(&changes->next_sockets);
     pcg_plumb(w);
     pcg_clear(w);
     pcg_water_update(w);
-    pcg_prune(w);
+    pcg_prune(w, changes);
 }

@@ -1,4 +1,33 @@
 #include "../geometry/paths.h"
+typedef struct pcg_changes_t {
+    ecs_map_t watched, parents, pending, active, sockets, next_sockets;
+    bool rebuild, templates, full;
+    uint64_t ground_revision, water_revision;
+    ecs_vec_t ground_samples;
+} pcg_changes_t;
+
+static bool pcg_dirty(const pcg_changes_t *s, ecs_entity_t e)
+{
+    return s->full || ecs_map_get(&s->active, e);
+}
+
+static void pcg_mark_tree(const ecs_world_t *w, pcg_changes_t *s, ecs_entity_t e)
+{
+    if (ecs_map_get(&s->active, e)) {
+        return;
+    }
+    ecs_map_ensure(&s->active, e);
+    if (!ecs_is_alive(w, e)) {
+        return;
+    }
+    ecs_iter_t it = ecs_children(w, e);
+    while (ecs_children_next(&it)) {
+        for (int i = 0; i < it.count; i++) {
+            pcg_mark_tree(w, s, it.entities[i]);
+        }
+    }
+}
+
 #include "resolve.inl"
 #include "changes.inl"
 #include "queries.inl"
@@ -82,13 +111,16 @@ static float pcg_region_ground(const ecs_world_t *w, ecs_entity_t terrain,
     return h;
 }
 
-static void pcg_derive(ecs_world_t *w, ecs_entity_t base)
+static void pcg_derive(ecs_world_t *w, ecs_entity_t base, pcg_changes_t *changes)
 {
     ecs_vec_t v = pcg_instances(w, base);
     for (int i = 0; i < ecs_vec_count(&v); i++) {
         ecs_entity_t e = *ecs_vec_get_t(&v, ecs_entity_t, i);
-        if (!ecs_is_alive(w, e)) {
+        if (!pcg_dirty(changes, e) || !ecs_is_alive(w, e)) {
             continue;
+        }
+        if (changes->full) {
+            pcg_track_parents(w, changes, e);
         }
         ecs_entity_t t = pcg_component(w, e, base);
         if (!t) {
@@ -124,7 +156,10 @@ static void pcg_derive(ecs_world_t *w, ecs_entity_t base)
             r.grade = -p.y;
             for (ecs_entity_t a = e; a; a = ecs_get_parent(w, a)) {
                 if (ecs_has(w, a, Terrain)) {
+                    PcgGroundSamples *samples = ecs_singleton_get_mut(w, PcgGroundSamples);
+                    samples->owner = e;
                     r.grade += pcg_region_ground(w, a, p, &r);
+                    samples->owner = 0;
                     break;
                 }
             }
@@ -146,7 +181,7 @@ static void pcg_model_update(ecs_iter_t *it)
         pcg_watch_templates(w, s);
     }
     uint64_t ground = box_terrain_revision(w);
-    if (!s->dirty && ground != s->ground_revision) {
+    if (!s->rebuild && ground != s->ground_revision) {
         const pcg_ground_sample_t *samples = ecs_vec_first(&s->ground_samples);
         for (int i = 0; i < ecs_vec_count(&s->ground_samples); i++) {
             const pcg_ground_sample_t *p = &samples[i];
@@ -154,8 +189,7 @@ static void pcg_model_update(ecs_iter_t *it)
             bool found = ecs_is_alive(w, p->terrain) &&
                 box_terrain_height(w, p->terrain, p->x, p->z, &height);
             if (found != p->found || height != p->height) {
-                s->dirty = true;
-                break;
+                ecs_map_ensure(&s->pending, p->owner ? p->owner : p->terrain);
             }
         }
     }
@@ -174,13 +208,33 @@ static void pcg_model_update(ecs_iter_t *it)
     }
     bool stream = water != s->water_revision;
     s->water_revision = water;
-    if (s->dirty) {
-        s->dirty = false;
-        ecs_vec_clear(&s->ground_samples);
+    if (s->rebuild || ecs_map_count(&s->pending)) {
+        s->full = s->rebuild;
+        s->rebuild = false;
+        ecs_map_clear(&s->active);
+        if (s->full) {
+            ecs_vec_clear(&s->ground_samples);
+        } else {
+            ecs_map_iter_t it = ecs_map_iter(&s->pending);
+            while (ecs_map_next(&it)) {
+                pcg_mark_tree(w, s, ecs_map_key(&it));
+            }
+            pcg_ground_sample_t *samples = ecs_vec_first(&s->ground_samples);
+            int keep = 0;
+            for (int i = 0; i < ecs_vec_count(&s->ground_samples); i++) {
+                const pcg_ground_sample_t *p = samples + i;
+                if (p->owner && !pcg_dirty(s, p->owner) &&
+                    !(p->other && pcg_dirty(s, p->other))) {
+                    samples[keep++] = *p;
+                }
+            }
+            ecs_vec_set_count_t(NULL, &s->ground_samples, pcg_ground_sample_t, keep);
+        }
+        ecs_map_clear(&s->pending);
         ecs_singleton_get_mut(w, PcgGroundSamples)->collect = &s->ground_samples;
-        pcg_derive(w, ecs_id(PcgRegion));
-        pcg_derive(w, ecs_id(PcgSpan));
-        pcg_resolve(w);
+        pcg_derive(w, ecs_id(PcgRegion), s);
+        pcg_derive(w, ecs_id(PcgSpan), s);
+        pcg_resolve(w, s);
         ecs_singleton_get_mut(w, PcgGroundSamples)->collect = NULL;
     } else if (stream) {
         pcg_water_update(w);
