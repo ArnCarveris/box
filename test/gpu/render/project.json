@@ -1976,6 +1976,7 @@
                     "visual_records",
                     "visual_outline",
                     "chunk_records",
+                    "chunk_moves",
                     "chunk_prefab_modes",
                     "hybrid",
                     "overrides",

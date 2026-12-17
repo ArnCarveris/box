@@ -921,6 +921,8 @@ typedef struct box_draw_walk_t {
 
 /** The slots of a tile of an area */
 typedef struct box_draw_placed_tile_t {
+    double frame[3];
+    ecs_vec_t records;
     ecs_entity_t area;         /**< The pcg.Area entity */
     uint64_t tile;             /**< Key of the tile */
     uint64_t generation;       /**< Generation of the records the slots were written for */
@@ -1040,6 +1042,8 @@ typedef struct box_render_draws_t {
     ecs_map_t impostors;        /**< Entity with Impostor to the prefab and range of its cards */
     ecs_map_t card_sources;     /**< Prefab of the cards of an impostor to the impostor */
     ecs_vec_t cards_dirty;      /**< ecs_entity_t, instances whose card may have changed */
+    ecs_vec_t placed_scratch_handles;
+    ecs_vec_t placed_scratch_first;
     ecs_vec_t placed_slots;     /**< DrawSlot of each handle of a slot of a placed batch */
     ecs_vec_t placed_free;      /**< int32_t, handles of placed_slots given back */
     ecs_map_t placed_tiles;     /**< Hash of an area and a tile to its box_draw_placed_tile_t */

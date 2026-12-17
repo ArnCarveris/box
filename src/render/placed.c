@@ -36,6 +36,8 @@ typedef struct box_draw_placed_part_t {
 void box_draws_placed_init(
     box_render_draws_t *d)
 {
+    ecs_vec_init_t(NULL, &d->placed_scratch_handles, int32_t, 0);
+    ecs_vec_init_t(NULL, &d->placed_scratch_first, int32_t, 0);
     ecs_vec_init_t(NULL, &d->placed_slots, DrawSlot, 0);
     ecs_vec_init_t(NULL, &d->placed_free, int32_t, 0);
     ecs_map_init(&d->placed_tiles, NULL);
@@ -101,6 +103,7 @@ static void box_draws_placed_tile_free(
     box_draw_placed_tile_t *t)
 {
     ecs_vec_fini_t(NULL, &t->parts, uint64_t);
+    ecs_vec_fini_t(NULL, &t->records, uint32_t);
     ecs_vec_fini_t(NULL, &t->first, int32_t);
     ecs_vec_fini_t(NULL, &t->handles, int32_t);
     ecs_os_free(t);
@@ -114,6 +117,8 @@ void box_draws_placed_fini(
         box_draws_placed_tile_free(ecs_map_ptr(&it));
     }
 
+    ecs_vec_fini_t(NULL, &d->placed_scratch_handles, int32_t);
+    ecs_vec_fini_t(NULL, &d->placed_scratch_first, int32_t);
     ecs_vec_fini_t(NULL, &d->placed_slots, DrawSlot);
     ecs_vec_fini_t(NULL, &d->placed_free, int32_t);
     ecs_map_fini(&d->placed_tiles);
@@ -396,6 +401,8 @@ static void box_draws_placed_remove(
     *ecs_vec_append_t(NULL, &d->placed_free, int32_t) = handle;
 }
 
+#include "placed_update.inl"
+
 /** Add the slots of the parts of a record of a tile.
  *
  * @param world The world
@@ -421,7 +428,8 @@ static void box_draws_placed_show(
         goto done;
     }
 
-    if (first < 0) {
+    bool update = first >= 0;
+    if (!update) {
         first = ecs_vec_count(&t->handles);
         ecs_vec_set_count_t(NULL, &t->handles, int32_t, first + l->parts + (l->impostor != 0));
     }
@@ -429,7 +437,7 @@ static void box_draws_placed_show(
     int32_t *handles = ecs_vec_first_t(&t->handles, int32_t) + first;
     ecs_os_memcpy_n(f, r, float, 7);
     Scale scale = { f[6], f[6], f[6] };
-    uint64_t id = box_pcg_id_value((box_pcg_id_t){ r[BOX_PCG_REC_ID], r[BOX_PCG_REC_ID + 1] });
+    uint64_t id = box_draws_placed_id(r);
     const ecs_map_val_t *fi = v->fixed_ids ? ecs_map_get(v->fixed_ids, id) : NULL;
     if (fi) {
         const box_pcg_fixed_t *fx = &v->fixed[*fi - 1];
@@ -446,50 +454,28 @@ static void box_draws_placed_show(
         const box_pcg_part_t *part = &v->parts[l->part + k];
         const box_draw_placed_part_t *pp = box_draws_placed_part(world, d, part->entity,
             v->area, l->impostor);
-        handles[k] = box_draws_placed_add(world, d, pp,
-            part->entity, &transform, &part->local);
+        if (update) {
+            box_draws_placed_move(world, d, handles[k], pp, &transform, &part->local);
+        } else {
+            handles[k] = box_draws_placed_add(world, d, pp,
+                part->entity, &transform, &part->local);
+        }
     }
 
     if (l->impostor) {
         const box_draw_placed_part_t *card = box_draws_placed_part(world, d, 0, v->area,
             l->impostor);
-        handles[k] = box_draws_placed_add(world, d, card,
-            l->impostor, &transform, NULL);
+        if (update) {
+            box_draws_placed_move(world, d, handles[k], card, &transform, NULL);
+        } else {
+            handles[k] = box_draws_placed_add(world, d, card,
+                l->impostor, &transform, NULL);
+        }
     }
 
     *ecs_vec_get_t(&t->first, int32_t, i) = first;
 done:
     return;
-}
-
-/** Remove the slots of the parts of a record of a tile.
- *
- * @param world The world
- * @param d The state
- * @param t The tile
- * @param v The records of the tile
- * @param i The record
- */
-static void box_draws_placed_hide(
-    ecs_world_t *world,
-    box_render_draws_t *d,
-    box_draw_placed_tile_t *t,
-    const box_pcg_visual_t *v,
-    int32_t i)
-{
-    int32_t *first = ecs_vec_get_t(&t->first, int32_t, i);
-    int32_t item = (int32_t)v->records[i * BOX_PCG_RECORD_WORDS + BOX_PCG_REC_ITEM], k;
-    const box_pcg_look_t *l = item >= 0 && item < v->item_count ? &v->items[item] : NULL;
-    int32_t parts = l && l->parts ? l->parts + (l->impostor != 0) : 0;
-    int32_t *handles = ecs_vec_first_t(&t->handles, int32_t);
-    for (k = 0; *first >= 0 && k < parts; k ++) {
-        if (handles[*first + k] >= 0) {
-            box_draws_placed_remove(world, d, handles[*first + k]);
-            handles[*first + k] = -1;
-        }
-    }
-
-    *first = -1;
 }
 
 /** Remove every slot of a tile.
@@ -528,13 +514,12 @@ static void box_draws_placed_sync(
     box_draw_placed_tile_t *t,
     const box_pcg_visual_t *v)
 {
-    int32_t i;
-    bool rebuild = t->generation != v->generation || t->looks != v->looks ||
-        ecs_vec_count(&t->first) != v->count || ecs_vec_count(&t->parts) != v->item_count;
+    int32_t i, j = 0;
+    bool rebuild = t->looks != v->looks || ecs_vec_count(&t->parts) != v->item_count;
+    bool moved = ecs_os_memcmp(t->frame, v->frame, 3 * ECS_SIZEOF(double)) != 0;
     bool changed = false;
-    ecs_vec_t previous;
+    ecs_vec_t previous = t->parts;
     if (rebuild || t->found != d->placed_found || !t->found) {
-        previous = t->parts;
         t->parts = box_draws_placed_parts_hash(world, d, v);
         changed = !rebuild && v->item_count && memcmp(
             ecs_vec_first(&previous), ecs_vec_first(&t->parts), sizeof(uint64_t) * v->item_count);
@@ -545,41 +530,74 @@ static void box_draws_placed_sync(
         t->found = d->placed_found;
     }
 
-    if (!rebuild && !changed && t->shown_revision == v->shown_revision) {
+    if (!rebuild && !changed && !moved && t->generation == v->generation &&
+        t->shown_revision == v->shown_revision && ecs_vec_count(&t->first) == v->count)
+    {
         goto done;
     }
 
-    if (rebuild) {
-        box_draws_placed_clear(world, d, t);
-        ecs_vec_set_count_t(NULL, &t->first, int32_t, v->count);
-        for (i = 0; i < v->count; i ++) {
-            *ecs_vec_get_t(&t->first, int32_t, i) = -1;
-        }
-    }
-
+    box_draw_placed_tile_t old = *t;
+    t->handles = d->placed_scratch_handles;
+    t->first = d->placed_scratch_first;
+    ecs_vec_set_count_t(NULL, &t->first, int32_t, v->count);
+    int32_t *first = ecs_vec_first(&t->first);
+    const uint32_t *before = ecs_vec_first(&old.records);
+    const int32_t *offsets = ecs_vec_first(&old.first);
+    int32_t *handles = ecs_vec_first(&old.handles);
+    int32_t count = rebuild ? 0 : ecs_vec_count(&old.first);
     for (i = 0; i < v->count; i ++) {
-        int32_t *first = ecs_vec_get_t(&t->first, int32_t, i);
-        bool drawn = *first >= 0;
-        if (drawn && changed && v->shown[i]) {
-            uint32_t item = v->records[i * BOX_PCG_RECORD_WORDS + BOX_PCG_REC_ITEM];
-            if (item < (uint32_t)v->item_count &&
-                *ecs_vec_get_t(&previous, uint64_t, item) !=
-                *ecs_vec_get_t(&t->parts, uint64_t, item))
-            {
-                int32_t offset = *first;
-                box_draws_placed_hide(world, d, t, v, i);
-                *first = offset;
-                drawn = false;
-            }
+        first[i] = -1;
+        if (!v->shown[i] || j == count) {
+            continue;
         }
 
-        if (v->shown[i] && !drawn) {
+        const uint32_t *r = &v->records[i * BOX_PCG_RECORD_WORDS];
+        uint64_t id = box_draws_placed_id(r);
+        while (j < count && box_draws_placed_id(&before[j * BOX_PCG_RECORD_WORDS]) < id) {
+            j ++;
+        }
+
+        if (j == count || offsets[j] < 0) {
+            continue;
+        }
+
+        const uint32_t *prior = &before[j * BOX_PCG_RECORD_WORDS];
+        uint32_t item = r[BOX_PCG_REC_ITEM];
+        if (box_draws_placed_id(prior) != id || prior[BOX_PCG_REC_ITEM] != item ||
+            item >= (uint32_t)v->item_count || (changed &&
+            *ecs_vec_get_t(&previous, uint64_t, item) != *ecs_vec_get_t(&t->parts, uint64_t, item)))
+        {
+            continue;
+        }
+
+        const box_pcg_look_t *l = &v->items[item];
+        int32_t n = l->parts + (l->impostor != 0);
+        int32_t *src = &handles[offsets[j]];
+        first[i] = ecs_vec_count(&t->handles);
+        ecs_os_memcpy_n(ecs_vec_grow_t(NULL, &t->handles, int32_t, n), src, int32_t, n);
+        ecs_os_memset(src, -1, n * ECS_SIZEOF(int32_t));
+        if (moved || memcmp(prior, r, BOX_PCG_REC_ITEM * sizeof(uint32_t)) ||
+            (v->fixed_ids && ecs_map_get(v->fixed_ids, id)))
+        {
             box_draws_placed_show(world, d, t, v, i);
-        } else if (!v->shown[i] && drawn) {
-            box_draws_placed_hide(world, d, t, v, i);
+        }
+
+        j ++;
+    }
+
+    box_draws_placed_clear(world, d, &old);
+    d->placed_scratch_handles = old.handles;
+    d->placed_scratch_first = old.first;
+    for (i = 0; i < v->count; i ++) {
+        if (v->shown[i] && first[i] < 0) {
+            box_draws_placed_show(world, d, t, v, i);
         }
     }
 
+    int32_t words = v->count * BOX_PCG_RECORD_WORDS;
+    ecs_vec_set_count_t(NULL, &t->records, uint32_t, words);
+    ecs_os_memcpy_n(ecs_vec_first(&t->records), v->records, uint32_t, words);
+    ecs_os_memcpy_n(t->frame, v->frame, double, 3);
     t->generation = v->generation;
     t->shown_revision = v->shown_revision;
     t->looks = v->looks;
@@ -619,6 +637,7 @@ void box_draws_placed_update(
             t->area = v[i].area;
             t->tile = v[i].tile;
             ecs_vec_init_t(NULL, &t->parts, uint64_t, 0);
+            ecs_vec_init_t(NULL, &t->records, uint32_t, 0);
             ecs_vec_init_t(NULL, &t->first, int32_t, 0);
             ecs_vec_init_t(NULL, &t->handles, int32_t, 0);
             ecs_map_insert_ptr(&d->placed_tiles, key, t);

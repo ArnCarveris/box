@@ -2865,3 +2865,52 @@ void Placement_chunk_prefab_modes(void) {
     pl_expect_no_errors(world);
     ecs_fini(world);
 }
+
+void Placement_chunk_moves(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = pl_world(&terrain);
+    char *path = box_app_locate("test/assets/pcg/looks.flecs");
+    test_assert(path != NULL);
+    test_assert(ecs_script_run_file(world, path) == 0);
+    ecs_os_free(path);
+    test_int(ecs_script_run(world, "moves",
+        "using box.world\nusing box.geometry\nusing box.transform\n"
+        "template PlBand : pcg.Span {}\n"
+        "pcg.Rule PlRow { pcg.Along: {mode: AlongDivide, spacing: 2,"
+        " items: [{PlRock, 0, 1}]} }\n"
+        "PlBand row(width: 1) {\n"
+        " Path3D: {start: {2, 0, 4}, segments: [{kind: Line, end: {22, 0, 4}}]}\n"
+        " pcg.Area: {rule: PlRow, ground: place_hills}\n}\n", NULL), 0);
+    ecs_entity_t area = ecs_lookup(world, "row");
+    box_render_draws_t *d = box_draws_state(world);
+    int32_t slots[11], i, step;
+    float x[11];
+    for (step = 0; step < 4; step ++) {
+        if (step) {
+            ecs_set(world, area, Position, {step, 0, 0});
+        }
+
+        pl_settle(world, area);
+        test_int(ecs_map_count(&d->placed_tiles), 1);
+        ecs_map_iter_t it = ecs_map_iter(&d->placed_tiles);
+        test_assert(ecs_map_next(&it));
+        const box_draw_placed_tile_t *t = ecs_map_ptr(&it);
+        test_int(ecs_vec_count(&t->handles), 11);
+        const int32_t *handles = ecs_vec_first(&t->handles);
+        for (i = 0; i < 11; i ++) {
+            const DrawSlot *s = ecs_vec_get_t(&d->placed_slots, DrawSlot, handles[i]);
+            box_draw_batch_t *b = box_draws_batch(d, s->batch);
+            const box_render_transform_t *pose = box_draws_slot_transform(b, s->slot);
+            if (!step) {
+                slots[i] = handles[i];
+                x[i] = pose->rows[0][3];
+            } else {
+                test_int(handles[i], slots[i]);
+                test_assert(fabsf(pose->rows[0][3] - x[i] - step) < 0.001f);
+            }
+        }
+    }
+
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}
