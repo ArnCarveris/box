@@ -102,6 +102,40 @@ void BatchLod_none_without_view_lod(void) {
     box_render_null_free(null);
 }
 
+void BatchLod_cloth_levels(void) {
+    box_render_null_t *null;
+    ecs_world_t *world = lod_world_new(&null, 4);
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Position, {0, 0, 0});
+    ecs_set(world, e, Cloth, {.width = 2, .height = 3, .point = 1, .wind = true,
+        .wave = 0.1f, .fold = 0.2f});
+    lod_frame(world);
+
+    const box_render_batch_t *draw = lod_draw_of(world, null, e);
+    box_mesh_cache_t *cache = box_mesh_cache_of(world);
+    const int32_t quads[] = {80, 24, 8, 8};
+    for (int32_t l = 0; l < 4; l ++) {
+        const box_mesh_t *mesh = box_mesh_cache_get(cache, draw->lods[l]);
+        test_assert(mesh != NULL);
+        test_int(mesh->index_count, quads[l] * 12);
+        test_flt(mesh->min[1], -4);
+        test_flt(mesh->max[1], 0);
+        test_assert(mesh->data != NULL);
+        int32_t side = mesh->vertex_count / 2;
+        for (int32_t v = 0; v < side; v ++) {
+            const box_vertex_t *a = &mesh->vertices[v], *b = &mesh->vertices[side + v];
+            for (int32_t j = 0; j < 3; j ++) {
+                test_flt(a->position[j], b->position[j]);
+                test_flt(a->normal[j], -b->normal[j]);
+            }
+        }
+    }
+    test_uint(draw->lods[2], draw->lods[3]);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
 void BatchLod_levels_of_view(void) {
     box_render_null_t *null;
     ecs_world_t *world = lod_world_new(&null, 3);

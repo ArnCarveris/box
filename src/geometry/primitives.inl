@@ -52,6 +52,16 @@ static void primitive_key(const box_shape_input_t *in, box_shape_key_t *key)
         h = box_hash_bytes(h, in->value, ecs_get_type_info(in->world, t)->size);
     }
     memcpy(key->i, &h, sizeof(h));
+    if (t == ecs_id(Cloth)) {
+        const Cloth *c = in->value;
+        int columns = c->columns > 0 ? glm_min(c->columns, 256) : 10;
+        int rows = c->rows > 0 ? glm_min(c->rows, 256) : 8;
+        key->i[2] = box_shape_lod_count(columns, 4, in->level);
+        key->i[3] = box_shape_lod_count(rows, 2, in->level);
+        if (c->point && !(columns & 1)) {
+            key->i[2] += key->i[2] & 1;
+        }
+    }
 }
 
 static void primitive_shell(const box_shape_input_t *in, const box_shape_key_t *key, box_mesh_t *m)
@@ -268,9 +278,8 @@ static void primitive_foliage(
 static void primitive_cloth(const box_shape_input_t *in, const box_shape_key_t *key, box_mesh_t *m)
 {
     const Cloth *c = in->value;
-    int n = c->columns > 0 ? glm_min(c->columns, 256) : 10;
-    int rows = c->rows > 0 ? glm_min(c->rows, 256) : 8;
-    (void)key;
+    int n = key->i[2];
+    int rows = key->i[3];
     for (int side = 0; side < 2; side++) {
         int start = m->vertex_count;
         for (int j = 0; j <= rows; j++) {
@@ -314,7 +323,8 @@ static void primitive_import(ecs_world_t *w)
     .key=primitive_key,.generate=fn,.ctx=&ecs_id(T)})
     PRIMITIVE(Shell, primitive_shell);
     PRIMITIVE(Rock, primitive_rock);
-    PRIMITIVE(Cloth, primitive_cloth);
+    box_shape_register(w, &(box_shape_desc_t){.component = ecs_id(Cloth),
+        .key = primitive_key, .generate = primitive_cloth, .ctx = &ecs_id(Cloth), .lod = true});
     PRIMITIVE(Foliage, primitive_foliage);
 #undef PRIMITIVE
 }

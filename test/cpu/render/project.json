@@ -504,6 +504,7 @@
                 "id": "BatchLod",
                 "testcases": [
                     "none_without_view_lod",
+                    "cloth_levels",
                     "levels_of_view",
                     "box_not_reduced",
                     "surface_levels",
