@@ -72,11 +72,12 @@ void box_gpu_outline_init(
     box_gpu_t *gpu)
 {
     box_gpu_outline_t *o = ecs_os_calloc_t(box_gpu_outline_t);
+    WGPUShaderStage stages = WGPUShaderStage_Fragment | WGPUShaderStage_Vertex;
     WGPUBindGroupLayoutEntry entries[3] = {
         box_gpu_entry_dynamic(0, WGPUShaderStage_Fragment, sizeof(box_gpu_outline_uniforms_t)),
-        box_gpu_entry_texture(1, WGPUShaderStage_Fragment,
+        box_gpu_entry_texture(1, stages,
             WGPUTextureSampleType_UnfilterableFloat, WGPUTextureViewDimension_2D),
-        box_gpu_entry_texture(2, WGPUShaderStage_Fragment,
+        box_gpu_entry_texture(2, stages,
             WGPUTextureSampleType_UnfilterableFloat, WGPUTextureViewDimension_2D)
     };
     WGPUBindGroupLayoutEntry tile_entries[2] = {
@@ -456,6 +457,7 @@ void box_gpu_outline_record(
     line = box_gpu_pipeline_set_get(gpu, &o->pipelines, 0, &(box_gpu_pass_desc_t){
         .shader = BOX_RENDER_SHADER_OUTLINE,
         .groups = o->pipeline_layout,
+        .vertex = "vs_line",
         .format = t->format,
         .blend = &box_gpu_blend_over
     });
@@ -510,7 +512,9 @@ void box_gpu_outline_record(
         }, "outline");
     box_gpu_pass_bind_pipeline(pass, line);
     box_gpu_pass_bind_group(pass, 0, lines, 1, &offset);
-    box_gpu_pass_draw(pass, 3, 1, 0, 0);
+    uint32_t cols = (mask->width + BOX_GPU_OUTLINE_TILE - 1) / BOX_GPU_OUTLINE_TILE;
+    uint32_t rows = (mask->height + BOX_GPU_OUTLINE_TILE - 1) / BOX_GPU_OUTLINE_TILE;
+    box_gpu_pass_draw(pass, 6 * cols * rows, 1, 0, 0);
     wgpuRenderPassEncoderEnd(pass);
     wgpuRenderPassEncoderRelease(pass);
     gpu->pending.draws ++;

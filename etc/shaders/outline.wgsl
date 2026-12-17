@@ -2,6 +2,7 @@
 // the mask covers (red), in the active color next to an active mesh (green), at the hidden
 // opacity where no part of the shape near the pixel is in front of the depth of the view (blue).
 #include "include/fullscreen.wgsl"
+#include "include/tile.wgsl"
 
 // color, current: the colors of the line, linear with straight alpha; params: x the width of the
 // line in pixels, y its opacity where the shape is hidden, z the pixels it looks at to each side.
@@ -24,17 +25,38 @@ const tile_size = 16;
 @fragment fn fs_tiles(f: FullscreenOut) -> @location(0) f32 {
     let start = vec2i(f.pos.xy) * tile_size;
     let texel = 1.0 / vec2f(textureDimensions(mask));
-    for (var y = 1; y < tile_size; y += 2) {
-        var sum = 0.0;
-        for (var x = 1; x < tile_size; x += 2) {
+    var covered = 0.0;
+    var empty = 0.0;
+    for (var y = 1; y < tile_size; y += 4) {
+        for (var x = 1; x < tile_size; x += 4) {
             let uv = vec2f(start + vec2i(x, y)) * texel;
-            sum += textureSampleLevel(mask, mask_sampler, uv, 0.0).r;
-        }
-        if (sum > 0.0) {
-            return 1.0;
+            let a = textureSampleLevel(mask, mask_sampler, uv, 0.0).r;
+            let b = textureSampleLevel(mask, mask_sampler, uv, 0.0, vec2i(2, 0)).r;
+            let c = textureSampleLevel(mask, mask_sampler, uv, 0.0, vec2i(0, 2)).r;
+            let d = textureSampleLevel(mask, mask_sampler, uv, 0.0, vec2i(2, 2)).r;
+            covered = max(covered, max(max(a, b), max(c, d)));
+            empty = max(empty, 1.0 - min(min(a, b), min(c, d)));
         }
     }
-    return 0.0;
+    return select(select(0.0, 0.5, covered > 0.0), 1.0, empty == 0.0);
+}
+
+@vertex fn vs_line(@builtin(vertex_index) index: u32) -> FullscreenOut {
+    let size = vec2i(textureDimensions(tiles));
+    let i = i32(index / 6u);
+    let p = vec2i(i % size.x, i / size.x);
+    let center = textureLoad(tiles, p, 0).r;
+    var occupied = center;
+    if (center == 0.0) {
+        for (var y = -1; y <= 1; y++) {
+            for (var x = -1; x <= 1; x++) {
+                let q = clamp(p + vec2i(x, y), vec2i(0), size - 1);
+                occupied = max(occupied, textureLoad(tiles, q, 0).r);
+            }
+        }
+    }
+    let pixels = vec2f(textureDimensions(mask));
+    return tile_quad(index % 6u, vec2u(p), f32(tile_size), pixels, occupied != 0.0 && center < 1.0);
 }
 
 // A pixel outside the shape is on the line when a pixel of the shape is within the width, with
@@ -56,14 +78,15 @@ const tile_size = 16;
     }
 
     let width = outline.params.x;
-    var nearest = width + 1.0;
+    let limit = (width + 1.0) * (width + 1.0);
+    var nearest = limit;
     var front = 0.0;
     var current = 0.0;
     for (var y = -reach; y <= reach; y++) {
         for (var x = -reach; x <= reach; x++) {
             let q = p + vec2i(x, y);
-            let d = length(vec2f(f32(x), f32(y)));
-            if (any(q < vec2i(0)) || any(q >= size) || d >= width + 1.0) {
+            let d = f32(x * x + y * y);
+            if (any(q < vec2i(0)) || any(q >= size) || d >= limit) {
                 continue;
             }
 
@@ -76,7 +99,7 @@ const tile_size = 16;
         }
     }
 
-    let coverage = clamp(width + 1.0 - nearest, 0.0, 1.0);
+    let coverage = clamp(width + 1.0 - sqrt(nearest), 0.0, 1.0);
     if (coverage <= 0.0) {
         discard;
     }
