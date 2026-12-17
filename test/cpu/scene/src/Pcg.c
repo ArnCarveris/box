@@ -2014,3 +2014,30 @@ void Pcg_divide_closed_mask(void) {
     }
     ecs_fini(world);
 }
+
+void Pcg_linear_station(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, "stations",
+        "using box.world\nusing box.geometry\nusing box.transform\n"
+        "template Plank : pcg.Span {}\n"
+        "Plank beam(width: 1) {\n"
+        " Path3D: {start: {-6, -2, -3}, segments: ["
+        " {kind: PathCentripetal, end: {-3, 0, -3}},"
+        " {kind: PathCentripetal, end: {0, 2, -3}},"
+        " {kind: PathCentripetal, end: {3, 4, -3}},"
+        " {kind: Line, end: {9, 4, -3}}]}\n"
+        " PathPoints: {points: [{1, 1}, {2, 2}, {4, 5}, {2, 3}, {2, 3}]}\n}\n", NULL), 0);
+    ecs_progress(world, 0);
+    ecs_entity_t beam = ecs_lookup(world, "beam");
+    ecs_entity_t type = ecs_lookup(world, "Plank");
+    for (int i = 0; i <= 12; i ++) {
+        float u = (float)i / 12;
+        PcgNear p = box_pcg_nearest(world, type, (vec3){-3 + 3 * u, 0, 0}, 8);
+        test_uint(p.entity, beam);
+        test_assert(fabsf(p.distance - (2 - u)) < 0.001f);
+        test_assert(fabsf(p.bottom - 2 * u) < 0.001f);
+        test_assert(fabsf(p.top - (2 + 5 * u)) < 0.001f);
+    }
+    ecs_fini(world);
+}

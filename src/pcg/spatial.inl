@@ -195,9 +195,14 @@ static pcg_shape_t pcg_shape(const ecs_world_t *w, ecs_entity_t e, ecs_entity_t 
         const PathPoints *pp = ecs_get(w, e, PathPoints);
         const PathPoint *points = pp ? ecs_vec_first(&pp->points) : NULL;
         int sections = pp ? ecs_vec_count(&pp->points) : 0;
+        ecs_vec_set_size_t(NULL, &r.lines, pcg_line_t, arc->count);
         for (int i = 0; i <= arc->count; i++) {
-            int n = i ? (int)fminf(24, ceilf((arc->anchors[i] - arc->anchors[i - 1]) * 3)) : 1;
-            float step = i && n ? (arc->anchors[i] - arc->anchors[i - 1]) / n : 0;
+            float length = i ? arc->anchors[i] - arc->anchors[i - 1] : 0;
+            int n = (int)fminf(24, ceilf(length * 3));
+            if (!i || (n > 1 && pcg_linear_segment(arc->cubics[i - 1]))) {
+                n = 1;
+            }
+            float step = n ? length / n : 0;
             int next = arc->closed && i == arc->count ? 0 : i;
             float start = i && i - 1 < sections ? points[i - 1].width : 0;
             float end = next < sections ? points[next].width : 0;
@@ -206,7 +211,11 @@ static pcg_shape_t pcg_shape(const ecs_world_t *w, ecs_entity_t e, ecs_entity_t 
             for (int j = 0; j < n; j++) {
                 float d = arc->anchors[i] - (n - 1 - j) * step;
                 vec3 x;
-                box_path_arc_eval(arc, d, x, NULL);
+                if (j == n - 1) {
+                    glm_vec3_copy(i ? arc->cubics[i - 1][3] : arc->cubics[0][0], x);
+                } else {
+                    box_path_arc_eval(arc, d, x, NULL);
+                }
                 pcg_pose_t q = pcg_transform(p, (pcg_pose_t){ x[0], x[1], x[2], 0 });
                 if (i) {
                     int before = ecs_vec_count(&r.lines);

@@ -195,6 +195,19 @@ void box_pcg_instantiate(ecs_world_t *w,
     ecs_value_fini(w, &v);
 }
 
+static bool pcg_linear_segment(const vec3 *c)
+{
+    for (int i = 0; i < 3; i++) {
+        float d = c[3][i] - c[0][i];
+        float step = d / 3;
+        if ((c[1][i] != c[0][i] + step && c[1][i] != c[0][i] + d * (1.0f / 3)) ||
+            (c[2][i] != c[3][i] - step && c[2][i] != c[0][i] + d * (2.0f / 3))) {
+            return false;
+        }
+    }
+    return true;
+}
+
 typedef struct pcg_sections_t {
     const box_path_arc_t *arc;
     const PathPoint *points;
