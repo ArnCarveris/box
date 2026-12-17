@@ -51,16 +51,6 @@ static bool pcg_input(const pcg_changes_t *s, const ecs_table_t *table)
     return false;
 }
 
-static void pcg_track_parents(const ecs_world_t *w, pcg_changes_t *s, ecs_entity_t e)
-{
-    while ((e = ecs_get_parent(w, e))) {
-        if (ecs_map_get(&s->parents, e)) {
-            break;
-        }
-        ecs_map_ensure(&s->parents, e);
-    }
-}
-
 static void pcg_changed(ecs_iter_t *it)
 {
     if (ecs_is_fini(it->world)) {
@@ -73,6 +63,9 @@ static void pcg_changed(ecs_iter_t *it)
         s->templates = true;
         s->rebuild = true;
         return;
+    }
+    if (id == ecs_id(Roof)) {
+        s->roofs = true;
     }
     if (it->event == EcsOnSet) {
         pcg_track_targets(it, s);
@@ -146,9 +139,13 @@ static void pcg_changes_free(void *ctx)
     pcg_changes_t *s = ctx;
     pcg_influence_fini(s);
     box_bvh_fini(&s->occupied);
-    pcg_extents_clear(&s->claims);
+    ecs_map_iter_t claims = ecs_map_iter(&s->claims);
+    while (ecs_map_next(&claims)) {
+        ecs_os_free(ecs_map_ptr(&claims));
+    }
     ecs_map_fini(&s->claims);
     ecs_map_fini(&s->renewed);
+    ecs_map_fini(&s->geometry);
     ecs_map_fini(&s->blocked);
     ecs_map_fini(&s->kept_links);
     ecs_vec_fini_t(NULL, &s->links, pcg_connection_t);
@@ -171,6 +168,7 @@ static pcg_changes_t *pcg_changes_init(ecs_world_t *w)
     ecs_map_init(&s->claims, NULL);
     box_bvh_init(&s->occupied);
     ecs_map_init(&s->renewed, NULL);
+    ecs_map_init(&s->geometry, NULL);
     ecs_map_init(&s->blocked, NULL);
     ecs_map_init(&s->kept_links, NULL);
     ecs_vec_init_t(NULL, &s->links, pcg_connection_t, 0);

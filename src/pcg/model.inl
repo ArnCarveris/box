@@ -10,13 +10,13 @@ enum {
 
 typedef struct pcg_changes_t {
     ecs_map_t watched, parents, pending, active, sockets, next_sockets;
-    ecs_map_t kinds, claims, renewed, blocked;
+    ecs_map_t kinds, claims, renewed, blocked, geometry;
     ecs_vec_t impacts;
     ecs_vec_t links, next_links;
     ecs_map_t kept_links;
     box_bvh_t occupied;
     int claim_count;
-    bool rebuild, templates, targets, full;
+    bool rebuild, templates, targets, roofs, full;
     uint64_t ground_revision, water_revision;
     ecs_vec_t ground_samples;
 } pcg_changes_t;
@@ -30,6 +30,16 @@ static bool pcg_renewed(const pcg_changes_t *s, ecs_entity_t e, int flags)
 {
     const ecs_map_val_t *value = ecs_map_get(&s->renewed, e);
     return value && (*value & flags);
+}
+
+static void pcg_track_parents(const ecs_world_t *w, pcg_changes_t *s, ecs_entity_t e)
+{
+    while ((e = ecs_get_parent(w, e))) {
+        if (ecs_map_get(&s->parents, e)) {
+            break;
+        }
+        ecs_map_ensure(&s->parents, e);
+    }
 }
 
 static void pcg_mark_tree(const ecs_world_t *w, pcg_changes_t *s, ecs_entity_t e)
@@ -252,6 +262,18 @@ static void pcg_model_update(ecs_iter_t *it)
                 pcg_mark_tree(w, s, e);
             }
         }
+        if (s->roofs && !s->full) {
+            ecs_iter_t shells = ecs_each(w, Shell);
+            while (ecs_each_next(&shells)) {
+                const Shell *v = ecs_field(&shells, Shell, 0);
+                for (int i = 0; i < shells.count; i++) {
+                    if (v[i].roof && pcg_dirty(s, v[i].roof)) {
+                        pcg_mark_tree(w, s, shells.entities[i]);
+                    }
+                }
+            }
+        }
+        s->roofs = false;
         ecs_map_clear(&s->pending);
         int retained = ecs_vec_count(&s->ground_samples);
         ecs_singleton_get_mut(w, PcgGroundSamples)->collect = &s->ground_samples;

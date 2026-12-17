@@ -17,11 +17,18 @@ static void pcg_track_kind(pcg_changes_t *s, ecs_entity_t type)
     }
 }
 
-static void pcg_extents_clear(ecs_map_t *items)
+typedef struct pcg_target_shape_t {
+    pcg_shape_t shape;
+    pcg_extent_t bounds;
+} pcg_target_shape_t;
+
+static void pcg_shapes_clear(ecs_map_t *items)
 {
     ecs_map_iter_t it = ecs_map_iter(items);
     while (ecs_map_next(&it)) {
-        ecs_os_free(ecs_map_ptr(&it));
+        pcg_target_shape_t *target = ecs_map_ptr(&it);
+        ecs_vec_fini_t(NULL, &target->shape.lines, pcg_line_t);
+        ecs_os_free(target);
     }
     ecs_map_clear(items);
 }
@@ -31,7 +38,7 @@ static void pcg_influence_fini(pcg_changes_t *s)
     ecs_map_iter_t it = ecs_map_iter(&s->kinds);
     while (ecs_map_next(&it)) {
         ecs_map_t *items = ecs_map_ptr(&it);
-        pcg_extents_clear(items);
+        pcg_shapes_clear(items);
         ecs_map_fini(items);
         ecs_os_free(items);
     }
@@ -39,10 +46,25 @@ static void pcg_influence_fini(pcg_changes_t *s)
     ecs_vec_fini_t(NULL, &s->impacts, pcg_extent_t);
 }
 
-static pcg_extent_t pcg_extent(const ecs_world_t *w, ecs_entity_t e, ecs_entity_t type)
+static const pcg_shape_t *pcg_target_shape(const ecs_world_t *w, pcg_changes_t *s,
+    ecs_entity_t e, ecs_entity_t type)
 {
+    ecs_map_t *items = ecs_map_get_deref(&s->kinds, ecs_map_t, type);
+    if (!items) {
+        pcg_track_kind(s, type);
+        items = ecs_map_get_deref(&s->kinds, ecs_map_t, type);
+    }
+    pcg_target_shape_t *target = ecs_map_get_deref(items, pcg_target_shape_t, e);
+    if (target) {
+        return &target->shape;
+    }
+    target = ecs_map_ensure_alloc_t(items, pcg_target_shape_t, e);
+    pcg_track_parents(w, s, e);
     ecs_entity_t base = type == ecs_id(TerrainArea) ? ecs_id(PcgSpan) : type;
     pcg_shape_t shape = pcg_shape(w, e, pcg_component(w, e, base));
+    if (shape.geometry) {
+        ecs_map_ensure(&s->geometry, e);
+    }
     float radius = 0;
     if (shape.path) {
         float width = shape.width;
@@ -50,57 +72,68 @@ static pcg_extent_t pcg_extent(const ecs_world_t *w, ecs_entity_t e, ecs_entity_
         for (int i = 0; i < ecs_vec_count(&shape.lines); i++) {
             width = fmaxf(width, lines[i].width + fmaxf(0, lines[i].width_delta));
         }
-        radius = shape.water ? pcg_water_width(shape.water, shape.width, width) : width;
+        radius = width;
     }
     const Shell *shell = ecs_get(w, e, Shell);
     if (shell && shell->roof && ecs_is_alive(w, shell->roof)) {
         const Roof *roof = ecs_get(w, shell->roof, Roof);
-        radius += roof ? fmaxf(0, roof->overhang) : 0;
+        shape.overhang = roof ? fmaxf(0, roof->overhang) : 0;
+        radius += shape.overhang;
     }
+    target->shape = shape;
     if (!ecs_vec_count(&shape.lines)) {
         shape.minx = shape.maxx = shape.pose.x;
         shape.minz = shape.maxz = shape.pose.z;
     }
-    ecs_vec_fini_t(NULL, &shape.lines, pcg_line_t);
     radius += 0.001f;
-    return (pcg_extent_t){ e, type, shape.minx - radius, shape.minz - radius,
+    target->bounds = (pcg_extent_t){ e, type, shape.minx - radius, shape.minz - radius,
         shape.maxx + radius, shape.maxz + radius };
+    if (!s->full) {
+        *ecs_vec_append_t(NULL, &s->impacts, pcg_extent_t) = target->bounds;
+    }
+    return &target->shape;
 }
 
-static void pcg_influence(ecs_world_t *w, pcg_changes_t *s)
+static void pcg_invalidate_shapes(pcg_changes_t *s)
 {
     ecs_vec_clear(&s->impacts);
+    ecs_map_iter_t geometry = ecs_map_iter(&s->geometry);
+    while (ecs_map_next(&geometry)) {
+        ecs_map_ensure(&s->active, ecs_map_key(&geometry));
+    }
+    ecs_map_clear(&s->geometry);
     ecs_map_iter_t it = ecs_map_iter(&s->kinds);
     while (ecs_map_next(&it)) {
-        ecs_entity_t type = ecs_map_key(&it);
         ecs_map_t *items = ecs_map_ptr(&it);
         if (s->full) {
-            pcg_extents_clear(items);
+            pcg_shapes_clear(items);
         } else {
             ecs_map_iter_t changes = ecs_map_iter(&s->active);
             while (ecs_map_next(&changes)) {
                 ecs_entity_t e = ecs_map_key(&changes);
-                const pcg_extent_t *old = ecs_map_get_deref(items, pcg_extent_t, e);
+                pcg_target_shape_t *old = ecs_map_get_deref(items, pcg_target_shape_t, e);
                 if (old) {
-                    *ecs_vec_append_t(NULL, &s->impacts, pcg_extent_t) = *old;
+                    *ecs_vec_append_t(NULL, &s->impacts, pcg_extent_t) = old->bounds;
+                    ecs_vec_fini_t(NULL, &old->shape.lines, pcg_line_t);
                     ecs_map_remove_free(items, e);
                 }
             }
         }
+    }
+}
+
+static void pcg_influence(ecs_world_t *w, pcg_changes_t *s)
+{
+    ecs_map_iter_t it = ecs_map_iter(&s->kinds);
+    while (ecs_map_next(&it)) {
+        ecs_entity_t type = ecs_map_key(&it);
         if (!ecs_is_alive(w, type)) {
             continue;
         }
         ecs_vec_t list = pcg_instances(w, type);
         for (int i = 0; i < ecs_vec_count(&list); i++) {
             ecs_entity_t e = *ecs_vec_get_t(&list, ecs_entity_t, i);
-            if (ecs_map_get(items, e)) {
-                continue;
-            }
-            pcg_extent_t *box = ecs_map_ensure_alloc_t(items, pcg_extent_t, e);
-            *box = pcg_extent(w, e, type);
-            if (!s->full) {
-                *ecs_vec_append_t(NULL, &s->impacts, pcg_extent_t) = *box;
-            }
+            pcg_target_shape(w, s, e, type);
         }
         ecs_vec_fini_t(NULL, &list, ecs_entity_t);
     }

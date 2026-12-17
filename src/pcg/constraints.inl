@@ -26,9 +26,7 @@ static void pcg_hide_tree(ecs_world_t *w, ecs_entity_t e, int64_t frame, ecs_vec
     }
 }
 
-static void pcg_bounds_fini(ecs_vec_t *bounds);
-
-static bool pcg_clear_blocked(ecs_world_t *w, ecs_map_t *sets, ecs_entity_t type,
+static bool pcg_clear_blocked(ecs_world_t *w, pcg_changes_t *changes, ecs_map_t *sets, ecs_entity_t type,
     ecs_entity_t owner, pcg_pose_t p, float radius)
 {
     ecs_vec_t *bounds = ecs_map_get_deref(sets, ecs_vec_t, type);
@@ -39,7 +37,7 @@ static bool pcg_clear_blocked(ecs_world_t *w, ecs_map_t *sets, ecs_entity_t type
         for (int i = 0; i < ecs_vec_count(&entities); i++) {
             ecs_entity_t e = *ecs_vec_get_t(&entities, ecs_entity_t, i);
             *ecs_vec_append_t(NULL, bounds, pcg_shape_t) =
-                pcg_shape(w, e, pcg_component(w, e, type));
+                *pcg_target_shape(w, changes, e, type);
         }
         ecs_vec_fini_t(NULL, &entities, ecs_entity_t);
     }
@@ -80,7 +78,7 @@ static void pcg_clear(ecs_world_t *w, pcg_changes_t *changes)
                 pcg_affected(changes, p, c[i].radius, c[i].types, 8)) {
                 ecs_map_remove(&changes->blocked, e);
                 for (int j = 0; j < 8 && c[i].types[j]; j++) {
-                    if (pcg_clear_blocked(w, &sets, c[i].types[j], e, p, c[i].radius)) {
+                    if (pcg_clear_blocked(w, changes, &sets, c[i].types[j], e, p, c[i].radius)) {
                         ecs_map_ensure(&changes->blocked, e);
                         break;
                     }
@@ -93,7 +91,7 @@ static void pcg_clear(ecs_world_t *w, pcg_changes_t *changes)
     }
     ecs_map_iter_t iter = ecs_map_iter(&sets);
     while (ecs_map_next(&iter)) {
-        pcg_bounds_fini(ecs_map_ptr(&iter));
+        ecs_vec_fini_t(NULL, ecs_map_ptr(&iter), pcg_shape_t);
         ecs_os_free(ecs_map_ptr(&iter));
     }
     ecs_map_fini(&sets);
@@ -165,9 +163,8 @@ static void pcg_plumb(ecs_world_t *w, pcg_changes_t *changes)
                 if (pcg_under(w, e, target) || pcg_under(w, target, e)) {
                     continue;
                 }
-                pcg_shape_t shape = pcg_shape(w, target, pcg_component(w, target, pl->types[k]));
-                PcgNear q = pcg_near_shape(w, &shape, p.x, p.z);
-                ecs_vec_fini_t(NULL, &shape.lines, pcg_line_t);
+                const pcg_shape_t *shape = pcg_target_shape(w, changes, target, pl->types[k]);
+                PcgNear q = pcg_near_shape(w, shape, p.x, p.z);
                 if (q.distance <= 0) {
                     float y = q.top + pcg_roof_surface(w, target, p.x, p.z);
                     if (y <= top && y > floor) {
@@ -253,7 +250,7 @@ static bool pcg_avoids(ecs_world_t *w, pcg_claim_t *x, const ecs_vec_t *bounds)
     return true;
 }
 
-static void pcg_bounds(ecs_world_t *w, ecs_vec_t *out, ecs_entity_t type)
+static void pcg_bounds(ecs_world_t *w, pcg_changes_t *changes, ecs_vec_t *out, ecs_entity_t type)
 {
     ecs_vec_t list = pcg_instances(w, type);
     for (int i = 0; i < ecs_vec_count(&list); i++) {
@@ -262,21 +259,7 @@ static void pcg_bounds(ecs_world_t *w, ecs_vec_t *out, ecs_entity_t type)
             (!ecs_has(w, e, Path3D) || ecs_has(w, e, TerrainWater))) {
             continue;
         }
-        pcg_shape_t *shape = ecs_vec_append_t(NULL, out, pcg_shape_t);
-        *shape = pcg_shape(
-            w, e, pcg_component(w, e, type == ecs_id(TerrainArea) ? ecs_id(PcgSpan) : type));
-        const Shell *shell = ecs_get(w, e, Shell);
-        const Roof *roof = shell && shell->roof && ecs_is_alive(w, shell->roof)
-            ? ecs_get(w, shell->roof, Roof) : NULL;
-        shape->overhang = roof ? fmaxf(0, roof->overhang) : 0;
+        *ecs_vec_append_t(NULL, out, pcg_shape_t) = *pcg_target_shape(w, changes, e, type);
     }
     ecs_vec_fini_t(NULL, &list, ecs_entity_t);
-}
-
-static void pcg_bounds_fini(ecs_vec_t *bounds)
-{
-    for (int i = 0; i < ecs_vec_count(bounds); i++) {
-        ecs_vec_fini_t(NULL, &ecs_vec_get_t(bounds, pcg_shape_t, i)->lines, pcg_line_t);
-    }
-    ecs_vec_fini_t(NULL, bounds, pcg_shape_t);
 }

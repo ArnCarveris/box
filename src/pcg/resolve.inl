@@ -363,7 +363,7 @@ static void pcg_pair(ecs_world_t *w,
 }
 
 static void pcg_contacts(ecs_world_t *w, ecs_entity_t root, const ecs_vec_t *rules,
-    const pcg_changes_t *changes)
+    pcg_changes_t *changes)
 {
     ecs_vec_t list;
     ecs_vec_init_t(NULL, &list, pcg_shape_t, 0);
@@ -391,7 +391,7 @@ static void pcg_contacts(ecs_world_t *w, ecs_entity_t root, const ecs_vec_t *rul
                 }
                 ecs_map_insert(&known, e, 1);
                 *ecs_vec_append_t(NULL, &list, pcg_shape_t) =
-                    pcg_shape(w, e, pcg_component(w, e, type));
+                    *pcg_target_shape(w, changes, e, type);
             }
             ecs_vec_fini_t(NULL, &v, ecs_entity_t);
         }
@@ -423,9 +423,6 @@ static void pcg_contacts(ecs_world_t *w, ecs_entity_t root, const ecs_vec_t *rul
         }
         ecs_os_free(counts);
         ecs_os_free(last);
-    }
-    for (int i = 0; i < n; i++) {
-        ecs_vec_fini_t(NULL, &sites[i].lines, pcg_line_t);
     }
     ecs_vec_fini_t(NULL, &list, pcg_shape_t);
 }
@@ -719,10 +716,10 @@ static void pcg_claims(ecs_world_t *w, pcg_changes_t *changes)
         avoid |= a[i].c.avoid;
     }
     if (avoid & AvoidVolumes) {
-        pcg_bounds(w, &bounds, ecs_id(PcgRegion));
+        pcg_bounds(w, changes, &bounds, ecs_id(PcgRegion));
     }
     if (avoid & AvoidStreets) {
-        pcg_bounds(w, &bounds, ecs_id(TerrainArea));
+        pcg_bounds(w, changes, &bounds, ecs_id(TerrainArea));
     }
     box_bvh_t *tree = &changes->occupied;
     for (int i = n; i < changes->claim_count; i++) {
@@ -828,7 +825,7 @@ static void pcg_claims(ecs_world_t *w, pcg_changes_t *changes)
             ecs_remove(w, a[i].e, PcgOccupied);
         }
     }
-    pcg_bounds_fini(&bounds);
+    ecs_vec_fini_t(NULL, &bounds, pcg_shape_t);
     ecs_os_free(a);
     ecs_vec_fini_t(NULL, &changed, pcg_extent_t);
     ecs_vec_fini_t(NULL, &v, ecs_entity_t);
@@ -942,22 +939,32 @@ static void pcg_attachments(ecs_world_t *w, pcg_changes_t *changes)
         *ecs_map_ensure(&changes->renewed, e) |= PcgRenewAttachment;
         PcgNear hit = { .distance = c.reach };
         PcgAttached data = { 0 };
+        const pcg_shape_t *shape = NULL;
         for (int j = 0; j < 4 && c.types[j]; j++) {
-            PcgNear q = pcg_nearest(w, c.types[j], e, p.x, p.z, hit.distance);
-            if (q.entity) {
-                hit = q;
-                data.type = pcg_component(w, q.entity, c.types[j]);
+            ecs_vec_t targets = pcg_instances(w, c.types[j]);
+            for (int k = 0; k < ecs_vec_count(&targets); k++) {
+                ecs_entity_t target = *ecs_vec_get_t(&targets, ecs_entity_t, k);
+                if (pcg_under(w, e, target) || pcg_under(w, target, e)) {
+                    continue;
+                }
+                const pcg_shape_t *candidate = pcg_target_shape(w, changes, target, c.types[j]);
+                PcgNear q = pcg_near_shape(w, candidate, p.x, p.z);
+                if (q.distance <= hit.distance && q.entity) {
+                    hit = q;
+                    shape = candidate;
+                    data.type = candidate->type;
+                }
             }
+            ecs_vec_fini_t(NULL, &targets, ecs_entity_t);
         }
-        if (hit.entity) {
-            pcg_shape_t s = pcg_shape(w, hit.entity, data.type);
+        if (shape) {
             pcg_pose_t origin = { hit.position[0], hit.bottom, hit.position[2],
                 atan2f(hit.normal[0], hit.normal[2]) };
             hit.entity = 0;
             for (int k = 0; k <= 2 * ceilf(c.slide / 0.05f); k++) {
                 float slide = (k % 2 ? -1 : 1) * fminf(c.slide, ((k + 1) / 2) * 0.05f);
                 pcg_pose_t at = pcg_transform(origin, (pcg_pose_t){ .x = slide, .z = 0.001f });
-                PcgNear q = pcg_near_shape(w, &s, at.x, at.z);
+                PcgNear q = pcg_near_shape(w, shape, at.x, at.z);
                 float y = fabsf(p.y - q.bottom) <= c.snap ? q.bottom : fmaxf(p.y, q.bottom);
                 pcg_pose_t point = { q.position[0], y, q.position[2],
                     atan2f(q.normal[0], q.normal[2]) };
@@ -968,7 +975,6 @@ static void pcg_attachments(ecs_world_t *w, pcg_changes_t *changes)
                     break;
                 }
             }
-            ecs_vec_fini_t(NULL, &s.lines, pcg_line_t);
             if (!hit.entity) {
                 data.type = 0;
             }
@@ -1067,7 +1073,7 @@ static void pcg_link(
     ecs_vec_init_t(NULL, &pairs, pcg_pair_t, 0);
     ecs_vec_init_t(NULL, &bounds, pcg_shape_t, 0);
     for (int i = 0; i < 4 && link->avoid[i]; i++) {
-        pcg_bounds(w, &bounds, link->avoid[i]);
+        pcg_bounds(w, changes, &bounds, link->avoid[i]);
     }
     const ecs_entity_t *v = ecs_vec_first(sockets);
     for (int i = 0; i < ecs_vec_count(sockets); i++) {
@@ -1077,7 +1083,11 @@ static void pcg_link(
         }
         pcg_pose_t p = pcg_pose(w, v[i]);
         float half = socket->width / 2;
-        if (half > 0) {
+        uint64_t key = box_pcg_hash(rule, root, v[i]);
+        float reach = link->length.max > 0 ? link->length.max + half + 0.06f : FLT_MAX;
+        bool dirty = pcg_dirty(changes, v[i]) || !ecs_map_get(&changes->sockets, key) ||
+            pcg_affected(changes, p, reach, link->avoid, 4);
+        if (dirty && half > 0) {
             pcg_pose_t left = pcg_transform(p, (pcg_pose_t){ .x = -half });
             pcg_pose_t right = pcg_transform(p, (pcg_pose_t){ .x = half });
             if (pcg_link_blocked(w, &bounds, left, link->clearance, 0.06f) ||
@@ -1085,10 +1095,6 @@ static void pcg_link(
                 continue;
             }
         }
-        uint64_t key = box_pcg_hash(rule, root, v[i]);
-        float reach = link->length.max > 0 ? link->length.max + half + 0.06f : FLT_MAX;
-        bool dirty = pcg_dirty(changes, v[i]) || !ecs_map_get(&changes->sockets, key) ||
-            pcg_affected(changes, p, reach, link->avoid, 4);
         if (dirty) {
             *ecs_map_ensure(&changes->renewed, v[i]) |= PcgRenewLink;
         }
@@ -1197,7 +1203,7 @@ static void pcg_link(
             box_pcg_instantiate(w, e, t, value, ecs_id(PcgSpan), &span);
         }
     }
-    pcg_bounds_fini(&bounds);
+    ecs_vec_fini_t(NULL, &bounds, pcg_shape_t);
     ecs_vec_fini_t(NULL, &pairs, pcg_pair_t);
     ecs_os_free(ports);
 }
@@ -1275,6 +1281,7 @@ static void pcg_resolve(ecs_world_t *w, pcg_changes_t *changes)
     ecs_vec_clear(&changes->next_links);
     ecs_map_clear(&changes->kept_links);
     pcg_runs(w, changes);
+    pcg_invalidate_shapes(changes);
     ecs_vec_t areas = pcg_entities(w, ecs_id(PcgArea));
     for (int i = 0; i < ecs_vec_count(&areas); i++) {
         ecs_entity_t e = *ecs_vec_get_t(&areas, ecs_entity_t, i);
