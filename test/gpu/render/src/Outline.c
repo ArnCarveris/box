@@ -537,3 +537,43 @@ void Outline_hidden_behind(void)
     stbi_image_free(px);
     ecs_fini(world);
 }
+
+void Outline_first_selection_reuses_pipelines(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Position, {0, 0, 10});
+    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f, .far_ = 200});
+    ecs_entity_t view = ecs_new(world);
+    ecs_set(world, view, View, {.camera = camera});
+    ecs_set(world, view, ViewOutline, {.width = 2});
+    ecs_entity_t surface = ecs_new(world);
+    ecs_set(world, surface, Surface, {.width = 129, .height = 97, .resolution_scale = 1});
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Position, {0, 0, 0});
+    ecs_set(world, e, Box, {2, 1, 2});
+    ecs_set(world, e, Rgb, {255, 255, 255});
+    for (int i = 0; i < 6; i ++) {
+        ecs_progress(world, 1.0f / 60);
+        box_render_sync(world);
+    }
+    box_render_gpu_stats_t before, after;
+    test_assert(box_render_gpu_stats(world, &before));
+    test_int(before.count.outline_passes, 0);
+    ViewOutline *outline = ecs_get_mut(world, view, ViewOutline);
+    *ecs_vec_append_t(NULL, &outline->entities, ecs_entity_t) = e;
+    ecs_modified(world, view, ViewOutline);
+    ecs_progress(world, 1.0f / 60);
+    box_render_sync(world);
+    test_assert(box_render_gpu_stats(world, &after));
+    test_int(after.count.outline_passes, 1);
+    test_int(before.count.pipelines, after.count.pipelines);
+    test_int(before.count.compiles, after.count.compiles);
+    test_int(after.count.errors, 0);
+    ecs_fini(world);
+}

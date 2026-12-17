@@ -1489,7 +1489,7 @@ void box_gpu_draw_views(
             box_gpu_debug_record(gpu, t, encoder, color, packet, v, group, slot);
         }
 
-        if (box_gpu_outline_enabled(v)) {
+        if (v->outline.width > 0.0f) {
             box_gpu_outline_record(gpu, t, encoder, color, packet, v, group, slot);
         }
 

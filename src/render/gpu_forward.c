@@ -1024,10 +1024,12 @@ void box_gpu_draw_prewarm(
     bool prepass)
 {
     int32_t i;
+    bool outline = v->outline.width > 0.0f;
     for (i = 0; i < v->shader_count; i ++) {
         const box_render_mesh_shader_t *m = &v->shaders[i];
         uint64_t key = ((uint64_t)m->shader << 52) | ((uint64_t)m->features << 20) |
-            ((uint64_t)m->blend << 14) | ((uint64_t)format << 1) | (uint64_t)prepass;
+            ((uint64_t)m->blend << 14) | ((uint64_t)format << 1) | (uint64_t)prepass |
+            ((uint64_t)outline << 63);
         bool transmissive = m->features & BOX_RENDER_FEATURE_TRANSMISSIVE;
         bool water = m->features & BOX_RENDER_FEATURE_WATER;
         if (ecs_map_get(&gpu->forward_prewarmed, key) || !box_gpu_shader_get(gpu, m->shader)) {
@@ -1051,6 +1053,11 @@ void box_gpu_draw_prewarm(
             .water = water
         };
         box_gpu_forward_pipeline(gpu, format, &b, false);
+        if (outline) {
+            box_gpu_outline_pipeline(gpu, &b, false);
+            box_gpu_outline_pipeline(gpu, &b, true);
+        }
+
         if (b.blend == Opaque) {
             box_gpu_forward_pipeline_pooled(gpu, format, &b, prepass);
             if (prepass) {

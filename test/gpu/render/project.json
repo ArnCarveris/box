@@ -2087,6 +2087,7 @@
             {
                 "id": "Outline",
                 "testcases": [
+                    "first_selection_reuses_pipelines",
                     "selected_box",
                     "no_entities",
                     "cleared",

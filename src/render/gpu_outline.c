@@ -449,7 +449,7 @@ void box_gpu_outline_record(
 {
     box_gpu_outline_t *o = gpu->outline;
     WGPURenderPipeline line = NULL;
-    if (!o || !v->outline.count || !color || !t->depth || !t->depth_view) {
+    if (!o || !color || !t->depth || !t->depth_view) {
         goto done;
     }
 
@@ -463,7 +463,7 @@ void box_gpu_outline_record(
         &(box_gpu_pass_desc_t){ .shader = BOX_RENDER_SHADER_OUTLINE,
             .groups = o->tiles_pipeline_layout, .format = WGPUTextureFormat_R8Unorm,
             .fragment = "fs_tiles" });
-    if (!line || !tiles) {
+    if (!v->outline.count || !line || !tiles) {
         goto done;
     }
 

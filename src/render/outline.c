@@ -191,10 +191,12 @@ static void box_draws_send_outline(
     int32_t i, count = o ? ecs_vec_count(&o->entities) : 0;
     uint32_t offset = 0;
     ecs_vec_clear(&d->outlines);
-    if (!count || !(o->width > 0.0f) || !box_camera_has_depth(&v->camera_data)) {
+    if (!o || !(o->width > 0.0f) || !box_camera_has_depth(&v->camera_data)) {
         goto done;
     }
 
+    box_render_packet_use(p, BOX_RENDER_SHADER_OUTLINE);
+    v->outline.width = o->width;
     const ecs_entity_t *entities = ecs_vec_first(&o->entities);
     for (i = 0; i < count; i ++) {
         ecs_entity_t e = entities[i];
@@ -221,7 +223,6 @@ static void box_draws_send_outline(
         .data = offset,
         .count = total
     };
-    box_render_packet_use(p, BOX_RENDER_SHADER_OUTLINE);
 done:
     return;
 }
