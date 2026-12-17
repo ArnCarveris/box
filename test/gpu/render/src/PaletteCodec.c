@@ -340,3 +340,58 @@ void PaletteCodec_encoded_matches_source(void) {
 
     ecs_fini(world);
 }
+
+void PaletteCodec_distant_material(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    ecs_entity_t capture = ecs_entity(world, { .name = "capture" });
+    ecs_set(world, capture, Surface, {.width = 128, .height = 96, .resolution_scale = 1});
+    char *path = box_app_locate("test/assets/terrain/palette_codec.flecs");
+    test_assert(path != NULL);
+    test_int(ecs_script_run_file(world, path), 0);
+    ecs_os_free(path);
+    ecs_entity_t terrain = ecs_lookup(world, "palette_codec.land");
+    ecs_entity_t green = ecs_lookup(world, "palette_codec.green");
+    ecs_entity_t extra = ecs_new(world);
+    ecs_set(world, extra, TerrainMaterial, {.size = 6});
+    PbrTextures textures = *ecs_get(world, green, PbrTextures);
+    ecs_set_ptr(world, extra, PbrTextures, &textures);
+    ecs_entity_t biome = ecs_new(world);
+    Biome *b = ecs_ensure(world, biome, Biome);
+    *ecs_vec_append_t(NULL, &b->layers, BiomeLayer) = (BiomeLayer){ .material = extra };
+    ecs_modified(world, biome, Biome);
+    ecs_entity_t area = ecs_new_w_pair(world, EcsChildOf, terrain);
+    ecs_set(world, area, Rectangle, {.size = {10, 10}});
+    int64_t bytes = 0;
+    for (int step = 0; step < 4; step ++) {
+        if (step) {
+            ecs_set(world, area, Position, {step == 2 ? 0 : 100000, 0, 0});
+            ecs_set(world, area, TerrainArea, {.biome = biome, .opacity = 1});
+        }
+        box_render_gpu_stats_t stats = {0};
+        int idle = 0;
+        for (int frame = 0; frame < 300 && idle < 12; frame ++) {
+            ecs_progress(world, 1.0f / 60.0f);
+            box_render_sync(world);
+            test_assert(box_render_gpu_stats(world, &stats));
+            const TerrainStatus *status = ecs_get(world, terrain, TerrainStatus);
+            idle = status && status->drawn && !status->pending && stats.gauge.palette_bytes
+                ? idle + 1 : 0;
+        }
+        test_int(idle, 12);
+        test_int(stats.count.errors, 0);
+        if (!step) {
+            bytes = stats.gauge.palette_bytes;
+        } else if (step == 2) {
+            test_assert(stats.gauge.palette_bytes > bytes);
+        } else {
+            test_int(stats.gauge.palette_bytes, bytes);
+        }
+    }
+    ecs_fini(world);
+}

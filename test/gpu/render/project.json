@@ -2028,7 +2028,8 @@
                     "select_codec",
                     "auto_uses_device",
                     "none_uncompressed",
-                    "encoded_matches_source"
+                    "encoded_matches_source",
+                    "distant_material"
                 ]
             },
             {
