@@ -1060,8 +1060,10 @@ void box_gpu_draw_prewarm(
         box_gpu_forward_pipeline(gpu, format, &b, false);
         WGPUShaderModule depth = box_gpu_shader_get(gpu, m->depth);
         box_gpu_layout_use_t use = {0};
+        const char *mask = b.features & BOX_RENDER_FEATURE_IMPOSTORS
+            ? "fs_impostor_mask" : "fs_mask";
         if (outline && box_gpu_shader_use(gpu, depth,
-            (WGPUStringView){ "fs_mask", WGPU_STRLEN }, &use))
+            (WGPUStringView){ mask, WGPU_STRLEN }, &use))
         {
             box_gpu_outline_pipeline(gpu, &b, false);
             box_gpu_outline_pipeline(gpu, &b, true);
