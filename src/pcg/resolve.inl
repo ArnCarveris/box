@@ -1,3 +1,5 @@
+#include "../spatial/bvh.h"
+
 typedef struct PcgOutput {
     ecs_entity_t type;
     int64_t frame;
@@ -433,6 +435,40 @@ static bool pcg_conflict(ecs_world_t *w, pcg_claim_t *a, pcg_claim_t *b)
         fabsf(x*s + z*c) < az + as * bx + ac * bz + 0.001f;
 }
 
+typedef struct pcg_claim_query_t {
+    ecs_world_t *world;
+    pcg_claim_t *claims;
+    pcg_claim_t *candidate;
+    int first;
+} pcg_claim_query_t;
+
+static bool pcg_claim_visit(int32_t item, void *ctx)
+{
+    pcg_claim_query_t *q = ctx;
+    if (item < q->first && pcg_conflict(q->world, q->candidate, &q->claims[item])) {
+        q->first = item;
+    }
+    return q->first != 0;
+}
+
+static void pcg_claim_bounds(const pcg_claim_t *x, vec3 lo, vec3 hi)
+{
+    float r = fabsf(x->result.width * 0.5f + x->c.pad[0]) +
+        fabsf(x->c.size[2]) * 0.5f + fabsf(x->slide) + 0.001f;
+    float h = fabsf(x->result.height * 0.5f + x->c.pad[1]) + 0.001f;
+    glm_vec3_copy((vec3){ x->pose.x - r, x->pose.y - h, x->pose.z - r }, lo);
+    glm_vec3_copy((vec3){ x->pose.x + r, x->pose.y + h, x->pose.z + r }, hi);
+}
+
+static int pcg_claim_hit(ecs_world_t *w, const box_bvh_t *tree, pcg_claim_t *claims, int i)
+{
+    pcg_claim_query_t q = { w, claims, &claims[i], i };
+    vec3 lo, hi;
+    pcg_claim_bounds(q.candidate, lo, hi);
+    box_bvh_overlap(tree, lo, hi, pcg_claim_visit, &q);
+    return q.first;
+}
+
 static void pcg_claims(ecs_world_t *w)
 {
     ecs_vec_t active = pcg_entities(w, ecs_id(PcgOccupied));
@@ -469,6 +505,9 @@ static void pcg_claims(ecs_world_t *w)
     if (avoid & AvoidStreets) {
         pcg_bounds(w, &bounds, ecs_id(TerrainArea));
     }
+    box_bvh_t tree;
+    box_bvh_init(&tree);
+    vec3 min, max;
     for (int i = 0; i < n; i++) {
         pcg_claim_t *x = a + i;
         PcgClaim *c = &x->c;
@@ -493,12 +532,10 @@ static void pcg_claims(ecs_world_t *w)
             if (c->avoid && !pcg_avoids(w, x, &bounds)) {
                 continue;
             }
-            won = true;
-            for (int j = 0; j < i; j++) {
+            int j = pcg_claim_hit(w, &tree, a, i);
+            won = j == i;
+            if (!won) {
                 pcg_claim_t *b = a + j;
-                if (!pcg_conflict(w, x, b)) {
-                    continue;
-                }
                 pcg_pose_t q = pcg_local(b->pose, x->pose);
                 float center = q.x + x->slide;
                 if (c->merge > 0 && b->c.merge > 0 && fabsf(q.y) < c->merge &&
@@ -509,9 +546,9 @@ static void pcg_claims(ecs_world_t *w)
                     b->result.width = hi - lo;
                     b->slide = (hi + lo) / 2;
                     c->slide = 0;
+                    pcg_claim_bounds(b, min, max);
+                    box_bvh_move(&tree, j, min, max);
                 }
-                won = false;
-                break;
             }
         }
         if (!won) {
@@ -544,11 +581,7 @@ static void pcg_claims(ecs_world_t *w)
         if (c->grow > 0) {
             for (int k = 1; k < 16 && x->result.width + c->grow <= 2 * limit; k++) {
                 x->result.width += c->grow;
-                bool hit = false;
-                for (int j = 0; j < i; j++) {
-                    hit |= pcg_conflict(w, x, a + j);
-                }
-                if (hit) {
+                if (pcg_claim_hit(w, &tree, a, i) != i) {
                     x->result.width -= c->grow;
                     break;
                 }
@@ -557,7 +590,12 @@ static void pcg_claims(ecs_world_t *w)
                 x->result.width = 0;
             }
         }
+        if (x->result.width) {
+            pcg_claim_bounds(x, min, max);
+            box_bvh_insert(&tree, min, max, i);
+        }
     }
+    box_bvh_fini(&tree);
     for (int i = 0; i < n; i++) {
         if (!ecs_is_alive(w, a[i].e)) {
             continue;
