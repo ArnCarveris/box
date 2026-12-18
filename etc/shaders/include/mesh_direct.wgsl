@@ -111,13 +111,7 @@ fn lights_direct(s: Surface, v: vec3f, world: vec3f, cluster: u32, sides: u32,
     }
 
     for (var i = 0u; i < count; i++) {
-        var light: Light;
-        if (i < directional) {
-            light = lights[i];
-        } else {
-            light = lights[clusters[first + i - directional]];
-        }
-
+#ifdef BOX_DIFFUSE_TRANSMISSION
         for (var side = 0u; side < sides; side++) {
             var at = world;
             var n = s.geometric;
@@ -125,12 +119,18 @@ fn lights_direct(s: Surface, v: vec3f, world: vec3f, cluster: u32, sides: u32,
                 at = world - v * thickness;
                 n = -s.geometric;
             }
-
+#else
+            let side = 0u;
+            let at = world;
+            let n = s.geometric;
+#endif
             var l: vec3f;
-            var radiance = light.color;
+            var radiance: vec3f;
             var visible = 1.0;
             if (i < directional) {
+                let light = lights[i];
                 l = normalize(light.position);
+                radiance = light.color;
 #ifdef BOX_PLANET_LIGHT
                 if (side == 0u) {
                     sky += planet_light_sky(planet, l, s.normal) * light.color;
@@ -141,12 +141,14 @@ fn lights_direct(s: Surface, v: vec3f, world: vec3f, cluster: u32, sides: u32,
                     continue;
                 }
                 if (i == 0u) {
-                    visible = shadow_factor(at, n) * (1.0 - s.shade);
 #ifdef BOX_DIFFUSE_TRANSMISSION
                     if (side == 1u) {
                         visible = shadow_factor_back(at, n) * (1.0 - s.shade);
-                    }
+                    } else
 #endif
+                    {
+                        visible = shadow_factor(at, n) * (1.0 - s.shade);
+                    }
                     if (visible <= 0.0) {
                         continue;
                     }
@@ -155,13 +157,17 @@ fn lights_direct(s: Surface, v: vec3f, world: vec3f, cluster: u32, sides: u32,
 #endif
                 }
             } else {
+                let light = lights[clusters[first + i - directional]];
                 let delta = light.position - at;
                 let dist = length(delta);
+                if (dist >= max(light.range, 1e-4)) {
+                    continue;
+                }
                 l = delta / max(dist, 1e-4);
                 if (!light_reaches(s.geometric, l, side)) {
                     continue;
                 }
-                radiance *= attenuation(light, l, dist);
+                radiance = light.color * attenuation(light, l, dist);
 #ifdef BOX_PUNCTUAL_SHADOWS
                 if (light.shadow < view.spot_config.x) {
                     visible = punctual_shadow(light, at, n);
@@ -172,7 +178,9 @@ fn lights_direct(s: Surface, v: vec3f, world: vec3f, cluster: u32, sides: u32,
             let lit = light_lobes(s, v, l, radiance, side);
             sum.diffuse += lit.diffuse * visible;
             sum.specular += lit.specular * visible;
+#ifdef BOX_DIFFUSE_TRANSMISSION
         }
+#endif
     }
 
 #ifdef BOX_PLANET_LIGHT
