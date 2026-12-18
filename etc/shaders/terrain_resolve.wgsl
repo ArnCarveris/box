@@ -165,80 +165,82 @@ fn cs_stack4(@builtin(global_invocation_id) gid: vec3u) {
     data[base] = pack4x8unorm(normalized_weights(weights, empty));
 }
 
-var<workgroup> mix_weights: array<f32, 4096>;
+var<workgroup> mix_weights: array<vec4f, 1024>;
 
-fn index(base: u32, lane: u32) -> u32 {
-    return base + lane * 32u;
+fn stack_index(base: u32, word: u32) -> u32 {
+    return base + word * 32u;
 }
 
 fn stack_blend(w: u32, slice: u32, blend: u32, value: f32) {
-    if (blend == BLEND_ADD) {
-        mix_weights[index(w, slice)] += value;
-    } else if (blend == BLEND_MULTIPLY) {
-        mix_weights[index(w, slice)] *= value;
-    } else if (blend == BLEND_MAX) {
-        mix_weights[index(w, slice)] = max(mix_weights[index(w, slice)], value);
-    } else {
-        for (var m = 0u; m < r.job.geo.w; m++) {
-            mix_weights[index(w, m)] *= 1.0 - value;
+    let group = slice / 4u;
+    let index = stack_index(w, group);
+    if (blend == 0u) {
+        for (var i = 0u; i < words(r.job); i++) {
+            if (i != group) {
+                mix_weights[stack_index(w, i)] *= 1.0 - value;
+            }
         }
-        mix_weights[index(w, slice)] += value;
     }
+    mix_weights[index] = blend_weights(mix_weights[index], slice % 4u, blend, value);
 }
 
-fn stack_normalize(w: u32) {
+fn stack_sum(w: u32) -> f32 {
     var sum = 0.0;
-    for (var m = 0u; m < r.job.geo.w; m++) {
-        sum += mix_weights[index(w, m)];
+    for (var i = 0u; i < words(r.job); i++) {
+        let v = mix_weights[stack_index(w, i)];
+        sum += v.x;
+        sum += v.y;
+        sum += v.z;
+        sum += v.w;
     }
-    for (var m = 0u; m < r.job.geo.w; m++) {
-        if (sum > 1e-6) {
-            mix_weights[index(w, m)] = mix_weights[index(w, m)] / sum;
+    return sum;
+}
+
+fn stack_scaled(v: vec4f, sum: f32, word: u32, fallback: u32) -> vec4f {
+    if (sum > 1e-6) {
+        return v / sum;
+    }
+    let lanes = vec4u(4u * word) + vec4u(0u, 1u, 2u, 3u);
+    return select(vec4f(0.0), vec4f(1.0), lanes == vec4u(fallback));
+}
+
+fn stack_composite(w: u32, a: u32, op: u32, coverage: f32) {
+    let first = min((op >> 8u) & 255u, r.job.geo.w - 1u);
+    let mode = (op >> 16u) & 15u;
+    let area = (op >> 24u) & 15u;
+    let mask = r.keep[area / 2u];
+    let offset = 2u * (area % 2u);
+    let total = stack_sum(w);
+    let sum = stack_sum(a);
+    let gap = max(0.0, 1.0 - sum);
+    var rest = 0.0;
+    for (var i = 0u; i < words(r.job); i++) {
+        let b = stack_index(w, i);
+        let t = stack_index(a, i);
+        let below = stack_scaled(mix_weights[b], total, i, r.job.run.w);
+        let overlay = mix_weights[t] / max(1.0, sum);
+        if (mode == AREA_ADD) {
+            mix_weights[b] = below + coverage * overlay;
+        } else if (mode == AREA_MULTIPLY) {
+            mix_weights[b] = below * (vec4f(1.0) - coverage * overlay);
         } else {
-            mix_weights[index(w, m)] = select(0.0, 1.0, m == r.job.run.w);
+            let keep = mask[offset + i / 8u] >> (i % 8u * 4u);
+            let kept = (vec4u(keep) & vec4u(1u, 2u, 4u, 8u)) != vec4u(0u);
+            let other = select(below, vec4f(0.0), kept);
+            rest += other.x;
+            rest += other.y;
+            rest += other.z;
+            rest += other.w;
+            mix_weights[b] = (1.0 - coverage) * below +
+                coverage * (overlay + select(vec4f(0.0), gap * below, kept));
         }
+        mix_weights[t] = vec4f(0.0);
     }
-}
-
-fn stack_composite(w: u32, a: u32,
-        op: u32, c: f32) {
-    let first = min((op >> 8u) & 0xFFu, r.job.geo.w - 1u);
-    let mode = (op >> 16u) & 0xFu;
-    let area = (op >> 24u) & 0xFu;
-    let keep = vec2u(r.keep[area / 2u][2u * (area % 2u)], r.keep[area / 2u][2u * (area % 2u) + 1u]);
-    stack_normalize(w);
-    var sum = 0.0;
-    for (var m = 0u; m < r.job.geo.w; m++) {
-        sum += mix_weights[index(a, m)];
-    }
-    if (sum > 1.0) {
-        for (var m = 0u; m < r.job.geo.w; m++) {
-            mix_weights[index(a, m)] /= sum;
-        }
-    }
-    sum = min(sum, 1.0);
-    if (mode == AREA_ADD) {
-        for (var m = 0u; m < r.job.geo.w; m++) {
-            mix_weights[index(w, m)] += c * mix_weights[index(a, m)];
-        }
-    } else if (mode == AREA_MULTIPLY) {
-        for (var m = 0u; m < r.job.geo.w; m++) {
-            mix_weights[index(w, m)] *= 1.0 - c * mix_weights[index(a, m)];
-        }
-    } else {
-        var rest = 0.0;
-        for (var m = 0u; m < r.job.geo.w; m++) {
-            let kept = ((keep[m / 32u] >> (m % 32u)) & 1u) == 1u;
-            rest += select(mix_weights[index(w, m)], 0.0, kept);
-            let below = mix_weights[index(w, m)];
-            let gap = select(0.0, (1.0 - sum) * below, kept);
-            mix_weights[index(w, m)] = (1.0 - c) * below + c * (mix_weights[index(a, m)] + gap);
-        }
-        mix_weights[index(w, first)] += c * (1.0 - sum) * rest;
-    }
-    stack_normalize(w);
-    for (var m = 0u; m < r.job.geo.w; m++) {
-        mix_weights[index(a, m)] = 0.0;
+    mix_weights[stack_index(w, first / 4u)][first % 4u] += coverage * gap * rest;
+    let result = stack_sum(w);
+    for (var i = 0u; i < words(r.job); i++) {
+        let b = stack_index(w, i);
+        mix_weights[b] = stack_scaled(mix_weights[b], result, i, r.job.run.w);
     }
 }
 
@@ -247,14 +249,11 @@ fn cs_stack(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation
     let j = r.job;
     if (any(gid.xy >= j.geo.xx)) { return; }
     let p = vec2i(gid.xy);
-    let a = w + 2048u;
+    let a = w + 512u;
     let base = address(j, gid.xy);
     if (j.run.z != 0u) {
         for (var i = 0u; i < words(j); i++) {
-            let b = unpack(data[base + i]);
-            for (var k = 0u; k < 4u; k++) {
-                mix_weights[index(w, i * 4u + k)] = f32(b[k]) / 255.0;
-            }
+            mix_weights[stack_index(w, i)] = unpack4x8unorm(data[base + i]);
         }
     }
     var prev = 255u;
@@ -276,23 +275,11 @@ fn cs_stack(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation
             stack_blend(select(w, a, kind == OP_AREA_LAYER), slice, blend, value);
         }
     }
-    var sum = 0.0;
-    for (var m = 0u; m < j.geo.w; m++) {
-        sum += mix_weights[index(w, m)];
-    }
+    let sum = stack_sum(w);
+    let fallback = select(NO_ID, j.run.w, j.run.x != 0u);
     for (var i = 0u; i < words(j); i++) {
-        var q = vec4f(0.0);
-        for (var k = 0u; k < 4u; k++) {
-            let m = 4u * i + k;
-            var value = mix_weights[index(w, m)];
-            if (sum > 1e-6) {
-                value /= sum;
-            } else if (j.run.x != 0u) {
-                value = select(0.0, 1.0, m == j.run.w);
-            }
-            q[k] = value;
-        }
-        data[base + i] = pack4x8unorm(q);
+        let v = stack_scaled(mix_weights[stack_index(w, i)], sum, i, fallback);
+        data[base + i] = pack4x8unorm(v);
     }
 }
 
