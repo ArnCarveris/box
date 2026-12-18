@@ -1,5 +1,7 @@
 # Terrain edit benchmarks
 
+The [4K benchmark report](../../docs/terrain-progress.html#latest) covers the latest three runs of all nine replays on the M4 Max, including moving cameras. It compares wall times with the earliest complete traces and lists misses for each action. The measurements below document the original experiments.
+
 **The 8.3 ms ceiling failed.** On the M6 the river bend fell from 66.58 ms to 22.73 ms per frame by revision `6b04f431c`. Every measured frame in that replay still missed the ceiling. Even holding the view without input cost more than 8.3 ms. On the M4 Max the 256-point bend fell from 72.98 to 26.30 ms. These are wall means across three 96-frame bends per configuration.
 
 ## Reproduction
@@ -126,9 +128,9 @@ The M6 rows below pool all measured phases, including transitions. The controls 
 
 The [progress report](../../docs/terrain-progress.html) compares the nine replays at 4K. The summary includes both original trials and follow-up sweeps. For any set of rows, divide the sum of `wall_below` by the sum of `frames` for the share strictly below 8.3 ms. Use `all_within` for frames where wall, main CPU, render CPU and GPU each took at most 8.3 ms.
 
-The five archives retain 189,784 measured frames from 144 valid runs, three for each of 48 configurations. Every phase count was checked against the corresponding log.
+The five original archives retain 189,784 measured frames from 144 valid runs, three for each of 48 configurations. Every phase count was checked against the corresponding log.
 
-[Per-trial phase statistics](results/summary.csv) include counts, means, nearest-rank percentiles, maxima, misses over 8.3 ms and worst packet IDs. Each timeline lists the three highest GPU labels on its worst frame. Each archive contains a directory for each host, then files named `revision-scene-trial.csv` and the matching runner log. To regenerate the summary, run
+[Per-trial phase statistics](results/summary.csv) include counts, means, nearest-rank percentiles, maxima, misses over 8.3 ms and worst packet IDs. Each timeline lists the three highest GPU labels on its worst frame. The original archives group `revision-scene-trial.csv` files and matching runner logs by host. The [latest sweep](results/175c79242.tar.xz) uses `M4-Max/runN-scene.csv` and a matching log for each of the 27 runs. To regenerate the summary, run
 
 ```sh
 python3 bench/medieval/summarize.py bench/medieval/results/*.tar.xz > bench/medieval/results/summary.csv
