@@ -1503,6 +1503,7 @@ typedef struct box_render_backend_t {
     int32_t generation;         /**< Set by the ring, bumped at fini and on a new backend, as
                                  *   init runs after or during the next extract; a change makes
                                  *   the extract send everything again */
+    bool cascade_lod;
 } box_render_backend_t;
 
 #endif

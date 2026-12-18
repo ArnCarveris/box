@@ -1691,6 +1691,7 @@ box_render_backend_t box_render_gpu_backend(
         .ctx = gpu,
         .init = box_gpu_init,
         .render = box_gpu_render,
+        .cascade_lod = true,
         .fini = box_gpu_fini,
         .free = box_gpu_free,
         .flush = box_gpu_flush,

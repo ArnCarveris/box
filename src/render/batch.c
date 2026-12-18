@@ -1206,12 +1206,13 @@ static void box_draws_send_batch(
 
     if (b->key.impostor && b->key.view_height > 0.0f) {
         bool visible = false;
+        bool caster = b->key.shadow && d->world && box_render_get_backend(d->world)->cascade_lod;
         for (int32_t i = 0; i < ecs_vec_count(&p->views); i ++) {
             const box_render_view_t *v = ecs_vec_get_t(&p->views, box_render_view_t, i);
             const Camera *camera = box_render_view_cull_camera(v);
             if (v->scene == b->key.scene &&
                 (!camera->ortho || camera->ortho_height >= b->key.view_height ||
-                (b->key.shadow && v->shadow_settings.enabled && v->light_settings.enabled)))
+                (caster && v->shadow_settings.enabled && v->light_settings.enabled)))
             {
                 visible = true;
                 break;
