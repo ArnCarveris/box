@@ -1112,6 +1112,7 @@
                     "counts_commands",
                     "counts_triangles",
                     "counts_culled_triangles",
+                    "counts_newly_visible_triangles",
                     "detail_off_when_closed"
                 ]
             },

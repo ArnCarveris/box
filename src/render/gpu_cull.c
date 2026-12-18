@@ -1364,8 +1364,7 @@ static uint32_t box_gpu_cull_lod_args(
 }
 
 /** List the draw arguments the views and the shadow cascades of a target drew with, whose
- * triangles the read back counts: the early and late arguments of a draw, or the arguments of
- * its levels, which with a late phase are merged over both. Probe captures are not listed.
+ * triangles the read back counts. Probe captures are not listed.
  *
  * @param c The cull state
  * @param r The read back
@@ -1391,10 +1390,6 @@ static void box_gpu_cull_args_list(
 
             if (!draw->levels) {
                 *ecs_vec_append_t(NULL, out, uint32_t) = draw->args;
-                if (draw->late != UINT32_MAX) {
-                    *ecs_vec_append_t(NULL, out, uint32_t) = draw->late;
-                }
-
                 continue;
             }
 
