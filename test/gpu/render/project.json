@@ -904,6 +904,7 @@
                 "id": "MultiViewCull",
                 "testcases": [
                     "one_pass_per_view",
+                    "shared_instance_pages",
                     "stats_match_scene",
                     "split_over_32_frustums",
                     "views_cull_separately"

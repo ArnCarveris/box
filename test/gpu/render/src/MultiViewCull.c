@@ -538,3 +538,37 @@ void MultiViewCull_views_cull_separately(void) {
 
     ecs_fini(world);
 }
+
+void MultiViewCull_shared_instance_pages(void) {
+    ecs_world_t *world = world_new();
+    ecs_entity_t camera, sun;
+    ecs_entity_t view = view_new(world, false, &camera, &sun);
+    ecs_set(world, ecs_new(world), MeshShader, {.alpha_cutout = true});
+    for (int i = 0; i < 4; i ++) {
+        for (int j = 0; j < (i < 2 ? 1 : 80); j ++) {
+            ecs_entity_t e = ecs_new(world);
+            ecs_set(world, e, Position, {i - 1.5f, 0, -6 - j * 0.25f});
+            ecs_set(world, e, Box, {0.2f, 0.2f, 0.2f});
+            ecs_add(world, e, DynamicTransform);
+            if (i & 1) {
+                ecs_add(world, e, TextureFrame);
+                ecs_set(world, e, TextureMapping, {.mode = MappingFrame, .size = 1});
+            }
+            if (i >= 2) {
+                ecs_set(world, e, AlphaCutoff, {0.5f});
+            }
+        }
+    }
+    frames(world, 4);
+    for (int i = 0; i < 3; i ++) {
+        int32_t all, instances;
+        frame_dispatches(world, &all, &instances);
+        test_int(instances, 2);
+        box_render_cull_stats_t stats;
+        test_bool(box_render_gpu_cull_stats(world, view, &stats), true);
+        test_int(stats.tested, 162);
+        test_int(stats.visible, 162);
+        test_int(stats.casters_tested, 162 * CASCADES);
+    }
+    ecs_fini(world);
+}

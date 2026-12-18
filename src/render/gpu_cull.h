@@ -249,6 +249,8 @@ typedef struct box_gpu_cull_pool_t {
 /** A dispatch of the cull pass: the parallel job of a batch of a group and phase, with the
  * frustums that draw it, or an ordered dispatch over the jobs of one instance page */
 typedef struct box_gpu_cull_dispatch_t {
+    uint32_t entry;
+    int32_t next;
     uint32_t buffer;                /**< Handle of the instance page */
     uint32_t groups;                /**< Workgroups to dispatch */
     bool ordered;                   /**< One invocation per job keeps the order of its slots */
@@ -277,9 +279,8 @@ typedef struct box_gpu_cull_table_t {
                                      *   of cull_write */
 } box_gpu_cull_table_t;
 
-/** One cull_instances dispatch over consecutive parallel jobs of a table that share an
- * instance page and a history */
 typedef struct box_gpu_cull_run_t {
+    int32_t first_dispatch, last_dispatch;
     int32_t group;                  /**< Index of the cull group */
     bool late;                      /**< Phase of its jobs */
     uint32_t page;                  /**< Page of its jobs */
@@ -741,6 +742,7 @@ typedef struct box_gpu_cull_build_t {
 
 /** Cull pass state: the frustums, draws and buffers of the target being rendered */
 typedef struct box_gpu_cull_t {
+    ecs_map_t run_index;
     WGPUBindGroupLayout layout;     /**< Bind group layout of the cull pass */
     WGPUBindGroupLayout history_layout; /**< Binds the history and pyramid of a cull view */
     WGPUPipelineLayout pipeline_layout; /**< Pipeline layout of the cull pass */

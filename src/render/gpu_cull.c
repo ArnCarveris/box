@@ -96,6 +96,7 @@ void box_gpu_cull_init(
     ecs_vec_init_t(NULL, &c->status, box_render_cull_status_t, 0);
     ecs_vec_init_t(NULL, &c->views, box_gpu_cull_view_t, 0);
     ecs_map_init(&c->view_index, NULL);
+    ecs_map_init(&c->run_index, NULL);
     ecs_vec_init_t(NULL, &c->draws, box_gpu_cull_draw_t, 0);
     ecs_vec_init_t(NULL, &c->dispatches, box_gpu_cull_dispatch_t, 0);
     ecs_vec_init_t(NULL, &c->uniform_data, uint8_t, 0);
@@ -163,6 +164,7 @@ void box_gpu_cull_fini(
     box_gpu_hiz_fini(gpu);
     ecs_vec_fini_t(NULL, &c->views, box_gpu_cull_view_t);
     ecs_map_fini(&c->view_index);
+    ecs_map_fini(&c->run_index);
     ecs_vec_fini_t(NULL, &c->draws, box_gpu_cull_draw_t);
     ecs_vec_fini_t(NULL, &c->dispatches, box_gpu_cull_dispatch_t);
     ecs_vec_fini_t(NULL, &c->uniform_data, uint8_t);
@@ -505,22 +507,20 @@ static void box_gpu_cull_page_upload(
  * @param table The table
  * @param buffer Instance page of its jobs
  * @param history History page and pyramid of its jobs, NULL for those of the group
- * @param list First word of its part of the workgroup list
  * @return Index of the run
  */
 static int32_t box_gpu_cull_run_add(
     box_gpu_cull_t *c,
     const box_gpu_cull_table_t *table,
     uint32_t buffer,
-    WGPUBindGroup history,
-    uint32_t list)
+    WGPUBindGroup history)
 {
     int32_t result = ecs_vec_count(&c->runs);
     box_gpu_cull_run_t *r = ecs_vec_append_t(NULL, &c->runs, box_gpu_cull_run_t);
     r->group = table->group;
     r->late = table->late;
     r->page = table->page;
-    r->uniform = list;
+    r->uniform = 0;
     r->buffer = buffer;
     r->history = history;
     r->groups = 0;
@@ -571,10 +571,6 @@ static void box_gpu_cull_list(
  * workgroup first, a list entry per workgroup of each job for cull_instances, then one per
  * workgroup of the jobs of more than one workgroup for cull_write, and the uniforms.
  *
- * The consecutive jobs that read the same instance page and history are a run, one
- * cull_instances dispatch over its part of the list with its own copy of those uniforms. A job
- * without history joins any run of its instance page.
- *
  * @param gpu The backend
  * @param index Index of the cull group
  * @param late The phase
@@ -590,16 +586,37 @@ static void box_gpu_cull_table(
     const box_gpu_cull_group_t *grp = ecs_vec_get_t(&c->groups, box_gpu_cull_group_t, index);
     box_gpu_cull_page_t *pg = ecs_vec_get_t(&c->pages, box_gpu_cull_page_t, (int32_t)page);
     box_gpu_cull_table_t table = { .group = index, .late = late, .page = page };
+    int32_t first_run = ecs_vec_count(&c->runs), r;
+    box_gpu_cull_dispatch_t *dispatches = ecs_vec_first(&c->dispatches);
+    ecs_map_clear(&c->run_index);
     int32_t d, k, f, pass, first = -1, end = grp->first_dispatch + grp->dispatch_count;
     uint32_t entries = pg->table_base + (uint32_t)ecs_vec_count(&pg->table_data);
     for (pass = 0; pass < 2; pass ++) {
         for (d = grp->first_dispatch; d < end; d ++) {
-            const box_gpu_cull_dispatch_t *dp = ecs_vec_get_t(
-                &c->dispatches, box_gpu_cull_dispatch_t, d);
+            box_gpu_cull_dispatch_t *dp = &dispatches[d];
             if (!box_gpu_cull_tabled(dp, late, page) || (dp->groups > 1) == (pass != 0)) {
                 continue;
             }
 
+            ecs_map_val_t *id = ecs_map_ensure(&c->run_index, dp->buffer);
+            box_gpu_cull_run_t *run = *id
+                ? ecs_vec_get_t(&c->runs, box_gpu_cull_run_t, (int32_t)*id - 1) : NULL;
+            if (!run || (dp->history && run->history && dp->history != run->history)) {
+                int32_t at = box_gpu_cull_run_add(c, &table, dp->buffer, dp->history);
+                run = ecs_vec_get_t(&c->runs, box_gpu_cull_run_t, at);
+                *id = (uint32_t)at + 1;
+                run->first_dispatch = d;
+            } else {
+                dispatches[run->last_dispatch].next = d;
+                if (dp->history) {
+                    run->history = dp->history;
+                }
+            }
+
+            dp->entry = pg->table_base + (uint32_t)ecs_vec_count(&pg->table_data);
+            dp->next = -1;
+            run->last_dispatch = d;
+            run->groups += dp->groups;
             for (f = 0, k = 0; f < BOX_GPU_CULL_GROUP_VIEWS; f ++) {
                 if (!((dp->mask >> f) & 1u)) {
                     continue;
@@ -634,42 +651,19 @@ static void box_gpu_cull_table(
         goto done;
     }
 
-    uint32_t jobs = pg->table_base + (uint32_t)ecs_vec_count(&pg->table_data), listed = 0;
-    uint32_t multi = entries, single = entries + table.entries * BOX_GPU_CULL_ENTRY_WORDS;
-    int32_t first_run = ecs_vec_count(&c->runs), run = -1, r;
-    for (d = first; d < end; d ++) {
-        const box_gpu_cull_dispatch_t *dp = ecs_vec_get_t(
-            &c->dispatches, box_gpu_cull_dispatch_t, d);
-        if (!box_gpu_cull_tabled(dp, late, page)) {
-            continue;
+    for (r = first_run; r < ecs_vec_count(&c->runs); r ++) {
+        box_gpu_cull_run_t *rn = ecs_vec_get_t(&c->runs, box_gpu_cull_run_t, r);
+        rn->uniform = pg->table_base + (uint32_t)ecs_vec_count(&pg->table_data);
+        for (d = rn->first_dispatch; d != -1; d = dispatches[d].next) {
+            box_gpu_cull_list(pg, &dispatches[d], dispatches[d].entry);
         }
-
-        uint32_t *cursor = dp->groups > 1 ? &multi : &single;
-        uint32_t entry = *cursor;
-        *cursor += box_gpu_cull_bits(dp->mask) * BOX_GPU_CULL_ENTRY_WORDS;
-        box_gpu_cull_run_t *last = run < 0 ? NULL
-            : ecs_vec_get_t(&c->runs, box_gpu_cull_run_t, run);
-        if (!last || last->buffer != dp->buffer ||
-            (dp->history && last->history && last->history != dp->history))
-        {
-            run = box_gpu_cull_run_add(c, &table, dp->buffer, dp->history,
-                jobs + listed * BOX_GPU_CULL_LIST_WORDS);
-        } else if (dp->history && !last->history) {
-            last->history = dp->history;
-        }
-
-        ecs_vec_get_t(&c->runs, box_gpu_cull_run_t, run)->groups += dp->groups;
-        box_gpu_cull_list(pg, dp, entry);
-        listed += dp->groups;
     }
 
-    uint32_t writes = jobs + listed * BOX_GPU_CULL_LIST_WORDS;
-    for (d = first, multi = entries; d < end; d ++) {
-        const box_gpu_cull_dispatch_t *dp = ecs_vec_get_t(
-            &c->dispatches, box_gpu_cull_dispatch_t, d);
+    uint32_t writes = pg->table_base + (uint32_t)ecs_vec_count(&pg->table_data);
+    for (d = first; d < end; d ++) {
+        const box_gpu_cull_dispatch_t *dp = &dispatches[d];
         if (box_gpu_cull_tabled(dp, late, page) && dp->groups > 1) {
-            box_gpu_cull_list(pg, dp, multi);
-            multi += box_gpu_cull_bits(dp->mask) * BOX_GPU_CULL_ENTRY_WORDS;
+            box_gpu_cull_list(pg, dp, dp->entry);
             table.groups += dp->groups;
         }
     }
