@@ -923,3 +923,39 @@ void PcgRelations_unrelated_area_relink(void) {
     test_assert(work > 0 && work <= 8);
     ecs_fini(world);
 }
+
+void PcgRelations_additional_producer(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    char *path = box_app_locate("test/assets/world/pcg_relations.flecs");
+    test_assert(path != NULL);
+    test_int(ecs_script_run_file(world, path), 0);
+    ecs_os_free(path);
+    ecs_entity_t village = ecs_lookup(world, "RelVillage");
+    ecs_entity_t far = ecs_new(world);
+    ecs_set(world, far, Position, {300, 0, 0});
+    ecs_set(world, far, Rectangle, {{100, 100}});
+    ecs_set(world, far, PcgArea, {.rule = village, .seed = 4, .chunk = 20});
+    ecs_entity_t woods = ecs_new(world);
+    ecs_set(world, woods, Rectangle, {{200, 200}});
+    ecs_set(world, woods, PcgArea, {
+        .rule = ecs_lookup(world, "RelWoods"), .seed = 4, .chunk = 20});
+    ecs_progress(world, 0);
+    const PcgStatus before = *ecs_get(world, woods, PcgStatus);
+    test_assert(before.instances > 100);
+
+    ecs_entity_t near = ecs_new(world);
+    ecs_set(world, near, Rectangle, {{100, 100}});
+    ecs_set(world, near, PcgArea, {.rule = village, .seed = 4, .chunk = 20});
+    ecs_progress(world, 0);
+    test_assert(ecs_get(world, near, PcgStatus)->instances > 10);
+    const PcgStatus during = *ecs_get(world, woods, PcgStatus);
+    test_assert(during.instances < before.instances);
+    test_assert(during.evaluations - before.evaluations < before.evaluations);
+    ecs_delete(world, near);
+    ecs_progress(world, 0);
+    const PcgStatus after = *ecs_get(world, woods, PcgStatus);
+    test_int(after.instances, before.instances);
+    test_assert(after.evaluations - during.evaluations < before.evaluations);
+    ecs_fini(world);
+}

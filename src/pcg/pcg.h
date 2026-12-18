@@ -446,6 +446,7 @@ typedef struct box_pcg_object_t {
 
 /** The runtime of a pcg.Area */
 typedef struct box_pcg_area_t {
+    int32_t producer;
     uint64_t generation;
     ecs_entity_t entity;       /**< The area entity */
     struct box_pcg_world_t *pw;
@@ -580,9 +581,18 @@ typedef struct box_pcg_hand_t {
     int64_t bucket;            /**< Key of its bucket */
 } box_pcg_hand_t;
 
+typedef struct box_pcg_producer_t {
+    ecs_entity_t entity;
+    uint64_t inputs;
+    uint64_t kinds;
+    double bounds[4];
+} box_pcg_producer_t;
+
 /** The relations of all pcg.Area entities: their kinds, the strata of their productions and
  * the index of the objects placed by hand */
 typedef struct box_pcg_world_t {
+    ecs_vec_t producers;
+    ecs_vec_t next_producers;
     ecs_map_t changed_rules;
     uint64_t compiled_revision;
     ecs_world_t *world;        /**< The world, set by the system */

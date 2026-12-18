@@ -94,6 +94,8 @@ void box_pcg_world_init(
     box_pcg_world_t *pw)
 {
     ecs_os_memset_t(pw, 0, box_pcg_world_t);
+    ecs_vec_init_t(NULL, &pw->producers, box_pcg_producer_t, 0);
+    ecs_vec_init_t(NULL, &pw->next_producers, box_pcg_producer_t, 0);
     ecs_map_init(&pw->changed_rules, NULL);
     ecs_vec_init_t(NULL, &pw->areas, box_pcg_area_t*, 0);
     ecs_map_init(&pw->observers, NULL);
@@ -208,6 +210,8 @@ void box_pcg_world_fini(
     box_pcg_hand_clear(pw);
     box_pcg_place_world_fini(pw);
     box_pcg_world_areas_clear(pw);
+    ecs_vec_fini_t(NULL, &pw->producers, box_pcg_producer_t);
+    ecs_vec_fini_t(NULL, &pw->next_producers, box_pcg_producer_t);
     ecs_map_fini(&pw->changed_rules);
     ecs_map_fini(&pw->observers);
     ecs_map_fini(&pw->hand);

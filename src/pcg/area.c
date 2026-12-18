@@ -59,6 +59,7 @@ static void box_pcg_chunk_dirty(
 
 #include "chunk_records.inl"
 #include "chunk_spacing.inl"
+#include "producers.inl"
 
 /** Get a chunk of an area, made when missing.
  *
@@ -512,9 +513,6 @@ static void box_pcg_area_inputs(
     WorldTransform t;
     float width = 0;
     int32_t i;
-    bool first = !a->inputs;
-    double before[4];
-    ecs_os_memcpy_n(before, a->bounds, double, 4);
     ecs_entity_t shape = box_pcg_area_shape(world, e, config, &width);
     uint64_t sh = box_hash_bytes(BOX_HASH_SEED, &shape, ECS_SIZEOF(ecs_entity_t));
     sh = box_hash_bytes(sh, &width, ECS_SIZEOF(float));
@@ -522,7 +520,7 @@ static void box_pcg_area_inputs(
         sh = box_terrain_shape_hash(world, shape, sh);
     }
 
-    if (sh != a->shape_hash || first) {
+    if (sh != a->shape_hash || !a->inputs) {
         a->shape_hash = sh;
         box_pcg_shape_fini(&a->shape);
         if (shape) {
@@ -579,16 +577,6 @@ static void box_pcg_area_inputs(
         ecs_map_iter_t it = ecs_map_iter(&a->chunks);
         while (ecs_map_next(&it)) {
             box_pcg_chunk_dirty(a, ecs_map_ptr(&it));
-        }
-
-        if (!first && a->places && pw->active) {
-            double r[4] = {
-                before[0] < a->bounds[0] ? before[0] : a->bounds[0],
-                before[1] < a->bounds[1] ? before[1] : a->bounds[1],
-                before[2] > a->bounds[2] ? before[2] : a->bounds[2],
-                before[3] > a->bounds[3] ? before[3] : a->bounds[3]
-            };
-            box_pcg_changed(pw, a->places, r);
         }
     }
 }
@@ -1145,7 +1133,8 @@ static void BoxPcgUpdate(
 
     uint64_t placed = box_hash_bytes(BOX_HASH_SEED, ecs_vec_first(&entities),
         count * ECS_SIZEOF(ecs_entity_t));
-    pw->epoch += box_terrain_watch_take(world, &pw->anchors) || placed != pw->placed;
+    bool producers_changed = placed != pw->placed;
+    pw->epoch += box_terrain_watch_take(world, &pw->anchors) || producers_changed;
     pw->placed = placed;
     box_pcg_world_areas_clear(pw);
     const ecs_entity_t *ents = ecs_vec_first_t(&entities, ecs_entity_t);
@@ -1188,7 +1177,9 @@ static void BoxPcgUpdate(
         bool grid = ecs_has(world, ents[i], ChunkGrid);
         pw->settled &= !grid && !a->program.layout;
         valid[i] = true;
+        uint64_t inputs = a->inputs;
         box_pcg_area_inputs(world, pw, ents[i], &config, a);
+        producers_changed |= inputs != a->inputs;
         bool cpu = pcg_entity_rules(world, a) ||
             (!a->ground && (!backend || !config.gpu || box_pcg_place_unsupported(a)));
         if (grid && !a->scanned) {
@@ -1205,6 +1196,10 @@ static void BoxPcgUpdate(
                 box_pcg_chunk_dirty(a, ecs_map_ptr(&cit));
             }
         }
+    }
+
+    if (producers_changed) {
+        box_pcg_producers_update(pw);
     }
 
     box_pcg_layout_register(world, pw);

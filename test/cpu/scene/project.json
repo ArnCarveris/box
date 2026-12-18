@@ -133,6 +133,7 @@
                     "moved_object_invalidates_reach",
                     "moved_model_invalidates_reach",
                     "unrelated_area_relink",
+                    "additional_producer",
                     "place_kinds",
                     "area_kind"
                 ]
