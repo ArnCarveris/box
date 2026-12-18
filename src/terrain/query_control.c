@@ -7,6 +7,7 @@
  */
 
 #include "query.h"
+#include "../texture/texture.h"
 #include <math.h>
 
 /** Get the rectangle of the rule images of a query tile: its cells grown by a cell and a texel.
@@ -150,6 +151,7 @@ static void box_terrain_query_compose(
                 .format = GraphLinear,
                 .priority = (float)-t->distance
             });
+            ecs_get(world, g, TextureEntry)->texture->base_only = true;
             ecs_set(world, g, TextureReadback, { .level = 0, .keep = true });
             box_terrain_graph_heights(world, g, s->height, chain);
             c->rules[i] = g;

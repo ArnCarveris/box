@@ -1402,7 +1402,8 @@ static void box_gpu_tg_record(
     int32_t s, k;
     bool key = ev->key >= 0;
     box_gpu_texture_t *tex = key ? NULL : box_gpu_texture_output(gpu, graph->handle, w, h,
-        image, graph->desc.format == GraphColor, true);
+        image, graph->desc.format == GraphColor,
+        graph->desc.base_only ? BOX_GPU_TEXTURE_BASE_LAYER : BOX_GPU_TEXTURE_LAYER);
     WGPUBuffer *uniforms = key ? &graph->key_uniforms[ev->key] : &graph->uniforms;
     ecs_vec_set_count_t(NULL, &tg->computed, bool, program->stage_count);
     ecs_vec_set_count_t(NULL, &tg->needed, bool, program->slot_count);

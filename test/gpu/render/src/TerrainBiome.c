@@ -11,6 +11,8 @@
 #include <stdlib.h>
 #include "render.h"
 #include "terrain.h"
+#include "texture.h"
+#include "gpu.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC
@@ -1164,5 +1166,62 @@ void TerrainBiome_sustained_rule_updates(void) {
     }
     ecs_vec_fini_t(NULL, &results, box_render_terrain_resolve_t);
     test_assert(updates >= 12);
+    ecs_fini(world);
+}
+
+void TerrainBiome_rule_texture_levels(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    ecs_set(world, ecs_new(world), Surface, {.width = 64, .height = 64, .resolution_scale = 1});
+    char *path = box_app_locate("test/assets/terrain/biome.flecs");
+    test_assert(path != NULL);
+    test_int(ecs_script_run_file(world, path), 0);
+    ecs_os_free(path);
+    ecs_entity_t terrain = ecs_lookup(world, "terrain_biome.land");
+    ecs_entity_t albedo = ecs_lookup(world, "terrain_biome.warm_albedo");
+    const TerrainStatus *status = NULL;
+    for (int32_t i = 0; i < 300; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+        status = ecs_get(world, terrain, TerrainStatus);
+        if (status && !status->pending && status->drawn) {
+            break;
+        }
+    }
+    test_assert(status && !status->pending && status->drawn);
+    box_gpu_t *gpu = box_gpu_inspect(world, "TerrainBiome_rule_texture_levels");
+    test_assert(gpu != NULL);
+    int32_t count, checked = 0;
+    box_terrain_tile_t *const *tiles = box_terrain_tiles(world, terrain, &count);
+    for (int32_t i = 0; i < count; i ++) {
+        const TerrainTile *shape = &tiles[i]->shape;
+        if (!tiles[i]->drawn) {
+            continue;
+        }
+        for (int32_t k = 0; k < shape->rule_count; k ++) {
+            ecs_entity_t rules[] = {shape->rules[k], shape->coarse_rules[k]};
+            for (int32_t j = 0; j < 2; j ++) {
+                const TextureEntry *entry = ecs_get(world, rules[j], TextureEntry);
+                test_assert(entry != NULL);
+                const box_gpu_texture_t *tex = ecs_map_get_deref(&gpu->textures,
+                    box_gpu_texture_t, entry->texture->handle);
+                test_assert(tex != NULL);
+                test_int(tex->mips, 1);
+                checked ++;
+            }
+        }
+    }
+    test_assert(checked > 0);
+    const TextureEntry *entry = ecs_get(world, albedo, TextureEntry);
+    test_assert(entry != NULL);
+    const box_gpu_texture_t *tex = ecs_map_get_deref(&gpu->textures, box_gpu_texture_t,
+        entry->texture->handle);
+    test_assert(tex != NULL);
+    test_int(tex->mips, 3);
     ecs_fini(world);
 }

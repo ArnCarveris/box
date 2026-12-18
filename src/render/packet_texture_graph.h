@@ -145,6 +145,7 @@ typedef struct box_render_texture_graph_t {
     uint32_t apron;             /**< Texels the stages before the output grow the image by on
                                  *   each side on DomainWorld for the reach of the neighbourhood
                                  *   nodes, 0 else */
+    uint32_t base_only;
 } box_render_texture_graph_t;
 
 /** Get the nodes of a compiled texture graph.

@@ -271,6 +271,7 @@ void box_terrain_tile_coarse(
             .format = GraphLinear,
             .priority = priority
         });
+        ecs_get(world, t->shape.coarse, TextureEntry)->texture->base_only = true;
     }
 }
 

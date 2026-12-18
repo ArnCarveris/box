@@ -2049,6 +2049,7 @@
             {
                 "id": "TerrainBiome",
                 "testcases": [
+                    "rule_texture_levels",
                     "noise_parameters",
                     "packed_lane_groups",
                     "two_materials",

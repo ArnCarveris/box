@@ -615,7 +615,8 @@ static void box_gpu_texture_graph_image(
     WGPUTextureFormat format = box_gpu_tg_image_format(desc->format);
     uint32_t texel = box_gpu_tg_texel_size(format);
     box_gpu_texture_t *tex = box_gpu_texture_output(gpu, handle, desc->width, desc->height,
-        format, desc->format == GraphColor, true);
+        format, desc->format == GraphColor,
+        desc->base_only ? BOX_GPU_TEXTURE_BASE_LAYER : BOX_GPU_TEXTURE_LAYER);
     WGPUTexelCopyTextureInfo dst = {
         .texture = tex->texture,
         .origin = { 0, 0, tex->layer },
@@ -685,18 +686,18 @@ box_gpu_texture_t* box_gpu_texture_output(
     uint32_t height,
     WGPUTextureFormat format,
     bool color,
-    bool layered)
+    box_gpu_texture_layout_t layout)
 {
     box_gpu_texture_t *result = ecs_map_get_deref(&gpu->textures, box_gpu_texture_t, handle);
     box_gpu_mip_space_t space = BOX_GPU_MIP_UNKNOWN;
     bool rgba8 = format == BOX_GPU_TEXTURE_FORMAT;
-    uint32_t mips = format == WGPUTextureFormat_R32Float ||
+    uint32_t mips = layout == BOX_GPU_TEXTURE_BASE_LAYER || format == WGPUTextureFormat_R32Float ||
         format == WGPUTextureFormat_RGBA32Float ? 1 : box_gpu_mip_count(width, height);
     WGPUTextureUsage usage = WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst |
         WGPUTextureUsage_CopySrc | WGPUTextureUsage_RenderAttachment |
         (format != BOX_GPU_TEXTURE_SINGLE ? WGPUTextureUsage_StorageBinding : 0);
     if (result && result->output && result->format == format && result->width == width &&
-        result->height == height)
+        result->height == height && result->mips == mips)
     {
         goto done;
     }
@@ -709,7 +710,9 @@ box_gpu_texture_t* box_gpu_texture_output(
         box_gpu_texture_free(gpu, result);
     }
 
-    if (layered && width <= BOX_GPU_TEXTURE_PAGE_SIZE && height <= BOX_GPU_TEXTURE_PAGE_SIZE) {
+    if (layout != BOX_GPU_TEXTURE_STANDALONE && width <= BOX_GPU_TEXTURE_PAGE_SIZE &&
+        height <= BOX_GPU_TEXTURE_PAGE_SIZE)
+    {
         uint32_t layer;
         box_gpu_texture_page_t *page = box_gpu_texture_page_take(gpu, width, height, format,
             mips, usage, &layer);

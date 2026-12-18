@@ -908,6 +908,7 @@ typedef struct box_render_texture_desc_t {
     uint32_t width;         /**< Width in pixels */
     uint32_t height;        /**< Height in pixels */
     bool single_channel;    /**< The pixels are R8, one byte each; false for an update */
+    bool base_only;
     bool graph;             /**< The texels are the image of a texture graph read from its file,
                              *   which the backend stores as the evaluation of the graph does */
     uint32_t format;        /**< TextureGraphFormat of the texels of a graph image */

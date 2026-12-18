@@ -276,7 +276,8 @@ void box_gpu_tg_blend(
 
     box_gpu_queue_write_buffer(gpu->queue, graph->blend_uniforms, 0, uniforms, sizeof(uniforms));
     tex = box_gpu_texture_output(gpu, graph->handle, w, h, image,
-        graph->desc.format == GraphColor, true);
+        graph->desc.format == GraphColor,
+        graph->desc.base_only ? BOX_GPU_TEXTURE_BASE_LAYER : BOX_GPU_TEXTURE_LAYER);
     WGPUBindGroupEntry entries[6] = {
         { .binding = 0, .buffer = graph->param_buffer, .size = graph->param_capacity },
         { .binding = 1, .buffer = graph->blend_uniforms, .size = BOX_GPU_TG_UNIFORM_SIZE },

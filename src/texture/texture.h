@@ -58,6 +58,7 @@ typedef struct box_texture_t {
                              *   not arrive, counted in the registry */
     uint32_t graph_outcome; /**< Serial of the last graph whose outcome the current backend
                              *   reported, 0 for none: it reports a serial once */
+    bool base_only;
     bool graph_cached;      /**< The image of its graph was read from the file of the graph and
                              *   sent as pixels in the format of the graph: the backend does
                              *   not have the graph */

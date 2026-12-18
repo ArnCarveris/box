@@ -608,6 +608,7 @@ void box_terrain_rule_graphs(
                 .format = GraphLinear,
                 .priority = desc->priority
             });
+            ecs_get(world, g, TextureEntry)->texture->base_only = true;
             if (k) {
                 shape->coarse_rules[i] = g;
             } else {

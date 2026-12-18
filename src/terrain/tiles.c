@@ -718,6 +718,7 @@ static void* box_terrain_tile_make(
             .format = GraphLinear,
             .priority = priority
         });
+        ecs_get(world, t->shape.masks, TextureEntry)->texture->base_only = true;
     }
 
     t->lean = node->retained;

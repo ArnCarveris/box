@@ -331,6 +331,7 @@ static void box_render_texture_graph_send(
     desc->spacing[1] = graph->spacing[1];
     desc->apron = (uint32_t)graph->apron;
     desc->format = (uint32_t)graph->format;
+    desc->base_only = tex->base_only;
     desc->node_count = (uint32_t)graph->node_count;
     desc->param_size = (uint32_t)graph->param_size;
     desc->structure_hash = graph->structure_hash;
@@ -813,6 +814,7 @@ static uint32_t box_render_texture_send(
     desc->height = (uint32_t)tex->height;
     desc->single_channel = tex->single_channel;
     desc->graph = tex->graph_cached && tex->graph;
+    desc->base_only = tex->base_only;
     desc->format = desc->graph ? (uint32_t)tex->graph->format : 0u;
     ecs_os_memcpy(desc + 1, tex->pixels, (ecs_size_t)size);
     t->bind_serial += !tex->sent;
