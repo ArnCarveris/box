@@ -17,14 +17,27 @@ def stages(row):
             (item.rsplit('=', 1) for item in row['labels'].split('|') if item)}
 
 
-def summarize(host, name, phase, rows):
-    revision, scene, trial = name.split('-')
+def trial_id(archive, name):
+    parts = name.split('-')
+    if len(parts) == 3:
+        return parts
+    if len(parts) == 2 and parts[0].startswith('run') and parts[0][3:].isdigit():
+        return Path(archive).name.split('.')[0], parts[1], parts[0][3:]
+    if len(parts) == 2:
+        return parts[0], parts[1], '1'
+    if len(parts) == 1:
+        return Path(archive).name.split('.')[0], name, '1'
+    raise ValueError((archive, name))
+
+
+def summarize(host, trial_id, phase, rows):
+    revision, scene, trial = trial_id
     record = dict(host=host, revision=revision, scene=scene, trial=trial,
                   phase=phase, frames=len(rows))
     for key in ['wall', 'main', 'render', 'gpu']:
         times = [float(row[key]) for row in rows]
         if not all(isfinite(t) and t >= 0 for t in times):
-            raise ValueError((name, phase, key))
+            raise ValueError((trial_id, phase, key))
         worst = rows[times.index(max(times))]
         times.sort()
         for stat, value in [('mean', mean(times)), ('p95', times[ceil(.95 * len(times)) - 1]),
@@ -45,6 +58,12 @@ def summarize(host, name, phase, rows):
     for key in ['texture graphs', 'terrain stack', 'terrain pins', 'terrain palette',
                 'terrain weights', 'terrain deficit', 'forward', 'grass', 'terrain cache']:
         record[key] = number(mean(p.get(key, 0) for p in labels))
+    record['wall_below'] = sum(float(r['wall']) < 8.3 for r in rows)
+    record['all_within'] = sum(all(float(r[k]) <= 8.3 for k in ('wall', 'main', 'render', 'gpu'))
+                               for r in rows)
+    for key in ('gpu_gap', 'timing_age'):
+        values = [float(r[key]) for r in rows if r.get(key)]
+        record[f'{key}_max'] = number(max(values)) if values else ''
     return record
 
 
@@ -65,8 +84,9 @@ def records(archive):
                     last = frame
             if not groups:
                 raise ValueError(member.name)
+            trial = trial_id(archive, path.stem)
             for phase, rows in groups.items():
-                yield summarize(path.parent.name, path.stem, phase, rows)
+                yield summarize(path.parent.name, trial, phase, rows)
 
 
 def main():

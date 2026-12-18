@@ -124,6 +124,8 @@ The M6 rows below pool all measured phases, including transitions. The controls 
 
 ## Reading the traces
 
+The [progress report](../../docs/terrain-progress.html) compares the nine replays at 4K. The summary includes both original trials and follow-up sweeps. For any set of rows, divide the sum of `wall_below` by the sum of `frames` for the share strictly below 8.3 ms. Use `all_within` for frames where wall, main CPU, render CPU and GPU each took at most 8.3 ms.
+
 The five archives retain 189,784 measured frames from 144 valid runs, three for each of 48 configurations. Every phase count was checked against the corresponding log.
 
 [Per-trial phase statistics](results/summary.csv) include counts, means, nearest-rank percentiles, maxima, misses over 8.3 ms and worst packet IDs. Each timeline lists the three highest GPU labels on its worst frame. Each archive contains a directory for each host, then files named `revision-scene-trial.csv` and the matching runner log. To regenerate the summary, run
