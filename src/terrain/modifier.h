@@ -193,8 +193,7 @@ typedef struct box_terrain_probe_t {
     ecs_entity_t texture;   /**< Texture entity of the graph, 0 before it is made */
     struct box_terrain_chain_t *chain; /**< Chain it reads, NULL for the height node */
     uint64_t key;           /**< Key of that chain, 0 for the height node */
-    int32_t revision;       /**< Revision of the image of its graph when its chain last changed:
-                             *   its value is read from a later one */
+    int32_t revision;
     float value;            /**< Ground at the point, once read */
     bool known;             /**< value holds the ground of the current graph */
 } box_terrain_probe_t;
@@ -268,7 +267,7 @@ typedef struct box_terrain_chain_t {
 
 /** The window of a chain: where its modifiers are found and the texture of its final heights */
 typedef struct box_terrain_chain_desc_t {
-    bool tile;
+    bool tile, single_use;
     double rect[4];         /**< Least x and z and greatest x and z the modifiers are found for */
     double spacing;         /**< Meters between the texels that read the heights */
     int32_t below;          /**< Modifiers of the stack to take from the bottom, -1 for all */

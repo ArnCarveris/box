@@ -571,7 +571,9 @@ static bool box_terrain_probe_read(
     const TextureStatus *status = ecs_get(world, p->texture, TextureStatus);
     box_texture_copy_t copy;
     bool result = false;
-    if (!status || status->state != LoadReady || status->revision <= p->revision) {
+    if (!status || status->state != LoadReady ||
+        (p->known && status->revision <= p->revision))
+    {
         goto done;
     }
 
@@ -585,6 +587,7 @@ static bool box_terrain_probe_read(
     float value = ((const float*)copy.data)[(copy.height / 2) * copy.width + copy.width / 2];
     result = !p->known || value != p->value;
     p->value = isfinite(value) ? value : 0.0f;
+    p->revision = status->revision;
     p->known = true;
 done:
     return result;
@@ -606,6 +609,7 @@ static void box_terrain_probe_aim(
 {
     double h = 0.5 * BOX_TERRAIN_SCULPT_SPACING * (BOX_TERRAIN_PROBE_TEXELS - 1);
     box_terrain_chain_desc_t desc = {
+        .single_use = true,
         .rect = { p->x - h, p->z - h, p->x + h, p->z + h },
         .spacing = BOX_TERRAIN_SCULPT_SPACING,
         .below = below,
@@ -636,8 +640,7 @@ static void box_terrain_probe_aim(
         .priority = 1e6f
     });
     ecs_set(world, p->texture, TextureReadback, { .keep = true });
-    const TextureStatus *status = ecs_get(world, p->texture, TextureStatus);
-    p->revision = status ? status->revision : 0;
+    p->revision = 0;
     p->key = key;
     p->known = false;
 done:
@@ -978,6 +981,7 @@ static void box_terrain_anchor_aim(
 
     if (aim) {
         box_terrain_chain_desc_t desc = {
+            .single_use = true,
             .rect = { a->x - h, a->z - h, a->x + h, a->z + h },
             .spacing = s,
             .below = below,

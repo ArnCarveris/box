@@ -532,8 +532,8 @@ static ecs_entity_t box_terrain_chain_build(
             ecs_vec_count(&step));
     }
 
-    bool direct = desc->tile && !l.source && l.height == mods->height &&
-        ecs_vec_count(&l.steps) && ecs_has(world, mods->height, TexConstant);
+    bool direct = !l.source && l.height == mods->height && ecs_vec_count(&l.steps) &&
+        (desc->single_use || (desc->tile && ecs_has(world, mods->height, TexConstant)));
     if (direct != chain->direct) {
         if (direct) {
             ecs_remove(world, chain->texture, TextureGraph);
@@ -920,6 +920,7 @@ static void box_terrain_query_reach(
     desc->rect[3] = t->window[1] + t->window[2] + spacing;
     desc->spacing = spacing;
     desc->tile = false;
+    desc->single_use = false;
     desc->below = -1;
     desc->step[0] = desc->step[1] = spacing;
     desc->priority = (float)-t->distance;

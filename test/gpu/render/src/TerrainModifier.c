@@ -14,6 +14,7 @@
 #include <math.h>
 #include "render.h"
 #include "terrain.h"
+#include "modifier.h"
 #include "texture.h"
 
 void TerrainModifier_analytic_heights(void) {
@@ -591,6 +592,52 @@ void TerrainModifier_river_uses_cached_heights(void) {
             test_int(now->texture_graph_dispatches, prev->texture_graph_dispatches);
             test_int(now->terrain_height_scans, prev->terrain_height_scans);
         }
+    }
+    ecs_fini(world);
+}
+
+void TerrainModifier_probe_follows_stack(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    ecs_set(world, ecs_new(world), Surface, {.width = 64, .height = 48, .resolution_scale = 1});
+    char *path = box_app_locate("test/assets/terrain/modifiers.flecs");
+    test_assert(path != NULL);
+    test_int(ecs_script_run_file(world, path), 0);
+    ecs_os_free(path);
+    ecs_entity_t land = ecs_lookup(world, "terrain_mods.plane");
+    ecs_entity_t flat = ecs_lookup(world, "terrain_mods.plane.flat");
+    ecs_entity_t square = ecs_lookup(world, "terrain_mods.plane.square");
+    float y[] = {3, 6, 6, 5};
+    for (int phase = 0; phase < 4; phase ++) {
+        ecs_set(world, flat, Position, {30, y[phase], 30});
+        ecs_get_mut(world, flat, TerrainModifier)->priority = phase - 5;
+        ecs_modified(world, flat, TerrainModifier);
+        bool done = false;
+        for (int i = 0; i < 120 && !done; i ++) {
+            ecs_progress(world, 1.0f / 60);
+            box_render_sync(world);
+            box_terrain_modifiers_t *mods = box_terrain_modifiers_get(world, land);
+            const TerrainModifierStatus *s = ecs_get(world, square, TerrainModifierStatus);
+            if (i >= 3 && s && s->resolved && !mods->probing && fabsf(s->target - y[phase]) < 1e-4f) {
+                for (int k = 0; k < ecs_vec_count(&mods->list); k ++) {
+                    const box_terrain_modifier_t *m = *ecs_vec_get_t(&mods->list,
+                        box_terrain_modifier_t*, k);
+                    if (m->entity == square) {
+                        test_int(ecs_vec_count(&m->probes), 1);
+                        const box_terrain_probe_t *probe = ecs_vec_first(&m->probes);
+                        test_assert(probe->known && probe->chain && probe->chain->direct);
+                        test_assert(!ecs_has(world, probe->chain->texture, TextureGraph));
+                        done = true;
+                    }
+                }
+            }
+        }
+        test_assert(done);
     }
     ecs_fini(world);
 }
