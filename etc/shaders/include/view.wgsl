@@ -37,7 +37,8 @@ struct View {
     // x: cascades, 0 without shadows, y: width of the tent filter in texels
     shadow_config: vec4u,
     // x: reflection probes the view samples, 0 for none; the scene probe is the last of them when
-    // there are more than the clusters list (grid.w); y: 1 when the view ignores tints
+    // there are more than the clusters list (grid.w); y: 1 when the view ignores tints; w: 1 when
+    // the view renders into the texture of a Surface
     reflection: vec4u,
     // Aerial perspective: x km per world unit, y the inverse of the distance in km the volume
     // reaches, z its slices, w 1 when the view applies it

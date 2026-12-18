@@ -228,6 +228,16 @@ static bool box_portal_stream_wanted(
         result = sensor && sensor->near;
     }
 
+    int32_t count = ecs_vec_count(&index->portals);
+    for (k = 0; a && k < count && !result; k ++) {
+        const box_portal_portal_t *p = ecs_vec_get_t(&index->portals, box_portal_portal_t, k);
+        const PortalSensor *sensor = p->link >= 0 && p->back == at
+            ? ecs_get(world, p->entity, PortalSensor)
+            : NULL;
+
+        result = sensor && sensor->near;
+    }
+
     return result;
 }
 

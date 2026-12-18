@@ -223,23 +223,6 @@ static void box_render_portals_camera(
     box_portal_camera_init(camera, view_proj, eye);
 }
 
-/** Find the space the camera of a view is in: the space it carries (InSpace, kept by a
- * PortalActor), which tells spaces that share a position apart, else -1 to find it from the
- * eye.
- *
- * @param world The world
- * @param index The index
- * @param v The view
- * @return Index of the space, -1 to find it from the eye
- */
-static int32_t box_render_portals_camera_space(
-    ecs_world_t *world,
-    const box_portal_index_t *index,
-    const box_render_view_t *v)
-{
-    return box_portal_space_carried(world, index, v->camera);
-}
-
 void box_render_portals_capture(
     ecs_world_t *world,
     box_render_packet_t *p,
@@ -265,7 +248,7 @@ void box_render_portals_capture(
 
     box_portal_vis_init(&vis);
     box_render_portals_camera(p, v, aspect, &camera);
-    camera.space = box_render_portals_camera_space(world, index, v);
+    box_portal_camera_space(world, index, v->camera, &camera);
     box_portal_traverse(index, v->scene, &camera, &vis);
 
     if (box_portal_block_pack(index, &vis, p->origin, &p->portals, BOX_PORTAL_BLOCK_MAX)) {
@@ -341,10 +324,10 @@ void box_render_portals(
             vec3 eye;
             box_render_portals_eye(p, v, eye);
             current = box_portal_index_space_kept(index, v->scene, eye,
-                box_render_portals_camera_space(world, index, v));
+                box_portal_space_carried(world, index, v->camera));
         } else {
             box_render_portals_camera(p, v, aspect, &camera);
-            camera.space = box_render_portals_camera_space(world, index, v);
+            box_portal_camera_space(world, index, v->camera, &camera);
             box_portal_traverse(index, v->scene, &camera, &vis);
             box_portal_index_seen(index, &vis);
             current = vis.root;

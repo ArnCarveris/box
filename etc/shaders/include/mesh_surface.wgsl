@@ -105,13 +105,11 @@ fn triplanar_layers(object: vec4f, normal: vec3f, offset: vec2f, normal_offset: 
 // at most 1, the same for every fragment of a quad, so the implicit derivatives hold.
 @diagnostic(off, derivative_uniformity)
 fn hard_layers(f: VertexOut, geometric: vec3f) -> Layers {
-    var uv = f.uv.xy;
-    if (vo_scalars(f).w != 0.0) {
-        uv = mapping_uv(f.object, f.object_normal.xyz, f.uv.xy);
-    }
+    let uv = vo_uv(f);
+    let fill = vo_screen_fill(f);
     var o: Layers;
-    o.albedo = textureSample(albedo_map, material_sampler, uv);
-    o.emissive = textureSample(emissive_map, material_sampler, uv).rgb;
+    o.albedo = select(textureSample(albedo_map, material_sampler, uv), vec4f(1.0), fill);
+    o.emissive = select(textureSample(emissive_map, material_sampler, uv).rgb, vec3f(1.0), fill);
     o.orm = textureSample(orm_map, material_sampler, uv).rgb;
     let m = textureSample(normal_map, material_sampler, normal_uv(f, uv)).xyz * 2.0 - 1.0;
     o.frame = cotangent_frame(geometric, f.world, uv);

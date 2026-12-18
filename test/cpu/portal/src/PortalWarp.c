@@ -1,0 +1,361 @@
+/**
+ * @file PortalWarp.c
+ * @brief Tests of warps: two portals linked as one doorway (VisPortal.link), the transform of the
+ * pair, actors and bodies that pass it, a far end that is not loaded and an end that moves.
+ *
+ * Seen from above, x to the right and z up. The gate stands in the north wall of near, its
+ * normal +z (out of near); the exit stands in the east wall of far, its normal +x (out of far).
+ * Walking north through the gate comes out of the exit walking west. A path at y 0 stands in
+ * for a ship that carries the exit in the moving test.
+ *
+ *   z 10 +--gate---+          +---------+
+ *        |  near   |          |   far  exit
+ *   z  0 +---------+          +---------+
+ *       x 0        10       x 1000    1010
+ */
+
+#include "portal_test.h"
+
+/** The rooms of the tests; far streams its content and is only loaded when asked */
+static const char *warp_test_rooms =
+    "using box.transform\n"
+    "using box.portal\n"
+    "warping {\n"
+    "  prefab FarContent { bench { Position: {1005, 0.5, 5} } }\n"
+    "  near { VisSpace: {shape: [{0, 0}, {10, 0}, {10, 10}, {0, 10}], height: 3} }\n"
+    "  far {\n"
+    "    VisSpace: {shape: [{1000, 0}, {1010, 0}, {1010, 10}, {1000, 10}], height: 3}\n"
+    "    SpaceSource: {prefab: FarContent, request: Load}\n"
+    "  }\n"
+    "  ship {\n"
+    "    Position: {1010, 0, 5}\n"
+    "    DynamicTransform\n"
+    "    exit {\n"
+    "      Position: {0, 1.2, 0}\n"
+    "      VisPortal: {kind: Door, size: {2, 2.4}, normal: {1, 0, 0}, front: far}\n"
+    "    }\n"
+    "  }\n"
+    "  gate {\n"
+    "    Position: {5, 1.2, 10}\n"
+    "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, 1}, front: near, link: ship.exit}\n"
+    "  }\n"
+    "}\n";
+
+/** Create a world with the rooms and run frames until far loaded.
+ *
+ * @return The world
+ */
+static ecs_world_t* warp_test_world(void)
+{
+    ecs_world_t *world = ecs_init();
+    int32_t i;
+
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, "warp", warp_test_rooms, NULL), 0);
+
+    for (i = 0; i < 12; i ++) {
+        ecs_progress(world, 0.1f);
+    }
+
+    test_int(ecs_get(world, ecs_lookup(world, "warping.far"), SpaceStatus)->state,
+        SpaceStateLoaded);
+    test_flt(ecs_get(world, ecs_lookup(world, "warping.gate"), SpaceStatus)->progress, 1);
+
+    return world;
+}
+
+/** Get the portal of the index of an entity.
+ *
+ * @param world The world
+ * @param path Path of the entity with the VisPortal
+ * @return The portal
+ */
+static const box_portal_portal_t* warp_test_portal(
+    ecs_world_t *world,
+    const char *path)
+{
+    const box_portal_index_t *index = box_portal_index(world);
+    int32_t at = box_portal_index_portal(index, ecs_lookup(world, path));
+
+    test_assert(at >= 0);
+    return ecs_vec_get_t(&index->portals, box_portal_portal_t, at);
+}
+
+/** Get the state of the SpaceStatus of an entity.
+ *
+ * @param world The world
+ * @param path Path of the entity
+ * @return The state
+ */
+static SpaceState warp_test_state(
+    ecs_world_t *world,
+    const char *path)
+{
+    return ecs_get(world, ecs_lookup(world, path), SpaceStatus)->state;
+}
+
+/** Create an actor that walks north at 2 units per second, its eye at x 5.5, y 1.5, and z.
+ *
+ * @param world The world
+ * @param z Z of the eye
+ * @return The actor
+ */
+static ecs_entity_t warp_test_actor(
+    ecs_world_t *world,
+    float z)
+{
+    ecs_entity_t actor = ecs_new(world);
+
+    ecs_add(world, actor, PortalActor);
+    ecs_set(world, actor, Position, {5.5, 1.5, z});
+    ecs_set(world, actor, Rotation, {0, PORTAL_TEST_NORTH, 0});
+    ecs_set(world, actor, Velocity, {0, 0, 2});
+    ecs_progress(world, 0.1f);
+
+    return actor;
+}
+
+/** Check the space an actor carries.
+ *
+ * @param world The world
+ * @param actor The actor
+ * @param expect Path of the space
+ */
+static void warp_test_in(
+    ecs_world_t *world,
+    ecs_entity_t actor,
+    const char *expect)
+{
+    char *path = ecs_get_path(world, ecs_get_target(world, actor, InSpace, 0));
+
+    test_str(path, expect);
+    ecs_os_free(path);
+}
+
+void PortalWarp_round_trip(void) {
+    box_portal_portal_t a = {0}, b = {0};
+    box_portal_warp_t there, back;
+    double p[3] = { 1e7 + 3.25, 2.5, -1e7 + 0.5 }, q[3], r[3];
+
+    // Ends far out, one facing +z, the other tilted: x 1e7 and z -1e7
+    glm_vec3_copy((vec3){1, 0, 0}, a.right);
+    glm_vec3_copy((vec3){0, 1, 0}, a.up);
+    glm_vec3_copy((vec3){0, 0, 1}, a.normal);
+    a.origin[0] = 1e7;
+    a.origin[1] = 1.2;
+    a.origin[2] = -1e7;
+    glm_vec3_copy((vec3){0, 0, -1}, b.right);
+    glm_vec3_copy((vec3){0.6f, 0.8f, 0}, b.up);
+    glm_vec3_copy((vec3){0.8f, -0.6f, 0}, b.normal);
+    b.origin[0] = -3e6;
+    b.origin[1] = 40;
+    b.origin[2] = 2e7;
+
+    box_portal_warp_make(&a, &b, &there);
+    box_portal_warp_make(&b, &a, &back);
+    box_portal_warp_point(&there, p, q);
+    box_portal_warp_point(&back, q, r);
+
+    test_assert(fabs(r[0] - p[0]) < 1e-6);
+    test_assert(fabs(r[1] - p[1]) < 1e-6);
+    test_assert(fabs(r[2] - p[2]) < 1e-6);
+
+    // The center of a goes to the center of b, and into a comes out of b
+    vec3 in = { 0, 0, 1 }, out;
+    box_portal_warp_point(&there, a.origin, q);
+    test_assert(fabs(q[0] - b.origin[0]) < 1e-9);
+    test_assert(fabs(q[2] - b.origin[2]) < 1e-9);
+    box_portal_warp_vector(&there, in, out);
+    test_flt(out[0], -0.8f);
+    test_flt(out[1], 0.6f);
+}
+
+void PortalWarp_link_inferred(void) {
+    ecs_world_t *world = warp_test_world();
+    const box_portal_index_t *index = box_portal_index(world);
+    const box_portal_portal_t *gate = warp_test_portal(world, "warping.gate");
+    const box_portal_portal_t *exit = warp_test_portal(world, "warping.ship.exit");
+    int32_t near = portal_test_space(world, "warping.near");
+    int32_t far = portal_test_space(world, "warping.far");
+
+    // Only the gate names its link: the exit links back
+    test_int(ecs_get(world, ecs_lookup(world, "warping.ship.exit"), VisPortal)->link, 0);
+    test_int(gate->link, box_portal_index_portal(index, exit->entity));
+    test_int(exit->link, box_portal_index_portal(index, gate->entity));
+
+    // Each leads to the front of the other, and no space lists them
+    test_int(gate->front, near);
+    test_int(gate->back, far);
+    test_int(exit->front, far);
+    test_int(exit->back, near);
+    test_int(ecs_vec_get_t(&index->spaces, box_portal_space_t, near)->link_count, 0);
+    test_int(ecs_vec_get_t(&index->spaces, box_portal_space_t, far)->link_count, 0);
+
+    // A walk along a segment through a warp stays in its space
+    test_int(box_portal_index_space_walk(index, 0, (vec3){5, 1.5f, 9}, (vec3){5, 1.5f, 11},
+        near), near);
+
+    ecs_fini(world);
+}
+
+void PortalWarp_actor_crosses(void) {
+    ecs_world_t *world = warp_test_world();
+    ecs_entity_t actor = warp_test_actor(world, 9.7f);
+    const Position *p;
+    const Velocity *v;
+    int32_t i;
+
+    warp_test_in(world, actor, "warping.near");
+
+    // One frame takes it past the gate: out of the exit, at the turned offset, walking west
+    ecs_progress(world, 0.1f);
+    p = ecs_get(world, actor, Position);
+    v = ecs_get(world, actor, Velocity);
+    warp_test_in(world, actor, "warping.far");
+    test_assert(p->x > 1009.5 && p->x < 1010);
+    test_assert(fabs(p->y - 1.5) < 1e-4);
+    test_assert(fabs(p->z - 5.5) < 1e-4);
+    test_flt(v->x, -2);
+    test_flt(v->z, 0);
+    test_flt(ecs_get(world, actor, Rotation)->y, PORTAL_TEST_WEST);
+
+    // It walks on into far and is not taken back
+    for (i = 0; i < 5; i ++) {
+        ecs_progress(world, 0.1f);
+    }
+
+    p = ecs_get(world, actor, Position);
+    warp_test_in(world, actor, "warping.far");
+    test_assert(p->x > 1008 && p->x < 1009);
+    test_assert(fabs(p->z - 5.5) < 1e-4);
+
+    // Turned around, it walks back through the exit and out of the gate, walking south
+    ecs_set(world, actor, Velocity, {2, 0, 0});
+    for (i = 0; i < 7; i ++) {
+        ecs_progress(world, 0.1f);
+    }
+
+    p = ecs_get(world, actor, Position);
+    warp_test_in(world, actor, "warping.near");
+    test_assert(p->z < 10 && p->z > 9);
+    test_assert(fabs(p->x - 5.5) < 1e-4);
+    test_flt(ecs_get(world, actor, Velocity)->z, -2);
+
+    ecs_fini(world);
+}
+
+void PortalWarp_beside_opening(void) {
+    ecs_world_t *world = warp_test_world();
+    ecs_entity_t actor = warp_test_actor(world, 9.7f);
+
+    // Past the plane of the gate beside its opening: no warp
+    ecs_set(world, actor, Position, {8.5, 1.5, 9.8});
+    ecs_progress(world, 0.1f);
+    ecs_progress(world, 0.1f);
+    test_assert(ecs_get(world, actor, Position)->z > 10);
+    test_assert(ecs_get(world, actor, Position)->x < 10);
+
+    ecs_fini(world);
+}
+
+void PortalWarp_unloaded_shut(void) {
+    ecs_world_t *world = warp_test_world();
+    ecs_entity_t far = ecs_lookup(world, "warping.far");
+    box_portal_vis_t vis;
+    int32_t i;
+
+    // Unloaded far: the gate is shut and an actor walks past its plane without a warp
+    ecs_ensure(world, far, SpaceSource)->request = SpaceRequestUnload;
+    ecs_modified(world, far, SpaceSource);
+    for (i = 0; i < 3; i ++) {
+        ecs_progress(world, 0.1f);
+    }
+
+    test_int(warp_test_state(world, "warping.far"), SpaceStateUnloaded);
+    test_assert(warp_test_portal(world, "warping.gate")->open < BOX_PORTAL_SHUT);
+    test_int(warp_test_state(world, "warping.gate"), SpaceStateUnloaded);
+
+    ecs_entity_t actor = warp_test_actor(world, 9.7f);
+    ecs_progress(world, 0.1f);
+    test_assert(ecs_get(world, actor, Position)->z > 9.9);
+    test_assert(ecs_get(world, actor, Position)->x < 10);
+    test_assert(ecs_get_target(world, actor, InSpace, 0) != far);
+    ecs_delete(world, actor);
+
+    // Seen from near facing the gate, far is wanted; seeing it loads it
+    ecs_ensure(world, far, SpaceSource)->request = SpaceRequestAuto;
+    ecs_modified(world, far, SpaceSource);
+    box_portal_vis_init(&vis);
+    portal_test_traverse(world, &vis, 5, 1.5f, 5, PORTAL_TEST_NORTH);
+    test_int(ecs_vec_count(&vis.wanted), 1);
+    test_int(*ecs_vec_first_t(&vis.wanted, int32_t), portal_test_space(world, "warping.far"));
+    portal_test_traverse(world, &vis, 5, 1.5f, 5, PORTAL_TEST_SOUTH);
+    test_int(ecs_vec_count(&vis.wanted), 0);
+
+    portal_test_traverse(world, &vis, 5, 1.5f, 5, PORTAL_TEST_NORTH);
+    box_portal_index_seen(box_portal_index(world), &vis);
+    ecs_progress(world, 0.1f);
+    test_assert(warp_test_state(world, "warping.far") != SpaceStateUnloaded);
+    for (i = 0; i < 10; i ++) {
+        box_portal_index_seen(box_portal_index(world), &vis);
+        ecs_progress(world, 0.1f);
+    }
+
+    test_int(warp_test_state(world, "warping.far"), SpaceStateLoaded);
+    test_assert(warp_test_portal(world, "warping.gate")->open > BOX_PORTAL_SHUT);
+    box_portal_vis_fini(&vis);
+
+    ecs_fini(world);
+}
+
+void PortalWarp_sensor_loads(void) {
+    ecs_world_t *world = warp_test_world();
+    ecs_entity_t far = ecs_lookup(world, "warping.far");
+    int32_t i;
+
+    ecs_ensure(world, far, SpaceSource)->request = SpaceRequestUnload;
+    ecs_modified(world, far, SpaceSource);
+    ecs_progress(world, 0.1f);
+    ecs_progress(world, 0.1f);
+    test_int(warp_test_state(world, "warping.far"), SpaceStateUnloaded);
+
+    // A sensor on the gate notices an actor in near: far loads
+    ecs_ensure(world, far, SpaceSource)->request = SpaceRequestAuto;
+    ecs_modified(world, far, SpaceSource);
+    ecs_set(world, ecs_lookup(world, "warping.gate"), PortalSensor, {.radius = 3});
+    ecs_entity_t actor = ecs_new(world);
+    ecs_add(world, actor, PortalActor);
+    ecs_set(world, actor, Position, {5, 1.5, 8});
+
+    for (i = 0; i < 12; i ++) {
+        ecs_progress(world, 0.1f);
+    }
+
+    test_assert(ecs_get(world, ecs_lookup(world, "warping.gate"), PortalSensor)->near);
+    test_int(warp_test_state(world, "warping.far"), SpaceStateLoaded);
+
+    ecs_fini(world);
+}
+
+void PortalWarp_moving_end(void) {
+    ecs_world_t *world = warp_test_world();
+    ecs_entity_t ship = ecs_lookup(world, "warping.ship");
+    const box_portal_portal_t *gate;
+
+    gate = warp_test_portal(world, "warping.gate");
+    test_assert(fabs(gate->warp.to[2] - 5) < 1e-6);
+
+    // The ship carries the exit 2 north: the warp follows it
+    ecs_set(world, ship, Position, {1010, 0, 7});
+    ecs_progress(world, 0.1f);
+    ecs_progress(world, 0.1f);
+    gate = warp_test_portal(world, "warping.gate");
+    test_assert(fabs(gate->warp.to[0] - 1010) < 1e-6);
+    test_assert(fabs(gate->warp.to[2] - 7) < 1e-6);
+
+    ecs_entity_t actor = warp_test_actor(world, 9.7f);
+    ecs_progress(world, 0.1f);
+    test_assert(fabs(ecs_get(world, actor, Position)->z - 7.5) < 1e-4);
+
+    ecs_fini(world);
+}

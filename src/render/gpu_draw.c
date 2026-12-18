@@ -276,6 +276,7 @@ static int32_t box_gpu_view_write(
         u->viewport[3] = 1.0f / (float)(t->desc.render_height > 0 ? t->desc.render_height : 1);
         box_gpu_history_uniforms(gpu, t, packet, v, proj, u);
         box_gpu_light_uniforms(gpu, v, proj, u);
+        u->reflection[3] = t->desc.texture ? 1u : 0u;
         box_gpu_lens_t *lens = box_gpu_lens_write(gpu, t, v, result);
         box_gpu_lens_shadow_plane(lens->view, u->shadow_plane);
         box_gpu_shadow_uniforms(gpu, v, lens->proj, result, packet->frame,

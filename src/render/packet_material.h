@@ -201,6 +201,10 @@ typedef struct box_render_shading_t {
 /** First bit of the box_texture_fit_side_t of a BOX_RENDER_MAPPING_FIT_FACES material */
 #define BOX_RENDER_MAPPING_SIDES_SHIFT (8)
 
+/** Mode of a MappingScreen material: its UVs are the position of the fragment over the size of
+ * the target, and a view that renders into a texture shows it without its textures */
+#define BOX_RENDER_MAPPING_SCREEN (7u)
+
 /** A record of the material table (BOX_RENDER_BUFFER_MATERIALS), Material of material.wgsl: the
  * material of a prefab or of a shape that owns material components, slot 0 the default one */
 typedef struct box_render_material_t {

@@ -872,6 +872,10 @@ void box_draws_material_pack(
         out->mapping_size = isfinite(size) && size > 0.0f ? size : 1.0f;
     }
 
+    if (material->mapping && material->mapping->mode == MappingScreen) {
+        out->mapping = BOX_RENDER_MAPPING_SCREEN;
+    }
+
     if (material->mapping && material->mapping->mode == MappingFit) {
         float size = material->mapping->size;
         const TextureFit *fit = material->fit;
@@ -1189,7 +1193,7 @@ uint32_t box_draws_shading_request(
     ecs_iter_t it;
     int32_t i;
     if (mapping && mapping->mode != MappingUv && mapping->mode != MappingFit &&
-        isfinite(mapping->blend) &&
+        mapping->mode != MappingScreen && isfinite(mapping->blend) &&
         mapping->blend >= 0.5f / 65535.0f)
     {
         result |= BOX_RENDER_FEATURE_TRIPLANAR;

@@ -714,7 +714,7 @@ typedef struct box_gpu_view_uniforms_t {
                                      *   filter in texels, two unused */
     uint32_t reflection[4];         /**< Probes of the reflection probe buffer the view samples,
                                      *   0 for none, 1 when the view ignores tints as the
-                                     *   captures do and 0 when not, two unused */
+                                     *   captures do, unused, 1 for a Surface texture */
     vec4 aerial;                    /**< Aerial perspective: km per world unit, inverse of the
                                      *   volume distance in km, its slices, 1 when the view
                                      *   applies it and 0 when not */

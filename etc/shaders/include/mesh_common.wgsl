@@ -453,6 +453,24 @@ fn vo_scalars(f: VertexOut) -> vec4f {
 // (vertex_skin_shade).
 const MAPPED_PLAIN: f32 = -1.0;
 
+// The texture coordinates of a fragment: its position on the target over the size of the view
+// for MappingScreen, the projection of a mapped material, else its interpolated UVs.
+fn vo_uv(f: VertexOut) -> vec2f {
+    var uv = f.uv.xy;
+    if (vo_scalars(f).w == MAPPED_SCREEN) {
+        uv = f.pos.xy * view.viewport.zw;
+    } else if (vo_scalars(f).w != 0.0) {
+        uv = mapping_uv(f.object, f.object_normal.xyz, f.uv.xy);
+    }
+    return uv;
+}
+
+// A MappingScreen fragment of a view that renders into the texture of a Surface: it shows its
+// material without its textures.
+fn vo_screen_fill(f: VertexOut) -> bool {
+    return vo_scalars(f).w == MAPPED_SCREEN && view.reflection.w != 0u;
+}
+
 // Whether a fragment shows the textures of its material.
 fn vo_textured(f: VertexOut) -> bool {
     return vo_scalars(f).w >= 0.0;
@@ -504,6 +522,10 @@ struct VertexShading {
     rotation: vec4f,
 };
 
+// The mapped scalar of a MappingScreen material: not 0, so the UVs are not the mesh's, and not
+// above 1, so there is no triplanar blend.
+const MAPPED_SCREEN: f32 = 0.5;
+
 fn vertex_base(v: VertexIn, shading: MeshShading, material: Material) -> VertexShading {
     var o: VertexShading;
     let tint = select(mesh_shading_tint(shading), vec4f(0.0, 0.0, 0.0, 1.0),
@@ -511,7 +533,7 @@ fn vertex_base(v: VertexIn, shading: MeshShading, material: Material) -> VertexS
     o.color = vec4f(material_color(material, tint), shading.alpha);
     o.material = vec2f(material.metallic, material.roughness);
     o.uv = v.uv * material.uv.xy + material.uv.zw;
-    o.mapped = 0.0;
+    o.mapped = select(0.0, MAPPED_SCREEN, material_screen(material));
     o.object = vec4f(0.0, 0.0, 0.0, 1.0);
     o.object_normal = vec3f(0.0);
     o.rotation = vec4f(0.0, 0.0, 0.0, 1.0);

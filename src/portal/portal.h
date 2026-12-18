@@ -89,6 +89,16 @@ typedef struct box_portal_box_t {
     bool exact;             /**< The boxes of its space cover the space and nothing else */
 } box_portal_box_t;
 
+/** The transform of a warp, from one end to the other: T = end_b * flip * inverse(end_a), where
+ * flip turns half a turn about the up axis of the opening, so what passes the front of a comes
+ * out of the front of b facing out of it. A point p goes to to + rotation * (p - from), in f64.
+ */
+typedef struct box_portal_warp_t {
+    mat3 rotation;          /**< Turn from the axes of end a to those of end b */
+    dvec3 from;             /**< World center of end a */
+    dvec3 to;               /**< World center of end b */
+} box_portal_warp_t;
+
 /** An opening of the index: a rectangle in world space between two spaces */
 typedef struct box_portal_portal_t {
     ecs_entity_t entity;    /**< Entity with the VisPortal */
@@ -112,6 +122,11 @@ typedef struct box_portal_portal_t {
     bool double_side;       /**< It leads both ways whichever side the eye is on */
     bool sky_only;          /**< It lets the sky through, not what stands outdoors */
     int32_t mover;          /**< Slot of the mover that carries it, -1 when it does not move */
+    dvec3 origin;           /**< Center in f64 world space */
+    int32_t link;           /**< Portal at the other end of its warp, -1 when it is no warp. A
+                             *   warp's back is the front of its link, the space it leads to,
+                             *   and no space lists it in the links */
+    box_portal_warp_t warp; /**< From it to its link, when it is a warp */
 } box_portal_portal_t;
 
 /** A flat blocker of the index */
@@ -189,6 +204,7 @@ typedef struct box_portal_camera_t {
     vec3 eye;               /**< World position of the eye */
     int32_t space;          /**< Space the eye is in, kept while it holds the eye; -1 to find
                              *   it from the eye */
+    bool pinned;            /**< The eye is in space wherever it stands (PortalFeedEye) */
     vec4 planes[6];         /**< World space planes of the frustum, inside where non negative;
                              *   the last two bound the depth */
 } box_portal_camera_t;
@@ -653,6 +669,20 @@ int32_t box_portal_space_carried(
     const box_portal_index_t *index,
     ecs_entity_t e);
 
+/** Set the space a traversal starts from for the eye of a camera: the space the camera carries
+ * (box_portal_space_carried), pinned for a PortalFeedEye, which holds it wherever its eye stands.
+ *
+ * @param world The world
+ * @param index The index
+ * @param e The camera, 0 for none
+ * @param camera Receives the space and whether it is pinned
+ */
+void box_portal_camera_space(
+    const ecs_world_t *world,
+    const box_portal_index_t *index,
+    ecs_entity_t e,
+    box_portal_camera_t *camera);
+
 /** Find the space an entity belongs to by its owner (box_portal_owner): the space that owns it,
  * or for a portal owner the side of the portal a point is on.
  *
@@ -794,6 +824,120 @@ void box_portal_streams_import(
 void box_portal_index_seen(
     const box_portal_index_t *index,
     const box_portal_vis_t *vis);
+
+/** Make the transform of a warp from end a to end b, from their axes and f64 centers. This is
+ * the one place T is made: crossing and the feed camera use it, and so can a traversal that
+ * looks through warps.
+ *
+ * @param a The end things enter
+ * @param b The end they come out of
+ * @param out Receives the transform
+ */
+void box_portal_warp_make(
+    const box_portal_portal_t *a,
+    const box_portal_portal_t *b,
+    box_portal_warp_t *out);
+
+/** Take a world point through a warp, in f64.
+ *
+ * @param warp The transform
+ * @param p The point
+ * @param out Receives the point at the other end, may be p
+ */
+void box_portal_warp_point(
+    const box_portal_warp_t *warp,
+    const double *p,
+    double *out);
+
+/** Turn a direction or a velocity through a warp.
+ *
+ * @param warp The transform
+ * @param v The vector
+ * @param out Receives the turned vector, may be v
+ */
+void box_portal_warp_vector(
+    const box_portal_warp_t *warp,
+    const float *v,
+    float *out);
+
+/** Get the turn of a warp about the vertical axis, which it adds to the yaw of what crosses.
+ *
+ * @param warp The transform
+ * @return Radians
+ */
+float box_portal_warp_yaw(
+    const box_portal_warp_t *warp);
+
+/** Make the transforms of the warps of an index again from where their ends are now: at a build
+ * and after a mover moved an end.
+ *
+ * @param world The world
+ * @param index The index
+ */
+void box_portal_index_warps(
+    const ecs_world_t *world,
+    box_portal_index_t *index);
+
+/** Find the warp a point passed from the front within its opening, moving from one position to
+ * another in a space.
+ *
+ * @param index The index
+ * @param scene The scene, 0 for the default scene
+ * @param space Space the point is in
+ * @param from Where it was, in world space
+ * @param to Where it is now, in world space
+ * @return Index of the warp, -1 when it passed none open
+ */
+int32_t box_portal_index_warp_crossed(
+    const box_portal_index_t *index,
+    ecs_entity_t scene,
+    int32_t space,
+    const float *from,
+    const float *to);
+
+/** Take an entity through a warp: its Position, Rotation (yaw), Velocity and the velocity of its
+ * controller go through the transform of the warp, and its InSpace becomes the space the warp
+ * leads to.
+ *
+ * shortcut: Position and Velocity are taken as world values, right for entities whose parents
+ * do not turn (scene roots); a tilted warp turns only the yaw of Rotation, as a walker has no roll.
+ *
+ * @param world The world
+ * @param index The index
+ * @param e The entity
+ * @param portal Index of the warp it passed
+ * @param at Its world position, receives where it is now
+ */
+void box_portal_warp_body(
+    ecs_world_t *world,
+    const box_portal_index_t *index,
+    ecs_entity_t e,
+    int32_t portal,
+    float *at);
+
+/** Find the first view that clears, in render order, of a surface without a texture: what the
+ * window shows, not what a screen in the world shows.
+ *
+ * @param world The world
+ * @return The view entity, 0 when there is none
+ */
+ecs_entity_t box_portal_window_view(
+    ecs_world_t *world);
+
+/** A camera whose (InSpace, space) is its space wherever its eye stands: the camera of a warp
+ * feed, which stands behind the far end, outside the space it looks into */
+extern ECS_TAG_DECLARE(PortalFeedEye);
+
+/** Register the system that gives each end of a warp its feed, once a window view exists.
+ *
+ * A screen on the portal (warp_screen) shows, with MappingScreen, the texture of a Surface
+ * (warp_feed) whose camera stands where the warp takes the camera of the window view, in the
+ * space the warp leads to. The feed renders while its screen is seen and the warp is open.
+ *
+ * @param world The world
+ */
+void box_portal_feeds_import(
+    ecs_world_t *world);
 
 /** Register the system that gives each space without an outline the outline of its floor.
  *

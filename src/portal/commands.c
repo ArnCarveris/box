@@ -24,21 +24,14 @@ typedef enum box_cmd_portal_option_t {
     BoxCmdPortalOccluders       /**< Draw the occluders */
 } box_cmd_portal_option_t;
 
-/** Find the first view that clears, in render order, of a surface without a texture: what the
- * window shows, not what a screen in the world shows.
- *
- * @param world The world
- * @return The view entity, 0 when there is none
- */
-static ecs_entity_t box_cmd_portal_window_view(
+ecs_entity_t box_portal_window_view(
     ecs_world_t *world)
 {
     ecs_entity_t result = 0;
     int32_t order = 0;
-    ecs_query_t *q = ecs_query(world, { .terms = {{ .id = ecs_id(View) }} });
-    ecs_iter_t it = ecs_query_iter(world, q);
+    ecs_iter_t it = ecs_each_id(world, ecs_id(View));
 
-    while (ecs_query_next(&it)) {
+    while (ecs_each_next(&it)) {
         const View *views = ecs_field(&it, View, 0);
         int32_t i;
 
@@ -64,13 +57,11 @@ static ecs_entity_t box_cmd_portal_window_view(
         }
     }
 
-    ecs_query_fini(q);
-
     return result;
 }
 
 /** Get the view a command works on: the view argument, else the first view that clears of the
- * window (box_cmd_portal_window_view), else the first view that clears, in render order.
+ * window (box_portal_window_view), else the first view that clears, in render order.
  *
  * @param world The world
  * @param argc Number of arguments
@@ -92,7 +83,7 @@ static ecs_entity_t box_cmd_portal_view(
             result = 0;
         }
     } else {
-        result = box_cmd_portal_window_view(world);
+        result = box_portal_window_view(world);
 
         if (!result) {
             result = box_cmd_render_view(world, 0, 0, true);

@@ -939,8 +939,11 @@ ECS_ENUM(TextureMappingMode, {
     MappingFrame = 3,   /**< Projected from the position in the space of the nearest
                          *   TextureFrame, the shape or an ancestor; moves and scales with
                          *   that frame */
-    MappingFit = 4      /**< Whole repeats of about size on every face of the shape, starting
+    MappingFit = 4,     /**< Whole repeats of about size on every face of the shape, starting
                          *   at its edges (see TextureMapping) */
+    MappingScreen = 5   /**< The fragment's place on the target over its size from the top
+                         *   left, without size, blend or TextureTransform; a view into a
+                         *   Surface texture shows it as if every texture were white */
 });
 
 /** How the texture coordinates of a material are made, default MappingUv with a size of 1 and a

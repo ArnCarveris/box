@@ -335,7 +335,14 @@ fn material_fetch(id: u32) -> Material {
 // The material projects its texture coordinates from the object or the world position
 // (MappingObject or MappingWorld).
 fn material_mapped(m: Material) -> bool {
-    return (m.mapping & 0xffu) != 0u;
+    let mode = m.mapping & 0xffu;
+    return mode != 0u && mode != 7u;
+}
+
+// The material takes its texture coordinates from the position of the fragment on the target
+// (MappingScreen).
+fn material_screen(m: Material) -> bool {
+    return (m.mapping & 0xffu) == 7u;
 }
 
 // The material projects its texture coordinates from the world position (MappingWorld).

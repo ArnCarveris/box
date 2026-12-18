@@ -1,0 +1,222 @@
+/**
+ * @file WarpFeed.c
+ * @brief The screen of a warp shows its feed: what stands in the space the warp leads to, seen
+ * from where the warp takes the camera, not what stands behind the warp in the space of the
+ * camera.
+ *
+ * Seen from above, x to the right and z down: room a and room b, 100 apart, each with a lit
+ * backdrop (red in a, green in b) and one end of the warp. The camera in a looks along -z at the
+ * end in a; the end in b faces +z, so the feed camera stands behind it, at z 11 outside b, and
+ * looks along -z through it at the green backdrop.
+ *
+ *   z  0  +----red----+        +---green---+
+ *   z  2  |   =ga=    |        |           |
+ *   z  5  |           |        |   =gb=    |
+ *   z  8  |     o     |        |           |
+ *   z 10  +-----------+        +-----------+
+ *        x -5         5      x 95        105
+ */
+
+#include <box.h>
+#include <bake_test.h>
+#include "render.h"
+
+#define STB_IMAGE_IMPLEMENTATION
+#define STB_IMAGE_STATIC
+#include <stb_image.h>
+
+/** Width in pixels of the image */
+#define WARP_WIDTH (96)
+
+/** Height in pixels of the image */
+#define WARP_HEIGHT (64)
+
+/** Seconds of a frame */
+#define WARP_DELTA (1.0f / 60.0f)
+
+/** Frames rendered before the image is kept, so the feed exists and rendered */
+#define WARP_SETTLE (6)
+
+/** The rooms, their backdrops and the two ends of the warp */
+static const char *warp_scene =
+    "using box.transform\n"
+    "using box.geometry\n"
+    "using box.portal\n"
+    "using box.material\n"
+    "rooms {\n"
+    "  a { VisSpace: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3} }\n"
+    "  b { VisSpace: {shape: [{95, 0}, {105, 0}, {105, 10}, {95, 10}], height: 3} }\n"
+    "  ga {\n"
+    "    Position: {0, 1.2, 2}\n"
+    "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, -1}, front: a}\n"
+    "  }\n"
+    "  gb {\n"
+    "    Position: {100, 1.2, 5}\n"
+    "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, 1}, front: b, link: ga}\n"
+    "  }\n"
+    "  red {\n"
+    "    Position: {0, 1.5, 0.5}; Box: {10, 3, 0.2}; Rgb: {255, 0, 0}\n"
+    "    Emissive: {strength: 1, color: {255, 0, 0}}; (InSpace, a)\n"
+    "  }\n"
+    "  green {\n"
+    "    Position: {100, 1.5, 0.5}; Box: {10, 3, 0.2}; Rgb: {0, 255, 0}\n"
+    "    Emissive: {strength: 1, color: {0, 255, 0}}; (InSpace, b)\n"
+    "  }\n"
+    "}\n";
+
+/** Rooms a, b and c and two warps: ga to gb as in warp_scene, and b1 in b to b2 in c. b1 stands
+ * deeper in b than gb and faces +z, so the feed of ga sees it face on in its middle; c has a
+ * blue backdrop. The backdrop of b is not emissive: a lamp in b lights it, without ambient.
+ *
+ *   z  0  +----red----+        +---green---+        +---blue----+
+ *   z  2  |   =ga=    |        |   =b1=  * |        |           |
+ *   z  5  |           |        |   =gb=    |        |   =b2=    |
+ *   z  8  |     o     |        |           |        |           |
+ *   z 10  +-----------+        +-----------+        +-----------+
+ *        x -5         5      x 95        105      x 195       205
+ */
+static const char *warp_nested_scene =
+    "using box.transform\n"
+    "using box.geometry\n"
+    "using box.portal\n"
+    "using box.material\n"
+    "using box.light\n"
+    "rooms {\n"
+    "  a { VisSpace: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3} }\n"
+    "  b { VisSpace: {shape: [{95, 0}, {105, 0}, {105, 10}, {95, 10}], height: 3} }\n"
+    "  c { VisSpace: {shape: [{195, 0}, {205, 0}, {205, 10}, {195, 10}], height: 3} }\n"
+    "  ga {\n"
+    "    Position: {0, 1.2, 2}\n"
+    "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, -1}, front: a}\n"
+    "  }\n"
+    "  gb {\n"
+    "    Position: {100, 1.2, 5}\n"
+    "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, 1}, front: b, link: ga}\n"
+    "  }\n"
+    "  b1 {\n"
+    "    Position: {100, 1.2, 2}\n"
+    "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, -1}, front: b}\n"
+    "  }\n"
+    "  b2 {\n"
+    "    Position: {200, 1.2, 5}\n"
+    "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {0, 0, 1}, front: c, link: b1}\n"
+    "  }\n"
+    "  red {\n"
+    "    Position: {0, 1.5, 0.5}; Box: {10, 3, 0.2}; Rgb: {255, 0, 0}\n"
+    "    Emissive: {strength: 1, color: {255, 0, 0}}; (InSpace, a)\n"
+    "  }\n"
+    "  green {\n"
+    "    Position: {100, 1.5, 0.5}; Box: {10, 3, 0.2}; Rgb: {0, 255, 0}; (InSpace, b)\n"
+    "  }\n"
+    "  lamp {\n"
+    "    Position: {102, 2.4, 4}; PointLight: {intensity: 60, range: 20}; (InSpace, b)\n"
+    "  }\n"
+    "  blue {\n"
+    "    Position: {200, 1.5, 0.5}; Box: {10, 3, 0.2}; Rgb: {0, 0, 255}\n"
+    "    Emissive: {strength: 1, color: {0, 0, 255}}; (InSpace, c)\n"
+    "  }\n"
+    "}\n";
+
+/** Create a headless world with a scene, a camera in a at z 8 that looks along -z and a view
+ * of it that renders into an image file of the temporary folder.
+ *
+ * @param scene Script of the scene
+ * @param file Image file
+ * @return The world
+ */
+static ecs_world_t* warp_world(
+    const char *scene,
+    const char *file)
+{
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+
+    test_int(ecs_script_run(world, "warp", scene, NULL), 0);
+
+    ecs_entity_t c = ecs_new(world);
+    ecs_set(world, c, Position, {0, 1.2f, 8});
+    ecs_add_pair(world, c, InSpace, ecs_lookup(world, "rooms.a"));
+    ecs_set(world, c, Camera, {.fov = 40, .near_ = 0.05f, .far_ = 300});
+
+    ecs_entity_t view = ecs_new(world);
+    ecs_add(world, view, View);
+    View *v = ecs_get_mut(world, view, View);
+    v->camera = c;
+    v->clear = (ClearSettings){.enabled = true, .color = {0, 0, 0, 255}};
+    v->lighting.enabled = true;
+    v->culling.enabled = true;
+    v->culling.portals = true;
+    ecs_modified(world, view, View);
+
+    ecs_entity_t capture = ecs_entity(world, { .name = "capture" });
+    ecs_set(world, capture, Surface, {.width = WARP_WIDTH, .height = WARP_HEIGHT,
+        .write_to_file = ECS_CONST_CAST(char*, file), .resolution_scale = 1});
+
+    return world;
+}
+
+/** Render WARP_SETTLE frames, the last into the image file, and load it.
+ *
+ * @param world The world
+ * @param file Image file
+ * @return The RGBA pixels, freed with stbi_image_free
+ */
+static unsigned char* warp_frame(
+    ecs_world_t *world,
+    const char *file)
+{
+    for (int32_t i = 0; i < WARP_SETTLE; i ++) {
+        ecs_progress(world, WARP_DELTA);
+        box_render_sync(world);
+    }
+
+    char *path = flecs_asprintf("%s/%s", ecs_singleton_get(world, AppStatus)->tmp_dir, file);
+    int w = 0, h = 0, n = 0;
+    unsigned char *result = stbi_load(path, &w, &h, &n, 4);
+    test_assert(result != NULL);
+    test_int(w, WARP_WIDTH);
+    test_int(h, WARP_HEIGHT);
+    ecs_os_free(path);
+
+    return result;
+}
+
+void WarpFeed_shows_far_space(void) {
+    // portals/warp_feed
+    /* The middle of the image is the screen of ga: green from b. The left edge passes beside
+     * the warp: red from a. */
+    ecs_world_t *world = warp_world(warp_scene, "warp_feed.png");
+    unsigned char *image = warp_frame(world, "warp_feed.png");
+    const unsigned char *middle = &image[((WARP_HEIGHT / 2) * WARP_WIDTH + WARP_WIDTH / 2) * 4];
+    const unsigned char *edge = &image[((WARP_HEIGHT / 2) * WARP_WIDTH + 2) * 4];
+
+    test_assert(ecs_lookup(world, "rooms.ga.warp_feed") != 0);
+    test_assert(middle[1] >= 64 && middle[1] > 2 * middle[0]);
+    test_assert(edge[0] >= 64 && edge[0] > 2 * edge[1]);
+
+    stbi_image_free(image);
+    ecs_fini(world);
+}
+
+void WarpFeed_nested_shows_fill(void) {
+    // portals/warp_feed
+    /* The middle of the feed of ga is b1, a warp seen inside a feed: its screen is the flat
+     * white fill, not the blue of c. Beside it the lamp of b lights the green backdrop in the
+     * feed, as the light walk starts in b. */
+    ecs_world_t *world = warp_world(warp_nested_scene, "warp_nested.png");
+    unsigned char *image = warp_frame(world, "warp_nested.png");
+    const unsigned char *middle = &image[((WARP_HEIGHT / 2) * WARP_WIDTH + WARP_WIDTH / 2) * 4];
+    const unsigned char *side = &image[((WARP_HEIGHT / 2) * WARP_WIDTH + WARP_WIDTH / 2 + 12)
+        * 4];
+
+    test_assert(ecs_lookup(world, "rooms.b1.warp_feed") != 0);
+    test_assert(middle[0] >= 192 && middle[1] >= 192 && middle[2] >= 192);
+    test_assert(side[1] >= 32 && side[1] > 2 * side[0] && side[1] > 2 * side[2]);
+
+    stbi_image_free(image);
+    ecs_fini(world);
+}

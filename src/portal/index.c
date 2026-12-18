@@ -493,6 +493,113 @@ static int32_t box_portal_index_side(
     return result;
 }
 
+/** Check whether a VisPortal of the world links to a portal.
+ *
+ * @param world The world
+ * @param index The index
+ * @param portal The portal entity
+ * @return Whether one does
+ */
+static bool box_portal_index_link_target(
+    ecs_world_t *world,
+    const box_portal_index_t *index,
+    ecs_entity_t portal)
+{
+    ecs_iter_t it = ecs_query_iter(world, index->portal_query);
+    bool result = false;
+
+    while (ecs_query_next(&it)) {
+        const VisPortal *portals = ecs_field(&it, VisPortal, 0);
+        int32_t i;
+
+        for (i = 0; i < it.count && !result; i ++) {
+            result = portals[i].link == portal;
+        }
+    }
+
+    return result;
+}
+
+/** Find the portal of the index of an entity, before the owners of the index are known.
+ *
+ * @param index The index
+ * @param e The portal entity
+ * @return Index of the portal, -1 when it has none
+ */
+static int32_t box_portal_index_find(
+    const box_portal_index_t *index,
+    ecs_entity_t e)
+{
+    const box_portal_portal_t *portals = ecs_vec_first_t(&index->portals, box_portal_portal_t);
+    int32_t i, count = ecs_vec_count(&index->portals), result = -1;
+
+    for (i = 0; i < count && result < 0; i ++) {
+        if (portals[i].entity == e) {
+            result = i;
+        }
+    }
+
+    return result;
+}
+
+/** Warn about a link that makes no warp.
+ *
+ * @param world The world
+ * @param portal The portal entity
+ * @param why What is wrong
+ */
+static void box_portal_index_bad_link(
+    ecs_world_t *world,
+    ecs_entity_t portal,
+    const char *why)
+{
+    char *path = ecs_get_path(world, portal);
+    ecs_warn("portal '%s' %s, it is no warp", path, why);
+    ecs_os_free(path);
+}
+
+/** Pair the ends of the warps (VisPortal.link): an end whose link is not set links back to the
+ * portal that links to it. The back of a warp becomes the front of its link, the space it leads
+ * to, so the warp is shut while that space is not Loaded.
+ *
+ * @param world The world
+ * @param index The index, its portals built
+ */
+static void box_portal_index_pair(
+    ecs_world_t *world,
+    box_portal_index_t *index)
+{
+    box_portal_portal_t *portals = ecs_vec_first_t(&index->portals, box_portal_portal_t);
+    int32_t i, count = ecs_vec_count(&index->portals);
+
+    for (i = 0; i < count; i ++) {
+        ecs_entity_t named = portals[i].source.link;
+        int32_t j = named ? box_portal_index_find(index, named) : -1;
+
+        if (!named) {
+            continue;
+        } else if (j < 0 || j == i || portals[j].scene != portals[i].scene) {
+            box_portal_index_bad_link(world, portals[i].entity,
+                "links to no other portal of its scene");
+        } else if (portals[j].source.link && portals[j].source.link != portals[i].entity) {
+            box_portal_index_bad_link(world, portals[i].entity,
+                "links to a portal that links to another");
+        } else {
+            portals[i].link = j;
+            portals[j].link = i;
+        }
+    }
+
+    for (i = 0; i < count; i ++) {
+        box_portal_portal_t *p = &portals[i];
+
+        if (p->link >= 0) {
+            p->back = portals[p->link].front;
+            p->open = box_portal_index_open(index, p, p->source.open);
+        }
+    }
+}
+
 /** Add the portals of the world with the spaces on their two sides.
  *
  * @param world The world
@@ -562,8 +669,11 @@ static void box_portal_index_portals(
             p.front = box_portal_index_side(world, index, &p, src->front, -1.0f);
             p.back = box_portal_index_side(world, index, &p, src->back, 1.0f);
             p.open = box_portal_index_open(index, &p, src->open);
+            p.link = -1;
 
-            if (p.front == p.back) {
+            if (p.front == p.back && !src->link &&
+                !box_portal_index_link_target(world, index, p.entity))
+            {
                 char *path = ecs_get_path(world, p.entity);
                 ecs_warn("portal '%s' has the same space on both sides, skipped", path);
                 ecs_os_free(path);
@@ -575,7 +685,9 @@ static void box_portal_index_portals(
     }
 }
 
-/** List the portals of every space: each portal is listed by the two spaces on its sides.
+/** List the portals of every space: each portal is listed by the two spaces on its sides. A
+ * warp is listed by none: nothing that walks the spaces goes through it, only crossing and
+ * the warp feed (warp.c).
  *
  * @param index The index
  */
@@ -589,6 +701,10 @@ static void box_portal_index_links(
     int32_t i, first = 0;
 
     for (i = 0; i < portal_count; i ++) {
+        if (portals[i].link >= 0) {
+            continue;
+        }
+
         spaces[portals[i].front].link_count ++;
         spaces[portals[i].back].link_count ++;
     }
@@ -603,6 +719,10 @@ static void box_portal_index_links(
     int32_t *links = ecs_vec_first_t(&index->links, int32_t);
 
     for (i = 0; i < portal_count; i ++) {
+        if (portals[i].link >= 0) {
+            continue;
+        }
+
         box_portal_space_t *front = &spaces[portals[i].front];
         box_portal_space_t *back = &spaces[portals[i].back];
 
@@ -678,7 +798,9 @@ static void box_portal_index_build(
     box_portal_index_spaces(world, index);
     box_portal_index_tree(index);
     box_portal_index_portals(world, index);
+    box_portal_index_pair(world, index);
     box_portal_index_links(index);
+    box_portal_index_warps(world, index);
     box_portal_index_occluders(world, index);
     box_portal_movers_rest(index);
     box_portal_owners_index(index);
@@ -1026,7 +1148,8 @@ static bool box_portal_same_opening(
         a->double_side == b->double_side &&
         a->sky_only == b->sky_only &&
         a->front == b->front &&
-        a->back == b->back;
+        a->back == b->back &&
+        a->link == b->link;
 }
 
 /** Update the open state of the portals of the index when a VisPortal is set, and mark the
@@ -1056,6 +1179,23 @@ static void BoxPortalIndexPortalChanged(
             p->source = portals[i];
         } else {
             index->dirty = true;
+        }
+    }
+}
+
+/** Shut or open every warp by the spaces on its two ends again, as no space lists warps.
+ *
+ * @param index The index
+ */
+static void box_portal_index_warps_open(
+    box_portal_index_t *index)
+{
+    box_portal_portal_t *portals = ecs_vec_first_t(&index->portals, box_portal_portal_t);
+    int32_t i, count = ecs_vec_count(&index->portals);
+
+    for (i = 0; i < count; i ++) {
+        if (portals[i].link >= 0) {
+            portals[i].open = box_portal_index_open(index, &portals[i], portals[i].source.open);
         }
     }
 }
@@ -1092,6 +1232,8 @@ static void BoxPortalIndexStatusChanged(
                 portal);
             p->open = box_portal_index_open(index, p, p->source.open);
         }
+
+        box_portal_index_warps_open(index);
     }
 }
 

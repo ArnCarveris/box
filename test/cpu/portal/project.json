@@ -252,6 +252,18 @@
                     "sensor_loads_space",
                     "unload_frees_draws"
                 ]
+            },
+            {
+                "id": "PortalWarp",
+                "testcases": [
+                    "round_trip",
+                    "link_inferred",
+                    "actor_crosses",
+                    "beside_opening",
+                    "unloaded_shut",
+                    "sensor_loads",
+                    "moving_end"
+                ]
             }
         ]
     }

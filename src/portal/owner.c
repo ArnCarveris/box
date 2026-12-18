@@ -108,6 +108,17 @@ int32_t box_portal_space_carried(
     return result;
 }
 
+void box_portal_camera_space(
+    const ecs_world_t *world,
+    const box_portal_index_t *index,
+    ecs_entity_t e,
+    box_portal_camera_t *camera)
+{
+    camera->space = box_portal_space_carried(world, index, e);
+    camera->pinned = PortalFeedEye && e && ecs_is_alive(world, e) &&
+        ecs_has_id(world, e, PortalFeedEye);
+}
+
 int32_t box_portal_space_owned(
     const ecs_world_t *world,
     const box_portal_index_t *index,
@@ -158,6 +169,10 @@ void box_portal_owners_index(
         {
             code = (uint64_t)(p->front + 1) +
                 (uint64_t)(p->back + 1) * BOX_PORTAL_OWNER_SECOND;
+        }
+
+        if (code && p->link >= 0) {
+            code = (uint64_t)(p->front + 1);
         }
 
         if (code && !ecs_map_get(&index->owners, p->entity)) {

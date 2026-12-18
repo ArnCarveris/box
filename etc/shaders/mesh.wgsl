@@ -844,11 +844,7 @@ fn transmission(f: VertexOut, s: Surface, v: vec3f, reflected: Lit) -> vec4f {
 // Texture coordinates of the layers of a fragment without a triplanar blend, as hard_layers
 // takes them.
 fn water_uv(f: VertexOut) -> vec2f {
-    var uv = f.uv.xy;
-    if (vo_scalars(f).w != 0.0) {
-        uv = mapping_uv(f.object, f.object_normal.xyz, f.uv.xy);
-    }
-    return uv;
+    return vo_uv(f);
 }
 
 // World units of a cell of the noise that offsets the phase of the flow mapping per pixel.

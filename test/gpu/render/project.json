@@ -1919,6 +1919,13 @@
                 ]
             },
             {
+                "id": "WarpFeed",
+                "testcases": [
+                    "shows_far_space",
+                    "nested_shows_fill"
+                ]
+            },
+            {
                 "id": "RenderOriginLayers",
                 "testcases": [
                     "coplanar_steady",

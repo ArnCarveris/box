@@ -3,7 +3,7 @@
 `box.portal` (`BoxPortal`, `include/box/portal.h`) holds a portal-space world: spaces (`VisSpace`),
 the openings between them (`VisPortal`), occluders and sensors. A view with
 `CullSettings.portals` draws only what its camera sees through open portals. The components and
-their fields are documented in the header; this page covers streaming.
+their fields are documented in the header; this page covers streaming and warps.
 
 ## Streaming
 
@@ -82,3 +82,63 @@ rest on the shell, not on the content.
 `Loaded`, as if locked. It does not write `VisPortal.locked`, which stays the lock that scripts
 such as the doors screen set. `status_lamp: true` adds a lamp over the door: red unloaded or
 failed, amber loading or unloading, green loaded. `test/assets/portal/stream.flecs` shows one.
+
+## Warps
+
+A warp is two portals linked as one doorway, anywhere in the world: `VisPortal.link` names the
+other end on one of them, and the other end links back (a conflicting link, a link to itself or
+into another scene is warned about and ignored). In a script, put the link on the end declared
+second: a name declared later does not resolve yet.
+
+```
+ga { Position: {0, 1.2, 2}; VisPortal: {size: {2, 2.4}, normal: {0, 0, -1}, front: hall} }
+gb { Position: {200, 1.2, 5}; VisPortal: {size: {2, 2.4}, normal: {0, 0, 1}, front: far, link: ga} }
+```
+
+### Sides
+
+A warp is entered from the front of an end, moving along its normal, and leads out of the front
+of the other end, moving against that end's normal. The back of an end means nothing: the index
+sets it to the front of the other end, so a warp into a space that is not `Loaded` counts shut
+like any portal into one, and no space lists a warp among its links (the traversal, light and
+bakes do not look through it). `test/assets/portal/warp.flecs` is a demo.
+
+### Crossing
+
+The transform of the pair, `T = end_b * flip * end_a^-1` (the flip turns half way about the up
+axis of the opening), is kept per end in f64 and made again after the movers are placed. A
+`PortalActor` whose path in a frame passes the front of an open end inside its rectangle goes
+through it: its `Position`, the yaw of its `Rotation`, its `Velocity` and the velocity of its
+first person or camera controller go through `T`, and its `InSpace` becomes the space the warp
+leads to, in the same frame and without bouncing back.
+
+### Feed
+
+Each end gets a feed once a window view exists (the first view that clears of a surface without a
+texture): a child `warp_screen`, a quad on the opening facing out of its front, and a child
+`warp_feed`, a `Surface` with a `texture`, a `view` and a `camera`. Every frame (`WarpFeeds`,
+PreStore) the camera stands at `T` times the camera of the window view, in the space the warp leads
+to, with its field of view; its near plane moves out to the nearest corner of the far end, which
+cuts most of what stands between it and that end. The camera carries `PortalFeedEye`: the traversal
+and the light walk start in its space although its eye stands outside it. The feed is sized to the
+window view's aspect, at most 1024 pixels tall, renders while its screen is seen and pauses while
+the warp is shut. The screen shows the texture in its emissive slot with `MappingScreen`: its
+texture coordinates are the position of the fragment on the window, so it lines up with the window
+from any angle.
+
+### Limits
+
+- One recursion level: in any view that renders into a texture a `MappingScreen` quad shows a flat
+  fill (its emissive color), so a warp seen through a warp, or in a CCTV feed, is a white pane.
+- The feed camera stands behind the far end: what stands between it and that end shows unless
+  it faces away (one sided walls) or is nearer than the nearest corner of the end. Phase 5 cuts it
+  with an oblique near plane and draws the warp seamlessly through the stencil.
+- The feed follows one viewer, the window view; other views see the same picture.
+- The feed is stored as an 8 bit sRGB image without tone mapping, so light above 1 clips.
+- Crossing turns only the yaw of `Rotation`: a tilted warp gives a walker no roll.
+- `Position` and `Velocity` are taken as world values: right for scene roots, not for an entity
+  whose parent turns.
+- Thrown bodies cross only as `PortalActor`s with a `Velocity`.
+- No light or sun passes a warp.
+- A shut warp pauses its feed: the screen keeps the last picture, for a far space that unloaded
+  the room as it was.

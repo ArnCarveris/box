@@ -130,10 +130,7 @@ fn blend_ly(b: BlendFragment, k: u32) -> vec2f {
 @diagnostic(off, derivative_uniformity)
 fn blend_fragment(f: VertexOut) -> BlendFragment {
     var o: BlendFragment;
-    o.uv = f.uv.xy;
-    if (vo_scalars(f).w != 0.0) {
-        o.uv = mapping_uv(f.object, f.object_normal.xyz, f.uv.xy);
-    }
+    o.uv = vo_uv(f);
     o.gx = dpdx(o.uv);
     o.gy = dpdy(o.uv);
     o.px = dpdx(f.world);

@@ -125,6 +125,7 @@ static void box_render_portal_lights_walk(
         glm_mat4_mul(proj, view_matrix, view_proj);
         box_render_portal_lights_world(s, v->camera_transform[3], eye);
         box_portal_camera_init(&camera, view_proj, eye);
+        box_portal_camera_space(world, s->index, v->camera, &camera);
         box_portal_traverse(s->index, v->scene, &camera, &out->vis);
     }
 

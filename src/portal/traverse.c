@@ -343,6 +343,45 @@ static void box_portal_want(
     }
 }
 
+/** Note the spaces that the warps of an entry's space lead to and that are not Loaded, when the
+ * warp faces the eye within the frustum of the entry. A warp is not looked through: its far end
+ * is seen in its feed.
+ *
+ * @param index The index
+ * @param camera The eye and its frustum
+ * @param vis The traversal, whose wanted spaces are added to
+ * @param e The entry
+ * @param scene The scene traversed
+ */
+static void box_portal_look_warps(
+    const box_portal_index_t *index,
+    const box_portal_camera_t *camera,
+    box_portal_vis_t *vis,
+    const box_portal_entry_t *e,
+    ecs_entity_t scene)
+{
+    const box_portal_space_t *spaces = ecs_vec_first_t(&index->spaces, box_portal_space_t);
+    const box_portal_portal_t *portals = ecs_vec_first_t(&index->portals, box_portal_portal_t);
+    int32_t i, count = ecs_vec_count(&index->portals);
+
+    for (i = 0; i < count; i ++) {
+        const box_portal_portal_t *p = &portals[i];
+        box_portal_entry_t child = *e;
+        float side;
+
+        if (p->link < 0 || p->scene != scene || p->front != e->space ||
+            !spaces[p->back].closed)
+        {
+            continue;
+        }
+
+        side = glm_vec3_dot(ECS_CONST_CAST(float*, p->normal),
+            ECS_CONST_CAST(float*, camera->eye)) + p->d;
+        child.space = p->back;
+        box_portal_want(camera, vis, p, e, true, side, portals, &child);
+    }
+}
+
 /** Look from an entry through one portal of its space, and queue the space behind it when the
  * portal is open, faces the eye and reaches into the frustum of the entry.
  *
@@ -424,7 +463,9 @@ void box_portal_traverse(
     ecs_vec_clear(&vis->wanted);
     blockers.count = 0;
     vis->scene = scene;
-    vis->root = box_portal_index_space_kept(index, scene, camera->eye, camera->space);
+    vis->root = camera->pinned && camera->space >= 0
+        ? camera->space
+        : box_portal_index_space_kept(index, scene, camera->eye, camera->space);
     vis->tested = 0;
     vis->passed = 0;
     vis->closed = 0;
@@ -470,6 +511,8 @@ void box_portal_traverse(
                 box_portal_look(index, camera, vis, at, portal, &blockers);
             }
         }
+
+        box_portal_look_warps(index, camera, vis, &e, scene);
     }
 
     ecs_vec_clear(&vis->pending);

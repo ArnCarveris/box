@@ -367,6 +367,7 @@ void box_portal_movers_place(
     if (any) {
         box_portal_movers_place_spaces(index, changed);
         box_portal_movers_place_openings(index, changed);
+        box_portal_index_warps(world, index);
         index->placements ++;
     }
 

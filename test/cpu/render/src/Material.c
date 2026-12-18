@@ -1256,6 +1256,19 @@ void Material_texture_mapping_frame_pack(void) {
     test_flt(record.mapping_size, 1);
 }
 
+/** A MappingScreen material packs its own mode, not the enum value, which is a MappingFit code,
+ * and drops the size and the blend. */
+void Material_texture_mapping_screen_pack(void) {
+    box_render_material_t record;
+    TextureMapping screen = { .mode = MappingScreen, .size = 3, .blend = 0.5f };
+
+    box_draws_material_pack(&record, &(box_draw_material_t){ .mapping = &screen, .fade = 1 });
+
+    test_assert(MappingScreen != BOX_RENDER_MAPPING_SCREEN);
+    test_uint(record.mapping, BOX_RENDER_MAPPING_SCREEN);
+    test_flt(record.mapping_size, 0);
+}
+
 /** The frame of a shape is the shape itself when it has TextureFrame, else its nearest ancestor
  * with it, and 0 without one. */
 void Material_texture_mapping_frame_of(void) {

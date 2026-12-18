@@ -108,6 +108,10 @@ ECS_STRUCT(VisPortal, {
     bool sky_only;       /**< It lets the sky through, not the space behind it */
     ecs_entity_t front;  /**< Space behind the normal, 0 to find it by probing */
     ecs_entity_t back;   /**< Space the normal points into, 0 to find it by probing */
+    ecs_entity_t link;   /**< Portal at the other end of a warp, 0 for none: what passes its
+                          *   front comes out of the front of the link, turned to face out of
+                          *   it. Set on one end, the other links back. A warp leads from its
+                          *   front only; back means nothing for it */
 });
 
 /** A flat blocker, centered on the entity, that hides what is behind it from the viewer.

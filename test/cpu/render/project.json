@@ -92,6 +92,7 @@
                     "texture_mapping_world_pack",
                     "texture_mapping_world_ids",
                     "texture_mapping_frame_pack",
+                    "texture_mapping_screen_pack",
                     "texture_mapping_frame_of",
                     "texture_mapping_frame_transform",
                     "texture_mapping_frame_scaled",
