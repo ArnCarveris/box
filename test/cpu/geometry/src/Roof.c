@@ -502,3 +502,32 @@ void Roof_level_eaves(void) {
     }
     ecs_fini(world);
 }
+
+void Roof_gable_columns(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, BoxGeometry);
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Roof, {
+        .footprint = BOX_VEC_VIEW(PlanPoint, {-3, 5}, {3, 5}, {3, -5}, {-3, -5}),
+        .form = RoofGable, .ridge_edge = 1, .pitch = 0.7853982f, .sag = 0.2f,
+        .columns = 14, .level_eaves = true, .thickness = 0.1f });
+    const Roof *roof = ecs_get(world, e, Roof);
+    const box_mesh_t *mesh = box_mesh_cache_get(
+        box_mesh_cache_of(world), ecs_get(world, e, ShapeMesh)->mesh);
+    test_assert(mesh->index_count <= 1800 * 3);
+    int32_t ridge = 0;
+    for (int32_t i = 0; i < mesh->vertex_count; i ++) {
+        const float *p = mesh->vertices[i].position;
+        if (mesh->vertices[i].normal[1] >= 0.0f) {
+            continue;
+        }
+        test_assert(fabsf(p[1] - box_roof_height(roof, p[0], p[2])) < 1e-4f);
+        if (fabsf(p[0]) < 1e-5f) {
+            int32_t column = (int32_t)roundf(14 * (p[2] + 5) / 10);
+            test_assert(column >= 0 && column <= 14);
+            ridge |= 1 << column;
+        }
+    }
+    test_int(ridge, (1 << 15) - 1);
+    ecs_fini(world);
+}

@@ -496,6 +496,7 @@
                     "hip_collapse",
                     "gable_rectangle",
                     "gable_trapezoid",
+                    "gable_columns",
                     "half_hip",
                     "shed",
                     "overhang",

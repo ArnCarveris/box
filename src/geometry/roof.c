@@ -595,10 +595,7 @@ static void box_roof_faces(
     }
 }
 
-/** A grid point of a triangle of a face of a roof */
-typedef struct box_roof_point_t {
-    double x[2];   /**< Position in x, z */
-} box_roof_point_t;
+#include "roof_grid.inl"
 
 /** Get a point of the grid of a triangle of a face: corners c, a, b, with the points on the edge
  * from a to b at the same place as on the face next to it.
@@ -606,7 +603,6 @@ typedef struct box_roof_point_t {
  * @param c The center of the face
  * @param a A corner
  * @param b The next corner
- * @param a_first Whether a comes first on the edge, so both faces step from the same end
  * @param i Steps toward a
  * @param j Steps toward b
  * @param steps Steps of the grid
@@ -616,17 +612,17 @@ static void box_roof_grid(
     const double c[2],
     const double a[2],
     const double b[2],
-    bool a_first,
     int32_t i,
     int32_t j,
     int32_t steps,
     double out[2])
 {
     if (i + j == steps) {
-        const double *s = a_first ? a : b, *e = a_first ? b : a;
-        double t = (double)(a_first ? j : i) / (double)steps;
-        out[0] = s[0] + (e[0] - s[0]) * t;
-        out[1] = s[1] + (e[1] - s[1]) * t;
+        box_roof_edge_point(a, b, j, steps, out);
+    } else if (!j) {
+        box_roof_edge_point(c, a, i, steps, out);
+    } else if (!i) {
+        box_roof_edge_point(c, b, j, steps, out);
     } else {
         double ti = (double)i / (double)steps, tj = (double)j / (double)steps;
         out[0] = c[0] + (a[0] - c[0]) * ti + (b[0] - c[0]) * tj;
@@ -729,19 +725,25 @@ static void box_roof_surface(
             glm_vec3_negate(facing);
         }
 
-        double c[2] = { 0.0, 0.0 };
-        for (int32_t m = 0; m < face->count; m ++) {
-            c[0] += faces->v[face->v[m]][0] / face->count;
-            c[1] += faces->v[face->v[m]][1] / face->count;
+        bool corner = !r->concave && box_roof_corner_fan(faces, face);
+        double center[2] = { 0.0, 0.0 };
+        const double *c = faces->v[face->v[0]];
+        if (!corner) {
+            for (int32_t m = 0; m < face->count; m ++) {
+                center[0] += faces->v[face->v[m]][0] / face->count;
+                center[1] += faces->v[face->v[m]][1] / face->count;
+            }
+
+            c = center;
         }
 
-        for (int32_t m = 0; m < face->count; m ++) {
+        for (int32_t m = corner; m < face->count - corner; m ++) {
             int32_t ia = face->v[m], ib = face->v[(m + 1) % face->count];
             const double *a = faces->v[ia], *b = faces->v[ib];
             for (int32_t i = 0; i <= steps; i ++) {
                 for (int32_t j = 0; i + j <= steps; j ++) {
                     double x[2];
-                    box_roof_grid(c, a, b, ia < ib, i, j, steps, x);
+                    box_roof_grid(c, a, b, i, j, steps, x);
                     index[i * (steps + 1) + j] =
                         box_roof_surface_vertex(mesh, r, face->plane, x, top);
                 }
@@ -803,9 +805,8 @@ static void box_roof_fascia(
             vec3 right = { normal[2], 0.0f, -normal[0] };
             int32_t previous[2] = { -1, -1 };
             for (int32_t s = 0; s <= steps; s ++) {
-                const double *from = ia < ib ? a : b, *to = ia < ib ? b : a;
-                double t = (double)(ia < ib ? s : steps - s) / (double)steps;
-                double x[2] = { from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t };
+                double x[2];
+                box_roof_edge_point(a, b, s, steps, x);
                 double y = box_roof_envelope(r, x) + box_roof_sink(r, x, NULL);
                 vec3 bottom = { (float)x[0], (float)y, (float)x[1] };
                 vec3 top = { (float)x[0], (float)(y + r->rise), (float)x[1] };
