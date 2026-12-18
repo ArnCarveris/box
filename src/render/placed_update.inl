@@ -27,7 +27,7 @@ static void box_draws_placed_fit(
     uint32_t id = box_draws_material_shared(d, 0, old, &record);
     if (id >= BOX_RENDER_MATERIALS_MAX) {
         box_materials_drop(&d->materials, id);
-        shading->material = part->material_id;
+        shading->material = part->shading.material;
         s->fitted = false;
         return;
     }
@@ -66,7 +66,7 @@ static void box_draws_placed_move(
         }
 
         uint8_t changed = BOX_DRAW_TRANSFORM;
-        if (part->tints.fitted) {
+        if (part->fitted) {
             box_render_mesh_shading_t *shading = box_draws_slot_mesh_shading(b, s->slot);
             uint32_t prior = shading->material;
             ecs_entity_t entity = *ecs_vec_get_t(&b->entities, ecs_entity_t, s->slot);

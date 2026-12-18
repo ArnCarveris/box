@@ -925,6 +925,15 @@ typedef struct box_draw_walk_t {
 /** Value of a mesh in box_render_draws_t.meshes whose edge adjacency the backend received */
 #define BOX_DRAWS_MESH_EDGES (2)
 
+typedef struct box_draw_placed_part_t {
+    box_draw_key_t key;
+    ShapeMesh shape;
+    box_render_mesh_shading_t shading;
+    uint64_t hash;
+    bool fitted;
+    bool drawn;
+} box_draw_placed_part_t;
+
 /** The slots of a tile of an area */
 typedef struct box_draw_placed_tile_t {
     double frame[3];

@@ -21,18 +21,6 @@
 #include "render.h"
 #include "../pcg/place.h"
 
-/** The key and material of a part or of the card of an impostor in this update */
-typedef struct box_draw_placed_part_t {
-    bool drawn;                /**< The part draws in a placed batch */
-    box_draw_key_t key;        /**< Its key */
-    ShapeMesh shape;           /**< Its mesh */
-    box_draw_material_t material; /**< Its material, without the tints of the ancestors */
-    uint32_t material_id;      /**< Its slot of the material table */
-    DrawSlot tints;            /**< Fade and tints of its ancestors in the prefab and of the
-                                *   area */
-    uint64_t hash;             /**< Hash of its key and shading, 0 when it does not draw */
-} box_draw_placed_part_t;
-
 void box_draws_placed_init(
     box_render_draws_t *d)
 {
@@ -178,15 +166,9 @@ static void box_draws_placed_tints(
 static void box_draws_placed_hash(
     box_draw_placed_part_t *p)
 {
-    box_render_mesh_shading_t shading;
-    box_draw_material_t material = p->material;
-    material.inherited = p->tints.tinted ? &p->tints.tint : NULL;
-    material.fade = p->tints.fade;
-    ecs_os_memset_t(&shading, 0, box_render_mesh_shading_t);
-    box_draws_mesh_shading(&shading, p->material_id, &material);
     p->hash = box_hash_bytes(p->hash ? p->hash : BOX_HASH_SEED, &p->key,
         ECS_SIZEOF(box_draw_key_t));
-    p->hash = box_hash_bytes(p->hash, &shading, ECS_SIZEOF(box_render_mesh_shading_t));
+    p->hash = box_hash_bytes(p->hash, &p->shading, ECS_SIZEOF(box_render_mesh_shading_t));
     p->hash = box_hash_bytes(p->hash, &p->shape, ECS_SIZEOF(ShapeMesh));
     p->hash += !p->hash;
 }
@@ -211,19 +193,20 @@ static void box_draws_placed_part_find(
 {
     const ShapeMesh *shape = ecs_is_alive(world, e) ? ecs_get(world, e, ShapeMesh) : NULL;
     bool drawn;
+    DrawSlot tints;
+    box_draw_material_t shading;
     if (!shape || !shape->mesh) {
         goto done;
     }
 
-    box_draws_placed_tints(world, ecs_get_parent(world, e), area, &p->tints);
+    box_draws_placed_tints(world, ecs_get_parent(world, e), area, &tints);
     p->shape = *shape;
-    box_draws_shape_material(world, e, &p->tints, &p->material);
+    box_draws_shape_material(world, e, &tints, &shading);
     d->placed_impostor = impostor;
-    drawn = !p->material.shape2d &&
-        box_draws_key(world, d, e, shape, ecs_get(world, e, ShapeSurface), &p->material,
+    drawn = !shading.shape2d &&
+        box_draws_key(world, d, e, shape, ecs_get(world, e, ShapeSurface), &shading,
             &p->key);
     d->placed_impostor = 0;
-    p->material.inherited = NULL;
     if (!drawn || p->key.frame || p->key.skin || p->key.surface || p->key.mover ||
         !box_render_is_mesh(p->key.pipeline))
     {
@@ -234,8 +217,9 @@ static void box_draws_placed_part_find(
     p->key.dynamic_transform = false;
     p->key.dynamic_material = false;
     p->key.bake = false;
-    p->material_id = box_draws_planet_material(box_draws_material_id(world, d, e,
+    uint32_t id = box_draws_planet_material(box_draws_material_id(world, d, e,
         !ecs_has_id(world, e, EcsPrefab), false), p->key.planet);
+    box_draws_mesh_shading(&p->shading, id, &shading);
     TextureFit fit;
     if (box_draws_texture_fit(world, e, NULL, &fit)) {
         box_draw_material_t material;
@@ -245,7 +229,7 @@ static void box_draws_placed_part_find(
             material.fit = NULL;
             box_draws_material_pack(&record, &material);
             p->hash = box_hash_bytes(BOX_HASH_SEED, &record, ECS_SIZEOF(box_render_material_t));
-            p->tints.fitted = true;
+            p->fitted = true;
         }
     }
 
@@ -286,10 +270,15 @@ static const box_draw_placed_part_t* box_draws_placed_part(
     if (e) {
         box_draws_placed_part_find(world, d, p, e, area, impostor);
     } else if (ecs_is_alive(world, impostor)) {
-        box_draws_placed_tints(world, impostor, area, &p->tints);
-        p->drawn = box_draws_placed_card(world, d, area, impostor, &p->tints, &p->key,
-            &p->shape, &p->material, &p->material_id);
-        p->material.inherited = NULL;
+        DrawSlot tints;
+        box_draw_material_t shading;
+        uint32_t id;
+        box_draws_placed_tints(world, impostor, area, &tints);
+        p->drawn = box_draws_placed_card(world, d, area, impostor, &tints, &p->key,
+            &p->shape, &shading, &id);
+        if (p->drawn) {
+            box_draws_mesh_shading(&p->shading, id, &shading);
+        }
     }
 
     if (p->drawn) {
@@ -371,9 +360,6 @@ static int32_t box_draws_placed_add(
 
     DrawSlot *s = ecs_vec_get_t(&d->placed_slots, DrawSlot, result);
     *s = (DrawSlot){ .fade = 1.0f, .tint = { .keep = 1.0f } };
-    box_draw_material_t material = part->material;
-    material.inherited = part->tints.tinted ? &part->tints.tint : NULL;
-    material.fade = part->tints.fade;
     s->batch = box_draws_batch_ensure(d, &part->key);
     s->slot = box_draws_slot_add(d, s->batch, entity);
     box_draw_batch_t *b = box_draws_batch(d, s->batch);
@@ -386,8 +372,8 @@ static int32_t box_draws_placed_add(
 
     box_draws_transform(box_draws_slot_transform(b, s->slot), &world_transform, &part->shape);
     box_render_mesh_shading_t *shading = box_draws_slot_mesh_shading(b, s->slot);
-    box_draws_mesh_shading(shading, part->material_id, &material);
-    if (part->tints.fitted) {
+    *shading = part->shading;
+    if (part->fitted) {
         box_draws_placed_fit(world, d, s, shading, part, entity, &world_transform);
     }
 
