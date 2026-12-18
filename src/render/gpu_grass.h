@@ -148,8 +148,8 @@ typedef struct box_gpu_grass_slot_t {
     uint32_t flags;                 /**< 1 when it holds a patch, plus its level times 2 */
     uint32_t count;                 /**< Blades of the patch */
     uint32_t pages;                 /**< Pages they fill */
-    float low;                      /**< Lowest local y of their bases */
-    float high;                     /**< Highest local y of their bases */
+    int32_t low;
+    int32_t high;
 } box_gpu_grass_slot_t;
 
 /** A blade of a cache (GrassPacked of grass.wgsl) */

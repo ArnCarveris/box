@@ -1386,6 +1386,50 @@ void Grass_cache_kept_until_inputs_change(void) {
     ecs_fini(world);
 }
 
+void Grass_dense_patch_pages(void) {
+    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs", false, false);
+    ecs_entity_t meadow = gr_lookup(world, "meadow");
+    ecs_entity_t camera = gr_lookup(world, "grass_camera");
+    ecs_singleton_set(world, GpuPanel, { .open = true, .interval = 0 });
+    enum { cells = 41 };
+    ecs_set(world, meadow, Grass, {.density = cells * cells / 64.0f, .lod = {16, 20, 24},
+        .min_width = 0.1f, .max_width = 0.15f});
+    ecs_set(world, camera, Rotation, {-1.5707963f, 0, 0});
+    ecs_vec_t blades;
+    ecs_vec_init_t(NULL, &blades, box_render_grass_blade_t, 0);
+    int64_t patches = 0;
+    for (int32_t frame = 0; frame < 3; frame ++) {
+        float start = frame == 1 ? -64.0f : 0.0f;
+        ecs_set(world, camera, Position, {start + 4, 10, 4});
+        gr_frames(world, 10);
+        box_render_gpu_stats_t stats = gr_stats(world);
+        test_assert(stats.count.grass_built_patches > patches);
+        patches = stats.count.grass_built_patches;
+        test_int(stats.count.grass_built_blades, patches * cells * cells);
+
+        gr_blades(world, meadow, &blades);
+        bool seen[cells][cells] = {0};
+        int32_t count = 0;
+        for (int32_t i = 0; i < ecs_vec_count(&blades); i ++) {
+            const box_render_grass_blade_t *b = ecs_vec_get_t(&blades,
+                box_render_grass_blade_t, i);
+            float x = b->position[0] - start, z = b->position[2];
+            if (x >= 0 && x < 8 && z >= 0 && z < 8) {
+                int32_t ix = (int32_t)(x * cells / 8), iz = (int32_t)(z * cells / 8);
+                test_bool(seen[iz][ix], false);
+                seen[iz][ix] = true;
+                count ++;
+            }
+        }
+
+        test_int(count, cells * cells);
+    }
+
+    gr_expect_no_errors(world);
+    ecs_vec_fini_t(NULL, &blades, box_render_grass_blade_t);
+    ecs_fini(world);
+}
+
 void Grass_follows_terrain_edit(void) {
     ecs_world_t *world = gr_world("test/assets/grass/terrain.flecs", true, false);
     ecs_entity_t terrain = gr_lookup(world, "grass_hills");

@@ -10,22 +10,6 @@
 // signatures (the serials of their heights, masks and control) and their morph. A slot whose
 // patch, level or key changed gives its pages back to the free stack and is queued.
 //
-// generate makes the blades of a queued patch, a workgroup per patch: it walks the blocks of 2^k
-// cells along each edge that cover the patch, k its level; each block picks one of its cells by a
-// hash of the absolute block, recursively through the blocks of the levels below, so the blades
-// of a coarser level are a subset of those of a finer one. A blade belongs to the patch of its
-// cell, so the blades of a patch at a level are those of its cells that level keeps, whatever the
-// level of the patches beside it, and a blade stands for the blocks above that picked it too, its
-// level. Its ground is the height of the terrain (terrain_sample.wgsl) or the plane, and a field
-// channel of the terrain, the materials of the ground of a terrain with a biome (the table of the
-// config) and the slope and altitude ranges weigh whether it grows; the materials scale its
-// height too. A blade takes the facing, height and lean of the clump it is in, the nearest center
-// of a voronoi pattern of absolute cells of a clump edge, as much as the clump follow says, and
-// the color and height of the variation over the world at its absolute place (grass_field.wgsl).
-// Its stiffness in the wind is its own and its clump's, the phase of its swing that of its clump,
-// so neighbouring clumps do not move in lockstep. The blades of a patch fill pages the workgroup
-// takes from the free stack as it needs them.
-//
 // patches lists the pages of the slots whose patch is within the distance of the frame and in its
 // frustum, and cull takes the blades of a listed page, a workgroup per page, and appends those
 // that stay at their distance (grass_size) to the list of their level of detail of the mode of
@@ -48,10 +32,10 @@ struct GrassSlot {
     at: vec2i,              // Absolute x and z of its patch
     key: u32,               // Key of what its blades grew from
     flags: u32,             // 1 when it holds a patch, plus its thinning level times 2
-    count: u32,             // Blades of the patch
-    pages: u32,             // Pages they fill
-    low: f32,               // Lowest local y of their bases
-    high: f32,              // Highest local y of their bases
+    count: atomic<u32>,
+    pages: atomic<u32>,
+    low: atomic<i32>,
+    high: atomic<i32>,
 };
 
 // The draws of the modes, a block of MODE_WORDS words per mode: the indirect draw arguments of
@@ -99,13 +83,9 @@ struct GrassStats {
 // The depth pyramid of the view, farthest depths (reversed Z), grass_frame.hiz its size and levels
 @group(2) @binding(0) var pyramid: texture_2d<f32>;
 
-// The blocks, the blades so far, the pages and the bounds of the ground of the patch a generate
-// workgroup makes, and whether the free stack ran out
-var<workgroup> build_total: u32;
 var<workgroup> build_count: atomic<u32>;
 var<workgroup> build_pages: u32;
-var<workgroup> build_failed: u32;
-var<workgroup> build_table: array<u32, 256>;
+var<workgroup> build_table: array<u32, 2>;
 var<workgroup> build_low: atomic<i32>;
 var<workgroup> build_high: atomic<i32>;
 
@@ -520,7 +500,7 @@ fn grass_free(s: u32, pages: u32) {
     let at = u32(atomicAdd(&state.top, i32(pages)));
     let stride = grass_config.cache.y;
     for (var j = 0u; j < pages; j++) {
-        state.stack[at + j] = table[s * stride + j];
+        state.stack[at + j] = table[s * stride + j] & 0xffffffu;
     }
 }
 
@@ -542,12 +522,11 @@ fn validate(@builtin(global_invocation_id) id: vec3u) {
     let d = grass_box_distance(vec3f(lo.x, grass_config.ground.x, lo.y),
         vec3f(lo.x + GRASS_PATCH, grass_config.ground.y + grass_config.blade.y,
             lo.y + GRASS_PATCH));
-    let slot = slots[s];
-    let used = (slot.flags & 1u) != 0u;
+    let used = (slots[s].flags & 1u) != 0u;
     if (d >= grass_config.lod.y) {
         if (used) {
-            grass_free(s, slot.pages);
-            slots[s] = GrassSlot(vec2i(0), 0u, 0u, 0u, 0u, 0.0, 0.0);
+            grass_free(s, atomicLoad(&slots[s].pages));
+            slots[s].flags = 0u;
         }
         return;
     }
@@ -556,107 +535,99 @@ fn validate(@builtin(global_invocation_id) id: vec3u) {
         f32(GRASS_THIN_LEVELS)));
     let key = grass_key(p);
     let flags = 1u | (k << 1u);
-    if (used && all(slot.at == p) && slot.flags == flags && slot.key == key) {
+    if (used && all(slots[s].at == p) && slots[s].flags == flags && slots[s].key == key) {
         return;
     }
 
     if (used) {
-        grass_free(s, slot.pages);
+        grass_free(s, atomicLoad(&slots[s].pages));
     }
-    slots[s] = GrassSlot(p, key, flags, 0u, 0u, 0.0, 0.0);
+    slots[s].at = p;
+    slots[s].key = key;
+    slots[s].flags = flags;
+    atomicStore(&slots[s].count, 0u);
+    atomicStore(&slots[s].pages, 0u);
+    atomicStore(&slots[s].low, 0x7fffffff);
+    atomicStore(&slots[s].high, -0x7fffffff);
     let at = atomicAdd(&work[0], 1u);
+    let span = ((grass_config.config.w - 1u + (1u << k) - 1u) >> k) + 1u;
+    atomicMax(&work[1], (span * span + GROUP - 1u) / GROUP);
     atomicStore(&work[WORK_QUEUE + at], s);
 }
 
-// Take the pages the blades a generate workgroup made so far need from the free stack, by its
-// first invocation. A stack that runs out leaves the blades beyond its pages out.
 fn grass_reserve(s: u32) {
-    let stride = grass_config.cache.y;
-    let need = min((atomicLoad(&build_count) + GRASS_PAGE - 1u) / GRASS_PAGE, stride);
-    if (need <= build_pages || build_failed != 0u) {
+    let count = atomicLoad(&build_count);
+    if (count == 0u) {
+        return;
+    }
+    let need = (count + GRASS_PAGE - 1u) / GRASS_PAGE;
+    let old = atomicSub(&state.top, i32(need));
+    if (old < i32(need)) {
+        atomicAdd(&state.top, i32(need));
         return;
     }
 
-    let more = need - build_pages;
-    let old = atomicSub(&state.top, i32(more));
-    if (old < i32(more)) {
-        atomicAdd(&state.top, i32(more));
-        build_failed = 1u;
-        return;
-    }
-
-    for (var j = 0u; j < more; j++) {
+    let base = s * grass_config.cache.y + atomicAdd(&slots[s].pages, need);
+    for (var j = 0u; j < need; j++) {
         let page = state.stack[u32(old) - 1u - j];
-        build_table[build_pages + j] = page;
-        table[s * stride + build_pages + j] = page;
+        let used = min(count - j * GRASS_PAGE, GRASS_PAGE);
+        build_table[j] = page;
+        table[base + j] = page | ((used - 1u) << 24u);
     }
     build_pages = need;
+    atomicAdd(&slots[s].count, count);
+    atomicMin(&slots[s].low, atomicLoad(&build_low));
+    atomicMax(&slots[s].high, atomicLoad(&build_high));
+    atomicAdd(&stats.built[1], count);
 }
 
-// Make the blades of a queued patch: a round makes a blade per invocation of the blocks that
-// cover the patch, counts them in the workgroup and takes the pages they need, so the workgroups
-// do not wait on each other for every blade.
 @compute @workgroup_size(128)
 fn generate(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) local: u32) {
     let s = work_read[WORK_QUEUE + wg.x];
-    let slot = slots[s];
-    let k = slot.flags >> 1u;
+    let patch_at = slots[s].at;
+    let k = slots[s].flags >> 1u;
     let cells = i32(grass_config.config.w);
-    let first = slot.at * cells;
+    let first = patch_at * cells;
     let end = first + vec2i(cells);
     let b0 = first >> vec2u(k);
     let span = ((end - vec2i(1)) >> vec2u(k)) - b0 + vec2i(1);
-    let columns = u32(span.x);
-    let lo = grass_frame.corner.xy + vec2f(slot.at - grass_frame.window.xy) * GRASS_PATCH;
+    let lo = grass_frame.corner.xy + vec2f(patch_at - grass_frame.window.xy) * GRASS_PATCH;
     if (local == 0u) {
-        build_total = u32(span.x * span.y);
-        build_pages = 0u;
-        build_failed = 0u;
-        atomicStore(&build_count, 0u);
         atomicStore(&build_low, 0x7fffffff);
         atomicStore(&build_high, -0x7fffffff);
-    }
-
-    let total = workgroupUniformLoad(&build_total);
-    let rounds = (total + GROUP - 1u) / GROUP;
-    for (var r = 0u; r < rounds; r++) {
-        let i = r * GROUP + local;
-        var made = GrassMade();
-        if (i < total) {
-            let b = (b0 + vec2i(i32(i % columns), i32(i / columns))) << vec2u(k);
-            let c = grass_pick(b, k);
-            if (all(c >= first) && all(c < end)) {
-                made = grass_make(slot.at, lo, c, first, k);
-            }
-        }
-
-        var at = 0u;
-        if (made.grows) {
-            at = atomicAdd(&build_count, 1u);
-            let y = made.blade.position.y * BOUND_QUANTA;
-            atomicMin(&build_low, i32(floor(y)));
-            atomicMax(&build_high, i32(ceil(y)));
-        }
-        workgroupBarrier();
-
-        if (local == 0u) {
-            grass_reserve(s);
-        }
-        let pages = workgroupUniformLoad(&build_pages);
-        if (made.grows && at < pages * GRASS_PAGE) {
-            blades[build_table[at / GRASS_PAGE] * GRASS_PAGE + at % GRASS_PAGE] =
-                grass_pack(made.blade);
+        if (wg.y == 0u) {
+            atomicAdd(&stats.built[0], 1u);
         }
     }
+    workgroupBarrier();
+
+    let i = wg.y * GROUP + local;
+    var made = GrassMade();
+    if (i < u32(span.x * span.y)) {
+        let columns = u32(span.x);
+        let b = (b0 + vec2i(i32(i % columns), i32(i / columns))) << vec2u(k);
+        let c = grass_pick(b, k);
+        if (all(c >= first) && all(c < end)) {
+            made = grass_make(patch_at, lo, c, first, k);
+        }
+    }
+
+    var at = 0u;
+    if (made.grows) {
+        at = atomicAdd(&build_count, 1u);
+        let y = made.blade.position.y * BOUND_QUANTA;
+        atomicMin(&build_low, i32(floor(y)));
+        atomicMax(&build_high, i32(ceil(y)));
+    }
+    workgroupBarrier();
 
     if (local == 0u) {
-        let count = min(atomicLoad(&build_count), build_pages * GRASS_PAGE);
-        slots[s].count = count;
-        slots[s].pages = build_pages;
-        slots[s].low = f32(atomicLoad(&build_low)) / BOUND_QUANTA;
-        slots[s].high = f32(atomicLoad(&build_high)) / BOUND_QUANTA;
-        atomicAdd(&stats.built[0], 1u);
-        atomicAdd(&stats.built[1], count);
+        grass_reserve(s);
+    }
+    let pages = workgroupUniformLoad(&build_pages);
+    if (made.grows && at < pages * GRASS_PAGE) {
+        blades[build_table[at / GRASS_PAGE] * GRASS_PAGE + at % GRASS_PAGE] =
+            grass_pack(made.blade);
     }
 }
 
@@ -671,9 +642,9 @@ fn patches(@builtin(global_invocation_id) id: vec3u) {
     }
 
     let s = id.x;
-    let slot = slots[s];
-    let rel = slot.at - grass_frame.window.xy;
-    if ((slot.flags & 1u) == 0u || slot.count == 0u || any(rel < vec2i(0)) ||
+    let pages = atomicLoad(&slots[s].pages);
+    let rel = slots[s].at - grass_frame.window.xy;
+    if ((slots[s].flags & 1u) == 0u || pages == 0u || any(rel < vec2i(0)) ||
         any(rel >= vec2i(i32(n))))
     {
         return;
@@ -682,8 +653,10 @@ fn patches(@builtin(global_invocation_id) id: vec3u) {
     let blade = grass_config.blade;
     let lo = grass_frame.corner.xy + vec2f(rel) * GRASS_PATCH;
     let margin = blade.y + blade.w * GRASS_WIDEN_MAX;
-    let lo3 = vec3f(lo.x, slot.low, lo.y);
-    let hi3 = vec3f(lo.x + GRASS_PATCH, slot.high + blade.y * GRASS_WIND_BOUND,
+    let low = f32(atomicLoad(&slots[s].low)) / BOUND_QUANTA;
+    let high = f32(atomicLoad(&slots[s].high)) / BOUND_QUANTA;
+    let lo3 = vec3f(lo.x, low, lo.y);
+    let hi3 = vec3f(lo.x + GRASS_PATCH, high + blade.y * GRASS_WIND_BOUND,
         lo.y + GRASS_PATCH);
     if (grass_box_distance(lo3, hi3) >= grass_frame.camera.w ||
         !grass_box_visible(grass_planes(), lo3 - vec3f(margin), hi3 + vec3f(margin)))
@@ -701,12 +674,11 @@ fn patches(@builtin(global_invocation_id) id: vec3u) {
         return;
     }
 
-    let at = atomicAdd(&work[WORK_CULL + mode * 4u], slot.pages);
+    let at = atomicAdd(&work[WORK_CULL + mode * 4u], pages);
     let list = grass_work_list(mode) + at;
     let stride = grass_config.cache.y;
-    for (var j = 0u; j < slot.pages; j++) {
-        let blades_in = min(slot.count - j * GRASS_PAGE, GRASS_PAGE);
-        atomicStore(&work[list + j], table[s * stride + j] | ((blades_in - 1u) << 24u));
+    for (var j = 0u; j < pages; j++) {
+        atomicStore(&work[list + j], table[s * stride + j]);
     }
 }
 

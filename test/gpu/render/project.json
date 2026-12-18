@@ -1949,6 +1949,7 @@
                     "occlusion_follows_camera",
                     "culls_behind_hills",
                     "cache_kept_until_inputs_change",
+                    "dense_patch_pages",
                     "follows_terrain_edit"
                 ]
             },
