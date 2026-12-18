@@ -2607,3 +2607,38 @@ void Pcg_socket_output_tables(void) {
     test_int(ecs_count_id(world, bracket), 31);
     ecs_fini(world);
 }
+
+void Pcg_claim_output_order(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, "output_order",
+        "using box.world\n"
+        "Outer {}\nInner {}\n"
+        "template ParentClaim : pcg.Claimed {\n"
+        "  part { pcg.Claim: {group: Inner, size: {1, 1, 1}} }\n"
+        "}\n"
+        "a { pcg.Claim: {group: Outer, size: {1, 1, 1}, force: true, emit: ParentClaim} }\n"
+        "b { pcg.Claim: {group: Outer, size: {1, 1, 1}, force: true, emit: ParentClaim} }\n",
+        NULL), 0);
+    ecs_entity_t a = ecs_lookup(world, "a");
+    ecs_entity_t occupied = ecs_lookup_symbol(world, "PcgOccupied", false, false);
+    const char *part_a = "a.out_0000000000000001.part";
+    const char *part_b = "b.out_0000000000000001.part";
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_assert(ecs_has_id(world, ecs_lookup(world, part_a), occupied));
+    test_assert(!ecs_has_id(world, ecs_lookup(world, part_b), occupied));
+    ecs_get_mut(world, a, PcgClaim)->size[0] = 0;
+    ecs_modified(world, a, PcgClaim);
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_uint(ecs_lookup(world, part_a), 0);
+    test_assert(ecs_has_id(world, ecs_lookup(world, part_b), occupied));
+    ecs_get_mut(world, a, PcgClaim)->size[0] = 1;
+    ecs_modified(world, a, PcgClaim);
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    test_assert(ecs_has_id(world, ecs_lookup(world, part_a), occupied));
+    test_assert(!ecs_has_id(world, ecs_lookup(world, part_b), occupied));
+    ecs_fini(world);
+}

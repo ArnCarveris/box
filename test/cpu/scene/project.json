@@ -77,6 +77,7 @@
                     "link_clearance",
                     "link_pairing",
                     "link_lost_claim",
+                    "claim_output_order",
                     "link_keeps_owner",
                     "harvest_square_link",
                     "planting_overlap",

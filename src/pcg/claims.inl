@@ -15,7 +15,7 @@ typedef struct pcg_claim_state_t {
 } pcg_claim_state_t;
 
 typedef struct pcg_claim_t {
-    ecs_entity_t e;
+    ecs_entity_t e, source;
     pcg_pose_t pose;
     PcgClaim c;
     PcgClaimed result;
@@ -35,6 +35,9 @@ static int pcg_claim_order(const void *a, const void *b)
     }
     if (x->c.priority != y->c.priority) {
         return x->c.priority > y->c.priority ? -1 : 1;
+    }
+    if (x->source != y->source) {
+        return x->source < y->source ? -1 : 1;
     }
     return (x->e > y->e) - (x->e < y->e);
 }
@@ -298,11 +301,19 @@ static void pcg_claim_collect(ecs_world_t *w, pcg_changes_t *changes, ecs_vec_t 
             if (dirty) {
                 x->pose = pcg_pose(w, e);
                 int tier = 0;
-                for (ecs_entity_t p = ecs_get_parent(w, e); p; p = ecs_get_parent(w, p)) {
-                    const PcgClaim *parent = ecs_get(w, p, PcgClaim);
-                    tier += parent && parent->group == c->group;
+                ecs_entity_t source = e;
+                for (ecs_entity_t p = e; p; p = ecs_get_parent(w, p)) {
+                    const PcgOutput *out = ecs_get(w, p, PcgOutput);
+                    if (out) {
+                        source = out->owner;
+                    }
+                    if (p != e) {
+                        const PcgClaim *parent = ecs_get(w, p, PcgClaim);
+                        tier += parent && parent->group == c->group;
+                    }
                 }
-                reorder |= x->tier != tier;
+                reorder |= x->tier != tier || x->source != source;
+                x->source = source;
                 x->tier = tier;
             }
             reorder |= x->c.priority != c->priority;
