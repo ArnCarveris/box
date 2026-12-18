@@ -357,6 +357,7 @@ typedef struct box_terrain_area_t {
 
 /** The areas of a terrain, in its palette (area.c) */
 typedef struct box_terrain_areas_t {
+    bool prepare;
     bool removed;
     ecs_vec_t list;         /**< box_terrain_area_t*, bottom of the stack first */
     ecs_vec_t dirty;        /**< double[4] per rectangle the last update dirtied */

@@ -565,13 +565,12 @@ static int32_t box_terrain_paint_load(
     char *folder = box_terrain_paint_folder(world, e);
     ecs_vec_t entries;
     int32_t i, result = 0;
-    box_terrain_paint_t *paint = NULL;
+    box_terrain_paint_t *paint = box_terrain_paint_of(world, e);
     ecs_vec_init_t(NULL, &entries, box_file_entry_t, 0);
     if (!folder) {
         goto done;
     }
 
-    paint = box_terrain_paint_of(world, e);
     if (paint->folder && !strcmp(paint->folder, folder)) {
         goto done;
     }

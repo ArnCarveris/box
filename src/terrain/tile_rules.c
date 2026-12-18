@@ -6,6 +6,7 @@
  */
 
 #include "modifier.h"
+#include "../texture/texture.h"
 #include <math.h>
 
 ecs_entity_t box_terrain_blur(
@@ -96,6 +97,33 @@ static int32_t box_terrain_tile_nodes(
     }
 
     return count;
+}
+
+void box_terrain_prepare_rules(
+    ecs_world_t *world,
+    box_terrain_tiles_t *tiles,
+    box_terrain_areas_t *areas)
+{
+    const box_terrain_settings_t *s = &tiles->settings;
+    for (int32_t i = 0; i < ecs_vec_count(&areas->list); i ++) {
+        box_terrain_area_t *a = *ecs_vec_get_t(&areas->list, box_terrain_area_t*, i);
+        if (a->drawn || !a->count) {
+            continue;
+        }
+
+        for (int32_t k = 0; k < 2; k ++) {
+            float size = (float)box_terrain_size(s, k);
+            for (int32_t j = 0; j < a->images; j ++) {
+                ecs_entity_t output = box_terrain_blur(world, tiles, k, a->outputs[j],
+                    &a->filters[k][j], a->container);
+                box_texture_graph_prepare(world, &(TextureGraph){
+                    .output = output, .domain = DomainWorld, .format = GraphLinear,
+                    .width = s->resolution, .height = s->resolution,
+                    .window = { .width = size, .depth = size }
+                });
+            }
+        }
+    }
 }
 
 bool box_terrain_tile_rules(

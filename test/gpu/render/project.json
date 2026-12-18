@@ -2061,7 +2061,8 @@
                     "cache_pinned_first_frame",
                     "cache_idle_bakes_nothing",
                     "resolve_matches_reference",
-                    "areas_match_reference"
+                    "areas_match_reference",
+                    "first_paint_programs"
                 ]
             },
             {

@@ -1367,25 +1367,6 @@ done:
     return result;
 }
 
-/** Set the rule nodes of the settings of a terrain from the palette of its biome.
- *
- * @param world The world
- * @param f The terrain in this frame
- * @param s The settings
- */
-static void box_terrain_settings_rules(
-    const ecs_world_t *world,
-    const box_terrain_frame_t *f,
-    box_terrain_settings_t *s)
-{
-    const TerrainPalette *p = f->palette ? ecs_get(world, f->entity, TerrainPalette) : NULL;
-    int32_t i;
-    s->rule_count = p ? p->rules : 0;
-    for (i = 0; i < s->rule_count; i ++) {
-        s->rules[i] = p->outputs[i];
-    }
-}
-
 /** Get the wanted, drawn and keep of a tile as bits.
  *
  * @param t The tile
@@ -1431,7 +1412,12 @@ static void box_terrain_update(
     }
 
     box_terrain_settings(value, &s);
-    box_terrain_settings_rules(world, f, &s);
+    const TerrainPalette *palette = f->palette ? ecs_get(world, e, TerrainPalette) : NULL;
+    s.rule_count = palette ? palette->rules : 0;
+    if (s.rule_count) {
+        ecs_os_memcpy_n(s.rules, palette->outputs, ecs_entity_t, s.rule_count);
+    }
+
     bool reset = !tiles->made ||
         ecs_os_memcmp(&tiles->settings, &s, ECS_SIZEOF(box_terrain_settings_t)) ||
         radius != tiles->radius || value->query_only != tiles->query_only;
@@ -1448,11 +1434,11 @@ static void box_terrain_update(
         local[1] != tiles->placed[1] || local[2] != tiles->placed[2];
     bool news = revision != tiles->revision;
     bool repalette = f->palette != tiles->palette || f->stack != tiles->stack;
-    const TerrainPalette *palette = f->palette ? ecs_get(world, e, TerrainPalette) : NULL;
+    bool prepare = palette && palette->areas && palette->areas->prepare && !value->query_only;
     bool edited = palette && palette->areas && ecs_vec_count(&palette->areas->dirty);
     const box_terrain_modifiers_t *mods = box_terrain_modifiers_get(world, e);
     bool shaped = mods && ecs_vec_count(&mods->dirty);
-    if (!reset && !walked && !moved && !news && !tiles->dirty && !tiles->stale &&
+    if (!prepare && !reset && !walked && !moved && !news && !tiles->dirty && !tiles->stale &&
         !tiles->active && !repalette && !edited && !shaped)
     {
         goto done;
@@ -1488,6 +1474,11 @@ static void box_terrain_update(
         tiles->active = false;
         tiles->updates ++;
         goto status;
+    }
+
+    if (prepare) {
+        box_terrain_prepare_rules(world, tiles, palette->areas);
+        palette->areas->prepare = false;
     }
 
     for (i = 0; i < count; i ++) {

@@ -1077,3 +1077,51 @@ void TerrainBiome_noise_parameters(void) {
     }
     ecs_fini(world);
 }
+
+void TerrainBiome_first_paint_programs(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    ecs_entity_t surface = ecs_new(world);
+    ecs_set(world, surface, Surface, {.width = 128, .height = 96, .resolution_scale = 1});
+    char *path = box_app_locate("test/assets/terrain/areas.flecs");
+    test_assert(path != NULL);
+    test_int(ecs_script_run_file(world, path), 0);
+    ecs_os_free(path);
+    ecs_entity_t land = ecs_lookup(world, "terrain_areas.land");
+    ecs_entity_t biome = ecs_lookup(world, "terrain_areas.land.sprinkle");
+    ecs_entity_t paint = ecs_new_w_pair(world, EcsChildOf, land);
+    ecs_set(world, paint, TerrainPaint, {0});
+    ecs_set(world, paint, TerrainArea, {.biome = biome, .priority = 5, .opacity = 1});
+    box_render_gpu_stats_t stats[2];
+    for (int k = 0; k < 2; k ++) {
+        if (k) {
+            test_bool(box_terrain_paint_stroke(world, paint, 0, -8, -8, 4, 1), true);
+        }
+
+        for (int i = 0; i < 24; i ++) {
+            ecs_progress(world, 1.0f / 60.0f);
+            box_render_sync(world);
+        }
+
+        const TerrainStatus *status = ecs_get(world, land, TerrainStatus);
+        test_assert(status && !status->pending && status->drawn);
+        int32_t count = 0;
+        box_terrain_tile_t *const *tiles = box_terrain_tiles(world, land, &count);
+        bool found = false;
+        for (int32_t i = 0; i < count; i ++) {
+            for (int32_t j = 0; j < tiles[i]->area_count; j ++) {
+                found |= tiles[i]->areas[j] == paint;
+            }
+        }
+        test_bool(found, k != 0);
+        test_bool(box_render_gpu_stats(world, &stats[k]), true);
+    }
+    test_int(stats[1].count.compiles, stats[0].count.compiles);
+    test_assert(stats[1].count.texture_graph_evaluations > stats[0].count.texture_graph_evaluations);
+    ecs_fini(world);
+}

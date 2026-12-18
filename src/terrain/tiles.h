@@ -109,6 +109,11 @@ typedef struct box_terrain_ctx_t {
     int32_t derived;        /**< Updates of the modifiers and biomes since the start */
 } box_terrain_ctx_t;
 
+void box_terrain_prepare_rules(
+    ecs_world_t *world,
+    box_terrain_tiles_t *tiles,
+    box_terrain_areas_t *areas);
+
 static inline void box_terrain_track_edit(box_terrain_tiles_t *tiles, box_terrain_tile_t *t)
 {
     box_terrain_work_t *w = &tiles->ctx->work;

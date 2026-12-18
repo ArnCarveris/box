@@ -988,6 +988,7 @@ static void box_terrain_area_update(
     lowering = box_hash_bytes(lowering, &v->edge_noise, ECS_SIZEOF(AreaNoise));
     if (lowering != a->lowering || !a->lowered || !ecs_is_alive(world, a->lowered)) {
         box_terrain_area_lower(world, frame, a, v, painted, layers, count);
+        p->areas->prepare |= painted && !shaped && count > 0;
         a->lowering = lowering;
     }
 
