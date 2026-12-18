@@ -273,7 +273,7 @@ details[open]{padding-bottom:1.25rem}
 </style>
 </head>
 <body>
-<a class="skip" href="#results">Skip to results</a>
+<a class="skip" href="#latest">Skip to results</a>
 <header class="mast" id="top">
   <div class="wrap">
     <nav class="nav" aria-label="Report sections">
@@ -286,7 +286,7 @@ details[open]{padding-bottom:1.25rem}
         Box / Engineering
       </a>
       <div class="links">
-        <a href="#results">Results</a>
+        <a href="#latest">Results</a>
         <a href="#changes">Changes</a>
         <a href="#scenes">Scenes</a>
         <a href="#camera">Cameras</a>
@@ -299,27 +299,86 @@ details[open]{padding-bottom:1.25rem}
       <div>
         <p class="kicker">Progress report · <time datetime="2026-12-17">17 December 2026</time></p>
         <h1>Terrain editing at&nbsp;4K</h1>
-        <p class="lede">Box cut mean frame time for a river bend by <strong>65.9%</strong> on Apple M6. A later Apple M4 Max check found overruns in all nine replays, including during orbits, zooms and travel while editing.</p>
+        <p class="lede">At 3840 × 2160, <strong>80.7% of frames</strong> stayed within 8.3 ms across nine replays. The town’s wide orbit exceeded the limit on every frame.</p>
       </div>
       <figure>
         <a class="shot" href="terrain-progress/life-1016.webp"><img src="terrain-progress/life-1016.webp" width="2048" height="1152" alt="Low, angled view of sunlit river bends beside the orange grove and soil patch."></a>
         <figcaption><span>River and grove · Near orbit in the lifecycle replay</span><span>Apple M6 · Frame 1,016</span></figcaption>
       </figure>
     </div>
-    <div class="summary" role="group" aria-label="Apple M4 Max diagnostic at revision 9e1f68427">
+    <div class="summary" role="group" aria-label="Apple M4 Max diagnostic at revision 026d274d2">
       <dl><dt>≤ 8.3 ms</dt><dd>Per frame for wall, main CPU, render CPU and GPU</dd></dl>
-      <dl><dt>23.1%</dt><dd>Share of 12,288 measured frames over a limit</dd></dl>
-      <dl><dt>74.58 ms</dt><dd>Peak wall interval in the interactions near orbit</dd></dl>
-      <dl><dt>0 of 9</dt><dd>Replays within budget on Apple M4 Max at <code>9e1f68427</code></dd></dl>
+      <dl><dt>19.3%</dt><dd>Share of 12,224 measured frames over a limit</dd></dl>
+      <dl><dt>37.56 ms</dt><dd>Peak wall interval in the town’s far orbit</dd></dl>
+      <dl><dt>0 of 9</dt><dd>Replays within budget on Apple M4 Max at <code>026d274d2</code></dd></dl>
     </div>
   </div>
 </header>
 
 <main class="wrap">
+  <section id="latest">
+    <p class="kicker">Latest results · Apple M4 Max · 026d274d2</p>
+    <h2>Where frames exceed 8.3 ms</h2>
+    <p class="lede">All nine replays still have misses. The city and remote replays exceeded the limit only on wall time. In the town’s far orbit, the GPU alone averaged <strong>11.97 ms</strong>. In geometry, placing an object took up to <strong>26.12 ms</strong> on the main thread.</p>
+    <p class="note">One serial run per replay on Metal, with 600 warmup frames, normal quality and the editor active. This is a diagnostic snapshot. The acceptance test requires three runs and zero misses. Convergence time varies, so the earlier run at <a href="#timings">9e1f68427</a> has a different frame count. The <a href="../bench/medieval/results/026d274d2.tar.xz">raw traces and phase statistics</a> include all 12,224 measured frames.</p>
+    <div class="measure" tabindex="0" role="region" aria-label="Latest replay results">
+      <table>
+        <caption>Peaks in milliseconds. Each frame counts once if any of the four measurements exceeds 8.3 ms. The phase and frame below the wall peak identify the longest interval.</caption>
+        <thead><tr><th scope="col">Replay</th><th scope="col">Frames</th><th scope="col">Misses</th><th scope="col">Share</th><th scope="col">Wall peak</th><th scope="col">Main peak</th><th scope="col">Render peak</th><th scope="col">GPU peak</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><a href="#scene-terrain">A · River bend</a></th><td>912</td><td>429</td><td class="flag" style="--fraction:47.0%"><b>47.0%</b></td><td class="warn">22.56<small>Settled · 1445</small></td><td>8.16</td><td>5.09</td><td class="warn">9.39</td></tr>
+          <tr><th scope="row"><a href="#scene-city">B · City</a></th><td>1,300</td><td>4</td><td class="flag" style="--fraction:0.3%"><b>0.3%</b></td><td class="warn">12.91<small>Focused · 823</small></td><td>0.97</td><td>4.49</td><td>6.27</td></tr>
+          <tr><th scope="row"><a href="#scene-town">C · Town</a></th><td>1,600</td><td>655</td><td class="flag" style="--fraction:40.9%"><b>40.9%</b></td><td class="warn">37.56<small>Far · 1145</small></td><td class="warn">8.95</td><td class="warn">12.53</td><td class="warn">24.20</td></tr>
+          <tr><th scope="row"><a href="#scene-paths">D · Long path</a></th><td>1,724</td><td>72</td><td class="flag" style="--fraction:4.2%"><b>4.2%</b></td><td class="warn">13.59<small>Travel · 1909</small></td><td class="warn">8.92</td><td class="warn">10.94</td><td class="warn">8.40</td></tr>
+          <tr><th scope="row"><a href="#scene-life">Lifecycle</a></th><td>2,448</td><td>258</td><td class="flag" style="--fraction:10.5%"><b>10.5%</b></td><td class="warn">27.05<small>Place · 2272</small></td><td class="warn">27.03</td><td class="warn">9.48</td><td class="warn">9.49</td></tr>
+          <tr><th scope="row"><a href="#scene-remote">Remote changes</a></th><td>1,300</td><td>7</td><td class="flag" style="--fraction:0.5%"><b>0.5%</b></td><td class="warn">28.96<small>Mask · 1591</small></td><td>1.12</td><td>4.54</td><td>7.60</td></tr>
+          <tr><th scope="row"><a href="#scene-geometry">Geometry</a></th><td>980</td><td>488</td><td class="flag" style="--fraction:49.8%"><b>49.8%</b></td><td class="warn">26.14<small>Place · 1324</small></td><td class="warn">26.12</td><td>6.36</td><td class="warn">10.61</td></tr>
+          <tr><th scope="row"><a href="#scene-interactions">Interactions</a></th><td>980</td><td>245</td><td class="flag" style="--fraction:25.0%"><b>25.0%</b></td><td class="warn">18.10<small>Near · 803</small></td><td class="warn">13.70</td><td>3.80</td><td class="warn">9.70</td></tr>
+          <tr><th scope="row"><a href="#scene-plots">Plots</a></th><td>980</td><td>198</td><td class="flag" style="--fraction:20.2%"><b>20.2%</b></td><td class="warn">26.66<small>Near · 784</small></td><td class="warn">18.68</td><td>4.29</td><td class="warn">9.84</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3 class="space">Camera motion in eight replays</h3>
+    <p>Of 4,320 orbit and zoom frames, <strong>648 exceeded a limit</strong>. The isolated bend replay uses a fixed view. The <a href="#camera">camera gallery</a> shows the routes in the earlier run.</p>
+    <div class="measure" tabindex="0" role="region" aria-label="Latest camera results">
+      <table>
+        <caption>Misses per 180 moving frames, with peak wall time below. Each zoom ends with four stationary frames that count in the full replay only.</caption>
+        <thead><tr><th scope="col">Replay</th><th scope="col">Near orbit</th><th scope="col">Far orbit</th><th scope="col">Zoom</th><th scope="col">Total misses</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><a href="#scene-city">B · City</a></th><td class="warn">1<small>9.23 ms</small></td><td>0<small>5.91 ms</small></td><td class="warn">1<small>10.04 ms</small></td><td>2 / 540</td></tr>
+          <tr><th scope="row"><a href="#scene-town">C · Town</a></th><td class="warn">53<small>12.78 ms</small></td><td class="warn">180<small>37.56 ms</small></td><td class="warn">56<small>11.76 ms</small></td><td>289 / 540</td></tr>
+          <tr><th scope="row"><a href="#scene-paths">D · Long path</a></th><td class="warn">10<small>13.41 ms</small></td><td>0<small>8.21 ms</small></td><td class="warn">1<small>10.82 ms</small></td><td>11 / 540</td></tr>
+          <tr><th scope="row"><a href="#scene-life">Lifecycle</a></th><td class="warn">78<small>15.80 ms</small></td><td class="warn">3<small>9.11 ms</small></td><td class="warn">41<small>10.61 ms</small></td><td>122 / 540</td></tr>
+          <tr><th scope="row"><a href="#scene-remote">Remote changes</a></th><td class="warn">1<small>9.28 ms</small></td><td>0<small>6.96 ms</small></td><td class="warn">3<small>14.33 ms</small></td><td>4 / 540</td></tr>
+          <tr><th scope="row"><a href="#scene-geometry">Geometry</a></th><td class="warn">4<small>9.42 ms</small></td><td class="warn">1<small>8.16 ms</small></td><td class="warn">43<small>11.11 ms</small></td><td>48 / 540</td></tr>
+          <tr><th scope="row"><a href="#scene-interactions">Interactions</a></th><td class="warn">4<small>18.10 ms</small></td><td>0<small>6.16 ms</small></td><td class="warn">21<small>9.25 ms</small></td><td>25 / 540</td></tr>
+          <tr><th scope="row"><a href="#scene-plots">Plots</a></th><td class="warn">125<small>26.66 ms</small></td><td class="warn">2<small>15.83 ms</small></td><td class="warn">20<small>20.12 ms</small></td><td>147 / 540</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>The town’s travel while editing missed on 90 of 96 frames. On the long path, the 256 m sweep missed on 2 of 96 frames and the orbit with alternating edits missed on 34 of 240. These actions count in the full replay, separately from the three camera moves above.</p>
+    <h3 class="space">Changes since the first nine replays</h3>
+    <div class="report-grid space">
+      <article class="feature">
+        <h3>Terrain edits</h3>
+        <p>Box groups material work by the layers a tile uses and updates terrain rules for the submitted revision. The GPU processed tiles on all 288 seam, corner and opacity frames in both city and remote. The earlier run processed one frame in each.</p>
+      </article>
+      <article class="feature">
+        <h3>Placement</h3>
+        <p>Moving an object reuses unchanged attachment points and updates only affected spatial records. The GPU limits each scatter rule’s search by its own cluster radius and skips unrelated branches when spacing candidates.</p>
+      </article>
+      <article class="feature">
+        <h3>Shadows and detail</h3>
+        <p>Terrain that changes shape as the view moves now casts shadows separately from static geometry. On the M6 town orbit, the share of shadow cascades redrawn in full fell from 50.6% to 0.6%. Mesh textures use projected size to choose a level of detail.</p>
+      </article>
+    </div>
+    <p class="note">At <code>3b85dfecb</code>, 924 CPU and 1,342 GPU rendering tests passed. At <code>026d274d2</code>, all 50 GPU placement tests passed. The CPU scene suite passed 276 cases and retained the <a href="#checks">existing cable-height failure</a>. The screenshots below document earlier revisions.</p>
+  </section>
+
   <section id="results">
     <div class="split">
       <div>
-        <p class="kicker">01 / Measured results</p>
+        <p class="kicker">01 / Earlier benchmark · Apple M6</p>
         <h2>Moving one river bend</h2>
         <p class="lede">Dragging a point reshapes the channel, moves the banks and changes the mix of grass and riverbed. Computing that mix used to take <strong>46.55 ms</strong> of GPU time per frame.</p>
         <p>Box now considers the materials each tile needs and processes multiple tiles together. By <code>6b04f431c</code>, this work averaged <strong>0.24 ms</strong>. The peak number of measured passes fell from 259 to 56.</p>
@@ -524,7 +583,7 @@ details[open]{padding-bottom:1.25rem}
   </section>
 
   <section id="camera">
-    <p class="kicker">04 / Moving cameras · Apple M4 Max</p>
+    <p class="kicker">04 / Earlier camera results · Apple M4 Max · 9e1f68427</p>
     <h2>Orbits, zooms and travel during edits</h2>
     <p class="lede">Eight replays include continuous camera motion. Each includes two full orbits and a round-trip zoom. Across <strong>4,320 moving frames</strong>, 626 exceeded at least one 8.3 ms limit. The town’s far orbit missed on every frame.</p>
     <div class="report-grid space camera-strip">
@@ -580,7 +639,7 @@ details[open]{padding-bottom:1.25rem}
   </section>
 
   <section id="timings">
-    <p class="kicker">05 / Frame data · Apple M4 Max</p>
+    <p class="kicker">05 / Earlier frame data · Apple M4 Max · 9e1f68427</p>
     <h2>Every replay exceeded the limit</h2>
     <p class="lede">At <code>9e1f68427</code>, 2,837 frames exceeded 8.3 ms on at least one timeline. That is <strong>23.1%</strong> of the 12,288 measured frames. Wall time alone crossed the limit 2,249 times.</p>
     <p class="note">One diagnostic run per replay. Each peak is the maximum in milliseconds for its column. Misses count each frame once, even when several timelines exceeded 8.3 ms. The bars show the percentage of frames affected.</p>
@@ -805,7 +864,7 @@ details[open]{padding-bottom:1.25rem}
     </div>
     <div class="split space">
       <div>
-        <h3>City edits stalled during motion</h3>
+        <h3>City edits stalled at <code>9e1f68427</code></h3>
         <p class="note">In both city replays, the CPU issued edits throughout the seam, corner and opacity phases. The GPU recorded only one tile resolve across those 288 frames. Nine queued controls cleared after input stopped.</p>
         <p class="note">The seam and corner phases stayed within all four time limits. Those low timings conceal the delayed updates.</p>
       </div>
@@ -826,7 +885,7 @@ details[open]{padding-bottom:1.25rem}
     <div class="panel space">
       <h3>Follow-up · The city now processes edits during the drag</h3>
       <p>At <code>163a02849</code>, Box checks that terrain rules match the submitted edit revision. In a separate M4 Max city run the GPU resolved tiles on <strong>288 of 288</strong> seam, corner and opacity frames, up from one. The seam and corner stayed within budget. The opacity phase still had 34 misses and a 13.72 ms wall peak.</p>
-      <p>The counters establish that work ran. Confirming the first visible pixel of each edit and repeating the remote variant are separate checks. This follow-up is excluded from the nine-replay totals.</p>
+      <p>The <a href="#latest">latest sweep</a> confirms this behavior in both city and remote. The counters record work on the GPU. The first visible pixel of each edit still needs verification.</p>
     </div>
     <p class="insight"><strong>Other visual checks remain open.</strong> In <a href="terrain-progress/town-2077.webp">town frame 2,077</a>, gray space cuts through the foreground. In <a href="terrain-progress/paths-1009.webp">path frame 1,009</a>, raised ground crosses the bridge. These captures show where to check camera clipping and the authored mound before drawing conclusions about the renderer.</p>
   </section>
@@ -849,7 +908,7 @@ details[open]{padding-bottom:1.25rem}
   </section>
 </main>
 <footer class="footer">
-  <div class="wrap"><span>Box · Timings at <code>9e1f68427</code> · Follow-up through <code>8b5cf8f8e</code></span><a href="#top">Back to top ↑</a></div>
+  <div class="wrap"><span>Box · Latest timings at <code>026d274d2</code></span><a href="#top">Back to top ↑</a></div>
 </footer>
 </body>
 </html>
