@@ -223,14 +223,22 @@ fn terrain_index_level(meters: f32) -> u32 {
 // TERRAIN_AO_REACH.
 fn terrain_bake_ao(p: vec2f, h: f32, texel: f32) -> f32 {
     let size = terrain_index_size();
+    let levels = terrain_index[terrain_bake_params.info.x];
+    let start = max(texel, 0.25);
+    let first = i32(floor(log2(start / (2.0 * (size / terrain_bake_steps())))));
+    if (first >= i32(levels)) {
+        return 1.0;
+    }
+    let count = min(12u, u32(i32(levels) - first));
     var hidden = 0.0;
     for (var d = 0u; d < TERRAIN_AO_DIRECTIONS; d++) {
         let angle = (f32(d) + 0.5) * (2.0 * PI / f32(TERRAIN_AO_DIRECTIONS));
         let dir = vec2f(cos(angle), sin(angle));
         var horizon = 0.0;
-        var r = max(texel, 0.25);
-        for (var s = 0u; s < 12u && r <= TERRAIN_AO_REACH; s++) {
-            let q = terrain_index_height(p + dir * (r / size), terrain_index_level(r));
+        var r = start;
+        for (var s = 0u; s < count && r <= TERRAIN_AO_REACH; s++) {
+            let level = u32(max(first + i32(s), 0));
+            let q = terrain_index_height(p + dir * (r / size), level);
             if (q.y > 0.0) {
                 let rise = (q.x - h) / r;
                 horizon = max(horizon, rise * inverseSqrt(1.0 + rise * rise));
@@ -257,8 +265,13 @@ fn terrain_bake_sun(p: vec2f, h: f32, texel: f32) -> f32 {
     let lift = h + 0.5 * texel;
     var light = 1.0;
     var t = max(2.0 * texel, 1.0);
+    let levels = terrain_index[terrain_bake_params.info.x];
     for (var s = 0u; s < TERRAIN_SUN_STEPS && light > 0.0; s++) {
-        let q = terrain_index_height(p + dir * (t / size), terrain_index_level(t));
+        let level = terrain_index_level(t);
+        if (level >= levels) {
+            break;
+        }
+        let q = terrain_index_height(p + dir * (t / size), level);
         if (q.y > 0.0) {
             let over = lift + rise * t - q.x;
             light = min(light, clamp(0.5 + over / (t * TERRAIN_SUN_SOFTNESS * 2.0), 0.0, 1.0));
