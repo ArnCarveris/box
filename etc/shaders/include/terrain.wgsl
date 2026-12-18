@@ -72,8 +72,12 @@ fn terrain_height_of(grid: vec4f, g: vec2f) -> f32 {
     let a = t - f;
     let x = i32(f.x);
     let z = i32(f.y);
-    let top = mix(terrain_grid_texel(grid, slot, x, z), terrain_grid_texel(grid, slot, x + 1, z),
-        a.x);
+    let v = terrain_grid_texel(grid, slot, x, z);
+    if (all(a == vec2f(0.0))) {
+        return v;
+    }
+
+    let top = mix(v, terrain_grid_texel(grid, slot, x + 1, z), a.x);
     let bottom = mix(terrain_grid_texel(grid, slot, x, z + 1),
         terrain_grid_texel(grid, slot, x + 1, z + 1), a.x);
     return mix(top, bottom, a.y);
@@ -88,8 +92,12 @@ fn terrain_rough_of(grid: vec4f, g: vec2f) -> f32 {
     let a = t - f;
     let x = i32(f.x);
     let z = i32(f.y);
-    let top = mix(terrain_grid_rough_texel(grid, slot, x, z),
-        terrain_grid_rough_texel(grid, slot, x + 1, z), a.x);
+    let v = terrain_grid_rough_texel(grid, slot, x, z);
+    if (all(a == vec2f(0.0))) {
+        return v;
+    }
+
+    let top = mix(v, terrain_grid_rough_texel(grid, slot, x + 1, z), a.x);
     let bottom = mix(terrain_grid_rough_texel(grid, slot, x, z + 1),
         terrain_grid_rough_texel(grid, slot, x + 1, z + 1), a.x);
     return mix(top, bottom, a.y);
@@ -98,7 +106,16 @@ fn terrain_rough_of(grid: vec4f, g: vec2f) -> f32 {
 // Height at a position on the grid of a tile, from its heights toward those of the next coarser
 // level by the morph factor.
 fn terrain_morphed_of(grid: vec4f, g: vec2f, k: f32) -> f32 {
-    return mix(terrain_height_of(grid, g), terrain_rough_of(grid, g), k);
+    if (k == 1.0) {
+        return terrain_rough_of(grid, g);
+    }
+
+    let h = terrain_height_of(grid, g);
+    if (k == 0.0) {
+        return h;
+    }
+
+    return mix(h, terrain_rough_of(grid, g), k);
 }
 
 fn terrain_morph_of(t: TerrainTileParams, g: vec2f) -> f32 {
