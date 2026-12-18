@@ -497,3 +497,47 @@ void DepthPrepass_blended_and_2d_after_prepass(void) {
 
     ecs_fini(world);
 }
+
+void DepthPrepass_geometric_and_alpha_cuts(void) {
+    ecs_world_t *world = prepass_world();
+    ecs_singleton_set(world, Scene, {0});
+    ecs_set(world, ecs_new(world), MeshShader, {.alpha_cutout = true});
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Position, {0, 0, 6});
+    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f, .far_ = 1000});
+    prepass_view(world, camera, 0, true, false);
+    ecs_entity_t back = prepass_shape(world, 0, 0, -1, 255, 0, 0);
+    ecs_set(world, back, Box, {20, 20, 0.1f});
+    ecs_entity_t panel = prepass_shape(world, 0, 0, 0, 0, 255, 0);
+    ecs_set(world, panel, Box, {5, 4, 0.1f});
+    ecs_entity_t aperture = ecs_new(world);
+    ecs_set(world, aperture, Position, {-1, 0, 0});
+    ecs_set(world, aperture, Box, {1.5f, 2, 1});
+    ecs_set(world, aperture, Cutout, {.target = panel, .hidden = true});
+    prepass_surface(world, 0, 64, 32, "prepass_geometry.png");
+
+    for (int pass = 0; pass < 4; pass ++) {
+        if (pass == 1) {
+            ecs_set(world, panel, Opacity, {0.25f});
+            ecs_set(world, panel, AlphaCutoff, {0.5f});
+        } else if (pass == 2) {
+            ecs_remove(world, panel, AlphaCutoff);
+            ecs_remove(world, panel, Opacity);
+        } else if (pass == 3) {
+            ecs_delete(world, aperture);
+        }
+
+        box_render_gpu_stats_t stats = prepass_frames(world, 4);
+        test_int(stats.count.errors, 0);
+        unsigned char *img = prepass_load(world, "prepass_geometry.png", 64, 32);
+        const unsigned char *left = &img[(16 * 64 + 27) * 4];
+        const unsigned char *right = &img[(16 * 64 + 36) * 4];
+        test_assert(left[pass == 3 ? 1 : 0] > 240);
+        test_assert(left[pass == 3 ? 0 : 1] < 20);
+        test_assert(right[pass == 1 ? 0 : 1] > 240);
+        test_assert(right[pass == 1 ? 1 : 0] < 20);
+        stbi_image_free(img);
+    }
+
+    ecs_fini(world);
+}

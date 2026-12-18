@@ -214,7 +214,7 @@ static int32_t box_gpu_cull_pool_find(
     key.instances = b->instances;
     key.surface = b->surface;
     key.dormant = d->dormant;
-    key.flags[0] = b->cutout;
+    key.flags[0] = b->cutout | ((!casters && b->clip_only) << 1);
     key.flags[1] = b->wind;
     key.flags[2] = box_render_batch_ranged(b);
     key.flags[3] = b->shadow;

@@ -1331,6 +1331,7 @@
                     "occlusion_two_prepasses",
                     "equal_matches_unlit",
                     "cutout_prepass_holes",
+                    "geometric_and_alpha_cuts",
                     "blended_and_2d_after_prepass"
                 ]
             },

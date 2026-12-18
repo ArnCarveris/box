@@ -1566,6 +1566,7 @@ void box_draws_batch_record(
     out->blend = b->key.blend;
     out->back_face = b->key.back_face;
     out->cutout = b->key.cutout;
+    out->clip_only = b->key.clip_only && b->key.cutout;
     out->transmissive = b->key.transmissive;
     out->water = b->key.water;
     out->shadow = b->key.shadow;

@@ -10,6 +10,20 @@
 
 #ifdef BOX_RENDER_WGPU
 
+/** Depth state of a pipeline of the forward cache */
+typedef enum box_gpu_depth_mode_t {
+    BOX_GPU_DEPTH_GREATER,          /**< Forward, compare Greater, opaque draws write depth */
+    BOX_GPU_DEPTH_EQUAL,            /**< Forward after a depth prepass, compare Equal */
+    BOX_GPU_DEPTH_PREPASS,          /**< Depth prepass, no color target */
+    BOX_GPU_DEPTH_CLIP,
+    BOX_GPU_DEPTH_COUNT,            /**< Depth prepass counting the overdraw of a view */
+    BOX_GPU_DEPTH_MASK,             /**< Outline mask, compare Always without depth writes */
+    BOX_GPU_DEPTH_MASK_FRONT,       /**< Outline mask of what is in front, compare GreaterEqual
+                                     *   biased toward the camera, without depth writes */
+    BOX_GPU_DEPTH_PROBE             /**< Probe of transmissive draws in the forward pass,
+                                     *   compare Greater without depth or color writes */
+} box_gpu_depth_mode_t;
+
 /** Check whether a batch draws in the depth prepass of a lit view: an opaque mesh of a mesh
  * shader, plain or alpha tested. Its forward pipeline in such a view tests with Equal.
  *

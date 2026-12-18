@@ -80,19 +80,6 @@ static void box_gpu_blend_state(
     out->alpha = alpha;
 }
 
-/** Depth state of a pipeline of the forward cache */
-typedef enum box_gpu_depth_mode_t {
-    BOX_GPU_DEPTH_GREATER,          /**< Forward, compare Greater, opaque draws write depth */
-    BOX_GPU_DEPTH_EQUAL,            /**< Forward after a depth prepass, compare Equal */
-    BOX_GPU_DEPTH_PREPASS,          /**< Depth prepass, no color target */
-    BOX_GPU_DEPTH_COUNT,            /**< Depth prepass counting the overdraw of a view */
-    BOX_GPU_DEPTH_MASK,             /**< Outline mask, compare Always without depth writes */
-    BOX_GPU_DEPTH_MASK_FRONT,       /**< Outline mask of what is in front, compare GreaterEqual
-                                     *   biased toward the camera, without depth writes */
-    BOX_GPU_DEPTH_PROBE             /**< Probe of transmissive draws in the forward pass,
-                                     *   compare Greater without depth or color writes */
-} box_gpu_depth_mode_t;
-
 /** The state a forward, depth prepass or terrain bake pipeline is created for, with the
  * exclusions between its variants applied (box_gpu_forward_state). Distinct states are distinct
  * pipelines; box_gpu_forward_key packs it into the key of the forward cache. */
@@ -404,6 +391,12 @@ static void box_gpu_prepass_state(
     out->water = false;
     out->surface = false;
     out->wind = false;
+    if (count == WGPUTextureFormat_Undefined && out->cutout && b->clip_only &&
+        !out->terrain && !out->impostor)
+    {
+        out->depth = BOX_GPU_DEPTH_CLIP;
+    }
+
     out->cutout = count == WGPUTextureFormat_Undefined &&
         ((out->cutout && b->cutout) || (out->range && box_render_batch_ranged(b)));
     out->range = false;
@@ -448,6 +441,11 @@ static box_gpu_pipeline_t* box_gpu_prepass_create(
     if (s->pooled) {
         vertex = "vs_depth_pool";
         box_gpu_pool_vertex_layout(buffers);
+    }
+
+    if (s->depth == BOX_GPU_DEPTH_CLIP) {
+        vertex = s->pooled ? "vs_clip_pool" : "vs_clip";
+        entry = "fs_clip";
     }
 
     WGPUBlendState add = {
@@ -1080,8 +1078,10 @@ void box_gpu_draw_prewarm(
                     (WGPUStringView){ "vs_depth_pool", WGPU_STRLEN }, &use);
                 bool cutout = b.cutout;
                 bool range = (b.features & BOX_RENDER_FEATURE_DRAW_RANGE) != 0;
-                int32_t states = cutout || range ? 2 : 1;
+                bool clip = cutout && !(b.features & BOX_RENDER_FEATURE_IMPOSTORS);
+                int32_t states = clip ? 3 : cutout || range ? 2 : 1;
                 for (int32_t j = 0; j < states; j ++) {
+                    b.clip_only = j == 2;
                     b.cutout = cutout && j != 0;
                     b.range[1] = range && j != 0 ? 1.0f : 0.0f;
                     box_gpu_prepass_pipeline(gpu, &b, WGPUTextureFormat_Undefined);

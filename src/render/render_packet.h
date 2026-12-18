@@ -1187,6 +1187,7 @@ typedef struct box_render_batch_t {
                                  *   module of its MeshShader, the terrain shader for a tile */
     uint32_t blend;             /**< BlendMode of the pipeline, Opaque writes depth */
     uint32_t back_face;         /**< BackFaceMode of the pipeline, BackFaceCull culls */
+    bool clip_only;
     bool cutout;                /**< The pipeline alpha tests against the cutoff of the
                                  *   instances (AlphaCutoff), in the opaque pass after the
                                  *   plain opaque batches and in the shadow pass */

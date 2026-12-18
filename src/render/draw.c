@@ -855,8 +855,10 @@ static uint32_t box_draws_request(
     bool transmissive = water || material->transmission != NULL ||
         box_draws_distorted(world, e, BOX_RENDER_FEATURE_DISTORTION);
     uint32_t result = box_draws_shading_request(world, d, e);
-    key->request_cutout = shape->cuts || box_draws_scene_cutout(material->cutoff,
-        material->reveal, NULL, BOX_RENDER_FEATURE_ALPHA_CUTOUT);
+    bool alpha = box_draws_scene_cutout(material->cutoff, material->reveal, NULL,
+        BOX_RENDER_FEATURE_ALPHA_CUTOUT);
+    key->clip_only = shape->cuts && !alpha;
+    key->request_cutout = shape->cuts || alpha;
     key->request_blend = box_draws_scene_blend(ecs_get(world, e, BlendMode),
         fading ? 0.0f : box_draws_alpha(material), key->request_cutout, NULL,
         BOX_RENDER_FEATURE_BLEND_MODES);
@@ -1048,9 +1050,11 @@ static bool box_draws_blend_kept(
     uint32_t features = mesh ? BOX_RENDER_FEATURE_ALPHA_CUTOUT | BOX_RENDER_FEATURE_BLEND_MODES
         : key->features;
     const ShapeMesh *shape = mesh ? ecs_get(world, e, ShapeMesh) : NULL;
-    bool cutout = (shape && shape->cuts) || box_draws_scene_cutout(material->cutoff,
-        material->reveal, material->shape2d, features);
-    bool result = cutout == (mesh ? key->request_cutout : key->cutout) &&
+    bool alpha = box_draws_scene_cutout(material->cutoff, material->reveal,
+        material->shape2d, features);
+    bool cutout = (shape && shape->cuts) || alpha;
+    bool result = key->clip_only == (cutout && !alpha) &&
+        cutout == (mesh ? key->request_cutout : key->cutout) &&
         box_draws_scene_blend(ecs_get(world, e, BlendMode),
             fading ? 0.0f : box_draws_alpha(material), cutout, material->shape2d,
             features) == (mesh ? key->request_blend : key->blend);

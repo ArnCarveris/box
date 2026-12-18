@@ -1102,6 +1102,47 @@ fn cutout_vertex_data(v: VertexIn, d: VertexData) -> CutoutOut {
     return cutout_vertex(pooled_vertex(p, index));
 #endif
 }
+
+struct ClipOut {
+    @builtin(position) @invariant pos: vec4f,
+    @location(0) world: vec3f,
+    @location(1) @interpolate(flat) cut: u32,
+    @location(2) @interpolate(flat) range: u32,
+};
+
+fn clip_vertex(v: VertexIn) -> ClipOut {
+#ifdef BOX_SURFACES
+    let p = placed_wind(v, place(v));
+#else
+    let p = placed_wind(v, place_mesh(v));
+#endif
+    let cut = u32(transforms[slot_of(v.slot)].cell.w) >> 1u;
+    return ClipOut(p.pos, p.world.xyz, cut, vertex_range(v.slot));
+}
+
+#ifdef BOX_VERTEX_DATA
+@vertex fn vs_clip(v: VertexIn, d: VertexData) -> ClipOut {
+    vertex_data(d);
+#else
+@vertex fn vs_clip(v: VertexIn) -> ClipOut {
+#endif
+    return clip_vertex(v);
+}
+
+@vertex fn vs_clip_pool(p: PooledIn) -> ClipOut {
+    let index = pooled_index(p);
+#ifdef BOX_VERTEX_DATA
+    vertex_data(pooled_data(p, index));
+#endif
+    return clip_vertex(pooled_vertex(p, index));
+}
+
+@fragment fn fs_clip(f: ClipOut) {
+    range_discard(f.range, f.pos);
+    if (cut_discard(f.cut, cut_world(f.world, view.origin))) {
+        discard;
+    }
+}
 #else
 // The vertex of the depth prepass of a module without an alpha test: per vertex data is read
 // for a WindSway with pivots and for a Skin.

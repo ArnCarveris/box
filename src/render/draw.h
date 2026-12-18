@@ -194,6 +194,7 @@ typedef struct box_draw_key_t {
     uint32_t pipeline;      /**< Shader handle of the pipeline */
     uint32_t depth;         /**< Shader handle of the depth prepass of a mesh, 0 for 2D shapes */
     uint8_t blend;          /**< Resolved BlendMode, Opaque unless the shape blends */
+    bool clip_only;
     bool cutout;            /**< A 3D shape with AlphaCutoff, alpha tested */
     bool transmissive;      /**< A 3D shape that has or inherits Transmission or Distortion
                              *   its MeshShader has: blend is AlphaBlend, so it draws in the

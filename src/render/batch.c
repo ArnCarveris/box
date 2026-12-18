@@ -1671,14 +1671,18 @@ static void box_draws_fill_material(
 
         bool mesh = !box_draws_is_2d(b);
         const ShapeMesh *shape = mesh ? ecs_get(it->world, it->entities[i], ShapeMesh) : NULL;
-        bool cutout = (shape && shape->cuts) || box_draws_scene_cutout(material.cutoff,
+        bool test = box_draws_scene_cutout(material.cutoff,
             box_draws_at(reveals, reveal_step, i), material.shape2d,
             mesh ? BOX_RENDER_FEATURE_ALPHA_CUTOUT : b->key.features);
+        bool cutout = (shape && shape->cuts) || test;
+        bool clip_only = cutout && !test;
         uint8_t blend = box_draws_scene_blend(box_draws_at(modes, mode_step, i), alpha, cutout,
             material.shape2d, mesh ? BOX_RENDER_FEATURE_BLEND_MODES : b->key.features);
         uint8_t was_blend = mesh ? b->key.request_blend : b->key.blend;
         bool was_cutout = mesh ? b->key.request_cutout : b->key.cutout;
-        if (!b->key.transmissive && (blend != was_blend || cutout != was_cutout)) {
+        if (!b->key.transmissive && (blend != was_blend || cutout != was_cutout ||
+            clip_only != b->key.clip_only))
+        {
             box_draws_mark(it->world, d, it->entities[i], BOX_DRAW_ALL | BOX_DRAW_KEY);
         }
     }
