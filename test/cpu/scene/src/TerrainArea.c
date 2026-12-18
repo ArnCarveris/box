@@ -642,3 +642,48 @@ void TerrainArea_shared_graph_updates(void) {
     test_int(box_terrain_main_work(world).cpu_pending, 0);
     ecs_fini(world);
 }
+
+void TerrainArea_path_extremum_edits(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Position, {0, 10, 0});
+    ecs_add_id(world, camera, WorldFocus);
+    ecs_entity_t flat = ecs_new(world), biome = ecs_new(world), land = ecs_new(world);
+    ecs_set(world, flat, TexConstant, {0});
+    ecs_entity_t material = ecs_new(world);
+    ecs_set(world, material, TerrainMaterial, {.size = 2});
+    Biome *b = ecs_ensure(world, biome, Biome);
+    *ecs_vec_append_t(NULL, &b->layers, BiomeLayer) = (BiomeLayer){.material = material};
+    ecs_modified(world, biome, Biome);
+    ecs_set(world, land, Terrain, {.height = flat, .biome = biome, .tile_size = 8,
+        .resolution = 65, .levels = 1, .lod_distance = 16});
+    ecs_entity_t patch = ecs_new_w_pair(world, EcsChildOf, land);
+    Path3D *path = ecs_ensure(world, patch, Path3D);
+    path->start[0] = -1.8f;
+    for (int32_t i = 1; i <= 12; i ++) {
+        *ecs_vec_append_t(NULL, &path->segments, PathSegment3D) = (PathSegment3D){
+            .kind = PathLine, .end = {4 * i, 0, 0} };
+    }
+    ecs_modified(world, patch, Path3D);
+    ecs_set(world, patch, TerrainArea, {.width = 2, .opacity = 1, .biome = biome,
+        .falloff = 0.5f});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    path = ecs_get_mut(world, patch, Path3D);
+    path->start[0] = -2.45f;
+    ecs_modified(world, patch, Path3D);
+    ecs_progress(world, 0);
+    int32_t count = 0;
+    const double *r = box_terrain_area_dirty(world, land, &count);
+    test_int(count, 2);
+    const TerrainArea *area = ecs_get(world, patch, TerrainArea);
+    double reach = 0.5 * (area->width + area->falloff);
+    for (int32_t i = 0; i < count; i ++) {
+        test_assert(fabs(r[i * 4 + 2] - (4 + reach)) < 1e-4);
+    }
+    ecs_fini(world);
+}

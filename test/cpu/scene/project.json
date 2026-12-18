@@ -377,6 +377,7 @@
                     "opacity_node",
                     "stack_order",
                     "path_dirty_extent",
+                    "path_extremum_edits",
                     "dirty_rects",
                     "remove_with_queued_edits",
                     "idle_derives_nothing",

@@ -443,6 +443,18 @@ bool box_terrain_shape_distance(
         out->kind = closed ? ShapePolygon : ShapePolyline;
         out->x = n ? bounds[0] : 0.0;
         out->z = n ? bounds[1] : 0.0;
+        if (n && !closed) {
+            double x = t.position[0] - origin[0], z = t.position[2] - origin[2];
+            double span = fmax(bounds[2] - bounds[0], bounds[3] - bounds[1]);
+            if (x >= bounds[0] - span && x <= bounds[2] + span) {
+                out->x = x;
+            }
+
+            if (z >= bounds[1] - span && z <= bounds[3] + span) {
+                out->z = z;
+            }
+        }
+
         ecs_vec_init_t(NULL, &out->points, vec2, n);
         for (i = 0; i < n; i ++) {
             float *p = *ecs_vec_append_t(NULL, &out->points, vec2);
