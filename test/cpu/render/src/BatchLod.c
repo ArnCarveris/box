@@ -302,3 +302,28 @@ void BatchLod_projected_bevel(void) {
     ecs_fini(world);
     box_render_null_free(null);
 }
+
+void BatchLod_projected_facets(void) {
+    for (int32_t manual = 0; manual <= 1; manual ++) {
+        box_render_null_t *null;
+        ecs_world_t *world = lod_world_new(&null, manual ? 3 : 0);
+        ecs_entity_t e = 0;
+        for (int32_t i = 0; i < 64; i ++) {
+            e = ecs_new(world);
+            ecs_set(world, e, Position, {i, 0, 0});
+            ecs_set(world, e, IcoSphere, {.segments = 1, .radius = 0.25f});
+        }
+        lod_frame(world);
+        box_mesh_cache_t *cache = box_mesh_cache_of(world);
+        const box_render_batch_t *draw = lod_draw_of(world, null, e);
+        test_int(box_mesh_cache_get(cache, draw->mesh)->index_count, 80 * 3);
+        test_int(box_mesh_cache_get(cache, draw->lods[1])->index_count, (manual ? 80 : 20) * 3);
+        test_uint(draw->lods[2], draw->lods[1]);
+        test_uint(box_mesh_cache_lod(cache, draw->mesh, 1), draw->mesh);
+        if (!manual) {
+            test_assert(draw->lod_pixels > 0.0f && draw->lod_pixels <= 6.0f);
+        }
+        ecs_fini(world);
+        box_render_null_free(null);
+    }
+}

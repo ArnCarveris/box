@@ -647,9 +647,20 @@ uint32_t box_mesh_cache_lod(
     uint32_t handle,
     int32_t level)
 {
+    return box_mesh_cache_lod_for_view(cache, handle, level, false);
+}
+
+uint32_t box_mesh_cache_lod_for_view(
+    box_mesh_cache_t *cache,
+    uint32_t handle,
+    int32_t level,
+    bool projected)
+{
     uint32_t result = handle;
     box_mesh_entry_t *entry = box_mesh_cache_entry(cache, handle);
-    if (!entry || !entry->shape || !entry->value || level < 1) {
+    if (!entry || !entry->shape || !entry->value || level < 1 ||
+        (!projected && entry->shape->distance_lod && !entry->shape->distance_lod(entry->key)))
+    {
         goto done;
     }
 
@@ -659,7 +670,7 @@ uint32_t box_mesh_cache_lod(
         goto done;
     }
 
-    uint32_t previous = box_mesh_cache_lod(cache, handle, level - 1);
+    uint32_t previous = box_mesh_cache_lod_for_view(cache, handle, level - 1, projected);
     entry = box_mesh_cache_entry(cache, handle);
     const box_shape_t *shape = entry->shape;
     void *value = entry->value;

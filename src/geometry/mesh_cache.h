@@ -55,6 +55,7 @@ typedef struct box_shape_t {
                               *   of the host that have a Bevel, NULL for other shapes */
     bool authored_lods;
     float (*lod_limit)(const box_shape_key_t *key);
+    bool (*distance_lod)(const box_shape_key_t *key);
     bool (*has_lod)(const void *value);
     box_shape_value_copy_fn value_copy; /**< Deep copy of a value kept to generate its levels
                                          *   of detail from, NULL to copy its bytes */
@@ -268,6 +269,12 @@ uint32_t box_mesh_cache_lod(
     box_mesh_cache_t *cache,
     uint32_t handle,
     int32_t level);
+
+uint32_t box_mesh_cache_lod_for_view(
+    box_mesh_cache_t *cache,
+    uint32_t handle,
+    int32_t level,
+    bool projected);
 
 /** Get the key a cached mesh was generated from.
  *

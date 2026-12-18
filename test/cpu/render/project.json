@@ -506,6 +506,7 @@
                     "none_without_view_lod",
                     "projected_mesh_graph",
                     "projected_bevel",
+                    "projected_facets",
                     "cloth_levels",
                     "levels_of_view",
                     "box_not_reduced",

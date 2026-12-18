@@ -336,11 +336,7 @@ static void box_key_icosphere(
 {
     const IcoSphere *v = in->value;
     int32_t segments = v->segments < 0 ? 0 : (v->segments > 6 ? 6 : v->segments);
-    if (v->smooth) {
-        segments = segments > in->level ? segments - in->level : 0;
-    }
-
-    key->i[0] = segments;
+    key->i[0] = segments > in->level ? segments - in->level : 0;
     key->i[1] = v->smooth;
 }
 
@@ -594,6 +590,7 @@ typedef struct box_bevel_key_t {
 } box_bevel_key_t;
 
 #include "rounded_lod.inl"
+#include "faceted_lod.inl"
 
 /** Key of a box with rounded edges of one radius, as a RoundedBox and a uniform Bevel have.
  *
@@ -1328,6 +1325,9 @@ void box_geometry_shapes_init(
     bevel->lod_limit = box_rounded_lod_limit;
     box_mesh_cache_t *cache = box_mesh_cache_of(world);
     box_mesh_cache_shape(cache, ecs_id(RoundedBox))->lod_limit = box_rounded_lod_limit;
+    box_shape_t *ico = box_mesh_cache_shape(cache, ecs_id(IcoSphere));
+    ico->lod_limit = box_icosphere_lod_limit;
+    ico->distance_lod = box_round_distance_lod;
     box_bevel_round_variant(world, ecs_id(Cylinder), &box_bevel_cylinder_host,
         ECS_SIZEOF(Cylinder), ECS_SIZEOF(box_bevel_cylinder_t), box_scale_cylinder);
     box_bevel_round_variant(world, ecs_id(Cone), &box_bevel_cone_host,

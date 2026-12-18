@@ -102,6 +102,7 @@ void box_draws_lods(
     int32_t levels)
 {
     int32_t l;
+    bool projected = !levels;
     b->lod_pixels = 0;
     ecs_os_memset_n(b->lods, 0, uint32_t, BOX_LOD_LEVELS_MAX);
     if (!b->ready || b->key.blend != Opaque || !box_render_is_mesh(b->key.pipeline) ||
@@ -129,7 +130,7 @@ void box_draws_lods(
 
     b->lods[0] = b->key.mesh;
     for (l = 1; l < levels; l ++) {
-        uint32_t handle = box_mesh_cache_lod(cache, b->key.mesh, l);
+        uint32_t handle = box_mesh_cache_lod_for_view(cache, b->key.mesh, l, projected);
         bool sent = handle && box_draws_mesh_send(p, d, cache, handle);
         b->lods[l] = sent ? handle : b->lods[l - 1];
     }
