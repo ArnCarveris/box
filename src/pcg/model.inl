@@ -338,6 +338,7 @@ void box_pcg_model_import(ecs_world_t *w)
     ECS_COMPONENT_DEFINE(w, PcgGroundSamples);
     ecs_singleton_set(w, PcgGroundSamples, { 0 });
     ECS_COMPONENT_DEFINE(w, PcgOutput);
+    ecs_add_id(w, ecs_id(PcgOutput), EcsDontFragment);
     ECS_COMPONENT_DEFINE(w, PcgOccupied);
     ECS_TAG_DEFINE(w, PcgHidden);
     ECS_COMPONENT_DEFINE(w, PcgPlumbState);

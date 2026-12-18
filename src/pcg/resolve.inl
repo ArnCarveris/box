@@ -99,9 +99,8 @@ static void pcg_prune(ecs_world_t *w, const pcg_changes_t *s)
     ecs_vec_init_t(NULL, &remove, ecs_entity_t, 0);
     ecs_iter_t it = ecs_each(w, PcgOutput);
     while (ecs_each_next(&it)) {
-        const PcgOutput *out = ecs_field(&it, PcgOutput, 0);
         for (int i = 0; i < it.count; i++) {
-            const PcgOutput *o = &out[i];
+            const PcgOutput *o = ecs_field_at(&it, PcgOutput, 0, i);
             if (o->frame == frame || (o->producer == ecs_id(PcgLink) &&
                 ecs_map_get(&s->kept_links, it.entities[i]))) {
                 continue;
