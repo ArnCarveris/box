@@ -130,36 +130,22 @@ fn impostor_surface(f: ImpostorOut) -> ImpostorSurface {
     return o;
 }
 
-// The coverage of a card at a fragment, as impostor_surface blends it, from the depth and the
-// alpha of its views alone. The views left are not read once the coverage is on one side of
-// IMPOSTOR_CUTOFF whatever they hold: the result is exact only as far as that side.
+fn impostor_view_coverage(frames: u32, packed: u32, plane: vec2f, shift: vec2f, lod: f32) -> f32 {
+    let cell = impostor_unpack(packed);
+    let depth = textureSampleLevel(orm_map, material_sampler, impostor_uv(frames, cell, plane), lod).r;
+    let a = plane + shift * (1.0 - 2.0 * depth);
+    let alpha = textureSampleLevel(albedo_map, material_sampler, impostor_uv(frames, cell, a), lod).a;
+    return select(0.0, alpha, all(abs(a) <= vec2f(1.0)));
+}
+
 fn impostor_coverage(f: ImpostorOut) -> f32 {
     let frames = f.cells.w & 0xFFFFu;
     let res = f32(textureDimensions(albedo_map).x) / f32(frames);
     let lod = impostor_lod(f.plane01.xy, res);
-    let shifts = array<vec2f, 3>(f.shift01.xy, f.shift01.zw, f.shift2);
-    var planes = array<vec2f, 3>(f.plane01.xy, f.plane01.zw, f.plane2);
-    var alpha = 0.0;
-    var left = max(f.weights.x, 0.0) + max(f.weights.y, 0.0) + max(f.weights.z, 0.0);
-    for (var k = 0u; k < 3u; k++) {
-        let w = f.weights[k];
-        if (w <= 0.0) {
-            continue;
-        }
-        if (alpha >= IMPOSTOR_CUTOFF || alpha + left < IMPOSTOR_CUTOFF) {
-            break;
-        }
-        left -= w;
-        let cell = impostor_unpack(f.cells[k]);
-        let first = textureSampleLevel(orm_map, material_sampler,
-            impostor_uv(frames, cell, planes[k]), lod).r;
-        let a = planes[k] + shifts[k] * (1.0 - 2.0 * first);
-        if (all(abs(a) <= vec2f(1.0))) {
-            alpha += textureSampleLevel(albedo_map, material_sampler,
-                impostor_uv(frames, cell, a), lod).a * w;
-        }
-    }
-    return alpha;
+    let x = impostor_view_coverage(frames, f.cells.x, f.plane01.xy, f.shift01.xy, lod);
+    let y = impostor_view_coverage(frames, f.cells.y, f.plane01.zw, f.shift01.zw, lod);
+    let z = impostor_view_coverage(frames, f.cells.z, f.plane2, f.shift2, lod);
+    return x * f.weights.x + y * f.weights.y + z * f.weights.z;
 }
 
 // The world position of the surface of a card at a fragment.
