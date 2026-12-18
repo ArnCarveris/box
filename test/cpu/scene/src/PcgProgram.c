@@ -235,6 +235,34 @@ void PcgProgram_group_scatter_mask(void) {
     ecs_fini(world);
 }
 
+void PcgProgram_scatter_reach(void) {
+    ecs_entity_t area;
+    box_pcg_gpu_t p;
+    ecs_world_t *world = pp_world("PlGroves", &area, &p);
+    box_pcg_gpu_fini(&p);
+    test_int(ecs_script_run(world, "small",
+        "using box.world\n"
+        "PlGroves { local { pcg.Scatter: {spacing: 2, density: 1, emit: PlFern} } }", NULL), 0);
+    ecs_progress(world, 0);
+    box_pcg_gpu_init(&p);
+    test_assert(box_pcg_area_gpu_compile(world, area, &p));
+    test_int(ecs_vec_count(&p.roots), 2);
+    int nested = 0;
+    for (int i = 0; i < 2; i ++) {
+        const box_pcg_root_t *r = ecs_vec_get_t(&p.roots, box_pcg_root_t, i);
+        if (r->reach[2][0]) {
+            test_flt(r->reach[2][0], 8);
+            test_flt(r->reach[0][0], 11);
+            nested ++;
+        } else {
+            test_flt(r->reach[0][0], 0);
+        }
+    }
+    test_int(nested, 1);
+    box_pcg_gpu_fini(&p);
+    ecs_fini(world);
+}
+
 void PcgProgram_finer_reader_demoted(void) {
     ecs_entity_t area;
     box_pcg_gpu_t p;

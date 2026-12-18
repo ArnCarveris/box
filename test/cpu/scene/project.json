@@ -105,6 +105,7 @@
                     "nested_clusters",
                     "strata_and_imports",
                     "group_scatter_mask",
+                    "scatter_reach",
                     "finer_reader_demoted",
                     "unsupported",
                     "conditions"

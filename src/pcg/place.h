@@ -223,10 +223,6 @@ typedef struct box_pcg_id_t {
     uint32_t hi;               /**< High word */
 } box_pcg_id_t;
 
-typedef struct box_pcg_masks_t {
-    uint64_t all, grouped;
-} box_pcg_masks_t;
-
 /** A root scatter of a program: its lattice in fixed point, for the work ranges of jobs */
 typedef struct box_pcg_root_t {
     int32_t node;              /**< Node of the scatter */
@@ -235,7 +231,13 @@ typedef struct box_pcg_root_t {
     int32_t margin;            /**< Offset of the range in its cell */
     double bounds[4];          /**< Bounds of the region in the frame of the terrain, meters */
     bool region;               /**< Runs on each region of the layout that reaches it */
+    double reach[BOX_PCG_CLASSES][BOX_PCG_STRATA];
 } box_pcg_root_t;
+
+typedef struct box_pcg_masks_t {
+    uint64_t all, grouped;
+    box_pcg_root_t *root;
+} box_pcg_masks_t;
 
 /** A prefab item of a place node of a program */
 typedef struct box_pcg_item_t {

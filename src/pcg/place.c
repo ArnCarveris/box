@@ -1216,13 +1216,12 @@ static void box_pcg_work_add(
     const box_pcg_root_t *roots = ecs_vec_first_t(&g->roots, box_pcg_root_t);
     const box_pcg_scatter_t *scatters = ecs_vec_first_t(&p->scatters, box_pcg_scatter_t);
     uint64_t bit = BOX_PCG_MASK_BIT(t->c, s);
-    double ext = g->need[t->c][s] + g->reach[t->c];
+    double margin = g->need[t->c][s];
     int32_t i, k;
     if (mode == BOX_PCG_PASS_PRE) {
-        ext += g->reach[t->c] + g->group_reach;
+        margin += g->reach[t->c] + g->group_reach;
     }
 
-    double tr[4] = { t->rect[0] - ext, t->rect[1] - ext, t->rect[2] + ext, t->rect[3] + ext };
     for (i = 0; i < ecs_vec_count(&g->roots); i ++) {
         const box_pcg_root_t *root = &roots[i];
         const uint32_t *n = box_pcg_gpu_node(g, root->node);
@@ -1233,6 +1232,8 @@ static void box_pcg_work_add(
             continue;
         }
 
+        double ext = margin + root->reach[t->c][s];
+        double tr[4] = { t->rect[0] - ext, t->rect[1] - ext, t->rect[2] + ext, t->rect[3] + ext };
         for (k = 0; k < (root->region ? ecs_vec_count(&p->scatters) : 1); k ++) {
             double b[4];
             ecs_os_memcpy_n(b, root->bounds, double, 4);

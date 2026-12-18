@@ -790,7 +790,7 @@ static void box_pcg_walk_node(
     box_pcg_masks_t *mask)
 {
     uint32_t *n = box_pcg_node_at(b, node);
-    box_pcg_masks_t below = {0};
+    box_pcg_masks_t below = { .root = mask->root };
     uint32_t op = n[BOX_PCG_N_OP];
     int32_t k;
     if (n[BOX_PCG_N_FLAGS] & BOX_PCG_NODE_BROKEN) {
@@ -813,6 +813,8 @@ static void box_pcg_walk_node(
             b->out->demoted ++;
         } else if (pass == 1) {
             below.all = BOX_PCG_MASK_BIT(c, s);
+            double *reach = &below.root->reach[c][s];
+            *reach = w.reach > *reach ? w.reach : *reach;
             b->out->reach[c] = w.reach > b->out->reach[c] ? w.reach : b->out->reach[c];
             b->rings[c] = w.range > b->rings[c] ? w.range : b->rings[c];
             b->unranged[c] |= w.range <= 0;
@@ -883,10 +885,10 @@ static void box_pcg_walk_roots(
     box_pcg_build_t *b,
     int32_t pass)
 {
-    const box_pcg_root_t *roots = ecs_vec_first_t(&b->out->roots, box_pcg_root_t);
+    box_pcg_root_t *roots = ecs_vec_first_t(&b->out->roots, box_pcg_root_t);
     int32_t i;
     for (i = 0; i < ecs_vec_count(&b->out->roots); i ++) {
-        box_pcg_masks_t mask = {0};
+        box_pcg_masks_t mask = { .root = &roots[i] };
         box_pcg_walk_node(b, roots[i].node, (box_pcg_walk_t){ .depth = 1 }, pass, &mask);
     }
 }
