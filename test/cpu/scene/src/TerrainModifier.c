@@ -811,3 +811,55 @@ void TerrainModifier_river_straight_spans(void) {
     test_assert(faces <= 120);
     ecs_fini(world);
 }
+
+void TerrainModifier_level_path_target(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
+    ecs_entity_t focus = ecs_new(world);
+    ecs_set(world, focus, Position, {0, 10, 0});
+    ecs_add_id(world, focus, WorldFocus);
+    ecs_entity_t flat = ecs_new(world);
+    ecs_set(world, flat, TexConstant, {0});
+    ecs_entity_t land = ecs_new(world);
+    ecs_set(world, land, Terrain, {.height = flat, .tile_size = 16, .resolution = 33,
+        .levels = 1, .lod_distance = 32, .budget = 64});
+    ecs_entity_t road = ecs_new_w_pair(world, EcsChildOf, land);
+    Path3D *path = ecs_ensure(world, road, Path3D);
+    path->start[0] = -8;
+    path->start[1] = 1;
+    *ecs_vec_append_t(NULL, &path->segments, PathSegment3D) = (PathSegment3D){
+        .kind = PathLine, .end = {8, 1, 0} };
+    ecs_modified(world, road, Path3D);
+    ecs_set(world, road, TerrainModifier, {.op = ModifierFlatten, .target = TargetPath,
+        .width = 4, .strength = 1, .height = 0.25f});
+    for (int k = 0; k < 3; k ++) {
+        path = ecs_get_mut(world, road, Path3D);
+        ecs_vec_get_t(&path->segments, PathSegment3D, 0)->end[1] = k == 1 ? 2 : 1;
+        ecs_modified(world, road, Path3D);
+        ecs_progress(world, 0);
+        ecs_progress(world, 0);
+        ecs_iter_t it = ecs_each(world, TerrainModifiersNode);
+        int found = 0;
+        while (ecs_each_next(&it)) {
+            const TerrainModifiersNode *nodes = ecs_field(&it, TerrainModifiersNode, 0);
+            for (int i = 0; i < it.count; i ++) {
+                const box_terrain_step_word_t *step = ecs_vec_first(&nodes[i].steps);
+                test_assert(step != NULL);
+                if (k != 1) {
+                    test_uint(step->v[3], 0);
+                    float value;
+                    ecs_os_memcpy(&value, &step[1].v[1], ECS_SIZEOF(float));
+                    test_flt(value, 1.25f);
+                } else {
+                    found += step->v[3] != 0;
+                }
+                found += k != 1;
+            }
+        }
+        test_assert(found > 0);
+    }
+    ecs_fini(world);
+}

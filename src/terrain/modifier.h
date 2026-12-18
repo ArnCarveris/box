@@ -216,6 +216,7 @@ typedef struct box_terrain_anchor_t {
 typedef struct box_terrain_modifier_t {
     ecs_entity_t below;
     bool local_edit;
+    bool level_profile;
     ecs_entity_t entity;    /**< The TerrainModifier entity */
     TerrainModifier value;  /**< Its TerrainModifier as last measured, without owned members */
     TexAreaDistance distance; /**< Its shape in the frame of the terrain, points owned */

@@ -195,9 +195,14 @@ static bool box_terrain_step_pack(
         bank = box_terrain_chain_bank(m);
         flags |= m->anchor && v->target == TargetGround ? BOX_TERRAIN_STEP_ANCHOR : 0u;
         if (v->target == TargetPath || v->target == TargetPathGround) {
-            float width = isfinite(v->width) && v->width > 0.0f ? v->width : 0.0f;
-            flags |= BOX_TERRAIN_STEP_PATH;
-            blend = fmaxf(0.5f * width, 1.0f);
+            if (m->level_profile) {
+                const vec3 *points = ecs_vec_first(&m->profile);
+                value = points[0][2];
+            } else {
+                float width = isfinite(v->width) && v->width > 0.0f ? v->width : 0.0f;
+                flags |= BOX_TERRAIN_STEP_PATH;
+                blend = fmaxf(0.5f * width, 1.0f);
+            }
         }
 
         break;

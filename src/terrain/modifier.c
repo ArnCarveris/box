@@ -394,6 +394,7 @@ static void box_terrain_profile_targets(
         }
     }
 
+    m->level_profile = count >= 2;
     for (i = 0; i < count; i ++) {
         double sum = 0.0, weight = 0.0, sigma = smooth / 3.0;
         for (k = 0; k < count && sigma > 0.0; k ++) {
@@ -405,6 +406,7 @@ static void box_terrain_profile_targets(
         }
 
         points[i][2] = (float)((weight > 0.0 ? sum / weight : raw[i]) + v->height);
+        m->level_profile &= points[i][2] == points[0][2];
     }
 
     ecs_os_free(len);
