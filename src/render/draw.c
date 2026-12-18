@@ -945,7 +945,7 @@ bool box_draws_key(
         !ecs_get_target_for_id(world, e, EcsChildOf, NoShadow);
     key->fixture = key->shadow && (ecs_has_id(world, e, LightFixture) ||
         ecs_get_target_for_id(world, e, EcsChildOf, LightFixture) != 0);
-    key->owner = box_portal_owner(world, e);
+    key->owner = box_space_owner(world, e);
     key->wind = !shape2d && (key->features & BOX_RENDER_FEATURE_WIND) &&
         ecs_get(world, e, WindSway) != NULL;
     key->skin = !shape2d && kind == (float)BOX_SKIN_SURFACE;

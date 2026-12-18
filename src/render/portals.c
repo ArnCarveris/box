@@ -99,8 +99,8 @@ static void box_render_portals_status(
 {
     const PortalStatus *last = ecs_get(world, view, PortalStatus);
     PortalStatus status = {
-        .space = ecs_vec_get_t(&index->spaces, box_portal_space_t, vis->root)->entity,
-        .current_space = ecs_vec_get_t(&index->spaces, box_portal_space_t, current)->entity,
+        .space = ecs_vec_get_t(&index->space->spaces, box_space_t, vis->root)->entity,
+        .current_space = ecs_vec_get_t(&index->space->spaces, box_space_t, current)->entity,
         .spaces = box_render_portals_spaces(vis),
         .entries = ecs_vec_count(&vis->entries),
         .portals_tested = vis->tested,
@@ -157,7 +157,7 @@ static void box_render_portals_tree(
     const box_portal_vis_t *vis)
 {
     const box_portal_entry_t *entries = ecs_vec_first_t(&vis->entries, box_portal_entry_t);
-    const box_portal_space_t *spaces = ecs_vec_first_t(&index->spaces, box_portal_space_t);
+    const box_space_t *spaces = ecs_vec_first_t(&index->space->spaces, box_space_t);
     const box_portal_portal_t *portals = ecs_vec_first_t(&index->portals, box_portal_portal_t);
     const PortalTree *current = ecs_get(world, view, PortalTree);
     PortalTree tree;
@@ -238,7 +238,7 @@ void box_render_portals_capture(
     v->mark_count = 0;
     v->region_count = 0;
     v->sealed = false;
-    if (!index || v->camera_data.ortho || !box_portal_index_has(index, v->scene)) {
+    if (!index || v->camera_data.ortho || !box_space_index_has(index->space, v->scene)) {
         goto done;
     }
 
@@ -292,7 +292,7 @@ void box_render_portals(
         v->sealed = false;
         v->portal_debug_count = 0;
         v->portal_pose_count = 0;
-        if (!view || c->ortho || !box_portal_index_has(index, v->scene) ||
+        if (!view || c->ortho || !box_space_index_has(index->space, v->scene) ||
             !box_render_portals_wanted(view))
         {
             if (v->view && ecs_is_alive(world, v->view)) {
@@ -323,8 +323,8 @@ void box_render_portals(
             box_portal_frozen_placed(index, kept, &camera, &vis);
             vec3 eye;
             box_render_portals_eye(p, v, eye);
-            current = box_portal_index_space_kept(index, v->scene, eye,
-                box_portal_space_carried(world, index, v->camera));
+            current = box_space_index_kept(index->space, v->scene, eye,
+                box_space_carried(world, index->space, v->camera));
         } else {
             box_render_portals_camera(p, v, aspect, &camera);
             box_portal_camera_space(world, index, v->camera, &camera);
@@ -370,6 +370,6 @@ void box_render_portals_owners(
 
     for (i = 0; i < count; i ++) {
         box_render_batch_t *b = ecs_vec_get_t(&p->batches, box_render_batch_t, i);
-        b->space = index ? box_portal_owner_code(index, b->owner) : 0;
+        b->space = index ? box_space_owner_code(index->space, b->owner) : 0;
     }
 }

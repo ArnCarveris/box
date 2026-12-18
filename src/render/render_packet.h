@@ -1217,8 +1217,8 @@ typedef struct box_render_batch_t {
                                  *   out of the tile of a light inside their world bounds. Only
                                  *   set with shadow */
     ecs_entity_t owner;         /**< Space or portal that owns the instances, 0 for the outdoors
-                                 *   (box_portal_owner) */
-    uint32_t space;             /**< Owner code of the instances (box_portal_owner_code), 0 for
+                                 *   (box_space_owner) */
+    uint32_t space;             /**< Owner code of the instances (box_space_owner_code), 0 for
                                  *   instances every portal block sees: the cull draws them only
                                  *   where the portal traversal of a view sees one of its
                                  *   spaces */

@@ -117,6 +117,7 @@ static ab_ship_t ab_ship(
 
     test_int(ecs_script_run(world, "ship",
         "using box.transform\n"
+        "using box.space\n"
         "using box.portal\n"
         "ship {\n"
         "  DynamicTransform\n"

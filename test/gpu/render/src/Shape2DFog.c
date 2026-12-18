@@ -126,6 +126,7 @@ static ecs_world_t* s2f_world(
     // The outline of the room is in absolute coordinates, so it is written out at the scene
     char *script = flecs_asprintf(
         "using box.transform\n"
+        "using box.space\n"
         "using box.portal\n"
         "room {\n"
         "  Position: {0, -5, 0}\n"

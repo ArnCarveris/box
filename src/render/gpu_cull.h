@@ -806,7 +806,7 @@ bool box_gpu_cull_capture_draws(
  * @param b The batch
  * @param scene Scene of the captures
  * @param space Index of the space of the grid, whose owner code or the outdoors' the batch must
- * belong to (box_portal_owner_admits): the room sees the outdoors through its doors, never a
+ * belong to (box_space_owner_admits): the room sees the outdoors through its doors, never a
  * space at its own place. -1 for any
  * @return Whether the batch has opaque meshes of the scene that a mover carries, and the
  * backend has its mesh and storage instance buffer

@@ -902,7 +902,7 @@ static bool box_reflect_carried(
 {
     WorldTransform local;
     box_render_reflection_probe_t was = probe->local;
-    ecs_entity_t mover = box_portal_mover_of(world, probe->entity);
+    ecs_entity_t mover = box_space_mover_of(world, probe->entity);
     mat4 relative;
     bool result = mover && box_bake_relative(world, probe->entity, mover, relative);
     if (result) {

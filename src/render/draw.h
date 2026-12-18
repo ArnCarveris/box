@@ -220,7 +220,7 @@ typedef struct box_draw_key_t {
     bool fixture;           /**< The shapes or a ChildOf ancestor have LightFixture: they cast
                              *   no shadow into the tile of a light inside their world bounds.
                              *   Only set with shadow */
-    ecs_entity_t owner;     /**< Space or portal that owns the 3D shapes (box_portal_owner), 0
+    ecs_entity_t owner;     /**< Space or portal that owns the 3D shapes (box_space_owner), 0
                              *   for the outdoors: the views that cull by portals draw them only
                              *   where they see it */
     bool surface;           /**< The shapes have a parametric surface: the batch has the

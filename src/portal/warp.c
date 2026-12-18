@@ -224,7 +224,7 @@ void box_portal_warp_body(
     const box_portal_portal_t *p = ecs_vec_get_t(&index->portals, box_portal_portal_t, portal);
     const box_portal_portal_t *far = ecs_vec_get_t(&index->portals, box_portal_portal_t,
         p->link);
-    ecs_entity_t space = ecs_vec_get_t(&index->spaces, box_portal_space_t, far->front)->entity;
+    ecs_entity_t space = ecs_vec_get_t(&index->space->spaces, box_space_t, far->front)->entity;
     WorldTransform buf;
     WorldTransform placed;
     const WorldTransform *transform = box_transform_world(world, e, &buf);

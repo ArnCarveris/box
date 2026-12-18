@@ -16,6 +16,7 @@ using box.material
 using box.controllers
 using box.texture
 using box.light
+using box.space
 using box.portal
 
 // A second cargo ship, after the freighter of Far Cry (Zol Teretnjak): 111 m by 22 m, a forecastle
@@ -155,7 +156,7 @@ template CargoShip {
   }
 
   helm_wheel {
-    (box.portal.InSpace, bridge.wheelhouse)
+    (box.space.InSpace, bridge.wheelhouse)
     Position: {0, 11.7, -18.03}
     Rotation: {0, 0, 0}
     DynamicTransform
@@ -169,7 +170,7 @@ template CargoShip {
   }
 
   helm_lever {
-    (box.portal.InSpace, bridge.wheelhouse)
+    (box.space.InSpace, bridge.wheelhouse)
     Position: {0.55, 11.6, -17.8}
     Rotation: {0, 0, 0}
     DynamicTransform

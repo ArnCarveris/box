@@ -75,7 +75,7 @@ void box_render_portal_lights_begin(
  * @param scene Scene of the light
  * @param center Position of the light, relative to the render origin
  * @param range Range of the light in world units
- * @param owner Space or portal that owns the light (box_portal_owner), 0 for the outdoors
+ * @param owner Space or portal that owns the light (box_space_owner), 0 for the outdoors
  * @return Whether it may light what the view sees: true when the view walked no spaces of the
  * scene of the light
  */

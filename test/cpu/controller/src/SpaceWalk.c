@@ -13,6 +13,7 @@
 #define AW_ROOMS \
     "using box.transform\n" \
     "using box.geometry\n" \
+    "using box.space\n" \
     "using box.portal\n" \
     "west { VisSpace: {shape: [{-4, -4}, {0, -4}, {0, 4}, {-4, 4}], height: 3} }\n" \
     "east { VisSpace: {shape: [{0, -4}, {4, -4}, {4, 4}, {0, 4}], height: 3} }\n" \

@@ -162,7 +162,7 @@ void box_portal_light_lit(
  * @param index The index
  * @param apertures The openings of its portals (box_portal_apertures)
  * @param light The light, whose space is not used
- * @param owner Code of the spaces that own it (box_portal_owner_code)
+ * @param owner Code of the spaces that own it (box_space_owner_code)
  * @param seen Per space of the index, whether it is seen
  * @return Whether it lights a seen space: true for an owner the index does not know
  */

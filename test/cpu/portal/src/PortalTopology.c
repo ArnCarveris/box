@@ -19,6 +19,7 @@
 /** The rooms of the tests */
 static const char *topology_test_rooms =
     "using box.transform\n"
+    "using box.space\n"
     "using box.portal\n"
     "twin {\n"
     "  a { VisSpace: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3} }\n"
@@ -156,14 +157,14 @@ void PortalTopology_space_at_tree(void) {
     box_portal_camera_t camera;
     box_portal_vis_t vis;
 
-    test_int(index->tree.leaves, ecs_vec_count(&index->boxes));
-    test_int(ecs_vec_count(&index->carried), 0);
-    test_int(box_portal_index_space_at(index, 0, (vec3){105, 1, 5}), far);
-    test_int(box_portal_index_space_at(index, 0, (vec3){0, 1, 5}), a < b ? a : b);
-    test_int(box_portal_index_space_at(index, 0, (vec3){50, 1, 5}), 0);
-    test_int(box_portal_index_space_at(index, 0, (vec3){0, 4, 5}), 0);
-    test_int(box_portal_index_space_kept(index, 0, (vec3){0, 1, 5}, b), b);
-    test_int(box_portal_index_space_kept(index, 0, (vec3){105, 1, 5}, b), far);
+    test_int(index->space->tree.leaves, ecs_vec_count(&index->space->boxes));
+    test_int(ecs_vec_count(&index->space->carried), 0);
+    test_int(box_space_index_at(index->space, 0, (vec3){105, 1, 5}), far);
+    test_int(box_space_index_at(index->space, 0, (vec3){0, 1, 5}), a < b ? a : b);
+    test_int(box_space_index_at(index->space, 0, (vec3){50, 1, 5}), 0);
+    test_int(box_space_index_at(index->space, 0, (vec3){0, 4, 5}), 0);
+    test_int(box_space_index_kept(index->space, 0, (vec3){0, 1, 5}, b), b);
+    test_int(box_space_index_kept(index->space, 0, (vec3){105, 1, 5}, b), far);
 
     // A camera that carries b starts its traversal in b
     box_portal_vis_init(&vis);
@@ -182,26 +183,27 @@ void PortalTopology_codes_stay(void) {
     ecs_entity_t a = ecs_lookup(world, "twin.a");
     ecs_entity_t b = ecs_lookup(world, "twin.b");
     ecs_entity_t far = ecs_lookup(world, "twin.far");
-    uint32_t code_a = box_portal_owner_code(index, a);
-    uint32_t code_b = box_portal_owner_code(index, b);
-    uint32_t code_far = box_portal_owner_code(index, far);
+    uint32_t code_a = box_space_owner_code(index->space, a);
+    uint32_t code_b = box_space_owner_code(index->space, b);
+    uint32_t code_far = box_space_owner_code(index->space, far);
 
-    test_assert(code_a > BOX_PORTAL_OWNER_OUTDOORS);
-    test_assert(code_b > BOX_PORTAL_OWNER_OUTDOORS);
-    test_assert(code_far > BOX_PORTAL_OWNER_OUTDOORS);
+    test_assert(code_a > BOX_SPACE_OWNER_OUTDOORS);
+    test_assert(code_b > BOX_SPACE_OWNER_OUTDOORS);
+    test_assert(code_far > BOX_SPACE_OWNER_OUTDOORS);
 
     ecs_delete(world, ecs_lookup(world, "twin.gate"));
     ecs_delete(world, a);
     ecs_progress(world, 0.1f);
     index = box_portal_index(world);
 
-    test_int(box_portal_owner_code(index, b), code_b);
-    test_int(box_portal_owner_code(index, far), code_far);
-    test_int(box_portal_index_space_at(index, 0, (vec3){0, 1, 5}), (int32_t)code_b - 1);
-    test_bool(box_portal_index_has(index, 0), true);
+    test_int(box_space_owner_code(index->space, b), code_b);
+    test_int(box_space_owner_code(index->space, far), code_far);
+    test_int(box_space_index_at(index->space, 0, (vec3){0, 1, 5}), (int32_t)code_b - 1);
+    test_bool(box_space_index_has(index->space, 0), true);
 
     // A new space takes the slot a left
     test_int(ecs_script_run(world, "topology_c",
+        "using box.space\n"
         "using box.portal\n"
         "twin {\n"
         "  c { VisSpace: {shape: [{200, 0}, {210, 0}, {210, 10}, {200, 10}], height: 3} }\n"
@@ -212,9 +214,9 @@ void PortalTopology_codes_stay(void) {
     ecs_progress(world, 0.1f);
     index = box_portal_index(world);
 
-    test_int(box_portal_owner_code(index, c), code_a);
-    test_int(box_portal_owner_code(index, b), code_b);
-    test_int(box_portal_owner_code(index, far), code_far);
+    test_int(box_space_owner_code(index->space, c), code_a);
+    test_int(box_space_owner_code(index->space, b), code_b);
+    test_int(box_space_owner_code(index->space, far), code_far);
 
     ecs_fini(world);
 }

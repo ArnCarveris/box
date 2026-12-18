@@ -61,7 +61,7 @@ void box_pick_space_begin(
     out->space = -1;
     glm_vec3_copy(ECS_CONST_CAST(float*, ray->origin), out->start);
 
-    if (!index || ray->ortho || !box_portal_index_has(index, ray->scene)) {
+    if (!index || ray->ortho || !box_space_index_has(index->space, ray->scene)) {
         goto done;
     }
 
@@ -76,10 +76,10 @@ void box_pick_space_begin(
     }
 
     out->index = index;
-    out->space = box_portal_space_carried(world, index, ray->from);
+    out->space = box_space_carried(world, index->space, ray->from);
 
     if (out->space < 0) {
-        out->space = box_portal_index_space_at(index, ray->scene, out->start);
+        out->space = box_space_index_at(index->space, ray->scene, out->start);
     }
 
 done:
@@ -98,13 +98,13 @@ bool box_pick_space_admits(
     if (space->index) {
         vec3 point;
         int32_t at;
-        uint32_t owner = box_portal_owner_code(space->index, box_portal_owner(world, e));
+        uint32_t owner = box_space_owner_code(space->index->space, box_space_owner(world, e));
 
         glm_vec3_scale(ECS_CONST_CAST(float*, ray->dir), t, point);
         glm_vec3_add(point, ECS_CONST_CAST(float*, ray->origin), point);
         at = box_portal_index_space_walk(space->index, ray->scene, space->start, point,
             space->space);
-        result = box_portal_owner_admits(owner, at);
+        result = box_space_owner_admits(owner, at);
     }
 
     return result;

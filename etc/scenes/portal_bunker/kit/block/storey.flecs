@@ -1,6 +1,7 @@
 using flecs.script
 using flecs.script.math
 using box.transform
+using box.space
 using box.portal
 
 // An opening of a storey: the kit opening it names

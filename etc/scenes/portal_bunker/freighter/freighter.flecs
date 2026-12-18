@@ -159,7 +159,7 @@ template Freighter {
   ship_bridge { interior {} }
 
   helm_wheel {
-    (box.portal.InSpace, ship_bridge.interior)
+    (box.space.InSpace, ship_bridge.interior)
     Position: {55, 9.2, 1.82}
     Rotation: {0, 0, 0}
     DynamicTransform
@@ -173,7 +173,7 @@ template Freighter {
   }
 
   helm_lever {
-    (box.portal.InSpace, ship_bridge.interior)
+    (box.space.InSpace, ship_bridge.interior)
     Position: {55.55, 9.1, 2.05}
     Rotation: {0, 0, 0}
     DynamicTransform

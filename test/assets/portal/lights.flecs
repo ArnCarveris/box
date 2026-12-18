@@ -16,6 +16,7 @@ include door
 using box.transform
 using box.geometry
 using box.light
+using box.space
 using box.portal
 
 lit {

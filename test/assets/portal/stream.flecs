@@ -15,6 +15,7 @@ include door
 
 using box.transform
 using box.geometry
+using box.space
 using box.portal
 
 prefab VaultContent {

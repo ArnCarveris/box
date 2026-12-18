@@ -70,7 +70,7 @@ static ecs_entity_t portal_mover_space_at(
 
     glm_mat4_mulv3(m, (vec3){x, y, z}, 1.0f, p);
 
-    return box_portal_space_at(world, 0, p);
+    return box_space_at(world, 0, p);
 }
 
 void PortalMover_space_at_turned(void) {
@@ -88,7 +88,7 @@ void PortalMover_space_at_turned(void) {
     test_assert(portal_mover_space_at(world, m, 47, 1.5f, 7) == 0);
     test_assert(portal_mover_space_at(world, m, 0, 1.5f, -0.3f) == 0);
     test_assert(portal_mover_space_at(world, m, -5.3f, 1.5f, 5) == 0);
-    test_assert(box_portal_space_at(world, 0, (vec3){0, 1.5f, 5}) == 0);
+    test_assert(box_space_at(world, 0, (vec3){0, 1.5f, 5}) == 0);
 
     ecs_fini(world);
 }
@@ -97,18 +97,18 @@ void PortalMover_space_at_follows_moves(void) {
     ecs_world_t *world = portal_mover_world();
     ecs_entity_t store = ecs_lookup(world, "rooms.store");
     mat4 m;
-    int32_t placements = box_portal_index(world)->placements;
+    int32_t placements = box_portal_index(world)->space->placements;
 
     portal_mover_place(world, -30, 10, 1.0f, m);
     test_assert(portal_mover_space_at(world, m, 10, 1.5f, 5) == store);
-    test_assert(box_portal_index(world)->placements > placements);
+    test_assert(box_portal_index(world)->space->placements > placements);
 
     portal_mover_place(world, 60, -20, -2.0f, m);
     test_assert(portal_mover_space_at(world, m, 10, 1.5f, 5) == store);
     test_assert(portal_mover_space_at(world, m, 10, 1.5f, -1) == 0);
 
     portal_mover_place(world, 0, 0, 0, m);
-    test_assert(box_portal_space_at(world, 0, (vec3){10, 1.5f, 5}) == store);
+    test_assert(box_space_at(world, 0, (vec3){10, 1.5f, 5}) == store);
 
     ecs_fini(world);
 }
@@ -163,13 +163,13 @@ void PortalMover_owner_moves_with_space(void) {
     /* The owner goes with the rooms: the crate by the hall's wall is drawn with the hall, which
      * holds the eye, wherever the rooms took it */
     glm_mat4_mulv3(m, (vec3){0, 1.5f, 8}, 1.0f, eye);
-    code = box_portal_owner_code(box_portal_index(world), box_portal_owner(world, crate));
-    test_int(code, box_portal_index_space_at(box_portal_index(world), 0, eye) + 1);
+    code = box_space_owner_code(box_portal_index(world)->space, box_space_owner(world, crate));
+    test_int(code, box_space_index_at(box_portal_index(world)->space, 0, eye) + 1);
 
     portal_test_traverse(world, &vis, eye[0], eye[1], eye[2], PORTAL_TEST_SOUTH);
     glm_mat4_mulv3(m, (vec3){4.5f, 1, 5}, 1.0f, cube);
     test_bool(portal_test_sees_owned(world, &vis, code, cube[0], cube[1], cube[2], 0.25f), true);
-    test_bool(portal_test_sees_owned(world, &vis, BOX_PORTAL_OWNER_OUTDOORS,
+    test_bool(portal_test_sees_owned(world, &vis, BOX_SPACE_OWNER_OUTDOORS,
         cube[0], cube[1], cube[2], 0.25f), false);
 
     box_portal_vis_fini(&vis);
@@ -266,13 +266,13 @@ void PortalMover_frozen_follows_mover(void) {
 
     glm_mat4_mulv3(m, (vec3){0, 1.5f, -6}, 1.0f, ahead);
     glm_mat4_mulv3(m, (vec3){8, 1.5f, -6}, 1.0f, beside);
-    test_bool(portal_test_sees_owned(world, &seen, BOX_PORTAL_OWNER_OUTDOORS,
+    test_bool(portal_test_sees_owned(world, &seen, BOX_SPACE_OWNER_OUTDOORS,
         ahead[0], ahead[1], ahead[2], 0.2f), true);
-    test_bool(portal_test_sees_owned(world, &seen, BOX_PORTAL_OWNER_OUTDOORS,
+    test_bool(portal_test_sees_owned(world, &seen, BOX_SPACE_OWNER_OUTDOORS,
         beside[0], beside[1], beside[2], 0.2f), false);
 
     /* Where the entry was when it froze is no longer looked out of */
-    test_bool(portal_test_sees_owned(world, &seen, BOX_PORTAL_OWNER_OUTDOORS,
+    test_bool(portal_test_sees_owned(world, &seen, BOX_SPACE_OWNER_OUTDOORS,
         0, 1.5f, -6, 0.2f), false);
 
     /* Back at the rest, it is the traversal as it froze */
@@ -280,7 +280,7 @@ void PortalMover_frozen_follows_mover(void) {
     index = box_portal_index(world);
     box_portal_frozen_placed(index, box_portal_frozen(index, view), &placed, &seen);
     test_assert(glm_vec3_distance(camera.eye, placed.eye) < 0.01f);
-    test_bool(portal_test_sees_owned(world, &seen, BOX_PORTAL_OWNER_OUTDOORS,
+    test_bool(portal_test_sees_owned(world, &seen, BOX_SPACE_OWNER_OUTDOORS,
         0, 1.5f, -6, 0.2f), true);
 
     box_portal_thaw(index, view);

@@ -50,6 +50,7 @@
 static const char *iso_scene =
     "using box.transform\n"
     "using box.geometry\n"
+    "using box.space\n"
     "using box.portal\n"
     "using box.material\n"
     "using box.light\n"

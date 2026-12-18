@@ -404,8 +404,8 @@ box_gpu_portal_test_t box_gpu_portal_stencil_test(
     uint32_t owner)
 {
     box_gpu_portal_test_t result = { .levels = 1u, .tested = false, .ref = 0 };
-    int32_t first = (int32_t)(owner % BOX_PORTAL_OWNER_SECOND) - 1;
-    int32_t second = (int32_t)(owner / BOX_PORTAL_OWNER_SECOND) - 1;
+    int32_t first = (int32_t)(owner % BOX_SPACE_OWNER_SECOND) - 1;
+    int32_t second = (int32_t)(owner / BOX_SPACE_OWNER_SECOND) - 1;
     const box_render_portal_region_t *a, *b;
 
     if (!v->region_count || !owner) {
@@ -500,7 +500,7 @@ bool box_gpu_portal_stencil_grass(
     int32_t phase)
 {
     box_gpu_portal_test_t outdoors = box_gpu_portal_stencil_test(packet, v,
-        BOX_PORTAL_OWNER_OUTDOORS);
+        BOX_SPACE_OWNER_OUTDOORS);
     bool result = false;
 
     if (!outdoors.levels) {

@@ -7,6 +7,7 @@ using box.material
 using box.layout
 using box.text
 using box.widgets
+using box.space
 using box.portal
 using box.light
 

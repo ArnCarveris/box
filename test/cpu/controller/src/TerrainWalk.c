@@ -205,6 +205,7 @@ void TerrainWalk_room_below(void) {
     ECS_IMPORT(world, Box);
     test_int(ecs_script_run(world, NULL,
         "using box.transform\n"
+        "using box.space\n"
         "using box.portal\n"
         "room {\n"
         "  Position: {0, -1, 0}\n"

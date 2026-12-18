@@ -157,7 +157,7 @@ typedef struct box_render_bake_batch_t {
     int32_t space_index;    /**< Index of the space of a space grid in the portal index, -1
                              *   for none: the faces draw only the carried batches it holds, so
                              *   a space that shares a position with it shows in none of its
-                             *   captures (box_portal_owner_admits). Its world grid, if any,
+                             *   captures (box_space_owner_admits). Its world grid, if any,
                              *   stays positional */
     int32_t first;          /**< First probe of the batch in the probes of the packet */
     int32_t count;          /**< Probes of the batch */

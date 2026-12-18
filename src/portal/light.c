@@ -107,11 +107,11 @@ int32_t box_portal_light_space(
     ecs_entity_t scene,
     const float *p)
 {
-    int32_t result = box_portal_index_space_at(index, scene, p);
+    int32_t result = box_space_index_at(index->space, scene, p);
 
     if (!result) {
         vec3 below = { p[0], p[1] - BOX_PORTAL_LIGHT_SIZE * 3.0f, p[2] };
-        result = box_portal_index_space_at(index, scene, below);
+        result = box_space_index_at(index->space, scene, below);
     }
 
     return result;
@@ -330,12 +330,12 @@ static void box_portal_light_walk(
     const box_portal_path_t *path,
     int32_t from)
 {
-    const box_portal_space_t *a = ecs_vec_get_t(&w->index->spaces, box_portal_space_t, space);
+    box_portal_links_t a = box_portal_space_links(w->index, space);
     const int32_t *links = ecs_vec_first_t(&w->index->links, int32_t);
     int32_t i, k;
 
-    for (i = 0; i < a->link_count; i ++) {
-        int32_t portal = links[a->link_first + i];
+    for (i = 0; i < a.count; i ++) {
+        int32_t portal = links[a.first + i];
         const box_portal_portal_t *p = ecs_vec_get_t(
             &w->index->portals, box_portal_portal_t, portal);
         int32_t across = p->front == space ? p->back : p->front;
@@ -408,7 +408,7 @@ int32_t box_portal_through(
     };
     box_portal_path_t path = { 0 };
 
-    if (max > 0 && space >= 0 && space < ecs_vec_count(&index->spaces) &&
+    if (max > 0 && space >= 0 && space < ecs_vec_count(&index->space->spaces) &&
         ecs_vec_count(apertures) == ecs_vec_count(&index->portals))
     {
         box_portal_light_walk(&w, space, &path, -1);
@@ -484,13 +484,13 @@ static bool box_portal_light_spreads(
     int32_t from,
     int32_t depth)
 {
-    const box_portal_space_t *a = ecs_vec_get_t(&index->spaces, box_portal_space_t, space);
+    box_portal_links_t a = box_portal_space_links(index, space);
     const int32_t *links = ecs_vec_first_t(&index->links, int32_t);
     bool result = false;
     int32_t i;
 
-    for (i = 0; i < a->link_count && !result; i ++) {
-        int32_t portal = links[a->link_first + i];
+    for (i = 0; i < a.count && !result; i ++) {
+        int32_t portal = links[a.first + i];
         int32_t across = box_portal_light_passes(index, apertures, light, space, from, portal);
 
         if (across < 0) {
@@ -515,7 +515,7 @@ void box_portal_light_lit(
     const box_portal_light_t *light,
     bool *lit)
 {
-    int32_t count = ecs_vec_count(&index->spaces);
+    int32_t count = ecs_vec_count(&index->space->spaces);
 
     ecs_os_memset_n(lit, 0, bool, count);
 
@@ -537,7 +537,7 @@ bool box_portal_light_reaches(
     const box_portal_light_t *light,
     const bool *seen)
 {
-    bool result = light->space < 0 || light->space >= ecs_vec_count(&index->spaces) ||
+    bool result = light->space < 0 || light->space >= ecs_vec_count(&index->space->spaces) ||
         seen[light->space];
 
     if (!result && ecs_vec_count(apertures) == ecs_vec_count(&index->portals)) {
@@ -555,10 +555,10 @@ bool box_portal_light_owner_reaches(
     uint32_t owner,
     const bool *seen)
 {
-    int32_t count = ecs_vec_count(&index->spaces);
+    int32_t count = ecs_vec_count(&index->space->spaces);
     int32_t spaces[2] = {
-        (int32_t)(owner % BOX_PORTAL_OWNER_SECOND) - 1,
-        (int32_t)(owner / BOX_PORTAL_OWNER_SECOND) - 1
+        (int32_t)(owner % BOX_SPACE_OWNER_SECOND) - 1,
+        (int32_t)(owner / BOX_SPACE_OWNER_SECOND) - 1
     };
     bool result = box_portal_owner_seen(owner, seen, count);
     box_portal_light_t from = *light;

@@ -17,6 +17,7 @@ include barracks/stair
 
 using flecs.script
 using box.transform
+using box.space
 using box.portal
 
 // The bunker compound: the bunker's rooms and the brick shed (<room>.flecs), the barracks

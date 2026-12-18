@@ -12,7 +12,7 @@
 #define BOX_PORTAL_PRIVATE_H
 
 #include <box.h>
-#include "../spatial/bvh.h"
+#include "../space/space.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -45,49 +45,6 @@ extern "C" {
 
 /** vec4 of a visibility block at most, the size the cull pass binds */
 #define BOX_PORTAL_BLOCK_MAX (2048)
-
-/** Owner code (box_portal_owner_code) of what the outdoors owns */
-#define BOX_PORTAL_OWNER_OUTDOORS (1u)
-
-/** Factor of the second space in an owner code: a space index plus one below it, the second
- * space index plus one times it */
-#define BOX_PORTAL_OWNER_SECOND (4096u)
-
-/** A room of the index: its outline in world x and z and its height range.
- *
- * A space keeps its index, its slot, while other spaces come and go, so its owner code stays.
- * The slot of a space that is gone is a hole until another space takes it: entity 0, no
- * outline, no boxes, no portals and a scene no view has (BOX_PORTAL_HOLE_SCENE).
- */
-typedef struct box_portal_space_t {
-    ecs_entity_t entity;    /**< Entity with the VisSpace, 0 for the outdoors and holes */
-    ecs_entity_t scene;     /**< Scene of the entity, 0 for the default scene */
-    int32_t point_first;    /**< First corner of its outline in the points of the index */
-    int32_t point_count;    /**< Corners of its outline */
-    float y;                /**< Height of the floor */
-    float top;              /**< Height of the ceiling */
-    vec2 min;               /**< Smallest x and z of the outline */
-    vec2 max;               /**< Largest x and z of the outline */
-    int32_t link_first;     /**< First of its portals in the links of the index */
-    int32_t link_count;     /**< Portals on its sides */
-    int32_t box_first;      /**< First of its boxes in the boxes of the index */
-    int32_t box_count;      /**< Boxes that cover its volume */
-    bool exact;             /**< The boxes cover its volume and nothing else */
-    int32_t mover;          /**< Slot of the mover that carries it in the movers of the index, -1
-                             *   when it does not move */
-    bool closed;            /**< It is not Loaded (SpaceStatus): its portals are shut */
-} box_portal_space_t;
-
-/** Scene of a hole in the spaces of the index, which no view or scene has */
-#define BOX_PORTAL_HOLE_SCENE (EcsWildcard)
-
-/** An axis aligned box of the volume of a space, as the cull pass tests it */
-typedef struct box_portal_box_t {
-    vec3 min;               /**< Smallest corner */
-    vec3 max;               /**< Largest corner */
-    int32_t space;          /**< Index of its space */
-    bool exact;             /**< The boxes of its space cover the space and nothing else */
-} box_portal_box_t;
 
 /** The transform of a warp, from one end to the other: T = end_b * flip * inverse(end_a), where
  * flip turns half a turn about the up axis of the opening, so what passes the front of a comes
@@ -142,55 +99,47 @@ typedef struct box_portal_occluder_t {
     int32_t mover;          /**< Slot of the mover that carries it, -1 when it does not move */
 } box_portal_occluder_t;
 
-/** An entity with DynamicTransform that carries spaces, portals or occluders of the index.
- *
- * What it carries is kept as it was when the index was built, its rest, in the rest arrays of
- * the index; the arrays the traversal reads hold it placed where the mover is now.
- */
-typedef struct box_portal_mover_t {
-    ecs_entity_t entity;    /**< The mover */
-    mat4 rest;              /**< Its world transform when the index was built */
-    mat4 placed;            /**< Its world transform when what it carries was last placed */
-    mat4 delta;             /**< From the rest to where it is: placed times inverse rest */
-    mat4 inverse;           /**< From where it is to the rest: the inverse of delta */
-    bool moved;             /**< It is away from its rest */
-    bool level;             /**< delta keeps the axes of the world: boxes stay exact */
-} box_portal_mover_t;
+/** The portals of one space in the links of the index */
+typedef struct box_portal_links_t {
+    int32_t first;          /**< First of its portals in the links of the index */
+    int32_t count;          /**< Portals on its sides */
+} box_portal_links_t;
 
-/** The spaces, portals and occluders of a world, in world space */
+/** The portals and occluders of a world, in world space, between the spaces of its space index */
 typedef struct box_portal_index_t {
-    ecs_vec_t spaces;       /**< box_portal_space_t, the first is the outdoors */
-    ecs_vec_t points;       /**< vec2, the outlines of the spaces */
-    ecs_vec_t boxes;        /**< box_portal_box_t, the boxes of the spaces */
+    box_space_index_t *space; /**< The space index, set by box_portal_index */
     ecs_vec_t portals;      /**< box_portal_portal_t */
     ecs_vec_t links;        /**< int32_t, the portals of each space */
+    ecs_vec_t space_links;  /**< box_portal_links_t, by space index: its portals in links */
     ecs_vec_t occluders;    /**< box_portal_occluder_t */
-    ecs_vec_t movers;       /**< box_portal_mover_t, the movers that carry part of it */
-    ecs_vec_t rest_spaces;  /**< box_portal_space_t, the spaces at the rest of their movers */
-    ecs_vec_t rest_boxes;   /**< box_portal_box_t, the boxes at the rest of their movers */
     ecs_vec_t rest_portals; /**< box_portal_portal_t, the portals at the rest of their movers */
     ecs_vec_t rest_occluders; /**< box_portal_occluder_t, the occluders at the rest of their
                                *   movers */
-    int32_t placements;     /**< Times a mover moved what it carries */
-    ecs_map_t frames;       /**< Entities whose world transform placed a space, a portal or an
-                             *   occluder; the index is rebuilt when one of them moves */
-    ecs_map_t owners;       /**< Owner code (box_portal_owner_code) of each space and portal
-                             *   entity, keyed by the entity */
-    ecs_map_t slots;        /**< Slot of each space entity, kept across builds */
-    ecs_vec_t free_slots;   /**< int32_t, slots of spaces that are gone */
-    int32_t slot_count;     /**< Slots handed out, the outdoors included */
-    box_bvh_t tree;         /**< Boxes (items) of the spaces no mover carries */
-    ecs_vec_t carried;      /**< int32_t, spaces a mover carries, tested one by one */
-    ecs_query_t *space_query;    /**< Entities with VisSpace */
+    ecs_map_t frames;       /**< Entities whose world transform placed a portal or an occluder;
+                             *   the index is rebuilt when one of them moves */
     ecs_query_t *portal_query;   /**< Entities with VisPortal */
     ecs_query_t *occluder_query; /**< Entities with VisOccluder */
     ecs_map_t frozen;       /**< box_portal_frozen_t of the views that keep a frozen traversal,
                              *   keyed by the view entity */
     ecs_map_t seen;         /**< Space entities a view saw, or saw a portal into, since the
                              *   streams last looked; kept across builds */
+    int32_t space_builds;   /**< builds of the space index when it was built */
+    int32_t space_placements; /**< placements of the space index when its movers last placed
+                               *   it */
+    int32_t space_statuses; /**< statuses of the space index when its portals last opened */
     bool dirty;             /**< A component or a transform changed since it was built */
     int32_t builds;         /**< Times it was built */
 } box_portal_index_t;
+
+/** Get the portals of a space.
+ *
+ * @param index The index
+ * @param space Index of the space
+ * @return Its first portal in the links of the index and their count
+ */
+box_portal_links_t box_portal_space_links(
+    const box_portal_index_t *index,
+    int32_t space);
 
 /** Singleton through which the functions below find the index of a world */
 typedef struct PortalIndex {
@@ -258,56 +207,6 @@ const box_portal_index_t* box_portal_index(
 void box_portal_index_import(
     ecs_world_t *world);
 
-/** Check whether a scene has spaces.
- *
- * @param index The index
- * @param scene The scene, 0 for the default scene
- * @return Whether a space of the index is in the scene
- */
-bool box_portal_index_has(
-    const box_portal_index_t *index,
-    ecs_entity_t scene);
-
-/** Find the space of a scene that holds a point.
- *
- * @param index The index
- * @param scene The scene, 0 for the default scene
- * @param p The point, in world space
- * @return Index of the space that holds it, the lowest when several do, 0 for the outdoors
- */
-int32_t box_portal_index_space_at(
-    const box_portal_index_t *index,
-    ecs_entity_t scene,
-    const float *p);
-
-/** Find the space of a scene that holds a point, keeping the space it was in.
- *
- * Spaces may share a position: then only the space it was in tells them apart. A space that is
- * not Loaded is never entered this way, as its portals are shut.
- *
- * @param index The index
- * @param scene The scene, 0 for the default scene
- * @param p The point, in world space
- * @param current Space it was in, -1 for none
- * @return current when it holds the point or the space that holds it is not Loaded, else as
- * box_portal_index_space_at
- */
-int32_t box_portal_index_space_kept(
-    const box_portal_index_t *index,
-    ecs_entity_t scene,
-    const float *p,
-    int32_t current);
-
-/** Find the space an entity names.
- *
- * @param index The index
- * @param space Entity with the VisSpace, 0 for the outdoors
- * @return Index of the space, 0 for the outdoors, -1 when the index has no such space
- */
-int32_t box_portal_index_space(
-    const box_portal_index_t *index,
-    ecs_entity_t space);
-
 /** Portals a walk along a segment passes at most (box_portal_index_space_walk) */
 #define BOX_PORTAL_WALK_MAX (8)
 
@@ -359,18 +258,6 @@ int32_t box_portal_index_portal(
 
 /** How far open a portal counts as shut, so nothing is seen through it */
 #define BOX_PORTAL_SHUT (0.02f)
-
-/** Find the space that holds a point.
- *
- * @param world The world
- * @param scene The scene, 0 for the default scene
- * @param p The point, in world space
- * @return Entity of the space, 0 for the outdoors
- */
-ecs_entity_t box_portal_space_at(
-    ecs_world_t *world,
-    ecs_entity_t scene,
-    const float *p);
 
 /** Set the eye and the frustum planes of a camera from its matrices.
  *
@@ -589,7 +476,7 @@ bool box_portal_block_pack(
  * the spaces of the owner code.
  *
  * @param block The block box_portal_block_pack wrote
- * @param owner Owner code of the box (box_portal_owner_code), 0 for a box every view sees
+ * @param owner Owner code of the box (box_space_owner_code), 0 for a box every view sees
  * @param min Smallest corner of the box
  * @param max Largest corner of the box
  * @return Whether an entry sees the box
@@ -604,33 +491,6 @@ bool box_portal_block_sees(
  *
  * @param world The world
  */
-void box_portal_owners_import(
-    ecs_world_t *world);
-
-/** Find the owner of an entity: the target of the InSpace of the entity or of its nearest
- * ancestor that has one, or its nearest ancestor (or itself) with VisSpace or VisPortal when that
- * comes first.
- *
- * @param world The world
- * @param e The entity
- * @return The space or portal entity, 0 for an entity the outdoors owns
- */
-ecs_entity_t box_portal_owner(
-    const ecs_world_t *world,
-    ecs_entity_t e);
-
-/** Get the owner code of an owner, which the cull pass and box_portal_block_sees take: the index
- * of its space plus one, or for a portal that of its front space plus that of its back space
- * times BOX_PORTAL_OWNER_SECOND.
- *
- * @param index The index
- * @param owner The owner (box_portal_owner), 0 for the outdoors
- * @return The code, BOX_PORTAL_OWNER_OUTDOORS for the outdoors, 0 for an owner the index does
- *         not hold, which every view sees
- */
-uint32_t box_portal_owner_code(
-    const box_portal_index_t *index,
-    ecs_entity_t owner);
 
 /** Check whether one of the spaces of an owner code is seen.
  *
@@ -644,33 +504,8 @@ bool box_portal_owner_seen(
     const bool *seen,
     int32_t count);
 
-/** Check whether an owner code belongs to a space: the space owns it, a portal of the space owns
- * it, or the index does not hold its owner (the code 0).
- *
- * @param owner The owner code
- * @param space Index of the space, 0 for the outdoors
- * @return Whether the space holds what the code owns
- */
-bool box_portal_owner_admits(
-    uint32_t owner,
-    int32_t space);
-
-/** Find the space an entity carries: the target of its own InSpace, which an actor keeps as it
- * passes portals (PortalActor) and which tells spaces that share a position apart. An actor
- * without one is outdoors.
- *
- * @param world The world
- * @param index The index
- * @param e The entity, 0 for none
- * @return Index of the space, -1 when it is no actor and has no InSpace of a space of the index
- */
-int32_t box_portal_space_carried(
-    const ecs_world_t *world,
-    const box_portal_index_t *index,
-    ecs_entity_t e);
-
 /** Set the space a traversal starts from for the eye of a camera: the space the camera carries
- * (box_portal_space_carried), pinned for a PortalFeedEye, which holds it wherever its eye stands.
+ * (box_space_carried), pinned for a PortalFeedEye, which holds it wherever its eye stands.
  *
  * @param world The world
  * @param index The index
@@ -683,7 +518,7 @@ void box_portal_camera_space(
     ecs_entity_t e,
     box_portal_camera_t *camera);
 
-/** Find the space an entity belongs to by its owner (box_portal_owner): the space that owns it,
+/** Find the space an entity belongs to by its owner (box_space_owner): the space that owns it,
  * or for a portal owner the side of the portal a point is on.
  *
  * @param world The world
@@ -699,99 +534,30 @@ int32_t box_portal_space_owned(
     ecs_entity_t e,
     const float *p);
 
-/** Write the owner codes of the spaces and portals of a freshly built index.
+/** Write the owner codes of the spaces and portals of a freshly built index: those of the
+ * spaces again (box_space_owners_index), then the pair code of each portal.
  *
  * @param index The index
  */
 void box_portal_owners_index(
     box_portal_index_t *index);
 
-/** Find the mover that carries an entity: the entity or its nearest ancestor that owns
- * DynamicTransform (not through the DynamicTransformSpread its descendants inherit).
- *
- * @param world The world
- * @param e The entity
- * @return The mover, 0 when nothing carries it
- */
-ecs_entity_t box_portal_mover_of(
-    const ecs_world_t *world,
-    ecs_entity_t e);
-
-/** Get the slot of the mover that carries an entity in the movers of an index, adding the mover
- * at its current transform when it is not there yet.
- *
- * @param world The world
- * @param index The index
- * @param e The entity
- * @return The slot, -1 when nothing carries the entity
- */
-int32_t box_portal_mover_slot(
-    const ecs_world_t *world,
-    box_portal_index_t *index,
-    ecs_entity_t e);
-
-/** Keep the rest of what the movers of a freshly built index carry: copy the spaces, boxes,
- * portals and occluders into the rest arrays.
+/** Keep the rest of the portals and occluders movers of a freshly built index carry.
  *
  * @param index The index
  */
 void box_portal_movers_rest(
     box_portal_index_t *index);
 
-/** Place what the movers of an index carry where the movers are now: the spaces' height range
- * and box, the boxes, the portals and the occluders of every mover that moved since it was
- * last placed.
+/** Place the portals and occluders movers carry where the movers of the space index are now,
+ * and the warps again.
  *
  * @param world The world
  * @param index The index
  */
 void box_portal_movers_place(
-    const ecs_world_t *world,
+    ecs_world_t *world,
     box_portal_index_t *index);
-
-/** Bring a world point into the rest of the mover of a space: the point itself for a space
- * whose mover is at its rest or that does not move.
- *
- * @param index The index
- * @param space Index of the space
- * @param p The point, in world space
- * @param out Receives the point at the rest of the space
- * @return Whether the mover is away from its rest: the space is then tested at its rest, in
- *         the rest spaces of the index
- */
-bool box_portal_mover_to_rest(
-    const box_portal_index_t *index,
-    int32_t space,
-    const float *p,
-    vec3 out);
-
-/** Write the rows of the world to rest matrix of a mover, which the blocks carry so that the
- * GPU tests world points and boxes against the boxes of its spaces at their rest.
- *
- * @param index The index
- * @param slot Slot of the mover in the movers of the index
- * @param out Receives the first three rows, the last is 0, 0, 0, 1
- */
-void box_portal_mover_rows(
-    const box_portal_index_t *index,
-    int32_t slot,
-    vec4 *out);
-
-/** Bring a world box into the frame of world to rest rows: its center by the rows, its extent
- * by their absolute values, so the box holds the turned world box.
- *
- * @param rows The three rows (box_portal_mover_rows)
- * @param center Center of the world box
- * @param extent Half its size
- * @param out_center Receives the center in the frame
- * @param out_extent Receives half the size in the frame
- */
-void box_portal_rows_box(
-    const vec4 *rows,
-    const float *center,
-    const float *extent,
-    vec3 out_center,
-    vec3 out_extent);
 
 /** Register the system that gives every PortalActor the space that holds it as its owner.
  *

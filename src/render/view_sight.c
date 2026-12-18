@@ -17,7 +17,7 @@
  * @param center Center of the sphere in world space
  * @param radius Radius of the sphere
  * @param range Farthest distance of the eye from the center, 0 for any
- * @param owner Owner code of the sphere (box_portal_owner_code)
+ * @param owner Owner code of the sphere (box_space_owner_code)
  * @return Whether the view sees the sphere
  */
 static bool box_render_view_sight_sees(
@@ -108,7 +108,7 @@ bool box_render_window_views_see(
 
     box_dvec3_rel(transform->position, p->origin, center);
     if (index) {
-        owner = box_portal_owner_code(index, box_portal_owner(world, e));
+        owner = box_space_owner_code(index->space, box_space_owner(world, e));
     }
 
     for (i = 0; i < count && !result; i ++) {

@@ -33,6 +33,7 @@
 static const char *isolation_scene =
     "using box.transform\n"
     "using box.geometry\n"
+    "using box.space\n"
     "using box.portal\n"
     "twin {\n"
     "  a { VisSpace: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3} }\n"
@@ -296,7 +297,7 @@ static bool isolation_sees(
 {
     const box_portal_index_t *index = box_portal_index(world);
     const Position *at = ecs_get(world, e, Position);
-    uint32_t code = box_portal_owner_code(index, box_portal_owner(world, e));
+    uint32_t code = box_space_owner_code(index->space, box_space_owner(world, e));
     vec3 min = {at->x - 0.5f, at->y - 0.5f, at->z - 0.5f};
     vec3 max = {at->x + 0.5f, at->y + 0.5f, at->z + 0.5f};
     bool result = false;
@@ -390,8 +391,8 @@ void SpaceIsolation_lights_owned(void) {
 
     /* The lamps hang at one point: each is tagged with the space that owns it */
     const box_portal_index_t *index = box_portal_index(world);
-    test_int(isolation_light_space(world, lamp_a), box_portal_index_space(index, a) + 1);
-    test_int(isolation_light_space(world, lamp_b), box_portal_index_space(index, b) + 1);
+    test_int(isolation_light_space(world, lamp_a), box_space_index_of(index->space, a) + 1);
+    test_int(isolation_light_space(world, lamp_b), box_space_index_of(index->space, b) + 1);
 
     ecs_fini(world);
     box_render_null_free(null);
@@ -407,8 +408,8 @@ void SpaceIsolation_shadow_casters_own_space(void) {
     isolation_view(world, a);
     const box_render_packet_t *p = isolation_frame(world, null);
     const box_portal_index_t *index = box_portal_index(world);
-    int32_t ia = box_portal_index_space(index, a);
-    int32_t ib = box_portal_index_space(index, isolation_get(world, "b"));
+    int32_t ia = box_space_index_of(index->space, a);
+    int32_t ib = box_space_index_of(index->space, isolation_get(world, "b"));
 
     /* The lamp of a does not reach the gate: its shadow takes the casters of a only */
     const box_render_shadow_tile_t *tile = isolation_tile(p, lamp);

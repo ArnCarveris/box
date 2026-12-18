@@ -22,8 +22,8 @@ static bool box_portal_frozen_delta(
     const box_portal_frozen_t *frozen,
     mat4 out)
 {
-    const box_portal_mover_t *movers = ecs_vec_first_t(&index->movers, box_portal_mover_t);
-    int32_t i, count = ecs_vec_count(&index->movers);
+    const box_space_mover_t *movers = ecs_vec_first_t(&index->space->movers, box_space_mover_t);
+    int32_t i, count = ecs_vec_count(&index->space->movers);
     bool result = false;
     mat4 inverse;
 
@@ -77,7 +77,7 @@ const box_portal_frozen_t* box_portal_frozen(
     if (slot) {
         result = (const box_portal_frozen_t*)(uintptr_t)slot[0];
 
-        if (result->spaces != ecs_vec_count(&index->spaces) ||
+        if (result->spaces != ecs_vec_count(&index->space->spaces) ||
             result->portals != ecs_vec_count(&index->portals))
         {
             result = NULL;
@@ -95,8 +95,8 @@ void box_portal_freeze(
 {
     ecs_map_t *map = ECS_CONST_CAST(ecs_map_t*, &index->frozen);
     box_portal_frozen_t *kept = ecs_os_calloc_t(box_portal_frozen_t);
-    const box_portal_space_t *root;
-    const box_portal_mover_t *mover;
+    const box_space_t *root;
+    const box_space_mover_t *mover;
 
     box_portal_thaw(index, view);
 
@@ -104,12 +104,12 @@ void box_portal_freeze(
     box_portal_vis_init(&kept->vis);
     box_portal_vis_copy(&kept->vis, vis);
 
-    kept->spaces = ecs_vec_count(&index->spaces);
+    kept->spaces = ecs_vec_count(&index->space->spaces);
     kept->portals = ecs_vec_count(&index->portals);
 
-    root = ecs_vec_get_t(&index->spaces, box_portal_space_t, vis->root);
+    root = ecs_vec_get_t(&index->space->spaces, box_space_t, vis->root);
     if (root->mover >= 0) {
-        mover = ecs_vec_get_t(&index->movers, box_portal_mover_t, root->mover);
+        mover = ecs_vec_get_t(&index->space->movers, box_space_mover_t, root->mover);
         kept->mover = mover->entity;
         glm_mat4_copy(ECS_CONST_CAST(vec4*, mover->placed), kept->frame);
     }

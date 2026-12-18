@@ -19,6 +19,7 @@
 /** The rooms of the tests; far streams its content and is only loaded when asked */
 static const char *warp_test_rooms =
     "using box.transform\n"
+    "using box.space\n"
     "using box.portal\n"
     "warping {\n"
     "  prefab FarContent { bench { Position: {1005, 0.5, 5} } }\n"
@@ -188,8 +189,8 @@ void PortalWarp_link_inferred(void) {
     test_int(gate->back, far);
     test_int(exit->front, far);
     test_int(exit->back, near);
-    test_int(ecs_vec_get_t(&index->spaces, box_portal_space_t, near)->link_count, 0);
-    test_int(ecs_vec_get_t(&index->spaces, box_portal_space_t, far)->link_count, 0);
+    test_int(box_portal_space_links(index, near).count, 0);
+    test_int(box_portal_space_links(index, far).count, 0);
 
     // A walk along a segment through a warp stays in its space
     test_int(box_portal_index_space_walk(index, 0, (vec3){5, 1.5f, 9}, (vec3){5, 1.5f, 11},

@@ -238,6 +238,7 @@ void PortalCctv_offline_feed_renders_nothing(void) {
     "using box.transform\n" \
     "using box.camera\n" \
     "using box.view\n" \
+    "using box.space\n" \
     "using box.portal\n" \
     "using box.surface\n" \
     "window { Surface: {width: 1280, height: 720} }\n" \

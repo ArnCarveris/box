@@ -345,8 +345,8 @@ static void box_bake_space_portals(
         goto done;
     }
 
-    for (i = 0; i < ecs_vec_count(&index->spaces) && found < 0; i ++) {
-        if (ecs_vec_get_t(&index->spaces, box_portal_space_t, i)->entity == v->space) {
+    for (i = 0; i < ecs_vec_count(&index->space->spaces) && found < 0; i ++) {
+        if (ecs_vec_get_t(&index->space->spaces, box_space_t, i)->entity == v->space) {
             found = i;
         }
     }
@@ -359,14 +359,15 @@ static void box_bake_space_portals(
     a->builds = index->builds;
     ecs_os_memset_n(a->shade.portals, 0, float, BOX_RENDER_SPACE_PORTALS *
         BOX_RENDER_SPACE_PORTAL * 4);
-    const box_portal_space_t *space = found >= 0
-        ? ecs_vec_get_t(&index->spaces, box_portal_space_t, found)
+    const box_space_t *space = found >= 0
+        ? ecs_vec_get_t(&index->space->spaces, box_space_t, found)
         : NULL;
-    const box_portal_mover_t *mover = space && space->mover >= 0 &&
-        space->mover < ecs_vec_count(&index->movers)
-        ? ecs_vec_get_t(&index->movers, box_portal_mover_t, space->mover)
+    const box_space_mover_t *mover = space && space->mover >= 0 &&
+        space->mover < ecs_vec_count(&index->space->movers)
+        ? ecs_vec_get_t(&index->space->movers, box_space_mover_t, space->mover)
         : NULL;
     const int32_t *links = ecs_vec_first_t(&index->links, int32_t);
+    box_portal_links_t space_links = box_portal_space_links(index, found);
     mat4 rest = GLM_MAT4_IDENTITY_INIT, inv;
     if (mover) {
         for (k = 0; k < 3; k ++) {
@@ -377,8 +378,8 @@ static void box_bake_space_portals(
     }
 
     glm_mat4_inv(rest, inv);
-    for (k = 0; mover && k < space->link_count && count < BOX_RENDER_SPACE_PORTALS; k ++) {
-        int32_t at = links[space->link_first + k];
+    for (k = 0; mover && k < space_links.count && count < BOX_RENDER_SPACE_PORTALS; k ++) {
+        int32_t at = links[space_links.first + k];
         const box_portal_portal_t *p = ecs_vec_get_t(&index->rest_portals,
             box_portal_portal_t, at);
         float (*out)[4] = &a->shade.portals[count * BOX_RENDER_SPACE_PORTAL];
@@ -446,7 +447,7 @@ void box_bake_space_update(
     v->compute = bake->compute;
     v->threshold.light = bake->light_threshold;
     v->threshold.color = bake->color_threshold;
-    v->mover = box_portal_mover_of(world, space);
+    v->mover = box_space_mover_of(world, space);
     if (v->bounces != bake->bounces) {
         v->bounces = bake->bounces;
         if (v->base.sent && v->probes) {
@@ -541,7 +542,7 @@ static void box_bake_space_capture_lights(
     for (i = 0; i < scene.count; i ++) {
         const box_render_light_t *light = &scene.lights[i];
         uint8_t mode = scene.modes[i];
-        if (!(light->range > 0) || box_portal_mover_of(world, scene.entities[i]) != v->mover) {
+        if (!(light->range > 0) || box_space_mover_of(world, scene.entities[i]) != v->mover) {
             continue;
         }
 

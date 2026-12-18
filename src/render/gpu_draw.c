@@ -777,7 +777,7 @@ static void box_gpu_draw_levels(
     int32_t phase)
 {
     box_gpu_portal_test_t outdoors = box_gpu_portal_stencil_test(packet, v,
-        BOX_PORTAL_OWNER_OUTDOORS);
+        BOX_SPACE_OWNER_OUTDOORS);
     int32_t levels = box_gpu_portal_stencil_levels(packet, v);
     bool wired = v->debug.wireframe == WireframeOnly;
     box_gpu_draw_state_t state = { .material_group = 1, .instance_group = 2 };

@@ -532,7 +532,7 @@ static void box_lights_collect(
                 const box_render_light_transition_t *lt = lit ?
                     box_render_transitions_light(l->transitions, it.entities[i]) : NULL;
                 float range = point ? point->range : spot->range;
-                ecs_entity_t owner = box_portal_owner(world, it.entities[i]);
+                ecs_entity_t owner = box_space_owner(world, it.entities[i]);
                 if (box_lights_culled(l, s, transform, lt ? glm_max(lt->range, range) : range,
                     owner))
                 {

@@ -1,3 +1,4 @@
+using box.space
 using box.portal
 
 // Construction: a place of a building or a ship, a group of its two halves, each a template

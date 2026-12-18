@@ -23,6 +23,7 @@ using box.transform
 using box.geometry
 using box.animation
 using box.curve
+using box.space
 using box.portal
 using box.material
 

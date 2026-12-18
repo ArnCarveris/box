@@ -251,10 +251,10 @@ void PortalStream_unload_frees_content(void) {
 
     ecs_progress(world, 0.1f);
     index = box_portal_index(world);
-    code_hall = box_portal_owner_code(index, hall);
-    code_vault = box_portal_owner_code(index, vault);
-    code_annex = box_portal_owner_code(index, annex);
-    test_assert(code_vault > BOX_PORTAL_OWNER_OUTDOORS);
+    code_hall = box_space_owner_code(index->space, hall);
+    code_vault = box_space_owner_code(index->space, vault);
+    code_annex = box_space_owner_code(index->space, annex);
+    test_assert(code_vault > BOX_SPACE_OWNER_OUTDOORS);
 
     stream_request(world, "streaming.vault", SpaceRequestLoad);
     stream_until_loaded(world, "streaming.vault");
@@ -276,15 +276,15 @@ void PortalStream_unload_frees_content(void) {
     test_assert(ecs_lookup(world, "streaming.vault.meter") != 0);
 
     index = box_portal_index(world);
-    test_int(box_portal_owner_code(index, hall), code_hall);
-    test_int(box_portal_owner_code(index, vault), code_vault);
-    test_int(box_portal_owner_code(index, annex), code_annex);
+    test_int(box_space_owner_code(index->space, hall), code_hall);
+    test_int(box_space_owner_code(index->space, vault), code_vault);
+    test_int(box_space_owner_code(index->space, annex), code_annex);
 
     // Loaded again, it keeps its code too
     stream_request(world, "streaming.vault", SpaceRequestLoad);
     stream_until_loaded(world, "streaming.vault");
     index = box_portal_index(world);
-    test_int(box_portal_owner_code(index, vault), code_vault);
+    test_int(box_space_owner_code(index->space, vault), code_vault);
     test_int(stream_count(world, "streaming.vault.content"), 9);
 
     ecs_fini(world);

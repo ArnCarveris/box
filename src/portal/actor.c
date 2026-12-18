@@ -78,7 +78,7 @@ static void box_portal_actor_place(
         (float)transform->position[2]
     };
     box_portal_actor_now(world, e, at);
-    int32_t from = box_portal_index_space(index, current);
+    int32_t from = box_space_index_of(index->space, current);
     int32_t warp = last && from >= 0
         ? box_portal_index_warp_crossed(index, scene, from, last->at, at)
         : -1;
@@ -88,7 +88,7 @@ static void box_portal_actor_place(
     m = ecs_vec_append_t(NULL, moves, box_portal_actor_move_t);
     m->actor = e;
     m->warp = warp;
-    m->space = ecs_vec_get_t(&index->spaces, box_portal_space_t, space)->entity;
+    m->space = ecs_vec_get_t(&index->space->spaces, box_space_t, space)->entity;
     m->changed = m->space != current;
     glm_vec3_copy(at, m->at);
 done:

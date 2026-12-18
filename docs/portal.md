@@ -1,9 +1,16 @@
 # Portal
 
-`box.portal` (`BoxPortal`, `include/box/portal.h`) holds a portal-space world: spaces (`VisSpace`),
-the openings between them (`VisPortal`), occluders and sensors. A view with
-`CullSettings.portals` draws only what its camera sees through open portals. The components and
-their fields are documented in the header; this page covers streaming and warps.
+`box.portal` (`BoxPortal`, `include/box/portal.h`) holds the openings between spaces
+(`VisPortal`), occluders and sensors. A view with `CullSettings.portals` draws only what its
+camera sees through open portals. The components and their fields are documented in the header;
+this page covers streaming and warps.
+
+The spaces themselves are `box.space` (`BoxSpace`, `include/box/space.h`, `src/space`): `VisSpace`,
+what owns an entity (`InSpace`, `SpaceOwner`), `PortalActor`, `SpaceStatus` / `SpaceState` /
+`SpaceRequest`, and the space index (slots, owner codes, the point lookup and the movers that
+carry spaces), with functions named `box_space_*`. It does not know about portals; portal builds
+its index on top of it. Scripts that use these components need `using box.space` as well as
+`using box.portal`.
 
 ## Streaming
 

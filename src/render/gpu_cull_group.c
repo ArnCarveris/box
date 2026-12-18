@@ -232,10 +232,10 @@ static bool box_gpu_cull_sunless(
     const box_render_batch_t *b,
     const box_gpu_cull_desc_t *f)
 {
-    uint32_t front = b->space % BOX_PORTAL_OWNER_SECOND;
-    uint32_t back = b->space / BOX_PORTAL_OWNER_SECOND;
+    uint32_t front = b->space % BOX_SPACE_OWNER_SECOND;
+    uint32_t back = b->space / BOX_SPACE_OWNER_SECOND;
     bool result = false;
-    if (!f->sunlit || b->space <= BOX_PORTAL_OWNER_OUTDOORS || b->view != -1) {
+    if (!f->sunlit || b->space <= BOX_SPACE_OWNER_OUTDOORS || b->view != -1) {
         goto done;
     }
 
@@ -1711,7 +1711,7 @@ bool box_gpu_cull_carried_draws(
 {
     bool result = b->scene == scene && b->carried && b->view == -1 && b->blend == Opaque &&
         box_render_is_mesh(b->pipeline) && b->instance_count && (space < 0 ||
-        box_portal_owner_admits(b->space, space) || box_portal_owner_admits(b->space, 0));
+        box_space_owner_admits(b->space, space) || box_space_owner_admits(b->space, 0));
     if (result) {
         const box_gpu_batch_t *r = box_gpu_batch_resolved(gpu, b);
         result = r && r->ready;

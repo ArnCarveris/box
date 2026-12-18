@@ -11,6 +11,7 @@
  * door b between and beyond them, a camera as the viewer in the hall, and the screen. */
 #define FACILITY_SCENE \
     "using box.transform\n" \
+    "using box.space\n" \
     "using box.portal\n" \
     "hall {\n" \
     "  PortalBreaker: {demand: 20}\n" \

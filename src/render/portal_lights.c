@@ -100,14 +100,14 @@ static void box_render_portal_lights_walk(
     const View *view = v->view && ecs_is_alive(world, v->view)
         ? ecs_get(world, v->view, View)
         : NULL;
-    int32_t count = ecs_vec_count(&s->index->spaces), i;
+    int32_t count = ecs_vec_count(&s->index->space->spaces), i;
     const box_portal_frozen_t *kept = NULL;
     box_portal_camera_t camera;
     mat4 proj, view_matrix, view_proj;
     vec3 eye;
 
     out->scene = v->scene;
-    out->walked = view && !c->ortho && box_portal_index_has(s->index, v->scene);
+    out->walked = view && !c->ortho && box_space_index_has(s->index->space, v->scene);
     if (!out->walked) {
         goto done;
     }
@@ -157,7 +157,7 @@ void box_render_portal_lights_begin(
 
     box_dvec3_copy(p->origin, s->origin);
     s->index = box_portal_index(world);
-    if (s->index && ecs_vec_count(&s->index->spaces) < 2) {
+    if (s->index && ecs_vec_count(&s->index->space->spaces) < 2) {
         s->index = NULL;
     }
 
@@ -189,7 +189,7 @@ bool box_render_portal_lights_seen(
             ? ecs_vec_get_t(&s->views, box_render_portal_view_t, view)
             : NULL;
     bool result = !v || !v->walked || v->scene != scene;
-    uint32_t code = result ? 0 : box_portal_owner_code(s->index, owner);
+    uint32_t code = result ? 0 : box_space_owner_code(s->index->space, owner);
 
     if (!result) {
         box_portal_light_t light = {
@@ -198,7 +198,7 @@ bool box_render_portal_lights_seen(
         };
 
         box_render_portal_lights_world(s, center, light.position);
-        if (code != BOX_PORTAL_OWNER_OUTDOORS) {
+        if (code != BOX_SPACE_OWNER_OUTDOORS) {
             result = box_portal_light_owner_reaches(s->index, &s->apertures, &light, code,
                 v->seen);
         } else {
@@ -217,7 +217,7 @@ void box_render_portal_lights_tag(
     const ecs_vec_t *entities)
 {
     int32_t i, count = ecs_vec_count(lights);
-    bool spaces = s->index && box_portal_index_has(s->index, scene);
+    bool spaces = s->index && box_space_index_has(s->index->space, scene);
 
     for (i = 0; i < count; i ++) {
         box_render_light_t *l = ecs_vec_get_t(lights, box_render_light_t, i);
@@ -244,7 +244,7 @@ void box_render_portal_lights_lit(
     box_render_packet_t *p,
     box_render_shadow_tile_t *tile)
 {
-    int32_t spaces = s->index ? ecs_vec_count(&s->index->spaces) : 0;
+    int32_t spaces = s->index ? ecs_vec_count(&s->index->space->spaces) : 0;
     box_portal_light_t from = {
         .range = light->range,
         .space = (int32_t)light->space - 1
@@ -253,7 +253,7 @@ void box_render_portal_lights_lit(
     tile->lit_first = 0;
     tile->lit_count = 0;
 
-    if (!spaces || !light->space || !box_portal_index_has(s->index, scene)) {
+    if (!spaces || !light->space || !box_space_index_has(s->index->space, scene)) {
         goto done;
     }
 
@@ -335,8 +335,8 @@ void box_render_portal_lights_view(
     v->sunlit_first = ecs_vec_count(&p->sunlit);
     v->sunlit_count = 0;
     v->sunlit_key = 0;
-    if (pv && !v->camera_data.ortho && box_portal_index_has(s->index, v->scene)) {
-        int32_t spaces = ecs_vec_count(&s->index->spaces);
+    if (pv && !v->camera_data.ortho && box_space_index_has(s->index->space, v->scene)) {
+        int32_t spaces = ecs_vec_count(&s->index->space->spaces);
         bool *sunlit = ecs_vec_grow_t(NULL, &p->sunlit, bool, spaces);
         box_portal_shade_desc_t desc;
         vec3 eye;

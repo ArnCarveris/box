@@ -220,7 +220,7 @@ static void box_portal_feed_camera(
 {
     const box_portal_portal_t *far = ecs_vec_get_t(&index->portals, box_portal_portal_t,
         p->link);
-    ecs_entity_t space = ecs_vec_get_t(&index->spaces, box_portal_space_t, far->front)->entity;
+    ecs_entity_t space = ecs_vec_get_t(&index->space->spaces, box_space_t, far->front)->entity;
     const Camera *was = ecs_get(world, camera, Camera);
     Camera lens = viewer->camera;
     WorldTransform t = {0};

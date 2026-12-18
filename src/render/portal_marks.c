@@ -399,7 +399,7 @@ void box_render_portal_marks(
         .entries = ecs_vec_first_t(&vis->entries, box_portal_entry_t),
         .count = count,
         .eye = eye,
-        .space_count = ecs_vec_count(&index->spaces),
+        .space_count = ecs_vec_count(&index->space->spaces),
         .p = p
     };
 

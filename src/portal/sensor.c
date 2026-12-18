@@ -13,7 +13,6 @@
 /** Actors the sensors notice at most */
 #define BOX_PORTAL_ACTORS_MAX (64)
 
-ECS_TAG_DECLARE(PortalActor);
 
 /** The actors of a frame and the query that finds them */
 typedef struct box_portal_actors_t {
@@ -150,7 +149,6 @@ void box_portal_sensors_import(
 {
     box_portal_actors_t *actors = ecs_os_calloc_t(box_portal_actors_t);
 
-    ECS_TAG_DEFINE(world, PortalActor);
     ecs_vec_init_t(NULL, &actors->changed, ecs_entity_t, 0);
 
     actors->query = ecs_query(world, {

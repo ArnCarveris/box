@@ -9,6 +9,7 @@ using box.terrain
 using box.camera
 using box.view
 using box.light
+using box.space
 using box.portal
 using box.texture
 using box.world

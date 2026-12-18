@@ -38,6 +38,7 @@ static ecs_world_t* ag_world(
     ecs_singleton_set(world, Scene, {.baked = true});
     test_int(ecs_script_run(world, "ship",
         "using box.transform\n"
+        "using box.space\n"
         "using box.portal\n"
         "ship {\n"
         "  DynamicTransform\n"
@@ -249,6 +250,7 @@ void SpaceGrid_space_edit_regrids(void) {
     test_int(ag_volume(world, room)->probes, 72);
 
     test_int(ecs_script_run(world, "wider",
+        "using box.space\n"
         "using box.portal\n"
         "ship {\n"
         "  room {\n"

@@ -360,7 +360,7 @@ static void box_portal_look_warps(
     const box_portal_entry_t *e,
     ecs_entity_t scene)
 {
-    const box_portal_space_t *spaces = ecs_vec_first_t(&index->spaces, box_portal_space_t);
+    const box_space_t *spaces = ecs_vec_first_t(&index->space->spaces, box_space_t);
     const box_portal_portal_t *portals = ecs_vec_first_t(&index->portals, box_portal_portal_t);
     int32_t i, count = ecs_vec_count(&index->portals);
 
@@ -400,7 +400,7 @@ static void box_portal_look(
     int32_t portal,
     const box_portal_blockers_t *blockers)
 {
-    const box_portal_space_t *spaces = ecs_vec_first_t(&index->spaces, box_portal_space_t);
+    const box_space_t *spaces = ecs_vec_first_t(&index->space->spaces, box_space_t);
     const box_portal_portal_t *portals = ecs_vec_first_t(&index->portals, box_portal_portal_t);
     const box_portal_portal_t *p = &portals[portal];
     const box_portal_entry_t *e = ecs_vec_get_t(&vis->entries, box_portal_entry_t, at);
@@ -451,7 +451,7 @@ void box_portal_traverse(
     const box_portal_camera_t *camera,
     box_portal_vis_t *vis)
 {
-    const box_portal_space_t *spaces = ecs_vec_first_t(&index->spaces, box_portal_space_t);
+    const box_space_t *spaces = ecs_vec_first_t(&index->space->spaces, box_space_t);
     const box_portal_portal_t *portals = ecs_vec_first_t(&index->portals, box_portal_portal_t);
     const int32_t *links = ecs_vec_first_t(&index->links, int32_t);
     box_portal_blockers_t blockers;
@@ -465,7 +465,7 @@ void box_portal_traverse(
     vis->scene = scene;
     vis->root = camera->pinned && camera->space >= 0
         ? camera->space
-        : box_portal_index_space_kept(index, scene, camera->eye, camera->space);
+        : box_space_index_kept(index->space, scene, camera->eye, camera->space);
     vis->tested = 0;
     vis->passed = 0;
     vis->closed = 0;
@@ -485,7 +485,7 @@ void box_portal_traverse(
     while (ecs_vec_count(&vis->pending) && !vis->truncated) {
         int32_t at = ecs_vec_count(&vis->entries);
         box_portal_entry_t e = *ecs_vec_last_t(&vis->pending, box_portal_entry_t);
-        const box_portal_space_t *space = &spaces[e.space];
+        box_portal_links_t space = box_portal_space_links(index, e.space);
 
         if (at >= BOX_PORTAL_ENTRIES_MAX) {
             vis->truncated = true;
@@ -504,8 +504,8 @@ void box_portal_traverse(
             continue;
         }
 
-        for (i = 0; i < space->link_count; i ++) {
-            int32_t portal = links[space->link_first + i];
+        for (i = 0; i < space.count; i ++) {
+            int32_t portal = links[space.first + i];
 
             if (portals[portal].scene == scene && !box_portal_in_path(vis, &e, portal)) {
                 box_portal_look(index, camera, vis, at, portal, &blockers);

@@ -212,7 +212,7 @@ void box_lights_cull_views(
  * @param s The scene of the light
  * @param transform World transform of the light
  * @param range Range of the light before the scale of its transform
- * @param owner Space or portal that owns the light (box_portal_owner), 0 for the outdoors
+ * @param owner Space or portal that owns the light (box_space_owner), 0 for the outdoors
  * @return Whether the light is culled
  */
 bool box_lights_culled(

@@ -1,4 +1,5 @@
 using box.transform
+using box.space
 using box.portal
 using box.geometry
 using box.material

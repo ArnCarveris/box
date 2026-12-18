@@ -214,14 +214,15 @@ static bool box_portal_stream_wanted(
     const box_portal_index_t *index,
     ecs_entity_t space)
 {
-    int32_t at = box_portal_index_space(index, space), k;
-    const box_portal_space_t *a = at > 0
-        ? ecs_vec_get_t(&index->spaces, box_portal_space_t, at)
+    int32_t at = box_space_index_of(index->space, space), k;
+    const box_space_t *a = at > 0
+        ? ecs_vec_get_t(&index->space->spaces, box_space_t, at)
         : NULL;
+    box_portal_links_t links = box_portal_space_links(index, at);
     bool result = ecs_map_get(&index->seen, space) != NULL;
 
-    for (k = 0; a && k < a->link_count && !result; k ++) {
-        int32_t portal = *ecs_vec_get_t(&index->links, int32_t, a->link_first + k);
+    for (k = 0; a && k < links.count && !result; k ++) {
+        int32_t portal = *ecs_vec_get_t(&index->links, int32_t, links.first + k);
         ecs_entity_t e = ecs_vec_get_t(&index->portals, box_portal_portal_t, portal)->entity;
         const PortalSensor *sensor = ecs_get(world, e, PortalSensor);
 
@@ -328,7 +329,7 @@ static void box_portal_stream_side(
     int32_t space,
     SpaceStatus *out)
 {
-    ecs_entity_t e = ecs_vec_get_t(&index->spaces, box_portal_space_t, space)->entity;
+    ecs_entity_t e = ecs_vec_get_t(&index->space->spaces, box_space_t, space)->entity;
     const SpaceStatus *status = e ? ecs_get(world, e, SpaceStatus) : NULL;
 
     out->state = status ? status->state : SpaceStateLoaded;
@@ -366,7 +367,7 @@ static void box_portal_stream_portals(
 
 /** Note the spaces an actor occupies: the one it is in, and the one that holds its position.
  * They differ while it stands past a shut portal into a space that is not Loaded, which it
- * enters only once that space loaded (box_portal_index_space_kept).
+ * enters only once that space loaded (box_space_index_kept).
  *
  * shortcut: where spaces share a position the lowest slot is noted, which may load a space the
  * actor is not in; look up by its walk instead if streamed spaces ever overlap others
@@ -390,11 +391,11 @@ static void box_portal_stream_actor(
 
     if (t) {
         vec3 p = { (float)t->position[0], (float)t->position[1], (float)t->position[2] };
-        int32_t at = box_portal_index_space_at(index,
+        int32_t at = box_space_index_at(index->space,
             ecs_get_target_for(world, e, EcsChildOf, Scene), p);
 
         *ecs_vec_append_t(NULL, &streams->occupied, ecs_entity_t) =
-            ecs_vec_get_t(&index->spaces, box_portal_space_t, at)->entity;
+            ecs_vec_get_t(&index->space->spaces, box_space_t, at)->entity;
     }
 }
 

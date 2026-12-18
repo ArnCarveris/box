@@ -198,8 +198,8 @@ static int32_t portal_test_space(
     ecs_entity_t e = ecs_lookup(world, path);
     int32_t i, result = -1;
 
-    for (i = 1; e && i < ecs_vec_count(&index->spaces); i ++) {
-        if (ecs_vec_get_t(&index->spaces, box_portal_space_t, i)->entity == e) {
+    for (i = 1; e && i < ecs_vec_count(&index->space->spaces); i ++) {
+        if (ecs_vec_get_t(&index->space->spaces, box_space_t, i)->entity == e) {
             result = i;
         }
     }
@@ -255,7 +255,7 @@ static void portal_test_traverse(
  *
  * @param world The world
  * @param vis The traversal
- * @param owner Owner code of the cube (box_portal_owner_code)
+ * @param owner Owner code of the cube (box_space_owner_code)
  * @param x X of the center of the cube
  * @param y Y of the center of the cube
  * @param z Z of the center of the cube
@@ -305,7 +305,7 @@ static bool portal_test_sees(
     float half)
 {
     const box_portal_index_t *index = box_portal_index(world);
-    int32_t space = box_portal_index_space_at(index, 0, (vec3){ x, y, z });
+    int32_t space = box_space_index_at(index->space, 0, (vec3){ x, y, z });
 
     return portal_test_sees_owned(world, vis, (uint32_t)space + 1u, x, y, z, half);
 }

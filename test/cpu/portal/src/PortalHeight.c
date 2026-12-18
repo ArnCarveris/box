@@ -103,7 +103,7 @@ void PortalHeight_no_walls(void) {
     ecs_world_t *world = height_test_world();
 
     test_flt(height_test_of(world, "walls.bare"), 0);
-    test_assert(box_portal_space_at(world, 0, (vec3){120, 1, 0}) == 0);
+    test_assert(box_space_at(world, 0, (vec3){120, 1, 0}) == 0);
 
     ecs_fini(world);
 }
@@ -115,10 +115,10 @@ void PortalHeight_index_uses_height(void) {
     ecs_entity_t room = ecs_lookup(world, "walls.room");
     ecs_entity_t raised = ecs_lookup(world, "walls.raised");
 
-    test_assert(box_portal_space_at(world, 0, (vec3){0, 3.4f, 0}) == room);
-    test_assert(box_portal_space_at(world, 0, (vec3){0, 3.6f, 0}) == 0);
-    test_assert(box_portal_space_at(world, 0, (vec3){40, 12.4f, 0}) == raised);
-    test_assert(box_portal_space_at(world, 0, (vec3){40, 12.6f, 0}) == 0);
+    test_assert(box_space_at(world, 0, (vec3){0, 3.4f, 0}) == room);
+    test_assert(box_space_at(world, 0, (vec3){0, 3.6f, 0}) == 0);
+    test_assert(box_space_at(world, 0, (vec3){40, 12.4f, 0}) == raised);
+    test_assert(box_space_at(world, 0, (vec3){40, 12.6f, 0}) == 0);
 
     ecs_fini(world);
 }
@@ -133,6 +133,7 @@ void PortalHeight_follows_script_update(void) {
         .code =
             "using box.transform\n"
             "using box.geometry\n"
+            "using box.space\n"
             "using box.portal\n"
             "room {\n"
             "  VisSpace: {}\n"
@@ -148,6 +149,7 @@ void PortalHeight_follows_script_update(void) {
     test_int(ecs_script_update(world, script, 0,
         "using box.transform\n"
         "using box.geometry\n"
+        "using box.space\n"
         "using box.portal\n"
         "room {\n"
         "  VisSpace: {}\n"

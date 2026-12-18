@@ -41,6 +41,7 @@
 static const char *warp_scene =
     "using box.transform\n"
     "using box.geometry\n"
+    "using box.space\n"
     "using box.portal\n"
     "using box.material\n"
     "rooms {\n"
@@ -78,6 +79,7 @@ static const char *warp_scene =
 static const char *warp_nested_scene =
     "using box.transform\n"
     "using box.geometry\n"
+    "using box.space\n"
     "using box.portal\n"
     "using box.material\n"
     "using box.light\n"

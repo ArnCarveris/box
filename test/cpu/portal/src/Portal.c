@@ -18,11 +18,11 @@ void Portal_space_at(void) {
     ecs_entity_t side = ecs_lookup(world, "rooms.side");
 
     test_assert(hall != 0);
-    test_assert(box_portal_space_at(world, 0, (vec3){0, 1.5f, 5}) == hall);
-    test_assert(box_portal_space_at(world, 0, (vec3){-4.9f, 0.1f, 0.1f}) == hall);
-    test_assert(box_portal_space_at(world, 0, (vec3){10, 1.5f, 5}) == store);
-    test_assert(box_portal_space_at(world, 0, (vec3){20, 1.5f, 5}) == vault);
-    test_assert(box_portal_space_at(world, 0, (vec3){0, 1.5f, 15}) == side);
+    test_assert(box_space_at(world, 0, (vec3){0, 1.5f, 5}) == hall);
+    test_assert(box_space_at(world, 0, (vec3){-4.9f, 0.1f, 0.1f}) == hall);
+    test_assert(box_space_at(world, 0, (vec3){10, 1.5f, 5}) == store);
+    test_assert(box_space_at(world, 0, (vec3){20, 1.5f, 5}) == vault);
+    test_assert(box_space_at(world, 0, (vec3){0, 1.5f, 15}) == side);
 
     ecs_fini(world);
 }
@@ -30,11 +30,11 @@ void Portal_space_at(void) {
 void Portal_space_at_outdoors(void) {
     ecs_world_t *world = portal_test_world();
 
-    test_assert(box_portal_space_at(world, 0, (vec3){0, 1.5f, -5}) == 0);
-    test_assert(box_portal_space_at(world, 0, (vec3){-6, 1.5f, 5}) == 0);
-    test_assert(box_portal_space_at(world, 0, (vec3){0, 3.5f, 5}) == 0);
-    test_assert(box_portal_space_at(world, 0, (vec3){0, -0.5f, 5}) == 0);
-    test_assert(box_portal_space_at(world, 0, (vec3){30, 1.5f, 5}) == 0);
+    test_assert(box_space_at(world, 0, (vec3){0, 1.5f, -5}) == 0);
+    test_assert(box_space_at(world, 0, (vec3){-6, 1.5f, 5}) == 0);
+    test_assert(box_space_at(world, 0, (vec3){0, 3.5f, 5}) == 0);
+    test_assert(box_space_at(world, 0, (vec3){0, -0.5f, 5}) == 0);
+    test_assert(box_space_at(world, 0, (vec3){30, 1.5f, 5}) == 0);
 
     ecs_fini(world);
 }
@@ -43,9 +43,9 @@ void Portal_space_at_bend(void) {
     ecs_world_t *world = portal_test_world();
     ecs_entity_t bend = ecs_lookup(world, "rooms.bend");
 
-    test_assert(box_portal_space_at(world, 0, (vec3){47, 1.5f, 2}) == bend);
-    test_assert(box_portal_space_at(world, 0, (vec3){42, 1.5f, 8}) == bend);
-    test_assert(box_portal_space_at(world, 0, (vec3){47, 1.5f, 7}) == 0);
+    test_assert(box_space_at(world, 0, (vec3){47, 1.5f, 2}) == bend);
+    test_assert(box_space_at(world, 0, (vec3){42, 1.5f, 8}) == bend);
+    test_assert(box_space_at(world, 0, (vec3){47, 1.5f, 7}) == 0);
 
     ecs_fini(world);
 }
@@ -53,18 +53,18 @@ void Portal_space_at_bend(void) {
 void Portal_space_boxes(void) {
     ecs_world_t *world = portal_test_world();
     const box_portal_index_t *index = box_portal_index(world);
-    const box_portal_space_t *hall = ecs_vec_get_t(
-        &index->spaces, box_portal_space_t, portal_test_space(world, "rooms.hall"));
-    const box_portal_space_t *bend = ecs_vec_get_t(
-        &index->spaces, box_portal_space_t, portal_test_space(world, "rooms.bend"));
+    const box_space_t *hall = ecs_vec_get_t(
+        &index->space->spaces, box_space_t, portal_test_space(world, "rooms.hall"));
+    const box_space_t *bend = ecs_vec_get_t(
+        &index->space->spaces, box_space_t, portal_test_space(world, "rooms.bend"));
 
     test_int(hall->box_count, 1);
     test_bool(hall->exact, true);
     test_int(bend->box_count, 2);
     test_bool(bend->exact, true);
 
-    const box_portal_box_t *low = ecs_vec_get_t(&index->boxes, box_portal_box_t, bend->box_first);
-    const box_portal_box_t *high = low + 1;
+    const box_space_box_t *low = ecs_vec_get_t(&index->space->boxes, box_space_box_t, bend->box_first);
+    const box_space_box_t *high = low + 1;
     test_flt(low->min[0], 40);
     test_flt(low->max[0], 50);
     test_flt(low->min[2], 0);
@@ -357,6 +357,7 @@ void Portal_eye_in_opening_not_reentered(void) {
 
     test_int(ecs_script_run(world, "west_window",
         "using box.transform\n"
+        "using box.space\n"
         "using box.portal\n"
         "rooms {\n"
         "  hall_west {\n"
@@ -464,13 +465,13 @@ void Portal_owner_own_pair(void) {
     const box_portal_index_t *index = box_portal_index(world);
 
     ecs_add_pair(world, desk, InSpace, hall);
-    test_assert(box_portal_owner(world, desk) == hall);
-    test_int(box_portal_owner_code(index, hall),
-        box_portal_index_space_at(index, 0, (vec3){0, 1, 5}) + 1);
+    test_assert(box_space_owner(world, desk) == hall);
+    test_int(box_space_owner_code(index->space, hall),
+        box_space_index_at(index->space, 0, (vec3){0, 1, 5}) + 1);
 
     /* An entity has one owner: a new pair replaces the old. */
     ecs_add_pair(world, desk, InSpace, store);
-    test_assert(box_portal_owner(world, desk) == store);
+    test_assert(box_space_owner(world, desk) == store);
     test_bool(ecs_has_pair(world, desk, InSpace, hall), false);
 
     ecs_fini(world);
@@ -482,6 +483,7 @@ void Portal_owner_inherited(void) {
     ecs_entity_t store = ecs_lookup(world, "rooms.store");
 
     test_int(ecs_script_run(world, NULL,
+        "using box.space\n"
         "using box.portal\n"
         "prefab Lamp {\n"
         "  shade {}\n"
@@ -506,9 +508,9 @@ void Portal_owner_inherited(void) {
     }
 
     test_assert(shade != 0);
-    test_assert(box_portal_owner(world, shade) == hall);
-    test_assert(box_portal_owner(world, ecs_lookup(world, "group.crate.lid")) == store);
-    test_assert(box_portal_owner(world, ecs_lookup(world, "group.bin")) == hall);
+    test_assert(box_space_owner(world, shade) == hall);
+    test_assert(box_space_owner(world, ecs_lookup(world, "group.crate.lid")) == store);
+    test_assert(box_space_owner(world, ecs_lookup(world, "group.bin")) == hall);
 
     ecs_fini(world);
 }
@@ -521,28 +523,28 @@ void Portal_owner_of_portal(void) {
     ecs_entity_t frame = ecs_new(world);
     ecs_entity_t panel = ecs_new_w_pair(world, EcsChildOf, store_vault);
     const box_portal_index_t *index = box_portal_index(world);
-    uint32_t hall = (uint32_t)box_portal_index_space_at(index, 0, (vec3){0, 1, 5}) + 1u;
-    uint32_t store = (uint32_t)box_portal_index_space_at(index, 0, (vec3){10, 1, 5}) + 1u;
-    uint32_t vault = (uint32_t)box_portal_index_space_at(index, 0, (vec3){20, 1, 5}) + 1u;
+    uint32_t hall = (uint32_t)box_space_index_at(index->space, 0, (vec3){0, 1, 5}) + 1u;
+    uint32_t store = (uint32_t)box_space_index_at(index->space, 0, (vec3){10, 1, 5}) + 1u;
+    uint32_t vault = (uint32_t)box_space_index_at(index->space, 0, (vec3){20, 1, 5}) + 1u;
     uint32_t code;
 
     /* A frame owned by a portal belongs to both its spaces. */
     ecs_add_pair(world, frame, InSpace, hall_store);
-    test_assert(box_portal_owner(world, frame) == hall_store);
-    code = box_portal_owner_code(index, hall_store);
-    test_bool(code == hall + store * BOX_PORTAL_OWNER_SECOND ||
-        code == store + hall * BOX_PORTAL_OWNER_SECOND, true);
+    test_assert(box_space_owner(world, frame) == hall_store);
+    code = box_space_owner_code(index->space, hall_store);
+    test_bool(code == hall + store * BOX_SPACE_OWNER_SECOND ||
+        code == store + hall * BOX_SPACE_OWNER_SECOND, true);
 
     /* What a portal carries without a pair of its own, a door panel, is owned by the portal. */
-    test_assert(box_portal_owner(world, panel) == store_vault);
-    code = box_portal_owner_code(index, store_vault);
-    test_bool(code == store + vault * BOX_PORTAL_OWNER_SECOND ||
-        code == vault + store * BOX_PORTAL_OWNER_SECOND, true);
+    test_assert(box_space_owner(world, panel) == store_vault);
+    code = box_space_owner_code(index->space, store_vault);
+    test_bool(code == store + vault * BOX_SPACE_OWNER_SECOND ||
+        code == vault + store * BOX_SPACE_OWNER_SECOND, true);
 
     /* The entry leads outdoors: its other space is the outdoors. */
-    code = box_portal_owner_code(index, entry);
-    test_bool(code == hall + BOX_PORTAL_OWNER_OUTDOORS * BOX_PORTAL_OWNER_SECOND ||
-        code == BOX_PORTAL_OWNER_OUTDOORS + hall * BOX_PORTAL_OWNER_SECOND, true);
+    code = box_space_owner_code(index->space, entry);
+    test_bool(code == hall + BOX_SPACE_OWNER_OUTDOORS * BOX_SPACE_OWNER_SECOND ||
+        code == BOX_SPACE_OWNER_OUTDOORS + hall * BOX_SPACE_OWNER_SECOND, true);
 
     ecs_fini(world);
 }
@@ -556,24 +558,24 @@ void Portal_unowned_is_outdoors(void) {
 
     /* Standing in the hall gives no owner: only the pair does. */
     ecs_set(world, crate, Position, {0, 0.5f, 5});
-    test_assert(box_portal_owner(world, crate) == 0);
-    test_int(box_portal_owner_code(index, 0), BOX_PORTAL_OWNER_OUTDOORS);
+    test_assert(box_space_owner(world, crate) == 0);
+    test_int(box_space_owner_code(index->space, 0), BOX_SPACE_OWNER_OUTDOORS);
 
     /* From the hall, looking north, the outdoors is not seen: an unowned box in the hall is
      * not drawn, one the hall owns is. */
     portal_test_traverse(world, &vis, 0, 1.5f, 3, PORTAL_TEST_NORTH);
-    test_bool(portal_test_sees_owned(world, &vis, BOX_PORTAL_OWNER_OUTDOORS, 0, 1, 5, 0.25f),
+    test_bool(portal_test_sees_owned(world, &vis, BOX_SPACE_OWNER_OUTDOORS, 0, 1, 5, 0.25f),
         false);
     test_bool(portal_test_sees(world, &vis, 0, 1, 5, 0.25f), true);
 
     /* Looking south through the entry the outdoors is seen, and what stands there. */
     portal_test_traverse(world, &vis, 0, 1.5f, 5, PORTAL_TEST_SOUTH);
-    test_bool(portal_test_sees_owned(world, &vis, BOX_PORTAL_OWNER_OUTDOORS, 0, 1, -3, 0.25f),
+    test_bool(portal_test_sees_owned(world, &vis, BOX_SPACE_OWNER_OUTDOORS, 0, 1, -3, 0.25f),
         true);
 
     /* An owner the index does not hold, here an entity without VisSpace, is seen by every
      * view. */
-    test_int(box_portal_owner_code(index, crate), 0);
+    test_int(box_space_owner_code(index->space, crate), 0);
     test_bool(portal_test_sees_owned(world, &vis, 0, 100, 1, 100, 0.25f), true);
 
     box_portal_vis_fini(&vis);
@@ -583,10 +585,10 @@ void Portal_unowned_is_outdoors(void) {
 void Portal_owned_seen_only_with_space(void) {
     ecs_world_t *world = portal_test_world();
     const box_portal_index_t *index = box_portal_index(world);
-    uint32_t store = box_portal_owner_code(index, ecs_lookup(world, "rooms.store"));
-    uint32_t vault = box_portal_owner_code(index, ecs_lookup(world, "rooms.vault"));
-    uint32_t door = box_portal_owner_code(index, ecs_lookup(world, "rooms.store_vault"));
-    uint32_t hall_store = box_portal_owner_code(index, ecs_lookup(world, "rooms.hall_store"));
+    uint32_t store = box_space_owner_code(index->space, ecs_lookup(world, "rooms.store"));
+    uint32_t vault = box_space_owner_code(index->space, ecs_lookup(world, "rooms.vault"));
+    uint32_t door = box_space_owner_code(index->space, ecs_lookup(world, "rooms.store_vault"));
+    uint32_t hall_store = box_space_owner_code(index->space, ecs_lookup(world, "rooms.hall_store"));
     box_portal_vis_t vis;
     box_portal_vis_init(&vis);
 
@@ -654,7 +656,7 @@ void Portal_block_without_spaces(void) {
     box_portal_vis_init(&vis);
     ecs_vec_init_t(NULL, &block, vec4, 0);
 
-    test_bool(box_portal_index_has(box_portal_index(world), 0), false);
+    test_bool(box_space_index_has(box_portal_index(world)->space, 0), false);
     portal_test_traverse(world, &vis, 0, 1.5f, 5, PORTAL_TEST_WEST);
     test_int(ecs_vec_count(&vis.entries), 1);
     test_int(vis.root, 0);
@@ -671,6 +673,7 @@ void Portal_scene_scoping(void) {
 
     test_int(ecs_script_run(world, NULL,
         "using box.view\n"
+        "using box.space\n"
         "using box.portal\n"
         "other {\n"
         "  Scene: {}\n"
@@ -683,11 +686,11 @@ void Portal_scene_scoping(void) {
     const box_portal_index_t *index = box_portal_index(world);
 
     test_assert(room != 0);
-    test_assert(box_portal_space_at(world, 0, (vec3){105, 1.5f, 5}) == 0);
-    test_assert(box_portal_space_at(world, other, (vec3){105, 1.5f, 5}) == room);
-    test_assert(box_portal_space_at(world, other, (vec3){0, 1.5f, 5}) == 0);
-    test_bool(box_portal_index_has(index, 0), true);
-    test_bool(box_portal_index_has(index, other), true);
+    test_assert(box_space_at(world, 0, (vec3){105, 1.5f, 5}) == 0);
+    test_assert(box_space_at(world, other, (vec3){105, 1.5f, 5}) == room);
+    test_assert(box_space_at(world, other, (vec3){0, 1.5f, 5}) == 0);
+    test_bool(box_space_index_has(index->space, 0), true);
+    test_bool(box_space_index_has(index->space, other), true);
 
     ecs_fini(world);
 }
@@ -716,7 +719,7 @@ void Portal_index_follows_changes(void) {
     /* Without the side room its opening leads from the hall to the outdoors. */
     ecs_remove(world, side, VisSpace);
     index = box_portal_index(world);
-    test_assert(box_portal_space_at(world, 0, (vec3){0, 1.5f, 15}) == 0);
+    test_assert(box_space_at(world, 0, (vec3){0, 1.5f, 15}) == 0);
 
     at = box_portal_index_portal(index, ecs_lookup(world, "rooms.hall_side"));
     test_assert(at >= 0);
@@ -733,8 +736,8 @@ void Portal_parent_transform(void) {
     ecs_set(world, rooms, Position, { 100, 10, 0 });
     ecs_progress(world, 0.1f);
 
-    test_assert(box_portal_space_at(world, 0, (vec3){0, 1.5f, 5}) == 0);
-    test_assert(box_portal_space_at(world, 0, (vec3){100, 11.5f, 5}) == hall);
+    test_assert(box_space_at(world, 0, (vec3){0, 1.5f, 5}) == 0);
+    test_assert(box_space_at(world, 0, (vec3){100, 11.5f, 5}) == hall);
 
     const box_portal_index_t *index = box_portal_index(world);
     int32_t at = box_portal_index_portal(index, ecs_lookup(world, "rooms.hall_store"));

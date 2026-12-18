@@ -80,6 +80,7 @@ static ecs_world_t* s2d_world(
     if (fog) {
         char *script = flecs_asprintf(
             "using box.transform\n"
+            "using box.space\n"
             "using box.portal\n"
             "room {\n"
             "  Position: {0, -5, 0}\n"

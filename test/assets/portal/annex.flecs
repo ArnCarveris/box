@@ -14,6 +14,7 @@
 // annex opens to the outdoors through its window, one portal further from the room.
 
 using box.transform
+using box.space
 using box.portal
 
 annex_world {

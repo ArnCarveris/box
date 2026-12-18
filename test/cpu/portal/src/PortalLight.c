@@ -268,7 +268,7 @@ void PortalLight_through_sun(void) {
 void PortalLight_reaches(void) {
     ecs_world_t *world = portal_light_world();
     const box_portal_index_t *index = box_portal_index(world);
-    int32_t count = ecs_vec_count(&index->spaces);
+    int32_t count = ecs_vec_count(&index->space->spaces);
     bool *seen = ecs_os_calloc_n(bool, count);
     box_portal_light_t lamps[5];
     ecs_vec_t apertures;
@@ -307,7 +307,7 @@ void PortalLight_reaches(void) {
 void PortalLight_owner_reaches(void) {
     ecs_world_t *world = portal_light_world();
     const box_portal_index_t *index = box_portal_index(world);
-    int32_t count = ecs_vec_count(&index->spaces);
+    int32_t count = ecs_vec_count(&index->space->spaces);
     bool *seen = ecs_os_calloc_n(bool, count);
     uint32_t hall = (uint32_t)portal_test_space(world, "lit.hall") + 1u;
     uint32_t store = (uint32_t)portal_test_space(world, "lit.store") + 1u;
@@ -330,7 +330,7 @@ void PortalLight_owner_reaches(void) {
      * vault reaches the hall from the store, an unknown owner lights always. */
     test_bool(box_portal_light_owner_reaches(index, &apertures, &lamps[2], vault, seen), false);
     test_bool(box_portal_light_owner_reaches(index, &apertures, &lamps[1],
-        vault + store * BOX_PORTAL_OWNER_SECOND, seen), true);
+        vault + store * BOX_SPACE_OWNER_SECOND, seen), true);
     test_bool(box_portal_light_owner_reaches(index, &apertures, &lamps[2], 0, seen), true);
 
     /* Too short a range does not reach the doorway, and nothing seen is lit by nothing. */
@@ -399,7 +399,7 @@ void PortalLight_shade_spaces(void) {
     b = ecs_vec_first_t(&block, vec4);
 
     test_flt(b[0][3], 1 + hall); /* the eye is in the hall */
-    test_int((int32_t)b[0][1], ecs_vec_count(&box_portal_index(world)->spaces));
+    test_int((int32_t)b[0][1], ecs_vec_count(&box_portal_index(world)->space->spaces));
 
     /* The hall is seen and the store is its neighbour: both are boxed. The vault, behind the
      * store, is not, so a point in it falls to the outdoors. */

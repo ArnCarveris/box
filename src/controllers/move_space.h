@@ -13,7 +13,7 @@
 /** The space a body moves in */
 typedef struct box_move_space_t {
     const box_portal_index_t *index; /**< The portal index, NULL when the scene has no spaces */
-    uint32_t code;                   /**< Owner code of the space (box_portal_owner_code) */
+    uint32_t code;                   /**< Owner code of the space (box_space_owner_code) */
 } box_move_space_t;
 
 /** Find the space of a body: the space it carries (InSpace) when it is a PortalActor, which

@@ -7,7 +7,7 @@
  * the entries of the outdoors), one vec4 per other space at its index (its entries, none for an
  * space of another scene), then BOX_PORTAL_BLOCK_PLANES planes per entry.
  *
- * A shape is tested against the space or the two spaces of its owner code (box_portal_owner_code).
+ * A shape is tested against the space or the two spaces of its owner code (box_space_owner_code).
  */
 
 #include "portal.h"
@@ -111,8 +111,8 @@ bool box_portal_block_pack(
     ecs_vec_t *out,
     int32_t max)
 {
-    const box_portal_space_t *spaces = ecs_vec_first_t(&index->spaces, box_portal_space_t);
-    int32_t space_count = ecs_vec_count(&index->spaces);
+    const box_space_t *spaces = ecs_vec_first_t(&index->space->spaces, box_space_t);
+    int32_t space_count = ecs_vec_count(&index->space->spaces);
     int32_t first = ecs_vec_count(out), local_spaces = 0, i;
     vec4 header = {0, 0, 0, 0};
     box_portal_seen_t seen;
@@ -219,8 +219,8 @@ bool box_portal_block_sees(
     const float *min,
     const float *max)
 {
-    int32_t first = (int32_t)(owner % BOX_PORTAL_OWNER_SECOND) - 1;
-    int32_t second = (int32_t)(owner / BOX_PORTAL_OWNER_SECOND) - 1;
+    int32_t first = (int32_t)(owner % BOX_SPACE_OWNER_SECOND) - 1;
+    int32_t second = (int32_t)(owner / BOX_SPACE_OWNER_SECOND) - 1;
     vec3 center, extent;
     bool result = owner == 0;
     int32_t k;

@@ -91,14 +91,15 @@ static bool box_portal_shade_spaces(
     int32_t max)
 {
     const box_portal_index_t *index = desc->index;
-    int32_t space_count = ecs_vec_count(&index->spaces), box_count = ecs_vec_count(&index->boxes);
-    int32_t movers = ecs_vec_count(&index->movers);
+    int32_t space_count = ecs_vec_count(&index->space->spaces);
+    int32_t box_count = ecs_vec_count(&index->space->boxes);
+    int32_t movers = ecs_vec_count(&index->space->movers);
     int32_t portals = ecs_vec_count(&index->portals);
     int32_t i, boxes = 0, facings = 0, at, size, records;
     bool result;
 
     for (i = 0; i < box_count; i ++) {
-        boxes += boxed[ecs_vec_get_t(&index->boxes, box_portal_box_t, i)->space] ? 1 : 0;
+        boxes += boxed[ecs_vec_get_t(&index->space->boxes, box_space_box_t, i)->space] ? 1 : 0;
     }
 
     for (i = 0; i < portals; i ++) {
@@ -116,8 +117,8 @@ static bool box_portal_shade_spaces(
         at = first + 1;
 
         for (i = 0; i < box_count; i ++) {
-            const box_portal_box_t *b = ecs_vec_get_t(&index->boxes, box_portal_box_t, i);
-            int32_t mover = ecs_vec_get_t(&index->spaces, box_portal_space_t, b->space)->mover;
+            const box_space_box_t *b = ecs_vec_get_t(&index->space->boxes, box_space_box_t, i);
+            int32_t mover = ecs_vec_get_t(&index->space->spaces, box_space_t, b->space)->mover;
             float *lo, *hi;
 
             if (!boxed[b->space]) {
@@ -125,7 +126,7 @@ static bool box_portal_shade_spaces(
             }
 
             if (mover >= 0) {
-                b = ecs_vec_get_t(&index->rest_boxes, box_portal_box_t, i);
+                b = ecs_vec_get_t(&index->space->rest_boxes, box_space_box_t, i);
             }
 
             lo = *ecs_vec_get_t(out, vec4, at ++);
@@ -137,12 +138,12 @@ static bool box_portal_shade_spaces(
         }
 
         for (i = 0; i < movers; i ++) {
-            box_portal_mover_rows(index, i, ecs_vec_get_t(out, vec4, at));
+            box_space_mover_rows(index->space, i, ecs_vec_get_t(out, vec4, at));
             at += 3;
         }
 
         for (i = 0; i < space_count; i ++) {
-            const box_portal_space_t *a = ecs_vec_get_t(&index->spaces, box_portal_space_t, i);
+            const box_space_t *a = ecs_vec_get_t(&index->space->spaces, box_space_t, i);
             const VisSpace *space = a->entity && ecs_is_alive(world, a->entity)
                 ? ecs_get(world, a->entity, VisSpace)
                 : NULL;
@@ -180,7 +181,7 @@ static void box_portal_shade_fog(
     int32_t space,
     float *out)
 {
-    const box_portal_space_t *a = ecs_vec_get_t(&index->spaces, box_portal_space_t, space);
+    const box_space_t *a = ecs_vec_get_t(&index->space->spaces, box_space_t, space);
     const VisSpace *v = a->entity && ecs_is_alive(world, a->entity)
         ? ecs_get(world, a->entity, VisSpace)
         : NULL;
@@ -399,11 +400,11 @@ static void box_portal_shade_mark(
     bool *lit)
 {
     const box_portal_index_t *index = desc->index;
-    int32_t i, k, count = ecs_vec_count(&index->spaces);
+    int32_t i, k, count = ecs_vec_count(&index->space->spaces);
     float *distance = ecs_os_calloc_n(float, count);
 
     for (i = 1; i < count; i ++) {
-        const box_portal_space_t *a = ecs_vec_get_t(&index->spaces, box_portal_space_t, i);
+        const box_space_t *a = ecs_vec_get_t(&index->space->spaces, box_space_t, i);
         vec3 center = { (a->min[0] + a->max[0]) * 0.5f, (a->y + a->top) * 0.5f,
             (a->min[1] + a->max[1]) * 0.5f };
 
@@ -417,16 +418,15 @@ static void box_portal_shade_mark(
             box_portal_entry_t);
 
         for (i = 0; i < ecs_vec_count(&desc->vis->entries); i ++) {
-            const box_portal_space_t *a = ecs_vec_get_t(&index->spaces, box_portal_space_t,
-                entries[i].space);
+            box_portal_links_t a = box_portal_space_links(index, entries[i].space);
             const int32_t *links = ecs_vec_first_t(&index->links, int32_t);
 
             lit[entries[i].space] = true;
             boxed[entries[i].space] = entries[i].space != 0;
 
-            for (k = 0; k < a->link_count; k ++) {
+            for (k = 0; k < a.count; k ++) {
                 const box_portal_portal_t *p = ecs_vec_get_t(&index->portals,
-                    box_portal_portal_t, links[a->link_first + k]);
+                    box_portal_portal_t, links[a.first + k]);
                 boxed[p->front] = p->front != 0;
                 boxed[p->back] = p->back != 0;
             }
@@ -458,12 +458,12 @@ bool box_portal_shade_pack(
     int32_t max)
 {
     const box_portal_index_t *index = desc->index;
-    int32_t count = index ? ecs_vec_count(&index->spaces) : 0, first = ecs_vec_count(out), i;
+    int32_t count = index ? ecs_vec_count(&index->space->spaces) : 0, first = ecs_vec_count(out), i;
     bool *boxed = ecs_os_calloc_n(bool, count);
     bool *lit = ecs_os_calloc_n(bool, count);
     bool seen = desc->vis && !desc->vis->truncated && desc->vis->scene == desc->scene &&
         ecs_vec_count(&desc->vis->entries) > 0;
-    bool result = count > 1 && box_portal_index_has(index, desc->scene);
+    bool result = count > 1 && box_space_index_has(index->space, desc->scene);
 
     ecs_assert(!result || ecs_vec_count(desc->apertures) == ecs_vec_count(&index->portals),
         ECS_INVALID_PARAMETER, "the apertures are not those of the index");
@@ -474,7 +474,7 @@ bool box_portal_shade_pack(
     }
 
     for (i = 0; i < count && result; i ++) {
-        const box_portal_space_t *a = ecs_vec_get_t(&index->spaces, box_portal_space_t, i);
+        const box_space_t *a = ecs_vec_get_t(&index->space->spaces, box_space_t, i);
         int32_t record = first + (int32_t)(*ecs_vec_get_t(out, vec4, first))[2] +
             i * BOX_PORTAL_SHADE_RECORD + 2;
 
@@ -562,7 +562,7 @@ int32_t box_portal_shade_space(
 
         glm_vec3_copy(ECS_CONST_CAST(float*, p), at);
         if (mover > 0) {
-            box_portal_rows_box(&block[1 + 2 * boxes + 3 * (mover - 1)], p, point, at, spread);
+            box_space_rows_box(&block[1 + 2 * boxes + 3 * (mover - 1)], p, point, at, spread);
         }
 
         found = true;

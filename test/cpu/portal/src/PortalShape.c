@@ -109,8 +109,8 @@ void PortalShape_in_own_space(void) {
     const vec2 moved[] = { {-2, -1}, {2, -1}, {2, 1}, {-2, 1} };
 
     shape_test_expect(world, "floors.moved", moved, 4);
-    test_assert(box_portal_space_at(world, 0, (vec3){50, 1, 0}) == e);
-    test_assert(box_portal_space_at(world, 0, (vec3){-1.8f, 1, -0.5f}) == 0);
+    test_assert(box_space_at(world, 0, (vec3){50, 1, 0}) == e);
+    test_assert(box_space_at(world, 0, (vec3){-1.8f, 1, -0.5f}) == 0);
 
     ecs_fini(world);
 }
@@ -140,7 +140,7 @@ void PortalShape_no_floor(void) {
     ecs_world_t *world = shape_test_world();
 
     test_int(ecs_vec_count(shape_test_of(world, "floors.bare")), 0);
-    test_assert(box_portal_space_at(world, 0, (vec3){100, 1, 0.5f}) == 0);
+    test_assert(box_space_at(world, 0, (vec3){100, 1, 0.5f}) == 0);
 
     ecs_fini(world);
 }
@@ -153,6 +153,7 @@ void PortalShape_split_floor(void) {
     test_int(ecs_script_run(world, "split_floor",
         "using box.transform\n"
         "using box.geometry\n"
+        "using box.space\n"
         "using box.portal\n"
         "split {\n"
         "  VisSpace: {height: 3}\n"
@@ -162,7 +163,7 @@ void PortalShape_split_floor(void) {
     ecs_progress(world, 0.1f);
 
     test_int(ecs_vec_count(shape_test_of(world, "split")), 0);
-    test_assert(box_portal_space_at(world, 0, (vec3){0, 1, 0}) == 0);
+    test_assert(box_space_at(world, 0, (vec3){0, 1, 0}) == 0);
 
     ecs_fini(world);
 }
@@ -173,10 +174,10 @@ void PortalShape_index_uses_shape(void) {
     ecs_entity_t ell = ecs_lookup(world, "floors.ell");
     ecs_entity_t hatch = ecs_lookup(world, "floors.hatch");
 
-    test_assert(box_portal_space_at(world, 0, (vec3){10, 1, 10.5f}) == ell);
-    test_assert(box_portal_space_at(world, 0, (vec3){0, 1, 4}) == ell);
-    test_assert(box_portal_space_at(world, 0, (vec3){10, 1, 4}) == 0);
-    test_assert(box_portal_space_at(world, 0, (vec3){30, 1, 3}) == hatch);
+    test_assert(box_space_at(world, 0, (vec3){10, 1, 10.5f}) == ell);
+    test_assert(box_space_at(world, 0, (vec3){0, 1, 4}) == ell);
+    test_assert(box_space_at(world, 0, (vec3){10, 1, 4}) == 0);
+    test_assert(box_space_at(world, 0, (vec3){30, 1, 3}) == hatch);
 
     ecs_fini(world);
 }
@@ -191,6 +192,7 @@ void PortalShape_follows_script_update(void) {
         .code =
             "using box.transform\n"
             "using box.geometry\n"
+            "using box.space\n"
             "using box.portal\n"
             "room {\n"
             "  VisSpace: {height: 3}\n"
@@ -207,6 +209,7 @@ void PortalShape_follows_script_update(void) {
     test_int(ecs_script_update(world, script, 0,
         "using box.transform\n"
         "using box.geometry\n"
+        "using box.space\n"
         "using box.portal\n"
         "room {\n"
         "  VisSpace: {height: 3}\n"
@@ -227,6 +230,7 @@ void PortalShape_follows_script_reload(void) {
     const char *head =
         "using box.transform\n"
         "using box.geometry\n"
+        "using box.space\n"
         "using box.portal\n"
         "template Room {\n"
         "  prop w: f32 = 4\n"

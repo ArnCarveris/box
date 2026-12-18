@@ -82,7 +82,7 @@ static void box_render_debug_loop(
  * @param out Receives the corner
  */
 static void box_render_debug_space_corner(
-    const box_portal_mover_t *mover,
+    const box_space_mover_t *mover,
     const float *point,
     float y,
     vec3 out)
@@ -113,20 +113,20 @@ static void box_render_debug_space(
     box_render_view_t *v,
     uint32_t style)
 {
-    const box_portal_space_t *space = ecs_vec_get_t(&index->spaces, box_portal_space_t, at);
-    const box_portal_mover_t *mover = NULL;
+    const box_space_t *space = ecs_vec_get_t(&index->space->spaces, box_space_t, at);
+    const box_space_mover_t *mover = NULL;
 
     if (space->mover >= 0) {
-        mover = ecs_vec_get_t(&index->movers, box_portal_mover_t, space->mover);
+        mover = ecs_vec_get_t(&index->space->movers, box_space_mover_t, space->mover);
     }
 
     if (mover && mover->moved) {
-        space = ecs_vec_get_t(&index->rest_spaces, box_portal_space_t, at);
+        space = ecs_vec_get_t(&index->space->rest_spaces, box_space_t, at);
     } else {
         mover = NULL;
     }
 
-    const vec2 *points = ecs_vec_get_t(&index->points, vec2, space->point_first);
+    const vec2 *points = ecs_vec_get_t(&index->space->points, vec2, space->point_first);
     int32_t i, count = space->point_count;
 
     for (i = 0; i < count; i ++) {
@@ -216,15 +216,14 @@ static void box_render_debug_portal_outlines(
     bool *drawn = total ? ecs_os_calloc_n(bool, total) : NULL;
 
     for (i = 0; i < count; i ++) {
-        const box_portal_space_t *space = ecs_vec_get_t(&index->spaces, box_portal_space_t,
-            entries[i].space);
+        box_portal_links_t space = box_portal_space_links(index, entries[i].space);
 
         if (box_render_debug_repeats(entries, i)) {
             continue;
         }
 
-        for (k = 0; k < space->link_count; k ++) {
-            int32_t at = links[space->link_first + k];
+        for (k = 0; k < space.count; k ++) {
+            int32_t at = links[space.first + k];
 
             if (!drawn[at]) {
                 drawn[at] = true;
@@ -299,10 +298,10 @@ static void box_render_debug_unseen_spaces(
     box_render_packet_t *p,
     box_render_view_t *v)
 {
-    int32_t i, total = ecs_vec_count(&index->spaces);
+    int32_t i, total = ecs_vec_count(&index->space->spaces);
 
     for (i = 1; i < total; i ++) {
-        const box_portal_space_t *space = ecs_vec_get_t(&index->spaces, box_portal_space_t, i);
+        const box_space_t *space = ecs_vec_get_t(&index->space->spaces, box_space_t, i);
 
         if (space->scene == v->scene && !box_render_debug_reached(vis, i)) {
             box_render_debug_space(index, i, p, v, BOX_RENDER_DEBUG_STYLE_SPACE_UNSEEN);

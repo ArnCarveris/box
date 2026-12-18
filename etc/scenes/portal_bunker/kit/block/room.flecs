@@ -3,6 +3,7 @@ using flecs.script.math
 using box.transform
 using box.geometry
 using box.material
+using box.space
 using box.portal
 using box.light
 
