@@ -405,7 +405,9 @@ static void box_terrain_chain_plan(
     out->reach = 0.0;
     for (i = below - 1; i >= 0 && n < BOX_TERRAIN_TILE_MODIFIERS; i --) {
         box_terrain_modifier_t *m = list[i];
-        if (!m->drawn || !box_terrain_chain_touch(m->bounds, rect)) {
+        if (!m->drawn || !box_terrain_chain_touch(m->bounds, rect) ||
+            !box_terrain_path_reaches(m, rect, spacing))
+        {
             continue;
         }
 

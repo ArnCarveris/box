@@ -15,3 +15,24 @@ static void box_terrain_chain_write(
     l->source = 0;
     ecs_vec_clear(&l->steps);
 }
+
+static bool box_terrain_path_reaches(const box_terrain_modifier_t *m,
+    const double rect[4], double spacing)
+{
+    const TexAreaDistance *d = &m->distance;
+    if (d->kind != ShapePolyline) {
+        return true;
+    }
+
+    double reach = 0.5 * d->width + box_terrain_chain_falloff(m, spacing) + m->grow + 1e-3;
+    double local[] = {rect[0] - d->x, rect[1] - d->z, rect[2] - d->x, rect[3] - d->z};
+    const vec2 *p = ecs_vec_first(&d->points);
+    for (int32_t i = 1; i < ecs_vec_count(&d->points); i ++) {
+        double line[] = {p[i - 1][0], p[i - 1][1], p[i][0], p[i][1]};
+        if (box_texture_segment_near(local, line, reach)) {
+            return true;
+        }
+    }
+
+    return false;
+}

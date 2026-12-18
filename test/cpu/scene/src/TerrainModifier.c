@@ -1090,3 +1090,51 @@ void TerrainModifier_diagonal_section_windows(void) {
     ecs_vec_fini_t(NULL, &path.points, vec2);
     ecs_fini(world);
 }
+
+void TerrainModifier_local_chain_support(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
+    ecs_entity_t focus = ecs_new(world);
+    ecs_set(world, focus, Position, {0, 5, 0});
+    ecs_add_id(world, focus, WorldFocus);
+    ecs_entity_t flat = ecs_new(world);
+    ecs_set(world, flat, TexConstant, {0});
+    ecs_entity_t terrain = ecs_new(world);
+    ecs_set(world, terrain, Terrain, {.height = flat, .tile_size = 16, .resolution = 65,
+        .levels = 1, .query_spacing = 2, .lod_distance = 32, .budget = 64});
+    ecs_entity_t e = ecs_new_w_pair(world, EcsChildOf, terrain);
+    Path3D *path = ecs_ensure(world, e, Path3D);
+    path->start[0] = -60;
+    path->start[2] = -60;
+    *ecs_vec_append_t(NULL, &path->segments, PathSegment3D) =
+        (PathSegment3D){.kind = PathLine, .end = {60, 0, 60}};
+    ecs_modified(world, e, Path3D);
+    ecs_set(world, e, TerrainModifier, {.op = ModifierFlatten, .height = 2, .strength = 1,
+        .width = 2, .falloff = 2, .edge_noise = {.amplitude = 1, .scale = 8}});
+    for (int32_t i = 0; i < 4; i ++) {
+        ecs_progress(world, 0);
+    }
+    box_terrain_modifiers_t *mods = box_terrain_modifiers_get(world, terrain);
+    test_assert(mods != NULL);
+    box_terrain_chain_t *chain = NULL;
+    box_terrain_chain_desc_t desc = {.single_use = true, .spacing = 1, .below = -1,
+        .step = {1, 1}, .origin = {0, 8}, .rect = {0, 8, 2, 10}, .height = 3, .width = 3};
+    box_terrain_chain_update(world, mods, &chain, &desc);
+    test_assert(chain == NULL);
+    desc.spacing = 4;
+    box_terrain_chain_update(world, mods, &chain, &desc);
+    test_assert(chain != NULL);
+    desc.spacing = 1;
+    desc.origin[1] = desc.rect[1] = 7;
+    desc.rect[3] = 9;
+    box_terrain_chain_update(world, mods, &chain, &desc);
+    test_assert(chain != NULL);
+    desc.origin[1] = desc.rect[1] = 24;
+    desc.rect[3] = 26;
+    box_terrain_chain_update(world, mods, &chain, &desc);
+    test_assert(chain == NULL);
+    ecs_fini(world);
+}
