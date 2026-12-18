@@ -222,9 +222,14 @@ fn box_terrain_modifiers(p: array<vec4u, 4>, i: array<vec4f, 4>, coords: vec4f, 
             h = h + src * strength;
         } else {
             var d = box_terrain_mods_distance(at + 7u, w0.z, kind, w2, w3.xy, pos);
-            if ((flags & 4u) != 0u) {
-                let n = box_terrain_mods_noise(at + 5u, w4.x, w3.w, pos);
-                d = d + 2.0 * w3.z * n - w3.z;
+            var fall = falloff;
+            var lim = value;
+            if (op == 0u && bank > 0.0) {
+                fall += bitcast<f32>(w4.y);
+            }
+            if (d - w3.z >= fall) {
+                at += max(w0.y, 1u);
+                continue;
             }
             if (op == 0u) {
                 var goal = value;
@@ -234,16 +239,21 @@ fn box_terrain_modifiers(p: array<vec4u, 4>, i: array<vec4f, 4>, coords: vec4f, 
                 if ((flags & 1u) != 0u) {
                     goal = box_terrain_mods_path(at + 7u + w0.z, w0.w, w2.w, pos);
                 }
-                var lim = goal;
+                lim = goal;
                 if (limit == 1u) {
                     lim = min(h, goal);
                 } else if (limit == 2u) {
                     lim = max(h, goal);
                 }
-                var fall = falloff;
                 if (bank > 0.0) {
                     fall = clamp(abs(lim - h) * bank, falloff, falloff + bitcast<f32>(w4.y));
                 }
+            }
+            if ((flags & 4u) != 0u && d + w3.z > 0.0 && d - w3.z < fall) {
+                let n = box_terrain_mods_noise(at + 5u, w4.x, w3.w, pos);
+                d = d + 2.0 * w3.z * n - w3.z;
+            }
+            if (op == 0u) {
                 h = mix(h, lim, box_terrain_mods_weight(d, fall, strength));
             } else if (op == 1u) {
                 h = h + box_terrain_mods_weight(d, falloff, strength) * value;
