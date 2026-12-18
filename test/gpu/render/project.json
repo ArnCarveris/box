@@ -1919,6 +1919,12 @@
                 ]
             },
             {
+                "id": "GpuExit",
+                "testcases": [
+                    "waits_for_queued_work"
+                ]
+            },
+            {
                 "id": "WarpFeed",
                 "testcases": [
                     "shows_far_space",

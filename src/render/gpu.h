@@ -1105,6 +1105,33 @@ void box_gpu_capture_wait(
 void box_gpu_capture_writer_fini(
     box_gpu_t *gpu);
 
+/** List a backend whose device the process waits for when it exits (gpu_exit.c), so a process
+ * that exits with work still queued, such as a test whose assertion failed, lets the driver
+ * finish that work before it goes. Listing it again does nothing.
+ *
+ * @param gpu The backend, whose device and queue exist
+ */
+void box_gpu_exit_add(
+    box_gpu_t *gpu);
+
+/** Take a backend off the list of box_gpu_exit_add, before it releases its device.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_exit_remove(
+    box_gpu_t *gpu);
+
+/** Wait for the queued work of the devices of the listed backends, at most
+ * BOX_GPU_EXIT_WAIT_SECONDS each, skipping lost devices, and empty the list. Runs at exit;
+ * a second call finds the list empty.
+ *
+ * @return The backends it waited for
+ */
+int32_t box_gpu_exit_wait(void);
+
+/** Seconds the exit waits for the queued work of one device at most */
+#define BOX_GPU_EXIT_WAIT_SECONDS (2.0)
+
 #endif
 
 #endif

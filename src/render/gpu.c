@@ -356,6 +356,7 @@ static void box_gpu_device_init(
         gpu->timestamps = wgpuDeviceHasFeature(gpu->device, timestamps);
         gpu->clip_distances = wgpuDeviceHasFeature(gpu->device, clip);
         gpu->first_instance = wgpuDeviceHasFeature(gpu->device, first) && !getenv("BOX_NO_FI");
+        box_gpu_exit_add(gpu);
     }
 }
 
@@ -1055,6 +1056,7 @@ static void box_gpu_fini(
     box_gpu_layout_fini(gpu);
     BOX_GPU_RELEASE(gpu->blit_pipeline_layout, wgpuPipelineLayoutRelease);
     BOX_GPU_RELEASE(gpu->blit_layout, wgpuBindGroupLayoutRelease);
+    box_gpu_exit_remove(gpu);
     BOX_GPU_RELEASE(gpu->queue, wgpuQueueRelease);
     BOX_GPU_RELEASE(gpu->device, wgpuDeviceRelease);
     gpu->paced_device = NULL;
