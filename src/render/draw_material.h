@@ -11,6 +11,22 @@
 #include "packet_material.h"
 #include "packet_texture_graph.h"
 
+bool box_draws_texture_fit(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    const WorldTransform *transform,
+    TextureFit *out);
+
+uint32_t box_draws_material_shared(
+    box_render_draws_t *d,
+    ecs_entity_t e,
+    uint32_t old,
+    const box_render_material_t *record);
+
+void box_materials_drop(
+    box_draw_materials_t *m,
+    uint32_t slot);
+
 /** Fill the conversion tables of the instance data, once per process.
  */
 void box_draws_tables_init(void);

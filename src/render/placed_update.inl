@@ -4,6 +4,38 @@ static uint64_t box_draws_placed_id(
     return (uint64_t)r[BOX_PCG_REC_ID] | ((uint64_t)r[BOX_PCG_REC_ID + 1] << 32);
 }
 
+static void box_draws_placed_fit(
+    ecs_world_t *world,
+    box_render_draws_t *d,
+    DrawSlot *s,
+    box_render_mesh_shading_t *shading,
+    const box_draw_placed_part_t *part,
+    ecs_entity_t entity,
+    const WorldTransform *transform)
+{
+    TextureFit fit = {0};
+    box_draw_material_t material;
+    box_render_material_t record = {0};
+    if (!box_draws_texture_fit(world, entity, transform, &fit)) {
+        return;
+    }
+
+    box_draws_material_of(world, entity, d->materials.epoch, &material);
+    material.fit = &fit;
+    box_draws_material_pack(&record, &material);
+    uint32_t old = s->fitted ? shading->material & BOX_RENDER_MESH_MATERIAL_MASK : UINT32_MAX;
+    uint32_t id = box_draws_material_shared(d, 0, old, &record);
+    if (id >= BOX_RENDER_MATERIALS_MAX) {
+        box_materials_drop(&d->materials, id);
+        shading->material = part->material_id;
+        s->fitted = false;
+        return;
+    }
+
+    s->fitted = true;
+    shading->material = box_draws_planet_material(id, part->key.planet);
+}
+
 static void box_draws_placed_move(
     ecs_world_t *world,
     box_render_draws_t *d,
@@ -33,6 +65,17 @@ static void box_draws_placed_move(
             box_draws_shadow_region(world, d, b, out, NULL, 1);
         }
 
-        box_draws_slot_changed(b, s->slot, BOX_DRAW_TRANSFORM);
+        uint8_t changed = BOX_DRAW_TRANSFORM;
+        if (part->tints.fitted) {
+            box_render_mesh_shading_t *shading = box_draws_slot_mesh_shading(b, s->slot);
+            uint32_t prior = shading->material;
+            ecs_entity_t entity = *ecs_vec_get_t(&b->entities, ecs_entity_t, s->slot);
+            box_draws_placed_fit(world, d, s, shading, part, entity, root);
+            if (shading->material != prior) {
+                changed |= BOX_DRAW_SHADING;
+            }
+        }
+
+        box_draws_slot_changed(b, s->slot, changed);
     }
 }

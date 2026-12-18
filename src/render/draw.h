@@ -179,6 +179,7 @@ typedef struct DrawSlot {
                      *   (box_draws_polygon_of), 0 for none */
     bool dirty;     /**< The entity is in the list of changed entities */
     uint8_t changed; /**< box_draw_kind_t, the streams its changes since the last extract write */
+    bool fitted;
     bool tinted;    /**< An ancestor has a Tint of a strength above 0 */
     box_draw_tint_t tint; /**< Tints of the ancestors, composed from the root down */
 } DrawSlot;

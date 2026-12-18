@@ -215,7 +215,7 @@ static void box_materials_free(
  * @param m The table
  * @param slot The slot
  */
-static void box_materials_drop(
+void box_materials_drop(
     box_draw_materials_t *m,
     uint32_t slot)
 {
@@ -479,6 +479,55 @@ void box_draws_material_shadows_clear(
     ecs_vec_clear(&d->shadow_materials);
 }
 
+uint32_t box_draws_material_shared(
+    box_render_draws_t *d,
+    ecs_entity_t e,
+    uint32_t old,
+    const box_render_material_t *record)
+{
+    box_draw_materials_t *m = &d->materials;
+    uint64_t hash = box_materials_hash(record);
+    uint32_t result = box_materials_find(m, hash, record);
+    if (result != BOX_MATERIALS_NONE) {
+        if (result != old) {
+            if (old != BOX_MATERIALS_NONE) {
+                box_materials_drop(m, old);
+            }
+
+            box_materials_slot(m, result)->refs ++;
+        }
+
+        goto done;
+    }
+
+    if (old != BOX_MATERIALS_NONE && old != BOX_MATERIALS_DEFAULT) {
+        box_draw_material_slot_t *s = box_materials_slot(m, old);
+        if ((e && s->owner == e) || (!s->owner && s->refs == 1)) {
+            box_materials_unlist(m, old);
+            s->owner = 0;
+            s->refs = 1;
+            s->flags &= BOX_MATERIALS_LISTS;
+            box_materials_shadow(d, old, box_materials_record(m, old), record);
+            *box_materials_record(m, old) = *record;
+            box_materials_list(m, old, hash);
+            box_materials_mark(m, old);
+            result = old;
+            goto done;
+        }
+    }
+
+    if (old != BOX_MATERIALS_NONE) {
+        box_materials_drop(m, old);
+    }
+
+    result = box_materials_alloc(m);
+    *box_materials_record(m, result) = *record;
+    box_materials_slot(m, result)->refs = 1;
+    box_materials_list(m, result, hash);
+done:
+    return result;
+}
+
 /** Hash the material of an owner and give it the shared record of that content.
  *
  * The owner takes the listed slot of its content, else the slot it had when it held it alone
@@ -501,46 +550,8 @@ static uint32_t box_materials_share(
     box_render_material_t record;
     box_draw_material_t material;
     box_materials_pack(world, m, e, &record, &material);
-    uint64_t hash = box_materials_hash(&record);
-    uint32_t result = box_materials_find(m, hash, &record);
-    if (result != BOX_MATERIALS_NONE) {
-        if (result != old) {
-            if (old != BOX_MATERIALS_NONE) {
-                box_materials_drop(m, old);
-            }
 
-            box_materials_slot(m, result)->refs ++;
-        }
-
-        goto done;
-    }
-
-    if (old != BOX_MATERIALS_NONE && old != BOX_MATERIALS_DEFAULT) {
-        box_draw_material_slot_t *s = box_materials_slot(m, old);
-        if (s->owner == e || (!s->owner && s->refs == 1)) {
-            box_materials_unlist(m, old);
-            s->owner = 0;
-            s->refs = 1;
-            s->flags &= BOX_MATERIALS_LISTS;
-            box_materials_shadow(d, old, box_materials_record(m, old), &record);
-            *box_materials_record(m, old) = record;
-            box_materials_list(m, old, hash);
-            box_materials_mark(m, old);
-            result = old;
-            goto done;
-        }
-    }
-
-    if (old != BOX_MATERIALS_NONE) {
-        box_materials_drop(m, old);
-    }
-
-    result = box_materials_alloc(m);
-    *box_materials_record(m, result) = record;
-    box_materials_slot(m, result)->refs = 1;
-    box_materials_list(m, result, hash);
-done:
-    return result;
+    return box_draws_material_shared(d, e, old, &record);
 }
 
 /** Give an owner a private record.

@@ -2914,3 +2914,58 @@ void Placement_chunk_moves(void) {
     pl_expect_no_errors(world);
     ecs_fini(world);
 }
+
+void Placement_visual_texture_fit(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = pl_world(&terrain);
+    test_int(ecs_script_run(world, NULL,
+        "using box.world\n"
+        "prefab FittedPost { body { box.transform.Position: {0, 1, 0}\n"
+        "  box.geometry.Cylinder: {radius: 0.5, length: 2, smooth: true}\n"
+        "  box.material.texture.Mapping: {mode: MappingFit, size: 0.5} } }\n"
+        "FitRule { pcg.Rule\n"
+        "  post { pcg.Place: {items: [{FittedPost, 1}], placement: {scale: {1, 2}}} } }\n"
+        "FitRows { pcg.Rule\n"
+        "  posts { pcg.Scatter: {density: 4, spacing: 3, seed: 61, emit: FitRule} } }",
+        NULL), 0);
+    ecs_entity_t body = ecs_lookup(world, "FittedPost.body");
+    ecs_entity_t area = pl_area(world, terrain, "FitRows", 96);
+    pl_settle(world, area);
+    box_render_draws_t *d = box_draws_state(world);
+    for (int phase = 0; phase < 2; phase ++) {
+        float size = phase ? 0.25f : 0.5f;
+        ecs_set(world, body, TextureMapping, {.mode = MappingFit, .size = size});
+        for (int i = 0; i < 4; i ++) {
+            ecs_progress(world, PL_DELTA);
+            box_render_sync(world);
+        }
+        const box_render_material_t *records = ecs_vec_first(&d->materials.records);
+        int32_t count = 0;
+        float min = 1e6f, max = 0;
+        for (int i = 0; i < ecs_vec_count(&d->batches); i ++) {
+            box_draw_batch_t *b = ecs_vec_get_t(&d->batches, box_draw_batch_t, i);
+            if (!b->alive || !b->key.placed) {
+                continue;
+            }
+            for (int j = 0; j < ecs_vec_count(&b->entities); j ++) {
+                uint32_t id = box_draws_slot_mesh_shading(b, j)->material &
+                    BOX_RENDER_MESH_MATERIAL_MASK;
+                const box_render_transform_t *tr = box_draws_slot_transform(b, j);
+                float length = glm_vec3_norm((vec3){
+                    tr->rows[0][1], tr->rows[1][1], tr->rows[2][1] });
+                float scale = length / ecs_get(world, body, ShapeMesh)->scale[1];
+                float repeat = roundf(scale * 2.0f / size);
+                test_uint(records[id].mapping & 255, BOX_RENDER_MAPPING_FIT_UV);
+                test_flt(records[id].uv[1], repeat);
+                min = fminf(min, repeat);
+                max = fmaxf(max, repeat);
+                count ++;
+            }
+        }
+        test_assert(count > 10);
+        test_int(count, ecs_get(world, area, PcgStatus)->instances);
+        test_assert(max > min);
+    }
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}

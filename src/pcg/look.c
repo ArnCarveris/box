@@ -56,7 +56,14 @@ static bool box_pcg_look_framed(
     ecs_entity_t e)
 {
     const TextureMapping *m = ecs_get(world, e, TextureMapping);
-    bool result = m && (m->mode == MappingFrame || m->mode == MappingFit);
+    bool result = m && m->mode == MappingFrame;
+    if (m && m->mode == MappingFit) {
+        const ShapeSurface *surface = ecs_get(world, e, ShapeSurface);
+        result = (surface && surface->surface.p[0][0] != 0.0f) ||
+            ecs_has(world, e, WindSway) || ecs_has(world, e, TextureScroll) ||
+            ecs_has(world, e, Water) || ecs_has(world, e, Distortion);
+    }
+
     ecs_entity_t cur;
     bool object = m && m->mode == MappingObject;
     for (cur = e; object && cur && !result; cur = ecs_get_parent(world, cur)) {

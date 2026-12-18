@@ -1985,6 +1985,7 @@
                     "bounded_edges",
                     "fixed_align",
                     "visual_records",
+                    "visual_texture_fit",
                     "visual_outline",
                     "chunk_records",
                     "chunk_moves",

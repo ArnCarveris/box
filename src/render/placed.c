@@ -184,7 +184,8 @@ static void box_draws_placed_hash(
     material.fade = p->tints.fade;
     ecs_os_memset_t(&shading, 0, box_render_mesh_shading_t);
     box_draws_mesh_shading(&shading, p->material_id, &material);
-    p->hash = box_hash_bytes(BOX_HASH_SEED, &p->key, ECS_SIZEOF(box_draw_key_t));
+    p->hash = box_hash_bytes(p->hash ? p->hash : BOX_HASH_SEED, &p->key,
+        ECS_SIZEOF(box_draw_key_t));
     p->hash = box_hash_bytes(p->hash, &shading, ECS_SIZEOF(box_render_mesh_shading_t));
     p->hash = box_hash_bytes(p->hash, &p->shape, ECS_SIZEOF(ShapeMesh));
     p->hash += !p->hash;
@@ -235,6 +236,19 @@ static void box_draws_placed_part_find(
     p->key.bake = false;
     p->material_id = box_draws_planet_material(box_draws_material_id(world, d, e,
         !ecs_has_id(world, e, EcsPrefab), false), p->key.planet);
+    TextureFit fit;
+    if (box_draws_texture_fit(world, e, NULL, &fit)) {
+        box_draw_material_t material;
+        box_draws_material_of(world, e, 0, &material);
+        if (!material.scroll && !material.sway && !material.water && !material.distortion) {
+            box_render_material_t record = {0};
+            material.fit = NULL;
+            box_draws_material_pack(&record, &material);
+            p->hash = box_hash_bytes(BOX_HASH_SEED, &record, ECS_SIZEOF(box_render_material_t));
+            p->tints.fitted = true;
+        }
+    }
+
     p->drawn = true;
 done:
     return;
@@ -321,6 +335,8 @@ static ecs_vec_t box_draws_placed_parts_hash(
     return result;
 }
 
+#include "placed_update.inl"
+
 /** Add the slot of a part of a record.
  *
  * @param world The world
@@ -369,8 +385,12 @@ static int32_t box_draws_placed_add(
     }
 
     box_draws_transform(box_draws_slot_transform(b, s->slot), &world_transform, &part->shape);
-    box_draws_mesh_shading(box_draws_slot_mesh_shading(b, s->slot), part->material_id,
-        &material);
+    box_render_mesh_shading_t *shading = box_draws_slot_mesh_shading(b, s->slot);
+    box_draws_mesh_shading(shading, part->material_id, &material);
+    if (part->tints.fitted) {
+        box_draws_placed_fit(world, d, s, shading, part, entity, &world_transform);
+    }
+
     if (box_draws_shadow_records(d, b)) {
         box_draws_shadow_slot(world, d, b, s->slot, 1);
     }
@@ -393,6 +413,12 @@ static void box_draws_placed_remove(
 {
     DrawSlot *s = ecs_vec_get_t(&d->placed_slots, DrawSlot, handle);
     if (s->batch >= 0) {
+        if (s->fitted) {
+            box_draw_batch_t *b = box_draws_batch(d, s->batch);
+            uint32_t id = box_draws_slot_mesh_shading(b, s->slot)->material;
+            box_materials_drop(&d->materials, id & BOX_RENDER_MESH_MATERIAL_MASK);
+        }
+
         box_draws_slot_remove(world, d, s->batch, s->slot);
     }
 
@@ -400,8 +426,6 @@ static void box_draws_placed_remove(
     s->slot = -1;
     *ecs_vec_append_t(NULL, &d->placed_free, int32_t) = handle;
 }
-
-#include "placed_update.inl"
 
 /** Add the slots of the parts of a record of a tile.
  *

@@ -11,17 +11,9 @@
  */
 
 #include "draw.h"
+#include "draw_material.h"
 #include <math.h>
 #include <stdlib.h>
-
-/** What a MappingFit does with a shape */
-typedef enum box_fit_kind_t {
-    BOX_FIT_NONE,       /**< No MappingFit, or no shape */
-    BOX_FIT_BOUNDS,     /**< The shader fits the bounds of the shape */
-    BOX_FIT_ROUND,      /**< The round shape needs a TextureFit */
-    BOX_FIT_FACES,      /**< The Arch or ArchPanel needs a TextureFit with bounds */
-    BOX_FIT_OWN         /**< The shape keeps its own UVs */
-} box_fit_kind_t;
 
 /** Lengths of a round shape in world units */
 typedef struct box_fit_round_t {
@@ -264,21 +256,14 @@ static bool box_fit_faces(
     return result;
 }
 
-/** Get what the MappingFit of an entity does with its shape, and the TextureFit of a round one.
- *
- * @param world The world
- * @param e The entity
- * @param out Receives the TextureFit of a BOX_FIT_ROUND or BOX_FIT_FACES shape
- * @return The kind
- */
-static box_fit_kind_t box_fit_of(
+bool box_draws_texture_fit(
     const ecs_world_t *world,
     ecs_entity_t e,
+    const WorldTransform *transform,
     TextureFit *out)
 {
     const TextureMapping *mapping = ecs_get(world, e, TextureMapping);
-    const WorldTransform *transform = ecs_get(world, e, WorldTransform);
-    box_fit_kind_t result = BOX_FIT_NONE;
+    bool result = false;
     box_fit_round_t round;
     vec3 w = { 1.0f, 1.0f, 1.0f };
     float size = 1.0f;
@@ -294,9 +279,9 @@ static box_fit_kind_t box_fit_of(
     }
 
     if (box_fit_faces(world, e, w, size, out)) {
-        result = BOX_FIT_FACES;
+        result = true;
     } else if (box_fit_bounds(world, e)) {
-        result = BOX_FIT_BOUNDS;
+        goto done;
     } else if (box_fit_round(world, e, w, &round)) {
         *out = (TextureFit){
             .wall_u = box_fit_facets(box_fit_perimeter(round.rx, round.rz) * round.around,
@@ -306,10 +291,10 @@ static box_fit_kind_t box_fit_of(
             .cap_v = round.caps ? box_fit_count(2.0f * round.rz, size, false) : 0.0f,
             .caps = round.caps
         };
-        result = BOX_FIT_ROUND;
+        result = true;
     } else {
         *out = (TextureFit){ .wall_u = 1.0f, .wall_v = 1.0f };
-        result = BOX_FIT_OWN;
+        result = true;
     }
 
 done:
@@ -321,17 +306,15 @@ done:
  * @param world The world
  * @param stage The stage for the changes
  * @param e The entity
- * @return What its MappingFit does with its shape
  */
-static box_fit_kind_t box_fit_update(
+static void box_fit_update(
     ecs_world_t *world,
     ecs_world_t *stage,
     ecs_entity_t e)
 {
     const TextureFit *old = ecs_owns(world, e, TextureFit) ? ecs_get(world, e, TextureFit) : NULL;
     TextureFit fit = {0};
-    box_fit_kind_t kind = box_fit_of(world, e, &fit);
-    if (kind == BOX_FIT_ROUND || kind == BOX_FIT_FACES || kind == BOX_FIT_OWN) {
+    if (box_draws_texture_fit(world, e, ecs_get(world, e, WorldTransform), &fit)) {
         if (!old || old->wall_u != fit.wall_u || old->wall_v != fit.wall_v ||
             old->cap_u != fit.cap_u || old->cap_v != fit.cap_v || old->caps != fit.caps ||
             old->bounds != fit.bounds)
@@ -341,8 +324,6 @@ static box_fit_kind_t box_fit_update(
     } else if (old) {
         ecs_remove(stage, e, TextureFit);
     }
-
-    return kind;
 }
 
 /** Give an entity TextureLengths when it has a MappingObject TextureMapping and a shape whose
