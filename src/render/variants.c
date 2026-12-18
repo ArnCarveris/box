@@ -205,7 +205,7 @@ static uint32_t box_variants_module(
 
     char *str = ecs_strbuf_get(&defines);
     uint32_t result = box_shader_variant(world, terrain,
-        terrain ? "terrain" : "mesh", str);
+        terrain ? "terrain" : depth ? "mesh_depth" : "mesh", str);
     ecs_os_free(str);
 
     return result;
