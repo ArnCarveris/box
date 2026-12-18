@@ -97,7 +97,7 @@ typedef struct pcg_output_owner_t {
     ecs_entity_t e, owner, producer;
 } pcg_output_owner_t;
 
-static void pcg_prune(ecs_world_t *w, pcg_changes_t *s)
+static void pcg_prune(ecs_world_t *w, pcg_changes_t *s, bool before_sockets)
 {
     int64_t frame = ecs_get_world_info(w)->frame_count_total;
     ecs_vec_t remove;
@@ -114,6 +114,11 @@ static void pcg_prune(ecs_world_t *w, pcg_changes_t *s)
                 owners[i] = (pcg_output_owner_t){ e, o->owner, o->producer };
             }
             ecs_entity_t producer = owners[i].producer, owner = owners[i].owner;
+            bool early = producer == ecs_id(PcgClaimed) || producer == ecs_id(PcgAttached) ||
+                producer == ecs_id(PcgCrossing) || producer == ecs_id(PcgRuns);
+            if (early != before_sockets) {
+                continue;
+            }
             if (producer == ecs_id(PcgClaimed)) {
                 if (!s->full && !pcg_renewed(s, owner, PcgRenewClaim)) {
                     continue;
@@ -346,8 +351,12 @@ static void pcg_resolve(ecs_world_t *w, pcg_changes_t *changes)
     pcg_influence(w, changes);
     pcg_claims(w, changes);
     pcg_attachments(w, changes);
+    pcg_prune(w, changes, true);
     for (int i = 0; i < ecs_vec_count(&areas); i++) {
         ecs_entity_t e = *ecs_vec_get_t(&areas, ecs_entity_t, i);
+        if (!ecs_is_alive(w, e)) {
+            continue;
+        }
         ecs_vec_t rules = pcg_productions(w, e);
         pcg_sockets(w, e, &rules, changes);
         ecs_vec_fini_t(NULL, &rules, ecs_entity_t);
@@ -370,5 +379,5 @@ static void pcg_resolve(ecs_world_t *w, pcg_changes_t *changes)
     pcg_plumb(w, changes);
     pcg_clear(w, changes);
     pcg_water_update(w);
-    pcg_prune(w, changes);
+    pcg_prune(w, changes, false);
 }

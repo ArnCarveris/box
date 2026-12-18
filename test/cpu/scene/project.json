@@ -75,6 +75,7 @@
                     "nested_templates",
                     "link_clearance",
                     "link_pairing",
+                    "link_lost_claim",
                     "harvest_square_link",
                     "planting_overlap",
                     "vegetation_impostors",

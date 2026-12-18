@@ -2504,3 +2504,37 @@ void Pcg_variant_replacement(void) {
     test_int(ecs_count_id(world, trees), 0);
     ecs_fini(world);
 }
+
+void Pcg_link_lost_claim(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, "lost_claim",
+        "using box.world\nusing box.transform\n"
+        "Port {}\nGroup {}\n"
+        "template Cable : pcg.Span {}\n"
+        "template Anchor : pcg.Claimed { socket { pcg.SocketFrame: {kind: Port} } }\n"
+        "pcg.Rule Lines { pcg.Link: {kind: Port, facing: 0.8, emit: Cable} }\n"
+        "area { pcg.Area: {rule: Lines}\n"
+        " a { Position: {}; pcg.SocketFrame: {kind: Port} }\n"
+        " b { Position: {0, 0, 2}; Rotation: {0, 3.14159265, 0}\n"
+        "   pcg.Claim: {group: Group, size: {1, 1, 1}, priority: 1, emit: Anchor} }\n"
+        "}\n", NULL), 0);
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    ecs_entity_t cable = ecs_lookup(world, "Cable");
+    ecs_entity_t anchor = ecs_lookup(world, "Anchor");
+    test_int(ecs_count_id(world, anchor), 1);
+    test_int(ecs_count_id(world, cable), 1);
+    ecs_entity_t blocker = ecs_new(world);
+    ecs_set(world, blocker, Position, {0, 0, 2});
+    ecs_set(world, blocker, PcgClaim, {.group = ecs_lookup(world, "Group"),
+        .size = {1, 1, 1}, .priority = 2});
+    ecs_progress(world, 0);
+    test_int(ecs_count_id(world, anchor), 0);
+    test_int(ecs_count_id(world, cable), 0);
+    ecs_delete(world, blocker);
+    ecs_progress(world, 0);
+    test_int(ecs_count_id(world, anchor), 1);
+    test_int(ecs_count_id(world, cable), 1);
+    ecs_fini(world);
+}
