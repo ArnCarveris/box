@@ -24,13 +24,14 @@ struct EditSnapshot(path: string, items: EditItem[])
 struct PlacementKinds(types: entity[])
 struct PlacementTool(kind: entity, value: string, mounted_value: string, spline: bool, facade: bool, sockets: bool, needs_host: bool, roof_kind: entity, terrain: bool, snap: bool, single: bool)
 struct Placement(tool: entity, parent: entity, kind: entity, value: string, point: vec3, socket: entity)
-struct Workbench(tool: entity, selected: entity, preview: entity, page: entity, point: i32, insert: bool, hidden: bool, walking: bool, undo: EditSnapshot[], redo: EditSnapshot[])
+struct Workbench(tool: entity, selected: entity, preview: entity, page: entity, point: i32, insert: bool, hidden: bool, walking: bool)
+struct EditHistory(undo: EditSnapshot[], redo: EditSnapshot[])
 struct EditClipboard(snapshot: EditSnapshot, parent: entity)
 struct OrbitBookmark(position: Position, rotation: Rotation, fov: f32)
 struct Handle(axis: i32, point: i32)
 
 ground { village {} }
-editor { EditClipboard: {}; OrbitBookmark: {}; Workbench: {point: -1}; Placement: {}; PlacementKinds: {} }
+editor { EditClipboard: {}; OrbitBookmark: {}; EditHistory: {}; Workbench: {point: -1}; Placement: {}; PlacementKinds: {} }
 
 fn edit_type(e: entity) -> entity {
   mut result: entity = 0
@@ -120,13 +121,12 @@ fn edit_snapshot(path: string) -> EditSnapshot {
 }
 
 fn edit_begin(path: string) {
-  mut history = editor[Workbench].undo
+  mut history = editor[EditHistory].undo
   history.push(edit_snapshot(path))
   if history.count() > 100 {
     history.remove(0)
   }
-  editor[Workbench].undo = history
-  editor[Workbench].redo = []
+  editor[EditHistory] = {undo: history}
 }
 
 fn edit_clear() {
@@ -164,15 +164,14 @@ fn edit_restore(s: EditSnapshot) {
 }
 
 fn edit_history(back: bool) {
-  mut src = back ? editor[Workbench].undo : editor[Workbench].redo
-  mut dst = back ? editor[Workbench].redo : editor[Workbench].undo
+  mut src = back ? editor[EditHistory].undo : editor[EditHistory].redo
+  mut dst = back ? editor[EditHistory].redo : editor[EditHistory].undo
   if src.count() > 0 {
     const last = src.last()
     dst.push(edit_snapshot(last.path))
     src.remove(src.count() - 1)
     edit_restore(last)
-    editor[Workbench].undo = back ? src : dst
-    editor[Workbench].redo = back ? dst : src
+    editor[EditHistory] = {undo: back ? src : dst, redo: back ? dst : src}
   }
 }
 
@@ -1366,8 +1365,8 @@ template Palette : ScrollPane {
   ToolGroup historyGroup(label: "HISTORY")
   undoRow {
     Layout: {direction: Row, spacing: 2}
-    BuildTool undo(action: tools.undo, disabled: editor[Workbench].undo.count() == 0)
-    BuildTool redo(action: tools.redo, disabled: editor[Workbench].redo.count() == 0)
+    BuildTool undo(action: tools.undo, disabled: editor[EditHistory].undo.count() == 0)
+    BuildTool redo(action: tools.redo, disabled: editor[EditHistory].redo.count() == 0)
     BuildTool clear(action: tools.clear)
   }
 }
