@@ -280,7 +280,7 @@ char* box_texture_area_pack(
     out[3] = 0;
     header[0] = (float)((double)d->center[0] - ox);
     header[1] = (float)((double)d->center[1] - oz);
-    ecs_os_memcpy(&out[4], header, 2 * ECS_SIZEOF(float));
+    ecs_os_memcpy(&out[4], header, ECS_SIZEOF(header));
     const float *scales = ecs_vec_first(&d->scales);
     bool tapered = false;
     if (d->kind == ShapePolyline && n && ecs_vec_count(&d->scales) == n + 1) {

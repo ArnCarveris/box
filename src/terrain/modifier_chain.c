@@ -154,6 +154,8 @@ static int32_t box_terrain_step_profile(
         box_terrain_step_float(&w[0].v[3], (float)((double)b[1] - l->anchor[1]));
         box_terrain_step_float(&w[1].v[0], a[2]);
         box_terrain_step_float(&w[1].v[1], b[2]);
+        w[1].v[2] = 0;
+        w[1].v[3] = 0;
         result ++;
     }
 
@@ -187,7 +189,7 @@ static bool box_terrain_step_pack(
     ecs_vec_clear(out);
     ecs_vec_set_count_t(NULL, out, box_terrain_step_word_t, max);
     box_terrain_step_word_t *w = ecs_vec_first(out);
-    ecs_os_memset_n(w, 0, box_terrain_step_word_t, max);
+    ecs_os_memset_n(w, 0, box_terrain_step_word_t, BOX_TERRAIN_STEP_HEAD);
     switch (v->op) {
     case ModifierFlatten:
         op = BOX_TERRAIN_STEP_FLATTEN;
