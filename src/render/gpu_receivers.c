@@ -179,14 +179,14 @@ int32_t box_gpu_receivers_add(
     int32_t result = ecs_vec_count(&r->views), i;
     box_gpu_receivers_view_t *rv = ecs_vec_append_t(NULL, &r->views, box_gpu_receivers_view_t);
     rv->slot = slot;
-    rv->cascades = s->cascades;
+    rv->cascades = (int32_t)u->shadow_config[0];
     box_gpu_receivers_uniforms_t *ru = (box_gpu_receivers_uniforms_t*)ecs_vec_grow_t(
         NULL, &r->uniform_data, uint8_t, (int32_t)BOX_GPU_RECEIVERS_STRIDE);
     ecs_os_memset(ru, 0, (ecs_size_t)BOX_GPU_RECEIVERS_STRIDE);
     float margin = box_gpu_shadow_margin(s->filter_size, s->normal_offset);
     uint32_t grow = (uint32_t)ceilf(margin * (float)BOX_GPU_RECEIVER_TEXELS /
         (float)(s->resolution > 0 ? s->resolution : 1)) + 1;
-    for (i = 0; i < s->cascades; i ++) {
+    for (i = 0; i < rv->cascades; i ++) {
         glm_mat4_copy(ECS_CONST_CAST(vec4*, u->shadow_matrix[i]), ru->cascades[i]);
         glm_mat4_mul(ru->cascades[i], inv_view_proj, ru->clip[i]);
         vec4 *m = ru->cascades[i];
@@ -212,7 +212,7 @@ int32_t box_gpu_receivers_add(
         ru->world_w[i] = inv_view_proj[i][3];
     }
 
-    ru->info[0] = (uint32_t)s->cascades;
+    ru->info[0] = (uint32_t)rv->cascades;
     ru->info[1] = (uint32_t)result * BOX_GPU_RECEIVER_VIEW_WORDS;
     ru->info[2] = (uint32_t)result * (BOX_GPU_RECEIVER_VIEW_WORDS / BOX_GPU_RECEIVER_STRIDE);
     ecs_os_memcpy(&ru->info[3], &distance, ECS_SIZEOF(float));

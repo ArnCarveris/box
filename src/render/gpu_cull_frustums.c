@@ -204,12 +204,12 @@ static int32_t box_gpu_cull_receivers(
     int32_t result = -1, i;
     bool prepass = false, dynamic = false;
     mat4 inv;
-    for (i = 0; i < v->shadows.cascades && !dynamic; i ++) {
+    for (i = 0; i < (int32_t)u->shadow_config[0] && !dynamic; i ++) {
         const box_gpu_cascade_plan_t *plan = box_gpu_shadow_plan(gpu, slot, i);
         dynamic = plan && plan->dynamic;
     }
 
-    if (!dynamic || !v->shadows.enabled || v->shadows.cascades < 1 || !v->cull.enabled ||
+    if (!dynamic || !v->shadows.enabled || !v->cull.enabled ||
         !v->cull.receivers || !v->lights.enabled || !hiz || hiz->freeze ||
         !(v->features & BOX_RENDER_FEATURE_DEPTH_PREPASS) ||
         v->debug.wireframe == WireframeOnly ||

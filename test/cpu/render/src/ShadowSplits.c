@@ -141,6 +141,36 @@ void ShadowSplits_cascade_contains_slice(void) {
     }
 }
 
+void ShadowSplits_cascade_groups(void) {
+    Camera c = {.ortho = true, .ortho_height = 100, .near_ = 1, .far_ = 300};
+    box_render_view_shadows_t s = {.enabled = true, .near_ = 1,
+        .cascades = 3, .splits = {20, 50, 240}};
+    int32_t first[BOX_RENDER_SHADOW_CASCADES + 1];
+    mat4 proj;
+    box_camera_projection(&c, 160, 90, proj);
+    test_int(box_render_shadow_groups(proj, &s, first), 2);
+    test_int(first[0], 0);
+    test_int(first[1], 2);
+    test_int(first[2], 3);
+    test_flt(s.splits[0], 20);
+    c.ortho_height = 12;
+    box_camera_projection(&c, 160, 90, proj);
+    test_int(box_render_shadow_groups(proj, &s, first), 3);
+    test_int(first[1], 1);
+    s.splits[2] = 55;
+    c.ortho_height = 180;
+    box_camera_projection(&c, 160, 90, proj);
+    test_int(box_render_shadow_groups(proj, &s, first), 1);
+    test_int(first[1], 3);
+    c.ortho = false;
+    c.fov = 70;
+    box_camera_projection(&c, 160, 90, proj);
+    test_int(box_render_shadow_groups(proj, &s, first), 3);
+    test_int(first[1], 1);
+    test_int(first[2], 2);
+    test_int(first[3], 3);
+}
+
 void ShadowSplits_cascade_snapped_to_texels(void) {
     // lighting/shadows
     Camera c = {.fov = 60, .near_ = 0.1f};

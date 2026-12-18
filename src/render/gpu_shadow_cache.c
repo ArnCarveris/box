@@ -242,7 +242,7 @@ static uint32_t box_gpu_cascade_budget(
     const box_render_view_shadows_t *s)
 {
     uint32_t stale = 0, result = 0;
-    int32_t i, n = s->cascades, budget = s->refresh_budget;
+    int32_t i, n = store->groups, budget = s->refresh_budget;
     for (i = 0; i < n; i ++) {
         const box_gpu_cascade_cache_t *l = &store->layers[i];
         if (l->valid && ecs_os_memcmp(l->direction, s->direction, sizeof(float) * 3)) {
@@ -763,12 +763,14 @@ static void box_gpu_cascade_plan(
     const box_render_view_shadows_t *s = &v->shadows;
     box_gpu_cascade_cache_t *l = &store->layers[cascade];
     int32_t n = s->resolution, k;
-    float near_ = cascade ? s->splits[cascade - 1] : s->near_;
+    int32_t first = store->first[cascade];
+    float near_ = first ? s->splits[first - 1] : s->near_;
+    float far_ = s->splits[store->first[cascade + 1] - 1];
     float distance = s->splits[s->cascades - 1];
     vec4 *camera = box_render_view_cull_transform(v);
     whole = whole || !l->valid;
     bool current = whole || !ecs_os_memcmp(l->direction, s->direction, sizeof(float) * 3);
-    box_render_shadow_cascade(camera, proj, near_, s->splits[cascade],
+    box_render_shadow_cascade(camera, proj, near_, far_,
         whole ? s->direction : l->direction, n, distance, fit);
     int32_t dx = fit->center[0] - l->center[0], dy = fit->center[1] - l->center[1];
     bool moved = dx || dy || fit->far_ != l->window_far;
@@ -796,7 +798,7 @@ static void box_gpu_cascade_plan(
 
     if (whole) {
         if (!current) {
-            box_render_shadow_cascade(camera, proj, near_, s->splits[cascade], s->direction,
+            box_render_shadow_cascade(camera, proj, near_, far_, s->direction,
                 n, distance, fit);
             plan->calm = BOX_GPU_CASCADE_CALM * fit->texel;
         }
@@ -859,9 +861,11 @@ void box_gpu_shadow_uniforms(
 
     box_gpu_shadow_pipeline(gpu);
     cs->store = box_gpu_cascade_store(gpu, v, packet->frame);
-    cs->cascades = n;
     box_gpu_cascade_store_t *store = box_gpu_cascade_slot_store(gpu, cs);
-    uint64_t key = box_gpu_cascade_key(v);
+    n = box_render_shadow_groups(proj, s, store->first);
+    cs->cascades = store->groups = n;
+    uint64_t key = box_hash_bytes(box_gpu_cascade_key(v), store->first,
+        (n + 1) * ECS_SIZEOF(int32_t));
     bool reset = store->key != key || store->overflow ||
         store->revision != gpu->shadows->revision;
     uint32_t refresh = reset ? (1u << n) - 1u : box_gpu_cascade_budget(store, s);
@@ -876,8 +880,8 @@ void box_gpu_shadow_uniforms(
 
     ecs_vec_clear(&store->regions);
     store->overflow = false;
-    float distance = s->splits[n - 1];
-    float last = n > 1 ? s->splits[n - 2] : s->near_;
+    float distance = s->splits[s->cascades - 1];
+    float last = s->cascades > 1 ? s->splits[s->cascades - 2] : s->near_;
     u->shadow_params[0] = distance - s->fade * (distance - last);
     u->shadow_params[1] = distance;
     box_gpu_shadow_filter_uniforms(u, n, s->filter_size, s->normal_offset, s->blend,
@@ -1026,8 +1030,9 @@ static bool box_gpu_cascade_compose(
         result = cv->draw_count > 0;
     }
 
-    result = box_gpu_grass_shadow(gpu, pass, v, cascade, (const float*)ecs_vec_get_t(
-        &blocks->data, uint8_t, plan->window * BOX_GPU_CASCADE_STRIDE)) || result;
+    result = box_gpu_grass_shadow(gpu, pass, v, store->first[cascade],
+        (const float*)ecs_vec_get_t(&blocks->data, uint8_t,
+            plan->window * BOX_GPU_CASCADE_STRIDE)) || result;
 
     wgpuRenderPassEncoderEnd(pass);
     wgpuRenderPassEncoderRelease(pass);
@@ -1069,7 +1074,7 @@ void box_gpu_shadow_render(
         }
 
         l->valid = l->valid && !revised;
-        if (plan->compose || (grass & (1u << i))) {
+        if (plan->compose || (grass & (1u << store->first[i]))) {
             l->partial = masked && plan->mask && plan->dynamic;
             l->dynamic = box_gpu_cascade_compose(gpu, encoder, packet, v, store, plan, slot, i,
                 l->partial);

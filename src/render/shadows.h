@@ -197,6 +197,11 @@ void box_render_shadow_splits(
     int32_t cascades,
     float *out);
 
+int32_t box_render_shadow_groups(
+    mat4 proj,
+    const box_render_view_shadows_t *s,
+    int32_t *first);
+
 /** Fit a cascade around the bounding sphere of a slice of the view frustum.
  *
  * The sphere only depends on the projection and the slice depths, so its size is the same in

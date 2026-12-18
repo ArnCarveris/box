@@ -148,6 +148,40 @@ static float box_shadow_sphere(
     return z;
 }
 
+int32_t box_render_shadow_groups(
+    mat4 proj,
+    const box_render_view_shadows_t *s,
+    int32_t *first)
+{
+    int32_t count = 0, i;
+    float start = s->near_, limit = 0;
+    for (i = 0; i < s->cascades; i ++) {
+        float near_ = i ? s->splits[i - 1] : s->near_;
+        if (proj[2][3] == 0.0f && s->cascades > 1) {
+            float radius;
+            box_shadow_sphere(proj, near_, s->splits[i], &radius);
+            float bound = radius * 1.125f;
+            if (i) {
+                float merged;
+                box_shadow_sphere(proj, start, s->splits[i], &merged);
+                if (merged <= glm_min(limit, bound)) {
+                    limit = glm_min(limit, bound);
+                    continue;
+                }
+            }
+
+            start = near_;
+            limit = bound;
+        }
+
+        first[count ++] = i;
+    }
+
+    first[count] = s->cascades;
+
+    return count;
+}
+
 /** Build the axes of the light space of a light direction.
  *
  * @param direction Direction toward the light

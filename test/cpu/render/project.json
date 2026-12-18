@@ -1313,6 +1313,7 @@
                     "splits_end_at_max_distance",
                     "splits_end_at_camera_far",
                     "cascade_contains_slice",
+                    "cascade_groups",
                     "cascade_snapped_to_texels",
                     "cascade_reversed_z",
                     "default_settings"

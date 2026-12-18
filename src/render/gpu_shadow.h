@@ -217,6 +217,8 @@ typedef struct box_gpu_cascade_cache_t {
  * casters of each cascade, which its layer of the shadow map is drawn from with the dynamic
  * casters over it */
 typedef struct box_gpu_cascade_store_t {
+    int32_t groups;
+    int32_t first[BOX_RENDER_SHADOW_CASCADES + 1];
     ecs_entity_t view;              /**< The view entity */
     ecs_entity_t scene;             /**< Scene of the view, whose regions it takes */
     box_gpu_shadow_map_t map;       /**< The shadow map, sampled by the forward pass */
