@@ -30,6 +30,8 @@
                     "grid_cells_join_without_doubles",
                     "edit_changes_only_affected",
                     "nested_production_membership",
+                    "model_variants",
+                    "variant_replacement",
                     "resize_keeps_inner_instances",
                     "overrides_survive",
                     "script_declared_instance_kept",

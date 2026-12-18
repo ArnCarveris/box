@@ -930,6 +930,10 @@ static bool box_pcg_chunk_eval(
         goto done;
     }
 
+    if (a->program.variants) {
+        box_pcg_select_variants(world, &placements);
+    }
+
     box_pcg_placements_sort(&placements);
     box_pcg_chunk_records(world, pw, a, c, &placements);
     box_pcg_instances_apply(world, a, (uint64_t)c->key, &c->entities, &placements, status);
@@ -1394,7 +1398,7 @@ void box_world_pcg_import(
     ecs_id_t watched[] = { ecs_id(PcgScatter), ecs_id(PcgCluster), ecs_id(PcgPlace),
         ecs_id(PcgChoice), ecs_id(PcgWhen), PcgRule, ecs_id(PcgKind), ecs_id(PcgBand),
         ecs_id(PcgAlong), ecs_id(PcgLots), ecs_id(PcgSplit), ecs_id(PcgInset), ecs_id(PcgStamp),
-        ecs_id(PcgGrade), ecs_id(PcgAt) };
+        ecs_id(PcgGrade), ecs_id(PcgAt), ecs_id(PcgVariants) };
     for (int32_t i = 0; i < (int32_t)(sizeof(watched) / sizeof(watched[0])); i ++) {
         ecs_observer(world, {
             .query.terms = {{ .id = watched[i] }},

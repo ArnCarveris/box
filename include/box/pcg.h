@@ -569,6 +569,10 @@ ECS_STRUCT(PcgWhen, {
     bool claims;
 });
 
+ECS_STRUCT(PcgVariants, {
+    ecs_vec(ecs_entity_t) models;
+});
+
 ECS_STRUCT(PcgExclude, {
     ecs_entity_t type;
     ecs_vec(char*) skip;

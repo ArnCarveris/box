@@ -280,6 +280,12 @@ void box_pcg_release(
     }
 
     ecs_remove_pair(world, e, EcsIsA, EcsWildcard);
+    ecs_entity_t set = ecs_get_target(world, e, PcgPlaced, 0);
+    if (set) {
+        ecs_remove_id(world, e, set);
+        ecs_remove_pair(world, e, PcgPlaced, set);
+    }
+
     if (tag) {
         ecs_remove_id(world, e, tag);
     }
@@ -340,6 +346,7 @@ int32_t box_pcg_named_apply(
             }
         }
 
+        ecs_entity_t old_set = child ? ecs_get_target(world, child, PcgPlaced, 0) : 0;
         if (!child) {
             child = ecs_entity(world, { .parent = owner, .name = name });
             result ++;
@@ -347,6 +354,18 @@ int32_t box_pcg_named_apply(
 
         if (prefab && !ecs_has_pair(world, child, EcsIsA, pl->prefab)) {
             ecs_add_pair(world, child, EcsIsA, pl->prefab);
+        }
+
+        if (old_set != pl->variant_set) {
+            if (old_set) {
+                ecs_remove_id(world, child, old_set);
+                ecs_remove_pair(world, child, PcgPlaced, old_set);
+            }
+
+            if (pl->variant_set) {
+                ecs_add_id(world, child, pl->variant_set);
+                ecs_add_pair(world, child, PcgPlaced, pl->variant_set);
+            }
         }
 
         if (tag && !ecs_has_id(world, child, tag)) {

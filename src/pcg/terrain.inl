@@ -11,7 +11,7 @@ static bool pcg_entity_rules(const ecs_world_t *w, const box_pcg_area_t *a)
         return false;
     }
     const PcgArea *config = ecs_get(w, a->entity, PcgArea);
-    if (config && config->exclusive) {
+    if (a->program.variants || (config && config->exclusive)) {
         return true;
     }
     if (!ecs_vec_count(&a->program.prods) || ecs_has(w, a->entity, Path3D)) {

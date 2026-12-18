@@ -181,6 +181,10 @@ bool box_pcg_program_changed(
         const box_pcg_prod_t *prod = &prods[i];
         result = ecs_map_get(changed, prod->entity) ||
             (prod->emit.prefab && ecs_map_get(changed, prod->emit.prefab));
+        for (k = 0; !result && k < BOX_PCG_ITEMS && prod->place.items[k].prefab; k ++) {
+            result = ecs_map_get(changed, prod->place.items[k].prefab) != NULL;
+        }
+
         for (k = 0; !result && k < prod->option_count; k ++) {
             ecs_entity_t e = prod->options[k].prefab;
             result = e && ecs_map_get(changed, e);
@@ -332,7 +336,9 @@ static void box_pcg_compile_emit(
         p->invalid = true;
     } else if (ecs_has_id(world, e, PcgRule)) {
         out->rule = box_pcg_compile_rule(world, p, rules, e, 0, 0);
-    } else if (ecs_has_id(world, e, EcsPrefab) || ecs_has(world, e, EcsScript)) {
+    } else if (ecs_has_id(world, e, EcsPrefab) || ecs_has(world, e, EcsScript) ||
+        ecs_has(world, e, PcgVariants))
+    {
         out->prefab = e;
     } else {
         p->invalid = true;

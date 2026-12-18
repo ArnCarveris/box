@@ -2424,3 +2424,83 @@ void Pcg_nested_production_membership(void) {
     test_int(ecs_get(world, area, PcgStatus)->instances, count);
     ecs_fini(world);
 }
+
+void Pcg_model_variants(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, "variants",
+        "using box.world\n"
+        "prefab A {}\n"
+        "prefab B {}\n"
+        "Tree { pcg.Variants: {models: [A, B]} }\n"
+        "pcg.Rule Sapling { pcg.Place: {items: [{Tree, 1}]} }\n"
+        "pcg.Rule Grove {\n"
+        "  young { pcg.Scatter: {density: 10, emit: Sapling} }\n"
+        "  old { pcg.Scatter: {density: 10, emit: Tree} }\n"
+        "}", NULL), 0);
+    ecs_entity_t a = ecs_lookup(world, "A");
+    ecs_entity_t b = ecs_lookup(world, "B");
+    ecs_entity_t trees = ecs_lookup(world, "Tree");
+    ecs_entity_t area = ecs_new(world);
+    ecs_set(world, area, Position, {0, 0, 0});
+    ecs_set(world, area, Rectangle, {{25, 25}});
+    ecs_set(world, area, PcgArea, {.rule = ecs_lookup(world, "Grove"), .seed = 12});
+    ecs_progress(world, 0);
+    int32_t count = ecs_get(world, area, PcgStatus)->instances;
+    test_bool(ecs_get(world, area, PcgStatus)->invalid, false);
+    test_assert(count > 10);
+    test_int(ecs_count_id(world, trees), count);
+    test_assert(ecs_count_id(world, ecs_pair(EcsIsA, a)) > 0);
+    test_assert(ecs_count_id(world, ecs_pair(EcsIsA, b)) > 0);
+
+    for (int i = 0; i < 2; i ++) {
+        ecs_iter_t it = ecs_children(world, area);
+        while (ecs_children_next(&it)) {
+            for (int j = 0; j < it.count; j ++) {
+                ecs_entity_t child = it.entities[j];
+                uint64_t id = box_pcg_instance_id(world, child);
+                test_assert(id != 0);
+                test_assert(ecs_has_id(world, child, trees));
+                ecs_entity_t model = (id & 1) == (uint64_t)i ? a : b;
+                test_assert(ecs_has_pair(world, child, EcsIsA, model));
+            }
+        }
+        PcgVariants *v = ecs_get_mut(world, trees, PcgVariants);
+        ecs_entity_t *models = ecs_vec_first(&v->models);
+        models[0] = b;
+        models[1] = a;
+        ecs_modified(world, trees, PcgVariants);
+        ecs_progress(world, 0);
+        test_int(ecs_get(world, area, PcgStatus)->instances, count);
+    }
+    ecs_fini(world);
+}
+
+void Pcg_variant_replacement(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, "initial",
+        "using box.world\n"
+        "prefab A {}\n"
+        "Tree { pcg.Variants: {models: [A]} }\n"
+        "pcg.Rule Grove { plants { pcg.Scatter: {density: 10, emit: Tree} } }",
+        NULL), 0);
+    ecs_entity_t area = ecs_new(world);
+    ecs_set(world, area, Position, {0, 0, 0});
+    ecs_set(world, area, Rectangle, {{8, 8}});
+    ecs_set(world, area, PcgArea, {.rule = ecs_lookup(world, "Grove"), .seed = 2});
+    ecs_progress(world, 0);
+    int32_t count = ecs_get(world, area, PcgStatus)->instances;
+    test_assert(count > 0);
+    ecs_entity_t trees = ecs_lookup(world, "Tree");
+    test_int(ecs_count_id(world, trees), count);
+    test_int(ecs_script_run(world, "replacement",
+        "using box.world\n"
+        "Grove { plants { pcg.Scatter: {density: 10, emit: A} } }",
+        NULL), 0);
+    ecs_progress(world, 0);
+    test_int(ecs_get(world, area, PcgStatus)->instances, count);
+    test_int(ecs_count_id(world, ecs_pair(EcsIsA, ecs_lookup(world, "A"))), count);
+    test_int(ecs_count_id(world, trees), 0);
+    ecs_fini(world);
+}

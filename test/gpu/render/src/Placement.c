@@ -3000,3 +3000,45 @@ void Placement_visual_texture_fit(void) {
     pl_expect_no_errors(world);
     ecs_fini(world);
 }
+
+void Placement_model_variants(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = pl_world(&terrain);
+    test_int(ecs_script_run(world, "variants",
+        "using box.world\nusing box.geometry\nusing box.transform\n"
+        "prefab Short { body { Position: {0, 1, 0}; Box: {1, 2, 1} } }\n"
+        "prefab Tall { body { Position: {0, 2, 0}; Box: {1, 4, 1} } }\n"
+        "Pillar { pcg.Variants: {models: [Short, Tall]} }\n"
+        "pcg.Rule Pillars { pcg.Scatter: {density: 20, spacing: 1, emit: Pillar} }",
+        NULL), 0);
+    ecs_entity_t set = ecs_lookup(world, "Pillar");
+    ecs_entity_t area = pl_area(world, 0, "Pillars", 16);
+    pl_settle(world, area);
+    box_render_placed_stats_t placed;
+    int32_t count = ecs_get(world, area, PcgStatus)->instances;
+    test_assert(count > 10);
+    test_assert(box_render_draws_placed(world, &placed));
+    test_int(placed.slots, count);
+    test_int(ecs_count_id(world, set), 0);
+    ecs_entity_t hit = 0;
+    uint64_t id = 0;
+    for (int x = -8; x < 8 && !hit; x ++) {
+        for (int z = -8; z < 8 && !hit; z ++) {
+            double origin[3] = {x, 100, z};
+            float dir[3] = {0, -1, 0};
+            box_pcg_pick_instance(world, origin, dir, 200, &hit, &id, NULL);
+        }
+    }
+    test_uint(hit, area);
+    ecs_entity_t child = box_pcg_promote(world, area, id);
+    test_assert(child != 0);
+    test_assert(ecs_has_id(world, child, set));
+    ecs_entity_t model = ecs_lookup(world, id & 1 ? "Tall" : "Short");
+    test_assert(ecs_has_pair(world, child, EcsIsA, model));
+    pl_settle(world, area);
+    test_uint(box_pcg_instance(world, area, id), child);
+    test_assert(box_render_draws_placed(world, &placed));
+    test_int(placed.slots, count - 1);
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}

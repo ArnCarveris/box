@@ -1994,6 +1994,7 @@
                     "visual_texture_fit",
                     "visual_outline",
                     "chunk_records",
+                    "model_variants",
                     "chunk_moves",
                     "chunk_prefab_modes",
                     "hybrid",

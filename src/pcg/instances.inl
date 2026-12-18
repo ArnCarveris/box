@@ -1,3 +1,33 @@
+static void box_pcg_select_variants(const ecs_world_t *world, ecs_vec_t *placements)
+{
+    box_pcg_placement_t *items = ecs_vec_first(placements);
+    int32_t kept = 0;
+    for (int32_t i = 0; i < ecs_vec_count(placements); i ++) {
+        box_pcg_placement_t *pl = &items[i];
+        ecs_entity_t set = pl->prefab;
+        const PcgVariants *v = set && ecs_is_alive(world, set)
+            ? ecs_get(world, set, PcgVariants) : NULL;
+        if (v) {
+            uint32_t count = (uint32_t)ecs_vec_count(&v->models);
+            if (!count || ecs_get_typeid(world, set)) {
+                continue;
+            }
+            const ecs_entity_t *models = ecs_vec_first(&v->models);
+            ecs_entity_t model = models[(pl->id & INT32_MAX) % count];
+            if (!model || !ecs_is_alive(world, model) || !ecs_has_id(world, model, EcsPrefab)) {
+                continue;
+            }
+            pl->variant_set = set;
+            pl->prefab = model;
+        }
+        if (kept != i) {
+            items[kept] = *pl;
+        }
+        kept ++;
+    }
+    ecs_vec_set_count_t(NULL, placements, box_pcg_placement_t, kept);
+}
+
 static void box_pcg_instances_apply(
     ecs_world_t *world,
     box_pcg_area_t *a,

@@ -114,7 +114,10 @@ static int32_t box_pcg_chunk_item(
     ecs_vec_t *items = &p->program.items;
     const box_pcg_item_t *list = ecs_vec_first(items);
     int32_t i, count = ecs_vec_count(items), vacant = count;
-    for (i = 0; i < count && list[i].prefab != pl->prefab; i ++) {
+    for (i = 0; i < count; i ++) {
+        if (list[i].prefab == pl->prefab && list[i].variant_set == pl->variant_set) {
+            break;
+        }
         if (!list[i].prefab) {
             vacant = i;
         }
@@ -130,7 +133,7 @@ static int32_t box_pcg_chunk_item(
         i = vacant;
         box_pcg_item_t *entry = i == count ? ecs_vec_append_t(NULL, items, box_pcg_item_t) :
             ecs_vec_get_t(items, box_pcg_item_t, i);
-        *entry = (box_pcg_item_t){ .prefab = pl->prefab };
+        *entry = (box_pcg_item_t){ .prefab = pl->prefab, .variant_set = pl->variant_set };
         p->items = box_pcg_hash(p->items, pl->prefab, (uint64_t)i);
         box_pcg_looks_update(world, pw, a->entity, p);
     }

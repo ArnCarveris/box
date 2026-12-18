@@ -252,6 +252,7 @@ typedef struct box_pcg_masks_t {
 
 /** A prefab item of a place node of a program */
 typedef struct box_pcg_item_t {
+    ecs_entity_t variant_set;
     ecs_entity_t prefab;       /**< The prefab */
     ecs_entity_t tags[BOX_PCG_PLACE_KINDS]; /**< Kind tags added to it, unused 0 */
     uint64_t kinds;            /**< Kinds of its instances, by link */

@@ -306,6 +306,7 @@ typedef struct box_pcg_rule_t {
 
 /** Productions compiled from rules, with what an evaluation needs to know of them */
 typedef struct box_pcg_program_t {
+    bool variants;
     ecs_vec_t prods;           /**< box_pcg_prod_t */
     ecs_vec_t rules;           /**< box_pcg_rule_t, the first the root, -1 entity for none */
     ecs_vec_t starts;          /**< int32_t, the rules started on the region */
@@ -319,6 +320,7 @@ typedef struct box_pcg_program_t {
 
 /** An instance a derivation placed */
 typedef struct box_pcg_placement_t {
+    ecs_entity_t variant_set;
     ecs_entity_t production;
     PcgSection start, end;
     int32_t choice_seed;

@@ -22,6 +22,7 @@ static bool box_pcg_record_read(
     }
 
     *pl = (box_pcg_placement_t){
+        .variant_set = items[item].variant_set,
         .id = id, .prefab = items[item].prefab, .item = item, .kinds = items[item].kinds,
         .tags = items[item].tags[0] ? items[item].tags : NULL, .group = -1,
         .p = { p->frame[0] + (double)f[0], p->frame[1] + (double)f[1],
