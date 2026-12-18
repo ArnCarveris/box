@@ -1482,7 +1482,7 @@ fn caustics_entry(world: vec3f, d: f32, n: vec3f, l: vec3f, ior: f32, c: WaterCa
 // and k the shadow (and cookie) of the first directional light there times how far it is above
 // the horizon. The lines also widen to 1.5 pixels and fade where a cell is smaller than about a
 // pixel. 1 without caustics, a directional light, at the depth or deeper.
-fn water_caustics(f: VertexOut, world: vec3f, d: f32, n: vec3f) -> vec3f {
+fn water_caustics(f: VertexOut, world: vec3f, d: f32, n: vec3f, transmitted: vec3f) -> vec3f {
     let c = vo_water_caustics(f);
     if (c.strength <= 0.0 || view.lights.x == 0u || d >= c.depth) {
         return vec3f(1.0);
@@ -1491,14 +1491,6 @@ fn water_caustics(f: VertexOut, world: vec3f, d: f32, n: vec3f) -> vec3f {
     let l = normalize(lights[0].position);
     let above = smoothstep(0.0, 0.2, dot(l, n));
     if (above <= 0.0) {
-        return vec3f(1.0);
-    }
-
-    var k = above * shadow_factor(world, n);
-#ifdef BOX_COOKIES
-    k *= light_cookie(world, l);
-#endif
-    if (k <= 0.0) {
         return vec3f(1.0);
     }
 
@@ -1512,7 +1504,19 @@ fn water_caustics(f: VertexOut, world: vec3f, d: f32, n: vec3f) -> vec3f {
     let pixel = eye * view.cluster.y * 2.0 * view.viewport.w / grazing * c.frequency;
     let width = CAUSTICS_WIDTH * (1.0 + CAUSTICS_SPREAD * t) + 1.5 * pixel;
     let fade = (1.0 - smoothstep(0.0, 1.0, t)) * saturate(2.0 - 2.0 * pixel);
-    if (fade <= 0.0) {
+    let contrast = CAUSTICS_GAIN * CAUSTICS_WIDTH * max(1.3, 2.0 / width - 1.3);
+    let brightest = max(transmitted.r, max(transmitted.g, transmitted.b));
+    let change = c.strength * fade * above * contrast * brightest;
+    let detail = smoothstep(1.0 / 2048.0, 1.0 / 512.0, change);
+    if (detail <= 0.0) {
+        return vec3f(1.0);
+    }
+
+    var k = above * shadow_factor(world, n);
+#ifdef BOX_COOKIES
+    k *= light_cookie(world, l);
+#endif
+    if (k <= 0.0) {
         return vec3f(1.0);
     }
 
@@ -1522,7 +1526,8 @@ fn water_caustics(f: VertexOut, world: vec3f, d: f32, n: vec3f) -> vec3f {
     let split = length(r - b) > 0.02 * width;
     let pattern = caustics_pattern(select(g, r, split), g, select(g, b, split), c.phase, width);
 
-    return max(vec3f(1.0) + c.strength * (pattern - vec3f(1.0)) * (fade * k), vec3f(0.0));
+    let gain = c.strength * (fade * k) * detail;
+    return max(vec3f(1.0) + gain * (pattern - vec3f(1.0)), vec3f(0.0));
 }
 
 // Color of a Water fragment seen from above. The scene behind, the opaque snapshot at the screen
@@ -1575,10 +1580,6 @@ fn water_lit(f: VertexOut, shaded: Surface, height: f32) -> vec4f {
 
     let background = textureSampleLevel(opaque_snapshot, reflection_sampler, screen_uv,
         lod).rgb;
-    var caustics = vec3f(1.0);
-    if (!deep) {
-        caustics = water_caustics(f, behind.world, d, s.geometric);
-    }
 
     let shallow = srgb_decode(unpack4x8unorm(m.water_shallow).rgb);
     let deep_color = srgb_decode(unpack4x8unorm(m.water_deep).rgb);
@@ -1593,7 +1594,11 @@ fn water_lit(f: VertexOut, shaded: Surface, height: f32) -> vec4f {
     let ndv = saturate(dot(s.normal, v));
     let fresnel = fresnel_schlick(ndv, vec3f(WATER_F0)).x;
     let tint = water_absorbed(water_absorption(m), ray, m.water_visibility, deep);
-    let passed = caustics * tint * (1.0 - fresnel) * through * (1.0 - foam);
+    var passed = tint * (1.0 - fresnel) * through * (1.0 - foam);
+    if (!deep) {
+        let transmitted = passed * max(background - ap.rgb, vec3f(0.0));
+        passed *= water_caustics(f, behind.world, d, s.geometric, transmitted);
+    }
     var glow = body;
     let scatter = water_scatter(m);
     if (scatter > 0.0 && view.lights.z != 0u) {
