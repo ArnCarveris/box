@@ -14,20 +14,31 @@ static bool box_terrain_defer_refresh(const ecs_world_t *world, ecs_entity_t tex
     return true;
 }
 
-static void box_terrain_refresh_tile(box_textures_t *registry, box_terrain_tile_t *t)
+static double box_terrain_refresh_tile(box_textures_t *registry, box_terrain_tile_t *t)
 {
     ecs_entity_t textures[BOX_TERRAIN_TILE_TEXTURES];
     int32_t count = box_terrain_tile_textures(t, textures);
+    double texels = 0;
     for (int32_t i = 0; i < count; i ++) {
         box_texture_t *tex = box_texture_entry(registry, textures[i]);
         if (tex && tex->graph_dirty) {
+            const box_texture_graph_t *graph = tex->graph;
+            if (graph) {
+                double border = graph->apron * 2.0;
+                texels += (graph->width + border) * (graph->height + border) *
+                    fmax(1.0, graph->node_count / 8.0);
+            } else {
+                double size = t->owner->settings.resolution;
+                texels += size * size;
+            }
             box_texture_graph_list(registry, tex);
         }
     }
     t->graph_pending = false;
+    return texels;
 }
 
-static double box_terrain_refresh_ms(const box_terrain_tile_t *t, bool height)
+static double box_terrain_refresh_ms(const box_terrain_tile_t *t, double texels, bool height)
 {
     int32_t resolution = t->owner->settings.resolution;
     int32_t cell = box_terrain_cell_intervals(resolution);
@@ -37,8 +48,11 @@ static double box_terrain_refresh_ms(const box_terrain_tile_t *t, bool height)
     uint32_t samples = (uint32_t)(fine * fine + coarse * coarse);
     double units = box_terrain_units(samples, t->stack.materials);
     double controls = box_terrain_control_ms(units, t->stack.materials);
-    double graphs = (double)samples * (double)(t->shape.rule_count + (height ? 4 : 1));
-    return .01 + controls + graphs / 1000000.0;
+    if (height) {
+        texels += samples * 2;
+    }
+
+    return .01 + controls + texels / 1000000.0;
 }
 
 static bool box_terrain_finish_tiles(ecs_world_t *world, box_terrain_tiles_t *tiles,
@@ -64,13 +78,14 @@ static bool box_terrain_finish_tiles(ecs_world_t *world, box_terrain_tiles_t *ti
             restyle, edited, submit);
         bool reshaped = !fresh && (shaped || t->reshape_pending) &&
             box_terrain_tile_rechain(world, tiles, t, submit);
+        double texels = 0;
         bool submitted_edit = edits != t->restacks + t->reshapes;
         if (t->graph_changed) {
             box_terrain_track_edit(tiles, t);
             t->graph_changed = false;
         }
         if (t->graph_pending && (submit || submitted_edit || !ctx->spread)) {
-            box_terrain_refresh_tile(ctx->registry, t);
+            texels = box_terrain_refresh_tile(ctx->registry, t);
             submitted_edit = true;
         }
         bool pending = t->graph_pending || t->restack_pending || t->reshape_pending;
@@ -92,7 +107,7 @@ static bool box_terrain_finish_tiles(ecs_world_t *world, box_terrain_tiles_t *ti
             tiles->edit_cursor = index + 1;
             w->edits ++;
             double spent = (double)(ecs_os_now() - ctx->start) * 1e-6;
-            w->planned_ms += box_terrain_refresh_ms(t, reshaped);
+            w->planned_ms += box_terrain_refresh_ms(t, texels, reshaped);
             submit = !ctx->spread || (w->edits < BOX_TERRAIN_REFRESH_TILES &&
                 w->planned_ms < w->allowance_ms &&
                 spent + spent / (double)w->edits < ctx->main_left);
