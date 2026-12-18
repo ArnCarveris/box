@@ -733,7 +733,8 @@ static float box_terrain_area_range(
     const BiomeLayer *layers,
     int32_t count)
 {
-    float falloff = isfinite(v->falloff) && v->falloff > 0.0f ? v->falloff : 0.0f;
+    float falloff = isfinite(v->falloff) && v->falloff > BOX_TERRAIN_AREA_FALLOFF
+        ? v->falloff : BOX_TERRAIN_AREA_FALLOFF;
     float amp = isfinite(v->edge_noise.amplitude) ? fabsf(v->edge_noise.amplitude) : 0.0f;
     float edge = 0.0f;
     int32_t i;
@@ -743,7 +744,7 @@ static float box_terrain_area_range(
         edge = box_terrain_range_set(r) && isfinite(reach) ? glm_max(edge, reach) : edge;
     }
 
-    return 0.5f * falloff + amp + glm_min(edge, 1024.0f) + BOX_TERRAIN_AREA_RANGE;
+    return 0.5f * falloff + amp + glm_min(edge, 1024.0f);
 }
 
 uint64_t box_terrain_distance_hash(
@@ -945,17 +946,17 @@ static void box_terrain_area_update(
             v->section, &d, bounds);
     }
 
-    d.range = box_terrain_area_range(v, layers, count);
+    float range = box_terrain_area_range(v, layers, count);
+    d.range = range + BOX_TERRAIN_AREA_RANGE;
     const TexAreaDistance *prev = ecs_get(world, a->distance, TexAreaDistance);
     bool local = a->drawn && shaped && count && !paint && prev && a->layout == layout &&
         d.kind == ShapePolyline && prev->kind == ShapePolyline && d.width == prev->width;
     ecs_vec_clear(&a->segments);
-    double reach = 0.5 * d.width + d.range;
+    double reach = 0.5 * d.width + range;
     if (d.kind == ShapePolyline && shaped && !paint) {
         const vec2 *points = ecs_vec_first(&d.points);
         for (int32_t i = 1; i < ecs_vec_count(&d.points); i ++) {
-            box_terrain_segment_edit(&a->segments, points[i - 1], points[i], d.x, d.z,
-                reach - BOX_TERRAIN_AREA_RANGE);
+            box_terrain_segment_edit(&a->segments, points[i - 1], points[i], d.x, d.z, reach);
         }
     }
 

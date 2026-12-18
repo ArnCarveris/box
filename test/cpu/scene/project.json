@@ -369,6 +369,7 @@
                     "independent_rules",
                     "opacity_node",
                     "stack_order",
+                    "path_dirty_extent",
                     "dirty_rects",
                     "remove_with_queued_edits",
                     "idle_derives_nothing",
