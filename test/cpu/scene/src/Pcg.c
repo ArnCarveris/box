@@ -2187,6 +2187,32 @@ void Pcg_cutout_shared_mask(void) {
     ecs_fini(world);
 }
 
+void Pcg_socket_reparent(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, "socket_reparent",
+        "using box.world\n"
+        "template Bracket : pcg.Socket {}\n"
+        "pcg.Rule Rules { pcg.At: {emit: Bracket} }\n"
+        "root { pcg.Area: {rule: Rules}\n"
+        "  branch { limb { socket { pcg.SocketFrame: {width: 2} } } }\n"
+        "}\n"
+        "outside {}\n", NULL), 0);
+    ecs_entity_t branch = ecs_lookup(world, "root.branch");
+    ecs_entity_t bracket = ecs_lookup(world, "Bracket");
+    ecs_entity_t outside = ecs_lookup(world, "outside");
+    ecs_entity_t root = ecs_lookup(world, "root");
+    ecs_progress(world, 0);
+    test_int(ecs_count_id(world, bracket), 1);
+    ecs_add_pair(world, branch, EcsChildOf, outside);
+    ecs_progress(world, 0);
+    test_int(ecs_count_id(world, bracket), 0);
+    ecs_add_pair(world, branch, EcsChildOf, root);
+    ecs_progress(world, 0);
+    test_int(ecs_count_id(world, bracket), 1);
+    ecs_fini(world);
+}
+
 void Pcg_socket_groups(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);

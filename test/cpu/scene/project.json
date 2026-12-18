@@ -45,6 +45,7 @@
                     "rotated_claims",
                     "runs_and_links",
                     "socket_groups",
+                    "socket_reparent",
                     "cutout_retarget",
                     "cutout_hierarchy",
                     "cutout_inputs",

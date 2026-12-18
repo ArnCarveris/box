@@ -230,17 +230,33 @@ static void pcg_link(
     ecs_vec_fini_t(NULL, &pairs, pcg_pair_t);
 }
 
-static void pcg_socket_collect(const ecs_world_t *w, ecs_entity_t root, ecs_map_t *groups,
-    ecs_vec_t *all)
+static bool pcg_socket_under(const ecs_world_t *w, pcg_changes_t *s, ecs_entity_t parent,
+    ecs_entity_t root)
+{
+    ecs_map_val_t *area = ecs_map_get(&s->parents, parent);
+    if (area && *area == root) {
+        return true;
+    }
+    if (!pcg_under(w, parent, root)) {
+        return false;
+    }
+    if (area) {
+        *area = root;
+    }
+    return true;
+}
+
+static void pcg_socket_collect(const ecs_world_t *w, ecs_entity_t root, pcg_changes_t *s,
+    ecs_map_t *groups, ecs_vec_t *all)
 {
     ecs_iter_t it = ecs_each(w, PcgSocketFrame);
     while (ecs_each_next(&it)) {
-        if (ecs_table_has_id(w, it.table, EcsPrefab) ||
-            ecs_table_has_id(w, it.table, EcsDisabled)) {
+        if (ecs_table_has_flags(it.table, EcsTableIsPrefab) ||
+            ecs_table_has_flags(it.table, EcsTableIsDisabled)) {
             continue;
         }
         ecs_entity_t parent = ecs_table_get_target(w, it.table, EcsChildOf, 0);
-        bool under = parent && pcg_under(w, parent, root);
+        bool under = parent && pcg_socket_under(w, s, parent, root);
         const PcgSocketFrame *frames = ecs_field(&it, PcgSocketFrame, 0);
         for (int i = 0; i < it.count; i++) {
             ecs_entity_t e = it.entities[i];
@@ -279,7 +295,7 @@ static void pcg_sockets(ecs_world_t *w, ecs_entity_t root, const ecs_vec_t *rule
     ecs_vec_t all;
     ecs_map_init(&groups, NULL);
     ecs_vec_init_t(NULL, &all, pcg_socket_t, 0);
-    pcg_socket_collect(w, root, &groups, wildcard ? &all : NULL);
+    pcg_socket_collect(w, root, changes, &groups, wildcard ? &all : NULL);
     for (int k = 0; k < ecs_vec_count(rules); k++) {
         ecs_entity_t rule = *ecs_vec_get_t(rules, ecs_entity_t, k);
         const PcgLink *link = ecs_get(w, rule, PcgLink);
