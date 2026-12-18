@@ -175,23 +175,20 @@ fn bounds(job: Job, own_box: InstanceBox, m: mat4x4f) -> InstanceBox {
 // in front of the camera (w beyond the radius); size.z is 0 for orthographic projections and
 // size.y 0 for a frustum that does not test it.
 fn visible(b: InstanceBox, f: u32) -> bool {
-    var result = true;
     for (var i = 0u; i < 6u; i++) {
         let p = frustums[f].planes[i];
         if (dot(p.xyz, b.center) + p.w + dot(abs(p.xyz), b.extent) < 0.0) {
-            result = false;
+            return false;
         }
     }
 
     let size = frustums[f].size;
+    if (size.y <= 0.0) {
+        return true;
+    }
     let radius = length(b.extent);
     let w = dot(frustums[f].clip_w, vec4f(b.center, 1.0));
-
-    if (result && size.y > 0.0 && w > radius * size.z) {
-        result = 2.0 * radius * size.x >= size.y * w;
-    }
-
-    return result;
+    return w <= radius * size.z || 2.0 * radius * size.x >= size.y * w;
 }
 
 // Whether a world space box casts a shadow a frustum with a receiver mask needs: the light
@@ -342,8 +339,7 @@ fn decide(job: Job, slot: u32, m: mat4x4f, own_box: InstanceBox, b: InstanceBox,
     ranged: bool) -> vec2<bool>
 {
     let phase = phase_of(f);
-    let framed = visible(b, f) && slot + 1u != job.exclude && receives(b, f);
-    let inside = framed && !ranged;
+    let inside = !ranged && slot + 1u != job.exclude && visible(b, f) && receives(b, f);
     var draw = inside;
     if (phase == PHASE_EARLY) {
         draw = inside && (job.history == NONE || history[job.history + slot] == 0u);
@@ -356,7 +352,7 @@ fn decide(job: Job, slot: u32, m: mat4x4f, own_box: InstanceBox, b: InstanceBox,
         }
     }
 
-    return vec2<bool>(draw, !framed);
+    return vec2<bool>(draw, !ranged && !inside);
 }
 
 @compute @workgroup_size(64)
