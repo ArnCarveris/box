@@ -5,9 +5,6 @@
  *
  * Between box_gpu_capture_begin and box_gpu_capture_end the counted wrappers of the render pass
  * keep its commands (box_gpu_capture_cmd_t) instead of recording them.
- *
- * The end looks up a bundle of the same commands for the key of the capture, records one when
- * there is none and executes it, so a pass whose draws did not change records no draws.
  */
 
 #ifndef BOX_RENDER_GPU_BUNDLE_H
@@ -81,8 +78,7 @@ void box_gpu_capture_begin(
  * records after.
  *
  * @param gpu The backend
- * @return Whether the capture drew and executed a bundle, false for a capture without draws,
- * which leaves the pass as it was
+ * @return Whether the capture drew and executed a bundle
  */
 bool box_gpu_capture_end(
     box_gpu_t *gpu);

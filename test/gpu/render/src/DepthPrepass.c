@@ -541,3 +541,37 @@ void DepthPrepass_geometric_and_alpha_cuts(void) {
 
     ecs_fini(world);
 }
+
+void DepthPrepass_changing_draws_and_overlays(void) {
+    ecs_world_t *world = prepass_world();
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Position, {0, 0, 6});
+    ecs_set(world, camera, Camera, {.ortho = true, .ortho_height = 4, .near_ = 0.1f, .far_ = 50});
+    prepass_view(world, camera, 0, true, false);
+    prepass_surface(world, 0, 64, 32, "changing.png");
+    ecs_entity_t wall = prepass_shape(world, 0, 0, -2, 255, 0, 0);
+    ecs_set(world, wall, Box, {10, 5, 0.1f});
+    ecs_entity_t ball = prepass_shape(world, -2, 0, 0, 0, 255, 0);
+    ecs_entity_t overlay = ecs_new(world);
+    ecs_set(world, overlay, Position, {0, 0, 1});
+    ecs_set(world, overlay, Rect, {1, 1});
+    ecs_set(world, overlay, Rgb, {0, 0, 255});
+
+    for (int32_t i = 0; i < 30; i ++) {
+        int32_t k = i < 9 ? i / 3 : i < 21 ? i % 6 : 0;
+        ecs_set(world, ball, Sphere, {.segments = 10 + k * 2, .radius = 1});
+        ecs_set(world, ball, Position, {i % 2 ? 2 : -2, 0, 0});
+        box_render_gpu_stats_t stats = prepass_frames(world, 1);
+        test_int(stats.count.errors, 0);
+        unsigned char *img = prepass_load(world, "changing.png", 64, 32);
+        const unsigned char *left = &img[(16 * 64 + 16) * 4];
+        const unsigned char *right = &img[(16 * 64 + 48) * 4];
+        const unsigned char *center = &img[(16 * 64 + 32) * 4];
+        test_assert(left[1 - i % 2] > 200 && left[i % 2] < 32);
+        test_assert(right[i % 2] > 200 && right[1 - i % 2] < 32);
+        test_assert(center[2] > 200 && center[0] < 32);
+        stbi_image_free(img);
+    }
+
+    ecs_fini(world);
+}

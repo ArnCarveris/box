@@ -224,8 +224,11 @@ static void box_gpu_bundle_hold(
 static void box_gpu_bundle_free(
     box_gpu_bundle_t *b)
 {
-    box_gpu_bundle_hold(b, false);
-    BOX_GPU_RELEASE(b->bundle, wgpuRenderBundleRelease);
+    if (b->bundle) {
+        box_gpu_bundle_hold(b, false);
+        BOX_GPU_RELEASE(b->bundle, wgpuRenderBundleRelease);
+    }
+
     ecs_vec_fini_t(NULL, &b->cmds, box_gpu_capture_cmd_t);
 }
 
@@ -242,6 +245,55 @@ static void box_gpu_bundle_remove(
     ecs_vec_remove_t(&s->bundles, box_gpu_bundle_t, index);
 }
 
+/** Find the bundle of the commands of the open capture.
+ *
+ * @param s The bundles
+ * @return The bundle, NULL for none
+ */
+static box_gpu_bundle_t* box_gpu_bundle_find(
+    box_gpu_bundles_t *s)
+{
+    box_gpu_bundle_t *oldest = NULL, *result = NULL;
+    int32_t count = ecs_vec_count(&s->cmds), i, variants = 0;
+    for (i = 0; i < ecs_vec_count(&s->bundles); i ++) {
+        box_gpu_bundle_t *b = ecs_vec_get_t(&s->bundles, box_gpu_bundle_t, i);
+        if (b->key != s->desc.key) {
+            continue;
+        }
+
+        if (ecs_vec_count(&b->cmds) == count &&
+            !ecs_os_memcmp(ecs_vec_first(&b->cmds), ecs_vec_first(&s->cmds),
+                count * ECS_SIZEOF(box_gpu_capture_cmd_t)))
+        {
+            b->used = s->frame;
+            result = b;
+            goto done;
+        }
+
+        variants ++;
+        if (!oldest || b->used < oldest->used) {
+            oldest = b;
+        }
+    }
+
+    if (variants < BOX_GPU_BUNDLE_VARIANTS) {
+        oldest = ecs_vec_append_t(NULL, &s->bundles, box_gpu_bundle_t);
+        ecs_os_memset_t(oldest, 0, box_gpu_bundle_t);
+        oldest->key = s->desc.key;
+        ecs_vec_init_t(NULL, &oldest->cmds, box_gpu_capture_cmd_t, count);
+    } else if (oldest->bundle) {
+        box_gpu_bundle_hold(oldest, false);
+        BOX_GPU_RELEASE(oldest->bundle, wgpuRenderBundleRelease);
+    }
+
+    oldest->used = s->frame;
+    ecs_vec_set_count_t(NULL, &oldest->cmds, box_gpu_capture_cmd_t, count);
+    ecs_os_memcpy_n(ecs_vec_first(&oldest->cmds), ecs_vec_first(&s->cmds),
+        box_gpu_capture_cmd_t, count);
+done:
+    return result;
+}
+
 /** Record a bundle of the commands of the open capture.
  *
  * Recording counts the commands of the bundle; the counts are taken back and added again for
@@ -255,28 +307,13 @@ static box_gpu_bundle_t* box_gpu_bundle_record(
     box_gpu_t *gpu,
     box_gpu_bundles_t *s)
 {
+    box_gpu_bundle_t *result = box_gpu_bundle_find(s);
+    if (!result || result->bundle) {
+        goto done;
+    }
+
     box_render_gpu_api_t before = box_gpu_api;
-    int32_t count = ecs_vec_count(&s->cmds), i, oldest = -1, variants = 0;
-    for (i = 0; i < ecs_vec_count(&s->bundles); i ++) {
-        const box_gpu_bundle_t *b = ecs_vec_get_t(&s->bundles, box_gpu_bundle_t, i);
-        if (b->key == s->desc.key) {
-            variants ++;
-            oldest = oldest < 0 || b->used < ecs_vec_get_t(&s->bundles, box_gpu_bundle_t,
-                oldest)->used ? i : oldest;
-        }
-    }
-
-    if (variants >= BOX_GPU_BUNDLE_VARIANTS) {
-        box_gpu_bundle_remove(s, oldest);
-    }
-
-    box_gpu_bundle_t *result = ecs_vec_append_t(NULL, &s->bundles, box_gpu_bundle_t);
-    ecs_os_memset_t(result, 0, box_gpu_bundle_t);
-    result->key = s->desc.key;
-    ecs_vec_init_t(NULL, &result->cmds, box_gpu_capture_cmd_t, count);
-    ecs_vec_set_count_t(NULL, &result->cmds, box_gpu_capture_cmd_t, count);
-    ecs_os_memcpy_n(ecs_vec_first(&result->cmds), ecs_vec_first(&s->cmds),
-        box_gpu_capture_cmd_t, count);
+    int32_t count = ecs_vec_count(&s->cmds);
     WGPUTextureFormat color = s->desc.color;
     WGPURenderBundleEncoder e = wgpuDeviceCreateRenderBundleEncoder(gpu->device,
         &(WGPURenderBundleEncoderDescriptor){
@@ -297,31 +334,10 @@ static box_gpu_bundle_t* box_gpu_bundle_record(
         .triangles = box_gpu_api.triangles - before.triangles
     };
     box_gpu_api = before;
+    ecs_os_memcpy_n(ecs_vec_first(&result->cmds), ecs_vec_first(&s->cmds),
+        box_gpu_capture_cmd_t, count);
     box_gpu_bundle_hold(result, true);
-
-    return result;
-}
-
-/** Find the bundle of the commands of the open capture.
- *
- * @param s The bundles
- * @return The bundle, NULL for none
- */
-static box_gpu_bundle_t* box_gpu_bundle_find(
-    box_gpu_bundles_t *s)
-{
-    box_gpu_bundle_t *result = NULL;
-    int32_t i, count = ecs_vec_count(&s->cmds);
-    for (i = 0; i < ecs_vec_count(&s->bundles) && !result; i ++) {
-        box_gpu_bundle_t *b = ecs_vec_get_t(&s->bundles, box_gpu_bundle_t, i);
-        if (b->key == s->desc.key && ecs_vec_count(&b->cmds) == count &&
-            !ecs_os_memcmp(ecs_vec_first(&b->cmds), ecs_vec_first(&s->cmds),
-                count * ECS_SIZEOF(box_gpu_capture_cmd_t)))
-        {
-            result = b;
-        }
-    }
-
+done:
     return result;
 }
 
@@ -429,17 +445,12 @@ bool box_gpu_capture_end(
         goto done;
     }
 
-    if (!box_gpu_capture_draws(&s->cmds)) {
+    box_gpu_bundle_t *b = box_gpu_capture_draws(&s->cmds) ? box_gpu_bundle_record(gpu, s) : NULL;
+    if (!b) {
         box_gpu_capture_replay(BOX_GPU_BIND_RENDER, pass, ecs_vec_first(&s->cmds), count);
         goto done;
     }
 
-    box_gpu_bundle_t *b = box_gpu_bundle_find(s);
-    if (!b) {
-        b = box_gpu_bundle_record(gpu, s);
-    }
-
-    b->used = s->frame;
     box_gpu_pass_execute_bundles(pass, 1, &b->bundle);
     box_gpu_api.pipelines += b->counts.pipelines;
     box_gpu_api.bind_groups += b->counts.bind_groups;

@@ -1333,6 +1333,7 @@
                     "equal_matches_unlit",
                     "cutout_prepass_holes",
                     "geometric_and_alpha_cuts",
+                    "changing_draws_and_overlays",
                     "blended_and_2d_after_prepass"
                 ]
             },
