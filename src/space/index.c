@@ -600,7 +600,7 @@ static void box_space_index_build(
     box_space_index_spaces(world, index);
     box_space_index_tree(index);
     box_space_movers_rest(index);
-    box_space_owners_index(index);
+    box_space_owners_index(index, true);
 
     index->dirty = false;
     index->builds ++;

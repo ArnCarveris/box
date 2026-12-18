@@ -153,13 +153,19 @@ uint32_t box_space_pair_code(
     int32_t front,
     int32_t back);
 
-/** Write the owner codes of the spaces of the index again, dropping every other owner, which
- * the index of whatever else owns entities (such as portals) then adds with box_space_owner_set.
+/** Write the owner codes of the spaces of the index again, dropping every other owner unless
+ * told to keep them; the index of whatever else owns entities (such as portals) then adds them
+ * again with box_space_owner_set.
+ *
+ * A space build keeps the others, so that an owner such as an opening keeps its code until its
+ * own index is built again: slots stay, so its code mostly stays right meanwhile.
  *
  * @param index The index
+ * @param keep_others Whether owners that are not spaces keep their codes
  */
 void box_space_owners_index(
-    box_space_index_t *index);
+    box_space_index_t *index,
+    bool keep_others);
 
 /** Give an owner entity that is not a space its owner code, unless it has one.
  *
@@ -239,18 +245,6 @@ int32_t box_space_index_of(
     const box_space_index_t *index,
     ecs_entity_t space);
 
-/** Find the space that holds a point.
- *
- * @param world The world
- * @param scene The scene, 0 for the default scene
- * @param p The point, in world space
- * @return Entity of the space, 0 for the outdoors
- */
-ecs_entity_t box_space_at(
-    ecs_world_t *world,
-    ecs_entity_t scene,
-    const float *p);
-
 /** Find the owner of an entity: the target of the InSpace of the entity or of its nearest
  * ancestor that has one, or its nearest ancestor (or itself) with SpaceOwner (every VisSpace,
  * and VisPortal) when that comes first.
@@ -285,6 +279,21 @@ uint32_t box_space_owner_code(
  */
 bool box_space_owner_admits(
     uint32_t owner,
+    int32_t space);
+
+/** Check whether a space owns an entity (box_space_admits, with the index at hand).
+ *
+ * @param world The world
+ * @param index The index
+ * @param e The entity
+ * @param space Index of the space, 0 for the outdoors
+ * @return Whether the space, or an opening of it, owns the entity, or the index does not know
+ * its owner
+ */
+bool box_space_entity_admits(
+    const ecs_world_t *world,
+    const box_space_index_t *index,
+    ecs_entity_t e,
     int32_t space);
 
 /** Find the space an entity carries: the target of its own InSpace, which an actor keeps as it

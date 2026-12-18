@@ -151,6 +151,56 @@ ECS_STRUCT(SpaceSource, {
     SpaceRequest request;   /**< What scripts ask of it, Auto by default */
 });
 
+/** Find the space an entity belongs to: the space that owns it (InSpace), as views, collision
+ * and picking see it (docs/space.md).
+ *
+ * An actor's own (InSpace, space) is where it stands. An entity in an opening, which both of its
+ * spaces own, gives the space in front of the opening; box_space_admits tells whether either
+ * side owns it.
+ *
+ * An entity nothing owns is outdoors, wherever it stands: for the space that holds a point, see
+ * box_space_at.
+ *
+ * @param world The world
+ * @param e The entity
+ * @return Entity of the space, 0 for the outdoors
+ */
+ecs_entity_t box_space_of(
+    ecs_world_t *world,
+    ecs_entity_t e);
+
+/** Check whether an entity belongs to a space: the test that keeps spaces apart. A system that
+ * finds candidates by position (a query, a BVH, a ray) calls it on each one to treat only what
+ * belongs to the space it works in, as collision and picking do, without knowing about portals.
+ *
+ * It admits what the space owns, what stands in an opening of the space, and an entity whose
+ * owner the index does not know yet.
+ *
+ * @param world The world
+ * @param space Entity of the space, 0 for the outdoors
+ * @param e The entity
+ * @return Whether the entity belongs to the space; true in a world without spaces
+ */
+bool box_space_admits(
+    ecs_world_t *world,
+    ecs_entity_t space,
+    ecs_entity_t e);
+
+/** Find the space that holds a point.
+ *
+ * Spaces may share a position: this gives the lowest of them. What an entity belongs to is
+ * box_space_of.
+ *
+ * @param world The world
+ * @param scene The scene, 0 for the default scene
+ * @param p The point, in world space
+ * @return Entity of the space, 0 for the outdoors
+ */
+ecs_entity_t box_space_at(
+    ecs_world_t *world,
+    ecs_entity_t scene,
+    const float *p);
+
 /** Register the box.space module.
  *
  * @param world The world

@@ -68,7 +68,7 @@ void box_portal_owners_index(
     const box_portal_portal_t *portals = ecs_vec_first_t(&index->portals, box_portal_portal_t);
     int32_t i, count = ecs_vec_count(&index->portals);
 
-    box_space_owners_index(index->space);
+    box_space_owners_index(index->space, false);
 
     for (i = 0; i < count; i ++) {
         const box_portal_portal_t *p = &portals[i];

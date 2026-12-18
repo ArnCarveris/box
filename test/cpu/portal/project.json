@@ -253,6 +253,16 @@
                 ]
             },
             {
+                "id": "SpaceApi",
+                "testcases": [
+                    "space_of",
+                    "admits_coincident",
+                    "admits_after_space_build",
+                    "filter_query",
+                    "enter_leave_events"
+                ]
+            },
+            {
                 "id": "PortalStream",
                 "testcases": [
                     "status_sequence",

@@ -45,8 +45,7 @@ bool box_move_space_admits(
     bool result = true;
 
     if (space->index) {
-        result = box_space_owner_admits(
-            box_space_owner_code(space->index->space, box_space_owner(world, e)),
+        result = box_space_entity_admits(world, space->index->space, e,
             (int32_t)space->code - 1);
     }
 

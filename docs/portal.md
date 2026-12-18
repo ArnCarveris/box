@@ -12,6 +12,9 @@ carry spaces), with functions named `box_space_*`. It does not know about portal
 its index on top of it. Scripts that use these components need `using box.space` as well as
 `using box.portal`.
 
+A feature that has to keep spaces apart (the space of an entity, the isolation test, enter
+and leave events) uses the space API: [space.md](space.md).
+
 ## Streaming
 
 A space with a `SpaceSource` streams its content: the children of a prefab (or of a `.flecs` file), instantiated under a
