@@ -277,6 +277,13 @@ typedef struct box_terrain_chain_desc_t {
     float priority;         /**< Priority of its graph (TextureGraph.priority) */
 } box_terrain_chain_desc_t;
 
+typedef struct box_terrain_path_region_t {
+    int32_t first;
+    int32_t end;
+    double margin;
+    double falloff;
+} box_terrain_path_region_t;
+
 /** The modifiers of a terrain */
 typedef struct box_terrain_modifiers_t {
     ecs_entity_t terrain;   /**< The terrain */
@@ -286,6 +293,7 @@ typedef struct box_terrain_modifiers_t {
     double spacing;         /**< Coarsest spacing of a window of the heights */
     ecs_vec_t list;         /**< box_terrain_modifier_t*, bottom of the stack first */
     ecs_vec_t sources;      /**< The modifiers found in this frame with their keys */
+    ecs_vec_t path_regions;
     ecs_vec_t dirty;        /**< double[4] per rectangle the last update dirtied */
     ecs_vec_t emitted;      /**< ecs_entity_t, modifiers a layout emitted, in their order */
     ecs_map_t chains;       /**< Address of a chain to its box_terrain_chain_t */
@@ -342,6 +350,11 @@ void box_terrain_modifiers_update(
 bool box_terrain_modifiers_touch(
     const box_terrain_modifiers_t *mods,
     const double window[4]);
+
+bool box_terrain_modifiers_touch_at(
+    const box_terrain_modifiers_t *mods,
+    const double window[4],
+    double spacing);
 
 /** Bring a chain up to date with the modifiers that reach its window: made when one does,
  * its nodes made again when they changed, given back when none does (modifier_chain.c).

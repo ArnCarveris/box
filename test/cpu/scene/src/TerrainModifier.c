@@ -863,3 +863,51 @@ void TerrainModifier_level_path_target(void) {
     }
     ecs_fini(world);
 }
+
+void TerrainModifier_path_query_spacing(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
+    ecs_entity_t focus = ecs_new(world);
+    ecs_set(world, focus, Position, {0, 4, 0});
+    ecs_add_id(world, focus, WorldFocus);
+    ecs_entity_t flat = ecs_new(world);
+    ecs_set(world, flat, TexConstant, {0});
+    ecs_entity_t land = ecs_new(world);
+    ecs_set(world, land, Terrain, {.height = flat, .tile_size = 8, .resolution = 65,
+        .levels = 1, .query_spacing = 2, .lod_distance = 32, .budget = 256});
+    ecs_entity_t road = ecs_new_w_pair(world, EcsChildOf, land);
+    Path3D *path = ecs_ensure(world, road, Path3D);
+    path->start[0] = -8;
+    *ecs_vec_append_t(NULL, &path->segments, PathSegment3D) = (PathSegment3D){
+        .kind = PathLine, .end = {8, 0, 0} };
+    ecs_modified(world, road, Path3D);
+    ecs_set(world, road, TerrainModifier, {.op = ModifierFlatten, .target = TargetPath,
+        .width = 2, .falloff = 0.5f, .strength = 1, .height = -1});
+    for (int i = 0; i < 4; i ++) {
+        ecs_progress(world, 0);
+    }
+    int32_t count = 0;
+    box_terrain_tile_t *const *tiles = box_terrain_tiles(world, land, &count);
+    const box_terrain_tile_t *near = NULL, *far = NULL;
+    for (int i = 0; i < count; i ++) {
+        if (!tiles[i]->shape.ix) {
+            if (!tiles[i]->shape.iz) near = tiles[i];
+            if (tiles[i]->shape.iz == 2) far = tiles[i];
+        }
+    }
+    test_assert(near && far);
+    int near_before = near->reshapes, far_before = far->reshapes;
+    path = ecs_get_mut(world, road, Path3D);
+    ecs_vec_get_t(&path->segments, PathSegment3D, 0)->end[2] = 1;
+    ecs_modified(world, road, Path3D);
+    ecs_progress(world, 0);
+    test_assert(near->reshapes > near_before);
+    test_int(far->reshapes, far_before);
+    const box_terrain_modifiers_t *mods = box_terrain_modifiers_get(world, land);
+    double window[4] = {0, 16, 8, 24};
+    test_bool(box_terrain_modifiers_touch(mods, window), true);
+    ecs_fini(world);
+}

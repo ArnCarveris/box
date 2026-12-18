@@ -845,7 +845,9 @@ bool box_terrain_tile_rechain(
     bool changed = false;
     if (mods && ecs_vec_count(&mods->dirty)) {
         box_terrain_tile_reach(&tiles->settings, t->shape.level, t->shape.ix, t->shape.iz, reach);
-        if (box_terrain_modifiers_touch(mods, reach)) {
+        double width = box_terrain_size(&tiles->settings, t->shape.level);
+        double spacing = 2.0 * width / (double)(tiles->settings.resolution - 1);
+        if (box_terrain_modifiers_touch_at(mods, reach, spacing)) {
             t->reshape_pending = true;
             box_terrain_track_edit(tiles, t);
         }
@@ -995,7 +997,7 @@ void box_terrain_query_rechain(
         if (edited) {
             box_terrain_chain_desc_t desc;
             box_terrain_query_reach(t, &desc);
-            t->reshape_pending |= box_terrain_modifiers_touch(mods, desc.rect);
+            t->reshape_pending |= box_terrain_modifiers_touch_at(mods, desc.rect, desc.spacing);
         }
 
         if (t->reshape_pending && submitted < budget) {

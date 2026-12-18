@@ -379,6 +379,7 @@
                     "bend_updates",
                     "long_path_window",
                     "level_path_target",
+                    "path_query_spacing",
                     "river_point_width",
                     "river_strip",
                     "river_straight_spans",

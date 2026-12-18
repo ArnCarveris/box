@@ -443,6 +443,7 @@ static void box_terrain_modifier_measure(
 
     TexAreaDistance old = m->distance;
     ecs_vec_t profile = {0};
+    bool level = m->level_profile;
     bool compare = m->last_drawn && old.kind == ShapePolyline &&
         !ecs_os_memcmp(v, &m->value, ECS_SIZEOF(TerrainModifier)) &&
         v->op == ModifierFlatten && v->target == TargetPath && !v->source;
@@ -490,7 +491,9 @@ static void box_terrain_modifier_measure(
     if (compare && m->shaped && m->distance.kind == ShapePolyline &&
         old.width == m->distance.width && old.range == m->distance.range)
     {
-        double reach = old.range + 0.5 * old.width + fmax(1.0, 0.5 * v->width);
+        double blend = level && m->level_profile ? 0.0 : fmax(1.0, 0.5 * v->width);
+        double reach = old.range + 0.5 * old.width + blend;
+        int32_t begin = ecs_vec_count(&mods->dirty) / 4;
         box_terrain_path_edits(&mods->dirty, &old, &m->distance, reach);
         const vec3 *a = ecs_vec_first(&profile), *b = ecs_vec_first(&m->profile);
         int32_t n = ecs_vec_count(&profile), count = ecs_vec_count(&m->profile);
@@ -513,6 +516,13 @@ static void box_terrain_modifier_measure(
             for (int i = first ? first - 1 : 0; i + 1 < end && i < end - last; i ++) {
                 box_terrain_segment_edit(&mods->dirty, points[i], points[i + 1], 0, 0, reach);
             }
+        }
+
+        int32_t end = ecs_vec_count(&mods->dirty) / 4;
+        if (end != begin) {
+            *ecs_vec_append_t(NULL, &mods->path_regions, box_terrain_path_region_t) =
+                (box_terrain_path_region_t){ .first = begin, .end = end,
+                    .margin = old.range - m->grow, .falloff = m->falloff };
         }
 
         m->local_edit = true;
@@ -794,6 +804,7 @@ static box_terrain_modifiers_t* box_terrain_modifiers_ensure(
         ecs_vec_init_t(NULL, &c->mods->list, box_terrain_modifier_t*, 0);
         ecs_vec_init_t(NULL, &c->mods->sources, box_terrain_modifier_src_t, 0);
         ecs_vec_init_t(NULL, &c->mods->dirty, double, 0);
+        ecs_vec_init_t(NULL, &c->mods->path_regions, box_terrain_path_region_t, 0);
         ecs_vec_init_t(NULL, &c->mods->emitted, ecs_entity_t, 0);
         ecs_modified(world, terrain, TerrainModifiers);
     }
@@ -1132,6 +1143,7 @@ void box_terrain_modifiers_update(
     }
 
     ecs_vec_clear(&mods->dirty);
+    ecs_vec_clear(&mods->path_regions);
     box_terrain_position(world, frame->entity, mods->local);
     mods->height = frame->value.height;
     mods->spacing = box_terrain_modifiers_spacing(&frame->value);
@@ -1170,12 +1182,34 @@ bool box_terrain_modifiers_touch(
     const box_terrain_modifiers_t *mods,
     const double window[4])
 {
+    return box_terrain_modifiers_touch_at(mods, window, DBL_MAX);
+}
+
+bool box_terrain_modifiers_touch_at(
+    const box_terrain_modifiers_t *mods,
+    const double window[4],
+    double spacing)
+{
     const double *r = mods ? ecs_vec_first(&mods->dirty) : NULL;
-    int32_t i, n = mods ? ecs_vec_count(&mods->dirty) / 4 : 0;
+    int32_t n = mods ? ecs_vec_count(&mods->dirty) / 4 : 0;
+    const box_terrain_path_region_t *regions = mods ? ecs_vec_first(&mods->path_regions) : NULL;
+    int32_t count = mods ? ecs_vec_count(&mods->path_regions) : 0;
     bool result = false;
-    for (i = 0; i < n && !result; i ++) {
-        const double *b = &r[i * 4];
-        result = !(b[0] > window[2] || b[2] < window[0] || b[1] > window[3] || b[3] < window[1]);
+    int32_t index = 0;
+    for (int32_t i = 0; i < n && !result; ) {
+        int32_t end = index < count ? regions[index].first : n;
+        double inset = 0.0;
+        if (i == end) {
+            const box_terrain_path_region_t *region = &regions[index ++];
+            end = region->end;
+            inset = fmax(0.0, region->margin - fmax(spacing, region->falloff) - 1e-3);
+        }
+
+        for (; i < end && !result; i ++) {
+            const double *b = &r[i * 4];
+            result = b[0] + inset <= window[2] && b[2] - inset >= window[0] &&
+                b[1] + inset <= window[3] && b[3] - inset >= window[1];
+        }
     }
 
     return result;
@@ -1269,6 +1303,7 @@ static void box_terrain_modifiers_free(
     ecs_map_fini(&mods->anchors);
     ecs_vec_fini_t(NULL, &mods->list, box_terrain_modifier_t*);
     ecs_vec_fini_t(NULL, &mods->dirty, double);
+    ecs_vec_fini_t(NULL, &mods->path_regions, box_terrain_path_region_t);
     ecs_vec_fini_t(NULL, &mods->emitted, ecs_entity_t);
     ecs_vec_fini(NULL, &mods->sources, ECS_SIZEOF(box_terrain_modifier_src_t));
     ecs_os_free(mods);
