@@ -646,10 +646,12 @@ fn relation_shapes(r: u32, e: Elem) -> f32 {
     let radius = PF(k);
     let first = P(k + 1u);
     let count = P(k + 2u);
+    let reach = PF(r + R_REACH) + 2.0 / FIXED + 1e-6 * max(abs(e.p.x), abs(e.p.y));
     var nearest = 1e30;
-    for (var i = 0u; i < count; i++) {
+    for (var i = 0u; i < count && nearest > 0.0; i++) {
         let s = P(H_SHAPES) + (first + i) * SHAPE_WORDS;
-        if (shape_bound(s, e.p) - radius >= nearest) {
+        let bound = shape_bound(s, e.p);
+        if (bound > reach || bound - radius >= nearest) {
             continue;
         }
 
