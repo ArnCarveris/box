@@ -111,16 +111,26 @@ static bool pcg_height(const ecs_world_t *w, ecs_entity_t terrain, float x, floa
     return found;
 }
 
-static float pcg_surface(const ecs_world_t *w, ecs_entity_t e, pcg_pose_t p)
+static ecs_entity_t pcg_ground_of(const ecs_world_t *w, ecs_entity_t e)
+{
+    while (e && !ecs_has(w, e, Terrain)) {
+        e = ecs_get_parent(w, e);
+    }
+    return e;
+}
+
+static float pcg_surface_at(const ecs_world_t *w, ecs_entity_t terrain, pcg_pose_t p)
 {
     float h = 0;
-    for (; e; e = ecs_get_parent(w, e)) {
-        if (ecs_has(w, e, Terrain)) {
-            pcg_height(w, e, p.x, p.z, &h);
-            break;
-        }
+    if (terrain) {
+        pcg_height(w, terrain, p.x, p.z, &h);
     }
     return h;
+}
+
+static float pcg_surface(const ecs_world_t *w, ecs_entity_t e, pcg_pose_t p)
+{
+    return pcg_surface_at(w, pcg_ground_of(w, e), p);
 }
 
 static void pcg_geometry_bounds(

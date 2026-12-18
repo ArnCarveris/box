@@ -60,6 +60,7 @@ static bool pcg_link_clear(ecs_world_t *w, const PcgLink *link, const ecs_vec_t 
     if (!link->clearance && !ecs_vec_count(bounds)) {
         return true;
     }
+    ecs_entity_t terrain = link->clearance > 0 ? pcg_ground_of(w, a->e) : 0;
     int steps = (int)ceilf(length / 0.13f);
     float low = drop > 0 ? glm_clamp(0.5f + (a->pose.y - b->pose.y) / (8 * drop), 0, 1) : 0;
     for (int k = -1; k <= steps; k++) {
@@ -67,7 +68,7 @@ static bool pcg_link_clear(ecs_world_t *w, const PcgLink *link, const ecs_vec_t 
         pcg_pose_t p = { glm_lerp(a->pose.x, b->pose.x, f),
             glm_lerp(a->pose.y, b->pose.y, f) - 4 * f * (1 - f) * drop,
             glm_lerp(a->pose.z, b->pose.z, f) };
-        if ((link->clearance > 0 && p.y < pcg_surface(w, a->e, p) + link->clearance) ||
+        if ((link->clearance > 0 && p.y < pcg_surface_at(w, terrain, p) + link->clearance) ||
             pcg_link_blocked(w, bounds, p, link->clearance, 0.025f)) {
             return false;
         }
