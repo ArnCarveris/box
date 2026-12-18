@@ -51,7 +51,10 @@ the prefab's entities plus the most jobs seen in flight (`box_jobs_under`). It s
 
 ### Loading and unloading
 
-The `box.portal.Streams` system (PreUpdate) moves each streamed space on:
+Spaces are a user of [box.streaming](streaming.md): `SpaceSource` is copied into the space's
+`StreamingSource` and its `StreamingStatus` into `SpaceStatus`. Each frame box.portal wants the
+spaces a view, a sensor or an actor needs, and gives every portal the status of its least
+loaded side once they moved on:
 
 - **Load** when a view's traversal saw the space or a portal into it facing the eye within the
   frustum, open or shut (`box_portal_index_seen`, from `box_render_portals`), when a

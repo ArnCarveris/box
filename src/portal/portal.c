@@ -50,7 +50,6 @@ void BoxPortalImport(
     ecs_add_id(world, ecs_id(PortalStatus), RuntimeState);
     ecs_add_pair(world, ecs_id(VisPortal), EcsWith, ecs_id(SpaceStatus));
     ecs_add_pair(world, ecs_id(VisPortal), EcsWith, SpaceOwner);
-    ECS_META_COMPONENT(world, SpaceSource);
     ECS_META_COMPONENT(world, PortalTreeEntry);
     ECS_META_COMPONENT(world, PortalTree);
     ecs_add_id(world, ecs_id(PortalTree), RuntimeState);
@@ -58,6 +57,7 @@ void BoxPortalImport(
     box_portal_shapes_import(world);
     box_portal_index_import(world);
     box_portal_sensors_import(world);
+    ECS_IMPORT(world, BoxStreaming);
     box_portal_streams_import(world);
     box_portal_actors_import(world);
     box_portal_feeds_import(world);

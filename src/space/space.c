@@ -49,6 +49,7 @@ void BoxSpaceImport(
     ecs_add_id(world, ecs_id(SpaceStatus), RuntimeState);
     ecs_add_pair(world, ecs_id(VisSpace), EcsWith, ecs_id(SpaceStatus));
     ECS_META_COMPONENT(world, SpaceRequest);
+    ECS_META_COMPONENT(world, SpaceSource);
 
     ECS_TAG_DEFINE(world, InSpace);
     ecs_add_id(world, InSpace, EcsRelationship);

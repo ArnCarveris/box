@@ -239,6 +239,16 @@
                 ]
             },
             {
+                "id": "Streaming",
+                "testcases": [
+                    "entity_loads_on_request",
+                    "budget_splits_frames",
+                    "unload_deletes_content",
+                    "missing_prefab_fails",
+                    "auto_waits_for_want"
+                ]
+            },
+            {
                 "id": "PortalStream",
                 "testcases": [
                     "status_sequence",

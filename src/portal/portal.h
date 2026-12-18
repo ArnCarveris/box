@@ -573,8 +573,11 @@ void box_portal_actors_import(
 void box_portal_sensors_import(
     ecs_world_t *world);
 
-/** Register the system that loads and unloads the content of spaces with a SpaceSource, and
- * keeps the SpaceStatus of their portals.
+/** Register spaces as a user of box.streaming: the spaces with a SpaceSource stream, and
+ * their portals get the SpaceStatus of their least loaded side.
+ *
+ * A SpaceSource comes with a StreamingSource (With), so keeping them in step sets a value
+ * and never moves the space to another table inside an observer.
  *
  * @param world The world
  */

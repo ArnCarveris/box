@@ -44,6 +44,7 @@
 #include "box/particle.h"
 #include "box/grass.h"
 #include "box/transition.h"
+#include "box/streaming.h"
 #include "box/space.h"
 #include "box/portal.h"
 #include "box/interaction.h"

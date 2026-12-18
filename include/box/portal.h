@@ -128,30 +128,6 @@ ECS_STRUCT(PortalStatus, {
     bool truncated;         /**< The traversal ran out of entries */
 });
 
-/** Content a space streams: instances of the children of a prefab, created under a child
- * named content of the space, a budget of entities per frame (docs/portal.md).
- *
- * The space and what else is under it, such as its portals, floor and walls, is its shell and
- * stays while it is unloaded. A streamed space gives its shape and height, as its content is
- * not always there to derive them from.
- *
- * @par A room whose furniture streams in:
- * @code
- * prefab VaultContent { desk : Desk { Position: {20, 0, 5} } }
- * vault {
- *   VisSpace: {shape: [{15, 0}, {25, 0}, {25, 10}, {15, 10}], height: 3}
- *   SpaceSource: {prefab: VaultContent}
- * }
- * @endcode
- */
-ECS_STRUCT(SpaceSource, {
-    ecs_entity_t prefab;    /**< Prefab whose children are the content */
-    float unload_after;     /**< Seconds unseen and without actors before it unloads, 0 for 10,
-                             *   negative for never */
-    int32_t budget;         /**< Entities created per frame, 0 for 64 */
-    SpaceRequest request;   /**< What scripts ask of it, Auto by default */
-});
-
 /** Entries of PortalTree at most, the entries a traversal visits at most */
 #define BOX_PORTAL_TREE_MAX (127)
 
