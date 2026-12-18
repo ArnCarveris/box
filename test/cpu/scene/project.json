@@ -392,6 +392,7 @@
                     "long_path_window",
                     "uniform_section_window",
                     "disjoint_section_windows",
+                    "diagonal_section_windows",
                     "level_path_target",
                     "path_query_spacing",
                     "path_parameter_windows",

@@ -134,11 +134,8 @@ static int32_t box_terrain_step_profile(
     int32_t i, n = ecs_vec_count(&m->profile), result = 0;
     for (i = 0; i + 1 < n; i ++) {
         const float *a = points[i], *b = points[i + 1];
-        double dx = glm_max(glm_max(l->area[0] - glm_max(a[0], b[0]),
-            glm_min(a[0], b[0]) - l->area[2]), 0.0);
-        double dz = glm_max(glm_max(l->area[1] - glm_max(a[1], b[1]),
-            glm_min(a[1], b[1]) - l->area[3]), 0.0);
-        if (dx * dx + dz * dz > reach * reach) {
+        double line[] = {a[0], a[1], b[0], b[1]};
+        if (!box_texture_segment_near(l->area, line, reach)) {
             continue;
         }
 

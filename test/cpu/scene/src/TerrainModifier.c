@@ -1070,3 +1070,23 @@ void TerrainModifier_path_parameter_windows(void) {
     test_bool(box_terrain_modifiers_touch_at(mods, corner, 1), false);
     ecs_fini(world);
 }
+
+void TerrainModifier_diagonal_section_windows(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    TexAreaDistance path = {.kind = ShapePolyline, .width = 2, .range = 2};
+    const vec2 points[] = {{-10, -10}, {10, 10}, {10, -10}, {10, -10}};
+    ecs_vec_set_count_t(NULL, &path.points, vec2, 4);
+    ecs_os_memcpy(ecs_vec_first(&path.points), points, ECS_SIZEOF(points));
+    const double windows[][4] = {{-10, 5, -5, 10}, {-5, -5, -4, -4}, {7, -10, 7, -9},
+        {3, -1, 4, 0}, {13, 10, 14, 11}, {14, 10, 15, 11}};
+    const int32_t counts[] = {2, 3, 4, 3, 4, 2};
+    for (int i = 0; i < 6; i ++) {
+        uint32_t out[20] = {0};
+        int count = 0;
+        test_assert(!box_texture_area_pack(&path, NULL, windows[i], 5, out, &count));
+        test_int(count, counts[i]);
+    }
+    ecs_vec_fini_t(NULL, &path.points, vec2);
+    ecs_fini(world);
+}

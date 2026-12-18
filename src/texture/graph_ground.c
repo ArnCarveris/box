@@ -135,6 +135,28 @@ static int32_t box_texture_area_segments(
     return result > 0 ? result : 0;
 }
 
+bool box_texture_segment_near(
+    const double rect[4],
+    const double segment[4],
+    double reach)
+{
+    double x = segment[0], z = segment[1], u = segment[2], v = segment[3];
+    double dx = fmax(fmax(rect[0] - fmax(x, u), fmin(x, u) - rect[2]), 0.0);
+    double dz = fmax(fmax(rect[1] - fmax(z, v), fmin(z, v) - rect[3]), 0.0);
+    double limit = reach * reach;
+    bool near = dx * dx + dz * dz <= limit;
+    if (near && x != u && z != v) {
+        double nx = z - v, nz = u - x;
+        double cx = (rect[0] - x) + (rect[2] - x);
+        double cz = (rect[1] - z) + (rect[3] - z);
+        double span = fabs(nx) * (rect[2] - rect[0]) + fabs(nz) * (rect[3] - rect[1]);
+        double gap = fabs(nx * cx + nz * cz) - span;
+        near = gap <= 0.0 || gap * gap <= 4.0 * limit * (nx * nx + nz * nz);
+    }
+
+    return near;
+}
+
 /** Get the distance from a point to a segment.
  *
  * @param x X of the point
@@ -293,11 +315,7 @@ char* box_texture_area_pack(
     for (i = 0; i < n; i ++) {
         double s[4];
         box_texture_area_segment(d, points, i, s);
-        double dx = glm_max(glm_max(rect[0] - glm_max(s[0], s[2]),
-            glm_min(s[0], s[2]) - rect[2]), 0.0);
-        double dz = glm_max(glm_max(rect[1] - glm_max(s[1], s[3]),
-            glm_min(s[1], s[3]) - rect[3]), 0.0);
-        if (area && dx * dx + dz * dz > reach * reach) {
+        if (area && !box_texture_segment_near(rect, s, reach)) {
             continue;
         }
 

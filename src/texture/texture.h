@@ -874,6 +874,11 @@ char* box_texture_area_pack(
     uint32_t *out,
     int32_t *count);
 
+bool box_texture_segment_near(
+    const double rect[4],
+    const double segment[4],
+    double reach);
+
 /** Register the TexFootprint and TexWindShadow node kinds.
  *
  * @param world The world
