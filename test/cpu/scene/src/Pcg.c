@@ -2363,3 +2363,37 @@ void Pcg_scatter_script_defaults(void) {
     test_int(field->instances, fixed->instances);
     ecs_fini(world);
 }
+
+void Pcg_socket_parent_component(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, "parent_component",
+        "using box.world\n"
+        "template Bracket : pcg.Socket {}\n"
+        "pcg.Rule Rules { pcg.At: {emit: Bracket} }\n"
+        "root { pcg.Area: {rule: Rules} }\n"
+        "outside {}\n", NULL), 0);
+    ecs_entity_t root = ecs_lookup(world, "root");
+    ecs_entity_t outside = ecs_lookup(world, "outside");
+    ecs_entity_t bracket = ecs_lookup(world, "Bracket");
+    ecs_entity_t branch = ecs_new(world);
+    ecs_set(world, branch, EcsParent, {root});
+    ecs_entity_t first = ecs_new(world);
+    ecs_set(world, first, EcsParent, {branch});
+    ecs_set(world, first, PcgSocketFrame, {.width = 2});
+    ecs_entity_t second = ecs_new(world);
+    ecs_set(world, second, EcsParent, {outside});
+    ecs_set(world, second, PcgSocketFrame, {.width = 3});
+    ecs_progress(world, 0);
+    test_int(ecs_count_id(world, bracket), 1);
+    ecs_set(world, branch, EcsParent, {outside});
+    ecs_progress(world, 0);
+    test_int(ecs_count_id(world, bracket), 0);
+    ecs_set(world, second, EcsParent, {root});
+    ecs_progress(world, 0);
+    test_int(ecs_count_id(world, bracket), 1);
+    ecs_set(world, first, EcsParent, {root});
+    ecs_progress(world, 0);
+    test_int(ecs_count_id(world, bracket), 2);
+    ecs_fini(world);
+}

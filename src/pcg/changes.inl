@@ -160,6 +160,7 @@ static void pcg_changes_free(void *ctx)
     ecs_vec_fini_t(NULL, &s->ports, pcg_port_t);
     ecs_vec_fini_t(NULL, &s->next_ports, pcg_port_t);
     ecs_map_fini(&s->kept_links);
+    ecs_map_fini(&s->socket_areas);
     ecs_vec_fini_t(NULL, &s->links, pcg_connection_t);
     ecs_vec_fini_t(NULL, &s->next_links, pcg_connection_t);
     ecs_map_fini(&s->watched);
@@ -188,6 +189,7 @@ static pcg_changes_t *pcg_changes_init(ecs_world_t *w)
     ecs_vec_init_t(NULL, &s->ports, pcg_port_t, 0);
     ecs_vec_init_t(NULL, &s->next_ports, pcg_port_t, 0);
     ecs_map_init(&s->kept_links, NULL);
+    ecs_map_init(&s->socket_areas, NULL);
     ecs_vec_init_t(NULL, &s->links, pcg_connection_t, 0);
     ecs_vec_init_t(NULL, &s->next_links, pcg_connection_t, 0);
     ecs_map_init(&s->kinds, NULL);

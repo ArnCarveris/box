@@ -249,19 +249,17 @@ static void pcg_link(
     ecs_vec_fini_t(NULL, &pairs, pcg_pair_t);
 }
 
-static bool pcg_socket_under(const ecs_world_t *w, pcg_changes_t *s, ecs_entity_t parent,
+static bool pcg_socket_under(const ecs_world_t *w, pcg_changes_t *s, ecs_entity_t e,
     ecs_entity_t root)
 {
-    ecs_map_val_t *area = ecs_map_get(&s->parents, parent);
+    const ecs_map_val_t *area = ecs_map_get(&s->socket_areas, e);
     if (area && *area == root) {
         return true;
     }
-    if (!pcg_under(w, parent, root)) {
+    if (!pcg_under(w, e, root)) {
         return false;
     }
-    if (area) {
-        *area = root;
-    }
+    *ecs_map_ensure(&s->socket_areas, e) = root;
     return true;
 }
 
@@ -274,12 +272,10 @@ static void pcg_socket_collect(const ecs_world_t *w, ecs_entity_t root, pcg_chan
             ecs_table_has_flags(it.table, EcsTableIsDisabled)) {
             continue;
         }
-        ecs_entity_t parent = ecs_table_get_target(w, it.table, EcsChildOf, 0);
-        bool under = parent && pcg_socket_under(w, s, parent, root);
         const PcgSocketFrame *frames = ecs_field(&it, PcgSocketFrame, 0);
         for (int i = 0; i < it.count; i++) {
             ecs_entity_t e = it.entities[i];
-            if (!(parent ? under || e == root : pcg_under(w, e, root))) {
+            if (!pcg_socket_under(w, s, e, root)) {
                 continue;
             }
             const PcgSocketFrame *frame = &frames[i];

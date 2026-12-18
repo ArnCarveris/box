@@ -13,7 +13,7 @@ typedef struct pcg_changes_t {
     ecs_map_t kinds, claims, renewed, blocked, visibility, geometry;
     ecs_vec_t impacts;
     ecs_vec_t links, next_links, ports, next_ports;
-    ecs_map_t kept_links;
+    ecs_map_t kept_links, socket_areas;
     box_bvh_t occupied;
     ecs_vec_t claim_indices;
     int free_claim;
@@ -49,10 +49,7 @@ static void pcg_mark_tree(const ecs_world_t *w, pcg_changes_t *s, ecs_entity_t e
         return;
     }
     ecs_map_ensure(&s->active, e);
-    ecs_map_val_t *area = ecs_map_get(&s->parents, e);
-    if (area) {
-        *area = 0;
-    }
+    ecs_map_remove(&s->socket_areas, e);
     if (!ecs_is_alive(w, e)) {
         return;
     }
@@ -289,10 +286,7 @@ static void pcg_model_update(ecs_iter_t *it)
         ecs_map_clear(&s->renewed);
         if (s->full) {
             ecs_vec_clear(&s->ground_samples);
-            ecs_map_iter_t parents = ecs_map_iter(&s->parents);
-            while (ecs_map_next(&parents)) {
-                ecs_map_value(&parents) = 0;
-            }
+            ecs_map_clear(&s->socket_areas);
         } else {
             ecs_map_iter_t it = ecs_map_iter(&s->pending);
             while (ecs_map_next(&it)) {
