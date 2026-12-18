@@ -213,13 +213,17 @@ fn dilate(p: vec2i, axis: vec2i, from_alpha: bool) -> vec4f {
     return dilate(vec2i(v.pos.xy), vec2i(0, 1), false);
 }
 
+fn disc_samples(radius: f32) -> i32 {
+    return i32(clamp(ceil(3.14159265 * radius * radius), 8.0, f32(TAPS)));
+}
+
 // Offset of tap i of a disc of radius 1, a golden angle spiral of uniform density. dir is the
 // direction of the tap, turned by the golden angle for the next one, so a tap needs no sin or cos.
-fn tap(i: i32, dir: ptr<function, vec2f>) -> vec2f {
+fn tap(i: i32, samples: i32, dir: ptr<function, vec2f>) -> vec3f {
     let d = *dir;
     let t = GOLDEN_TURN;
     *dir = vec2f(d.x * t.x - d.y * t.y, d.x * t.y + d.y * t.x);
-    return d * sqrt((f32(i) + 0.5) / f32(TAPS));
+    return vec3f(d, 1.0) * sqrt((f32(i) + 0.5) / f32(samples));
 }
 
 // Texel of the half image under a tap: the nearest one, so the CoC of a tap is exact.
@@ -239,12 +243,13 @@ fn tap_texel(p: vec2f, o: vec2f) -> vec4f {
 
     var sum = center.rgb;
     var weight = 1.0;
+    let samples = disc_samples(radius);
     var dir = vec2f(1.0, 0.0);
-    for (var i = 0; i < TAPS; i++) {
-        let o = tap(i, &dir) * radius;
-        let s = tap_texel(v.pos.xy, o);
+    for (var i = 0; i < samples; i++) {
+        let o = tap(i, samples, &dir) * radius;
+        let s = tap_texel(v.pos.xy, o.xy);
         let c = min(max(s.a, 0.0), c0);
-        let w = select(0.0, saturate(c * dof.params.x - length(o) + 0.5), c > 0.0);
+        let w = select(0.0, saturate(c * dof.params.x - o.z + 0.5), c > 0.0);
         sum += s.rgb * w;
         weight += w;
     }
@@ -263,17 +268,18 @@ fn tap_texel(p: vec2f, o: vec2f) -> vec4f {
     let own = max(-textureLoad(input_texture, p, 0).a, 0.0) * dof.params.x;
     var sum = vec3f(0.0);
     var weight = 0.0;
+    let samples = disc_samples(radius);
     var dir = vec2f(1.0, 0.0);
-    for (var i = 0; i < TAPS; i++) {
-        let o = tap(i, &dir) * radius;
-        let s = tap_texel(v.pos.xy, o);
+    for (var i = 0; i < samples; i++) {
+        let o = tap(i, samples, &dir) * radius;
+        let s = tap_texel(v.pos.xy, o.xy);
         let n = max(-s.a, 0.0);
-        let w = select(0.0, saturate(n * dof.params.x - length(o) + 0.5), n > 0.0);
+        let w = select(0.0, saturate(n * dof.params.x - o.z + 0.5), n > 0.0);
         sum += s.rgb * w;
         weight += w;
     }
 
-    let alpha = saturate(max(2.0 * weight / f32(TAPS), own - 0.5));
+    let alpha = saturate(max(2.0 * weight / f32(samples), own - 0.5));
     return vec4f(sum / max(weight, 1e-4) * alpha, alpha);
 }
 
