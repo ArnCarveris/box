@@ -687,3 +687,45 @@ void TerrainArea_path_extremum_edits(void) {
     }
     ecs_fini(world);
 }
+
+void TerrainArea_shared_edit_across_seam(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
+    ecs_singleton_get_mut(world, App)->async_loads = true;
+    ecs_singleton_get_mut(world, AppStatus)->running = true;
+    ecs_singleton_ensure(world, LoadSamples);
+    ecs_entity_t focus = ecs_new(world);
+    ecs_set(world, focus, Position, {0, 4, 0});
+    ecs_add_id(world, focus, WorldFocus);
+    ecs_entity_t flat = ecs_new(world), land = ecs_new(world);
+    ecs_set(world, flat, TexConstant, {0});
+    ecs_set(world, land, Terrain, {.height = flat, .tile_size = 16, .resolution = 33,
+        .levels = 1, .extent = 15, .budget = 1});
+    int32_t count;
+    for (int i = 0; i < 8; i ++) {
+        ecs_progress(world, 1.0f / 60);
+        box_terrain_tiles(world, land, &count);
+        test_int(count, i < 4 ? i + 1 : 4);
+    }
+
+    for (int i = 1; i <= 3; i ++) {
+        ecs_set(world, flat, TexConstant, {.value = {(float)i}});
+        ecs_progress(world, 1.0f / 60);
+        box_terrain_work_t work = box_terrain_main_work(world);
+        test_int(work.requests, 4);
+        test_int(work.edits, 4);
+        test_int(work.cpu_pending, 0);
+        test_int(work.superseded, 0);
+        box_terrain_tile_t *const *tiles = box_terrain_tiles(world, land, &count);
+        for (int j = 0; j < count; j ++) {
+            const TextureEntry *entry = ecs_get(world, tiles[j]->shape.texture, TextureEntry);
+            float height;
+            ecs_os_memcpy(&height, entry->texture->graph->params, ECS_SIZEOF(float));
+            test_flt(height, i);
+        }
+    }
+    ecs_fini(world);
+}

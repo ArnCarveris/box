@@ -26,6 +26,7 @@ static inline double box_terrain_estimate(double previous, double current)
         : current;
 }
 
+#define BOX_TERRAIN_REFRESH_TILES (24)
 #define BOX_TERRAIN_WORK_MS (8.3 - .3)
 
 static inline double box_terrain_units(uint32_t samples, uint32_t materials)

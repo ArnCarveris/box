@@ -373,6 +373,7 @@
                 "id": "TerrainArea",
                 "testcases": [
                     "shared_graph_updates",
+                    "shared_edit_across_seam",
                     "independent_rules",
                     "opacity_node",
                     "stack_order",

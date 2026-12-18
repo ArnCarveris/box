@@ -50,8 +50,9 @@ static bool box_terrain_finish_tiles(ecs_world_t *world, box_terrain_tiles_t *ti
     int32_t tile_count = ecs_vec_count(&tiles->set.list);
     box_terrain_ctx_t *ctx = tiles->ctx;
     box_terrain_work_t *w = &ctx->work;
-    int32_t start = tiles->edit_cursor, submitted = 0;
-    bool submit = !ctx->spread || w->planned_ms < w->allowance_ms;
+    int32_t start = tiles->edit_cursor;
+    bool submit = !ctx->spread || (w->edits < BOX_TERRAIN_REFRESH_TILES &&
+        w->planned_ms < w->allowance_ms);
     tiles->edit_pending = false;
     for (int32_t i = 0; i < tile_count; i ++) {
         int32_t index = (start + i) % tile_count;
@@ -89,13 +90,12 @@ static bool box_terrain_finish_tiles(ecs_world_t *world, box_terrain_tiles_t *ti
         tiles->edit_pending |= pending;
         if (submitted_edit) {
             tiles->edit_cursor = index + 1;
-            submitted ++;
             w->edits ++;
             double spent = (double)(ecs_os_now() - ctx->start) * 1e-6;
             w->planned_ms += box_terrain_refresh_ms(t, reshaped);
-            submit = submitted < tiles->settings.budget && (!ctx->spread ||
-                (w->planned_ms < w->allowance_ms &&
-                    spent + spent / (double)w->edits < ctx->main_left));
+            submit = !ctx->spread || (w->edits < BOX_TERRAIN_REFRESH_TILES &&
+                w->planned_ms < w->allowance_ms &&
+                spent + spent / (double)w->edits < ctx->main_left);
         }
 
         t->fresh = false;

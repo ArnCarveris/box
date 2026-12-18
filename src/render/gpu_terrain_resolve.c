@@ -22,9 +22,6 @@
 /** Bindings of the stack passes: the parameters, the weights continued and the rule images */
 #define BOX_GPU_RESOLVE_STACK_BINDINGS (2 + BOX_TERRAIN_STACK_IMAGES)
 
-/** Most tiles a packet resolves, the rest wait for the next packets */
-#define BOX_GPU_RESOLVE_TILES (24)
-
 /** Most passes the resolves of a packet that does not spread its work over frames record before
  * the rest of its tiles wait for the next packets, under the command buffers a backend keeps */
 #define BOX_GPU_RESOLVE_DRAWS (1024)
@@ -356,7 +353,7 @@ bool box_gpu_terrain_resolve_tile(
     double gpu_ms = box_terrain_control_ms(units, st->materials);
     double render_ms = plan->render_rate ? plan->render_rate : .03;
     bool fits = gpu_ms <= work->gpu_left && render_ms <= work->render_left;
-    if (!result && (packet->spread ? r->resolved >= BOX_GPU_RESOLVE_TILES
+    if (!result && (packet->spread ? r->resolved >= BOX_TERRAIN_REFRESH_TILES
         || (r->resolved >= plan->minimum && !fits) : r->draws >= BOX_GPU_RESOLVE_DRAWS))
     {
         goto done;
