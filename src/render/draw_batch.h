@@ -11,6 +11,9 @@
 #include "shadows.h"
 #include "packet_material.h"
 
+bool box_draws_moving(
+    const box_draw_batch_t *b);
+
 /** Get a batch by index.
  *
  * @param d The state

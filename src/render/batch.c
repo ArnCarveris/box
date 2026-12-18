@@ -496,11 +496,16 @@ bool box_draws_caster(
         b->key.blend == Opaque && !b->key.atlas;
 }
 
+bool box_draws_moving(
+    const box_draw_batch_t *b)
+{
+    return b->key.skin || b->key.dynamic_transform || b->key.mover || b->key.terrain;
+}
+
 bool box_draws_dynamic_caster(
     const box_draw_batch_t *b)
 {
-    return b->key.skin || b->key.dynamic_transform || b->key.mover ||
-        b->key.range[0] > 0.0f || b->key.range_limit > 0.0f ||
+    return box_draws_moving(b) || b->key.range[0] > 0.0f || b->key.range_limit > 0.0f ||
         (b->key.range[1] > 0.0f && !b->key.view_height);
 }
 

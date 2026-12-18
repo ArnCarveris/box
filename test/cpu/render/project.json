@@ -517,6 +517,7 @@
                 "testcases": [
                     "tiles_one_batch",
                     "key_and_material_of_terrain",
+                    "morph_shadows",
                     "remove_empties_batch",
                     "instances_follow_tiles"
                 ]
