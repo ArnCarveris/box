@@ -127,6 +127,7 @@
                     "min_cycle_thins_together",
                     "max_cycle_fails",
                     "moved_object_invalidates_reach",
+                    "moved_model_invalidates_reach",
                     "place_kinds",
                     "area_kind"
                 ]

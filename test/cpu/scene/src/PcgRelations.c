@@ -839,3 +839,49 @@ void PcgRelations_area_kind(void) {
     test_assert(near > 0);
     ecs_fini(world);
 }
+
+void PcgRelations_moved_model_invalidates_reach(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, "models",
+        "using box.world\nusing box.transform\n"
+        "template Block : pcg.Region {}\n"
+        "Block west(footprint: pcg.rect(8, 8)) { Position: {-70, 0, -70} }\n"
+        "Block middle(footprint: pcg.rect(8, 8)) { Position: {-30, 0, -30} }\n"
+        "Block east(footprint: pcg.rect(8, 8)) { Position: {70, 0, 70} }\n"
+        "prefab Tree {}\n"
+        "pcg.Rule Forest {\n"
+        "  pcg.Scatter: {density: 4, emit: Tree}\n"
+        "  pcg.When: {relations: [{kind: Block, min: 2}]}\n"
+        "}\n", NULL), 0);
+    ecs_entity_t field = ecs_new(world);
+    ecs_set(world, field, Rectangle, {{200, 200}});
+    ecs_set(world, field, PcgArea, {.rule = ecs_lookup(world, "Forest"), .chunk = 20, .seed = 7});
+    for (int i = 0; i < 3; i ++) {
+        ecs_progress(world, 0);
+    }
+    ecs_entity_t middle = ecs_lookup(world, "middle");
+    const PcgStatus *s = ecs_get(world, field, PcgStatus);
+    test_assert(s != NULL && s->instances > 0);
+    int32_t first = s->evaluations;
+    int32_t instances = s->instances;
+    ecs_set(world, middle, Position, {30, 0, 30});
+    ecs_progress(world, 0);
+    s = ecs_get(world, field, PcgStatus);
+    test_assert(s->evaluations > first);
+    test_assert(s->evaluations - first <= 8);
+    int32_t moved = s->evaluations;
+    ecs_set(world, middle, Position, {-30, 0, -30});
+    ecs_progress(world, 0);
+    s = ecs_get(world, field, PcgStatus);
+    test_int(s->instances, instances);
+    test_assert(s->evaluations > moved);
+    test_assert(s->evaluations - moved <= 8);
+    int32_t restored = s->evaluations;
+    ecs_delete(world, middle);
+    ecs_progress(world, 0);
+    s = ecs_get(world, field, PcgStatus);
+    test_assert(s->evaluations > restored);
+    test_assert(s->evaluations - restored <= 4);
+    ecs_fini(world);
+}

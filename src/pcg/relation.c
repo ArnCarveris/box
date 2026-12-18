@@ -894,6 +894,10 @@ void box_pcg_link(
     box_pcg_kind_t carried[BOX_PCG_KINDS];
     int32_t i, k, carried_count = pw->kind_count, count = ecs_vec_count(&pw->areas);
     ecs_os_memcpy_n(carried, pw->kinds, box_pcg_kind_t, carried_count);
+    for (i = 0; i < carried_count; i ++) {
+        pw->kinds[i].instances = (ecs_vec_t){0};
+    }
+
     box_pcg_kinds_fini(pw);
     pw->active = false;
     pw->shapes = false;
@@ -929,6 +933,11 @@ void box_pcg_link(
     for (i = 0; i < pw->kind_count; i ++) {
         for (k = 0; k < carried_count && !pw->kinds[i].tag; k ++) {
             if (carried[k].entity == pw->kinds[i].entity && !carried[k].tag) {
+                if (pw->kinds[i].model && carried[k].model) {
+                    pw->kinds[i].instances = carried[k].instances;
+                    carried[k].instances = (ecs_vec_t){0};
+                }
+
                 pw->kinds[i].shape_hash = carried[k].shape_hash;
                 ecs_os_memcpy_n(pw->kinds[i].bounds, carried[k].bounds, double, 4);
             }
@@ -939,9 +948,14 @@ void box_pcg_link(
         box_pcg_link_area_done(pw, areas[i]);
     }
 
+    for (i = 0; i < carried_count; i ++) {
+        box_pcg_kind_clear(&carried[i]);
+    }
+
     bool same = carried_count == pw->kind_count;
     for (i = 0; i < carried_count && same; i ++) {
-        same = carried[i].entity == pw->kinds[i].entity && carried[i].tag == pw->kinds[i].tag;
+        same = carried[i].entity == pw->kinds[i].entity && carried[i].tag == pw->kinds[i].tag &&
+            carried[i].model == pw->kinds[i].model;
     }
 
     box_pcg_link_observers(world, pw);
@@ -1165,18 +1179,7 @@ void box_pcg_kinds_refresh(
         }
 
         if (kind->model) {
-            double before[4];
-            ecs_os_memcpy_n(before, kind->bounds, double, 4);
-            h = box_pcg_kind_refresh(world, kind, &pw->inputs, pw->refresh);
-            if (kind->shape_hash && h != kind->shape_hash) {
-                double changed[] = {
-                    fmin(before[0], kind->bounds[0]), fmin(before[1], kind->bounds[1]),
-                    fmax(before[2], kind->bounds[2]), fmax(before[3], kind->bounds[3])
-                };
-                box_pcg_changed(pw, 1ull << i, changed);
-            }
-
-            kind->shape_hash = h;
+            box_pcg_kind_refresh(world, pw, i);
             continue;
         }
 

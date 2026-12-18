@@ -18,7 +18,7 @@ typedef struct pcg_shape_t {
     float width, height, minx, minz, maxx, maxz;
     float overhang, radius;
     bool closed, path, loop, geometry;
-    uint64_t geometry_hash;
+    uint64_t geometry_hash, revision;
     const TerrainWater *water;
 } pcg_shape_t;
 
@@ -683,15 +683,56 @@ void box_pcg_kind_clear(box_pcg_kind_t *kind)
     ecs_vec_init_t(NULL, &kind->instances, pcg_shape_t, 0);
 }
 
-uint64_t box_pcg_kind_refresh(const ecs_world_t *w, box_pcg_kind_t *kind,
-    box_terrain_watch_t *watch, bool refresh)
+static void pcg_kind_changed(box_pcg_world_t *pw, int32_t index, const pcg_shape_t *s)
 {
-    ecs_vec_t entities = pcg_instances(w, kind->entity);
-    if (!refresh && pcg_kind_matches(kind, &entities)) {
-        ecs_vec_fini_t(NULL, &entities, ecs_entity_t);
-        return kind->shape_hash;
+    bool lines = ecs_vec_count(&s->lines) != 0;
+    double rect[] = {
+        (lines ? s->minx : s->pose.x) - s->radius,
+        (lines ? s->minz : s->pose.z) - s->radius,
+        (lines ? s->maxx : s->pose.x) + s->radius,
+        (lines ? s->maxz : s->pose.z) + s->radius
+    };
+    box_pcg_changed(pw, 1ull << index, rect);
+}
+
+static void pcg_kind_diff(box_pcg_world_t *pw, int32_t index, const ecs_vec_t *next)
+{
+    const ecs_vec_t *before = &pw->kinds[index].instances;
+    const pcg_shape_t *old = ecs_vec_first(before), *now = ecs_vec_first(next);
+    ecs_map_t positions;
+    ecs_map_init(&positions, NULL);
+    for (int i = 0; i < ecs_vec_count(before); i++) {
+        *ecs_map_ensure(&positions, old[i].e) = i;
     }
-    box_pcg_kind_clear(kind);
+    for (int i = 0; i < ecs_vec_count(next); i++) {
+        const ecs_map_val_t *at = ecs_map_get(&positions, now[i].e);
+        if (at) {
+            const pcg_shape_t *prev = old + *at;
+            ecs_map_remove(&positions, now[i].e);
+            if (prev->revision == now[i].revision) {
+                continue;
+            }
+            pcg_kind_changed(pw, index, prev);
+        }
+        pcg_kind_changed(pw, index, now + i);
+    }
+    ecs_map_iter_t it = ecs_map_iter(&positions);
+    while (ecs_map_next(&it)) {
+        pcg_kind_changed(pw, index, old + ecs_map_value(&it));
+    }
+    ecs_map_fini(&positions);
+}
+
+void box_pcg_kind_refresh(const ecs_world_t *w, box_pcg_world_t *pw, int32_t index)
+{
+    box_pcg_kind_t *kind = &pw->kinds[index];
+    ecs_vec_t entities = pcg_instances(w, kind->entity);
+    if (!pw->refresh && pcg_kind_matches(kind, &entities)) {
+        ecs_vec_fini_t(NULL, &entities, ecs_entity_t);
+        return;
+    }
+    ecs_vec_t next;
+    ecs_vec_init_t(NULL, &next, pcg_shape_t, ecs_vec_count(&entities));
     kind->measured = true;
     kind->bounds[0] = kind->bounds[1] = FLT_MAX;
     kind->bounds[2] = kind->bounds[3] = -FLT_MAX;
@@ -699,18 +740,22 @@ uint64_t box_pcg_kind_refresh(const ecs_world_t *w, box_pcg_kind_t *kind,
     for (int i = 0; i < ecs_vec_count(&entities); i++) {
         ecs_entity_t e = *ecs_vec_get_t(&entities, ecs_entity_t, i);
         pcg_shape_t s = pcg_shape(w, e, pcg_component(w, e, kind->entity));
-        pcg_watch_input(w, watch, e);
+        pcg_watch_input(w, &pw->inputs, e);
         kind->measured &= !s.geometry;
-        h = box_hash_bytes(h, &s.e, sizeof(s.e));
-        h = box_hash_bytes(h, &s.pose, sizeof(s.pose));
-        h = box_hash_bytes(h, &s.width, sizeof(float));
-        h = box_hash_bytes(
-            h, ecs_vec_first(&s.lines), ecs_vec_count(&s.lines) * sizeof(pcg_line_t));
+        uint64_t rev = BOX_HASH_SEED;
+        rev = box_hash_bytes(rev, &s.e, sizeof(s.e));
+        rev = box_hash_bytes(rev, &s.pose, sizeof(s.pose));
+        rev = box_hash_bytes(rev, &s.width, sizeof(float));
+        rev = box_hash_bytes(
+            rev, ecs_vec_first(&s.lines), ecs_vec_count(&s.lines) * sizeof(pcg_line_t));
         const PathPoints *pp = ecs_get(w, e, PathPoints);
         if (pp) {
-            h = box_hash_bytes(
-                h, ecs_vec_first(&pp->points), ecs_vec_count(&pp->points) * sizeof(PathPoint));
+            rev = box_hash_bytes(
+                rev, ecs_vec_first(&pp->points), ecs_vec_count(&pp->points) * sizeof(PathPoint));
         }
+        rev = box_hash_bytes(rev, &s.path, sizeof(s.path));
+        s.revision = box_hash_bytes(rev, &s.closed, sizeof(s.closed));
+        h = box_hash_bytes(h, &s.revision, sizeof(s.revision));
         float radius = fmaxf(0, s.width) / 2;
         for (int j = 0; s.path && j < ecs_vec_count(&s.lines); j++) {
             const pcg_line_t *line = ecs_vec_get_t(&s.lines, pcg_line_t, j);
@@ -722,10 +767,15 @@ uint64_t box_pcg_kind_refresh(const ecs_world_t *w, box_pcg_kind_t *kind,
         kind->bounds[1] = fmin(kind->bounds[1], (lines ? s.minz : s.pose.z) - radius);
         kind->bounds[2] = fmax(kind->bounds[2], (lines ? s.maxx : s.pose.x) + radius);
         kind->bounds[3] = fmax(kind->bounds[3], (lines ? s.maxz : s.pose.z) + radius);
-        *ecs_vec_append_t(NULL, &kind->instances, pcg_shape_t) = s;
+        *ecs_vec_append_t(NULL, &next, pcg_shape_t) = s;
     }
     ecs_vec_fini_t(NULL, &entities, ecs_entity_t);
-    return h;
+    if (kind->shape_hash && kind->shape_hash != h) {
+        pcg_kind_diff(pw, index, &next);
+    }
+    box_pcg_kind_clear(kind);
+    kind->instances = next;
+    kind->shape_hash = h;
 }
 
 static float pcg_shape_distance_xz(const pcg_shape_t *s, float x, float z)
