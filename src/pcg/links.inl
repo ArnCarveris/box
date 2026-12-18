@@ -114,7 +114,7 @@ static void pcg_link(
     for (int i = 0; i < ecs_vec_count(sockets); i++) {
         ecs_entity_t e = v[i].entity;
         uint64_t key = box_pcg_hash(rule, root, e);
-        const ecs_map_val_t *prev = ecs_map_get(&changes->sockets, key);
+        const ecs_map_val_t *prev = ecs_map_get(&changes->port_indices, key);
         const pcg_port_t *cached = prev && *prev && *prev <= (uint64_t)ecs_vec_count(&changes->ports)
             ? ecs_vec_get_t(&changes->ports, pcg_port_t, (int32_t)*prev - 1) : NULL;
         bool moved = !cached || cached->e != e || pcg_dirty(changes, e);
@@ -133,7 +133,7 @@ static void pcg_link(
         if (check) {
             *ecs_map_ensure(&changes->renewed, e) |= PcgRenewLink;
         }
-        *ecs_map_ensure(&changes->next_sockets, key) = (uint64_t)(first + n + 1);
+        *ecs_map_ensure(&changes->next_port_indices, key) = (uint64_t)(first + n + 1);
         ecs_map_insert(&indices, e, n);
         ecs_entity_t host = moved ? pcg_port_host(w, e) : cached->host;
         ports[n++] = (pcg_port_t){ e, host, p, false, moved, check };
@@ -293,6 +293,38 @@ static void pcg_socket_collect(const ecs_world_t *w, ecs_entity_t root, pcg_chan
     }
 }
 
+typedef struct pcg_socket_order_t {
+    ecs_entity_t root, rule;
+    ecs_vec_t entities;
+} pcg_socket_order_t;
+
+static void pcg_socket_orders_clear(ecs_map_t *orders)
+{
+    ecs_map_iter_t it = ecs_map_iter(orders);
+    while (ecs_map_next(&it)) {
+        pcg_socket_order_t *order = ecs_map_ptr(&it);
+        ecs_vec_fini_t(NULL, &order->entities, ecs_entity_t);
+        ecs_os_free(order);
+    }
+    ecs_map_clear(orders);
+}
+
+static ecs_vec_t *pcg_socket_order(pcg_changes_t *s, ecs_entity_t root, ecs_entity_t rule)
+{
+    uint64_t key = ecs_pair(root, rule);
+    pcg_socket_order_t *order = ecs_map_remove_ptr(&s->socket_orders, key);
+    if (!order) {
+        order = ecs_os_malloc_t(pcg_socket_order_t);
+        ecs_vec_init_t(NULL, &order->entities, ecs_entity_t, 0);
+    } else if (order->root != root || order->rule != rule) {
+        ecs_vec_clear(&order->entities);
+    }
+    order->root = root;
+    order->rule = rule;
+    ecs_map_insert_ptr(&s->next_socket_orders, key, order);
+    return &order->entities;
+}
+
 static void pcg_sockets(ecs_world_t *w, ecs_entity_t root, const ecs_vec_t *rules,
     pcg_changes_t *changes)
 {
@@ -326,16 +358,22 @@ static void pcg_sockets(ecs_world_t *w, ecs_entity_t root, const ecs_vec_t *rule
         }
         const ecs_vec_t *sockets = at->kind
             ? ecs_map_get_deref(&groups, ecs_vec_t, at->kind) : &all;
-        for (int ordinal = 0; sockets && ordinal < ecs_vec_count(sockets); ordinal++) {
-            const pcg_socket_t *socket = ecs_vec_get_t(sockets, pcg_socket_t, ordinal);
-            ecs_entity_t e = socket->entity;
-            PcgSocketFrame f = socket->frame;
-            uint64_t key = box_pcg_hash(root, rule, ordinal);
-            const ecs_map_val_t *previous = ecs_map_get(&changes->sockets, key);
-            *ecs_map_ensure(&changes->next_sockets, key) = e;
-            if (previous && *previous == e && !pcg_dirty(changes, e)) {
+        if (!sockets || !ecs_vec_count(sockets)) {
+            continue;
+        }
+        ecs_vec_t *order = pcg_socket_order(changes, root, rule);
+        int previous = ecs_vec_count(order);
+        int count = ecs_vec_count(sockets);
+        ecs_vec_set_count_t(NULL, order, ecs_entity_t, count);
+        ecs_entity_t *entities = ecs_vec_first(order);
+        const pcg_socket_t *v = ecs_vec_first(sockets);
+        for (int ordinal = 0; ordinal < count; ordinal++) {
+            ecs_entity_t e = v[ordinal].entity;
+            if (ordinal < previous && entities[ordinal] == e && !pcg_dirty(changes, e)) {
                 continue;
             }
+            entities[ordinal] = e;
+            PcgSocketFrame f = v[ordinal].frame;
             uint64_t seed = box_pcg_hash(pcg_seed(w, e), pcg_seed(w, rule), 0);
             PcgSocket args = { f.width, f.height, ordinal, (int)(seed & INT32_MAX) };
             pcg_pose_t pose = { .yaw = at->orient ? 0 : -pcg_pose(w, e).yaw };

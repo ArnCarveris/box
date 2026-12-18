@@ -359,10 +359,14 @@ static void pcg_resolve(ecs_world_t *w, pcg_changes_t *changes)
     ecs_vec_t links = changes->links;
     changes->links = changes->next_links;
     changes->next_links = links;
-    ecs_map_t previous = changes->sockets;
-    changes->sockets = changes->next_sockets;
-    changes->next_sockets = previous;
-    ecs_map_clear(&changes->next_sockets);
+    ecs_map_t previous = changes->port_indices;
+    changes->port_indices = changes->next_port_indices;
+    changes->next_port_indices = previous;
+    ecs_map_clear(&changes->next_port_indices);
+    previous = changes->socket_orders;
+    changes->socket_orders = changes->next_socket_orders;
+    changes->next_socket_orders = previous;
+    pcg_socket_orders_clear(&changes->next_socket_orders);
     pcg_plumb(w, changes);
     pcg_clear(w, changes);
     pcg_water_update(w);

@@ -169,8 +169,12 @@ static void pcg_changes_free(void *ctx)
     ecs_map_fini(&s->parents);
     ecs_map_fini(&s->pending);
     ecs_map_fini(&s->active);
-    ecs_map_fini(&s->sockets);
-    ecs_map_fini(&s->next_sockets);
+    pcg_socket_orders_clear(&s->socket_orders);
+    pcg_socket_orders_clear(&s->next_socket_orders);
+    ecs_map_fini(&s->socket_orders);
+    ecs_map_fini(&s->next_socket_orders);
+    ecs_map_fini(&s->port_indices);
+    ecs_map_fini(&s->next_port_indices);
     ecs_vec_fini_t(NULL, &s->ground_samples, pcg_ground_sample_t);
     ecs_os_free(s);
 }
@@ -203,8 +207,10 @@ static pcg_changes_t *pcg_changes_init(ecs_world_t *w)
     ecs_map_init(&s->parents, NULL);
     ecs_map_init(&s->pending, NULL);
     ecs_map_init(&s->active, NULL);
-    ecs_map_init(&s->sockets, NULL);
-    ecs_map_init(&s->next_sockets, NULL);
+    ecs_map_init(&s->socket_orders, NULL);
+    ecs_map_init(&s->next_socket_orders, NULL);
+    ecs_map_init(&s->port_indices, NULL);
+    ecs_map_init(&s->next_port_indices, NULL);
     ecs_vec_init_t(NULL, &s->ground_samples, pcg_ground_sample_t, 0);
     ecs_id_t inputs[] = { ecs_id(Position), ecs_id(Rotation), ecs_id(Path3D), ecs_id(PathPoints),
         ecs_id(PcgContact), ecs_id(PcgArea), ecs_id(PcgLink), ecs_id(PcgAt), ecs_id(PcgSocketFrame),
