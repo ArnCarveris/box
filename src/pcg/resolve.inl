@@ -61,7 +61,7 @@ static ecs_entity_t pcg_output(ecs_world_t *w, ecs_entity_t parent, uint64_t key
         e = 0;
     }
     if (!e) {
-        e = ecs_entity(w, { .parent = parent, .name = name });
+        e = ecs_new_w_parent(w, parent, name);
         o = ecs_ensure(w, e, PcgOutput);
     }
     if (o) {

@@ -50,6 +50,7 @@
                     "socket_groups",
                     "socket_reparent",
                     "socket_parent_component",
+                    "socket_output_tables",
                     "cutout_retarget",
                     "cutout_hierarchy",
                     "cutout_inputs",

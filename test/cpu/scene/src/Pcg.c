@@ -2569,3 +2569,41 @@ void Pcg_link_keeps_owner(void) {
     test_int(((const PcgSpan*)ecs_get_id(world, line, cable))->seed, seed);
     ecs_fini(world);
 }
+
+void Pcg_socket_output_tables(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, "socket_tables",
+        "using box.world\n"
+        "template Bracket : pcg.Socket {}\n"
+        "pcg.Rule Rules { pcg.At: {emit: Bracket} }\n"
+        "root { pcg.Area: {rule: Rules} }\n", NULL), 0);
+    ecs_entity_t root = ecs_lookup(world, "root");
+    ecs_entity_t bracket = ecs_lookup(world, "Bracket");
+    ecs_entity_t sockets[32];
+    for (int i = 0; i < 32; i ++) {
+        sockets[i] = ecs_new_w_parent(world, root, NULL);
+        ecs_set(world, sockets[i], PcgSocketFrame, {.width = i + 1});
+    }
+    ecs_progress(world, 0);
+    int tables = 0, outputs = 0;
+    ecs_iter_t it = ecs_each_id(world, bracket);
+    while (ecs_each_next(&it)) {
+        tables ++;
+        outputs += it.count;
+        for (int i = 0; i < it.count; i ++) {
+            ecs_entity_t e = it.entities[i];
+            ecs_entity_t parent = ecs_get_parent(world, e);
+            test_uint(ecs_get_parent(world, parent), root);
+            test_uint(ecs_lookup_child(world, parent, ecs_get_name(world, e)), e);
+            const PcgSocket *socket = ecs_get_id(world, e, bracket);
+            test_flt(socket->width, ecs_get(world, parent, PcgSocketFrame)->width);
+        }
+    }
+    test_int(outputs, 32);
+    test_int(tables, 1);
+    ecs_delete(world, sockets[0]);
+    ecs_progress(world, 0);
+    test_int(ecs_count_id(world, bracket), 31);
+    ecs_fini(world);
+}
