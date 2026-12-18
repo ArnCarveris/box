@@ -29,6 +29,7 @@
                     "scatter_script_defaults",
                     "grid_cells_join_without_doubles",
                     "edit_changes_only_affected",
+                    "nested_production_membership",
                     "resize_keeps_inner_instances",
                     "overrides_survive",
                     "script_declared_instance_kept",
@@ -101,6 +102,7 @@
             {
                 "id": "PcgProgram",
                 "testcases": [
+                    "rule_dependencies",
                     "scatter_words",
                     "root_seed",
                     "choice_options",

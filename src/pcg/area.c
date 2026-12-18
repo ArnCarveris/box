@@ -314,6 +314,14 @@ static void box_pcg_rules_changed(
     box_pcg_world_t *ctx = it->ctx;
     if (!box_types_fini(it->world)) {
         ctx->revision ++;
+        for (int32_t i = 0; i < it->count; i ++) {
+            ecs_entity_t e = it->entities[i];
+            ecs_entity_t parent = ecs_get_parent(it->world, e);
+            ecs_map_ensure(&ctx->changed_rules, e);
+            if (parent) {
+                ecs_map_ensure(&ctx->changed_rules, parent);
+            }
+        }
     }
 }
 
@@ -1140,11 +1148,20 @@ static void BoxPcgUpdate(
     bool *valid = NULL;
     for (i = 0; i < count; i ++) {
         box_pcg_area_t *a = box_pcg_area_get(world, ents[i]);
+        if (a->compiled && !a->materials && a->revision == pw->compiled_revision &&
+            a->revision != pw->revision &&
+            !box_pcg_program_changed(&a->program, &pw->changed_rules))
+        {
+            a->revision = pw->revision;
+        }
+
         box_pcg_area_compile(world, ecs_get(world, ents[i], PcgArea), a, pw->revision);
         a->cached = 0;
         box_pcg_world_area_add(pw, a);
     }
 
+    pw->compiled_revision = pw->revision;
+    ecs_map_clear(&pw->changed_rules);
     box_pcg_world_update(world, pw);
     box_pcg_area_t **areas = ecs_vec_first_t(&pw->areas, box_pcg_area_t*);
     for (i = 0; i < count && pw->settled; i ++) {

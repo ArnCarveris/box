@@ -2397,3 +2397,30 @@ void Pcg_socket_parent_component(void) {
     test_int(ecs_count_id(world, bracket), 2);
     ecs_fini(world);
 }
+
+void Pcg_nested_production_membership(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    char *path = box_app_locate("test/assets/world/pcg.flecs");
+    test_assert(path != NULL);
+    test_int(ecs_script_run_file(world, path), 0);
+    ecs_os_free(path);
+    ecs_entity_t area = ecs_new(world);
+    ecs_set(world, area, Position, {0, 0, 0});
+    ecs_set(world, area, Rectangle, {{80, 80}});
+    ecs_set(world, area, PcgArea, {.rule = ecs_lookup(world, "Grove"), .seed = 6});
+    ecs_progress(world, 0);
+    int32_t count = ecs_get(world, area, PcgStatus)->instances;
+    test_assert(count > 0);
+
+    ecs_entity_t nested = ecs_lookup(world, "GroveBush");
+    ecs_entity_t rock = ecs_lookup(world, "PcgRock");
+    ecs_entity_t extra = ecs_entity(world, {.parent = nested, .name = "extra"});
+    ecs_set(world, extra, PcgChoice, {.options = {{.emit = rock, .weight = 1}}});
+    ecs_progress(world, 0);
+    test_assert(ecs_get(world, area, PcgStatus)->instances > count);
+    ecs_delete(world, extra);
+    ecs_progress(world, 0);
+    test_int(ecs_get(world, area, PcgStatus)->instances, count);
+    ecs_fini(world);
+}

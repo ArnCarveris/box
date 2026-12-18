@@ -14,6 +14,33 @@
 #include "terrain.h"
 #include "place.h"
 
+void PcgProgram_rule_dependencies(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    char *path = box_app_locate("test/assets/world/pcg.flecs");
+    test_assert(path != NULL);
+    test_int(ecs_script_run_file(world, path), 0);
+    ecs_os_free(path);
+    PcgArea area = {.rule = ecs_lookup(world, "Grove")};
+    box_pcg_program_t p;
+    box_pcg_compile(world, &area, &p);
+    ecs_map_t changed;
+    ecs_map_init(&changed, NULL);
+    ecs_map_ensure(&changed, ecs_lookup(world, "Forest"));
+    test_bool(box_pcg_program_changed(&p, &changed), false);
+    const char *sources[] = {"Grove", "GroveSet", "GroveBush.bush", "PcgTree", "PcgRock"};
+    for (int i = 0; i < 5; i ++) {
+        ecs_entity_t e = ecs_lookup(world, sources[i]);
+        test_assert(e != 0);
+        ecs_map_ensure(&changed, e);
+        test_bool(box_pcg_program_changed(&p, &changed), true);
+        ecs_map_remove(&changed, e);
+    }
+    ecs_map_fini(&changed);
+    box_pcg_program_fini(&p);
+    ecs_fini(world);
+}
+
 /** Create a world with the rules, a flat terrain and an area of a rule on it, evaluated once.
  *
  * @param rule Name of the rule

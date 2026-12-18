@@ -165,6 +165,31 @@ void box_pcg_program_finish(
     p->hash = h;
 }
 
+bool box_pcg_program_changed(
+    const box_pcg_program_t *p,
+    const ecs_map_t *changed)
+{
+    const box_pcg_rule_t *rules = ecs_vec_first(&p->rules);
+    const box_pcg_prod_t *prods = ecs_vec_first(&p->prods);
+    bool result = p->invalid;
+    int32_t i, k;
+    for (i = 0; !result && i < ecs_vec_count(&p->rules); i ++) {
+        result = ecs_map_get(changed, rules[i].entity) != NULL;
+    }
+
+    for (i = 0; !result && i < ecs_vec_count(&p->prods); i ++) {
+        const box_pcg_prod_t *prod = &prods[i];
+        result = ecs_map_get(changed, prod->entity) ||
+            (prod->emit.prefab && ecs_map_get(changed, prod->emit.prefab));
+        for (k = 0; !result && k < prod->option_count; k ++) {
+            ecs_entity_t e = prod->options[k].prefab;
+            result = e && ecs_map_get(changed, e);
+        }
+    }
+
+    return result;
+}
+
 /** Check whether an entity declares a production.
  *
  * @param world The world

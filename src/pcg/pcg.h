@@ -581,6 +581,8 @@ typedef struct box_pcg_hand_t {
 /** The relations of all pcg.Area entities: their kinds, the strata of their productions and
  * the index of the objects placed by hand */
 typedef struct box_pcg_world_t {
+    ecs_map_t changed_rules;
+    uint64_t compiled_revision;
     ecs_world_t *world;        /**< The world, set by the system */
     uint64_t revision;         /**< Raised by a change of any rule, production, material or kind */
     uint64_t linked;           /**< Hash of what the link was made from */
@@ -861,6 +863,10 @@ void box_pcg_place_init(
  */
 void box_pcg_program_finish(
     box_pcg_program_t *p);
+
+bool box_pcg_program_changed(
+    const box_pcg_program_t *p,
+    const ecs_map_t *changed);
 
 /** Compile the rules a pcg.Area starts: its rule, and with materials the productions bound to
  * the TerrainMaterials.
