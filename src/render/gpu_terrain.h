@@ -153,12 +153,11 @@ typedef enum box_gpu_terrain_pass_t {
 typedef struct box_gpu_terrain_bake_params_t {
     float cell[4];          /**< Pixel of the first texel of the cell in the scratch, texels along
                              *   its edge, morph: 0 for the tile, 1 for the next coarser level */
-    float tile[4];          /**< Corner of the tile in tiles of level 0, x and z, its edge in
-                             *   tiles of level 0, grid steps its edge vertices move out */
+    float tile[4];
     float sun[4];           /**< Direction toward the sun, w 1 when there is one */
     float grid[4];          /**< Slot of the tile, floats per row of the heights of a slot,
                              *   texels per row and vertices along an edge */
-    uint32_t info[4];       /**< Word offset of the terrain index, then 0 */
+    uint32_t info[4];
 } box_gpu_terrain_bake_params_t;
 
 /** Bytes between the parameters of two bakes, the alignment of a dynamic offset */
@@ -396,8 +395,6 @@ typedef struct box_gpu_terrain_t {
     uint64_t bake_params_size;      /**< Bytes of bake_params */
     WGPUBuffer bake_index;          /**< Terrain indices of the bakes of a packet */
     uint64_t bake_index_size;       /**< Bytes of bake_index */
-    WGPUBuffer bake_slots;          /**< Instance slots of the bakes of a packet */
-    uint64_t bake_slots_size;       /**< Bytes of bake_slots */
     WGPUTexture scratch;            /**< Image the bakes of a packet render into before
                                      *   they are copied into the bake atlases, which the
                                      *   material groups of the bakes sample */

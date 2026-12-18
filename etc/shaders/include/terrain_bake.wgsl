@@ -6,14 +6,6 @@
 // the light of the sun. The includer includes mesh_common.wgsl first.
 #pragma once
 
-// A bake draw (box_gpu_terrain_bake_params_t): cell the pixel of the first texel of the cell in
-// the atlas, the texels along its edge and the morph, 0 for the tile and 1 for the next coarser
-// level; tile the corner of the tile in tiles of level 0, its edge in tiles of level 0 and the
-// grid steps its edge vertices move out; sun the direction toward the sun, w 1 with one; grid the
-// slot of the tile, the floats per row of the heights of a slot, the texels per row and the
-// vertices along an edge, as p[1] of the surface of a tile; info.x the word offset of the
-// terrain index. A page of the material cache has its own meaning of cell, tile and info
-// (fs_terrain_page) and the wind bands take the direction of the wind from sun.
 struct TerrainBakeParams {
     cell: vec4f,
     tile: vec4f,

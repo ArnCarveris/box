@@ -572,7 +572,6 @@ void box_gpu_terrain_fini(
         goto done;
     }
 
-    WGPUBuffer *buffers[3] = { &t->bake_params, &t->bake_index, &t->bake_slots };
     int32_t i;
     ecs_map_iter_t it = ecs_map_iter(&t->samples);
     while (ecs_map_next(&it)) {
@@ -594,9 +593,8 @@ void box_gpu_terrain_fini(
 
     BOX_GPU_RELEASE(t->bake_layout, wgpuBindGroupLayoutRelease);
 
-    for (i = 0; i < 3; i ++) {
-        BOX_GPU_RELEASE(*buffers[i], wgpuBufferRelease);
-    }
+    BOX_GPU_RELEASE(t->bake_params, wgpuBufferRelease);
+    BOX_GPU_RELEASE(t->bake_index, wgpuBufferRelease);
 
     for (i = 0; i < BOX_GPU_TERRAIN_BAKE_LAYERS; i ++) {
         BOX_GPU_RELEASE(t->scratch_layers[i], wgpuTextureViewRelease);
@@ -1387,8 +1385,6 @@ static void box_gpu_terrain_bake_cell(
  * @param draws Number of draws
  * @param bases Word offset of each terrain index in the index buffer
  * @param params Receives the parameters of each draw, BOX_GPU_TERRAIN_BAKE_STRIDE apart
- * @param slots Receives the visible entry of each draw, its instance slot with the surface assets
- * of its mesh, whose vertices it binds at their offset
  */
 static void box_gpu_terrain_bake_params(
     const box_gpu_t *gpu,
@@ -1396,8 +1392,7 @@ static void box_gpu_terrain_bake_params(
     const box_gpu_terrain_bake_draw_t *list,
     int32_t draws,
     const uint32_t *bases,
-    uint8_t *params,
-    box_gpu_visible_t *slots)
+    uint8_t *params)
 {
     int32_t i;
     for (i = 0; i < draws; i ++) {
@@ -1418,7 +1413,6 @@ static void box_gpu_terrain_bake_params(
         p->tile[0] = (float)k->ix * span;
         p->tile[1] = (float)k->iz * span;
         p->tile[2] = span;
-        p->tile[3] = 0.5f * steps / (float)(bake - 1u);
         p->sun[0] = v->lights.sun[0];
         p->sun[1] = v->lights.sun[1];
         p->sun[2] = v->lights.sun[2];
@@ -1428,7 +1422,7 @@ static void box_gpu_terrain_bake_params(
         p->grid[2] = (float)w;
         p->grid[3] = steps + 1.0f;
         p->info[0] = bases[k->index];
-        slots[i] = (box_gpu_visible_t){ .slot = k->instance, .asset_base = m->asset_base };
+        p->info[1] = k->instance;
     }
 }
 
@@ -1478,9 +1472,6 @@ static void box_gpu_terrain_bake_pass(
             .colorAttachments = attachments
         }, "terrain bake");
     box_gpu_pass_bind_group(pass, 0, group, 1, &view_offset);
-    box_gpu_pass_bind_vertices(pass, 0, m->buffer, m->offset, m->vertex_size);
-    box_gpu_pass_bind_indices(pass, m->buffer, WGPUIndexFormat_Uint32,
-        m->index_offset, m->index_size);
     for (i = start; i < end; i ++) {
         const box_render_terrain_bake_t *k = list[i].bake;
         const box_render_batch_t *b = ecs_vec_get_t(&packet->batches, box_render_batch_t,
@@ -1508,13 +1499,11 @@ static void box_gpu_terrain_bake_pass(
 
         uint32_t offset = (uint32_t)i * BOX_GPU_TERRAIN_BAKE_STRIDE;
         box_gpu_pass_bind_group(pass, 3, bake_group, 1, &offset);
-        box_gpu_pass_bind_vertices(pass, 1, gpu->terrain->bake_slots,
-            (uint64_t)i * sizeof(box_gpu_visible_t), sizeof(box_gpu_visible_t));
         wgpuRenderPassEncoderSetViewport(pass, p->cell[0], p->cell[1], p->cell[2], p->cell[2],
             0.0f, 1.0f);
         wgpuRenderPassEncoderSetScissorRect(pass, (uint32_t)p->cell[0], (uint32_t)p->cell[1],
             (uint32_t)p->cell[2], (uint32_t)p->cell[2]);
-        box_gpu_pass_draw_indexed(pass, m->index_count, 1, 0, 0, 0);
+        box_gpu_pass_draw(pass, 3, 1, 0, 0);
         baked[i - start] = true;
     }
 
@@ -1593,7 +1582,6 @@ void box_gpu_terrain_bake(
     int32_t count = ecs_vec_count(&packet->terrain_bakes), i, draws, start, end;
     int32_t index_count = ecs_vec_count(&packet->terrain_indices);
     uint32_t words = 0, texels = 0, *bases = NULL;
-    box_gpu_visible_t *slots = NULL;
     box_gpu_terrain_bake_draw_t list[BOX_GPU_TERRAIN_BAKE_TILES * 2];
     box_gpu_terrain_bake_key_t keys[BOX_GPU_TERRAIN_BAKE_TILES];
     uint8_t *params = NULL;
@@ -1633,16 +1621,11 @@ void box_gpu_terrain_bake(
     }
 
     params = ecs_os_calloc((ecs_size_t)((size_t)draws * BOX_GPU_TERRAIN_BAKE_STRIDE));
-    slots = ecs_os_malloc_n(box_gpu_visible_t, draws);
-    box_gpu_terrain_bake_params(gpu, v, list, draws, bases, params, slots);
+    box_gpu_terrain_bake_params(gpu, v, list, draws, bases, params);
     box_gpu_buffer_reserve(gpu, &gpu->terrain->bake_params, &gpu->terrain->bake_params_size,
         (uint64_t)draws * BOX_GPU_TERRAIN_BAKE_STRIDE, WGPUBufferUsage_Uniform, 256);
-    box_gpu_buffer_reserve(gpu, &gpu->terrain->bake_slots, &gpu->terrain->bake_slots_size,
-        (uint64_t)draws * sizeof(box_gpu_visible_t), WGPUBufferUsage_Vertex, 256);
     box_gpu_queue_write_buffer(gpu->queue, gpu->terrain->bake_params, 0, params,
         (size_t)draws * BOX_GPU_TERRAIN_BAKE_STRIDE);
-    box_gpu_queue_write_buffer(gpu->queue, gpu->terrain->bake_slots, 0, slots,
-        (size_t)draws * sizeof(box_gpu_visible_t));
     for (start = 0; start < draws; start = end) {
         for (end = start; end < draws && list[end].mesh == list[start].mesh; end ++) { }
         box_gpu_terrain_bake_pass(gpu, encoder, packet, group,
@@ -1652,7 +1635,6 @@ void box_gpu_terrain_bake(
 done:
     ecs_os_free(bases);
     ecs_os_free(params);
-    ecs_os_free(slots);
 }
 
 #endif

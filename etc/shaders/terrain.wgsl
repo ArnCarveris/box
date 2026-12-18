@@ -594,9 +594,6 @@ fn terrain_control_level(origin: vec2f, ids: vec2f, cells: u32, cell: f32, uv: v
 // with that of the next coarser level by the morph factor of the fragment, as the vertex stage
 // morphs the grid. Of the merged slices the four that weigh the most are kept less the weight of
 // the fifth, so a slice fades out continuously as it leaves the four.
-// Where the control of the tile of a fragment of a Terrain with a biome is in the control
-// atlas: the weights and ids of its cells and of those of the next coarser level, the place of
-// the fragment in the tile and its morph factor.
 struct ControlPlace {
     origin: vec2f,
     fine_at: vec2f,
@@ -604,10 +601,9 @@ struct ControlPlace {
     cells: u32,
     cell: f32,
     uv: vec2f,
-    k: f32,
 };
 
-fn terrain_control_place(f: TerrainOut) -> ControlPlace {
+fn terrain_control_place(slot: u32, uv: vec2f) -> ControlPlace {
     var o: ControlPlace;
     o.cells = max(blending.terrain & 0x1FFu, 2u);
     o.cell = f32((blending.terrain >> 9u) & 0x7Fu);
@@ -617,10 +613,8 @@ fn terrain_control_place(f: TerrainOut) -> ControlPlace {
     let ids = o.cells + coarse;
     let width = side * o.cells + max(side * coarse, ids);
     let height = max(side * o.cells, side * coarse + o.cells);
-    let slot = f.tile.x;
     o.origin = vec2f(f32((slot % columns) * width), f32((slot / columns) * height));
-    o.uv = clamp(f.uv.zw, vec2f(0.0), vec2f(1.0));
-    o.k = terrain_fragment_morph(f, o.uv);
+    o.uv = uv;
     o.fine_at = o.origin + vec2f(f32(side * o.cells), f32(side * coarse));
     o.coarse_at = o.origin + vec2f(f32(side * o.cells), 0.0);
     return o;
@@ -642,8 +636,9 @@ fn terrain_control(f: TerrainOut) -> PaletteControl {
     if ((blending.flags & BLEND_MASKED) == 0u) {
         return o;
     }
-    let p = terrain_control_place(f);
-    let k = p.k;
+    let uv = clamp(f.uv.zw, vec2f(0.0), vec2f(1.0));
+    let k = terrain_fragment_morph(f, uv);
+    let p = terrain_control_place(f.tile.x, uv);
     if (k <= 0.0) {
         o = terrain_control_fine(p);
     } else {
@@ -1218,26 +1213,33 @@ struct TerrainBakeOut {
     @location(2) patches: vec4f,
 };
 
-// The vertex stage of a bake: the tile placed as vs_terrain places it, at the morph of its cell,
-// drawn top down into the cell with the texels at the ends of a row on its edges, the vertices on
-// its edges moved out by half a texel so those texels are covered.
-@vertex fn vs_terrain_bake(v: VertexIn) -> TerrainOut {
-    let bake = terrain_bake_params;
-    terrain_forced_morph = bake.cell.w;
-    terrain_pad = bake.tile.w;
-    var o = terrain_vertex_out(v);
-    let texels = bake.cell.z;
-    let px = vec2f(0.5) + terrain_grid / (bake.grid.w - 1.0) * (texels - 1.0);
-    o.pos = vec4f(px.x / texels * 2.0 - 1.0, 1.0 - px.y / texels * 2.0, 0.5, 1.0);
-    o.tile.y = pack2x16float(vec2f(0.0));
-    o.tile.z = pack2x16float(select(vec2f(60000.0, 65000.0), vec2f(-2.0, -1.0),
-        bake.cell.w > 0.5));
-    return o;
+struct TerrainBakeVertex {
+    @builtin(position) pos: vec4f,
+    @location(0) @interpolate(flat) x: vec2f,
+    @location(1) @interpolate(flat) y: vec2f,
+    @location(2) @interpolate(flat) z: vec2f,
+    @location(3) @interpolate(flat) center: vec2f,
+};
+
+@vertex fn vs_terrain_bake(@builtin(vertex_index) i: u32) -> TerrainBakeVertex {
+    let model = instance_model(transforms[terrain_bake_params.info.y], view.origin);
+    return TerrainBakeVertex(terrain_fill(i), model[0].xz, model[1].xz, model[2].xz,
+        model[3].xz);
 }
 
 // The shares of the density of the far fields of the Grasses on the materials of a control
 // (BlendMaterial.grass), Grass k in component k.
-fn terrain_control_grass(c: PaletteControl) -> vec4f {
+fn terrain_control_grass(slot: u32, uv: vec2f, rough: bool) -> vec4f {
+    if ((blending.flags & BLEND_MASKED) == 0u) {
+        return unpack4x8unorm(blending.materials[0].grass);
+    }
+    let p = terrain_control_place(slot, uv);
+    var c: PaletteControl;
+    if (rough) {
+        c = terrain_control_coarse(p);
+    } else {
+        c = terrain_control_fine(p);
+    }
     var share = vec4f(0.0);
     for (var k = 0u; k < 4u; k++) {
         share += c.w[k] * unpack4x8unorm(blending.materials[min(c.ids[k], 63u)].grass);
@@ -1249,7 +1251,7 @@ fn terrain_control_grass(c: PaletteControl) -> vec4f {
 // the terrain let through at the texel, on the Catmull-Rom heights of the tile, the shares of the
 // density of the far fields of the Grasses from the control of the texel and the dry, lush and
 // tall patches of the grass variation over the world (grass_field_variation).
-@fragment fn fs_terrain_bake(f: TerrainOut) -> TerrainBakeOut {
+@fragment fn fs_terrain_bake(f: TerrainBakeVertex) -> TerrainBakeOut {
     let bake = terrain_bake_params;
     let texels = bake.cell.z;
     let rough = bake.cell.w > 0.5;
@@ -1260,7 +1262,8 @@ fn terrain_control_grass(c: PaletteControl) -> vec4f {
     let p = bake.tile.xy + uv * bake.tile.z;
     let texel = terrain_bake_meters() / (texels - 1.0);
     let o = render_origin(view.origin);
-    let xz = f.world.xz + vec2f(o.whole.xz) + o.rest.xz;
+    let world = f.x * (uv.x - 0.5) + f.y * h + f.z * (uv.y - 0.5) + f.center;
+    let xz = world + vec2f(o.whole.xz) + o.rest.xz;
     let dry = grass_field_noise(xz / GRASS_FIELD_DRY, 1u) * 0.7 +
         grass_field_noise(xz / GRASS_FIELD_DRY_DETAIL, 2u) * 0.3;
     let lush = grass_field_noise(xz / GRASS_FIELD_LUSH, 3u);
@@ -1269,7 +1272,7 @@ fn terrain_control_grass(c: PaletteControl) -> vec4f {
     let d = smoothstep(0.45, 0.8, dry);
     var out: TerrainBakeOut;
     out.light = vec4f(terrain_bake_sun(p, h, texel), terrain_bake_ao(p, h, texel), 0.0, 1.0);
-    out.shares = terrain_control_grass(terrain_control(f));
+    out.shares = terrain_control_grass(u32(bake.grid.x), uv, rough);
     out.patches = vec4f(d, smoothstep(0.45, 0.85, lush) * (1.0 - d), smoothstep(0.2, 0.75, tall),
         1.0);
     return out;

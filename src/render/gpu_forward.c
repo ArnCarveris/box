@@ -691,8 +691,6 @@ WGPURenderPipeline box_gpu_terrain_bake_pipeline(
         goto done;
     }
 
-    WGPUVertexBufferLayout buffers[3];
-    box_gpu_mesh_vertex_layout(buffers);
     WGPUColorTargetState targets[BOX_GPU_TERRAIN_BAKE_LAYERS];
     for (i = 0; i < BOX_GPU_TERRAIN_BAKE_LAYERS; i ++) {
         targets[i] = (WGPUColorTargetState){
@@ -710,9 +708,7 @@ WGPURenderPipeline box_gpu_terrain_bake_pipeline(
     WGPURenderPipelineDescriptor desc = {
         .vertex = {
             .module = shader,
-            .entryPoint = { .data = "vs_terrain_bake", .length = WGPU_STRLEN },
-            .bufferCount = 2,
-            .buffers = buffers
+            .entryPoint = { .data = "vs_terrain_bake", .length = WGPU_STRLEN }
         },
         .primitive = {
             .topology = WGPUPrimitiveTopology_TriangleList,
