@@ -1761,6 +1761,34 @@ void Pcg_local_link_pairing(void) {
     ecs_fini(world);
 }
 
+void Pcg_link_parent_move(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, "link_parent",
+        "using box.world\nusing box.transform\n"
+        "Port {}\ntemplate Cable : pcg.Span {}\n"
+        "pcg.Rule Lines { pcg.Link: {kind: Port, length: {0,5}, facing: 0.8, emit: Cable} }\n"
+        "area { pcg.Area: {rule: Lines}\n"
+        " a { Position: {0,2,0}; pcg.SocketFrame: {kind: Port} }\n"
+        " branch { Position: {0,0,0}\n"
+        "  b { Position: {0,2,3}; Rotation: {0,3.14159265,0}; pcg.SocketFrame: {kind: Port} }\n"
+        " }\n}", NULL), 0);
+    ecs_entity_t type = ecs_lookup(world, "Cable");
+    ecs_entity_t parent = ecs_lookup(world, "area.branch");
+    const float offsets[] = {0, 1, 4, -1};
+    for (int i = 0; i < 4; i ++) {
+        ecs_set(world, parent, Position, {0,0,offsets[i]});
+        ecs_progress(world, 0);
+        float length = 3 + offsets[i];
+        test_int(ecs_count_id(world, type), length <= 5 ? 1 : 0);
+        if (length <= 5) {
+            ecs_entity_t cable = pcg_first_instance(world, "Cable");
+            test_flt(((const PcgSpan*)ecs_get_id(world, cable, type))->length, length);
+        }
+    }
+    ecs_fini(world);
+}
+
 void Pcg_incremental_claim_equivalence(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);

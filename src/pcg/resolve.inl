@@ -318,6 +318,7 @@ static void pcg_attachments(ecs_world_t *w, pcg_changes_t *changes)
 static void pcg_resolve(ecs_world_t *w, pcg_changes_t *changes)
 {
     ecs_vec_clear(&changes->next_links);
+    ecs_vec_clear(&changes->next_ports);
     ecs_map_clear(&changes->kept_links);
     pcg_runs(w, changes);
     pcg_invalidate_shapes(w, changes);
@@ -338,6 +339,9 @@ static void pcg_resolve(ecs_world_t *w, pcg_changes_t *changes)
         ecs_vec_fini_t(NULL, &rules, ecs_entity_t);
     }
     ecs_vec_fini_t(NULL, &areas, ecs_entity_t);
+    ecs_vec_t ports = changes->ports;
+    changes->ports = changes->next_ports;
+    changes->next_ports = ports;
     ecs_vec_t links = changes->links;
     changes->links = changes->next_links;
     changes->next_links = links;

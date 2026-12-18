@@ -87,7 +87,9 @@ static void pcg_link(
     int n = 0;
     ecs_map_t indices;
     ecs_map_init(&indices, NULL);
-    pcg_port_t *ports = ecs_os_calloc_n(pcg_port_t, ecs_vec_count(sockets) + 1);
+    int first = ecs_vec_count(&changes->next_ports);
+    pcg_port_t *ports = ecs_vec_grow_t(NULL, &changes->next_ports, pcg_port_t,
+        ecs_vec_count(sockets));
     ecs_vec_t pairs, bounds;
     ecs_vec_init_t(NULL, &pairs, pcg_pair_t, 0);
     ecs_vec_init_t(NULL, &bounds, pcg_shape_t, 0);
@@ -97,12 +99,15 @@ static void pcg_link(
     const pcg_socket_t *v = ecs_vec_first(sockets);
     for (int i = 0; i < ecs_vec_count(sockets); i++) {
         ecs_entity_t e = v[i].entity;
-        pcg_pose_t p = pcg_pose(w, e);
-        float half = v[i].frame.width / 2;
         uint64_t key = box_pcg_hash(rule, root, e);
+        const ecs_map_val_t *prev = ecs_map_get(&changes->sockets, key);
+        const pcg_port_t *cached = prev && *prev && *prev <= (uint64_t)ecs_vec_count(&changes->ports)
+            ? ecs_vec_get_t(&changes->ports, pcg_port_t, (int32_t)*prev - 1) : NULL;
+        bool moved = !cached || cached->e != e || pcg_dirty(changes, e);
+        pcg_pose_t p = moved ? pcg_pose(w, e) : cached->pose;
+        float half = v[i].frame.width / 2;
         float reach = link->length.max > 0 ? link->length.max + half + 0.06f : FLT_MAX;
-        bool dirty = pcg_dirty(changes, e) || !ecs_map_get(&changes->sockets, key) ||
-            pcg_affected(changes, p, reach, link->avoid, 4);
+        bool dirty = moved || pcg_affected(changes, p, reach, link->avoid, 4);
         if (dirty && half > 0) {
             pcg_pose_t left = pcg_transform(p, (pcg_pose_t){ .x = -half });
             pcg_pose_t right = pcg_transform(p, (pcg_pose_t){ .x = half });
@@ -114,10 +119,12 @@ static void pcg_link(
         if (dirty) {
             *ecs_map_ensure(&changes->renewed, e) |= PcgRenewLink;
         }
-        ecs_map_ensure(&changes->next_sockets, key);
+        *ecs_map_ensure(&changes->next_sockets, key) = (uint64_t)(first + n + 1);
         ecs_map_insert(&indices, e, n);
-        ports[n++] = (pcg_port_t){ e, pcg_port_host(w, e), p, false, dirty };
+        ecs_entity_t host = moved ? pcg_port_host(w, e) : cached->host;
+        ports[n++] = (pcg_port_t){ e, host, p, false, dirty };
     }
+    ecs_vec_set_count_t(NULL, &changes->next_ports, pcg_port_t, first + n);
     const pcg_connection_t *old = ecs_vec_first(&changes->links);
     for (int k = 0; k < ecs_vec_count(&changes->links); k++) {
         const pcg_connection_t *pair = old + k;
@@ -221,7 +228,6 @@ static void pcg_link(
     }
     ecs_vec_fini_t(NULL, &bounds, pcg_shape_t);
     ecs_vec_fini_t(NULL, &pairs, pcg_pair_t);
-    ecs_os_free(ports);
 }
 
 static void pcg_socket_collect(const ecs_world_t *w, ecs_entity_t root, ecs_map_t *groups,

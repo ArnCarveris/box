@@ -156,6 +156,8 @@ static void pcg_changes_free(void *ctx)
     ecs_map_fini(&s->geometry);
     ecs_map_fini(&s->visibility);
     ecs_map_fini(&s->blocked);
+    ecs_vec_fini_t(NULL, &s->ports, pcg_port_t);
+    ecs_vec_fini_t(NULL, &s->next_ports, pcg_port_t);
     ecs_map_fini(&s->kept_links);
     ecs_vec_fini_t(NULL, &s->links, pcg_connection_t);
     ecs_vec_fini_t(NULL, &s->next_links, pcg_connection_t);
@@ -180,6 +182,8 @@ static pcg_changes_t *pcg_changes_init(ecs_world_t *w)
     ecs_map_init(&s->geometry, NULL);
     ecs_map_init(&s->visibility, NULL);
     ecs_map_init(&s->blocked, NULL);
+    ecs_vec_init_t(NULL, &s->ports, pcg_port_t, 0);
+    ecs_vec_init_t(NULL, &s->next_ports, pcg_port_t, 0);
     ecs_map_init(&s->kept_links, NULL);
     ecs_vec_init_t(NULL, &s->links, pcg_connection_t, 0);
     ecs_vec_init_t(NULL, &s->next_links, pcg_connection_t, 0);

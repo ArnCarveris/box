@@ -12,7 +12,7 @@ typedef struct pcg_changes_t {
     ecs_map_t watched, parents, pending, active, sockets, next_sockets;
     ecs_map_t kinds, claims, renewed, blocked, visibility, geometry;
     ecs_vec_t impacts;
-    ecs_vec_t links, next_links;
+    ecs_vec_t links, next_links, ports, next_ports;
     ecs_map_t kept_links;
     box_bvh_t occupied;
     int claim_count;
