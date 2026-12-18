@@ -245,7 +245,7 @@ static void box_world_pcg_register(
         .water = {0, -1} });
     box_owned_hooks(world, PcgExclude, BOX_OWNED_VEC_OF(PcgExclude, skip, ecs_string_t),
         BOX_OWNED_VEC(PcgExclude, keep, ecs_entity_t));
-    box_types_default(world, PcgArea, { .chunk = 64 });
+    box_types_default(world, PcgArea, {0});
 }
 
 void BoxWorldImport(

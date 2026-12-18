@@ -25,6 +25,8 @@
                     "same_seed_same_ids",
                     "same_ids_by_name",
                     "neighbors_join_without_doubles",
+                    "dense_scatter_chunks",
+                    "scatter_script_defaults",
                     "grid_cells_join_without_doubles",
                     "edit_changes_only_affected",
                     "resize_keeps_inner_instances",

@@ -58,6 +58,7 @@ static void box_pcg_chunk_dirty(
 }
 
 #include "chunk_records.inl"
+#include "chunk_spacing.inl"
 
 /** Get a chunk of an area, made when missing.
  *
@@ -432,7 +433,7 @@ static void box_pcg_area_extent(
     box_pcg_area_t *a)
 {
     const ChunkGrid *grid = ecs_get(world, e, ChunkGrid);
-    double size = config->chunk > 0 && isfinite(config->chunk) ? (double)config->chunk : 64.0;
+    double size = box_pcg_chunk_spacing(config, a);
     a->size[0] = a->size[1] = size;
     if (grid && grid->cell_size[0] > 0 && grid->cell_size[2] > 0) {
         a->size[0] = (double)grid->cell_size[0];

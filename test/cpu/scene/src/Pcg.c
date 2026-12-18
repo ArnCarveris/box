@@ -2206,3 +2206,73 @@ void Pcg_socket_groups(void) {
     test_int(ecs_count_id(world, bracket), 2);
     ecs_fini(world);
 }
+
+void Pcg_dense_scatter_chunks(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    char *path = box_app_locate("test/assets/world/pcg.flecs");
+    test_assert(path != NULL);
+    test_int(ecs_script_run_file(world, path), 0);
+    ecs_os_free(path);
+    ecs_entity_t rule = ecs_lookup(world, "Forest");
+    ecs_entity_t scatter = ecs_lookup(world, "Forest.trees");
+    PcgScatter *s = ecs_get_mut(world, scatter, PcgScatter);
+    s->density = 50;
+    s->mode = ScatterRandom;
+    s->spacing = 0;
+    ecs_modified(world, scatter, PcgScatter);
+    ecs_entity_t areas[2];
+    for (int k = 0; k < 2; k ++) {
+        areas[k] = ecs_new(world);
+        ecs_set(world, areas[k], Position, {0, 0, 0});
+        ecs_set(world, areas[k], Rectangle, {{56, 48}});
+        ecs_set(world, areas[k], PcgArea, {.rule = rule, .seed = 19, .chunk = k ? 64 : 0});
+    }
+    ecs_progress(world, 0);
+    for (int k = 0; k < 2; k ++) {
+        const PcgStatus *regular = ecs_get(world, areas[1], PcgStatus);
+        const PcgStatus *auto_size = ecs_get(world, areas[0], PcgStatus);
+        test_int(regular->chunks, 4);
+        test_assert(regular->instances > 1000);
+        test_int(auto_size->instances, regular->instances);
+        test_int(auto_size->candidates, regular->candidates);
+        test_bool(auto_size->chunks > 4, k == 0);
+        ecs_iter_t it = ecs_children(world, areas[1]);
+        while (ecs_children_next(&it)) {
+            for (int i = 0; i < it.count; i ++) {
+                uint64_t id = box_pcg_instance_id(world, it.entities[i]);
+                test_assert(id != 0);
+                test_assert(box_pcg_instance(world, areas[0], id) != 0);
+            }
+        }
+        if (!k) {
+            for (int i = 0; i < 2; i ++) {
+                ecs_set(world, areas[i], PcgArea, {.rule = rule, .seed = 20, .chunk = 64});
+            }
+            ecs_progress(world, 0);
+        }
+    }
+    ecs_fini(world);
+}
+
+void Pcg_scatter_script_defaults(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    const char *script =
+        "using box.world\n"
+        "using box.terrain\n"
+        "prefab Rock {}\n"
+        "Rocks { pcg.Rule; pcg.Scatter: {density: 100, mode: ScatterRandom, emit: Rock} }\n"
+        "field { Rectangle: {size: {36, 36}}; pcg.Area: {rule: Rocks} }\n"
+        "fixed { Rectangle: {size: {36, 36}}; pcg.Area: {rule: Rocks, chunk: 64} }\n";
+    test_int(ecs_script_run(world, "areas", script, NULL), 0);
+    ecs_progress(world, 0);
+    const PcgStatus *field = ecs_get(world, ecs_lookup(world, "field"), PcgStatus);
+    const PcgStatus *fixed = ecs_get(world, ecs_lookup(world, "fixed"), PcgStatus);
+    test_assert(field && fixed);
+    test_int(fixed->chunks, 4);
+    test_assert(field->chunks > fixed->chunks);
+    test_assert(field->instances > 0);
+    test_int(field->instances, fixed->instances);
+    ecs_fini(world);
+}
