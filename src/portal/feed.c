@@ -8,9 +8,7 @@
 #include "portal.h"
 
 ECS_TAG_DECLARE(PortalFeedEye);
-
-/** Tallest feed in pixels: a taller window renders its feeds at this height */
-#define BOX_PORTAL_FEED_HEIGHT (1024.0f)
+ECS_COMPONENT_DECLARE(PortalFeedClip);
 
 /** The entities of the feed of a warp end */
 typedef struct box_portal_feed_t {
@@ -158,8 +156,8 @@ static void box_portal_feed_screen(
     }
 }
 
-/** Size the Surface of a feed to the aspect of the window view, at most BOX_PORTAL_FEED_HEIGHT
- * tall, and pause it while the warp is shut. Written only when it changes, as a change of the
+/** Size the Surface of a feed to the window view, so the screen shows one texel per pixel, and
+ * pause it while the warp is shut. Written only when it changes, as a change of the
  * Surface makes its target again.
  *
  * @param world The world
@@ -175,7 +173,7 @@ static void box_portal_feed_surface(
 {
     const Surface *was = ecs_get(world, feed->surface, Surface);
     const SurfaceSchedule *schedule = ecs_get(world, feed->surface, SurfaceSchedule);
-    int32_t height = (int32_t)glm_min(viewer->height, BOX_PORTAL_FEED_HEIGHT);
+    int32_t height = (int32_t)viewer->height;
     int32_t width = (int32_t)roundf((float)height * viewer->aspect);
     bool paused = p->open <= BOX_PORTAL_SHUT;
 
@@ -202,8 +200,8 @@ static void box_portal_feed_surface(
 /** Place the camera of a feed where the warp takes the camera of the window view, in the space
  * the warp leads to, with its field of view.
  *
- * Its near plane moves out to the nearest corner of the far end, which cuts most of what stands
- * behind that end and keeps the projection of x and y.
+ * It clips at the far end (PortalFeedClip), so nothing that stands between it and that end
+ * shows; the render makes the plane its oblique near plane.
  *
  * @param world The world
  * @param index The index
@@ -222,26 +220,17 @@ static void box_portal_feed_camera(
         p->link);
     ecs_entity_t space = ecs_vec_get_t(&index->space->spaces, box_space_t, far->front)->entity;
     const Camera *was = ecs_get(world, camera, Camera);
+    const PortalFeedClip *clipped = ecs_get(world, camera, PortalFeedClip);
     Camera lens = viewer->camera;
     WorldTransform t = {0};
-    float nearest = FLT_MAX;
-    vec3 eye, forward, offset;
+    PortalFeedClip clip = {0};
     int32_t i;
 
     box_portal_warp_point(&p->warp, viewer->transform.position, t.position);
     for (i = 0; i < 3; i ++) {
         box_portal_warp_vector(&p->warp, viewer->transform.basis[i], t.basis[i]);
-        eye[i] = (float)t.position[i];
     }
 
-    glm_vec3_normalize_to(t.basis[2], forward);
-    glm_vec3_negate(forward);
-    for (i = 0; i < 4; i ++) {
-        glm_vec3_sub(ECS_CONST_CAST(float*, far->verts[i]), eye, offset);
-        nearest = glm_min(nearest, glm_vec3_dot(offset, forward));
-    }
-
-    lens.near_ = glm_max(lens.near_, nearest);
     lens.aspect_ratio = 0;
     ecs_set_ptr(world, camera, WorldTransform, &t);
 
@@ -249,6 +238,14 @@ static void box_portal_feed_camera(
         was->aspect_ratio != 0)
     {
         ecs_set_ptr(world, camera, Camera, &lens);
+    }
+
+    if (!box_portal_warp_clip(far, t.position, clip.plane)) {
+        if (clipped) {
+            ecs_remove(world, camera, PortalFeedClip);
+        }
+    } else if (!clipped || memcmp(clipped, &clip, sizeof(PortalFeedClip))) {
+        ecs_set_ptr(world, camera, PortalFeedClip, &clip);
     }
 
     if (space && !ecs_has_pair(world, camera, InSpace, space)) {
@@ -305,6 +302,7 @@ void box_portal_feeds_import(
     ecs_world_t *world)
 {
     ECS_TAG_DEFINE(world, PortalFeedEye);
+    ECS_COMPONENT_DEFINE(world, PortalFeedClip);
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "WarpFeeds" }),

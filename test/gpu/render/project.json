@@ -1922,7 +1922,8 @@
                 "id": "WarpFeed",
                 "testcases": [
                     "shows_far_space",
-                    "nested_shows_fill"
+                    "nested_shows_fill",
+                    "cut_at_far_end"
                 ]
             },
             {

@@ -94,6 +94,34 @@ done:
     return result;
 }
 
+bool box_render_view_near_clip(
+    const box_render_view_t *v,
+    mat4 proj,
+    mat4 out)
+{
+    vec4 clip = {0};
+    bool result = false;
+    int32_t i, j;
+
+    glm_mat4_copy(proj, out);
+
+    if (!glm_vec4_dot(ECS_CONST_CAST(float*, v->near_clip),
+        ECS_CONST_CAST(float*, v->near_clip)))
+    {
+        goto done;
+    }
+
+    for (j = 0; j < 4; j ++) {
+        for (i = 0; i < 4; i ++) {
+            clip[j] += v->camera_transform[j][i] * v->near_clip[i];
+        }
+    }
+
+    result = box_render_planar_oblique(proj, clip, out);
+done:
+    return result;
+}
+
 /** Check whether an unbounded plane crosses the frustum of a perspective camera that is on its
  * front side: whether a corner ray of the frustum reaches the back side before the far plane.
  *

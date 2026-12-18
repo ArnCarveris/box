@@ -263,6 +263,15 @@
                 ]
             },
             {
+                "id": "WarpClip",
+                "testcases": [
+                    "plane_keeps_far_space",
+                    "eye_in_far_space",
+                    "oblique_cuts_at_far_end",
+                    "no_plane_keeps_projection"
+                ]
+            },
+            {
                 "id": "PortalStream",
                 "testcases": [
                     "status_sequence",

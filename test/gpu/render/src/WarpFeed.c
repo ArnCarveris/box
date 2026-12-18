@@ -119,16 +119,37 @@ static const char *warp_nested_scene =
     "  }\n"
     "}\n";
 
-/** Create a headless world with a scene, a camera in a at z 8 that looks along -z and a view
- * of it that renders into an image file of the temporary folder.
+/** The scene of warp_scene with a magenta pane in b just in front of gb, on the side of the feed
+ * camera: between that camera and the far end, so the feed must not show it.
+ *
+ *   z  5  |   =gb=    |
+ *   z  5.3|   ####    |   (the pane, 2.4 wide)
+ *   z 11        o         (the feed camera)
+ */
+static const char *warp_pane =
+    "using box.transform\n"
+    "using box.geometry\n"
+    "using box.space\n"
+    "using box.material\n"
+    "rooms {\n"
+    "  pane {\n"
+    "    Position: {100, 1.2, 5.3}; Box: {2.4, 2.8, 0.1}; Rgb: {255, 0, 255}\n"
+    "    Emissive: {strength: 1, color: {255, 0, 255}}; (InSpace, rooms.b)\n"
+    "  }\n"
+    "}\n";
+
+/** Create a headless world with a scene, a camera in a at z 8 that looks along -z, turned by a
+ * yaw, and a view of it that renders into an image file of the temporary folder.
  *
  * @param scene Script of the scene
  * @param file Image file
+ * @param yaw Turn of the camera about the vertical axis, in radians
  * @return The world
  */
-static ecs_world_t* warp_world(
+static ecs_world_t* warp_world_turned(
     const char *scene,
-    const char *file)
+    const char *file,
+    float yaw)
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
@@ -141,6 +162,7 @@ static ecs_world_t* warp_world(
 
     ecs_entity_t c = ecs_new(world);
     ecs_set(world, c, Position, {0, 1.2f, 8});
+    ecs_set(world, c, Rotation, {0, yaw, 0});
     ecs_add_pair(world, c, InSpace, ecs_lookup(world, "rooms.a"));
     ecs_set(world, c, Camera, {.fov = 40, .near_ = 0.05f, .far_ = 300});
 
@@ -159,6 +181,20 @@ static ecs_world_t* warp_world(
         .write_to_file = ECS_CONST_CAST(char*, file), .resolution_scale = 1});
 
     return world;
+}
+
+/** Create a headless world with a scene and a camera in a at z 8 that looks along -z, as
+ * warp_world_turned does without a turn.
+ *
+ * @param scene Script of the scene
+ * @param file Image file
+ * @return The world
+ */
+static ecs_world_t* warp_world(
+    const char *scene,
+    const char *file)
+{
+    return warp_world_turned(scene, file, 0);
 }
 
 /** Render WARP_SETTLE frames, the last into the image file, and load it.
@@ -219,6 +255,27 @@ void WarpFeed_nested_shows_fill(void) {
     test_assert(middle[0] >= 192 && middle[1] >= 192 && middle[2] >= 192);
     test_assert(side[1] >= 32 && side[1] > 2 * side[0] && side[1] > 2 * side[2]);
 
+    stbi_image_free(image);
+    ecs_fini(world);
+}
+
+void WarpFeed_cut_at_far_end(void) {
+    // portals/warp_feed
+    /* The camera is turned, so gb is not face on in the feed and its corners lie at different
+     * depths: a near plane at the nearest corner let half of the pane show. The feed clips at
+     * gb itself, so no pixel of the middle row is magenta, and the green of b shows. */
+    ecs_world_t *world = warp_world_turned(warp_scene, "warp_cut.png", glm_rad(20));
+    test_int(ecs_script_run(world, "warp_pane", warp_pane, NULL), 0);
+    unsigned char *image = warp_frame(world, "warp_cut.png");
+    int32_t x, magenta = 0, green = 0;
+    for (x = 0; x < WARP_WIDTH; x ++) {
+        const unsigned char *pixel = &image[((WARP_HEIGHT / 2) * WARP_WIDTH + x) * 4];
+        magenta += pixel[0] >= 64 && pixel[2] >= 64;
+        green += pixel[1] >= 64 && pixel[1] > 2 * pixel[0];
+    }
+
+    test_int(magenta, 0);
+    test_assert(green > 0);
     stbi_image_free(image);
     ecs_fini(world);
 }

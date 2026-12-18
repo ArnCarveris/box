@@ -79,6 +79,30 @@ float box_portal_warp_yaw(
     return atan2f(warp->rotation[2][0], warp->rotation[0][0]);
 }
 
+bool box_portal_warp_clip(
+    const box_portal_portal_t *far,
+    const dvec3 eye,
+    double out[4])
+{
+    double side = 0;
+    int32_t i;
+
+    out[3] = 0;
+
+    for (i = 0; i < 3; i ++) {
+        out[i] = -(double)far->normal[i];
+        out[3] += (double)far->normal[i] * far->origin[i];
+    }
+
+    for (i = 0; i < 3; i ++) {
+        side += out[i] * eye[i];
+    }
+
+    side += out[3];
+
+    return side < 0;
+}
+
 /** Get the f64 world position of the entity whose transform places a portal: itself or its
  * nearest ancestor with one, as box_portal_frame finds it.
  *

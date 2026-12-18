@@ -132,21 +132,31 @@ Each end gets a feed once a window view exists (the first view that clears of a 
 texture): a child `warp_screen`, a quad on the opening facing out of its front, and a child
 `warp_feed`, a `Surface` with a `texture`, a `view` and a `camera`. Every frame (`WarpFeeds`,
 PreStore) the camera stands at `T` times the camera of the window view, in the space the warp leads
-to, with its field of view; its near plane moves out to the nearest corner of the far end, which
-cuts most of what stands between it and that end. The camera carries `PortalFeedEye`: the traversal
-and the light walk start in its space although its eye stands outside it. The feed is sized to the
-window view's aspect, at most 1024 pixels tall, renders while its screen is seen and pauses while
-the warp is shut. The screen shows the texture in its emissive slot with `MappingScreen`: its
+to, with its field of view. The camera carries `PortalFeedEye`: the traversal and the light walk
+start in its space although its eye stands outside it. The feed is the size of the window view, so
+the screen shows one texel per pixel, renders while its screen is seen and pauses while the warp is
+shut. The screen shows the texture in its emissive slot with `MappingScreen`: its
 texture coordinates are the position of the fragment on the window, so it lines up with the window
 from any angle.
+
+### Seamless
+
+The feed camera stands behind the far end, outside the space it looks into, so it clips at that
+end: it carries `PortalFeedClip`, the plane of the far end keeping the space the warp leads to,
+and the render makes the plane the oblique near plane of its view (`box_render_view_near_clip`,
+the projection planar reflections use). Nothing between the camera and the far end shows, at any
+angle; the cull of the view uses the same projection, so its depth pyramid and its frustum agree
+with what it draws. When the eye stands on the far end's own side (the window camera behind the
+near end), the plane is dropped and the feed keeps its plain near plane.
 
 ### Limits
 
 - One recursion level: in any view that renders into a texture a `MappingScreen` quad shows a flat
   fill (its emissive color), so a warp seen through a warp, or in a CCTV feed, is a white pane.
-- The feed camera stands behind the far end: what stands between it and that end shows unless
-  it faces away (one sided walls) or is nearer than the nearest corner of the end. Phase 5 cuts it
-  with an oblique near plane and draws the warp seamlessly through the stencil.
+- The warp is drawn through a texture the size of the window, not as its own pass inside the
+  stencil marks of the view: a feed renders the far space once more per seen end, a view other
+  than the window view (or a HiDPI window, whose points are fewer than its pixels) sees it
+  resampled, and effects of the window view (bloom, temporal) do not run in the feed.
 - The feed follows one viewer, the window view; other views see the same picture.
 - The feed is stored as an 8 bit sRGB image without tone mapping, so light above 1 clips.
 - Crossing turns only the yaw of `Rotation`: a tilted warp gives a walker no roll.

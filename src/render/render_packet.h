@@ -821,6 +821,9 @@ typedef struct box_render_view_t {
                                  *   non negative side of, all zero for none: the opening
                                  *   between an indoor space and the outdoors the eye stands
                                  *   in, facing the outdoors */
+    vec4 near_clip;             /**< Plane relative to the render origin it draws only the non
+                                 *   negative side of, as its oblique near plane, all zero for
+                                 *   none: the far end of the warp of a feed camera */
     bool sealed;                /**< Its portals are frozen and cull, and the camera they froze
                                  *   from saw no outdoors: it draws nothing only seen there */
     uint32_t stencil_clear;     /**< Stencil value its passes clear to: the region of the space

@@ -261,6 +261,42 @@ done:
     return;
 }
 
+/** Set the near clip of a view from the PortalFeedClip of its camera, relative to the render
+ * origin.
+ *
+ * @param world The world
+ * @param p The packet
+ * @param v The view
+ */
+static void box_render_portals_near_clip(
+    ecs_world_t *world,
+    const box_render_packet_t *p,
+    box_render_view_t *v)
+{
+    const PortalFeedClip *clip = v->camera && ecs_is_alive(world, v->camera)
+        ? ecs_get(world, v->camera, PortalFeedClip)
+        : NULL;
+    double offset = 0;
+    int32_t i;
+
+    glm_vec4_zero(v->near_clip);
+
+    if (!clip) {
+        goto done;
+    }
+
+    offset = clip->plane[3];
+
+    for (i = 0; i < 3; i ++) {
+        v->near_clip[i] = (float)clip->plane[i];
+        offset += clip->plane[i] * p->origin[i];
+    }
+
+    v->near_clip[3] = (float)offset;
+done:
+    return;
+}
+
 void box_render_portals(
     ecs_world_t *world,
     ecs_world_t *stage,
@@ -292,6 +328,7 @@ void box_render_portals(
         v->sealed = false;
         v->portal_debug_count = 0;
         v->portal_pose_count = 0;
+        box_render_portals_near_clip(world, p, v);
         if (!view || c->ortho || !box_space_index_has(index->space, v->scene) ||
             !box_render_portals_wanted(view))
         {

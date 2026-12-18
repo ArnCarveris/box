@@ -697,6 +697,28 @@ ecs_entity_t box_portal_window_view(
  * feed, which stands behind the far end, outside the space it looks into */
 extern ECS_TAG_DECLARE(PortalFeedEye);
 
+/** The plane a camera draws only the non negative side of, in f64 world space: the far end of
+ * the warp of a feed, so what stands between the feed camera and that end does not show. The
+ * render makes it the oblique near plane of the views of the camera */
+typedef struct PortalFeedClip {
+    double plane[4];        /**< Normal and offset: normal . p + offset is 0 on the plane */
+} PortalFeedClip;
+
+extern ECS_COMPONENT_DECLARE(PortalFeedClip);
+
+/** Get the plane a feed of a warp clips at: the far end, keeping the space the warp leads to.
+ *
+ * @param far The far end of the warp
+ * @param eye World position of the feed camera
+ * @param out Receives the plane, normal . p + offset non negative in that space
+ * @return Whether the eye stands on the other side of the far end, as it does when the viewer
+ * stands in front of the near end; when not, the plane would cut away what the feed shows
+ */
+bool box_portal_warp_clip(
+    const box_portal_portal_t *far,
+    const dvec3 eye,
+    double out[4]);
+
 /** Register the system that gives each end of a warp its feed, once a window view exists.
  *
  * A screen on the portal (warp_screen) shows, with MappingScreen, the texture of a Surface
