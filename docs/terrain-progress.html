@@ -1,0 +1,855 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Box terrain and rendering changes, nine medieval editor replays, frame timings at 3840 × 2160 and remaining visual issues.">
+<title>Terrain editing at 4K · Box engineering report</title>
+<style>
+:root{
+  --paper:#f8f9f4;
+  --ink:#172f2a;
+  --muted:#506660;
+  --line:#ccd9d1;
+  --wash:#e8efe6;
+  --pine:#10392f;
+  --green:#10604b;
+  --lime:#d6f59e;
+  --rust:#9b3b19;
+  --serif:Georgia,"Times New Roman",serif;
+  --mono:ui-monospace,"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+html{scroll-padding-top:1rem}
+body{
+  margin:0;
+  background:var(--paper);
+  color:var(--ink);
+  font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+h1,h2,h3,p,figure,ul,dl,dd{margin:0}
+h1,h2{font:400 3rem/1.07 var(--serif);letter-spacing:-.036em;text-wrap:balance}
+h2{font-size:clamp(2.2rem,3.6vw,3.25rem);margin-bottom:1.1rem}
+h3{font-size:1.14rem;line-height:1.28;letter-spacing:-.022em}
+p+p{margin-top:.85rem}
+a{color:var(--green);text-underline-offset:.2em;text-decoration-color:#73a194}
+a:hover,a:focus-visible{color:var(--rust);text-decoration-color:currentColor}
+:focus-visible{outline:3px solid #cb692e;outline-offset:4px}
+code,.mono{font:.88em/1.4 var(--mono);letter-spacing:0}
+code{overflow-wrap:anywhere}
+img{display:block;width:100%;height:auto}
+strong,b{font-weight:600}
+.skip{position:absolute;top:-6rem;left:1rem;background:var(--paper);padding:.75rem;z-index:1}
+.skip:focus{top:.8rem}
+.wrap{max-width:1320px;padding-inline:5%;margin-inline:auto}
+.kicker,.brand,.scene-id,th[scope=col],.label{
+  font:600 .75rem/1.44 var(--mono);
+  text-transform:uppercase;
+  letter-spacing:.07em;
+}
+.kicker{color:var(--rust);margin-bottom:.95rem}
+.lede{font-size:1.09rem;line-height:1.55;color:#354f47;max-width:79ch}
+.note,figcaption,caption{font-size:.87rem;color:var(--muted);line-height:1.5}
+.note{margin-top:1rem}
+.mast{color:#f4f9ed;background:var(--pine)}
+.nav,.brand,.links{display:flex;align-items:center}
+.nav{justify-content:space-between;gap:1rem;padding:1.15rem 0;border-bottom:1px solid #477063}
+.brand{white-space:nowrap;flex-shrink:0;gap:.65rem;font-size:.91rem;letter-spacing:.065em}
+.brand svg{width:30px;height:32px}
+.links{gap:1.45rem;flex:1;justify-content:flex-end;flex-wrap:wrap}
+.mast a{color:inherit;text-decoration:none}
+.mast a:hover,.mast a:focus-visible{color:var(--lime)}
+.links a{white-space:nowrap;font-size:.92rem;font-weight:500}
+.cover{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.43fr);gap:5%;align-items:center;padding:3.25rem 0 2.75rem}
+.cover .kicker{color:var(--lime)}
+h1{font-size:clamp(3.25rem,5.9vw,5.4rem);line-height:1.01;letter-spacing:-.046em;margin:.35rem 0 1.3rem}
+.cover .lede{color:#e0ece5;font-size:1.14rem}
+.cover strong{color:white}
+.shot{display:block;position:relative;text-decoration:none;cursor:zoom-in;background:var(--wash)}
+.shot img{aspect-ratio:16/9}
+.shot::after{content:"↗";position:absolute;right:.55rem;bottom:.55rem;font:1.2rem/1.75rem Arial,sans-serif;text-align:center;width:1.75rem;background:#102f29db;color:#fff;border:1px solid #ffffff60}
+.shot:hover::after,.shot:focus-visible::after{background:var(--lime);color:var(--pine)}
+figcaption{margin-top:.6rem}
+.cover figcaption{display:flex;gap:.5rem 1rem;flex-wrap:wrap;justify-content:space-between;color:#d1e0d6}
+.summary{display:grid;grid-template-columns:1fr 1.16fr 1.08fr 1fr;padding:1.65rem 0 2rem;border-top:1px solid #477063}
+.summary>dl{padding-inline:1.85rem;border-left:1px solid #477063}
+.summary>dl:first-child{border:0;padding-left:0}
+.summary>dl:last-child{padding-right:0}
+.summary dt{color:var(--lime);font:400 2.3rem/1.1 var(--serif);letter-spacing:-.025em}
+.summary dd{font-size:.91rem;color:#e0ece5;margin-top:.4rem}
+main>section{padding:4.25rem 0;border-bottom:1px solid var(--line)}
+main>section:last-child{border:0}
+.split,.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.36fr);gap:6%;align-items:start}
+.pair{grid-template-columns:repeat(2,minmax(0,1fr));gap:2rem}
+.space{margin-top:2rem}
+.label{color:var(--green)}
+.chart{margin-top:.25rem}
+.chart-title{display:flex;align-items:baseline;justify-content:space-between;gap:.5rem;border-bottom:1px solid var(--line);padding-bottom:.8rem}
+.chart-title h3,.chart-title .label{white-space:nowrap}
+.chart-title .label{color:var(--rust)}
+.stage{display:grid;grid-template-columns:10.5rem minmax(0,1fr) 3.2rem;align-items:center;gap:.95rem;padding:.68rem 0;border-bottom:1px solid var(--line)}
+.stage-name{font-size:.91rem;line-height:1.32;font-weight:600}
+.stage code{display:block;color:var(--muted);margin-top:.16rem}
+.track{position:relative;background:#e0e9de;height:.9rem}
+.track::before{content:"";display:block;width:var(--fraction);height:100%;background:#367962}
+.stage.baseline .track::before{background:#78938a}
+.stage.end .track::before{background:#0e4938}
+.track::after{content:"";position:absolute;left:11.857143%;top:-.33rem;bottom:-.33rem;border-left:2px solid var(--rust)}
+.stage b{text-align:right;font-size:1rem}
+.chart figcaption{margin-top:.9rem}
+.report-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2rem 1.6rem}
+.feature{border-top:2px solid #83a593;padding-top:1rem}
+.feature p,.scene p,.camera-strip article p,.examples p{font-size:.96rem;color:#38534b;margin-top:.55rem}
+.feature h3,.scene h3{font-size:1.18rem}
+.examples{border-top:1px solid var(--line);padding-top:1.7rem}
+.examples .note{font-size:.86rem;color:var(--muted)}
+.replay-grid{row-gap:2.5rem}
+.scene-id{color:var(--green);display:flex;gap:.5rem;justify-content:space-between;margin:1rem 0 .38rem}
+.scene-id span+span{font-weight:500;color:var(--muted);letter-spacing:.025em}
+.scene .script{display:inline-block;margin-top:.8rem;font:.82rem var(--mono)}
+.panel{background:var(--wash);padding:1.4rem 1.65rem}
+.panel h3{margin-bottom:.45rem}
+#motion span{display:inline-block;min-width:6.1rem;color:#40564b;font-size:.85em}
+.camera-strip article .note{color:var(--ink);margin-top:.75rem}
+#issues .measure{margin-top:0}
+#publication th{white-space:normal}
+#publication th,#publication td{padding:.68rem .55rem}
+.panel p{margin-top:.55rem;font-size:.95rem}
+.measure{overflow:auto;max-width:100%;margin:1.6rem 0 .4rem}
+table{border-collapse:collapse;line-height:1.4;width:100%;font-size:.93rem;white-space:nowrap}
+caption{white-space:normal;text-align:left;padding:0 0 .8rem}
+th,td{padding:.75rem .82rem;border-bottom:1px solid var(--line);text-align:right}
+th[scope=col]{font-size:.73rem;background:var(--wash);color:#2a5446;letter-spacing:.04em}
+th[scope=row],tr>:first-child,.left{text-align:left}
+th[scope=row]{font-weight:600}
+tbody tr:hover{background:#eff3eb}
+td.warn,.warn{font-weight:600;color:var(--rust)}
+td.ok{font-weight:600;color:var(--green)}
+td small{display:block;font-size:.78rem;color:var(--muted);font-weight:400}
+.flag{position:relative;text-align:right}
+.flag::before{content:"";display:inline-block;background:linear-gradient(to right,#ac532a var(--fraction),#e2e9de var(--fraction));width:4.75rem;height:.48rem;vertical-align:middle;margin-right:.65rem}
+.flag b{display:inline-block;min-width:3.1rem}
+.metric-note{display:flex;gap:1rem 2.2rem;flex-wrap:wrap;margin-top:1.2rem}
+.metric-note strong{color:var(--ink)}
+details{border-block:1px solid #a3b9ad;margin-top:1.6rem}
+summary{font-weight:600;color:var(--green);padding:1rem 0;cursor:pointer}
+summary:hover{color:var(--rust)}
+details[open]{padding-bottom:1.25rem}
+.detail .measure{margin-top:1rem}
+.detail table{font-size:.86rem}
+.detail th,.detail td{padding:.52rem .65rem}
+.detail caption{font-size:1.01rem;font-weight:600;color:var(--ink);padding-top:.45rem}
+.insight{margin-top:1.8rem;border-left:3px solid var(--rust);padding:.3rem 0 .3rem 1.15rem;max-width:91ch}
+.highlight{color:var(--rust)}
+.checks{list-style:none;padding:0}
+.checks li{border-top:1px solid var(--line);padding:1rem 0}
+.checks li:first-child{border:0;padding-top:0}
+.checks strong{display:block;color:var(--green);margin-bottom:.24rem}
+.footer{background:var(--pine);color:#f2f7ec}
+.footer .wrap{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem;padding-block:1.5rem;font-size:.9rem}
+.footer a{color:var(--lime)}
+@media screen and (max-width:1050px){
+  .links{gap:1.05rem}
+  .cover{gap:4%;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr)}
+  .cover .lede{font-size:1.04rem}
+  .summary>dl{padding-inline:1.2rem}
+  .summary dt{font-size:2rem}
+  .split{gap:4%;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}
+  .stage{grid-template-columns:9rem minmax(0,1fr) 3rem;gap:.5rem}
+  .stage-name{font-size:.85rem}
+  .report-grid{column-gap:1.2rem}
+  th,td{padding:.65rem .5rem}
+}
+@media screen and (max-width:850px){
+  .wrap{padding-inline:5.5%}
+  .nav{align-items:start;flex-direction:column}
+  .links{gap:.65rem 1.25rem;flex:auto;justify-content:flex-start}
+  .cover,.split{grid-template-columns:minmax(0,1fr);gap:1.7rem}
+  .cover{padding:2.65rem 0 2rem}
+  h1{font-size:clamp(3rem,8vw,4.1rem)}
+  .cover .lede{max-width:64ch}
+  .summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:1.4rem 0}
+  .summary>dl:nth-child(odd){padding-left:0;border:0}
+  .summary>dl:nth-child(even){padding-right:0}
+  main>section{padding-block:3.25rem}
+  .stage{grid-template-columns:10rem minmax(0,1fr) 3.2rem;gap:1rem}
+  .report-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pair{gap:1.4rem}
+  .measure{padding-bottom:.3rem}
+  #motion span{display:block;min-width:0}
+  .camera-strip{grid-template-columns:repeat(3,minmax(0,1fr))}
+  table{font-size:.86rem}
+}
+@media screen and (max-width:580px){
+  body{font-size:15.5px}
+  .nav{gap:.85rem}
+  .links{gap:.5rem 1.1rem}
+  .links a{font-size:.87rem}
+  .cover{padding:2.1rem 0 1.65rem}
+  h1{font-size:clamp(2.7rem,11vw,3.9rem)}
+  h2{font-size:2.17rem}
+  .lede,.cover .lede{font-size:1rem}
+  .cover figcaption{display:block;font-size:.8rem}
+  .cover figcaption span{display:block}
+  .summary dt{font-size:1.7rem}
+  .summary dd{font-size:.85rem}
+  .summary>dl{padding-inline:.88rem}
+  main>section{padding-block:2.7rem}
+  .report-grid,.pair{grid-template-columns:minmax(0,1fr);gap:1.6rem}
+  #motion th,#motion td{padding:.55rem .28rem}
+  #motion th{white-space:normal}
+  #motion th[scope=row]{min-width:5.1rem}
+  #motion td{font-size:.82rem}
+  .measure th[scope=row]{white-space:normal;min-width:6.4rem}
+  .replay-grid{row-gap:2.1rem}
+  .stage{grid-template-columns:7.4rem minmax(0,1fr) 2.85rem;gap:.55rem}
+  .stage b{font-size:.91rem}
+  .chart-title{flex-wrap:wrap}
+  .chart-title h3{font-size:1.05rem}
+  .panel{padding:1.1rem}
+  .measure{margin-top:1.1rem}
+  .measure th:first-child{position:sticky;left:0;background:var(--paper);z-index:1}
+  .measure thead th:first-child{background:var(--wash)}
+  .metric-note{gap:.6rem}
+  .space{margin-top:1.5rem}
+}
+@page{size:A4;margin:15mm 14mm}
+@media print{
+  body{font:10pt/1.4 Arial,sans-serif;background:#fff;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .wrap{padding:0;max-width:none}
+  .nav,.footer,.skip,details,.shot::after{display:none}
+  .mast{background:white;color:var(--ink)}
+  .cover{padding:0 0 12pt;gap:4%;grid-template-columns:1fr 1.22fr}
+  .cover .lede,.cover strong,.cover figcaption,.cover .kicker,.summary dt,.summary dd{color:var(--ink)}
+  h1{font-size:32pt;margin-bottom:8pt}
+  h2{font-size:22pt;margin-bottom:8pt}
+  h3,.feature h3,.scene h3{font-size:11pt}
+  p,.cover .lede,.lede,.summary dd,.scene p,.feature p,.panel p{font-size:9.5pt}
+  p+p{margin-top:6pt}
+  .kicker,.label,.scene-id,.scene .script,th[scope=col],.stage code{font-size:7.7pt}
+  .note,figcaption,caption,td small{font-size:8pt}
+  .summary{border-block:1px solid var(--line);padding:10pt 0;gap:8pt}
+  .summary>dl{padding-inline:6pt;border:0}
+  .summary dt{font-size:17pt}
+  .summary dd{font-size:8.5pt}
+  main>section{padding:14pt 0 0;border:0}
+  .split,.pair{gap:15pt}
+  .chart-title{padding:0 0 4pt}
+  .stage{grid-template-columns:92pt 1fr 26pt;gap:6pt;padding:5pt 0}
+  .stage-name,.stage b{font-size:8pt}
+  .report-grid{gap:12pt}
+  .feature{padding-top:5pt}
+  .scene-id{margin:5pt 0 2pt}
+  .scene .script{margin-top:4pt}
+  .panel,.insight{padding:8pt}
+  .space,.measure,.insight,.note{margin-top:9pt}
+  .measure{overflow:visible}
+  table{font-size:8.4pt}
+  th,td{padding:5pt}
+  .flag::before{width:27pt;margin-right:3pt}
+  .flag b{min-width:22pt}
+  main>section:not(:first-child){break-before:page;padding-top:0}
+  .examples{padding-top:8pt}
+  .examples p,.examples .note{font-size:8.7pt;line-height:1.3}
+  #scenes .scene p,#camera .camera-strip p{font-size:8.3pt;line-height:1.26}
+  #scenes .panel{display:none}
+  .replay-grid{row-gap:9pt}
+  .scene .script{font-size:7.3pt}
+  #motion th,#motion td{padding:3.5pt 5pt}
+  #motion span{min-width:40pt}
+  #publication th,#publication td{padding:5pt 3pt}
+  .camera-strip{gap:10pt}
+  .camera-strip figcaption{font-size:8pt}
+  .camera-strip article .note{margin-top:4pt}
+  #checks .split{grid-template-columns:1fr}
+  #checks li,#checks p{font-size:10.5pt}
+  #checks .note{font-size:9pt}
+  #checks .checks li{padding:11pt 0}
+  .shot,figure,.summary,table,tr,.feature,.scene,.checks li{break-inside:avoid}
+  .checks li{padding:6pt 0}
+  h2,h3{break-after:avoid}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#results">Skip to results</a>
+<header class="mast" id="top">
+  <div class="wrap">
+    <nav class="nav" aria-label="Report sections">
+      <a class="brand" href="#top">
+        <svg viewBox="0 0 32 34" fill="none" aria-hidden="true">
+          <path d="m16 1 14 8-14 8L2 9Z" fill="#d6f59e"/>
+          <path d="M2 13 14.5 20.2V33L2 25.7Z" fill="#91c796"/>
+          <path d="M30 13 17.5 20.2V33L30 25.7Z" fill="#5ca587"/>
+        </svg>
+        Box / Engineering
+      </a>
+      <div class="links">
+        <a href="#results">Results</a>
+        <a href="#changes">Changes</a>
+        <a href="#scenes">Scenes</a>
+        <a href="#camera">Cameras</a>
+        <a href="#timings">Frame data</a>
+        <a href="#issues">Open issues</a>
+        <a href="#checks">Checks</a>
+      </div>
+    </nav>
+    <div class="cover">
+      <div>
+        <p class="kicker">Progress report · <time datetime="2026-12-17">17 December 2026</time></p>
+        <h1>Terrain editing at&nbsp;4K</h1>
+        <p class="lede">Box cut mean frame time for a river bend by <strong>65.9%</strong> on Apple M6. A later Apple M4 Max check found overruns in all nine replays, including during orbits, zooms and travel while editing.</p>
+      </div>
+      <figure>
+        <a class="shot" href="terrain-progress/life-1016.webp"><img src="terrain-progress/life-1016.webp" width="2048" height="1152" alt="Low, angled view of sunlit river bends beside the orange grove and soil patch."></a>
+        <figcaption><span>River and grove · Near orbit in the lifecycle replay</span><span>Apple M6 · Frame 1,016</span></figcaption>
+      </figure>
+    </div>
+    <div class="summary" role="group" aria-label="Apple M4 Max diagnostic at revision 9e1f68427">
+      <dl><dt>≤ 8.3 ms</dt><dd>Per frame for wall, main CPU, render CPU and GPU</dd></dl>
+      <dl><dt>23.1%</dt><dd>Share of 12,288 measured frames over a limit</dd></dl>
+      <dl><dt>74.58 ms</dt><dd>Peak wall interval in the interactions near orbit</dd></dl>
+      <dl><dt>0 of 9</dt><dd>Replays within budget on Apple M4 Max at <code>9e1f68427</code></dd></dl>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section id="results">
+    <div class="split">
+      <div>
+        <p class="kicker">01 / Measured results</p>
+        <h2>Moving one river bend</h2>
+        <p class="lede">Dragging a point reshapes the channel, moves the banks and changes the mix of grass and riverbed. Computing that mix used to take <strong>46.55 ms</strong> of GPU time per frame.</p>
+        <p>Box now considers the materials each tile needs and processes multiple tiles together. By <code>6b04f431c</code>, this work averaged <strong>0.24 ms</strong>. The peak number of measured passes fell from 259 to 56.</p>
+        <p>Mean wall time fell from <strong>66.58 to 22.73 ms</strong>. Even then, all 288 bend frames exceeded 8.3 ms. The worst took 28.31 ms.</p>
+      </div>
+      <figure class="chart">
+        <div class="chart-title">
+          <h3>M6 wall time · Mean</h3>
+          <span class="label">Line · 8.3 ms</span>
+        </div>
+        <div class="stage baseline">
+          <div class="stage-name">Original resolver<code>5e82cc5a7</code></div>
+          <div class="track" aria-hidden="true" style="--fraction:95.117%"></div>
+          <b>66.58</b>
+        </div>
+        <div class="stage">
+          <div class="stage-name">Local material IDs<code>857e02410</code></div>
+          <div class="track" aria-hidden="true" style="--fraction:65.241%"></div>
+          <b>45.67</b>
+        </div>
+        <div class="stage">
+          <div class="stage-name">Compute batches<code>a48b11a78</code></div>
+          <div class="track" aria-hidden="true" style="--fraction:43.374%"></div>
+          <b>30.36</b>
+        </div>
+        <div class="stage">
+          <div class="stage-name">First scheduler<code>9c94698c3</code></div>
+          <div class="track" aria-hidden="true" style="--fraction:30.497%"></div>
+          <b>21.35</b>
+        </div>
+        <div class="stage">
+          <div class="stage-name">More tiles per frame<code>a33912dd4</code></div>
+          <div class="track" aria-hidden="true" style="--fraction:33.694%"></div>
+          <b>23.59</b>
+        </div>
+        <div class="stage end">
+          <div class="stage-name">Placement and queries<code>6b04f431c</code></div>
+          <div class="track" aria-hidden="true" style="--fraction:32.465%"></div>
+          <b>22.73</b>
+        </div>
+        <figcaption>Selected milestones in milliseconds. Each row combines three 96-frame bends at 3840 × 2160. GPU material time covers the control passes and is part of GPU busy time.</figcaption>
+      </figure>
+    </div>
+    <div class="panel space">
+      <h3>Faster frames left more tiles waiting</h3>
+      <p>The first scheduler resolved 0.99 tiles per frame and left up to 48 waiting. Raising its minimum allowance let it resolve 4.18 tiles per frame, with at most 44 waiting. The mean rose from 21.35 to 23.59 ms as more work finished during the drag.</p>
+    </div>
+    <p class="note">The <a href="../bench/medieval/TERRAIN.md">archived study</a> covers 189,784 frames across 144 runs, three per configuration. The 48 configurations span revisions, scenes, hardware and parameter sweeps. The next comparison uses a separate set of single runs.</p>
+  </section>
+
+  <section id="changes">
+    <p class="kicker">02 / Implementation</p>
+    <h2>What changed in the engine</h2>
+    <p class="lede">After the first terrain changes, Box also optimized procedural placement, geometry, shadows and full-screen effects. The editor still uses the same authored terrain rules.</p>
+    <div class="report-grid space">
+      <article class="feature">
+        <h3>Local material lists</h3>
+        <p>Each tile packs its candidate materials in global ID order. The <a href="../etc/shaders/terrain_resolve.wgsl">compute shader</a> measures the missing share of each blend while writing its weights. CPU queries use the same mapping.</p>
+      </article>
+      <article class="feature">
+        <h3>Smaller edit regions</h3>
+        <p>Box tracks the old and new bounds of <a href="../src/terrain/path_edits.inl">changed path segments</a>. Paint strokes reuse atlas storage. Independent biome rules keep their cached images when a neighboring layer changes.</p>
+      </article>
+      <article class="feature">
+        <h3>Shared frame budget</h3>
+        <p>The scheduler budgets tile edits, queries, material updates and page baking. The <a href="../src/render/gpu_terrain_cache.c">page cache</a> prioritizes coverage and stale edits over finer detail and reads GPU feedback asynchronously.</p>
+      </article>
+      <article class="feature">
+        <h3>Water and placement</h3>
+        <p>Water shares interior vertices and simplifies level spans. Placement skips <a href="../src/pcg/path_ranges.inl">out-of-range sections</a> and distant shapes. Static instances draw from chunk records, and matching IDs retain their draw slots.</p>
+      </article>
+      <article class="feature">
+        <h3>Geometry and shadows</h3>
+        <p>Cutouts track which meshes depend on them. <a href="../src/geometry/mesh_reduce.inl">Mesh reduction</a> preserves borders and paired faces. Each instance can use different detail for the camera and for the light’s shadow map.</p>
+      </article>
+      <article class="feature">
+        <h3>Rendering and first use</h3>
+        <p>Box prepares paint, mesh, grass and outline programs before use. <a href="../src/render/gpu_depth_of_field.c">Depth of field</a> skips focused tiles. Outlines run near selected edges. Water shading, bloom and anti-aliasing reuse nearby samples.</p>
+      </article>
+    </div>
+    <h3 class="space">Six matched actions on Apple M4 Max</h3>
+    <p class="note">One trial per build, from <code>139ebf9f4</code> to <code>9e1f68427</code>. Times are milliseconds per frame. A smaller mean can coexist with a larger peak, as the lifecycle and 64-point path runs show.</p>
+    <div class="measure" tabindex="0" role="region" aria-label="Apple M4 Max matched actions, scroll for additional columns">
+      <table id="pairs">
+        <thead><tr><th scope="col">Replay and action</th><th scope="col">Frames</th><th scope="col">Wall mean</th><th scope="col">Wall peak</th><th scope="col">Main mean</th><th scope="col">GPU mean</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">A · Move one point</th><td>96</td><td>14.68 → 9.09</td><td>17.80 → 10.68</td><td>14.61 → 7.70</td><td>12.80 → 9.16</td></tr>
+          <tr><th scope="row">C · Edit the bank</th><td>96</td><td>24.13 → 15.52</td><td>649.32 → 23.88</td><td class="warn">11.49 → 11.66</td><td>17.50 → 15.44</td></tr>
+          <tr><th scope="row">D · Bend, 64 points</th><td>96</td><td>15.20 → 7.84</td><td class="warn">20.17 → 22.18</td><td>15.18 → 4.86</td><td>10.03 → 7.67</td></tr>
+          <tr><th scope="row">Lifecycle · Move</th><td>576</td><td>11.40 → 8.41</td><td class="warn">20.73 → 30.65</td><td>7.02 → 6.39</td><td>10.72 → 7.46</td></tr>
+          <tr><th scope="row">Geometry · Move house</th><td>96</td><td>34.70 → 13.43</td><td>45.13 → 17.50</td><td>27.79 → 13.41</td><td>36.28 → 8.95</td></tr>
+          <tr><th scope="row">Plots · Near orbit</th><td>180</td><td>23.41 → 8.39</td><td>81.88 → 27.17</td><td>1.05 → 0.44</td><td>16.80 → 8.30</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">The town’s earlier bank edit includes a 649.32 ms render stall. A single run is sensitive to first-use costs and other system activity. The comparisons span multiple changes.</p>
+
+    <div class="pair space examples">
+      <article>
+        <h3>First-use stalls fell sharply</h3>
+        <p>On Apple M4 Max, peak render CPU time fell from <strong>525.14 to 4.14 ms</strong> during city opacity edits after Box began preparing paint programs early. GPU time still peaked at 10.56 ms. During house placement in the plots scene, peak render CPU time fell from 87.44 to 3.81 ms. The main thread peaked at 20.75 ms.</p>
+        <p class="note">Single runs at <code>9fdbbc04e</code> and <code>38dd7a386</code>. The earlier build could omit full-detail shadow casters, so these measurements cannot establish visual equivalence.</p>
+      </article>
+      <article>
+        <h3>Shadow changes reduced GPU peaks</h3>
+        <p>A plant can keep its full mesh in the camera and cast a shadow through a simpler textured card. On Apple M6, choosing the card from the size of each shadow cascade reduced the <a href="#camera">plots GPU peak</a> from <strong>22.52 to 16.03 ms</strong> in the near orbit and <strong>22.43 to 15.78 ms</strong> during zoom.</p>
+        <p class="note">Single runs at <code>258a50429</code> and <code>350b9f426</code>, both after the caster fix. Mean GPU times changed from 14.00 to 14.12 ms near the ground and from 8.74 to 8.75 ms during zoom.</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="scenes">
+    <p class="kicker">03 / Test coverage</p>
+    <h2>Nine scripted replays</h2>
+    <p class="lede">Four terrain fixtures, two variations and three existing medieval kit controls exercise the editor. The city and remote tests share a grass image across material IDs, so visually similar ground can require different work.</p>
+    <p class="note">Open a screenshot for a larger view or follow its script to inspect the actions. All screenshots are 4K captures from Apple M6 at <code>9e1f68427</code>, resized for this page. The capture runs use a fixed time step and are separate from the timing runs.</p>
+    <div class="report-grid replay-grid space">
+      <article class="scene" id="scene-terrain">
+        <a class="shot" href="terrain-progress/terrain-660.webp"><img src="terrain-progress/terrain-660.webp" width="1600" height="900" loading="lazy" alt="Selected winding river with an editing arrow, small house, grove, soil mask and mound."></a>
+        <div class="scene-id"><span>Fixture A</span><span>Frame 660</span></div>
+        <h3>River bend</h3>
+        <p>Drag one point for 96 frames. Separately move the whole river, grove, house, coverage mask and height-only mound. Measure selection and the settled view.</p>
+        <a class="script" href="../etc/scenes/pcg-medieval/run-terrain.flecs">run-terrain.flecs</a>
+      </article>
+      <article class="scene" id="scene-city">
+        <a class="shot" href="terrain-progress/city-1355.webp"><img src="terrain-progress/city-1355.webp" width="1280" height="720" loading="lazy" alt="Aerial view of the grass districts, with faint straight boundaries across the ground."></a>
+        <div class="scene-id"><span>Fixture B</span><span>Frame 1,355</span></div>
+        <h3>City districts</h3>
+        <p>Drag a mask inside a tile, over a seam and across a four-tile corner. Fade, paint and erase. Separate runs vary material density and overlap.</p>
+        <a class="script" href="../etc/scenes/pcg-medieval/run-city.flecs">run-city.flecs</a>
+      </article>
+      <article class="scene" id="scene-town">
+        <a class="shot" href="terrain-progress/town-1216.webp"><img src="terrain-progress/town-1216.webp" width="1600" height="900" loading="lazy" alt="Walled town with a moat, castle tower and rows of tiled roofs in the distant orbit."></a>
+        <div class="scene-id"><span>Fixture C</span><span>Frame 1,216</span></div>
+        <h3>Medieval town</h3>
+        <p>Drag the castle lane across a 32 m tile edge. Change width, priority, falloff, paving, bank height, opacity and slope rules. Travel while editing.</p>
+        <a class="script" href="../etc/scenes/run-town.flecs">run-town.flecs</a>
+      </article>
+      <article class="scene" id="scene-paths">
+        <a class="shot" href="terrain-progress/paths-1009.webp"><img src="terrain-progress/paths-1009.webp" width="1600" height="900" loading="lazy" alt="A path crosses the river at a timber bridge beside trees and raised ground."></a>
+        <div class="scene-id"><span>Fixture D</span><span>Frame 1,009</span></div>
+        <h3>Long paths</h3>
+        <p>Bend, move, reshape, close and reopen a 64-point river. Cancel, undo and redo. Alternate edits 256 m apart, teleport, change the seed and delete.</p>
+        <a class="script" href="../etc/scenes/pcg-medieval/run-paths.flecs">run-paths.flecs</a>
+      </article>
+      <article class="scene" id="scene-life">
+        <a class="shot" href="terrain-progress/life-959.webp"><img src="terrain-progress/life-959.webp" width="1600" height="900" loading="lazy" alt="White control points follow the selected river beside the grove in a wide view."></a>
+        <div class="scene-id"><span>Variation A</span><span>Frame 959</span></div>
+        <h3>Object lifecycle</h3>
+        <p>Create, move, resize and delete a river, road, forest, farm, flower bed and vegetation plot. Repeat eight times per tool for 48 cycles.</p>
+        <a class="script" href="../etc/scenes/pcg-medieval/run-life.flecs">run-life.flecs</a>
+      </article>
+      <article class="scene" id="scene-remote">
+        <a class="shot" href="terrain-progress/remote-1542.webp"><img src="terrain-progress/remote-1542.webp" width="1280" height="720" loading="lazy" alt="Local grass field during a mask drag with a distant material being replaced off screen."></a>
+        <div class="scene-id"><span>Variation B</span><span>Frame 1,542</span></div>
+        <h3>Remote materials</h3>
+        <p>Repeat the city actions. Every 24 frames, remove a distant material, replace it, remove the replacement and restore the original.</p>
+        <a class="script" href="../etc/scenes/pcg-medieval/run-remote.flecs">run-remote.flecs</a>
+      </article>
+      <article class="scene" id="scene-geometry">
+        <a class="shot" href="terrain-progress/geometry-1358.webp"><img src="terrain-progress/geometry-1358.webp" width="1600" height="900" loading="lazy" alt="A house selected in a grid of red and ochre roofs interspersed with round towers."></a>
+        <div class="scene-id"><span>Control 1</span><span>Frame 1,358</span></div>
+        <h3>Geometry</h3>
+        <p>Edit a house among 96 buildings in an 8 × 12 grid. Gabled roofs, round towers, openings and galleries exercise mesh generation and cutout updates.</p>
+        <a class="script" href="../etc/scenes/pcg-medieval/run-geometry.flecs">run-geometry.flecs</a>
+      </article>
+      <article class="scene" id="scene-interactions">
+        <a class="shot" href="terrain-progress/interactions-640.webp"><img src="terrain-progress/interactions-640.webp" width="1600" height="900" loading="lazy" alt="Parallel roads cross two canals and repeated rows of fences and ramparts."></a>
+        <div class="scene-id"><span>Control 2</span><span>Frame 640</span></div>
+        <h3>Interactions</h3>
+        <p>Edit the same house among 12 roads and 11 dividers crossing 10 rows of canals, ramparts and fences. This exercises placement, clearance and contact rules.</p>
+        <a class="script" href="../etc/scenes/pcg-medieval/run-interactions.flecs">run-interactions.flecs</a>
+      </article>
+      <article class="scene" id="scene-plots">
+        <a class="shot" href="terrain-progress/plots-688.webp"><img src="terrain-progress/plots-688.webp" width="1600" height="900" loading="lazy" alt="Rows of yellow fields, trees, vegetables and vivid flowers divided by clearings."></a>
+        <div class="scene-id"><span>Control 3</span><span>Frame 688</span></div>
+        <h3>Planting plots</h3>
+        <p>Edit the house among 80 plots, 20 each of forest, farm, flowers and vegetation. Five strips remove plants. Check detail and shadows as the view changes.</p>
+        <a class="script" href="../etc/scenes/pcg-medieval/run-plots.flecs">run-plots.flecs</a>
+      </article>
+    </div>
+
+    <div class="panel space">
+      <h3>How the camera and edits repeat</h3>
+      <p>Except for the fixed river view in A, the camera holds still, orbits at heights of 12 and 108, then zooms in and out. The terrain replays with camera motion add a 180-frame hold with an object selected. Each of the three controls runs 980 frames with eight house placements, moves, resizes and deletions. See the <a href="terrain-progress/geometry-871.webp">near geometry orbit</a>.</p>
+    </div>
+    <details>
+      <summary>Which material counts, overlaps and path lengths were tested?</summary>
+      <div class="pair">
+        <div>
+          <h3>City and remote materials</h3>
+          <p class="note">The M6 sweep registered 8, 16, 32 and 64 materials while the local patch kept four candidates. At 64, their IDs were 0, 7, 23 and 58. Across 1,140 changed frames at <code>8c87c2ba5</code>, each update still used four lanes, 9,490 samples and seven dispatches.</p>
+          <p class="note">A separate junction sweep used 1, 2, 3, 4, 5, 8, 15, 16, 17, 31, 32, 33 and 64 local candidates. Dedicated M4 Max overlap captures used 8 and 16 areas. The <a href="../bench/medieval/terrain.py">driver</a> accepts every overlap count from 1 to 16.</p>
+        </div>
+        <div>
+          <h3>Path length and placement</h3>
+          <p class="note">The archived M4 Max sweep used 16, 64 and 256 points with the same central bend. At <code>684eb5ad0</code>, those bends averaged 10.68, 17.26 and 72.98 ms of wall time. Restricting candidate placement to nearby sections, together with query and scheduling changes, brought the 256-point mean to 26.30 ms at <code>6b04f431c</code>.</p>
+          <p class="note">The 256-point bend requested 15.83 tile updates per frame versus 68.00 for moving the whole river. The later nine-replay diagnostic uses the default 64-point path.</p>
+        </div>
+      </div>
+    </details>
+  </section>
+
+  <section id="camera">
+    <p class="kicker">04 / Moving cameras · Apple M4 Max</p>
+    <h2>Orbits, zooms and travel during edits</h2>
+    <p class="lede">Eight replays include continuous camera motion. Each includes two full orbits and a round-trip zoom. Across <strong>4,320 moving frames</strong>, 626 exceeded at least one 8.3 ms limit. The town’s far orbit missed on every frame.</p>
+    <div class="report-grid space camera-strip">
+      <figure>
+        <a class="shot" href="terrain-progress/plots-874.webp"><img src="terrain-progress/plots-874.webp" width="1600" height="900" loading="lazy" alt="Near orbit across a forest plot, vegetable beds and rows of white and red flowers."></a>
+        <figcaption><strong>Near orbit · Plots · Frame 874</strong><br>One revolution at a vertical span of 12 m.</figcaption>
+      </figure>
+      <figure>
+        <a class="shot" href="terrain-progress/plots-1024.webp"><img src="terrain-progress/plots-1024.webp" width="1600" height="900" loading="lazy" alt="Far orbit shows all 80 planting plots on one rectangular terrain patch."></a>
+        <figcaption><strong>Far orbit · Plots · Frame 1,024</strong><br>One revolution at a vertical span of 108 m.</figcaption>
+      </figure>
+      <figure>
+        <a class="shot" href="terrain-progress/plots-1221.webp"><img src="terrain-progress/plots-1221.webp" width="1600" height="900" loading="lazy" alt="Zoomed view of flower beds, vegetables, grain and trees with shadows falling across the plots."></a>
+        <figcaption><strong>Zoom · Plots · Frame 1,221</strong><br>The view narrows from 108 m to 12 m and widens again.</figcaption>
+      </figure>
+    </div>
+    <div class="measure" tabindex="0" role="region" aria-label="Camera peaks and missed frames">
+      <table id="motion">
+        <caption>Each cell shows peak wall time and misses per 180 frames. Darker shading indicates more misses. At <code>9e1f68427</code>, timing runs used Apple M4 Max and screenshot runs used Apple M6.</caption>
+        <thead><tr><th scope="col">Replay</th><th scope="col">Near orbit</th><th scope="col">Far orbit</th><th scope="col">Zoom</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">B · City</th><td style="background-color:rgba(183,74,28,0.000)">7.99 ms <span>0 misses</span></td><td style="background-color:rgba(183,74,28,0.000)">6.68 ms <span>0 misses</span></td><td style="background-color:rgba(183,74,28,0.001)">9.11 ms <span>1 miss</span></td></tr>
+          <tr><th scope="row">C · Town</th><td style="background-color:rgba(183,74,28,0.078)">17.79 ms <span>55 misses</span></td><td style="background-color:rgba(183,74,28,0.255)">72.57 ms <span>180 misses</span></td><td style="background-color:rgba(183,74,28,0.102)">57.38 ms <span>72 misses</span></td></tr>
+          <tr><th scope="row">D · Long path</th><td style="background-color:rgba(183,74,28,0.024)">22.00 ms <span>17 misses</span></td><td style="background-color:rgba(183,74,28,0.001)">8.45 ms <span>1 miss</span></td><td style="background-color:rgba(183,74,28,0.004)">10.90 ms <span>3 misses</span></td></tr>
+          <tr><th scope="row">Lifecycle</th><td style="background-color:rgba(183,74,28,0.074)">10.98 ms <span>52 misses</span></td><td style="background-color:rgba(183,74,28,0.001)">8.58 ms <span>1 miss</span></td><td style="background-color:rgba(183,74,28,0.016)">14.53 ms <span>11 misses</span></td></tr>
+          <tr><th scope="row">Remote changes</th><td style="background-color:rgba(183,74,28,0.003)">20.34 ms <span>2 misses</span></td><td style="background-color:rgba(183,74,28,0.001)">11.62 ms <span>1 miss</span></td><td style="background-color:rgba(183,74,28,0.004)">20.96 ms <span>3 misses</span></td></tr>
+          <tr><th scope="row">Geometry</th><td style="background-color:rgba(183,74,28,0.004)">9.32 ms <span>3 misses</span></td><td style="background-color:rgba(183,74,28,0.004)">8.53 ms <span>3 misses</span></td><td style="background-color:rgba(183,74,28,0.060)">15.47 ms <span>42 misses</span></td></tr>
+          <tr><th scope="row">Interactions</th><td style="background-color:rgba(183,74,28,0.003)">74.58 ms <span>2 misses</span></td><td style="background-color:rgba(183,74,28,0.003)">18.18 ms <span>2 misses</span></td><td style="background-color:rgba(183,74,28,0.009)">9.30 ms <span>6 misses</span></td></tr>
+          <tr><th scope="row">Plots</th><td style="background-color:rgba(183,74,28,0.200)">27.17 ms <span>141 misses</span></td><td style="background-color:rgba(183,74,28,0.007)">15.57 ms <span>5 misses</span></td><td style="background-color:rgba(183,74,28,0.033)">9.74 ms <span>23 misses</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">The <a href="../etc/scenes/pcg-medieval/cfg/terrain-camera.flecs">terrain camera</a> and <a href="../etc/scenes/pcg-medieval/cfg/workload.flecs">control script</a> both return to a 48 m span for four frames after zooming. Those 32 frames add six misses. They are included in the full phase data below. The isolated river drag holds a 21 m view. The lifecycle replay uses that same scene for camera tests.</p>
+
+    <h3 class="space">What happens while the camera moves across the terrain?</h3>
+    <div class="report-grid space camera-strip">
+      <article>
+        <a class="shot" href="terrain-progress/town-2104.webp"><img src="terrain-progress/town-2104.webp" width="1600" height="900" loading="lazy" alt="The camera travels away from the town, past a grove and a river, with a gray band across the foreground."></a>
+        <p class="note"><strong>Town · Travel and edit · Frame 2,104</strong></p>
+        <p>The camera travels 180 m out and back while the castle lane moves. All 96 frames missed a limit. Wall time peaked at 37.09 ms. Compare the <a href="terrain-progress/town-2128.webp">turnaround</a> and <a href="terrain-progress/town-2169.webp">return</a>.</p>
+      </article>
+      <article>
+        <a class="shot" href="terrain-progress/paths-2060.webp"><img src="terrain-progress/paths-2060.webp" width="1600" height="900" loading="lazy" alt="A selected river runs diagonally through the rotating view while the crossing and grove stay near the center."></a>
+        <p class="note"><strong>Paths · Orbit and edit · Frame 2,060</strong></p>
+        <p>A <a href="terrain-progress/paths-1940.webp">256 m camera sweep</a> missed once in 96 frames. Then the camera orbited as edits alternated between two clusters. That phase had 78 misses in 240 frames and a 9.96 ms wall peak.</p>
+      </article>
+      <article>
+        <a class="shot" href="terrain-progress/paths-2306.webp"><img src="terrain-progress/paths-2306.webp" width="1280" height="720" loading="lazy" alt="Back at the original cluster, a river crosses the view horizontally beneath a path."></a>
+        <p class="note"><strong>Paths · Return after teleport · Frame 2,306</strong></p>
+        <p>The view jumps to the other cluster and back. The same phase includes a <a href="terrain-progress/paths-2250.webp">seed change and deletion</a>. One of 96 frames exceeded a limit. Its 13.00 ms wall peak is separate from continuous motion.</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="timings">
+    <p class="kicker">05 / Frame data · Apple M4 Max</p>
+    <h2>Every replay exceeded the limit</h2>
+    <p class="lede">At <code>9e1f68427</code>, 2,837 frames exceeded 8.3 ms on at least one timeline. That is <strong>23.1%</strong> of the 12,288 measured frames. Wall time alone crossed the limit 2,249 times.</p>
+    <p class="note">One diagnostic run per replay. Each peak is the maximum in milliseconds for its column. Misses count each frame once, even when several timelines exceeded 8.3 ms. The bars show the percentage of frames affected.</p>
+    <div class="measure" tabindex="0" role="region" aria-label="Replay peaks and over-budget frames, scroll for additional columns">
+      <table id="overview">
+        <thead><tr><th scope="col">Replay</th><th scope="col">Frames</th><th scope="col">Misses</th><th scope="col">Share</th><th scope="col">Wall peak</th><th scope="col">Main peak</th><th scope="col">Render peak</th><th scope="col">GPU peak</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><a href="#scene-terrain">A · River bend</a></th><td>912</td><td>499</td><td class="flag" style="--fraction:54.71%"><b>54.7%</b></td><td class="warn">34.58<small>Move river</small></td><td class="warn">10.56</td><td>6.72</td><td class="warn">10.26</td></tr>
+          <tr><th scope="row"><a href="#scene-city">B · City</a></th><td>1,302</td><td>9</td><td class="flag" style="--fraction:0.69%"><b>0.7%</b></td><td class="warn">14.93<small>Opacity</small></td><td>1.14</td><td>3.70</td><td class="warn">12.79</td></tr>
+          <tr><th scope="row"><a href="#scene-town">C · Town</a></th><td>1,660</td><td>720</td><td class="flag" style="--fraction:43.37%"><b>43.4%</b></td><td class="warn">72.57<small>Far orbit</small></td><td class="warn">37.06</td><td class="warn">19.04</td><td class="warn">27.56</td></tr>
+          <tr><th scope="row"><a href="#scene-paths">D · Long path</a></th><td>1,724</td><td>192</td><td class="flag" style="--fraction:11.14%"><b>11.1%</b></td><td class="warn">22.18<small>Bend</small></td><td class="warn">10.69</td><td class="warn">11.88</td><td class="warn">8.89</td></tr>
+          <tr><th scope="row"><a href="#scene-life">Lifecycle</a></th><td>2,448</td><td>573</td><td class="flag" style="--fraction:23.41%"><b>23.4%</b></td><td class="warn">30.65<small>Move</small></td><td class="warn">30.55</td><td class="warn">11.74</td><td class="warn">15.44</td></tr>
+          <tr><th scope="row"><a href="#scene-remote">Remote changes</a></th><td>1,302</td><td>15</td><td class="flag" style="--fraction:1.15%"><b>1.2%</b></td><td class="warn">20.96<small>Zoom</small></td><td>1.07</td><td>3.82</td><td class="warn">13.27</td></tr>
+          <tr><th scope="row"><a href="#scene-geometry">Geometry</a></th><td>980</td><td>485</td><td class="flag" style="--fraction:49.49%"><b>49.5%</b></td><td class="warn">30.36<small>Place</small></td><td class="warn">30.35</td><td>7.38</td><td class="warn">10.60</td></tr>
+          <tr><th scope="row"><a href="#scene-interactions">Interactions</a></th><td>980</td><td>155</td><td class="flag" style="--fraction:15.82%"><b>15.8%</b></td><td class="warn">74.58<small>Near orbit</small></td><td class="warn">15.62</td><td>4.93</td><td class="warn">9.05</td></tr>
+          <tr><th scope="row"><a href="#scene-plots">Plots</a></th><td>980</td><td>189</td><td class="flag" style="--fraction:19.29%"><b>19.3%</b></td><td class="warn">27.17<small>Near orbit</small></td><td class="warn">20.47</td><td>4.42</td><td class="warn">9.75</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="metric-note note">
+      <span><strong>Wall</strong> · Interval between frames</span>
+      <span><strong>Main</strong> · Scene update CPU</span>
+      <span><strong>Render</strong> · Command preparation CPU</span>
+      <span><strong>GPU</strong> · Graphics processor busy time</span>
+    </div>
+    <p class="note">The four timelines overlap. Their peaks may occur on different frames. The phase under each wall peak identifies when that interval occurred.</p>
+    <details class="detail">
+      <summary>Inspect all 90 phase groups, including transitions and convergence</summary>
+      <p class="note">Times are milliseconds. P95 and P99 are the nearest-rank wall percentiles. Misses use unrounded values on all four timelines. The frame number identifies the worst wall interval in each group. Repeated actions are pooled by phase within a replay.</p>
+      <div class="measure" tabindex="0" role="region" aria-label="A · River bend phase timings">
+        <table id="data-terrain">
+          <caption>A · River bend · Milliseconds per frame</caption>
+          <thead><tr><th scope="col">Phase</th><th scope="col">Frames</th><th scope="col">Misses</th><th scope="col">Mean wall</th><th scope="col">P95</th><th scope="col">P99</th><th scope="col">Wall peak</th><th scope="col">Main peak</th><th scope="col">Render peak</th><th scope="col">GPU peak</th><th scope="col">Frame</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Selection</th><td>96</td><td>10</td><td>7.89</td><td>9.13</td><td>11.92</td><td>11.92</td><td>4.50</td><td>2.24</td><td>8.60</td><td>604</td></tr>
+            <tr><th scope="row">Transitions</th><td>140</td><td>58</td><td>8.25</td><td>9.91</td><td>10.90</td><td>13.07</td><td>7.86</td><td>4.23</td><td>10.26</td><td>698</td></tr>
+            <tr><th scope="row">Bend</th><td>96</td><td>96</td><td>9.09</td><td>10.16</td><td>10.68</td><td>10.68</td><td>8.81</td><td>5.45</td><td>9.93</td><td>726</td></tr>
+            <tr><th scope="row">Move river</th><td>96</td><td>96</td><td>9.41</td><td>10.02</td><td>34.58</td><td>34.58</td><td>10.56</td><td>6.72</td><td>9.96</td><td>887</td></tr>
+            <tr><th scope="row">Move forest</th><td>96</td><td>38</td><td>8.15</td><td>9.21</td><td>10.16</td><td>10.16</td><td>10.14</td><td>3.30</td><td>8.47</td><td>948</td></tr>
+            <tr><th scope="row">Move house</th><td>96</td><td>31</td><td>7.85</td><td>8.65</td><td>8.82</td><td>8.82</td><td>6.23</td><td>2.58</td><td>8.06</td><td>1,126</td></tr>
+            <tr><th scope="row">Mask</th><td>96</td><td>73</td><td>8.23</td><td>9.22</td><td>10.52</td><td>10.52</td><td>2.22</td><td>2.99</td><td>8.85</td><td>1,193</td></tr>
+            <tr><th scope="row">Mound</th><td>96</td><td>95</td><td>8.95</td><td>9.91</td><td>10.46</td><td>10.46</td><td>1.58</td><td>3.59</td><td>9.75</td><td>1,360</td></tr>
+            <tr><th scope="row">Settled</th><td>96</td><td>2</td><td>7.56</td><td>8.06</td><td>11.45</td><td>11.45</td><td>0.90</td><td>1.84</td><td>7.80</td><td>1,491</td></tr>
+            <tr><th scope="row">Convergence</th><td>4</td><td class="ok">0</td><td>7.43</td><td>7.80</td><td>7.80</td><td>7.80</td><td>0.41</td><td>1.52</td><td>7.79</td><td>1,511</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="measure" tabindex="0" role="region" aria-label="B · City phase timings">
+        <table id="data-city">
+          <caption>B · City · Milliseconds per frame</caption>
+          <thead><tr><th scope="col">Phase</th><th scope="col">Frames</th><th scope="col">Misses</th><th scope="col">Mean wall</th><th scope="col">P95</th><th scope="col">P99</th><th scope="col">Wall peak</th><th scope="col">Main peak</th><th scope="col">Render peak</th><th scope="col">GPU peak</th><th scope="col">Frame</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Steady</th><td>180</td><td>1</td><td>4.16</td><td>4.75</td><td>4.87</td><td>13.51</td><td>0.36</td><td>1.17</td><td>4.24</td><td>630</td></tr>
+            <tr><th scope="row">Selected hold</th><td>180</td><td class="ok">0</td><td>4.16</td><td>4.72</td><td>4.82</td><td>4.86</td><td>1.14</td><td>1.15</td><td>4.42</td><td>915</td></tr>
+            <tr><th scope="row">Near orbit</th><td>180</td><td class="ok">0</td><td>4.16</td><td>5.21</td><td>5.67</td><td>7.99</td><td>0.89</td><td>2.80</td><td>5.84</td><td>964</td></tr>
+            <tr><th scope="row">Far orbit</th><td>180</td><td class="ok">0</td><td>3.42</td><td>4.08</td><td>5.67</td><td>6.68</td><td>0.43</td><td>2.14</td><td>3.76</td><td>1,150</td></tr>
+            <tr><th scope="row">Zoom</th><td>184</td><td>1</td><td>4.15</td><td>5.31</td><td>5.64</td><td>9.11</td><td>0.40</td><td>1.76</td><td>6.40</td><td>1,385</td></tr>
+            <tr><th scope="row">Mask</th><td>96</td><td class="ok">0</td><td>5.33</td><td>5.66</td><td>5.74</td><td>5.74</td><td>0.59</td><td>1.89</td><td>5.71</td><td>1,517</td></tr>
+            <tr><th scope="row">Seam</th><td>96</td><td class="ok">0</td><td>4.76</td><td>5.64</td><td>6.56</td><td>6.56</td><td>0.73</td><td>1.90</td><td>5.58</td><td>1,604</td></tr>
+            <tr><th scope="row">Corner</th><td>96</td><td class="ok">0</td><td>4.80</td><td>5.32</td><td>5.49</td><td>5.49</td><td>0.68</td><td>1.52</td><td>5.13</td><td>1,742</td></tr>
+            <tr><th scope="row">Opacity</th><td>96</td><td>6</td><td>5.70</td><td>6.92</td><td>14.93</td><td>14.93</td><td>0.74</td><td>3.70</td><td>12.79</td><td>1,796</td></tr>
+            <tr><th scope="row">Convergence</th><td>14</td><td>1</td><td>5.60</td><td>7.72</td><td>7.72</td><td>7.72</td><td>0.38</td><td>2.28</td><td>8.40</td><td>1,893</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="measure" tabindex="0" role="region" aria-label="C · Town phase timings">
+        <table id="data-town">
+          <caption>C · Town · Milliseconds per frame</caption>
+          <thead><tr><th scope="col">Phase</th><th scope="col">Frames</th><th scope="col">Misses</th><th scope="col">Mean wall</th><th scope="col">P95</th><th scope="col">P99</th><th scope="col">Wall peak</th><th scope="col">Main peak</th><th scope="col">Render peak</th><th scope="col">GPU peak</th><th scope="col">Frame</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Steady</th><td>180</td><td class="ok">0</td><td>5.15</td><td>6.25</td><td>6.40</td><td>6.47</td><td>0.97</td><td>6.47</td><td>5.38</td><td>643</td></tr>
+            <tr><th scope="row">Selected hold</th><td>180</td><td class="ok">0</td><td>5.16</td><td>6.14</td><td>6.22</td><td>6.24</td><td>0.91</td><td>3.01</td><td>5.45</td><td>853</td></tr>
+            <tr><th scope="row">Near orbit</th><td>180</td><td>55</td><td>7.61</td><td>9.14</td><td>13.03</td><td>17.79</td><td>17.77</td><td>12.24</td><td>11.96</td><td>1,013</td></tr>
+            <tr><th scope="row">Far orbit</th><td>180</td><td>180</td><td>16.65</td><td>20.02</td><td>71.61</td><td>72.57</td><td>18.76</td><td>13.41</td><td>27.56</td><td>1,146</td></tr>
+            <tr><th scope="row">Zoom</th><td>184</td><td>74</td><td>8.15</td><td>15.20</td><td>22.65</td><td>57.38</td><td>2.94</td><td>10.21</td><td>16.46</td><td>1,487</td></tr>
+            <tr><th scope="row">Lane</th><td>96</td><td>40</td><td>7.26</td><td>11.42</td><td>26.62</td><td>26.62</td><td>3.43</td><td>6.67</td><td>16.75</td><td>1,571</td></tr>
+            <tr><th scope="row">Width</th><td>96</td><td>34</td><td>7.27</td><td>12.60</td><td>24.38</td><td>24.38</td><td>2.59</td><td>4.54</td><td>14.60</td><td>1,622</td></tr>
+            <tr><th scope="row">Priority</th><td>96</td><td>41</td><td>7.51</td><td>11.42</td><td>24.56</td><td>24.56</td><td>3.00</td><td>4.82</td><td>14.11</td><td>1,709</td></tr>
+            <tr><th scope="row">Falloff</th><td>96</td><td>30</td><td>7.01</td><td>10.30</td><td>14.15</td><td>14.15</td><td>2.52</td><td>4.38</td><td>13.16</td><td>1,877</td></tr>
+            <tr><th scope="row">Paving</th><td>96</td><td>32</td><td>7.15</td><td>10.47</td><td>13.06</td><td>13.06</td><td>3.52</td><td>4.68</td><td>13.63</td><td>1,926</td></tr>
+            <tr><th scope="row">Bank</th><td>96</td><td>96</td><td>15.52</td><td>17.87</td><td>23.88</td><td>23.88</td><td>23.86</td><td>19.04</td><td>20.43</td><td>1,984</td></tr>
+            <tr><th scope="row">Travel</th><td>96</td><td>96</td><td>14.21</td><td>22.19</td><td>37.09</td><td>37.09</td><td>37.06</td><td>18.45</td><td>17.53</td><td>2,142</td></tr>
+            <tr><th scope="row">Convergence</th><td>84</td><td>42</td><td>7.76</td><td>12.84</td><td>15.50</td><td>15.50</td><td>3.22</td><td>13.34</td><td>14.78</td><td>2,198</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="measure" tabindex="0" role="region" aria-label="D · Long path phase timings">
+        <table id="data-paths">
+          <caption>D · Long path · Milliseconds per frame</caption>
+          <thead><tr><th scope="col">Phase</th><th scope="col">Frames</th><th scope="col">Misses</th><th scope="col">Mean wall</th><th scope="col">P95</th><th scope="col">P99</th><th scope="col">Wall peak</th><th scope="col">Main peak</th><th scope="col">Render peak</th><th scope="col">GPU peak</th><th scope="col">Frame</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Steady</th><td>180</td><td>1</td><td>5.57</td><td>6.55</td><td>7.10</td><td>11.88</td><td>0.82</td><td>11.88</td><td>6.61</td><td>656</td></tr>
+            <tr><th scope="row">Selected hold</th><td>180</td><td class="ok">0</td><td>5.89</td><td>6.67</td><td>6.98</td><td>7.05</td><td>4.52</td><td>2.92</td><td>6.54</td><td>808</td></tr>
+            <tr><th scope="row">Near orbit</th><td>180</td><td>17</td><td>7.31</td><td>8.48</td><td>16.78</td><td>22.00</td><td>3.19</td><td>4.48</td><td>8.84</td><td>1,015</td></tr>
+            <tr><th scope="row">Far orbit</th><td>180</td><td>1</td><td>5.10</td><td>6.20</td><td>7.80</td><td>8.45</td><td>1.57</td><td>4.12</td><td>7.46</td><td>1,141</td></tr>
+            <tr><th scope="row">Zoom</th><td>184</td><td>3</td><td>5.46</td><td>7.44</td><td>8.62</td><td>10.90</td><td>0.79</td><td>2.36</td><td>7.72</td><td>1,385</td></tr>
+            <tr><th scope="row">Bend</th><td>96</td><td>13</td><td>7.84</td><td>8.83</td><td>22.18</td><td>22.18</td><td>7.05</td><td>5.02</td><td>8.89</td><td>1,585</td></tr>
+            <tr><th scope="row">Move river</th><td>96</td><td>29</td><td>8.11</td><td>8.78</td><td>19.29</td><td>19.29</td><td>6.50</td><td>5.70</td><td>8.67</td><td>1,652</td></tr>
+            <tr><th scope="row">Width</th><td>96</td><td>31</td><td>7.92</td><td>8.89</td><td>9.44</td><td>9.44</td><td>6.51</td><td>5.25</td><td>8.20</td><td>1,703</td></tr>
+            <tr><th scope="row">Topology</th><td>96</td><td>17</td><td>7.08</td><td>9.33</td><td>10.71</td><td>10.71</td><td>10.69</td><td>4.86</td><td>8.81</td><td>1,828</td></tr>
+            <tr><th scope="row">Travel</th><td>96</td><td>1</td><td>5.35</td><td>7.15</td><td>12.94</td><td>12.94</td><td>2.59</td><td>4.34</td><td>8.04</td><td>1,910</td></tr>
+            <tr><th scope="row">Alternate</th><td>240</td><td>78</td><td>7.81</td><td>9.43</td><td>9.70</td><td>9.96</td><td>7.75</td><td>6.19</td><td>8.41</td><td>2,014</td></tr>
+            <tr><th scope="row">Teleport</th><td>96</td><td>1</td><td>5.77</td><td>7.87</td><td>13.00</td><td>13.00</td><td>5.54</td><td>4.75</td><td>8.04</td><td>2,228</td></tr>
+            <tr><th scope="row">Convergence</th><td>4</td><td class="ok">0</td><td>5.95</td><td>6.77</td><td>6.77</td><td>6.77</td><td>0.38</td><td>1.70</td><td>5.94</td><td>2,323</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="measure" tabindex="0" role="region" aria-label="Lifecycle phase timings">
+        <table id="data-life">
+          <caption>Lifecycle · Milliseconds per frame</caption>
+          <thead><tr><th scope="col">Phase</th><th scope="col">Frames</th><th scope="col">Misses</th><th scope="col">Mean wall</th><th scope="col">P95</th><th scope="col">P99</th><th scope="col">Wall peak</th><th scope="col">Main peak</th><th scope="col">Render peak</th><th scope="col">GPU peak</th><th scope="col">Frame</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Steady</th><td>180</td><td>1</td><td>5.38</td><td>6.24</td><td>6.38</td><td>11.74</td><td>0.58</td><td>11.74</td><td>5.52</td><td>672</td></tr>
+            <tr><th scope="row">Selected hold</th><td>180</td><td class="ok">0</td><td>5.70</td><td>6.44</td><td>6.65</td><td>6.72</td><td>3.66</td><td>2.77</td><td>5.88</td><td>899</td></tr>
+            <tr><th scope="row">Near orbit</th><td>180</td><td>52</td><td>7.76</td><td>8.73</td><td>9.84</td><td>10.98</td><td>2.48</td><td>2.76</td><td>10.38</td><td>964</td></tr>
+            <tr><th scope="row">Far orbit</th><td>180</td><td>1</td><td>3.40</td><td>4.14</td><td>7.96</td><td>8.58</td><td>0.57</td><td>2.05</td><td>3.44</td><td>1,140</td></tr>
+            <tr><th scope="row">Zoom</th><td>184</td><td>11</td><td>5.42</td><td>8.31</td><td>13.59</td><td>14.53</td><td>0.61</td><td>2.12</td><td>8.41</td><td>1,383</td></tr>
+            <tr><th scope="row">Place</th><td>192</td><td>127</td><td>9.22</td><td>19.21</td><td>29.38</td><td>30.56</td><td>30.55</td><td>5.79</td><td>15.44</td><td>2,272</td></tr>
+            <tr><th scope="row">Move</th><td>576</td><td>188</td><td>8.41</td><td>12.89</td><td>16.33</td><td>30.65</td><td>10.28</td><td>5.68</td><td>11.71</td><td>2,927</td></tr>
+            <tr><th scope="row">Resize</th><td>576</td><td>63</td><td>7.33</td><td>8.64</td><td>10.03</td><td>25.60</td><td>9.65</td><td>5.26</td><td>8.28</td><td>2,068</td></tr>
+            <tr><th scope="row">Delete</th><td>192</td><td>122</td><td>7.15</td><td>12.88</td><td>17.45</td><td>17.59</td><td>17.57</td><td>6.49</td><td>12.25</td><td>2,332</td></tr>
+            <tr><th scope="row">Convergence</th><td>8</td><td>8</td><td>11.22</td><td>11.69</td><td>11.69</td><td>11.69</td><td>0.36</td><td>1.62</td><td>11.73</td><td>3,045</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="measure" tabindex="0" role="region" aria-label="Remote changes phase timings">
+        <table id="data-remote">
+          <caption>Remote changes · Milliseconds per frame</caption>
+          <thead><tr><th scope="col">Phase</th><th scope="col">Frames</th><th scope="col">Misses</th><th scope="col">Mean wall</th><th scope="col">P95</th><th scope="col">P99</th><th scope="col">Wall peak</th><th scope="col">Main peak</th><th scope="col">Render peak</th><th scope="col">GPU peak</th><th scope="col">Frame</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Steady</th><td>180</td><td>1</td><td>4.36</td><td>4.94</td><td>5.05</td><td>13.55</td><td>0.54</td><td>1.63</td><td>4.83</td><td>665</td></tr>
+            <tr><th scope="row">Selected hold</th><td>180</td><td class="ok">0</td><td>4.53</td><td>4.91</td><td>5.08</td><td>5.76</td><td>1.07</td><td>1.25</td><td>5.02</td><td>871</td></tr>
+            <tr><th scope="row">Near orbit</th><td>180</td><td>2</td><td>4.71</td><td>5.58</td><td>9.63</td><td>20.34</td><td>1.06</td><td>3.19</td><td>6.35</td><td>1,103</td></tr>
+            <tr><th scope="row">Far orbit</th><td>180</td><td>1</td><td>3.90</td><td>5.03</td><td>6.64</td><td>11.62</td><td>0.42</td><td>1.84</td><td>4.34</td><td>1,147</td></tr>
+            <tr><th scope="row">Zoom</th><td>184</td><td>3</td><td>4.76</td><td>6.29</td><td>9.89</td><td>20.96</td><td>0.40</td><td>2.02</td><td>6.88</td><td>1,351</td></tr>
+            <tr><th scope="row">Mask</th><td>96</td><td>2</td><td>5.92</td><td>6.84</td><td>20.53</td><td>20.53</td><td>0.63</td><td>1.97</td><td>6.11</td><td>1,547</td></tr>
+            <tr><th scope="row">Seam</th><td>96</td><td class="ok">0</td><td>4.91</td><td>5.51</td><td>6.65</td><td>6.65</td><td>0.79</td><td>2.06</td><td>5.81</td><td>1,604</td></tr>
+            <tr><th scope="row">Corner</th><td>96</td><td class="ok">0</td><td>4.94</td><td>5.43</td><td>5.54</td><td>5.54</td><td>0.88</td><td>1.62</td><td>5.63</td><td>1,762</td></tr>
+            <tr><th scope="row">Opacity</th><td>96</td><td>6</td><td>5.81</td><td>7.23</td><td>15.01</td><td>15.01</td><td>0.83</td><td>3.82</td><td>13.27</td><td>1,796</td></tr>
+            <tr><th scope="row">Convergence</th><td>14</td><td class="ok">0</td><td>5.75</td><td>7.96</td><td>7.96</td><td>7.96</td><td>0.47</td><td>2.03</td><td>7.74</td><td>1,893</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="measure" tabindex="0" role="region" aria-label="Geometry phase timings">
+        <table id="data-geometry">
+          <caption>Geometry · Milliseconds per frame</caption>
+          <thead><tr><th scope="col">Phase</th><th scope="col">Frames</th><th scope="col">Misses</th><th scope="col">Mean wall</th><th scope="col">P95</th><th scope="col">P99</th><th scope="col">Wall peak</th><th scope="col">Main peak</th><th scope="col">Render peak</th><th scope="col">GPU peak</th><th scope="col">Frame</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Steady</th><td>180</td><td>177</td><td>8.42</td><td>9.42</td><td>9.56</td><td>15.36</td><td>0.75</td><td>2.30</td><td>8.65</td><td>768</td></tr>
+            <tr><th scope="row">Near orbit</th><td>180</td><td>3</td><td>5.75</td><td>6.53</td><td>8.67</td><td>9.32</td><td>0.87</td><td>2.96</td><td>8.04</td><td>780</td></tr>
+            <tr><th scope="row">Far orbit</th><td>180</td><td>3</td><td>4.81</td><td>5.63</td><td>8.36</td><td>8.53</td><td>0.85</td><td>3.21</td><td>8.66</td><td>964</td></tr>
+            <tr><th scope="row">Zoom</th><td>184</td><td>46</td><td>6.58</td><td>9.59</td><td>13.16</td><td>15.47</td><td>0.95</td><td>4.23</td><td>10.60</td><td>1,287</td></tr>
+            <tr><th scope="row">Place</th><td>32</td><td>32</td><td>11.37</td><td>28.99</td><td>30.36</td><td>30.36</td><td>30.35</td><td>6.64</td><td>10.56</td><td>1,388</td></tr>
+            <tr><th scope="row">Move</th><td>96</td><td>96</td><td>13.43</td><td>17.17</td><td>17.50</td><td>17.50</td><td>17.48</td><td>5.69</td><td>9.48</td><td>1,364</td></tr>
+            <tr><th scope="row">Resize</th><td>96</td><td>96</td><td>13.51</td><td>15.39</td><td>16.48</td><td>16.48</td><td>16.46</td><td>4.92</td><td>9.68</td><td>1,346</td></tr>
+            <tr><th scope="row">Delete</th><td>32</td><td>32</td><td>9.54</td><td>25.25</td><td>25.67</td><td>25.67</td><td>25.65</td><td>7.38</td><td>9.16</td><td>1,480</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="measure" tabindex="0" role="region" aria-label="Interactions phase timings">
+        <table id="data-interactions">
+          <caption>Interactions · Milliseconds per frame</caption>
+          <thead><tr><th scope="col">Phase</th><th scope="col">Frames</th><th scope="col">Misses</th><th scope="col">Mean wall</th><th scope="col">P95</th><th scope="col">P99</th><th scope="col">Wall peak</th><th scope="col">Main peak</th><th scope="col">Render peak</th><th scope="col">GPU peak</th><th scope="col">Frame</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Steady</th><td>180</td><td>6</td><td>7.61</td><td>7.91</td><td>8.81</td><td>23.93</td><td>0.53</td><td>1.58</td><td>7.90</td><td>632</td></tr>
+            <tr><th scope="row">Near orbit</th><td>180</td><td>2</td><td>6.33</td><td>7.40</td><td>8.69</td><td>74.58</td><td>1.03</td><td>4.93</td><td>7.62</td><td>784</td></tr>
+            <tr><th scope="row">Far orbit</th><td>180</td><td>2</td><td>4.72</td><td>5.44</td><td>11.52</td><td>18.18</td><td>0.69</td><td>2.02</td><td>4.94</td><td>1,121</td></tr>
+            <tr><th scope="row">Zoom</th><td>184</td><td>6</td><td>5.86</td><td>8.17</td><td>9.16</td><td>9.30</td><td>0.61</td><td>2.61</td><td>8.50</td><td>1,198</td></tr>
+            <tr><th scope="row">Place</th><td>32</td><td>12</td><td>7.68</td><td>15.47</td><td>15.64</td><td>15.64</td><td>15.62</td><td>3.00</td><td>8.87</td><td>1,484</td></tr>
+            <tr><th scope="row">Move</th><td>96</td><td>52</td><td>8.28</td><td>9.45</td><td>10.14</td><td>10.14</td><td>9.78</td><td>3.30</td><td>9.05</td><td>1,328</td></tr>
+            <tr><th scope="row">Resize</th><td>96</td><td>64</td><td>8.45</td><td>9.47</td><td>9.79</td><td>9.79</td><td>9.77</td><td>2.91</td><td>8.48</td><td>1,409</td></tr>
+            <tr><th scope="row">Delete</th><td>32</td><td>11</td><td>7.33</td><td>12.92</td><td>13.11</td><td>13.11</td><td>13.09</td><td>3.68</td><td>8.02</td><td>1,544</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="measure" tabindex="0" role="region" aria-label="Plots phase timings">
+        <table id="data-plots">
+          <caption>Plots · Milliseconds per frame</caption>
+          <thead><tr><th scope="col">Phase</th><th scope="col">Frames</th><th scope="col">Misses</th><th scope="col">Mean wall</th><th scope="col">P95</th><th scope="col">P99</th><th scope="col">Wall peak</th><th scope="col">Main peak</th><th scope="col">Render peak</th><th scope="col">GPU peak</th><th scope="col">Frame</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Steady</th><td>180</td><td>2</td><td>6.87</td><td>7.88</td><td>8.00</td><td>16.53</td><td>0.44</td><td>2.15</td><td>8.52</td><td>674</td></tr>
+            <tr><th scope="row">Near orbit</th><td>180</td><td>141</td><td>8.39</td><td>9.03</td><td>9.46</td><td>27.17</td><td>0.92</td><td>3.24</td><td>9.73</td><td>784</td></tr>
+            <tr><th scope="row">Far orbit</th><td>180</td><td>5</td><td>3.01</td><td>6.70</td><td>15.49</td><td>15.57</td><td>0.73</td><td>3.11</td><td>3.14</td><td>993</td></tr>
+            <tr><th scope="row">Zoom</th><td>184</td><td>23</td><td>5.06</td><td>8.44</td><td>9.74</td><td>9.74</td><td>0.46</td><td>2.41</td><td>9.75</td><td>1,228</td></tr>
+            <tr><th scope="row">Place</th><td>32</td><td>8</td><td>7.02</td><td>17.91</td><td>20.49</td><td>20.49</td><td>20.47</td><td>3.57</td><td>8.00</td><td>1,324</td></tr>
+            <tr><th scope="row">Move</th><td>96</td><td>2</td><td>7.35</td><td>7.92</td><td>8.69</td><td>8.69</td><td>7.49</td><td>3.21</td><td>7.63</td><td>1,424</td></tr>
+            <tr><th scope="row">Resize</th><td>96</td><td class="ok">0</td><td>7.32</td><td>7.96</td><td>8.30</td><td>8.30</td><td>8.28</td><td>4.03</td><td>7.43</td><td>1,441</td></tr>
+            <tr><th scope="row">Delete</th><td>32</td><td>8</td><td>7.12</td><td>18.07</td><td>18.68</td><td>18.68</td><td>18.66</td><td>4.42</td><td>7.16</td><td>1,352</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </details>
+    <div class="report-grid space">
+      <article class="feature">
+        <h3>Editing one bend</h3>
+        <p>In A, wall time missed 79 of 96 frames and GPU time missed 95. Together with main CPU time, that left <strong>all 96 frames</strong> over at least one limit. Even the settled view had two wall misses.</p>
+      </article>
+      <article class="feature">
+        <h3>Town and geometry</h3>
+        <p>All 96 town bank frames exceeded both the wall and GPU limits. Moving a house in the geometry scene averaged <strong>13.41 ms on the main thread</strong>. The GPU also exceeded 8.3 ms on every move.</p>
+      </article>
+      <article class="feature">
+        <h3>After the last input</h3>
+        <p>Of 128 measured convergence frames across the six terrain replays, <strong>51 exceeded a limit</strong>. The town alone accounted for 42. Excluding this work would hide delays after the user stops editing.</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="issues">
+    <p class="kicker">06 / Visual checks and follow-up</p>
+    <h2>What the timings miss</h2>
+    <p class="lede">The water, banks and plants should move together throughout an edit. At <code>9e1f68427</code>, the M6 captures show a discontinuity. During the bend, a straight step cuts across the river below the arrow. The settled frame shows a continuous bank again.</p>
+    <div class="pair space">
+      <figure>
+        <a class="shot" href="terrain-progress/terrain-780.webp"><img src="terrain-progress/terrain-780.webp" width="1600" height="900" loading="lazy" alt="The water edge jumps vertically below the edit arrow. Reeds and a strip of exposed soil follow separate curves."></a>
+        <figcaption><strong>During the drag · Frame 780</strong><br>The water edge jumps at the center. A second line of plants follows the exposed bank on the left.</figcaption>
+      </figure>
+      <figure>
+        <a class="shot" href="terrain-progress/terrain-1440.webp"><img src="terrain-progress/terrain-1440.webp" width="1600" height="900" loading="lazy" alt="The river after the edits, with the bank following a continuous curve at the center."></a>
+        <figcaption><strong>After the edit sequence · Frame 1,440</strong><br>The bend is back at its original position. This later view cannot establish whether each intermediate edit was correct.</figcaption>
+      </figure>
+    </div>
+    <div class="split space">
+      <div>
+        <h3>City edits stalled during motion</h3>
+        <p class="note">In both city replays, the CPU issued edits throughout the seam, corner and opacity phases. The GPU recorded only one tile resolve across those 288 frames. Nine queued controls cleared after input stopped.</p>
+        <p class="note">The seam and corner phases stayed within all four time limits. Those low timings conceal the delayed updates.</p>
+      </div>
+      <div class="measure" tabindex="0" role="region" aria-label="City replay publication counters">
+        <table id="publication">
+          <caption>Apple M4 Max · Counts per replay, identical in city and remote</caption>
+          <thead><tr><th scope="col">Phase</th><th scope="col">Frames</th><th scope="col">CPU edits</th><th scope="col">Tiles resolved</th><th scope="col">Queued at end</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Interior</th><td>96</td><td>95</td><td>95</td><td>0</td></tr>
+            <tr><th scope="row">Seam</th><td>96</td><td>193</td><td>1</td><td>2</td></tr>
+            <tr><th scope="row">Corner</th><td>96</td><td>386</td><td>0</td><td>4</td></tr>
+            <tr><th scope="row">Opacity and paint</th><td>96</td><td>106</td><td>0</td><td>9</td></tr>
+            <tr><th scope="row">Convergence</th><td>14</td><td>0</td><td>9</td><td>0</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="panel space">
+      <h3>Follow-up · The city now processes edits during the drag</h3>
+      <p>At <code>163a02849</code>, Box checks that terrain rules match the submitted edit revision. In a separate M4 Max city run the GPU resolved tiles on <strong>288 of 288</strong> seam, corner and opacity frames, up from one. The seam and corner stayed within budget. The opacity phase still had 34 misses and a 13.72 ms wall peak.</p>
+      <p>The counters establish that work ran. Confirming the first visible pixel of each edit and repeating the remote variant are separate checks. This follow-up is excluded from the nine-replay totals.</p>
+    </div>
+    <p class="insight"><strong>Other visual checks remain open.</strong> In <a href="terrain-progress/town-2077.webp">town frame 2,077</a>, gray space cuts through the foreground. In <a href="terrain-progress/paths-1009.webp">path frame 1,009</a>, raised ground crosses the bridge. These captures show where to check camera clipping and the authored mound before drawing conclusions about the renderer.</p>
+  </section>
+
+  <section id="checks">
+    <div class="split">
+      <div>
+        <p class="kicker">07 / Verification</p>
+        <h2>Checks and limits</h2>
+        <p>From <code>58b2d722f</code> through <code>8b5cf8f8e</code>, Box added 42 tests across CPU geometry, rendering, scenes and GPU rendering. Two followed the nine-replay check, covering <a href="../test/gpu/render/src/TerrainBiome.c">sustained rule updates</a> and <a href="../test/cpu/scene/src/TerrainModifier.c">flat path profiles</a>. Uniform profiles now use fixed height targets. The focused terrain modifier suite passed.</p>
+        <p>Before acceptance, repeat the full matrix on each machine, confirm when each edit first appears, and compare the final image and CPU queries with a clean rebuild. Whole affected tile windows still run on the GPU. A general dependency graph for smaller regions remains unfinished.</p>
+      </div>
+      <ul class="checks">
+        <li><strong>Automated checks</strong>At <code>38dd7a386</code>, all 1,338 GPU rendering, 648 CPU core, 922 CPU rendering and 223 command tests passed. Coverage includes sparse materials, uneven workgroups, cache refinement, placement, <a href="../test/gpu/render/src/Impostor.c">shadow cards</a> and the first paint stroke.</li>
+        <li><strong>One existing scene failure</strong>At <code>0d84fa371</code>, two shadow-card regressions were fixed. The CPU scene suite passed 265 cases. <a href="../test/cpu/scene/src/Pcg.c"><code>Pcg.runs_and_links</code></a> still failed its cable-height check, also observed at <code>58b2d722f</code>.</li>
+        <li><strong>Measurement conditions</strong>Release builds used Metal and WebGPU timestamps on Apple M6 and M4 Max. The <a href="../bench/medieval/src/medieval.c">runner</a> checks the 3840 × 2160 surface and matches GPU packets to frames. Each run starts with 600 warmup frames, disables pacing and drains at least 32 frames for delayed timestamps.</li>
+      </ul>
+    </div>
+    <p class="note">For reproduction, see the <a href="../bench/medieval/README.md">control commands</a>, <a href="../bench/medieval/TERRAIN.md">terrain commands and hardware details</a> and <a href="../bench/medieval/results/summary.csv">archived phase statistics</a>. The archive ends at the initial terrain study. The subsequent single-run figures on this page are separate diagnostics.</p>
+  </section>
+</main>
+<footer class="footer">
+  <div class="wrap"><span>Box · Timings at <code>9e1f68427</code> · Follow-up through <code>8b5cf8f8e</code></span><a href="#top">Back to top ↑</a></div>
+</footer>
+</body>
+</html>
