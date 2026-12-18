@@ -6,11 +6,9 @@ typedef struct pcg_decision_t {
 } pcg_decision_t;
 
 typedef struct pcg_claim_state_t {
-    pcg_pose_t pose;
     pcg_decision_t decision;
     pcg_extent_t space;
-    int tier, index, slot;
-    int64_t frame;
+    int index, slot;
     float reach;
     PcgOccupied occupied;
     bool expanded;
@@ -24,7 +22,7 @@ typedef struct pcg_claim_t {
     float slide;
     int tier;
     pcg_claim_state_t *state;
-    bool dirty, publish;
+    bool dirty, publish, seen;
 } pcg_claim_t;
 
 #include "constraints.inl"
@@ -120,35 +118,36 @@ static void pcg_claim_impact(ecs_vec_t *changed, const pcg_claim_state_t *state)
 
 static void pcg_claim_expire(ecs_world_t *w, pcg_changes_t *changes, ecs_vec_t *changed)
 {
-    int64_t frame = ecs_get_world_info(w)->frame_count_total;
-    ecs_vec_t expired;
-    ecs_vec_init_t(NULL, &expired, ecs_entity_t, 0);
-    ecs_map_iter_t it = ecs_map_iter(&changes->claims);
-    while (ecs_map_next(&it)) {
-        pcg_claim_state_t *state = ecs_map_ptr(&it);
-        if (state->frame != frame) {
-            int slot = state->slot;
-            if (box_bvh_has(&changes->occupied, slot)) {
-                box_bvh_remove(&changes->occupied, slot);
+    ecs_vec_t *order = &changes->ordered_claims;
+    pcg_claim_t *a = ecs_vec_first(order);
+    int keep = 0;
+    for (int i = 0; i < ecs_vec_count(order); i++) {
+        if (a[i].seen) {
+            if (keep != i) {
+                a[keep] = a[i];
             }
-            *ecs_vec_get_t(&changes->claim_indices, int, slot) = changes->free_claim;
-            changes->free_claim = slot;
-            pcg_claim_impact(changed, state);
-            if (state->occupied.width) {
-                pcg_occupancy_impact(changes, &state->occupied);
-            }
-            *ecs_vec_append_t(NULL, &expired, ecs_entity_t) = ecs_map_key(&it);
+            keep++;
+            continue;
         }
-    }
-    for (int i = 0; i < ecs_vec_count(&expired); i++) {
-        ecs_entity_t e = *ecs_vec_get_t(&expired, ecs_entity_t, i);
+        pcg_claim_state_t *state = a[i].state;
+        int slot = state->slot;
+        if (box_bvh_has(&changes->occupied, slot)) {
+            box_bvh_remove(&changes->occupied, slot);
+        }
+        *ecs_vec_get_t(&changes->claim_indices, int, slot) = changes->free_claim;
+        changes->free_claim = slot;
+        pcg_claim_impact(changed, state);
+        if (state->occupied.width) {
+            pcg_occupancy_impact(changes, &state->occupied);
+        }
+        ecs_entity_t e = a[i].e;
         ecs_map_remove_free(&changes->claims, e);
         *ecs_map_ensure(&changes->renewed, e) |= PcgRenewClaim;
         if (ecs_is_alive(w, e)) {
             ecs_remove(w, e, PcgOccupied);
         }
     }
-    ecs_vec_fini_t(NULL, &expired, ecs_entity_t);
+    ecs_vec_set_count_t(NULL, order, pcg_claim_t, keep);
 }
 
 static bool pcg_claim_affected(const pcg_changes_t *changes, const ecs_vec_t *changed,
@@ -265,46 +264,75 @@ static void pcg_claim_solve(ecs_world_t *w, const pcg_changes_t *changes, const 
     }
 }
 
+static void pcg_claim_collect(ecs_world_t *w, pcg_changes_t *changes, ecs_vec_t *changed)
+{
+    ecs_vec_t *order = &changes->ordered_claims;
+    ecs_iter_t it = ecs_each(w, PcgClaim);
+    int n = 0;
+    bool reorder = false;
+    while (ecs_each_next(&it)) {
+        if (ecs_table_has_id(w, it.table, EcsPrefab) ||
+            ecs_table_has_id(w, it.table, EcsDisabled)) {
+            continue;
+        }
+        const PcgClaim *claims = ecs_field(&it, PcgClaim, 0);
+        n += it.count;
+        for (int i = 0; i < it.count; i++) {
+            ecs_entity_t e = it.entities[i];
+            pcg_claim_state_t *state = ecs_map_get_deref(&changes->claims, pcg_claim_state_t, e);
+            bool dirty = !state || pcg_dirty(changes, e);
+            pcg_claim_t *x;
+            if (!state) {
+                state = ecs_map_ensure_alloc_t(&changes->claims, pcg_claim_state_t, e);
+                *state = (pcg_claim_state_t){ .slot = pcg_claim_slot(changes) };
+                x = ecs_vec_append_t(NULL, order, pcg_claim_t);
+                *x = (pcg_claim_t){ .e = e, .state = state };
+                reorder = true;
+            } else {
+                x = ecs_vec_get_t(order, pcg_claim_t, state->index);
+                if (dirty) {
+                    pcg_claim_impact(changed, state);
+                }
+            }
+            const PcgClaim *c = &claims[i];
+            if (dirty) {
+                x->pose = pcg_pose(w, e);
+                int tier = 0;
+                for (ecs_entity_t p = ecs_get_parent(w, e); p; p = ecs_get_parent(w, p)) {
+                    const PcgClaim *parent = ecs_get(w, p, PcgClaim);
+                    tier += parent && parent->group == c->group;
+                }
+                reorder |= x->tier != tier;
+                x->tier = tier;
+            }
+            reorder |= x->c.priority != c->priority;
+            x->c = *c;
+            x->dirty = dirty;
+            x->seen = true;
+            x->slide = 0;
+        }
+    }
+    if (n != ecs_vec_count(order)) {
+        pcg_claim_expire(w, changes, changed);
+    }
+    if (reorder && n > 1) {
+        qsort(ecs_vec_first(order), n, sizeof(pcg_claim_t), pcg_claim_order);
+    }
+}
+
 static void pcg_claims(ecs_world_t *w, pcg_changes_t *changes)
 {
     ecs_vec_t changed;
     ecs_vec_init_t(NULL, &changed, pcg_extent_t, 0);
-    ecs_vec_t v = pcg_entities(w, ecs_id(PcgClaim));
-    int n = ecs_vec_count(&v);
-    int64_t frame = ecs_get_world_info(w)->frame_count_total;
-    pcg_claim_t *a = n ? ecs_os_calloc_n(pcg_claim_t, n) : NULL;
-    for (int i = 0; i < n; i++) {
-        ecs_entity_t e = *ecs_vec_get_t(&v, ecs_entity_t, i);
-        pcg_claim_state_t *state = ecs_map_get_deref(&changes->claims, pcg_claim_state_t, e);
-        bool dirty = !state || pcg_dirty(changes, e);
-        if (!state) {
-            state = ecs_map_ensure_alloc_t(&changes->claims, pcg_claim_state_t, e);
-            *state = (pcg_claim_state_t){ .slot = pcg_claim_slot(changes) };
-        } else if (dirty) {
-            pcg_claim_impact(&changed, state);
-        }
-        const PcgClaim *c = ecs_get(w, e, PcgClaim);
-        if (dirty) {
-            state->pose = pcg_pose(w, e);
-            state->tier = 0;
-            for (ecs_entity_t p = ecs_get_parent(w, e); p; p = ecs_get_parent(w, p)) {
-                const PcgClaim *parent = ecs_get(w, p, PcgClaim);
-                state->tier += parent && parent->group == c->group;
-            }
-        }
-        state->frame = frame;
-        a[i] = (pcg_claim_t){ .e = e, .pose = state->pose, .c = *c,
-            .tier = state->tier, .state = state, .dirty = dirty };
-    }
-    pcg_claim_expire(w, changes, &changed);
-    if (n > 1) {
-        qsort(a, n, sizeof(*a), pcg_claim_order);
-    }
+    pcg_claim_collect(w, changes, &changed);
+    int n = ecs_vec_count(&changes->ordered_claims);
+    pcg_claim_t *a = ecs_vec_first(&changes->ordered_claims);
     ecs_vec_t bounds;
     ecs_vec_init_t(NULL, &bounds, pcg_shape_t, 0);
     int avoid = 0;
     int *indices = ecs_vec_first(&changes->claim_indices);
     for (int i = 0; i < n; i++) {
+        a[i].seen = false;
         avoid |= a[i].c.avoid;
         a[i].state->index = i;
         indices[a[i].state->slot] = i;
@@ -416,7 +444,5 @@ static void pcg_claims(ecs_world_t *w, pcg_changes_t *changes)
         }
     }
     ecs_vec_fini_t(NULL, &bounds, pcg_shape_t);
-    ecs_os_free(a);
     ecs_vec_fini_t(NULL, &changed, pcg_extent_t);
-    ecs_vec_fini_t(NULL, &v, ecs_entity_t);
 }

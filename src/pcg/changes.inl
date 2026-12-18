@@ -148,6 +148,7 @@ static void pcg_changes_free(void *ctx)
     pcg_influence_fini(s);
     box_bvh_fini(&s->occupied);
     ecs_vec_fini_t(NULL, &s->claim_indices, int);
+    ecs_vec_fini_t(NULL, &s->ordered_claims, pcg_claim_t);
     ecs_map_iter_t claims = ecs_map_iter(&s->claims);
     while (ecs_map_next(&claims)) {
         ecs_os_free(ecs_map_ptr(&claims));
@@ -181,6 +182,7 @@ static pcg_changes_t *pcg_changes_init(ecs_world_t *w)
     ecs_map_init(&s->claims, NULL);
     box_bvh_init(&s->occupied);
     ecs_vec_init_t(NULL, &s->claim_indices, int, 0);
+    ecs_vec_init_t(NULL, &s->ordered_claims, pcg_claim_t, 0);
     s->free_claim = -1;
     ecs_map_init(&s->renewed, NULL);
     ecs_map_init(&s->geometry, NULL);
