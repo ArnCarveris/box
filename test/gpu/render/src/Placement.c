@@ -3042,3 +3042,48 @@ void Placement_model_variants(void) {
     pl_expect_no_errors(world);
     ecs_fini(world);
 }
+
+void Placement_placed_sources(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = pl_world(&terrain);
+    char *path = box_app_locate("test/assets/pcg/looks.flecs");
+    test_assert(path != NULL);
+    test_int(ecs_script_run_file(world, path), 0);
+    ecs_os_free(path);
+    ecs_entity_t parent = ecs_new(world);
+    ecs_entity_t area = pl_area(world, terrain, "PlRocks", 160);
+    ecs_add_pair(world, area, EcsChildOf, parent);
+    pl_settle(world, area);
+
+    box_render_placed_stats_t placed;
+    test_assert(box_render_draws_placed(world, &placed));
+    test_assert(placed.slots > 0);
+    test_int(placed.tinted, 0);
+    int32_t slots = placed.slots;
+    box_render_draws_t *d = box_draws_state(world);
+    uint64_t found = d->placed_found;
+    ecs_entity_t other = ecs_new(world);
+    ecs_set(world, other, Opacity, {0.5f});
+    ecs_set(world, other, Tint, {255, 0, 0, 180});
+    ecs_entity_t prefab = ecs_new_w_id(world, EcsPrefab);
+    ecs_set(world, prefab, Rgb, {180, 0, 0});
+    ecs_delete(world, other);
+    ecs_progress(world, PL_DELTA);
+    box_render_sync(world);
+    test_uint(d->placed_found, found);
+
+    ecs_set(world, parent, Tint, {0, 255, 0, 128});
+    ecs_progress(world, PL_DELTA);
+    box_render_sync(world);
+    test_assert(box_render_draws_placed(world, &placed));
+    test_int(placed.slots, slots);
+    test_int(placed.tinted, slots);
+
+    ecs_add_pair(world, area, EcsChildOf, ecs_new(world));
+    pl_settle(world, area);
+    test_assert(box_render_draws_placed(world, &placed));
+    test_int(placed.slots, slots);
+    test_int(placed.tinted, 0);
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}

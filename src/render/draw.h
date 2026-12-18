@@ -1064,6 +1064,7 @@ typedef struct box_render_draws_t {
     ecs_vec_t placed_free;      /**< int32_t, handles of placed_slots given back */
     ecs_map_t placed_tiles;     /**< Hash of an area and a tile to its box_draw_placed_tile_t */
     ecs_vec_t placed_visuals;   /**< box_pcg_visual_t of this extract */
+    ecs_map_t placed_sources;
     ecs_map_t placed_keys;      /**< Hash of a part entity, area and impostor to its index in
                                  *   placed_parts plus one, while placed_revision is unchanged */
     ecs_vec_t placed_parts;     /**< box_draw_placed_part_t, the keys of the parts found since

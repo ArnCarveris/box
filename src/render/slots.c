@@ -405,6 +405,10 @@ bool box_draws_placed_card(
         ? ecs_get(world, imp->card, ShapeMesh) : NULL;
     box_draw_card_t c = { .impostor = impostor };
     bool result = false;
+    if (imp) {
+        box_draws_placed_source(world, d, imp->card);
+    }
+
     if (!card || !card->mesh || !ecs_is_alive(world, area) ||
         !box_draws_card_key(world, d, area, &c, imp, card, key))
     {

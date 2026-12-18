@@ -246,6 +246,7 @@ static void box_draws_on_move(
         goto done;
     }
 
+    BoxDrawsPlacedOnChange(it);
     for (i = 0; i < it->count; i ++) {
         *ecs_vec_append_t(NULL, &d->moved, box_draw_moved_t) = (box_draw_moved_t){
             .root = it->entities[i], .kinds = kinds

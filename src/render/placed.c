@@ -30,6 +30,7 @@ void box_draws_placed_init(
     ecs_vec_init_t(NULL, &d->placed_free, int32_t, 0);
     ecs_map_init(&d->placed_tiles, NULL);
     ecs_vec_init_t(NULL, &d->placed_visuals, box_pcg_visual_t, 0);
+    ecs_map_init(&d->placed_sources, NULL);
     ecs_map_init(&d->placed_keys, NULL);
     ecs_vec_init_t(NULL, &d->placed_parts, box_draw_placed_part_t, 0);
 }
@@ -42,14 +43,36 @@ void box_draws_placed_changed(
     }
 }
 
-/** Find the parts of the placed batches again after a change of a prefab or a disabled entity.
- *
- * @param it The iterator of the observer
- */
-static void BoxDrawsPlacedOnChange(
+void box_draws_placed_source(
+    const ecs_world_t *world,
+    box_render_draws_t *d,
+    ecs_entity_t e)
+{
+    while (e && !ecs_map_get(&d->placed_sources, e) && ecs_is_alive(world, e)) {
+        ecs_map_insert(&d->placed_sources, e, 1);
+        ecs_entity_t base;
+        int32_t i;
+        for (i = 0; (base = ecs_get_target(world, e, EcsIsA, i)); i ++) {
+            box_draws_placed_source(world, d, base);
+        }
+
+        e = ecs_get_parent(world, e);
+    }
+}
+
+void BoxDrawsPlacedOnChange(
     ecs_iter_t *it)
 {
-    box_draws_placed_changed(it->ctx);
+    box_render_draws_t *d = it->ctx;
+    if (d->placed_found == d->placed_revision + 1) {
+        int32_t i;
+        for (i = 0; i < it->count; i ++) {
+            if (ecs_map_get(&d->placed_sources, it->entities[i])) {
+                box_draws_placed_changed(d);
+                break;
+            }
+        }
+    }
 }
 
 void box_draws_placed_observers(
@@ -74,13 +97,6 @@ void box_draws_placed_observers(
             .query.flags = EcsQueryMatchDisabled,
             .events = { EcsOnAdd, EcsOnRemove, EcsOnSet } }, BoxDrawsPlacedOnChange);
     }
-
-    box_draws_observer(world, "DrawsPlacedOnOpacity", (ecs_observer_desc_t){
-        .query.terms = {{ .id = ecs_id(Opacity) }},
-        .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsPlacedOnChange);
-    box_draws_observer(world, "DrawsPlacedOnTint", (ecs_observer_desc_t){
-        .query.terms = {{ .id = ecs_id(Tint) }},
-        .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsPlacedOnChange);
 }
 
 /** Free a tile.
@@ -111,6 +127,7 @@ void box_draws_placed_fini(
     ecs_vec_fini_t(NULL, &d->placed_free, int32_t);
     ecs_map_fini(&d->placed_tiles);
     ecs_vec_fini_t(NULL, &d->placed_visuals, box_pcg_visual_t);
+    ecs_map_fini(&d->placed_sources);
     ecs_map_fini(&d->placed_keys);
     ecs_vec_fini_t(NULL, &d->placed_parts, box_draw_placed_part_t);
 }
@@ -267,6 +284,8 @@ static const box_draw_placed_part_t* box_draws_placed_part(
     p = ecs_vec_append_t(NULL, &d->placed_parts, box_draw_placed_part_t);
     ecs_os_memset_t(p, 0, box_draw_placed_part_t);
     ecs_map_insert(&d->placed_keys, key, (ecs_map_val_t)ecs_vec_count(&d->placed_parts));
+    box_draws_placed_source(world, d, e);
+    box_draws_placed_source(world, d, impostor);
     if (e) {
         box_draws_placed_part_find(world, d, p, e, area, impostor);
     } else if (ecs_is_alive(world, impostor)) {
@@ -530,6 +549,7 @@ static void box_draws_placed_sync(
     bool changed = false;
     ecs_vec_t previous = t->parts;
     if (rebuild || t->found != d->placed_found || !t->found) {
+        box_draws_placed_source(world, d, v->area);
         t->parts = box_draws_placed_parts_hash(world, d, v);
         changed = !rebuild && v->item_count && memcmp(
             ecs_vec_first(&previous), ecs_vec_first(&t->parts), sizeof(uint64_t) * v->item_count);
@@ -631,6 +651,7 @@ void box_draws_placed_update(
     }
 
     if (d->placed_found != d->placed_revision + 1) {
+        ecs_map_clear(&d->placed_sources);
         ecs_map_clear(&d->placed_keys);
         ecs_vec_clear(&d->placed_parts);
         d->placed_found = d->placed_revision + 1;
@@ -663,6 +684,10 @@ void box_draws_placed_update(
     while (ecs_map_next(&it)) {
         box_draw_placed_tile_t *t = ecs_map_ptr(&it);
         if (t->tick != d->placed_tick) {
+            if (!ecs_is_alive(world, t->area)) {
+                box_draws_placed_changed(d);
+            }
+
             box_draws_placed_clear(world, d, t);
             *ecs_vec_append_t(NULL, &gone, uint64_t) = ecs_map_key(&it);
         }

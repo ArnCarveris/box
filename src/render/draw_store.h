@@ -107,6 +107,14 @@ bool box_draws_placed_card(
     box_draw_material_t *material,
     uint32_t *material_id);
 
+void box_draws_placed_source(
+    const ecs_world_t *world,
+    box_render_draws_t *d,
+    ecs_entity_t e);
+
+void BoxDrawsPlacedOnChange(
+    ecs_iter_t *it);
+
 /** Create the state of the slots of the records of GPU placement.
  *
  * @param d The state
