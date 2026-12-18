@@ -391,14 +391,12 @@ done:
  *
  * @param rects The rectangles
  * @param count Rectangles, lowered by the merges
- * @return Texels the rectangles cover, overlaps counted twice
  */
-static int64_t box_gpu_cascade_merge(
+static void box_gpu_cascade_merge(
     box_gpu_cascade_rect_t *rects,
     int32_t *count)
 {
     int32_t i, j, n = *count;
-    int64_t result = 0;
     for (i = n - 1; i >= 0; i --) {
         for (j = 0; j < n; j ++) {
             box_gpu_cascade_rect_t u = box_gpu_cascade_union(&rects[i], &rects[j]);
@@ -429,13 +427,7 @@ static int64_t box_gpu_cascade_merge(
         rects[b] = rects[-- n];
     }
 
-    for (i = 0; i < n; i ++) {
-        result += box_gpu_cascade_area(&rects[i]);
-    }
-
     *count = n;
-
-    return result;
 }
 
 /** Get the matrix of a rectangle of a cascade: the clip space of the window with the depth of
@@ -655,8 +647,7 @@ done:
  * @param n Edge of the cascade in texels
  * @param dx Texels the window moved along light space x since the last packet
  * @param dy Texels the window moved along light space y
- * @return Whether the cache renders whole instead: the rectangles cover more than half its
- * texels, or the cells of the changed casters are too scattered to merge
+ * @return Whether the cache renders whole instead
  */
 static bool box_gpu_cascade_rects(
     const box_gpu_cascade_store_t *store,
@@ -681,10 +672,7 @@ static bool box_gpu_cascade_rects(
         }
     }
 
-    if (box_gpu_cascade_merge(rects, &count) * 2 > (int64_t)n * n) {
-        goto done;
-    }
-
+    box_gpu_cascade_merge(rects, &count);
     plan->rects = count;
     ecs_os_memcpy_n(plan->rect, rects, box_gpu_cascade_rect_t, count);
     result = false;
@@ -789,9 +777,21 @@ static void box_gpu_cascade_plan(
     whole = whole || fit->texel != l->texel || fit->far_ > l->far_ ||
         fit->far_ - fit->depth_range < l->far_ - l->range || abs(dx) >= n || abs(dy) >= n;
     plan->calm = BOX_GPU_CASCADE_CALM * fit->texel;
+    int32_t ox = 0, oy = 0;
     if (!whole) {
         box_gpu_cascade_static(l, fit, m);
         whole = box_gpu_cascade_rects(store, plan, m, n, dx, dy);
+        ox = ((fit->center[0] - l->anchor[0]) % n + n) % n;
+        oy = ((l->anchor[1] - fit->center[1]) % n + n) % n;
+        int64_t work = 0;
+        for (k = 0; k < plan->rects; k ++) {
+            const box_gpu_cascade_rect_t *r = &plan->rect[k];
+            int32_t nx = 1 + (r->x0 < n - ox && r->x1 > n - ox);
+            int32_t ny = 1 + (r->y0 < n - oy && r->y1 > n - oy);
+            work += box_gpu_cascade_area(r) * nx * ny;
+        }
+
+        whole |= work * 2 > (int64_t)n * n;
     }
 
     if (whole) {
@@ -805,6 +805,7 @@ static void box_gpu_cascade_plan(
         l->texel = fit->texel;
         l->anchor[0] = fit->center[0];
         l->anchor[1] = fit->center[1];
+        ox = oy = 0;
         l->far_ = fit->far_ + 0.5f * fit->depth_range;
         l->range = 2.0f * fit->depth_range;
         l->refreshed = packet->frame;
@@ -821,8 +822,7 @@ static void box_gpu_cascade_plan(
     plan->whole = whole;
     plan->lod = glm_max(near_, 1e-3f);
     plan->pixels = 0.5f * (float)n / glm_max(0.5f * fit->texel * (float)n, 1e-6f);
-    box_gpu_cascade_pieces(gpu, plan, m, n, ((fit->center[0] - l->anchor[0]) % n + n) % n,
-        ((l->anchor[1] - fit->center[1]) % n + n) % n);
+    box_gpu_cascade_pieces(gpu, plan, m, n, ox, oy);
     plan->ortho_height = fit->ortho_height;
     plan->dynamic = box_gpu_cascade_dynamic(packet, v, fit, plan->calm);
     plan->compose = !l->composed || plan->rects || moved || plan->dynamic ||
