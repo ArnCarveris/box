@@ -24,7 +24,7 @@ typedef struct pcg_claim_t {
     float slide;
     int tier;
     pcg_claim_state_t *state;
-    bool dirty;
+    bool dirty, publish;
 } pcg_claim_t;
 
 #include "constraints.inl"
@@ -349,6 +349,7 @@ static void pcg_claims(ecs_world_t *w, pcg_changes_t *changes)
         }
         pcg_decision_t *decision = &state->decision;
         bool different = x->dirty || memcmp(&old, decision, sizeof(old));
+        x->publish = different || refit;
         if (different && !x->dirty && (old.result.width || old.merged)) {
             *ecs_vec_append_t(NULL, &changed, pcg_extent_t) = state->space;
         }
@@ -357,6 +358,7 @@ static void pcg_claims(ecs_world_t *w, pcg_changes_t *changes)
             pcg_claim_state_t *target =
                 ecs_map_get_deref(&changes->claims, pcg_claim_state_t, decision->merged);
             occupied = &a[target->index];
+            occupied->publish = true;
             occupied->slide = decision->merged_slide;
             occupied->result.width = decision->merged_width;
             pcg_claim_bounds(occupied, min, max);
@@ -386,7 +388,7 @@ static void pcg_claims(ecs_world_t *w, pcg_changes_t *changes)
         }
     }
     for (int i = 0; i < n; i++) {
-        if (!ecs_is_alive(w, a[i].e)) {
+        if (!a[i].publish || !ecs_is_alive(w, a[i].e)) {
             continue;
         }
         const PcgOccupied *old = ecs_get(w, a[i].e, PcgOccupied);
