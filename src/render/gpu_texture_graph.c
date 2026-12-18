@@ -1526,19 +1526,6 @@ static void box_gpu_tg_record(
     }
 }
 
-/** Texels of the nodes a graph evaluates, what its evaluation costs.
- *
- * @param graph The graph
- * @return Its texels times its nodes
- */
-static int64_t box_gpu_tg_texels(
-    const box_gpu_tg_graph_t *graph)
-{
-    int64_t nodes = graph->desc.node_count > 0 ? (int64_t)graph->desc.node_count : 1;
-
-    return (int64_t)graph->desc.width * (int64_t)graph->desc.height * nodes;
-}
-
 void box_gpu_texture_graphs_evaluate(
     box_gpu_t *gpu,
     const box_render_packet_t *packet)
@@ -1592,7 +1579,7 @@ void box_gpu_texture_graphs_evaluate(
     }
 
     for (i = 0; packet->spread && i < ecs_vec_count(order); i ++) {
-        waiting += graphs[i]->dirty ? box_gpu_tg_texels(graphs[i]) : 0;
+        waiting += graphs[i]->dirty ? box_gpu_tg_dispatch_texels(graphs[i]) : 0;
     }
 
     allowed = (int64_t)(BOX_GPU_TG_SPREAD_TEXELS *
@@ -1606,11 +1593,12 @@ void box_gpu_texture_graphs_evaluate(
         }
 
         if (packet->spread && graph->dirty && !reads && !box_gpu_tg_interpolated(graph)) {
-            if (spent && spent + box_gpu_tg_texels(graph) > allowed) {
+            int64_t texels = box_gpu_tg_dispatch_texels(graph);
+            if (spent && spent + texels > allowed) {
                 continue;
             }
 
-            spent += box_gpu_tg_texels(graph);
+            spent += texels;
         }
 
         if (box_gpu_tg_interpolated(graph)) {

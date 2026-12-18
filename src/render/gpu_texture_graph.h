@@ -45,8 +45,6 @@
 /** Bytes of the cached values no graph uses kept by default (TextureGraphCache.budget) */
 #define BOX_GPU_TG_CACHE_BUDGET (256ll * 1024 * 1024)
 
-/** Texels of graph nodes a frame that spreads its evaluations (box_render_packet_t.spread)
- * computes per sixtieth of a second, about the heights and masks of a terrain tile */
 #define BOX_GPU_TG_SPREAD_TEXELS (700000.0f)
 
 /** Share of the texels waiting such a frame computes at least, so a backlog still drains */
@@ -684,6 +682,9 @@ bool box_gpu_tg_sources_changed(
     box_gpu_texgraphs_t *tg,
     const box_gpu_tg_graph_t *graph);
 
+int64_t box_gpu_tg_dispatch_texels(
+    const box_gpu_tg_graph_t *graph);
+
 /** Give the evaluations of a packet their compute passes: one that samples the single channel
  * image of a graph of the same pass starts the next one, after the blit of that image.
  *
@@ -1013,10 +1014,6 @@ void box_gpu_texture_graph_compiled(
 /** Evaluate the texture graphs whose stages exist and whose image is out of date or, animated,
  * due an update at the time of the packet, deliver their outcomes and readbacks and evict cached
  * values over the budget.
- *
- * A packet that does not wait for its loads (box_render_packet_t.spread) evaluates out of date
- * graphs up to BOX_GPU_TG_SPREAD_TEXELS texels of nodes per sixtieth of a second, or one
- * BOX_GPU_TG_SPREAD_SHARE of those waiting if more, and leaves the rest to the next packets.
  *
  * It runs after the resources of a packet applied and before the mip levels are generated, so
  * the passes of the packet sample the new images.
