@@ -104,6 +104,7 @@
                     "choice_options",
                     "nested_clusters",
                     "strata_and_imports",
+                    "group_scatter_mask",
                     "finer_reader_demoted",
                     "unsupported",
                     "conditions"

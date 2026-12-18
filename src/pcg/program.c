@@ -662,7 +662,7 @@ static void box_pcg_walk_node(
     int32_t node,
     box_pcg_walk_t w,
     int32_t pass,
-    uint64_t *mask);
+    box_pcg_masks_t *mask);
 
 /** Get the tag kinds the relations of a condition read.
  *
@@ -711,7 +711,7 @@ static void box_pcg_walk_emit(
     uint32_t value,
     box_pcg_walk_t w,
     int32_t pass,
-    uint64_t *mask)
+    box_pcg_masks_t *mask)
 {
     int32_t i;
     if (kind == BOX_PCG_EMIT_NODE) {
@@ -787,10 +787,10 @@ static void box_pcg_walk_node(
     int32_t node,
     box_pcg_walk_t w,
     int32_t pass,
-    uint64_t *mask)
+    box_pcg_masks_t *mask)
 {
     uint32_t *n = box_pcg_node_at(b, node);
-    uint64_t below = 0;
+    box_pcg_masks_t below = {0};
     uint32_t op = n[BOX_PCG_N_OP];
     int32_t k;
     if (n[BOX_PCG_N_FLAGS] & BOX_PCG_NODE_BROKEN) {
@@ -812,13 +812,12 @@ static void box_pcg_walk_node(
             n[BOX_PCG_N_CLASS] = (uint32_t)finest;
             b->out->demoted ++;
         } else if (pass == 1) {
-            below = BOX_PCG_MASK_BIT(c, s);
+            below.all = BOX_PCG_MASK_BIT(c, s);
             b->out->reach[c] = w.reach > b->out->reach[c] ? w.reach : b->out->reach[c];
             b->rings[c] = w.range > b->rings[c] ? w.range : b->rings[c];
             b->unranged[c] |= w.range <= 0;
             if (n[BOX_PCG_N_GROUP]) {
-                n[BOX_PCG_N_PRE_MASK] |= (uint32_t)below;
-                n[BOX_PCG_N_PRE_MASK_HI] |= (uint32_t)(below >> 32);
+                below.grouped = below.all;
             }
         }
     } else if (op == BOX_PCG_OP_CLUSTER) {
@@ -836,9 +835,12 @@ static void box_pcg_walk_node(
 
     n = box_pcg_node_at(b, node);
     if (pass == 1) {
-        n[BOX_PCG_N_MASK] |= (uint32_t)below;
-        n[BOX_PCG_N_MASK_HI] |= (uint32_t)(below >> 32);
-        *mask |= below;
+        n[BOX_PCG_N_MASK] |= (uint32_t)below.all;
+        n[BOX_PCG_N_MASK_HI] |= (uint32_t)(below.all >> 32);
+        n[BOX_PCG_N_PRE_MASK] |= (uint32_t)below.grouped;
+        n[BOX_PCG_N_PRE_MASK_HI] |= (uint32_t)(below.grouped >> 32);
+        mask->all |= below.all;
+        mask->grouped |= below.grouped;
     }
 
 done:
@@ -884,7 +886,7 @@ static void box_pcg_walk_roots(
     const box_pcg_root_t *roots = ecs_vec_first_t(&b->out->roots, box_pcg_root_t);
     int32_t i;
     for (i = 0; i < ecs_vec_count(&b->out->roots); i ++) {
-        uint64_t mask = 0;
+        box_pcg_masks_t mask = {0};
         box_pcg_walk_node(b, roots[i].node, (box_pcg_walk_t){ .depth = 1 }, pass, &mask);
     }
 }

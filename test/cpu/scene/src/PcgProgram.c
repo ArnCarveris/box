@@ -213,6 +213,28 @@ void PcgProgram_strata_and_imports(void) {
     ecs_fini(world);
 }
 
+void PcgProgram_group_scatter_mask(void) {
+    ecs_entity_t area;
+    box_pcg_gpu_t p;
+    ecs_world_t *world = pp_world("PlLayered", &area, &p);
+    test_bool(p.valid, true);
+    int32_t fern = pp_place(world, &p, "PlFern");
+    const uint32_t *producer = box_pcg_gpu_node(&p, fern);
+    uint64_t bit = BOX_PCG_MASK_BIT(producer[BOX_PCG_N_CLASS], producer[BOX_PCG_N_STRATUM]);
+    int grouped = 0;
+    test_int(ecs_vec_count(&p.roots), 3);
+    for (int i = 0; i < ecs_vec_count(&p.roots); i ++) {
+        const box_pcg_root_t *root = ecs_vec_get_t(&p.roots, box_pcg_root_t, i);
+        const uint32_t *n = box_pcg_gpu_node(&p, root->node);
+        uint64_t pre = n[BOX_PCG_N_PRE_MASK] | ((uint64_t)n[BOX_PCG_N_PRE_MASK_HI] << 32);
+        test_uint(pre, box_pcg_gpu_mask(n) & bit);
+        grouped += pre != 0;
+    }
+    test_int(grouped, 1);
+    box_pcg_gpu_fini(&p);
+    ecs_fini(world);
+}
+
 void PcgProgram_finer_reader_demoted(void) {
     ecs_entity_t area;
     box_pcg_gpu_t p;

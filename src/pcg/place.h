@@ -223,6 +223,10 @@ typedef struct box_pcg_id_t {
     uint32_t hi;               /**< High word */
 } box_pcg_id_t;
 
+typedef struct box_pcg_masks_t {
+    uint64_t all, grouped;
+} box_pcg_masks_t;
+
 /** A root scatter of a program: its lattice in fixed point, for the work ranges of jobs */
 typedef struct box_pcg_root_t {
     int32_t node;              /**< Node of the scatter */

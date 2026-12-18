@@ -87,8 +87,10 @@ const N_EMIT_KIND: u32 = 7u;
 const N_EMIT: u32 = 8u;
 const N_CLASS: u32 = 9u;
 const N_MASK: u32 = 10u;
+const N_PRE_MASK: u32 = 11u;
 const N_MATERIAL: u32 = 12u;
 const N_MASK_HI: u32 = 13u;
+const N_PRE_MASK_HI: u32 = 14u;
 const N_ARGS: u32 = 16u;
 
 const OP_SCATTER: u32 = 1u;
@@ -955,7 +957,8 @@ fn run_node(node: u32, e: Elem, depth: u32) {
     let n = node_at(node);
     let op = P(n + N_OP);
     let b = cls * 8u + stratum;
-    let mask = select(P(n + N_MASK), P(n + N_MASK_HI), b >= 32u);
+    let slots = select(vec2u(N_MASK, N_MASK_HI), vec2u(N_PRE_MASK, N_PRE_MASK_HI), mode == 2u);
+    let mask = P(n + select(slots.x, slots.y, b >= 32u));
     if ((P(n + N_FLAGS) & FLAG_BROKEN) != 0u || P(n + N_STRATUM) > stratum ||
         (mask & (1u << (b & 31u))) == 0u)
     {

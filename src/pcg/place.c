@@ -1227,7 +1227,9 @@ static void box_pcg_work_add(
         const box_pcg_root_t *root = &roots[i];
         const uint32_t *n = box_pcg_gpu_node(g, root->node);
         bool count = mode == BOX_PCG_PASS_WALK && !(*counted & (1ull << (i & 63))), added = false;
-        if (!(box_pcg_gpu_mask(n) & bit)) {
+        uint64_t mask = mode == BOX_PCG_PASS_PRE ? (uint64_t)n[BOX_PCG_N_PRE_MASK] |
+            ((uint64_t)n[BOX_PCG_N_PRE_MASK_HI] << 32) : box_pcg_gpu_mask(n);
+        if (!(mask & bit)) {
             continue;
         }
 
