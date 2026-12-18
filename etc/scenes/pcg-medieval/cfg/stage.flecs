@@ -48,6 +48,9 @@ shaders {
   preview_plain { MeshShader: {blend: AlphaBlend, surfaces: true, alpha_cutout: true} }
   preview { MeshShader: {blend: AlphaBlend, surfaces: true, vertex_colors: true, alpha_cutout: true} }
   opaque { MeshShader: {} }
+  petals { MeshShader: {double_sided: true, alpha_cutout: true} }
+  plant_petals { MeshShader: {double_sided: true, draw_range: true} }
+  preview_petals { MeshShader: {double_sided: true, alpha_cutout: true, blend: AlphaBlend} }
   masonry { MeshShader: {vertex_colors: true, alpha_cutout: true} }
   stone_runs { MeshShader: {vertex_colors: true, surfaces: true, alpha_cutout: true} }
   surface { MeshShader: {surfaces: true} }
