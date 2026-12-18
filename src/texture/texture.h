@@ -154,6 +154,7 @@ typedef struct box_texture_graph_node_t {
                                  *   a window function; 0 for none */
     int32_t reach;              /**< Texels it reads its inputs away from a texel on DomainWorld,
                                  *   0 for a pointwise node */
+    uint64_t param_hash;
 } box_texture_graph_node_t;
 
 /** A texture a compiled graph samples, one per node of a sampling kind */

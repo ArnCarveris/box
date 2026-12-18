@@ -354,6 +354,7 @@ static void box_render_texture_graph_send(
         out[i].param_size = (uint32_t)node->param_size;
         out[i].texture = node->texture;
         out[i].window = (uint32_t)node->window;
+        out[i].param_hash = node->param_hash;
     }
 
     if (graph->param_size) {

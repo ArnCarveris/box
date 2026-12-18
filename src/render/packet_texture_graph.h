@@ -96,6 +96,7 @@ typedef struct box_render_texture_graph_node_t {
     uint32_t window;            /**< Offset of the window elements of a node of a kind with a
                                  *   window function on DomainWorld in the parameter block,
                                  *   after the bytes of every node; 0 for none */
+    uint64_t param_hash;
 } box_render_texture_graph_node_t;
 
 /** Flag of a texture of a compiled texture graph whose color channels read as stored, not

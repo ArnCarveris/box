@@ -1201,8 +1201,24 @@ static box_texture_graph_t* box_texture_graph_compile(
         : NULL;
     result->structure_hash = box_hash_bytes(BOX_HASH_SEED,
         &result->node_count, ECS_SIZEOF(int32_t));
+    result->param_hash = BOX_HASH_SEED;
     for (i = 0; i < result->node_count; i ++) {
-        const box_texture_graph_node_t *node = &result->nodes[i];
+        box_texture_graph_node_t *node = &result->nodes[i];
+        uint64_t h = BOX_HASH_SEED;
+        if (node->param_size) {
+            h = box_graph_hash(h, result->params + node->params, (size_t)node->param_size);
+        }
+
+        if (graph->domain == DomainWorld) {
+            const box_texture_node_kind_t *kind = box_texture_node_kind(b->t, node->kind);
+            if (kind->window_size) {
+                h = box_graph_hash(h, result->params + node->window,
+                    (size_t)kind->window_size * 16);
+            }
+        }
+
+        node->param_hash = h;
+        result->param_hash = box_hash_bytes(result->param_hash, &h, ECS_SIZEOF(uint64_t));
         result->structure_hash = box_hash_bytes(result->structure_hash, &node->kind,
             ECS_SIZEOF(int32_t));
         result->structure_hash = box_hash_bytes(result->structure_hash, &node->output,
@@ -1214,8 +1230,6 @@ static box_texture_graph_t* box_texture_graph_compile(
         result->structure_hash = box_hash_bytes(result->structure_hash, &node->window,
             ECS_SIZEOF(int32_t));
     }
-
-    result->param_hash = box_graph_hash(BOX_HASH_SEED, result->params, (size_t)result->param_size);
 
     return result;
 }

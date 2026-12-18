@@ -14,7 +14,6 @@
 #include "gpu_texture_graph.h"
 #include "gpu_texture.h"
 #include "packet_texture_graph.h"
-#include "../graph/hash.h"
 #include <math.h>
 
 #ifdef BOX_RENDER_WGPU
@@ -237,11 +236,7 @@ static void box_gpu_tg_hashes(
         h = box_hash_bytes(h, graph->desc.origin, ECS_SIZEOF(graph->desc.origin));
         h = box_hash_bytes(h, graph->desc.spacing, ECS_SIZEOF(graph->desc.spacing));
         h = box_hash_bytes(h, &graph->desc.apron, ECS_SIZEOF(uint32_t));
-        h = box_graph_hash(h, graph->params + node->params, node->param_size);
-        if (node->window && node->window < graph->desc.param_size) {
-            h = box_graph_hash(h, graph->params + node->window,
-                graph->desc.param_size - node->window);
-        }
+        h = box_hash_bytes(h, &node->param_hash, ECS_SIZEOF(uint64_t));
 
         for (j = 0; j < BOX_TEXTURE_NODE_INPUTS; j ++) {
             int32_t in = node->inputs[j];

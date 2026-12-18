@@ -429,3 +429,33 @@ void TextureGraphWorld_null_backend_window(void) {
     ecs_fini(world);
     box_render_null_free(null);
 }
+
+void TextureGraphWorld_independent_window_hashes(void) {
+    ecs_world_t *world = tw_world();
+    ecs_entity_t a = ecs_new(world), b = ecs_new(world);
+    ecs_entity_t sum = ecs_new(world), tex = ecs_new(world);
+    ecs_set(world, a, TexNoise, {.frequency = 0.1f, .octaves = 1, .channels = 1});
+    ecs_set(world, b, TexNoise, {.frequency = 0.2f, .octaves = 1, .channels = 1});
+    ecs_set(world, sum, TexAdd, {.a = a, .b = b});
+    ecs_set(world, tex, TextureGraph, {.output = sum, .width = 33, .domain = DomainWorld,
+        .format = GraphFloat, .window = {.x = 1000, .z = -10, .width = 64}});
+    const box_texture_graph_t *graph = tw_graph(world, tex);
+    test_int(graph->node_count, 3);
+    uint64_t first = graph->nodes[0].param_hash, second = graph->nodes[1].param_hash;
+    uint64_t hash = graph->param_hash;
+    int32_t offset = graph->nodes[1].window;
+    test_assert(offset > graph->nodes[0].window);
+    uint32_t phase;
+    ecs_os_memcpy_t(&phase, graph->params + offset, uint32_t);
+
+    ecs_get_mut(world, b, TexNoise)->frequency = 0.125f;
+    ecs_modified(world, b, TexNoise);
+    graph = tw_graph(world, tex);
+    uint32_t changed;
+    ecs_os_memcpy_t(&changed, graph->params + offset, uint32_t);
+    test_assert(phase != changed);
+    test_assert(graph->nodes[0].param_hash == first);
+    test_assert(graph->nodes[1].param_hash != second);
+    test_assert(graph->param_hash != hash);
+    ecs_fini(world);
+}
