@@ -920,7 +920,7 @@ static void box_terrain_query_reach(
     desc->rect[3] = t->window[1] + t->window[2] + spacing;
     desc->spacing = spacing;
     desc->tile = false;
-    desc->single_use = false;
+    desc->single_use = !t->masks && !t->control;
     desc->below = -1;
     desc->step[0] = desc->step[1] = spacing;
     desc->priority = (float)-t->distance;
