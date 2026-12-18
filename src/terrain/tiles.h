@@ -98,8 +98,7 @@ typedef struct box_terrain_ctx_t {
     box_terrain_work_t work;
     ecs_vec_t free_slots;   /**< int32_t, slots of the heights given back */
     int32_t next_slot;      /**< Slot after the highest one taken */
-    ecs_map_t textures;     /**< Texture entity of a tile to the box_terrain_tiles_t of its
-                             *   terrain */
+    ecs_map_t textures;
     ecs_vec_t frames;       /**< box_terrain_frame_t, the terrains to update this frame */
     ecs_entity_t module;    /**< The box.terrain module */
     ecs_entity_t texture_observer; /**< The TextureStatus observer, made with the first terrain */

@@ -659,7 +659,7 @@ void box_terrain_tile_own(
     int32_t i, count = box_terrain_tile_textures(t, textures);
     for (i = 0; i < count; i ++) {
         if (textures[i]) {
-            ecs_map_ensure(&tiles->ctx->textures, textures[i])[0] = (ecs_map_val_t)tiles;
+            ecs_map_ensure(&tiles->ctx->textures, textures[i])[0] = (ecs_map_val_t)t;
         }
     }
 }
@@ -685,6 +685,7 @@ static void* box_terrain_tile_make(
     double cell = size / (double)(s->resolution - 1);
     int32_t texels = s->resolution + 2 * BOX_TERRAIN_BORDER;
     float priority = (float)-node->distance;
+    t->owner = tiles;
     t->shape.level = node->level;
     t->shape.ix = node->ix;
     t->shape.iz = node->iz;
@@ -1309,10 +1310,10 @@ static void BoxTerrainOnTextureStatus(
     box_terrain_ctx_t *ctx = it->ctx;
     int32_t i;
     for (i = 0; i < it->count; i ++) {
-        box_terrain_tiles_t *tiles = ecs_map_get_deref(&ctx->textures, box_terrain_tiles_t,
+        box_terrain_tile_t *t = ecs_map_get_deref(&ctx->textures, box_terrain_tile_t,
             it->entities[i]);
-        if (tiles) {
-            tiles->dirty = true;
+        if (t) {
+            t->owner->dirty = true;
         }
     }
 }
@@ -1860,16 +1861,13 @@ void box_terrain_tile_budget(
 {
     const TerrainState *state = ecs_singleton_get(world, TerrainState);
     box_terrain_ctx_t *ctx = state ? state->state : NULL;
-    box_terrain_tiles_t *tiles = ctx
-        ? ecs_map_get_deref(&ctx->textures, box_terrain_tiles_t, texture) : NULL;
-    int32_t i;
-    for (i = 0; tiles && i < ecs_vec_count(&tiles->set.list); i ++) {
-        box_terrain_tile_t *t = *ecs_vec_get_t(&tiles->set.list, box_terrain_tile_t*, i);
-        if (t->shape.texture == texture && t->shape.control == control &&
-            t->over_budget != cells) {
-            t->over_budget = cells;
-            tiles->dirty = true;
-        }
+    box_terrain_tile_t *t = ctx
+        ? ecs_map_get_deref(&ctx->textures, box_terrain_tile_t, texture) : NULL;
+    if (t && t->shape.texture == texture && t->shape.control == control &&
+        t->over_budget != cells)
+    {
+        t->over_budget = cells;
+        t->owner->dirty = true;
     }
 }
 
@@ -1880,16 +1878,13 @@ void box_terrain_tile_resolved(
 {
     const TerrainState *state = ecs_singleton_get(world, TerrainState);
     box_terrain_ctx_t *ctx = state ? state->state : NULL;
-    box_terrain_tiles_t *tiles = ctx
-        ? ecs_map_get_deref(&ctx->textures, box_terrain_tiles_t, texture) : NULL;
-    int32_t i;
-    for (i = 0; tiles && i < ecs_vec_count(&tiles->set.list); i ++) {
-        box_terrain_tile_t *t = *ecs_vec_get_t(&tiles->set.list, box_terrain_tile_t*, i);
-        if (t->shape.texture == texture && t->shape.control == control &&
-            t->resolved != control) {
-            t->resolved = control;
-            tiles->dirty = true;
-        }
+    box_terrain_tile_t *t = ctx
+        ? ecs_map_get_deref(&ctx->textures, box_terrain_tile_t, texture) : NULL;
+    if (t && t->shape.texture == texture && t->shape.control == control &&
+        t->resolved != control)
+    {
+        t->resolved = control;
+        t->owner->dirty = true;
     }
 }
 

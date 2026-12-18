@@ -179,14 +179,7 @@ bool box_terrain_tile_rules(
             .priority = priority,
             .lean = t->lean
         }, &t->shape);
-        for (i = 0; i < count; i ++) {
-            ecs_map_ensure(&tiles->ctx->textures, t->shape.rules[i])[0] = (ecs_map_val_t)tiles;
-            if (t->shape.coarse_rules[i]) {
-                ecs_map_ensure(&tiles->ctx->textures, t->shape.coarse_rules[i])[0] =
-                    (ecs_map_val_t)tiles;
-            }
-        }
-
+        box_terrain_tile_own(tiles, t);
         box_terrain_tile_repoint(world, tiles, t);
     }
 

@@ -264,6 +264,7 @@ extern ECS_COMPONENT_DECLARE(TerrainTile);
 
 /** A tile of a Terrain as the engine keeps it */
 typedef struct box_terrain_tile_t {
+    struct box_terrain_tiles_t *owner;
     TerrainTile shape;      /**< What the renderer draws */
     double position[3];     /**< World position of the center of the tile */
     double distance;        /**< Distance to the nearest focus when it was last wanted */
