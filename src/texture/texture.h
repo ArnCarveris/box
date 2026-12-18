@@ -74,6 +74,7 @@ void box_texture_graph_prepare(
 /** A node of a graph as the CPU function of its kind sees it: whole images of double values,
  * row by row, a Scalar with one value per texel and a Vector with four */
 typedef struct box_texture_cpu_node_t {
+    int32_t offset;
     int32_t width;              /**< Width of the image */
     int32_t height;             /**< Height of the image */
     const uint8_t *params;      /**< Parameter bytes of the node */
@@ -114,9 +115,7 @@ typedef struct box_texture_node_kind_t {
                                  *   multiple of 16 */
     int32_t types_offset;       /**< Offset of the types word of the inputs in the parameter
                                  *   bytes of a node, -1 without a TexAny input */
-    int32_t node_size;          /**< Parameter bytes of a node: the parameters, then a vec4 per
-                                 *   input with the constant of an input without a node, then
-                                 *   the max elements of the array */
+    int32_t node_size;
     char *function;             /**< Name of the WGSL function */
     char *source;               /**< WGSL source of the function, NULL until file is read */
     char *file;                 /**< WGSL file of the function, NULL when source was given */

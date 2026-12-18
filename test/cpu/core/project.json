@@ -584,6 +584,7 @@
                     "cells_window_elements",
                     "windows_share_structure",
                     "independent_window_hashes",
+                    "compact_variable_arrays",
                     "spacing",
                     "apron",
                     "plane_kinds_fail",

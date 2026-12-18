@@ -689,7 +689,8 @@ static char* box_texture_palette_cpu(
     int32_t count = node->width * node->height, i, c;
     int32_t tones = (int32_t)box_texture_gen_word(node, 0);
     int32_t colors = (int32_t)box_texture_gen_word(node, node->param_size - 12);
-    int32_t first = node->param_size + 32;
+    int32_t first = (int32_t)box_texture_gen_word(node, node->param_size - 16) * 16 -
+        node->offset;
     for (i = 0; i < count; i ++) {
         double *out = &node->out[i * 4];
         int32_t tone = 0;
