@@ -4,11 +4,12 @@ fn box_terrain_mods_cross(a: vec2f, b: vec2f) -> f32 {
     return a.x * b.y - a.y * b.x;
 }
 
-fn box_terrain_mods_segment(p: vec2f, a: vec2f, b: vec2f) -> f32 {
+fn box_terrain_mods_segment_sq(p: vec2f, a: vec2f, b: vec2f) -> f32 {
     let pa = p - a;
     let ba = b - a;
     let h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-12), 0.0, 1.0);
-    return length(pa - ba * h);
+    let e = pa - ba * h;
+    return dot(e, e);
 }
 
 fn box_terrain_mods_crosses(p: vec2f, r: vec2f, a: vec2f, b: vec2f) -> bool {
@@ -48,7 +49,7 @@ fn box_terrain_mods_distance(at: u32, count: u32, kind: u32, shape: vec4f, half:
     let width = shape.x;
     let range = shape.y;
     let angle = shape.z * BOX_TEXGRAPH_PI / 180.0;
-    var d = BOX_TERRAIN_MODS_FAR;
+    var d = BOX_TERRAIN_MODS_FAR * BOX_TERRAIN_MODS_FAR;
     if (count < 2u) {
         return range;
     }
@@ -61,14 +62,15 @@ fn box_terrain_mods_distance(at: u32, count: u32, kind: u32, shape: vec4f, half:
             let b = bitcast<vec4f>(box_texgraph_params[at + k]);
             let ab = b.xy - a.xy;
             let t = clamp(dot(pos - a.xy, ab) / max(dot(ab, ab), 1e-12), 0.0, 1.0);
-            let dist = length(pos - a.xy - t * ab);
+            let e = pos - a.xy - t * ab;
+            let dist = dot(e, e);
             if (b.w == 0.0 && dist < d) {
                 d = dist;
                 scale = mix(a.z, b.z, t);
             }
             a = b;
         }
-        d = d / scale - 0.5 * width;
+        d = sqrt(d) / scale - 0.5 * width;
     } else if (kind >= 2u) {
         let axis = vec2f(cos(angle), sin(angle));
         let r = pos - center;
@@ -87,11 +89,12 @@ fn box_terrain_mods_distance(at: u32, count: u32, kind: u32, shape: vec4f, half:
         var inside = head.z == 1u;
         for (var k = 2u; k < count; k ++) {
             let s = bitcast<vec4f>(box_texgraph_params[at + k]);
-            d = min(d, box_terrain_mods_segment(pos, s.xy, s.zw));
+            d = min(d, box_terrain_mods_segment_sq(pos, s.xy, s.zw));
             if (kind == 0u && box_terrain_mods_crosses(pos, reference, s.xy, s.zw)) {
                 inside = !inside;
             }
         }
+        d = sqrt(d);
         if (width > 0.0) {
             d = d - 0.5 * width;
         } else if (kind == 0u && inside) {

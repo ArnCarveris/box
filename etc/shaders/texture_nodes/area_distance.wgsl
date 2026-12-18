@@ -11,11 +11,12 @@ fn box_tex_area_cross(a: vec2f, b: vec2f) -> f32 {
     return a.x * b.y - a.y * b.x;
 }
 
-fn box_tex_area_segment(p: vec2f, a: vec2f, b: vec2f) -> f32 {
+fn box_tex_area_segment_sq(p: vec2f, a: vec2f, b: vec2f) -> f32 {
     let pa = p - a;
     let ba = b - a;
     let h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-12), 0.0, 1.0);
-    return length(pa - ba * h);
+    let e = pa - ba * h;
+    return dot(e, e);
 }
 
 // Whether the segment from a to b crosses the segment from p to r
@@ -61,7 +62,7 @@ fn box_tex_area_distance(p: array<vec4u, 4>, i: array<vec4f, 4>, coords: vec4f) 
     let first = p[2].x;
     let count = p[2].y;
     let pos = coords.xy;
-    var d = BOX_TEX_AREA_FAR;
+    var d = BOX_TEX_AREA_FAR * BOX_TEX_AREA_FAR;
     if (count < 2u) {
         return vec4f(range, 0.0, 0.0, 0.0);
     }
@@ -74,14 +75,15 @@ fn box_tex_area_distance(p: array<vec4u, 4>, i: array<vec4f, 4>, coords: vec4f) 
             let b = bitcast<vec4f>(box_texgraph_params[first + k]);
             let ab = b.xy - a.xy;
             let t = clamp(dot(pos - a.xy, ab) / max(dot(ab, ab), 1e-12), 0.0, 1.0);
-            let dist = length(pos - a.xy - t * ab);
+            let e = pos - a.xy - t * ab;
+            let dist = dot(e, e);
             if (b.w == 0.0 && dist < d) {
                 d = dist;
                 scale = mix(a.z, b.z, t);
             }
             a = b;
         }
-        d = d - 0.5 * width * scale;
+        d = sqrt(d) - 0.5 * width * scale;
     } else if (kind >= 2u) {
         let axis = vec2f(cos(angle), sin(angle));
         let r = pos - center;
@@ -100,11 +102,12 @@ fn box_tex_area_distance(p: array<vec4u, 4>, i: array<vec4f, 4>, coords: vec4f) 
         var inside = head.z == 1u;
         for (var k = 2u; k < count; k ++) {
             let s = bitcast<vec4f>(box_texgraph_params[first + k]);
-            d = min(d, box_tex_area_segment(pos, s.xy, s.zw));
+            d = min(d, box_tex_area_segment_sq(pos, s.xy, s.zw));
             if (kind == 0u && box_tex_area_crosses(pos, reference, s.xy, s.zw)) {
                 inside = !inside;
             }
         }
+        d = sqrt(d);
         if (width > 0.0) {
             d = d - 0.5 * width;
         } else if (kind == 0u && inside) {
