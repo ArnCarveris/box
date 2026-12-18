@@ -879,6 +879,9 @@ WGPUBindGroup box_gpu_terrain_sample_group(
 /** Tiles baked per packet at most; new tiles first, the others again for a changed material
  * or sun */
 #define BOX_GPU_TERRAIN_BAKE_TILES (64)
+#define BOX_GPU_TERRAIN_LIGHT (1u)
+#define BOX_GPU_TERRAIN_SHARES (2u)
+#define BOX_GPU_TERRAIN_PATCHES (4u)
 
 /** Cells across the bake atlas at most */
 #define BOX_GPU_TERRAIN_BAKE_COLUMNS (64u)
@@ -1196,7 +1199,8 @@ static int32_t box_gpu_terrain_bake_collect(
     int32_t batch = -1;
     box_gpu_mesh_t *m = NULL;
     WGPUBindGroup material = NULL;
-    uint64_t content = 0;
+    uint64_t shares = 0;
+    uint32_t fields = 0;
     for (i = 0; i < count; i ++) {
         const box_render_terrain_bake_t *k = &bakes[i];
         const box_render_batch_t *b = ecs_vec_get_t(&packet->batches, box_render_batch_t,
@@ -1221,9 +1225,17 @@ static int32_t box_gpu_terrain_bake_collect(
         if (k->batch != batch) {
             batch = k->batch;
             material = box_gpu_forward_group(gpu, packet, b);
-            content = box_gpu_forward_content(gpu, packet, b);
-            content = box_hash_bytes(content, box_gpu_blend_group_get(gpu, packet, b)->shares,
-                ECS_SIZEOF(uint32_t) * BOX_RENDER_BLEND_SLICES);
+            const box_gpu_blend_group_t *g = box_gpu_blend_group_get(gpu, packet, b);
+            fields = BOX_GPU_TERRAIN_LIGHT;
+            for (int32_t j = 0; j < BOX_RENDER_GRASS_FAR_MAX && g->grass[j].config[1]; j ++) {
+                fields |= BOX_GPU_TERRAIN_PATCHES;
+                if (g->grass[j].config[2]) {
+                    fields |= BOX_GPU_TERRAIN_SHARES;
+                }
+            }
+
+            shares = (fields & BOX_GPU_TERRAIN_SHARES) ?
+                box_hash_bytes(BOX_HASH_SEED, g->shares, ECS_SIZEOF(g->shares)) : 0;
         }
 
         const uint32_t *control = m->terrain->control_serials;
@@ -1236,13 +1248,18 @@ static int32_t box_gpu_terrain_bake_collect(
         box_gpu_terrain_bake_key_t key = {
             .serials = {
                 m->terrain->serials[k->slot * 2u], m->terrain->serials[k->slot * 2u + 1u],
-                resolved ? control[k->slot] : m->terrain->mask_serials[k->slot * 2u],
-                resolved ? control[k->slot] : m->terrain->mask_serials[k->slot * 2u + 1u]
+                1, 1
             },
-            .material = content,
+            .shares = shares,
             .sun = sun,
-            .baked = 1
+            .baked = fields
         };
+        if (fields & BOX_GPU_TERRAIN_SHARES) {
+            key.serials[2] = resolved ? control[k->slot] : m->terrain->mask_serials[k->slot * 2u];
+            key.serials[3] = resolved ? control[k->slot] :
+                m->terrain->mask_serials[k->slot * 2u + 1u];
+        }
+
         const box_gpu_terrain_bake_key_t *old = &m->terrain->bake_keys[k->slot];
         if (!key.serials[0] || !key.serials[1] || !key.serials[2] || !key.serials[3] ||
             !material || !ecs_os_memcmp(old, &key, ECS_SIZEOF(key)))
@@ -1250,8 +1267,28 @@ static int32_t box_gpu_terrain_bake_collect(
             continue;
         }
 
-        bool renew = !old->baked ||
-            ecs_os_memcmp(old->serials, key.serials, ECS_SIZEOF(key.serials));
+        uint32_t layers = fields & ~old->baked;
+        bool height = old->serials[0] != key.serials[0] || old->serials[1] != key.serials[1];
+        bool control_changed = old->serials[2] != key.serials[2] ||
+            old->serials[3] != key.serials[3];
+        if (height || old->sun != sun) {
+            layers |= BOX_GPU_TERRAIN_LIGHT;
+        }
+
+        if (height) {
+            layers |= fields & BOX_GPU_TERRAIN_PATCHES;
+        }
+
+        if (control_changed || old->shares != shares) {
+            layers |= fields & BOX_GPU_TERRAIN_SHARES;
+        }
+
+        if (!layers) {
+            m->terrain->bake_keys[k->slot] = key;
+            continue;
+        }
+
+        bool renew = !old->baked || height || control_changed;
         int32_t index;
         if (renew && fresh == tiles) {
             box_gpu_terrain_bake_clear(gpu, m, k->slot);
@@ -1273,7 +1310,7 @@ static int32_t box_gpu_terrain_bake_collect(
         }
 
         list[index] = (box_gpu_terrain_bake_draw_t){
-            .bake = k, .mesh = m, .key = key };
+            .bake = k, .mesh = m, .key = key, .layers = layers };
     }
 
     for (i = 0; i < stale / 2; i ++) {
@@ -1416,6 +1453,7 @@ static void box_gpu_terrain_bake_params(
         p->grid[3] = steps + 1.0f;
         p->info[0] = bases[k->index];
         p->info[1] = k->instance;
+        p->info[2] = list[i / 2].layers;
     }
 }
 
@@ -1510,19 +1548,27 @@ static void box_gpu_terrain_bake_pass(
         }
 
         box_gpu_terrain_bake_cell(gpu, (uint32_t)i / 2u, &x, &y);
-        box_gpu_encoder_copy_texture(encoder,
-            &(WGPUTexelCopyTextureInfo){
-                .texture = gpu->terrain->scratch,
-                .origin = { x, y, 0 },
-                .aspect = WGPUTextureAspect_All
-            },
-            &(WGPUTexelCopyTextureInfo){
-                .texture = m->terrain->bake.texture,
-                .origin = { (slot % m->terrain->bake.columns) * width,
-                    (slot / m->terrain->bake.columns) * texels, 0 },
-                .aspect = WGPUTextureAspect_All
-            },
-            &(WGPUExtent3D){ width, texels, BOX_GPU_TERRAIN_BAKE_LAYERS });
+        uint32_t layers = list[i / 2].layers;
+        for (uint32_t layer = 0; layer < BOX_GPU_TERRAIN_BAKE_LAYERS; layer ++) {
+            if (!(layers & (1u << layer))) {
+                continue;
+            }
+
+            box_gpu_encoder_copy_texture(encoder,
+                &(WGPUTexelCopyTextureInfo){
+                    .texture = gpu->terrain->scratch,
+                    .origin = { x, y, layer },
+                    .aspect = WGPUTextureAspect_All
+                },
+                &(WGPUTexelCopyTextureInfo){
+                    .texture = m->terrain->bake.texture,
+                    .origin = { (slot % m->terrain->bake.columns) * width,
+                        (slot / m->terrain->bake.columns) * texels, layer },
+                    .aspect = WGPUTextureAspect_All
+                },
+                &(WGPUExtent3D){ width, texels, 1 });
+        }
+
         m->terrain->bake_keys[slot] = list[i / 2].key;
     }
 

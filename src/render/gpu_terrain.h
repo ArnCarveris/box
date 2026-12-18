@@ -291,15 +291,16 @@ typedef struct box_gpu_terrain_atlas_t {
 typedef struct box_gpu_terrain_bake_key_t {
     uint32_t serials[4];            /**< Serials of the heights, the rough heights, the masks
                                      *   and the coarse masks copied into the slot */
-    uint64_t material;              /**< Hash of the material group and the layer values */
+    uint64_t shares;
     uint32_t sun;                   /**< Quantized direction of the sun, 0 for none */
-    uint32_t baked;                 /**< 1 once the cell holds a bake */
+    uint32_t baked;
 } box_gpu_terrain_bake_key_t;
 
 typedef struct box_gpu_terrain_bake_draw_t {
     const box_render_terrain_bake_t *bake;
     box_gpu_mesh_t *mesh;
     box_gpu_terrain_bake_key_t key;
+    uint32_t layers;
 } box_gpu_terrain_bake_draw_t;
 
 /** The slots and atlases of a grid mesh of terrain tiles */

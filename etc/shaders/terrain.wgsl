@@ -1257,24 +1257,32 @@ fn terrain_control_grass(slot: u32, uv: vec2f, rough: bool) -> vec4f {
     let rough = bake.cell.w > 0.5;
     let uv = clamp((f.pos.xy - bake.cell.xy - vec2f(0.5)) / (texels - 1.0), vec2f(0.0),
         vec2f(1.0));
-    let g = uv * terrain_bake_steps();
-    let h = terrain_smooth(g, rough);
-    let p = bake.tile.xy + uv * bake.tile.z;
-    let texel = terrain_bake_meters() / (texels - 1.0);
-    let o = render_origin(view.origin);
-    let world = f.x * (uv.x - 0.5) + f.y * h + f.z * (uv.y - 0.5) + f.center;
-    let xz = world + vec2f(o.whole.xz) + o.rest.xz;
-    let dry = grass_field_noise(xz / GRASS_FIELD_DRY, 1u) * 0.7 +
-        grass_field_noise(xz / GRASS_FIELD_DRY_DETAIL, 2u) * 0.3;
-    let lush = grass_field_noise(xz / GRASS_FIELD_LUSH, 3u);
-    let tall = grass_field_noise(xz / GRASS_FIELD_TALL, 4u) * 0.7 +
-        grass_field_noise(xz / GRASS_FIELD_TALL_DETAIL, 5u) * 0.3;
-    let d = smoothstep(0.45, 0.8, dry);
     var out: TerrainBakeOut;
-    out.light = vec4f(terrain_bake_sun(p, h, texel), terrain_bake_ao(p, h, texel), 0.0, 1.0);
-    out.shares = terrain_control_grass(u32(bake.grid.x), uv, rough);
-    out.patches = vec4f(d, smoothstep(0.45, 0.85, lush) * (1.0 - d), smoothstep(0.2, 0.75, tall),
-        1.0);
+    if ((bake.info.z & 2u) != 0u) {
+        out.shares = terrain_control_grass(u32(bake.grid.x), uv, rough);
+    }
+    if ((bake.info.z & 5u) == 0u) {
+        return out;
+    }
+    let h = terrain_smooth(uv * terrain_bake_steps(), rough);
+    if ((bake.info.z & 1u) != 0u) {
+        let p = bake.tile.xy + uv * bake.tile.z;
+        let texel = terrain_bake_meters() / (texels - 1.0);
+        out.light = vec4f(terrain_bake_sun(p, h, texel), terrain_bake_ao(p, h, texel), 0.0, 1.0);
+    }
+    if ((bake.info.z & 4u) != 0u) {
+        let o = render_origin(view.origin);
+        let world = f.x * (uv.x - 0.5) + f.y * h + f.z * (uv.y - 0.5) + f.center;
+        let xz = world + vec2f(o.whole.xz) + o.rest.xz;
+        let dry = grass_field_noise(xz / GRASS_FIELD_DRY, 1u) * 0.7 +
+            grass_field_noise(xz / GRASS_FIELD_DRY_DETAIL, 2u) * 0.3;
+        let lush = grass_field_noise(xz / GRASS_FIELD_LUSH, 3u);
+        let tall = grass_field_noise(xz / GRASS_FIELD_TALL, 4u) * 0.7 +
+            grass_field_noise(xz / GRASS_FIELD_TALL_DETAIL, 5u) * 0.3;
+        let d = smoothstep(0.45, 0.8, dry);
+        out.patches = vec4f(d, smoothstep(0.45, 0.85, lush) * (1.0 - d), smoothstep(0.2, 0.75, tall),
+            1.0);
+    }
     return out;
 }
 
