@@ -456,122 +456,45 @@ plant_models {
 Sedge { box.render.Impostor: ground_cover_impostor }
 Cattails { box.render.Impostor: ground_cover_impostor }
 
-fn plant_model(species: string, seed: i32) -> entity {
-  plant_models.lookup("{species}_{abs(seed % plant_variants())}")
+fn plant_choices(species: string) -> entity[] {
+  mut choices: entity[] = []
+  for i in 0..plant_variants() {
+    choices.push(plant_models.lookup("{species}_{i}"))
+  }
+  choices
 }
 
-template Heather : pcg.Socket {
-  const model = plant_model("Heather", seed)
-  shape { (IsA, model); Position: {} }
+template PlantModels {
+  pcg.Variants: {models: plant_choices(this.name())}
 }
 
-template Broom : pcg.Socket {
-  const model = plant_model("Broom", seed)
-  shape { (IsA, model); Position: {} }
-}
-
-template Sage : pcg.Socket {
-  const model = plant_model("Sage", seed)
-  shape { (IsA, model); Position: {} }
-}
-
-template PlumeGrass : pcg.Socket {
-  const model = plant_model("PlumeGrass", seed)
-  shape { (IsA, model); Position: {} }
-}
-
-template Hawthorn : pcg.Socket {
-  const model = plant_model("Hawthorn", seed)
-  shape { (IsA, model); Position: {} }
-}
-
-template Barley : pcg.Socket {
-  const model = plant_model("Barley", seed)
-  shape { (IsA, model); Position: {} }
-}
-
-template Cabbage : pcg.Socket {
-  const model = plant_model("Cabbage", seed)
-  shape { (IsA, model); Position: {} }
-}
-
-template PumpkinVine : pcg.Socket {
-  const model = plant_model("PumpkinVine", seed)
-  shape { (IsA, model); Position: {} }
-}
-
-template MeadowDaisy : pcg.Socket {
-  const model = plant_model("MeadowDaisy", seed)
-  shape { (IsA, model); Position: {} }
-}
-
-template GardenLupine : pcg.Socket {
-  const model = plant_model("GardenLupine", seed)
-  shape { (IsA, model); Position: {} }
-}
-
-template Poppy : pcg.Socket {
-  const model = plant_model("Poppy", seed)
-  shape { (IsA, model); Position: {} }
-}
-
-template Coneflower : pcg.Socket {
-  const model = plant_model("Coneflower", seed)
-  shape { (IsA, model); Position: {} }
-}
-
-template Foxglove : pcg.Socket {
-  const model = plant_model("Foxglove", seed)
-  shape { (IsA, model); Position: {} }
-}
-
-template Waterlilies : pcg.Socket {
-  const model = plant_model("Waterlilies", seed)
-  shape { (IsA, model); Position: {} }
-}
+PlantModels Heather()
+PlantModels Broom()
+PlantModels Sage()
+PlantModels PlumeGrass()
+PlantModels Hawthorn()
+PlantModels Barley()
+PlantModels Cabbage()
+PlantModels PumpkinVine()
+PlantModels MeadowDaisy()
+PlantModels GardenLupine()
+PlantModels Poppy()
+PlantModels Coneflower()
+PlantModels Foxglove()
+PlantModels Waterlilies()
 
 template WoodlandTree : pcg.Socket {
   prop tall: bool = false
-  const model = plant_model(tall ? "TallWoodlandTree" : "WoodlandTree", seed)
+  const species = tall ? "TallWoodlandTree" : "WoodlandTree"
+  const model = plant_models.lookup("{species}_{abs(seed % plant_variants())}")
   shape { (IsA, model); Position: {} }
 }
 
-template BirchStand : pcg.Socket {
-  const model = plant_model("BirchStand", seed)
-  shape { (IsA, model); Position: {} }
-}
-
-template Spruce : pcg.Socket {
-  const model = plant_model("Spruce", seed)
-  shape { (IsA, model); Position: {} }
-}
-
-template Holly : pcg.Socket {
-  const model = plant_model("Holly", seed)
-  shape { (IsA, model); Position: {} }
-}
-
-template Hazel : pcg.Socket {
-  const model = plant_model("Hazel", seed)
-  shape { (IsA, model); Position: {} }
-}
-
-template Bracken : pcg.Socket {
-  const model = plant_model("Bracken", seed)
-  shape { (IsA, model); Position: {} }
-}
-
-template FallenLog : pcg.Socket {
-  const model = plant_model("FallenLog", seed)
-  shape { (IsA, model); Position: {} }
-}
-
-template NurseStump : pcg.Socket {
-  const model = plant_model("NurseStump", seed)
-  shape { (IsA, model); Position: {} }
-}
-
-template Toadstools : pcg.Socket {
-  const model = plant_model("Toadstools", seed)
-  shape { (IsA, model); Position: {} }
-}
+PlantModels BirchStand()
+PlantModels Spruce()
+PlantModels Holly()
+PlantModels Hazel()
+PlantModels Bracken()
+PlantModels FallenLog()
+PlantModels NurseStump()
+PlantModels Toadstools()
