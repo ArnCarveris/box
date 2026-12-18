@@ -1,3 +1,41 @@
+static ecs_entity_t box_terrain_chain_node(
+    box_terrain_lowering_ctx_t *l,
+    ecs_entity_t type)
+{
+    ecs_vec_t *nodes = &l->parent->nodes;
+    ecs_entity_t *slot;
+    int32_t index = l->parent->used ++;
+    if (index < ecs_vec_count(nodes)) {
+        slot = ecs_vec_get_t(nodes, ecs_entity_t, index);
+        if (ecs_is_alive(l->world, *slot)) {
+            if (ecs_has_id(l->world, *slot, type)) {
+                return *slot;
+            }
+            ecs_delete(l->world, *slot);
+        }
+    } else {
+        slot = ecs_vec_append_t(NULL, nodes, ecs_entity_t);
+    }
+    *slot = ecs_new_w_pair(l->world, EcsChildOf, l->parent->container);
+    return *slot;
+}
+
+static void box_terrain_chain_trim(box_terrain_lowering_ctx_t *l)
+{
+    ecs_vec_t *nodes = &l->parent->nodes;
+    if (ecs_vec_count(nodes) == l->parent->used) {
+        return;
+    }
+
+    const ecs_entity_t *ids = ecs_vec_first(nodes);
+    for (int32_t i = l->parent->used; i < ecs_vec_count(nodes); i ++) {
+        if (ecs_is_alive(l->world, ids[i])) {
+            ecs_delete(l->world, ids[i]);
+        }
+    }
+    ecs_vec_set_count_t(NULL, nodes, ecs_entity_t, l->parent->used);
+}
+
 static void box_terrain_chain_write(
     box_terrain_lowering_ctx_t *l,
     ecs_entity_t e)

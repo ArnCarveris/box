@@ -36,7 +36,7 @@
 /** What the nodes of a chain are made with */
 typedef struct box_terrain_lowering_ctx_t {
     ecs_world_t *world;     /**< The world */
-    ecs_entity_t parent;    /**< Parent of the nodes */
+    box_terrain_chain_t *parent; /**< Parent of the nodes */
     double spacing;         /**< Meters between the texels that read the heights */
     double anchor[2];       /**< X and z the positions of the steps are relative to */
     double area[4];         /**< Rectangle the nodes are evaluated over */
@@ -44,17 +44,6 @@ typedef struct box_terrain_lowering_ctx_t {
     ecs_entity_t source;    /**< Source of the node being made, 0 for none */
     ecs_vec_t steps;        /**< box_terrain_step_word_t of the node being made */
 } box_terrain_lowering_ctx_t;
-
-/** Make a node of a chain.
- *
- * @param l The lowering
- * @return The node entity
- */
-static ecs_entity_t box_terrain_chain_node(
-    const box_terrain_lowering_ctx_t *l)
-{
-    return ecs_new_w_pair(l->world, EcsChildOf, l->parent);
-}
 
 /** Get the falloff of a modifier in a chain: at least a texel of its windows, so its edge does
  * not alias.
@@ -292,7 +281,7 @@ static void box_terrain_chain_flush(
         goto done;
     }
 
-    e = box_terrain_chain_node(l);
+    e = box_terrain_chain_node(l, ecs_id(TerrainModifiersNode));
     box_terrain_chain_write(l, e);
 done:
     return;
@@ -306,7 +295,7 @@ done:
  * @return The node
  */
 static ecs_entity_t box_terrain_chain_image(
-    const box_terrain_lowering_ctx_t *l,
+    box_terrain_lowering_ctx_t *l,
     const box_terrain_modifier_t *m)
 {
     const TerrainModifier *v = &m->value;
@@ -322,7 +311,7 @@ static ecs_entity_t box_terrain_chain_image(
         double c = cos(angle), s = sin(angle);
         hx = hx > 1e-3 ? hx : 1e-3;
         hz = hz > 1e-3 ? hz : 1e-3;
-        result = box_terrain_chain_node(l);
+        result = box_terrain_chain_node(l, ecs_id(TerrainStampNode));
         ecs_set(l->world, result, TerrainStampNode, {
             .texture = v->source,
             .axes = { (float)(c / (2.0 * hx)), (float)(s / (2.0 * hx)),
@@ -344,14 +333,14 @@ static ecs_entity_t box_terrain_chain_image(
  * @return The node
  */
 static ecs_entity_t box_terrain_chain_sculpt(
-    const box_terrain_lowering_ctx_t *l,
+    box_terrain_lowering_ctx_t *l,
     const ecs_entity_t *nodes,
     int32_t count)
 {
     ecs_entity_t sum = nodes[0];
     int32_t i;
     for (i = 1; i < count; i ++) {
-        ecs_entity_t next = box_terrain_chain_node(l);
+        ecs_entity_t next = box_terrain_chain_node(l, ecs_id(TexAdd));
         ecs_set(l->world, next, TexAdd, { .a = sum, .b = nodes[i] });
         sum = next;
     }
@@ -468,7 +457,7 @@ static void box_terrain_chain_plan(
  *
  * @param world The world
  * @param mods The modifiers
- * @param chain The chain, with an empty container of nodes
+ * @param chain The chain
  * @param plan The plan
  * @param desc The window of the chain
  * @return The last node
@@ -483,7 +472,7 @@ static ecs_entity_t box_terrain_chain_build(
     double grow = plan->reach + 2.0 * fmax(fmax(desc->step[0], desc->step[1]), desc->spacing);
     box_terrain_lowering_ctx_t l = {
         .world = world,
-        .parent = chain->nodes,
+        .parent = chain,
         .spacing = desc->spacing,
         .anchor = { desc->origin[0], desc->origin[1] },
         .area = {
@@ -499,6 +488,7 @@ static ecs_entity_t box_terrain_chain_build(
     ecs_vec_init_t(NULL, &l.steps, box_terrain_step_word_t, 0);
     ecs_vec_init_t(NULL, &step, box_terrain_step_word_t, 0);
     chain->count = 0;
+    chain->used = 0;
     for (i = 0; i < plan->count; i ++) {
         box_terrain_modifier_t *m = plan->mods[i];
         TerrainModifierOp op = m->value.op;
@@ -520,14 +510,14 @@ static ecs_entity_t box_terrain_chain_build(
         }
 
         if (smooth) {
-            l.source = box_terrain_chain_node(&l);
+            l.source = box_terrain_chain_node(&l, ecs_id(TexBlur));
             ecs_set(world, l.source, TexBlur, { .input = l.height, .radius = m->reach });
         } else if (op == ModifierImage) {
             l.source = box_terrain_chain_image(&l, m);
         } else if (op == ModifierSculpt) {
             l.source = box_terrain_chain_sculpt(&l, plan->sculpt[i], plan->sculpt_count[i]);
         } else if (m->anchor) {
-            l.source = box_terrain_chain_node(&l);
+            l.source = box_terrain_chain_node(&l, ecs_id(TerrainAnchorNode));
             ecs_set(world, l.source, TerrainAnchorNode, { .texture = m->anchor, .linear = true });
         }
 
@@ -555,6 +545,7 @@ static ecs_entity_t box_terrain_chain_build(
         box_terrain_chain_flush(&l);
     }
 
+    box_terrain_chain_trim(&l);
     ecs_vec_fini_t(NULL, &step, box_terrain_step_word_t);
     ecs_vec_fini_t(NULL, &l.steps, box_terrain_step_word_t);
 
@@ -573,6 +564,7 @@ static box_terrain_chain_t* box_terrain_chain_make(
     box_terrain_modifiers_t *mods)
 {
     box_terrain_chain_t *result = ecs_os_calloc_t(box_terrain_chain_t);
+    ecs_vec_init_t(NULL, &result->nodes, ecs_entity_t, 0);
     result->container = ecs_new_w_pair(world, EcsChildOf, mods->container);
     result->texture = ecs_new_w_pair(world, EcsChildOf, result->container);
     result->output = ecs_new_w_pair(world, EcsChildOf, result->container);
@@ -639,17 +631,10 @@ bool box_terrain_chain_update(
     if (!c) {
         c = *chain = box_terrain_chain_make(world, mods);
         result = true;
-    } else if (!c->direct && c->nodes && ecs_is_alive(world, c->nodes)) {
-        ecs_delete(world, c->nodes);
-        c->nodes = 0;
     }
 
     c->key = plan.key;
     c->reach = plan.reach;
-    if (!c->nodes) {
-        c->nodes = ecs_new_w_pair(world, EcsChildOf, c->container);
-    }
-
     ecs_entity_t output = box_terrain_chain_build(world, mods, c, &plan, desc);
     if (c->direct) {
         goto done;
@@ -691,6 +676,7 @@ void box_terrain_chain_release(
         ecs_delete(world, chain->container);
     }
 
+    ecs_vec_fini_t(NULL, &chain->nodes, ecs_entity_t);
     ecs_os_free(chain);
 done:
     return;

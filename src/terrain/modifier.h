@@ -259,7 +259,8 @@ typedef struct box_terrain_chain_t {
     uint64_t key;           /**< Hash of the modifiers, what their steps are made from and the
                              *   window */
     ecs_entity_t container; /**< Parent of its texture, its heights node and its nodes */
-    ecs_entity_t nodes;     /**< Parent of the nodes of its steps, made again when they change */
+    ecs_vec_t nodes;
+    int32_t used;
     ecs_entity_t texture;   /**< Texture of the final heights over its window, GraphFloat */
     ecs_entity_t output;    /**< Node that reads them (TerrainHeightsNode) */
     int32_t count;          /**< Modifiers of its steps */

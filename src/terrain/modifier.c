@@ -1302,7 +1302,9 @@ static void box_terrain_modifiers_free(
 
     ecs_map_iter_t it = ecs_map_iter(&mods->chains);
     while (ecs_map_next(&it)) {
-        ecs_os_free(ecs_map_ptr(&it));
+        box_terrain_chain_t *chain = ecs_map_ptr(&it);
+        ecs_vec_fini_t(NULL, &chain->nodes, ecs_entity_t);
+        ecs_os_free(chain);
     }
 
     ecs_map_fini(&mods->chains);

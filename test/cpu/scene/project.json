@@ -400,6 +400,7 @@
                     "disjoint_section_windows",
                     "diagonal_section_windows",
                     "local_chain_support",
+                    "reuse_chain_nodes",
                     "smooth_footprint",
                     "level_path_target",
                     "path_query_spacing",

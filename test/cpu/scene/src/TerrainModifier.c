@@ -1200,3 +1200,60 @@ void TerrainModifier_smooth_footprint(void) {
     test_int(q->chain->count, 1);
     ecs_fini(world);
 }
+
+void TerrainModifier_reuse_chain_nodes(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
+    ecs_entity_t focus = ecs_new(world);
+    ecs_set(world, focus, Position, {0, 5, 0});
+    ecs_add_id(world, focus, WorldFocus);
+    ecs_entity_t flat = ecs_new(world);
+    ecs_set(world, flat, TexConstant, {0});
+    ecs_entity_t terrain = ecs_new(world);
+    ecs_set(world, terrain, Terrain, {.height = flat, .tile_size = 16, .resolution = 17,
+        .levels = 1, .query_spacing = 1, .lod_distance = 32, .budget = 1000});
+    ecs_entity_t raise = ecs_new_w_pair(world, EcsChildOf, terrain);
+    ecs_set(world, raise, Rectangle, {.size = {8, 8}});
+    ecs_set(world, raise, TerrainModifier, {.op = ModifierAdd, .height = 1, .strength = 1});
+    ecs_entity_t blur = ecs_new_w_pair(world, EcsChildOf, terrain);
+    ecs_set(world, blur, Rectangle, {.size = {12, 12}});
+    ecs_set(world, blur, TerrainModifier, {.op = ModifierSmooth, .priority = 1, .smooth = 3,
+        .strength = 1});
+    for (int i = 0; i < 3; i ++) {
+        ecs_progress(world, 0);
+    }
+    box_terrain_modifiers_t *mods = box_terrain_modifiers_get(world, terrain);
+    box_terrain_chain_t *chain = NULL;
+    box_terrain_chain_desc_t desc = {.single_use = true, .spacing = 1, .below = -1,
+        .step = {1, 1}, .origin = {0, 0}, .rect = {0, 0, 4, 4}, .height = 5, .width = 5};
+    box_terrain_chain_update(world, mods, &chain, &desc);
+    test_assert(chain && !chain->direct);
+    ecs_entity_t top = ecs_get(world, chain->texture, TextureGraph)->output;
+    const TerrainModifiersNode *node = ecs_get(world, top, TerrainModifiersNode);
+    ecs_entity_t source = node->source, bottom = node->height;
+    test_uint(ecs_get(world, source, TexBlur)->input, bottom);
+    uint64_t key = chain->key;
+    ecs_get_mut(world, raise, TerrainModifier)->height = 2;
+    ecs_modified(world, raise, TerrainModifier);
+    ecs_progress(world, 0);
+    box_terrain_chain_update(world, mods, &chain, &desc);
+    test_assert(chain->key != key);
+    test_uint(ecs_get(world, chain->texture, TextureGraph)->output, top);
+    node = ecs_get(world, top, TerrainModifiersNode);
+    test_uint(node->height, bottom);
+    test_uint(node->source, source);
+    test_uint(ecs_get(world, source, TexBlur)->input, bottom);
+    ecs_delete(world, blur);
+    ecs_progress(world, 0);
+    box_terrain_chain_update(world, mods, &chain, &desc);
+    test_assert(chain->direct);
+    test_assert(!ecs_is_alive(world, top));
+    test_assert(!ecs_is_alive(world, bottom));
+    test_assert(!ecs_is_alive(world, source));
+    test_assert(ecs_has(world, chain->output, TerrainModifiersNode));
+    box_terrain_chain_release(world, mods, chain);
+    ecs_fini(world);
+}
