@@ -281,8 +281,15 @@ char* box_texture_area_pack(
     header[0] = (float)((double)d->center[0] - ox);
     header[1] = (float)((double)d->center[1] - oz);
     ecs_os_memcpy(&out[4], header, 2 * ECS_SIZEOF(float));
+    const float *scales = ecs_vec_first(&d->scales);
+    bool tapered = false;
     if (d->kind == ShapePolyline && n && ecs_vec_count(&d->scales) == n + 1) {
-        const float *scales = ecs_vec_first(&d->scales);
+        for (i = 0; i <= n && !tapered; i ++) {
+            tapered = scales[i] != 1.0f;
+        }
+    }
+
+    if (tapered) {
         int32_t first = 0, last = n;
         if (area) {
             first = n;

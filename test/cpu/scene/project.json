@@ -389,6 +389,7 @@
                 "testcases": [
                     "bend_updates",
                     "long_path_window",
+                    "uniform_section_window",
                     "level_path_target",
                     "path_query_spacing",
                     "direct_height_steps",
