@@ -449,6 +449,7 @@ typedef struct box_pcg_area_t {
     struct box_pcg_world_t *pw;
     ecs_map_t chunks;          /**< Key to box_pcg_chunk_t* */
     ecs_map_t promoted;        /**< Ids of records made entities by box_pcg_promote */
+    ecs_map_t displaced;
     ecs_map_t owners;          /**< Instance entity to the key of the chunk that holds it */
     ecs_vec_t queue;           /**< int64_t keys of the chunks waiting for an evaluation */
     box_pcg_program_t program; /**< The rules it runs */

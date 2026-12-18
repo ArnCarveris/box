@@ -168,6 +168,8 @@ static void box_pcg_chunks_clear(
     ecs_vec_clear(&a->queue);
 }
 
+#include "chunk_resize.inl"
+
 /** Free the runtime of an area, releasing its instances unless they go with the entity.
  *
  * @param world The world
@@ -180,6 +182,11 @@ static void box_pcg_area_free(
     bool deleting)
 {
     box_pcg_world_area_remove(a);
+    if (!deleting) {
+        box_pcg_chunks_reconcile(world, a);
+    }
+
+    ecs_map_fini(&a->displaced);
     box_pcg_chunks_clear(world, a, deleting);
     box_pcg_place_free(deleting ? NULL : world, a);
     box_pcg_layout_free(deleting ? NULL : world, a);
@@ -514,7 +521,12 @@ static void box_pcg_area_inputs(
         }
     }
 
+    double size = a->size[0];
     box_pcg_area_extent(world, e, config, a);
+    if (size != a->size[0] && ecs_map_count(&a->chunks) && !ecs_has(world, e, ChunkGrid)) {
+        box_pcg_chunks_resize(world, a);
+    }
+
     a->shape_entity = a->shape.valid ? shape : 0;
     a->roads = box_pcg_area_roads(world, a);
     box_terrain_transform(world, e, &t);
@@ -576,16 +588,14 @@ static void box_pcg_area_inputs(
  * longer touch it.
  *
  * @param world The world
- * @param config The area
  * @param a The area runtime
  * @return Whether the tiles fit, false for an area too large or without a shape
  */
 static bool box_pcg_area_tiles(
     ecs_world_t *world,
-    const PcgArea *config,
     box_pcg_area_t *a)
 {
-    double size = config->chunk > 0 && isfinite(config->chunk) ? (double)config->chunk : 64.0;
+    double size = a->size[0];
     const double *b = a->shape.bounds;
     int64_t x0 = 0, x1 = -1, z0 = 0, z1 = -1, cx, cz;
     bool result = a->shape.valid;
@@ -1011,6 +1021,7 @@ static box_pcg_area_t* box_pcg_area_get(
         s->area = ecs_os_calloc_t(box_pcg_area_t);
         ecs_map_init(&s->area->chunks, NULL);
         ecs_map_init(&s->area->owners, NULL);
+        ecs_map_init(&s->area->displaced, NULL);
         ecs_map_init(&s->area->promoted, NULL);
         ecs_vec_init_t(NULL, &s->area->queue, int64_t, 0);
         ecs_vec_init_t(NULL, &s->area->emitted, box_pcg_emitted_ent_t, 0);
@@ -1161,7 +1172,7 @@ static void BoxPcgUpdate(
         if (grid && !a->scanned) {
             box_pcg_area_scan(world, ents[i], a);
         } else if (!grid && cpu) {
-            valid[i] = box_pcg_area_tiles(world, &config, a);
+            valid[i] = box_pcg_area_tiles(world, a);
         }
 
         bool changed = false;
@@ -1203,6 +1214,10 @@ static void BoxPcgUpdate(
             }
 
             status.chunks = (int32_t)ecs_map_count(&a->chunks);
+        }
+
+        if (!ecs_vec_count(&a->queue)) {
+            status.deleted += box_pcg_chunks_reconcile(world, a);
         }
 
         status.unavailable = unplaced && !backend;
