@@ -1135,7 +1135,9 @@ fn terrain_grass(f: TerrainOut, at: TerrainBakeAt, near: Surface, geometric: vec
         shares = terrain_field(at, 1u);
         patches = terrain_field(at, 2u).xyz;
     }
-    for (var i = 0u; i < 4u; i++) {
+    s = terrain_grass_one(s, blending.grass[0], shares.x, patches, f, v, d, pixel,
+        geometric, covered);
+    for (var i = 1u; i < 4u; i++) {
         let g = blending.grass[i];
         if (g.config.y == 0u) {
             break;
