@@ -56,6 +56,7 @@
                     "claim_merge_replay",
                     "local_link_pairing",
                     "link_parent_move",
+                    "link_obstacle_move",
                     "incremental_claim_equivalence",
                     "reparent_and_retag",
                     "crossing_water_changes",

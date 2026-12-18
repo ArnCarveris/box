@@ -2,7 +2,7 @@ typedef struct pcg_port_t {
     ecs_entity_t e;
     ecs_entity_t host;
     pcg_pose_t pose;
-    bool used, dirty;
+    bool used, dirty, check;
 } pcg_port_t;
 
 static ecs_entity_t pcg_port_host(const ecs_world_t *w, ecs_entity_t e)
@@ -107,8 +107,8 @@ static void pcg_link(
         pcg_pose_t p = moved ? pcg_pose(w, e) : cached->pose;
         float half = v[i].frame.width / 2;
         float reach = link->length.max > 0 ? link->length.max + half + 0.06f : FLT_MAX;
-        bool dirty = moved || pcg_affected(changes, p, reach, link->avoid, 4);
-        if (dirty && half > 0) {
+        bool check = moved || pcg_affected(changes, p, reach, link->avoid, 4);
+        if (check && half > 0) {
             pcg_pose_t left = pcg_transform(p, (pcg_pose_t){ .x = -half });
             pcg_pose_t right = pcg_transform(p, (pcg_pose_t){ .x = half });
             if (pcg_link_blocked(w, &bounds, left, link->clearance, 0.06f) ||
@@ -116,13 +116,13 @@ static void pcg_link(
                 continue;
             }
         }
-        if (dirty) {
+        if (check) {
             *ecs_map_ensure(&changes->renewed, e) |= PcgRenewLink;
         }
         *ecs_map_ensure(&changes->next_sockets, key) = (uint64_t)(first + n + 1);
         ecs_map_insert(&indices, e, n);
         ecs_entity_t host = moved ? pcg_port_host(w, e) : cached->host;
-        ports[n++] = (pcg_port_t){ e, host, p, false, dirty };
+        ports[n++] = (pcg_port_t){ e, host, p, false, moved, check };
     }
     ecs_vec_set_count_t(NULL, &changes->next_ports, pcg_port_t, first + n);
     const pcg_connection_t *old = ecs_vec_first(&changes->links);
@@ -175,6 +175,9 @@ static void pcg_link(
         *next = pair->cached >= 0 ? old[pair->cached] :
             (pcg_connection_t){ .root = root, .rule = rule, .a = a->e,
                 .b = b->e, .length = pair->length };
+        if (a->check || b->check) {
+            next->tested = false;
+        }
         if (a->used || b->used) {
             next->output = 0;
             continue;
@@ -193,6 +196,7 @@ static void pcg_link(
             samples->owner = samples->other = samples->producer = 0;
         }
         if (!next->clear) {
+            next->output = 0;
             continue;
         }
         a->used = b->used = true;

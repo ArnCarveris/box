@@ -1789,6 +1789,39 @@ void Pcg_link_parent_move(void) {
     ecs_fini(world);
 }
 
+void Pcg_link_obstacle_move(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, "obstacle",
+        "using box.world\nusing box.transform\n"
+        "Port {}\nBlocker {}\ntemplate Cable : pcg.Span {}\n"
+        "pcg.Rule Lines { pcg.Link: {kind: Port, length: {0, 5}, facing: 0.8, "
+        "avoid: [Blocker], emit: Cable} }\n"
+        "area { pcg.Area: {rule: Lines}\n"
+        " a { Position: {0, 2, 0}; pcg.SocketFrame: {kind: Port} }\n"
+        " b { Position: {0, 2, 4}; Rotation: {0, 3.14159265, 0}; "
+        "pcg.SocketFrame: {kind: Port} }\n}\n"
+        "obstacle { Blocker; Position: {3, 2, 2} }", NULL), 0);
+    ecs_entity_t blocker = ecs_lookup(world, "obstacle");
+    ecs_set(world, blocker, Box, {1, 2, 1});
+    ecs_entity_t type = ecs_lookup(world, "Cable");
+    ecs_progress(world, 0);
+    test_int(ecs_count_id(world, type), 1);
+    ecs_entity_t cable = pcg_first_instance(world, "Cable");
+    ecs_set(world, cable, Position, {0.1, 0, 0});
+    ecs_set(world, blocker, Position, {2, 2, 2});
+    ecs_progress(world, 0);
+    test_flt(ecs_get(world, cable, Position)->x, 0.1);
+    ecs_set(world, blocker, Position, {0, 2, 2});
+    ecs_progress(world, 0);
+    test_int(ecs_count_id(world, type), 0);
+    ecs_set(world, blocker, Position, {-2, 2, 2});
+    ecs_progress(world, 0);
+    test_int(ecs_count_id(world, type), 1);
+    test_assert(!ecs_is_alive(world, cable));
+    ecs_fini(world);
+}
+
 void Pcg_incremental_claim_equivalence(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
