@@ -885,3 +885,41 @@ void PcgRelations_moved_model_invalidates_reach(void) {
     test_assert(s->evaluations - restored <= 4);
     ecs_fini(world);
 }
+
+void PcgRelations_unrelated_area_relink(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, "models",
+        "using box.world\nusing box.transform\n"
+        "template House : pcg.Region {}\n"
+        "template Pond : pcg.Region {}\n"
+        "House house(footprint: pcg.rect(8, 8)) { Position: {-70, 0, -70} }\n"
+        "Pond pond(footprint: pcg.rect(8, 8)) { Position: {50, 0, 50} }\n"
+        "prefab Tree {}\n"
+        "pcg.Rule Forest {\n"
+        "  pcg.Scatter: {density: 4, emit: Tree}\n"
+        "  pcg.When: {relations: [{kind: House, min: 2}]}\n"
+        "}\n"
+        "pcg.Rule Bank {\n"
+        "  pcg.Scatter: {density: 4, emit: Tree}\n"
+        "  pcg.When: {relations: [{kind: Pond, min: 2}]}\n"
+        "}\n", NULL), 0);
+    ecs_entity_t field = ecs_new(world);
+    ecs_set(world, field, Rectangle, {{200, 200}});
+    ecs_set(world, field, PcgArea, {.rule = ecs_lookup(world, "Forest"), .chunk = 20});
+    ecs_progress(world, 0);
+    const PcgStatus first = *ecs_get(world, field, PcgStatus);
+    test_assert(first.instances > 0);
+    ecs_entity_t bank = ecs_new(world);
+    ecs_set(world, bank, Rectangle, {{40, 40}});
+    ecs_set(world, bank, PcgArea, {.rule = ecs_lookup(world, "Bank"), .chunk = 20});
+    ecs_progress(world, 0);
+    test_assert(ecs_get(world, bank, PcgStatus)->instances > 0);
+    test_int(ecs_get(world, field, PcgStatus)->evaluations, first.evaluations);
+    ecs_delete(world, bank);
+    ecs_set(world, ecs_lookup(world, "house"), Position, {30, 0, 30});
+    ecs_progress(world, 0);
+    int32_t work = ecs_get(world, field, PcgStatus)->evaluations - first.evaluations;
+    test_assert(work > 0 && work <= 8);
+    ecs_fini(world);
+}

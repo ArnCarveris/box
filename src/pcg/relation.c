@@ -788,7 +788,11 @@ static void box_pcg_link_area_done(
             a->reach = reach > a->reach ? reach : a->reach;
             pw->kinds[r->index].reach = reach > pw->kinds[r->index].reach ?
                 reach : pw->kinds[r->index].reach;
+            const box_pcg_kind_t *kind = &pw->kinds[r->index];
             h = box_hash_bytes(h, r, ECS_SIZEOF(box_pcg_relation_t));
+            h = box_hash_bytes(h, &kind->tag, ECS_SIZEOF(bool));
+            h = box_hash_bytes(h, &kind->model, ECS_SIZEOF(bool));
+            h = box_hash_bytes(h, &kind->radius, ECS_SIZEOF(float));
         }
 
         h = box_hash_bytes(h, &prod->stratum, ECS_SIZEOF(int32_t));
@@ -954,10 +958,14 @@ void box_pcg_link(
         box_pcg_kind_clear(&carried[i]);
     }
 
-    bool same = carried_count == pw->kind_count;
-    for (i = 0; i < carried_count && same; i ++) {
-        same = carried[i].entity == pw->kinds[i].entity && carried[i].tag == pw->kinds[i].tag &&
-            carried[i].model == pw->kinds[i].model;
+    bool same_tags = true;
+    for (i = 0; i < carried_count || i < pw->kind_count; i ++) {
+        ecs_entity_t old = i < carried_count && carried[i].tag ? carried[i].entity : 0;
+        ecs_entity_t now = i < pw->kind_count && pw->kinds[i].tag ? pw->kinds[i].entity : 0;
+        if (old != now) {
+            same_tags = false;
+            break;
+        }
     }
 
     box_pcg_link_observers(world, pw);
@@ -967,7 +975,7 @@ void box_pcg_link(
         }
     }
 
-    if (!same) {
+    if (!same_tags) {
         double all[4] = { -BOX_PCG_FAR, -BOX_PCG_FAR, BOX_PCG_FAR, BOX_PCG_FAR };
         ecs_vec_t keep = pw->areas;
         box_pcg_hand_clear(pw);
