@@ -505,6 +505,7 @@
                 "testcases": [
                     "none_without_view_lod",
                     "projected_mesh_graph",
+                    "projected_bevel",
                     "cloth_levels",
                     "levels_of_view",
                     "box_not_reduced",

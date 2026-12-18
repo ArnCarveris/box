@@ -116,11 +116,13 @@ void box_draws_lods(
         if (mesh && mesh->index_count >= 72 && (int64_t)mesh->index_count * count >= 12288) {
             ecs_entity_t component = box_mesh_cache_component(cache, b->key.mesh);
             const box_shape_t *shape = box_mesh_cache_shape(cache, component);
-            if (shape && shape->desc.lod_pixels > 0.0f &&
-                (count >= 16 || shape->authored_lods))
-            {
-                b->lod_pixels = shape->desc.lod_pixels;
-                levels = BOX_LOD_LEVELS_MAX;
+            if (shape && (count >= 16 || shape->authored_lods)) {
+                b->lod_pixels = shape->lod_limit ?
+                    shape->lod_limit(box_mesh_cache_key(cache, b->key.mesh)) :
+                    shape->desc.lod_pixels;
+                if (b->lod_pixels > 0.0f) {
+                    levels = BOX_LOD_LEVELS_MAX;
+                }
             }
         }
     }

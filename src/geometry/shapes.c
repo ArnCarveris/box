@@ -764,6 +764,8 @@ typedef struct box_bevel_key_t {
     float radii[BOX_BEVEL_EDGES];  /**< Quantized edge radii, zero for a shared radius */
 } box_bevel_key_t;
 
+#include "rounded_lod.inl"
+
 /** Key of a level of a Bevel: the key of a RoundedBox when the edges share a radius, else the
  * quantized proportions and edge radii.
  *
@@ -1318,11 +1320,14 @@ void box_geometry_shapes_init(
     box_types_default(world, RoundedBox, { .segments = BOX_ROUNDED_BOX_SEGMENTS });
     box_types_default(world, Bevel, { .segments = BOX_ROUNDED_BOX_SEGMENTS });
 
-    box_geometry_bevel_host(world, &(box_shape_desc_t){
+    box_shape_t *bevel = box_geometry_bevel_host(world, &(box_shape_desc_t){
         .key = box_key_bevel, .generate = box_gen_bevel, .scale = box_scale_bevel,
         .lod = true, .key_size = ECS_SIZEOF(box_bevel_key_t) },
         ecs_id(Box), ECS_SIZEOF(Box), (ecs_size_t)offsetof(box_bevel_value_t, bevel),
         ECS_SIZEOF(box_bevel_value_t), box_bevel_box_flat);
+    bevel->lod_limit = box_rounded_lod_limit;
+    box_mesh_cache_t *cache = box_mesh_cache_of(world);
+    box_mesh_cache_shape(cache, ecs_id(RoundedBox))->lod_limit = box_rounded_lod_limit;
     box_bevel_round_variant(world, ecs_id(Cylinder), &box_bevel_cylinder_host,
         ECS_SIZEOF(Cylinder), ECS_SIZEOF(box_bevel_cylinder_t), box_scale_cylinder);
     box_bevel_round_variant(world, ecs_id(Cone), &box_bevel_cone_host,

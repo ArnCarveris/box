@@ -272,3 +272,33 @@ void BatchLod_projected_mesh_graph(void) {
     ecs_fini(world);
     box_render_null_free(null);
 }
+
+void BatchLod_projected_bevel(void) {
+    box_render_null_t *null;
+    ecs_world_t *world = lod_world_new(&null, 0);
+    ecs_entity_t ids[2];
+    for (int i = 0; i < 2; i ++) {
+        for (int j = 0; j < 20; j ++) {
+            ids[i] = ecs_new(world);
+            ecs_set(world, ids[i], Position, {j, i, 0});
+            ecs_set(world, ids[i], Box, {2, 2, 2});
+            ecs_set(world, ids[i], Bevel, {.radius = i ? 0.25f : 0.0625f, .segments = 4});
+        }
+    }
+    lod_frame(world);
+    box_mesh_cache_t *cache = box_mesh_cache_of(world);
+    const box_render_batch_t *small = lod_draw_of(world, null, ids[0]);
+    const box_render_batch_t *large = lod_draw_of(world, null, ids[1]);
+    test_assert(large->lod_pixels > 0);
+    test_assert(small->lod_pixels > large->lod_pixels * 3);
+    test_assert(small->lods[1] && small->lods[1] != small->mesh);
+    const box_mesh_t *base = box_mesh_cache_get(cache, small->mesh);
+    const box_mesh_t *level = box_mesh_cache_get(cache, small->lods[1]);
+    test_assert(level->index_count < base->index_count);
+    for (int i = 0; i < 3; i ++) {
+        test_flt(base->min[i], level->min[i]);
+        test_flt(base->max[i], level->max[i]);
+    }
+    ecs_fini(world);
+    box_render_null_free(null);
+}

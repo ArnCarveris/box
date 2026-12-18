@@ -54,6 +54,7 @@ typedef struct box_shape_t {
     struct box_shape_t *bevel; /**< Bevel variant of a host shape, which resolves the entities
                               *   of the host that have a Bevel, NULL for other shapes */
     bool authored_lods;
+    float (*lod_limit)(const box_shape_key_t *key);
     bool (*has_lod)(const void *value);
     box_shape_value_copy_fn value_copy; /**< Deep copy of a value kept to generate its levels
                                          *   of detail from, NULL to copy its bytes */
