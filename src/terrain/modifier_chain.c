@@ -417,11 +417,11 @@ static void box_terrain_chain_plan(
         found[n] = m;
         ecs_os_memcpy_n(rects[n], rect, double, 4);
         n ++;
-        out->reach += m->reach;
-        rect[0] -= m->reach;
-        rect[1] -= m->reach;
-        rect[2] += m->reach;
-        rect[3] += m->reach;
+        if (m->reach > 0.0f) {
+            double reach = m->reach + spacing;
+            out->reach += reach;
+            box_terrain_chain_grow(rect, reach);
+        }
     }
 
     out->count = 0;
@@ -645,6 +645,7 @@ bool box_terrain_chain_update(
     }
 
     c->key = plan.key;
+    c->reach = plan.reach;
     if (!c->nodes) {
         c->nodes = ecs_new_w_pair(world, EcsChildOf, c->container);
     }
@@ -869,6 +870,8 @@ bool box_terrain_tile_rechain(
         box_terrain_tile_reach(&tiles->settings, t->shape.level, t->shape.ix, t->shape.iz, reach);
         double width = box_terrain_size(&tiles->settings, t->shape.level);
         double spacing = 2.0 * width / (double)(tiles->settings.resolution - 1);
+        box_terrain_chain_grow(reach, fmax(t->chains[0] ? t->chains[0]->reach : 0.0,
+            t->chains[1] ? t->chains[1]->reach : 0.0));
         if (box_terrain_modifiers_touch_at(mods, reach, spacing)) {
             t->reshape_pending = true;
             box_terrain_track_edit(tiles, t);
@@ -1021,6 +1024,10 @@ void box_terrain_query_rechain(
         if (edited) {
             box_terrain_chain_desc_t desc;
             box_terrain_query_reach(t, &desc);
+            if (t->chain) {
+                box_terrain_chain_grow(desc.rect, t->chain->reach);
+            }
+
             t->reshape_pending |= box_terrain_modifiers_touch_at(mods, desc.rect, desc.spacing);
         }
 

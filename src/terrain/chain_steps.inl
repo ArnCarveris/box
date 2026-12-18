@@ -16,6 +16,14 @@ static void box_terrain_chain_write(
     ecs_vec_clear(&l->steps);
 }
 
+static void box_terrain_chain_grow(double rect[4], double reach)
+{
+    rect[0] -= reach;
+    rect[1] -= reach;
+    rect[2] += reach;
+    rect[3] += reach;
+}
+
 static bool box_terrain_path_reaches(const box_terrain_modifier_t *m,
     const double rect[4], double spacing)
 {

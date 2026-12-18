@@ -1138,3 +1138,65 @@ void TerrainModifier_local_chain_support(void) {
     test_assert(chain == NULL);
     ecs_fini(world);
 }
+
+void TerrainModifier_smooth_footprint(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
+    ecs_entity_t focus = ecs_new(world);
+    ecs_set(world, focus, Position, {0, 5, 0});
+    ecs_add_id(world, focus, WorldFocus);
+    ecs_entity_t height = ecs_new(world);
+    ecs_set(world, height, TexConstant, {0});
+    ecs_entity_t terrain = ecs_new(world);
+    ecs_set(world, terrain, Terrain, {.height = height, .tile_size = 16, .resolution = 17,
+        .levels = 1, .query_spacing = 1, .lod_distance = 32, .budget = 1000});
+    ecs_entity_t mound = ecs_new_w_pair(world, EcsChildOf, terrain);
+    ecs_set(world, mound, Position, {500, 0, 500});
+    ecs_set(world, mound, Rectangle, {.size = {2, 2}});
+    ecs_set(world, mound, TerrainModifier, {.op = ModifierAdd, .height = 3, .strength = 1});
+    ecs_entity_t blur = ecs_new_w_pair(world, EcsChildOf, terrain);
+    ecs_set(world, blur, Rectangle, {.size = {800, 800}});
+    ecs_set(world, blur, TerrainModifier, {.op = ModifierSmooth, .priority = 1, .smooth = 12,
+        .strength = 1});
+    for (int i = 0; i < 4; i ++) {
+        ecs_progress(world, 0);
+    }
+    int32_t count = 0;
+    box_terrain_tile_t *const *tiles = box_terrain_tiles(world, terrain, &count);
+    test_assert(count > 0);
+    const box_terrain_tile_t *t = tiles[0];
+    const TerrainTiles *tt = ecs_get(world, terrain, TerrainTiles);
+    double w[4];
+    box_terrain_tile_reach(&tt->tiles->settings, t->shape.level, t->shape.ix, t->shape.iz, w);
+    test_assert(t->chains[0] != NULL);
+    test_int(t->chains[0]->count, 1);
+    ecs_set(world, mound, Position, {w[2] + 8, 0, w[1] + 5});
+    ecs_progress(world, 0);
+    test_int(t->chains[0]->count, 2);
+    test_uint(t->chains[0]->modifiers[0], mound);
+    ecs_set(world, mound, Position, {w[2] + 11, 0, w[1] + 5});
+    ecs_progress(world, 0);
+    test_int(t->chains[0]->count, 2);
+    uint64_t key = t->chains[0]->key;
+    ecs_get_mut(world, mound, TerrainModifier)->height = 5;
+    ecs_modified(world, mound, TerrainModifier);
+    ecs_progress(world, 0);
+    test_assert(t->chains[0]->key != key);
+    box_terrain_query_tile_t *const *queries = box_terrain_query_tiles(world, terrain, &count);
+    test_assert(count > 0);
+    const box_terrain_query_tile_t *q = queries[0];
+    ecs_set(world, mound, Position, {q->window[0] - 8, 0, q->window[1] + 5});
+    ecs_progress(world, 0);
+    test_assert(q->chain != NULL);
+    test_int(q->chain->count, 2);
+    ecs_set(world, mound, Position, {q->window[0] - 12, 0, q->window[1] + 5});
+    ecs_progress(world, 0);
+    test_int(q->chain->count, 2);
+    ecs_delete(world, mound);
+    ecs_progress(world, 0);
+    test_int(q->chain->count, 1);
+    ecs_fini(world);
+}

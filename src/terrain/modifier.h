@@ -255,6 +255,7 @@ typedef struct box_terrain_modifier_t {
  * so no graph but that of the texture holds a step of a modifier */
 typedef struct box_terrain_chain_t {
     bool direct;
+    double reach;
     uint64_t key;           /**< Hash of the modifiers, what their steps are made from and the
                              *   window */
     ecs_entity_t container; /**< Parent of its texture, its heights node and its nodes */

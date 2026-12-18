@@ -394,6 +394,7 @@
                     "disjoint_section_windows",
                     "diagonal_section_windows",
                     "local_chain_support",
+                    "smooth_footprint",
                     "level_path_target",
                     "path_query_spacing",
                     "path_parameter_windows",
