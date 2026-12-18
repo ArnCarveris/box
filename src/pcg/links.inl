@@ -55,9 +55,21 @@ static bool pcg_link_blocked(ecs_world_t *w, const ecs_vec_t *bounds, pcg_pose_t
 }
 
 static bool pcg_link_clear(ecs_world_t *w, const PcgLink *link, const ecs_vec_t *bounds,
-    const pcg_port_t *a, const pcg_port_t *b, float length, float drop)
+    ecs_vec_t *nearby, const pcg_port_t *a, const pcg_port_t *b, float length, float drop)
 {
-    if (!link->clearance && !ecs_vec_count(bounds)) {
+    const float pad = 0.025f;
+    float minx = fminf(a->pose.x, b->pose.x), maxx = fmaxf(a->pose.x, b->pose.x);
+    float minz = fminf(a->pose.z, b->pose.z), maxz = fmaxf(a->pose.z, b->pose.z);
+    ecs_vec_clear(nearby);
+    const pcg_shape_t *shapes = ecs_vec_first(bounds);
+    for (int i = 0; i < ecs_vec_count(bounds); i++) {
+        const pcg_shape_t *s = &shapes[i];
+        if (s->path || (maxx >= s->minx - pad && minx <= s->maxx + pad &&
+            maxz >= s->minz - pad && minz <= s->maxz + pad)) {
+            *ecs_vec_append_t(NULL, nearby, pcg_shape_t) = *s;
+        }
+    }
+    if (!link->clearance && !ecs_vec_count(nearby)) {
         return true;
     }
     ecs_entity_t terrain = link->clearance > 0 ? pcg_ground_of(w, a->e) : 0;
@@ -69,7 +81,7 @@ static bool pcg_link_clear(ecs_world_t *w, const PcgLink *link, const ecs_vec_t 
             glm_lerp(a->pose.y, b->pose.y, f) - 4 * f * (1 - f) * drop,
             glm_lerp(a->pose.z, b->pose.z, f) };
         if ((link->clearance > 0 && p.y < pcg_surface_at(w, terrain, p) + link->clearance) ||
-            pcg_link_blocked(w, bounds, p, link->clearance, 0.025f)) {
+            pcg_link_blocked(w, nearby, p, link->clearance, pad)) {
             return false;
         }
     }
@@ -91,9 +103,10 @@ static void pcg_link(
     int first = ecs_vec_count(&changes->next_ports);
     pcg_port_t *ports = ecs_vec_grow_t(NULL, &changes->next_ports, pcg_port_t,
         ecs_vec_count(sockets));
-    ecs_vec_t pairs, bounds;
+    ecs_vec_t pairs, bounds, nearby;
     ecs_vec_init_t(NULL, &pairs, pcg_pair_t, 0);
     ecs_vec_init_t(NULL, &bounds, pcg_shape_t, 0);
+    ecs_vec_init_t(NULL, &nearby, pcg_shape_t, 0);
     for (int i = 0; i < 4 && link->avoid[i]; i++) {
         pcg_bounds(w, changes, &bounds, link->avoid[i]);
     }
@@ -192,7 +205,7 @@ static void pcg_link(
             samples->owner = a->e;
             samples->other = b->e;
             samples->producer = PcgRenewLink;
-            next->clear = pcg_link_clear(w, link, &bounds, a, b, pair->length, drop);
+            next->clear = pcg_link_clear(w, link, &bounds, &nearby, a, b, pair->length, drop);
             next->tested = true;
             samples->owner = samples->other = samples->producer = 0;
         }
@@ -231,6 +244,7 @@ static void pcg_link(
             box_pcg_instantiate(w, e, t, value, ecs_id(PcgSpan), &span);
         }
     }
+    ecs_vec_fini_t(NULL, &nearby, pcg_shape_t);
     ecs_vec_fini_t(NULL, &bounds, pcg_shape_t);
     ecs_vec_fini_t(NULL, &pairs, pcg_pair_t);
 }
