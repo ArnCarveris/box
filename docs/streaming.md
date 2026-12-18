@@ -19,6 +19,7 @@ else under it stays while the content is unloaded.
 | `StreamingSource` field | Use |
 | --- | --- |
 | `prefab` | Prefab whose top-level children are the content; none or not alive is `Failed` |
+| `file` | Or, when `prefab` is 0, a `.flecs` file whose top-level entities are the content |
 | `budget` | Entities created per frame, 0 for 64 |
 | `unload_after` | Seconds unwanted before it unloads, 0 for 10, negative for never |
 | `request` | `Auto` (default), `Load` (load and keep loaded), `Unload` (unload and keep unloaded) |
@@ -45,8 +46,21 @@ The `box.streaming.Streams` system (PreUpdate) moves each entity with a source o
 - **Unload** with `Auto` after `unload_after` seconds unwanted, or on `request: Unload`:
   `Unloading` for a frame, then the content is deleted and the entity is `Unloaded`.
 
-Why a prefab and not a `.flecs` file: a scene is evaluated as one script in one call, and an
-evaluation cannot be resumed, so a file could not honor a per-frame entity budget.
+## A file as the source
+
+```
+crate { StreamingSource: {file: "etc/cargo.flecs", request: Load} }
+```
+
+On load the file is found like any box file (`box_file_locate`) and read on `box.jobs`. When the
+read is done, the script is evaluated on the main thread, in one call, into a prefab named
+`source` under the entity; from there it loads as a prefab source does, within the budget. A
+file that cannot be read or has errors makes the content `Failed` (errors are logged with the
+file's line numbers). Unloading deletes `source` with the content, so a later load reads the file
+again; there is no hot reload.
+
+The file's leading `using` lines and line comments stay at its root; everything after them is
+the content. A prefab or template the file declares after that is content too.
 
 ## Wanting content from C
 

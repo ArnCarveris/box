@@ -207,3 +207,113 @@ void Streaming_auto_waits_for_want(void)
 
     ecs_fini(world);
 }
+
+
+/** Give the crate a file source.
+ *
+ * @param world The world
+ * @param file The file
+ * @return The crate
+ */
+static ecs_entity_t streaming_file(
+    ecs_world_t *world,
+    const char *file)
+{
+    ecs_entity_t crate = ecs_lookup(world, "crate");
+
+    test_assert(crate != 0);
+    ecs_set(world, crate, StreamingSource, {
+        .file = ECS_CONST_CAST(char*, file),
+        .request = StreamingRequestLoad
+    });
+
+    return crate;
+}
+
+/** Run frames until the crate reaches a state, waiting on its file read.
+ *
+ * @param world The world
+ * @param crate The crate
+ * @param state The state
+ * @return Whether it did within 5 seconds
+ */
+static bool streaming_until_read(
+    ecs_world_t *world,
+    ecs_entity_t crate,
+    StreamingState state)
+{
+    int32_t frames = 0;
+
+    while (frames < 500 && streaming_state(world, crate) != state) {
+        ecs_progress(world, 1.0f / 60.0f);
+        ecs_os_sleep(0, 10 * 1000 * 1000);
+        frames ++;
+    }
+
+    return streaming_state(world, crate) == state;
+}
+
+void Streaming_file_loads_content(void)
+{
+    ecs_world_t *world = streaming_world();
+    ecs_entity_t crate = streaming_file(world, "test/assets/streaming/cargo.flecs");
+    ecs_entity_t source;
+
+    test_assert(streaming_until_read(world, crate, StreamingStateLoaded));
+    test_int(streaming_instances(world, crate), 3);
+    test_assert(ecs_lookup(world, "crate.content.b.b1") != 0);
+
+    source = ecs_lookup(world, "crate.source");
+    test_assert(source != 0);
+    test_assert(ecs_has_id(world, source, EcsPrefab));
+    test_assert(ecs_has_id(world, ecs_lookup(world, "crate.source.b.b1"), EcsPrefab));
+
+    ecs_fini(world);
+}
+
+void Streaming_file_unload_and_reload(void)
+{
+    ecs_world_t *world = streaming_world();
+    ecs_entity_t crate = streaming_file(world, "test/assets/streaming/cargo.flecs");
+
+    test_assert(streaming_until_read(world, crate, StreamingStateLoaded));
+    streaming_source(world, NULL, 0, StreamingRequestUnload);
+    test_assert(streaming_until(world, crate, StreamingStateUnloaded) > 0);
+    test_int(streaming_instances(world, crate), -1);
+    test_assert(ecs_lookup(world, "crate.source") == 0);
+
+    streaming_file(world, "test/assets/streaming/cargo.flecs");
+    test_assert(streaming_until_read(world, crate, StreamingStateLoaded));
+    test_int(streaming_instances(world, crate), 3);
+
+    ecs_fini(world);
+}
+
+void Streaming_missing_file_fails(void)
+{
+    ecs_world_t *world = streaming_world();
+    ecs_entity_t crate;
+    int32_t level = ecs_log_set_level(-1);
+
+    crate = streaming_file(world, "test/assets/streaming/none.flecs");
+    test_assert(streaming_until_read(world, crate, StreamingStateFailed));
+    test_int(streaming_instances(world, crate), -1);
+
+    ecs_log_set_level(level);
+    ecs_fini(world);
+}
+
+void Streaming_broken_file_fails(void)
+{
+    ecs_world_t *world = streaming_world();
+    ecs_entity_t crate;
+    int32_t level = ecs_log_set_level(-1);
+
+    crate = streaming_file(world, "test/assets/streaming/broken.flecs");
+    test_assert(streaming_until_read(world, crate, StreamingStateFailed));
+    test_int(streaming_instances(world, crate), -1);
+    test_assert(ecs_lookup(world, "crate.source") == 0);
+
+    ecs_log_set_level(level);
+    ecs_fini(world);
+}

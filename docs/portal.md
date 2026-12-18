@@ -14,7 +14,7 @@ its index on top of it. Scripts that use these components need `using box.space`
 
 ## Streaming
 
-A space with a `SpaceSource` streams its content: the children of a prefab, instantiated under a
+A space with a `SpaceSource` streams its content: the children of a prefab (or of a `.flecs` file), instantiated under a
 child named `content` of the space. Everything else under the space (its portals, its floor and
 walls, scripts on it) is its shell and stays while it is unloaded, so the index, the traversal and
 doors still know the space.
@@ -30,6 +30,7 @@ vault {
 | `SpaceSource` field | Use |
 | --- | --- |
 | `prefab` | Prefab whose children are the content; none or not alive makes the space `Failed` |
+| `file` | Or, when `prefab` is 0, a `.flecs` file ([streaming](streaming.md#a-file-as-the-source)) |
 | `budget` | Entities created per frame, 0 for 64 |
 | `unload_after` | Seconds unseen and without actors before it unloads, 0 for 10, negative for never |
 | `request` | `Auto` (default), `Load` (load and keep loaded), `Unload` (unload and keep unloaded) |

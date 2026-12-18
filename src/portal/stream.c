@@ -275,6 +275,7 @@ static void BoxPortalStreamSourceSet(
     for (i = 0; i < it->count; i ++) {
         ecs_set(it->world, it->entities[i], StreamingSource, {
             .prefab = sources[i].prefab,
+            .file = sources[i].file,
             .unload_after = sources[i].unload_after,
             .budget = sources[i].budget,
             .request = (StreamingRequest)sources[i].request

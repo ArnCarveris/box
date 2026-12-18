@@ -143,6 +143,8 @@ ECS_ENUM(SpaceRequest, {
  */
 ECS_STRUCT(SpaceSource, {
     ecs_entity_t prefab;    /**< Prefab whose children are the content */
+    char *file;             /**< Or a .flecs file whose top-level entities are the content,
+                             *   when prefab is 0 (box/streaming.h) */
     float unload_after;     /**< Seconds unseen and without actors before it unloads, 0 for 10,
                              *   negative for never */
     int32_t budget;         /**< Entities created per frame, 0 for 64 */

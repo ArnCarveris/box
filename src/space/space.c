@@ -50,6 +50,7 @@ void BoxSpaceImport(
     ecs_add_pair(world, ecs_id(VisSpace), EcsWith, ecs_id(SpaceStatus));
     ECS_META_COMPONENT(world, SpaceRequest);
     ECS_META_COMPONENT(world, SpaceSource);
+    box_owned_hooks(world, SpaceSource, BOX_OWNED_STR(SpaceSource, file));
 
     ECS_TAG_DEFINE(world, InSpace);
     ecs_add_id(world, InSpace, EcsRelationship);

@@ -1,0 +1,8 @@
+// Streamed by test/cpu/portal Streaming: four entities in three top-level children
+using flecs.meta
+
+a {}
+b {
+  b1 {}
+}
+c {}

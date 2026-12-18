@@ -29,7 +29,8 @@ ECS_ENUM(StreamingState, {
     StreamingStateLoading,   /**< The content is being created and its assets load */
     StreamingStateLoaded,    /**< The content is in the world */
     StreamingStateUnloading, /**< The content is being deleted */
-    StreamingStateFailed     /**< The content could not be loaded */
+    StreamingStateFailed     /**< The content could not be loaded: no prefab, or a file that
+                              *   cannot be read or has errors */
 });
 
 /** How far the content of an entity with a StreamingSource is loaded, read only. It changes
@@ -48,8 +49,12 @@ ECS_ENUM(StreamingRequest, {
     StreamingRequestUnload  /**< Unload it and keep it unloaded */
 });
 
-/** Content an entity streams: instances of the children of a prefab, created under a child
- * named content of the entity, a budget of entities per frame.
+/** Content an entity streams: instances of the children of a prefab, or of the entities a
+ * .flecs file creates, created under a child named content of the entity, a budget of entities
+ * per frame.
+ *
+ * A file is read on box.jobs, then evaluated on the main thread into a prefab named
+ * source under the entity, whose children are instantiated as a prefab's are.
  *
  * @par A crate whose cargo loads when asked:
  * @code
@@ -58,9 +63,16 @@ ECS_ENUM(StreamingRequest, {
  *   StreamingSource: {prefab: Cargo, request: Load}
  * }
  * @endcode
+ *
+ * @par The same cargo from a file:
+ * @code
+ * crate { StreamingSource: {file: "etc/cargo.flecs"} }
+ * @endcode
  */
 ECS_STRUCT(StreamingSource, {
     ecs_entity_t prefab;    /**< Prefab whose children are the content */
+    char *file;             /**< Or a .flecs file whose top-level entities are the content,
+                             *   when prefab is 0 */
     float unload_after;     /**< Seconds unwanted before it unloads, 0 for 10, negative for
                              *   never */
     int32_t budget;         /**< Entities created per frame, 0 for 64 */

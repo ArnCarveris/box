@@ -245,7 +245,11 @@
                     "budget_splits_frames",
                     "unload_deletes_content",
                     "missing_prefab_fails",
-                    "auto_waits_for_want"
+                    "auto_waits_for_want",
+                    "file_loads_content",
+                    "file_unload_and_reload",
+                    "missing_file_fails",
+                    "broken_file_fails"
                 ]
             },
             {
