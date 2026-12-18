@@ -1631,7 +1631,12 @@ static void BoxTerrainUpdate(
     ctx->spread = spread;
     ctx->main_left = spread ? box_terrain_left(box_frame_sample(&load->main, 0), ctx->work.main_ms)
         : DBL_MAX;
+    double service = spread ? box_frame_sample(&load->render, 0) +
+        box_frame_sample(&load->gpu, 0) : 0;
+    double pressure = spread ? fmax(service, box_frame_sample(&load->main, 0)) : 0;
     ctx->work = (box_terrain_work_t){
+        .service_ms = box_terrain_estimate(ctx->work.service_ms, service),
+        .allowance_ms = box_terrain_allowance(ctx->work.planned_ms, pressure),
         .generation = (int32_t)ecs_get_world_info(it->world)->frame_count_total };
     ctx->start = ecs_os_now();
     ecs_vec_clear(&ctx->frames);
@@ -1652,7 +1657,8 @@ static void BoxTerrainUpdate(
         ctx->derived ++;
     }
 
-    for (i = 0; i < count; i ++) {
+    for (int32_t turn = 0; turn < count; turn ++) {
+        i = (ctx->first + turn) % count;
         if (derive) {
             box_terrain_watch_add(it->world, &ctx->watch, frames[i].entity);
             uint64_t begin = ecs_os_now();
@@ -1672,11 +1678,13 @@ static void BoxTerrainUpdate(
     }
 
     uint64_t queries = ecs_os_now();
-    for (i = 0; i < count; i ++) {
+    for (int32_t turn = 0; turn < count; turn ++) {
+        i = (ctx->first + turn) % count;
         frames[i].deadline = spread ? ctx->start + (uint64_t)(ctx->main_left * 1e6) : 0;
         box_terrain_query_update(it->world, &frames[i]);
     }
 
+    ctx->first = spread && count && ctx->work.cpu_pending ? (ctx->first + 1) % count : 0;
     uint64_t end = ecs_os_now();
     ctx->work.query_ms = (double)(end - queries) * 1e-6;
     ctx->work.main_ms = (double)(end - ctx->start) * 1e-6;

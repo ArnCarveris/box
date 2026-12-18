@@ -381,7 +381,7 @@ void box_gpu_terrain_heights(
     int32_t backlog = plan->work.pending, waiting = 0;
     plan->work = packet->terrain_work;
     plan->work.render_left = box_terrain_left(packet->render_ms, plan->record_ms);
-    plan->work.gpu_left = box_terrain_left(plan->gpu_base, 0);
+    plan->work.gpu_left = box_terrain_left(plan->work.service_ms, 0);
     box_gpu_terrain_resolve_begin(gpu);
     box_gpu_terrain_t *t = gpu->terrain;
     bool changed = count != t->tile_count || (count &&
@@ -410,6 +410,9 @@ void box_gpu_terrain_heights(
     for (pass = 0; pass < 2; pass ++) {
         if (pass) {
             plan->minimum = 1 + (waiting > backlog ? waiting : backlog) / 4;
+            if (plan->work.edits > plan->minimum) {
+                plan->minimum = plan->work.edits;
+            }
         }
 
         for (i = 0; i < count; i ++) {

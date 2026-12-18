@@ -53,7 +53,7 @@ typedef struct box_terrain_tiles_t {
     ecs_entity_t rule_filters[BOX_TERRAIN_LEVELS + 1][BOX_TERRAIN_RULES]; /**< TexBlur node of
                              *   each rule node of each level above 0, 0 until made */
     box_terrain_settings_t settings; /**< Settings the tiles were made with */
-    int32_t edit_cursor, edit_backlog;
+    int32_t edit_cursor;
     bool edit_pending;
     bool made;              /**< settings holds the settings of the tiles */
     double foci[BOX_TERRAIN_FOCI][3]; /**< Foci the tiles are selected for and morph around, x
@@ -96,6 +96,7 @@ typedef struct box_terrain_ctx_t {
     uint64_t start;
     double main_left;
     bool spread;
+    int32_t first;
     struct box_textures_t *registry;
     box_terrain_work_t work;
     ecs_vec_t free_slots;   /**< int32_t, slots of the heights given back */

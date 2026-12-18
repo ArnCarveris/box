@@ -27,6 +27,20 @@ static void box_terrain_refresh_tile(box_textures_t *registry, box_terrain_tile_
     t->graph_pending = false;
 }
 
+static double box_terrain_refresh_ms(const box_terrain_tile_t *t, bool height)
+{
+    int32_t resolution = t->owner->settings.resolution;
+    int32_t cell = box_terrain_cell_intervals(resolution);
+    int32_t cells = (resolution - 1) / cell;
+    int32_t fine = box_terrain_resolve_texels(cells, cell);
+    int32_t coarse = t->lean ? 0 : box_terrain_resolve_texels(cells / 2, cell);
+    uint32_t samples = (uint32_t)(fine * fine + coarse * coarse);
+    double units = box_terrain_units(samples, t->stack.materials);
+    double controls = box_terrain_control_ms(units, t->stack.materials);
+    double graphs = (double)samples * (double)(t->shape.rule_count + (height ? 4 : 1));
+    return .01 + controls + graphs / 1000000.0;
+}
+
 static bool box_terrain_finish_tiles(ecs_world_t *world, box_terrain_tiles_t *tiles,
     const double local[3], const TerrainPalette *palette, bool edited, bool shaped,
     bool restyle, bool refocus, bool moved)
@@ -37,9 +51,7 @@ static bool box_terrain_finish_tiles(ecs_world_t *world, box_terrain_tiles_t *ti
     box_terrain_ctx_t *ctx = tiles->ctx;
     box_terrain_work_t *w = &ctx->work;
     int32_t start = tiles->edit_cursor, submitted = 0;
-    int32_t minimum = (tiles->edit_backlog + 3) / 4;
-    tiles->edit_backlog = 0;
-    bool submit = true;
+    bool submit = !ctx->spread || w->planned_ms < w->allowance_ms;
     tiles->edit_pending = false;
     for (int32_t i = 0; i < tile_count; i ++) {
         int32_t index = (start + i) % tile_count;
@@ -74,15 +86,16 @@ static bool box_terrain_finish_tiles(ecs_world_t *world, box_terrain_tiles_t *ti
             }
         }
         w->cpu_pending += pending;
-        tiles->edit_backlog += pending;
-        tiles->edit_pending = tiles->edit_backlog != 0;
+        tiles->edit_pending |= pending;
         if (submitted_edit) {
             tiles->edit_cursor = index + 1;
             submitted ++;
             w->edits ++;
             double spent = (double)(ecs_os_now() - ctx->start) * 1e-6;
-            submit = submitted < tiles->settings.budget &&
-                (submitted < minimum || spent + spent / (double)w->edits < ctx->main_left);
+            w->planned_ms += box_terrain_refresh_ms(t, reshaped);
+            submit = submitted < tiles->settings.budget && (!ctx->spread ||
+                (w->planned_ms < w->allowance_ms &&
+                    spent + spent / (double)w->edits < ctx->main_left));
         }
 
         t->fresh = false;
