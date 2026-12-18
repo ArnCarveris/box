@@ -54,9 +54,13 @@ fn edit_owner(hit: entity) -> entity {
 }
 
 fn edit_select(e: entity) {
-  editor[Workbench].selected = e
-  editor[Workbench].point = -1
-  editor[Workbench].insert = false
+  mut state = editor[Workbench]
+  if state.selected != e || state.point != -1 || state.insert {
+    state.selected = e
+    state.point = -1
+    state.insert = false
+    editor[Workbench] = state
+  }
 }
 
 fn edit_save(e: entity) -> EditItem {
