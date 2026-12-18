@@ -184,7 +184,6 @@ bool box_gpu_fx_smaa(
     };
     box_gpu_fx_pass_t pass = {
         .shader = BOX_RENDER_SHADER_SMAA,
-        .vertex = "edges_vs",
         .entry = "edges",
         .input = ctx->input_encoded ? ctx->input_encoded : ctx->input,
         .uniforms = s->uniforms,
@@ -199,7 +198,6 @@ bool box_gpu_fx_smaa(
     }
 
     entries[0].textureView = ft->smaa_edges_view;
-    pass.vertex = NULL;
     pass.entry = "blend";
     pass.input = ctx->input;
     pass.output = ctx->output;

@@ -37,14 +37,6 @@ const AREA_SUBTEX: f32 = 1.0 / 7.0;
 const SEARCH_SIZE: vec2f = vec2f(66.0, 33.0);
 const SEARCH_PACKED_SIZE: vec2f = vec2f(64.0, 16.0);
 
-struct EdgesOut {
-    @builtin(position) pos: vec4f,
-    @location(0) uv: vec2f,
-    @location(1) offset0: vec4f,
-    @location(2) offset1: vec4f,
-    @location(3) offset2: vec4f,
-};
-
 // Round halves away from zero, as HLSL does.
 fn round_away2(x: vec2f) -> vec2f {
     return sign(x) * floor(abs(x) + 0.5);
@@ -54,22 +46,7 @@ fn round_away4(x: vec4f) -> vec4f {
     return sign(x) * floor(abs(x) + 0.5);
 }
 
-@vertex fn edges_vs(@builtin(vertex_index) i: u32) -> EdgesOut {
-    let f = fullscreen(i);
-    let m = smaa.metrics;
-    var o: EdgesOut;
-    o.pos = f.pos;
-    o.uv = f.uv;
-    o.offset0 = m.xyxy * vec4f(-1.0, 0.0, 0.0, -1.0) + f.uv.xyxy;
-    o.offset1 = m.xyxy * vec4f(1.0, 0.0, 0.0, 1.0) + f.uv.xyxy;
-    o.offset2 = m.xyxy * vec4f(-2.0, 0.0, 0.0, -2.0) + f.uv.xyxy;
-    return o;
-}
-
-// Point read of the image at uv, clamped to its edges, clamped to 0..1 and encoded to sRGB.
-fn color_point(uv: vec2f) -> vec3f {
-    let size = vec2i(smaa.metrics.zw);
-    let p = clamp(vec2i(floor(uv * smaa.metrics.zw)), vec2i(0), size - 1);
+fn color_point(p: vec2i) -> vec3f {
     let c = textureLoad(input_texture, p, 0).rgb;
     if (smaa.encoded.x > 0.0) {
         return c;
@@ -85,22 +62,24 @@ fn color_delta(a: vec3f, b: vec3f) -> f32 {
 }
 
 // Color edge detection with local contrast adaptation: r is an edge on the left, g on the top.
-@fragment fn edges(v: EdgesOut) -> @location(0) vec4f {
+@fragment fn edges(v: FullscreenOut) -> @location(0) vec4f {
+    let p = vec2i(v.pos.xy);
+    let last = vec2i(smaa.metrics.zw) - 1;
     let threshold = vec2f(smaa.params.x);
-    let c = color_point(v.uv);
+    let c = color_point(p);
     var delta = vec4f(0.0);
-    delta.x = color_delta(c, color_point(v.offset0.xy));
-    delta.y = color_delta(c, color_point(v.offset0.zw));
+    delta.x = color_delta(c, color_point(vec2i(max(p.x - 1, 0), p.y)));
+    delta.y = color_delta(c, color_point(vec2i(p.x, max(p.y - 1, 0))));
     var e = step(threshold, delta.xy);
     if (dot(e, vec2f(1.0)) == 0.0) {
         discard;
     }
 
-    delta.z = color_delta(c, color_point(v.offset1.xy));
-    delta.w = color_delta(c, color_point(v.offset1.zw));
+    delta.z = color_delta(c, color_point(vec2i(min(p.x + 1, last.x), p.y)));
+    delta.w = color_delta(c, color_point(vec2i(p.x, min(p.y + 1, last.y))));
     var max_delta = max(delta.xy, delta.zw);
-    delta.z = color_delta(c, color_point(v.offset2.xy));
-    delta.w = color_delta(c, color_point(v.offset2.zw));
+    delta.z = color_delta(c, color_point(vec2i(max(p.x - 2, 0), p.y)));
+    delta.w = color_delta(c, color_point(vec2i(p.x, max(p.y - 2, 0))));
     max_delta = max(max_delta, delta.zw);
     let final_delta = max(max_delta.x, max_delta.y);
     e *= step(vec2f(final_delta), LOCAL_CONTRAST * delta.xy);
