@@ -404,8 +404,9 @@ static void box_gpu_prepass_state(
     out->water = false;
     out->surface = false;
     out->wind = false;
+    out->cutout = count == WGPUTextureFormat_Undefined &&
+        ((out->cutout && b->cutout) || (out->range && box_render_batch_ranged(b)));
     out->range = false;
-    out->cutout = false;
 }
 
 /** Create a depth prepass pipeline of a state. It has no color target, writes the depth with
@@ -504,7 +505,8 @@ static box_gpu_pipeline_t* box_gpu_prepass_create(
         },
         .depthStencil = &depth,
         .multisample = { .count = 1, .mask = 0xFFFFFFFF },
-        .fragment = &fragment
+        .fragment = s->depth == BOX_GPU_DEPTH_PREPASS && !s->cutout && !s->impostor
+            ? NULL : &fragment
     };
 
     return box_gpu_render_pipeline_hold(gpu, &desc, groups);
@@ -1074,11 +1076,18 @@ void box_gpu_draw_prewarm(
 
             if (prepass) {
                 box_gpu_forward_pipeline(gpu, format, &b, true);
-                box_gpu_prepass_pipeline(gpu, &b, WGPUTextureFormat_Undefined);
-                if (box_gpu_shader_use(gpu, depth,
-                    (WGPUStringView){ "vs_depth_pool", WGPU_STRLEN }, &use))
-                {
-                    box_gpu_prepass_pipeline_pooled(gpu, &b, WGPUTextureFormat_Undefined);
+                bool pool = box_gpu_shader_use(gpu, depth,
+                    (WGPUStringView){ "vs_depth_pool", WGPU_STRLEN }, &use);
+                bool cutout = b.cutout;
+                bool range = (b.features & BOX_RENDER_FEATURE_DRAW_RANGE) != 0;
+                int32_t states = cutout || range ? 2 : 1;
+                for (int32_t j = 0; j < states; j ++) {
+                    b.cutout = cutout && j != 0;
+                    b.range[1] = range && j != 0 ? 1.0f : 0.0f;
+                    box_gpu_prepass_pipeline(gpu, &b, WGPUTextureFormat_Undefined);
+                    if (pool) {
+                        box_gpu_prepass_pipeline_pooled(gpu, &b, WGPUTextureFormat_Undefined);
+                    }
                 }
             }
         }
