@@ -2108,6 +2108,7 @@
                 "id": "Outline",
                 "testcases": [
                     "first_selection_reuses_pipelines",
+                    "blend_with_final_effect",
                     "selected_box",
                     "no_entities",
                     "cleared",

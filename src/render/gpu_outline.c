@@ -438,7 +438,7 @@ static uint32_t box_gpu_outline_uniform(
     return (uint32_t)at;
 }
 
-void box_gpu_outline_record(
+box_gpu_fullscreen_t box_gpu_outline_prepare(
     box_gpu_t *gpu,
     box_gpu_target_t *t,
     WGPUCommandEncoder encoder,
@@ -449,6 +449,7 @@ void box_gpu_outline_record(
     int32_t slot)
 {
     box_gpu_outline_t *o = gpu->outline;
+    box_gpu_fullscreen_t result = {0};
     WGPURenderPipeline line = NULL;
     if (!o || !color || !t->depth || !t->depth_view) {
         goto done;
@@ -499,28 +500,22 @@ void box_gpu_outline_record(
     gpu->pending.draws ++;
     WGPUBindGroup lines = box_gpu_group_get(gpu, &mask->group[BOX_OUTLINE_FULL],
         o->layout, entries, 3);
-    WGPURenderPassColorAttachment attachment = {
-        .view = color,
-        .depthSlice = WGPU_DEPTH_SLICE_UNDEFINED,
-        .loadOp = WGPULoadOp_Load,
-        .storeOp = WGPUStoreOp_Store
-    };
-    WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, encoder,
-        &(WGPURenderPassDescriptor){
-            .colorAttachmentCount = 1,
-            .colorAttachments = &attachment
-        }, "outline");
-    box_gpu_pass_bind_pipeline(pass, line);
-    box_gpu_pass_bind_group(pass, 0, lines, 1, &offset);
     uint32_t cols = (mask->width + BOX_GPU_OUTLINE_TILE - 1) / BOX_GPU_OUTLINE_TILE;
     uint32_t rows = (mask->height + BOX_GPU_OUTLINE_TILE - 1) / BOX_GPU_OUTLINE_TILE;
-    box_gpu_pass_draw(pass, 6 * cols * rows, 1, 0, 0);
-    wgpuRenderPassEncoderEnd(pass);
-    wgpuRenderPassEncoderRelease(pass);
+    result = (box_gpu_fullscreen_t){
+        .view = color,
+        .load = WGPULoadOp_Load,
+        .pipeline = line,
+        .group = lines,
+        .dynamic = true,
+        .offset = offset,
+        .quads = cols * rows,
+        .label = "outline"
+    };
     gpu->pending.draws ++;
     gpu->pending.outline_passes ++;
 done:
-    return;
+    return result;
 }
 
 #endif

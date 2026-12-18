@@ -293,17 +293,21 @@ void box_gpu_fullscreen_pass(
             .colorAttachmentCount = 1,
             .colorAttachments = &attachment
         }, pass->label);
-    box_gpu_pass_bind_pipeline(rp, pass->pipeline);
-    box_gpu_pass_bind_group(rp, 0, pass->group, 0, NULL);
-    if (pass->constant) {
-        wgpuRenderPassEncoderSetBlendConstant(rp, pass->constant);
-    }
+    for (const box_gpu_fullscreen_t *p = pass; p; p = p->next) {
+        ecs_assert(p->view == pass->view, ECS_INTERNAL_ERROR, NULL);
+        box_gpu_pass_bind_pipeline(rp, p->pipeline);
+        box_gpu_pass_bind_group(rp, 0, p->group, p->dynamic ? 1 : 0,
+            p->dynamic ? &p->offset : NULL);
+        if (p->constant) {
+            wgpuRenderPassEncoderSetBlendConstant(rp, p->constant);
+        }
 
-    uint32_t vertices = pass->quads ? 6 * pass->quads : 3;
-    box_gpu_pass_draw(rp, vertices, 1, 0, 0);
-    if (pass->overlay) {
-        box_gpu_pass_bind_pipeline(rp, pass->overlay);
+        uint32_t vertices = p->quads ? 6 * p->quads : 3;
         box_gpu_pass_draw(rp, vertices, 1, 0, 0);
+        if (p->overlay) {
+            box_gpu_pass_bind_pipeline(rp, p->overlay);
+            box_gpu_pass_draw(rp, vertices, 1, 0, 0);
+        }
     }
 
     wgpuRenderPassEncoderEnd(rp);

@@ -290,6 +290,7 @@ typedef struct box_gpu_fx_pass_t {
 
 /** Where the effect of a chain writes and what it reads */
 typedef struct box_gpu_fx_ctx_t {
+    box_gpu_fullscreen_t *finish;
     box_gpu_target_t *t;            /**< The target */
     box_gpu_fx_target_t *ft;        /**< Images of the target */
     box_gpu_view_state_t *state;    /**< State of the view in the target */
@@ -537,7 +538,8 @@ void box_gpu_effects_run(
     const box_render_packet_t *packet,
     const box_render_view_t *v,
     int32_t slot,
-    WGPUTextureView color);
+    WGPUTextureView color,
+    box_gpu_fullscreen_t *finish);
 
 /** Release the effect states of a view that went unused for BOX_GPU_FX_IDLE packets.
  *

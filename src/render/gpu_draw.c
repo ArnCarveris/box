@@ -1480,16 +1480,22 @@ void box_gpu_draw_views(
 
         box_gpu_terrain_cache_feedback(gpu, encoder, packet, group, slot, t->depth_view,
             (uint32_t)t->desc.render_width, (uint32_t)t->desc.render_height);
-        if (hdr) {
-            box_gpu_effects_run(gpu, t, encoder, packet, v, slot, color);
+        bool debug = box_gpu_debug_enabled(v);
+        box_gpu_fullscreen_t finish = {0};
+        if (v->outline.width > 0.0f) {
+            finish = box_gpu_outline_prepare(gpu, t, encoder, color, packet, v, group, slot);
         }
 
-        if (box_gpu_debug_enabled(v)) {
+        if (hdr) {
+            box_gpu_effects_run(gpu, t, encoder, packet, v, slot, color, debug ? NULL : &finish);
+        }
+
+        if (debug) {
             box_gpu_debug_record(gpu, t, encoder, color, packet, v, group, slot);
         }
 
-        if (v->outline.width > 0.0f) {
-            box_gpu_outline_record(gpu, t, encoder, color, packet, v, group, slot);
+        if (finish.pipeline) {
+            box_gpu_fullscreen_pass(gpu, encoder, &finish);
         }
 
         gpu->pending.passes ++;

@@ -40,23 +40,7 @@ void box_gpu_outline_begin(
 bool box_gpu_outline_enabled(
     const box_render_view_t *v);
 
-/** Record the outline of a view after its effects and debug pass: its instances into the mask
- * with the depth of the view read only, once over it and once in front of it, then the line
- * around the mask over the color of the target.
- *
- * Nothing is recorded until the pipelines exist; an instance whose batch is not ready is left
- * out of the mask.
- *
- * @param gpu The backend
- * @param t The target
- * @param encoder The encoder of the frame
- * @param color The color the view rendered into
- * @param packet The packet
- * @param v The view
- * @param group The bind group of the view
- * @param slot Slot of the view in the view buffer
- */
-void box_gpu_outline_record(
+box_gpu_fullscreen_t box_gpu_outline_prepare(
     box_gpu_t *gpu,
     box_gpu_target_t *t,
     WGPUCommandEncoder encoder,

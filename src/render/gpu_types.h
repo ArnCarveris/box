@@ -203,6 +203,9 @@ typedef struct box_gpu_pass_desc_t {
 
 /** A fullscreen triangle drawn into one color target (box_gpu_fullscreen_pass) */
 typedef struct box_gpu_fullscreen_t {
+    const struct box_gpu_fullscreen_t *next;
+    bool dynamic;
+    uint32_t offset;
     WGPURenderPipeline overlay;
     uint32_t quads;
     WGPUTextureView view;           /**< The color target */

@@ -577,3 +577,67 @@ void Outline_first_selection_reuses_pipelines(void) {
     test_int(after.count.errors, 0);
     ecs_fini(world);
 }
+
+void Outline_blend_with_final_effect(void)
+{
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Position, {0, 10, 0});
+    ecs_set(world, camera, Rotation, {-GLM_PI_2f, 0, 0});
+    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f, .far_ = 2000});
+    ecs_entity_t view = ecs_new(world);
+    ecs_entity_t aa = ecs_new(world);
+    ecs_add(world, aa, Smaa);
+    View v = {.camera = camera, .clear = {.enabled = true, .color = {0, 0, 0, 255}}};
+    ecs_vec_init_t(NULL, &v.effects, ViewEffect, 1);
+    *ecs_vec_append_t(NULL, &v.effects, ViewEffect) = (ViewEffect){.enabled = true, .effect = aa};
+    ecs_set_ptr(world, view, View, &v);
+    ecs_vec_fini_t(NULL, &v.effects, ViewEffect);
+    ecs_entity_t surface = ecs_new(world);
+    ecs_set(world, surface, Surface, {.width = 128, .height = 128,
+        .write_to_file = ECS_CONST_CAST(char*, "outline_effect.png"),
+        .resolution_scale = 1});
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Position, {0, 0, 0});
+    ecs_set(world, e, Box, {4, 1, 4});
+    ecs_set(world, e, Rgb, {255, 0, 0});
+    ecs_set(world, view, ViewOutline, {.color = {0, 255, 0, 255}, .width = 3});
+    int64_t passes[2];
+    for (int32_t select = 0; select < 2; select ++) {
+        if (select) {
+            ViewOutline *outline = ecs_get_mut(world, view, ViewOutline);
+            *ecs_vec_append_t(NULL, &outline->entities, ecs_entity_t) = e;
+            ecs_modified(world, view, ViewOutline);
+        }
+        for (int32_t i = 0; i < 6; i ++) {
+            ecs_progress(world, 1.0f / 60);
+            box_render_sync(world);
+        }
+        box_render_gpu_stats_t before, after;
+        test_assert(box_render_gpu_stats(world, &before));
+        ecs_progress(world, 1.0f / 60);
+        box_render_sync(world);
+        test_assert(box_render_gpu_stats(world, &after));
+        test_int(after.count.errors, 0);
+        test_int(after.count.shader_errors, 0);
+        test_int(after.count.outline_passes - before.count.outline_passes, select);
+        passes[select] = after.count.api.render_passes - before.count.api.render_passes;
+    }
+    char *file = flecs_asprintf("%s/outline_effect.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
+    int w, h, n;
+    unsigned char *px = stbi_load(file, &w, &h, &n, 4);
+    test_assert(px != NULL);
+    test_int(w, 128);
+    test_int(h, 128);
+    test_assert(px[(64 * w + 88) * 4 + 1] > 200);
+    stbi_image_free(px);
+    ecs_os_free(file);
+    test_int(passes[1] - passes[0], 2);
+    ecs_fini(world);
+}

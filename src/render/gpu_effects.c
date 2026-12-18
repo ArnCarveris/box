@@ -610,7 +610,10 @@ static void box_gpu_fx_record(
     const WGPURenderPipeline pipeline[2],
     WGPUBindGroup group)
 {
+    box_gpu_fullscreen_t *finish = ctx->finish && ctx->finish->view == pass->output
+        ? ctx->finish : NULL;
     box_gpu_fullscreen_pass(gpu, ctx->encoder, &(box_gpu_fullscreen_t){
+        .next = finish,
         .quads = pass->quads,
         .overlay = pipeline[1],
         .view = pass->output,
@@ -619,6 +622,9 @@ static void box_gpu_fx_record(
         .group = group,
         .label = box_gpu_shader_label(gpu, box_gpu_shader_get(gpu, pass->shader))
     });
+    if (finish) {
+        *finish = (box_gpu_fullscreen_t){0};
+    }
 }
 
 bool box_gpu_fx_draw(
@@ -1722,7 +1728,8 @@ void box_gpu_effects_run(
     const box_render_packet_t *packet,
     const box_render_view_t *v,
     int32_t slot,
-    WGPUTextureView color)
+    WGPUTextureView color,
+    box_gpu_fullscreen_t *finish)
 {
     box_gpu_effects_t *fx = gpu->effects;
     box_gpu_fx_target_t *ft = fx ? fx->current : NULL;
@@ -1742,7 +1749,8 @@ void box_gpu_effects_run(
             .packet = packet,
             .v = v,
             .view_offset = (uint64_t)slot * BOX_GPU_VIEW_STRIDE,
-            .program = &program
+            .program = &program,
+            .finish = finish
         },
         .image = BOX_GPU_FX_HDR,
         .ldr = box_gpu_fx_ldr_target(t->format),
