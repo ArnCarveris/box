@@ -174,8 +174,12 @@ static void pcg_derive(ecs_world_t *w, ecs_entity_t base, pcg_changes_t *changes
                 s.seed = pcg_seed(w, e);
             }
             const PathPoints *pp = ecs_get(w, e, PathPoints);
-            for (int j = 0; pp && j < ecs_vec_count(&pp->points); j++) {
-                s.max_width = fmaxf(s.max_width, ecs_vec_get_t(&pp->points, PathPoint, j)->width);
+            int count = pp ? ecs_vec_count(&pp->points) : 0;
+            const PathPoint *points = count ? ecs_vec_first(&pp->points) : NULL;
+            for (int j = 0; j < count; j++) {
+                if (points[j].width > s.max_width || isnan(s.max_width)) {
+                    s.max_width = points[j].width;
+                }
             }
             changed = pcg_fill(w, dst, base, &s);
         } else {
