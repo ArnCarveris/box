@@ -275,6 +275,8 @@ done:
     return result;
 }
 
+#include "chain_steps.inl"
+
 /** Make the node of the steps gathered so far over the heights below them, which the next
  * steps read.
  *
@@ -289,18 +291,7 @@ static void box_terrain_chain_flush(
     }
 
     e = box_terrain_chain_node(l);
-    TerrainModifiersNode *node = ecs_ensure(l->world, e, TerrainModifiersNode);
-    node->height = l->height;
-    node->source = l->source;
-    node->x = l->anchor[0];
-    node->z = l->anchor[1];
-    ecs_vec_set_count_t(NULL, &node->steps, box_terrain_step_word_t, ecs_vec_count(&l->steps));
-    ecs_os_memcpy_n(ecs_vec_first(&node->steps), ecs_vec_first(&l->steps),
-        box_terrain_step_word_t, ecs_vec_count(&l->steps));
-    ecs_modified(l->world, e, TerrainModifiersNode);
-    l->height = e;
-    l->source = 0;
-    ecs_vec_clear(&l->steps);
+    box_terrain_chain_write(l, e);
 done:
     return;
 }
@@ -541,7 +532,25 @@ static ecs_entity_t box_terrain_chain_build(
             ecs_vec_count(&step));
     }
 
-    box_terrain_chain_flush(&l);
+    bool direct = desc->tile && !l.source && l.height == mods->height &&
+        ecs_vec_count(&l.steps) && ecs_has(world, mods->height, TexConstant);
+    if (direct != chain->direct) {
+        if (direct) {
+            ecs_remove(world, chain->texture, TextureGraph);
+            ecs_remove(world, chain->output, TerrainHeightsNode);
+        } else {
+            ecs_remove(world, chain->output, TerrainModifiersNode);
+        }
+
+        chain->direct = direct;
+    }
+
+    if (direct) {
+        box_terrain_chain_write(&l, chain->output);
+    } else {
+        box_terrain_chain_flush(&l);
+    }
+
     ecs_vec_fini_t(NULL, &step, box_terrain_step_word_t);
     ecs_vec_fini_t(NULL, &l.steps, box_terrain_step_word_t);
 
@@ -626,15 +635,24 @@ bool box_terrain_chain_update(
     if (!c) {
         c = *chain = box_terrain_chain_make(world, mods);
         result = true;
-    } else if (c->nodes && ecs_is_alive(world, c->nodes)) {
+    } else if (!c->direct && c->nodes && ecs_is_alive(world, c->nodes)) {
         ecs_delete(world, c->nodes);
+        c->nodes = 0;
+    }
+
+    c->key = plan.key;
+    if (!c->nodes) {
+        c->nodes = ecs_new_w_pair(world, EcsChildOf, c->container);
+    }
+
+    ecs_entity_t output = box_terrain_chain_build(world, mods, c, &plan, desc);
+    if (c->direct) {
+        goto done;
     }
 
     box_terrain_chain_window(world, c, desc, plan.key);
-    c->key = plan.key;
-    c->nodes = ecs_new_w_pair(world, EcsChildOf, c->container);
     ecs_set(world, c->texture, TextureGraph, {
-        .output = box_terrain_chain_build(world, mods, c, &plan, desc),
+        .output = output,
         .width = desc->width,
         .height = desc->height,
         .domain = DomainWorld,
@@ -796,7 +814,7 @@ static bool box_terrain_tile_aim(
 
     for (k = 0; k < (t->lean ? 1 : 2); k ++) {
         double spacing = cell * (double)(k + 1);
-        box_terrain_chain_desc_t desc = { .spacing = spacing, .below = -1,
+        box_terrain_chain_desc_t desc = { .tile = true, .spacing = spacing, .below = -1,
             .step = { spacing, spacing }, .priority = (float)-t->distance };
         box_terrain_tile_reach(s, t->shape.level, t->shape.ix, t->shape.iz, desc.rect);
         desc.origin[0] = desc.rect[0];
@@ -901,6 +919,7 @@ static void box_terrain_query_reach(
     desc->rect[2] = t->window[0] + t->window[2] + spacing;
     desc->rect[3] = t->window[1] + t->window[2] + spacing;
     desc->spacing = spacing;
+    desc->tile = false;
     desc->below = -1;
     desc->step[0] = desc->step[1] = spacing;
     desc->priority = (float)-t->distance;

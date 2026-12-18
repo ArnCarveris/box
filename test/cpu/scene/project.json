@@ -380,6 +380,7 @@
                     "long_path_window",
                     "level_path_target",
                     "path_query_spacing",
+                    "direct_height_steps",
                     "river_point_width",
                     "river_strip",
                     "river_straight_spans",

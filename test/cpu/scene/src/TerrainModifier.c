@@ -911,3 +911,49 @@ void TerrainModifier_path_query_spacing(void) {
     test_bool(box_terrain_modifiers_touch(mods, window), true);
     ecs_fini(world);
 }
+
+void TerrainModifier_direct_height_steps(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
+    ecs_entity_t focus = ecs_new(world);
+    ecs_set(world, focus, Position, {0, 4, 0});
+    ecs_add_id(world, focus, WorldFocus);
+    ecs_entity_t flat = ecs_new(world);
+    ecs_set(world, flat, TexConstant, {0});
+    ecs_entity_t land = ecs_new(world);
+    ecs_set(world, land, Terrain, {.height = flat, .tile_size = 16, .resolution = 33,
+        .levels = 1, .lod_distance = 32, .budget = 64});
+    ecs_entity_t patch = ecs_new_w_pair(world, EcsChildOf, land);
+    ecs_set(world, patch, Rectangle, {.size = {6, 4}});
+    ecs_entity_t outputs[2] = {0};
+    for (int k = 0; k < 4; k ++) {
+        bool smooth = k == 2;
+        ecs_set(world, patch, TerrainModifier, {.op = smooth ? ModifierSmooth : ModifierAdd,
+            .smooth = 1, .strength = 1, .height = k + 1});
+        for (int i = 0; i < 3; i ++) {
+            ecs_progress(world, 0);
+        }
+        int32_t count = 0;
+        box_terrain_tile_t *const *tiles = box_terrain_tiles(world, land, &count);
+        int32_t i = 0;
+        while (i < count && (tiles[i]->shape.ix || tiles[i]->shape.iz)) i ++;
+        test_assert(i < count);
+        for (int j = 0; j < 2; j ++) {
+            const box_terrain_chain_t *c = tiles[i]->chains[j];
+            test_assert(c != NULL);
+            if (k) {
+                test_uint(outputs[j], c->output);
+            }
+            outputs[j] = c->output;
+            test_bool(ecs_has(world, c->texture, TextureGraph), smooth);
+            test_bool(ecs_has(world, c->output, TerrainModifiersNode), !smooth);
+            test_bool(ecs_has(world, c->output, TerrainHeightsNode), smooth);
+            ecs_entity_t e = j ? tiles[i]->shape.rough : tiles[i]->shape.texture;
+            test_uint(ecs_get(world, e, TextureGraph)->output, c->output);
+        }
+    }
+    ecs_fini(world);
+}

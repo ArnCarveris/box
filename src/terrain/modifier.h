@@ -255,6 +255,7 @@ typedef struct box_terrain_modifier_t {
  * height node into a texture once, and the node every graph of the window reads them through,
  * so no graph but that of the texture holds a step of a modifier */
 typedef struct box_terrain_chain_t {
+    bool direct;
     uint64_t key;           /**< Hash of the modifiers, what their steps are made from and the
                              *   window */
     ecs_entity_t container; /**< Parent of its texture, its heights node and its nodes */
@@ -267,6 +268,7 @@ typedef struct box_terrain_chain_t {
 
 /** The window of a chain: where its modifiers are found and the texture of its final heights */
 typedef struct box_terrain_chain_desc_t {
+    bool tile;
     double rect[4];         /**< Least x and z and greatest x and z the modifiers are found for */
     double spacing;         /**< Meters between the texels that read the heights */
     int32_t below;          /**< Modifiers of the stack to take from the bottom, -1 for all */
