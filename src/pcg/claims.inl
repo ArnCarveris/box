@@ -9,7 +9,7 @@ typedef struct pcg_claim_state_t {
     pcg_pose_t pose;
     pcg_decision_t decision;
     pcg_extent_t space;
-    int tier, index;
+    int tier, index, slot;
     int64_t frame;
     float reach;
     PcgOccupied occupied;
@@ -67,14 +67,16 @@ typedef struct pcg_claim_query_t {
     ecs_world_t *world;
     pcg_claim_t *claims;
     pcg_claim_t *candidate;
+    const int *indices;
     int first;
 } pcg_claim_query_t;
 
 static bool pcg_claim_visit(int32_t item, void *ctx)
 {
     pcg_claim_query_t *q = ctx;
-    if (item < q->first && pcg_conflict(q->world, q->candidate, &q->claims[item])) {
-        q->first = item;
+    int i = q->indices[item];
+    if (i < q->first && pcg_conflict(q->world, q->candidate, &q->claims[i])) {
+        q->first = i;
     }
     return q->first != 0;
 }
@@ -88,13 +90,25 @@ static void pcg_claim_bounds(const pcg_claim_t *x, vec3 lo, vec3 hi)
     glm_vec3_copy((vec3){ x->pose.x + r, x->pose.y + h, x->pose.z + r }, hi);
 }
 
-static int pcg_claim_hit(ecs_world_t *w, const box_bvh_t *tree, pcg_claim_t *claims, int i)
+static int pcg_claim_hit(ecs_world_t *w, const pcg_changes_t *s, pcg_claim_t *claims, int i)
 {
-    pcg_claim_query_t q = { w, claims, &claims[i], i };
+    pcg_claim_query_t q = { w, claims, &claims[i], ecs_vec_first(&s->claim_indices), i };
     vec3 lo, hi;
     pcg_claim_bounds(q.candidate, lo, hi);
-    box_bvh_overlap(tree, lo, hi, pcg_claim_visit, &q);
+    box_bvh_overlap(&s->occupied, lo, hi, pcg_claim_visit, &q);
     return q.first;
+}
+
+static int pcg_claim_slot(pcg_changes_t *s)
+{
+    int slot = s->free_claim;
+    if (slot < 0) {
+        slot = ecs_vec_count(&s->claim_indices);
+        ecs_vec_append_t(NULL, &s->claim_indices, int);
+    } else {
+        s->free_claim = *ecs_vec_get_t(&s->claim_indices, int, slot);
+    }
+    return slot;
 }
 
 static void pcg_claim_impact(ecs_vec_t *changed, const pcg_claim_state_t *state)
@@ -113,6 +127,12 @@ static void pcg_claim_expire(ecs_world_t *w, pcg_changes_t *changes, ecs_vec_t *
     while (ecs_map_next(&it)) {
         pcg_claim_state_t *state = ecs_map_ptr(&it);
         if (state->frame != frame) {
+            int slot = state->slot;
+            if (box_bvh_has(&changes->occupied, slot)) {
+                box_bvh_remove(&changes->occupied, slot);
+            }
+            *ecs_vec_get_t(&changes->claim_indices, int, slot) = changes->free_claim;
+            changes->free_claim = slot;
             pcg_claim_impact(changed, state);
             if (state->occupied.width) {
                 pcg_occupancy_impact(changes, &state->occupied);
@@ -155,7 +175,7 @@ static bool pcg_claim_affected(const pcg_changes_t *changes, const ecs_vec_t *ch
     return n && pcg_affected(changes, x->pose, reach, types, n);
 }
 
-static void pcg_claim_solve(ecs_world_t *w, box_bvh_t *tree, const ecs_vec_t *bounds,
+static void pcg_claim_solve(ecs_world_t *w, const pcg_changes_t *changes, const ecs_vec_t *bounds,
     pcg_claim_t *a, int i)
 {
     pcg_claim_t *x = &a[i];
@@ -184,7 +204,7 @@ static void pcg_claim_solve(ecs_world_t *w, box_bvh_t *tree, const ecs_vec_t *bo
         if (c->avoid && !pcg_avoids(w, x, bounds)) {
             continue;
         }
-        int j = pcg_claim_hit(w, tree, a, i);
+        int j = pcg_claim_hit(w, changes, a, i);
         won = j == i;
         if (!won) {
             pcg_claim_t *b = a + j;
@@ -234,7 +254,7 @@ static void pcg_claim_solve(ecs_world_t *w, box_bvh_t *tree, const ecs_vec_t *bo
     if (c->grow > 0) {
         for (int k = 1; k < 16 && x->result.width + c->grow <= 2 * limit; k++) {
             x->result.width += c->grow;
-            if (pcg_claim_hit(w, tree, a, i) != i) {
+            if (pcg_claim_hit(w, changes, a, i) != i) {
                 x->result.width -= c->grow;
                 break;
             }
@@ -259,7 +279,7 @@ static void pcg_claims(ecs_world_t *w, pcg_changes_t *changes)
         bool dirty = !state || pcg_dirty(changes, e);
         if (!state) {
             state = ecs_map_ensure_alloc_t(&changes->claims, pcg_claim_state_t, e);
-            *state = (pcg_claim_state_t){ 0 };
+            *state = (pcg_claim_state_t){ .slot = pcg_claim_slot(changes) };
         } else if (dirty) {
             pcg_claim_impact(&changed, state);
         }
@@ -283,8 +303,11 @@ static void pcg_claims(ecs_world_t *w, pcg_changes_t *changes)
     ecs_vec_t bounds;
     ecs_vec_init_t(NULL, &bounds, pcg_shape_t, 0);
     int avoid = 0;
+    int *indices = ecs_vec_first(&changes->claim_indices);
     for (int i = 0; i < n; i++) {
         avoid |= a[i].c.avoid;
+        a[i].state->index = i;
+        indices[a[i].state->slot] = i;
     }
     if (avoid & AvoidVolumes) {
         pcg_bounds(w, changes, &bounds, ecs_id(PcgRegion));
@@ -293,20 +316,13 @@ static void pcg_claims(ecs_world_t *w, pcg_changes_t *changes)
         pcg_bounds(w, changes, &bounds, ecs_id(TerrainArea));
     }
     box_bvh_t *tree = &changes->occupied;
-    for (int i = n; i < changes->claim_count; i++) {
-        if (box_bvh_has(tree, i)) {
-            box_bvh_remove(tree, i);
-        }
-    }
-    changes->claim_count = n;
     vec3 min, max;
     for (int i = 0; i < n; i++) {
         pcg_claim_t *x = a + i;
         PcgClaim *c = &x->c;
         pcg_claim_state_t *state = x->state;
-        bool refit = state->index != i || state->expanded;
+        bool refit = state->expanded;
         state->expanded = false;
-        state->index = i;
         pcg_decision_t old = state->decision;
         bool solve = pcg_claim_affected(changes, &changed, x);
         if (!solve && old.merged) {
@@ -323,7 +339,7 @@ static void pcg_claims(ecs_world_t *w, pcg_changes_t *changes)
             if (x->c.avoid & AvoidSlope) {
                 *ecs_map_ensure(&changes->renewed, x->e) |= PcgRenewGround;
             }
-            pcg_claim_solve(w, tree, &bounds, a, i);
+            pcg_claim_solve(w, changes, &bounds, a, i);
             samples->owner = samples->producer = 0;
             state->decision.result = x->result;
             state->decision.slide = x->slide;
@@ -345,7 +361,7 @@ static void pcg_claims(ecs_world_t *w, pcg_changes_t *changes)
             occupied->result.width = decision->merged_width;
             pcg_claim_bounds(occupied, min, max);
             target->expanded = true;
-            box_bvh_move(tree, target->index, min, max);
+            box_bvh_move(tree, target->slot, min, max);
         }
         if (different && occupied->result.width) {
             pcg_claim_bounds(occupied, min, max);
@@ -355,16 +371,17 @@ static void pcg_claims(ecs_world_t *w, pcg_changes_t *changes)
             }
         }
         if (different || refit) {
-            bool present = box_bvh_has(tree, i);
+            int slot = state->slot;
+            bool present = box_bvh_has(tree, slot);
             if (x->result.width) {
                 pcg_claim_bounds(x, min, max);
                 if (present) {
-                    box_bvh_move(tree, i, min, max);
+                    box_bvh_move(tree, slot, min, max);
                 } else {
-                    box_bvh_insert(tree, min, max, i);
+                    box_bvh_insert(tree, min, max, slot);
                 }
             } else if (present) {
-                box_bvh_remove(tree, i);
+                box_bvh_remove(tree, slot);
             }
         }
     }

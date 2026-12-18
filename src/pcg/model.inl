@@ -15,7 +15,8 @@ typedef struct pcg_changes_t {
     ecs_vec_t links, next_links, ports, next_ports;
     ecs_map_t kept_links;
     box_bvh_t occupied;
-    int claim_count;
+    ecs_vec_t claim_indices;
+    int free_claim;
     bool rebuild, templates, targets, roofs, water, full;
     uint64_t ground_revision, water_revision;
     ecs_vec_t ground_samples;
