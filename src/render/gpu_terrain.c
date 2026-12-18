@@ -893,13 +893,6 @@ WGPUBindGroup box_gpu_terrain_sample_group(
  * fragment stage reads */
 #define BOX_GPU_TERRAIN_BAKE_HEIGHTS_BINDING (32)
 
-/** A draw of a bake of a packet */
-typedef struct box_gpu_terrain_bake_draw_t {
-    const box_render_terrain_bake_t *bake; /**< The bake */
-    box_gpu_mesh_t *mesh;   /**< Its grid mesh */
-    bool coarse;            /**< The cell of the next coarser level */
-} box_gpu_terrain_bake_draw_t;
-
 /** Release the bake atlas of a terrain grid mesh.
  *
  * @param m The mesh
@@ -1188,15 +1181,13 @@ done:
  * @param v The view
  * @param list Receives two draws per bake, the tile and its coarser level, room for
  * BOX_GPU_TERRAIN_BAKE_TILES bakes
- * @param keys Receives the key of each bake
  * @return Draws in list
  */
 static int32_t box_gpu_terrain_bake_collect(
     box_gpu_t *gpu,
     const box_render_packet_t *packet,
     const box_render_view_t *v,
-    box_gpu_terrain_bake_draw_t *list,
-    box_gpu_terrain_bake_key_t *keys)
+    box_gpu_terrain_bake_draw_t *list)
 {
     const box_render_terrain_bake_t *bakes = ecs_vec_first(&packet->terrain_bakes);
     int32_t count = ecs_vec_count(&packet->terrain_bakes), i, fresh = 0, stale = 0;
@@ -1281,17 +1272,19 @@ static int32_t box_gpu_terrain_bake_collect(
             index = tiles - 1 - stale ++;
         }
 
-        keys[index] = key;
-        list[index * 2] = (box_gpu_terrain_bake_draw_t){ .bake = k, .mesh = m, .coarse = false };
-        list[index * 2 + 1] = (box_gpu_terrain_bake_draw_t){
-            .bake = k, .mesh = m, .coarse = true };
+        list[index] = (box_gpu_terrain_bake_draw_t){
+            .bake = k, .mesh = m, .key = key };
+    }
+
+    for (i = 0; i < stale / 2; i ++) {
+        int32_t left = tiles - stale + i, right = tiles - 1 - i;
+        box_gpu_terrain_bake_draw_t swap = list[left];
+        list[left] = list[right];
+        list[right] = swap;
     }
 
     for (i = 0; i < stale; i ++) {
-        int32_t from = tiles - 1 - i;
-        keys[fresh + i] = keys[from];
-        list[(fresh + i) * 2] = list[from * 2];
-        list[(fresh + i) * 2 + 1] = list[from * 2 + 1];
+        list[fresh + i] = list[tiles - stale + i];
     }
 
     return (fresh + stale) * 2;
@@ -1396,20 +1389,20 @@ static void box_gpu_terrain_bake_params(
 {
     int32_t i;
     for (i = 0; i < draws; i ++) {
-        const box_render_terrain_bake_t *k = list[i].bake;
-        const box_gpu_mesh_t *m = list[i].mesh;
+        const box_render_terrain_bake_t *k = list[i / 2].bake;
+        const box_gpu_mesh_t *m = list[i / 2].mesh;
         box_gpu_terrain_bake_params_t *p = (box_gpu_terrain_bake_params_t*)(void*)
             (params + (size_t)i * BOX_GPU_TERRAIN_BAKE_STRIDE);
         uint32_t texels = m->terrain->bake.texels, coarse = (texels + 1u) / 2u, x, y;
-        uint32_t bake = list[i].coarse ? coarse : texels;
+        uint32_t bake = (i & 1) ? coarse : texels;
         float span = ldexpf(1.0f, k->level);
         uint32_t w = box_gpu_terrain_tile_texels(m);
         float steps = (float)(w - 1u - 2u * BOX_TERRAIN_BORDER);
         box_gpu_terrain_bake_cell(gpu, (uint32_t)i / 2u, &x, &y);
-        p->cell[0] = (float)(x + (list[i].coarse ? texels : 0u));
+        p->cell[0] = (float)(x + ((i & 1) ? texels : 0u));
         p->cell[1] = (float)y;
         p->cell[2] = (float)bake;
-        p->cell[3] = list[i].coarse ? 1.0f : 0.0f;
+        p->cell[3] = (i & 1) ? 1.0f : 0.0f;
         p->tile[0] = (float)k->ix * span;
         p->tile[1] = (float)k->iz * span;
         p->tile[2] = span;
@@ -1435,7 +1428,6 @@ static void box_gpu_terrain_bake_params(
  * @param group The bind group of the view
  * @param view_offset Dynamic offset of the view in it
  * @param list The draws, those of the mesh from start to end
- * @param keys The key of each bake, one per two draws
  * @param params The parameters of the draws
  * @param start First draw of the mesh
  * @param end Draw after the last one of the mesh
@@ -1447,12 +1439,11 @@ static void box_gpu_terrain_bake_pass(
     WGPUBindGroup group,
     uint32_t view_offset,
     const box_gpu_terrain_bake_draw_t *list,
-    const box_gpu_terrain_bake_key_t *keys,
     const uint8_t *params,
     int32_t start,
     int32_t end)
 {
-    box_gpu_mesh_t *m = list[start].mesh;
+    box_gpu_mesh_t *m = list[start / 2].mesh;
     WGPURenderPassColorAttachment attachments[BOX_GPU_TERRAIN_BAKE_LAYERS];
     int32_t a, i, batch = -1;
     bool ready = false, *baked = ecs_os_calloc_n(bool, end - start);
@@ -1473,7 +1464,7 @@ static void box_gpu_terrain_bake_pass(
         }, "terrain bake");
     box_gpu_pass_bind_group(pass, 0, group, 1, &view_offset);
     for (i = start; i < end; i ++) {
-        const box_render_terrain_bake_t *k = list[i].bake;
+        const box_render_terrain_bake_t *k = list[i / 2].bake;
         const box_render_batch_t *b = ecs_vec_get_t(&packet->batches, box_render_batch_t,
             k->batch);
         const box_gpu_terrain_bake_params_t *p = (const box_gpu_terrain_bake_params_t*)
@@ -1513,7 +1504,7 @@ static void box_gpu_terrain_bake_pass(
 
     uint32_t texels = m->terrain->bake.texels, width = box_gpu_terrain_bake_width(texels);
     for (i = start; i + 1 < end; i += 2) {
-        uint32_t slot = list[i].bake->slot, x, y;
+        uint32_t slot = list[i / 2].bake->slot, x, y;
         if (!baked[i - start] || !baked[i + 1 - start]) {
             continue;
         }
@@ -1532,7 +1523,7 @@ static void box_gpu_terrain_bake_pass(
                 .aspect = WGPUTextureAspect_All
             },
             &(WGPUExtent3D){ width, texels, BOX_GPU_TERRAIN_BAKE_LAYERS });
-        m->terrain->bake_keys[slot] = keys[i / 2];
+        m->terrain->bake_keys[slot] = list[i / 2].key;
     }
 
     ecs_os_free(baked);
@@ -1582,8 +1573,7 @@ void box_gpu_terrain_bake(
     int32_t count = ecs_vec_count(&packet->terrain_bakes), i, draws, start, end;
     int32_t index_count = ecs_vec_count(&packet->terrain_indices);
     uint32_t words = 0, texels = 0, *bases = NULL;
-    box_gpu_terrain_bake_draw_t list[BOX_GPU_TERRAIN_BAKE_TILES * 2];
-    box_gpu_terrain_bake_key_t keys[BOX_GPU_TERRAIN_BAKE_TILES];
+    box_gpu_terrain_bake_draw_t list[BOX_GPU_TERRAIN_BAKE_TILES];
     uint8_t *params = NULL;
     if (!count || !index_count) {
         goto done;
@@ -1610,10 +1600,10 @@ void box_gpu_terrain_bake(
         goto done;
     }
 
-    draws = box_gpu_terrain_bake_collect(gpu, packet, v, list, keys);
-    for (i = 0; i < draws; i ++) {
-        texels = list[i].mesh->terrain->bake.texels > texels
-            ? list[i].mesh->terrain->bake.texels : texels;
+    draws = box_gpu_terrain_bake_collect(gpu, packet, v, list);
+    for (i = 0; i < draws; i += 2) {
+        texels = list[i / 2].mesh->terrain->bake.texels > texels
+            ? list[i / 2].mesh->terrain->bake.texels : texels;
     }
 
     if (!draws || !box_gpu_terrain_bake_scratch(gpu, texels, BOX_GPU_TERRAIN_BAKE_TILES)) {
@@ -1627,9 +1617,9 @@ void box_gpu_terrain_bake(
     box_gpu_queue_write_buffer(gpu->queue, gpu->terrain->bake_params, 0, params,
         (size_t)draws * BOX_GPU_TERRAIN_BAKE_STRIDE);
     for (start = 0; start < draws; start = end) {
-        for (end = start; end < draws && list[end].mesh == list[start].mesh; end ++) { }
+        for (end = start; end < draws && list[end / 2].mesh == list[start / 2].mesh; end += 2) { }
         box_gpu_terrain_bake_pass(gpu, encoder, packet, group,
-            (uint32_t)slot * BOX_GPU_VIEW_STRIDE, list, keys, params, start, end);
+            (uint32_t)slot * BOX_GPU_VIEW_STRIDE, list, params, start, end);
     }
 
 done:

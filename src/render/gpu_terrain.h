@@ -296,6 +296,12 @@ typedef struct box_gpu_terrain_bake_key_t {
     uint32_t baked;                 /**< 1 once the cell holds a bake */
 } box_gpu_terrain_bake_key_t;
 
+typedef struct box_gpu_terrain_bake_draw_t {
+    const box_render_terrain_bake_t *bake;
+    box_gpu_mesh_t *mesh;
+    box_gpu_terrain_bake_key_t key;
+} box_gpu_terrain_bake_draw_t;
+
 /** The slots and atlases of a grid mesh of terrain tiles */
 typedef struct box_gpu_terrain_mesh_t {
     uint32_t *serials;              /**< Serials of the heights and of the rough heights copied
