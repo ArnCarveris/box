@@ -144,6 +144,7 @@
 #define BOX_PCG_W0_HALF (15)
 #define BOX_PCG_W0_FROM (17)
 #define BOX_PCG_W0_TO (18)
+#define BOX_PCG_W0_LANES (19)
 
 /** Kinds of the region of a work range */
 #define BOX_PCG_WR_AREA (0u)
@@ -192,10 +193,11 @@
 #define BOX_PCG_JOB_WORDS (32)
 
 /** Words of a work range of a batch */
-#define BOX_PCG_WORK_WORDS (19)
+#define BOX_PCG_WORK_WORDS (20)
 
 /** Jobs of a batch at most */
 #define BOX_PCG_BATCH_JOBS (16)
+#define BOX_PCG_CLUSTER_LANES (32u)
 
 /** Jobs of placement on the GPU for a terrain, built on the main thread for one frame */
 typedef struct box_pcg_batch_t {
@@ -232,7 +234,16 @@ typedef struct box_pcg_root_t {
     double bounds[4];          /**< Bounds of the region in the frame of the terrain, meters */
     bool region;               /**< Runs on each region of the layout that reaches it */
     double reach[BOX_PCG_CLASSES][BOX_PCG_STRATA];
+    uint8_t lanes[BOX_PCG_CLASSES][BOX_PCG_STRATA];
 } box_pcg_root_t;
+
+typedef struct box_pcg_walk_t {
+    uint64_t kinds;
+    double reach;
+    double range;
+    int32_t depth;
+    uint32_t lanes;
+} box_pcg_walk_t;
 
 typedef struct box_pcg_masks_t {
     uint64_t all, grouped;

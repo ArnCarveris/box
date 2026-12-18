@@ -649,14 +649,6 @@ static uint32_t* box_pcg_node_at(
     return ecs_vec_get_t(&b->nodes, uint32_t, node * BOX_PCG_NODE_WORDS);
 }
 
-/** What a walk over the nodes below a node passes down and gathers */
-typedef struct box_pcg_walk_t {
-    uint64_t kinds;            /**< Kinds a node on the path reads */
-    double reach;              /**< Meters of the clusters on the path */
-    double range;              /**< Range of the root scatter of the path, 0 for none */
-    int32_t depth;             /**< Rules on the path */
-} box_pcg_walk_t;
-
 static void box_pcg_walk_node(
     box_pcg_build_t *b,
     int32_t node,
@@ -813,6 +805,8 @@ static void box_pcg_walk_node(
             b->out->demoted ++;
         } else if (pass == 1) {
             below.all = BOX_PCG_MASK_BIT(c, s);
+            uint8_t *lanes = &below.root->lanes[c][s];
+            *lanes = (uint8_t)(w.lanes > *lanes ? w.lanes : *lanes);
             double *reach = &below.root->reach[c][s];
             *reach = w.reach > *reach ? w.reach : *reach;
             b->out->reach[c] = w.reach > b->out->reach[c] ? w.reach : b->out->reach[c];
@@ -823,6 +817,12 @@ static void box_pcg_walk_node(
             }
         }
     } else if (op == BOX_PCG_OP_CLUSTER) {
+        uint32_t count = n[BOX_PCG_N_ARGS + 1];
+        if (count > 1u) {
+            w.lanes = count > BOX_PCG_CLUSTER_LANES / w.lanes ?
+                BOX_PCG_CLUSTER_LANES : w.lanes * count;
+        }
+
         w.reach += (double)box_pcg_float(n[BOX_PCG_N_ARGS + 2]);
         box_pcg_walk_emit(b, n[BOX_PCG_N_EMIT_KIND], n[BOX_PCG_N_EMIT], w, pass, &below);
     } else if (op == BOX_PCG_OP_CHOICE) {
@@ -889,7 +889,8 @@ static void box_pcg_walk_roots(
     int32_t i;
     for (i = 0; i < ecs_vec_count(&b->out->roots); i ++) {
         box_pcg_masks_t mask = { .root = &roots[i] };
-        box_pcg_walk_node(b, roots[i].node, (box_pcg_walk_t){ .depth = 1 }, pass, &mask);
+        box_pcg_walk_t w = { .depth = 1, .lanes = 1 };
+        box_pcg_walk_node(b, roots[i].node, w, pass, &mask);
     }
 }
 

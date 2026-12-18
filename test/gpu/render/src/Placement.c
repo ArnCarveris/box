@@ -411,6 +411,37 @@ void Placement_nested_clusters(void) {
     ecs_fini(world);
 }
 
+void Placement_parallel_clusters(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = pl_world(&terrain);
+    test_assert(ecs_script_run(world, "clusters", "using box.world\n"
+        "PlBranch { pcg.Rule\n"
+        "  leaf { pcg.Cluster: {count: {9, 9}, radius: 0, emit: PlFern} } }\n"
+        "PlRoot { pcg.Rule\n"
+        "  direct { pcg.Place: {items: [{PlStone, 1}]} }\n"
+        "  fork { pcg.Cluster: {count: {5, 5}, radius: 0, emit: PlBranch} }\n"
+        "  other { pcg.Cluster: {count: {3, 3}, radius: 0, emit: PlFlower} } }\n"
+        "PlForest { pcg.Rule\n"
+        "  sites { pcg.Scatter: {density: 0.2, spacing: 5, seed: 19, emit: PlRoot} } }",
+        NULL) == 0);
+    ecs_entity_t area = pl_area(world, terrain, "PlForest", 96);
+    ecs_vec_t v;
+    pl_settle(world, area);
+    pl_collect(world, area, &v);
+    int32_t sites = pl_count(world, &v, "PlStone");
+    test_assert(sites > 0);
+    test_int(pl_count(world, &v, "PlFern"), 45 * sites);
+    test_int(pl_count(world, &v, "PlFlower"), 3 * sites);
+    const pl_instance_t *o = ecs_vec_first_t(&v, pl_instance_t);
+    for (int32_t i = 1; i < ecs_vec_count(&v); i ++) {
+        test_assert(o[i - 1].id != o[i].id);
+    }
+
+    ecs_vec_fini_t(NULL, &v, pl_instance_t);
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}
+
 void Placement_filters(void) {
     ecs_entity_t terrain;
     ecs_world_t *world = pl_world(&terrain);

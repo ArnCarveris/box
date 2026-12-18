@@ -1972,6 +1972,7 @@
                     "order_independence",
                     "no_doubles",
                     "nested_clusters",
+                    "parallel_clusters",
                     "filters",
                     "relations",
                     "invalidation",

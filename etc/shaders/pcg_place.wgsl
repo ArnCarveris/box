@@ -39,7 +39,7 @@ const GROUND_ROLL: u32 = 2u;
 const GROUND_FLIP: u32 = 4u;
 const GROUND_SKIRT: u32 = 8u;
 const JOB_WORDS: u32 = 32u;
-const WORK_WORDS: u32 = 19u;
+const WORK_WORDS: u32 = 20u;
 const STACK: u32 = 12u;
 const DEPTH: u32 = 8u;
 const VISITS: u32 = 4096u;
@@ -169,6 +169,8 @@ const F_EMIT: u32 = 2u;
 
 // A point a node runs on
 struct Elem {
+    lane: u32,
+    lanes: u32,
     id: vec2u,          // Its id
     p: vec2f,           // X and z in the frame of the terrain
     origin: vec2u,      // Id of the candidate of the thinned group it derives from, 0 for none
@@ -720,7 +722,9 @@ fn when_weight(n: u32, e: Elem) -> f32 {
             return 0.0;
         }
 
-        count_add(C_MISSING, 1u);
+        if (e.lane == 0u) {
+            count_add(C_MISSING, 1u);
+        }
         return -1.0;
     }
 
@@ -958,6 +962,10 @@ fn run_node(node: u32, e: Elem, depth: u32) {
     }
 
     if (op == OP_PLACE) {
+        if (e.lane != 0u) {
+            return;
+        }
+
         var cur = e;
         if (when_keep(n, &cur)) {
             place(n, cur);
@@ -970,7 +978,7 @@ fn run_node(node: u32, e: Elem, depth: u32) {
         var f: Frame;
         f.kind = F_CLUSTER;
         f.a = node;
-        f.b = 0u;
+        f.b = e.lane % max(c, 1u);
         f.n = c;
         f.depth = depth;
         f.e = e;
@@ -1000,10 +1008,16 @@ fn run_node(node: u32, e: Elem, depth: u32) {
 }
 
 // Derive the next point of a cluster and hand it on when its condition keeps it
-fn cluster_point(node: u32, parent: Elem, k: u32, depth: u32) {
+fn cluster_point(node: u32, parent: Elem, k: u32, count: u32, depth: u32) {
     let n = node_at(node);
     let index = P(n + N_INDEX);
     var child: Elem;
+    child.lanes = 1u;
+    if (parent.lanes > count) {
+        child.lane = parent.lane / count;
+        child.lanes += (parent.lanes - 1u - k) / count;
+    }
+
     child.id = pcg_hash(parent.id, index, k + 1u);
     child.origin = parent.origin;
     child.rank = parent.rank;
@@ -1043,8 +1057,8 @@ fn run_stack() {
                 continue;
             }
 
-            stack[sp - 1u].b = f.b + 1u;
-            cluster_point(f.a, f.e, f.b, f.depth);
+            stack[sp - 1u].b = f.b + f.e.lanes;
+            cluster_point(f.a, f.e, f.b, f.n, f.depth);
         } else {
             sp = sp - 1u;
             if (f.a == EMIT_NODE) {
@@ -1127,7 +1141,10 @@ fn walk(t: u32, pass_mode: u32) {
     }
 
     let w = pass_.first + lo * WORK_WORDS;
-    let local = t - inputs[w + 6u];
+    let lanes = inputs[w + 19u];
+    let thread = t - inputs[w + 6u];
+    let local = thread / lanes;
+    let lane = thread % lanes;
     let nx = inputs[w + 4u];
     job_load(inputs[w], pass_mode);
     let node = inputs[w + 1u];
@@ -1152,7 +1169,7 @@ fn walk(t: u32, pass_mode: u32) {
         return;
     }
 
-    let owned = counts && within(p, core, 0.0);
+    let owned = counts && lane == 0u && within(p, core, 0.0);
     if (owned) {
         count_add(C_CANDIDATES, 1u);
     }
@@ -1166,6 +1183,8 @@ fn walk(t: u32, pass_mode: u32) {
     }
 
     var e: Elem;
+    e.lane = lane;
+    e.lanes = lanes;
     e.id = pcg_hash(pcg_cell(seed, ix, iz, SALT_ID), P(a), 0u);
     e.p = p;
     e.cell = 1u;

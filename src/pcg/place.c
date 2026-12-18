@@ -1126,7 +1126,6 @@ done:
  * @param job Index of the job in its batch
  * @param count Whether it counts its candidates
  * @param work The work ranges, appended to
- * @param threads Threads of the work ranges before, raised by its cells
  * @return Its words, NULL when it has none
  */
 static uint32_t* box_pcg_work_range(
@@ -1134,8 +1133,7 @@ static uint32_t* box_pcg_work_range(
     const double r[4],
     uint32_t job,
     bool count,
-    ecs_vec_t *work,
-    uint32_t *threads)
+    ecs_vec_t *work)
 {
     double l = (double)root->lattice / (double)BOX_PCG_FIXED;
     uint32_t *w = NULL;
@@ -1159,9 +1157,7 @@ static uint32_t* box_pcg_work_range(
     w[BOX_PCG_W0_CELL + 1] = (uint32_t)z0;
     w[BOX_PCG_W0_SIZE] = nx;
     w[BOX_PCG_W0_SIZE + 1] = nz;
-    w[BOX_PCG_W0_THREAD] = *threads;
     w[BOX_PCG_W0_COUNT] = count;
-    *threads += nx * nz;
 done:
     return w;
 }
@@ -1247,12 +1243,21 @@ static void box_pcg_work_add(
 
             double r[4] = { tr[0] > b[0] ? tr[0] : b[0], tr[1] > b[1] ? tr[1] : b[1],
                 tr[2] < b[2] ? tr[2] : b[2], tr[3] < b[3] ? tr[3] : b[3] };
-            uint32_t *w = box_pcg_work_range(root, r, job, count, work, threads);
-            if (w && root->region) {
+            uint32_t *w = box_pcg_work_range(root, r, job, count, work);
+            if (!w) {
+                continue;
+            }
+
+            uint32_t cells = w[BOX_PCG_W0_SIZE] * w[BOX_PCG_W0_SIZE + 1];
+            uint32_t limit = 4194304u / cells, lanes = root->lanes[t->c][s];
+            w[BOX_PCG_W0_LANES] = lanes > limit ? limit : lanes;
+            w[BOX_PCG_W0_THREAD] = *threads;
+            *threads += cells * w[BOX_PCG_W0_LANES];
+            if (root->region) {
                 box_pcg_work_region(p, &scatters[k], anchors, w);
             }
 
-            added |= w != NULL;
+            added = true;
         }
 
         *counted |= mode == BOX_PCG_PASS_WALK && added ? 1ull << (i & 63) : 0;
