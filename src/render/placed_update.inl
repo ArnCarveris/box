@@ -1,3 +1,39 @@
+static ecs_vec_t box_draws_placed_parts_hash(
+    ecs_world_t *world,
+    box_render_draws_t *d,
+    box_draw_placed_tile_t *t,
+    const box_pcg_visual_t *v)
+{
+    box_draws_placed_source(world, d, v->area);
+    ecs_entity_t area = v->area;
+    while (area && !ecs_has(world, area, Tint) && !ecs_has(world, area, Opacity)) {
+        area = ecs_get_parent(world, area);
+    }
+
+    t->tint_area = area;
+    ecs_vec_t result;
+    ecs_vec_init_t(NULL, &result, uint64_t, v->item_count);
+    int32_t i, k;
+    for (i = 0; i < v->item_count; i ++) {
+        const box_pcg_look_t *l = &v->items[i];
+        uint64_t hash = BOX_HASH_SEED;
+        for (k = 0; k < l->parts; k ++) {
+            uint64_t h = box_draws_placed_part(world, d, v->parts[l->part + k].entity, area,
+                l->impostor)->hash;
+            hash = box_hash_bytes(hash, &h, ECS_SIZEOF(uint64_t));
+        }
+
+        if (l->parts && l->impostor) {
+            uint64_t h = box_draws_placed_part(world, d, 0, v->area, l->impostor)->hash;
+            hash = box_hash_bytes(hash, &h, ECS_SIZEOF(uint64_t));
+        }
+
+        *ecs_vec_append_t(NULL, &result, uint64_t) = hash;
+    }
+
+    return result;
+}
+
 static uint64_t box_draws_placed_id(
     const uint32_t *r)
 {

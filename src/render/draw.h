@@ -936,6 +936,7 @@ typedef struct box_draw_placed_part_t {
 
 /** The slots of a tile of an area */
 typedef struct box_draw_placed_tile_t {
+    ecs_entity_t tint_area;
     double frame[3];
     ecs_vec_t records;
     ecs_entity_t area;         /**< The pcg.Area entity */

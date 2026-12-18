@@ -3087,3 +3087,40 @@ void Placement_placed_sources(void) {
     pl_expect_no_errors(world);
     ecs_fini(world);
 }
+
+void Placement_placed_share(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = pl_world(&terrain);
+    char *path = box_app_locate("test/assets/pcg/looks.flecs");
+    test_assert(path != NULL);
+    test_int(ecs_script_run_file(world, path), 0);
+    ecs_os_free(path);
+    ecs_entity_t a = pl_area(world, terrain, "PlRocks", 160);
+    ecs_entity_t b = pl_area(world, terrain, "PlRocks", 160);
+    pl_settle(world, a);
+    pl_settle(world, b);
+    box_render_placed_stats_t placed;
+    test_assert(box_render_draws_placed(world, &placed));
+    test_assert(placed.slots > 0);
+    int32_t slots = placed.slots;
+    box_render_draws_t *d = box_draws_state(world);
+    test_int(ecs_vec_count(&d->placed_parts), 1);
+    test_int(placed.tinted, 0);
+
+    ecs_set(world, a, Tint, {0, 0, 255, 180});
+    pl_settle(world, a);
+    test_int(ecs_vec_count(&d->placed_parts), 2);
+    test_assert(box_render_draws_placed(world, &placed));
+    test_int(placed.slots, slots);
+    test_assert(placed.tinted > 0);
+    test_assert(placed.tinted < slots);
+
+    ecs_remove(world, a, Tint);
+    pl_settle(world, a);
+    test_int(ecs_vec_count(&d->placed_parts), 1);
+    test_assert(box_render_draws_placed(world, &placed));
+    test_int(placed.slots, slots);
+    test_int(placed.tinted, 0);
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}

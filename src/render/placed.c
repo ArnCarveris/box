@@ -308,41 +308,6 @@ done:
     return p;
 }
 
-/** Hash the keys and shading of the parts and cards of the looks of a tile.
- *
- * @param world The world
- * @param d The state
- * @param v The records of the tile
- * @return The hash
- */
-static ecs_vec_t box_draws_placed_parts_hash(
-    ecs_world_t *world,
-    box_render_draws_t *d,
-    const box_pcg_visual_t *v)
-{
-    ecs_vec_t result;
-    ecs_vec_init_t(NULL, &result, uint64_t, v->item_count);
-    int32_t i, k;
-    for (i = 0; i < v->item_count; i ++) {
-        const box_pcg_look_t *l = &v->items[i];
-        uint64_t hash = BOX_HASH_SEED;
-        for (k = 0; k < l->parts; k ++) {
-            uint64_t h = box_draws_placed_part(world, d, v->parts[l->part + k].entity, v->area,
-                l->impostor)->hash;
-            hash = box_hash_bytes(hash, &h, ECS_SIZEOF(uint64_t));
-        }
-
-        if (l->parts && l->impostor) {
-            uint64_t h = box_draws_placed_part(world, d, 0, v->area, l->impostor)->hash;
-            hash = box_hash_bytes(hash, &h, ECS_SIZEOF(uint64_t));
-        }
-
-        *ecs_vec_append_t(NULL, &result, uint64_t) = hash;
-    }
-
-    return result;
-}
-
 #include "placed_update.inl"
 
 /** Add the slot of a part of a record.
@@ -482,7 +447,7 @@ static void box_draws_placed_show(
     for (k = 0; k < l->parts; k ++) {
         const box_pcg_part_t *part = &v->parts[l->part + k];
         const box_draw_placed_part_t *pp = box_draws_placed_part(world, d, part->entity,
-            v->area, l->impostor);
+            t->tint_area, l->impostor);
         if (update) {
             box_draws_placed_move(world, d, handles[k], pp, &transform, &part->local);
         } else {
@@ -549,8 +514,7 @@ static void box_draws_placed_sync(
     bool changed = false;
     ecs_vec_t previous = t->parts;
     if (rebuild || t->found != d->placed_found || !t->found) {
-        box_draws_placed_source(world, d, v->area);
-        t->parts = box_draws_placed_parts_hash(world, d, v);
+        t->parts = box_draws_placed_parts_hash(world, d, t, v);
         changed = !rebuild && v->item_count && memcmp(
             ecs_vec_first(&previous), ecs_vec_first(&t->parts), sizeof(uint64_t) * v->item_count);
         if (!changed) {

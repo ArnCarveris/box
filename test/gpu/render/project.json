@@ -2009,6 +2009,7 @@
                     "pick_deleted_area",
                     "placed_follow_prefab",
                     "placed_sources",
+                    "placed_share",
                     "static_meshes_visual",
                     "scatter_lowered",
                     "path_place_lowered",
