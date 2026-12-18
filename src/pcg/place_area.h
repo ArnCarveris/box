@@ -15,6 +15,9 @@
 /** A tile of a class of an area */
 typedef struct box_pcg_tile_t {
     int32_t stats[3];
+    double record_center[3];
+    double record_radius;
+    float max_scale;
     uint64_t key;              /**< Key in the tiles of the area */
     int32_t c;                 /**< Class */
     int32_t tx;                /**< Column */
@@ -74,6 +77,7 @@ typedef struct box_pcg_gpu_area_t {
     bool laid;                 /**< Its layout is evaluated and what it emitted resolved */
     ecs_vec_t looks;           /**< box_pcg_look_t of each item */
     ecs_vec_t parts;           /**< box_pcg_part_t of the looks */
+    float look_reach;
     uint64_t looks_hash;       /**< Hash of the looks and parts */
     uint64_t looked;           /**< box_pcg_world_t.looks_epoch the looks were found at, 0 for
                                 *   never */

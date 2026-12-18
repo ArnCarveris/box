@@ -3124,3 +3124,39 @@ void Placement_placed_share(void) {
     pl_expect_no_errors(world);
     ecs_fini(world);
 }
+
+void Placement_pick_offset_bounds(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = pl_world(&terrain);
+    char *path = box_app_locate("test/assets/pcg/looks.flecs");
+    test_assert(path != NULL);
+    test_int(ecs_script_run_file(world, path), 0);
+    ecs_os_free(path);
+    ecs_entity_t area = pl_area(world, terrain, "PlRocks", 160);
+    ecs_entity_t body = ecs_lookup(world, "PlRock.body");
+    ecs_entity_t hit = 0;
+    uint64_t id = 0;
+    double origin[3] = {0, 200, 0}, distance = 0;
+    float down[3] = {0, -1, 0};
+    pl_settle(world, area);
+    for (int x = 20; x < 44 && !hit; x ++) {
+        for (int z = 20; z < 44 && !hit; z ++) {
+            origin[0] = x;
+            origin[2] = z;
+            box_pcg_pick_instance(world, origin, down, 1000, &hit, &id, &distance);
+        }
+    }
+
+    test_uint(hit, area);
+    uint64_t expected = id;
+    origin[1] += 257 - distance;
+    test_assert(!box_pcg_pick_instance(world, origin, down, 2, &hit, &id, NULL));
+    ecs_set(world, body, Position, {0, 256.4f, 0});
+    pl_settle(world, area);
+    test_assert(box_pcg_pick_instance(world, origin, down, 2, &hit, &id, &distance));
+    test_uint(hit, area);
+    test_uint(id, expected);
+    test_assert(fabs(distance - 1) < 0.01);
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}

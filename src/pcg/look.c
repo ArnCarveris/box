@@ -474,6 +474,7 @@ bool box_pcg_looks_update(
     p->looked = pw->looks_epoch;
     p->looked_items = p->items;
     p->walks ++;
+    p->look_reach = 0;
     box_pcg_look_walk_t w = { .world = world, .cache = box_mesh_cache_of(world),
         .parts = &p->parts, .watch = &pw->looks };
     ecs_entity_t scene = box_view_scene_of(world, area);
@@ -513,6 +514,7 @@ bool box_pcg_looks_update(
             glm_vec3_scale(l->center, 0.5f, l->center);
             glm_vec3_sub(w.hi, l->center, half);
             l->radius = glm_vec3_norm(half);
+            p->look_reach = fmaxf(p->look_reach, glm_vec3_norm(l->center) + l->radius);
         }
     }
 
@@ -691,6 +693,16 @@ bool box_pcg_pick_instance_except(
             const uint32_t *w = ecs_vec_first_t(&t->records, uint32_t);
             int32_t n = ecs_vec_count(&t->records) / BOX_PCG_RECORD_WORDS;
             if (!t->wanted || !n) {
+                continue;
+            }
+
+            dvec3 center;
+            for (k = 0; k < 3; k ++) {
+                center[k] = p->frame[k] + t->record_center[k];
+            }
+
+            double reach = t->record_radius + (double)t->max_scale * p->look_reach;
+            if (box_pcg_ray_sphere(origin, dir, center, reach * (1 + 16 * FLT_EPSILON)) < 0) {
                 continue;
             }
 

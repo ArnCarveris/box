@@ -1605,6 +1605,7 @@ static void box_pcg_job_done(
                 n * BOX_PCG_RECORD_WORDS);
         }
 
+        box_pcg_record_bounds(t);
         t->generation = ++ a->generation;
         t->apply = true;
     }

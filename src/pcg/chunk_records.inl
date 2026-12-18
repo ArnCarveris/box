@@ -209,6 +209,7 @@ static void box_pcg_chunk_records(
         ecs_vec_set_count_t(NULL, &t->shown, uint8_t, records);
         ecs_vec_set_count_t(NULL, placements, box_pcg_placement_t, entities);
         if (changed || last != records) {
+            box_pcg_record_bounds(t);
             t->generation = ++ a->generation;
         }
 

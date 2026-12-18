@@ -2007,6 +2007,7 @@
                     "pooled_draws",
                     "pick_view",
                     "pick_deleted_area",
+                    "pick_offset_bounds",
                     "placed_follow_prefab",
                     "placed_sources",
                     "placed_share",
