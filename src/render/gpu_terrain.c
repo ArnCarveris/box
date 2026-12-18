@@ -25,6 +25,7 @@
 #include "gpu_material.h"
 #include "gpu_terrain.h"
 #include "gpu_texture.h"
+#include "gpu_texture_graph.h"
 #include "gpu_texture_blend.h"
 #include <math.h>
 
@@ -458,6 +459,10 @@ void box_gpu_terrain_heights(
             }
 
             if ((h->tile && !h->stack) ||
+                !box_gpu_texture_graph_current(gpu, h->texture) ||
+                (h->rough && !box_gpu_texture_graph_current(gpu, h->rough)) ||
+                (h->masks && !box_gpu_texture_graph_current(gpu, h->masks)) ||
+                (h->coarse && !box_gpu_texture_graph_current(gpu, h->coarse)) ||
                 (h->stack && !box_gpu_terrain_resolve_tile(gpu, packet, m, h, false)))
             {
                 if (!pending) {

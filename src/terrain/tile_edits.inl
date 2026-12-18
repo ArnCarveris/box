@@ -53,6 +53,12 @@ static bool box_terrain_finish_tiles(ecs_world_t *world, box_terrain_tiles_t *ti
             box_terrain_tile_write(world, tiles, &tiles->settings, tiles->entity, t);
         }
 
+        uint32_t control = t->computed ? box_terrain_tile_control(world, t) : 0u;
+        if (control != t->shape.control) {
+            t->shape.control = control;
+            tiles->version ++;
+        }
+
         if (fresh || moved) {
             box_terrain_tile_place(tiles, &tiles->settings, t, local);
         }

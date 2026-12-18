@@ -580,6 +580,10 @@ box_gpu_tg_graph_t* box_gpu_tg_source_graph(
     box_gpu_texgraphs_t *tg,
     uint32_t handle);
 
+bool box_gpu_texture_graph_current(
+    box_gpu_t *gpu,
+    uint32_t handle);
+
 /** Get the serial of the image a texture of a graph samples now: the serial of the image of its
  * handle, a new one in every packet for the image of a target, which renders every frame.
  *

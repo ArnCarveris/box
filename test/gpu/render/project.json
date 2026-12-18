@@ -2062,7 +2062,8 @@
                     "cache_idle_bakes_nothing",
                     "resolve_matches_reference",
                     "areas_match_reference",
-                    "first_paint_programs"
+                    "first_paint_programs",
+                    "sustained_rule_updates"
                 ]
             },
             {

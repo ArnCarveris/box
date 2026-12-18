@@ -1228,6 +1228,17 @@ done:
     return result;
 }
 
+bool box_gpu_texture_graph_current(
+    box_gpu_t *gpu,
+    uint32_t handle)
+{
+    box_gpu_tg_graph_t *graph = gpu->texture_graphs
+        ? box_gpu_tg_source_graph(gpu->texture_graphs, handle) : NULL;
+
+    return !graph || (graph->written && !graph->dirty && !graph->invalid &&
+        graph->current && graph->current->key == graph->key);
+}
+
 /** Write the parameters and uniforms of a graph for an evaluation at a time.
  *
  * @param gpu The backend

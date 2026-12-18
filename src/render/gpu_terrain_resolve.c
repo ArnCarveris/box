@@ -14,6 +14,7 @@
 #include "packet_terrain.h"
 #include "gpu_terrain.h"
 #include "gpu_texture.h"
+#include "gpu_texture_graph.h"
 #include "../terrain/terrain.h"
 
 #ifdef BOX_RENDER_WGPU
@@ -190,7 +191,8 @@ static bool box_gpu_resolve_rules(
     for (i = 0; i < count && result; i ++) {
         uint32_t serial = box_gpu_texture_serial(gpu, handles[i]);
         out[i] = box_gpu_texture_get(gpu, handles[i]);
-        result = serial && out[i] && out[i]->width == texels && out[i]->height == texels;
+        result = serial && out[i] && out[i]->width == texels && out[i]->height == texels &&
+            box_gpu_texture_graph_current(gpu, handles[i]);
         *key = *key * 1099511628211ull ^ serial;
     }
 

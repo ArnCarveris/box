@@ -524,6 +524,7 @@ static uint32_t box_terrain_tile_control(
 {
     const TerrainTile *v = &t->shape;
     uint64_t hash = box_hash_bytes(BOX_HASH_SEED, &v->stack, ECS_SIZEOF(uint32_t));
+    hash = box_hash_bytes(hash, &t->restacks, ECS_SIZEOF(int32_t));
     int32_t i, k;
     for (i = 0; v->palette && i < v->rule_count; i ++) {
         ecs_entity_t rules[2] = { v->rules[i], v->coarse_rules[i] };
@@ -1517,12 +1518,6 @@ static void box_terrain_update(
             for (k = 0; k < n; k ++) {
                 t->computed = t->computed && box_terrain_texture_ready(world, textures[k]);
             }
-        }
-
-        uint32_t control = t->computed ? box_terrain_tile_control(world, t) : 0u;
-        if (control != t->shape.control) {
-            t->shape.control = control;
-            tiles->version ++;
         }
 
         if (!t->ready) {

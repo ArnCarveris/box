@@ -787,7 +787,8 @@ static bool box_render_terrain_rules(
     bool result = true;
     int32_t i;
     for (i = 0; i < count; i ++) {
-        out[i] = box_textures_handle(t, rules[i]);
+        const box_texture_t *tex = rules[i] ? box_texture_entry(t, rules[i]) : NULL;
+        out[i] = tex && (tex->sent || tex->graph_sent) ? tex->handle : 0;
         result = result && out[i];
     }
 
