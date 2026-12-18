@@ -3,9 +3,6 @@
  * @brief GPU placement of the pcg.Area entities in the webgpu backend (pcg_place.wgsl): the
  * dispatches of each batch of jobs in one compute pass that samples its terrain, and the copy
  * of the counters and records of its jobs read back without waiting.
- *
- * One pipeline runs every dispatch; its pipelines are created asynchronously, and a batch that
- * comes before they exist, or before its terrain is bound, fails and runs again later.
  */
 
 #include "gpu.h"
@@ -226,7 +223,6 @@ static void box_gpu_pcg_anchors(
  * @param packet The packet
  * @param b The batch
  * @param sampled The bind group of its terrain
- * @param pipeline The pipeline
  */
 static void box_gpu_pcg_batch(
     box_gpu_t *gpu,
@@ -234,8 +230,7 @@ static void box_gpu_pcg_batch(
     box_gpu_pcg_slot_t *slot,
     const box_render_packet_t *packet,
     const box_render_pcg_batch_t *b,
-    WGPUBindGroup sampled,
-    WGPUComputePipeline pipeline)
+    WGPUBindGroup sampled)
 {
     const uint32_t *passes = box_render_packet_data(packet, b->passes);
     const uint32_t *inputs = box_render_packet_data(packet, b->inputs);
@@ -286,7 +281,6 @@ static void box_gpu_pcg_batch(
     box_gpu_pcg_anchors(gpu, encoder, slot->buffers[5], anchors, b->anchor_count);
     box_gpu_profile_sum(gpu, &gpu->pending.pcg_ns, &gpu->pending.pcg_timed);
     WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL, "pcg");
-    wgpuComputePassEncoderSetPipeline(pass, pipeline);
     wgpuComputePassEncoderSetBindGroup(pass, 0, sampled, 0, NULL);
     for (i = 0; i < b->pass_count; i ++) {
         const uint32_t *w = &passes[i * BOX_GPU_PCG_PASS_WORDS];
@@ -296,6 +290,8 @@ static void box_gpu_pcg_batch(
             continue;
         }
 
+        wgpuComputePassEncoderSetPipeline(pass,
+            box_gpu_compute_set_pipeline(&s->pipelines, (int32_t)w[0]));
         wgpuComputePassEncoderSetBindGroup(pass, 1, group, 1, &offset);
         box_gpu_compute_dispatch(pass, gx, gy, 1);
         gpu->pending.pcg_dispatches ++;
@@ -326,14 +322,19 @@ void box_gpu_pcg_run(
     }
 
     box_gpu_pcg_poll(gpu, s);
-    box_gpu_compute_entry_t entry = { s->pipeline_layout, "main" };
+    box_gpu_compute_entry_t entries[] = {
+        [BOX_PCG_PASS_PREPARE] = { s->pipeline_layout, "cs_prepare" },
+        [BOX_PCG_PASS_IMPORT] = { s->pipeline_layout, "cs_import" },
+        [BOX_PCG_PASS_PRE] = { s->pipeline_layout, "cs_pre" },
+        [BOX_PCG_PASS_WALK] = { s->pipeline_layout, "cs_walk" },
+        [BOX_PCG_PASS_FIXED] = { s->pipeline_layout, "cs_fixed" }
+    };
     bool ready = count && box_gpu_compute_set_update(gpu, &s->pipelines,
-        BOX_RENDER_SHADER_PCG_PLACE, &entry, 1);
-    WGPUComputePipeline pipeline = ready ? box_gpu_compute_set_pipeline(&s->pipelines, 0) : NULL;
+        BOX_RENDER_SHADER_PCG_PLACE, entries, ECS_SIZEOF(entries) / ECS_SIZEOF(entries[0]));
     const box_render_pcg_batch_t *b = ecs_vec_first_t(&packet->pcg_batches,
         box_render_pcg_batch_t);
     for (i = 0; i < count; i ++) {
-        WGPUBindGroup sampled = pipeline ? box_gpu_terrain_sample_group(gpu, b[i].terrain) : NULL;
+        WGPUBindGroup sampled = ready ? box_gpu_terrain_sample_group(gpu, b[i].terrain) : NULL;
         box_gpu_pcg_slot_t *slot = NULL;
         for (k = 0; k < BOX_GPU_PCG_SLOTS && !slot; k ++) {
             slot = !s->slots[k].busy && s->slots[k].readback.state == BOX_GPU_READBACK_FREE ?
@@ -345,7 +346,7 @@ void box_gpu_pcg_run(
             continue;
         }
 
-        box_gpu_pcg_batch(gpu, s, slot, packet, &b[i], sampled, pipeline);
+        box_gpu_pcg_batch(gpu, s, slot, packet, &b[i], sampled);
     }
 
 done:

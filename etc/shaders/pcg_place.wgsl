@@ -1,11 +1,3 @@
-// Placement of pcg.Area instances on the GPU (gpu_pcg.c, src/pcg/place.c): one pipeline runs every
-// dispatch of a batch of jobs, a job a tile of a class of an area. A prepare dispatch empties the
-// grids and counters of the jobs, an import dispatch links the objects of coarser tiles and those
-// placed by hand into them, a fixed dispatch grounds the instances the layout of an area placed
-// on its regions, then per stratum a pre dispatch places the candidates of thinned groups and a
-// walk dispatch runs the program of the area from each lattice cell of its scatters. A fixed
-// point or an import with an anchor exists only where the gate of the anchor keeps it.
-//
 // A walk thread runs a candidate of a root scatter through the nodes of the program with a stack
 // of frames. The relations of a node read the grid lists of the strata below its own, the imports
 // and the candidates of its group, which earlier dispatches wrote, so the order in which threads
@@ -245,7 +237,7 @@ fn count_add(c: u32, v: u32) {
 }
 
 // Load the job of a thread
-fn job_load(j: u32) {
+fn job_load(j: u32, pass_mode: u32) {
     job = j;
     jbase = pass_.table + j * JOB_WORDS;
     prog = J(0u);
@@ -258,7 +250,7 @@ fn job_load(j: u32) {
     grid = vec3f(JF(12u), JF(13u), JF(14u));
     level = J(15u);
     hbase = j * HEAD_WORDS;
-    mode = pass_.mode;
+    mode = pass_mode;
     stratum = pass_.stratum;
     need = JF(16u + min(stratum, 7u));
     pre = JF(24u + min(stratum, 7u));
@@ -1118,7 +1110,7 @@ fn spaced(n: u32, seed: u32, ix: i32, iz: i32, p: vec2i) -> bool {
 }
 
 // Run the candidate of a lattice cell of a root scatter
-fn walk(t: u32) {
+fn walk(t: u32, pass_mode: u32) {
     var lo = 0u;
     var hi = pass_.count;
     loop {
@@ -1137,7 +1129,7 @@ fn walk(t: u32) {
     let w = pass_.first + lo * WORK_WORDS;
     let local = t - inputs[w + 6u];
     let nx = inputs[w + 4u];
-    job_load(inputs[w]);
+    job_load(inputs[w], pass_mode);
     let node = inputs[w + 1u];
     let ix = bitcast<i32>(inputs[w + 2u]) + i32(local % nx);
     let iz = bitcast<i32>(inputs[w + 3u]) + i32(local / nx);
@@ -1214,7 +1206,7 @@ fn gate_keeps(anchor: u32) -> bool {
 // Link an object of a coarser tile or placed by hand into the import list of its job
 fn import_entry(t: u32) {
     let s = pass_.first + t * ENTRY_WORDS;
-    job_load(inputs[s + 9u]);
+    job_load(inputs[s + 9u], 1u);
     if (!gate_keeps(inputs[s + 4u])) {
         return;
     }
@@ -1267,7 +1259,7 @@ fn fixed_keeps(cond: u32, r: f32, p: vec2f) -> bool {
 // the ends of its length
 fn fixed_place(t: u32) {
     let s = pass_.first + t * FIXED_WORDS;
-    job_load(inputs[s + 11u]);
+    job_load(inputs[s + 11u], 4u);
     if (!gate_keeps(inputs[s + 10u])) {
         return;
     }
@@ -1362,19 +1354,41 @@ fn fixed_place(t: u32) {
 }
 
 @compute @workgroup_size(64)
-fn main(@builtin(global_invocation_id) gid: vec3u) {
+fn cs_prepare(@builtin(global_invocation_id) gid: vec3u) {
     let t = gid.x + gid.y * pass_.wide;
-    if (t >= pass_.threads) {
-        return;
-    }
-
-    if (pass_.mode == 0u) {
+    if (t < pass_.threads) {
         prepare(t);
-    } else if (pass_.mode == 1u) {
+    }
+}
+
+@compute @workgroup_size(64)
+fn cs_import(@builtin(global_invocation_id) gid: vec3u) {
+    let t = gid.x + gid.y * pass_.wide;
+    if (t < pass_.threads) {
         import_entry(t);
-    } else if (pass_.mode == 4u) {
+    }
+}
+
+@compute @workgroup_size(64)
+fn cs_fixed(@builtin(global_invocation_id) gid: vec3u) {
+    let t = gid.x + gid.y * pass_.wide;
+    if (t < pass_.threads) {
         fixed_place(t);
-    } else {
-        walk(t);
+    }
+}
+
+@compute @workgroup_size(64)
+fn cs_pre(@builtin(global_invocation_id) gid: vec3u) {
+    let t = gid.x + gid.y * pass_.wide;
+    if (t < pass_.threads) {
+        walk(t, 2u);
+    }
+}
+
+@compute @workgroup_size(64)
+fn cs_walk(@builtin(global_invocation_id) gid: vec3u) {
+    let t = gid.x + gid.y * pass_.wide;
+    if (t < pass_.threads) {
+        walk(t, 3u);
     }
 }
