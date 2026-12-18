@@ -431,6 +431,13 @@ void box_draws_edges_send(
 int32_t box_draws_lod_levels(
     const box_render_packet_t *p);
 
+#define BOX_LOD_BATCH_MIN (16)
+
+void box_draws_lod_collect(
+    box_render_draws_t *d,
+    const box_mesh_cache_t *cache,
+    const box_draw_batch_t *b);
+
 /** Find the meshes of the levels of detail of an opaque 3D batch (box_draw_batch_t.lods) and
  * send them to the backend, which holds them as it holds the mesh of the batch.
  *

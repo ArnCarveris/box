@@ -94,6 +94,26 @@ int32_t box_draws_lod_levels(
     return result > 1 ? result : 0;
 }
 
+#define BOX_LOD_VARIANT_INDICES (3 * 512)
+#define BOX_LOD_TOTAL_INDICES (3 * 4096)
+
+void box_draws_lod_collect(
+    box_render_draws_t *d,
+    const box_mesh_cache_t *cache,
+    const box_draw_batch_t *b)
+{
+    if (!b->key.surface && b->key.blend == Opaque && !b->key.impostor &&
+        box_render_is_mesh(b->key.pipeline))
+    {
+        const box_mesh_t *mesh = box_mesh_cache_get(cache, b->key.mesh);
+        if (mesh && mesh->index_count >= BOX_LOD_VARIANT_INDICES) {
+            ecs_entity_t component = box_mesh_cache_component(cache, b->key.mesh);
+            *ecs_map_ensure(&d->lod_indices, component) +=
+                (uint64_t)mesh->index_count * ecs_vec_count(&b->entities);
+        }
+    }
+}
+
 void box_draws_lods(
     box_render_packet_t *p,
     box_render_draws_t *d,
@@ -114,10 +134,17 @@ void box_draws_lods(
     int32_t count = ecs_vec_count(&b->entities);
     if (!b->key.surface) {
         const box_mesh_t *mesh = box_mesh_cache_get(cache, b->key.mesh);
-        if (mesh && mesh->index_count >= 72 && (int64_t)mesh->index_count * count >= 12288) {
-            ecs_entity_t component = box_mesh_cache_component(cache, b->key.mesh);
-            const box_shape_t *shape = box_mesh_cache_shape(cache, component);
-            if (shape && (count >= 16 || shape->authored_lods)) {
+        if (mesh && mesh->index_count >= 72) {
+            bool heavy = (int64_t)mesh->index_count * count >= BOX_LOD_TOTAL_INDICES;
+            bool variant = projected && count < BOX_LOD_BATCH_MIN &&
+                mesh->index_count >= BOX_LOD_VARIANT_INDICES;
+            ecs_entity_t component = heavy || variant
+                ? box_mesh_cache_component(cache, b->key.mesh) : 0;
+            const ecs_map_val_t *indices = variant ? ecs_map_get(&d->lod_indices, component) : NULL;
+            const box_shape_t *shape = component ? box_mesh_cache_shape(cache, component) : NULL;
+            if (shape && ((heavy && (count >= BOX_LOD_BATCH_MIN || shape->authored_lods)) ||
+                (indices && *indices >= BOX_LOD_TOTAL_INDICES)))
+            {
                 b->lod_pixels = shape->lod_limit ?
                     shape->lod_limit(box_mesh_cache_key(cache, b->key.mesh)) :
                     shape->desc.lod_pixels;

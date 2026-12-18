@@ -99,6 +99,7 @@
                 "testcases": [
                     "levels_by_distance",
                     "projected_radius",
+                    "projected_variants",
                     "second_view_without_lod",
                     "flat_cylinder_and_box_not_reduced",
                     "shadow_one_level_coarser",

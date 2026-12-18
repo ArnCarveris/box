@@ -968,6 +968,7 @@ typedef struct box_render_draws_t {
                                  *   during a walk of more than one root */
     ecs_vec_t walk;             /**< box_draw_walk_t, stack of a subtree walk */
     ecs_vec_t fade_links;       /**< box_draw_fade_link_t, ancestors of the subtree walks */
+    ecs_map_t lod_indices;
     ecs_map_t meshes;           /**< Mesh handles the backend received, to 1, or to
                                  *   BOX_DRAWS_MESH_EDGES when it received their edge adjacency
                                  *   too */

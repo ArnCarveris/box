@@ -467,3 +467,29 @@ void MeshLod_levels_up_to_last_distinct(void) {
 
     ecs_fini(world);
 }
+
+void MeshLod_projected_variants(void) {
+    ecs_world_t *world = world_new();
+    ecs_entity_t camera = camera_new(world);
+    ecs_entity_t view = view_new(world, camera, (LodSettings){0}, true, true);
+    ecs_entity_t cloth = 0;
+    for (int i = 0; i < 24; i ++) {
+        cloth = ecs_new(world);
+        ecs_set(world, cloth, Position, {0, 0.4f, -2});
+        ecs_set(world, cloth, Cloth, {.columns = 14, .rows = 12,
+            .width = 0.60f + i * 0.001f, .height = 0.8f});
+        ecs_set(world, cloth, Rgb, {200, 60, 20});
+    }
+    const float heights[] = {0.4f, 0.75f, 1.5f, 3, 0.4f};
+    for (int i = 0; i < 5; i ++) {
+        ecs_set(world, camera, Camera, {.ortho = true, .ortho_height = heights[i],
+            .near_ = 0.1f, .far_ = 100});
+        frames(world, 2);
+        box_render_cull_stats_t stats;
+        test_bool(box_render_gpu_cull_stats(world, view, &stats), true);
+        test_int(stats.visible, 24);
+        test_int(stats.levels[i % 4], 24);
+        test_int(stats.indices, 24 * level_indices(world, cloth, i % 4));
+    }
+    ecs_fini(world);
+}

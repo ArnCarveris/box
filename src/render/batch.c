@@ -1807,6 +1807,11 @@ void box_draws_send(
         d->textures ? d->textures->bind_serial : 0 };
     ecs_os_memcpy_n(globals, d->origin, double, 3);
     d->record_globals = box_hash_bytes(BOX_HASH_SEED, globals, ECS_SIZEOF(globals));
+    ecs_map_iter_t costs = ecs_map_iter(&d->lod_indices);
+    while (ecs_map_next(&costs)) {
+        ecs_map_value(&costs) = 0;
+    }
+
     for (i = 0; i < count; i ++) {
         box_draw_batch_t *b = box_draws_batch(d, i);
         if (b->alive && !ecs_vec_count(&b->entities)) {
@@ -1818,6 +1823,10 @@ void box_draws_send(
         }
 
         d->stats.batches ++;
+        if (!levels && views && ecs_vec_count(&b->entities) < BOX_LOD_BATCH_MIN) {
+            box_draws_lod_collect(d, cache, b);
+        }
+
         materials |= b->key.dynamic_material;
         if (b->key.dynamic_transform || b->key.dynamic_material || b->key.mover) {
             d->stats.dynamic += ecs_vec_count(&b->entities);
