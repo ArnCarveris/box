@@ -165,6 +165,124 @@ fn cs_stack4(@builtin(global_invocation_id) gid: vec3u) {
     data[base] = pack4x8unorm(normalized_weights(weights, empty));
 }
 
+fn block_total(m: mat4x4f) -> f32 {
+    var sum = weight_sum(m[0]);
+    sum += m[1].x;
+    sum += m[1].y;
+    sum += m[1].z;
+    sum += m[1].w;
+    sum += m[2].x;
+    sum += m[2].y;
+    sum += m[2].z;
+    sum += m[2].w;
+    sum += m[3].x;
+    sum += m[3].y;
+    sum += m[3].z;
+    sum += m[3].w;
+    return sum;
+}
+
+fn block_divide(m: mat4x4f, divisor: f32) -> mat4x4f {
+    return mat4x4f(m[0] / divisor, m[1] / divisor, m[2] / divisor, m[3] / divisor);
+}
+
+fn block_normalize(m: mat4x4f, fallback: mat4x4f) -> mat4x4f {
+    let sum = block_total(m);
+    if (sum > 1e-6) {
+        return block_divide(m, sum);
+    }
+    return fallback;
+}
+
+fn block_blend(m: mat4x4f, slice: u32, blend: u32, value: f32) -> mat4x4f {
+    var v = m;
+    var op = blend;
+    if (blend == 0u) {
+        v *= 1.0 - value;
+        op = BLEND_ADD;
+    }
+    let i = slice % 4u;
+    switch slice / 4u {
+        case 0u: { v[0] = blend_weights(v[0], i, op, value); }
+        case 1u: { v[1] = blend_weights(v[1], i, op, value); }
+        case 2u: { v[2] = blend_weights(v[2], i, op, value); }
+        default: { v[3] = blend_weights(v[3], i, op, value); }
+    }
+    return v;
+}
+
+fn block_keep(column: vec4f, mask: u32) -> vec4f {
+    let kept = (vec4u(mask) & vec4u(1u, 2u, 4u, 8u)) != vec4u(0u);
+    return select(vec4f(0.0), column, kept);
+}
+
+fn block_composite(below: mat4x4f, overlay: mat4x4f, op: u32, coverage: f32) -> mat4x4f {
+    let total = block_total(overlay);
+    let a = block_divide(overlay, max(1.0, total));
+    let mode = (op >> 16u) & 15u;
+    if (mode == AREA_ADD) {
+        return below + coverage * a;
+    }
+    if (mode == AREA_MULTIPLY) {
+        let v = coverage * a;
+        return mat4x4f(below[0] * (vec4f(1.0) - v[0]), below[1] * (vec4f(1.0) - v[1]),
+            below[2] * (vec4f(1.0) - v[2]), below[3] * (vec4f(1.0) - v[3]));
+    }
+    let area = (op >> 24u) & 15u;
+    let mask = r.keep[area / 2u][2u * (area % 2u)];
+    let kept = mat4x4f(block_keep(below[0], mask), block_keep(below[1], mask >> 4u),
+        block_keep(below[2], mask >> 8u), block_keep(below[3], mask >> 12u));
+    let gap = max(0.0, 1.0 - total);
+    let result = (1.0 - coverage) * below + coverage * (a + gap * kept);
+    return block_blend(result, (op >> 8u) & 255u, BLEND_ADD,
+        coverage * gap * block_total(below - kept));
+}
+
+@compute @workgroup_size(8, 8)
+fn cs_stack16(@builtin(global_invocation_id) gid: vec3u) {
+    let j = r.job;
+    if (any(gid.xy >= j.geo.xx)) { return; }
+    let base = address(j, gid.xy);
+    let n = words(j);
+    let fallback = block_blend(mat4x4f(), j.run.w, BLEND_ADD, 1.0);
+    var weights = mat4x4f();
+    var overlay = mat4x4f();
+    if (j.run.z != 0u) {
+        weights[0] = unpack4x8unorm(data[base]);
+        weights[1] = unpack4x8unorm(data[base + 1u]);
+        if (n > 2u) { weights[2] = unpack4x8unorm(data[base + 2u]); }
+        if (n > 3u) { weights[3] = unpack4x8unorm(data[base + 3u]); }
+    }
+    var prev = 255u;
+    var texel = vec4f(0.0);
+    for (var k = 0u; k < j.run.y; k++) {
+        let op = r.ops[k / 4u][k % 4u];
+        let input = op & 255u;
+        let slice = (op >> 8u) & 255u;
+        let blend = (op >> 16u) & 15u;
+        let kind = (op >> 20u) & 3u;
+        if (input / 4u != prev) {
+            prev = input / 4u;
+            texel = rule_texel(prev, vec2i(gid.xy));
+        }
+        let value = saturate(texel[input % 4u]);
+        if (kind == OP_COMPOSITE) {
+            let below = block_normalize(weights, fallback);
+            weights = block_normalize(block_composite(below, overlay, op, value), fallback);
+            overlay = mat4x4f();
+        } else if (kind == OP_AREA_LAYER) {
+            overlay = block_blend(overlay, slice, blend, value);
+        } else {
+            weights = block_blend(weights, slice, blend, value);
+        }
+    }
+    let packed = block_normalize(weights, f32(j.run.x) * fallback);
+    data[base] = pack4x8unorm(packed[0]);
+    data[base + 1u] = pack4x8unorm(packed[1]);
+    if (n > 2u) { data[base + 2u] = pack4x8unorm(packed[2]); }
+    if (n > 3u) { data[base + 3u] = pack4x8unorm(packed[3]); }
+}
+
 var<workgroup> mix_weights: array<vec4f, 1024>;
 
 fn stack_index(base: u32, word: u32) -> u32 {

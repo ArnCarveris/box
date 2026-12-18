@@ -36,11 +36,12 @@ static bool box_gpu_resolve_ready(box_gpu_t *gpu, box_gpu_terrain_resolve_t *r)
         { .layout = r->cells_pipeline_layout, .entry = "cs_pins" },
         { .layout = r->cells_pipeline_layout, .entry = "cs_palette" },
         { .layout = r->cells_pipeline_layout, .entry = "cs_weights" },
-        { .layout = r->stack_pipeline_layout, .entry = "cs_stack4" }
+        { .layout = r->stack_pipeline_layout, .entry = "cs_stack4" },
+        { .layout = r->stack_pipeline_layout, .entry = "cs_stack16" }
     };
 
     return box_gpu_compute_set_update(gpu, &r->pipelines, BOX_RENDER_SHADER_TERRAIN_RESOLVE,
-        set, 5);
+        set, 6);
 }
 
 static uint32_t box_gpu_resolve_upload(box_gpu_t *gpu, box_gpu_terrain_resolve_t *r,
@@ -135,9 +136,8 @@ static void box_gpu_resolve_record(box_gpu_t *gpu, box_gpu_terrain_resolve_t *r,
         .format = WGPUTextureFormat_RGBA8Unorm });
     WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, box_gpu_frame_encoder(gpu),
         NULL, "terrain stack");
-    bool compact = st->materials <= 4;
-    box_gpu_compute_bind_pipeline(pass, box_gpu_compute_set_pipeline(&r->pipelines,
-        compact ? 4 : 0));
+    int32_t pipeline = st->materials <= 4 ? 4 : st->materials <= 16 ? 5 : 0;
+    box_gpu_compute_bind_pipeline(pass, box_gpu_compute_set_pipeline(&r->pipelines, pipeline));
     for (uint32_t p = 0; p < st->passes; p ++) {
         box_gpu_resolve_params_t params = { .job = *job };
         params.job.run[0] = p + 1u == st->passes;
@@ -167,7 +167,7 @@ static void box_gpu_resolve_record(box_gpu_t *gpu, box_gpu_terrain_resolve_t *r,
             .layout = r->stack_layout, .entryCount = BOX_GPU_RESOLVE_STACK_BINDINGS,
             .entries = bindings });
         box_gpu_compute_bind_group(pass, 0, group, 1, &offset);
-        uint32_t height = compact ? 8u : 4u;
+        uint32_t height = pipeline ? 8u : 4u;
         box_gpu_compute_dispatch(pass, (lv->texels + 7u) / 8u,
             (lv->texels + height - 1u) / height, 1);
         wgpuBindGroupRelease(group);
