@@ -289,45 +289,7 @@ char* box_texture_area_pack(
         }
     }
 
-    if (tapered) {
-        int32_t first = 0, last = n;
-        if (area) {
-            first = n;
-            last = 0;
-            for (i = 0; i < n; i ++) {
-                double dx = fmax(rect[0] - fmax(points[i][0], points[i + 1][0]),
-                    fmin(points[i][0], points[i + 1][0]) - rect[2]);
-                double dz = fmax(rect[1] - fmax(points[i][1], points[i + 1][1]),
-                    fmin(points[i][1], points[i + 1][1]) - rect[3]);
-                if (dx <= reach && dz <= reach) {
-                    first = i < first ? i : first;
-                    last = i + 1;
-                }
-            }
-
-            if (first >= last) {
-                *count = written;
-                goto done;
-            }
-        }
-
-        if (last - first + 1 > max - written) {
-            result = flecs_asprintf("too many tapered path points (%d)", last - first + 1);
-            goto done;
-        }
-
-        out[3] = 1;
-        for (i = first; i <= last; i ++) {
-            float v[4] = { (float)(points[i][0] - ox), (float)(points[i][1] - oz),
-                scales[i], 0 };
-            ecs_os_memcpy(&out[written * 4], v, ECS_SIZEOF(v));
-            written ++;
-        }
-
-        *count = written;
-        goto done;
-    }
-
+    int32_t last = -1;
     for (i = 0; i < n; i ++) {
         double s[4];
         box_texture_area_segment(d, points, i, s);
@@ -339,15 +301,31 @@ char* box_texture_area_pack(
             continue;
         }
 
-        if (written >= max) {
-            result = flecs_asprintf("has more than %d segments within range of a window",
-                max - 2);
+        bool start = tapered && last != i;
+        if (written + start >= max) {
+            result = flecs_asprintf("has more than %d %s within range of a window",
+                max - 2, tapered ? "tapered path points" : "segments");
             goto done;
         }
 
-        float v[4] = { (float)(s[0] - ox), (float)(s[1] - oz), (float)(s[2] - ox),
-            (float)(s[3] - oz) };
-        ecs_os_memcpy(&out[written * 4], v, 4 * ECS_SIZEOF(float));
+        if (tapered) {
+            out[3] = 1;
+            if (start) {
+                float a[4] = { (float)(s[0] - ox), (float)(s[1] - oz), scales[i],
+                    written > 2 ? 1.0f : 0.0f };
+                ecs_os_memcpy(&out[written * 4], a, ECS_SIZEOF(a));
+                written ++;
+            }
+
+            last = i + 1;
+            float b[4] = { (float)(s[2] - ox), (float)(s[3] - oz), scales[last], 0 };
+            ecs_os_memcpy(&out[written * 4], b, ECS_SIZEOF(b));
+        } else {
+            float v[4] = { (float)(s[0] - ox), (float)(s[1] - oz), (float)(s[2] - ox),
+                (float)(s[3] - oz) };
+            ecs_os_memcpy(&out[written * 4], v, ECS_SIZEOF(v));
+        }
+
         written ++;
     }
 

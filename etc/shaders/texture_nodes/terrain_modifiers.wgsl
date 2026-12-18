@@ -62,7 +62,7 @@ fn box_terrain_mods_distance(at: u32, count: u32, kind: u32, shape: vec4f, half:
             let ab = b.xy - a.xy;
             let t = clamp(dot(pos - a.xy, ab) / max(dot(ab, ab), 1e-12), 0.0, 1.0);
             let dist = length(pos - a.xy - t * ab);
-            if (dist < d) {
+            if (b.w == 0.0 && dist < d) {
                 d = dist;
                 scale = mix(a.z, b.z, t);
             }

@@ -988,3 +988,35 @@ void TerrainModifier_uniform_section_window(void) {
     ecs_vec_fini_t(NULL, &path.points, vec2);
     ecs_fini(world);
 }
+
+void TerrainModifier_disjoint_section_windows(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    TexAreaDistance path = {.kind = ShapePolyline, .width = 2, .range = 1};
+    const vec2 points[] = {{-1, 0}, {-10, 0}, {-10, 10}, {10, 10}, {10, 1}, {1, 1}};
+    for (int32_t i = 0; i < 6; i ++) {
+        float *p = *ecs_vec_append_t(NULL, &path.points, vec2);
+        ecs_os_memcpy(p, points[i], ECS_SIZEOF(vec2));
+        *ecs_vec_append_t(NULL, &path.scales, float) = (float)(i + 1) / 8;
+    }
+    uint32_t packed[24] = {0};
+    double window[4] = {-1, -1, 1, 1};
+    int32_t count = 0;
+    test_assert(!box_texture_area_pack(&path, NULL, window, 6, packed, &count));
+    test_int(count, 6);
+    test_int(packed[3], 1);
+    float ends[16];
+    ecs_os_memcpy(ends, packed + 8, ECS_SIZEOF(ends));
+    test_flt(ends[0], -1);
+    test_flt(ends[4], -10);
+    test_flt(ends[6], 0.25);
+    test_flt(ends[7], 0);
+    test_flt(ends[8], 10);
+    test_flt(ends[10], 0.625);
+    test_flt(ends[11], 1);
+    test_flt(ends[12], 1);
+    test_flt(ends[15], 0);
+    ecs_vec_fini_t(NULL, &path.scales, float);
+    ecs_vec_fini_t(NULL, &path.points, vec2);
+    ecs_fini(world);
+}

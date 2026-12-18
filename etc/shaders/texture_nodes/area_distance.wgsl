@@ -75,7 +75,7 @@ fn box_tex_area_distance(p: array<vec4u, 4>, i: array<vec4f, 4>, coords: vec4f) 
             let ab = b.xy - a.xy;
             let t = clamp(dot(pos - a.xy, ab) / max(dot(ab, ab), 1e-12), 0.0, 1.0);
             let dist = length(pos - a.xy - t * ab);
-            if (dist < d) {
+            if (b.w == 0.0 && dist < d) {
                 d = dist;
                 scale = mix(a.z, b.z, t);
             }
