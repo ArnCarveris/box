@@ -9,6 +9,7 @@
 
 #include "texture.h"
 #include "../render/render.h"
+#include "../graph/hash.h"
 #include <math.h>
 
 /** Most nodes of a graph */
@@ -1212,7 +1213,7 @@ static box_texture_graph_t* box_texture_graph_compile(
             ECS_SIZEOF(int32_t));
     }
 
-    result->param_hash = box_hash_bytes(BOX_HASH_SEED, result->params, result->param_size);
+    result->param_hash = box_graph_hash(BOX_HASH_SEED, result->params, (size_t)result->param_size);
 
     return result;
 }
