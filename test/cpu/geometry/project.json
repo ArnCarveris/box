@@ -376,6 +376,7 @@
                     "lod_independent",
                     "regions",
                     "prism",
+                    "prism_flat_edges",
                     "inherited_edit",
                     "script_authoring",
                     "attachment_chain",

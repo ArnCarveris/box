@@ -56,6 +56,8 @@ static void box_surface_grid(
     }
 }
 
+#include "prism_grid.inl"
+
 static void box_surface_key(box_shape_key_t *key, int segments, int rings,
     bool hollow, bool start, bool end)
 {
@@ -364,5 +366,5 @@ void box_geometry_surfaces_init(
         .key = box_shell_key_of, .generate = box_surface_grid, .surface = box_torus_shell_data,
         .ctx = (void*)(intptr_t)1, .lod = true});
     box_shape_register(world, &(box_shape_desc_t){.component = ecs_id(BeveledPrism),
-        .key = box_prism_key, .generate = box_surface_grid, .surface = box_prism_data});
+        .key = box_prism_key, .generate = box_prism_grid, .surface = box_prism_data});
 }
