@@ -154,20 +154,18 @@ fn box_terrain_mods_hash(seed: u32, c: vec3i) -> u32 {
         bitcast<u32>(c.y) ^ box_texgraph_hash(bitcast<u32>(c.z) ^ box_texgraph_hash(0u)))));
 }
 
-fn box_terrain_mods_gradient(seed: u32, p: vec3f, shift: vec2i) -> f32 {
+fn box_terrain_mods_gradient(seed: u32, p: vec2f, shift: vec2i) -> f32 {
     let b = floor(p);
-    let i = vec3i(b);
+    let i = vec2i(b);
     let f = p - b;
     let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-    var v: array<f32, 8>;
-    for (var c = 0; c < 8; c ++) {
-        let o = vec3i(c & 1, (c >> 1) & 1, (c >> 2) & 1);
-        let h = box_terrain_mods_hash(seed, i + o + vec3i(shift, 0));
-        v[c] = box_terrain_mods_grad(h, vec4f(f - vec3f(o), 0.0));
+    var v: array<f32, 4>;
+    for (var c = 0; c < 4; c ++) {
+        let o = vec2i(c & 1, c >> 1);
+        let h = box_terrain_mods_hash(seed, vec3i(i + o + shift, 0));
+        v[c] = box_terrain_mods_grad(h, vec4f(f - vec2f(o), 0.0, 0.0));
     }
-    let y0 = mix(mix(v[0], v[1], u.x), mix(v[2], v[3], u.x), u.y);
-    let y1 = mix(mix(v[4], v[5], u.x), mix(v[6], v[7], u.x), u.y);
-    return mix(y0, y1, u.z);
+    return mix(mix(v[0], v[1], u.x), mix(v[2], v[3], u.x), u.y);
 }
 
 fn box_terrain_mods_noise(at: u32, seed: u32, frequency: f32, pos: vec2f) -> f32 {
@@ -178,7 +176,7 @@ fn box_terrain_mods_noise(at: u32, seed: u32, frequency: f32, pos: vec2f) -> f32
     var sum = 0.0;
     for (var o = 0u; o < 2u; o ++) {
         let w = box_texgraph_params[at + o];
-        let q = vec3f(pos * f + bitcast<vec2f>(w.zw), 0.0);
+        let q = pos * f + bitcast<vec2f>(w.zw);
         let s = box_texgraph_hash(hashed ^ box_texgraph_hash(o + 0x68e31da4u));
         sum += amp * clamp(box_terrain_mods_gradient(s, q, bitcast<vec2i>(w.xy)), -1.0, 1.0);
         norm += amp;
