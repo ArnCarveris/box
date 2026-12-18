@@ -423,6 +423,7 @@ static void box_gpu_profile_timing(
 
     t->incomplete |= s->overflow || count != s->passes;
     t->passes = count;
+    t->begin_ms = count ? (double)first * period : 0;
     t->span_ms = last > first ? (double)(last - first) * period : 0;
 }
 

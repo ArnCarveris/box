@@ -677,6 +677,7 @@ typedef struct box_render_gpu_timing_t {
     box_terrain_work_t terrain;
     bool incomplete;
     int64_t frame;          /**< Frame the packet was extracted in, box_render_packet_t.frame */
+    double begin_ms;
     double busy_ms;         /**< Milliseconds the GPU worked on the passes of the packet */
     double span_ms;         /**< Milliseconds from the start of the first pass to the end of the
                              *   last, busy_ms plus the time the GPU idled between them */

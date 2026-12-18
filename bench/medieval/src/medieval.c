@@ -17,7 +17,7 @@ static const char *names[] = {
 };
 
 typedef struct {
-    int phase;
+    int phase, timing_age;
     double wall, main, render, wait;
     int pending, over_budget, query_pending;
     int64_t bytes, query_bytes;
@@ -69,7 +69,7 @@ static void report(int count) {
         invalid = true;
     }
     if (trace) {
-        fprintf(trace, "frame,phase,wall,main,render,wait,gpu,span,passes,pending,over_budget,bytes,terrain_ms,record_ms,edits,resolves,levels,cells,samples,lanes,dispatches,pages,queued,readbacks,scratch,render_left,gpu_left,generation,requests,superseded,cpu_pending,oldest,oldest_submit,latest_submit,modifiers_ms,biome_ms,tiles_ms,query_ms,cached,height_bytes,query_pending,query_bytes,labels\n");
+        fprintf(trace, "frame,phase,wall,main,render,wait,gpu,span,passes,pending,over_budget,bytes,terrain_ms,record_ms,edits,resolves,levels,cells,samples,lanes,dispatches,pages,queued,readbacks,scratch,render_left,gpu_left,generation,requests,superseded,cpu_pending,oldest,oldest_submit,latest_submit,modifiers_ms,biome_ms,tiles_ms,query_ms,cached,height_bytes,query_pending,query_bytes,gpu_gap,timing_age,labels\n");
     }
     int counts[Phases] = {0};
     for (int i = 0; i < count; i ++) {
@@ -92,10 +92,15 @@ static void report(int count) {
                 w->main_ms, w->record_ms, w->edits, w->tiles, w->levels, w->cells, w->samples,
                 w->lanes, w->dispatches, w->pages, w->pending, w->readbacks, w->peak_words * 4,
                 w->render_left, w->gpu_left);
-            fprintf(trace, "%d,%d,%d,%d,%d,%d,%d,%.6f,%.6f,%.6f,%.6f,%d,%d,%d,%lld,\"",
+            fprintf(trace, "%d,%d,%d,%d,%d,%d,%d,%.6f,%.6f,%.6f,%.6f,%d,%d,%d,%lld,",
                 w->generation, w->requests, w->superseded, w->cpu_pending, w->oldest,
                 w->oldest_submit, w->latest_submit, w->modifiers_ms, w->biome_ms, w->tiles_ms,
                 w->query_ms, w->cached, w->uploads, s->query_pending, (long long)s->query_bytes);
+            const box_render_gpu_timing_t *prev = i ? &samples[i - 1].gpu : NULL;
+            if (prev && prev->passes && !prev->incomplete && prev->frame == i - 1) {
+                fprintf(trace, "%.6f", g->begin_ms - prev->begin_ms - prev->span_ms);
+            }
+            fprintf(trace, ",%d,\"", s->timing_age);
             for (int j = 0; j < g->labels; j ++) {
                 fprintf(trace, "%s=%.6f|", g->label[j], g->label_ms[j]);
             }
@@ -163,6 +168,7 @@ static void measure(ecs_iter_t *it) {
     for (int i = 0; i < n; i ++) {
         if (timing[i].frame >= 0 && timing[i].frame < Capacity) {
             samples[timing[i].frame].gpu = timing[i];
+            samples[timing[i].frame].timing_age = frame - (int)timing[i].frame;
             if (timing[i].frame > last_packet) {
                 last_packet = timing[i].frame;
                 const box_terrain_work_t *w = &timing[i].terrain;
