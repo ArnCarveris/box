@@ -1189,7 +1189,8 @@
             {
                 "id": "CullOrder",
                 "testcases": [
-                    "equal_depth_ties_render_identically"
+                    "equal_depth_ties_render_identically",
+                    "merge_changed_batches"
                 ]
             },
             {

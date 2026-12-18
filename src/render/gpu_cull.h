@@ -15,6 +15,8 @@
 
 #ifdef BOX_RENDER_WGPU
 
+struct box_gpu_batch_t;
+
 /** Levels of a depth pyramid at most, enough for a 16384 pixel axis */
 #define BOX_GPU_HIZ_LEVELS (15)
 
@@ -799,9 +801,7 @@ typedef struct box_gpu_cull_t {
     ecs_vec_t batch_order;          /**< box_gpu_cull_sort_t, every batch drawn whole and every
                                      *   run of the packet in the order of their draws, sorted
                                      *   once per packet (box_gpu_cull_order) */
-    ecs_vec_t batch_keys;           /**< box_gpu_cull_sort_t, the keys batch_order was sorted
-                                     *   from in packet order, which a packet with the same keys
-                                     *   keeps the order of */
+    ecs_vec_t batch_keys;
     int64_t batch_order_mark;       /**< Resolve of the batches batch_order is sorted for
                                      *   (box_gpu_batches_t.mark), -1 for none */
     ecs_vec_t frustums;             /**< Frustums of the view being added */
@@ -1649,6 +1649,12 @@ typedef bool (*box_gpu_draw_resolve_t)(
     const box_render_batch_t *b,
     void *ctx,
     box_gpu_draw_bind_t *out);
+
+void box_gpu_cull_sort_merge(
+    ecs_vec_t *sorted,
+    box_gpu_cull_sort_t *keys,
+    int32_t batches,
+    int32_t count);
 
 /** Check whether the draws of a batch in a frustum with a history are dormant: it is poolable,
  * and the newest read back did not see it drawn, or for one that slept briefly before it woke
