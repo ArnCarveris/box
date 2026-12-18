@@ -2,8 +2,15 @@ typedef struct pcg_port_t {
     ecs_entity_t e;
     ecs_entity_t host;
     pcg_pose_t pose;
+    uint32_t order;
     bool used, dirty, check;
 } pcg_port_t;
+
+static int pcg_port_order(const void *a, const void *b)
+{
+    const pcg_port_t *x = a, *y = b;
+    return (x->order > y->order) - (x->order < y->order);
+}
 
 static ecs_entity_t pcg_port_host(const ecs_world_t *w, ecs_entity_t e)
 {
@@ -111,6 +118,7 @@ static void pcg_link(
         pcg_bounds(w, changes, &bounds, link->avoid[i]);
     }
     const pcg_socket_t *v = ecs_vec_first(sockets);
+    bool reorder = false;
     for (int i = 0; i < ecs_vec_count(sockets); i++) {
         ecs_entity_t e = v[i].entity;
         uint64_t key = box_pcg_hash(rule, root, e);
@@ -133,10 +141,19 @@ static void pcg_link(
         if (check) {
             *ecs_map_ensure(&changes->renewed, e) |= PcgRenewLink;
         }
-        *ecs_map_ensure(&changes->next_port_indices, key) = (uint64_t)(first + n + 1);
-        ecs_map_insert(&indices, e, n);
         ecs_entity_t host = moved ? pcg_port_host(w, e) : cached->host;
-        ports[n++] = (pcg_port_t){ e, host, p, false, moved, check };
+        uint32_t order = cached && cached->e == e ? (uint32_t)*prev - 1 :
+            (uint32_t)ecs_vec_count(&changes->ports) + (uint32_t)i;
+        reorder |= n && ports[n - 1].order > order;
+        ports[n++] = (pcg_port_t){ e, host, p, order, false, moved, check };
+    }
+    if (reorder) {
+        qsort(ports, n, sizeof(pcg_port_t), pcg_port_order);
+    }
+    for (int i = 0; i < n; i++) {
+        uint64_t key = box_pcg_hash(rule, root, ports[i].e);
+        *ecs_map_ensure(&changes->next_port_indices, key) = (uint64_t)(first + i + 1);
+        ecs_map_insert(&indices, ports[i].e, i);
     }
     ecs_vec_set_count_t(NULL, &changes->next_ports, pcg_port_t, first + n);
     const pcg_connection_t *old = ecs_vec_first(&changes->links);
@@ -149,9 +166,8 @@ static void pcg_link(
         const ecs_map_val_t *b = ecs_map_get(&indices, pair->b);
         if (a && b && !ports[*a].dirty && !ports[*b].dirty) {
             int i = (int)*a, j = (int)*b;
-            *ecs_vec_append_t(NULL, &pairs, pcg_pair_t) = i < j ?
-                (pcg_pair_t){ i, j, pair->length, k } :
-                (pcg_pair_t){ j, i, pair->length, -1 };
+            *ecs_vec_append_t(NULL, &pairs, pcg_pair_t) =
+                (pcg_pair_t){ i, j, pair->length, k };
         }
     }
     ecs_map_fini(&indices);

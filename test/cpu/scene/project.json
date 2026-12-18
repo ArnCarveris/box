@@ -76,6 +76,7 @@
                     "link_clearance",
                     "link_pairing",
                     "link_lost_claim",
+                    "link_keeps_owner",
                     "harvest_square_link",
                     "planting_overlap",
                     "vegetation_impostors",

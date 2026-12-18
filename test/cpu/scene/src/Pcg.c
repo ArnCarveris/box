@@ -2538,3 +2538,34 @@ void Pcg_link_lost_claim(void) {
     test_int(ecs_count_id(world, cable), 1);
     ecs_fini(world);
 }
+
+void Pcg_link_keeps_owner(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, "keep_owner",
+        "using box.world\nusing box.transform\n"
+        "Port {}\ntemplate Cable : pcg.Span {}\n"
+        "pcg.Rule Lines { pcg.Link: {kind: Port, facing: 0.8, emit: Cable} }\n"
+        "area { pcg.Area: {rule: Lines}\n"
+        " a { Position: {}; Rotation: {}; pcg.SocketFrame: {kind: Port} }\n"
+        " b { Position: {0, 0, 2}; Rotation: {0, 3.14159265, 0}; pcg.SocketFrame: {kind: Port} }\n"
+        "}\n", NULL), 0);
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+    ecs_entity_t cable = ecs_lookup(world, "Cable");
+    test_int(ecs_count_id(world, cable), 1);
+    ecs_iter_t it = ecs_each_id(world, cable);
+    test_assert(ecs_each_next(&it));
+    ecs_entity_t line = it.entities[0];
+    ecs_iter_fini(&it);
+    ecs_entity_t owner = ecs_get_parent(world, line);
+    int32_t seed = ((const PcgSpan*)ecs_get_id(world, line, cable))->seed;
+    ecs_add_id(world, owner, ecs_new(world));
+    ecs_modified(world, owner, Position);
+    ecs_progress(world, 0);
+    test_int(ecs_count_id(world, cable), 1);
+    test_assert(ecs_is_alive(world, line));
+    test_uint(ecs_get_parent(world, line), owner);
+    test_int(((const PcgSpan*)ecs_get_id(world, line, cable))->seed, seed);
+    ecs_fini(world);
+}
