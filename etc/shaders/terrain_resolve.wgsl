@@ -78,6 +78,93 @@ fn material(w: Window, lane: u32) -> u32 {
     return (word >> (8u * (lane % 4u))) & 255u;
 }
 
+fn weight_sum(v: vec4f) -> f32 {
+    return v.x + v.y + v.z + v.w;
+}
+
+fn normalized_weights(v: vec4f, fallback: vec4f) -> vec4f {
+    let sum = weight_sum(v);
+    if (sum > 1e-6) {
+        return v / sum;
+    }
+    return fallback;
+}
+
+fn blend_weights(v: vec4f, slice: u32, blend: u32, value: f32) -> vec4f {
+    var result = v;
+    if (blend == BLEND_ADD) {
+        result[slice] += value;
+    } else if (blend == BLEND_MULTIPLY) {
+        result[slice] *= value;
+    } else if (blend == BLEND_MAX) {
+        result[slice] = max(v[slice], value);
+    } else {
+        result *= 1.0 - value;
+        result[slice] += value;
+    }
+    return result;
+}
+
+fn composite_weights(below: vec4f, overlay: vec4f, op: u32, coverage: f32) -> vec4f {
+    let sum = weight_sum(overlay);
+    let a = overlay / max(1.0, sum);
+    let mode = (op >> 16u) & 15u;
+    if (mode == AREA_ADD) {
+        return below + coverage * a;
+    }
+    if (mode == AREA_MULTIPLY) {
+        return below * (vec4f(1.0) - coverage * a);
+    }
+    let area = (op >> 24u) & 15u;
+    let keep = r.keep[area / 2u][2u * (area % 2u)];
+    let kept = (vec4u(keep) & vec4u(1u, 2u, 4u, 8u)) != vec4u(0u);
+    let gap = max(0.0, 1.0 - sum);
+    let rest = weight_sum(select(below, vec4f(0.0), kept));
+    var result = (1.0 - coverage) * below +
+        coverage * (a + select(vec4f(0.0), gap * below, kept));
+    result[(op >> 8u) & 255u] += coverage * gap * rest;
+    return result;
+}
+
+@compute @workgroup_size(8, 8)
+fn cs_stack4(@builtin(global_invocation_id) gid: vec3u) {
+    let j = r.job;
+    if (any(gid.xy >= j.geo.xx)) { return; }
+    let base = address(j, gid.xy);
+    var fallback = vec4f(0.0);
+    fallback[j.run.w] = 1.0;
+    var weights = vec4f(0.0);
+    var overlay = vec4f(0.0);
+    if (j.run.z != 0u) {
+        weights = unpack4x8unorm(data[base]);
+    }
+    var prev = 255u;
+    var texel = vec4f(0.0);
+    for (var k = 0u; k < j.run.y; k++) {
+        let op = r.ops[k / 4u][k % 4u];
+        let input = op & 255u;
+        let slice = (op >> 8u) & 255u;
+        let blend = (op >> 16u) & 15u;
+        let kind = (op >> 20u) & 3u;
+        if (input / 4u != prev) {
+            prev = input / 4u;
+            texel = rule_texel(prev, vec2i(gid.xy));
+        }
+        let value = saturate(texel[input % 4u]);
+        if (kind == OP_COMPOSITE) {
+            let below = normalized_weights(weights, fallback);
+            weights = normalized_weights(composite_weights(below, overlay, op, value), fallback);
+            overlay = vec4f(0.0);
+        } else if (kind == OP_AREA_LAYER) {
+            overlay = blend_weights(overlay, slice, blend, value);
+        } else {
+            weights = blend_weights(weights, slice, blend, value);
+        }
+    }
+    let empty = select(vec4f(0.0), fallback, j.run.x != 0u);
+    data[base] = pack4x8unorm(normalized_weights(weights, empty));
+}
+
 var<workgroup> mix_weights: array<f32, 4096>;
 
 fn index(base: u32, lane: u32) -> u32 {
