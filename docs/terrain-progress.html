@@ -299,104 +299,128 @@ details[open]{padding-bottom:1.25rem}
       <div>
         <p class="kicker">Progress report · <time datetime="2026-12-17">17 December 2026</time></p>
         <h1>Terrain editing at&nbsp;4K</h1>
-        <p class="lede">At 3840 × 2160, <strong>79.5% of frames</strong> stayed within 8.3 ms across nine replays. Every replay had misses. Moving cameras stayed within budget on <strong>87.0%</strong> of orbit and zoom frames.</p>
+        <p class="lede">At 3840 × 2160, <strong>73.4% of frames</strong> stayed within 8.3 ms across nine replays. Every replay had misses. Moving cameras stayed within budget on <strong>83.3%</strong> of orbit and zoom frames.</p>
       </div>
       <figure>
         <a class="shot" href="terrain-progress/life-1016.webp"><img src="terrain-progress/life-1016.webp" width="2048" height="1152" alt="Low, angled view of sunlit river bends beside the orange grove and soil patch."></a>
         <figcaption><span>River and grove · Near orbit in the lifecycle replay</span><span>Apple M6 · Frame 1,016</span></figcaption>
       </figure>
     </div>
-    <div class="summary" role="group" aria-label="Apple M4 Max diagnostic at revision e626116fa">
+    <div class="summary" role="group" aria-label="Apple M4 Max diagnostic at revision ca52ebf96">
       <dl><dt>≤ 8.3 ms</dt><dd>Per frame for wall, main CPU, render CPU and GPU</dd></dl>
-      <dl><dt>20.5%</dt><dd>Share of 12,229 measured frames over a limit</dd></dl>
-      <dl><dt>62.78 ms</dt><dd>Peak wall interval in the town’s far orbit</dd></dl>
-      <dl><dt>0 of 9</dt><dd>Replays within budget on Apple M4 Max at <code>e626116fa</code></dd></dl>
+      <dl><dt>26.6%</dt><dd>Share of 36,693 measured frames over a limit</dd></dl>
+      <dl><dt>81.10 ms</dt><dd>Peak wall interval · C · Town · far</dd></dl>
+      <dl><dt>0 of 9</dt><dd>Replays within budget on Apple M4 Max at <code>ca52ebf96</code></dd></dl>
     </div>
   </div>
 </header>
 
 <main class="wrap">
   <section id="latest">
-    <p class="kicker">Latest results · Apple M4 Max · e626116fa</p>
+    <p class="kicker">Latest results · Apple M4 Max · ca52ebf96</p>
     <h2>Wall time by replay</h2>
-    <p class="lede">The average frame took <strong>6.30 ms</strong>, down from 11.81 ms. The share below 8.3 ms rose from <strong>35.6% to 82.6%</strong>. Every replay still had at least one longer frame.</p>
+    <p class="lede">The average frame took <strong>6.70 ms</strong>, down from 11.81 ms. The share below 8.3 ms rose from <strong>35.6% to 77.4%</strong>. Every replay still had at least one longer frame.</p>
     <div class="measure" tabindex="0" role="region" aria-label="Wall time before and after">
       <table>
         <caption>Wall intervals in milliseconds. The share counts intervals strictly below 8.3 ms. The last row combines individual frames across replays.</caption>
         <thead><tr><th scope="col">Replay</th><th scope="col">Old avg</th><th scope="col">Old max</th><th scope="col">Old &lt;8.3</th><th scope="col">Current avg</th><th scope="col">Current max</th><th scope="col">Current &lt;8.3</th></tr></thead>
         <tbody>
-          <tr><th scope="row"><a href="#scene-terrain">A · River bend</a></th><td>11.63</td><td>109.93</td><td><b>1.1%</b></td><td>9.06</td><td>21.49</td><td><b>33.0%</b></td></tr>
-          <tr><th scope="row"><a href="#scene-city">B · City</a></th><td>9.18</td><td>1,055.57</td><td><b>52.8%</b></td><td>4.13</td><td>13.63</td><td><b>99.8%</b></td></tr>
-          <tr><th scope="row"><a href="#scene-town">C · Town</a></th><td>10.77</td><td>649.32</td><td><b>59.4%</b></td><td>7.99</td><td>62.78</td><td><b>66.9%</b></td></tr>
-          <tr><th scope="row"><a href="#scene-paths">D · Long path</a></th><td>10.95</td><td>1,067.93</td><td><b>32.4%</b></td><td>6.24</td><td>24.49</td><td><b>88.9%</b></td></tr>
-          <tr><th scope="row"><a href="#scene-life">Lifecycle</a></th><td>10.22</td><td>174.56</td><td><b>16.3%</b></td><td>6.11</td><td>30.15</td><td><b>95.5%</b></td></tr>
-          <tr><th scope="row"><a href="#scene-remote">Remote changes</a></th><td>6.51</td><td>23.97</td><td><b>97.4%</b></td><td>4.16</td><td>24.14</td><td><b>99.4%</b></td></tr>
-          <tr><th scope="row"><a href="#scene-geometry">Geometry</a></th><td>27.46</td><td>376.47</td><td><b>0.5%</b></td><td>7.06</td><td>24.38</td><td><b>74.4%</b></td></tr>
-          <tr><th scope="row"><a href="#scene-interactions">Interactions</a></th><td>11.43</td><td>284.68</td><td><b>30.6%</b></td><td>6.03</td><td>17.19</td><td><b>96.4%</b></td></tr>
-          <tr><th scope="row"><a href="#scene-plots">Plots</a></th><td>14.45</td><td>142.18</td><td><b>16.3%</b></td><td>6.77</td><td>25.23</td><td><b>61.0%</b></td></tr>
-          <tr><th scope="row">All frames</th><td>11.81</td><td>1,067.93</td><td><b>35.6%</b></td><td>6.30</td><td>62.78</td><td><b>82.6%</b></td></tr>
+          <tr><th scope="row"><a href="#scene-terrain">A · River bend</a></th><td>11.63</td><td>109.93</td><td><b>1.1%</b></td><td>9.11</td><td>27.39</td><td><b>36.3%</b></td></tr>
+          <tr><th scope="row"><a href="#scene-city">B · City</a></th><td>9.18</td><td>1,055.57</td><td><b>52.8%</b></td><td>4.99</td><td>15.19</td><td><b>99.6%</b></td></tr>
+          <tr><th scope="row"><a href="#scene-town">C · Town</a></th><td>10.77</td><td>649.32</td><td><b>59.4%</b></td><td>7.78</td><td>81.10</td><td><b>68.2%</b></td></tr>
+          <tr><th scope="row"><a href="#scene-paths">D · Long path</a></th><td>10.95</td><td>1,067.93</td><td><b>32.4%</b></td><td>6.93</td><td>19.86</td><td><b>77.6%</b></td></tr>
+          <tr><th scope="row"><a href="#scene-life">Lifecycle</a></th><td>10.22</td><td>174.56</td><td><b>16.3%</b></td><td>7.08</td><td>31.04</td><td><b>71.3%</b></td></tr>
+          <tr><th scope="row"><a href="#scene-remote">Remote changes</a></th><td>6.51</td><td>23.97</td><td><b>97.4%</b></td><td>4.97</td><td>14.82</td><td><b>98.5%</b></td></tr>
+          <tr><th scope="row"><a href="#scene-geometry">Geometry</a></th><td>27.46</td><td>376.47</td><td><b>0.5%</b></td><td>6.53</td><td>23.82</td><td><b>82.6%</b></td></tr>
+          <tr><th scope="row"><a href="#scene-interactions">Interactions</a></th><td>11.43</td><td>284.68</td><td><b>30.6%</b></td><td>6.47</td><td>25.99</td><td><b>82.3%</b></td></tr>
+          <tr><th scope="row"><a href="#scene-plots">Plots</a></th><td>14.45</td><td>142.18</td><td><b>16.3%</b></td><td>6.23</td><td>42.43</td><td><b>77.6%</b></td></tr>
+          <tr><th scope="row">All frames</th><td>11.81</td><td>1,067.93</td><td><b>35.6%</b></td><td>6.70</td><td>81.10</td><td><b>77.4%</b></td></tr>
         </tbody>
       </table>
     </div>
     <p class="note">The <a href="../bench/medieval/results/first-nine.tar.xz">earliest full traces</a> on this machine include 12,288 frames at <code>139ebf9f4</code> and <code>fd5c54c52</code> (City, Remote changes and Interactions). Those builds already include the initial refactor. The replays use the same actions. The time to finish pending work varies.</p>
     <h3 class="space">Full 8.3 ms test</h3>
-    <p>The four measurements stayed within budget together on 79.5% of frames, up from 30.1% in the earliest traces. During the town’s wide orbit, GPU time averaged <strong>12.36 ms</strong>. In geometry, placing an object took up to <strong>24.37 ms</strong> on the main thread.</p>
-    <p class="note">One serial run per replay on Metal, with 600 warmup frames, normal quality and the editor active. This is a diagnostic snapshot. The acceptance test requires three runs and zero misses. Convergence time varies, so the earlier run at <a href="#timings">9e1f68427</a> has a different frame count. The <a href="../bench/medieval/results/e626116fa.tar.xz">raw traces and phase statistics</a> include all 12,229 measured frames.</p>
-    <p class="note">The prior counts below use the <a href="../bench/medieval/results/fcb815df6.tar.xz">sweep at fcb815df6</a>. Performance varied substantially between runs on this host. These comparisons show the observed frame times and include every spike.</p>
+    <p>The four measurements stayed within budget together on 73.4% of frames, up from 30.1% in the earliest traces. During the town’s wide orbit, GPU time averaged <strong>11.92 ms</strong>. In geometry, placing an object took up to <strong>23.80 ms</strong> on the main thread.</p>
+    <p class="note">Three serial runs per replay on Metal at 4K, with 600 warmup frames, normal quality and the editor active. Passing requires zero misses on every run. All 36,693 frames count, including convergence and spikes. The <a href="../bench/medieval/results/ca52ebf96.tar.xz">raw traces and phase statistics</a> contain results for each run.</p>
     <div class="measure" tabindex="0" role="region" aria-label="Latest replay results">
       <table>
-        <caption>Peaks in milliseconds. Each frame counts once if any of the four measurements exceeds 8.3 ms. The phase and frame below the wall peak identify the longest interval.</caption>
+        <caption>Peaks in milliseconds. Each frame counts once if any of the four measurements exceeds 8.3 ms. The phase, run and frame below the wall peak identify the longest interval.</caption>
         <thead><tr><th scope="col">Replay</th><th scope="col">Frames</th><th scope="col">Misses</th><th scope="col">Share</th><th scope="col">Wall peak</th><th scope="col">Main peak</th><th scope="col">Render peak</th><th scope="col">GPU peak</th></tr></thead>
         <tbody>
-          <tr><th scope="row"><a href="#scene-terrain">A · River bend</a></th><td>912</td><td>785<small>912 prior</small></td><td class="flag" style="--fraction:86.1%"><b>86.1%</b></td><td class="warn">21.49<small>River · 874</small></td><td>8.11</td><td>6.78</td><td class="warn">10.72</td></tr>
-          <tr><th scope="row"><a href="#scene-city">B · City</a></th><td>1,299</td><td>3<small>41 prior</small></td><td class="flag" style="--fraction:0.2%"><b>0.2%</b></td><td class="warn">13.63<small>Focused · 785</small></td><td>0.89</td><td>5.73</td><td>6.45</td></tr>
-          <tr><th scope="row"><a href="#scene-town">C · Town</a></th><td>1,606</td><td>637<small>547 prior</small></td><td class="flag" style="--fraction:39.7%"><b>39.7%</b></td><td class="warn">62.78<small>Far · 1146</small></td><td>7.21</td><td class="warn">14.38</td><td class="warn">23.83</td></tr>
-          <tr><th scope="row"><a href="#scene-paths">D · Long path</a></th><td>1,724</td><td>193<small>1,223 prior</small></td><td class="flag" style="--fraction:11.2%"><b>11.2%</b></td><td class="warn">24.49<small>Width · 1731</small></td><td class="warn">9.38</td><td>5.80</td><td class="warn">8.68</td></tr>
-          <tr><th scope="row"><a href="#scene-life">Lifecycle</a></th><td>2,448</td><td>110<small>104 prior</small></td><td class="flag" style="--fraction:4.5%"><b>4.5%</b></td><td class="warn">30.15<small>Place · 2784</small></td><td class="warn">30.14</td><td class="warn">11.32</td><td class="warn">8.51</td></tr>
-          <tr><th scope="row"><a href="#scene-remote">Remote changes</a></th><td>1,300</td><td>8<small>8 prior</small></td><td class="flag" style="--fraction:0.6%"><b>0.6%</b></td><td class="warn">24.14<small>Opacity · 1856</small></td><td>1.20</td><td>5.82</td><td>6.64</td></tr>
-          <tr><th scope="row"><a href="#scene-geometry">Geometry</a></th><td>980</td><td>270<small>279 prior</small></td><td class="flag" style="--fraction:27.6%"><b>27.6%</b></td><td class="warn">24.38<small>Place · 1356</small></td><td class="warn">24.37</td><td>5.92</td><td class="warn">10.23</td></tr>
-          <tr><th scope="row"><a href="#scene-interactions">Interactions</a></th><td>980</td><td>35<small>74 prior</small></td><td class="flag" style="--fraction:3.6%"><b>3.6%</b></td><td class="warn">17.19<small>Near · 784</small></td><td class="warn">14.18</td><td>3.47</td><td class="warn">9.09</td></tr>
-          <tr><th scope="row"><a href="#scene-plots">Plots</a></th><td>980</td><td>466<small>181 prior</small></td><td class="flag" style="--fraction:47.6%"><b>47.6%</b></td><td class="warn">25.23<small>Move · 1395</small></td><td class="warn">21.78</td><td>4.01</td><td class="warn">11.45</td></tr>
+          <tr><th scope="row"><a href="#scene-terrain">A · River bend</a></th><td>2,736</td><td>1,922</td><td class="flag" style="--fraction:70.2%"><b>70.2%</b></td><td class="warn">27.39<small>River · R1 #923</small></td><td>8.16</td><td class="warn">10.69</td><td class="warn">12.99</td></tr>
+          <tr><th scope="row"><a href="#scene-city">B · City</a></th><td>3,899</td><td>15</td><td class="flag" style="--fraction:0.4%"><b>0.4%</b></td><td class="warn">15.19<small>Near · R1 #964</small></td><td>0.97</td><td class="warn">11.44</td><td class="warn">8.57</td></tr>
+          <tr><th scope="row"><a href="#scene-town">C · Town</a></th><td>4,822</td><td>1,833</td><td class="flag" style="--fraction:38.0%"><b>38.0%</b></td><td class="warn">81.10<small>Far · R2 #1271</small></td><td class="warn">8.50</td><td class="warn">12.73</td><td class="warn">25.53</td></tr>
+          <tr><th scope="row"><a href="#scene-paths">D · Long path</a></th><td>5,172</td><td>1,382</td><td class="flag" style="--fraction:26.7%"><b>26.7%</b></td><td class="warn">19.86<small>Near · R3 #964</small></td><td class="warn">9.65</td><td class="warn">11.63</td><td class="warn">11.11</td></tr>
+          <tr><th scope="row"><a href="#scene-life">Lifecycle</a></th><td>7,345</td><td>2,470</td><td class="flag" style="--fraction:33.6%"><b>33.6%</b></td><td class="warn">31.04<small>Place · R1 #2816</small></td><td class="warn">31.02</td><td class="warn">11.64</td><td class="warn">13.28</td></tr>
+          <tr><th scope="row"><a href="#scene-remote">Remote changes</a></th><td>3,899</td><td>60</td><td class="flag" style="--fraction:1.5%"><b>1.5%</b></td><td class="warn">14.82<small>Near · R3 #964</small></td><td>1.17</td><td class="warn">10.40</td><td class="warn">9.04</td></tr>
+          <tr><th scope="row"><a href="#scene-geometry">Geometry</a></th><td>2,940</td><td>616</td><td class="flag" style="--fraction:21.0%"><b>21.0%</b></td><td class="warn">23.82<small>Place · R1 #1324</small></td><td class="warn">23.80</td><td>6.75</td><td class="warn">10.80</td></tr>
+          <tr><th scope="row"><a href="#scene-interactions">Interactions</a></th><td>2,940</td><td>593</td><td class="flag" style="--fraction:20.2%"><b>20.2%</b></td><td class="warn">25.99<small>Near · R3 #894</small></td><td class="warn">14.25</td><td>4.51</td><td class="warn">16.04</td></tr>
+          <tr><th scope="row"><a href="#scene-plots">Plots</a></th><td>2,940</td><td>867</td><td class="flag" style="--fraction:29.5%"><b>29.5%</b></td><td class="warn">42.43<small>Far · R1 #967</small></td><td class="warn">25.21</td><td class="warn">11.50</td><td class="warn">11.94</td></tr>
         </tbody>
       </table>
     </div>
+    <h3 class="space">Run to run variation</h3>
+    <p>The same build ran the nine replays in three orders. In Life, steady GPU time averaged 8.50 ms when tested last, 4.99 ms when tested first and 5.73 ms when tested fourth. This variation limits the conclusions we can draw from a single comparison. The <a href="../bench/medieval/results/e626116fa.tar.xz">previous single sweep</a> stayed within all four limits on 79.5% of frames.</p>
+    <div class="measure" tabindex="0" role="region" aria-label="Three trials on one build">
+      <table>
+        <caption>Wall mean and maximum in ms. The share is the percentage of frames within all four limits.</caption>
+        <thead><tr><th scope="col">Replay</th><th scope="col">R1 avg</th><th scope="col">R1 max</th><th scope="col">R1 share</th><th scope="col">R2 avg</th><th scope="col">R2 max</th><th scope="col">R2 share</th><th scope="col">R3 avg</th><th scope="col">R3 max</th><th scope="col">R3 share</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><a href="#scene-terrain">A · River bend</a></th><td>7.91</td><td>27.39</td><td><b>71.2%</b></td><td>10.66</td><td>20.36</td><td><b>0.0%</b></td><td>8.77</td><td>12.15</td><td><b>18.1%</b></td></tr>
+          <tr><th scope="row"><a href="#scene-city">B · City</a></th><td>5.85</td><td>15.19</td><td><b>99.4%</b></td><td>4.13</td><td>11.02</td><td><b>99.8%</b></td><td>4.99</td><td>11.44</td><td><b>99.7%</b></td></tr>
+          <tr><th scope="row"><a href="#scene-town">C · Town</a></th><td>7.11</td><td>36.85</td><td><b>72.4%</b></td><td>8.39</td><td>81.10</td><td><b>52.0%</b></td><td>7.85</td><td>33.99</td><td><b>61.5%</b></td></tr>
+          <tr><th scope="row"><a href="#scene-paths">D · Long path</a></th><td>7.18</td><td>17.76</td><td><b>70.1%</b></td><td>5.91</td><td>17.99</td><td><b>96.9%</b></td><td>7.69</td><td>19.86</td><td><b>52.8%</b></td></tr>
+          <tr><th scope="row"><a href="#scene-life">Lifecycle</a></th><td>8.80</td><td>31.04</td><td><b>16.2%</b></td><td>5.82</td><td>27.88</td><td><b>96.5%</b></td><td>6.62</td><td>28.30</td><td><b>86.4%</b></td></tr>
+          <tr><th scope="row"><a href="#scene-remote">Remote changes</a></th><td>6.41</td><td>11.71</td><td><b>96.1%</b></td><td>4.12</td><td>10.40</td><td><b>99.7%</b></td><td>4.37</td><td>14.82</td><td><b>99.6%</b></td></tr>
+          <tr><th scope="row"><a href="#scene-geometry">Geometry</a></th><td>6.41</td><td>23.82</td><td><b>83.5%</b></td><td>6.37</td><td>21.79</td><td><b>84.9%</b></td><td>6.81</td><td>21.48</td><td><b>68.8%</b></td></tr>
+          <tr><th scope="row"><a href="#scene-interactions">Interactions</a></th><td>5.98</td><td>15.73</td><td><b>95.7%</b></td><td>5.98</td><td>16.23</td><td><b>97.3%</b></td><td>7.46</td><td>25.99</td><td><b>46.4%</b></td></tr>
+          <tr><th scope="row"><a href="#scene-plots">Plots</a></th><td>6.43</td><td>42.43</td><td><b>61.1%</b></td><td>5.62</td><td>24.92</td><td><b>94.3%</b></td><td>6.63</td><td>42.03</td><td><b>56.1%</b></td></tr>
+          <tr><th scope="row">All frames</th><td>7.11</td><td>42.43</td><td><b>68.0%</b></td><td>6.21</td><td>81.10</td><td><b>83.2%</b></td><td>6.76</td><td>42.03</td><td><b>69.1%</b></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <details class="detail"><summary>Replay order</summary>
+      <p>R1 · Terrain, Town, Geometry, Interactions, Plots, Paths, City, Remote, Life</p>
+      <p>R2 · Life, Remote, City, Paths, Plots, Interactions, Geometry, Town, Terrain</p>
+      <p>R3 · Paths, City, Interactions, Life, Geometry, Remote, Terrain, Plots, Town</p>
+    </details>
     <h3 class="space">Camera motion in eight replays</h3>
-    <p>Of 4,320 orbit and zoom frames, <strong>563 exceeded a limit</strong>. The isolated bend replay uses a fixed view. The <a href="#camera">camera gallery</a> shows the routes in the earlier run.</p>
+    <p>Of 12,960 orbit and zoom frames, <strong>2,159 exceeded a limit</strong>. The isolated bend replay uses a fixed view. The <a href="#camera">camera gallery</a> shows the routes in the earlier run.</p>
     <div class="measure" tabindex="0" role="region" aria-label="Latest camera results">
       <table>
-        <caption>Misses per 180 moving frames, with peak wall time below. Each zoom ends with four stationary frames that count in the full replay only.</caption>
+        <caption>Misses per 540 moving frames across three runs, with peak wall time below. Each zoom ends with four stationary frames that count in the full replay only.</caption>
         <thead><tr><th scope="col">Replay</th><th scope="col">Near orbit</th><th scope="col">Far orbit</th><th scope="col">Zoom</th><th scope="col">Total misses</th></tr></thead>
         <tbody>
-          <tr><th scope="row"><a href="#scene-city">B · City</a></th><td class="warn">1<small>8.82 ms</small></td><td>0<small>6.27 ms</small></td><td class="warn">1<small>9.33 ms</small></td><td>2 / 540</td></tr>
-          <tr><th scope="row"><a href="#scene-town">C · Town</a></th><td class="warn">26<small>9.56 ms</small></td><td class="warn">180<small>62.78 ms</small></td><td class="warn">78<small>39.38 ms</small></td><td>284 / 540</td></tr>
-          <tr><th scope="row"><a href="#scene-paths">D · Long path</a></th><td class="warn">1<small>10.89 ms</small></td><td>0<small>7.70 ms</small></td><td class="warn">2<small>10.61 ms</small></td><td>3 / 540</td></tr>
-          <tr><th scope="row"><a href="#scene-life">Lifecycle</a></th><td class="warn">15<small>17.37 ms</small></td><td>0<small>8.12 ms</small></td><td class="warn">2<small>9.36 ms</small></td><td>17 / 540</td></tr>
-          <tr><th scope="row"><a href="#scene-remote">Remote changes</a></th><td class="warn">1<small>14.14 ms</small></td><td>0<small>6.27 ms</small></td><td class="warn">2<small>9.14 ms</small></td><td>3 / 540</td></tr>
-          <tr><th scope="row"><a href="#scene-geometry">Geometry</a></th><td class="warn">4<small>8.70 ms</small></td><td class="warn">2<small>8.49 ms</small></td><td class="warn">34<small>11.09 ms</small></td><td>40 / 540</td></tr>
-          <tr><th scope="row"><a href="#scene-interactions">Interactions</a></th><td class="warn">1<small>17.19 ms</small></td><td>0<small>5.44 ms</small></td><td class="warn">1<small>9.28 ms</small></td><td>2 / 540</td></tr>
-          <tr><th scope="row"><a href="#scene-plots">Plots</a></th><td class="warn">145<small>24.38 ms</small></td><td class="warn">3<small>17.43 ms</small></td><td class="warn">64<small>11.96 ms</small></td><td>212 / 540</td></tr>
+          <tr><th scope="row"><a href="#scene-city">B · City</a></th><td class="warn">3<small>15.19 ms</small></td><td class="warn">2<small>8.78 ms</small></td><td class="warn">3<small>9.69 ms</small></td><td>8 / 1,620</td></tr>
+          <tr><th scope="row"><a href="#scene-town">C · Town</a></th><td class="warn">77<small>10.07 ms</small></td><td class="warn">540<small>81.10 ms</small></td><td class="warn">219<small>49.49 ms</small></td><td>836 / 1,620</td></tr>
+          <tr><th scope="row"><a href="#scene-paths">D · Long path</a></th><td class="warn">226<small>19.86 ms</small></td><td class="warn">6<small>10.11 ms</small></td><td class="warn">40<small>17.76 ms</small></td><td>272 / 1,620</td></tr>
+          <tr><th scope="row"><a href="#scene-life">Lifecycle</a></th><td class="warn">350<small>17.23 ms</small></td><td class="warn">8<small>12.00 ms</small></td><td class="warn">114<small>12.94 ms</small></td><td>472 / 1,620</td></tr>
+          <tr><th scope="row"><a href="#scene-remote">Remote changes</a></th><td class="warn">4<small>14.82 ms</small></td><td class="warn">2<small>8.90 ms</small></td><td class="warn">5<small>9.56 ms</small></td><td>11 / 1,620</td></tr>
+          <tr><th scope="row"><a href="#scene-geometry">Geometry</a></th><td class="warn">6<small>11.68 ms</small></td><td class="warn">1<small>8.36 ms</small></td><td class="warn">98<small>10.64 ms</small></td><td>105 / 1,620</td></tr>
+          <tr><th scope="row"><a href="#scene-interactions">Interactions</a></th><td class="warn">28<small>25.99 ms</small></td><td>0<small>6.25 ms</small></td><td class="warn">61<small>10.58 ms</small></td><td>89 / 1,620</td></tr>
+          <tr><th scope="row"><a href="#scene-plots">Plots</a></th><td class="warn">254<small>42.03 ms</small></td><td class="warn">12<small>42.43 ms</small></td><td class="warn">100<small>15.13 ms</small></td><td>366 / 1,620</td></tr>
         </tbody>
       </table>
     </div>
-    <p>The town’s travel while editing missed on 86 of 96 frames. On the long path, the 256 m sweep missed on 1 of 96 frames and the orbit with alternating edits missed on 59 of 240. These actions count in the full replay, separately from the three camera moves above.</p>
+    <p>The town’s travel while editing missed on 259 of 288 frames. On the long path, the 256 m sweep missed on 14 of 288 frames and the orbit with alternating edits missed on 388 of 720. These actions count in the full replay, separately from the three camera moves above.</p>
     <h3 class="space">Phase results</h3>
     <p>Expand a replay for the full set of measured actions, including transitions and convergence where applicable. Each miss counts once even when several measurements exceed 8.3 ms.</p>
     <details class="detail"><summary>A · River bend · 10 phases</summary>
     <div class="measure" tabindex="0" role="region" aria-label="A · River bend phase breakdown">
       <table>
-        <caption>Wall time and peaks in milliseconds. Frame numbers identify each peak on its own timeline.</caption>
+        <caption>Wall time and peaks in milliseconds. Each peak has a run and frame number on its own timeline.</caption>
         <thead><tr><th scope="col">Phase</th><th scope="col">Frames</th><th scope="col">Misses</th><th scope="col">Wall mean</th><th scope="col">Wall p95</th><th scope="col">Wall p99</th><th scope="col">Wall peak</th><th scope="col">Main peak</th><th scope="col">Render peak</th><th scope="col">GPU peak</th></tr></thead>
         <tbody>
-          <tr><th scope="row">Selected</th><td>96</td><td class="warn">96</td><td class="warn">8.84</td><td class="warn">11.67</td><td class="warn">19.20</td><td class="warn">19.20<small>#681</small></td><td>4.33<small>#600</small></td><td>2.16<small>#605</small></td><td class="warn">9.39<small>#600</small></td></tr>
-          <tr><th scope="row">Transition</th><td>140</td><td class="warn">84</td><td class="warn">8.41</td><td class="warn">9.80</td><td class="warn">11.14</td><td class="warn">11.25<small>#929</small></td><td>3.74<small>#812</small></td><td>4.82<small>#929</small></td><td class="warn">9.77<small>#812</small></td></tr>
-          <tr><th scope="row">Bend</th><td>96</td><td class="warn">96</td><td class="warn">10.93</td><td class="warn">12.29</td><td class="warn">12.62</td><td class="warn">12.62<small>#732</small></td><td>4.51<small>#778</small></td><td>6.78<small>#720</small></td><td class="warn">10.72<small>#719</small></td></tr>
-          <tr><th scope="row">River</th><td>96</td><td class="warn">96</td><td class="warn">11.07</td><td class="warn">12.59</td><td class="warn">21.49</td><td class="warn">21.49<small>#874</small></td><td>6.15<small>#832</small></td><td>5.92<small>#875</small></td><td class="warn">10.52<small>#840</small></td></tr>
-          <tr><th scope="row">Forest</th><td>96</td><td class="warn">95</td><td class="warn">8.81</td><td class="warn">9.78</td><td class="warn">10.07</td><td class="warn">10.07<small>#983</small></td><td>8.11<small>#948</small></td><td>3.68<small>#950</small></td><td class="warn">8.96<small>#948</small></td></tr>
-          <tr><th scope="row">House</th><td>96</td><td class="warn">93</td><td class="warn">8.40</td><td class="warn">9.28</td><td class="warn">9.51</td><td class="warn">9.51<small>#1142</small></td><td>4.79<small>#1064</small></td><td>2.14<small>#1099</small></td><td class="warn">8.54<small>#1086</small></td></tr>
-          <tr><th scope="row">Mask</th><td>96</td><td class="warn">95</td><td class="warn">8.80</td><td class="warn">10.20</td><td class="warn">10.46</td><td class="warn">10.46<small>#1261</small></td><td>2.14<small>#1180</small></td><td>3.00<small>#1218</small></td><td class="warn">8.73<small>#1197</small></td></tr>
-          <tr><th scope="row">Mound</th><td>96</td><td class="warn">95</td><td class="warn">8.59</td><td class="warn">9.67</td><td class="warn">9.78</td><td class="warn">9.78<small>#1344</small></td><td>0.94<small>#1329</small></td><td>2.69<small>#1327</small></td><td class="warn">9.05<small>#1386</small></td></tr>
-          <tr><th scope="row">Settled</th><td>96</td><td class="warn">33</td><td>8.00</td><td class="warn">8.88</td><td class="warn">9.12</td><td class="warn">9.12<small>#1441</small></td><td>0.86<small>#1412</small></td><td>2.25<small>#1454</small></td><td>8.21<small>#1486</small></td></tr>
-          <tr><th scope="row">Converge</th><td>4</td><td class="warn">2</td><td>8.05</td><td class="warn">8.75</td><td class="warn">8.75</td><td class="warn">8.75<small>#1510</small></td><td>0.29<small>#1511</small></td><td>1.14<small>#1510</small></td><td>8.08<small>#1511</small></td></tr>
+          <tr><th scope="row">Selected</th><td>288</td><td class="warn">115</td><td class="warn">8.61</td><td class="warn">12.00</td><td class="warn">12.21</td><td class="warn">12.64<small>R2 #605</small></td><td>4.40<small>R3 #600</small></td><td class="warn">10.69<small>R3 #670</small></td><td class="warn">12.14<small>R2 #615</small></td></tr>
+          <tr><th scope="row">Transition</th><td>420</td><td class="warn">231</td><td class="warn">8.56</td><td class="warn">10.65</td><td class="warn">12.12</td><td class="warn">14.30<small>R1 #713</small></td><td>3.78<small>R2 #812</small></td><td>4.93<small>R1 #929</small></td><td class="warn">11.33<small>R2 #812</small></td></tr>
+          <tr><th scope="row">Bend</th><td>288</td><td class="warn">286</td><td class="warn">10.66</td><td class="warn">13.70</td><td class="warn">14.28</td><td class="warn">14.44<small>R2 #722</small></td><td>4.41<small>R3 #722</small></td><td>6.73<small>R2 #720</small></td><td class="warn">12.99<small>R2 #724</small></td></tr>
+          <tr><th scope="row">River</th><td>288</td><td class="warn">288</td><td class="warn">10.88</td><td class="warn">13.91</td><td class="warn">14.32</td><td class="warn">27.39<small>R1 #923</small></td><td>6.70<small>R3 #832</small></td><td class="warn">9.56<small>R1 #923</small></td><td class="warn">12.03<small>R2 #834</small></td></tr>
+          <tr><th scope="row">Forest</th><td>288</td><td class="warn">213</td><td class="warn">8.95</td><td class="warn">10.89</td><td class="warn">12.16</td><td class="warn">12.30<small>R2 #999</small></td><td>8.16<small>R3 #948</small></td><td>3.66<small>R1 #950</small></td><td class="warn">10.81<small>R2 #980</small></td></tr>
+          <tr><th scope="row">House</th><td>288</td><td class="warn">193</td><td class="warn">8.70</td><td class="warn">10.70</td><td class="warn">11.02</td><td class="warn">11.62<small>R2 #1106</small></td><td>5.14<small>R1 #1064</small></td><td>2.41<small>R3 #1087</small></td><td class="warn">10.99<small>R2 #1078</small></td></tr>
+          <tr><th scope="row">Mask</th><td>288</td><td class="warn">210</td><td class="warn">8.97</td><td class="warn">11.35</td><td class="warn">13.76</td><td class="warn">20.36<small>R2 #1231</small></td><td>2.43<small>R1 #1180</small></td><td>3.26<small>R1 #1185</small></td><td class="warn">10.59<small>R2 #1188</small></td></tr>
+          <tr><th scope="row">Mound</th><td>288</td><td class="warn">209</td><td class="warn">8.74</td><td class="warn">11.11</td><td class="warn">11.37</td><td class="warn">12.20<small>R2 #1381</small></td><td>0.95<small>R1 #1296</small></td><td>2.47<small>R1 #1327</small></td><td class="warn">10.89<small>R2 #1377</small></td></tr>
+          <tr><th scope="row">Settled</th><td>288</td><td class="warn">171</td><td>8.23</td><td class="warn">10.38</td><td class="warn">10.51</td><td class="warn">10.57<small>R2 #1434</small></td><td>0.89<small>R1 #1412</small></td><td>2.51<small>R3 #1456</small></td><td class="warn">10.04<small>R2 #1476</small></td></tr>
+          <tr><th scope="row">Converge</th><td>12</td><td class="warn">6</td><td>8.17</td><td class="warn">10.38</td><td class="warn">10.38</td><td class="warn">10.38<small>R2 #1508</small></td><td>0.51<small>R2 #1508</small></td><td>1.81<small>R2 #1510</small></td><td class="warn">10.42<small>R2 #1510</small></td></tr>
         </tbody>
       </table>
     </div>
@@ -404,19 +428,19 @@ details[open]{padding-bottom:1.25rem}
     <details class="detail"><summary>B · City · 10 phases</summary>
     <div class="measure" tabindex="0" role="region" aria-label="B · City phase breakdown">
       <table>
-        <caption>Wall time and peaks in milliseconds. Frame numbers identify each peak on its own timeline.</caption>
+        <caption>Wall time and peaks in milliseconds. Each peak has a run and frame number on its own timeline.</caption>
         <thead><tr><th scope="col">Phase</th><th scope="col">Frames</th><th scope="col">Misses</th><th scope="col">Wall mean</th><th scope="col">Wall p95</th><th scope="col">Wall p99</th><th scope="col">Wall peak</th><th scope="col">Main peak</th><th scope="col">Render peak</th><th scope="col">GPU peak</th></tr></thead>
         <tbody>
-          <tr><th scope="row">Steady</th><td>180</td><td>0</td><td>4.14</td><td>4.83</td><td>5.00</td><td>5.04<small>#613</small></td><td>0.35<small>#603</small></td><td>1.30<small>#609</small></td><td>4.41<small>#728</small></td></tr>
-          <tr><th scope="row">Focused</th><td>180</td><td class="warn">1</td><td>4.15</td><td>4.83</td><td>4.93</td><td class="warn">13.63<small>#785</small></td><td>0.87<small>#780</small></td><td>1.17<small>#835</small></td><td>4.40<small>#924</small></td></tr>
-          <tr><th scope="row">Near</th><td>180</td><td class="warn">1</td><td>3.81</td><td>4.23</td><td>5.63</td><td class="warn">8.82<small>#964</small></td><td>0.89<small>#960</small></td><td>2.66<small>#962</small></td><td>5.33<small>#960</small></td></tr>
-          <tr><th scope="row">Far</th><td>180</td><td>0</td><td>3.12</td><td>3.79</td><td>5.47</td><td>6.27<small>#1150</small></td><td>0.31<small>#1218</small></td><td>1.45<small>#1277</small></td><td>3.44<small>#1146</small></td></tr>
-          <tr><th scope="row">Zoom</th><td>184</td><td class="warn">1</td><td>3.80</td><td>5.27</td><td>6.47</td><td class="warn">9.33<small>#1385</small></td><td>0.39<small>#1379</small></td><td>1.88<small>#1383</small></td><td>5.81<small>#1381</small></td></tr>
-          <tr><th scope="row">Mask</th><td>96</td><td>0</td><td>4.50</td><td>5.49</td><td>5.82</td><td>5.82<small>#1592</small></td><td>0.67<small>#1550</small></td><td>2.01<small>#1593</small></td><td>4.83<small>#1565</small></td></tr>
-          <tr><th scope="row">Seam</th><td>96</td><td>0</td><td>4.73</td><td>5.84</td><td>6.06</td><td>6.06<small>#1604</small></td><td>0.70<small>#1621</small></td><td>2.32<small>#1625</small></td><td>5.15<small>#1627</small></td></tr>
-          <tr><th scope="row">Corner</th><td>96</td><td>0</td><td>4.85</td><td>6.14</td><td>6.28</td><td>6.28<small>#1746</small></td><td>0.77<small>#1703</small></td><td>2.60<small>#1699</small></td><td>5.25<small>#1775</small></td></tr>
-          <tr><th scope="row">Opacity</th><td>96</td><td>0</td><td>5.42</td><td>6.45</td><td>7.91</td><td>7.91<small>#1796</small></td><td>0.77<small>#1819</small></td><td>5.73<small>#1794</small></td><td>6.45<small>#1792</small></td></tr>
-          <tr><th scope="row">Converge</th><td>11</td><td>0</td><td>4.78</td><td>5.89</td><td>5.89</td><td>5.89<small>#1889</small></td><td>0.42<small>#1888</small></td><td>3.03<small>#1888</small></td><td>4.42<small>#1897</small></td></tr>
+          <tr><th scope="row">Steady</th><td>540</td><td class="warn">3</td><td>4.67</td><td>6.05</td><td>6.19</td><td class="warn">13.55<small>R1 #605</small></td><td>0.40<small>R2 #653</small></td><td class="warn">11.44<small>R3 #641</small></td><td>5.80<small>R1 #775</small></td></tr>
+          <tr><th scope="row">Focused</th><td>540</td><td class="warn">1</td><td>4.94</td><td>6.10</td><td>7.16</td><td class="warn">13.49<small>R1 #793</small></td><td>0.90<small>R1 #780</small></td><td>1.41<small>R2 #918</small></td><td>6.36<small>R1 #903</small></td></tr>
+          <tr><th scope="row">Near</th><td>540</td><td class="warn">3</td><td>4.73</td><td>6.38</td><td>6.93</td><td class="warn">15.19<small>R1 #964</small></td><td>0.97<small>R1 #960</small></td><td>3.05<small>R3 #962</small></td><td>7.81<small>R1 #960</small></td></tr>
+          <tr><th scope="row">Far</th><td>540</td><td class="warn">2</td><td>3.87</td><td>5.65</td><td>7.15</td><td class="warn">8.78<small>R1 #1149</small></td><td>0.88<small>R2 #1177</small></td><td>1.67<small>R2 #1177</small></td><td>5.47<small>R1 #1144</small></td></tr>
+          <tr><th scope="row">Zoom</th><td>552</td><td class="warn">3</td><td>4.76</td><td>6.78</td><td>7.98</td><td class="warn">9.69<small>R1 #1385</small></td><td>0.55<small>R2 #1479</small></td><td>2.21<small>R3 #1385</small></td><td>8.29<small>R1 #1381</small></td></tr>
+          <tr><th scope="row">Mask</th><td>288</td><td>0</td><td>5.69</td><td>6.86</td><td>7.41</td><td>7.92<small>R1 #1529</small></td><td>0.69<small>R1 #1590</small></td><td>1.99<small>R2 #1516</small></td><td>7.12<small>R1 #1525</small></td></tr>
+          <tr><th scope="row">Seam</th><td>288</td><td>0</td><td>5.76</td><td>6.94</td><td>7.21</td><td>8.04<small>R1 #1686</small></td><td>0.73<small>R2 #1674</small></td><td>2.20<small>R2 #1602</small></td><td>7.09<small>R1 #1682</small></td></tr>
+          <tr><th scope="row">Corner</th><td>288</td><td>0</td><td>5.88</td><td>7.32</td><td>7.48</td><td>8.00<small>R1 #1750</small></td><td>0.72<small>R1 #1750</small></td><td>2.72<small>R2 #1698</small></td><td>7.36<small>R1 #1696</small></td></tr>
+          <tr><th scope="row">Opacity</th><td>288</td><td class="warn">3</td><td>6.27</td><td>7.59</td><td>8.22</td><td class="warn">11.04<small>R3 #1796</small></td><td>0.77<small>R3 #1828</small></td><td>6.01<small>R1 #1794</small></td><td class="warn">8.57<small>R1 #1792</small></td></tr>
+          <tr><th scope="row">Converge</th><td>35</td><td>0</td><td>5.64</td><td>7.53</td><td>7.65</td><td>7.65<small>R1 #1891</small></td><td>0.51<small>R2 #1888</small></td><td>3.17<small>R2 #1889</small></td><td>6.35<small>R1 #1894</small></td></tr>
         </tbody>
       </table>
     </div>
@@ -424,22 +448,22 @@ details[open]{padding-bottom:1.25rem}
     <details class="detail"><summary>C · Town · 13 phases</summary>
     <div class="measure" tabindex="0" role="region" aria-label="C · Town phase breakdown">
       <table>
-        <caption>Wall time and peaks in milliseconds. Frame numbers identify each peak on its own timeline.</caption>
+        <caption>Wall time and peaks in milliseconds. Each peak has a run and frame number on its own timeline.</caption>
         <thead><tr><th scope="col">Phase</th><th scope="col">Frames</th><th scope="col">Misses</th><th scope="col">Wall mean</th><th scope="col">Wall p95</th><th scope="col">Wall p99</th><th scope="col">Wall peak</th><th scope="col">Main peak</th><th scope="col">Render peak</th><th scope="col">GPU peak</th></tr></thead>
         <tbody>
-          <tr><th scope="row">Steady</th><td>180</td><td>0</td><td>5.91</td><td>6.38</td><td>6.60</td><td>6.78<small>#671</small></td><td>0.93<small>#665</small></td><td>2.89<small>#671</small></td><td>6.23<small>#603</small></td></tr>
-          <tr><th scope="row">Focused</th><td>180</td><td>0</td><td>5.79</td><td>6.44</td><td>6.57</td><td>6.66<small>#873</small></td><td>0.94<small>#821</small></td><td>3.71<small>#883</small></td><td>6.19<small>#929</small></td></tr>
-          <tr><th scope="row">Near</th><td>180</td><td class="warn">26</td><td>7.16</td><td class="warn">8.95</td><td class="warn">9.51</td><td class="warn">9.56<small>#1055</small></td><td>4.77<small>#1139</small></td><td class="warn">9.56<small>#1055</small></td><td class="warn">10.02<small>#1051</small></td></tr>
-          <tr><th scope="row">Far</th><td>180</td><td class="warn">180</td><td class="warn">12.85</td><td class="warn">15.84</td><td class="warn">49.35</td><td class="warn">62.78<small>#1146</small></td><td>6.79<small>#1233</small></td><td class="warn">14.38<small>#1150</small></td><td class="warn">23.83<small>#1140</small></td></tr>
-          <tr><th scope="row">Zoom</th><td>184</td><td class="warn">81</td><td>7.84</td><td class="warn">11.20</td><td class="warn">13.22</td><td class="warn">39.38<small>#1383</small></td><td>2.64<small>#1322</small></td><td class="warn">11.03<small>#1321</small></td><td class="warn">12.86<small>#1335</small></td></tr>
-          <tr><th scope="row">Lane</th><td>96</td><td class="warn">29</td><td>7.62</td><td class="warn">10.05</td><td class="warn">10.41</td><td class="warn">10.41<small>#1561</small></td><td>2.68<small>#1528</small></td><td>7.75<small>#1524</small></td><td class="warn">9.89<small>#1569</small></td></tr>
-          <tr><th scope="row">Width</th><td>96</td><td class="warn">32</td><td>7.84</td><td class="warn">9.96</td><td class="warn">31.46</td><td class="warn">31.46<small>#1643</small></td><td>2.75<small>#1692</small></td><td>6.96<small>#1672</small></td><td class="warn">10.13<small>#1686</small></td></tr>
-          <tr><th scope="row">Priority</th><td>96</td><td class="warn">14</td><td>7.11</td><td class="warn">9.13</td><td class="warn">34.75</td><td class="warn">34.75<small>#1783</small></td><td>3.00<small>#1788</small></td><td>6.38<small>#1696</small></td><td class="warn">8.94<small>#1712</small></td></tr>
-          <tr><th scope="row">Falloff</th><td>96</td><td class="warn">37</td><td>7.60</td><td class="warn">9.73</td><td class="warn">10.34</td><td class="warn">10.34<small>#1822</small></td><td>2.77<small>#1812</small></td><td>7.01<small>#1808</small></td><td class="warn">9.37<small>#1836</small></td></tr>
-          <tr><th scope="row">Paving</th><td>96</td><td class="warn">51</td><td>7.87</td><td class="warn">9.45</td><td class="warn">10.60</td><td class="warn">10.60<small>#1917</small></td><td>3.55<small>#1926</small></td><td>7.86<small>#1959</small></td><td class="warn">9.92<small>#1941</small></td></tr>
-          <tr><th scope="row">Bank</th><td>96</td><td class="warn">92</td><td class="warn">9.29</td><td class="warn">11.37</td><td class="warn">12.20</td><td class="warn">12.20<small>#2063</small></td><td>5.19<small>#2041</small></td><td class="warn">9.26<small>#2056</small></td><td class="warn">12.16<small>#1999</small></td></tr>
-          <tr><th scope="row">Travel</th><td>96</td><td class="warn">86</td><td class="warn">9.55</td><td class="warn">12.36</td><td class="warn">12.99</td><td class="warn">12.99<small>#2103</small></td><td>7.21<small>#2087</small></td><td class="warn">12.77<small>#2166</small></td><td class="warn">13.78<small>#2150</small></td></tr>
-          <tr><th scope="row">Converge</th><td>30</td><td class="warn">9</td><td>7.27</td><td class="warn">10.41</td><td class="warn">10.96</td><td class="warn">10.96<small>#2176</small></td><td>3.05<small>#2190</small></td><td class="warn">10.96<small>#2176</small></td><td class="warn">10.31<small>#2190</small></td></tr>
+          <tr><th scope="row">Steady</th><td>540</td><td>0</td><td>5.72</td><td>7.12</td><td>7.27</td><td>7.51<small>R3 #679</small></td><td>1.14<small>R3 #740</small></td><td>3.48<small>R3 #729</small></td><td>6.52<small>R2 #688</small></td></tr>
+          <tr><th scope="row">Focused</th><td>540</td><td>0</td><td>5.71</td><td>7.06</td><td>7.31</td><td>7.43<small>R2 #953</small></td><td>1.29<small>R3 #857</small></td><td>5.73<small>R2 #854</small></td><td>6.60<small>R2 #895</small></td></tr>
+          <tr><th scope="row">Near</th><td>540</td><td class="warn">77</td><td>7.11</td><td class="warn">8.91</td><td class="warn">9.59</td><td class="warn">10.07<small>R3 #1055</small></td><td>5.12<small>R3 #1139</small></td><td class="warn">10.07<small>R3 #1055</small></td><td class="warn">10.08<small>R2 #1051</small></td></tr>
+          <tr><th scope="row">Far</th><td>540</td><td class="warn">540</td><td class="warn">12.34</td><td class="warn">15.77</td><td class="warn">33.09</td><td class="warn">81.10<small>R2 #1271</small></td><td>6.10<small>R2 #1272</small></td><td class="warn">11.44<small>R3 #1266</small></td><td class="warn">25.53<small>R2 #1140</small></td></tr>
+          <tr><th scope="row">Zoom</th><td>552</td><td class="warn">226</td><td>7.66</td><td class="warn">11.32</td><td class="warn">12.80</td><td class="warn">49.49<small>R2 #1353</small></td><td>2.78<small>R3 #1322</small></td><td class="warn">10.11<small>R3 #1321</small></td><td class="warn">13.75<small>R2 #1335</small></td></tr>
+          <tr><th scope="row">Lane</th><td>288</td><td class="warn">108</td><td>7.45</td><td class="warn">9.35</td><td class="warn">10.58</td><td class="warn">11.10<small>R2 #1504</small></td><td>2.84<small>R2 #1566</small></td><td>7.25<small>R1 #1556</small></td><td class="warn">10.55<small>R2 #1569</small></td></tr>
+          <tr><th scope="row">Width</th><td>288</td><td class="warn">107</td><td>7.56</td><td class="warn">9.18</td><td class="warn">11.71</td><td class="warn">20.44<small>R2 #1610</small></td><td>4.82<small>R3 #1672</small></td><td class="warn">8.63<small>R3 #1671</small></td><td class="warn">10.18<small>R2 #1674</small></td></tr>
+          <tr><th scope="row">Priority</th><td>288</td><td class="warn">35</td><td>6.73</td><td class="warn">8.33</td><td class="warn">9.86</td><td class="warn">17.46<small>R2 #1738</small></td><td>3.16<small>R1 #1760</small></td><td>6.42<small>R3 #1696</small></td><td class="warn">9.69<small>R2 #1784</small></td></tr>
+          <tr><th scope="row">Falloff</th><td>288</td><td class="warn">95</td><td>7.48</td><td class="warn">9.36</td><td class="warn">10.42</td><td class="warn">10.69<small>R2 #1834</small></td><td>2.96<small>R3 #1828</small></td><td>6.59<small>R2 #1857</small></td><td class="warn">10.89<small>R2 #1796</small></td></tr>
+          <tr><th scope="row">Paving</th><td>288</td><td class="warn">142</td><td>7.86</td><td class="warn">9.64</td><td class="warn">10.88</td><td class="warn">11.18<small>R2 #1904</small></td><td>3.72<small>R3 #1955</small></td><td class="warn">8.61<small>R1 #1913</small></td><td class="warn">10.91<small>R3 #1943</small></td></tr>
+          <tr><th scope="row">Bank</th><td>288</td><td class="warn">214</td><td class="warn">8.59</td><td class="warn">10.55</td><td class="warn">12.18</td><td class="warn">36.40<small>R2 #1991</small></td><td>5.98<small>R1 #2079</small></td><td class="warn">9.46<small>R3 #2050</small></td><td class="warn">11.83<small>R2 #2030</small></td></tr>
+          <tr><th scope="row">Travel</th><td>288</td><td class="warn">259</td><td class="warn">9.60</td><td class="warn">12.37</td><td class="warn">14.02</td><td class="warn">14.16<small>R2 #2167</small></td><td class="warn">8.50<small>R2 #2133</small></td><td class="warn">12.73<small>R2 #2153</small></td><td class="warn">14.37<small>R2 #2150</small></td></tr>
+          <tr><th scope="row">Converge</th><td>94</td><td class="warn">30</td><td>7.38</td><td class="warn">11.24</td><td class="warn">12.97</td><td class="warn">12.97<small>R2 #2200</small></td><td>3.47<small>R2 #2186</small></td><td class="warn">12.49<small>R2 #2176</small></td><td class="warn">10.27<small>R2 #2186</small></td></tr>
         </tbody>
       </table>
     </div>
@@ -447,22 +471,22 @@ details[open]{padding-bottom:1.25rem}
     <details class="detail"><summary>D · Long path · 13 phases</summary>
     <div class="measure" tabindex="0" role="region" aria-label="D · Long path phase breakdown">
       <table>
-        <caption>Wall time and peaks in milliseconds. Frame numbers identify each peak on its own timeline.</caption>
+        <caption>Wall time and peaks in milliseconds. Each peak has a run and frame number on its own timeline.</caption>
         <thead><tr><th scope="col">Phase</th><th scope="col">Frames</th><th scope="col">Misses</th><th scope="col">Wall mean</th><th scope="col">Wall p95</th><th scope="col">Wall p99</th><th scope="col">Wall peak</th><th scope="col">Main peak</th><th scope="col">Render peak</th><th scope="col">GPU peak</th></tr></thead>
         <tbody>
-          <tr><th scope="row">Steady</th><td>180</td><td class="warn">1</td><td>5.33</td><td>6.24</td><td>6.72</td><td class="warn">12.56<small>#707</small></td><td>0.47<small>#702</small></td><td>1.50<small>#742</small></td><td>5.45<small>#655</small></td></tr>
-          <tr><th scope="row">Focused</th><td>180</td><td>0</td><td>5.65</td><td>6.48</td><td>6.59</td><td>6.68<small>#912</small></td><td>4.28<small>#780</small></td><td>2.55<small>#782</small></td><td>5.86<small>#846</small></td></tr>
-          <tr><th scope="row">Near</th><td>180</td><td class="warn">1</td><td>6.76</td><td>7.65</td><td>8.04</td><td class="warn">10.89<small>#964</small></td><td>2.99<small>#960</small></td><td>3.79<small>#1097</small></td><td>8.10<small>#960</small></td></tr>
-          <tr><th scope="row">Far</th><td>180</td><td>0</td><td>4.60</td><td>5.67</td><td>7.54</td><td>7.70<small>#1143</small></td><td>1.35<small>#1255</small></td><td>3.61<small>#1277</small></td><td>5.97<small>#1167</small></td></tr>
-          <tr><th scope="row">Zoom</th><td>184</td><td class="warn">2</td><td>5.45</td><td>7.88</td><td class="warn">10.48</td><td class="warn">10.61<small>#1385</small></td><td>0.71<small>#1323</small></td><td>1.85<small>#1453</small></td><td>7.60<small>#1392</small></td></tr>
-          <tr><th scope="row">Bend</th><td>96</td><td class="warn">11</td><td>7.12</td><td class="warn">8.54</td><td class="warn">8.88</td><td class="warn">8.88<small>#1514</small></td><td>7.03<small>#1504</small></td><td>4.35<small>#1508</small></td><td>7.77<small>#1505</small></td></tr>
-          <tr><th scope="row">River</th><td>96</td><td class="warn">52</td><td class="warn">8.31</td><td class="warn">9.51</td><td class="warn">9.87</td><td class="warn">9.87<small>#1646</small></td><td>5.82<small>#1614</small></td><td>5.69<small>#1617</small></td><td>7.96<small>#1608</small></td></tr>
-          <tr><th scope="row">Width</th><td>96</td><td class="warn">54</td><td class="warn">8.50</td><td class="warn">9.57</td><td class="warn">24.49</td><td class="warn">24.49<small>#1731</small></td><td>5.09<small>#1702</small></td><td>5.80<small>#1732</small></td><td>8.03<small>#1753</small></td></tr>
-          <tr><th scope="row">Topology</th><td>96</td><td class="warn">9</td><td>6.57</td><td class="warn">8.61</td><td class="warn">9.71</td><td class="warn">9.71<small>#1828</small></td><td class="warn">9.38<small>#1828</small></td><td>5.17<small>#1830</small></td><td class="warn">8.68<small>#1828</small></td></tr>
-          <tr><th scope="row">Travel</th><td>96</td><td class="warn">1</td><td>5.41</td><td>7.30</td><td class="warn">11.82</td><td class="warn">11.82<small>#1909</small></td><td>2.25<small>#1906</small></td><td>3.86<small>#1907</small></td><td>7.27<small>#1982</small></td></tr>
-          <tr><th scope="row">Alternate</th><td>240</td><td class="warn">59</td><td>7.21</td><td class="warn">8.85</td><td class="warn">9.53</td><td class="warn">9.66<small>#2190</small></td><td>6.51<small>#2032</small></td><td>5.53<small>#2202</small></td><td>7.88<small>#1989</small></td></tr>
-          <tr><th scope="row">Teleport</th><td>96</td><td class="warn">3</td><td>5.56</td><td>7.33</td><td class="warn">8.66</td><td class="warn">8.66<small>#2224</small></td><td>6.14<small>#2249</small></td><td>3.76<small>#2226</small></td><td class="warn">8.37<small>#2248</small></td></tr>
-          <tr><th scope="row">Converge</th><td>4</td><td>0</td><td>6.32</td><td>6.78</td><td>6.78</td><td>6.78<small>#2322</small></td><td>0.44<small>#2323</small></td><td>1.69<small>#2322</small></td><td>6.39<small>#2323</small></td></tr>
+          <tr><th scope="row">Steady</th><td>540</td><td class="warn">63</td><td>6.22</td><td class="warn">8.74</td><td class="warn">9.06</td><td class="warn">17.85<small>R3 #640</small></td><td>0.47<small>R3 #738</small></td><td class="warn">11.63<small>R2 #679</small></td><td class="warn">9.25<small>R3 #698</small></td></tr>
+          <tr><th scope="row">Focused</th><td>540</td><td class="warn">131</td><td>6.79</td><td class="warn">8.99</td><td class="warn">9.20</td><td class="warn">9.31<small>R3 #814</small></td><td>4.39<small>R1 #780</small></td><td>2.57<small>R2 #782</small></td><td class="warn">8.62<small>R3 #856</small></td></tr>
+          <tr><th scope="row">Near</th><td>540</td><td class="warn">226</td><td>7.64</td><td class="warn">9.70</td><td class="warn">10.30</td><td class="warn">19.86<small>R3 #964</small></td><td>3.04<small>R2 #960</small></td><td>3.76<small>R3 #1007</small></td><td class="warn">11.11<small>R3 #960</small></td></tr>
+          <tr><th scope="row">Far</th><td>540</td><td class="warn">6</td><td>5.32</td><td>6.76</td><td class="warn">8.30</td><td class="warn">10.11<small>R3 #1143</small></td><td>1.28<small>R3 #1209</small></td><td>3.56<small>R3 #1277</small></td><td>7.87<small>R3 #1167</small></td></tr>
+          <tr><th scope="row">Zoom</th><td>552</td><td class="warn">40</td><td>5.90</td><td class="warn">8.87</td><td class="warn">9.08</td><td class="warn">17.76<small>R1 #1413</small></td><td>0.86<small>R1 #1323</small></td><td>2.17<small>R1 #1502</small></td><td class="warn">9.17<small>R3 #1381</small></td></tr>
+          <tr><th scope="row">Bend</th><td>288</td><td class="warn">63</td><td>7.58</td><td class="warn">9.25</td><td class="warn">9.76</td><td class="warn">17.86<small>R3 #1541</small></td><td>7.82<small>R1 #1504</small></td><td>4.63<small>R1 #1508</small></td><td class="warn">9.14<small>R3 #1507</small></td></tr>
+          <tr><th scope="row">River</th><td>288</td><td class="warn">201</td><td class="warn">8.99</td><td class="warn">10.98</td><td class="warn">11.68</td><td class="warn">12.15<small>R1 #1614</small></td><td>5.58<small>R3 #1631</small></td><td>6.02<small>R1 #1622</small></td><td class="warn">9.56<small>R1 #1608</small></td></tr>
+          <tr><th scope="row">Width</th><td>288</td><td class="warn">205</td><td class="warn">8.86</td><td class="warn">10.92</td><td class="warn">11.30</td><td class="warn">11.52<small>R1 #1734</small></td><td>5.62<small>R3 #1744</small></td><td>6.14<small>R1 #1760</small></td><td class="warn">9.39<small>R3 #1697</small></td></tr>
+          <tr><th scope="row">Topology</th><td>288</td><td class="warn">30</td><td>6.91</td><td class="warn">9.30</td><td class="warn">10.16</td><td class="warn">10.65<small>R1 #1832</small></td><td class="warn">9.65<small>R1 #1828</small></td><td>5.44<small>R2 #1792</small></td><td class="warn">9.73<small>R1 #1828</small></td></tr>
+          <tr><th scope="row">Travel</th><td>288</td><td class="warn">14</td><td>6.00</td><td>8.27</td><td class="warn">11.76</td><td class="warn">12.47<small>R2 #1909</small></td><td>2.42<small>R2 #1915</small></td><td>4.26<small>R2 #1910</small></td><td>8.21<small>R1 #1974</small></td></tr>
+          <tr><th scope="row">Alternate</th><td>720</td><td class="warn">388</td><td>7.86</td><td class="warn">9.76</td><td class="warn">10.44</td><td class="warn">17.59<small>R2 #2097</small></td><td>6.78<small>R1 #2222</small></td><td>5.48<small>R2 #2082</small></td><td class="warn">8.99<small>R1 #2015</small></td></tr>
+          <tr><th scope="row">Teleport</th><td>288</td><td class="warn">15</td><td>6.11</td><td>8.19</td><td class="warn">9.40</td><td class="warn">9.98<small>R1 #2252</small></td><td>5.10<small>R2 #2249</small></td><td>4.34<small>R1 #2226</small></td><td class="warn">8.73<small>R1 #2248</small></td></tr>
+          <tr><th scope="row">Converge</th><td>12</td><td>0</td><td>6.64</td><td>7.63</td><td>7.63</td><td>7.63<small>R1 #2323</small></td><td>0.30<small>R2 #2320</small></td><td>1.34<small>R1 #2323</small></td><td>7.41<small>R1 #2322</small></td></tr>
         </tbody>
       </table>
     </div>
@@ -470,19 +494,19 @@ details[open]{padding-bottom:1.25rem}
     <details class="detail"><summary>Lifecycle · 10 phases</summary>
     <div class="measure" tabindex="0" role="region" aria-label="Lifecycle phase breakdown">
       <table>
-        <caption>Wall time and peaks in milliseconds. Frame numbers identify each peak on its own timeline.</caption>
+        <caption>Wall time and peaks in milliseconds. Each peak has a run and frame number on its own timeline.</caption>
         <thead><tr><th scope="col">Phase</th><th scope="col">Frames</th><th scope="col">Misses</th><th scope="col">Wall mean</th><th scope="col">Wall p95</th><th scope="col">Wall p99</th><th scope="col">Wall peak</th><th scope="col">Main peak</th><th scope="col">Render peak</th><th scope="col">GPU peak</th></tr></thead>
         <tbody>
-          <tr><th scope="row">Steady</th><td>180</td><td class="warn">1</td><td>5.09</td><td>5.89</td><td>6.25</td><td class="warn">11.32<small>#619</small></td><td>0.50<small>#696</small></td><td class="warn">11.32<small>#619</small></td><td>5.43<small>#688</small></td></tr>
-          <tr><th scope="row">Focused</th><td>180</td><td class="warn">1</td><td>5.43</td><td>6.42</td><td>6.64</td><td class="warn">12.65<small>#861</small></td><td>4.24<small>#780</small></td><td>2.35<small>#782</small></td><td>5.49<small>#857</small></td></tr>
-          <tr><th scope="row">Near</th><td>180</td><td class="warn">15</td><td>7.49</td><td class="warn">8.38</td><td class="warn">9.87</td><td class="warn">17.37<small>#964</small></td><td>2.90<small>#960</small></td><td>2.35<small>#964</small></td><td>8.27<small>#963</small></td></tr>
-          <tr><th scope="row">Far</th><td>180</td><td>0</td><td>3.04</td><td>3.76</td><td>8.00</td><td>8.12<small>#1142</small></td><td>0.52<small>#1140</small></td><td>1.74<small>#1142</small></td><td>3.13<small>#1169</small></td></tr>
-          <tr><th scope="row">Zoom</th><td>184</td><td class="warn">2</td><td>4.76</td><td>7.81</td><td class="warn">8.80</td><td class="warn">9.36<small>#1399</small></td><td>0.51<small>#1422</small></td><td>2.13<small>#1385</small></td><td>7.82<small>#1397</small></td></tr>
-          <tr><th scope="row">Place</th><td>192</td><td class="warn">32</td><td>6.23</td><td class="warn">18.96</td><td class="warn">27.64</td><td class="warn">30.15<small>#2784</small></td><td class="warn">30.14<small>#2784</small></td><td>5.16<small>#2273</small></td><td class="warn">8.51<small>#2944</small></td></tr>
-          <tr><th scope="row">Move</th><td>576</td><td class="warn">16</td><td>6.50</td><td>7.67</td><td class="warn">10.03</td><td class="warn">19.09<small>#1608</small></td><td>7.14<small>#1961</small></td><td>4.79<small>#2157</small></td><td>7.30<small>#2575</small></td></tr>
-          <tr><th scope="row">Resize</th><td>576</td><td class="warn">17</td><td>6.99</td><td>8.02</td><td class="warn">8.97</td><td class="warn">23.85<small>#1753</small></td><td>6.55<small>#2800</small></td><td>4.36<small>#2166</small></td><td>8.21<small>#1749</small></td></tr>
-          <tr><th scope="row">Delete</th><td>192</td><td class="warn">26</td><td>6.71</td><td class="warn">12.62</td><td class="warn">17.28</td><td class="warn">18.20<small>#2844</small></td><td class="warn">18.18<small>#2844</small></td><td>6.02<small>#3036</small></td><td>6.73<small>#3036</small></td></tr>
-          <tr><th scope="row">Converge</th><td>8</td><td>0</td><td>5.83</td><td>6.57</td><td>6.57</td><td>6.57<small>#3040</small></td><td>0.45<small>#3044</small></td><td>1.46<small>#3047</small></td><td>6.30<small>#3047</small></td></tr>
+          <tr><th scope="row">Steady</th><td>540</td><td class="warn">173</td><td>6.42</td><td class="warn">8.79</td><td class="warn">9.89</td><td class="warn">16.72<small>R3 #712</small></td><td>0.56<small>R3 #602</small></td><td class="warn">11.64<small>R2 #772</small></td><td class="warn">9.43<small>R1 #681</small></td></tr>
+          <tr><th scope="row">Focused</th><td>540</td><td class="warn">169</td><td>6.70</td><td class="warn">8.88</td><td class="warn">9.09</td><td class="warn">18.49<small>R3 #818</small></td><td>3.53<small>R3 #780</small></td><td>2.52<small>R2 #782</small></td><td class="warn">9.06<small>R1 #800</small></td></tr>
+          <tr><th scope="row">Near</th><td>540</td><td class="warn">350</td><td class="warn">9.10</td><td class="warn">12.11</td><td class="warn">13.21</td><td class="warn">17.23<small>R2 #964</small></td><td>2.79<small>R2 #960</small></td><td>2.56<small>R2 #965</small></td><td class="warn">12.80<small>R1 #1061</small></td></tr>
+          <tr><th scope="row">Far</th><td>540</td><td class="warn">8</td><td>3.70</td><td>5.03</td><td class="warn">9.10</td><td class="warn">12.00<small>R1 #1140</small></td><td>0.53<small>R3 #1212</small></td><td>1.89<small>R3 #1232</small></td><td>5.31<small>R1 #1156</small></td></tr>
+          <tr><th scope="row">Zoom</th><td>552</td><td class="warn">114</td><td>5.74</td><td class="warn">11.28</td><td class="warn">11.61</td><td class="warn">12.94<small>R1 #1423</small></td><td>0.59<small>R1 #1398</small></td><td>1.98<small>R2 #1382</small></td><td class="warn">12.20<small>R1 #1425</small></td></tr>
+          <tr><th scope="row">Place</th><td>576</td><td class="warn">202</td><td>7.05</td><td class="warn">18.83</td><td class="warn">27.42</td><td class="warn">31.04<small>R1 #2816</small></td><td class="warn">31.02<small>R1 #2816</small></td><td>5.40<small>R1 #2273</small></td><td class="warn">13.28<small>R1 #2624</small></td></tr>
+          <tr><th scope="row">Move</th><td>1,728</td><td class="warn">620</td><td>7.48</td><td class="warn">10.16</td><td class="warn">13.49</td><td class="warn">28.30<small>R3 #2062</small></td><td>7.25<small>R1 #2788</small></td><td>5.85<small>R1 #2537</small></td><td class="warn">10.54<small>R1 #1769</small></td></tr>
+          <tr><th scope="row">Resize</th><td>1,728</td><td class="warn">603</td><td>7.67</td><td class="warn">10.20</td><td class="warn">10.87</td><td class="warn">11.33<small>R1 #2033</small></td><td>6.50<small>R1 #2800</small></td><td>4.51<small>R3 #2551</small></td><td class="warn">10.28<small>R1 #1712</small></td></tr>
+          <tr><th scope="row">Delete</th><td>576</td><td class="warn">226</td><td>7.72</td><td class="warn">13.13</td><td class="warn">18.60</td><td class="warn">24.65<small>R1 #2751</small></td><td class="warn">19.79<small>R1 #2844</small></td><td>6.10<small>R1 #2812</small></td><td class="warn">9.35<small>R1 #2588</small></td></tr>
+          <tr><th scope="row">Converge</th><td>25</td><td class="warn">5</td><td>6.63</td><td class="warn">8.90</td><td class="warn">9.01</td><td class="warn">9.01<small>R1 #3040</small></td><td>0.40<small>R1 #3045</small></td><td>1.61<small>R2 #3040</small></td><td class="warn">8.32<small>R1 #3046</small></td></tr>
         </tbody>
       </table>
     </div>
@@ -490,19 +514,19 @@ details[open]{padding-bottom:1.25rem}
     <details class="detail"><summary>Remote changes · 10 phases</summary>
     <div class="measure" tabindex="0" role="region" aria-label="Remote changes phase breakdown">
       <table>
-        <caption>Wall time and peaks in milliseconds. Frame numbers identify each peak on its own timeline.</caption>
+        <caption>Wall time and peaks in milliseconds. Each peak has a run and frame number on its own timeline.</caption>
         <thead><tr><th scope="col">Phase</th><th scope="col">Frames</th><th scope="col">Misses</th><th scope="col">Wall mean</th><th scope="col">Wall p95</th><th scope="col">Wall p99</th><th scope="col">Wall peak</th><th scope="col">Main peak</th><th scope="col">Render peak</th><th scope="col">GPU peak</th></tr></thead>
         <tbody>
-          <tr><th scope="row">Steady</th><td>180</td><td class="warn">1</td><td>4.14</td><td>4.84</td><td>4.96</td><td class="warn">13.56<small>#654</small></td><td>0.34<small>#773</small></td><td>1.11<small>#773</small></td><td>4.49<small>#680</small></td></tr>
-          <tr><th scope="row">Focused</th><td>180</td><td class="warn">1</td><td>4.20</td><td>4.87</td><td>5.03</td><td class="warn">18.54<small>#878</small></td><td>1.20<small>#780</small></td><td>1.35<small>#795</small></td><td>4.23<small>#780</small></td></tr>
-          <tr><th scope="row">Near</th><td>180</td><td class="warn">1</td><td>3.82</td><td>4.37</td><td>5.40</td><td class="warn">14.14<small>#964</small></td><td>0.81<small>#960</small></td><td>2.75<small>#962</small></td><td>5.42<small>#960</small></td></tr>
-          <tr><th scope="row">Far</th><td>180</td><td>0</td><td>3.11</td><td>3.84</td><td>6.17</td><td>6.27<small>#1156</small></td><td>0.43<small>#1292</small></td><td>1.47<small>#1147</small></td><td>3.53<small>#1174</small></td></tr>
-          <tr><th scope="row">Zoom</th><td>184</td><td class="warn">2</td><td>3.83</td><td>5.11</td><td class="warn">8.72</td><td class="warn">9.14<small>#1385</small></td><td>0.45<small>#1493</small></td><td>2.24<small>#1502</small></td><td>5.77<small>#1381</small></td></tr>
-          <tr><th scope="row">Mask</th><td>96</td><td>0</td><td>4.61</td><td>5.60</td><td>5.77</td><td>5.77<small>#1569</small></td><td>0.93<small>#1509</small></td><td>2.29<small>#1510</small></td><td>4.91<small>#1565</small></td></tr>
-          <tr><th scope="row">Seam</th><td>96</td><td>0</td><td>4.69</td><td>5.73</td><td>5.88</td><td>5.88<small>#1654</small></td><td>0.63<small>#1600</small></td><td>2.02<small>#1602</small></td><td>4.86<small>#1625</small></td></tr>
-          <tr><th scope="row">Corner</th><td>96</td><td>0</td><td>4.82</td><td>5.90</td><td>6.11</td><td>6.11<small>#1712</small></td><td>0.77<small>#1733</small></td><td>5.68<small>#1728</small></td><td>5.36<small>#1698</small></td></tr>
-          <tr><th scope="row">Opacity</th><td>96</td><td class="warn">3</td><td>5.65</td><td>6.55</td><td class="warn">24.14</td><td class="warn">24.14<small>#1856</small></td><td>0.97<small>#1817</small></td><td>5.82<small>#1796</small></td><td>6.64<small>#1792</small></td></tr>
-          <tr><th scope="row">Converge</th><td>12</td><td>0</td><td>4.61</td><td>5.73</td><td>5.73</td><td>5.73<small>#1889</small></td><td>0.45<small>#1888</small></td><td>3.37<small>#1889</small></td><td>4.37<small>#1888</small></td></tr>
+          <tr><th scope="row">Steady</th><td>540</td><td class="warn">30</td><td>5.22</td><td class="warn">8.36</td><td class="warn">8.59</td><td class="warn">8.68<small>R1 #634</small></td><td>0.42<small>R1 #658</small></td><td>1.40<small>R1 #662</small></td><td class="warn">8.79<small>R1 #604</small></td></tr>
+          <tr><th scope="row">Focused</th><td>540</td><td class="warn">3</td><td>5.00</td><td>7.35</td><td>7.55</td><td class="warn">11.49<small>R3 #810</small></td><td>1.17<small>R1 #780</small></td><td class="warn">10.40<small>R2 #854</small></td><td>7.12<small>R1 #782</small></td></tr>
+          <tr><th scope="row">Near</th><td>540</td><td class="warn">4</td><td>4.65</td><td>6.55</td><td>7.14</td><td class="warn">14.82<small>R3 #964</small></td><td>1.08<small>R2 #960</small></td><td>3.54<small>R2 #964</small></td><td class="warn">8.95<small>R1 #960</small></td></tr>
+          <tr><th scope="row">Far</th><td>540</td><td class="warn">2</td><td>3.75</td><td>5.92</td><td>7.23</td><td class="warn">8.90<small>R1 #1149</small></td><td>0.40<small>R3 #1216</small></td><td>1.76<small>R3 #1232</small></td><td>5.61<small>R1 #1146</small></td></tr>
+          <tr><th scope="row">Zoom</th><td>552</td><td class="warn">5</td><td>4.55</td><td>7.01</td><td>7.79</td><td class="warn">9.56<small>R1 #1385</small></td><td>0.41<small>R3 #1348</small></td><td>2.38<small>R3 #1385</small></td><td class="warn">8.81<small>R1 #1381</small></td></tr>
+          <tr><th scope="row">Mask</th><td>288</td><td class="warn">2</td><td>5.47</td><td>6.92</td><td>8.14</td><td class="warn">9.52<small>R1 #1546</small></td><td>0.66<small>R2 #1534</small></td><td>2.05<small>R2 #1540</small></td><td>7.37<small>R1 #1560</small></td></tr>
+          <tr><th scope="row">Seam</th><td>288</td><td>0</td><td>5.57</td><td>7.06</td><td>7.51</td><td>8.27<small>R1 #1678</small></td><td>0.74<small>R1 #1636</small></td><td>2.26<small>R1 #1637</small></td><td>7.39<small>R1 #1675</small></td></tr>
+          <tr><th scope="row">Corner</th><td>288</td><td class="warn">3</td><td>5.72</td><td>7.38</td><td class="warn">8.43</td><td class="warn">8.54<small>R1 #1701</small></td><td>0.74<small>R1 #1714</small></td><td>2.75<small>R3 #1698</small></td><td>7.63<small>R1 #1696</small></td></tr>
+          <tr><th scope="row">Opacity</th><td>288</td><td class="warn">11</td><td>6.22</td><td>8.22</td><td class="warn">8.49</td><td class="warn">10.29<small>R2 #1796</small></td><td>0.82<small>R3 #1792</small></td><td>5.62<small>R3 #1794</small></td><td class="warn">9.04<small>R1 #1792</small></td></tr>
+          <tr><th scope="row">Converge</th><td>35</td><td>0</td><td>5.43</td><td>7.92</td><td>8.18</td><td>8.18<small>R1 #1888</small></td><td>0.44<small>R3 #1888</small></td><td>3.33<small>R2 #1889</small></td><td>6.83<small>R1 #1898</small></td></tr>
         </tbody>
       </table>
     </div>
@@ -510,17 +534,17 @@ details[open]{padding-bottom:1.25rem}
     <details class="detail"><summary>Geometry · 8 phases</summary>
     <div class="measure" tabindex="0" role="region" aria-label="Geometry phase breakdown">
       <table>
-        <caption>Wall time and peaks in milliseconds. Frame numbers identify each peak on its own timeline.</caption>
+        <caption>Wall time and peaks in milliseconds. Each peak has a run and frame number on its own timeline.</caption>
         <thead><tr><th scope="col">Phase</th><th scope="col">Frames</th><th scope="col">Misses</th><th scope="col">Wall mean</th><th scope="col">Wall p95</th><th scope="col">Wall p99</th><th scope="col">Wall peak</th><th scope="col">Main peak</th><th scope="col">Render peak</th><th scope="col">GPU peak</th></tr></thead>
         <tbody>
-          <tr><th scope="row">Steady</th><td>180</td><td class="warn">23</td><td>8.12</td><td class="warn">8.39</td><td class="warn">8.48</td><td class="warn">8.48<small>#652</small></td><td>0.80<small>#744</small></td><td>2.29<small>#635</small></td><td class="warn">8.43<small>#629</small></td></tr>
-          <tr><th scope="row">Near</th><td>180</td><td class="warn">4</td><td>5.90</td><td>6.46</td><td class="warn">8.65</td><td class="warn">8.70<small>#782</small></td><td>0.86<small>#915</small></td><td>2.76<small>#917</small></td><td class="warn">8.47<small>#780</small></td></tr>
-          <tr><th scope="row">Far</th><td>180</td><td class="warn">2</td><td>4.28</td><td>5.32</td><td>6.61</td><td class="warn">8.49<small>#964</small></td><td>0.79<small>#1110</small></td><td>2.79<small>#1136</small></td><td class="warn">8.51<small>#960</small></td></tr>
-          <tr><th scope="row">Zoom</th><td>184</td><td class="warn">35</td><td>6.07</td><td class="warn">9.06</td><td class="warn">10.32</td><td class="warn">11.09<small>#1191</small></td><td>0.84<small>#1295</small></td><td>3.45<small>#1191</small></td><td class="warn">10.23<small>#1320</small></td></tr>
-          <tr><th scope="row">Place</th><td>32</td><td class="warn">16</td><td class="warn">9.28</td><td class="warn">24.24</td><td class="warn">24.38</td><td class="warn">24.38<small>#1356</small></td><td class="warn">24.37<small>#1356</small></td><td>5.57<small>#1420</small></td><td class="warn">9.77<small>#1357</small></td></tr>
-          <tr><th scope="row">Move</th><td>96</td><td class="warn">86</td><td class="warn">10.15</td><td class="warn">14.48</td><td class="warn">15.07</td><td class="warn">15.07<small>#1496</small></td><td class="warn">15.05<small>#1496</small></td><td>5.92<small>#1392</small></td><td class="warn">8.81<small>#1371</small></td></tr>
-          <tr><th scope="row">Resize</th><td>96</td><td class="warn">96</td><td class="warn">10.53</td><td class="warn">12.69</td><td class="warn">15.01</td><td class="warn">15.01<small>#1407</small></td><td class="warn">14.99<small>#1407</small></td><td>5.13<small>#1505</small></td><td class="warn">8.51<small>#1350</small></td></tr>
-          <tr><th scope="row">Delete</th><td>32</td><td class="warn">8</td><td>6.92</td><td class="warn">20.01</td><td class="warn">20.84</td><td class="warn">20.84<small>#1352</small></td><td class="warn">20.82<small>#1352</small></td><td>4.92<small>#1512</small></td><td>8.11<small>#1576</small></td></tr>
+          <tr><th scope="row">Steady</th><td>540</td><td class="warn">16</td><td>7.55</td><td>8.23</td><td class="warn">8.52</td><td class="warn">13.20<small>R1 #634</small></td><td>1.23<small>R2 #779</small></td><td>2.98<small>R2 #779</small></td><td>8.10<small>R3 #706</small></td></tr>
+          <tr><th scope="row">Near</th><td>540</td><td class="warn">6</td><td>5.48</td><td>6.80</td><td class="warn">8.32</td><td class="warn">11.68<small>R1 #812</small></td><td>1.83<small>R1 #813</small></td><td>4.93<small>R1 #815</small></td><td>7.88<small>R3 #780</small></td></tr>
+          <tr><th scope="row">Far</th><td>540</td><td class="warn">1</td><td>4.15</td><td>5.36</td><td>6.69</td><td class="warn">8.36<small>R1 #964</small></td><td>0.85<small>R3 #1094</small></td><td>3.40<small>R3 #1086</small></td><td>8.22<small>R3 #960</small></td></tr>
+          <tr><th scope="row">Zoom</th><td>552</td><td class="warn">104</td><td>5.98</td><td class="warn">8.80</td><td class="warn">10.15</td><td class="warn">10.64<small>R2 #1191</small></td><td>0.89<small>R1 #1265</small></td><td>3.23<small>R1 #1265</small></td><td class="warn">10.80<small>R3 #1320</small></td></tr>
+          <tr><th scope="row">Place</th><td>96</td><td class="warn">60</td><td class="warn">8.65</td><td class="warn">21.48</td><td class="warn">23.82</td><td class="warn">23.82<small>R1 #1324</small></td><td class="warn">23.80<small>R1 #1324</small></td><td>5.98<small>R1 #1420</small></td><td class="warn">10.52<small>R3 #1357</small></td></tr>
+          <tr><th scope="row">Move</th><td>288</td><td class="warn">186</td><td class="warn">8.73</td><td class="warn">12.02</td><td class="warn">13.14</td><td class="warn">13.40<small>R2 #1496</small></td><td class="warn">13.38<small>R2 #1496</small></td><td>6.75<small>R3 #1464</small></td><td class="warn">9.72<small>R3 #1553</small></td></tr>
+          <tr><th scope="row">Resize</th><td>288</td><td class="warn">195</td><td class="warn">8.81</td><td class="warn">10.57</td><td class="warn">13.21</td><td class="warn">17.28<small>R1 #1564</small></td><td class="warn">13.40<small>R1 #1407</small></td><td>6.43<small>R3 #1406</small></td><td class="warn">9.70<small>R3 #1541</small></td></tr>
+          <tr><th scope="row">Delete</th><td>96</td><td class="warn">48</td><td>7.70</td><td class="warn">19.06</td><td class="warn">20.64</td><td class="warn">20.64<small>R1 #1416</small></td><td class="warn">20.62<small>R1 #1416</small></td><td>6.55<small>R3 #1512</small></td><td class="warn">9.17<small>R3 #1576</small></td></tr>
         </tbody>
       </table>
     </div>
@@ -528,17 +552,17 @@ details[open]{padding-bottom:1.25rem}
     <details class="detail"><summary>Interactions · 8 phases</summary>
     <div class="measure" tabindex="0" role="region" aria-label="Interactions phase breakdown">
       <table>
-        <caption>Wall time and peaks in milliseconds. Frame numbers identify each peak on its own timeline.</caption>
+        <caption>Wall time and peaks in milliseconds. Each peak has a run and frame number on its own timeline.</caption>
         <thead><tr><th scope="col">Phase</th><th scope="col">Frames</th><th scope="col">Misses</th><th scope="col">Wall mean</th><th scope="col">Wall p95</th><th scope="col">Wall p99</th><th scope="col">Wall peak</th><th scope="col">Main peak</th><th scope="col">Render peak</th><th scope="col">GPU peak</th></tr></thead>
         <tbody>
-          <tr><th scope="row">Steady</th><td>180</td><td>0</td><td>6.90</td><td>7.51</td><td>7.59</td><td>7.60<small>#698</small></td><td>0.46<small>#711</small></td><td>1.39<small>#708</small></td><td>7.12<small>#753</small></td></tr>
-          <tr><th scope="row">Near</th><td>180</td><td class="warn">1</td><td>5.72</td><td>7.11</td><td>7.42</td><td class="warn">17.19<small>#784</small></td><td>0.60<small>#865</small></td><td>3.17<small>#784</small></td><td>6.86<small>#891</small></td></tr>
-          <tr><th scope="row">Far</th><td>180</td><td>0</td><td>4.02</td><td>5.13</td><td>5.38</td><td>5.44<small>#998</small></td><td>0.61<small>#1008</small></td><td>2.02<small>#1007</small></td><td>4.33<small>#1073</small></td></tr>
-          <tr><th scope="row">Zoom</th><td>184</td><td class="warn">1</td><td>5.34</td><td>7.99</td><td>8.13</td><td class="warn">9.28<small>#1219</small></td><td>0.58<small>#1295</small></td><td>1.91<small>#1219</small></td><td>7.90<small>#1248</small></td></tr>
-          <tr><th scope="row">Place</th><td>32</td><td class="warn">8</td><td>7.08</td><td class="warn">13.83</td><td class="warn">14.20</td><td class="warn">14.20<small>#1324</small></td><td class="warn">14.18<small>#1324</small></td><td>2.83<small>#1325</small></td><td class="warn">9.09<small>#1324</small></td></tr>
-          <tr><th scope="row">Move</th><td>96</td><td class="warn">7</td><td>7.64</td><td class="warn">8.37</td><td class="warn">9.63</td><td class="warn">9.63<small>#1328</small></td><td>8.09<small>#1531</small></td><td>2.95<small>#1531</small></td><td>8.17<small>#1328</small></td></tr>
-          <tr><th scope="row">Resize</th><td>96</td><td class="warn">9</td><td>7.63</td><td class="warn">8.38</td><td class="warn">8.41</td><td class="warn">8.41<small>#1511</small></td><td>8.23<small>#1442</small></td><td>2.97<small>#1442</small></td><td>7.87<small>#1373</small></td></tr>
-          <tr><th scope="row">Delete</th><td>32</td><td class="warn">9</td><td>7.58</td><td class="warn">11.29</td><td class="warn">11.57</td><td class="warn">11.57<small>#1416</small></td><td class="warn">11.55<small>#1416</small></td><td>3.47<small>#1384</small></td><td>7.37<small>#1576</small></td></tr>
+          <tr><th scope="row">Steady</th><td>540</td><td class="warn">182</td><td>7.44</td><td class="warn">8.91</td><td class="warn">10.04</td><td class="warn">16.23<small>R2 #658</small></td><td>0.62<small>R3 #610</small></td><td>1.57<small>R3 #743</small></td><td class="warn">9.20<small>R3 #705</small></td></tr>
+          <tr><th scope="row">Near</th><td>540</td><td class="warn">28</td><td>6.25</td><td>8.16</td><td class="warn">9.73</td><td class="warn">25.99<small>R3 #894</small></td><td>0.93<small>R1 #842</small></td><td>4.51<small>R1 #857</small></td><td class="warn">8.66<small>R3 #892</small></td></tr>
+          <tr><th scope="row">Far</th><td>540</td><td>0</td><td>4.22</td><td>5.73</td><td>6.04</td><td>6.25<small>R3 #1001</small></td><td>0.66<small>R3 #1014</small></td><td>2.02<small>R3 #1007</small></td><td>5.04<small>R3 #992</small></td></tr>
+          <tr><th scope="row">Zoom</th><td>552</td><td class="warn">65</td><td>5.67</td><td class="warn">9.06</td><td class="warn">10.20</td><td class="warn">10.58<small>R3 #1267</small></td><td>0.62<small>R2 #1219</small></td><td>2.30<small>R3 #1190</small></td><td class="warn">9.91<small>R3 #1248</small></td></tr>
+          <tr><th scope="row">Place</th><td>96</td><td class="warn">48</td><td>7.61</td><td class="warn">13.81</td><td class="warn">14.26</td><td class="warn">14.26<small>R1 #1324</small></td><td class="warn">14.25<small>R1 #1324</small></td><td>3.21<small>R1 #1325</small></td><td class="warn">10.04<small>R3 #1324</small></td></tr>
+          <tr><th scope="row">Move</th><td>288</td><td class="warn">110</td><td>8.17</td><td class="warn">9.90</td><td class="warn">11.09</td><td class="warn">12.40<small>R3 #1530</small></td><td class="warn">8.72<small>R1 #1523</small></td><td>3.77<small>R2 #1531</small></td><td class="warn">16.04<small>R3 #1461</small></td></tr>
+          <tr><th scope="row">Resize</th><td>288</td><td class="warn">113</td><td>8.22</td><td class="warn">9.75</td><td class="warn">11.08</td><td class="warn">11.89<small>R1 #1381</small></td><td class="warn">8.64<small>R3 #1505</small></td><td>3.20<small>R1 #1537</small></td><td class="warn">9.98<small>R3 #1575</small></td></tr>
+          <tr><th scope="row">Delete</th><td>96</td><td class="warn">47</td><td>8.11</td><td class="warn">11.01</td><td class="warn">11.76</td><td class="warn">11.76<small>R1 #1544</small></td><td class="warn">11.74<small>R1 #1544</small></td><td>3.54<small>R3 #1352</small></td><td class="warn">9.49<small>R3 #1576</small></td></tr>
         </tbody>
       </table>
     </div>
@@ -546,23 +570,31 @@ details[open]{padding-bottom:1.25rem}
     <details class="detail"><summary>Plots · 8 phases</summary>
     <div class="measure" tabindex="0" role="region" aria-label="Plots phase breakdown">
       <table>
-        <caption>Wall time and peaks in milliseconds. Frame numbers identify each peak on its own timeline.</caption>
+        <caption>Wall time and peaks in milliseconds. Each peak has a run and frame number on its own timeline.</caption>
         <thead><tr><th scope="col">Phase</th><th scope="col">Frames</th><th scope="col">Misses</th><th scope="col">Wall mean</th><th scope="col">Wall p95</th><th scope="col">Wall p99</th><th scope="col">Wall peak</th><th scope="col">Main peak</th><th scope="col">Render peak</th><th scope="col">GPU peak</th></tr></thead>
         <tbody>
-          <tr><th scope="row">Steady</th><td>180</td><td>0</td><td>6.77</td><td>7.67</td><td>7.78</td><td>7.85<small>#661</small></td><td>0.43<small>#652</small></td><td>1.81<small>#665</small></td><td>7.15<small>#732</small></td></tr>
-          <tr><th scope="row">Near</th><td>180</td><td class="warn">145</td><td class="warn">8.59</td><td class="warn">9.70</td><td class="warn">10.61</td><td class="warn">24.38<small>#784</small></td><td>0.59<small>#781</small></td><td>2.96<small>#785</small></td><td class="warn">9.64<small>#780</small></td></tr>
-          <tr><th scope="row">Far</th><td>180</td><td class="warn">3</td><td>2.95</td><td>6.42</td><td class="warn">9.50</td><td class="warn">17.43<small>#967</small></td><td>0.47<small>#988</small></td><td>2.49<small>#980</small></td><td>3.26<small>#977</small></td></tr>
-          <tr><th scope="row">Zoom</th><td>184</td><td class="warn">65</td><td>5.61</td><td class="warn">9.78</td><td class="warn">11.02</td><td class="warn">11.96<small>#1227</small></td><td>0.55<small>#1260</small></td><td>2.72<small>#1258</small></td><td class="warn">11.45<small>#1221</small></td></tr>
-          <tr><th scope="row">Place</th><td>32</td><td class="warn">32</td><td class="warn">8.53</td><td class="warn">16.02</td><td class="warn">21.80</td><td class="warn">21.80<small>#1324</small></td><td class="warn">21.78<small>#1324</small></td><td>3.97<small>#1325</small></td><td class="warn">9.33<small>#1325</small></td></tr>
-          <tr><th scope="row">Move</th><td>96</td><td class="warn">96</td><td class="warn">9.18</td><td class="warn">9.96</td><td class="warn">25.23</td><td class="warn">25.23<small>#1395</small></td><td>6.18<small>#1328</small></td><td>3.18<small>#1328</small></td><td class="warn">9.31<small>#1494</small></td></tr>
-          <tr><th scope="row">Resize</th><td>96</td><td class="warn">96</td><td class="warn">9.02</td><td class="warn">9.91</td><td class="warn">13.64</td><td class="warn">13.64<small>#1504</small></td><td>6.40<small>#1441</small></td><td>2.74<small>#1447</small></td><td class="warn">9.27<small>#1511</small></td></tr>
-          <tr><th scope="row">Delete</th><td>32</td><td class="warn">29</td><td class="warn">8.87</td><td class="warn">16.15</td><td class="warn">16.48</td><td class="warn">16.48<small>#1544</small></td><td class="warn">16.45<small>#1544</small></td><td>4.01<small>#1352</small></td><td class="warn">8.93<small>#1576</small></td></tr>
+          <tr><th scope="row">Steady</th><td>540</td><td class="warn">3</td><td>6.20</td><td>7.47</td><td>7.61</td><td class="warn">17.53<small>R2 #602</small></td><td>0.49<small>R1 #726</small></td><td class="warn">11.50<small>R3 #626</small></td><td>6.96<small>R3 #762</small></td></tr>
+          <tr><th scope="row">Near</th><td>540</td><td class="warn">254</td><td>8.28</td><td class="warn">9.63</td><td class="warn">10.70</td><td class="warn">42.03<small>R3 #784</small></td><td>0.80<small>R2 #781</small></td><td>4.03<small>R3 #784</small></td><td class="warn">9.89<small>R3 #789</small></td></tr>
+          <tr><th scope="row">Far</th><td>540</td><td class="warn">12</td><td>2.81</td><td>6.68</td><td class="warn">9.45</td><td class="warn">42.43<small>R1 #967</small></td><td>0.73<small>R3 #1080</small></td><td>2.53<small>R3 #987</small></td><td>3.13<small>R3 #977</small></td></tr>
+          <tr><th scope="row">Zoom</th><td>552</td><td class="warn">102</td><td>5.15</td><td class="warn">9.62</td><td class="warn">12.12</td><td class="warn">15.13<small>R2 #1225</small></td><td>0.96<small>R1 #1232</small></td><td>2.75<small>R1 #1231</small></td><td class="warn">11.94<small>R1 #1237</small></td></tr>
+          <tr><th scope="row">Place</th><td>96</td><td class="warn">69</td><td>7.63</td><td class="warn">16.32</td><td class="warn">25.23</td><td class="warn">25.23<small>R3 #1324</small></td><td class="warn">25.21<small>R3 #1324</small></td><td>3.99<small>R3 #1325</small></td><td class="warn">9.13<small>R3 #1325</small></td></tr>
+          <tr><th scope="row">Move</th><td>288</td><td class="warn">188</td><td>8.07</td><td class="warn">9.83</td><td class="warn">10.13</td><td class="warn">10.22<small>R3 #1424</small></td><td>6.14<small>R3 #1328</small></td><td>3.42<small>R3 #1328</small></td><td class="warn">9.41<small>R1 #1461</small></td></tr>
+          <tr><th scope="row">Resize</th><td>288</td><td class="warn">187</td><td>8.04</td><td class="warn">9.83</td><td class="warn">10.11</td><td class="warn">10.31<small>R1 #1505</small></td><td>6.63<small>R3 #1345</small></td><td>3.35<small>R2 #1377</small></td><td class="warn">9.37<small>R3 #1502</small></td></tr>
+          <tr><th scope="row">Delete</th><td>96</td><td class="warn">52</td><td>7.91</td><td class="warn">15.95</td><td class="warn">17.08</td><td class="warn">17.08<small>R3 #1352</small></td><td class="warn">17.06<small>R3 #1352</small></td><td>4.42<small>R1 #1416</small></td><td class="warn">8.86<small>R3 #1451</small></td></tr>
         </tbody>
       </table>
     </div>
     </details>
     <h3 class="space">Changes since the first nine replays</h3>
     <div class="report-grid space">
+      <article class="feature">
+        <h3>Moving buildings</h3>
+        <p>Procedural placement checks the previous and new footprints of each changed shape. On the M6 this cut the number of meadow chunks reevaluated during a drag from 96 to 2–4 per frame. Main thread time averaged 6.57 ms during moves, down from 8.15 ms, and 6.90 ms during resizing, down from 8.47 ms.</p>
+      </article>
+      <article class="feature">
+        <h3>Curved paths</h3>
+        <p>Edits test each segment against the affected region, including the falloff and the range of later smoothing operations. Height queries and texture updates can skip untouched ground inside a path’s bounding rectangle.</p>
+      </article>
       <article class="feature">
         <h3>Path edits and uploads</h3>
         <p>Box packs only the sections of a path that overlap each tile and keeps the sampling grid stable when a boundary moves. During a separate six-frame bend test on the M6, the same 73 graph evaluations per frame used 79,579 bytes of parameters on average, down from 850,352.</p>
@@ -589,7 +621,7 @@ details[open]{padding-bottom:1.25rem}
       </article>
       <article class="feature">
         <h3>Terrain edits</h3>
-        <p>Box groups material work by the layers a tile uses and updates terrain rules for the submitted revision. The GPU processed tiles on all 288 seam, corner and opacity frames in both city and remote. The earlier run processed one frame in each.</p>
+        <p>Box groups material work by the layers a tile uses and updates terrain rules for the submitted revision. The GPU processed tiles on all 288 seam, corner and opacity frames in both city and remote on each run. The earlier run processed one frame in each.</p>
       </article>
       <article class="feature">
         <h3>Placement</h3>
@@ -600,7 +632,7 @@ details[open]{padding-bottom:1.25rem}
         <p>Terrain that changes shape as the view moves now casts shadows separately from static geometry. On the M6 town orbit, the share of shadow cascades redrawn in full fell from 50.6% to 0.6%. Mesh textures use projected size to choose a level of detail.</p>
       </article>
     </div>
-    <p class="note">At <code>e626116fa</code> all 650 core, 924 CPU rendering and 1,347 GPU rendering tests passed. In 13 matched 4K captures of the river and town on the M6, mean absolute RGB error after packing shader inputs was below 0.001 on a 0–255 scale. The CPU scene suite passed 282 cases and retained the <a href="#checks">existing cable-height failure</a>. The screenshots below document earlier revisions.</p>
+    <p class="note">Eight matched 4K geometry captures on the M6 were pixel-identical before and after the footprint change. All 15 release WebAssembly integration checks passed in Chrome after the shader reload fix at <code>844b1db91</code>. The timing results above are native. At <code>ca52ebf96</code> the CPU scene suite passed 287 cases and retained the <a href="#checks">existing cable-height failure</a>. The screenshots below document earlier revisions.</p>
   </section>
 
   <section id="results">
@@ -1113,7 +1145,7 @@ details[open]{padding-bottom:1.25rem}
     <div class="panel space">
       <h3>Follow-up · The city now processes edits during the drag</h3>
       <p>At <code>163a02849</code>, Box checks that terrain rules match the submitted edit revision. In a separate M4 Max city run the GPU resolved tiles on <strong>288 of 288</strong> seam, corner and opacity frames, up from one. The seam and corner stayed within budget. The opacity phase still had 34 misses and a 13.72 ms wall peak.</p>
-      <p>The <a href="#latest">latest sweep</a> confirms this behavior in both city and remote. The counters record work on the GPU. The first visible pixel of each edit still needs verification.</p>
+      <p>The <a href="#latest">latest sweep</a> confirms this behavior in both city and remote on each run. The counters record work on the GPU. The first visible pixel of each edit still needs verification.</p>
     </div>
     <p class="insight"><strong>Other visual checks remain open.</strong> In <a href="terrain-progress/town-2077.webp">town frame 2,077</a>, gray space cuts through the foreground. In <a href="terrain-progress/paths-1009.webp">path frame 1,009</a>, raised ground crosses the bridge. These captures show where to check camera clipping and the authored mound before drawing conclusions about the renderer.</p>
   </section>
@@ -1136,7 +1168,7 @@ details[open]{padding-bottom:1.25rem}
   </section>
 </main>
 <footer class="footer">
-  <div class="wrap"><span>Box · Latest timings at <code>e626116fa</code></span><a href="#top">Back to top ↑</a></div>
+  <div class="wrap"><span>Box · Latest timings at <code>ca52ebf96</code></span><a href="#top">Back to top ↑</a></div>
 </footer>
 </body>
 </html>
