@@ -816,8 +816,10 @@ void box_mesh_graph_shape_init(
         .component = ecs_id(MeshGraph),
         .key = box_mesh_graph_key,
         .generate = box_mesh_graph_generate,
-        .lod = true
+        .lod = true,
+        .lod_pixels = 128.0f
     });
+    box_mesh_cache_shape(box_mesh_cache_of(world), ecs_id(MeshGraph))->authored_lods = true;
 
     ecs_entity_t sources[] = {
         ecs_id(ShapeMesh), ecs_id(Mesh3), ecs_id(Path3D), ecs_id(Path2D),

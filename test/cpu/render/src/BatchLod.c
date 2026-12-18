@@ -239,3 +239,36 @@ void BatchLod_released_with_shape(void) {
     ecs_fini(world);
     box_render_null_free(null);
 }
+
+void BatchLod_projected_mesh_graph(void) {
+    box_render_null_t *null;
+    ecs_world_t *world = lod_world_new(&null, 0);
+    ecs_set(world, ecs_new(world), MeshShader, {.vertex_data = true});
+    ecs_entity_t stem = ecs_new(world);
+    ecs_set(world, stem, MeshStem, {.length = 4, .segments = 96, .radius = 0.2f});
+    ecs_entity_t tube = ecs_new(world);
+    ecs_set(world, tube, MeshTube, {.curves = stem, .sides = 32});
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Position, {0, 0, 0});
+    ecs_set(world, e, MeshGraph, {.output = tube, .levels = 3});
+    lod_frame(world);
+    for (int i = 0; i < 100 &&
+        ecs_get(world, e, MeshGraphStatus)->load.state == LoadPending; i ++)
+    {
+        lod_frame(world);
+    }
+    test_int(ecs_get(world, e, MeshGraphStatus)->load.state, LoadReady);
+    lod_frame(world);
+    const box_render_batch_t *draw = lod_draw_of(world, null, e);
+    box_mesh_cache_t *cache = box_mesh_cache_of(world);
+    test_assert(draw->lod_pixels > 0);
+    test_uint(draw->lods[0], draw->mesh);
+    for (int32_t l = 1; l < 3; l ++) {
+        test_uint(draw->lods[l], box_mesh_cache_lod(cache, draw->mesh, l));
+        test_assert(draw->lods[l] != draw->lods[l - 1]);
+        test_assert(box_mesh_cache_get(cache, draw->lods[l])->index_count > 0);
+    }
+    test_uint(draw->lods[3], draw->lods[2]);
+    ecs_fini(world);
+    box_render_null_free(null);
+}

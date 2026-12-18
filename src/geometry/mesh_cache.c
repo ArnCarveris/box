@@ -689,7 +689,9 @@ uint32_t box_mesh_cache_lod(
         int32_t reduced = box_mesh_cache_entry(cache, result)->mesh.index_count;
         if (result == handle) {
             box_mesh_cache_release(cache, result);
-        } else if ((baked && !reduced) || (shape->desc.lod_pixels > 0 && reduced >= count)) {
+        } else if ((baked && !reduced) ||
+            (!shape->authored_lods && shape->desc.lod_pixels > 0 && reduced >= count))
+        {
             box_mesh_cache_release(cache, result);
             result = previous;
         }
