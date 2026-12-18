@@ -313,6 +313,11 @@ void box_gpu_cull_add(
     box_gpu_cull_base_init(gpu, &base);
     box_gpu_cull_desc_init(&view, v->view, slot, -1, index, draws ? 0 : BOX_GPU_CULL_EMPTY);
     view.report = !v->target && v->view;
+    float pixels = fabsf(lens->proj[1][1]) * (float)t->desc.render_height * 0.5f;
+    if (v->lod.levels < 2 && box_render_view_cull_camera(v)->ortho) {
+        view.lod = pixels;
+    }
+
     if (v->cull.enabled) {
         box_gpu_cull_desc_project(&view, ECS_CONST_CAST(vec4*, lens->view_proj),
             lens->proj[1][1] * (float)t->desc.render_height * 0.5f, v->cull.min_dimension,
@@ -360,7 +365,7 @@ void box_gpu_cull_add(
     box_gpu_cull_lod_begin(c, v, lens->camera, &base);
     if (!c->lod_levels) {
         c->lod_levels = BOX_GPU_LOD_PROJECTED;
-        base.projection[2] = fabsf(lens->proj[1][1]) * (float)t->desc.render_height * 0.5f;
+        base.projection[2] = pixels;
     }
 
     c->pooling = true;

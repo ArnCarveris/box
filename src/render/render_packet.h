@@ -1244,6 +1244,7 @@ typedef struct box_render_batch_t {
     uint32_t terrain_grid;
     uint32_t mesh;              /**< Mesh handle */
     float lod_pixels;
+    float lod_radius;
     uint32_t lods[BOX_LOD_LEVELS_MAX]; /**< Mesh handle per level of detail of an opaque 3D batch,
                                  *   else 0: lods[0] is mesh, a level that does not reduce repeats
                                  *   the one before; 0 past the levels in use (LodSettings) */

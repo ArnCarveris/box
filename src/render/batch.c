@@ -1106,6 +1106,7 @@ static void box_draws_record_stamp(
     out->first = b->first;
     out->count = count;
     out->lod_pixels = b->lod_pixels;
+    out->lod_radius = b->lod_radius;
     ecs_os_memcpy_n(out->lods, b->lods, uint32_t, BOX_LOD_LEVELS_MAX);
     if (b->key.impostor && d->world) {
         out->atlas[0] = box_render_impostor_atlas(d->world, b->key.impostor, ImpostorAlbedo);
@@ -1259,6 +1260,7 @@ static void box_draws_send_batch(
 
     out->impostor = b->key.impostor != 0;
     out->lod_pixels = b->lod_pixels;
+    out->lod_radius = b->lod_radius;
     ecs_os_memcpy_n(out->lods, b->lods, uint32_t, BOX_LOD_LEVELS_MAX);
     box_draws_batch_binding(p, d, b, out);
     box_render_packet_batch_use(p, out);

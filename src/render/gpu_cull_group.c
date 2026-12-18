@@ -22,6 +22,8 @@
 
 #ifdef BOX_RENDER_WGPU
 
+#include "gpu_batch_lod.inl"
+
 void box_gpu_cull_planes(
     mat4 m,
     vec4 *out)
@@ -770,15 +772,19 @@ static void box_gpu_cull_batch_part(
     bool view = hist >= 0 && ((mask >> hist) & 1u);
     bool late = view && b->view == -1 && box_render_is_mesh(b->pipeline);
     uint32_t skips = *ecs_vec_get_t(&c->skips, uint32_t, batch);
-    int32_t levels = box_gpu_batch_levels(r, c->lod_levels);
+    int32_t available = box_gpu_batch_levels(r, c->lod_levels);
     int32_t draws[BOX_GPU_CULL_GROUP_VIEWS], first[BOX_GPU_CULL_GROUP_VIEWS];
     int32_t second[BOX_GPU_CULL_GROUP_VIEWS];
     int32_t f, i, l, k = 0, n = 0, m = 0;
     uint32_t deferred = 0;
     uint64_t slots = 0;
+    int32_t split[BOX_GPU_CULL_GROUP_VIEWS];
     for (f = 0; f < g->view_count; f ++) {
         if ((mask >> f) & 1u) {
-            slots += box_gpu_cull_draw_slots(range->count, late && f == hist, levels);
+            const box_gpu_cull_view_t *cv = ecs_vec_get_t(
+                &c->views, box_gpu_cull_view_t, g->first_view + f);
+            split[f] = box_gpu_cull_split_levels(c, cv, b, available);
+            slots += box_gpu_cull_draw_slots(range->count, late && f == hist, split[f]);
         }
     }
 
@@ -799,6 +805,8 @@ static void box_gpu_cull_batch_part(
         const box_gpu_cull_view_t *cv = ecs_vec_get_t(
             &c->views, box_gpu_cull_view_t, g->first_view + f);
         bool twice = late && f == hist;
+        int32_t levels = split[f];
+        int32_t level = available && !levels ? box_gpu_cull_projected_level(cv, b, available) : 0;
         int32_t index = cv->first_draw + filled[f];
         filled[f] ++;
         box_gpu_cull_draw_t *d = ecs_vec_get_t(&c->draws, box_gpu_cull_draw_t, index);
@@ -812,7 +820,8 @@ static void box_gpu_cull_batch_part(
         d->count = range->count;
         pg->used += range->count * (twice ? 2u : 1u);
         for (i = 0; i < (twice ? 2 : 1); i ++) {
-            box_gpu_cull_args_add(gpu, r->geometry, d->base + (uint32_t)i * d->count);
+            box_gpu_cull_args_add(gpu, level ? r->level_meshes[level] : r->geometry,
+                d->base + (uint32_t)i * d->count);
             if (b->terrain_grid) {
                 uint32_t *args = ecs_vec_first(&c->arg_data);
                 args[(d->args + i) * BOX_GPU_DRAW_ARGS + BOX_GPU_DRAW_ASSETS] = r->mesh->asset_base;
@@ -825,7 +834,7 @@ static void box_gpu_cull_batch_part(
         d->levels = levels;
         d->distance_range = b->view_height > 0.0f && cv->ortho_height >= b->view_height;
         d->first_level = levels > 1 && c->lod_levels != BOX_GPU_LOD_PROJECTED &&
-            (cv->flags & BOX_GPU_CULL_CASTERS) ? 1 : 0;
+            (cv->flags & BOX_GPU_CULL_CASTERS) ? 1 : level;
         d->merged = false;
         d->dormant = false;
         ecs_os_memset_n(d->pool, 0, uint32_t, BOX_LOD_LEVELS_MAX);
@@ -993,9 +1002,10 @@ static void box_gpu_cull_batch_add(
             continue;
         }
 
-        uint64_t own = box_gpu_cull_draw_slots(range->count, late && f == hist, levels);
         const box_gpu_cull_view_t *cv = ecs_vec_get_t(
             &c->views, box_gpu_cull_view_t, g->first_view + f);
+        int32_t split = box_gpu_cull_split_levels(c, cv, b, levels);
+        uint64_t own = box_gpu_cull_draw_slots(range->count, late && f == hist, split);
         bool distance = b->view_height > 0.0f && cv->ortho_height >= b->view_height;
         if (part && (ranged != distance || slots + own > box_gpu_cull_window(gpu))) {
             box_gpu_cull_batch_part(gpu, packet, group, range, part, filled, history, hist);

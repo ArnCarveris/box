@@ -119,6 +119,7 @@ static const box_gpu_mesh_t* box_gpu_cull_pool_mesh(
         goto done;
     }
 
+    level = d->levels ? level : d->first_level;
     result = level ? r->level_meshes[level] : r->mesh;
     if (!result || result->own_assets || !result->header ||
         (!any && result->index_count > BOX_GPU_CULL_POOL_VERTICES) ||

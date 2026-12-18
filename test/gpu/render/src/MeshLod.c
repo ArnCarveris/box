@@ -493,3 +493,30 @@ void MeshLod_projected_variants(void) {
     }
     ecs_fini(world);
 }
+
+void MeshLod_projected_batch_scale(void) {
+    ecs_world_t *world = world_new();
+    ecs_entity_t camera = camera_new(world);
+    ecs_set(world, camera, Camera, {.ortho = true, .ortho_height = 10,
+        .near_ = 0.1f, .far_ = 100});
+    ecs_entity_t view = view_new(world, camera, (LodSettings){0}, true, false);
+    ecs_entity_t first = sphere_new(world, -10, 1);
+    ecs_entity_t second = sphere_new(world, -15, 1);
+    sphere_new(world, -20, 1);
+    const float scales[][2] = {{1, 1}, {2, 1}, {2, 2}, {1, 1}};
+    const int near[] = {0, 1, 2, 0};
+    for (int i = 0; i < 4; i ++) {
+        float a = scales[i][0], b = scales[i][1];
+        ecs_set(world, first, Scale, {a, a, a});
+        ecs_set(world, second, Scale, {b, b, b});
+        frames(world, 2);
+        box_render_cull_stats_t stats;
+        test_bool(box_render_gpu_cull_stats(world, view, &stats), true);
+        test_int(stats.visible, 3);
+        test_int(stats.levels[0], near[i]);
+        test_int(stats.levels[1], 3 - near[i]);
+        test_int(stats.indices, near[i] * level_indices(world, first, 0) +
+            (3 - near[i]) * level_indices(world, first, 1));
+    }
+    ecs_fini(world);
+}

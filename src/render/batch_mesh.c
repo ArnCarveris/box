@@ -8,6 +8,8 @@
 
 #include "draw.h"
 #include "draw_batch.h"
+#include <float.h>
+#include "batch_lod.inl"
 
 bool box_draws_mesh_send(
     box_render_packet_t *p,
@@ -124,6 +126,7 @@ void box_draws_lods(
     int32_t l;
     bool projected = !levels;
     b->lod_pixels = 0;
+    b->lod_radius = 0;
     ecs_os_memset_n(b->lods, 0, uint32_t, BOX_LOD_LEVELS_MAX);
     if (!b->ready || b->key.blend != Opaque || !box_render_is_mesh(b->key.pipeline) ||
         b->key.impostor)
@@ -149,6 +152,7 @@ void box_draws_lods(
                     shape->lod_limit(box_mesh_cache_key(cache, b->key.mesh)) :
                     shape->desc.lod_pixels;
                 if (b->lod_pixels > 0.0f) {
+                    b->lod_radius = box_draws_lod_radius(b, mesh, count);
                     levels = BOX_LOD_LEVELS_MAX;
                 }
             }

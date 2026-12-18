@@ -1626,8 +1626,8 @@ static bool box_gpu_cull_draw_levels(
     }
 
     if (!draw->levels || args == UINT32_MAX) {
-        result = !(pooled & 1u) && box_gpu_cull_draw_mesh(gpu, pass, b, r, 0, draw->page, base,
-            draw->count, args, group, shading, bound);
+        result = !(pooled & 1u) && box_gpu_cull_draw_mesh(gpu, pass, b, r,
+            draw->first_level, draw->page, base, draw->count, args, group, shading, bound);
         goto done;
     }
 
@@ -1888,7 +1888,7 @@ bool box_gpu_cull_stats_read(
             }
 
             if (!draw->levels) {
-                levels[0] += kept;
+                levels[draw->first_level] += kept;
                 *indices += (int64_t)kept * counts[draw->args * BOX_GPU_DRAW_ARGS];
                 continue;
             }
