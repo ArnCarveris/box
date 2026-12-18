@@ -851,7 +851,8 @@ static void BoxWorldPathPlace(
     ecs_iter_t *it)
 {
     ecs_world_t *world = it->world;
-    uint64_t prefabs = *(const uint64_t*)it->ctx;
+    uint64_t *revision = it->ctx;
+    uint64_t prefabs = *revision;
     ecs_vec_t pending, stale;
     ecs_vec_init_t(NULL, &pending, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &stale, ecs_entity_t, 0);
@@ -912,6 +913,21 @@ static void BoxWorldPathPlace(
             }
 
             continue;
+        }
+
+        if (!prefabs) {
+            *revision = 1;
+            prefabs = *revision;
+            ecs_observer(world, {
+                .entity = ecs_entity(world, { .parent = it->system }),
+                .query.terms = {
+                    { .id = EcsWildcard },
+                    { .id = EcsPrefab, .inout = EcsInOutFilter }
+                },
+                .events = { EcsOnAdd, EcsOnRemove, EcsOnSet },
+                .callback = box_path_place_prefab_changed,
+                .ctx = revision
+            });
         }
 
         if (state->area) {
@@ -975,17 +991,6 @@ void box_world_path_place_import(
     ecs_add_pair(world, ecs_id(PathPlace), EcsWith, ecs_id(PathPlaceStatus));
 
     uint64_t *prefabs = ecs_os_calloc_t(uint64_t);
-    ecs_observer(world, {
-        .query.terms = {
-            { .id = EcsWildcard },
-            { .id = EcsPrefab, .inout = EcsInOutFilter }
-        },
-        .events = { EcsOnAdd, EcsOnRemove, EcsOnSet },
-        .callback = box_path_place_prefab_changed,
-        .ctx = prefabs,
-        .ctx_free = box_path_place_revision_free
-    });
-
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "PathPlaceUpdate" }),
         .query.terms = {
@@ -995,6 +1000,7 @@ void box_world_path_place_import(
         .phase = EcsPostUpdate,
         .run = BoxWorldPathPlace,
         .ctx = prefabs,
+        .ctx_free = box_path_place_revision_free,
         .immediate = true
     });
 }
