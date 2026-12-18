@@ -1020,3 +1020,53 @@ void TerrainModifier_disjoint_section_windows(void) {
     ecs_vec_fini_t(NULL, &path.points, vec2);
     ecs_fini(world);
 }
+
+void TerrainModifier_path_parameter_windows(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
+    ecs_entity_t focus = ecs_new(world);
+    ecs_set(world, focus, Position, {0, 5, 0});
+    ecs_add_id(world, focus, WorldFocus);
+    ecs_entity_t flat = ecs_new(world);
+    ecs_set(world, flat, TexConstant, {0});
+    ecs_entity_t terrain = ecs_new(world);
+    ecs_set(world, terrain, Terrain, {.height = flat, .tile_size = 16, .resolution = 65,
+        .levels = 1, .query_spacing = 2, .lod_distance = 32, .budget = 64});
+    ecs_entity_t e = ecs_new_w_pair(world, EcsChildOf, terrain);
+    Path3D *path = ecs_ensure(world, e, Path3D);
+    path->start[0] = -80;
+    *ecs_vec_append_t(NULL, &path->segments, PathSegment3D) =
+        (PathSegment3D){.kind = PathLine, .end = {0, 0, 0}};
+    *ecs_vec_append_t(NULL, &path->segments, PathSegment3D) =
+        (PathSegment3D){.kind = PathLine, .end = {0, 0, 80}};
+    ecs_modified(world, e, Path3D);
+    ecs_set(world, e, TerrainModifier, {.op = ModifierAdd, .height = 3, .strength = 1,
+        .width = 2, .falloff = 2});
+    for (int32_t i = 0; i < 4; i ++) {
+        ecs_progress(world, 0);
+    }
+    const box_terrain_modifiers_t *mods = box_terrain_modifiers_get(world, terrain);
+    double corner[4] = {-75, 65, -65, 75};
+    double side[4] = {-75, 10, -65, 12};
+    double end[4] = {-75, -1, -65, 1};
+    ecs_get_mut(world, e, TerrainModifier)->height = 4;
+    ecs_modified(world, e, TerrainModifier);
+    ecs_progress(world, 0);
+    test_bool(box_terrain_modifiers_touch_at(mods, end, 1), true);
+    test_bool(box_terrain_modifiers_touch_at(mods, corner, 1), false);
+    test_bool(box_terrain_modifiers_touch_at(mods, side, 1), false);
+    test_bool(box_terrain_modifiers_touch_at(mods, side, 16), true);
+    ecs_get_mut(world, e, TerrainModifier)->width = 24;
+    ecs_modified(world, e, TerrainModifier);
+    ecs_progress(world, 0);
+    test_bool(box_terrain_modifiers_touch_at(mods, side, 1), true);
+    ecs_get_mut(world, e, TerrainModifier)->width = 2;
+    ecs_modified(world, e, TerrainModifier);
+    ecs_progress(world, 0);
+    test_bool(box_terrain_modifiers_touch_at(mods, side, 1), true);
+    test_bool(box_terrain_modifiers_touch_at(mods, corner, 1), false);
+    ecs_fini(world);
+}

@@ -394,6 +394,7 @@
                     "disjoint_section_windows",
                     "level_path_target",
                     "path_query_spacing",
+                    "path_parameter_windows",
                     "direct_height_steps",
                     "river_point_width",
                     "river_strip",

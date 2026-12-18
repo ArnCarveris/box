@@ -6,6 +6,7 @@
 
 #include "modifier.h"
 #include "path_edits.inl"
+#include "modifier_edits.inl"
 #include <float.h>
 #include <math.h>
 
@@ -442,6 +443,7 @@ static void box_terrain_modifier_measure(
     }
 
     TexAreaDistance old = m->distance;
+    float grow = m->grow, falloff = m->falloff;
     ecs_vec_t profile = {0};
     bool level = m->level_profile;
     bool compare = m->last_drawn && old.kind == ShapePolyline &&
@@ -518,13 +520,18 @@ static void box_terrain_modifier_measure(
             }
         }
 
-        int32_t end = ecs_vec_count(&mods->dirty) / 4;
-        if (end != begin) {
-            *ecs_vec_append_t(NULL, &mods->path_regions, box_terrain_path_region_t) =
-                (box_terrain_path_region_t){ .first = begin, .end = end,
-                    .margin = old.range - m->grow, .falloff = m->falloff };
+        box_terrain_path_windows(mods, begin, old.range - m->grow, m->falloff);
+        m->local_edit = true;
+    } else if (m->last_drawn && m->shaped && old.kind == ShapePolyline &&
+        m->distance.kind == ShapePolyline)
+    {
+        if (grow != m->grow || falloff != m->falloff ||
+            !box_terrain_same_outline(&old, &m->distance))
+        {
+            box_terrain_path_outline(mods, &old, grow, falloff);
         }
 
+        box_terrain_path_outline(mods, &m->distance, m->grow, m->falloff);
         m->local_edit = true;
     }
 
