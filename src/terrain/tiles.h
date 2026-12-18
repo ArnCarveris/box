@@ -95,6 +95,8 @@ typedef struct box_terrain_tiles_t {
 typedef struct box_terrain_ctx_t {
     uint64_t start;
     double main_left;
+    bool spread;
+    struct box_textures_t *registry;
     box_terrain_work_t work;
     ecs_vec_t free_slots;   /**< int32_t, slots of the heights given back */
     int32_t next_slot;      /**< Slot after the highest one taken */

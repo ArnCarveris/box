@@ -1,3 +1,32 @@
+static bool box_terrain_defer_refresh(const ecs_world_t *world, ecs_entity_t texture)
+{
+    const TerrainState *state = ecs_singleton_get(world, TerrainState);
+    box_terrain_ctx_t *ctx = state ? state->state : NULL;
+    box_terrain_tile_t *t = ctx && ctx->spread
+        ? ecs_map_get_deref(&ctx->textures, box_terrain_tile_t, texture) : NULL;
+    if (!t || !t->ready) {
+        return false;
+    }
+
+    t->owner->dirty = true;
+    t->graph_pending = true;
+    t->graph_changed = true;
+    return true;
+}
+
+static void box_terrain_refresh_tile(box_textures_t *registry, box_terrain_tile_t *t)
+{
+    ecs_entity_t textures[BOX_TERRAIN_TILE_TEXTURES];
+    int32_t count = box_terrain_tile_textures(t, textures);
+    for (int32_t i = 0; i < count; i ++) {
+        box_texture_t *tex = box_texture_entry(registry, textures[i]);
+        if (tex && tex->graph_dirty) {
+            box_texture_graph_list(registry, tex);
+        }
+    }
+    t->graph_pending = false;
+}
+
 static bool box_terrain_finish_tiles(ecs_world_t *world, box_terrain_tiles_t *tiles,
     const double local[3], const TerrainPalette *palette, bool edited, bool shaped,
     bool restyle, bool refocus, bool moved)
@@ -22,7 +51,16 @@ static bool box_terrain_finish_tiles(ecs_world_t *world, box_terrain_tiles_t *ti
             restyle, edited, submit);
         bool reshaped = !fresh && (shaped || t->reshape_pending) &&
             box_terrain_tile_rechain(world, tiles, t, submit);
-        bool pending = t->restack_pending || t->reshape_pending;
+        bool submitted_edit = edits != t->restacks + t->reshapes;
+        if (t->graph_changed) {
+            box_terrain_track_edit(tiles, t);
+            t->graph_changed = false;
+        }
+        if (t->graph_pending && (submit || submitted_edit || !ctx->spread)) {
+            box_terrain_refresh_tile(ctx->registry, t);
+            submitted_edit = true;
+        }
+        bool pending = t->graph_pending || t->restack_pending || t->reshape_pending;
         if (t->queued_at) {
             int32_t age = w->generation - t->queued_at;
             w->oldest = age > w->oldest ? age : w->oldest;
@@ -38,7 +76,7 @@ static bool box_terrain_finish_tiles(ecs_world_t *world, box_terrain_tiles_t *ti
         w->cpu_pending += pending;
         tiles->edit_backlog += pending;
         tiles->edit_pending = tiles->edit_backlog != 0;
-        if (edits != t->restacks + t->reshapes) {
+        if (submitted_edit) {
             tiles->edit_cursor = index + 1;
             submitted ++;
             w->edits ++;

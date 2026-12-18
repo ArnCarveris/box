@@ -246,7 +246,9 @@ void box_texture_graphs_touch(
 
         if (tex) {
             tex->graph_dirty = true;
-            box_texture_graph_list(t, tex);
+            if (!tex->defer_refresh || !graph || !tex->defer_refresh(t->world, g[i])) {
+                box_texture_graph_list(t, tex);
+            }
         }
     }
 

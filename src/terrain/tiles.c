@@ -651,19 +651,6 @@ static void box_terrain_tile_place(
     }
 }
 
-void box_terrain_tile_own(
-    box_terrain_tiles_t *tiles,
-    box_terrain_tile_t *t)
-{
-    ecs_entity_t textures[BOX_TERRAIN_TILE_TEXTURES];
-    int32_t i, count = box_terrain_tile_textures(t, textures);
-    for (i = 0; i < count; i ++) {
-        if (textures[i]) {
-            ecs_map_ensure(&tiles->ctx->textures, textures[i])[0] = (ecs_map_val_t)t;
-        }
-    }
-}
-
 /** Make the tile of a node, which does not draw yet, with the TextureGraph of its heights under
  * the container, the window grown by BOX_TERRAIN_BORDER texels on each side.
  *
@@ -1283,7 +1270,7 @@ static void box_terrain_status(
         status.tiles[t->shape.level] += t->drawn;
         status.drawn += t->drawn;
         status.over_budget += t->drawn ? t->over_budget : 0;
-        status.pending += t->restack_pending || t->reshape_pending ||
+        status.pending += t->graph_pending || t->restack_pending || t->reshape_pending ||
             (t->wanted && !t->ready) || (t->drawn && t->shape.palette &&
             tiles->resolver && t->resolved != t->shape.control);
         status.gpu_bytes += bytes;
@@ -1382,6 +1369,23 @@ static uint8_t box_terrain_tile_bits(
 }
 
 #include "tile_edits.inl"
+
+void box_terrain_tile_own(
+    box_terrain_tiles_t *tiles,
+    box_terrain_tile_t *t)
+{
+    ecs_entity_t textures[BOX_TERRAIN_TILE_TEXTURES];
+    int32_t i, count = box_terrain_tile_textures(t, textures);
+    for (i = 0; i < count; i ++) {
+        if (textures[i]) {
+            ecs_map_ensure(&tiles->ctx->textures, textures[i])[0] = (ecs_map_val_t)t;
+            box_texture_t *tex = box_texture_entry(tiles->ctx->registry, textures[i]);
+            if (tex) {
+                tex->defer_refresh = box_terrain_defer_refresh;
+            }
+        }
+    }
+}
 
 /** Update the tiles of a terrain: select the tiles the foci want, make the missing ones nearest
  * first within the budget, find which tiles draw, drop the others within the budget and keep
@@ -1609,7 +1613,7 @@ static void BoxTerrainUpdate(
     ecs_iter_t *it)
 {
     box_terrain_ctx_t *ctx = it->ctx;
-    const box_textures_t *textures = box_textures_get(it->world);
+    box_textures_t *textures = box_textures_get(it->world);
     int32_t i, count;
     if (!ctx->kinds && textures) {
         box_terrain_node_kinds(it->world);
@@ -1623,6 +1627,8 @@ static void BoxTerrainUpdate(
     const App *app = ecs_id(App) ? ecs_singleton_get(it->world, App) : NULL;
     const AppStatus *status = ecs_id(AppStatus) ? ecs_singleton_get(it->world, AppStatus) : NULL;
     bool spread = load && app && status && status->running && (!app->headless || app->async_loads);
+    ctx->registry = textures;
+    ctx->spread = spread;
     ctx->main_left = spread ? box_terrain_left(box_frame_sample(&load->main, 0), ctx->work.main_ms)
         : DBL_MAX;
     ctx->work = (box_terrain_work_t){

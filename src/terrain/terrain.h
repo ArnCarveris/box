@@ -293,6 +293,7 @@ typedef struct box_terrain_tile_t {
     ecs_entity_t areas[BOX_TERRAIN_TILE_AREAS]; /**< Areas that draw on it, bottom first */
     int32_t area_count;     /**< Areas in areas */
     int32_t queued_at, requested_at;
+    bool graph_pending, graph_changed;
     bool restack_pending;
     int32_t restacks;       /**< Times an edit of an area made it compose its stack again */
     struct box_terrain_chain_t *chains[2]; /**< Chains of the modifiers its heights and rough

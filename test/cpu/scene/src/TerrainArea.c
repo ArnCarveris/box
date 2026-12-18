@@ -10,6 +10,7 @@
 #include <box_render_null.h>
 #include "render.h"
 #include "tileset.h"
+#include "texture.h"
 
 void TerrainArea_stack_order(void) {
     ecs_world_t *world = ecs_init();
@@ -574,5 +575,70 @@ void TerrainArea_path_dirty_extent(void) {
         test_assert(fabs(r[i * 4 + 2] - 9.5) < 1e-4);
         test_assert(fabs(r[i * 4 + 3] - (i + 1.5)) < 1e-4);
     }
+    ecs_fini(world);
+}
+
+void TerrainArea_shared_graph_updates(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
+    ecs_singleton_get_mut(world, App)->async_loads = true;
+    ecs_singleton_get_mut(world, AppStatus)->running = true;
+    ecs_singleton_ensure(world, LoadSamples);
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Position, {0, 10, 0});
+    ecs_add_id(world, camera, WorldFocus);
+    ecs_entity_t flat = ecs_new(world), land = ecs_new(world);
+    ecs_set(world, flat, TexConstant, {0});
+    ecs_set(world, land, Terrain, {.height = flat, .tile_size = 16, .resolution = 65,
+        .levels = 1, .lod_distance = 128, .budget = 1000});
+    ecs_entity_t independent = ecs_new(world);
+    ecs_set(world, independent, TextureGraph, {.output = flat, .width = 8});
+    for (int i = 0; i < 4; i ++) {
+        ecs_progress(world, 1.0f / 60);
+    }
+
+    ecs_get_mut(world, land, Terrain)->budget = 2;
+    ecs_modified(world, land, Terrain);
+    int32_t count;
+    box_terrain_tile_t *const *tiles = box_terrain_tiles(world, land, &count);
+    test_assert(count > 16);
+    int32_t pending = 0;
+    for (int i = 1; i <= 3; i ++) {
+        ecs_set(world, flat, TexConstant, {.value = {(float)i}});
+        ecs_progress(world, 1.0f / 60);
+        box_terrain_work_t work = box_terrain_main_work(world);
+        test_assert(work.edits > 0);
+        test_assert(work.cpu_pending > 0);
+        test_assert(work.oldest <= i);
+        pending = work.cpu_pending;
+        test_assert(!ecs_get(world, independent, TextureEntry)->texture->graph_dirty);
+    }
+
+    for (int i = 0; i <= count && pending; i ++) {
+        ecs_progress(world, 1.0f / 60);
+        int32_t next = box_terrain_main_work(world).cpu_pending;
+        test_assert(next < pending);
+        pending = next;
+    }
+    test_int(pending, 0);
+    tiles = box_terrain_tiles(world, land, &count);
+    for (int i = 0; i < count; i ++) {
+        const TerrainTile *tile = &tiles[i]->shape;
+        ecs_entity_t heights[] = {tile->texture, tile->rough};
+        for (int j = 0; j < 2; j ++) {
+            const TextureEntry *entry = ecs_get(world, heights[j], TextureEntry);
+            test_assert(entry && entry->texture->graph && !entry->texture->graph_dirty);
+            float height;
+            ecs_os_memcpy(&height, entry->texture->graph->params, ECS_SIZEOF(float));
+            test_flt(height, 3);
+        }
+    }
+    ecs_delete(world, land);
+    ecs_set(world, flat, TexConstant, {0});
+    ecs_progress(world, 1.0f / 60);
+    test_int(box_terrain_main_work(world).cpu_pending, 0);
     ecs_fini(world);
 }

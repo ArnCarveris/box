@@ -366,6 +366,7 @@
             {
                 "id": "TerrainArea",
                 "testcases": [
+                    "shared_graph_updates",
                     "independent_rules",
                     "opacity_node",
                     "stack_order",

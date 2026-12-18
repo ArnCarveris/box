@@ -42,6 +42,7 @@ typedef struct box_texture_t {
                              *   before the first build that succeeded */
     ecs_vec_t reached;      /**< ecs_entity_t, the entities the last build of its TextureGraph
                              *   reached, whose changes build it again */
+    bool (*defer_refresh)(const ecs_world_t*, ecs_entity_t);
     bool graph_dirty;       /**< Its TextureGraph builds at the next graph build */
     bool graph_waiting;     /**< The last build waited for a node without a node component,
                              *   the next build fails it unless the node got one */
