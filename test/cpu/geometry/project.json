@@ -188,6 +188,7 @@
                     "equal_edges",
                     "cache_shared",
                     "cache_single_edge",
+                    "projected_rim",
                     "resolve_order",
                     "resolve_script",
                     "zero_radii",

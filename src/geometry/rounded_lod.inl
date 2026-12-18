@@ -1,3 +1,14 @@
+static int32_t box_rounded_lod_segments(
+    int32_t segments,
+    int32_t level)
+{
+    if (segments > 2 && level && box_shape_lod_even(segments, level - 1) <= 2) {
+        return 0;
+    }
+
+    return box_shape_lod_even(segments, level);
+}
+
 static float box_rounded_lod_limit(
     const box_shape_key_t *key)
 {

@@ -581,6 +581,20 @@ static void box_gen_frustum(
     box_mesh_gen_frustum(mesh, key->i[0], key->i[1], key->f[0], key->f[1]);
 }
 
+/** Marker in i[1] of the key of a Bevel whose edges share one radius */
+#define BOX_BEVEL_UNIFORM (1)
+
+/** Marker in i[1] of the key of a Bevel with a radius per edge */
+#define BOX_BEVEL_PER_EDGE (2)
+
+/** Key of a Bevel of a Box */
+typedef struct box_bevel_key_t {
+    box_shape_key_t base;          /**< Segments, marker and quantized proportions */
+    float radii[BOX_BEVEL_EDGES];  /**< Quantized edge radii, zero for a shared radius */
+} box_bevel_key_t;
+
+#include "rounded_lod.inl"
+
 /** Key of a box with rounded edges of one radius, as a RoundedBox and a uniform Bevel have.
  *
  * @param size The size of the box
@@ -603,7 +617,7 @@ static void box_key_rounded(
     }
 
     radius = glm_clamp(box_ratio(radius, max, 0.0f), 0.0f, 0.5f * smallest);
-    key->f[3] = glm_min(box_shape_quantize(radius), 0.5f * smallest);
+    key->f[3] = segments ? glm_min(box_shape_quantize(radius), 0.5f * smallest) : 0.0f;
     key->i[0] = segments;
 }
 
@@ -618,7 +632,7 @@ static void box_key_rounded_box(
 {
     const RoundedBox *v = in->value;
     box_key_rounded((vec3){ v->x, v->y, v->z }, v->radius,
-        box_shape_lod_even(box_round_segments(v->segments), in->level), key);
+        box_rounded_lod_segments(box_round_segments(v->segments), in->level), key);
 }
 
 /** Scale of a RoundedBox.
@@ -648,12 +662,6 @@ static void box_gen_rounded_box(
     (void)in;
     box_mesh_gen_rounded_box(mesh, key->f, key->f[3], key->i[0]);
 }
-
-/** Marker in i[1] of the key of a Bevel whose edges share one radius */
-#define BOX_BEVEL_UNIFORM (1)
-
-/** Marker in i[1] of the key of a Bevel with a radius per edge */
-#define BOX_BEVEL_PER_EDGE (2)
 
 /** Get a radius that applies, with negative and non-finite radii as 0.
  *
@@ -758,14 +766,6 @@ float box_bevel_rim(
     return box_bevel_radius(bevel->radius != 0.0f ? bevel->radius : rim);
 }
 
-/** Key of a Bevel of a Box */
-typedef struct box_bevel_key_t {
-    box_shape_key_t base;          /**< Segments, marker and quantized proportions */
-    float radii[BOX_BEVEL_EDGES];  /**< Quantized edge radii, zero for a shared radius */
-} box_bevel_key_t;
-
-#include "rounded_lod.inl"
-
 /** Key of a level of a Bevel: the key of a RoundedBox when the edges share a radius, else the
  * quantized proportions and edge radii.
  *
@@ -777,9 +777,9 @@ static void box_key_bevel(
     box_shape_key_t *key)
 {
     const box_bevel_value_t *v = in->value;
-    int32_t segments = box_shape_lod_even(box_bevel_segments(&v->bevel), in->level);
-    float radius;
-    if (box_bevel_uniform(&v->bevel, &radius)) {
+    int32_t segments = box_rounded_lod_segments(box_bevel_segments(&v->bevel), in->level);
+    float radius = 0.0f;
+    if (!segments || box_bevel_uniform(&v->bevel, &radius)) {
         box_key_rounded((vec3){ v->box.x, v->box.y, v->box.z }, radius, segments, key);
         key->i[1] = BOX_BEVEL_UNIFORM;
     } else {
