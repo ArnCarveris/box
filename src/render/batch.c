@@ -23,7 +23,7 @@
 #include "packet_texture_graph.h"
 #include "textures.h"
 #include "captures.h"
-#include "../types/hash.inl"
+#include "../types/hash.h"
 #include <math.h>
 
 /** Most slots of one blended draw, so the ordered cull pass spreads a long run over jobs */
@@ -150,7 +150,6 @@ box_render_surface_t* box_draws_slot_surface(
         ? ecs_vec_get_t(&b->streams[BOX_RENDER_STREAM_SURFACE], box_render_surface_t, slot)
         : NULL;
 }
-
 
 /** Add bytes uploaded into a stream to the counters.
  *
@@ -713,7 +712,6 @@ void box_draws_slot_remove(
         ecs_vec_remove_last(&b->placed);
     }
 }
-
 
 void box_draws_reset_backend(
     box_render_draws_t *d,

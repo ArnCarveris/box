@@ -29,7 +29,8 @@ assets {
     Cursor: {CursorMove}
     Interactive
 
-    Halo aura(size: 420, color: scram ? dim(c_alert, 0.35) : dim(mix(warm, c_alert, hot), 0.22 + hot * 0.15), z: -3)
+    Halo aura(size: 420,
+      color: scram ? dim(c_alert, 0.35) : dim(mix(warm, c_alert, hot), 0.22 + hot * 0.15), z: -3)
 
     lens {
       Position: {0, 0, -1}
@@ -68,8 +69,10 @@ assets {
       color: scram ? c_alert : mix(dim(c_pale, 0.55), c_alert, hot), y: -66, z: 3)
 
     if scram {
-      Label scram_l(text: "REACTOR SCRAM", size: 13, font: font_display, color: c_alert, y: 116, z: 3)
-      Arc scram_ring(radius: 104, width: 2, start: 0, span: PI * 2 - 0.01, color: c_alert, glow: 1.2,
+      Label scram_l(text: "REACTOR SCRAM", size: 13, font: font_display, color: c_alert, y: 116,
+        z: 3)
+      Arc scram_ring(radius: 104, width: 2, start: 0, span: PI * 2 - 0.01, color: c_alert,
+        glow: 1.2,
         z: 0.6)
     }
 
@@ -116,19 +119,27 @@ assets {
 
     p2 {
       Path2D: {start: {0, 0 - RIM_RY}, segments: [
-        {kind: CubicBezier, control1: {0.5523 * RIM_RX, 0 - RIM_RY}, control2: {RIM_RX, 0 - 0.5523 * RIM_RY}, end: {RIM_RX, 0}},
-        {kind: CubicBezier, control1: {RIM_RX, 0.5523 * RIM_RY}, control2: {0.5523 * RIM_RX, RIM_RY}, end: {0, RIM_RY}},
-        {kind: CubicBezier, control1: {0 - 0.5523 * RIM_RX, RIM_RY}, control2: {0 - RIM_RX, 0.5523 * RIM_RY}, end: {0 - RIM_RX, 0}},
-        {kind: CubicBezier, control1: {0 - RIM_RX, 0 - 0.5523 * RIM_RY}, control2: {0 - 0.5523 * RIM_RX, 0 - RIM_RY}, end: {0, 0 - RIM_RY}}
+        {kind: CubicBezier, control1: {0.5523 * RIM_RX, 0 - RIM_RY},
+          control2: {RIM_RX, 0 - 0.5523 * RIM_RY}, end: {RIM_RX, 0}},
+        {kind: CubicBezier, control1: {RIM_RX, 0.5523 * RIM_RY},
+          control2: {0.5523 * RIM_RX, RIM_RY}, end: {0, RIM_RY}},
+        {kind: CubicBezier, control1: {0 - 0.5523 * RIM_RX, RIM_RY},
+          control2: {0 - RIM_RX, 0.5523 * RIM_RY}, end: {0 - RIM_RX, 0}},
+        {kind: CubicBezier, control1: {0 - RIM_RX, 0 - 0.5523 * RIM_RY},
+          control2: {0 - 0.5523 * RIM_RX, 0 - RIM_RY}, end: {0, 0 - RIM_RY}}
       ]}
     }
 
     p3 {
       Path3D: {start: {0, 0 - RIM_RY, 0.3}, closed: true, segments: [
-        {kind: CubicBezier, control1: {0.5523 * RIM_RX, 0 - RIM_RY, 0.3}, control2: {RIM_RX, 0 - 0.5523 * RIM_RY, 0.3}, end: {RIM_RX, 0, 0.3}},
-        {kind: CubicBezier, control1: {RIM_RX, 0.5523 * RIM_RY, 0.3}, control2: {0.5523 * RIM_RX, RIM_RY, 0.3}, end: {0, RIM_RY, 0.3}},
-        {kind: CubicBezier, control1: {0 - 0.5523 * RIM_RX, RIM_RY, 0.3}, control2: {0 - RIM_RX, 0.5523 * RIM_RY, 0.3}, end: {0 - RIM_RX, 0, 0.3}},
-        {kind: CubicBezier, control1: {0 - RIM_RX, 0 - 0.5523 * RIM_RY, 0.3}, control2: {0 - 0.5523 * RIM_RX, 0 - RIM_RY, 0.3}, end: {0, 0 - RIM_RY, 0.3}}
+        {kind: CubicBezier, control1: {0.5523 * RIM_RX, 0 - RIM_RY, 0.3},
+          control2: {RIM_RX, 0 - 0.5523 * RIM_RY, 0.3}, end: {RIM_RX, 0, 0.3}},
+        {kind: CubicBezier, control1: {RIM_RX, 0.5523 * RIM_RY, 0.3},
+          control2: {0.5523 * RIM_RX, RIM_RY, 0.3}, end: {0, RIM_RY, 0.3}},
+        {kind: CubicBezier, control1: {0 - 0.5523 * RIM_RX, RIM_RY, 0.3},
+          control2: {0 - RIM_RX, 0.5523 * RIM_RY, 0.3}, end: {0 - RIM_RX, 0, 0.3}},
+        {kind: CubicBezier, control1: {0 - RIM_RX, 0 - 0.5523 * RIM_RY, 0.3},
+          control2: {0 - 0.5523 * RIM_RX, 0 - RIM_RY, 0.3}, end: {0, 0 - RIM_RY, 0.3}}
       ]}
     }
 
@@ -154,6 +165,7 @@ assets {
     Motes sweep_a(path: p3, n: 3, len: 2388, speed: 140, hue: c_sensor, size: 2.4) {
       Opacity: {0.2 + px * 0.8}
     }
+
     Motes sweep_b(path: p3, n: 3, len: 2388, speed: -140, hue: c_sensor, size: 2.4) {
       Opacity: {0.2 + px * 0.8}
     }

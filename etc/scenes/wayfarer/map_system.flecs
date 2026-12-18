@@ -120,7 +120,8 @@ assets {
 
     Label name(text: z.name, size: 12, font: font_display, color: dim(z.hue, 0.95),
       y: 0 - z.ry * 0.62 - 4, z: 1)
-    Label tag(text: z.kind == 0 ? "NEBULA  ·  SHIELD DRAIN, SENSORS DAMPED" : "DEBRIS  ·  SHIELD DRAIN",
+    Label tag(text: z.kind == 0 ? "NEBULA  ·  SHIELD DRAIN, SENSORS DAMPED" :
+      "DEBRIS  ·  SHIELD DRAIN",
       size: 9, font: font_mono, color: dim(z.hue, 0.7), y: 0 - z.ry * 0.62 - 18, z: 1)
   }
 
@@ -170,7 +171,8 @@ assets {
 
       for i in 0..3 {
         "mote_{i}" {
-          PathFollow: {path: flow_path, speed: dir * 120, distance: len * i / 3, mode: PathFollowLoop}
+          PathFollow: {path: flow_path, speed: dir * 120, distance: len * i / 3,
+            mode: PathFollowLoop}
           Circle: {2.2}
           Rgb: {220, 255, 236}
           Emissive: {strength: 2, color: c_route}
@@ -361,7 +363,8 @@ assets {
       Transition: [Rotation: {duration: 0.35, timing_function: EaseOut}]
       box.spatial.Ignore
 
-      Halo burn(size: moving ? 40 + thrust * 30 : 24, color: dim(c_engine, moving ? 0.8 : 0.3), y: -9)
+      Halo burn(size: moving ? 40 + thrust * 30 : 24, color: dim(c_engine, moving ? 0.8 : 0.3),
+        y: -9)
       model {
         Position: {0, 0, 4}
         Scale: {15, 15, 15}
@@ -535,7 +538,8 @@ assets {
     Transition: [
       Position: {duration: t, timing_function: EaseInOut},
       Scale: {duration: t, timing_function: rush ? EaseIn : EaseOut},
-      Opacity: {duration: rush ? 0.9 : 0.6, delay: here && !rush ? 0.2 : 0, timing_function: EaseInOut}
+      Opacity: {duration: rush ? 0.9 : 0.6, delay: here && !rush ? 0.2 : 0,
+        timing_function: EaseInOut}
     ]
 
     if !here {

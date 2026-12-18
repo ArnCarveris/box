@@ -3,16 +3,19 @@ using flecs.script.math
 using box.atmosphere
 using state
 
-// The wind of the forest, from the Wind slider (state.wind, m/s). The Wind singleton blows
-// along WIND_DIR, its gusts travelling with it as patches over the forest; the plants bend in it
-// by the WindSway of their prefabs (bark.flecs, leaves.flecs, undergrowth.flecs,
-// materials.flecs), with the sway constants below. The bend of a vertex grows with its height
-// over the ground, so every shape of a plant with the same sway (trunk, limbs, leaf cards)
-// moves together: trunks stay put at the foot, canopies and grass bend, and the leaf cards and
-// blades flutter on top of that around their stems. Conifers are stiffer than broadleaves,
-// birches more limber, dead wood does not sway. The fog, mist, motes and clouds drift along the
-// same direction (atmosphere.flecs, sky.flecs), and leaves, petals, needles and seeds fall in
-// it (fall.flecs).
+// The wind of the forest, from the Wind slider (state.wind, m/s).
+
+// The Wind singleton blows along WIND_DIR, its gusts travelling with it as patches over the forest;
+// the plants bend in it by the WindSway of their prefabs (bark.flecs, leaves.flecs,
+// undergrowth.flecs, materials.flecs), with the sway constants below.
+
+// The bend of a vertex grows with its height over the ground, so every shape of a plant with the
+// same sway (trunk, limbs, leaf cards) moves together: trunks stay put at the foot, canopies and
+// grass bend, and the leaf cards and blades flutter on top of that around their stems.
+
+// Conifers are stiffer than broadleaves, birches more limber, dead wood does not sway. The fog,
+// mist, motes and clouds drift along the same direction (atmosphere.flecs, sky.flecs), and leaves,
+// petals, needles and seeds fall in it (fall.flecs).
 state {
   // The direction the wind blows toward, world X and Z: from the west, a little south of it
   export const WIND_DIR_X: f32 = 0.94

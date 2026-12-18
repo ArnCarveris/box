@@ -18,7 +18,7 @@ typedef struct box_terrain_settings_t {
     ecs_entity_t masks;     /**< Masks node, 0 for none */
     double tile_size;       /**< Edge of a tile of level 0 */
     double lod_distance;    /**< Range of level 0 */
-    double extent_z;
+    double extent_z;            /**< Half extent of the terrain along Z */
     double extent;          /**< Half size, 0 unbounded */
     float min_height;       /**< Bottom of the bounds */
     float max_height;       /**< Top of the bounds */
@@ -53,8 +53,8 @@ typedef struct box_terrain_tiles_t {
     ecs_entity_t rule_filters[BOX_TERRAIN_LEVELS + 1][BOX_TERRAIN_RULES]; /**< TexBlur node of
                              *   each rule node of each level above 0, 0 until made */
     box_terrain_settings_t settings; /**< Settings the tiles were made with */
-    int32_t edit_cursor;
-    bool edit_pending;
+    int32_t edit_cursor;        /**< Resume index for pending edits */
+    bool edit_pending;          /**< Whether tiles still need edits */
     bool made;              /**< settings holds the settings of the tiles */
     double foci[BOX_TERRAIN_FOCI][3]; /**< Foci the tiles are selected for and morph around, x
                              *   and z in the frame of the terrain and the clearance of the
@@ -93,15 +93,15 @@ typedef struct box_terrain_tiles_t {
 
 /** State of box.terrain in a world */
 typedef struct box_terrain_ctx_t {
-    uint64_t start;
-    double main_left;
-    bool spread;
-    int32_t first;
-    struct box_textures_t *registry;
-    box_terrain_work_t work;
+    uint64_t start;             /**< Start of the update in nanoseconds */
+    double main_left;           /**< Remaining main thread budget in milliseconds */
+    bool spread;                /**< Whether to spread work across frames */
+    int32_t first;              /**< First terrain to visit on this update */
+    struct box_textures_t *registry; /**< Registry of texture graphs */
+    box_terrain_work_t work;    /**< Counters and times for this frame */
     ecs_vec_t free_slots;   /**< int32_t, slots of the heights given back */
     int32_t next_slot;      /**< Slot after the highest one taken */
-    ecs_map_t textures;
+    ecs_map_t textures;         /**< Map of texture entities to their tiles */
     ecs_vec_t frames;       /**< box_terrain_frame_t, the terrains to update this frame */
     ecs_entity_t module;    /**< The box.terrain module */
     ecs_entity_t texture_observer; /**< The TextureStatus observer, made with the first terrain */
@@ -111,12 +111,25 @@ typedef struct box_terrain_ctx_t {
     int32_t derived;        /**< Updates of the modifiers and biomes since the start */
 } box_terrain_ctx_t;
 
+/** Prepare the material rules used by terrain tiles.
+ *
+ * @param world The world
+ * @param tiles Terrain tile set
+ * @param areas Painted areas
+ */
 void box_terrain_prepare_rules(
     ecs_world_t *world,
     box_terrain_tiles_t *tiles,
     box_terrain_areas_t *areas);
 
-static inline void box_terrain_track_edit(box_terrain_tiles_t *tiles, box_terrain_tile_t *t)
+/** Track the first frame a tile waits for an edit.
+ *
+ * @param tiles Terrain tile set
+ * @param t Terrain tile
+ */
+static inline void box_terrain_track_edit(
+    box_terrain_tiles_t *tiles,
+    box_terrain_tile_t *t)
 {
     box_terrain_work_t *w = &tiles->ctx->work;
     if (t->requested_at != w->generation) {
@@ -237,6 +250,7 @@ bool box_terrain_tile_rules(
  * @param palette The palette of the terrain, NULL for none
  * @param repalette The palette or the ops of the biome changed
  * @param edited An edit of an area dirtied rectangles
+ * @param submit Whether to submit pending changes in this pass
  * @return Whether the stack or the rule images of the tile changed
  */
 bool box_terrain_tile_restack(
@@ -278,5 +292,18 @@ bool box_terrain_derived_busy(
 void box_terrain_biome_kept(
     const ecs_world_t *world,
     box_terrain_frame_t *f);
+
+/** Select quadtree nodes around the current terrain foci.
+ *
+ * @param tiles Terrain tile set
+ * @param s Terrain settings
+ * @param foci Positions of the terrain foci
+ * @param count Number of terrain foci
+ */
+void box_terrain_select(
+    box_terrain_tiles_t *tiles,
+    const box_terrain_settings_t *s,
+    const double foci[][3],
+    int32_t count);
 
 #endif

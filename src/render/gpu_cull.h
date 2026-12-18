@@ -160,7 +160,7 @@ typedef struct box_gpu_cull_view_t {
                                      *   _SPARSE, _DEFERRED, _STATIC, _DYNAMIC */
     float lod;                      /**< Distance its casters pick their levels of detail at, 0
                                      *   for their distance to the camera */
-    float ortho_height;
+    float ortho_height;         /**< Vertical span of an orthographic view */
     bool unready;                   /**< A batch it draws was not ready, so it drew without it */
     uint32_t counter;               /**< Index of its counters */
     box_gpu_hiz_t *hiz;             /**< Pyramid of a view that culls by occlusion, else NULL */
@@ -197,8 +197,8 @@ typedef struct box_gpu_cull_draw_t {
     uint32_t lod_stride;            /**< Entries of a run of the early or only phase, count, or
                                      *   twice count with a late phase, which appends to it */
     int32_t levels;                 /**< Levels it draws, 0 for none */
-    int32_t first_level;
-    bool distance_range;
+    int32_t first_level;        /**< First eligible detail level */
+    bool distance_range;        /**< Whether the view height selects the far range */
     bool merged;                    /**< The late phase ran, so the merged arguments draw what
                                      *   both phases kept */
     uint32_t pool[BOX_LOD_LEVELS_MAX]; /**< Pool plus one each level, or the mesh without levels,
@@ -243,14 +243,14 @@ typedef struct box_gpu_cull_pool_t {
                                      *   of both phases */
     bool dormant;                   /**< Its draws are dormant: it has only the run of both
                                      *   phases, which the passes after the late phase draw */
-    uint32_t serial;                /**< Draw run that drew or idled it last (box_gpu_draw_state_t) */
+    uint32_t serial;                /**< Last run to draw or idle it (box_gpu_draw_state_t) */
 } box_gpu_cull_pool_t;
 
 /** A dispatch of the cull pass: the parallel job of a batch of a group and phase, with the
  * frustums that draw it, or an ordered dispatch over the jobs of one instance page */
 typedef struct box_gpu_cull_dispatch_t {
-    uint32_t entry;
-    int32_t next;
+    uint32_t entry;             /**< Index in the dispatch table */
+    int32_t next;               /**< Next dispatch in this run */
     uint32_t buffer;                /**< Handle of the instance page */
     uint32_t groups;                /**< Workgroups to dispatch */
     bool ordered;                   /**< One invocation per job keeps the order of its slots */
@@ -279,8 +279,9 @@ typedef struct box_gpu_cull_table_t {
                                      *   of cull_write */
 } box_gpu_cull_table_t;
 
+/** Linked dispatches that share a buffer */
 typedef struct box_gpu_cull_run_t {
-    int32_t first_dispatch, last_dispatch;
+    int32_t first_dispatch, last_dispatch; /**< First and last dispatch indices */
     int32_t group;                  /**< Index of the cull group */
     bool late;                      /**< Phase of its jobs */
     uint32_t page;                  /**< Page of its jobs */
@@ -318,8 +319,8 @@ typedef struct box_gpu_cull_job_t {
                                      *   tested with its own local bounds, 0 for the others */
     float lod;                      /**< Distance a level job picks the level of every instance
                                      *   at, 0 for the distance of the instance to the camera */
-    float view_height;
-    float range_limit;
+    float view_height;          /**< Orthographic height at the impostor transition */
+    float range_limit;          /**< Far limit before switching to the impostor */
 } box_gpu_cull_job_t;
 
 /** Workgroups along x of a cull_lod dispatch at most; each one strides over the instances */
@@ -389,7 +390,7 @@ typedef struct box_gpu_cull_desc_t {
                                      *   _SPARSE, _DEFERRED, _STATIC, _DYNAMIC */
     float lod;                      /**< Distance its casters pick their levels of detail at, 0
                                      *   for their distance to the camera */
-    float ortho_height;
+    float ortho_height;         /**< Vertical span of an orthographic view */
     float calm;                     /**< Calm reach of the cascade of a frustum of its static or
                                      *   dynamic casters (box_gpu_shadow_dynamic) */
     bool report;                    /**< Its counts become the CullStatus of the view */
@@ -410,7 +411,7 @@ typedef struct box_gpu_cull_uniforms_t {
                                      *   starts for levels 1 to 3, LodSettings.distances */
     int32_t origin[4];              /**< The render origin, which the world positions are
                                      *   relative to, as box_gpu_origin_split packs it */
-    float projection[4];
+    float projection[4];        /**< Orthographic height and perspective projection scale */
 } box_gpu_cull_uniforms_t;
 
 /** The frustums one pass of the cull shader tests together: a view of a target and the
@@ -742,7 +743,7 @@ typedef struct box_gpu_cull_build_t {
 
 /** Cull pass state: the frustums, draws and buffers of the target being rendered */
 typedef struct box_gpu_cull_t {
-    ecs_map_t run_index;
+    ecs_map_t run_index;        /**< Map of dispatch buffers to runs */
     WGPUBindGroupLayout layout;     /**< Bind group layout of the cull pass */
     WGPUBindGroupLayout history_layout; /**< Binds the history and pyramid of a cull view */
     WGPUPipelineLayout pipeline_layout; /**< Pipeline layout of the cull pass */
@@ -803,7 +804,7 @@ typedef struct box_gpu_cull_t {
     ecs_vec_t batch_order;          /**< box_gpu_cull_sort_t, every batch drawn whole and every
                                      *   run of the packet in the order of their draws, sorted
                                      *   once per packet (box_gpu_cull_order) */
-    ecs_vec_t batch_keys;
+    ecs_vec_t batch_keys;       /**< Sort keys of the batches to cull */
     int64_t batch_order_mark;       /**< Resolve of the batches batch_order is sorted for
                                      *   (box_gpu_batches_t.mark), -1 for none */
     ecs_vec_t frustums;             /**< Frustums of the view being added */
@@ -1134,10 +1135,9 @@ void box_gpu_cull_casters_add(
 uint32_t box_gpu_cull_bits(
     uint32_t mask);
 
-/** Pool the draws of a group of a view while pooling is set (box_gpu_cull_add): those of placed
- * and dormant batches of its views, and of poolable batches of its views with few instances
- * (BOX_GPU_CULL_SPARSE), whose meshes share a page and a class of index counts and whose batches
- * bind alike (box_gpu_cull_pool_t).
+/** Pool placed, dormant and eligible sparse draws (BOX_GPU_CULL_SPARSE) of a view group when
+ * pooling is enabled. Draws must share bindings, mesh page and index count class
+ * (box_gpu_cull_pool_t).
  *
  * Their runs append to the runs of the pool in cull_pool jobs; a pool of fewer than two draws or
  * that does not fit the page of their visible slots is left out.
@@ -1652,6 +1652,13 @@ typedef bool (*box_gpu_draw_resolve_t)(
     void *ctx,
     box_gpu_draw_bind_t *out);
 
+/** Merge changed batch keys into the existing culling order.
+ *
+ * @param sorted Existing batch order
+ * @param keys Sort keys of the updated batches
+ * @param batches Number of batches
+ * @param count Number of runs following the batch keys
+ */
 void box_gpu_cull_sort_merge(
     ecs_vec_t *sorted,
     box_gpu_cull_sort_t *keys,
@@ -1923,10 +1930,9 @@ int32_t box_gpu_draw_run(
     box_gpu_draw_resolve_t resolve,
     void *ctx);
 
-/** Make the arguments of the wire draws of a cull view: per draw of the view the arguments of
- * its early or only phase with firstIndex and baseVertex 0, its instance count copied from the
- * arguments the cull pass wrote in the encoder. The copies are recorded before the pass that
- * draws the wires.
+/** Prepare the wire arguments of each early or single-phase draw before the wire pass. Set
+ * firstIndex and baseVertex to zero and copy the instance count from the arguments written by the
+ * cull pass.
  *
  * @param gpu The backend
  * @param encoder The encoder of the target, after its cull pass
@@ -1939,10 +1945,8 @@ WGPUBuffer box_gpu_cull_wire_args(
     WGPUCommandEncoder encoder,
     const box_gpu_cull_view_t *cv);
 
-/** Record the wire draw of a batch of a cull view (debug_wire.wgsl): the indirect draw of
- * box_gpu_cull_draw with its wire arguments (box_gpu_cull_wire_args), the shared sequence 0, 1,
- * 2, ... as the index buffer and the visible entries at vertex slot 0; the shader loads index and
- * vertex itself.
+/** Record the indirect wire draw with box_gpu_cull_wire_args, sequential indices and visible
+ * entries at vertex slot 0. The shader (debug_wire.wgsl) loads the actual indices and vertices.
  *
  * firstIndex and baseVertex of the wire arguments are 0, so vertex_index runs 0 to index_count -
  * 1. Binds the depth only instance group at group, the caller the mesh group. Every kept instance

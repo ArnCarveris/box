@@ -38,7 +38,7 @@ typedef struct box_terrain_query_settings_t {
     ecs_entity_t masks;     /**< Masks node, 0 for none */
     double spacing;         /**< Meters between the texels of level 0 */
     double radius;          /**< Reach of level 0 around a focus */
-    double extent_z;
+    double extent_z;            /**< Half extent of the terrain along Z */
     double extent;          /**< Half size, 0 unbounded */
     float min_height;       /**< Bottom of the heights */
     float max_height;       /**< Top of the heights */
@@ -70,8 +70,8 @@ typedef struct box_terrain_query_t {
                              *   it was last asked in (frames) */
     int64_t frames;         /**< Updates of the terrain */
     box_terrain_query_settings_t settings; /**< Settings the tiles were made with */
-    int32_t edit_cursor, control_cursor;
-    bool edit_pending;
+    int32_t edit_cursor, control_cursor; /**< Resume indices for edits and control requests */
+    bool edit_pending;          /**< Whether any query tile still needs an edit */
     bool made;              /**< settings holds the settings of the tiles */
     double local[3];        /**< Position of the terrain of the last frame */
     bool placed;            /**< local holds a position */
@@ -79,6 +79,7 @@ typedef struct box_terrain_query_t {
     int32_t focus_count;    /**< Foci in foci, -1 before the first selection */
     uint64_t expiry;        /**< Time from which a request may no longer hold */
     uint32_t readbacks;     /**< Serial of the CPU copies the status was computed with */
+    uint64_t height_hash;   /**< Identity and revision of each resident height texture */
     int32_t missing;        /**< Tiles wanted that the budget did not make, as of the status */
     int32_t requested;      /**< Requests as of the status */
     bool dirty;             /**< A request asked for a tile no request held */

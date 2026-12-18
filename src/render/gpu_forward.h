@@ -15,7 +15,7 @@ typedef enum box_gpu_depth_mode_t {
     BOX_GPU_DEPTH_GREATER,          /**< Forward, compare Greater, opaque draws write depth */
     BOX_GPU_DEPTH_EQUAL,            /**< Forward after a depth prepass, compare Equal */
     BOX_GPU_DEPTH_PREPASS,          /**< Depth prepass, no color target */
-    BOX_GPU_DEPTH_CLIP,
+    BOX_GPU_DEPTH_CLIP,         /**< Depth test with clipping of fragments */
     BOX_GPU_DEPTH_COUNT,            /**< Depth prepass counting the overdraw of a view */
     BOX_GPU_DEPTH_MASK,             /**< Outline mask, compare Always without depth writes */
     BOX_GPU_DEPTH_MASK_FRONT,       /**< Outline mask of what is in front, compare GreaterEqual

@@ -7,14 +7,13 @@
  * box_task_report, which writes the entry of the task in InProgressTask when it changed, and
  * reports its end the same way. The job groups of box.jobs report their jobs in flight.
  *
- * The JobGroup of a kind of work counts its units, and a Job child of it the units for one
- * entity, such as the texture a load is for. Modules count the units with box_task_submit and
- * box_task_finish, the job groups of box.jobs with a task count their jobs, and a task reported
- * by name counts the units box_task_report reports.
+ * A JobGroup counts units of work by kind. Each child Job counts one entity's units. Use
+ * box_task_submit and box_task_finish to track units. Groups in box.jobs count jobs, and named
+ * tasks use the counts supplied to box_task_report.
  *
- * A task is blocking when the scene cannot be shown as intended until it finishes, such as a
- * pipeline the first frame draws with or a texture the scene uses, and not blocking when it
- * refines what is already shown, such as a probe bake or a sound that does not play yet.
+ * @par Blocking work
+ * A blocking task supplies something needed to show the scene, such as a pipeline or texture used
+ * in the first frame. Probe bakes and sounds needed later can finish in the background.
  */
 
 #ifndef BOX_TASK_H
@@ -202,10 +201,9 @@ void box_task_finish(
 
 /** Register the box.task module.
  *
- * Creates the InProgressTask singleton, empty, the box.task.groups entity the JobGroup entities
- * are made under, and the box.task.jobs(group, state, limit) script function: the Job children
- * of a group in a state, the running ones oldest first and the others newest first, at most
- * limit of them.
+ * Create an empty InProgressTask singleton and box.task.groups for JobGroup entities. Register
+ * box.task.jobs(group, state, limit) to list up to limit matching Job children, oldest first for
+ * running jobs and newest first otherwise.
  *
  * @param world The world
  */

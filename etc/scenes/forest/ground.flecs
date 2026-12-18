@@ -43,9 +43,10 @@ assets {
 
   // A length of the brook bed along its centerline, local X along the brook and +Z north: the
   // bottom, the steep inner and gentle outer banks to either side (forest_brook_bed_y_drop, drop
-  // lower below the cascade) and rims from BROOK_RIM_Y above the floor down to as far below it
-  // at BROOK_RIM, which cover the cut edges of the floor and end under it. trim shortens it at
-  // its downstream end
+  // lower below the cascade)
+
+  // and rims from BROOK_RIM_Y above the floor down to as far below it at BROOK_RIM, which cover the
+  // cut edges of the floor and end under it. trim shortens it at its downstream end
   template ForestBedLength {
     prop len: f32 = 2
     prop drop: f32 = 0
@@ -56,13 +57,20 @@ assets {
     const slab_len = len - trim
     const slab_x = 0 - trim / 2
 
-    ForestBedSlab bottom(len: slab_len, x: slab_x, z1: 0 - BROOK_BED_HALF, y1: bed_y, z2: BROOK_BED_HALF, y2: bed_y, wet: true)
-    ForestBedSlab inner_s(len: slab_len, x: slab_x, z1: 0 - BROOK_STEP, y1: step_y, z2: 0 - BROOK_BED_HALF, y2: bed_y, wet: true)
-    ForestBedSlab inner_n(len: slab_len, x: slab_x, z1: BROOK_BED_HALF, y1: bed_y, z2: BROOK_STEP, y2: step_y, wet: true)
-    ForestBedSlab outer_s(len: slab_len, x: slab_x, z1: 0 - BROOK_BANK, y1: BROOK_RIM_Y, z2: 0 - BROOK_STEP, y2: step_y)
-    ForestBedSlab outer_n(len: slab_len, x: slab_x, z1: BROOK_STEP, y1: step_y, z2: BROOK_BANK, y2: BROOK_RIM_Y)
-    ForestBedSlab rim_s(len: slab_len, x: slab_x, z1: 0 - BROOK_RIM, y1: 0 - BROOK_RIM_Y, z2: 0 - BROOK_BANK, y2: BROOK_RIM_Y)
-    ForestBedSlab rim_n(len: slab_len, x: slab_x, z1: BROOK_BANK, y1: BROOK_RIM_Y, z2: BROOK_RIM, y2: 0 - BROOK_RIM_Y)
+    ForestBedSlab bottom(len: slab_len, x: slab_x, z1: 0 - BROOK_BED_HALF, y1: bed_y,
+      z2: BROOK_BED_HALF, y2: bed_y, wet: true)
+    ForestBedSlab inner_s(len: slab_len, x: slab_x, z1: 0 - BROOK_STEP, y1: step_y,
+      z2: 0 - BROOK_BED_HALF, y2: bed_y, wet: true)
+    ForestBedSlab inner_n(len: slab_len, x: slab_x, z1: BROOK_BED_HALF, y1: bed_y, z2: BROOK_STEP,
+      y2: step_y, wet: true)
+    ForestBedSlab outer_s(len: slab_len, x: slab_x, z1: 0 - BROOK_BANK, y1: BROOK_RIM_Y,
+      z2: 0 - BROOK_STEP, y2: step_y)
+    ForestBedSlab outer_n(len: slab_len, x: slab_x, z1: BROOK_STEP, y1: step_y, z2: BROOK_BANK,
+      y2: BROOK_RIM_Y)
+    ForestBedSlab rim_s(len: slab_len, x: slab_x, z1: 0 - BROOK_RIM, y1: 0 - BROOK_RIM_Y,
+      z2: 0 - BROOK_BANK, y2: BROOK_RIM_Y)
+    ForestBedSlab rim_n(len: slab_len, x: slab_x, z1: BROOK_BANK, y1: BROOK_RIM_Y, z2: BROOK_RIM,
+      y2: 0 - BROOK_RIM_Y)
   }
 }
 
@@ -162,7 +170,8 @@ forest {
   }
 
   // The horizon: a dense tree line of spruces and broadleaf crowns around the edge of the world,
-  // three rows deep, then hills and far ridges. All cheap, without shadows; ForestTrees grows the forest inside.
+  // three rows deep, then hills and far ridges. All cheap, without shadows; ForestTrees grows the
+  // forest inside.
   backdrop {
     for i in 0..270 {
       const row = i % 3
@@ -225,7 +234,8 @@ forest {
       "hill_{i}" : ForestHill {
         Position: {cos(a) * r, -1, sin(a) * r}
         Rotation: {0, 0 - a, 0}
-        Scale: {70 + forest_hash(i, 43) * 60, 22 + forest_hash(i, 44) * 30, 60 + forest_hash(i, 45) * 50}
+        Scale: {70 + forest_hash(i, 43) * 60, 22 + forest_hash(i, 44) * 30,
+          60 + forest_hash(i, 45) * 50}
         HemiSphere: {segments: 24, smooth: true, radius: 1}
         NoShadow
       }
@@ -238,7 +248,8 @@ forest {
       "ridge_{i}" : ForestHill {
         Position: {cos(a) * r, -2, sin(a) * r}
         Rotation: {0, 0 - a, 0}
-        Scale: {220 + forest_hash(i, 53) * 120, 70 + forest_hash(i, 54) * 80, 160 + forest_hash(i, 55) * 100}
+        Scale: {220 + forest_hash(i, 53) * 120, 70 + forest_hash(i, 54) * 80,
+          160 + forest_hash(i, 55) * 100}
         HemiSphere: {segments: 24, smooth: true, radius: 1}
         Rgb: {150, 166, 176}
         NoShadow

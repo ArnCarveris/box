@@ -369,10 +369,9 @@ ECS_STRUCT(TextureGraphCache, {
  * The image of a graph a script file declares is written after its first evaluation to the folder
  * texture_cache/<file> next to the file, and later loads read it instead of evaluating the graph.
  *
- * The folder keeps the hash of the code of the file, whose change removes its images. An image is
- * named by the hash of what the graph computes it from, so instances of a template share it.
- * Graphs that depend on time or sample a texture, and those of the CPU backend, are not kept.
- * The images of the TextureGens of a script file are kept the same way.
+ * Changing a script's code hash clears its cached images. Hashing inputs lets template instances
+ * share images. TextureGens use the same cache. CPU graphs and graphs that depend on time or
+ * sample textures bypass it.
  */
 ECS_STRUCT(TextureGraphFiles, {
     bool enabled; /**< Keep the images in any world, such as one that tests it; a run of
@@ -404,9 +403,10 @@ ECS_STRUCT(TexCenter, {
     double z; /**< Absolute world z of the point in meters */
 });
 
-/** Node of a TextureGraph whose scalar value is the effect time: the seconds of the EffectClock
- * times scale plus offset, so a paused world or EffectClock shows the same image. Unless its scale is 0, it
- * makes the nodes after it and their graph animated, see TextureGraph.rate */
+/** Scalar node returning EffectClock seconds times scale plus offset. Pausing the world or
+ * EffectClock freezes the image. A nonzero scale animates downstream nodes and the graph.
+ * See TextureGraph.rate.
+ */
 ECS_STRUCT(TexTime, {
     float scale;  /**< Factor of the seconds, 1 when the component is added; 0 for a constant
                    *   offset */
@@ -815,12 +815,9 @@ ECS_ENUM(TextureRubbleOutput, {
 /** Node of a TextureGraph of a rubble or ashlar wall: courses of stones of random heights and
  * lengths, some split into small stacked stones or merged into long ones, with rounded outlines.
  *
- * With output RubbleStone its value is (edge, id, mask, random): edge the distance from the texel
- * to the rounded outline of its stone, inset by half the gap, positive inside and negative in the
- * joint; id a random id of the stone in 0..1, the same over the stone; mask 1 on the stone and 0
- * in the mortar, antialiased over a texel; random a second random value of the stone. With
- * RubbleLocal it is (u, v, width, height): the texel in the rectangle of its stone in 0..1 and the
- * width and height of the stone, for noise and bulges placed per stone.
+ * RubbleStone returns signed edge distance (positive inside, inset half the gap), a random stone
+ * id in 0..1, a one-texel antialiased stone mask and a second random value per stone. RubbleLocal
+ * returns local u and v in 0..1 plus stone width and height.
  *
  * Lengths are fractions of the width of the image. Each course gets its own height, the heights
  * adding up to 1 down v, and its own random cuts that wrap along u, so it tiles over 0..1. Two
@@ -1076,11 +1073,9 @@ ECS_STRUCT(TexImage, {
     ecs_entity_t coords;    /**< Vector input node of where to sample, 0 for the coordinates
                              *   of the texel in the domain of the graph */
     TextureAddress address; /**< Texels outside the image, default AddressWrap */
-    bool linear;            /**< Read the color channels as stored, default off: RGBA8 is
-                             *   decoded from display encoding as color layers do, so a
-                             *   GraphColor image reads as its output; R8 and HDR as stored.
-                             *   A TexturePath.linear image reads as its file holds it either
-                             *   way */
+    bool linear;            /**< Read raw channels. By default RGBA8 is decoded from display
+                             *   encoding. R8, HDR and TexturePath.linear images always read as
+                             *   stored */
 });
 
 /** Node of a TextureGraph that looks up a texture entity as a 2D table by two scalars, such as
@@ -1155,12 +1150,12 @@ ECS_STRUCT(TexGradient, {
                           *   a zero vector, as TexSlope.strength */
 });
 
-/** Node of a TextureGraph whose Vector value is (convex, concave, signed, 1) of the curvature of
- * a Scalar height, its laplacian: 4 times the mean of the height on a ring of radius around the
- * texel minus the height, over the radius squared, in units of texels of a 512 pixel wide image
- * (meters on DomainWorld). It is positive in pits and negative on ridges. With c the curvature
- * times strength, convex is saturate(-c), concave saturate(c) and signed 0.5 + 0.5 * clamp(c, -1,
- * 1). For wear along edges and dirt in joints.
+/** Compute the Laplacian of a Scalar height as four times the difference between ring mean and
+ * center height divided by radius squared. Pits are positive, ridges negative. Units are texels at
+ * 512 pixels wide or meters on DomainWorld.
+ *
+ * For c equal to curvature times strength, the Vector output is (saturate(-c), saturate(c), 0.5 +
+ * 0.5 * clamp(c, -1, 1), 1). Use these channels for edge wear and dirt in joints.
  *
  * The ring is read between texels at least a texel away. DomainPlane wraps, DomainSphere
  * follows great circles as TexNormal does.
@@ -1381,7 +1376,7 @@ ECS_STRUCT(TexAreaDistance, {
     double x;            /**< World x of the origin of the points and the center */
     double z;            /**< World z of the origin of the points and the center */
     ecs_vec(vec2) points; /**< Points of a polygon or line, x and z less the origin */
-    ecs_vec(float) scales;
+    ecs_vec(float) scales; /**< Width multipliers along the path */
 });
 
 /** Most segments of the line of a TexPathValue a window of a graph holds */

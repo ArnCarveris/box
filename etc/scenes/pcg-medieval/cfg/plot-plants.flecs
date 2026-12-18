@@ -9,13 +9,16 @@ using box.terrain
 fn botanical_bell(lobes: i32, waist: f32) -> Mesh3 {
   mut mesh: Mesh3 = {}
   const sides = lobes * 3
+
   for row in 0..6 {
     const t = row / 5.0
+
     for j in 0..sides {
       const a = j * 2 * PI / sides
       const lobe = cos(lobes * a)
       const r = 0.17 + 0.48*sin(t * 2.48) + waist*t*t + 0.1*lobe*t*t
       mesh.vertices.push({r*cos(a), -t + 0.14*lobe*t*t*t, r*sin(a)})
+
       if row > 0 {
         const k = (row-1)*sides+j
         const next = (row-1)*sides+(j+1)%sides
@@ -24,20 +27,24 @@ fn botanical_bell(lobes: i32, waist: f32) -> Mesh3 {
       }
     }
   }
+
   mesh
 }
 
 fn squash_fruit(lobes: i32) -> Mesh3 {
   mut mesh: Mesh3 = {}
   const sides = lobes * 4
+
   for row in 0..11 {
     const t = row / 10.0
     const profile = max(0.015, sin(t * PI))
+
     for j in 0..sides {
       const a = 2 * PI * j / sides
       const rib = 0.5 + 0.5 * cos(lobes * a + 0.4*t)
       const r = profile * (0.82 + 0.18 * rib)
       mesh.vertices.push({r*cos(a), -cos(t*PI) * (0.69 + 0.27 * profile + 0.08 * rib), r*sin(a)})
+
       if row > 0 {
         const k = (row-1)*sides+j
         const next = (row-1)*sides+(j+1)%sides
@@ -46,6 +53,7 @@ fn squash_fruit(lobes: i32) -> Mesh3 {
       }
     }
   }
+
   mesh
 }
 
@@ -67,10 +75,12 @@ with BackFaceMode(BackFacePlain) {
 
 fn fern_frond(bend: f32, leaflets: i32) -> Mesh3 {
   mut mesh: Mesh3 = {}
+
   for i in 0..leaflets {
     const t = (i + 0.5) / leaflets
     const w = 0.08 + 0.16 * sin(PI * t)
     const y = 0.06 + bend * sin(1.9 * t)
+
     for side in 0..2 {
       const sign = side * 2 - 1
       const j = mesh.vertices.count()
@@ -86,13 +96,15 @@ fn fern_frond(bend: f32, leaflets: i32) -> Mesh3 {
       mesh.indices.push(j + (side == 0 ? 3 : 2))
     }
   }
+
   mesh
 }
 
 fn plant_variants() -> i32 { 3 }
 
 fn plant_impostor(frames: i32, resolution: i32, height: f32) -> box.render.Impostor {
-  {frames: frames, resolution: resolution, hemisphere: true, distance: 12, fade: 2, view_height: height}
+  {frames: frames, resolution: resolution, hemisphere: true, distance: 12, fade: 2,
+    view_height: height}
 }
 
 fn woodland_tree(seed: i32, tall: bool, f: Finish, crown: Construction) -> Foliage {
@@ -101,7 +113,8 @@ fn woodland_tree(seed: i32, tall: bool, f: Finish, crown: Construction) -> Folia
   {radius: radius, trunk: stem, trunk_radius: radius * (tall ? 0.068 : 0.095),
     lobes: (tall ? 5 : 9) + seed % 5, density: crown.density,
     leaf: {crown.leaf_width, crown.leaf_height}, accent_chance: 0.18 + pcg.rand(seed, 3) * 0.18,
-    leaves: shade(f.wall, 0.85 + pcg.rand(seed, 4) * 0.16), accent: f.accent, wood: f.frame, seed: seed}
+    leaves: shade(f.wall,
+      0.85 + pcg.rand(seed, 4) * 0.16), accent: f.accent, wood: f.frame, seed: seed}
 }
 
 const ground_cover_impostor = plant_impostor(6, 64, 14)
@@ -114,29 +127,39 @@ plant_models {
     prefab "Heather_{variant}" {
       box.render.Impostor: heath_impostor
       const blooms = 6 + seed % 4
+
       for i in 0..blooms {
         const a = i * 2.4
         const h = 0.34 + 0.38 * pcg.rand(seed, i + 2)
         _ { Position: {cos(a) * 0.11, h * 0.43, sin(a) * 0.11}; Rotation: {0, -a, -0.35}
           Cylinder: {radius: 0.012, length: h * 0.88, segments: 5}; Rgb: {94, 107, 67}
-          needles : plume_head { Position: {0, -h*0.43, 0}; Scale: {0.20, h * 0.56, 0.20}; Rgb: {77, 116, 78} }
+          needles : plume_head {
+            Position: {0, -h*0.43, 0}
+            Scale: {0.20, h * 0.56, 0.20}
+            Rgb: {77, 116, 78}
+          }
+
           for j in 0..6 {
             const t = j / 6.0
-            "bells_{j}" : heather_bell { Position: {sin(j*2.4)*0.042, h*(0.03+0.40*t), cos(j*2.4)*0.042}
+            "bells_{j}" : heather_bell { Position: {sin(j*2.4)*0.042, h*(0.03+0.40*t),
+              cos(j*2.4)*0.042}
               Rotation: {0.59, j*2.4, 0}; Scale: {0.063-0.016*t, 0.07, 0.062-0.015*t}
               Rgb: {153 + i * 5, 91 + j * 8, 161 + j * 6} }
           }
         }
       }
     }
+
     prefab "Broom_{variant}" {
       box.render.Impostor: heath_impostor
       const stems = 5 + seed % 4
+
       for i in 0..stems {
         const a = i * 2.4
         const h = 0.53 + 0.54 * pcg.rand(seed, i + 3)
         _ { Position: {cos(a) * 0.16, h * 0.48, sin(a) * 0.16}; Rotation: {0, -a, -0.29}
           Cone: {radius: 0.057, length: h, segments: 5}; Rgb: {80, 117, 60}
+
           for j in 0..3 {
             _ : pea_flower { Position: {(j % 2 - 0.5) * 0.08, h * (0.03 + j * 0.14), 0}
               Scale: {0.086, 0.08, 0.082}; Rgb: {241, 199 + j * 8, 52} }
@@ -144,38 +167,58 @@ plant_models {
         }
       }
     }
+
     prefab "Sage_{variant}" {
       box.render.Impostor: heath_impostor
       const r = 0.29 + pcg.rand(seed, 2)*0.15
       foliage : herb_rosette { Scale: {r, r*1.3, r}; Rgb: {110, 154, 128} }
-      shoots : herb_rosette { Position: {0, r*0.23, 0}; Rotation: {0, 0.61, 0}; Scale: {r*0.7, r*1.13, r*0.71}; Rgb: {141, 175, 149} }
+      shoots : herb_rosette {
+        Position: {0, r*0.23, 0}
+        Rotation: {0, 0.61, 0}
+        Scale: {r*0.7, r*1.13, r*0.71}
+        Rgb: {141, 175, 149}
+      }
     }
+
     prefab "PlumeGrass_{variant}" {
       box.render.Impostor: heath_impostor
       blades : blade_tuft { Scale: {0.66, 0.84, 0.66}; Rgb: {116, 141, 79} }
+
       for i in 0..(6 + seed % 5) {
         const a = i * 2.4
         const h = 0.62 + 0.49 * pcg.rand(seed, i + 2)
-        _ { Position: {cos(a) * 0.18, h * 0.43, sin(a) * 0.18}; Rotation: {0, -a, -0.24 - (i % 3) * 0.09}
+        _ {
+          Position: {cos(a) * 0.18, h * 0.43, sin(a) * 0.18}
+          Rotation: {0, -a, -0.24 - (i % 3) * 0.09}
           Cone: {radius: 0.041, length: h, segments: 3}; Rgb: {107, 137, 80}
-          plume : plume_head { Position: {0, h * 0.36, 0}; Scale: {0.23, 0.22, 0.23}; Rgb: {199 + i * 3, 177 + i * 2, 143} }
+          plume : plume_head {
+            Position: {0, h * 0.36, 0}
+            Scale: {0.23, 0.22, 0.23}
+            Rgb: {199 + i * 3, 177 + i * 2, 143}
+          }
         }
       }
     }
+
     prefab "Hawthorn_{variant}" {
       box.render.Impostor: heath_impostor
       const n = 3 + seed % 3
       const f = (seed % 3 == 0 ? willow : elder)[Finish]
+
       for i in 0..n {
         const a = 2.4 * i
         const h = 0.64 + 0.74 * pcg.rand(seed, i + 1)
         const r = 0.23 + 0.18 * pcg.rand(seed, i + 7)
         _ { Position: {cos(a) * 0.23, 0, sin(a) * 0.23}; Rotation: {0, -a, -0.28}
-          Foliage: {radius: r, trunk: h * 0.6, trunk_radius: 0.037, lobes: 4 + i, density: 210 / (r*r),
-            leaf: {0.18, 0.22}, leaves: f.wall, accent: f.accent, accent_chance: 0.23, wood: {106, 80, 58}, seed: seed + i}
+          Foliage: {radius: r, trunk: h * 0.6, trunk_radius: 0.037, lobes: 4 + i,
+            density: 210 / (r*r),
+            leaf: {0.18, 0.22}, leaves: f.wall, accent: f.accent, accent_chance: 0.23,
+            wood: {106, 80, 58}, seed: seed + i}
+
           for j in 0..3 {
             const b = j * 2.4
             _ { Position: {cos(b) * r * 0.65, h * 0.6 + r * (0.24 + j * 0.27), sin(b) * r * 0.65}
+
               for q in 0..5 {
                 const u = q * 2.4 + b
                 _ : hawthorn_flower {
@@ -195,6 +238,7 @@ plant_models {
       box.render.Impostor: ground_cover_impostor
       const ripe = pcg.rand(seed, 2)
       blades : blade_tuft { Scale: {0.19, 0.32, 0.18}; Rgb: {128, 146, 69} }
+
       for i in 0..(4 + seed % 4) {
         const a = i * 2.4
         const h = 0.41 + pcg.rand(seed, 10+i) * 0.34
@@ -203,29 +247,57 @@ plant_models {
           Rotation: {0, -a, -0.09 * (i % 3)}
           Cylinder: {radius: 0.012, length: h, segments: 4}
           Rgb: {157, 143, 66}
-          ear : barley_head { Position: {0, h / 2, 0}; Scale: {0.12, 0.17, 0.12}; Rgb: {166 + ripe * 70, 156 + ripe * 34, 65 + ripe * 25} }
-          awns : barley_awns { Position: {0, h / 2, 0}; Scale: {0.13, 0.17, 0.13}; Rgb: {216, 198, 123} }
+          ear : barley_head {
+            Position: {0, h / 2, 0}
+            Scale: {0.12, 0.17, 0.12}
+            Rgb: {166 + ripe * 70, 156 + ripe * 34, 65 + ripe * 25}
+          }
+
+          awns : barley_awns {
+            Position: {0, h / 2, 0}
+            Scale: {0.13, 0.17, 0.13}
+            Rgb: {216, 198, 123}
+          }
         }
       }
     }
+
     prefab "Cabbage_{variant}" {
       box.render.Impostor: ground_cover_impostor
       const red = seed % 5 == 0
       const r = 0.23 + pcg.rand(seed, 2) * 0.08
       wrapper : cabbage_outer { Scale: {r, r*0.76, r}; Rgb: red ? {114, 77, 109} : {83, 137, 89} }
-      middle : cabbage_inner { Rotation: {0, 0.87, 0}; Scale: {r*0.8, r*0.83, r*0.8}; Rgb: red ? {145, 94, 140} : {125, 170, 115} }
-      heart : cabbage_inner { Position: {0, r*0.21, 0}; Scale: {r*0.47, r*0.71, r*0.47}; Rgb: red ? {168, 126, 160} : {167, 192, 134} }
+      middle : cabbage_inner {
+        Rotation: {0, 0.87, 0}
+        Scale: {r*0.8, r*0.83, r*0.8}
+        Rgb: red ? {145, 94, 140} : {125, 170, 115}
+      }
+
+      heart : cabbage_inner {
+        Position: {0, r*0.21, 0}
+        Scale: {r*0.47, r*0.71, r*0.47}
+        Rgb: red ? {168, 126, 160} : {167, 192, 134}
+      }
     }
+
     prefab "PumpkinVine_{variant}" {
       box.render.Impostor: ground_cover_impostor
       const fruits = 1 + seed % 3
+
       for i in 0..fruits {
         const a = i * 2.4
         const r = 0.11 + pcg.rand(seed, 2+i) * 0.11
         _ { Position: {cos(a) * 0.13, r * 0.76, sin(a) * 0.13}
-          fruit : ribbed_squash { Scale: {r * 1.13, r * 0.79, r}; Rgb: {206 + i * 11, 113 + i * 13, 48} }
-          stem { Position: {0, r * 0.67, 0}; Rotation: {0, 0, 0.32}; Cylinder: {radius: 0.021, length: 0.087, segments: 5}; Rgb: {82, 92, 49} } }
-        _ : herb_rosette { Position: {-cos(a) * 0.21, 0.12, -sin(a) * 0.21}; Rotation: {0.23, -a, 0.28}
+          fruit : ribbed_squash {
+            Scale: {r * 1.13, r * 0.79, r}
+            Rgb: {206 + i * 11, 113 + i * 13, 48}
+          }
+
+          stem { Position: {0, r * 0.67, 0}; Rotation: {0, 0, 0.32}; Cylinder: {radius: 0.021,
+            length: 0.087, segments: 5}; Rgb: {82, 92, 49} } }
+        _ : herb_rosette {
+          Position: {-cos(a) * 0.21, 0.12, -sin(a) * 0.21}
+          Rotation: {0.23, -a, 0.28}
           Scale: {0.25, 0.11, 0.21}; Rgb: {87, 131, 76} }
       }
     }
@@ -234,78 +306,140 @@ plant_models {
       box.render.Impostor: ground_cover_impostor
       const stems = 1 + seed % 3
       const petals = 7 + seed % 4
+
       for i in 0..stems {
         const h = 0.26 + 0.22 * pcg.rand(seed, i + 2)
         const a = i * 2.4
         _ { Position: {cos(a) * 0.08, h / 2, sin(a) * 0.08}; Rotation: {0, -a, -0.16}
           Cylinder: {radius: 0.012, length: h, segments: 4}; Rgb: {81, 127, 64}
-          rays : daisy_corolla { Position: {0, h / 2, 0}; Rotation: {0, petals, 0.12}; Scale: {0.126, 0.13, 0.121}; Rgb: {247, 241, 211 + i * 9} }
+          rays : daisy_corolla {
+            Position: {0, h / 2, 0}
+            Rotation: {0, petals, 0.12}
+            Scale: {0.126, 0.13, 0.121}
+            Rgb: {247, 241, 211 + i * 9}
+          }
+
           pollen { Position: {0, h / 2 + 0.009, 0}; Scale: {1, 0.5, 1}
             IcoSphere: {radius: 0.042}; Rgb: {234, 174, 50} }
         }
       }
     }
+
     prefab "GardenLupine_{variant}" {
       box.render.Impostor: ground_cover_impostor
       const h = 0.49 + 0.39 * pcg.rand(seed, 1)
       const n = 11 + seed % 5
       const blue = seed % 3 != 0
-      stalk { Position: {0, h / 2, 0}; Cylinder: {radius: 0.013, length: h, segments: 4}; Rgb: {87, 127, 71} }
+      stalk {
+        Position: {0, h / 2, 0}
+        Cylinder: {radius: 0.013, length: h, segments: 4}
+        Rgb: {87, 127, 71}
+      }
+
       for i in 0..n {
         const t = i / (n - 1.0)
         const a = 2.4 * i
         const r = 0.049 * (1 - 0.7 * t)
-        _ : pea_flower { Position: {cos(a) * r, h * (0.44 + 0.55 * t), sin(a) * r}; Rotation: {0, -a, 0.59}
+        _ : pea_flower {
+          Position: {cos(a) * r, h * (0.44 + 0.55 * t), sin(a) * r}
+          Rotation: {0, -a, 0.59}
           Scale: {0.091-0.045*t, 0.095-0.051*t, 0.083-0.047*t}
-          Rgb: blue ? {109 + 59 * t, 95 + 54 * t, 173 + 39 * t} : {192 + 33 * t, 109 + 38 * t, 164 + 28 * t} }
+          Rgb: blue ? {109 + 59 * t, 95 + 54 * t, 173 + 39 * t} : {192 + 33 * t, 109 + 38 * t,
+            164 + 28 * t} }
       }
-      palmate : herb_rosette { Position: {0, h*0.16, 0}; Scale: {0.19, 0.16, 0.19}; Rgb: {92, 136, 77} }
+
+      palmate : herb_rosette {
+        Position: {0, h*0.16, 0}
+        Scale: {0.19, 0.16, 0.19}
+        Rgb: {92, 136, 77}
+      }
     }
+
     prefab "Poppy_{variant}" {
       box.render.Impostor: ground_cover_impostor
       const h = 0.24 + 0.22 * pcg.rand(seed, 1)
       const petals = 4 + seed % 3
       const color: box.types.rgb = {222 + 29 * pcg.rand(seed, 2), 83 + 61 * pcg.rand(seed, 3), 68}
-      stalk { Position: {0, h / 2, 0}; Cylinder: {radius: 0.012, length: h, segments: 4}; Rgb: {85, 126, 58} }
+      stalk {
+        Position: {0, h / 2, 0}
+        Cylinder: {radius: 0.012, length: h, segments: 4}
+        Rgb: {85, 126, 58}
+      }
+
       leaves : herb_rosette { Scale: {0.16, h * 0.34, 0.13}; Rgb: {85, 131, 78} }
-      cup : poppy_corolla { Position: {0, h, 0}; Rotation: {0.15 * sin(seed), petals, 0.14}; Scale: {0.14, 0.16, 0.15}; Rgb: paint(color) }
+      cup : poppy_corolla {
+        Position: {0, h, 0}
+        Rotation: {0.15 * sin(seed), petals, 0.14}
+        Scale: {0.14, 0.16, 0.15}
+        Rgb: paint(color)
+      }
+
       center { Position: {0, h + 0.014, 0}; IcoSphere: {radius: 0.033}; Rgb: {91, 72, 46} }
     }
+
     prefab "Coneflower_{variant}" {
       box.render.Impostor: ground_cover_impostor
       const h = 0.44 + 0.32 * pcg.rand(seed, 1)
       const petals = 7 + seed % 4
       const pink = seed % 3 != 0
-      stalk { Position: {0, h / 2, 0}; Cylinder: {radius: 0.017, length: h, segments: 5}; Rgb: {83, 124, 60} }
+      stalk {
+        Position: {0, h / 2, 0}
+        Cylinder: {radius: 0.017, length: h, segments: 5}
+        Rgb: {83, 124, 60}
+      }
+
       leaves : herb_rosette { Scale: {0.19, h * 0.45, 0.18}; Rgb: {87, 130, 75} }
-      rays : drooping_corolla { Position: {0, h, 0}; Rotation: {0, petals, 0.12}; Scale: {0.19, 0.16, 0.18}
+      rays : drooping_corolla {
+        Position: {0, h, 0}
+        Rotation: {0, petals, 0.12}
+        Scale: {0.19, 0.16, 0.18}
         Rgb: pink ? {217, 126, 171} : {243, 201, 81} }
-      cone { Position: {0, h + 0.014, 0}; Cone: {radius: 0.064, length: 0.086, segments: 9}; Rgb: {148, 87, 46} }
+      cone {
+        Position: {0, h + 0.014, 0}
+        Cone: {radius: 0.064, length: 0.086, segments: 9}
+        Rgb: {148, 87, 46}
+      }
     }
+
     prefab "Foxglove_{variant}" {
       box.render.Impostor: ground_cover_impostor
       const h = 0.72 + 0.4 * pcg.rand(seed, 1)
       leaves : herb_rosette { Scale: {0.24, 0.25, 0.22}; Rgb: {87, 131, 77} }
       const n = 7 + seed % 4
-      stalk { Position: {0, h / 2, 0}; Cylinder: {radius: 0.018, length: h, segments: 5}; Rgb: {82, 118, 63} }
+      stalk {
+        Position: {0, h / 2, 0}
+        Cylinder: {radius: 0.018, length: h, segments: 5}
+        Rgb: {82, 118, 63}
+      }
+
       for i in 0..n {
         const a = i * 2.4
         const u = i / (n - 1.0)
-        _ : foxglove_bell { Position: {cos(a) * 0.045, h * (0.42 + 0.55 * u), sin(a) * 0.045}; Rotation: {0, -a, 1.02}
+        _ : foxglove_bell {
+          Position: {cos(a) * 0.045, h * (0.42 + 0.55 * u), sin(a) * 0.045}
+          Rotation: {0, -a, 1.02}
           Scale: {0.087-0.037*u, 0.14-0.061*u, 0.091-0.04*u}
           Rgb: {184 + i * 4, 99 + i * 7, 161 + i * 5} }
       }
     }
+
     prefab "Waterlilies_{variant}" {
       box.render.Impostor: ground_cover_impostor
+
       for i in 0..(1 + seed % 3) {
         const a = i * 2.4
         const r = 0.12 + 0.075 * pcg.rand(seed, i + 2)
         _ { Position: {cos(a) * i * 0.13, 0, sin(a) * i * 0.13}
           Scale: {1.13, 1, 0.94}; Cylinder: {radius: r, length: 0.011, segments: 10}
           Rgb: {78 + i * 9, 132 + i * 8, 83}
+
           if i == 0 && seed % 4 != 0 {
-            cup : lily_corolla { Position: {0, 0.017, 0}; Scale: {0.112, 0.13, 0.112}; Rgb: seed % 3 == 0 ? {245, 231, 199} : {235, 158, 177} }
+            cup : lily_corolla {
+              Position: {0, 0.017, 0}
+              Scale: {0.112, 0.13, 0.112}
+              Rgb: seed % 3 == 0 ? {245, 231, 199} : {235, 158, 177}
+            }
+
             heart { Position: {0, 0.057, 0}; IcoSphere: {radius: 0.033}; Rgb: {237, 184, 66} }
           }
         }
@@ -315,37 +449,58 @@ plant_models {
     const canopies: entity[] = [canopy0, canopy1, canopy2, canopy3]
     prefab "WoodlandTree_{variant}" {
       box.render.Impostor: canopy_impostor
-      tree { Position: {}; Foliage: woodland_tree(seed, false, canopies[seed % 4][Finish], construction[Construction]) }
+      tree {
+        Position: {}
+        Foliage: woodland_tree(seed, false, canopies[seed % 4][Finish], construction[Construction])
+      }
     }
+
     prefab "TallWoodlandTree_{variant}" {
       box.render.Impostor: canopy_impostor
-      tree { Position: {}; Foliage: woodland_tree(seed, true, canopies[(seed + 1) % 4][Finish], construction[Construction]) }
+      tree {
+        Position: {}
+        Foliage: woodland_tree(seed, true, canopies[(seed + 1) % 4][Finish],
+          construction[Construction])
+      }
     }
+
     prefab "BirchStand_{variant}" {
       box.render.Impostor: canopy_impostor
       const colors: entity[] = [canopy1, canopy2, willow]
       const f = colors[seed % 3][Finish]
+
       for i in 0..(2 + seed % 2) {
         const a = 2.4 * i
         const h = 1.68 + pcg.rand(seed, i + 1) * 1.12
         const r = 0.56 + pcg.rand(seed, i + 5) * 0.43
-        _ { Position: {cos(a) * 0.22, 0, sin(a) * 0.22}; Rotation: {0, -a, -0.12 - pcg.rand(seed, i+9) * 0.14}
+        _ {
+          Position: {cos(a) * 0.22, 0, sin(a) * 0.22}
+          Rotation: {0, -a, -0.12 - pcg.rand(seed, i+9) * 0.14}
           Foliage: {radius: r, trunk: h, trunk_radius: 0.063, lobes: 5 + i, density: 350 / (r*r),
-            leaf: {0.114, 0.155}, leaves: f.wall, accent: f.accent, accent_chance: 0.32, wood: {206, 199, 166}, seed: seed + i}
+            leaf: {0.114, 0.155}, leaves: f.wall, accent: f.accent, accent_chance: 0.32,
+            wood: {206, 199, 166}, seed: seed + i}
+
           for j in 0..4 {
             _ { Position: {0, h * (0.17 + j * 0.21), 0}; Rotation: {0.08, a, 0.06}
-              Cylinder: {radius: 0.067 - j * 0.007, length: 0.026 + i * 0.012, segments: 7}; Rgb: {99, 98, 85} }
+              Cylinder: {radius: 0.067 - j * 0.007, length: 0.026 + i * 0.012,
+                segments: 7}; Rgb: {99, 98, 85} }
           }
         }
       }
     }
+
     prefab "Spruce_{variant}" {
       box.render.Impostor: canopy_impostor
       const h = 3.2 + 1.35 * pcg.rand(seed, 1)
       const r = 0.78 + 0.32 * pcg.rand(seed, 2)
       const tiers = 5 + seed % 2
       const green = elder[Finish]
-      stem { Position: {0, h * 0.39, 0}; Cylinder: {radius: r * 0.09, length: h * 0.78, segments: 7}; Rgb: paint(green.frame) }
+      stem {
+        Position: {0, h * 0.39, 0}
+        Cylinder: {radius: r * 0.09, length: h * 0.78, segments: 7}
+        Rgb: paint(green.frame)
+      }
+
       for i in 0..tiers {
         const u = i / (tiers - 1.0)
         const length = h * (0.47 - 0.17 * u)
@@ -354,7 +509,12 @@ plant_models {
           Rotation: {0.04 * (pcg.rand(seed, i + 4) - 0.5), pcg.rand(seed, i + 8) * PI, 0}
           const reach = r * (1.18 - 0.84 * u)
           Scale: {reach, length, reach}
-          needles : spruce_tips { Rotation: {0, 0.27, 0}; Scale: {1.02, 0.84, 1.02}; Rgb: paint(shade(green.accent, 0.75 + 0.12 * u)) }
+          needles : spruce_tips {
+            Rotation: {0, 0.27, 0}
+            Scale: {1.02, 0.84, 1.02}
+            Rgb: paint(shade(green.accent, 0.75 + 0.12 * u))
+          }
+
           Rgb: paint(shade(green.wall, 0.8 + 0.27 * u + 0.12 * pcg.rand(seed, 3)))
         }
       }
@@ -364,14 +524,20 @@ plant_models {
       box.render.Impostor: ground_cover_impostor
       const h = 0.62 + 0.44 * pcg.rand(seed, 1)
       const r = h * 0.57
-      bush { Position: {}; Foliage: {radius: r, trunk: h * 0.42, trunk_radius: 0.043, lobes: 5 + seed % 4,
-        density: 365 / (r*r), leaf: {0.14, 0.22}, leaves: {40, 87, 67}, accent: {72, 128, 86}, accent_chance: 0.29, wood: {84, 67, 49}, seed: seed} }
+      bush {
+        Position: {}
+        Foliage: {radius: r, trunk: h * 0.42, trunk_radius: 0.043, lobes: 5 + seed % 4,
+          density: 365 / (r*r), leaf: {0.14, 0.22}, leaves: {40, 87, 67}, accent: {72, 128, 86},
+          accent_chance: 0.29, wood: {84, 67, 49}, seed: seed} }
+
       for i in 0..(3 + seed % 4) {
         const a = i * 2.4
-        _ { Position: {cos(a) * h * 0.41, h * (0.61 + pcg.rand(seed, i + 3) * 0.28), sin(a) * h * 0.41}
+        _ { Position: {cos(a) * h * 0.41, h * (0.61 + pcg.rand(seed, i + 3) * 0.28),
+          sin(a) * h * 0.41}
           IcoSphere: {radius: 0.046}; Rgb: {189, 49, 41} }
       }
     }
+
     prefab "Hazel_{variant}" {
       box.render.Impostor: ground_cover_impostor
       const f = (seed % 3 == 0 ? willow : elder)[Finish]
@@ -380,9 +546,11 @@ plant_models {
         trunk_radius: 0.03, lobes: 5 + seed % 4, density: 320 / (r*r), leaf: {0.15, 0.19},
         leaves: f.wall, accent: f.accent, wood: f.frame, accent_chance: 0.22, seed: seed} }
     }
+
     prefab "Bracken_{variant}" {
       box.render.Impostor: ground_cover_impostor
       const fronds = 5 + seed % 3
+
       for i in 0..fronds {
         const reach = 0.68 + 0.47 * pcg.rand(seed, i + 2)
         _ { Rotation: {0, i * 2 * PI / fronds, 0}
@@ -390,6 +558,7 @@ plant_models {
           Rgb: {66 + i * 5, 127 + i * 5, 73} }
       }
     }
+
     prefab "FallenLog_{variant}" {
       box.render.Impostor: ground_cover_impostor
       const l = 1.15 + 1.1 * pcg.rand(seed, 1)
@@ -397,56 +566,85 @@ plant_models {
       wood {
         Position: {0, r * 0.86, 0}; Rotation: {0, 0, PI / 2}
         Cylinder: {radius: r, length: l, segments: 9}; Rgb: {82, 68, 54}
+
         for i in 0..2 {
           _ { Position: {0, (i - 0.5) * (l + 0.006), 0}
             Cylinder: {radius: r * 0.82, length: 0.012, segments: 9}; Rgb: {185, 145, 97}
-            heart { Position: {}; Cylinder: {radius: r * 0.51, length: 0.016, segments: 8}; Rgb: {139, 102, 72} }
+            heart {
+              Position: {}
+              Cylinder: {radius: r * 0.51, length: 0.016, segments: 8}
+              Rgb: {139, 102, 72}
+            }
           }
         }
       }
+
       for i in 0..7 {
         const a = i * 0.5
         _ { Position: {l * 0.1 * sin(i * 3), r * (0.86 + 0.96 * sin(a)), r * 0.96 * cos(a)}
           Rotation: {-a, 0, 0}; Box: {l * (0.56 + 0.23 * pcg.rand(seed, i)), r * 0.22, r * 0.11}
           Rgb: {93 + i * 2, 73 + i, 52} }
       }
+
       for i in 0..(2 + seed % 3) {
         const x = (pcg.rand(seed, i + 10) - 0.5) * l * 0.78
         _ { Position: {x, r * 1.73, r * 0.23}; Scale: {1.9, 0.49, 1}
           IcoSphere: {radius: r * (0.59 + pcg.rand(seed, i+20) * 0.32)}; Rgb: {100, 129, 62} }
       }
+
       snag { Position: {l * 0.28, r * 1.85, -r * 0.48}; Rotation: {-0.63, 0, -0.48}
         Cylinder: {radius: r * 0.28, length: r * 2.4, segments: 6}; Rgb: {91, 70, 49} }
     }
+
     prefab "NurseStump_{variant}" {
       box.render.Impostor: ground_cover_impostor
       const h = 0.38 + 0.46 * pcg.rand(seed, 1)
       const r = 0.22 + 0.1 * pcg.rand(seed, 2)
-      bole { Position: {0, h / 2, 0}; Cylinder: {radius: r, length: h, segments: 8}; Rgb: {89, 69, 50} }
-      rings { Position: {0, h, 0}; Cylinder: {radius: r * 0.89, length: 0.023, segments: 8}; Rgb: {181, 143, 94}
-        heart { Position: {}; Cylinder: {radius: r * 0.59, length: 0.028, segments: 8}; Rgb: {143, 103, 67} } }
+      bole {
+        Position: {0, h / 2, 0}
+        Cylinder: {radius: r, length: h, segments: 8}
+        Rgb: {89, 69, 50}
+      }
+
+      rings {
+        Position: {0, h, 0}
+        Cylinder: {radius: r * 0.89, length: 0.023, segments: 8}
+        Rgb: {181, 143, 94}
+        heart { Position: {}; Cylinder: {radius: r * 0.59, length: 0.028, segments: 8}; Rgb: {143,
+          103, 67} } }
+
       for i in 0..3 {
         _ { Position: {r * 0.91, h * (0.46 + i * 0.14), (i - 1) * r * 0.43}
-          Scale: {1, 0.26, 1}; IcoSphere: {radius: r * (0.42 - i * 0.055), segments: 1}; Rgb: {194, 143 + i * 8, 88} }
+          Scale: {1, 0.26, 1}; IcoSphere: {radius: r * (0.42 - i * 0.055), segments: 1}; Rgb: {194,
+            143 + i * 8, 88} }
       }
+
       for i in 0..5 {
         const a = i * 1.26 + pcg.rand(seed, i + 3) * 0.38
         _ { Position: {cos(a) * r, h * 0.23, sin(a) * r}; Rotation: {0, -a, -0.74}
           Scale: {1, 2.6, 0.73}; IcoSphere: {radius: r * 0.61}; Rgb: {99, 80, 55} }
       }
     }
+
     prefab "Toadstools_{variant}" {
       box.render.Impostor: ground_cover_impostor
       const russet = seed % 3 != 0
+
       for i in 0..(3 + seed % 4) {
         const a = i * 2.4
         const r = 0.09 + 0.22 * pcg.rand(seed, 3 + i)
         const h = 0.11 + 0.15 * pcg.rand(seed, 11 + i)
         _ { Position: {cos(a) * r, h * 0.5, sin(a) * r}
           Cylinder: {radius: h * 0.16, length: h, segments: 5}; Rgb: {218, 202, 163}
-          gills { Position: {0, h * 0.38, 0}; Cylinder: {radius: h * 0.59, length: h * 0.09, segments: 10}; Rgb: {234, 204, 156} }
+          gills {
+            Position: {0, h * 0.38, 0}
+            Cylinder: {radius: h * 0.59, length: h * 0.09, segments: 10}
+            Rgb: {234, 204, 156}
+          }
+
           cap { Position: {0, h * 0.48, 0}; Scale: {1, 0.56, 0.95}
-            IcoSphere: {radius: h * 0.64, segments: 1}; Rgb: russet ? {179, 87, 50} : {219, 178, 105} }
+            IcoSphere: {radius: h * 0.64, segments: 1}; Rgb: russet ? {179, 87, 50} : {219, 178,
+              105} }
         }
       }
     }
@@ -458,9 +656,11 @@ Cattails { box.render.Impostor: ground_cover_impostor }
 
 fn plant_choices(species: string) -> entity[] {
   mut choices: entity[] = []
+
   for i in 0..plant_variants() {
     choices.push(plant_models.lookup("{species}_{i}"))
   }
+
   choices
 }
 

@@ -31,21 +31,28 @@ portal {
     dist { nodes.Length: {input: off} }
     swirl { nodes.Noise: {frequency: 2, octaves: 2, channels: 3, evolve: t, seed: 31} }
     bent { nodes.Warp: {coords: uv, offset: swirl, amount_value: 0.2} }
-    caust_a { nodes.Noise: {coords: bent, frequency: 4, octaves: 3, fractal: NoiseRidged, evolve: t, seed: 32} }
-    caust_b { nodes.Noise: {coords: bent, frequency: 11, octaves: 2, fractal: NoiseRidged, evolve: t_fast, seed: 33} }
-    fil_a { nodes.Smoothstep: {input: caust_a, edge0_value: {0.62, 0, 0, 0}, edge1_value: {0.96, 0, 0, 0}} }
-    fil_b { nodes.Smoothstep: {input: caust_b, edge0_value: {0.7, 0, 0, 0}, edge1_value: {0.98, 0, 0, 0}} }
+    caust_a { nodes.Noise: {coords: bent, frequency: 4, octaves: 3, fractal: NoiseRidged, evolve: t,
+      seed: 32} }
+    caust_b { nodes.Noise: {coords: bent, frequency: 11, octaves: 2, fractal: NoiseRidged,
+      evolve: t_fast, seed: 33} }
+    fil_a { nodes.Smoothstep: {input: caust_a, edge0_value: {0.62, 0, 0, 0},
+      edge1_value: {0.96, 0, 0, 0}} }
+    fil_b { nodes.Smoothstep: {input: caust_b, edge0_value: {0.7, 0, 0, 0},
+      edge1_value: {0.98, 0, 0, 0}} }
     fil_b_dim { nodes.Multiply: {a: fil_b, b_value: {0.45, 0, 0, 0}} }
     fil { nodes.Max: {a: fil_a, b: fil_b_dim} }
-    edge { nodes.Smoothstep: {input: dist, edge0_value: {0.2, 0, 0, 0}, edge1_value: {0.5, 0, 0, 0}} }
+    edge { nodes.Smoothstep: {input: dist, edge0_value: {0.2, 0, 0, 0},
+      edge1_value: {0.5, 0, 0, 0}} }
     edge_sq { nodes.Multiply: {a: edge, b: edge} }
-    gain { nodes.Remap: {input: edge, from_min: 0, from_max: 1, to_min: 0.3, to_max: 1.1, clamp: false} }
+    gain { nodes.Remap: {input: edge, from_min: 0, from_max: 1, to_min: 0.3, to_max: 1.1,
+      clamp: false} }
     fil_lit { nodes.Multiply: {a: fil, b: gain} }
     veil { nodes.Multiply: {a: edge_sq, b_value: {0.42, 0, 0, 0}} }
     lit { nodes.Add: {a: fil_lit, b: veil} }
     film {
       nodes.Ramp: {input: lit, keys: [
-        {0.0, {0, 0, 0}}, {0.2, {14, 16, 22}}, {0.45, {84, 96, 110}}, {0.75, {200, 214, 226}}, {1, {255, 255, 255}}
+        {0.0, {0, 0, 0}}, {0.2, {14, 16, 22}}, {0.45, {84, 96, 110}}, {0.75, {200, 214, 226}},
+        {1, {255, 255, 255}}
       ]}
     }
 
@@ -71,15 +78,20 @@ portal {
     far_stars { nodes.Cells: {coords: bent, count: 1400, seed: 35} }
     star_d { nodes.Split: {input: far_stars, channel: ChannelR} }
     star_r { nodes.Split: {input: far_stars, channel: ChannelB} }
-    star_core { nodes.Smoothstep: {input: star_d, edge0_value: {0.12, 0, 0, 0}, edge1_value: {0.0, 0, 0, 0}} }
-    star_pick { nodes.Smoothstep: {input: star_r, edge0_value: {0.5, 0, 0, 0}, edge1_value: {0.9, 0, 0, 0}} }
+    star_core { nodes.Smoothstep: {input: star_d, edge0_value: {0.12, 0, 0, 0},
+      edge1_value: {0.0, 0, 0, 0}} }
+    star_pick { nodes.Smoothstep: {input: star_r, edge0_value: {0.5, 0, 0, 0},
+      edge1_value: {0.9, 0, 0, 0}} }
     star { nodes.Multiply: {a: star_core, b: star_pick} }
     nebula { nodes.Noise: {coords: bent, frequency: 3, octaves: 6, fractal: NoiseBillow, seed: 36} }
     dust { nodes.Noise: {coords: bent, frequency: 7, octaves: 5, fractal: NoiseRidged, seed: 39} }
     neb_mix { nodes.Mix: {a: nebula, b: dust, factor_value: {0.3, 0, 0, 0}} }
-    far_color { nodes.Ramp: {input: neb_mix, keys: [{0.15, {3, 2, 10}}, {0.38, {40, 14, 70}}, {0.55, {150, 44, 96}}, {0.72, {240, 130, 90}}, {0.9, {255, 226, 190}}]} }
+    far_color { nodes.Ramp: {input: neb_mix,
+      keys: [{0.15, {3, 2, 10}}, {0.38, {40, 14, 70}}, {0.55, {150, 44, 96}},
+        {0.72, {240, 130, 90}}, {0.9, {255, 226, 190}}]} }
     far_lit { nodes.Add: {a: far_color, b: star} }
-    window_ { nodes.Smoothstep: {input: dist, edge0_value: {0.5, 0, 0, 0}, edge1_value: {0.3, 0, 0, 0}} }
+    window_ { nodes.Smoothstep: {input: dist, edge0_value: {0.5, 0, 0, 0},
+      edge1_value: {0.3, 0, 0, 0}} }
     out { nodes.Multiply: {a: far_lit, b: window_} }
     Graph: {output: out, width: 1024, height: 1024}
   }
@@ -91,9 +103,12 @@ portal {
     dist { nodes.Length: {input: off} }
     jit { nodes.Noise: {frequency: 3, octaves: 3, channels: 3, evolve: t, seed: 37} }
     bent { nodes.Warp: {coords: uv, offset: jit, amount_value: 0.3} }
-    arcs { nodes.Noise: {coords: bent, frequency: 4, octaves: 3, fractal: NoiseRidged, evolve: t, seed: 38} }
-    bolt { nodes.Smoothstep: {input: arcs, edge0_value: {0.86, 0, 0, 0}, edge1_value: {0.97, 0, 0, 0}} }
-    rimw { nodes.Smoothstep: {input: dist, edge0_value: {0.18, 0, 0, 0}, edge1_value: {0.48, 0, 0, 0}} }
+    arcs { nodes.Noise: {coords: bent, frequency: 4, octaves: 3, fractal: NoiseRidged, evolve: t,
+      seed: 38} }
+    bolt { nodes.Smoothstep: {input: arcs, edge0_value: {0.86, 0, 0, 0},
+      edge1_value: {0.97, 0, 0, 0}} }
+    rimw { nodes.Smoothstep: {input: dist, edge0_value: {0.18, 0, 0, 0},
+      edge1_value: {0.48, 0, 0, 0}} }
     m { nodes.Multiply: {a: bolt, b: rimw} }
     Graph: {output: m, width: 512, height: 512, format: GraphSingle, rate: 15}
   }
@@ -121,7 +136,8 @@ portal {
       Scale: {open_ ? 1 : 0.001, open_ ? 1 : 0.001, 1}
       NGon: {sides: 96, radius: P_R}
       Rgb: {0, 0, 0}
-      Emissive: {strength: open_ ? 0.55 - decay * 0.2 : 0, color: {255, lerp(255, 190, decay), lerp(255, 150, decay)}}
+      Emissive: {strength: open_ ? 0.55 - decay * 0.2 : 0,
+        color: {255, lerp(255, 190, decay), lerp(255, 150, decay)}}
       PbrTextures: {emissive: beyond}
       BlendMode: {Additive}
       NoShadow

@@ -100,11 +100,9 @@ typedef struct box_terrain_step_word_t {
 /** Steps a TerrainModifiersNode holds at most, in vec4 words */
 #define BOX_TERRAIN_STEP_WORDS (BOX_TEXTURE_NODE_ARRAY_MAX)
 
-/** The gate of a point a layout emitted: the slope and height of the authored ground there keep
- * or hide what the layout emitted at it. The point is the position of its entity, the TextureGraph
- * of its entity holds the gate (TerrainGateNode), and a ModifierFlatten or ModifierAdd whose source
- * is its entity reads it: a target of the ground reads the height there, and every such modifier
- * has no strength where the gate fails. */
+/** The TerrainGateNode in the layout entity's TextureGraph tests ground slope and height at the
+ * entity position. ModifierFlatten and ModifierAdd read the gate and have zero strength where it
+ * fails. Ground targets sample height there. */
 typedef struct TerrainAnchor {
     vec4 height;            /**< Least and greatest height, fade, and 1 when the range is used */
     vec4 slope;             /**< Least and greatest slope in degrees, fade, and 1 when used */
@@ -193,7 +191,7 @@ typedef struct box_terrain_probe_t {
     ecs_entity_t texture;   /**< Texture entity of the graph, 0 before it is made */
     struct box_terrain_chain_t *chain; /**< Chain it reads, NULL for the height node */
     uint64_t key;           /**< Key of that chain, 0 for the height node */
-    int32_t revision;
+    int32_t revision;           /**< Revision of the sampled terrain */
     float value;            /**< Ground at the point, once read */
     bool known;             /**< value holds the ground of the current graph */
 } box_terrain_probe_t;
@@ -213,9 +211,9 @@ typedef struct box_terrain_anchor_t {
 
 /** A modifier of a terrain as its state keeps it */
 typedef struct box_terrain_modifier_t {
-    ecs_entity_t below;
-    bool local_edit;
-    bool level_profile;
+    ecs_entity_t below;         /**< State of the modifiers beneath this one */
+    bool local_edit;            /**< Whether the change is confined to path windows */
+    bool level_profile;         /**< Whether all points have the same elevation */
     ecs_entity_t entity;    /**< The TerrainModifier entity */
     TerrainModifier value;  /**< Its TerrainModifier as last measured, without owned members */
     TexAreaDistance distance; /**< Its shape in the frame of the terrain, points owned */
@@ -254,13 +252,13 @@ typedef struct box_terrain_modifier_t {
  * height node into a texture once, and the node every graph of the window reads them through,
  * so no graph but that of the texture holds a step of a modifier */
 typedef struct box_terrain_chain_t {
-    bool direct;
-    double reach;
+    bool direct;                /**< Whether to evaluate directly in the output graph */
+    double reach;               /**< Extra sampling radius of the chain */
     uint64_t key;           /**< Hash of the modifiers, what their steps are made from and the
                              *   window */
     ecs_entity_t container; /**< Parent of its texture, its heights node and its nodes */
-    ecs_vec_t nodes;
-    int32_t used;
+    ecs_vec_t nodes;            /**< Reusable texture nodes */
+    int32_t used;               /**< Number of nodes in use */
     ecs_entity_t texture;   /**< Texture of the final heights over its window, GraphFloat */
     ecs_entity_t output;    /**< Node that reads them (TerrainHeightsNode) */
     int32_t count;          /**< Modifiers of its steps */
@@ -269,7 +267,7 @@ typedef struct box_terrain_chain_t {
 
 /** The window of a chain: where its modifiers are found and the texture of its final heights */
 typedef struct box_terrain_chain_desc_t {
-    bool tile, single_use;
+    bool tile, single_use;      /**< Tile output and single consumer flags */
     double rect[4];         /**< Least x and z and greatest x and z the modifiers are found for */
     double spacing;         /**< Meters between the texels that read the heights */
     int32_t below;          /**< Modifiers of the stack to take from the bottom, -1 for all */
@@ -280,11 +278,12 @@ typedef struct box_terrain_chain_desc_t {
     float priority;         /**< Priority of its graph (TextureGraph.priority) */
 } box_terrain_chain_desc_t;
 
+/** Range of an edited path and its area of influence */
 typedef struct box_terrain_path_region_t {
-    int32_t first;
-    int32_t end;
-    double margin;
-    double falloff;
+    int32_t first;              /**< First segment */
+    int32_t end;                /**< Exclusive end of the range */
+    double margin;              /**< Additional width around the path */
+    double falloff;             /**< Width of the falloff region */
 } box_terrain_path_region_t;
 
 /** The modifiers of a terrain */
@@ -296,7 +295,7 @@ typedef struct box_terrain_modifiers_t {
     double spacing;         /**< Coarsest spacing of a window of the heights */
     ecs_vec_t list;         /**< box_terrain_modifier_t*, bottom of the stack first */
     ecs_vec_t sources;      /**< The modifiers found in this frame with their keys */
-    ecs_vec_t path_regions;
+    ecs_vec_t path_regions;     /**< Regions affected by local path edits */
     ecs_vec_t dirty;        /**< double[4] per rectangle the last update dirtied */
     ecs_vec_t emitted;      /**< ecs_entity_t, modifiers a layout emitted, in their order */
     ecs_map_t chains;       /**< Address of a chain to its box_terrain_chain_t */
@@ -354,6 +353,13 @@ bool box_terrain_modifiers_touch(
     const box_terrain_modifiers_t *mods,
     const double window[4]);
 
+/** Test whether a modifier can influence the sampled window.
+ *
+ * @param mods Terrain modifiers
+ * @param window Bounds of the sampling window
+ * @param spacing Distance between terrain samples
+ * @return Whether an edit overlaps
+ */
 bool box_terrain_modifiers_touch_at(
     const box_terrain_modifiers_t *mods,
     const double window[4],
@@ -426,6 +432,7 @@ void box_terrain_tile_chain(
  * @param world The world
  * @param tiles The tiles of the terrain
  * @param t The tile
+ * @param submit Whether to submit pending changes in this pass
  * @return Whether its chains changed
  */
 bool box_terrain_tile_rechain(
@@ -477,6 +484,10 @@ void box_terrain_query_chain(
  * @param terrain The terrain entity
  * @param height Height node of the terrain
  * @param set The query tiles
+ * @param budget Maximum number of tiles to update
+ * @param deadline Time limit in nanoseconds, 0 for no deadline
+ * @param cursor Index at which to resume the scan
+ * @param pending Receives whether any edits remain
  */
 void box_terrain_query_rechain(
     ecs_world_t *world,

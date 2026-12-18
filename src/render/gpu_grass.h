@@ -71,7 +71,7 @@ typedef enum box_gpu_grass_pass_t {
     BOX_GPU_GRASS_GENERATE,         /**< Make the blades of the queued slots */
     BOX_GPU_GRASS_PATCHES,          /**< List the pages of the patches a frame culls */
     BOX_GPU_GRASS_CULL,             /**< Cull their blades into the lists of the frame */
-    BOX_GPU_GRASS_COUNT_VISIBLE,
+    BOX_GPU_GRASS_COUNT_VISIBLE, /**< Count blades in visible patches */
     BOX_GPU_GRASS_PASSES            /**< Passes */
 } box_gpu_grass_pass_t;
 
@@ -148,8 +148,8 @@ typedef struct box_gpu_grass_slot_t {
     uint32_t flags;                 /**< 1 when it holds a patch, plus its level times 2 */
     uint32_t count;                 /**< Blades of the patch */
     uint32_t pages;                 /**< Pages they fill */
-    int32_t low;
-    int32_t high;
+    int32_t low;                /**< Quantized lower height of the patch */
+    int32_t high;               /**< Quantized upper height of the patch */
 } box_gpu_grass_slot_t;
 
 /** A blade of a cache (GrassPacked of grass.wgsl) */
@@ -197,7 +197,7 @@ typedef struct box_gpu_grass_cache_t {
     float camera[3];                /**< Local camera of the last validate */
     int32_t window[2];              /**< Absolute patch of the corner of its window */
     float corner[2];                /**< Local x and z of that corner */
-    uint64_t prepared;
+    uint64_t prepared;          /**< Recording that last prepared this cache */
     uint64_t recorded;              /**< Recording of the last view that culled its blades */
     uint32_t offset;                /**< Offset of the frame of that cull in the ring */
     bool late;                      /**< That view culled them after its depth pyramid */

@@ -26,12 +26,15 @@ fn path_count() -> i32 { 64 }
 
 fn long_path(n: i32) -> Path3D {
   mut line: Path3D = {}
+
   for i in 0..n {
     const j = i - n / 2
     const p: vec3 = {4 * j, 0, j == 0 ? 4 : j == 1 ? 2 : 0}
+
     if i == 0 { line.start = p }
     else { line.segments.push({kind: PathCentripetal, end: p}) }
   }
+
   line
 }
 
@@ -39,25 +42,31 @@ ground { village {
   River bend(depth: 0.8, width: 3.05, seed: 9) {
     Path3D: long_path(path_count())
   }
+
   Road crossing(width: 2.4, seed: 13) {
     Path3D: {start: {0, 0, -16}, segments: [{kind: Line, end: {0, 0, 16}}]}
   }
+
   PlantingPlot grove(kind: Planting.Forest, width: 8, depth: 7, seed: 11) {
     Position: {-4, 0, 5}
   }
+
   painted {
     TerrainPaint: {}
     TerrainArea: {biome: pathBiome, opacity: 1}
   }
+
   hill {
     Position: {4, 0, 5}
     Ellipse: {radius: {4, 4}}
     TerrainModifier: {op: ModifierAdd, height: 1, falloff: 1, strength: 1}
   }
+
   River other(depth: 0.8, width: 3.05, seed: 19) {
     Position: {0, 0, 256}
     Path3D: long_path(16)
   }
+
   PlantingPlot woods(kind: Planting.Forest, width: 8, depth: 7, seed: 21) {
     Position: {-4, 0, 261}
   }

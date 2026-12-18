@@ -36,7 +36,7 @@ typedef struct box_pick_surface_t {
 
 /** What a pick at a cursor found */
 typedef struct box_pick_t {
-    ecs_entity_t cursor_view;
+    ecs_entity_t cursor_view;   /**< View under the cursor for the current pick */
     ecs_entity_t target;   /**< Hit of the first view that handles events, 0 when none does */
     ecs_entity_t handler;  /**< Interactive entity on the path of target */
     ecs_entity_t view;     /**< View of target */
@@ -268,6 +268,7 @@ void box_pick_transform(
  * @param world The world
  * @param st The module state
  * @param e The entity with a ShapeMesh
+ * @param ray Ray to test against the mesh
  * @param t Receives the distance of the nearest hit
  * @param uv Receives the texture coordinate of the mesh at the hit
  * @param point Receives the position and normal of the hit, NULL for none
@@ -358,6 +359,7 @@ bool box_pick_cursor_ray(
  * @param st The module state
  * @param view The view
  * @param point The point in points of the surface of the view, origin at the top left
+ * @param ignore Entity to skip when picking
  * @param out Receives the ray and what it hits
  */
 void box_pick_view_at(

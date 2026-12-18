@@ -2,10 +2,9 @@
  * @file spatial/index.h
  * @brief State of the spatial index of a world, private to box.spatial.
  *
- * A static tree with exact leaves and a dynamic tree with fat leaves per scene. A fat leaf reaches
- * ahead along the last displacement, so a mover moves in its tree once it leaves it. A mover (an
- * owner of DynamicTransform) has one leaf over the bounds of all the shapes under it, and places
- * the dynamic UI elements under it, which follow it, when it moves.
+ * Each scene has exact static leaves and dynamic leaves expanded along the last displacement. A
+ * DynamicTransform leaf encloses all its shapes and moves in the tree when they leave its bounds.
+ * Dynamic UI elements follow the owner.
  *
  * Items hold the bounds of the last update; moved static leaves catch up on the next query.
  * Entities under SpatialIgnore have no item, so they cost no update.

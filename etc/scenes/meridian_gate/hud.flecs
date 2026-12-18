@@ -22,8 +22,25 @@ const MUTED: Rgb = {138, 154, 168}
 
 const era: i32 = age < 0.18 ? 0 : (age < 0.42 ? 1 : (age < 0.62 ? 2 : (age < 0.84 ? 3 : 4)))
 const years: i32 = round(pow(age, 2.4) * 4120) * 100
-const era_name: string = era == 0 ? "I  ·  THE FOUNDING" : (era == 1 ? "II  ·  THE LONG TENDING" : (era == 2 ? "III  ·  THE KEYSTONE FAILURES" : (era == 3 ? "IV  ·  THE PILGRIM AGE" : "V  ·  THE OLD MOUTH")))
-const era_text: string = era == 0 ? "The Meridian Compact raises the Aperture from the bones of Thess: bone-ceramic petals over a coreiron frame, sunleaf foil in the throat, nine thessalite keystones, and two armillary sighting rings to aim the horizon at a chosen star." : (era == 1 ? "The Compact is gone. The Tenders guild keeps the gate alive with coreiron patches over meteor scars and bolt-on coolers for keystones that run hotter every century." : (era == 2 ? "Thessalite can no longer be grown. Dead keystones are bypassed with capacitor crutches and thick cable, cracked petals are clamped, and the horizon turns from cyan to amber." : (era == 3 ? "Nobody remembers how it works. Pilgrims string prayer flags from the pylons and build shanty camps on the rim, lighting lamps for the ships that still dare the crossing." : "A pylon has sheared away, petal six drifts out of true, the sighting rings hang in pieces. The Old Mouth still opens, though no one can aim it.")))
+const era_name: string = era == 0 ? "I  ·  THE FOUNDING" : (era == 1 ? "II  ·  THE LONG TENDING" :
+  (era == 2 ? "III  ·  THE KEYSTONE FAILURES" : (era == 3 ? "IV  ·  THE PILGRIM AGE" :
+      "V  ·  THE OLD MOUTH")))
+const era_text: string = era == 0 ?
+  ("The Meridian Compact raises the Aperture from the bones of Thess: " +
+  "bone-ceramic petals over a coreiron frame, sunleaf foil in the " +
+  "throat, nine thessalite keystones, and two armillary sighting rings " +
+  "to aim the horizon at a chosen star.") :
+  (era == 1 ? ("The Compact is gone. The Tenders guild keeps the gate alive with " +
+  "coreiron patches over meteor scars and bolt-on coolers for keystones " +
+  "that run hotter every century.") :
+  (era == 2 ? ("Thessalite can no longer be grown. Dead keystones are bypassed with " +
+      "capacitor crutches and thick cable, cracked petals are clamped, and " +
+      "the horizon turns from cyan to amber.") :
+      (era == 3 ? ("Nobody remembers how it works. Pilgrims string prayer flags from the " +
+        "pylons and build shanty camps on the rim, lighting lamps for the " +
+        "ships that still dare the crossing.") :
+        ("A pylon has sheared away, petal six drifts out of true, the sighting " +
+          "rings hang in pieces. The Old Mouth still opens, though no one can " + "aim it."))))
 
 hud {
   Scene: {}
@@ -55,6 +72,7 @@ hud {
           Text: {value: "SEL SYSTEM  ·  COMPACT GATE IX", size: 10}
           Rgb: MUTED
         }
+
         title {
           Text: {value: "MERIDIAN APERTURE", size: 22, font: box.text.DefaultFontBold}
           Rgb: INK
@@ -73,8 +91,10 @@ hud {
         Item: {width: {mode: Grow}}
         name {
           Text: {value: "ERA {era_name}", size: 12, font: box.text.DefaultFontBold}
-          Rgb: {lerp(96, 255, smoothstep(0.25, 0.85, age)), lerp(214, 160, smoothstep(0.25, 0.9, age)), lerp(236, 70, smoothstep(0.2, 0.8, age))}
+          Rgb: {lerp(96, 255, smoothstep(0.25, 0.85, age)),
+            lerp(214, 160, smoothstep(0.25, 0.9, age)), lerp(236, 70, smoothstep(0.2, 0.8, age))}
         }
+
         gap { Item: {width: {mode: Grow}} }
         year {
           Text: {value: "YEAR {years}", size: 11}
@@ -87,7 +107,8 @@ hud {
         Rgb: {188, 198, 208}
       }
 
-      Slider age(label: "Age", width: INNER_W - 34, min: 0, max: 100, step: 1, unit: "%", value: state.age * 100)
+      Slider age(label: "Age", width: INNER_W - 34, min: 0, max: 100, step: 1, unit: "%",
+        value: state.age * 100)
 
       rule_b {
         Item: {width: {mode: Grow}, height: {mode: Fixed, value: 1}}
@@ -138,11 +159,13 @@ async {
     if w.has(Slider) {
       state.age = w[Slider.mut].current / 100
       const q: f32 = floor(state.age * 25) / 25
+
       if q != state.age_q {
         state.age_q = q
       }
     } else if w.has(Switch) {
       const v: bool = w[Switch.mut].current
+
       if n == "power" {
         state.power = v
       } else if n == "aperture" {

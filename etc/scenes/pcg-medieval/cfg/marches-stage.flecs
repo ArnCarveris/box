@@ -14,11 +14,13 @@ sun {
   DirectionalLight: {intensity: 3}
   Rgb: {255, 238, 206}
 }
+
 $ {
   box.atmosphere.Wind: {direction: {0.7, 0.4}, speed: 1.8, gust: 0.5, gust_scale: 16}
   box.app.FpsTarget: {60}
   AmbientLight: {sky: {189, 202, 218}, ground: {149, 128, 99}, intensity: 1.12}
 }
+
 shaders {
   fabric { MeshShader: {wind: true, vertex_data: true, alpha_cutout: true} }
   opaque { MeshShader: {} }
@@ -32,6 +34,7 @@ shaders {
   ranged { MeshShader: {vertex_data: true, double_sided: true, draw_range: true} }
   village { MeshShader: {vertex_data: true, double_sided: true} }
 }
+
 grassBiome {}
 pathBiome {}
 stoneBiome {}

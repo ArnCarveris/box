@@ -139,7 +139,9 @@ typedef struct box_collide_face_t {
 /** A shape of the scene as the narrow phase sees it: an oriented box, ball, cylinder or capsule
  * where that is the exact shape, else the faces of its mesh */
 typedef struct box_collider_t {
-    #include "cut_fields.inl"
+    const ecs_world_t *world;   /**< World that owns the cutout table */
+    uint32_t cuts;              /**< Offset in the cutout table, 0 for no cuts */
+    dvec3 origin;               /**< World origin of the collider frame */
     ecs_entity_t entity;      /**< The entity of the shape */
     box_collider_kind_t kind; /**< Shape in its own frame */
     vec3 center;              /**< Center relative to the origin it was resolved for */

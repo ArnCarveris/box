@@ -310,6 +310,12 @@ static bool box_materials_pack(
 {
     box_draws_material_of(world, owner, m->epoch, material);
     box_draws_material_epoch(m, material);
+    if (material->water || material->sway) {
+        ecs_map_ensure(&m->origin_owners, owner);
+    } else if (ecs_map_count(&m->origin_owners)) {
+        ecs_map_remove(&m->origin_owners, owner);
+    }
+
     if (material->waves) {
         material->water_waves = box_draws_water_waves_set(m, owner, material->waves,
             material->flow);
@@ -644,6 +650,7 @@ static bool box_materials_give(
     }
 
     box_materials_drop(m, (uint32_t)*slot);
+    ecs_map_remove(&m->origin_owners, (ecs_map_key_t)owner);
     ecs_map_remove(&m->owned, (ecs_map_key_t)owner);
 done:
     return result;
@@ -664,6 +671,7 @@ void box_draws_materials_init(
     ecs_vec_init_t(NULL, &m->uploaded, box_draw_material_upload_t, 0);
     ecs_vec_init_t(NULL, &m->cut_data, vec4, 0);
     ecs_map_init(&m->owned, NULL);
+    ecs_map_init(&m->origin_owners, NULL);
     ecs_map_init(&m->contents, NULL);
     m->uploaded_frame = -1;
     box_render_material_t *record = ecs_vec_append_t(NULL, &m->records, box_render_material_t);
@@ -690,6 +698,7 @@ void box_draws_materials_fini(
     ecs_vec_fini_t(NULL, &m->scrolling, uint32_t);
     ecs_vec_fini_t(NULL, &m->uploaded, box_draw_material_upload_t);
     ecs_map_fini(&m->owned);
+    ecs_map_fini(&m->origin_owners);
     ecs_map_fini(&m->contents);
     box_draws_water_waves_fini(m);
     box_draws_water_caustics_fini(m);
@@ -804,11 +813,7 @@ static void box_materials_transitions_end(
     ecs_vec_set_count_t(NULL, &m->transiting, uint32_t, kept);
 }
 
-/** Pack every owner again when the render origin changed since the
- * records were packed, for the world space patterns of the records: the WaterCaustics frame and
- * the WindSway base.
- *
- * An owner whose record does not depend on the origin hashes to the slot it has.
+/** Update water and wind records when the render origin moves.
  *
  * @param d The state, with the origin of the extract
  */
@@ -824,19 +829,11 @@ static void box_materials_origin(
     m->origin[0] = origin[0];
     m->origin[1] = origin[1];
     m->origin[2] = origin[2];
-    ecs_vec_t owners;
-    int32_t i;
-    ecs_vec_init_t(NULL, &owners, ecs_entity_t, 0);
-    ecs_map_iter_t it = ecs_map_iter(&m->owned);
+    ecs_map_iter_t it = ecs_map_iter(&m->origin_owners);
     while (ecs_map_next(&it)) {
-        *ecs_vec_append_t(NULL, &owners, ecs_entity_t) = (ecs_entity_t)ecs_map_key(&it);
+        box_draws_material_changed(d, (ecs_entity_t)ecs_map_key(&it));
     }
 
-    for (i = 0; i < ecs_vec_count(&owners); i ++) {
-        box_draws_material_changed(d, *ecs_vec_get_t(&owners, ecs_entity_t, i));
-    }
-
-    ecs_vec_fini_t(NULL, &owners, ecs_entity_t);
 done:
     return;
 }

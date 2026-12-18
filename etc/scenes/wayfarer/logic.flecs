@@ -45,7 +45,9 @@ state {
       const pay = contract_pay()
       credits += pay
       contracts_done[contract] = true
-      say(pois[n].name, "{contracts[contract].cargo} received. {pay} cr transferred. Pleasure, Wayfarer.", TONE_GOOD)
+      say(pois[n].name,
+        "{contracts[contract].cargo} received. {pay} cr transferred. Pleasure, Wayfarer.",
+        TONE_GOOD)
       contract = -1
     }
 
@@ -86,7 +88,8 @@ async {
   await delay(1.6)
   say("Nav", "Pick a destination on the system map. Press M for the sector chart.", TONE_INFO)
   await delay(1.6)
-  say("Halden Control", "There's a courier job on the board, if you want it. Medical crates for the Reach.", TONE_INFO)
+  say("Halden Control",
+    "There's a courier job on the board, if you want it. Medical crates for the Reach.", TONE_INFO)
 }
 
 async {
@@ -95,7 +98,9 @@ async {
 
     if e.id >= 0 && contract < 0 {
       contract = e.id
-      say("Helm", "Contract accepted. {contracts[e.id].cargo} stowed for {pois[contracts[e.id].to].name}.", TONE_GOOD)
+      say("Helm",
+        "Contract accepted. {contracts[e.id].cargo} stowed for {pois[contracts[e.id].to].name}.",
+        TONE_GOOD)
       emit Plot(dest: contracts[e.id].to)
     }
   }
@@ -141,8 +146,11 @@ async {
         }
 
         set_route(r)
+
         if pois[e.dest].sys != ship_sys {
-          say("Nav", "Course to {pois[e.dest].name}, {systems[pois[e.dest].sys].name}: {waypoints_text(r.count())}.", TONE_INFO)
+          say("Nav",
+            ("Course to {pois[e.dest].name}, {systems[pois[e.dest].sys].name}: " +
+              "{waypoints_text(r.count())}."), TONE_INFO)
         } else {
           say("Nav", "Course to {pois[e.dest].name}: {waypoints_text(r.count())}.", TONE_INFO)
         }
@@ -220,7 +228,8 @@ async {
       if p.sys != ship_sys {
         if !jump_pending {
           jump_pending = true
-          say("Jump Drive", "Spooling for {systems[p.sys].name}. Engine power speeds the charge.", TONE_INFO)
+          say("Jump Drive", "Spooling for {systems[p.sys].name}. Engine power speeds the charge.",
+            TONE_INFO)
         }
       } else {
         const dx = p.x - ship_x
@@ -294,7 +303,8 @@ async {
       if heat >= 1 {
         scram = true
         scram_serial += 1
-        say("Reactor", "Core temperature critical. Emergency scram, all systems on reserve.", TONE_ALERT)
+        say("Reactor", "Core temperature critical. Emergency scram, all systems on reserve.",
+          TONE_ALERT)
       } else if heat > 0.8 && heat - (load - 0.68) * 0.05 <= 0.8 {
         say("Reactor", "Core running hot. Ease the throttle or the reactor will scram.", TONE_WARN)
       }
@@ -358,7 +368,8 @@ async {
       scan_p = 0
 
       if near >= 0 {
-        say("Sensors", "Unresolved signal at the edge of range. More sensor power will resolve it.", TONE_INFO)
+        say("Sensors", "Unresolved signal at the edge of range. More sensor power will resolve it.",
+          TONE_INFO)
       }
     }
 
@@ -387,7 +398,8 @@ async {
     if jump_pending && jump_charge >= 1 && !warping {
       jump_holding = true
       jump_hold_serial += 1
-      emit JumpHeld(serial: jump_hold_serial, until: box.app.Status[box.app.Status].elapsed + HOLD_SECONDS)
+      emit JumpHeld(serial: jump_hold_serial,
+        until: box.app.Status[box.app.Status].elapsed + HOLD_SECONDS)
     }
   }
 }
@@ -445,7 +457,8 @@ async {
       await delay(1.2)
       warp_phase = 0
       warping = false
-      say("{systems[p.sys].name} Traffic", "Welcome to {systems[p.sys].name}, Wayfarer. {systems[p.sys].faction} space.", TONE_INFO)
+      say("{systems[p.sys].name} Traffic",
+        "Welcome to {systems[p.sys].name}, Wayfarer. {systems[p.sys].faction} space.", TONE_INFO)
     }
   }
 }

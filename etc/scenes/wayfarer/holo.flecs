@@ -40,7 +40,6 @@ assets {
           Scale: {150, 150, 150}
 
           ShipModel art(thrust: thrust, accent: hull < 0.4 ? c_alert : c_route)
-
         }
       }
     }
@@ -95,7 +94,8 @@ assets {
       "gimbal_{i}" {
         Position: {0, 0, 0}
         Rotation: {0.5 + i * 0.7, i * 1.1, 0.3 * i}
-        AngularVelocity: {ax * spin * (1 + i * 0.3), ay * spin * (1 + i * 0.3) + 0.05, az * spin * (1 + i * 0.3)}
+        AngularVelocity: {ax * spin * (1 + i * 0.3), ay * spin * (1 + i * 0.3) + 0.05,
+          az * spin * (1 + i * 0.3)}
 
         band {
           Position: {0, 0, 0}
@@ -137,7 +137,8 @@ assets {
       Sphere: {radius: 92, segments: 48, smooth: true}
       Rgb: {0, 0, 0}
       PbrTextures: {emissive: plasma}
-      Emissive: {strength: 2.4, color: {min(255, hue.r + 60), min(255, hue.g + 60), min(255, hue.b + 60)}}
+      Emissive: {strength: 2.4,
+        color: {min(255, hue.r + 60), min(255, hue.g + 60), min(255, hue.b + 60)}}
       AngularVelocity: {0.1, 0.4, 0}
       Transition: [Emissive: {duration: 0.25}]
     }

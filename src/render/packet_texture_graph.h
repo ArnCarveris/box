@@ -96,7 +96,7 @@ typedef struct box_render_texture_graph_node_t {
     uint32_t window;            /**< Offset of the window elements of a node of a kind with a
                                  *   window function on DomainWorld in the parameter block,
                                  *   after the bytes of every node; 0 for none */
-    uint64_t param_hash;
+    uint64_t param_hash;        /**< Hash of the packed node parameters */
 } box_render_texture_graph_node_t;
 
 /** Flag of a texture of a compiled texture graph whose color channels read as stored, not
@@ -146,7 +146,7 @@ typedef struct box_render_texture_graph_t {
     uint32_t apron;             /**< Texels the stages before the output grow the image by on
                                  *   each side on DomainWorld for the reach of the neighbourhood
                                  *   nodes, 0 else */
-    uint32_t base_only;
+    uint32_t base_only;         /**< Whether to evaluate only the base mip */
 } box_render_texture_graph_t;
 
 /** Get the nodes of a compiled texture graph.
@@ -311,10 +311,9 @@ typedef struct box_render_texture_layers_t {
     uint32_t quality;       /**< Largest dimension of a slice, the texture quality */
 } box_render_texture_layers_t;
 
-/** Description of a BOX_RENDER_BINDING: what the batches whose binding is its handle bind
- * (box_render_batch_t.binding). The main thread makes one per distinct set of textures, foam,
- * wrap, TextureBlend owner and layer entities, updates it when its TextureBlend or layers change
- * and destroys it when no batch holds it any more */
+/** A BOX_RENDER_BINDING shared by batches with the same textures, foam, wrap, TextureBlend owner
+ * and layer entities. The main thread updates changed blends and layers and frees the binding
+ * after its last use. */
 typedef struct box_render_binding_t {
     uint32_t textures[BOX_RENDER_TEXTURE_SLOTS]; /**< Texture handles of the layers, 0 for none */
     uint32_t foam;           /**< Texture handle of the foam texture of a water batch, 0 for none

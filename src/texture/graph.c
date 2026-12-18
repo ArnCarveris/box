@@ -9,7 +9,7 @@
 
 #include "texture.h"
 #include "../render/render.h"
-#include "../graph/hash.h"
+#include "../types/hash.h"
 #include <math.h>
 
 /** Most nodes of a graph */
@@ -136,7 +136,6 @@ void box_texture_graph_free(
         ecs_os_free(graph);
     }
 }
-
 
 void box_texture_graph_clear(
     box_textures_t *t,
@@ -1229,15 +1228,15 @@ static box_texture_graph_t* box_texture_graph_compile(
             uint32_t first = (uint32_t)fixed / 16u + header[0];
             size_t size = (size_t)header[1] * (size_t)kind->array.stride * 16;
             header[0] = 0;
-            h = box_graph_hash(h, params, (size_t)node->param_size);
+            h = box_xxh64(h, params, (size_t)node->param_size);
             header[0] = first;
-            h = box_graph_hash(h, result->params + first * 16u, size);
+            h = box_xxh64(h, result->params + first * 16u, size);
         } else if (node->param_size) {
-            h = box_graph_hash(h, result->params + node->params, (size_t)node->param_size);
+            h = box_xxh64(h, result->params + node->params, (size_t)node->param_size);
         }
 
         if (graph->domain == DomainWorld && kind->window_size) {
-            h = box_graph_hash(h, result->params + node->window,
+            h = box_xxh64(h, result->params + node->window,
                 (size_t)kind->window_size * 16);
         }
 

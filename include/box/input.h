@@ -644,10 +644,9 @@ void box_input_action_drag(
 
 /** Put UTF-8 text on the clipboard of the platform, and the in memory clipboard of the world.
  *
- * Natively glfw writes it, and reads the clipboard when Ctrl+V, Ctrl+Shift+V or, with Input.mac,
- * Cmd+V goes down in a window (never with Alt). The browser writes it with
- * navigator.clipboard.writeText, which it may refuse without a user activation (logged at debug
- * level).
+ * GLFW writes the clipboard and reads on Ctrl+V, Ctrl+Shift+V or Cmd+V with Input.mac, unless Alt
+ * is down. Browsers may reject navigator.clipboard.writeText without user activation. Rejections
+ * are logged at debug level.
  *
  * The browser pastes with its own shortcuts (Ctrl+V, Cmd+V on macOS, Shift+Insert, its menu) in
  * the paste event of the canvas. Without a platform clipboard, as in headless runs and tests, the

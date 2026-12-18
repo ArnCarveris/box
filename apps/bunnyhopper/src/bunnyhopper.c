@@ -346,6 +346,7 @@ void BunnyhopperImport(
     ecs_add_pair(world, ecs_id(BunnyPlayer), EcsWith, ecs_id(BunnyJump));
     ecs_add_pair(world, ecs_id(BunnyLeg), EcsWith, ecs_id(Rotation));
     ecs_add_pair(world, ecs_id(BunnyPlayer), EcsWith, DynamicTransform);
+    ecs_add_pair(world, ecs_id(BunnyLeg), EcsWith, DynamicTransform);
     ecs_add_pair(world, ecs_id(BunnyCarrot), EcsWith, DynamicTransform);
 
     ecs_entity_t state = ecs_id(BunnyGameState), game = ecs_id(BunnyGame);

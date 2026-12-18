@@ -262,7 +262,8 @@ assets {
 
                     if k >= kmin && hi > lo + 0.08 {
                       "run_{bi}_{bj}_{ti}_{tj}_{n}" : TerrainBrookWater {
-                        Position: {cx + ux * mid - x0, terrain_brook_level(k) + lift, cz + uz * mid - z0}
+                        Position: {cx + ux * mid - x0, terrain_brook_level(k) + lift,
+                          cz + uz * mid - z0}
                         Rotation: {0, yaw, 0}
                         Box: {hi - lo, 0.01, 2 * BROOK_HALF}
                         WaterFlow: {velocity: {ux * speed, uz * speed}, textures: true}

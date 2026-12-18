@@ -127,10 +127,9 @@ ECS_STRUCT(Transitionable, {
 
 /** Whether changes of a component can transition: the component has Transitionable.
  *
- * With the render module, Position, Rotation, Scale, Rgb, Opacity, AlphaCutoff, Tint,
- * PbrMaterial, Emissive, TextureTransform, Transmission, ClearCoat, SpecularAnisotropy, Sheen,
- * DiffuseTransmission, Fresnel, Distortion, BoxShadow, Border, PointLight and SpotLight can.
- * Every other id cannot.
+ * Render supports Position, Rotation, Scale, Rgb, Opacity, AlphaCutoff, Tint, PbrMaterial,
+ * Emissive, TextureTransform, Transmission, ClearCoat, SpecularAnisotropy, Sheen,
+ * DiffuseTransmission, Fresnel, Distortion, BoxShadow, Border, PointLight and SpotLight.
  *
  * @param world The world
  * @param component The component id
@@ -143,10 +142,9 @@ bool box_transition_supported(
 /** Whether adding or removing a component can animate from or to its neutral value, the value
  * that renders like not having it: Transitionable.on_add or on_remove of the component.
  *
- * With the render module, Rotation, Scale, Opacity, Tint, Emissive, PbrMaterial,
- * TextureTransform, ClearCoat, SpecularAnisotropy, Sheen, DiffuseTransmission, Fresnel,
- * Distortion (strength 0), PointLight and SpotLight (intensity 0) can both ways; BoxShadow only
- * when added, as removal frees it at once.
+ * Render supports adding and removing Rotation, Scale, Opacity, Tint, Emissive, PbrMaterial,
+ * TextureTransform, ClearCoat, SpecularAnisotropy, Sheen, DiffuseTransmission, Fresnel, Distortion
+ * (zero strength), PointLight and SpotLight (zero intensity). BoxShadow supports addition only.
  *
  * Position, Rgb, AlphaCutoff, Transmission and the components that cannot transition have no
  * neutral value: on_add or on_remove on one of them logs an error and is ignored.

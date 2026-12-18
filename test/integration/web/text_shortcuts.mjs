@@ -47,9 +47,9 @@ async function main(opts) {
       for (let i = 0; i < 100 && (await cmd('input_wait')).trim() !== '0'; i++) await sleep(50);
       await sleep(200);
     };
-    if (!(await waitFor(`${shell(`get ${FIELD} box.ui.TextEditStatus`)}.indexOf('caret') >= 0`,
-      30000))) {
-      throw new Error('the text field did not start');
+    const ready = shell(`eval "${FIELD}[box.layout.Bounds].height > 0"`);
+    if (!(await waitFor(`${ready}.trim() === 'true'`, 30000))) {
+      throw new Error('the text field did not finish layout');
     }
 
     const mac = await evaluate(`/mac|iphone|ipad|ipod/i.test(` +

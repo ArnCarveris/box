@@ -2,11 +2,9 @@
  * @file box/movement.h
  * @brief Velocity components and path following that move Position and Rotation every frame.
  *
- * Systems in EcsOnUpdate add Velocity times the delta time to the local Position and
- * AngularVelocity times the delta time to the local Rotation, before the transform systems of
- * EcsPreStore run. Children follow through their parent's transform. The delta is that of the
- * GameClock, so the game pausing stops them, or that of the world for an entity with
- * UnscaledTime.
+ * In EcsOnUpdate, integrate Velocity into local Position and AngularVelocity into local Rotation
+ * before EcsPreStore updates child transforms. GameClock pauses motion with the game. UnscaledTime
+ * uses world time.
  *
  * Velocity and AngularVelocity imply DynamicTransform, which stays when the velocity is removed.
  * Velocity implies Position and AngularVelocity implies Rotation, so an entity with only a
@@ -65,10 +63,9 @@ ECS_STRUCT(PathFollow, {
     dvec3 offset;        /**< Added to the path points, default zero */
 });
 
-/** Scenery that scrolls along -X at a share of the ParallaxScroll speed and wraps around: once
- * its X is below wrap_min it moves forward by wrap_span. It moves with the GameClock, so it
- * stands still while the game is paused, unless it has UnscaledTime. It scrolls in EcsPostUpdate,
- * after the gameplay of EcsOnUpdate, so a ParallaxScroll set there applies in the same frame.
+/** Scroll along -X at a fraction of ParallaxScroll speed. Below wrap_min, add wrap_span to X.
+ * EcsPostUpdate uses the speed set in EcsOnUpdate that frame. GameClock pauses scrolling with the
+ * game unless the entity has UnscaledTime.
  *
  * Implies Position and DynamicTransform.
  */

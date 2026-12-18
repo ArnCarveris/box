@@ -87,7 +87,7 @@
 /** How a pass writes its output */
 typedef enum box_gpu_fx_blend_t {
     BOX_GPU_FX_REPLACE,     /**< Replace the output */
-    BOX_GPU_FX_OVER_RGB,
+    BOX_GPU_FX_OVER_RGB,        /**< Blend RGB while retaining destination alpha */
     BOX_GPU_FX_OVER         /**< Premultiplied alpha over the output */
 } box_gpu_fx_blend_t;
 
@@ -128,7 +128,7 @@ typedef struct box_gpu_fx_layout_t {
 
 /** A render pipeline of an effect shader entry point, format, blend and steps */
 typedef struct box_gpu_fx_pipeline_t {
-    const char *vertex;
+    const char *vertex;         /**< Name of the vertex entry point */
     uint32_t shader;                /**< Shader handle */
     const char *entry;              /**< Fragment entry point */
     WGPUTextureFormat format;       /**< Format of the output */
@@ -189,9 +189,9 @@ typedef struct box_gpu_fx_target_t {
     WGPUTextureView smaa_edges_view; /**< View of the edges */
     WGPUTexture smaa_weights;       /**< Blending weights of SMAA, created on first use */
     WGPUTextureView smaa_weights_view; /**< View of the blending weights */
-    WGPUTexture dof_mask[2];
-    WGPUTextureView dof_mask_views[2];
-    uint32_t dof_tiles;
+    WGPUTexture dof_mask[2];    /**< Tile masks for depth of field */
+    WGPUTextureView dof_mask_views[2]; /**< Views of the depth of field masks */
+    uint32_t dof_tiles;         /**< Number of tiles covering the image */
     WGPUTexture dof[BOX_GPU_DOF_IMAGES]; /**< Half resolution images of the depth of field,
                                      *   created on first use */
     WGPUTextureView dof_views[BOX_GPU_DOF_IMAGES]; /**< Views of the depth of field images */
@@ -249,10 +249,10 @@ typedef struct box_gpu_vignette_uniforms_t {
 
 /** Uniforms of the steps of a resolve pass, matching Post in etc/shaders/include/post.wgsl */
 typedef struct box_gpu_post_uniforms_t {
-    float bloom;
-    uint32_t steps;
-    uint32_t measure_steps;
-    uint32_t pad;
+    float bloom;                /**< Bloom strength */
+    uint32_t steps;             /**< Enabled postprocessing operations */
+    uint32_t measure_steps;     /**< Operations used to measure exposure */
+    uint32_t pad;               /**< Padding for uniform alignment */
     box_gpu_grading_uniforms_t grading; /**< The grading of a BOX_GPU_POST_GRADING step */
     box_gpu_vignette_uniforms_t vignette; /**< The vignette of a BOX_GPU_POST_VIGNETTE step */
 } box_gpu_post_uniforms_t;
@@ -272,8 +272,8 @@ typedef struct box_gpu_fx_program_t {
 
 /** One fullscreen effect pass: its pipeline, inputs and output */
 typedef struct box_gpu_fx_pass_t {
-    const struct box_gpu_fx_pass_t *overlay;
-    uint32_t quads;
+    const struct box_gpu_fx_pass_t *overlay; /**< Optional second pass over the same output */
+    uint32_t quads;             /**< Number of quads for a tiled draw */
     uint32_t shader;                /**< Shader handle */
     const char *vertex;             /**< Vertex entry point, NULL for vs */
     const char *entry;              /**< Fragment entry point */
@@ -290,7 +290,7 @@ typedef struct box_gpu_fx_pass_t {
 
 /** Where the effect of a chain writes and what it reads */
 typedef struct box_gpu_fx_ctx_t {
-    box_gpu_fullscreen_t *finish;
+    box_gpu_fullscreen_t *finish; /**< Optional final draw on the effect output */
     box_gpu_target_t *t;            /**< The target */
     box_gpu_fx_target_t *ft;        /**< Images of the target */
     box_gpu_view_state_t *state;    /**< State of the view in the target */
@@ -349,7 +349,7 @@ typedef struct box_gpu_chromatic_aberration_uniforms_t {
 
 /** Uniforms of the depth of field passes, matching Dof in etc/shaders/depth_of_field.wgsl */
 typedef struct box_gpu_dof_uniforms_t {
-    float grid[4];
+    float grid[4];              /**< Half resolution dimensions, tile size and block size */
     float depth[4];                 /**< View depth of a reversed Z depth d:
                                      *   (x + y * d) / (z * d + w) */
     float focus[4];                 /**< Focus distance, focus range, near and far transition */
@@ -530,6 +530,7 @@ WGPUTexture box_gpu_effects_image(
  * @param v The view, whose forward pass rendered into the image box_gpu_effects_begin returned
  * @param slot Slot of the uniforms of the view in the view buffer
  * @param color The texture view of the target the views render into
+ * @param finish Optional draw to append to the final pass
  */
 void box_gpu_effects_run(
     box_gpu_t *gpu,
@@ -586,10 +587,9 @@ void box_gpu_gtao_fini(
 WGPUTextureView box_gpu_gtao_white(
     box_gpu_t *gpu);
 
-/** Get the ambient occlusion image a view binds for its forward pass, created or resized to the
- * working resolution, when the view applies Gtao (box_render_view_gtao_t) and its shader is
- * ready. It holds the AO term and the view depth of each working pixel, which the forward pass
- * upsamples at half resolution.
+/** Get or resize the working image when the view uses Gtao and its shader is ready. It stores
+ * occlusion and view depth per working pixel for the forward pass to upsample when using half
+ * resolution.
  *
  * Call it only for a view that draws its depth prepass; box_gpu_gtao_record then fills the image
  * between the last prepass and the forward pass.

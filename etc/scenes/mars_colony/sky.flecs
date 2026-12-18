@@ -17,7 +17,8 @@ cirrus_tex { Gen: {width: 512, seed: 31, layers: [
   {kind: GenNoise, frequency: 3, octaves: 5, gain: 0.58},
   {kind: GenNoise, frequency: 11, octaves: 3, amount: 0.22, seed: 4}]} }
 
-cirrus { CloudLayer: {texture: cirrus_tex, size: 26000, altitude: 5200, threshold: 0.7, softness: 0.16, density: 0.3 - dust * 0.15, velocity: {14, 5}, tint: {255, 240, 226}} }
+cirrus { CloudLayer: {texture: cirrus_tex, size: 26000, altitude: 5200, threshold: 0.7,
+  softness: 0.16, density: 0.3 - dust * 0.15, velocity: {14, 5}, tint: {255, 240, 226}} }
 
 sun {
   Cookie: {clouds: cirrus, strength: 0.25}
@@ -36,5 +37,6 @@ const dark: f32 = clamp(0 - day * 4 - 0.15, 0, 1)
 
 stars {
   Rotation: {0.9, 0.4, 0.5}
-  StarField: {count: 60000, seed: 7, brightness: dark * 7, falloff: 5, size: 1.6, band: 0.55, band_width: 7, saturation: 0.5}
+  StarField: {count: 60000, seed: 7, brightness: dark * 7, falloff: 5, size: 1.6, band: 0.55,
+    band_width: 7, saturation: 0.5}
 }

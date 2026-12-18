@@ -151,11 +151,9 @@ ECS_STRUCT(PlanetAtmosphereStatus, {
 /** A horizontal plane of clouds at an altitude, drawn from a tileable texture in the sky of the
  * Atmosphere of its scene. Place it on any entity of a scene with an Atmosphere, one per entity.
  *
- * The sky pass draws layers far to near behind every mesh, on a shell around the planet: texture
- * value t plus a weather term, the texture read again 32 times larger, gives thickness h =
- * clamp((t - threshold) / (2 * softness) + 0.5, 0, 1.5) and optical depth 3 * density * h^2,
- * longer toward the horizon, lit by the sun, moon and sky through the layer toward the sun.
- * Views rendering the atmosphere draw the first BOX_CLOUD_LAYER_MAX by id.
+ * The sky draws the first BOX_CLOUD_LAYER_MAX layers by id from far to near. Add weather sampled
+ * at 32 times the scale to t. Thickness h = clamp((t - threshold) / (2 * softness) + 0.5, 0, 1.5)
+ * gives optical depth 3 * density * h^2, increasing toward the horizon.
  *
  * The environment cubemap shows the layers from X, Z 0 at sea_level, rendered again on a change or
  * when a moving layer moved 1/64 of size; probes keep their last capture. A sun LightCookie whose

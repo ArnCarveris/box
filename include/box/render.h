@@ -132,7 +132,7 @@ ECS_STRUCT(Impostor, {
                          *   the impostor, default 100 */
     float fade;         /**< Half width in meters of the crossfade of ImpostorDraw around
                          *   distance, default 10 */
-    float view_height;
+    float view_height;  /**< View height at which the impostor takes over, 0 to use distance */
 });
 
 /** Bake state of an Impostor, written by the engine and read only for applications */

@@ -43,7 +43,9 @@ assets {
         "{kind_name(d.kind)}  ·  {sys.name}", size: 10, font: font_display, color: tone, y: -24)
       Label info(text: d.info, size: 14, font: font_voice, color: dim(c_pale, 0.75), y: -54,
         width: 250)
-      Label stats(text: here ? "DOCKED HERE" : routed ? "{route_distance():.0} KM   ·   ETA {eta_text()}   ·   {jumps_text()}" : "NO COURSE",
+      Label stats(text: here ? "DOCKED HERE" :
+        routed ? "{route_distance():.0} KM   ·   ETA {eta_text()}   ·   {jumps_text()}" :
+        "NO COURSE",
         size: 10, font: font_mono, color: dim(c_pale, 0.55), y: -88)
 
       if here {
@@ -98,7 +100,9 @@ assets {
       Rotation: {0, 0, jump ? PI / 4 : 0}
       Rect: {first ? 10 : 8, first ? 10 : 8}
       Rgb: first ? c_route : jump ? c_shield : {16, 26, 38}
-      Border: {width: 1.5, radius: jump ? 0 : 5, color: jump ? {c_shield.r, c_shield.g, c_shield.b, 255} : {c_route.r, c_route.g, c_route.b, 255}}
+      Border: {width: 1.5, radius: jump ? 0 : 5,
+        color: jump ? {c_shield.r, c_shield.g, c_shield.b, 255} : {c_route.r, c_route.g, c_route.b,
+          255}}
       Emissive: {strength: first ? 1.2 : 0, color: c_route}
       box.spatial.Ignore
     }
@@ -241,7 +245,8 @@ assets {
         size: 14, font: font_voice, color: dim(c_pale, 0.85), y: -6)
     } else if offer >= 0 {
       Label head(text: "CONTRACT OFFERED", size: 9, font: font_display, color: c_engine, y: 12)
-      Label body(text: "{c.cargo} for {pois[c.to].name}, {systems[pois[c.to].sys].name}  ·  {c.reward} cr",
+      Label body(text: ("{c.cargo} for {pois[c.to].name}, {systems[pois[c.to].sys].name}  ·  " +
+        "{c.reward} cr"),
         size: 14, font: font_voice, color: c_pale, x: -60, y: -6)
 
       Pill accept(label: "ACCEPT", hue: c_engine, w: 90, x: 210, y: -6) {

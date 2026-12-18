@@ -780,6 +780,9 @@ def perf_script(scene, report, args):
 
 def perf_command(harness, args):
     cmd = [args.binary, "--headless", "--timeout", str(PERF_TIMEOUT)]
+    taskpolicy = shutil.which("taskpolicy") if sys.platform == "darwin" else None
+    if taskpolicy:
+        cmd = [taskpolicy, "-a", *cmd]
     if args.cpu_budget is not None:
         cmd += ["--cpu-budget", str(args.cpu_budget)]
     return cmd + [harness]

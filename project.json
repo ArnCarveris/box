@@ -85,9 +85,6 @@
                 ]
             },
             "${os Darwin}": {
-                "lib": [
-                    "m"
-                ],
                 "ldflags": [
                     "-framework Cocoa",
                     "-framework QuartzCore",

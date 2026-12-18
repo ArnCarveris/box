@@ -38,17 +38,20 @@ state {
   // the leaf colors of leaves.flecs, but brown and dead in winter
   fn forest_fall_r(species: f64, season: f64) -> f64 {
     species < 0.5 ? forest_seasonal(season, 138, 86, 190, 120) : (
-      species < 1.5 ? forest_seasonal(season, 124, 66, 160, 112) : forest_seasonal(season, 150, 104, 222, 156))
+      species < 1.5 ? forest_seasonal(season, 124, 66, 160, 112) : forest_seasonal(season, 150, 104,
+        222, 156))
   }
 
   fn forest_fall_g(species: f64, season: f64) -> f64 {
     species < 0.5 ? forest_seasonal(season, 180, 126, 94, 74) : (
-      species < 1.5 ? forest_seasonal(season, 164, 102, 106, 80) : forest_seasonal(season, 188, 144, 176, 122))
+      species < 1.5 ? forest_seasonal(season, 164, 102, 106, 80) : forest_seasonal(season, 188, 144,
+        176, 122))
   }
 
   fn forest_fall_b(species: f64, season: f64) -> f64 {
     species < 0.5 ? forest_seasonal(season, 58, 44, 26, 38) : (
-      species < 1.5 ? forest_seasonal(season, 52, 36, 34, 42) : forest_seasonal(season, 66, 50, 40, 58))
+      species < 1.5 ? forest_seasonal(season, 52, 36, 34, 42) : forest_seasonal(season, 66, 50, 40,
+        58))
   }
 }
 
@@ -61,7 +64,8 @@ assets {
     img { nodes.Image: {texture: data, linear: true} }
     cover { nodes.Split: {input: img, channel: ChannelR} }
     vein { nodes.Split: {input: img, channel: ChannelG} }
-    tone { nodes.Remap: {input: vein, from_min: 0, from_max: 1, to_min: 0.84, to_max: 1, clamp: true} }
+    tone { nodes.Remap: {input: vein, from_min: 0, from_max: 1, to_min: 0.84, to_max: 1,
+      clamp: true} }
     color { nodes.Combine: {r: tone, g: tone, b: tone, a: cover} }
     Graph: {output: color, width: TREE_BLADE_RES}
   }

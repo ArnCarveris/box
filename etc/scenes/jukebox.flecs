@@ -22,5 +22,6 @@ shaders {
       surfaces: true
     }
   }
+
   glass { box.material.MeshShader: {transmission: true} }
 }

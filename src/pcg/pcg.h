@@ -11,20 +11,87 @@
 #include "../world/world.h"
 #include "../terrain/terrain.h"
 
+/** One weighted choice of a prefab */
 typedef struct box_pcg_weight_t {
-    ecs_entity_t prefab;
-    float weight;
+    ecs_entity_t prefab;        /**< Prefab to instantiate */
+    float weight;               /**< Relative selection weight */
 } box_pcg_weight_t;
 
-#include "value.inl"
+/** Resolve a typed emission to its entity or template.
+ *
+ * @param value Component value
+ * @return Target entity
+ */
+static inline ecs_entity_t pcg_target(
+    ecs_value_t value)
+{
+    return value.type == ecs_id(ecs_entity_t) && value.ptr
+        ? *(ecs_entity_t*)value.ptr : value.type;
+}
 
-void box_pcg_model_import(ecs_world_t *world);
-bool box_pcg_derived(const ecs_world_t *world, ecs_entity_t type, ecs_entity_t base);
-void box_pcg_instantiate(ecs_world_t *world, ecs_entity_t e, ecs_entity_t type,
-    ecs_value_t value, ecs_entity_t interface, const void *args);
-float box_pcg_water_sample(ecs_world_t *world, vec3 position, double *level);
-float box_pcg_distance(const ecs_world_t *world, ecs_entity_t type, ecs_entity_t skip,
-    float x, float z);
+/** Register the procedural model interfaces and script functions.
+ *
+ * @param world The world
+ */
+void box_pcg_model_import(
+    ecs_world_t *world);
+
+/** Check whether a template derives from an interface.
+ *
+ * @param world The world
+ * @param type Component type
+ * @param base Base component type
+ * @return True for a matching type
+ */
+bool box_pcg_derived(
+    const ecs_world_t *world,
+    ecs_entity_t type,
+    ecs_entity_t base);
+
+/** Apply a prefab or template value and its interface arguments to an entity.
+ *
+ * @param world The world
+ * @param e Entity to inspect
+ * @param type Component type
+ * @param value Component value
+ * @param interface Interface implemented by the template
+ * @param args Arguments supplied to the template
+ */
+void box_pcg_instantiate(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    ecs_entity_t type,
+    ecs_value_t value,
+    ecs_entity_t interface,
+    const void *args);
+
+/** Sample the water at a world position.
+ *
+ * @param world The world
+ * @param position World position to sample
+ * @param level Receives the water level when requested
+ * @return Water depth
+ */
+float box_pcg_water_sample(
+    ecs_world_t *world,
+    vec3 position,
+    double *level);
+
+/** Measure distance to the closest instance of a type.
+ *
+ * @param world The world
+ * @param type Component type
+ * @param skip Entity to exclude
+ * @param x Horizontal X coordinate
+ * @param z Horizontal Z coordinate
+ * @return Horizontal distance
+ */
+float box_pcg_distance(
+    const ecs_world_t *world,
+    ecs_entity_t type,
+    ecs_entity_t skip,
+    float x,
+    float z);
 
 /** Depth of rules a derivation runs at most, which also ends a rule that emits itself */
 #define BOX_PCG_DEPTH (8)
@@ -145,7 +212,7 @@ typedef struct box_pcg_elem_t {
 
 /** The ground of an evaluation on the CPU: a plane */
 typedef struct box_pcg_ground_t {
-    box_terrain_sampler_t *sampler;
+    box_terrain_sampler_t *sampler; /**< Sampler for the selected terrain */
     double plane;              /**< Absolute Y of the plane */
 } box_pcg_ground_t;
 
@@ -192,10 +259,10 @@ typedef struct box_pcg_relation_t {
 
 /** The compiled pcg.When of a production */
 typedef struct box_pcg_when_t {
-    bool check_water;
-    PcgRange water;
-    bool claims;
-    ecs_entity_t within;
+    bool check_water;           /**< Whether to test the water distance */
+    PcgRange water;             /**< Accepted water distance range */
+    bool claims;                /**< Reject points in occupied space */
+    ecs_entity_t within;        /**< Shape that must contain the point */
     PcgRange slope;            /**< Degrees */
     PcgRange height;           /**< Meters */
     PcgRange edge;             /**< Meters inside the edge */
@@ -238,7 +305,7 @@ typedef int32_t (*box_pcg_filter_t)(
 
 /** A compiled production */
 typedef struct box_pcg_prod_t {
-    PcgPlacement placement;
+    PcgPlacement placement;     /**< Placement settings of the production */
 
     box_pcg_op_t op;           /**< What it does */
     int32_t index;             /**< Index in its rule, part of the ids it derives */
@@ -306,7 +373,7 @@ typedef struct box_pcg_rule_t {
 
 /** Productions compiled from rules, with what an evaluation needs to know of them */
 typedef struct box_pcg_program_t {
-    bool variants;
+    bool variants;              /**< Whether any production selects variants */
     ecs_vec_t prods;           /**< box_pcg_prod_t */
     ecs_vec_t rules;           /**< box_pcg_rule_t, the first the root, -1 entity for none */
     ecs_vec_t starts;          /**< int32_t, the rules started on the region */
@@ -320,12 +387,12 @@ typedef struct box_pcg_program_t {
 
 /** An instance a derivation placed */
 typedef struct box_pcg_placement_t {
-    ecs_entity_t variant_set;
-    ecs_entity_t production;
-    PcgSection start, end;
-    int32_t choice_seed;
-    int32_t index;
-    float width, depth;
+    ecs_entity_t variant_set;   /**< Set of eligible variants */
+    ecs_entity_t production;    /**< Production that emitted this placement */
+    PcgSection start, end;      /**< Endpoints of the placed span */
+    int32_t choice_seed;        /**< Seed for selecting a variant */
+    int32_t index;              /**< Index within the production */
+    float width, depth;         /**< Footprint dimensions */
     uint64_t id;               /**< Id of the instance */
     ecs_entity_t prefab;       /**< Its prefab */
     int32_t item;              /**< Index of the item of the production that placed it */
@@ -397,8 +464,8 @@ struct box_pcg_gather_t;
 
 /** An evaluation of a program over a chunk */
 typedef struct box_pcg_eval_t {
-    struct pcg_model_cache_t *model;
-    ecs_entity_t area;
+    struct pcg_model_cache_t *model; /**< Cached model queries for this evaluation */
+    ecs_entity_t area;          /**< Area currently being evaluated */
     ecs_world_t *world;        /**< The world */
     const box_pcg_program_t *program; /**< The program */
     box_pcg_ground_t ground;   /**< The ground */
@@ -446,13 +513,13 @@ typedef struct box_pcg_object_t {
 
 /** The runtime of a pcg.Area */
 typedef struct box_pcg_area_t {
-    int32_t producer;
-    uint64_t generation;
+    int32_t producer;           /**< Index of the producer of this area */
+    uint64_t generation;        /**< Generation counter for its tiles */
     ecs_entity_t entity;       /**< The area entity */
-    struct box_pcg_world_t *pw;
+    struct box_pcg_world_t *pw; /**< Shared state of the procedural world */
     ecs_map_t chunks;          /**< Key to box_pcg_chunk_t* */
     ecs_map_t promoted;        /**< Ids of records made entities by box_pcg_promote */
-    ecs_map_t displaced;
+    ecs_map_t displaced;        /**< Instances displaced during reconciliation */
     ecs_map_t owners;          /**< Instance entity to the key of the chunk that holds it */
     ecs_vec_t queue;           /**< int64_t keys of the chunks waiting for an evaluation */
     box_pcg_program_t program; /**< The rules it runs */
@@ -463,10 +530,11 @@ typedef struct box_pcg_area_t {
     uint64_t inputs;           /**< Hash of what every chunk depends on */
     uint64_t seen;             /**< Refresh of the tiles */
     bool scanned;              /**< Whether the loaded cells of its grid were added */
-    ecs_vec_t exclusions;
+    ecs_vec_t exclusions;       /**< Shapes that exclude placements */
     box_pcg_shape_t shape;     /**< Its region */
     uint64_t shape_hash;       /**< Hash of what the shape was measured from */
     ecs_entity_t ground;       /**< Its ground terrain */
+    uint64_t height_hash;      /**< Terrain heights used to evaluate its CPU chunks */
     double anchor[3];          /**< World position of the entity */
     int32_t seed;              /**< Seed of its derivations */
     double size[2];            /**< Edge of its chunks along X and Z */
@@ -551,8 +619,8 @@ typedef struct box_pcg_emitted_ent_t {
 
 /** A kind the relations measure: a tag carried by objects, or the shapes of areas */
 typedef struct box_pcg_kind_t {
-    bool model;
-    ecs_vec_t instances;
+    bool model;                 /**< Whether to include model entities */
+    ecs_vec_t instances;        /**< Instances of the kind used for distance queries */
     ecs_entity_t entity;       /**< The kind entity */
     bool tag;                  /**< A pcg.Kind tag, else a TerrainArea or a Biome */
     float radius;              /**< Meters of the disc of an object */
@@ -563,14 +631,77 @@ typedef struct box_pcg_kind_t {
     bool measured;             /**< Whether the shapes were measured since the link */
 } box_pcg_kind_t;
 
-void box_pcg_kind_clear(box_pcg_kind_t *kind);
-void box_pcg_kind_refresh(const ecs_world_t *w, struct box_pcg_world_t *pw, int32_t index);
-float box_pcg_kind_distance(const ecs_world_t *w, const box_pcg_kind_t *kind,
-    ecs_entity_t skip, float x, float z, float limit);
-bool box_pcg_when_model(box_pcg_eval_t *ev, const box_pcg_when_t *when, float x, float z);
-bool box_pcg_path_items(box_pcg_eval_t *ev, const box_pcg_prod_t *prod,
+/** Release the spatial cache of a placement kind.
+ *
+ * @param kind Kind and its cached instances
+ */
+void box_pcg_kind_clear(
+    box_pcg_kind_t *kind);
+
+/** Refresh the cached shapes and bounds of a kind.
+ *
+ * @param w The world
+ * @param pw Shared procedural world state
+ * @param index Index of the element
+ */
+void box_pcg_kind_refresh(
+    const ecs_world_t *w,
+    struct box_pcg_world_t *pw,
+    int32_t index);
+
+/** Measure distance to a kind within a search limit.
+ *
+ * @param w The world
+ * @param kind Kind and its cached instances
+ * @param skip Entity to exclude
+ * @param x Horizontal X coordinate
+ * @param z Horizontal Z coordinate
+ * @param limit Maximum search distance
+ * @return Nearest distance
+ */
+float box_pcg_kind_distance(
+    const ecs_world_t *w,
+    const box_pcg_kind_t *kind,
+    ecs_entity_t skip,
+    float x,
+    float z,
+    float limit);
+
+/** Evaluate the model conditions of a placement.
+ *
+ * @param ev Current evaluation
+ * @param when Placement condition
+ * @param x Horizontal X coordinate
+ * @param z Horizontal Z coordinate
+ * @return Whether the placement is allowed
+ */
+bool box_pcg_when_model(
+    box_pcg_eval_t *ev,
+    const box_pcg_when_t *when,
+    float x,
+    float z);
+
+/** Generate placements over the active station ranges of a path.
+ *
+ * @param ev Current evaluation
+ * @param prod Active production
+ * @param elem Element being evaluated
+ * @return Whether the path was handled
+ */
+bool box_pcg_path_items(
+    box_pcg_eval_t *ev,
+    const box_pcg_prod_t *prod,
     const box_pcg_elem_t *elem);
-void box_pcg_place_value(ecs_world_t *world, ecs_entity_t child,
+
+/** Apply the template value of a placement to its child.
+ *
+ * @param world The world
+ * @param child Entity receiving the value
+ * @param pl Placement record
+ */
+void box_pcg_place_value(
+    ecs_world_t *world,
+    ecs_entity_t child,
     const box_pcg_placement_t *pl);
 
 /** An object placed by hand, as the index of the kinds holds it */
@@ -581,20 +712,21 @@ typedef struct box_pcg_hand_t {
     int64_t bucket;            /**< Key of its bucket */
 } box_pcg_hand_t;
 
+/** Dependencies and extent of one procedural producer */
 typedef struct box_pcg_producer_t {
-    ecs_entity_t entity;
-    uint64_t inputs;
-    uint64_t kinds;
-    double bounds[4];
+    ecs_entity_t entity;        /**< Producer entity */
+    uint64_t inputs;            /**< Hash of producer inputs */
+    uint64_t kinds;             /**< Kinds affected by this producer */
+    double bounds[4];           /**< Horizontal bounds of the producer */
 } box_pcg_producer_t;
 
 /** The relations of all pcg.Area entities: their kinds, the strata of their productions and
  * the index of the objects placed by hand */
 typedef struct box_pcg_world_t {
-    ecs_vec_t producers;
-    ecs_vec_t next_producers;
-    ecs_map_t changed_rules;
-    uint64_t compiled_revision;
+    ecs_vec_t producers;        /**< Producers of the last completed pass */
+    ecs_vec_t next_producers;   /**< Producers being collected */
+    ecs_map_t changed_rules;    /**< Rules changed since compilation */
+    uint64_t compiled_revision; /**< Revision of the compiled rules */
     ecs_world_t *world;        /**< The world, set by the system */
     uint64_t revision;         /**< Raised by a change of any rule, production, material or kind */
     uint64_t linked;           /**< Hash of what the link was made from */
@@ -618,8 +750,8 @@ typedef struct box_pcg_world_t {
                                *   an area places on the GPU */
     bool unavailable;          /**< It warned that areas on a terrain cannot place without a GPU
                                 *   backend */
-    box_terrain_watch_t inputs;
-    bool refresh, settled;
+    box_terrain_watch_t inputs; /**< Watch on inputs to the model */
+    bool refresh, settled;      /**< Refresh request and completion state */
     box_terrain_watch_t looks; /**< The prefabs the looks of the areas walked, raised by any
                                 *   change of one of them */
     uint64_t looks_epoch;      /**< Raised with looks: every area finds its looks again */
@@ -876,6 +1008,12 @@ void box_pcg_place_init(
 void box_pcg_program_finish(
     box_pcg_program_t *p);
 
+/** Check the inputs of a compiled program against changed entities.
+ *
+ * @param p Compiled generation rules
+ * @param changed Changed inputs
+ * @return Whether recompilation is needed
+ */
 bool box_pcg_program_changed(
     const box_pcg_program_t *p,
     const ecs_map_t *changed);
@@ -1045,10 +1183,9 @@ int32_t box_pcg_named_apply(
     const double offset[3],
     ecs_vec_t *out);
 
-/** Find the stations of a PathPlace for the GPU to ground: its instances at absolute X and Z
- * with the Y above the ground they keep, the flags of how they meet the ground, and the half
- * lengths and headings the GPU samples the ground along. Skirts are stations of every stepped
- * item, which the GPU drops where the ground leaves no depth.
+/** Find the absolute X and Z, height offset, flags, half lengths and headings the GPU uses to
+ * ground PathPlace stations. Every stepped item has a skirt station that the GPU drops where there
+ * is no depth.
  *
  * @param world The world
  * @param e The PathPlace entity
@@ -1273,10 +1410,9 @@ void box_pcg_put(
     float yaw,
     float stretch);
 
-/** Evaluate the layout of an area when what it reads changed: its regions over the whole
- * region without the ground, and make the terrain modifiers, areas and anchors they emit as
- * named children of the area, diffed by id. For an area placed on the GPU it also keeps the
- * instances of its regions, which the GPU grounds (layout.c).
+/** Reevaluate the whole layout without sampling ground when its inputs change. Match modifiers,
+ * areas and anchors to named children by id. Retain region instances for the GPU to ground when the
+ * area uses GPU placement (layout.c).
  *
  * @param world The world
  * @param pw The relations
@@ -1350,9 +1486,25 @@ void box_pcg_layout_free(
  *
  * @param ev The evaluation
  */
-void box_pcg_model_cache_fini(box_pcg_eval_t *ev);
-float box_pcg_eval_water(box_pcg_eval_t *ev, vec3 position, double *level);
+void box_pcg_model_cache_fini(
+    box_pcg_eval_t *ev);
 
+/** Sample water through the evaluation cache.
+ *
+ * @param ev Current evaluation
+ * @param position World position to sample
+ * @param level Receives the water level when requested
+ * @return Water depth
+ */
+float box_pcg_eval_water(
+    box_pcg_eval_t *ev,
+    vec3 position,
+    double *level);
+
+/** Release the transient data of a placement evaluation.
+ *
+ * @param ev Current evaluation
+ */
 void box_pcg_eval_fini(
     box_pcg_eval_t *ev);
 
@@ -1363,13 +1515,26 @@ void box_pcg_eval_fini(
 void box_pcg_world_init(
     box_pcg_world_t *pw);
 
+/** Clear the world index of active areas.
+ *
+ * @param pw Shared procedural world state
+ */
 void box_pcg_world_areas_clear(
     box_pcg_world_t *pw);
 
+/** Register an area with the world index.
+ *
+ * @param pw Shared procedural world state
+ * @param a Placement area
+ */
 void box_pcg_world_area_add(
     box_pcg_world_t *pw,
     box_pcg_area_t *a);
 
+/** Detach an area from the world index.
+ *
+ * @param a Placement area
+ */
 void box_pcg_world_area_remove(
     box_pcg_area_t *a);
 

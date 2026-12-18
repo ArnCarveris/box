@@ -391,7 +391,30 @@ typedef struct box_sweep_sample {
     box_sv tangent; /**< Unnormalized derivative along u */
 } box_sweep_sample;
 
-#include "section.inl"
+/** Sample the changing cross section of a swept surface.
+ *
+ * @param d Surface parameters
+ * @param v Parameter along the surface
+ * @return Interpolated section dimensions and offset
+ */
+static box_sv surface_section(
+    const box_surface_data_t *d,
+    float v)
+{
+    box_sv result;
+    int first = (int)sf(d, 8, 2);
+    if (!first) {
+        result = sv(sf(d, 2, 0), sf(d, 2, 1), 0);
+        goto done;
+    }
+
+    int count = (int)sf(d, 4, 1);
+    float t = glm_clamp(v, 0, 1) * count;
+    int i = t >= count ? count - 1 : (int)t;
+    result = sv_mix(sp(d, first + i), sp(d, first + i + 1), t - i);
+done:
+    return result;
+}
 
 /** Analytically evaluate position, normal, and u derivative of a sweep side surface.
  *

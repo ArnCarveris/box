@@ -256,10 +256,9 @@ void ore_critter_kill(
     ecs_world_t *world,
     ecs_entity_t critter);
 
-/** Play the death of a critter and leave its corpse (ore_corpse_spawn), the original's
- * oreDamageCritter at 0 hit points: its OreDeathBurst at its position and radius (ore_combust),
- * or OreArsenal.splat OreCritterConfig.splat_lift above it without one. ore_critter_kill deletes
- * it after.
+/** Play the death effect and spawn a corpse before ore_critter_kill deletes the critter. Use
+ * ore_combust for its OreDeathBurst at its position and radius, otherwise play OreArsenal.splat at
+ * OreCritterConfig.splat_lift above it.
  *
  * @param world The world or the stage of a system
  * @param critter The critter
@@ -268,10 +267,9 @@ void ore_critter_remains(
     ecs_world_t *world,
     ecs_entity_t critter);
 
-/** Lay the corpse of a critter: a new instance of its prefab with OreCorpse under the root of
- * OreWaveState, on the ground, tipped over in the original's pose turned by the critter's heading,
- * squashed to OreCritterConfig.corpse_squash and charred with the Tint
- * OreCritterConfig.corpse_color (OreCorpseChar).
+/** Spawn the prefab with OreCorpse under the OreWaveState root. Lay it on its side on the ground in
+ * the critter's pose and heading. Apply OreCritterConfig.corpse_squash and tint it with
+ * OreCritterConfig.corpse_color via OreCorpseChar.
  *
  * An instance of OreArsenal.embers on it is scaled by its radius. Nothing is laid when
  * OreCritterConfig.corpse_time is 0 or less.

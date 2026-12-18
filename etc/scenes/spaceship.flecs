@@ -23,7 +23,8 @@ $ {
 }
 
 shaders {
-  opaque { MeshShader: {alpha_cutout: true, triplanar: true, sheen: true, clear_coat: true, anisotropy: true, surfaces: true} }
+  opaque { MeshShader: {alpha_cutout: true, triplanar: true, sheen: true, clear_coat: true,
+    anisotropy: true, surfaces: true} }
   glass { MeshShader: {transmission: true} }
 }
 

@@ -737,7 +737,7 @@ ECS_STRUCT(MeshShader, {
     bool draw_range;        /**< Shapes with a DrawRange, which dither their fades */
     bool impostors;         /**< The cards of an Impostor, nothing else */
     bool parallax;          /**< ParallaxOcclusion with a PbrTextures.height map */
-    bool vertex_colors;
+    bool vertex_colors;     /**< Use per-vertex colors in the mesh shader */
 });
 
 /** What the faces pointing away from the camera show, default BackFaceCull */
@@ -953,10 +953,9 @@ ECS_ENUM(TextureMappingMode, {
  * scale), MappingWorld the world position, MappingFrame the position in the nearest TextureFrame
  * (else the world), over size onto the dominant axis plane like a Box; blend mixes all three.
  *
- * MappingFit fits whole repeats of about size to every face from edge to edge (under half of
- * size: the start of one), on the bounds of flat shapes and the UVs of round ones, Arch and
- * ArchPanel (see TextureFit); other shapes, whose UVs follow their parameters, a Lathe, Sweep
- * or Loft, keep their own UVs, and blend is ignored.
+ * MappingFit fits whole repeats near size to flat bounds or round, Arch and ArchPanel UVs (see
+ * TextureFit). Faces shorter than half size use a partial repeat. Parametric shapes such as Lathe,
+ * Sweep and Loft keep their UVs. MappingFit ignores blend.
  */
 ECS_STRUCT(TextureMapping, {
     TextureMappingMode mode; /**< Source of the texture coordinates */
@@ -1037,15 +1036,13 @@ ECS_STRUCT(PbrTextures, {
  * faded out */
 #define BOX_MATERIAL_PARALLAX_DISTANCE (40.0f)
 
-/** Parallax occlusion mapping of the PbrTextures.height map of a 3D shape: every layer is
- * sampled where the view ray meets the height field below the surface, so joints and pits look
- * deep on a flat face. A material component inherited by instances like Rgb, default depth 0.05,
- * steps 32 and distance 40.
+/** Apply parallax occlusion mapping to PbrTextures.height. Sample each layer where the view ray
+ * meets the height field below the face. Instances inherit this material like Rgb. Defaults are
+ * depth 0.05, steps 32 and distance 40.
  *
- * The ray is marched in steps over the pixels it crosses, at most steps of them, then refined
- * by a binary search. The effect fades out at grazing angles and over the last quarter of
- * distance. The silhouette, depth and shadows keep the surface. Works with every TextureMapping;
- * a triplanar blend marches the dominant projection and moves the others by the same offset.
+ * March at most steps pixels and refine by binary search. Fade at grazing angles and in the last
+ * quarter of distance. Silhouettes, depth and shadows stay unchanged. Triplanar mapping shifts
+ * every projection by the dominant projection's offset.
  *
  * Needs a MeshShader with parallax, else it is ignored; transmissive shapes, Water, TextureBlend,
  * terrain, 2D shapes and text ignore it. A shape without a height map draws without it.

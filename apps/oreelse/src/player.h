@@ -89,10 +89,9 @@ ECS_STRUCT(OrePlayerGait, {
                    *   ground kicks up FootDust */
 });
 
-/** Kill the astronaut, the end of the original's orePlayerDamage: SplatBurst plays
- * OrePlayerConfig.player_splat_lift above it, it falls over (turned OrePlayerConfig.death_pitch
- * about x) and the game is lost.
- * OrePlayerHealth calls it when the astronaut's hit points drop to 0.
+/** End the game when OrePlayerHealth detects zero hit points. Play SplatBurst at
+ * OrePlayerConfig.player_splat_lift above the astronaut and rotate it by
+ * OrePlayerConfig.death_pitch about x.
  *
  * @param world The world or the stage of a system
  * @param player The astronaut

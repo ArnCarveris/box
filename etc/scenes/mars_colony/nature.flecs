@@ -14,10 +14,18 @@ fn nh(i: i32, salt: i32) -> f32 {
 }
 
 fn clear_zone(x: f32, z: f32) -> bool {
-  (x > -260 && x < 1200 && z > -960 && z < 600) || (x > -1120 && x < -200 && z > -560 && z < 560) || (x > 1100 && x < 1500 && z > -400 && z < 700) || (x > 50 && x < 250 && z > 730 && z < 950) || (x > 1300 && x < 1520 && z > -720 && z < -540)
+  (x > -260 && x < 1200 && z > -960 && z < 600) || (x > -1120 && x < -200 && z > -560 &&
+    z < 560) || (x > 1100 && x < 1500 && z > -400 && z < 700) || (x > 50 && x < 250 && z > 730 &&
+    z < 950) || (x > 1300 && x < 1520 && z > -720 && z < -540)
 }
 
-prefab Rock { Rgb: {128, 78, 56}; PbrMaterial: {roughness: 0.95}; PbrTextures: {albedo: strata.albedo, normal: strata.normal}; texture.Mapping: {mode: MappingObject, size: 3, blend: 0.3}; texture.Layers: {layers: [settle]} }
+prefab Rock {
+  Rgb: {128, 78, 56}
+  PbrMaterial: {roughness: 0.95}
+  PbrTextures: {albedo: strata.albedo, normal: strata.normal}
+  texture.Mapping: {mode: MappingObject, size: 3, blend: 0.3}
+  texture.Layers: {layers: [settle]}
+}
 
 nature {
   Position: {0, 0, 0}
@@ -30,14 +38,30 @@ nature {
       const s: f32 = 0.5 + pow(nh(i, 3), 4) * 7
       const ex: f32 = (x - 350) / 1450
       const ez: f32 = (z + 25) / 1250
+
       if !clear_zone(x, z) && ex * ex + ez * ez < 1.02 {
         "r_{i}" {
           Position: {x, s * 0.2, z}
           Rotation: {nh(i, 4) * 0.5, nh(i, 5) * 6, nh(i, 6) * 0.5}
-          main : Rock { Scale: {s, s * 0.62, s * (0.7 + nh(i, 6) * 0.6)}; IcoSphere: {radius: 1, segments: 1} }
+          main : Rock {
+            Scale: {s, s * 0.62, s * (0.7 + nh(i, 6) * 0.6)}
+            IcoSphere: {radius: 1, segments: 1}
+          }
+
           if s > 1.6 {
-            lump : Rock { Position: {s * 0.55, -s * 0.1, s * 0.2}; Rotation: {0.4, 1.1, 0.2}; Scale: {s * 0.6, s * 0.45, s * 0.7}; IcoSphere: {radius: 1, segments: 1} }
-            chip : Rock { Position: {-s * 0.5, -s * 0.12, -s * 0.45}; Rotation: {0.2, 2.3, 0.5}; Scale: {s * 0.42, s * 0.3, s * 0.36}; IcoSphere: {radius: 1, segments: 0} }
+            lump : Rock {
+              Position: {s * 0.55, -s * 0.1, s * 0.2}
+              Rotation: {0.4, 1.1, 0.2}
+              Scale: {s * 0.6, s * 0.45, s * 0.7}
+              IcoSphere: {radius: 1, segments: 1}
+            }
+
+            chip : Rock {
+              Position: {-s * 0.5, -s * 0.12, -s * 0.45}
+              Rotation: {0.2, 2.3, 0.5}
+              Scale: {s * 0.42, s * 0.3, s * 0.36}
+              IcoSphere: {radius: 1, segments: 0}
+            }
           }
         }
       }
@@ -51,14 +75,17 @@ devils {
       Position: {d == 0 ? -1400 : d == 1 ? 1950 : 500, 0, d == 0 ? 900 : d == 1 ? 1000 : -1700}
       route {
         Path3D: {start: {-300, 0, -120}, closed: true, segments: [
-          {kind: Line, end: {260, 0, -200}}, {kind: Line, end: {320, 0, 180}}, {kind: Line, end: {-240, 0, 220}}]}
+          {kind: Line, end: {260, 0, -200}}, {kind: Line, end: {320, 0, 180}},
+          {kind: Line, end: {-240, 0, 220}}]}
       }
+
       funnel {
         PathFollow: {path: route, speed: 7 + d * 2, distance: d * 400, mode: PathFollowLoop}
         Rgb: {196, 128, 86}
         Emitter: {
           max: 3000, rate: 380, shape: EmitterDisc, radius: 3, direction: {0, 1, 0}, spread: 6,
-          speed: {11, 17}, radial: {0.1, 0.5}, lifetime: {5, 8}, size: {4, 9}, opacity: {0.06, 0.12},
+          speed: {11, 17}, radial: {0.1, 0.5}, lifetime: {5, 8}, size: {4, 9},
+          opacity: {0.06, 0.12},
           color: {176, 104, 66}, color_variance: {18, 12, 8}, seed: 41 + d
         }
         Forces: {gravity: {0, 0.2, 0}, turbulence: 3, turbulence_scale: 18, drag: 0.08}

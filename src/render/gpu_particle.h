@@ -118,10 +118,9 @@ bool box_gpu_particles_overlay(
     const box_gpu_t *gpu,
     int32_t slot);
 
-/** Record the draws of the particles of one layer the cull of a view kept into its forward pass,
- * one indirect draw per blend and sprite: the alpha ones first, their emitters back to front,
- * then the additive ones. Replaces the pipeline, the bind groups at 1 and 2 and the vertex buffer
- * at 0.
+/** Draw visible particles of a layer in the forward pass, once per blend and sprite. Draw alpha
+ * emitters back to front before additive emitters. Replace the pipeline, bind groups 1 and 2 and
+ * vertex buffer 0.
  *
  * @param gpu The backend
  * @param t The target that renders the view

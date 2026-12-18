@@ -25,7 +25,8 @@ template LightPalette {
 sun {
   LightPalette: {}
   TimeOfDay: {hour: 14.6667, day_of_year: 172, latitude: 48, north: 179.97, sun: sun}
-  DirectionalLight: {intensity: sun[LightPalette].sunlight * clamp((sun[TimeOfDayStatus].daylight - 0.05) * 1.9, 0, 1)}
+  DirectionalLight: {intensity: sun[LightPalette].sunlight *
+    clamp((sun[TimeOfDayStatus].daylight - 0.05) * 1.9, 0, 1)}
   Rgb: {255, 238, 205}
 }
 
@@ -36,17 +37,21 @@ $ {
   const light = sun[LightPalette]
   const day = clamp(sun[TimeOfDayStatus].daylight * 1.7, 0, 1)
   AmbientLight: {
-    sky: {96 + (light.sky.r - 96) * day, 125 + (light.sky.g - 125) * day, 195 + (light.sky.b - 195) * day},
-    ground: {71 + (light.earth.r - 71) * day, 77 + (light.earth.g - 77) * day, 124 + (light.earth.b - 124) * day},
+    sky: {96 + (light.sky.r - 96) * day, 125 + (light.sky.g - 125) * day,
+      195 + (light.sky.b - 195) * day},
+    ground: {71 + (light.earth.r - 71) * day, 77 + (light.earth.g - 77) * day,
+      124 + (light.earth.b - 124) * day},
     intensity: light.brightness * (0.29 + 0.74 * sun[TimeOfDayStatus].daylight)
   }
 }
 
 shaders {
   fabric { MeshShader: {wind: true, vertex_data: true, alpha_cutout: true} }
-  preview_fabric { MeshShader: {blend: AlphaBlend, wind: true, vertex_data: true, alpha_cutout: true} }
+  preview_fabric { MeshShader: {blend: AlphaBlend, wind: true, vertex_data: true,
+    alpha_cutout: true} }
   preview_plain { MeshShader: {blend: AlphaBlend, surfaces: true, alpha_cutout: true} }
-  preview { MeshShader: {blend: AlphaBlend, surfaces: true, vertex_colors: true, alpha_cutout: true} }
+  preview { MeshShader: {blend: AlphaBlend, surfaces: true, vertex_colors: true,
+    alpha_cutout: true} }
   opaque { MeshShader: {} }
   petals { MeshShader: {double_sided: true, alpha_cutout: true} }
   plant_petals { MeshShader: {double_sided: true, draw_range: true} }
@@ -81,9 +86,11 @@ view {
     const span = cam.ortho_height
     DepthOfField: {
       focus_distance: 65, focus_range: max(8, (span - 12) * 2.2),
-      near_transition: 6, far_transition: 12, max_radius: worldSettings[WorldSettings].dof ? 0.006 : 0, near_blur: true
+      near_transition: 6, far_transition: 12,
+      max_radius: worldSettings[WorldSettings].dof ? 0.006 : 0, near_blur: true
     }
   }
+
   bloom { Bloom: {intensity: 0.18, threshold: 0.97, threshold_softness: 0.4} }
   grade { ColorGrading: {temperature: 0.04, contrast: 1.04, saturation: 1.12, vibrance: 0.1} }
   edge { Vignette: {intensity: 0.22, radius: 0.78, smoothness: 0.55} }
@@ -97,8 +104,12 @@ view {
     clear: {enabled: true, color: {
       27 + (bg.r - 27) * day, 37 + (bg.g - 37) * day, 61 + (bg.b - 61) * day, 255
     }},
-    shadows: {enabled: true, cascades: 2, resolution: 2048, max_distance: 105, split_lambda: 0.08, filter_size: overview ? 1 : 5},
-    effects: [{effect: view.contact, enabled: !overview}, {effect: focus, enabled: !overview && worldSettings[WorldSettings].dof}, {effect: bloom, enabled: !overview}, {effect: grade}, {effect: edge}, {effect: view.aa, enabled: !overview}]
+    shadows: {enabled: true, cascades: 2, resolution: 2048, max_distance: 105, split_lambda: 0.08,
+      filter_size: overview ? 1 : 5},
+    effects: [{effect: view.contact, enabled: !overview},
+      {effect: focus, enabled: !overview && worldSettings[WorldSettings].dof},
+      {effect: bloom, enabled: !overview}, {effect: grade}, {effect: edge},
+      {effect: view.aa, enabled: !overview}]
   }
 }
 
@@ -109,28 +120,35 @@ grassSurface {
   PbrTextures: {albedo: image}
   TerrainMaterial: {size: 5, sharpness: 1, variation: {tiling: 0, rotation: 0, macro: 0}}
 }
+
 template LaneSurface {
   prop paved: bool = false
   prop granite: bool = false
   warpNoise { nodes.Noise: {frequency: 12, octaves: 3, channels: 3, seed: 13} }
   warp { nodes.Warp: {offset: warpNoise, amount_value: 0.014} }
-  stone { nodes.Cells: {coords: warp, distance: CellsEdge, count: paved ? 100 : 280, edge: 0.12, jitter: paved ? 0.44 : 1, seed: 60} }
+  stone { nodes.Cells: {coords: warp, distance: CellsEdge, count: paved ? 100 : 280, edge: 0.12,
+    jitter: paved ? 0.44 : 1, seed: 60} }
   seam { nodes.Split: {input: stone, channel: ChannelR} }
   grain { nodes.Noise: {frequency: 29, octaves: 3, seed: 42} }
   banks { nodes.Noise: {frequency: 3, octaves: 3, seed: 17} }
   worn { nodes.Mix: {a: banks, b: grain, factor_value: {0.32, 0, 0, 0}} }
   gravel { nodes.Multiply: {a: seam, b: banks} }
-  relief { nodes.Mix: {a: worn, b: paved ? seam : gravel, factor_value: {paved ? 0.78 : 0.42, 0, 0, 0}} }
+  relief { nodes.Mix: {a: worn, b: paved ? seam : gravel,
+    factor_value: {paved ? 0.78 : 0.42, 0, 0, 0}} }
   tone { nodes.Ramp: {input: relief, keys: granite ?
-    [{0.05, {56, 63, 77}}, {0.27, {103, 117, 133}}, {0.47, {147, 161, 177}}, {0.86, {192, 204, 218}}] : paved ?
-    [{0.05, {91, 86, 74}}, {0.27, {144, 134, 111}}, {0.47, {183, 175, 155}}, {0.86, {206, 194, 166}}] :
-    [{0.13, {123, 93, 59}}, {0.33, {173, 131, 84}}, {0.53, {211, 175, 123}}, {0.68, {224, 197, 153}}, {0.87, {165, 152, 124}}]} }
+    [{0.05, {56, 63, 77}}, {0.27, {103, 117, 133}}, {0.47, {147, 161, 177}},
+      {0.86, {192, 204, 218}}] : paved ?
+    [{0.05, {91, 86, 74}}, {0.27, {144, 134, 111}}, {0.47, {183, 175, 155}},
+      {0.86, {206, 194, 166}}] :
+    [{0.13, {123, 93, 59}}, {0.33, {173, 131, 84}}, {0.53, {211, 175, 123}},
+      {0.68, {224, 197, 153}}, {0.87, {165, 152, 124}}]} }
   bumps { nodes.Normal: {height: relief, strength: paved ? 2.6 : 1.5} }
   image { Graph: {output: tone, width: 256} }
   normal { Graph: {output: bumps, width: 256, format: GraphLinear} }
   PbrTextures: {albedo: image, normal: normal}
   TerrainMaterial: {size: 2.4, sharpness: 1}
 }
+
 LaneSurface pathSurface()
 LaneSurface settSurface(paved: true)
 LaneSurface graniteSurface(paved: true, granite: true)
@@ -150,9 +168,11 @@ ground {
 
 field {
   Grass: {
-    terrain: ground, materials: [{grassSurface, 1}], density: 106, min_height: 0.07, max_height: 0.24,
+    terrain: ground, materials: [{grassSurface, 1}], density: 106, min_height: 0.07,
+    max_height: 0.24,
     min_width: 0.015, max_width: 0.032, base_color: {125, 138, 71}, tip_color: {194, 199, 113},
-    clump_size: 0.8, clump_follow: 0.72, variation: 0.72, lod: [76, 92, 108], field_pixels: 15, seed: 23
+    clump_size: 0.8, clump_follow: 0.72, variation: 0.72, lod: [76, 92, 108], field_pixels: 15,
+    seed: 23
   }
 }
 
@@ -178,12 +198,14 @@ plinth {
 }
 
 const board = plinth[Box]
+
 for i in 0..2 {
   _ {
     Position: {0, -1.04, (i * 2 - 1) * (board.z / 2 - 0.02)}
     Box: {board.x, 2, 0.04}
     Rgb: {140, 121, 80}
   }
+
   _ {
     Position: {(i * 2 - 1) * (board.x / 2 - 0.02), -1.04, 0}
     Box: {0.04, 2, board.z}

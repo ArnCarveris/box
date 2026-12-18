@@ -1348,6 +1348,7 @@
                     "profile_concave",
                     "sweep",
                     "lathe_cavity",
+                    "placed_lathe",
                     "profile_multiple_holes",
                     "profile_many_holes",
                     "loft_transform"
@@ -1999,6 +2000,7 @@
                     "chunk_records",
                     "model_variants",
                     "chunk_moves",
+                    "chunk_ground_changes",
                     "chunk_prefab_modes",
                     "hybrid",
                     "overrides",

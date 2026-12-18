@@ -11,9 +11,11 @@ using box.texture
 enum Planting(Forest, Vegetation, Farm, Flowers)
 
 fn planting_assets(kind: Planting) -> entity[] {
-  kind == Planting.Forest ? [WoodlandTree, BirchStand, Spruce, Holly, Hazel, Bracken, FallenLog, NurseStump, Toadstools] :
+  kind == Planting.Forest ? [WoodlandTree, BirchStand, Spruce, Holly, Hazel, Bracken, FallenLog,
+    NurseStump, Toadstools] :
     kind == Planting.Vegetation ? [Heather, Broom, Sage, PlumeGrass, Hawthorn, Foxglove, reeds] :
-    kind == Planting.Farm ? [Barley, Cabbage, PumpkinVine] : [MeadowDaisy, GardenLupine, Poppy, Coneflower, Foxglove, Waterlilies]
+    kind == Planting.Farm ? [Barley, Cabbage, PumpkinVine] : [MeadowDaisy, GardenLupine, Poppy,
+    Coneflower, Foxglove, Waterlilies]
 }
 
 fn planting_name(asset: entity) -> string {
@@ -26,6 +28,7 @@ fn planting_name(asset: entity) -> string {
 
 fn planting_allowed(kind: Planting, excluded: entity[]) -> entity[] {
   mut result: entity[] = []
+
   for plant in planting_assets(kind) { if !excluded.contains(plant) { result.push(plant) } }
   result
 }
@@ -52,11 +55,13 @@ template PlotSoil {
   prop grain: f32 = 6
   soil {
     fleck { nodes.Noise: {frequency: grain, octaves: 3, seed: 37} }
-    tone { nodes.Ramp: {input: fleck, keys: [{0.16, {dark.r, dark.g, dark.b}}, {0.84, {light.r, light.g, light.b}}]} }
+    tone { nodes.Ramp: {input: fleck,
+      keys: [{0.16, {dark.r, dark.g, dark.b}}, {0.84, {light.r, light.g, light.b}}]} }
     image { Graph: {output: tone, width: 128} }
     PbrTextures: {albedo: image}
     TerrainMaterial: {size: 3, sharpness: 1}
   }
+
   Biome: {layers: [{material: soil}]}
 }
 
@@ -79,9 +84,18 @@ template CropRow {
     pcg.Place: {items: [{crop, 1}], placement: {yaw: {0, 360}, scale: {0.74, 1.28}}}
     pcg.When: {within: bounds}
   }
-  pcg.Scatter: {density: (crop == PumpkinVine ? 600 : 1150) * density, spacing: crop == PumpkinVine ? 0.34 : 0.18, emit: plants}
+
+  pcg.Scatter: {density: (crop == PumpkinVine ? 600 : 1150) * density,
+    spacing: crop == PumpkinVine ? 0.34 : 0.18, emit: plants}
   pcg.When: {within: this, edge: {feather, 0, feather}, slope: {0, 22, 6}, claims: true,
-    relations: [{Road, 0.24}, {River, 0.29}, {Gable, 0.32}, {Fence, 0.16}, {Rampart, 0.2}, {woodlandFloor, 0.5, 0, 1.2}]}
+    relations: [{Road, 0.24}, {River, 0.29}, {Gable, 0.32}, {Fence, 0.16}, {Rampart, 0.2},
+      {woodlandFloor, 0.5, 0, 1.2}]}
+}
+
+fn planting_crop(style: i32, slot: i32) -> entity {
+  style == 0 ? (slot == 0 ? Cabbage : Barley) :
+    style == 1 ? (slot < 2 ? PumpkinVine : Cabbage) :
+    (slot == 0 ? PumpkinVine : slot < 3 ? Barley : Cabbage)
 }
 
 template PlantingPlot {
@@ -99,10 +113,12 @@ template PlantingPlot {
   const d = max(0.2, depth)
   const f = max(0, falloff)
   const style = planting_mix(mix, seed)
+
   if oval { box.terrain.Ellipse: {radius: {w / 2, d / 2}} }
   else { box.terrain.Rectangle: {size: {w, d}} }
   const soil = kind == Planting.Forest ? woodlandFloor : kind == Planting.Farm ? tilledFloor :
     kind == Planting.Flowers ? flowerFloor : heathFloor
+
   if density > 0 {
     const cover = sqrt(min(1, density))
     const core_width = max(0.08, w - f) * cover
@@ -111,97 +127,138 @@ template PlantingPlot {
       if oval { box.terrain.Ellipse: {radius: {core_width / 2, core_depth / 2}} }
       else { box.terrain.Rectangle: {size: {core_width, core_depth}} }
     }
-    TerrainArea: {shape: soil_core, biome: soil, priority: kind == Planting.Farm ? -1 : kind == Planting.Forest ? -2 : -3,
-      falloff: f, opacity: cover * (kind == Planting.Farm ? 0.94 : kind == Planting.Forest ? 0.70 : 0.43),
+
+    TerrainArea: {shape: soil_core, biome: soil,
+      priority: kind == Planting.Farm ? -1 : kind == Planting.Forest ? -2 : -3,
+      falloff: f,
+      opacity: cover * (kind == Planting.Farm ? 0.94 : kind == Planting.Forest ? 0.70 : 0.43),
       edge_noise: {amplitude: f * 0.22, scale: 0.7, seed: seed}}
   }
+
   const bounds = this.parent()
   pcg.Rule planting {
     if kind == Planting.Forest {
       pcg.Rule trees {
-        pcg.Place: {items: [{WoodlandTree(tall: true), planting_weight(excluded, WoodlandTree, style == 0 ? 6 : 2)}, {WoodlandTree, planting_weight(excluded, WoodlandTree, style == 2 ? 9 : 4)},
-          {BirchStand, planting_weight(excluded, BirchStand, style == 0 ? 6 : 3)}, {Spruce, planting_weight(excluded, Spruce, style == 1 ? 15 : 2)}], placement: {yaw: {0, 360}, scale: {0.66, 1.25}, edge_distance: f, edge_scale: 0.28}}
+        pcg.Place: {items: [{WoodlandTree(tall: true),
+          planting_weight(excluded, WoodlandTree, style == 0 ? 6 : 2)},
+          {WoodlandTree, planting_weight(excluded, WoodlandTree, style == 2 ? 9 : 4)},
+          {BirchStand, planting_weight(excluded, BirchStand, style == 0 ? 6 : 3)},
+          {Spruce, planting_weight(excluded, Spruce, style == 1 ? 15 : 2)}],
+          placement: {yaw: {0, 360}, scale: {0.66, 1.25}, edge_distance: f, edge_scale: 0.28}}
       }
+
       canopy {
         pcg.Scatter: {density: (style == 2 ? 16 : 13) * density, spacing: 1.85, emit: trees}
         pcg.When: {within: bounds, edge: {f, 0, f}, claims: true, relations: [
-          {Road, 1}, {River, 0.83}, {Gable, 1.48}, {Fence, 0.78}, {Rampart, 1.1}, {tilledFloor, 1.1, 0, 1.28}]}
+          {Road, 1}, {River, 0.83}, {Gable, 1.48}, {Fence, 0.78}, {Rampart, 1.1},
+          {tilledFloor, 1.1, 0, 1.28}]}
       }
+
       pcg.Rule shrubs {
-        pcg.Place: {items: [{Holly, planting_weight(excluded, Holly, style == 1 ? 6 : 3)}, {Hazel, planting_weight(excluded, Hazel, style == 2 ? 8 : 4)}, {Bracken, planting_weight(excluded, Bracken, 7)}],
+        pcg.Place: {items: [{Holly, planting_weight(excluded, Holly, style == 1 ? 6 : 3)},
+          {Hazel, planting_weight(excluded, Hazel, style == 2 ? 8 : 4)},
+          {Bracken, planting_weight(excluded, Bracken, 7)}],
           placement: {yaw: {0, 360}, scale: {0.73, 1.33}, edge_distance: f, edge_scale: 0.51}}
       }
+
       understory {
         pcg.Scatter: {density: 55 * density, spacing: 0.46, emit: shrubs}
         pcg.When: {within: bounds, edge: {f, 0, f}, claims: true, relations: [
-          {Road, 0.4}, {River, 0.28}, {Gable, 0.55}, {Fence, 0.27}, {Rampart, 0.3}, {tilledFloor, 0.65, 0, 0.95}]}
+          {Road, 0.4}, {River, 0.28}, {Gable, 0.55}, {Fence, 0.27}, {Rampart, 0.3},
+          {tilledFloor, 0.65, 0, 0.95}]}
       }
+
       pcg.Rule timber {
-        pcg.Place: {items: [{FallenLog, planting_weight(excluded, FallenLog, 4)}, {NurseStump, planting_weight(excluded, NurseStump, 3)}], placement: {yaw: {0, 360}, scale: {0.74, 1.21}}}
+        pcg.Place: {items: [{FallenLog, planting_weight(excluded, FallenLog, 4)},
+          {NurseStump, planting_weight(excluded, NurseStump, 3)}],
+          placement: {yaw: {0, 360}, scale: {0.74, 1.21}}}
       }
+
       deadwood {
         pcg.Scatter: {density: 7 * density, spacing: 1.3, emit: timber}
         pcg.When: {within: bounds, edge: {f, 0, f}, claims: true, relations: [
-          {Road, 1.15}, {River, 0.85}, {Gable, 1.25}, {Fence, 1}, {Rampart, 1.05}, {tilledFloor, 0.85, 0, 0.85}]}
+          {Road, 1.15}, {River, 0.85}, {Gable, 1.25}, {Fence, 1}, {Rampart, 1.05},
+          {tilledFloor, 0.85, 0, 0.85}]}
       }
+
       if !excluded.contains(Toadstools) {
         fungi {
           pcg.Scatter: {density: 20 * density, spacing: 0.46, emit: Toadstools,
             placement: {yaw: {0, 360}, scale: {0.74, 1.32}}}
           pcg.When: {within: bounds, edge: {f, 0, f}, claims: true, relations: [
-            {Road, 0.24}, {River, 0.16}, {Gable, 0.24}, {Fence, 0.14}, {Rampart, 0.18}, {tilledFloor, 0.4, 0, 0.7}]}
+            {Road, 0.24}, {River, 0.16}, {Gable, 0.24}, {Fence, 0.14}, {Rampart, 0.18},
+            {tilledFloor, 0.4, 0, 0.7}]}
         }
       }
     }
+
     if kind == Planting.Vegetation {
       pcg.Rule heath {
-        pcg.Place: {items: [{Heather, planting_weight(excluded, Heather, style == 0 ? 10 : 3)}, {Broom, planting_weight(excluded, Broom, style == 1 ? 9 : 3)},
-          {Sage, planting_weight(excluded, Sage, style == 0 ? 4 : 3)}, {PlumeGrass, planting_weight(excluded, PlumeGrass, style == 2 ? 12 : 3)}], placement: {yaw: {0, 360}, scale: {0.78, 1.43}, edge_distance: f, edge_scale: 0.57}}
+        pcg.Place: {items: [{Heather, planting_weight(excluded, Heather, style == 0 ? 10 : 3)},
+          {Broom, planting_weight(excluded, Broom, style == 1 ? 9 : 3)},
+          {Sage, planting_weight(excluded, Sage, style == 0 ? 4 : 3)},
+          {PlumeGrass, planting_weight(excluded, PlumeGrass, style == 2 ? 12 : 3)}],
+          placement: {yaw: {0, 360}, scale: {0.78, 1.43}, edge_distance: f, edge_scale: 0.57}}
       }
+
       scrub {
         pcg.Scatter: {density: 144 * density, spacing: 0.39, emit: heath}
         pcg.When: {within: bounds, edge: {f, 0, f}, claims: true, relations: [
           {Road, 0.31}, {River, 0.16}, {Gable, 0.42}, {Fence, 0.23}, {Rampart, 0.29},
           {woodlandFloor, 0.68, 0, 1.05}, {tilledFloor, 0.7, 0, 1.05}]}
       }
+
       if !excluded.contains(Hawthorn) {
         thorn_shelter {
           pcg.Scatter: {density: (style == 1 ? 18 : 10) * density, spacing: 1.05, emit: Hawthorn,
             placement: {yaw: {0, 360}, scale: {0.79, 1.42}}}
           pcg.When: {within: bounds, edge: {f, 0, f}, claims: true, relations: [
-            {Road, 0.64}, {River, 0.42}, {Gable, 0.85}, {Fence, 0.46}, {Rampart, 0.55}, {tilledFloor, 0.8, 0, 1.0}]}
+            {Road, 0.64}, {River, 0.42}, {Gable, 0.85}, {Fence, 0.46}, {Rampart, 0.55},
+            {tilledFloor, 0.8, 0, 1.0}]}
         }
       }
+
       if !excluded.contains(reeds) {
         shallows {
           pcg.Scatter: {density: 115 * density, spacing: 0.3, emit: reeds}
-          pcg.When: {within: bounds, edge: {f, 0, f}, water: {0.015, 0.3}, claims: true, relations: [
-            {Road, 0.18}, {Gable, 0.24}, {Fence, 0.14}, {Rampart, 0.18}]}
+          pcg.When: {within: bounds, edge: {f, 0, f}, water: {0.015, 0.3}, claims: true,
+            relations: [
+              {Road, 0.18}, {Gable, 0.24}, {Fence, 0.14}, {Rampart, 0.18}]}
         }
       }
     }
+
     if kind == Planting.Flowers || kind == Planting.Vegetation {
       if !excluded.contains(Foxglove) {
         woodland_margin {
           pcg.Scatter: {density: 92 * density, spacing: 0.26, emit: Foxglove,
             placement: {yaw: {0, 360}, scale: {0.82, 1.24}}}
           pcg.When: {within: bounds, edge: {f, 0, f}, claims: true, relations: [
-            {woodlandFloor, 0, 0.5, 1.6}, {Road, 0.22}, {River, 0.16}, {Gable, 0.31}, {Rampart, 0.23}, {Fence, 0.17}]}
+            {woodlandFloor, 0, 0.5, 1.6}, {Road, 0.22}, {River, 0.16}, {Gable, 0.31},
+            {Rampart, 0.23}, {Fence, 0.17}]}
         }
       }
     }
+
     if kind == Planting.Flowers {
       pcg.Rule garden {
-        pcg.Place: {items: [{MeadowDaisy, planting_weight(excluded, MeadowDaisy, style == 1 ? 7 : 3)}, {GardenLupine, planting_weight(excluded, GardenLupine, style == 0 ? 7 : 2)},
-          {Poppy, planting_weight(excluded, Poppy, style == 2 ? 15 : 3)}, {Coneflower, planting_weight(excluded, Coneflower, style == 0 ? 7 : 4)}], placement: {yaw: {0, 360}, scale: {0.79, 1.44}, edge_distance: f, edge_scale: 0.67}}
+        pcg.Place: {items: [{MeadowDaisy,
+          planting_weight(excluded, MeadowDaisy, style == 1 ? 7 : 3)},
+          {GardenLupine, planting_weight(excluded, GardenLupine, style == 0 ? 7 : 2)},
+          {Poppy, planting_weight(excluded, Poppy, style == 2 ? 15 : 3)},
+          {Coneflower, planting_weight(excluded, Coneflower, style == 0 ? 7 : 4)}],
+          placement: {yaw: {0, 360}, scale: {0.79, 1.44}, edge_distance: f, edge_scale: 0.67}}
       }
+
       blooms {
         pcg.Scatter: {density: 445 * density, spacing: 0.22, emit: garden}
         pcg.When: {within: bounds, edge: {f, 0, f}, water: {0, 0}, claims: true, relations: [
           {Road, 0.16}, {River, 0.09}, {Gable, 0.2}, {Fence, 0.12}, {Rampart, 0.15},
           {woodlandFloor, 0.6, 0, 1.1}, {tilledFloor, 0.55, 0, 1.1}]}
       }
+
       const drift_plant = style == 2 ? Poppy : style == 1 ? MeadowDaisy : Coneflower
+
       if !excluded.contains(drift_plant) {
         pcg.Rule drift {
           pcg.Cluster: {count: {3, 6}, radius: 0.45, emit: drift_plant,
@@ -210,29 +267,35 @@ template PlantingPlot {
             {Road, 0.18}, {River, 0.12}, {Gable, 0.23}, {Fence, 0.14}, {Rampart, 0.17},
             {woodlandFloor, 0.6, 0, 1.1}, {tilledFloor, 0.55, 0, 1.1}]}
         }
+
         drifts { pcg.Scatter: {density: 42 * density, spacing: 0.55, emit: drift} }
       }
+
       if !excluded.contains(Waterlilies) {
         pads {
           pcg.Scatter: {density: 180 * density, emit: Waterlilies,
             placement: {water: true, sink: -0.012, yaw: {0, 360}, scale: {0.66, 1.28}}}
-          pcg.When: {within: bounds, edge: {f, 0, f}, water: {0.02, 0.55}, claims: true, relations: [
-            {Road, 0.18}, {Gable, 0.2}, {Fence, 0.1}, {Rampart, 0.13}]}
+          pcg.When: {within: bounds, edge: {f, 0, f}, water: {0.02, 0.55}, claims: true,
+            relations: [
+              {Road, 0.18}, {Gable, 0.2}, {Fence, 0.1}, {Rampart, 0.13}]}
         }
       }
     }
+
     if kind == Planting.Farm {
       const allowed = planting_allowed(kind, excluded)
       const rows = max(1, floor(d / max(0.4, row_spacing)))
+
       for i in 0..(allowed.count() == 0 ? 0 : rows) {
         const z = ((i + 0.5) / rows - 0.5) * d
         const slot = abs((i + seed) % 5)
-        const crop = style == 0 ? (slot == 0 ? Cabbage : Barley) : style == 1 ?
-          (slot < 2 ? PumpkinVine : Cabbage) : (slot == 0 ? PumpkinVine : slot < 3 ? Barley : Cabbage)
-        CropRow "row_{i}"(z: z, length: w, spacing: d / rows, density: density, bounds: bounds, feather: f, crop: excluded.contains(crop) ? allowed[slot % allowed.count()] : crop)
+        const crop = planting_crop(style, slot)
+        CropRow "row_{i}"(z: z, length: w, spacing: d / rows, density: density, bounds: bounds,
+          feather: f, crop: excluded.contains(crop) ? allowed[slot % allowed.count()] : crop)
       }
     }
   }
+
   pcg.Area: {rule: planting, shape: this, seed: seed, chunk: 6, budget_ms: 1.25}
 }
 
@@ -242,6 +305,7 @@ template SubtractPlot {
   prop oval: bool = true
   prop skip: string[] = []
   prop keep: entity[] = []
+
   if oval { box.terrain.Ellipse: {radius: {width / 2, depth / 2}} }
   else { box.terrain.Rectangle: {size: {width, depth}} }
   pcg.Exclude: {type: PlantingPlot, skip: skip, keep: keep}
@@ -249,19 +313,28 @@ template SubtractPlot {
 
 prefab LaneGravel {
   flint { IcoSphere: {radius: 0.094}; Scale: {1, 0.27, 0.68}; Rgb: {156, 139, 109} }
-  chip { Position: {0.093, 0, 0.048}; IcoSphere: {radius: 0.052}; Scale: {1, 0.36, 0.82}; Rgb: {188, 168, 130} }
+  chip {
+    Position: {0.093, 0, 0.048}
+    IcoSphere: {radius: 0.052}
+    Scale: {1, 0.36, 0.82}
+    Rgb: {188, 168, 130}
+  }
 }
 
 pcg.Rule planted_verge {
   shoulders {
     pcg.Along: {spacing: 0.53, chance: 0.53, offset: {-0.22, 0.05}, jitter: {0.05, 0.94},
-      items: [{LaneGravel, 0, 4}, {StoneChip, 0, 1}], placement: {yaw: {0, 360}, scale: {0.43, 0.92}, sink: 0.008}}
-    pcg.When: {within: edge_bounds, water: {0, 0}, relations: [{River, 0.17}, {Gable, 0.22}, {Rampart, 0.16}]}
+      items: [{LaneGravel, 0, 4}, {StoneChip, 0, 1}],
+      placement: {yaw: {0, 360}, scale: {0.43, 0.92}, sink: 0.008}}
+    pcg.When: {within: edge_bounds, water: {0, 0},
+      relations: [{River, 0.17}, {Gable, 0.22}, {Rampart, 0.16}]}
   }
+
   growth {
     pcg.Along: {spacing: 0.62, chance: 0.57, offset: {0.08, 0.22}, jitter: {0.1, 0.9},
       items: [{BankGrass, 0, 2}, {Tuft, 0, 4}], placement: {yaw: {0, 360}, scale: {0.62, 1.04}}}
     pcg.When: {within: edge_bounds, claims: true, relations: [
-      {PlantingPlot, 0, 0.4, 0.65}, {River, 0.12}, {Road, 0.08}, {Gable, 0.16}, {Rampart, 0.13}, {Fence, 0.09}]}
+      {PlantingPlot, 0, 0.4, 0.65}, {River, 0.12}, {Road, 0.08}, {Gable, 0.16}, {Rampart, 0.13},
+      {Fence, 0.09}]}
   }
 }

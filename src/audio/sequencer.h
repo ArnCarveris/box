@@ -10,8 +10,6 @@
 #include <box.h>
 #include "output.h"
 
-typedef struct box_audio_module_t box_audio_module_t;
-
 /** Priority of the voices of a Track by default, above the one shots at 0 */
 #define BOX_AUDIO_TRACK_PRIORITY (1)
 

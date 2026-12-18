@@ -102,10 +102,9 @@ ECS_STRUCT(FirstPersonController, {
 
 /** Register the box.controllers module and the default controller actions.
  *
- * Under box.controllers.camera: Forward (W), Back (S), Left (A), Right (D), Up (E), Down (Q),
- * Fast (ShiftLeft, ShiftRight as a child binding), Look (MouseRight), TurnLeft, TurnRight,
- * TurnUp and TurnDown (the arrow keys), Capture (MouseLeft) and Release (Escape). Under
- * box.controllers.first_person the same.
+ * Both box.controllers.camera and box.controllers.first_person bind Forward/Back/Left/Right to
+ * WASD, Up/Down to E/Q, Fast to either Shift, Look to MouseRight, TurnLeft/Right/Up/Down to the
+ * arrows, Capture to MouseLeft and Release to Escape.
  *
  * The first person scope adds Jump (Space), Crouch (CtrlLeft) and Fly (F). The actions of a
  * scope stay disabled while no controller uses them, so they only bind in worlds that do.

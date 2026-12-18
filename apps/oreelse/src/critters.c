@@ -807,10 +807,9 @@ static void OreWaves(
     ecs_singleton_modified(it->stage, OreWaveState);
 }
 
-/** Kill the astronaut when it has no hit points left (ore_player_die: the splat, the fall and
- * the lost game), else count the time since it was hurt and after
- * OreCombatConfig.player_regen_delay seconds regenerate OreCombatConfig.player_regen hit points a
- * second, not while aboard a rocket.
+/** Call ore_player_die at zero hit points. Outside the rocket, regenerate
+ * OreCombatConfig.player_regen hit points per second once OreCombatConfig.player_regen_delay
+ * seconds have passed since the last hit.
  *
  * @param it Iterator over the astronaut with its health, with OreCombatConfig, while playing
  */
@@ -1029,10 +1028,9 @@ static void ore_crowd_consider(
     }
 }
 
-/** Push a critter and its most overlapping neighbors apart: the neighbors in the cells within
- * ceil(2 r / cell) of its cell, at most OreCritterConfig.crowd_bucket of every cell, the
- * OreCritterConfig.crowd_neighbors (at most ORE_CROWD_NEAR) most overlapping kept, each pair
- * pushed in inverse proportion to the masses r^2.
+/** Scan up to crowd_bucket critters per cell within ceil(2 r / cell) cells. Push apart the
+ * crowd_neighbors most overlapping pairs (up to ORE_CROWD_NEAR) in inverse proportion to their
+ * masses r^2. OreCritterConfig sets both limits.
  *
  * @param index The index
  * @param cfg The constants of the critters

@@ -117,6 +117,34 @@ void Parametric_lathe_cavity(void) {
     ecs_fini(world);
 }
 
+void Parametric_placed_lathe(void) {
+    ecs_world_t *world = parametric_scene();
+    const vec2 profile[2] = {{1, -1}, {1, 1}};
+    ecs_entity_t prefab = ecs_new_w_id(world, EcsPrefab);
+    ecs_set(world, prefab, Lathe, {.profile = test_path2(world, profile, 2, false),
+        .cap_start = true, .cap_end = true});
+    ecs_set(world, prefab, Rgb, {0, 0, 0});
+    ecs_set(world, prefab, Emissive, {.color = {0, 255, 0}, .strength = 1});
+    ecs_set(world, prefab, PcgInstancing, {InstanceVisual});
+
+    ecs_entity_t scatter = ecs_new(world);
+    ecs_set(world, scatter, Position, {0, 0, 0});
+    ecs_set(world, scatter, Scatter, {.items = {{prefab, 1}}, .density = 100, .spacing = 1,
+        .extent = {1, 1}, .mask_channel = -1, .scale_min = 1, .scale_max = 1, .gpu = true});
+    const ScatterStatus *status = NULL;
+    for (int i = 0; i < 60 && (!status || !status->instances); i ++) {
+        ecs_progress(world, 0);
+        box_render_sync(world);
+        status = ecs_get(world, scatter, ScatterStatus);
+    }
+
+    test_assert(status && status->instances);
+    unsigned char *pixels = parametric_capture(world);
+    test_assert(pixels[(32 * 64 + 32) * 4 + 1] > 150);
+    stbi_image_free(pixels);
+    ecs_fini(world);
+}
+
 void Parametric_profile_multiple_holes(void) {
     ecs_world_t *world = parametric_scene();
     const vec2 points[12] = {{-2, -2}, {2, -2}, {2, 2}, {-2, 2},

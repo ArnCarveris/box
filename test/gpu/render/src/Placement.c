@@ -2897,6 +2897,45 @@ void Placement_chunk_prefab_modes(void) {
     ecs_fini(world);
 }
 
+void Placement_chunk_ground_changes(void) {
+    ecs_entity_t terrain;
+    ecs_world_t *world = pl_world(&terrain);
+    ecs_entity_t height = ecs_new(world);
+    ecs_get_mut(world, terrain, Terrain)->height = height;
+    ecs_modified(world, terrain, Terrain);
+    ecs_set(world, ecs_lookup(world, "place_walker"), Position, {0, 30, 0});
+    ecs_entity_t area = pl_area(world, terrain, "PlTrees", 20);
+    ecs_get_mut(world, area, PcgArea)->exclusive = true;
+    ecs_modified(world, area, PcgArea);
+
+    for (int pass = 0; pass < 2; pass ++) {
+        float expected = pass ? 7.0f : 3.0f;
+        ecs_set(world, height, TexConstant, {.value = {expected, 0, 0, 1}});
+        float y = 0;
+        for (int i = 0; i < PL_FRAMES; i ++) {
+            ecs_progress(world, PL_DELTA);
+            box_render_sync(world);
+            if (box_terrain_height(world, terrain, 0, 0, &y) && y == expected) {
+                break;
+            }
+        }
+
+        test_flt(y, expected);
+        pl_settle(world, area);
+        ecs_vec_t trees;
+        pl_collect(world, area, &trees);
+        test_assert(ecs_vec_count(&trees) > 0);
+        for (int i = 0; i < ecs_vec_count(&trees); i ++) {
+            test_flt(ecs_vec_get_t(&trees, pl_instance_t, i)->p[1], expected);
+        }
+
+        ecs_vec_fini_t(NULL, &trees, pl_instance_t);
+    }
+
+    pl_expect_no_errors(world);
+    ecs_fini(world);
+}
+
 void Placement_chunk_moves(void) {
     ecs_entity_t terrain;
     ecs_world_t *world = pl_world(&terrain);

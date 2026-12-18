@@ -17,20 +17,30 @@ ground {
     box.terrain.Rectangle: {size: {44, 32}}
     pcg.Area: {rule: town, seed: 31}
 
-    Gable house_1(footprint: pcg.rect(3.76, 4.26), width: 3.76, depth: 4.26, height: 3.06, rise: 2.65, bays: true, finish: ochre, seed: 1) {
+    Gable house_1(footprint: pcg.rect(3.76, 4.26), width: 3.76, depth: 4.26, height: 3.06,
+      rise: 2.65, bays: true, finish: ochre, seed: 1) {
       Position: {-1.54, 0, -4.5}
       Rotation: {0, -1.5707963, 0}
       EntryDoor door_2(side: 1, u: 0.45, id: 2)
       Chimney chimney_3(u: 0.68, across: 0.83, id: 3)
     }
-    Gable tower_4(tower: true, footprint: pcg.rect(1.63, 1.63), masonry: true, form: RoofHip, width: 1.63, depth: 1.63, height: 0.34, rise: 1.59, gallery: true, round: true, finish: ochre, seed: 4) { Position: {-1.54, 5.16, -4.5} }
-    Gable tower_5(tower: true, footprint: pcg.rect(3.26, 3.26), masonry: true, form: RoofHip, width: 3.26, depth: 3.26, height: 0.48, rise: 1.55, flare: true, gallery: true, round: true, finish: ochre, seed: 5) { Position: {-5.75, 0, -2.1} }
-    Gable tower_6(tower: true, footprint: pcg.rect(2.87, 2.87), masonry: true, form: RoofHip, width: 2.87, depth: 2.87, height: 5.65, rise: 2.58, flare: true, bays: true, gallery: true, round: true, finish: slate, seed: 6) { Position: {5.16, 0, -6.44} }
-    Gable house_7(footprint: pcg.rect(3.46, 3.27), width: 3.46, depth: 3.27, height: 2.24, rise: 2.53, finish: slate, seed: 7) {
+
+    Gable tower_4(tower: true, footprint: pcg.rect(1.63, 1.63), masonry: true, form: RoofHip,
+      width: 1.63, depth: 1.63, height: 0.34, rise: 1.59, gallery: true, round: true, finish: ochre,
+      seed: 4) { Position: {-1.54, 5.16, -4.5} }
+    Gable tower_5(tower: true, footprint: pcg.rect(3.26, 3.26), masonry: true, form: RoofHip,
+      width: 3.26, depth: 3.26, height: 0.48, rise: 1.55, flare: true, gallery: true, round: true,
+      finish: ochre, seed: 5) { Position: {-5.75, 0, -2.1} }
+    Gable tower_6(tower: true, footprint: pcg.rect(2.87, 2.87), masonry: true, form: RoofHip,
+      width: 2.87, depth: 2.87, height: 5.65, rise: 2.58, flare: true, bays: true, gallery: true,
+      round: true, finish: slate, seed: 6) { Position: {5.16, 0, -6.44} }
+    Gable house_7(footprint: pcg.rect(3.46, 3.27), width: 3.46, depth: 3.27, height: 2.24,
+      rise: 2.53, finish: slate, seed: 7) {
       Position: {4.13, 0, -2.75}
       Rotation: {0, 1.5707963, 0}
       EntryDoor door_8(side: 3, u: 0.5, id: 8)
     }
+
     Road road_9(width: 1.19, seed: 9) {
       Path3D: {start: {-5.54, 0, -0.61}, segments: [
         {kind: PathCentripetal, end: {-5.52, 0, 0.38}},
@@ -40,12 +50,20 @@ ground {
       ]}
       PathPoints: {points: [{0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}]}
     }
-    PlantingPlot north_wood(kind: Forest, width: 40, depth: 7.4, seed: 501) { Position: {0, 0, -11.4} }
-    PlantingPlot west_copse(kind: Forest, width: 4.7, depth: 18, seed: 502) { Position: {-19, 0, 2} }
-    PlantingPlot east_copse(kind: Forest, width: 5.1, depth: 17, seed: 503) { Position: {18.7, 0, -1} }
-    PlantingPlot south_grove(kind: Forest, width: 8, depth: 4.6, seed: 504) { Position: {7.4, 0, 12.9} }
-    PlantingPlot brook_brush(kind: Vegetation, width: 7.8, depth: 4.1, seed: 505) { Position: {-12.1, 0, 9.7} }
-    PlantingPlot flower_border_1(kind: Flowers, width: 4.48, depth: 1.72, seed: 510) { Position: {-1.99, 0, -1.93} }
-    PlantingPlot flower_border_2(kind: Flowers, width: 4.53, depth: 2.03, seed: 511) { Position: {3.915, 0, -0.835} }
+
+    PlantingPlot north_wood(kind: Forest, width: 40, depth: 7.4,
+      seed: 501) { Position: {0, 0, -11.4} }
+    PlantingPlot west_copse(kind: Forest, width: 4.7, depth: 18,
+      seed: 502) { Position: {-19, 0, 2} }
+    PlantingPlot east_copse(kind: Forest, width: 5.1, depth: 17,
+      seed: 503) { Position: {18.7, 0, -1} }
+    PlantingPlot south_grove(kind: Forest, width: 8, depth: 4.6,
+      seed: 504) { Position: {7.4, 0, 12.9} }
+    PlantingPlot brook_brush(kind: Vegetation, width: 7.8, depth: 4.1,
+      seed: 505) { Position: {-12.1, 0, 9.7} }
+    PlantingPlot flower_border_1(kind: Flowers, width: 4.48, depth: 1.72,
+      seed: 510) { Position: {-1.99, 0, -1.93} }
+    PlantingPlot flower_border_2(kind: Flowers, width: 4.53, depth: 2.03,
+      seed: 511) { Position: {3.915, 0, -0.835} }
   }
 }

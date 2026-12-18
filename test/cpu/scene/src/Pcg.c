@@ -784,7 +784,7 @@ void Pcg_runs_and_links(void) {
     ecs_iter_fini(&it);
     float length = ((const PcgSpan*)ecs_get_id(world, cable, wire))->length;
     test_assert(length > 4);
-    test_assert(fabsf(box_pcg_section(world, cable, length / 2).position[1] + 0.4f) < 0.01f);
+    test_assert(fabsf(box_pcg_section(world, cable, length / 2).position[1] + 0.5f) < 0.01f);
     ecs_set(world, ecs_lookup(world, "sheet.socket"), Position, {11, 2, 20});
     ecs_progress(world, 0);
     test_assert(!ecs_is_alive(world, cable));

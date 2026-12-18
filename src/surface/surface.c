@@ -755,7 +755,7 @@ static void BoxSurfacePoll(
             const Surface *s = e ? ecs_get(world, e, Surface) : NULL;
             if (s && !s->texture) {
                 float width, height;
-                box_surface_point_size(s, NULL, &width, &height);
+                box_surface_point_size(s, ecs_get(world, e, SurfaceStatus), &width, &height);
                 if (width != in->size[0] || height != in->size[1]) {
                     box_input_platform_push(world, &(InputEvent){
                         .kind = InputResize, .surface = e, .value = {width, height}

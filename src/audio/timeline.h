@@ -10,8 +10,6 @@
 #include <box.h>
 #include "output.h"
 
-typedef struct box_audio_module_t box_audio_module_t;
-
 /** Hooks of the timeline at most */
 #define BOX_AUDIO_TIMELINE_HOOKS 8
 

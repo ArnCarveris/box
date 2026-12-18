@@ -2,18 +2,23 @@ using flecs.script
 using flecs.script.math
 using state
 
-// The layout of the forest, as constants and functions that place things. The world is
-// WORLD_SIZE meters square around the origin, in meters, Y up. A clearing lies around the origin,
-// where the camera starts. A brook runs along X across the south (-Z) side of the clearing and
-// on into the forest at both ends; a footpath runs along Z through the clearing and crosses the
-// brook. The forest grows all around, denser toward the edges (BACKDROP_START), and beyond the
-// world a tree line and hills close the horizon (ground.flecs).
-//
-// The ground is at Y = 0 in the clearing and close to it in the forest, where gentle mounds rise
-// a little; particles collide with the plane Y = 0. The brook bed is cut below 0
-// (forest_brook_bed_y); its water is at forest_brook_water_y. The brook flows east (+X) and drops
-// CASCADE_DROP over a rock ledge at CASCADE_X: east of it its bed and water are that much lower.
-//
+// The layout of the forest, as constants and functions that place things. The world is WORLD_SIZE
+// meters square around the origin, in meters, Y up. A clearing lies around the origin, where the
+// camera starts.
+
+// A brook runs along X across the south (-Z) side of the clearing and on into the forest at both
+// ends; a footpath runs along Z through the clearing and crosses the brook.
+
+// The forest grows all around, denser toward the edges (BACKDROP_START), and beyond the world a
+// tree line and hills close the horizon (ground.flecs).
+
+// The ground is at Y = 0 in the clearing and close to it in the forest, where gentle mounds rise a
+// little; particles collide with the plane Y = 0. The brook bed is cut below 0
+// (forest_brook_bed_y); its water is at forest_brook_water_y.
+
+// The brook flows east (+X) and drops CASCADE_DROP over a rock ledge at CASCADE_X: east of it its
+// bed and water are that much lower.
+
 // The layout mask of the forest floor (floor.flecs) evaluates the same curves on the GPU,
 // from the same constants, so the path and the pebbles of the floor line up with these
 // functions.
@@ -34,11 +39,12 @@ state {
   export const CLEARING_K2: f32 = 0.27
   export const CLEARING_P2: f32 = 1.1
 
-  // The brook: its centerline is at z = forest_brook_z(x), BROOK_Z plus two sines, from one
-  // edge of the world to the other. The water is BROOK_HALF_WIDTH to either side of it at
-  // BROOK_WATER_Y. The bed is flat at BROOK_BED_Y out to BROOK_BED_HALF, rises steeply to
-  // BROOK_STEP_Y at BROOK_STEP and gently to the floor at BROOK_BANK; flat rims BROOK_RIM_Y
-  // above the floor reach out to BROOK_RIM.
+  // The brook: its centerline is at z = forest_brook_z(x), BROOK_Z plus two sines, from one edge of
+  // the world to the other. The water is BROOK_HALF_WIDTH to either side of it at BROOK_WATER_Y.
+
+  // The bed is flat at BROOK_BED_Y out to BROOK_BED_HALF, rises steeply to BROOK_STEP_Y at
+  // BROOK_STEP and gently to the floor at BROOK_BANK; flat rims BROOK_RIM_Y above the floor reach
+  // out to BROOK_RIM.
   export const BROOK_Z: f32 = -9
   export const BROOK_A1: f32 = 4
   export const BROOK_K1: f32 = 0.042
@@ -58,10 +64,12 @@ state {
   // The forest floor stays FLOOR_GAP along Z clear of the centerline (ground.flecs)
   export const FLOOR_GAP: f32 = 3
 
-  // The cascade: at CASCADE_X the brook drops CASCADE_DROP over a rock ledge, downstream of it
-  // the bed and the water are that much lower (forest_brook_drop). Above it the brook widens
-  // into a calm pool from POOL_X0 to the ledge, which the footpath crosses on a footbridge;
-  // a second calm reach runs from CALM_X0 to CALM_X1 downstream (brook.flecs)
+  // The cascade: at CASCADE_X the brook drops CASCADE_DROP over a rock ledge, downstream of it the
+  // bed and the water are that much lower (forest_brook_drop).
+
+  // Above it the brook widens into a calm pool from POOL_X0 to the ledge, which the footpath
+  // crosses on a footbridge; a second calm reach runs from CALM_X0 to CALM_X1 downstream
+  // (brook.flecs)
   export const CASCADE_X: f32 = 8
   export const CASCADE_DROP: f32 = 0.45
   export const POOL_X0: f32 = -4
@@ -127,9 +135,11 @@ state {
   fn forest_brook_bed_y_drop(d: f64, drop: f64) -> f64 {
     const a = abs(d)
     a >= BROOK_BANK ? 0 : (
-      a >= BROOK_STEP ? forest_lerp(BROOK_STEP_Y - drop, 0, (a - BROOK_STEP) / (BROOK_BANK - BROOK_STEP)) : (
-      a >= BROOK_BED_HALF ? forest_lerp(BROOK_BED_Y, BROOK_STEP_Y, (a - BROOK_BED_HALF) / (BROOK_STEP - BROOK_BED_HALF)) - drop :
-      BROOK_BED_Y - drop))
+      a >= BROOK_STEP ? forest_lerp(BROOK_STEP_Y - drop, 0,
+        (a - BROOK_STEP) / (BROOK_BANK - BROOK_STEP)) : (
+        a >= BROOK_BED_HALF ? forest_lerp(BROOK_BED_Y, BROOK_STEP_Y,
+          (a - BROOK_BED_HALF) / (BROOK_STEP - BROOK_BED_HALF)) - drop :
+          BROOK_BED_Y - drop))
   }
 
   // Height of the brook bed above the cascade at a distance from its centerline

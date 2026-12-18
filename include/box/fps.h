@@ -155,11 +155,10 @@ extern "C" {
 /** Load panels, one per member of LoadSamples */
 #define BOX_LOAD_ROWS (5)
 
-/** Paths of the load panels in the order of LoadSamples, below the fps panel in the column at
- * the top right of the surface, instances of BOX_LOAD_TEMPLATE. A load panel has the heading,
- * the Texts heading.name and heading.note and the close button heading.close, over a chart like
- * BOX_FPS_CHART, whose bars are in chart.bars, over the summary, the Texts summary.times and
- * summary.percent. */
+/** BOX_LOAD_TEMPLATE panels follow LoadSamples order below the fps panel at top right. Each has
+ * heading.name, heading.note and heading.close above chart.bars (see BOX_FPS_CHART), with
+ * summary.times and summary.percent below.
+ */
 #define BOX_LOAD_MAIN "fps.ui.screen.load_main"
 
 /** Path of the load panel of the time the renderer worked */

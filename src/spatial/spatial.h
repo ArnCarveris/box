@@ -242,6 +242,17 @@ bool box_spatial_movers_overlap_box(
 
 struct box_mesh_cache_t;
 
+/** Measure local bounds for a spatial entity.
+ *
+ * @param world The world
+ * @param cache Mesh cache
+ * @param e Entity to inspect
+ * @param min Minimum coordinates
+ * @param max Maximum coordinates
+ * @param ui Receives whether the entity belongs to the UI
+ * @param ctx Script function context
+ * @return Whether bounds were found
+ */
 bool box_spatial_local(
     const ecs_world_t *world,
     const struct box_mesh_cache_t *cache,

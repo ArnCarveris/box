@@ -32,19 +32,24 @@ ground { village {
       {kind: PathCentripetal, end: {5, 0, -5}},
       {kind: PathCentripetal, end: {5, 0, -7}}
     ]}
-    PathPoints: {points: [{0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}]}
+    PathPoints: {points: [{0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0},
+      {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}]}
   }
+
   PlantingPlot grove(kind: Planting.Forest, width: 8, depth: 7, seed: 11) {
     Position: {-4, 0, -5}
   }
+
   Gable cottage(footprint: pcg.rect(3.9, 3.3), width: 3.9, depth: 3.3, seed: 12) {
     Position: {-15, 0, 4}
   }
+
   mask {
     Position: {0, 0, 8}
     box.terrain.Rectangle: {size: {6, 4}}
     box.terrain.TerrainArea: {biome: pathBiome, falloff: 0.3, opacity: 1}
   }
+
   mound {
     Position: {14, 0, -5}
     box.terrain.Ellipse: {radius: {2, 2}}

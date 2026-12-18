@@ -11,10 +11,11 @@ using trees
 
 // The bark materials of the trees and the wood of the snags, from the bark texture graphs of the
 // tree library (trees/bark): albedo, normal, height (for the moss blend) and ORM, with a
-// MappingObject, so the bark keeps its size on a scaled tree. A trunk material, on the bark of a
-// tree (trees.flecs) or a log, blends its bark with the moss of the floor by
-// forest_bark_moss_mask: moss over the foot of the trunk and in patches higher up. Dead branches
-// show the bark alone.
+// MappingObject, so the bark keeps its size on a scaled tree.
+
+// A trunk material, on the bark of a tree (trees.flecs) or a log, blends its bark with the moss of
+// the floor by forest_bark_moss_mask: moss over the foot of the trunk and in patches higher up.
+// Dead branches show the bark alone.
 state {
   // Path units of a trunk the moss mask spans: the mask runs from the foot of the trunk (v 0)
   // up, so its moss stays at the foot of every trunk shorter than this
@@ -31,20 +32,26 @@ state {
 assets {
 
   // Moss on a trunk, single channel: thick over its foot, where v (lengths up the trunk over
-  // BARK_MASK_SIZE) is small, thinning in patches up to about two meters, and a few patches
-  // higher up. The mask runs once around the trunk every BARK_MASK_SIZE path units, so its
-  // patches are squeezed across to show at the girth of a trunk
+  // BARK_MASK_SIZE) is small, thinning in patches up to about two meters, and a few patches higher
+  // up.
+
+  // The mask runs once around the trunk every BARK_MASK_SIZE path units, so its patches are
+  // squeezed across to show at the girth of a trunk
   forest_bark_moss_mask {
     uv { nodes.Coords: {} }
     v { nodes.Split: {input: uv, channel: ChannelG} }
-    foot { nodes.Smoothstep: {input: v, edge0_value: {0.09, 0, 0, 0}, edge1_value: {0.015, 0, 0, 0}} }
+    foot { nodes.Smoothstep: {input: v, edge0_value: {0.09, 0, 0, 0},
+      edge1_value: {0.015, 0, 0, 0}} }
     narrow { nodes.Transform: {coords: uv, scale: {16, 2, 1}} }
     patch_n { nodes.Noise: {coords: narrow, frequency: 4, octaves: 3, seed: 251} }
-    patch { nodes.Smoothstep: {input: patch_n, edge0_value: {0.38, 0, 0, 0}, edge1_value: {0.62, 0, 0, 0}} }
-    patchy { nodes.Remap: {input: patch, from_min: 0, from_max: 1, to_min: 0.3, to_max: 1, clamp: true} }
+    patch { nodes.Smoothstep: {input: patch_n, edge0_value: {0.38, 0, 0, 0},
+      edge1_value: {0.62, 0, 0, 0}} }
+    patchy { nodes.Remap: {input: patch, from_min: 0, from_max: 1, to_min: 0.3, to_max: 1,
+      clamp: true} }
     lower { nodes.Multiply: {a: foot, b: patchy} }
     high_n { nodes.Noise: {coords: narrow, frequency: 6, octaves: 3, seed: 252} }
-    high_s { nodes.Smoothstep: {input: high_n, edge0_value: {0.68, 0, 0, 0}, edge1_value: {0.76, 0, 0, 0}} }
+    high_s { nodes.Smoothstep: {input: high_n, edge0_value: {0.68, 0, 0, 0},
+      edge1_value: {0.76, 0, 0, 0}} }
     high { nodes.Multiply: {a: high_s, b_value: {0.8, 0, 0, 0}} }
     moss { nodes.Max: {a: lower, b: high} }
     Graph: {output: moss, width: 512, format: GraphSingle}
@@ -57,7 +64,8 @@ assets {
     v { nodes.Split: {input: uv, channel: ChannelG} }
     bands_a { nodes.Multiply: {a: v, b_value: {80, 0, 0, 0}} }
     bands_s { nodes.Sin: {input: bands_a} }
-    bands { nodes.Remap: {input: bands_s, from_min: -1, from_max: 1, to_min: 0.8, to_max: 1, clamp: true} }
+    bands { nodes.Remap: {input: bands_s, from_min: -1, from_max: 1, to_min: 0.8, to_max: 1,
+      clamp: true} }
     zones {
       nodes.Ramp: {
         input: v,

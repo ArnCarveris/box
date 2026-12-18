@@ -12,29 +12,33 @@ using box.terrain
 using state
 using assets
 
-// The water of the brooks that terrain.flecs carves along the edges of cells of BROOK_SIZE
-// meters, placed by a ChunkGrid of BROOK_CELL cells around the focus. A cell reads the distance
-// to the middle of the brook, the bed and the height of the land from the infinite_forest.brooks
-// terrain at absolute positions, so its water is where it was each time it loads and meets the
-// water of the cells beside it.
-//
-// The bed steps down in terraces of BROOK_STEP meters, the floor of the terrace at
-// floor(bed / BROOK_STEP) * BROOK_STEP, and the water stands BROOK_DEPTH over it. A cell lays
-// the water in tiles of BROOK_TILE meters along the brook: a square where the tile is on one
-// terrace, and where a step crosses it, a length for each terrace turned down the bed, the
-// upper one ending at the step and the lower one starting just under the bed above. The water of
-// a terrace is level and every step is down along the bed, so the water only steps down where it
-// flows, and white water pours over every step. Each tile flows down the bed at a speed of its
-// slope (WaterFlow), its ripples and foam with it.
-//
-// A tile has water only where the land is carved down to its terrace at its corners and middle,
-// so no water hangs where the land drops away from the bed. Close to the focus the cells add
-// churning foam at the foot of the steps, pebbles on the bed, mossy stones that break the
-// surface and shed foam, lumps of wet earth at the water line, reeds on the banks and mossy
-// boulders above them.
-//
-// The field of ripples and foam (WaterRipples) follows the player at the height of the terrace
-// of the brook nearest to it. With state.brook_start (infinite_forest_brooks.flecs) the player starts
+// The water of the brooks that terrain.flecs carves along the edges of cells of BROOK_SIZE meters,
+// placed by a ChunkGrid of BROOK_CELL cells around the focus.
+
+// A cell reads the distance to the middle of the brook, the bed and the height of the land from the
+// infinite_forest.brooks terrain at absolute positions, so its water is where it was each time it
+// loads and meets the water of the cells beside it.
+
+// The bed steps down in terraces of BROOK_STEP meters, the floor of the terrace at floor(bed /
+// BROOK_STEP) * BROOK_STEP, and the water stands BROOK_DEPTH over it.
+
+// A cell lays the water in tiles of BROOK_TILE meters along the brook: a square where the tile is
+// on one terrace, and where a step crosses it, a length for each terrace turned down the bed, the
+// upper one ending at the step and the lower one starting just under the bed above.
+
+// The water of a terrace is level and every step is down along the bed, so the water only steps
+// down where it flows, and white water pours over every step. Each tile flows down the bed at a
+// speed of its slope (WaterFlow), its ripples and foam with it.
+
+// A tile has water only where the land is carved down to its terrace at its corners and middle, so
+// no water hangs where the land drops away from the bed.
+
+// Close to the focus the cells add churning foam at the foot of the steps, pebbles on the bed,
+// mossy stones that break the surface and shed foam, lumps of wet earth at the water line, reeds on
+// the banks and mossy boulders above them.
+
+// The field of ripples and foam (WaterRipples) follows the player at the height of the terrace of
+// the brook nearest to it. With state.brook_start (infinite_forest_brooks.flecs) the player starts
 // on the bank of the brook nearest to the start, looking downstream.
 state {
   // Cells of BROOK_CELL meters within BROOK_RANGE of the focus, the stones, the plants and the
@@ -253,7 +257,9 @@ assets {
   // The reeds bend with the sway of the forest library from the bank, 0.03 above their origin
   prefab WildReed : ForestReed {
     DrawRange: {far_: BROOK_DETAIL_RANGE, fade: 8}
-    WindSway: {bend: SWAY_REED_BEND, height: SWAY_REED_HEIGHT, base: 0.03, flutter: SWAY_REED_FLUTTER, flutter_frequency: SWAY_REED_FREQUENCY, flutter_reach: 0.4, local_base: true}
+    WindSway: {bend: SWAY_REED_BEND, height: SWAY_REED_HEIGHT, base: 0.03,
+      flutter: SWAY_REED_FLUTTER, flutter_frequency: SWAY_REED_FREQUENCY, flutter_reach: 0.4,
+      local_base: true}
     NoBake
   }
 
@@ -404,7 +410,8 @@ assets {
 
                     if k >= kmin && hi > lo + 0.08 {
                       "run_{bi}_{bj}_{ti}_{tj}_{n}" : WildBrookWater {
-                        Position: {cx + ux * mid - x0, wild_brook_level(k) + lift, cz + uz * mid - z0}
+                        Position: {cx + ux * mid - x0, wild_brook_level(k) + lift,
+                          cz + uz * mid - z0}
                         Rotation: {0, yaw, 0}
                         Box: {hi - lo, 0.01, 2 * BROOK_HALF}
                         WaterFlow: {velocity: {ux * speed, uz * speed}, textures: true}
@@ -565,6 +572,7 @@ async {
     const sx = state.start_x
     const sz = state.start_z
     const r = BROOK_START_REACH
+
     while !box.terrain.known(infinite_forest.brooks, sx - r, sz - r) ||
       !box.terrain.known(infinite_forest.brooks, sx + r, sz - r) ||
       !box.terrain.known(infinite_forest.brooks, sx - r, sz + r) ||
@@ -575,11 +583,13 @@ async {
 
     // The nearest point on the middle of a brook, from the coarse heights
     const n = floor(2 * r / 8) + 1
+
     for i in 0..n {
       for j in 0..n {
         const x = sx - r + i * 8
         const z = sz - r + j * 8
         const far = sqrt((x - sx) * (x - sx) + (z - sz) * (z - sz))
+
         if wild_brook_d(x, z) < 3 && wild_brook_land(x, z) < WILD_TREE_LINE &&
           far < state.brook_best
         {
@@ -594,6 +604,7 @@ async {
     const cx = state.brook_best_x
     const cz = state.brook_best_z
     state.scripted = true
+
     while !box.terrain.resident(infinite_forest.brooks, cx - 24, cz - 24) ||
       !box.terrain.resident(infinite_forest.brooks, cx + 24, cz - 24) ||
       !box.terrain.resident(infinite_forest.brooks, cx - 24, cz + 24) ||
@@ -608,11 +619,13 @@ async {
 
     // The nearest place on the bank
     state.brook_best = 1000000
+
     for i in 0..41 {
       for j in 0..41 {
         const x = cx - 20 + i
         const z = cz - 20 + j
         const score = wild_brook_stand(x, z, cx, cz)
+
         if score < state.brook_best {
           state.brook_best = score
           state.brook_best_x = x

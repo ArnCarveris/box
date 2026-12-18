@@ -2,10 +2,9 @@
  * @file box/command.h
  * @brief Box commands for the flecs script shell, as script functions in box.command.commands.
  *
- * box.command registers the logs, script_load, script_unload and run commands; box.input,
- * box.picking, box.surface, box.fps and box.audio import it and add their own. A script adds
- * a command by declaring a function in the module box.command.commands. Sessions, parsing and builtins (ls, get,
- * set, query, ...) are the flecs shell's; box commands are searched first and override them.
+ * box.command registers logs, script_load, script_unload and run. Other modules add commands.
+ * Scripts can declare functions in box.command.commands. The Flecs shell handles sessions, parsing
+ * and builtins. Box commands take precedence.
  *
  * Sessions are opened with ecs_shell_session_init and run with ecs_shell_run, or remotely
  * with the shell endpoints of the flecs REST API (PUT /shell/session).
@@ -138,10 +137,9 @@ char* box_command_resource_file(
 
 /** Format a command result as text.
  *
- * The value is laid out as the console shows it, without colors: a string as is without its
- * ANSI codes, an entity as its path, the result types of the shell (help, tree, inspect, query,
- * grep, the script commands) laid out for reading, the elements of a vector or array one per
- * line in the same way, and any other value as JSON.
+ * Format as plain console text. Strip ANSI codes from strings, print entity paths and lay out
+ * shell results for reading. Format each array or vector element on a separate line. Use JSON for
+ * other values.
  *
  * @param world The world
  * @param value The value, an empty value formats as an empty string

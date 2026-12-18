@@ -7,12 +7,57 @@
 #include "shape2d.h"
 #include "paths.h"
 #include <math.h>
-#include "primitives.inl"
-static const Courses *box_shape_courses(
-    const ecs_world_t *w, ecs_entity_t e, const box_shape_t *shape);
 
 ECS_COMPONENT_DECLARE(ShapeMesh);
 ECS_COMPONENT_DECLARE(ShapeSurface);
+
+/** Check whether a shape supports masonry courses.
+ *
+ * @param id Component or pair to observe
+ * @return True for a wall, sweep or box
+ */
+static bool box_course_host(
+    ecs_entity_t id)
+{
+    return id == ecs_id(Shell) || id == ecs_id(Sweep) || id == ecs_id(Box);
+}
+
+/** Find the courses to bake into a shape.
+ *
+ * @param w The world
+ * @param e Entity to inspect
+ * @param shape Registered shape
+ * @return Applicable courses or NULL
+ */
+static const Courses *box_shape_courses(
+    const ecs_world_t *w,
+    ecs_entity_t e,
+    const box_shape_t *shape)
+{
+    const Courses *result = NULL;
+    if (!box_course_host(shape->desc.component)) {
+        goto done;
+    }
+
+    const Courses *c = ecs_get(w, e, Courses);
+    result = c && c->pattern <= CoursesBrick && c->height > 0 && c->length > 0 &&
+                   (c->relief > 0 || c->bevel > 0)
+               ? c
+               : NULL;
+done:
+    return result;
+}
+
+bool box_courses_baked(
+    const ecs_world_t *w,
+    ecs_entity_t e)
+{
+    const ShapeMesh *s = ecs_get(w, e, ShapeMesh);
+    const box_mesh_cache_t *cache = box_mesh_cache_of(w);
+
+    return s && box_course_host(box_mesh_cache_component(cache, s->mesh)) &&
+           box_mesh_cache_get(cache, s->mesh)->colors;
+}
 
 /** Mesh and surface a shape value resolved to */
 typedef struct box_shape_resolved_t {
@@ -292,8 +337,45 @@ void box_shape_apply(
     box_shape_write(world, stage, shape, e, &resolved);
 }
 
-#include "courses.inl"
-#include "cuts.inl"
+/** Resolve the affected meshes after adding, changing or removing courses.
+ *
+ * @param it System or observer iterator
+ */
+static void box_courses_changed(
+    ecs_iter_t *it)
+{
+    ecs_world_t *w = it->world;
+    if (ecs_is_fini(w) || (it->event == EcsOnRemove && !it->other_table)) {
+        goto done;
+    }
+
+    box_mesh_cache_t *cache = box_mesh_cache_of(w);
+    for (int i = 0; i < it->count; i++) {
+        ecs_entity_t e = it->entities[i];
+        const ShapeMesh *mesh = ecs_get(w, e, ShapeMesh);
+        ecs_entity_t id = mesh ? box_mesh_cache_component(cache, mesh->mesh) : 0;
+        if (!box_course_host(id) || (id == ecs_id(Box) && ecs_has(w, e, Bevel))) {
+            continue;
+        }
+
+        const box_shape_t *shape = box_mesh_cache_shape(cache, id);
+        const Courses *courses = it->event == EcsOnRemove ? NULL : box_shape_courses(w, e, shape);
+        if (!courses && !box_mesh_cache_get(cache, mesh->mesh)->colors) {
+            continue;
+        }
+
+        const void *value = ecs_get_id(w, e, id);
+        if (value && (it->event != EcsOnRemove ||
+                      ecs_search_relation(w, it->other_table, 0, id, EcsIsA, EcsSelf | EcsUp, NULL,
+                                          NULL, NULL) != -1)) {
+            box_shape_resolved_t resolved;
+            box_shape_resolve_value(shape, (box_shape_value_t){value, courses, e}, &resolved);
+            box_shape_write(w, it->stage, shape, e, &resolved);
+        }
+    }
+done:
+    return;
+}
 
 /** Resolve an entity with a host shape and a Bevel: the bevel mesh, or the plain host mesh
  * when the Bevel rounds no edge of the host so that the entity shares the batches of plain
@@ -808,7 +890,7 @@ void BoxGeometryImport(
     box_geometry_star_init(world);
     box_geometry_architecture_init(world);
     box_geometry_roof_init(world);
-    primitive_import(world);
+    box_primitive_import(world);
     ecs_observer(world, {
         .query.terms = {{ .id = ecs_id(Courses) }},
         .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,

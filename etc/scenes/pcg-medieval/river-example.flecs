@@ -4,25 +4,41 @@ using box.view
 using box.geometry
 using box.terrain
 using box.world
-$ { Scene: {}; box.light.AmbientLight: {sky: {190, 205, 225}, ground: {155, 135, 105}, intensity: 1} }
+$ {
+  Scene: {}
+  box.light.AmbientLight: {sky: {190, 205, 225}, ground: {155, 135, 105}, intensity: 1}
+}
+
 window { box.surface.Surface: {width: 960, height: 600} }
 shaders { opaque { MeshShader: {} }; water { MeshShader: {water: true} } }
 sun { Rotation: {-0.7, 0.4, 0}; box.light.DirectionalLight: {intensity: 2.5} }
-camera { Position: {0, 13, 16}; Rotation: {-0.68, 0, 0}; box.camera.Camera: {ortho: true, ortho_height: 13} }
+camera {
+  Position: {0, 13, 16}
+  Rotation: {-0.68, 0, 0}
+  box.camera.Camera: {ortho: true, ortho_height: 13}
+}
+
 view { View: {camera: camera, clear: {enabled: true, color: {225, 232, 222, 255}}} }
 flat { box.texture.nodes.Constant: {value: {0, 0, 0, 0}} }
-ground { Position: {}; Rgb: {145, 159, 101}; box.terrain.Terrain: {height: flat, extent: 8, extent_z: 5,
-  tile_size: 4, levels: 1, resolution: 65, lod_distance: 40, min_height: -2, max_height: 2, budget: 32} }
+ground {
+  Position: {}
+  Rgb: {145, 159, 101}
+  box.terrain.Terrain: {height: flat, extent: 8, extent_z: 5,
+    tile_size: 4, levels: 1, resolution: 65, lod_distance: 40, min_height: -2, max_height: 2,
+    budget: 32} }
 river {
   Position: {}; Rgb: {255, 255, 255}; PbrMaterial: {roughness: 0.12}
-  Water: {shallow_color: {107, 204, 182}, deep_color: {20, 79, 107}, depth: 1.36, visibility: 1.12, refraction: 0.017, foam_width: 0.025}
+  Water: {shallow_color: {107, 204, 182}, deep_color: {20, 79, 107}, depth: 1.36, visibility: 1.12,
+    refraction: 0.017, foam_width: 0.025}
   WaterWaves: {waves: [{direction: {0.4, 1}, wavelength: 1.8, amplitude: 0.018, steepness: 0.18}]}
   WaterCaustics: {strength: 0.32, scale: 0.38, speed: 0.32, depth: 0.78}
 }
 
 template Channel : pcg.Span {
-  TerrainModifier: {op: ModifierFlatten, target: TargetPath, limit: LimitCut, width: max_width, core_fraction: 0.12,
-    falloff: max_width * 0.44, strength: 1, edge_noise: {amplitude: width * 0.026, scale: 0.62, seed: 1}}
+  TerrainModifier: {op: ModifierFlatten, target: TargetPath, limit: LimitCut, width: max_width,
+    core_fraction: 0.12,
+    falloff: max_width * 0.44, strength: 1,
+    edge_noise: {amplitude: width * 0.026, scale: 0.62, seed: 1}}
   TerrainWater: {material: river, target: TargetFixed, height: -0.025, width: width}
 }
 

@@ -709,11 +709,9 @@ done:
  * OreRocketConfig.launch_shake at the play time t, and stands straight otherwise. The clamps of the
  * pad are tilted by OreRocketConfig.clamp_tilt in flight and stand at 0 on the pad.
  *
- * Through the ignition and the ascent a FlameBurst and a SmokeBurst play at the bottom of the
- * rocket on the first frame and every OreRocketConfig.launch_fx_interval seconds of the flight
- * after.
- *
- * The clamps are only tilted when the pad or whether the rocket flies changes.
+ * During ignition and ascent, play FlameBurst and SmokeBurst below the rocket on the first frame
+ * and every OreRocketConfig.launch_fx_interval seconds thereafter. Update the clamps when the pad
+ * or flight state changes.
  *
  * @param it Iterator over the rocket model with its Rotation, with OreRocketState, OreRocketKit,
  * OreClock and OreRocketConfig, while playing; its context is the ore_rocket_clamped_t

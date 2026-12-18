@@ -1,0 +1,1144 @@
+using flecs.script
+using flecs.script.math
+using box.std
+using box.world
+using box.transform
+using box.camera
+using box.atmosphere
+using box.view
+using box.geometry
+using box.material
+using box.layout
+using box.text
+using box.input
+using box.picking
+using box.ui
+using box.types
+
+box { ui { theme { Theme: box.widgets.LightTheme } } }
+
+struct EditItem(path: string, kind: entity, value: string, position: string, rotation: string,
+  curve: string, sections: string, name: string)
+struct EditSnapshot(path: string, items: EditItem[])
+struct PlacementKinds(types: entity[])
+struct PlacementTool(kind: entity, value: string, mounted_value: string, spline: bool, facade: bool,
+  sockets: bool, needs_host: bool, roof_kind: entity, terrain: bool, snap: bool, single: bool)
+struct Placement(tool: entity, parent: entity, kind: entity, value: string, point: vec3,
+  socket: entity)
+struct Workbench(tool: entity, selected: entity, preview: entity, page: entity, point: i32,
+  insert: bool, hidden: bool, walking: bool)
+struct EditHistory(undo: EditSnapshot[], redo: EditSnapshot[])
+struct EditClipboard(snapshot: EditSnapshot, parent: entity)
+struct OrbitBookmark(position: Position, rotation: Rotation, fov: f32)
+struct Handle(axis: i32, point: i32)
+
+ground { village {} }
+editor {
+  EditClipboard: {}
+  OrbitBookmark: {}
+  EditHistory: {}
+  Workbench: {point: -1}
+  Placement: {}
+  PlacementKinds: {}
+}
+
+fn edit_type(e: entity) -> entity {
+  mut result: entity = 0
+
+  if e != 0 && reflect.alive(e) {
+    for k in editor[PlacementKinds].types {
+      if e.has(k) {
+        result = k
+      }
+    }
+  }
+
+  result
+}
+
+fn edit_owner(hit: entity) -> entity {
+  mut e: entity = hit != 0 && reflect.alive(hit) ? hit : 0
+
+  while e != 0 && e != ground.village && edit_type(e) == 0 {
+    e = e.parent()
+  }
+
+  e != 0 && e != ground.village && reflect.within(e, ground.village) ? e : 0
+}
+
+fn edit_select(e: entity) {
+  mut state = editor[Workbench]
+
+  if state.selected != e || state.point != -1 || state.insert {
+    state.selected = e
+    state.point = -1
+    state.insert = false
+    editor[Workbench] = state
+  }
+}
+
+fn edit_save(e: entity) -> EditItem {
+  const t = edit_type(e)
+  const root = e.parent() == ground.village
+  const item: EditItem = {path: e.path(), name: e.name(), kind: t, value: reflect.get(e, t, ""),
+    position: root && e.has(Position) ? reflect.get(e, Position, "") : "",
+    rotation: root && e.has(Rotation) ? reflect.get(e, Rotation, "") : "",
+    curve: e.has(Path3D) ? reflect.get(e, Path3D, "") : "",
+    sections: e.has(PathPoints) ? reflect.get(e, PathPoints, "") : ""}
+  item
+}
+
+fn edit_objects() -> entity[] {
+  mut objects: entity[] = []
+
+  for e in shell.commands.core.ls(ground.village) {
+    if edit_type(e) != 0 && e != editor[Workbench].preview { objects.push(e) }
+  }
+
+  objects
+}
+
+fn generated_bay(e: entity) -> bool {
+  e.has(Window) && e[Window].slot != "" && e[Window].slot == e.name() && e.parent().has(Gable)
+}
+
+fn edit_subject(e: entity) -> entity {
+  e.has(RoadDoor) ? e[RoadDoor].host : generated_bay(e) ? e.parent() : e
+}
+
+fn save_bay(e: entity, fields: i32) {
+  if fields != 0 && generated_bay(e) {
+    const house = e.parent()
+    const window = e[Window]
+    mut list = house[Gable].windows
+    mut slot: i32 = -1
+
+    for j in 0..list.count() { if list[j].slot == window.slot { slot = j } }
+
+    if slot < 0 { list.push({slot: window.slot, fields: fields, settings: window}) }
+    else { list[slot].fields = list[slot].fields | fields; list[slot].settings = window }
+    house[Gable].windows = list
+  }
+}
+
+fn edit_snapshot(path: string) -> EditSnapshot {
+  const root: entity = 0
+  const e = root.lookup(path)
+  mut saved: EditSnapshot = {path: path}
+  mut objects: entity[] = []
+
+  if e == ground.village {
+    objects = edit_objects()
+  } else if e != 0 && e != editor[Workbench].preview {
+    objects.push(e)
+  }
+
+  for object in objects {
+    saved.items.push(edit_save(object))
+
+    for child in shell.commands.core.ls(object) {
+      if child != editor[Workbench].preview && edit_type(child) != 0 && !generated_bay(child) {
+        saved.items.push(edit_save(child))
+      }
+    }
+  }
+
+  saved
+}
+
+fn edit_begin(path: string) {
+  mut history = editor[EditHistory].undo
+  history.push(edit_snapshot(path))
+
+  if history.count() > 100 {
+    history.remove(0)
+  }
+
+  editor[EditHistory] = {undo: history}
+}
+
+fn edit_clear() {
+  edit_select(0)
+
+  for e in edit_objects() { shell.commands.core.rm(e) }
+}
+
+fn edit_restore(s: EditSnapshot) {
+  const root: entity = 0
+  const current = root.lookup(s.path)
+
+  if current == ground.village && s.items.count() == 0 {
+    edit_clear()
+  } else if s.items.count() == 0 && current != 0 {
+    edit_select(0)
+    shell.commands.core.rm(current)
+  }
+
+  for item in s.items {
+    mut e = root.lookup(item.path)
+
+    if e == 0 {
+      e = shell.commands.core.new(item.path)
+    }
+
+    const placed = e.parent() == ground.village
+
+    if item.position != "" { shell.commands.core.set(e, Position, item.position) }
+    else if placed && e.has(Position) { shell.commands.core.rm(e, Position) }
+
+    if item.rotation != "" { shell.commands.core.set(e, Rotation, item.rotation) }
+    else if placed && e.has(Rotation) { shell.commands.core.rm(e, Rotation) }
+
+    if item.curve != "" { shell.commands.core.set(e, Path3D, item.curve) }
+
+    if item.sections != "" { shell.commands.core.set(e, PathPoints, item.sections) }
+    else if placed && e.has(PathPoints) { shell.commands.core.rm(e, PathPoints) }
+    const previous = edit_type(e)
+
+    if previous != 0 && previous != item.kind { shell.commands.core.rm(e, previous) }
+    shell.commands.core.set(e, item.kind, item.value)
+  }
+
+  edit_select(current == ground.village ? 0 : root.lookup(s.path))
+}
+
+fn edit_history(back: bool) {
+  mut src = back ? editor[EditHistory].undo : editor[EditHistory].redo
+  mut dst = back ? editor[EditHistory].redo : editor[EditHistory].undo
+
+  if src.count() > 0 {
+    const last = src.last()
+    dst.push(edit_snapshot(last.path))
+    src.remove(src.count() - 1)
+    edit_restore(last)
+    editor[EditHistory] = {undo: back ? src : dst, redo: back ? dst : src}
+  }
+}
+
+fn edit_yaw(e: entity) -> f32 {
+  e.has(Rotation) ? e[Rotation].y : 0
+}
+
+fn edit_point(e: entity, i: i32) -> vec3 {
+  const line = e[Path3D]
+  i > 0 && i <= line.segments.count() ? line.segments[i - 1].end : line.start
+}
+
+fn edit_sections(e: entity) -> PathPoint[] {
+  mut points: PathPoint[] = e.has(PathPoints) ? e[PathPoints].points : []
+  const count = e[Path3D].segments.count() + 1
+
+  while points.count() < count { points.push({}) }
+  points
+}
+
+fn edit_path(e: entity, i: i32, p: vec3, op: i32) {
+  mut line = e[Path3D]
+  mut points = edit_sections(e)
+  const n = line.segments.count() + 1
+
+  if op == 1 {
+    const interpolant: PathSegmentKind = line.quadratic_ends ? CatmullRom : PathCentripetal
+    mut parts: PathSegment3D[] = []
+    mut widths: PathPoint[] = []
+
+    for j in 0..n {
+      if j > 0 {
+        parts.push(line.segments[j - 1])
+      }
+
+      widths.push(points[j])
+
+      if j == i {
+        parts.push({kind: i < n - 1 ? line.segments[i].kind : interpolant, end: p})
+        widths.push({})
+      }
+    }
+
+    line.segments = parts
+    points = widths
+    editor[Workbench].point = i + 1
+  } else if op == 2 && n > 2 && i >= 0 && i < n {
+    if i == 0 { line.start = line.segments[0].end }
+    line.segments.remove(max(0, i - 1))
+    points.remove(i)
+
+    if n <= 3 { line.closed = false }
+    editor[Workbench].point = min(i, n - 2)
+  } else if op == 0 && i >= 0 && i < n {
+    if i == 0 { line.start = p } else { line.segments[i - 1].end = p }
+  }
+
+  if !e.has(PathPoints) { shell.commands.core.add(e, PathPoints) }
+  e[PathPoints].points = points
+  e[Path3D] = line
+}
+
+fn window_at_grade(window: Window, y: f32, g: Gable) -> bool {
+  clamp(y, 0, g.height - 0.45) <= window.tall / 2 + g.grade + 0.11
+}
+
+fn window_door(window: Window) -> EntryDoor {
+  {side: window.side, u: window.u, wide: max(0.76, window.wide), auto: window.auto,
+    style: window.style, inset: window.inset, id: window.id}
+}
+
+fn edit_on_host(e: entity, p: vec3) {
+  const host = e.parent()
+
+  if host.has(Rampart) && e.has(Lantern) {
+    const pose = box.transform.world(host)
+    const yaw = edit_yaw(host)
+    const dx = p.x - pose.position.x
+    const dz = p.z - pose.position.z
+    const local: vec3 = {dx*cos(yaw) - dz*sin(yaw), p.y - pose.position.y,
+      dx*sin(yaw) + dz*cos(yaw)}
+    const station = path_closest(host, local)
+    const frame = pcg.section(host, station)
+    mut lamp = e[Lantern]
+    lamp.u = station / max(0.001, path_length(host))
+    lamp.side = (local.x-frame.position.x)*sin(frame.yaw) +
+      (local.z-frame.position.z)*cos(frame.yaw) >= 0 ? 0 : 1
+    lamp.y = clamp(local.y - frame.position.y, 0.08, frame.height)
+    e[Lantern] = lamp
+  } else if host.has(Gable) {
+    const g = host[Gable]
+    const pos = host[Position]
+    const a = edit_yaw(host)
+    const x = (cos(a) * (p.x - pos.x) - sin(a) * (p.z - pos.z)) * 2 / g.width
+    const z = (sin(a) * (p.x - pos.x) + cos(a) * (p.z - pos.z)) * 2 / g.depth
+    const side: i32 = abs(z) > abs(x) ? (z > 0 ? 0 : 2) : (x > 0 ? 1 : 3)
+    const t = side == 0 ? x : side == 1 ? -z : side == 2 ? -x : z
+    const u: f32 = g.round ? (atan2(x, z) / (2 * PI) + 1) % 1 : clamp((t + 1) * 0.5, 0.05, 0.95)
+
+    if e.has(Lantern) || e.has(Ivy) {
+      const y: f32 = clamp(p.y - pos.y, 0.15, g.height - 0.2)
+
+      if e.has(Lantern) {
+        mut mount = e[Lantern]
+
+        if mount.side != side || mount.u != u || mount.y != y {
+          mount.side = side; mount.u = u; mount.y = y
+          e[Lantern] = mount
+        }
+      } else {
+        mut mount = e[Ivy]
+
+        if mount.side != side || mount.u != u || mount.y != y {
+          mount.side = side; mount.u = u; mount.y = y
+          e[Ivy] = mount
+        }
+      }
+    } else if e.has(EntryDoor) {
+      mut req = e[EntryDoor]
+      req.side = side
+      req.u = u
+      req.story = max(0, floor((p.y - pos.y) / 2.35))
+      e[EntryDoor] = req
+    } else if e.has(Window) {
+      mut req = e[Window]
+      req.side = side
+      req.u = u
+      req.y = clamp(p.y - pos.y, 0,
+        g.height + (req.bay && !g.open && !g.round && g.form == RoofGable && side % 2 == 1 ?
+          g.rise : 0) - 0.45)
+
+      if window_at_grade(req, req.y, g) {
+        const door = window_door(req)
+        shell.commands.core.rm(e, Window)
+        shell.commands.core.add(e, EntryDoor)
+        e[EntryDoor] = door
+      } else {
+        e[Window] = req
+      }
+    } else if e.has(Dormer) {
+      e[Dormer].x = clamp(x, -0.85, 0.85)
+      e[Dormer].z = clamp(z, -0.85, 0.85)
+    } else if e.has(Chimney) {
+      e[Chimney].u = clamp((x + 1) / 2, 0, 1)
+      e[Chimney].across = clamp(z, -1, 1)
+    }
+  }
+}
+
+struct SpeciesOption(asset: entity)
+
+tools {
+  species {
+    for k in 0..4 {
+      for plant in planting_assets(k) {
+        "{plant.name()}" { Action: {}; SpeciesOption: {plant} }
+      }
+    }
+  }
+
+  select { Action: {description: "Select"} }
+  house {
+    Action: {description: "House"}
+    const building: Gable = {footprint: pcg.rect(4.25, 3.65), width: 4.25, depth: 3.65,
+      height: 2.86, rise: 1.32, finish: brick, bays: true}
+    PlacementTool: {kind: Gable, value: "{building}", terrain: true, snap: true, single: true}
+  }
+
+  tower {
+    Action: {description: "Tower"}
+    const building: Gable = {footprint: pcg.rect(3.05, 3.05), width: 3.05, depth: 3.05,
+      height: 4.37, rise: 2.47, tower: true, round: true, masonry: true, form: RoofHip,
+      finish: brick, bays: true}
+    PlacementTool: {kind: Gable, value: "{building}", terrain: true, snap: true, single: true}
+  }
+
+  path {
+    Action: {description: "Path"}
+    PlacementTool: {kind: Road, spline: true, value: "\{width: 1.25}"}
+  }
+
+  wall {
+    Action: {description: "Wall"}
+    PlacementTool: {kind: Rampart, spline: true, value: "\{width: 0.44}"}
+  }
+
+  fence {
+    Action: {description: "Fence"}
+    PlacementTool: {kind: Fence, spline: true, value: "\{width: 0.25}"}
+  }
+
+  river {
+    Action: {description: "River"}
+    PlacementTool: {kind: River, spline: true, value: "\{width: 3.05}"}
+  }
+
+  hill { Action: {description: "Hill"}; PlacementTool: {kind: Terrace} }
+  door {
+    Action: {description: "Door"}
+    PlacementTool: {kind: EntryDoor, facade: true, sockets: true, needs_host: true,
+      value: "\{inset: 0.12}"}
+  }
+
+  window {
+    Action: {description: "Window"}
+    PlacementTool: {kind: Window, facade: true, needs_host: true, roof_kind: Dormer}
+  }
+
+  chimney {
+    Action: {description: "Chimney"}
+    PlacementTool: {kind: Chimney, facade: true, needs_host: true}
+  }
+
+  lantern {
+    Action: {description: "Lantern"}
+    PlacementTool: {kind: Lantern, facade: true, mounted_value: "\{mounted: true}"}
+  }
+
+  ivy {
+    Action: {description: "Ivy"}
+    PlacementTool: {kind: Ivy, facade: true, mounted_value: "\{mounted: true}"}
+  }
+
+  forest { Action: {description: "Forest"}; PlacementTool: {kind: PlantingPlot, terrain: true} }
+  vegetation {
+    Action: {description: "Vegetation"}
+    PlacementTool: {kind: PlantingPlot, terrain: true,
+      value: "\{kind: Vegetation, width: 7, depth: 5.5, falloff: 1.35}"}
+  }
+
+  farm {
+    Action: {description: "Farm"}
+    PlacementTool: {kind: PlantingPlot, terrain: true,
+      value: "\{kind: Farm, width: 7, depth: 5, oval: false, falloff: 0.65}"}
+  }
+
+  flowers {
+    Action: {description: "Flowers"}
+    PlacementTool: {kind: PlantingPlot, terrain: true,
+      value: "\{kind: Flowers, width: 4.6, depth: 3.4, falloff: 0.75}"}
+  }
+
+  subtract {
+    Action: {description: "Subtract"}
+    PlacementTool: {kind: SubtractPlot, terrain: true, single: true}
+  }
+
+  erase { Action: {description: "Erase"} }
+  copy { Action: {}; Binding: {key: C, ctrl: true}; mac { Binding: {key: C, meta: true} } }
+  paste { Action: {}; Binding: {key: V, ctrl: true}; mac { Binding: {key: V, meta: true} } }
+  ortho { Action: {description: "Ortho"} }
+  perspective { Action: {description: "Persp."} }
+  focus { Action: {description: "Tilt shift"} }
+  hour { Action: {} }
+  season { Action: {} }
+  terrainSize { Action: {} }
+  environment { Action: {description: "World"} }
+  curveKind { Action: {} }
+  wallFinish { Action: {} }
+  palette { Action: {} }
+  bayWidth { Action: {} }
+  bayHeight { Action: {} }
+  baySpacing { Action: {} }
+  bayInset { Action: {} }
+  bayStyle { Action: {} }
+  paving { Action: {} }
+  undo {
+    Action: {description: "Undo"}
+    Binding: {key: Z, ctrl: true}
+    mac { Binding: {key: Z, meta: true} }
+  }
+
+  redo {
+    Action: {description: "Redo"}
+    alternate { Binding: {key: Y, ctrl: true} }
+    Binding: {key: Z, ctrl: true, shift: true}
+    mac { Binding: {key: Z, meta: true, shift: true} }
+  }
+
+  clear { Action: {description: "Clear"} }
+  reset { Action: {description: "Reset"} }
+  prev { Action: {description: "Prev"} }
+  next { Action: {description: "Next"} }
+  footprint { Action: {} }
+  material { Action: {} }
+  decorations { Action: {} }
+  props { Action: {} }
+  planters { Action: {} }
+  shutters { Action: {} }
+  roof { Action: {description: "Roof"} }
+  shape { Action: {description: "Shape"} }
+  gallery { Action: {description: "Gallery"} }
+  bays { Action: {description: "Bays"} }
+  flare { Action: {description: "Flare"} }
+  close { Action: {description: "Close"} }
+  insert { Action: {description: "Insert"} }
+  remove { Action: {description: "Remove"} }
+  move { Action: {description: "Move"} }
+  turn { Action: {description: "Rotate"} }
+  scale { Action: {description: "Scale"} }
+  delete { Action: {description: "Delete"}; Binding: {key: Delete} }
+  width { Action: {description: "Width"} }
+  depth { Action: {description: "Depth"} }
+  height { Action: {description: "Height"} }
+  elevation { Action: {description: "Elevation"} }
+  pitch { Action: {description: "Pitch"} }
+  sag { Action: {description: "Sag"} }
+  rotate { Action: {description: "Rotate"} }
+  pointWidth { Action: {description: "Pointwidth"} }
+  defaultWidth { Action: {description: "Defaultwidth"} }
+  resetWidths { Action: {description: "Resetwidths"} }
+  pointDepth { Action: {description: "Pointdepth"} }
+  inset { Action: {description: "Inset"} }
+  doorAuto { Action: {description: "Doorauto"} }
+  doorRound { Action: {description: "Doorround"} }
+  doorPointed { Action: {description: "Doorpointed"} }
+  doorFlat { Action: {description: "Doorflat"} }
+  pointHeight { Action: {description: "Pointheight"} }
+  defaultHeight { Action: {description: "Defaultheight"} }
+  flatten { Action: {description: "Flatten"} }
+  chooseKnot { Action: {description: "Chooseknot"} }
+  rotateLeft { Action: {description: "Rotateleft"}; Binding: {key: Q} }
+  rotateRight { Action: {description: "Rotateright"}; Binding: {key: E} }
+  paint { Action: {description: "Paint"}; Binding: {key: MouseLeft} }
+  orbit { Action: {description: "Orbit"}; Binding: {key: MouseRight} }
+  pan { Action: {description: "Pan"}; Binding: {key: MouseMiddle} }
+  shift { Action: {description: "Shift"}; Binding: {key: ShiftLeft} }
+  cancel { Action: {description: "Cancel"}; Binding: {key: Escape} }
+  removeKey { Action: {description: "Removekey"}; Binding: {key: Backspace} }
+  hide { Action: {description: "Hide"}; Binding: {key: H} }
+  project { Action: {description: "Project"}; Binding: {key: O} }
+  walk { Action: {description: "Walk"}; Binding: {key: G} }
+  forward { Action: {description: "Forward"}; Binding: {key: W} }
+  back { Action: {description: "Back"}; Binding: {key: S} }
+  left { Action: {description: "Left"}; Binding: {key: A} }
+  right { Action: {description: "Right"}; Binding: {key: D} }
+  density { Action: {} }
+  rowSpacing { Action: {} }
+  falloff { Action: {} }
+  mix { Action: {} }
+  reseed { Action: {} }
+}
+
+fn edit_resize(e: entity, w: f32, d: f32) {
+  mut g = e[Gable]
+  g.width = max(0.8, w)
+  g.depth = g.round || g.tower ? g.width : max(0.8, d)
+  g.footprint = pcg.rect(g.width, g.depth)
+  e[Gable] = g
+}
+
+fn is_plot(e: entity) -> bool {
+  e.has(PlantingPlot) || e.has(SubtractPlot)
+}
+
+struct PlotSize(width: f32, depth: f32, oval: bool)
+
+fn plot_size(e: entity) -> PlotSize {
+  mut size: PlotSize = {}
+
+  if e.has(PlantingPlot) {
+    const plot = e[PlantingPlot]
+    size = {plot.width, plot.depth, plot.oval}
+  } else {
+    const plot = e[SubtractPlot]
+    size = {plot.width, plot.depth, plot.oval}
+  }
+
+  size
+}
+
+fn edit_margin(e: entity) -> f32 {
+  const kind = edit_type(e)
+  mut band = reflect.get(e, kind, "width").to_number()
+
+  if e.has(PathPoints) { for section in e[PathPoints].points { band = max(band, section.width) } }
+  band / 2 + (kind == Fence || kind == Rampart ? 0.12 : 0)
+}
+
+fn edit_board_point(e: entity, p: vec3) -> vec3 {
+  const board = ground[box.terrain.Terrain]
+  const margin = edit_margin(e)
+  const x = max(0, board.extent - margin)
+  const z = max(0, board.extent_z - margin)
+  {clamp(p.x, -x, x), p.y, clamp(p.z, -z, z)}
+}
+
+fn edit_footprint(e: entity) -> vec4 {
+  const a = edit_yaw(e)
+  mut w: f32 = 0
+  mut d: f32 = 0
+  mut oval = false
+  mut bounds: vec4 = {}
+
+  if e.has(Path3D) {
+    bounds = path_bounds_xz(e[Path3D], a)
+    const margin = edit_margin(e)
+    bounds = {bounds.x-margin, bounds.y-margin, bounds.z+margin, bounds.w+margin}
+  } else {
+    if e.has(Gable) {
+      const g = e[Gable]
+      oval = g.round
+      w = g.width / 2 + 0.33
+      d = g.depth / 2 + 0.33
+    } else if e.has(Terrace) {
+      oval = true
+      w = terrace_bounds(e[Terrace].radius, e[Terrace].height)
+      d = w
+    } else if e.has(Tree) {
+      oval = true
+      w = e[Tree].canopy / 2
+      d = w
+    } else if e.has(FlowerBed) {
+      oval = true
+      w = e[FlowerBed].radius
+      d = w
+    }
+
+    const cw = abs(cos(a)) * w
+    const sw = abs(sin(a)) * w
+    const cd = abs(cos(a)) * d
+    const sd = abs(sin(a)) * d
+    const x = oval ? sqrt(cw*cw + sd*sd) : cw + sd
+    const z = oval ? sqrt(cd*cd + sw*sw) : cd + sw
+    bounds = {-x, -z, x, z}
+  }
+
+  bounds
+}
+
+fn edit_motion(e: entity, axis: i32, dx: f32, dz: f32) -> vec3 {
+  const board = ground[box.terrain.Terrain]
+  const b = edit_footprint(e)
+  const pos: Position = e.has(Position) ? e[Position] : {}
+  const x = clamp(dx, min(0, -board.extent - b.x - pos.x), max(0, board.extent - b.z - pos.x))
+  const z = clamp(dz, min(0, -board.extent_z - b.y - pos.z), max(0, board.extent_z - b.w - pos.z))
+  const ratio = min(abs(dx) > 0.00001 ? x / dx : 1, abs(dz) > 0.00001 ? z / dz : 1)
+  axis == 0 ? {x, 0, z} : {dx * ratio, 0, dz * ratio}
+}
+
+fn edit_constrain(e: entity) {
+  if e != 0 && reflect.alive(e) && e.parent() == ground.village {
+    const board = ground[box.terrain.Terrain]
+    const b = edit_footprint(e)
+    const origin: Position = e.has(Position) ? e[Position] : {}
+    const x = b.z - b.x > board.extent * 2 ? origin.x : clamp(origin.x, -board.extent -
+      b.x, board.extent - b.z)
+    const z = b.w - b.y > board.extent_z * 2 ? origin.z : clamp(origin.z, -board.extent_z -
+      b.y, board.extent_z - b.w)
+
+    if abs(x-origin.x) + abs(z-origin.z) > 0.0001 {
+      if !e.has(Position) { shell.commands.core.add(e, Position) }
+      e[Position] = {x, origin.y, z}
+    }
+  }
+}
+
+fn occupied_width() -> f32 {
+  const board = ground[box.terrain.Terrain]
+  const ratio = board.extent / max(0.1, board.extent_z)
+  mut extent: f32 = 6
+
+  for item in edit_objects() {
+    const p: Position = item.has(Position) ? item[Position] : {}
+    const b = edit_footprint(item)
+    extent = max(extent, max(max(abs(p.x+b.x), abs(p.x+b.z)),
+      max(abs(p.z+b.y), abs(p.z+b.w)) * ratio))
+  }
+
+  ceil(2 * extent)
+}
+
+fn placement_target(tool: entity, hit: entity, surface: vec3, ground_point: vec3,
+  on_board: bool) -> Placement {
+  const spec = tool[PlacementTool]
+  mut target: Placement = {tool: tool, kind: spec.kind, value: spec.value, point: ground_point}
+
+  if on_board && !spec.needs_host { target.parent = ground.village }
+
+  if on_board && spec.kind == Gable {
+    mut base = hit
+
+    while base != 0 && !base.has(Gable) { base = base.parent() }
+
+    if base != 0 {
+      target.point = {surface.x, base[Position].y + base[Gable].height, surface.z}
+    }
+  }
+
+  if spec.facade && on_board {
+    mut host = edit_owner(hit)
+
+    while host != 0 && !host.has(Gable) && !host.has(Rampart) { host = host.parent() }
+
+    if host != 0 && host.has(Rampart) && spec.kind == Lantern {
+      target.parent = host
+      target.point = surface
+      target.value = spec.mounted_value
+    }
+
+    if host != 0 && host.has(Gable) {
+      target.parent = host
+      target.point = surface
+
+      if spec.roof_kind != 0 && (hit.has(Roof) || surface.y > host[Position].y +
+        host[Gable].height) {
+        target.kind = spec.roof_kind
+      } else if spec.kind == Window {
+        const window: Window = {}
+
+        if window_at_grade(window, surface.y - host[Position].y, host[Gable]) {
+          target.kind = EntryDoor
+          target.value = "{window_door(window)}"
+        }
+      }
+
+      if spec.mounted_value != "" { target.value = spec.mounted_value }
+    }
+  }
+
+  if spec.sockets && target.parent == 0 && hit != 0 {
+    mut distance: f32 = 1000000
+
+    for row in shell.commands.core.query("PlacementSocket") {
+      const socket = row.entity[PlacementSocket]
+
+      if socket.accepts == spec.kind && !socket.occupied {
+        const pose = box.transform.world(row.entity)
+        const basis = pose.basis.v
+        const dx = surface.x - pose.position.x
+        const dz = surface.z - pose.position.z
+        const y = surface.y - pose.position.y
+        const x = dx*basis[0] + dz*basis[2]
+        const z = dx*basis[6] + dz*basis[8]
+        const d = x*x + z*z
+
+        if d < distance && abs(x) <= socket.width / 2 + 0.1 && abs(z) <= socket.depth / 2 +
+          0.18 && y >= -0.18 && y <= socket.height + 0.18 {
+          target.parent = socket.owner
+          target.kind = socket.kind
+          target.value = socket.value
+          target.socket = row.entity
+          distance = d
+        }
+      }
+    }
+  }
+
+  target
+}
+
+fn edit_turn(e: entity, angle: f32) {
+  if !e.has(Rotation) { shell.commands.core.add(e, Rotation) }
+  e[Rotation].y = angle
+}
+
+fn edit_remove(e: entity) {
+  if !e.has(RoadDoor) {
+    edit_begin(e.path())
+    const i = editor[Workbench].point
+
+    if i >= 0 && e.has(Path3D) {
+      edit_path(e, i, edit_point(e, i), 2)
+    } else {
+      edit_select(0)
+      shell.commands.core.rm(e)
+    }
+  }
+}
+
+fn edit_erase(hit: entity, owner: entity) {
+  mut e = hit
+
+  while e != 0 && e != owner && !e.has(GateSocket) { e = e.parent() }
+
+  if e != 0 && e.has(GateSocket) {
+    const socket = e[PlacementSocket]
+    edit_begin(socket.owner.path())
+    reflect.set(socket.owner, socket.write_type, socket.member, socket.write_value)
+  } else {
+    edit_select(owner)
+    edit_remove(owner)
+  }
+}
+
+fn edit_nearest(p: vec3) -> entity {
+  const types: entity[] = [Terrace, Road, River, Fence, Rampart]
+  mut best: entity = 0
+  mut range: f32 = 0.24
+
+  for t in types {
+    const near = pcg.nearest(t, p, range)
+
+    if near.entity != 0 {
+      best = near.entity
+      range = max(0, near.distance)
+    }
+  }
+
+  if best == 0 { best = pcg.nearest(SubtractPlot, p, 0).entity }
+
+  if best == 0 { best = pcg.nearest(PlantingPlot, p, 0).entity }
+  best
+}
+
+fn edit_local(e: entity, p: vec3) -> vec3 {
+  const o = box.transform.world(e).position
+  const a = edit_yaw(e)
+  {cos(a) * (p.x - o.x) - sin(a) * (p.z - o.z), p.y - o.y,
+    sin(a) * (p.x - o.x) + cos(a) * (p.z - o.z)}
+}
+
+fn edit_insert(e: entity, p: vec3) {
+  const station = path_closest(e, edit_local(e, p))
+  const at = path_point(e, station)
+  mut index: i32 = 0
+  const spans = e[Path3D].segments.count() + (e[Path3D].closed ? 1 : 0)
+
+  while index + 1 < spans && station > path_anchor(e, index + 1) { index += 1 }
+  edit_begin(e.path())
+  edit_path(e, index, at, 1)
+  editor[Workbench].insert = false
+}
+
+fn edit_road_door(e: entity, settings: CrossingDoorSettings) {
+  const crossing = e[RoadDoor]
+  mut overrides = crossing.host[Gable].doors
+  const road = crossing.other.name()
+  mut found = false
+
+  for i in 0..overrides.count() {
+    if overrides[i].road == road && overrides[i].index == crossing.index {
+      overrides[i].settings = settings
+      found = true
+    }
+  }
+
+  if !found { overrides.push({road: road, index: crossing.index, settings: settings}) }
+  const host = crossing.host
+  host[Gable].doors = overrides
+}
+
+fn selected_door_settings(e: entity) -> CrossingDoorSettings {
+  const crossing = e[RoadDoor]
+  crossing_door_settings(crossing.host[Gable].doors, crossing.other, crossing.index)
+}
+
+fn board_near() -> f32 {
+  const board = ground[box.terrain.Terrain]
+  camera[Camera].ortho ? min(0.1,
+    55 - sqrt(board.extent * board.extent + board.extent_z * board.extent_z)) : 0.1
+}
+
+fn adjust(action: entity, value: f32, start: bool) {
+  const e = editor[Workbench].selected
+  const t = edit_type(e)
+  const i = editor[Workbench].point
+
+  if action == tools.hour {
+    sun[TimeOfDay].hour = value
+  } else if action == tools.terrainSize {
+    mut terrain = ground[box.terrain.Terrain]
+    const ratio = terrain.extent_z / max(0.1, terrain.extent)
+    const size = max(value, occupied_width())
+    terrain.extent = size / 2
+    terrain.extent_z = terrain.extent * ratio
+    ground[box.terrain.Terrain] = terrain
+    camera[Camera].near_ = board_near()
+    plinth[Box].x = size
+    plinth[Box].z = terrain.extent_z * 2
+    ground.village[box.terrain.Rectangle].size = {size, terrain.extent_z * 2}
+    edge_bounds[box.terrain.Rectangle].size = {size - 0.4, terrain.extent_z * 2 - 0.4}
+    bank_bounds[box.terrain.Rectangle].size = {size - 0.2, terrain.extent_z * 2 - 0.2}
+    meadow_tufts[box.terrain.Rectangle].size = {size - 0.8, terrain.extent_z * 2 - 0.9}
+  } else if action == tools.season {
+    worldSettings[WorldSettings].season = value
+    sun[TimeOfDay].day_of_year = 1 + round(value * 364)
+    const spring: box.types.rgb = {151, 182, 81}
+    const summer: box.types.rgb = {83, 135, 66}
+    const autumn: box.types.rgb = {217, 127, 54}
+    const winter: box.types.rgb = {163, 160, 135}
+    const quarter = value * 4
+    const leaf = quarter < 1 ? mix(winter, spring, quarter) : quarter < 2 ?
+      mix(spring, summer, quarter-1) :
+      quarter < 3 ? mix(summer, autumn, quarter-2) : mix(autumn, winter, quarter-3)
+    const trees: entity[] = [canopy0, canopy1, canopy2, canopy3]
+
+    for j in 0..4 {
+      const tone = shade(leaf, 0.84 + j * 0.085)
+      const tree = trees[j]
+      tree[Finish].wall = tone
+      tree[Finish].accent = mix(tone, spring, 0.23)
+    }
+
+    field[box.grass.Grass].base_color = shade(leaf, 0.75)
+    field[box.grass.Grass].tip_color = mix(leaf, spring, 0.4)
+  } else if e != 0 && t != 0 {
+    if start { edit_begin(edit_subject(e).path()) }
+
+    if t == RoadDoor {
+      mut door: CrossingDoorSettings = selected_door_settings(e)
+
+      if action == tools.width { door.width = value }
+
+      if action == tools.inset { door.inset = value }
+      edit_road_door(e, door)
+    } else if action == tools.width {
+      if t == Gable { edit_resize(e, value, e[Gable].depth) }
+      else if t == Tree { e[Tree].canopy = value }
+      else if t == Terrace || t == FlowerBed { reflect.set(e, t, "radius", "{value}") }
+      else if t == Window || t == Dormer || t == EntryDoor { reflect.set(e, t, "wide", "{value}") }
+      else { reflect.set(e, t, "width", "{value}") }
+    } else if action == tools.depth {
+      if t == River { e[River].depth = value }
+      else if is_plot(e) { reflect.set(e, t, "depth", "{value}") }
+      else { edit_resize(e, e[Gable].width, value) }
+    } else if action == tools.height {
+      if t == Tree { e[Tree].trunk = value }
+      else if t == Window { e[Window].tall = value }
+      else { reflect.set(e, t, "height", "{value}") }
+    } else if action == tools.elevation {
+      if t == Window { e[Window].y = value }
+      else if t == EntryDoor { e[EntryDoor].story = round(value) }
+      else { e[Position].y = value }
+    } else if action == tools.density { e[PlantingPlot].density = value }
+    else if action == tools.falloff { e[PlantingPlot].falloff = value }
+    else if action == tools.rowSpacing { e[PlantingPlot].row_spacing = value }
+    else if action == tools.bayWidth { e[Gable].bay_width = value }
+    else if action == tools.bayHeight { e[Gable].bay_height = value }
+    else if action == tools.baySpacing { e[Gable].bay_spacing = value }
+    else if action == tools.bayInset { e[Gable].bay_inset = value }
+    else if action == tools.sag { e[Gable].sag = value }
+    else if action == tools.pitch { e[Gable].rise = value }
+    else if action == tools.inset { reflect.set(e, t, "inset", "{value}") }
+    else if action == tools.rotate { edit_turn(e, value * PI / 180) }
+    else if i >= 0 && action == tools.pointDepth {
+      mut p = edit_point(e, i)
+      p.y = e[River].depth - value
+      edit_path(e, i, p, 0)
+    } else if e.has(Path3D) && (action == tools.pointWidth || action == tools.pointHeight) {
+      mut v = edit_sections(e)
+
+      if !e.has(PathPoints) { shell.commands.core.add(e, PathPoints) }
+
+      if i >= 0 && i < v.count() {
+        if action == tools.pointWidth { v[i].width = value }
+
+        if action == tools.pointHeight { v[i].height = value }
+      }
+
+      e[PathPoints].points = v
+    }
+
+    if t == Window {
+      save_bay(e,
+        action == tools.width ? 1 : action == tools.height ? 2 : action == tools.inset ? 4 :
+          action == tools.elevation ? 16 : 0)
+    }
+  }
+}
+
+fn edit_target(e: entity, tool: entity) -> entity {
+  mut target = e
+
+  if tool == tools.turn || tool == tools.scale {
+    while target != 0 && target.parent() != ground.village { target = target.parent() }
+  }
+
+  target
+}
+
+fn edit_button(action: entity) {
+  const e = editor[Workbench].selected
+  const t = edit_type(e)
+  const i = editor[Workbench].point
+
+  if action == tools.cancel || action == tools.erase {
+    edit_select(0)
+    editor[Workbench].tool = action == tools.erase ? tools.erase : tools.select
+  } else if action == tools.select || action == tools.move || action == tools.turn ||
+    action == tools.scale {
+    edit_select(edit_target(e, action))
+    editor[Workbench].tool = action
+  } else if action == tools.footprint || action == tools.roof || action == tools.material ||
+    action == tools.decorations {
+    editor[Workbench].page = action
+  } else if action == tools.copy && t != 0 && t != RoadDoor {
+    editor[EditClipboard] = {snapshot: edit_snapshot(e.path()), parent: e.parent()}
+  } else if action == tools.paste {
+    const clip = editor[EditClipboard]
+
+    if clip.snapshot.items.count() > 0 && reflect.alive(clip.parent) {
+      const name = reflect.unique_name(clip.parent, "placed")
+      const path = "{clip.parent.path()}.{name}"
+      mut duplicate: EditSnapshot = {path: path}
+
+      for saved in clip.snapshot.items {
+        mut item = saved
+        item.path = saved.path == clip.snapshot.path ? path : "{path}.{saved.name}"
+        duplicate.items.push(item)
+      }
+
+      edit_begin(path)
+      edit_restore(duplicate)
+      const pasted = editor[Workbench].selected
+
+      if pasted.parent() == ground.village {
+        if !pasted.has(Position) { shell.commands.core.add(pasted, Position) }
+        pasted[Position].x += 0.5
+        pasted[Position].z += 0.5
+        edit_constrain(pasted)
+      }
+    }
+  } else if action == tools.clear {
+    if edit_objects().count() > 0 {
+      edit_begin(ground.village.path())
+      edit_clear()
+    }
+  } else if action == tools.undo || action == tools.redo {
+    edit_history(action == tools.undo)
+  } else if action == tools.hide {
+    editor[Workbench].hidden = !editor[Workbench].hidden
+  } else if action == tools.environment {
+    worldSettings[WorldSettings].show = !worldSettings[WorldSettings].show
+  } else if action == tools.focus {
+    worldSettings[WorldSettings].dof = !worldSettings[WorldSettings].dof
+  } else if action == tools.walk || action == tools.ortho || action == tools.perspective ||
+    action == tools.project {
+    const walking = editor[Workbench].walking
+
+    if action == tools.walk && !walking {
+      editor[OrbitBookmark] = {camera[Position], camera[Rotation], camera[Camera].fov}
+      const r = camera[Rotation]
+      const pos = camera[Position]
+      const dist = pos.y / max(0.01, -sin(r.x))
+      camera[Position] = {pos.x - dist * sin(r.y) * cos(r.x), 1.65,
+        pos.z - dist * cos(r.y) * cos(r.x)}
+      camera[Rotation] = {-0.06, r.y, 0}
+      camera[Camera].fov = 65
+      camera[Camera].ortho = false
+      editor[Workbench].walking = true
+    } else {
+      if walking {
+        camera[Position] = editor[OrbitBookmark].position
+        camera[Rotation] = editor[OrbitBookmark].rotation
+        camera[Camera].fov = editor[OrbitBookmark].fov
+      }
+
+      camera[Camera].ortho = action == tools.ortho || action == tools.walk ||
+        (action == tools.project && !camera[Camera].ortho)
+      editor[Workbench].walking = false
+    }
+
+    camera[Camera].near_ = board_near()
+  } else if action == tools.insert {
+    editor[Workbench].tool = tools.select
+    editor[Workbench].insert = !editor[Workbench].insert
+  } else if t != 0 {
+    if action == tools.remove || action == tools.delete || action == tools.removeKey {
+      edit_remove(e)
+    } else {
+      edit_begin(edit_subject(e).path())
+
+      if action == tools.rotateLeft || action == tools.rotateRight {
+        edit_turn(e, edit_yaw(e) + (action == tools.rotateLeft ? -1 : 1) * PI / 36)
+      } else if action == tools.close {
+        e[Path3D].closed = !e[Path3D].closed
+      } else if action == tools.defaultWidth || action == tools.defaultHeight {
+        adjust(action == tools.defaultWidth ? tools.pointWidth : tools.pointHeight, 0, false)
+      } else if (action == tools.resetWidths || action == tools.flatten) && e.has(PathPoints) {
+        mut v = e[PathPoints].points
+
+        for j in 0..v.count() {
+          if action == tools.resetWidths { v[j].width = 0 } else { v[j].height = 0 }
+        }
+
+        e[PathPoints].points = v
+      } else if t == EntryDoor || t == Window {
+        const auto = action == tools.doorAuto
+        const style: ArchStyle = action == tools.doorFlat ? ArchFlat :
+          action == tools.doorPointed ? ArchPointed : ArchRound
+
+        if t == Window { e[Window].auto = auto; e[Window].style = style; save_bay(e, 8) }
+        else { e[EntryDoor].auto = auto; e[EntryDoor].style = style }
+      } else if t == PlantingPlot || t == SubtractPlot {
+        if action.has(SpeciesOption) {
+          const plant = action[SpeciesOption].asset
+          mut list: entity[] = []
+          const excluded = t == SubtractPlot ? e[SubtractPlot].keep : e[PlantingPlot].excluded
+
+          for item in excluded { if item != plant { list.push(item) } }
+
+          if !excluded.contains(plant) { list.push(plant) }
+
+          if t == SubtractPlot { e[SubtractPlot].keep = list } else { e[PlantingPlot].excluded =
+            list }
+        }
+
+        if action == tools.reseed { e[PlantingPlot].seed += 1 }
+
+        if action == tools.mix {
+          const plot = e[PlantingPlot]
+          e[PlantingPlot].mix = (planting_mix(plot.mix, plot.seed) + 1) % 3
+        }
+      } else if t == Gable {
+        mut g = e[Gable]
+
+        if action == tools.shape {
+          g.round = !g.round
+
+          if g.round { g.depth = g.width; g.footprint = pcg.rect(g.width, g.width);
+            g.form = RoofHip }
+        }
+
+        if action == tools.flare { g.flare = !g.flare }
+
+        if action == tools.gallery { g.gallery = !g.gallery }
+
+        if action == tools.bays { g.bays = !g.bays }
+
+        if action == tools.props { g.props = !g.props }
+
+        if action == tools.planters { g.planters = !g.planters }
+
+        if action == tools.shutters { g.shutters = !g.shutters }
+        e[Gable] = g
+      }
+    }
+  }
+}

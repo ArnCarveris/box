@@ -40,10 +40,9 @@ static Rotation ore_euler_yxz(
     return result;
 }
 
-/** Walk the critters: the cycle advances by dt * walked speed * OreGait.step while one walks
- * (its velocity is 0 while it attacks), its body bobs |sin(anim)| * bob, 0 while it attacks, and
- * it waddles sin(anim / 2) * OreCritterConfig.critter_waddle about z. OreCritterMove turns it to
- * its heading.
+/** Advance the gait by dt * speed * OreGait.step. The body bobs by abs(sin(anim)) * bob and rolls
+ * by sin(anim / 2) * OreCritterConfig.critter_waddle about z. Attacks stop movement and bobbing.
+ * OreCritterMove sets the heading.
  *
  * @param it Iterator over the critters with their gait, while playing, with OreCritterConfig
  */
@@ -161,10 +160,9 @@ static void ore_corpse_cull(
     *last = best;
 }
 
-/** Age the corpses: one lies OreCritterConfig.corpse_time seconds of play, then sinks at
- * OreCritterConfig.corpse_sink units a second and is deleted below its OreCorpse.depth. Above
- * OreCritterConfig.corpse_cap corpses the oldest are deleted, so a corpse laid this frame takes
- * the place of the oldest the next; below the cap this costs nothing.
+/** Leave corpses for OreCritterConfig.corpse_time seconds of play, sink them at
+ * OreCritterConfig.corpse_sink units per second and delete them below OreCorpse.depth. Cull the
+ * oldest above OreCritterConfig.corpse_cap on the next frame.
  *
  * @param it Iterator over the corpses with their positions, while playing
  */

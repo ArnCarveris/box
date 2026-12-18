@@ -57,6 +57,7 @@ DrawSlot* box_draws_slot_of(
  * @param e The entity
  * @param own The DrawRange of the entity, owned or inherited, NULL for none
  * @param out Receives the range of an instance with a card
+ * @param key Receives the range settings used by the batch
  * @return out for an instance with a card, else own
  */
 const DrawRange* box_draws_card_range(
@@ -73,6 +74,7 @@ const DrawRange* box_draws_card_range(
  * @param impostor The entity with the Impostor, 0 for none
  * @param own The DrawRange of the shape, owned or inherited, NULL for none
  * @param out Receives the range when the impostor has cards
+ * @param key Receives the range settings used by the batch
  * @return out when the impostor has cards, else own
  */
 const DrawRange* box_draws_impostor_range(
@@ -107,11 +109,21 @@ bool box_draws_placed_card(
     box_draw_material_t *material,
     uint32_t *material_id);
 
+/** Track a source of the cached appearance of a placed part.
+ *
+ * @param world The world
+ * @param d Draw extraction state
+ * @param e Entity to inspect
+ */
 void box_draws_placed_source(
     const ecs_world_t *world,
     box_render_draws_t *d,
     ecs_entity_t e);
 
+/** Invalidate cached placements when a tracked source changes.
+ *
+ * @param it System or observer iterator
+ */
 void BoxDrawsPlacedOnChange(
     ecs_iter_t *it);
 
@@ -191,6 +203,7 @@ void box_draws_cards_update(
  * @param card The prefab of the cards, 0 to remove the cards of the impostor
  * @param distance Distance beyond which the cards draw, which the instances end at
  * @param fade Half width of the crossfade around the distance
+ * @param height Orthographic view height for the impostor transition
  */
 void box_draws_impostor(
     ecs_world_t *world,

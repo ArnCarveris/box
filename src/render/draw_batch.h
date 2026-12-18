@@ -11,6 +11,11 @@
 #include "shadows.h"
 #include "packet_material.h"
 
+/** Check whether a batch has moving instances.
+ *
+ * @param b Draw batch
+ * @return Whether the batch moves
+ */
 bool box_draws_moving(
     const box_draw_batch_t *b);
 
@@ -433,6 +438,12 @@ int32_t box_draws_lod_levels(
 
 #define BOX_LOD_BATCH_MIN (16)
 
+/** Accumulate the triangle workload of dense variants by shape type.
+ *
+ * @param d Draw extraction state
+ * @param cache Mesh cache
+ * @param b Draw batch
+ */
 void box_draws_lod_collect(
     box_render_draws_t *d,
     const box_mesh_cache_t *cache,
@@ -470,11 +481,9 @@ void box_draws_meshes_release(
     box_render_draws_t *d,
     box_mesh_cache_t *cache);
 
-/** Make the record of a batch bind the binding of its textures, foam, wrap, TextureBlend and
- * TextureLayers: the one the batch holds while they stay the same, else the one of the packet
- * with them, created on first use. Sets texture_blend and texture_layers of the record, and
- * sends the binding when the backend does not have it or its TextureBlend or layers changed. A
- * record that binds nothing binds none.
+/** Reuse or create the binding for the textures, foam, wrap, TextureBlend and TextureLayers. Update
+ * texture_blend and texture_layers and send new or changed bindings to the backend. Leave the
+ * record unbound if it uses none.
  *
  * @param p The packet
  * @param d The state

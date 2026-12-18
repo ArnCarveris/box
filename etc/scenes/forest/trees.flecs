@@ -10,15 +10,17 @@ using assets
 
 // The trees of the forest: beech, oak, birch, spruce and fir templates and dead snags, each with
 // a seed prop that varies its shape. stands.flecs places them.
-//
-// A tree is a preset of the tree generator (trees/presets.flecs), two MeshGraph shapes, its
-// bark and its foliage, in the barks of bark.flecs and the leaf prefabs of leaves.flecs, which
-// recolor the canopies by the season and thin them by a VertexReveal. Trees of a species share
-// a few seeds and grow at a few ages, scaled to their height and slenderness, so they share
-// their meshes and draw instanced. The Tree sets the WindSway of both shapes, a hierarchy from
-// the pivots of the graph, as stiff as the sway of the species in wind.flecs. Nothing picks,
-// collides with or queries the trees, so they stay out of the spatial index (spatial.Ignore on
-// the root).
+
+// A tree is a preset of the tree generator (trees/presets.flecs), two MeshGraph shapes, its bark
+// and its foliage, in the barks of bark.flecs and the leaf prefabs of leaves.flecs, which recolor
+// the canopies by the season and thin them by a VertexReveal.
+
+// Trees of a species share a few seeds and grow at a few ages, scaled to their height and
+// slenderness, so they share their meshes and draw instanced.
+
+// The Tree sets the WindSway of both shapes, a hierarchy from the pivots of the graph, as stiff as
+// the sway of the species in wind.flecs. Nothing picks, collides with or queries the trees, so they
+// stay out of the spatial index (spatial.Ignore on the root).
 state {
   // A tree, on its root entity
   struct ForestTree(species: i32, height: f32, seed: i32, detail: i32)
@@ -52,7 +54,8 @@ state {
 
   // The age a tree of a species and height grows at
   fn forest_tree_age(species: f64, height: f64) -> f64 {
-    const n = clamp(round(log(max(height, 0.5) / forest_preset_height(species)) / log(FOREST_AGE_STEP)), 0, 10)
+    const n = clamp(round(log(max(height,
+      0.5) / forest_preset_height(species)) / log(FOREST_AGE_STEP)), 0, 10)
     pow(FOREST_AGE_STEP, n)
   }
 
@@ -97,13 +100,13 @@ state {
   fn forest_trunk_x(v: f64, f: f64) -> f64 {
     v < 0.5 ? 0.15 * sin(f * PI) : (
       v < 1.5 ? 0.25 * sin(f * 2 * PI) * f : (
-      v < 2.5 ? 0.5 * f * f : 0.22 * sin(f * 3 * PI) * f))
+        v < 2.5 ? 0.5 * f * f : 0.22 * sin(f * 3 * PI) * f))
   }
 
   fn forest_trunk_z(v: f64, f: f64) -> f64 {
     v < 0.5 ? 0 : (
       v < 1.5 ? 0.1 * sin(f * PI) : (
-      v < 2.5 ? 0 - 0.1 * sin(f * PI) : 0.25 * sin(f * 1.5 * PI) * f))
+        v < 2.5 ? 0 - 0.1 * sin(f * PI) : 0.25 * sin(f * 1.5 * PI) * f))
   }
 
   // (x, y, z) turned as Rotation {p, w, 0} turns it (Ry * Rx): pitch p about X, then yaw w
@@ -164,9 +167,12 @@ assets {
     Path3D: {
       start: {0, 0, 0},
       segments: [
-        {kind: CatmullRom, end: {forest_trunk_x(variant, 0.25), TRUNK_LEN * 0.25, forest_trunk_z(variant, 0.25)}},
-        {kind: CatmullRom, end: {forest_trunk_x(variant, 0.5), TRUNK_LEN * 0.5, forest_trunk_z(variant, 0.5)}},
-        {kind: CatmullRom, end: {forest_trunk_x(variant, 0.75), TRUNK_LEN * 0.75, forest_trunk_z(variant, 0.75)}},
+        {kind: CatmullRom,
+          end: {forest_trunk_x(variant, 0.25), TRUNK_LEN * 0.25, forest_trunk_z(variant, 0.25)}},
+        {kind: CatmullRom,
+          end: {forest_trunk_x(variant, 0.5), TRUNK_LEN * 0.5, forest_trunk_z(variant, 0.5)}},
+        {kind: CatmullRom,
+          end: {forest_trunk_x(variant, 0.75), TRUNK_LEN * 0.75, forest_trunk_z(variant, 0.75)}},
         {kind: CatmullRom, end: {forest_trunk_x(variant, 1), TRUNK_LEN, forest_trunk_z(variant, 1)}}
       ]
     }
@@ -190,13 +196,17 @@ assets {
     const rings: i32 = detail == DETAIL_FULL ? 16 : 6
 
     if variant == 0 {
-      Sweep: {path: forest_trunk_path_0, profile: ForestRoundProfile, scale: {TRUNK_RADIUS, TRUNK_RADIUS}, taper: taper, segments: seg, rings: rings}
+      Sweep: {path: forest_trunk_path_0, profile: ForestRoundProfile,
+        scale: {TRUNK_RADIUS, TRUNK_RADIUS}, taper: taper, segments: seg, rings: rings}
     } else if variant == 1 {
-      Sweep: {path: forest_trunk_path_1, profile: ForestRoundProfile, scale: {TRUNK_RADIUS, TRUNK_RADIUS}, taper: taper, segments: seg, rings: rings}
+      Sweep: {path: forest_trunk_path_1, profile: ForestRoundProfile,
+        scale: {TRUNK_RADIUS, TRUNK_RADIUS}, taper: taper, segments: seg, rings: rings}
     } else if variant == 2 {
-      Sweep: {path: forest_trunk_path_2, profile: ForestRoundProfile, scale: {TRUNK_RADIUS, TRUNK_RADIUS}, taper: taper, segments: seg, rings: rings}
+      Sweep: {path: forest_trunk_path_2, profile: ForestRoundProfile,
+        scale: {TRUNK_RADIUS, TRUNK_RADIUS}, taper: taper, segments: seg, rings: rings}
     } else {
-      Sweep: {path: forest_trunk_path_3, profile: ForestRoundProfile, scale: {TRUNK_RADIUS, TRUNK_RADIUS}, taper: taper, segments: seg, rings: rings}
+      Sweep: {path: forest_trunk_path_3, profile: ForestRoundProfile,
+        scale: {TRUNK_RADIUS, TRUNK_RADIUS}, taper: taper, segments: seg, rings: rings}
     }
 
     if species == SPECIES_BEECH {
@@ -214,10 +224,12 @@ assets {
     }
   }
 
-  // A living tree of a species, height meters tall, its trunk slender times as thick as usual:
-  // the preset of the species from seed % FOREST_SEEDS at the closest age, scaled to height
-  // (and across by slender), in the forest bark and the leaves of the species, every other seed
-  // of a broadleaf in the leaves that turn later. The species templates derive from it
+  // A living tree of a species, height meters tall, its trunk slender times as thick as usual: the
+  // preset of the species from seed % FOREST_SEEDS at the closest age, scaled to height (and across
+  // by slender), in the forest bark and the leaves of the species,
+
+  // every other seed of a broadleaf in the leaves that turn later. The species templates derive
+  // from it
   template ForestGrown {
     prop species: i32 = 0
     prop seed: i32 = 1
@@ -227,6 +239,7 @@ assets {
 
     ForestTree: {species: species, height: height, seed: seed, detail: detail}
     box.spatial.Ignore
+
     if detail != DETAIL_FULL {
       NoShadow
     }
@@ -242,27 +255,43 @@ assets {
     const conifer_stiff = forest_tree_stiffness(hr, SWAY_CONIFER_BEND, SWAY_CONIFER_HEIGHT)
 
     if species == SPECIES_BEECH {
-      TreeBeech tree(seed: ts, age: age, bark_material: ForestTreeBarkBeech, leaf_material: late ? ForestLeafBeechB : ForestLeafBeech, stiffness: broad_stiff, flutter: SWAY_LEAF_FLUTTER, flutter_frequency: SWAY_LEAF_FREQUENCY, sway_branch: SWAY_BROADLEAF_BRANCH, branch_frequency: SWAY_BROADLEAF_BRANCH_FREQUENCY) {
+      TreeBeech tree(seed: ts, age: age, bark_material: ForestTreeBarkBeech,
+        leaf_material: late ? ForestLeafBeechB : ForestLeafBeech, stiffness: broad_stiff,
+        flutter: SWAY_LEAF_FLUTTER, flutter_frequency: SWAY_LEAF_FREQUENCY,
+        sway_branch: SWAY_BROADLEAF_BRANCH, branch_frequency: SWAY_BROADLEAF_BRANCH_FREQUENCY) {
         Position: {0, 0 - TRUNK_SINK, 0}
         Scale: {kx, k, kx}
       }
     } else if species == SPECIES_OAK {
-      TreeOak tree(seed: ts, age: age, bark_material: ForestTreeBarkOak, leaf_material: late ? ForestLeafOakB : ForestLeafOak, stiffness: broad_stiff, flutter: SWAY_LEAF_FLUTTER, flutter_frequency: SWAY_LEAF_FREQUENCY, sway_branch: SWAY_BROADLEAF_BRANCH, branch_frequency: SWAY_BROADLEAF_BRANCH_FREQUENCY) {
+      TreeOak tree(seed: ts, age: age, bark_material: ForestTreeBarkOak,
+        leaf_material: late ? ForestLeafOakB : ForestLeafOak, stiffness: broad_stiff,
+        flutter: SWAY_LEAF_FLUTTER, flutter_frequency: SWAY_LEAF_FREQUENCY,
+        sway_branch: SWAY_BROADLEAF_BRANCH, branch_frequency: SWAY_BROADLEAF_BRANCH_FREQUENCY) {
         Position: {0, 0 - TRUNK_SINK, 0}
         Scale: {kx, k, kx}
       }
     } else if species == SPECIES_BIRCH {
-      TreeBirch tree(seed: ts, age: age, bark_material: ForestTreeBarkBirch, leaf_material: late ? ForestLeafBirchB : ForestLeafBirch, stiffness: forest_tree_stiffness(hr, SWAY_BIRCH_BEND, SWAY_BIRCH_HEIGHT), flutter: SWAY_LEAF_FLUTTER, flutter_frequency: SWAY_LEAF_FREQUENCY, sway_branch: SWAY_BIRCH_BRANCH, branch_frequency: SWAY_BIRCH_BRANCH_FREQUENCY) {
+      TreeBirch tree(seed: ts, age: age, bark_material: ForestTreeBarkBirch,
+        leaf_material: late ? ForestLeafBirchB : ForestLeafBirch,
+        stiffness: forest_tree_stiffness(hr, SWAY_BIRCH_BEND, SWAY_BIRCH_HEIGHT),
+        flutter: SWAY_LEAF_FLUTTER, flutter_frequency: SWAY_LEAF_FREQUENCY,
+        sway_branch: SWAY_BIRCH_BRANCH, branch_frequency: SWAY_BIRCH_BRANCH_FREQUENCY) {
         Position: {0, 0 - TRUNK_SINK, 0}
         Scale: {kx, k, kx}
       }
     } else if species == SPECIES_SPRUCE {
-      TreeSpruce tree(seed: ts, age: age, bark_material: ForestTreeBarkSpruce, leaf_material: ForestNeedleSpruce, stiffness: conifer_stiff, flutter: SWAY_NEEDLE_FLUTTER, flutter_frequency: SWAY_NEEDLE_FREQUENCY, sway_branch: SWAY_CONIFER_BRANCH, branch_frequency: SWAY_CONIFER_BRANCH_FREQUENCY) {
+      TreeSpruce tree(seed: ts, age: age, bark_material: ForestTreeBarkSpruce,
+        leaf_material: ForestNeedleSpruce, stiffness: conifer_stiff, flutter: SWAY_NEEDLE_FLUTTER,
+        flutter_frequency: SWAY_NEEDLE_FREQUENCY, sway_branch: SWAY_CONIFER_BRANCH,
+        branch_frequency: SWAY_CONIFER_BRANCH_FREQUENCY) {
         Position: {0, 0 - TRUNK_SINK, 0}
         Scale: {kx, k, kx}
       }
     } else {
-      TreeFir tree(seed: ts, age: age, bark_material: ForestTreeBarkFir, leaf_material: ForestNeedleFir, stiffness: conifer_stiff, flutter: SWAY_NEEDLE_FLUTTER, flutter_frequency: SWAY_NEEDLE_FREQUENCY, sway_branch: SWAY_CONIFER_BRANCH, branch_frequency: SWAY_CONIFER_BRANCH_FREQUENCY) {
+      TreeFir tree(seed: ts, age: age, bark_material: ForestTreeBarkFir,
+        leaf_material: ForestNeedleFir, stiffness: conifer_stiff, flutter: SWAY_NEEDLE_FLUTTER,
+        flutter_frequency: SWAY_NEEDLE_FREQUENCY, sway_branch: SWAY_CONIFER_BRANCH,
+        branch_frequency: SWAY_CONIFER_BRANCH_FREQUENCY) {
         Position: {0, 0 - TRUNK_SINK, 0}
         Scale: {kx, k, kx}
       }
@@ -311,6 +340,7 @@ assets {
 
     ForestTree: {species: SPECIES_SNAG, height: height, seed: seed, detail: detail}
     box.spatial.Ignore
+
     if detail != DETAIL_FULL {
       NoShadow
     }
@@ -319,7 +349,8 @@ assets {
     const lr = forest_fallen_radius(seed)
 
     // The broken top, closed
-    top_curve { nodes.Stem: {position: {0, height - 0.04, 0}, length: 0.05, segments: 1, radius: rt, taper: 0.15} }
+    top_curve { nodes.Stem: {position: {0, height - 0.04, 0}, length: 0.05, segments: 1, radius: rt,
+      taper: 0.15} }
     top_mesh { nodes.Tube: {curves: top_curve, sides: 10, caps: true} }
 
     log_curve {
@@ -330,18 +361,22 @@ assets {
         }
       }
     }
+
     log_mesh {
       if fallen {
         nodes.Tube: {curves: log_curve, sides: 10, caps: true}
       }
     }
+
     extra {
       if fallen {
         nodes.Merge: {inputs: [top_mesh, log_mesh]}
       }
     }
 
-    TreeSnag tree(seed: seed, age: forest_snag_age(seed), height: height, bend: 0, lean: 0, bark_extra: fallen ? extra : top_mesh, bark_material: ForestTreeBarkDead, leaf_material: ForestTwigDead, stiffness: 1.4, sway_branch: 0) {
+    TreeSnag tree(seed: seed, age: forest_snag_age(seed), height: height, bend: 0, lean: 0,
+      bark_extra: fallen ? extra : top_mesh, bark_material: ForestTreeBarkDead,
+      leaf_material: ForestTwigDead, stiffness: 1.4, sway_branch: 0) {
       Position: {0, 0, 0}
     }
   }

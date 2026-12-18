@@ -758,7 +758,7 @@ details[open]{padding-bottom:1.25rem}
       </article>
       <article class="feature">
         <h3>Smaller edit regions</h3>
-        <p>Box tracks the old and new bounds of <a href="../src/terrain/path_edits.inl">changed path segments</a>. Paint strokes reuse atlas storage. Independent biome rules keep their cached images when a neighboring layer changes.</p>
+        <p>Box tracks the old and new bounds of <a href="../src/terrain/path_edits.c">changed path segments</a>. Paint strokes reuse atlas storage. Independent biome rules keep their cached images when a neighboring layer changes.</p>
       </article>
       <article class="feature">
         <h3>Shared frame budget</h3>
@@ -766,11 +766,11 @@ details[open]{padding-bottom:1.25rem}
       </article>
       <article class="feature">
         <h3>Water and placement</h3>
-        <p>Water shares interior vertices and simplifies level spans. Placement skips <a href="../src/pcg/path_ranges.inl">out-of-range sections</a> and distant shapes. Static instances draw from chunk records, and matching IDs retain their draw slots.</p>
+        <p>Water shares interior vertices and simplifies level spans. Placement skips <a href="../src/pcg/path_items.c">out-of-range sections</a> and distant shapes. Static instances draw from chunk records, and matching IDs retain their draw slots.</p>
       </article>
       <article class="feature">
         <h3>Geometry and shadows</h3>
-        <p>Cutouts track which meshes depend on them. <a href="../src/geometry/mesh_reduce.inl">Mesh reduction</a> preserves borders and paired faces. Each instance can use different detail for the camera and for the light’s shadow map.</p>
+        <p>Cutouts track which meshes depend on them. <a href="../src/geometry/mesh_reduce.c">Mesh reduction</a> preserves borders and paired faces. Each instance can use different detail for the camera and for the light’s shadow map.</p>
       </article>
       <article class="feature">
         <h3>Rendering and first use</h3>

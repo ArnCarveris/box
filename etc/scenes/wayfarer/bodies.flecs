@@ -23,7 +23,8 @@ assets {
 
     swirl { nodes.Noise: {channels: 3, frequency: 1.4, octaves: 2, seed: seed * 16 + 2} }
     warped { nodes.Warp: {offset: swirl, amount_value: 0.9} }
-    height { nodes.Noise: {coords: warped, frequency: 1.6, octaves: 6, gain: 0.52, seed: seed * 16 + 1} }
+    height { nodes.Noise: {coords: warped, frequency: 1.6, octaves: 6, gain: 0.52,
+      seed: seed * 16 + 1} }
     land {
       nodes.Ramp: {input: height, keys: [
         {0.2, {8, 22, 52}}, {0.44, {14, 52, 96}}, {0.5, {36, 104, 138}},
@@ -33,13 +34,17 @@ assets {
         {0.82, {222, 226, 232}}
       ]}
     }
+
     lat { nodes.Split: {input: warped, channel: ChannelG} }
     abs_lat { nodes.Abs: {input: lat} }
-    polar { nodes.Smoothstep: {input: abs_lat, edge0_value: {0.78, 0, 0, 0}, edge1_value: {0.86, 0, 0, 0}} }
+    polar { nodes.Smoothstep: {input: abs_lat, edge0_value: {0.78, 0, 0, 0},
+      edge1_value: {0.86, 0, 0, 0}} }
     capped { nodes.Mix: {a: land, b_value: {0.86, 0.9, 0.95, 1}, factor: polar} }
     stretch { nodes.Transform: {coords: warped, scale: {1, 2.4, 1}} }
-    vapor { nodes.Noise: {coords: stretch, frequency: 3, octaves: 5, gain: 0.6, seed: seed * 16 + 7} }
-    cover { nodes.Smoothstep: {input: vapor, edge0_value: {0.52, 0, 0, 0}, edge1_value: {0.72, 0, 0, 0}} }
+    vapor { nodes.Noise: {coords: stretch, frequency: 3, octaves: 5, gain: 0.6,
+      seed: seed * 16 + 7} }
+    cover { nodes.Smoothstep: {input: vapor, edge0_value: {0.52, 0, 0, 0},
+      edge1_value: {0.72, 0, 0, 0}} }
     out { nodes.Mix: {a: capped, b_value: {0.92, 0.94, 0.97, 1}, factor: cover} }
     Graph: {output: out, width: 512, height: 256, domain: DomainSphere}
   }
@@ -59,7 +64,8 @@ assets {
     phase { nodes.Multiply: {a: band_lat, b_value: {13, 0, 0, 0}} }
     wave { nodes.Sin: {input: phase} }
     stretched { nodes.Transform: {coords: swirled, scale: {1, 5, 1}} }
-    turb { nodes.Noise: {coords: stretched, frequency: 3, octaves: 5, gain: 0.55, seed: seed * 16 + 6} }
+    turb { nodes.Noise: {coords: stretched, frequency: 3, octaves: 5, gain: 0.55,
+      seed: seed * 16 + 6} }
     eddies { nodes.Remap: {input: turb, from_min: 0.3, from_max: 0.7, to_min: -0.35, to_max: 0.35} }
     mixed { nodes.Add: {a: wave, b: eddies} }
     color {
@@ -67,10 +73,12 @@ assets {
         {-1, {hue.r * 0.45, hue.g * 0.38, hue.b * 0.34}},
         {-0.4, {hue.r * 0.72, hue.g * 0.62, hue.b * 0.55}},
         {0.1, {hue.r * 0.95, hue.g * 0.88, hue.b * 0.78}},
-        {0.6, {min(255, hue.r * 1.1 + 20), min(255, hue.g * 1.08 + 22), min(255, hue.b * 1.05 + 26)}},
+        {0.6, {min(255, hue.r * 1.1 + 20), min(255, hue.g * 1.08 + 22),
+          min(255, hue.b * 1.05 + 26)}},
         {1.1, {240, 232, 220}}
       ]}
     }
+
     storm_coords { nodes.Transform: {scale: {1, 2.2, 1}} }
     cells { nodes.Cells: {coords: storm_coords, count: 40, jitter: 0.8, seed: seed * 16 + 4} }
     cd { nodes.Split: {input: cells, channel: ChannelR} }
@@ -90,7 +98,8 @@ assets {
     cells { nodes.Cells: {count: 90, jitter: 1, seed: seed * 16 + 2} }
     cd { nodes.Split: {input: cells, channel: ChannelR} }
     rim { nodes.Smoothstep: {input: cd, edge0_value: {0.22, 0, 0, 0}, edge1_value: {0.3, 0, 0, 0}} }
-    bowl { nodes.Smoothstep: {input: cd, edge0_value: {0.3, 0, 0, 0}, edge1_value: {0.05, 0, 0, 0}} }
+    bowl { nodes.Smoothstep: {input: cd, edge0_value: {0.3, 0, 0, 0},
+      edge1_value: {0.05, 0, 0, 0}} }
     lift { nodes.Multiply: {a: rim, b_value: {0.12, 0, 0, 0}} }
     sink { nodes.Multiply: {a: bowl, b_value: {0.2, 0, 0, 0}} }
     h0 { nodes.Add: {a: base, b: lift} }
@@ -103,6 +112,7 @@ assets {
         {0.85, {min(255, hue.r + 40), min(255, hue.g + 40), min(255, hue.b + 44)}}
       ]}
     }
+
     Graph: {output: out, width: 512, height: 256, domain: DomainSphere}
   }
 
@@ -113,7 +123,8 @@ assets {
     cells { nodes.Cells: {count: 90, jitter: 1, seed: seed * 16 + 2} }
     cd { nodes.Split: {input: cells, channel: ChannelR} }
     rim { nodes.Smoothstep: {input: cd, edge0_value: {0.22, 0, 0, 0}, edge1_value: {0.3, 0, 0, 0}} }
-    bowl { nodes.Smoothstep: {input: cd, edge0_value: {0.3, 0, 0, 0}, edge1_value: {0.05, 0, 0, 0}} }
+    bowl { nodes.Smoothstep: {input: cd, edge0_value: {0.3, 0, 0, 0},
+      edge1_value: {0.05, 0, 0, 0}} }
     lift { nodes.Multiply: {a: rim, b_value: {0.12, 0, 0, 0}} }
     sink { nodes.Multiply: {a: bowl, b_value: {0.2, 0, 0, 0}} }
     h0 { nodes.Add: {a: base, b: lift} }
@@ -131,8 +142,10 @@ assets {
     warped { nodes.Warp: {offset: swirl, amount_value: 0.5} }
     cells { nodes.Cells: {coords: warped, count: 220, jitter: 1, seed: seed * 16 + 3} }
     cd { nodes.Split: {input: cells, channel: ChannelR} }
-    gran { nodes.Remap: {input: cd, from_min: 0, from_max: 0.6, to_min: 1, to_max: 0.25, clamp: true} }
-    churn { nodes.Noise: {coords: warped, frequency: 6, octaves: 4, seed: seed * 16 + 5, evolve: t} }
+    gran { nodes.Remap: {input: cd, from_min: 0, from_max: 0.6, to_min: 1, to_max: 0.25,
+      clamp: true} }
+    churn { nodes.Noise: {coords: warped, frequency: 6, octaves: 4, seed: seed * 16 + 5,
+      evolve: t} }
     heat { nodes.Multiply: {a: gran, b: churn} }
     out {
       nodes.Ramp: {input: heat, keys: [
@@ -142,6 +155,7 @@ assets {
         {0.8, {255, 250, 240}}
       ]}
     }
+
     Graph: {output: out, width: 256, height: 128, domain: DomainSphere, rate: 20}
   }
 
@@ -151,10 +165,12 @@ assets {
     centered { nodes.Subtract: {a: uv, b_value: {0.5, 0.5, 0, 0}} }
     flat { nodes.Multiply: {a: centered, b_value: {1, 1, 0, 0}} }
     r { nodes.Length: {input: flat} }
-    n { nodes.Noise: {coords: uv, frequency: 5, octaves: 4, fractal: NoiseRidged, seed: 9, evolve: t} }
+    n { nodes.Noise: {coords: uv, frequency: 5, octaves: 4, fractal: NoiseRidged, seed: 9,
+      evolve: t} }
     fade { nodes.Smoothstep: {input: r, edge0_value: {0.5, 0, 0, 0}, edge1_value: {0.1, 0, 0, 0}} }
     bright { nodes.Multiply: {a: n, b: fade} }
-    out { nodes.Ramp: {input: bright, keys: [{0, {0, 0, 0}}, {0.4, {30, 90, 160}}, {0.8, {150, 220, 255}}, {1, {255, 255, 255}}]} }
+    out { nodes.Ramp: {input: bright,
+      keys: [{0, {0, 0, 0}}, {0.4, {30, 90, 160}}, {0.8, {150, 220, 255}}, {1, {255, 255, 255}}]} }
     Graph: {output: out, width: 256, height: 256, rate: 24}
   }
 
@@ -196,7 +212,8 @@ assets {
         }
 
         Fresnel: {
-          color: {min(255, hue.r * 0.6 + 90), min(255, hue.g * 0.7 + 90), min(255, hue.b * 0.8 + 100)},
+          color: {min(255, hue.r * 0.6 + 90), min(255, hue.g * 0.7 + 90),
+            min(255, hue.b * 0.8 + 100)},
           strength: style == 2 ? 0.3 : 0.9,
           power: style == 2 ? 4 : 3
         }
@@ -207,7 +224,8 @@ assets {
         ring_far {
           Position: {0, 0, 0}
           Rotation: {0.32, 0, 0}
-          Tube: {segments: 96, smooth: true, length: 0.02, radius: radius * 1.95, thickness: radius * 0.55}
+          Tube: {segments: 96, smooth: true, length: 0.02, radius: radius * 1.95,
+            thickness: radius * 0.55}
           Rgb: {hue.r * 0.7, hue.g * 0.66, hue.b * 0.62}
           PbrMaterial: {roughness: 0.9}
           Opacity: {0.42}
@@ -442,7 +460,8 @@ assets {
         Position: {0, 0, 0}
         Rotation: {0.6 + i * 1.05, i * 0.9, 0}
         AngularVelocity: {0, 0.8 - i * 0.5, 0}
-        Torus: {segments: 48, rings: 6, smooth: true, radius: size * (0.8 + i * 0.16), tube: size * 0.03}
+        Torus: {segments: 48, rings: 6, smooth: true, radius: size * (0.8 + i * 0.16),
+          tube: size * 0.03}
         Rgb: hue
         Emissive: {strength: 1.2, color: hue}
       }

@@ -119,6 +119,7 @@ shaders {
       surfaces: true
     }
   }
+
   glass { MeshShader: {transmission: true, clear_coat: true} }
   water { MeshShader: {water: true} }
   blended { MeshShader: {blend: AlphaBlend, surfaces: true} }

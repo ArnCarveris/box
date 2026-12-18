@@ -164,10 +164,9 @@ ECS_STRUCT(OreLampConfig, {
 /** An emissive part of a building that glows while the building works, the original's
  * WorkLight (the factory's hot plate and work glow, the bulbs of the work lamps).
  *
- * Its level eases toward 1 while the building works (or has power, with power) and toward 0
- * hold seconds after it stops, at OreLampConfig.work_light_rate; a blackout kills it at once. A
- * blinking light (blink above 0) snaps to its level and blinks blink times the work rate a
- * second.
+ * The level rises while working or powered and falls after hold seconds at
+ * OreLampConfig.work_light_rate. A blackout turns it off immediately. A positive blink skips the
+ * fade and sets the blink frequency to blink times the work rate.
  *
  * Its Emissive strength is off + (on - off) * level and its PointLight light * level, the share
  * pulse of it following the stroke of the building's piston.

@@ -5,7 +5,7 @@
 
 #include "mesh_cache.h"
 #include "mesh_gen.h"
-#include "../types/hash.inl"
+#include "../types/hash.h"
 #include <math.h>
 #include <stddef.h>
 
@@ -589,8 +589,76 @@ typedef struct box_bevel_key_t {
     float radii[BOX_BEVEL_EDGES];  /**< Quantized edge radii, zero for a shared radius */
 } box_bevel_key_t;
 
-#include "rounded_lod.inl"
-#include "faceted_lod.inl"
+/** Reduce a rounded edge to an even number of segments.
+ *
+ * @param segments Number of curve segments
+ * @param level Level of detail
+ * @return Segments or zero for a flat edge
+ */
+static int32_t box_rounded_lod_segments(
+    int32_t segments,
+    int32_t level)
+{
+    int32_t result = 0;
+    if (segments > 2 && level && box_shape_lod_even(segments, level - 1) <= 2) {
+        goto done;
+    }
+
+    result = box_shape_lod_even(segments, level);
+done:
+    return result;
+}
+
+/** Compute the projected size threshold of a rounded edge.
+ *
+ * @param key Mesh key
+ * @return Pixel limit for switching detail
+ */
+static float box_rounded_lod_limit(
+    const box_shape_key_t *key)
+{
+    float radius = key->f[3];
+    if (key->i[1] == BOX_BEVEL_PER_EDGE) {
+        const box_bevel_key_t *k = (const box_bevel_key_t*)key;
+        for (int32_t i = 0; i < BOX_BEVEL_EDGES; i ++) {
+            radius = glm_max(radius, k->radii[i]);
+        }
+    }
+
+    int32_t steps = (key->i[0] + 1) / 2;
+    float diameter = sqrtf(key->f[0] * key->f[0] + key->f[1] * key->f[1] + key->f[2] * key->f[2]);
+
+    return steps > 1 && radius > 0 ? 0.5f * diameter * steps / radius : 0;
+}
+
+/** Check whether a round shape uses distance for detail selection.
+ *
+ * @param key Mesh key
+ * @return True for distance selection
+ */
+static bool box_round_distance_lod(
+    const box_shape_key_t *key)
+{
+    return key->i[1] != 0;
+}
+
+/** Compute the projected subdivision threshold of an icosphere.
+ *
+ * @param key Mesh key
+ * @return Pixel limit for the next level
+ */
+static float box_icosphere_lod_limit(
+    const box_shape_key_t *key)
+{
+    float result = 0;
+    if (!key->i[0]) {
+        goto done;
+    }
+
+    result = key->i[1] ? 16.0f : 6.0f * (float)(1 << (key->i[0] - 1));
+done:
+    return result;
+}
 
 /** Key of a box with rounded edges of one radius, as a RoundedBox and a uniform Bevel have.
  *
@@ -1206,7 +1274,67 @@ static void box_gen_mesh3(
     box_mesh_gen_mesh3(mesh, in->value, (int32_t)key->f[0]);
 }
 
-#include "mesh3.inl"
+/** Check whether a Mesh3 provides lower detail geometry.
+ *
+ * @param value Component value
+ * @return Whether the mesh has detail levels
+ */
+static bool box_mesh3_has_lod(
+    const void *value)
+{
+    const Mesh3 *m = value;
+
+    return ecs_vec_count(&m->vertices) >= 4 && ecs_vec_count(&m->indices) >= 12 &&
+        !ecs_vec_count(&m->normals) && !ecs_vec_count(&m->uvs) && !ecs_vec_count(&m->colors) &&
+        !ecs_vec_count(&m->data0) && !ecs_vec_count(&m->data1) &&
+        !ecs_vec_count(&m->data2) && !ecs_vec_count(&m->data3);
+}
+
+/** Copy the owned arrays of a mesh used to generate detail levels.
+ *
+ * @param dst Destination storage
+ * @param src Source data
+ */
+static void box_mesh3_copy(
+    void *dst,
+    const void *src)
+{
+    const Mesh3 *from = src;
+    Mesh3 *to = dst;
+    *to = (Mesh3){
+        .vertices = ecs_vec_copy_t(NULL, &from->vertices, vec3),
+        .indices = ecs_vec_copy_t(NULL, &from->indices, uint32_t)
+    };
+}
+
+/** Release the owned arrays of a cached mesh value.
+ *
+ * @param value Component value
+ */
+static void box_mesh3_fini(
+    void *value)
+{
+    Mesh3 *m = value;
+    ecs_vec_fini_t(NULL, &m->vertices, vec3);
+    ecs_vec_fini_t(NULL, &m->indices, uint32_t);
+}
+
+/** Register mesh generation and ownership callbacks for Mesh3.
+ *
+ * @param world The world
+ */
+static void box_mesh3_register(
+    ecs_world_t *world)
+{
+    box_shape_register(world, &(box_shape_desc_t){
+        .component = ecs_id(Mesh3), .key = box_key_mesh3, .generate = box_gen_mesh3,
+        .lod = true, .lod_pixels = 64.0f
+    });
+    box_shape_t *shape = box_mesh_cache_shape(box_mesh_cache_of(world), ecs_id(Mesh3));
+    shape->has_lod = box_mesh3_has_lod;
+    shape->value_copy = box_mesh3_copy;
+    shape->value_fini = box_mesh3_fini;
+}
 
 /** Register one built-in shape.
  *

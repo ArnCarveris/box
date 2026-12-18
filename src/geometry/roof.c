@@ -47,7 +47,10 @@ typedef struct box_roof_params_t {
     float thickness;                    /**< Thickness across the faces */
     float sag;                          /**< Sag */
     float half_hip;                     /**< Part of a gable a half hip hips */
-    #include "roof_profile.inl"
+    float flare;                /**< Flare of the lower roof profile */
+    int32_t columns;            /**< Subdivisions along an edge */
+    bool concave;               /**< Whether the footprint has a reflex corner */
+    bool level_eaves;           /**< Keep hip roof eaves at one elevation */
 } box_roof_params_t;
 
 /** A Roof resolved into the planes of its faces */
@@ -66,7 +69,10 @@ typedef struct box_roof_t {
     double axis_max;                      /**< Highest projection of the outer corners on axis */
     double sag;                           /**< Sag */
     double rise;                          /**< Vertical distance between underside and top */
-    #include "roof_profile.inl"
+    float flare;                /**< Flare of the lower roof profile */
+    int32_t columns;            /**< Subdivisions along an edge */
+    bool concave;               /**< Whether the footprint has a reflex corner */
+    bool level_eaves;           /**< Keep hip roof eaves at one elevation */
 } box_roof_t;
 
 /** A face of a roof: a convex polygon of indices into the vertices of the roof */
@@ -93,7 +99,10 @@ typedef struct box_roof_key_t {
     float thickness;                      /**< Thickness */
     float sag;                            /**< Sag */
     float half_hip;                       /**< Half hip */
-    #include "roof_profile.inl"
+    float flare;                /**< Flare of the lower roof profile */
+    int32_t columns;            /**< Subdivisions along an edge */
+    bool concave;               /**< Whether the footprint has a reflex corner */
+    bool level_eaves;           /**< Keep hip roof eaves at one elevation */
 } box_roof_key_t;
 
 const char* box_roof_footprint_error(
@@ -595,7 +604,61 @@ static void box_roof_faces(
     }
 }
 
-#include "roof_grid.inl"
+/** Sample a shared roof edge in a consistent direction.
+ *
+ * @param a Start of the edge
+ * @param b End of the edge
+ * @param i Sample index
+ * @param steps Number of subdivisions
+ * @param out Receives the interpolated point
+ */
+static void box_roof_edge_point(
+    const double a[2],
+    const double b[2],
+    int32_t i,
+    int32_t steps,
+    double out[2])
+{
+    if (!i || i == steps) {
+        const double *corner = i ? b : a;
+        out[0] = corner[0];
+        out[1] = corner[1];
+        goto done;
+    }
+
+    bool forward = a[0] < b[0] || (a[0] == b[0] && a[1] < b[1]);
+    const double *s = forward ? a : b, *e = forward ? b : a;
+    double t = (double)(forward ? i : steps - i) / steps;
+    out[0] = s[0] + (e[0] - s[0]) * t;
+    out[1] = s[1] + (e[1] - s[1]) * t;
+done:
+    return;
+}
+
+/** Check whether the first corner can anchor a triangle fan.
+ *
+ * @param faces Faces of the roof
+ * @param face Roof face to test
+ * @return True for a nondegenerate fan
+ */
+static bool box_roof_corner_fan(
+    const box_roof_faces_t *faces,
+    const box_roof_face_t *face)
+{
+    bool result = false;
+    const double *c = faces->v[face->v[0]];
+    for (int32_t i = 1; i + 1 < face->count; i ++) {
+        const double *a = faces->v[face->v[i]], *b = faces->v[face->v[i + 1]];
+        double area = (a[0] - c[0]) * (b[1] - c[1]) - (b[0] - c[0]) * (a[1] - c[1]);
+        if (area <= 1e-9) {
+            goto done;
+        }
+    }
+
+    result = true;
+done:
+    return result;
+}
 
 /** Get a point of the grid of a triangle of a face: corners c, a, b, with the points on the edge
  * from a to b at the same place as on the face next to it.
@@ -889,7 +952,38 @@ done:
     return;
 }
 
-#include "roof_extra.inl"
+/** Construct the faces of a concave roof.
+ *
+ * @param r Roof geometry
+ * @param faces Faces of the roof
+ */
+static void box_roof_concave_faces(
+    const box_roof_t *r,
+    box_roof_faces_t *faces)
+{
+    vec4 v[BOX_ROOF_CORNERS];
+    ecs_vec_t triangles;
+    ecs_vec_init_t(NULL, &triangles, int, 0);
+    for (int i = 0; i < r->count; i++) {
+        v[i][0] = faces->v[i][0] = r->outer[i][0];
+        v[i][1] = faces->v[i][1] = r->outer[i][1];
+        v[i][2] = 0;
+        v[i][3] = (i + 1) % r->count;
+    }
+
+    faces->vertex_count = r->count;
+    if (box_triangulate(v, r->count, r->count, &triangles)) {
+        const int *ix = ecs_vec_first(&triangles);
+        for (int i = 0; i < ecs_vec_count(&triangles); i += 3) {
+            box_roof_face_t *face = &faces->faces[faces->count++];
+            *face = (box_roof_face_t){
+                .count = 3, .v = { ix[i], ix[i + 1], ix[i + 2] }, .plane = ix[i]
+            };
+        }
+    }
+
+    ecs_vec_fini_t(NULL, &triangles, int);
+}
 
 /** Generate the mesh of a Roof from its key: the top, and with thickness the underside and
  * the fascia, in the units of the footprint.

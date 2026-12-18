@@ -106,8 +106,8 @@ ECS_STRUCT(Grass, {
                              *   cast shadows, default 30, 0 for none; at most lod[2] */
     bool shadow_lights;     /**< The blades cast into the spot and point light tiles too,
                              *   which then render every frame, default false */
-    float roughness;
-    uint32_t field_pixels;
+    float roughness;        /**< Surface roughness of the blades */
+    uint32_t field_pixels;  /**< Projected height below which the terrain field replaces blades */
 });
 
 /** Register the box.grass module.

@@ -11,16 +11,20 @@ using box.atmosphere
 using box.grass
 
 sun {
-  LightPalette: {sunlight: 4.69, sky: {159, 151, 182}, earth: {173, 114, 90}, brightness: 0.82, backdrop: {139, 179, 223}}
+  LightPalette: {sunlight: 4.69, sky: {159, 151, 182}, earth: {173, 114, 90}, brightness: 0.82,
+    backdrop: {139, 179, 223}}
   TimeOfDay: {hour: 16.8333, day_of_year: 172, latitude: 48, north: 210.31, sun: sun}
   Rgb: {255, 206, 127}
 }
+
 ground { Rgb: {187, 138, 78} }
 field {
   Grass: {
-    terrain: ground, materials: [{grassSurface, 1}], density: 166, min_height: 0.1, max_height: 0.38,
+    terrain: ground, materials: [{grassSurface, 1}], density: 166, min_height: 0.1,
+    max_height: 0.38,
     min_width: 0.021, max_width: 0.04, base_color: {131, 79, 42}, tip_color: {232, 176, 84},
-    clump_size: 0.8, clump_follow: 0.72, variation: 0.72, lod: [76, 92, 108], field_pixels: 15, seed: 23
+    clump_size: 0.8, clump_follow: 0.72, variation: 0.72, lod: [76, 92, 108], field_pixels: 15,
+    seed: 23
   }
 }
 

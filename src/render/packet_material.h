@@ -392,19 +392,18 @@ typedef struct box_render_material_t {
     float motion_branch;    /**< WindSway.branch_frequency with BOX_RENDER_WIND_PIVOTS, cycles
                              *   per second of the wind clock of wind_branch_phase, 0 without */
     float motion_pad[3];    /**< 0, pads the record to a multiple of 16 bytes */
-    float parallax_depth;   /**< ParallaxOcclusion.depth, 0 without one, when negative or not finite */
-    float parallax_steps;   /**< ParallaxOcclusion.steps clamped to BOX_RENDER_PARALLAX_STEPS_MIN..MAX */
-    float parallax_distance; /**< ParallaxOcclusion.distance, 0 for no fade, when negative or not finite */
+    float parallax_depth;   /**< Parallax depth, 0 if absent, negative or nonfinite */
+    float parallax_steps;   /**< Steps clamped to BOX_RENDER_PARALLAX_STEPS_MIN..MAX */
+    float parallax_distance; /**< Fade distance, 0 if absent, negative or nonfinite */
     float parallax_pad;     /**< 0, pads the record to a multiple of 16 bytes */
 } box_render_material_t;
 
 /** The clock of a frame, which the 16 motion words of record 0 of the material table hold on
  * the GPU (the default material never moves).
  *
- * The words of a record that change with the time are packed for the epoch of the table, and
- * material_fetch of material.wgsl moves them on by their motion words times the seconds since.
- * It is uploaded in each frame it changed, so a frame in which no material changed uploads no
- * record. */
+ * Pack time-dependent values at the epoch of the table. In material.wgsl, material_fetch
+ * advances them by the motion values times elapsed seconds. Upload records only in frames in
+ * which they change. */
 typedef struct box_render_material_clock_t {
     float time;             /**< Seconds of render time since the epoch of the table */
     float clock;            /**< Seconds of the wind clock (WindStatus.clock) since the epoch */

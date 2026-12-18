@@ -30,8 +30,8 @@ typedef struct box_render_terrain_stack_t {
     uint32_t first[BOX_RENDER_TERRAIN_PASSES + 1]; /**< First image of each pass, then images */
     uint32_t passes;        /**< Passes */
     uint32_t count;         /**< Ops */
-    uint32_t materials;
-    uint32_t ids[16];
+    uint32_t materials;         /**< Number of compact material lanes */
+    uint32_t ids[16];           /**< Packed palette ids of the material lanes */
     uint32_t fallback;      /**< Slice of the whole weight where no op weighs anything */
     uint32_t hash;          /**< Hash of the stack, never 0 */
 } box_render_terrain_stack_t;
@@ -94,7 +94,7 @@ typedef struct box_render_terrain_bake_t {
     float high;             /**< Highest height of the tile in the frame of its terrain */
     float focus[2];         /**< TerrainTile.focus over the size of the tile */
     float morph[2];         /**< TerrainTile.morph over the size of the tile */
-    bool base_only;
+    bool base_only;             /**< Whether to bake only the base level */
 } box_render_terrain_bake_t;
 
 /** The tiles of a Terrain that draw, which a bake reads the heights of beyond its own tile.
@@ -161,8 +161,8 @@ typedef struct box_render_terrain_sample_t {
     bool masks;             /**< The tiles have masks in the mask atlas of the mesh */
     double origin[3];       /**< Absolute position of the frame of the terrain */
     double tile_size;       /**< Edge of a tile of level 0 in meters */
-    double extent;
-    double extent_z;
+    double extent;              /**< Horizontal half extent along X */
+    double extent_z;            /**< Horizontal half extent along Z */
     double foci[BOX_RENDER_TERRAIN_FOCI][2]; /**< Foci the tiles morph around in the frame of
                              *   the terrain, x and z */
     int32_t first[BOX_RENDER_TERRAIN_LEVELS][2]; /**< Column and row of the tile of the first
@@ -194,14 +194,14 @@ typedef struct box_render_grass_t {
                              *   slope */
     float density;          /**< Blades per square meter */
     float height[2];        /**< Shortest and tallest blade */
-    uint32_t field_pixels;
+    uint32_t field_pixels;      /**< Size of the grass field in pixels */
     float fold;             /**< Height below which blades fold into a V, 0 for none */
     float width[2];         /**< Narrowest and widest blade */
     float base[3];          /**< Linear color at the base */
     float tip[3];           /**< Linear color at the tip */
     float clump[2];         /**< Distance between the clumps and how strongly blades follow
                              *   their clump */
-    float roughness;
+    float roughness;            /**< Surface roughness of a blade */
     float variation;        /**< How much color and height vary over the world */
     float lod[3];           /**< Distances where levels 0 and 1 end and the blades end */
     uint32_t seed;          /**< Seed of the hash of the cells */

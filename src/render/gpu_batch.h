@@ -29,14 +29,14 @@ typedef struct box_gpu_batch_pipelines_t {
  * are resolved once per packet after the instance pages were written, the binding on first use
  * after the resources of the packet were applied. */
 typedef struct box_gpu_batch_t {
-    box_gpu_mesh_t *geometry;
+    box_gpu_mesh_t *geometry;   /**< Geometry used to draw the batch */
     box_gpu_mesh_t *mesh;           /**< Mesh of the batch, NULL when the backend has none */
     box_gpu_buffer_t *page;         /**< Transform stream of its instance page, NULL when the
                                      *   page is missing or not a storage buffer */
     uint32_t levels[BOX_LOD_LEVELS_MAX]; /**< Mesh handle of each level of detail, the level
                                      *   before for a level without a mesh */
     box_gpu_mesh_t *level_meshes[BOX_LOD_LEVELS_MAX]; /**< Mesh of each level */
-    float lod_pixels;
+    float lod_pixels;           /**< Projected size threshold for detail selection */
     int32_t reduced;                /**< First level with another mesh than the batch, 0 for a
                                      *   batch without levels */
     int32_t distinct;               /**< Levels up to the last with another mesh than the level

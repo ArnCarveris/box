@@ -176,19 +176,19 @@ ECS_ENUM(AreaMode, {
  * @endcode
  */
 ECS_STRUCT(TerrainArea, {
-    ecs_entity_t shape;
-    int32_t channel;
-    float width;
-    ecs_entity_t mask;
-    ecs_entity_t biome;
-    int32_t priority;
-    float falloff;
-    AreaNoise edge_noise;
-    float opacity;
-    AreaMode mode;
-    ecs_vec(ecs_entity_t) keep;
-    bool keep_all;
-    PathSection section;
+    ecs_entity_t shape;         /**< Boundary shape, or zero to use this entity */
+    int32_t channel;            /**< Paint mask channel */
+    float width;                /**< Width of the region around a path */
+    ecs_entity_t mask;          /**< Optional mask multiplying coverage */
+    ecs_entity_t biome;         /**< Biome to apply inside the region */
+    int32_t priority;           /**< Order among sibling areas */
+    float falloff;              /**< Distance over which coverage fades outside the boundary */
+    AreaNoise edge_noise;       /**< Noise displacing the boundary */
+    float opacity;              /**< Multiplier for coverage */
+    AreaMode mode;              /**< How to combine materials with those below */
+    ecs_vec(ecs_entity_t) keep; /**< Underlying materials to retain */
+    bool keep_all;              /**< Retain all underlying materials */
+    PathSection section;        /**< How the area uses the cross sections of a path */
 });
 
 /** What a TerrainModifier does to the heights below it */
@@ -228,6 +228,16 @@ ECS_ENUM(TerrainModifierLimit, {
 /** Meters a bank widens the falloff of a TerrainModifier at most */
 #define BOX_TERRAIN_BANK_REACH (64.0f)
 
+/** Water surface covering a terrain shape or following a path */
+ECS_STRUCT(TerrainWater, {
+    ecs_entity_t shape;           /**< Boundary of the water */
+    ecs_entity_t material;        /**< Material of the water surface */
+    TerrainModifierTarget target; /**< Reference height for the water level */
+    float height;                 /**< Height relative to the target */
+    float width;                  /**< Width of water along a path */
+    PathSection section;          /**< How the water uses path cross sections */
+});
+
 /** A change of the heights of a Terrain inside a shape, a child of the terrain or of an entity
  * below it. Modifiers never read materials and areas never change heights; a road has both on one
  * entity, which share its path.
@@ -251,32 +261,23 @@ ECS_ENUM(TerrainModifierLimit, {
  * }
  * @endcode
  */
-ECS_STRUCT(TerrainWater, {
-    ecs_entity_t shape;
-    ecs_entity_t material;
-    TerrainModifierTarget target;
-    float height;
-    float width;
-    PathSection section;
-});
-
 ECS_STRUCT(TerrainModifier, {
-    TerrainModifierOp op;
-    ecs_entity_t shape;
-    float width;
-    TerrainModifierTarget target;
-    float height;
-    float falloff;
-    float bank;
-    TerrainModifierLimit limit;
-    float smooth;
-    ecs_entity_t source;
-    bool replace;
-    float strength;
-    int32_t priority;
-    AreaNoise edge_noise;
-    PathSection section;
-    float core_fraction;
+    TerrainModifierOp op;         /**< Operation on the heights below the modifier */
+    ecs_entity_t shape;           /**< Boundary shape, or zero to use this entity */
+    float width;                  /**< Width of the affected strip along a path */
+    TerrainModifierTarget target; /**< Reference for the target height */
+    float height;                 /**< Offset from the target in meters */
+    float falloff;                /**< Distance over which the effect fades out */
+    float bank;                   /**< Angle of the bank at the edge of a flattened area */
+    TerrainModifierLimit limit;   /**< Whether flattening can raise or lower the surface */
+    float smooth;                 /**< Distance for smoothing height samples along the path */
+    ecs_entity_t source;          /**< Image or graph node supplying height values */
+    bool replace;                 /**< Replace the underlying heights with the source values */
+    float strength;               /**< Multiplier for the effect of the modifier */
+    int32_t priority;             /**< Order among sibling modifiers */
+    AreaNoise edge_noise;         /**< Noise displacing the edge of the modifier */
+    PathSection section;          /**< How the modifier uses path cross sections */
+    float core_fraction;          /**< Fraction of the path width used for the core */
 });
 
 /** The target heights of a TerrainModifier, written by the engine on the modifier entity, read
@@ -289,8 +290,9 @@ ECS_STRUCT(TerrainModifierStatus, {
                              *   the frame of the terrain, without height */
 });
 
+/** Width multipliers along a terrain path */
 ECS_STRUCT(TerrainPathScale, {
-    ecs_vec(float) values;
+    ecs_vec(float) values; /**< Scale at each path point */
 });
 
 /** Edge of a tile of a TerrainSculpt in meters */
@@ -320,10 +322,9 @@ ECS_STRUCT(TerrainSculpt, {
 /** Texels along the edge of a tile of a TerrainPaint, half a meter apart */
 #define BOX_TERRAIN_PAINT_TEXELS (64)
 
-/** The painted shape of a TerrainArea: sparse tiles of BOX_TERRAIN_PAINT_SIZE meters with four
- * masks, 0 to 1, every half meter in the frame of the terrain, which box_terrain_paint_stroke
- * writes. A tile the strokes never touched is absent and covers nothing; a tile whose masks are
- * all 0 is deleted.
+/** TerrainArea paint data consists of sparse BOX_TERRAIN_PAINT_SIZE meter tiles. Each has four 0 to
+ * 1 masks sampled every half meter in terrain space. box_terrain_paint_stroke omits untouched
+ * tiles and removes tiles whose masks are all zero.
  *
  * The tiles of a paint with a folder are one RGBA PNG each, a mask per channel, named x_z.png by
  * the column and row of the tile. In script box.terrain has paint_stroke(entity, channel, x, z,
@@ -403,7 +404,7 @@ ECS_STRUCT(Terrain, {
                              *   0.25; longer keeps what neighboring requests share */
     ecs_entity_t biome;     /**< Biome whose layers choose the materials of the ground, 0 for
                              *   none */
-    float extent_z;
+    float extent_z;         /**< Extent along Z, limited to extent and defaulting to it */
 });
 
 /** Makes the height, normal and mask channels of a Terrain readable by world position from the
@@ -462,17 +463,26 @@ ECS_STRUCT(TerrainQueryStatus, {
  * at query_spacing within query_radius of each focus and coarser further out, independent of the
  * drawn tiles. The finest resident level answers; where none is, a query returns false and out 0.
  *
- * Queries take x and z in the frame of the terrain (relative to its Position) and give heights in
- * it. In script box.terrain has height, normal_x/y/z, slope (radians), mask (with a channel),
- * material (the heaviest material entity), material_weight (with a material), deficit (the
- * largest deficit of the cell), resident (at query_spacing) and known (any level), taking the
- * terrain and f64 x, z, 0 if unknown. palette(terrain) gives the materials of its slices and
- * ray_hit(terrain, origin, dir) where a world ray first hits the resident heights: x and z in
- * the frame of the terrain, the world y and 1, all 0 without a hit.
- * Where a point is not resident at query_spacing, height, normal_x/y/z, slope, mask and known ask
- * the terrain for it, and a reactive script (a template, a scene) evaluates the call again once it
- * is. An async block awaits box.terrain.ready(terrain, x0, z0, x1, z1) for a rectangle, or
- * box.terrain.scene_ready(entity, x0, z0, x1, z1) for the terrains of the scene of an entity:
+ * Use terrain-local coordinates and heights. Script functions in box.terrain take the terrain and
+ * f64 x and z, returning zero for unknown samples. Query height, normal_x/y/z, slope in radians
+ * and mask by channel.
+ *
+ * @par Materials
+ * material gives the dominant material, material_weight the weight of a given material and deficit
+ * the largest cell deficit. palette(terrain) lists slice materials.
+ *
+ * @par Ray casts
+ * ray_hit(terrain, origin, dir) returns the first hit on resident heights as local x, world y,
+ * local z and 1, or all zeros on a miss.
+ *
+ * @par Residency
+ * resident tests query_spacing and known accepts any level. height, normal_x/y/z, slope, mask and
+ * known request missing samples at query_spacing. Reactive scripts reevaluate the call when the
+ * samples arrive.
+ *
+ * @par Asynchronous queries
+ * An async block can await box.terrain.ready(terrain, x0, z0, x1, z1) for one terrain or
+ * box.terrain.scene_ready(entity, x0, z0, x1, z1) for every terrain in the entity's scene.
  *
  * @code
  * template Rock {
@@ -557,10 +567,9 @@ bool box_terrain_mask(
 /** Get the materials of a Terrain with a biome at a point: the materials of the cell of the
  * ground it is in and their weights there, as the ground is drawn and grass grows on it.
  *
- * The first query of the materials of a terrain makes its query tiles carry them from then on:
- * each evaluates the rules of its biome and areas and resolves the four materials of each 4 m
- * cell (doubling with each level) and their weights on the CPU, as the GPU does for the drawn
- * tiles. Until they arrive the query returns false, and box_terrain_resident waits for them.
+ * The first material query enables CPU evaluation of biome and area rules on query tiles. As on
+ * the GPU, each 4 m cell resolves four materials and weights. Cell size doubles per level. Queries
+ * return false and box_terrain_resident waits until the data arrives.
  *
  * @param world The world
  * @param terrain The terrain entity, with a biome
@@ -712,11 +721,9 @@ typedef void (*box_terrain_ready_t)(
     bool resident,
     void *ctx);
 
-/** Wait until the heights of a rectangle of a Terrain are resident at query_spacing, and its
- * masks too when it has a masks node: ask the terrain for them every frame until they are, then
- * call a function once. The heights are computed on the GPU and copied back without blocking,
- * so this is how C waits for them. The function runs at once when they are resident already,
- * else in the update of the terrain.
+/** Request the rectangle's heights and any masks at query_spacing each frame until the GPU readback
+ * is ready. Invoke the callback once, immediately if already resident or during the terrain update
+ * otherwise. The readback is nonblocking.
  *
  * @param world The world
  * @param terrain The terrain entity

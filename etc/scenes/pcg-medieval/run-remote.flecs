@@ -8,19 +8,26 @@ districts {
     PbrTextures: {albedo: grassSurface.image}
     TerrainMaterial: {size: 6, sharpness: 1, variation: {tiling: 0, rotation: 0, macro: 0}}
   }
+
   replacement { Biome: {layers: [{material: spare}]} }
 }
 
 async {
   mut i = 0
+
   while i < 1888 {
     if i >= 1504 {
       const j = (i - 1504) % 24
+
       if j == 0 { ground.remote63[TerrainArea].biome = districts.single62 }
+
       if j == 6 { ground.remote63[TerrainArea].biome = districts.replacement }
+
       if j == 12 { ground.remote63[TerrainArea].biome = districts.single62 }
+
       if j == 18 { ground.remote63[TerrainArea].biome = districts.single63 }
     }
+
     await next_frame()
     i += 1
   }

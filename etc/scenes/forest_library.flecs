@@ -34,6 +34,7 @@ shaders {
       texture_layers: true
     }
   }
+
   layered_vertex {
     box.material.MeshShader: {
       alpha_cutout: true,
@@ -43,6 +44,7 @@ shaders {
       vertex_data: true
     }
   }
+
   layered_mixed {
     box.material.MeshShader: {
       texture_blend: true,
@@ -52,6 +54,7 @@ shaders {
       surfaces: true
     }
   }
+
   layered_mixed_vertex {
     box.material.MeshShader: {
       texture_blend: true,
@@ -109,16 +112,62 @@ library_test {
     }
   }
 
-  sedge : ForestSedge { Position: {-3.5, 0, 7}; Scale: {0.6, 0.45, 0.6}; ForestPlant: {kind: PLANT_SEDGE, seed: 0.5} }
-  flower_a : ForestFlower { Position: {-2.6, 0, 8}; Scale: {0.5, 0.45, 0.5}; ForestPlant: {kind: PLANT_FLOWER, seed: 0.5} }
-  flower_b : ForestFlowerWhite { Position: {-2, 0, 7.4}; Scale: {0.5, 0.45, 0.5}; ForestPlant: {kind: PLANT_FLOWER, seed: 0.5} }
-  flower_c : ForestFlowerViolet { Position: {-1.4, 0, 8.2}; Scale: {0.5, 0.45, 0.5}; ForestPlant: {kind: PLANT_FLOWER, seed: 0.5} }
-  reed : ForestReed { Position: {-0.6, 0, 7.2}; Scale: {0.45, 1, 0.45}; ForestPlant: {kind: PLANT_REED, seed: 0.5} }
-  fern_a : ForestFern { Position: {0.6, 0, 7}; Scale: {0.9, 0.9, 0.9}; ForestPlant: {kind: PLANT_FERN, seed: 0.5} }
-  fern_b : ForestFern { Position: {1.8, 0, 6.2}; Rotation: {0, 2, 0}; Scale: {0.8, 0.8, 0.8}; ForestPlant: {kind: PLANT_FERN, seed: 0.6} }
+  sedge : ForestSedge {
+    Position: {-3.5, 0, 7}
+    Scale: {0.6, 0.45, 0.6}
+    ForestPlant: {kind: PLANT_SEDGE, seed: 0.5}
+  }
+
+  flower_a : ForestFlower {
+    Position: {-2.6, 0, 8}
+    Scale: {0.5, 0.45, 0.5}
+    ForestPlant: {kind: PLANT_FLOWER, seed: 0.5}
+  }
+
+  flower_b : ForestFlowerWhite {
+    Position: {-2, 0, 7.4}
+    Scale: {0.5, 0.45, 0.5}
+    ForestPlant: {kind: PLANT_FLOWER, seed: 0.5}
+  }
+
+  flower_c : ForestFlowerViolet {
+    Position: {-1.4, 0, 8.2}
+    Scale: {0.5, 0.45, 0.5}
+    ForestPlant: {kind: PLANT_FLOWER, seed: 0.5}
+  }
+
+  reed : ForestReed {
+    Position: {-0.6, 0, 7.2}
+    Scale: {0.45, 1, 0.45}
+    ForestPlant: {kind: PLANT_REED, seed: 0.5}
+  }
+
+  fern_a : ForestFern {
+    Position: {0.6, 0, 7}
+    Scale: {0.9, 0.9, 0.9}
+    ForestPlant: {kind: PLANT_FERN, seed: 0.5}
+  }
+
+  fern_b : ForestFern {
+    Position: {1.8, 0, 6.2}
+    Rotation: {0, 2, 0}
+    Scale: {0.8, 0.8, 0.8}
+    ForestPlant: {kind: PLANT_FERN, seed: 0.6}
+  }
+
   litter : ForestLitter { Position: {3, 0, 8}; ForestPlant: {kind: PLANT_LITTER, seed: 0.5} }
-  moss : ForestMoss { Position: {3.8, -0.05, 9}; Scale: {0.5, 0.2, 0.4}; ForestPlant: {kind: PLANT_MOSS, seed: 0.5} }
-  rock : ForestRock { Position: {4.6, 0.06, 8.6}; Scale: {0.35, 0.22, 0.3}; ForestPlant: {kind: PLANT_ROCK, seed: 0.5} }
+  moss : ForestMoss {
+    Position: {3.8, -0.05, 9}
+    Scale: {0.5, 0.2, 0.4}
+    ForestPlant: {kind: PLANT_MOSS, seed: 0.5}
+  }
+
+  rock : ForestRock {
+    Position: {4.6, 0.06, 8.6}
+    Scale: {0.35, 0.22, 0.3}
+    ForestPlant: {kind: PLANT_ROCK, seed: 0.5}
+  }
+
   ForestFallenTwig twig(seed: 0.4, length: 0.9) { Position: {2.4, 0, 9.4}; Rotation: {0, 1, 0} }
 
   mushrooms {
@@ -131,7 +180,12 @@ library_test {
 
   ForestShrub shrub_hazel(seed: 0.3, size: 1.6, elder: false) { Position: {-6, 0, 2} }
   ForestShrub shrub_elder(seed: 0.6, size: 1.4, elder: true) { Position: {7, 0, 2} }
-  ForestLog log(seed: 0.4, length: 4, radius: 0.28, species: SPECIES_BEECH) { Position: {-3, 0, 2}; Rotation: {0, 1.4, 0} }
-  ForestStump stump(seed: 0.5, radius: 0.4, height: 0.6, species: SPECIES_OAK) { Position: {3.5, 0, 3} }
+  ForestLog log(seed: 0.4, length: 4, radius: 0.28, species: SPECIES_BEECH) {
+    Position: {-3, 0, 2}
+    Rotation: {0, 1.4, 0}
+  }
+
+  ForestStump stump(seed: 0.5, radius: 0.4, height: 0.6,
+    species: SPECIES_OAK) { Position: {3.5, 0, 3} }
   ForestBoulderStone boulder(size: 1.6, seed: 3) { Position: {10, 0, -4} }
 }

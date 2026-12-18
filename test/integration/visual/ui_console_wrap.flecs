@@ -42,7 +42,7 @@ paths {
 }
 
 const long_command: string = box.console.run("set cube box.transform.Position \{x: 0, y: 0.5, z: 0} with extra arguments that wrap")
-const long_output: string = box.console.run("help cls")
+const long_output: string = box.console.run("help ls")
 const long_word: string = box.console.run("ls paths")
 
 $ {

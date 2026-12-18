@@ -8,10 +8,9 @@
  * is ready without a blackout and with 1 of the cost item (Iron), else it flies home and docks;
  * its target is the nearest damaged building of the map no other drone of its pad targets.
  *
- * Docked -> Flying (to OreDroneConfig.drone_cruise above the target) -> Repairing (within
- * OreDroneConfig.drone_arrive) -> the next target, or Returning -> Docked. Repairing heals
- * OreDroneConfig.drone_repair hit points a second; every OreDroneConfig.drone_hp_per_iron of them
- * one cost item leaves the inventory.
+ * Drones leave the dock at drone_cruise height and repair within drone_arrive of the target. They
+ * heal drone_repair hit points per second at one item per drone_hp_per_iron, then seek another
+ * target or return to dock. OreDroneConfig sets these values.
  */
 
 #include "game.h"
@@ -288,10 +287,9 @@ static void ore_drone_move(
     }
 }
 
-/** Weld a target a frame: it heals OreDroneConfig.drone_repair * dt up to its maximum, and every
- * OreDroneConfig.drone_hp_per_iron hit points of the drone's credit one cost item leaves the
- * inventory. The credit counts the hit points the target gained, not the heal, which rounds at its
- * health.
+/** Heal a target by OreDroneConfig.drone_repair * dt up to its maximum. Credit the drone with the
+ * actual hit points gained after rounding and spend one inventory item per
+ * OreDroneConfig.drone_hp_per_iron hit points.
  *
  * @param ctx The context of the system run
  * @param drone The drone

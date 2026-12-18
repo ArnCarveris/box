@@ -46,7 +46,8 @@ stage {
 
   stars {
     Rotation: {0.5, 0.3, 0.9}
-    StarField: {count: 45000, seed: 7, brightness: 4, falloff: 5, size: 1.3, band: 0.6, band_width: 6}
+    StarField: {count: 45000, seed: 7, brightness: 4, falloff: 5, size: 1.3, band: 0.6,
+      band_width: 6}
   }
 
   dwarf {
@@ -58,6 +59,7 @@ stage {
       Emissive: {strength: 600, color: {210, 228, 255}}
       NoShadow
     }
+
     corona {
       Position: {0, 0, 0}
       Sphere: {radius: 120, segments: 32, smooth: true}
@@ -86,10 +88,15 @@ stage {
       fine { nodes.Noise: {frequency: 70, octaves: 5, fractal: NoiseRidged, seed: 93} }
       mix_a { nodes.Mix: {a: rock, b: fine, factor_value: {0.4, 0, 0, 0}} }
       mix_b { nodes.Mix: {a: mix_a, b: shard_id, factor_value: {0.18, 0, 0, 0}} }
-      color { nodes.Ramp: {input: mix_b, keys: [{0.2, {16, 13, 14}}, {0.42, {48, 38, 36}}, {0.6, {88, 72, 62}}, {0.78, {124, 108, 96}}, {0.92, {150, 142, 132}}]} }
-      seam { nodes.Smoothstep: {input: crack, edge0_value: {0.0, 0, 0, 0}, edge1_value: {0.22, 0, 0, 0}} }
-      fine_seam { nodes.Smoothstep: {input: shard_crack, edge0_value: {0.0, 0, 0, 0}, edge1_value: {0.3, 0, 0, 0}} }
-      seam_dim { nodes.Mix: {a_value: {0.55, 0.55, 0.55, 1}, b_value: {1, 1, 1, 1}, factor: fine_seam} }
+      color { nodes.Ramp: {input: mix_b,
+        keys: [{0.2, {16, 13, 14}}, {0.42, {48, 38, 36}}, {0.6, {88, 72, 62}},
+          {0.78, {124, 108, 96}}, {0.92, {150, 142, 132}}]} }
+      seam { nodes.Smoothstep: {input: crack, edge0_value: {0.0, 0, 0, 0},
+        edge1_value: {0.22, 0, 0, 0}} }
+      fine_seam { nodes.Smoothstep: {input: shard_crack, edge0_value: {0.0, 0, 0, 0},
+        edge1_value: {0.3, 0, 0, 0}} }
+      seam_dim { nodes.Mix: {a_value: {0.55, 0.55, 0.55, 1}, b_value: {1, 1, 1, 1},
+        factor: fine_seam} }
       seams { nodes.Multiply: {a: seam, b: seam_dim} }
       out { nodes.Multiply: {a: color, b: seams} }
       Graph: {output: out, width: 2048, height: 1024, domain: DomainSphere}
@@ -102,10 +109,13 @@ stage {
       plates { nodes.Cells: {coords: bent, count: 22, distance: CellsEdge, edge: 0.05, seed: 91} }
       crack { nodes.Split: {input: plates, channel: ChannelR} }
       heat { nodes.Noise: {frequency: 5, octaves: 5, seed: 94} }
-      line { nodes.Smoothstep: {input: crack, edge0_value: {0.12, 0, 0, 0}, edge1_value: {0.0, 0, 0, 0}} }
-      hot { nodes.Smoothstep: {input: heat, edge0_value: {0.45, 0, 0, 0}, edge1_value: {0.7, 0, 0, 0}} }
+      line { nodes.Smoothstep: {input: crack, edge0_value: {0.12, 0, 0, 0},
+        edge1_value: {0.0, 0, 0, 0}} }
+      hot { nodes.Smoothstep: {input: heat, edge0_value: {0.45, 0, 0, 0},
+        edge1_value: {0.7, 0, 0, 0}} }
       m { nodes.Multiply: {a: line, b: hot} }
-      c { nodes.Ramp: {input: m, keys: [{0.05, {0, 0, 0}}, {0.4, {200, 50, 10}}, {0.8, {255, 170, 60}}]} }
+      c { nodes.Ramp: {input: m,
+        keys: [{0.05, {0, 0, 0}}, {0.4, {200, 50, 10}}, {0.8, {255, 170, 60}}]} }
       Graph: {output: c, width: 2048, height: 1024, domain: DomainSphere}
     }
 
@@ -123,6 +133,7 @@ stage {
     belt {
       Rotation: {0.2, 0, 0.5}
       AngularVelocity: {0, 0.002, 0}
+
       for b in 0..150 {
         const ba: f32 = rnd(b, 101) * 2 * PI
         const br: f32 = 1500 + rnd(b, 102) * 700
@@ -152,7 +163,8 @@ view {
     camera: camera,
     clear: {enabled: true, color: {1, 2, 4, 255}},
     shadows: {enabled: true, cascades: 4, resolution: 2048, max_distance: 900},
-    lighting: {reflections: true, baked: false, environment: {source: stage.sky, intensity: 0.5, background: false}},
+    lighting: {reflections: true, baked: false,
+      environment: {source: stage.sky, intensity: 0.5, background: false}},
     effects: [{effect: contact}, {effect: glare}, {effect: film}, {effect: frame}, {effect: edges}]
   }
 }

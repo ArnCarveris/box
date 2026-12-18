@@ -7,7 +7,6 @@
 #include "mesh_cache.h"
 #include "mesh_gen.h"
 #include <math.h>
-#include "mesh_reduce.inl"
 
 /** Corners of the icosahedron before normalization */
 static const float box_ico_vertices[12][3] = {

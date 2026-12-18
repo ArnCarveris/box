@@ -1054,6 +1054,15 @@ uint64_t box_terrain_revision(
     return (ctx ? ctx->serial : 0) + (textures ? textures->readback_serial : 0);
 }
 
+uint64_t box_terrain_height_hash(
+    const ecs_world_t *world,
+    ecs_entity_t terrain)
+{
+    const box_terrain_query_t *q = box_terrain_query_get(world, terrain);
+
+    return q ? q->height_hash : 0;
+}
+
 void box_terrain_query_counters(
     const ecs_world_t *world,
     ecs_entity_t terrain,
@@ -1240,10 +1249,11 @@ static void box_terrain_query_select(
  */
 static void box_terrain_query_status(
     ecs_world_t *world,
-    const box_terrain_query_t *q,
+    box_terrain_query_t *q,
     int32_t missing)
 {
     TerrainQueryStatus status = {0};
+    uint64_t heights = 0;
     int32_t i;
     for (i = 0; i < ecs_vec_count(&q->set.list); i ++) {
         const box_terrain_query_tile_t *t =
@@ -1253,6 +1263,8 @@ static void box_terrain_query_status(
         status.resident += resident;
         status.pending += t->wanted && !resident;
         if (box_terrain_query_copy(world, t, false, &copy)) {
+            heights = box_hash_bytes(heights, &t->heights, ECS_SIZEOF(ecs_entity_t));
+            heights = box_hash_bytes(heights, &copy.revision, ECS_SIZEOF(int32_t));
             status.cpu_bytes += (int64_t)copy.width * copy.height *
                 box_texture_copy_texel_size(copy.format);
         }
@@ -1269,6 +1281,7 @@ static void box_terrain_query_status(
         }
     }
 
+    q->height_hash = heights;
     status.tiles = ecs_vec_count(&q->set.list);
     status.pending += missing;
     status.requested = ecs_map_count(&q->requests);

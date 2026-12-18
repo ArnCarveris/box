@@ -370,7 +370,7 @@ bool box_render_frustum_sees(
     const box_render_frustum_t *f,
     const float *center,
     float radius,
-    const float (*axes)[4],
+    const float axes[][4],
     const float *extent)
 {
     bool result = true;

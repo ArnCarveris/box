@@ -13,7 +13,7 @@
 /** A cascade fitted to a slice of the view frustum */
 typedef struct box_render_cascade_t {
     mat4 matrix;            /**< World to shadow clip space, reversed Z: 1 nearest the light */
-    float ortho_height;
+    float ortho_height;         /**< Vertical span of the orthographic projection */
     float texel;            /**< World size of a texel of the cascade */
     float depth_range;      /**< World distance the depth of the cascade spans */
     int32_t center[2];      /**< Center of the cascade along the light space x and y axes in
@@ -197,6 +197,13 @@ void box_render_shadow_splits(
     int32_t cascades,
     float *out);
 
+/** Group compatible shadow projections.
+ *
+ * @param proj Cascade projection matrices
+ * @param s Shadow state of the view
+ * @param first Receives the starting index of each group
+ * @return Number of groups
+ */
 int32_t box_render_shadow_groups(
     mat4 proj,
     const box_render_view_shadows_t *s,

@@ -56,7 +56,7 @@ typedef struct box_terrain_tileset_t {
 
 /** What the updates of the sets of a terrain read in a frame, computed once per terrain */
 typedef struct box_terrain_frame_t {
-    uint64_t deadline;
+    uint64_t deadline;          /**< Deadline for submitting work in nanoseconds, 0 for none */
     ecs_entity_t entity;    /**< The terrain */
     Terrain value;          /**< Its Terrain */
     ecs_entity_t scene;     /**< Its scene */
@@ -305,11 +305,16 @@ bool box_terrain_range_set(
  *
  * @param l The lowering
  * @param layer The layer
+ * @return Output node of the layer weight
  */
 ecs_entity_t box_terrain_lower_layer(
     box_terrain_lowering_t *l,
     const BiomeLayer *layer);
 
+/** Register the terrain weight texture node.
+ *
+ * @param world The world
+ */
 void box_terrain_weight_node_kind(
     ecs_world_t *world);
 
@@ -328,9 +333,9 @@ uint64_t box_terrain_biome_hash(
 
 /** An area of a terrain as its palette keeps it (area.c) */
 typedef struct box_terrain_area_t {
-    ecs_entity_t opacity;
-    uint64_t layout;
-    ecs_vec_t segments;
+    ecs_entity_t opacity;       /**< Opacity of the area layer */
+    uint64_t layout;            /**< Hash of the area layout */
+    ecs_vec_t segments;         /**< Segments of the path used to find local edits */
     ecs_entity_t entity;    /**< The TerrainArea entity */
     ecs_entity_t container; /**< Parent of its nodes, a child of the palette container */
     ecs_entity_t lowered;   /**< Parent of the nodes of its coverage and layers, made again when
@@ -357,8 +362,8 @@ typedef struct box_terrain_area_t {
 
 /** The areas of a terrain, in its palette (area.c) */
 typedef struct box_terrain_areas_t {
-    bool prepare;
-    bool removed;
+    bool prepare;               /**< Whether to prepare changed material rules */
+    bool removed;               /**< Whether an area was removed in this update */
     ecs_vec_t list;         /**< box_terrain_area_t*, bottom of the stack first */
     ecs_vec_t dirty;        /**< double[4] per rectangle the last update dirtied */
     ecs_vec_t sources;      /**< The areas found in this frame with their keys, in stack order
@@ -496,6 +501,7 @@ void box_terrain_areas_release(
  * @param shape The entity with the shape
  * @param origin The position of the frame of the terrain
  * @param width Meters across the band along its outline, 0 for the shape itself
+ * @param section How to apply widths from the path points
  * @param out Receives the shape, its points in a vector of its own
  * @param bounds Receives the least x and z and greatest x and z of the shape and its band
  * @return Whether the entity has a shape
@@ -562,6 +568,15 @@ uint64_t box_terrain_distance_hash(
     const TexAreaDistance *d,
     uint64_t h);
 
+/** Match new terrain rules with reusable nodes from the previous stack.
+ *
+ * @param world The world
+ * @param textures Map of textures to owning tiles
+ * @param graphs Graph entities to reorder or release
+ * @param previous Previous number of rules
+ * @param nodes New rule output nodes
+ * @param count Number of new rule nodes
+ */
 void box_terrain_match_rules(
     ecs_world_t *world,
     ecs_map_t *textures,
@@ -654,5 +669,35 @@ void box_terrain_watch(
 void box_terrain_query_script_import(
     ecs_world_t *world,
     ecs_entity_t module);
+
+/** Append the expanded bounds of one edited path segment.
+ *
+ * @param dirty Affected regions
+ * @param p Start of the edited segment
+ * @param q End of the edited segment
+ * @param x Origin of the path on this axis
+ * @param z Origin of the path on this axis
+ * @param reach Maximum distance to consider
+ */
+void box_terrain_segment_edit(
+    ecs_vec_t *dirty,
+    const float *p,
+    const float *q,
+    double x,
+    double z,
+    double reach);
+
+/** Mark the changed segments of both the old and new paths for reevaluation.
+ *
+ * @param dirty Affected regions
+ * @param a Previous path
+ * @param b Updated path
+ * @param reach Maximum distance to consider
+ */
+void box_terrain_path_edits(
+    ecs_vec_t *dirty,
+    const TexAreaDistance *a,
+    const TexAreaDistance *b,
+    double reach);
 
 #endif

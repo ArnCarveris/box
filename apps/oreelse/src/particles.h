@@ -96,6 +96,9 @@ ecs_entity_t ore_burst_aimed(
  * at scale, and its flash light at OreBlastConfig.explosion_peak and
  * OreBlastConfig.explosion_range times the scale.
  *
+ * The root scale multiplies light range linearly and intensity quadratically. Dividing the
+ * flash peak by scale keeps the resulting peak proportional to scale.
+ *
  * @param world The world, or the stage of a system before EcsPreStore
  * @param effect The effect template, BoomBurst
  * @param position World position of the blast
@@ -110,10 +113,9 @@ ecs_entity_t ore_explosion(
 
 /** Play the combust of a critter that died, the oreCombust of the original.
  *
- * The effect (CombustBurst, authored for radius 1) plays OreBlastConfig.combust_lift * r above
- * the position, scaled by r: its sizes, speeds, spawn volumes and offsets follow the scale of the
- * root. The radius is clamped to OreBlastConfig.combust_radius_min and
- * OreBlastConfig.combust_radius_max.
+ * Clamp r between OreBlastConfig.combust_radius_min and OreBlastConfig.combust_radius_max. Play
+ * CombustBurst at OreBlastConfig.combust_lift * r above the position. Scale its sizes, speeds,
+ * spawn volumes and offsets by r.
  *
  * Its flash light peaks at OreBlastConfig.combust_peak * sqrt(r) and reaches
  * OreBlastConfig.combust_range + OreBlastConfig.combust_range_radius * r.

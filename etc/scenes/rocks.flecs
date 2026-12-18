@@ -1,7 +1,8 @@
 // The rock library on its own: the five presets in a row on a plain floor, from left to right a
 // granite boulder, a layered sandstone slab, a mossy forest boulder, a scree pile and an outcrop,
-// with a second, smaller row of variants (other seeds and props) behind them. Every rock is one
-// MeshGraph shape.
+// with a second, smaller row of variants (other seeds and props) behind them.
+
+// Every rock is one MeshGraph shape.
 include rocks/library
 
 using flecs.script
@@ -99,7 +100,9 @@ view {
 rock_floor_albedo {
   patches { nodes.Noise: {frequency: 6, octaves: 5, seed: 7} }
   grit { nodes.Noise: {frequency: 400, octaves: 2, seed: 8} }
-  earth { nodes.Ramp: {input: patches, keys: [{0.3, {96, 82, 62}}, {0.5, {118, 102, 78}}, {0.62, {104, 104, 70}}, {0.75, {84, 96, 56}}]} }
+  earth { nodes.Ramp: {input: patches,
+    keys: [{0.3, {96, 82, 62}}, {0.5, {118, 102, 78}}, {0.62, {104, 104, 70}},
+      {0.75, {84, 96, 56}}]} }
   speckle { nodes.Ramp: {input: grit, keys: [{0.3, {200, 200, 200}}, {0.7, {255, 255, 255}}]} }
   color { nodes.Multiply: {a: earth, b: speckle} }
   Graph: {output: color, width: 1024}
@@ -133,10 +136,15 @@ rock_row {
     Position: {0, 0, -5.5}
 
     Rock round(seed: 21, size: 1.4, roundness: 1, strength: 0.4) { Position: {-8, 0, 0} }
-    Rock craggy(seed: 22, size: 1.6, roundness: 0, cracks: 1, strength: 0.7) { Position: {-5.2, 0, 0} }
-    Rock bedded(seed: 23, size: 1.8, strata: 1, flatness: 0.3, stone: ROCK_SANDSTONE) { Position: {-2.5, 0, 0} }
-    Rock flagstone(seed: 24, size: 2, flatness: 1, cracks: 0.6, stone: ROCK_SANDSTONE) { Position: {0, 0, 0} }
-    Rock smooth(seed: 25, size: 1.4, strength: 0.3, roundness: 0.9, moss: 0.4, stone: ROCK_FOREST) { Position: {2.8, 0, 0} }
-    RockCluster sandstone_outcrop(seed: 26, size: 2, roundness: 0.35, strata: 0.85, cracks: 0.5, moss: 0.3, stone: ROCK_SANDSTONE) { Position: {6.6, 0, 0} }
+    Rock craggy(seed: 22, size: 1.6, roundness: 0, cracks: 1,
+      strength: 0.7) { Position: {-5.2, 0, 0} }
+    Rock bedded(seed: 23, size: 1.8, strata: 1, flatness: 0.3,
+      stone: ROCK_SANDSTONE) { Position: {-2.5, 0, 0} }
+    Rock flagstone(seed: 24, size: 2, flatness: 1, cracks: 0.6,
+      stone: ROCK_SANDSTONE) { Position: {0, 0, 0} }
+    Rock smooth(seed: 25, size: 1.4, strength: 0.3, roundness: 0.9, moss: 0.4,
+      stone: ROCK_FOREST) { Position: {2.8, 0, 0} }
+    RockCluster sandstone_outcrop(seed: 26, size: 2, roundness: 0.35, strata: 0.85, cracks: 0.5,
+      moss: 0.3, stone: ROCK_SANDSTONE) { Position: {6.6, 0, 0} }
   }
 }

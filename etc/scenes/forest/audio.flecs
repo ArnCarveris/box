@@ -5,16 +5,18 @@ using box.audio
 using box.audio.synth
 using state
 
-// The sound of the forest, synthesized: the wind in the crowns and the rustling leaves that
-// follow the Wind slider, the brook babbling along its bed and roaring at the cascade, rain on
-// the leaves and drips from the trees, birdsong by season and time of day, crickets on warm
-// summer nights and an owl in the dark. Snow muffles all of it.
-//
-// The sounds are synth patches (assets) played by looping sources and by emitters; their
-// levels follow the state through the expressions below, so the patches never change while
-// they play. Everything mixes into the ambience bus, whose lowpass closes under snow and whose
-// compressor keeps a gale in the rain under the limiter. The master volume and the mute (M) are
-// the Settings of hud.flecs.
+// The sound of the forest, synthesized: the wind in the crowns and the rustling leaves that follow
+// the Wind slider, the brook babbling along its bed and roaring at the cascade, rain on the leaves
+// and drips from the trees, birdsong by season and time of day,
+
+// crickets on warm summer nights and an owl in the dark. Snow muffles all of it.
+
+// The sounds are synth patches (assets) played by looping sources and by emitters; their levels
+// follow the state through the expressions below, so the patches never change while they play.
+
+// Everything mixes into the ambience bus, whose lowpass closes under snow and whose compressor
+// keeps a gale in the rain under the limiter. The master volume and the mute (M) are the Settings
+// of hud.flecs.
 state {
   // How much the snow hushes the forest, 0..1: the snow on the ground and the snow that falls
   fn forest_hush(snow: f64, p: f64, t: f64) -> f64 {
@@ -42,8 +44,10 @@ state {
     const sr = forest_sunrise(season)
     const ss = forest_sunset(season)
     const day = forest_daylight(season, hour)
-    const dawn = forest_smooth(sr - 0.6, sr + 0.4, hour) * (1 - forest_smooth(sr + 1.2, sr + 3.5, hour))
-    const dusk = forest_smooth(ss - 2.5, ss - 1, hour) * (1 - forest_smooth(ss - 0.3, ss + 0.6, hour))
+    const dawn = forest_smooth(sr - 0.6, sr + 0.4,
+      hour) * (1 - forest_smooth(sr + 1.2, sr + 3.5, hour))
+    const dusk = forest_smooth(ss - 2.5, ss - 1,
+      hour) * (1 - forest_smooth(ss - 0.3, ss + 0.6, hour))
     const time = max(day * 0.55, max(dawn, dusk * 0.7))
     time * (1 - 0.9 * clamp(rain * 1.6, 0, 1)) * (1 - 0.8 * forest_smooth(7, 15, w))
   }
@@ -344,11 +348,13 @@ forest {
     water { Bus: {output: ambience.mix, volume: 0.8, sends: [{bus: ambience.reverb, level: 0.12}]} }
     rainfall { Bus: {output: ambience.mix, volume: 0.75} }
     birds { Bus: {output: ambience.mix, volume: 0.8, sends: [{bus: ambience.reverb, level: 0.35}]} }
-    insects { Bus: {output: ambience.mix, volume: 1.1, sends: [{bus: ambience.reverb, level: 0.15}]} }
+    insects { Bus: {output: ambience.mix, volume: 1.1,
+      sends: [{bus: ambience.reverb, level: 0.15}]} }
 
     // The wind all around, from a whisper in the calm to a roaring, howling gale
     wind_rush {
-      Source: {sound: assets.forest_wind_rush, loop: true, volume: 0.06 + 0.9 * forest_wind_level(wind)}
+      Source: {sound: assets.forest_wind_rush, loop: true,
+        volume: 0.06 + 0.9 * forest_wind_level(wind)}
       Output: {bus: ambience.air}
     }
 
@@ -356,7 +362,8 @@ forest {
       Source: {
         sound: assets.forest_wind_crowns,
         loop: true,
-        volume: 0.02 + 0.85 * forest_smooth(0.5, 16, wind) * (1 - 0.5 * forest_hush(snow, precipitation, temperature))
+        volume: 0.02 + 0.85 * forest_smooth(0.5, 16,
+          wind) * (1 - 0.5 * forest_hush(snow, precipitation, temperature))
       }
       Output: {bus: ambience.air}
     }
@@ -375,7 +382,8 @@ forest {
       Source: {
         sound: assets.forest_leaves_green,
         loop: true,
-        volume: forest_leafage(season) * (1 - forest_dry_leaves(season)) * (0.05 + 0.8 * forest_smooth(0.3, 14, wind))
+        volume: forest_leafage(season) * (1 - forest_dry_leaves(season)) *
+          (0.05 + 0.8 * forest_smooth(0.3, 14, wind))
       }
       Output: {bus: ambience.leaves}
     }
@@ -384,7 +392,8 @@ forest {
       Source: {
         sound: assets.forest_leaves_dry,
         loop: true,
-        volume: forest_leafage(season) * forest_dry_leaves(season) * (0.04 + 0.7 * forest_smooth(0.3, 14, wind)) * (1 - 0.8 * wet)
+        volume: forest_leafage(season) * forest_dry_leaves(season) *
+          (0.04 + 0.7 * forest_smooth(0.3, 14, wind)) * (1 - 0.8 * wet)
       }
       Output: {bus: ambience.leaves}
     }
@@ -550,11 +559,14 @@ camera {
       Output: {bus: forest.ambience.birds}
       Emitter: {
         sound: assets.forest_crow,
-        interval_min: forest_every(9, forest_daylight(season, hour) * forest_seasonal(season, 0.15, 0.15, 0.9, 1)),
-        interval_max: forest_every(26, forest_daylight(season, hour) * forest_seasonal(season, 0.15, 0.15, 0.9, 1)),
+        interval_min: forest_every(9,
+          forest_daylight(season, hour) * forest_seasonal(season, 0.15, 0.15, 0.9, 1)),
+        interval_max: forest_every(26,
+          forest_daylight(season, hour) * forest_seasonal(season, 0.15, 0.15, 0.9, 1)),
         shape: EmitterHemisphere, radius: 60, volume_min: 0.4, volume_max: 0.8,
         max_active: 1, seed: 186,
-        playing: forest_daylight(season, hour) * forest_seasonal(season, 0.15, 0.15, 0.9, 1) > 0.1 && precipitation < 0.8
+        playing: forest_daylight(season, hour) * forest_seasonal(season, 0.15, 0.15, 0.9,
+          1) > 0.1 && precipitation < 0.8
       }
     }
 
@@ -575,8 +587,10 @@ camera {
       Output: {bus: forest.ambience.birds}
       Emitter: {
         sound: assets.forest_owl,
-        interval_min: forest_every(9, night * forest_seasonal(season, 0.6, 0.45, 1, 0.8) * (1 - clamp(rain * 2, 0, 1))),
-        interval_max: forest_every(25, night * forest_seasonal(season, 0.6, 0.45, 1, 0.8) * (1 - clamp(rain * 2, 0, 1))),
+        interval_min: forest_every(9,
+          night * forest_seasonal(season, 0.6, 0.45, 1, 0.8) * (1 - clamp(rain * 2, 0, 1))),
+        interval_max: forest_every(25,
+          night * forest_seasonal(season, 0.6, 0.45, 1, 0.8) * (1 - clamp(rain * 2, 0, 1))),
         shape: EmitterHemisphere, radius: 60, volume_min: 0.5, volume_max: 0.8,
         max_active: 1, seed: 188, playing: night * (1 - rain) > 0.5 && wind < 12
       }
@@ -609,7 +623,8 @@ forest {
       const x = -10 + i * 7
       "crickets_{i}" {
         Position: {x, 0.1, 4 - 5 * forest_hash(i, 197)}
-        Source: {sound: assets.forest_cricket_chorus, loop: true, volume: 0.8 * c, playing: c > 0.02}
+        Source: {sound: assets.forest_cricket_chorus, loop: true, volume: 0.8 * c,
+          playing: c > 0.02}
         Spatial: {min_distance: 3, max_distance: 40, rolloff: 1, cutoff: 3500}
         Output: {bus: forest.ambience.insects}
       }

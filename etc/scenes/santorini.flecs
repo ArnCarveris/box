@@ -35,7 +35,8 @@ $ {
 
 shaders {
   opaque { MeshShader: {sheen: true, diffuse_transmission: true, surfaces: true} }
-  opaque_double_sided { MeshShader: {sheen: true, diffuse_transmission: true, double_sided: true, surfaces: true} }
+  opaque_double_sided { MeshShader: {sheen: true, diffuse_transmission: true, double_sided: true,
+    surfaces: true} }
   glass { MeshShader: {transmission: true} }
 }
 

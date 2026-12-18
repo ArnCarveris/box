@@ -83,8 +83,10 @@ def tile(app, path):
         view_top, view_bottom = extent(app, area)
         if top <= view_top + 0.5 and bottom >= view_bottom - 0.5:
             return entity
+        step = value(app.exec("get %s box.toolkit.ScrollArea.step" % area))
+        distance = bottom - view_bottom if bottom < view_bottom else top - view_top
         app.exec("mouse_move [%d, %d]" % center(app, area))
-        app.exec("mouse_scroll 0 %d" % (-1 if bottom < view_bottom else 1))
+        app.exec("mouse_scroll 0 %g" % (distance / step))
         app.wait_input()
         app.wait_frames(2)
         entity = find_tile(app, path)

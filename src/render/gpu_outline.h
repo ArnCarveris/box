@@ -40,6 +40,18 @@ void box_gpu_outline_begin(
 bool box_gpu_outline_enabled(
     const box_render_view_t *v);
 
+/** Prepare the fullscreen selection outline pass.
+ *
+ * @param gpu GPU backend
+ * @param t Render target
+ * @param encoder Command encoder
+ * @param color Face color
+ * @param packet Render packet
+ * @param v View to render
+ * @param group Bindings of the outline pass
+ * @param slot Slot index
+ * @return Fullscreen draw parameters
+ */
 box_gpu_fullscreen_t box_gpu_outline_prepare(
     box_gpu_t *gpu,
     box_gpu_target_t *t,

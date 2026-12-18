@@ -314,11 +314,10 @@ ECS_STRUCT(LoadStatus, {
     char *error;      /**< Why the last load failed, NULL unless state is LoadFailed */
 });
 
-/** Clock of the game, a singleton. Gameplay advances with it: particle effects, movement,
- * animators, the drift of light cookies and the time of day. UI, audio and rendering keep the
- * time of the world, scene effects that move while the game is paused the EffectClock, and an
- * entity with UnscaledTime the time of the world. Pause or slow it down to pause or
- * slow the game. */
+/** Singleton controlling the speed of particles, movement, animation, light cookie drift and time
+ * of day. UI, audio, rendering and UnscaledTime use world time. Effects that continue while the
+ * game is paused use EffectClock.
+ */
 ECS_STRUCT(GameClock, {
     bool paused; /**< The game stands still, default false */
     float scale; /**< Seconds of game time per second of the world, default 1 */
@@ -556,10 +555,9 @@ void* box_types_state(
 /** Create an observer that reads the state of a singleton with box_types_state_hooks each time
  * it runs and passes it to its callback as it->ctx.
  *
- * The observer does nothing once the world no longer has the state, so a module's observers
- * never see its freed state while the world is deleted, nor while ecs_fini deletes the entities
- * when the state hooks free the state whole. The state hooks are installed before the observer
- * is created. The descriptor sets neither ctx, callback_ctx nor run.
+ * Install state hooks before creating the observer. Once the world loses the state, the observer
+ * does nothing, including during ecs_fini, so it cannot access freed state. Leave ctx,
+ * callback_ctx and run unset in the descriptor.
  *
  * @param world The world
  * @param component The singleton

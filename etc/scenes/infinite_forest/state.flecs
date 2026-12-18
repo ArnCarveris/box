@@ -1,6 +1,7 @@
 using flecs.script
 using flecs.script.math
 using box.input
+using state
 
 // The constants of the infinite forest and the state its parts share: where the walk starts, the
 // streaming radii around the focus (the player, walking or flying), the sizes and heights of
@@ -20,13 +21,15 @@ state {
   export const CLIMB: i32 = 6
   export const FLY_SPEED: f32 = 30
 
-  // Streaming radii around the focus, whatever entity it is. The terrain draws its finest tiles
-  // of TERRAIN_TILE within TERRAIN_DETAIL and doubles them TERRAIN_LEVELS - 1 times, so its
-  // coarsest tiles reach TERRAIN_DETAIL * 2^(TERRAIN_LEVELS - 1); the CPU heights the player
-  // walks on are at TERRAIN_QUERY_SPACING within TERRAIN_QUERY_RADIUS, and the heights the
-  // cells of the stands and the undergrowth ask for further out stay TERRAIN_QUERY_HOLD frames,
-  // so the cells next to them share them. The reflection probe recaptures above the focus
-  // every PROBE_FOLLOW meters
+  // Streaming radii around the focus, whatever entity it is. The terrain draws its finest tiles of
+  // TERRAIN_TILE within TERRAIN_DETAIL and doubles them TERRAIN_LEVELS - 1 times, so its coarsest
+  // tiles reach TERRAIN_DETAIL * 2^(TERRAIN_LEVELS - 1);
+
+  // the CPU heights the player walks on are at TERRAIN_QUERY_SPACING within TERRAIN_QUERY_RADIUS,
+  // and the heights the cells of the stands and the undergrowth ask for further out stay
+  // TERRAIN_QUERY_HOLD frames, so the cells next to them share them.
+
+  // The reflection probe recaptures above the focus every PROBE_FOLLOW meters
   export const TERRAIN_TILE: f32 = 16
   export const TERRAIN_RESOLUTION: i32 = 33
   export const TERRAIN_LEVELS: i32 = 9
@@ -43,11 +46,13 @@ state {
   export const GROUND_MAX: f32 = 900
 
   // The brooks (terrain.flecs, brooks.flecs) run along the edges of cells of about BROOK_SIZE
-  // meters, their beds BROOK_SINK meters under the ground around them. Their beds step down in
-  // terraces of BROOK_STEP meters with the water BROOK_DEPTH
-  // over each, so the water of a terrace hides under the bed of the one above it. The heights of
-  // the land and the values of the brooks that the cells read come from a second terrain that
-  // draws no tiles, BROOK_DATA_DROP meters under the land, whose CPU heights reach
+  // meters, their beds BROOK_SINK meters under the ground around them.
+
+  // Their beds step down in terraces of BROOK_STEP meters with the water BROOK_DEPTH over each, so
+  // the water of a terrace hides under the bed of the one above it.
+
+  // The heights of the land and the values of the brooks that the cells read come from a second
+  // terrain that draws no tiles, BROOK_DATA_DROP meters under the land, whose CPU heights reach
   // BROOK_QUERY_RADIUS around the focus
   export const BROOK_SIZE: f32 = 420
   export const BROOK_STEP: f32 = 0.3
@@ -64,6 +69,60 @@ state {
   export const SNOW_LINE: f32 = 330
   export const SNOW_FADE: f32 = 320
   export const BARREN_LINE: f32 = 400
+
+  export const WILD_CELL: f32 = 32
+  export const WILD_NEAR: f32 = 120
+  export const WILD_FAR: f32 = 720
+  export const WILD_BUDGET: i32 = 16
+  export const WILD_BUDGET_MS: f32 = 3
+
+  // Trees per 100 m² of the forest and the least distance between two mature trees
+  export const WILD_DENSITY: f32 = 0.75
+  export const WILD_SPACING: f32 = 6.5
+
+  // The broadleaf stands grow below WILD_BROAD_HEIGHT on slopes under WILD_BROAD_SLOPE degrees,
+  // the conifers on the slopes up to WILD_STEEP and above it up to the tree line, WILD_TREE_LINE
+  export const WILD_BROAD_HEIGHT: f32 = 150
+  export const WILD_BROAD_SLOPE: f32 = 18
+  export const WILD_STEEP: f32 = 38
+  export const WILD_TREE_LINE: f32 = 270
+
+  // Value noise of the stands, 0..1, smooth over cells of size meters
+  fn wild_noise(x: f64, z: f64, size: f64, seed: f64) -> f64 {
+    const gx = x / size
+    const gz = z / size
+    const ix = floor(gx)
+    const iz = floor(gz)
+    const sx = forest_smooth(0, 1, gx - ix)
+    const sz = forest_smooth(0, 1, gz - iz)
+    const a = forest_lerp(forest_hash2(ix, iz, seed), forest_hash2(ix + 1, iz, seed), sx)
+    const b = forest_lerp(forest_hash2(ix, iz + 1, seed), forest_hash2(ix + 1, iz + 1, seed), sx)
+    forest_lerp(a, b, sz)
+  }
+
+  // Two octaves of stand noise
+  fn wild_stand(x: f64, z: f64, seed: f64) -> f64 {
+    wild_noise(x, z, 340, seed) * 0.65 + wild_noise(x, z, 120, seed + 17) * 0.35
+  }
+
+  // The stands at a point, 0..1 each, which the weights of the species follow: oak rather than
+  // beech, patches of spruce and fir among the broadleaves, birch groves, fir rather than spruce.
+  // undergrowth.flecs reads them too
+  fn wild_oakness(x: f64, z: f64) -> f64 {
+    forest_smooth(0.36, 0.64, wild_stand(x, z, 101))
+  }
+
+  fn wild_mixed(x: f64, z: f64) -> f64 {
+    forest_smooth(0.56, 0.74, wild_stand(x, z, 202))
+  }
+
+  fn wild_grove(x: f64, z: f64) -> f64 {
+    forest_smooth(0.58, 0.78, wild_stand(x, z, 303))
+  }
+
+  fn wild_firness(x: f64, z: f64) -> f64 {
+    forest_smooth(0.32, 0.68, wild_stand(x, z, 404))
+  }
 
   // Whether the player flies with the camera controller instead of walking, toggled by F
   export mut flying: bool = false

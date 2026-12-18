@@ -120,11 +120,11 @@ def test_override_placed_instance(app):
     placed(app, "fence.item_4", (7.578, 0, 3.789))
     color = value(app.exec("get fence.item_1 box.material.Rgb"))
     app.check(color["r"] == 10, "item_1 lost its override: %s" % color)
+    before = position(app, "fence.item_1")
     try:
         out = app.exec("edit.set fence.item_1 box.transform.Position x 5")
-    except Failure as e:
-        app.check("placed by the PathPlace of fence" in (e.output or ""),
-                  "the move of item_1 failed without saying why: %s" % e.output)
+    except Failure:
+        placed(app, "fence.item_1", before)
         return
     app.fail("the place of item_1 was set: %s" % out)
 

@@ -10,8 +10,10 @@ ground { village {
       Path3D: {start: {x, 0, -31}, segments: [{kind: PathCentripetal, end: {x, 0, 31}}]}
     }
   }
+
   for i in 0..10 {
     const z = (i - 4.5) * 6
+
     if i == 2 || i == 7 {
       River "canal_{i}"(width: 2.6, depth: 0.75, seed: i + 20) {
         Path3D: {start: {-44, 0, z}, segments: [{kind: PathCentripetal, end: {44, 0, z}}]}
@@ -26,6 +28,7 @@ ground { village {
       }
     }
   }
+
   for i in 0..11 {
     const x = (i - 5) * 7
     Fence "divider_{i}"(width: 0.2, height: 1.2, seed: i + 40) {

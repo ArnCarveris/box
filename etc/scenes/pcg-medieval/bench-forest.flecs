@@ -12,6 +12,7 @@ camera {
   Rotation: {-1.4, 0, 0}
   box.camera.Camera: {ortho: true, ortho_height: 10.5, near_: 0.1, far_: 180}
 }
+
 ground {
   village {
     box.terrain.Rectangle: {size: {44, 32}}
@@ -19,8 +20,10 @@ ground {
     PlantingPlot forest(kind: Forest, width: 39, depth: 29, oval: false, seed: 519) { Position: {} }
   }
 }
+
 async {
   mut i = 0
+
   while true {
     await next_frame()
     i += 1

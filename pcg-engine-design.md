@@ -283,7 +283,7 @@ Trimming overlapping buildings uses the same mechanism. A `Union` response gives
 
 ## The kit: buildings, openings and styles as templates
 
-What `architecture.inl`, `layout.inl`, `contacts.inl` and the other files in `src/pcg/network` decide in C today becomes script that an artist can read and change.
+The kit moves the architecture, layout and contact rules from `src/pcg/network` into scripts that artists can read and change.
 
 ### A building is a template
 

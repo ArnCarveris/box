@@ -440,10 +440,9 @@ void box_gpu_readback_fini(
 double box_gpu_timestamp_period(
     box_gpu_t *gpu);
 
-/** Request a render pipeline, created in the background and counted in the stats while it is
- * created and once it exists, and hold its entry in the cache until box_gpu_pipeline_release,
- * which keeps the sweep from removing it. The cache owns the pipeline, which the holder reads with
- * box_gpu_pipeline_render.
+/** Request a render pipeline for background creation and retain its cache entry until
+ * box_gpu_pipeline_release. The cache owns the pipeline. Read it with box_gpu_pipeline_render.
+ * Statistics include pending and completed requests.
  *
  * The first request of a descriptor starts the creation; the outcome is delivered at the start of
  * a packet. A headless or capturing packet creates it at once unless
@@ -901,10 +900,9 @@ void box_gpu_profile_sum(
     int64_t *ns,
     int64_t *timed);
 
-/** Check whether the GPU profile measures the passes: while the detailed stats
- * (box_render_gpu_options_t.stats_detail), the timing or BOX_GPU_PROFILE are on. A timed pass is
- * a pass of its own, so without them the compute passes of a frame share one
- * (box_gpu_compute_pass_begin).
+/** Check whether detailed stats (box_render_gpu_options_t.stats_detail), timing or BOX_GPU_PROFILE
+ * enable per-pass measurements. Each timed pass runs separately. Otherwise compute work shares a
+ * pass (box_gpu_compute_pass_begin).
  *
  * @param gpu The backend
  * @return Whether the passes are timed

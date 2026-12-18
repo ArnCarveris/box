@@ -203,11 +203,11 @@ typedef struct box_gpu_pass_desc_t {
 
 /** A fullscreen triangle drawn into one color target (box_gpu_fullscreen_pass) */
 typedef struct box_gpu_fullscreen_t {
-    const struct box_gpu_fullscreen_t *next;
-    bool dynamic;
-    uint32_t offset;
-    WGPURenderPipeline overlay;
-    uint32_t quads;
+    const struct box_gpu_fullscreen_t *next; /**< Next draw in the same pass */
+    bool dynamic;               /**< Whether to use a dynamic binding offset */
+    uint32_t offset;            /**< Dynamic binding offset in bytes */
+    WGPURenderPipeline overlay; /**< Pipeline for the optional overlay */
+    uint32_t quads;             /**< Number of quads for a tiled draw */
     WGPUTextureView view;           /**< The color target */
     WGPULoadOp load;                /**< What happens to the target first, Clear clears it to 0 */
     WGPURenderPipeline pipeline;    /**< The pipeline */
@@ -296,10 +296,9 @@ typedef struct box_gpu_shader_t {
 
 /** Vertex and index buffers of a mesh.
  *
- * The range of a mesh in its page of the mesh pool holds its surface assets, its vertices, its
- * per vertex data and its indices. Its draws bind the page as the vertex and index buffer and
- * the surface assets of every mesh of the page in one instance group, and find their own with
- * firstIndex, baseVertex and asset_base, which the cull pass writes next to each visible slot. */
+ * A mesh page holds surface assets, vertices, per-vertex data and indices. Draws share its
+ * buffers and instance group. The cull pass writes firstIndex, baseVertex and asset_base for
+ * each visible slot. */
 typedef struct box_gpu_mesh_t {
     WGPUBuffer surface_assets;      /**< Buffer the shaders read the surface assets from: the
                                      *   page buffer, or the buffer of the mesh (own_assets) */
@@ -335,10 +334,8 @@ typedef struct box_gpu_mesh_t {
                                      *   draw (debug_wire.wgsl), NULL until the first one */
     WGPUBindGroup wire_data;        /**< wire with the per vertex data, of the wire draws of
                                      *   vs_wind_data, NULL until the first one or without data */
-    WGPUBuffer adjacency;           /**< Indices then edge adjacency of the wire draws, one
-                                     *   uint32_t each per index (box_render_mesh_edges_t),
-                                     *   NULL until a view with a wireframe draws the mesh or
-                                     *   when it is not wireable */
+    WGPUBuffer adjacency;       /**< Indices then adjacent vertices as uint32_t arrays, NULL
+                                 *   until a wire draw or if unsupported */
     bool wireable;                  /**< The vertices and the adjacency fit in a storage buffer
                                      *   binding, so the mesh can be wired */
     bool wire_reported;             /**< The error of a mesh that is not wireable was logged */
@@ -617,10 +614,8 @@ typedef struct box_gpu_binding_t {
                                      *   sampled */
     box_gpu_blend_group_t blend;    /**< Blend group of a binding with texture_blend */
     box_gpu_layer_group_t layers;   /**< Layers group of a binding with texture_layers */
-    box_gpu_layer_group_t self_layers; /**< Layers group of a plain binding with texture_layers
-                                     *   for the draws into a target it samples, the layers that
-                                     *   sample the image of that target bound to their
-                                     *   defaults */
+    box_gpu_layer_group_t self_layers; /**< Layer bindings with defaults for any layer that
+                                 *   samples the current target */
 } box_gpu_binding_t;
 
 /** Streams an instance bind group binds, by its layout */
@@ -968,18 +963,13 @@ typedef struct box_gpu_t {
     struct box_gpu_probe_volumes_t *probe_volumes; /**< Irradiance probe volumes (gpu_bake.h) */
     struct box_gpu_reflections_t *reflections; /**< Reflection probe cubemaps and their passes
                                      *   (gpu_bake.h) */
-    ecs_map_t forward;              /**< Held box_gpu_pipeline_t, the forward and depth prepass
-                                     *   pipelines by shader, format, blend, back face, alpha
-                                     *   test, texture blend and depth mode
-                                     *   (box_gpu_forward_key), kept from their first request so
-                                     *   a key that is created or failed is not described again */
+    ecs_map_t forward;          /**< Cached forward and depth pipelines by box_gpu_forward_key,
+                                 *   including failed requests */
     ecs_map_t forward_prewarmed;    /**< Format, scene features and prepass flag of the views
                                      *   whose pipelines box_gpu_draw_prewarm requested since
                                      *   the last box_gpu_forward_reset */
-    ecs_map_t forward_previous;     /**< Held box_gpu_pipeline_t, the forward pipelines of the
-                                     *   modules a recompile replaced, by the same key, drawn
-                                     *   with until the pipeline of the new module of their key
-                                     *   exists */
+    ecs_map_t forward_previous; /**< Previous forward pipelines retained by key until
+                                 *   replacements are ready */
     struct box_gpu_lights_t *lights; /**< Cluster pass and the light bindings of the views
                                      *   without lights (gpu_light.h) */
     struct box_gpu_cookies_t *cookies; /**< Baked cookie of the clouds of a CloudLayer

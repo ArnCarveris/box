@@ -430,7 +430,7 @@ typedef enum box_render_resource_kind_t {
 typedef enum box_render_resource_op_t {
     BOX_RENDER_CREATE,   /**< Create the object, or recreate it when the handle exists */
     BOX_RENDER_UPDATE,   /**< Change the object in place */
-    BOX_RENDER_PREPARE,
+    BOX_RENDER_PREPARE,         /**< Prepare a resource for use */
     BOX_RENDER_DESTROY   /**< Release the object and its handle */
 } box_render_resource_op_t;
 
@@ -884,10 +884,8 @@ typedef struct box_render_mesh_desc_t {
 /** Neighbor of an edge on the border of a mesh, in its edge adjacency */
 #define BOX_RENDER_EDGE_NONE (0xFFFFFFFFu)
 
-/** Description of a BOX_RENDER_MESH_EDGES create: the edge adjacency of the mesh of its handle
- * for the wire draws of the views with a wireframe (debug_wire.wgsl), followed by the indices of
- * the mesh, then per index the vertex of the triangle across the edge opposite that corner, or
- * BOX_RENDER_EDGE_NONE on a border.
+/** A BOX_RENDER_MESH_EDGES upload for debug_wire.wgsl. Mesh indices follow the header, then the
+ * vertex across the edge opposite each corner or BOX_RENDER_EDGE_NONE for a border.
  *
  * Edges are matched by the positions of their vertices, welded within a tiny distance, so the
  * vertices a face or a uv seam duplicates still join. The main thread sends it once for a mesh
@@ -908,7 +906,7 @@ typedef struct box_render_texture_desc_t {
     uint32_t width;         /**< Width in pixels */
     uint32_t height;        /**< Height in pixels */
     bool single_channel;    /**< The pixels are R8, one byte each; false for an update */
-    bool base_only;
+    bool base_only;             /**< Whether only the base mip is required */
     bool graph;             /**< The texels are the image of a texture graph read from its file,
                              *   which the backend stores as the evaluation of the graph does */
     uint32_t format;        /**< TextureGraphFormat of the texels of a graph image */
@@ -1187,7 +1185,7 @@ typedef struct box_render_batch_t {
                                  *   module of its MeshShader, the terrain shader for a tile */
     uint32_t blend;             /**< BlendMode of the pipeline, Opaque writes depth */
     uint32_t back_face;         /**< BackFaceMode of the pipeline, BackFaceCull culls */
-    bool clip_only;
+    bool clip_only;             /**< Apply shape cuts without an alpha test */
     bool cutout;                /**< The pipeline alpha tests against the cutoff of the
                                  *   instances (AlphaCutoff), in the opaque pass after the
                                  *   plain opaque batches and in the shadow pass */
@@ -1233,18 +1231,18 @@ typedef struct box_render_batch_t {
     float range[3];             /**< DrawRange near, far and fade of the instances, all 0 for none:
                                  *   the cull pass drops those out of range and the passes
                                  *   dither the fades */
-    float view_height;
-    float range_limit;
+    float view_height;          /**< Orthographic height at the impostor transition */
+    float range_limit;          /**< Original far limit of the draw range */
     bool impostor;              /**< Impostor cards (ImpostorDraw), drawn by every pass with the
                                  *   _impostor entry points of its shader: the card from per vertex
                                  *   data, albedo, depth and normal atlases from textures 0, 2, 3 */
     bool placed;                /**< The instances are records of GPU placement without
                                  *   entities, which a pooled draw may draw with the placed
                                  *   batches of other meshes */
-    uint32_t terrain_grid;
+    uint32_t terrain_grid;      /**< Whether the mesh is a terrain grid */
     uint32_t mesh;              /**< Mesh handle */
-    float lod_pixels;
-    float lod_radius;
+    float lod_pixels;           /**< Projected size threshold for detail selection */
+    float lod_radius;           /**< Common instance radius for projecting detail */
     uint32_t lods[BOX_LOD_LEVELS_MAX]; /**< Mesh handle per level of detail of an opaque 3D batch,
                                  *   else 0: lods[0] is mesh, a level that does not reduce repeats
                                  *   the one before; 0 past the levels in use (LodSettings) */
@@ -1355,8 +1353,8 @@ typedef struct box_render_packet_t {
     float fps;              /**< Frame rate cap of the frame, box_app_fps, 0 uncapped */
     bool headless;          /**< App.headless: the frame waits for the pipelines it draws
                              *   with, so its output does not depend on how long they take */
-    double render_ms;
-    box_terrain_work_t terrain_work;
+    double render_ms;           /**< Render time estimate in milliseconds */
+    box_terrain_work_t terrain_work; /**< Terrain work submitted with this packet */
     bool spread;            /**< The frame does not wait for its loads (a window, or
                              *   App.async_loads): the texture graphs to evaluate are spread
                              *   over the frames (box_gpu_texture_graphs_evaluate) */
@@ -1506,7 +1504,7 @@ typedef struct box_render_backend_t {
     int32_t generation;         /**< Set by the ring, bumped at fini and on a new backend, as
                                  *   init runs after or during the next extract; a change makes
                                  *   the extract send everything again */
-    bool cascade_lod;
+    bool cascade_lod;           /**< Detail selection for shadow cascades */
 } box_render_backend_t;
 
 #endif

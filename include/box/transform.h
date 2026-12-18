@@ -101,10 +101,9 @@ const WorldTransform* box_transform_world(
     ecs_entity_t e,
     WorldTransform *buf);
 
-/** Get the world transform of an entity of a table whose WorldTransform is not kept
- * (box_transform_spread): the transform of its nearest ancestor with one times its local
- * transform. A query loop tests box_transform_spread once per table and reads the field of
- * the other tables.
+/** Compute an entity's world transform from its nearest ancestor with WorldTransform and its own
+ * local transform. In a query, check box_transform_spread once per table and read the
+ * WorldTransform field directly for other tables.
  *
  * @param world The world
  * @param e The entity

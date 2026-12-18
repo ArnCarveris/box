@@ -50,6 +50,7 @@ shaders {
       surfaces: true
     }
   }
+
   glass { MeshShader: {transmission: true, clear_coat: true, surfaces: true} }
   blended {
     MeshShader: {
@@ -61,6 +62,7 @@ shaders {
       surfaces: true
     }
   }
+
   glow { MeshShader: {blend: Additive, surfaces: true} }
 }
 

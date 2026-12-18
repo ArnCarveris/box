@@ -26,6 +26,7 @@ ground {
       ]}
       PathPoints: {points: [{0, 0}, {0.78, 0}, {0, 0}, {2.2, 0}, {0.8, 0}]}
     }
+
     River river_2(depth: 0.775, width: 3.15, seed: 2) {
       Path3D: {start: {7, 0, -16}, segments: [
         {kind: PathCentripetal, end: {4.91, 0, -8}},
@@ -36,6 +37,7 @@ ground {
       ]}
       PathPoints: {points: [{0, 0}, {1.6, 0}, {0, 0}, {2.1, 0}, {4.75, 0}, {0, 0}]}
     }
+
     Rampart wall_3(width: 0.52, height: 2.29, seed: 3) {
       Path3D: {start: {-11, 0, -2.22}, segments: [
         {kind: PathCentripetal, end: {-6, 0, -2.1}},
@@ -43,6 +45,7 @@ ground {
       ]}
       PathPoints: {points: [{0, 0}, {0, 0}, {0, 0}]}
     }
+
     Rampart wall_4(width: 0.98, height: 3.21, seed: 4) {
       Path3D: {start: {0.4, 0, -2.63}, segments: [
         {kind: PathCentripetal, end: {4.61, 0, -2.17}},
@@ -50,6 +53,7 @@ ground {
       ]}
       PathPoints: {points: [{0, 0}, {0, 0}, {0, 0}]}
     }
+
     Fence fence_5(width: 0.24, height: 0.98, seed: 5) {
       Path3D: {start: {-0.68, 0, -5.49}, segments: [
         {kind: PathCentripetal, end: {-1.09, 0, -1.81}},
@@ -58,17 +62,28 @@ ground {
       ]}
       PathPoints: {points: [{0, 0}, {0, 0}, {0, 0}, {0, 0}]}
     }
+
     Ivy ivy_6(seed: 6) { Position: {7.67, 0, -1.84} }
     Lantern lantern_7(seed: 7) { Position: {2, 0, -1.76} }
-    PlantingPlot north_wood(kind: Forest, width: 40, depth: 7.4, seed: 501) { Position: {0, 0, -11.4} }
-    PlantingPlot west_copse(kind: Forest, width: 4.7, depth: 18, seed: 502) { Position: {-19, 0, 2} }
-    PlantingPlot east_copse(kind: Forest, width: 5.1, depth: 17, seed: 503) { Position: {18.7, 0, -1} }
-    PlantingPlot south_grove(kind: Forest, width: 8, depth: 4.6, seed: 504) { Position: {7.4, 0, 12.9} }
-    PlantingPlot brook_brush(kind: Vegetation, width: 7.8, depth: 4.1, seed: 505) { Position: {-12.1, 0, 9.7} }
-    PlantingPlot flower_border_1(kind: Flowers, width: 2.46, depth: 1.54, seed: 510) { Position: {-7.5, 0, -1.24} }
-    PlantingPlot flower_border_2(kind: Flowers, width: 1.46, depth: 1.46, seed: 511) { Position: {-2.84, 0, -1.54} }
-    PlantingPlot flower_border_3(kind: Flowers, width: 1.46, depth: 1.46, seed: 512) { Position: {-0.31, 0, 1.37} }
-    PlantingPlot flower_border_4(kind: Flowers, width: 2.48, depth: 1.68, seed: 513) { Position: {2.18, 0, -0.73} }
-    PlantingPlot flower_border_5(kind: Flowers, width: 3.89, depth: 1.59, seed: 514) { Position: {7.185, 0, -0.915} }
+    PlantingPlot north_wood(kind: Forest, width: 40, depth: 7.4,
+      seed: 501) { Position: {0, 0, -11.4} }
+    PlantingPlot west_copse(kind: Forest, width: 4.7, depth: 18,
+      seed: 502) { Position: {-19, 0, 2} }
+    PlantingPlot east_copse(kind: Forest, width: 5.1, depth: 17,
+      seed: 503) { Position: {18.7, 0, -1} }
+    PlantingPlot south_grove(kind: Forest, width: 8, depth: 4.6,
+      seed: 504) { Position: {7.4, 0, 12.9} }
+    PlantingPlot brook_brush(kind: Vegetation, width: 7.8, depth: 4.1,
+      seed: 505) { Position: {-12.1, 0, 9.7} }
+    PlantingPlot flower_border_1(kind: Flowers, width: 2.46, depth: 1.54,
+      seed: 510) { Position: {-7.5, 0, -1.24} }
+    PlantingPlot flower_border_2(kind: Flowers, width: 1.46, depth: 1.46,
+      seed: 511) { Position: {-2.84, 0, -1.54} }
+    PlantingPlot flower_border_3(kind: Flowers, width: 1.46, depth: 1.46,
+      seed: 512) { Position: {-0.31, 0, 1.37} }
+    PlantingPlot flower_border_4(kind: Flowers, width: 2.48, depth: 1.68,
+      seed: 513) { Position: {2.18, 0, -0.73} }
+    PlantingPlot flower_border_5(kind: Flowers, width: 3.89, depth: 1.59,
+      seed: 514) { Position: {7.185, 0, -0.915} }
   }
 }

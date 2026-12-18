@@ -16,6 +16,7 @@ ground { village {
       }
     }
   }
+
   for i in 0..5 {
     SubtractPlot "clearing_{i}"(width: 3, depth: 61, oval: false) {
       Position: {(i - 2) * 17, 0, 0}

@@ -118,10 +118,10 @@ typedef struct box_terrain_stack_t {
     uint8_t first[BOX_TERRAIN_STACK_PASSES + 1]; /**< First image of each pass, then images */
     uint32_t keep[BOX_TERRAIN_TILE_AREAS][2]; /**< Slices kept below each area, a bit each */
     uint32_t fallback;      /**< Slice of the whole weight where no op weighs anything */
-    uint32_t materials;
-    uint32_t candidates[2];
-    uint8_t ids[BOX_TERRAIN_MATERIALS];
-    uint8_t lanes[BOX_TERRAIN_MATERIALS];
+    uint32_t materials;         /**< Number of distinct material lanes */
+    uint32_t candidates[2];     /**< Bit set of possible palette entries */
+    uint8_t ids[BOX_TERRAIN_MATERIALS]; /**< Palette id of each lane */
+    uint8_t lanes[BOX_TERRAIN_MATERIALS]; /**< Lane of each palette entry */
     uint32_t hash;          /**< Hash of the other members, never 0 */
 } box_terrain_stack_t;
 
@@ -166,8 +166,8 @@ typedef struct TerrainPalette {
     ecs_entity_t container; /**< Parent of the nodes, in the scene of the terrain */
     ecs_entity_t lowered;   /**< Parent of the nodes of the layers, made again when they
                              *   change */
-    uint64_t rule_hashes[BOX_TERRAIN_RULES];
-    ecs_entity_t groups[BOX_TERRAIN_RULES];
+    uint64_t rule_hashes[BOX_TERRAIN_RULES]; /**< Input hash of each weight rule */
+    ecs_entity_t groups[BOX_TERRAIN_RULES]; /**< Group entity holding the nodes of each rule */
     ecs_entity_t outputs[BOX_TERRAIN_RULES]; /**< Vector node of the weights of four layers
                              *   each, kept while the palette exists */
     uint32_t ops[BOX_TERRAIN_BIOME_LAYERS]; /**< The stack: an op per layer (box_terrain_op) */
@@ -233,7 +233,7 @@ typedef struct TerrainTile {
     int32_t ix;             /**< Column of the tile in the grid of its level */
     int32_t iz;             /**< Row of the tile in the grid of its level */
     int32_t resolution;     /**< Vertices along an edge */
-    bool flat;
+    bool flat;                  /**< Whether the tile has a constant height */
     int32_t slot;           /**< Slot of its heights in the surface assets of the grid mesh */
     float size;             /**< Edge in meters */
     float focus[2];         /**< Nearest focus relative to the center of the tile, x and z */
@@ -264,7 +264,7 @@ extern ECS_COMPONENT_DECLARE(TerrainTile);
 
 /** A tile of a Terrain as the engine keeps it */
 typedef struct box_terrain_tile_t {
-    struct box_terrain_tiles_t *owner;
+    struct box_terrain_tiles_t *owner; /**< Set of tiles that owns this tile */
     TerrainTile shape;      /**< What the renderer draws */
     double position[3];     /**< World position of the center of the tile */
     double distance;        /**< Distance to the nearest focus when it was last wanted */
@@ -292,13 +292,13 @@ typedef struct box_terrain_tile_t {
     box_terrain_stack_t stack; /**< The stack its rules are composited by */
     ecs_entity_t areas[BOX_TERRAIN_TILE_AREAS]; /**< Areas that draw on it, bottom first */
     int32_t area_count;     /**< Areas in areas */
-    int32_t queued_at, requested_at;
-    bool graph_pending, graph_changed;
-    bool restack_pending;
+    int32_t queued_at, requested_at; /**< Frames of the queued edit and the request */
+    bool graph_pending, graph_changed; /**< Pending graph work and changes to graph inputs */
+    bool restack_pending;       /**< Whether the material stack needs rebuilding */
     int32_t restacks;       /**< Times an edit of an area made it compose its stack again */
     struct box_terrain_chain_t *chains[2]; /**< Chains of the modifiers its heights and rough
                              *   heights read, NULL for the height node */
-    bool reshape_pending;
+    bool reshape_pending;       /**< Whether the modifier chain needs rebuilding */
     int32_t reshapes;       /**< Times an edit of a modifier made it make its chains again */
 } box_terrain_tile_t;
 
@@ -402,6 +402,16 @@ void box_terrain_counters(
  */
 uint64_t box_terrain_revision(
     const ecs_world_t *world);
+
+/** Get the hash of the height tiles available for CPU sampling.
+ *
+ * @param world The world
+ * @param terrain The terrain entity
+ * @return Hash of the resident height textures and their revisions, or zero without any
+ */
+uint64_t box_terrain_height_hash(
+    const ecs_world_t *world,
+    ecs_entity_t terrain);
 
 /** Check whether the heights of a rectangle of a terrain are resident and settled: the CPU copy
  * of every texture of its query tiles, heights, masks and wanted rule images, is of the last image.
@@ -545,11 +555,23 @@ void box_terrain_control_resolve(
     uint32_t fallback,
     box_terrain_control_t *out);
 
+/** Translate a terrain stack to shader operations and masks.
+ *
+ * @param stack Material stack to evaluate
+ * @param ops Receives the encoded stack operations
+ * @param keep Receives retained layer masks
+ */
 void box_terrain_stack_translate(
     const box_terrain_stack_t *stack,
     uint32_t *ops,
     uint32_t keep[][2]);
 
+/** Build a compact representation of terrain control rules.
+ *
+ * @param stack Material stack to evaluate
+ * @param rules Sampled rule values
+ * @param out Destination
+ */
 void box_terrain_control_compact(
     const box_terrain_stack_t *stack,
     const uint8_t *rules,
@@ -577,6 +599,7 @@ void box_terrain_control_quantize(
  * @param world The world
  * @param texture The texture entity of the heights of the tile (TerrainTile.texture)
  * @param cells Cells of the tile whose deficit is above BOX_TERRAIN_DEFICIT
+ * @param control Control handle associated with the measurement
  */
 void box_terrain_tile_budget(
     ecs_world_t *world,
@@ -695,8 +718,8 @@ typedef struct box_terrain_window_t {
     int32_t resolution;     /**< Vertices along an edge of a tile */
     int32_t focus_count;    /**< Foci in foci */
     double tile_size;       /**< Edge of a tile of level 0 in meters */
-    double extent;
-    double extent_z;
+    double extent;              /**< Half extent along X */
+    double extent_z;            /**< Half extent along Z */
     double foci[BOX_TERRAIN_FOCI][2]; /**< Foci the tiles morph around, x and z in the frame of
                              *   the terrain */
     int32_t first[BOX_TERRAIN_LEVELS][2]; /**< Column and row of the first tile of the window of
@@ -813,7 +836,7 @@ typedef struct box_terrain_query_tile_t {
     bool before;            /**< Its wanted before the update that runs */
     struct box_terrain_chain_t *chain; /**< Chain of the modifiers its heights read, NULL for the
                              *   height node */
-    bool reshape_pending;
+    bool reshape_pending;       /**< Whether the modifier chain needs rebuilding */
     int32_t reshapes;       /**< Times an edit of a modifier made it make its chain again */
     box_terrain_query_control_t *control; /**< Its materials, NULL until a query of the materials
                              *   of a terrain with a biome wants them */
@@ -1004,6 +1027,11 @@ box_terrain_watch_t* box_terrain_derived_watch(
 int32_t box_terrain_derived(
     const ecs_world_t *world);
 
+/** Read the terrain work scheduled on the main thread.
+ *
+ * @param world The world
+ * @return Current work counters
+ */
 box_terrain_work_t box_terrain_main_work(
     const ecs_world_t *world);
 

@@ -20,10 +20,9 @@
 #define BOX_GPU_THREAD_LOCAL _Thread_local
 #endif
 
-/** Commands this thread recorded through the webgpu API since box_gpu_stats_publish last took
- * them on that thread, defined in gpu.c. The box_gpu_pass_*, box_gpu_bundle_*, box_gpu_compute_*,
- * box_gpu_encoder_* and box_gpu_queue_* wrappers below count the calls the backend sources make
- * through them. */
+/** WebGPU calls recorded on this thread since box_gpu_stats_publish last collected them. The
+ * pass, bundle, compute, encoder and queue wrappers below count calls in the thread-local state
+ * defined in gpu.c. */
 extern BOX_GPU_THREAD_LOCAL box_render_gpu_api_t box_gpu_api;
 
 /** The command encoder the stages of a packet share (box_gpu_frame_encoder), NULL while none

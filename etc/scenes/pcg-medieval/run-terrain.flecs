@@ -11,42 +11,57 @@ trial { Trial: {} }
 
 async {
   mut i = 0
+
   while i < 600 {
     await next_frame()
     i += 1
   }
+
   camera[Camera].ortho_height = 21
   mut action = 10
+
   while action <= 17 {
     const river = ground.village.bend
     const e = action == 13 ? ground.village.grove : action == 14 ? ground.village.cottage : river
     edit_select(action <= 14 ? e : 0)
     editor[Workbench].tool = tools.move
+
     if action >= 11 && action <= 14 { edit_begin(e.path()) }
+
     if action == 11 { editor[Workbench].point = 2 }
     trial[Trial].phase = action
     i = 0
+
     while i < 96 {
       const d = 1.4 * sin(PI * i / 24)
+
       if action == 11 { edit_path(river, 2, {-4, 0, 4 + d}, 0) }
+
       if action >= 12 && action <= 14 {
         edit_drag(e, 1, {}, i < 48 ? 0.04 : -0.04, 0, 0, 0)
       }
+
       if action == 15 { ground.village.mask[Position].x = d }
+
       if action == 16 { ground.village.mound[Position].x = 14 + d }
       await next_frame()
       i += 1
     }
+
     if action == 11 { edit_path(river, 2, {-4, 0, 4}, 0) }
+
     if action == 15 { ground.village.mask[Position].x = 0 }
+
     if action == 16 { ground.village.mound[Position].x = 14 }
     action += 1
     trial[Trial].phase = 18
     i = 0
+
     while i < 20 && action <= 17 {
       await next_frame()
       i += 1
     }
   }
+
   trial[Trial].phase = 9
 }

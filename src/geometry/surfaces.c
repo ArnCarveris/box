@@ -56,7 +56,73 @@ static void box_surface_grid(
     }
 }
 
-#include "prism_grid.inl"
+/** Build the side and cap triangles of a prism.
+ *
+ * @param in Input shape and generation settings
+ * @param key Mesh key
+ * @param mesh Mesh data
+ */
+static void box_prism_grid(
+    const box_shape_input_t *in,
+    const box_shape_key_t *key,
+    box_mesh_t *mesh)
+{
+    if (!key->i[2]) {
+        goto done;
+    }
+
+    const vec4 *p = in->surface->p;
+    if (p[1][2] > 0) {
+        box_surface_grid(in, key, mesh);
+        goto done;
+    }
+
+    float depth = p[1][1], bevel = p[1][0];
+    int sides = (int)p[0][2], cols = sides * 4;
+    const float edge[] = {0, 0.125f, 0.5f, 0.875f};
+    float u[17];
+    for (int x = 0; x <= cols; x ++) {
+        u[x] = ((float)(x / 4) + edge[x % 4]) / sides;
+    }
+
+    const float rows[] = {0, 1.0f / 6, 0.25f, 1.0f / 3, 2.0f / 3, 0.75f, 5.0f / 6, 1};
+    int last = -1;
+    for (int y = 0; y < 8 && depth > 0; y ++) {
+        float v = rows[y];
+        if (!bevel && v != 0.25f && v != 0.75f) {
+            continue;
+        }
+
+        if (bevel * 2 >= depth && v > 0.25f && v < 0.75f) {
+            last = -1;
+            continue;
+        }
+
+        int row = mesh->vertex_count;
+        for (int x = 0; x <= cols; x ++) {
+            box_mesh_vertex(mesh, (vec3){u[x], v, 0}, (vec3){0}, u[x], v);
+            if (last >= 0 && x) {
+                box_mesh_triangle(mesh, last + x - 1, row + x - 1, last + x);
+                box_mesh_triangle(mesh, last + x, row + x - 1, row + x);
+            }
+        }
+
+        last = row;
+    }
+
+    for (int region = 2; region <= 3; region ++) {
+        box_mesh_vertex(mesh, (vec3){0, 1, (float)region}, (vec3){0}, 0, 1);
+        for (int x = 1; x <= cols; x ++) {
+            int center = mesh->vertex_count;
+            box_mesh_vertex(mesh, (vec3){u[x], 0, (float)region}, (vec3){0}, u[x], 0);
+            box_mesh_vertex(mesh, (vec3){u[x], 1, (float)region}, (vec3){0}, u[x], 1);
+            int winding = region == 2 ? 1 : -1;
+            box_mesh_triangle(mesh, center, center - winding, center + winding);
+        }
+    }
+done:
+    return;
+}
 
 static void box_surface_key(box_shape_key_t *key, int segments, int rings,
     bool hollow, bool start, bool end)
@@ -64,19 +130,6 @@ static void box_surface_key(box_shape_key_t *key, int segments, int rings,
     key->i[0] = box_shape_steps(segments, 32);
     key->i[1] = box_shape_steps(rings, 24);
     key->i[2] = 1 | (hollow ? 2 : 0) | (start ? 4 : 0) | (end ? 8 : 0);
-}
-
-static void box_surface_bound_points(const box_surface_data_t *d, int first, int count,
-    float radius, vec3 min, vec3 max)
-{
-    glm_vec3_broadcast(INFINITY, min);
-    glm_vec3_broadcast(-INFINITY, max);
-    for (int i = first; i < first + count; i ++) {
-        for (int j = 0; j < 3; j ++) {
-            min[j] = fminf(min[j], d->p[i][j] - radius);
-            max[j] = fmaxf(max[j], d->p[i][j] + radius);
-        }
-    }
 }
 
 static void box_shell_key(box_shape_key_t *key, int segments, int rings,

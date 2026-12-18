@@ -11,18 +11,39 @@
 #include "packet_material.h"
 #include "packet_texture_graph.h"
 
+/** Fit texture repeats to the transformed bounds of a mesh.
+ *
+ * @param world The world
+ * @param e Entity to inspect
+ * @param transform World transform
+ * @param out Receives the texture fit
+ * @return Whether a fit was computed
+ */
 bool box_draws_texture_fit(
     const ecs_world_t *world,
     ecs_entity_t e,
     const WorldTransform *transform,
     TextureFit *out);
 
+/** Retain or update a shared material slot.
+ *
+ * @param d Draw extraction state
+ * @param e Material source
+ * @param old Previously retained slot
+ * @param record Packed material
+ * @return Material identifier
+ */
 uint32_t box_draws_material_shared(
     box_render_draws_t *d,
     ecs_entity_t e,
     uint32_t old,
     const box_render_material_t *record);
 
+/** Release a reference to a material slot.
+ *
+ * @param m Material table
+ * @param slot Slot index
+ */
 void box_materials_drop(
     box_draw_materials_t *m,
     uint32_t slot);
@@ -382,6 +403,7 @@ float box_draws_alpha(
  * @param d The state, NULL without the draw extract
  * @param e The entity
  * @param out Receives near, far and fade, all 0 without a DrawRange
+ * @param key Receives the range settings used by the batch
  * @return Whether the shape has a near or a far distance
  */
 bool box_draws_resolve_range(
@@ -391,6 +413,14 @@ bool box_draws_resolve_range(
     float *out,
     box_draw_key_t *key);
 
+/** Resolve the drawing range of an entity.
+ *
+ * @param world The world
+ * @param d Draw extraction state
+ * @param e Entity to inspect
+ * @param out Destination
+ * @return Whether a range applies
+ */
 static inline bool box_draws_range(
     const ecs_world_t *world,
     const box_render_draws_t *d,
@@ -398,6 +428,7 @@ static inline bool box_draws_range(
     float *out)
 {
     box_draw_key_t key;
+
     return box_draws_resolve_range(world, d, e, out, &key);
 }
 
@@ -670,6 +701,12 @@ void box_draws_batch_palette(
     ecs_entity_t e,
     box_render_texture_blend_t *r);
 
+/** Hash the materials used to render terrain.
+ *
+ * @param world The world
+ * @param terrain Terrain entity
+ * @return Material hash
+ */
 uint64_t box_render_terrain_materials(
     const ecs_world_t *world,
     ecs_entity_t terrain);

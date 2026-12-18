@@ -251,8 +251,8 @@ typedef enum box_render_texture_codec_t {
 
 /** Values of the GPU backend that a publish copies: what it holds now and what it did last */
 typedef struct box_render_gpu_gauges_t {
-    int64_t impostor_frame;
-    int64_t impostor_retry;
+    int64_t impostor_frame;     /**< Frame of the impostor update */
+    int64_t impostor_retry;     /**< Impostor updates waiting for a retry */
     int32_t width;              /**< Width of the last configured target */
     int32_t height;             /**< Height of the last configured target */
     int32_t render_width;       /**< Render width of the last configured target */
@@ -445,7 +445,7 @@ typedef struct box_render_texture_read_t {
 
 /** Cells over budget of a terrain tile the GPU backend resolved */
 typedef struct box_render_terrain_budget_t {
-    uint32_t control;
+    uint32_t control;           /**< Handle of the control data measured */
     ecs_entity_t tile;          /**< Texture entity of the heights of the tile */
     int32_t cells;              /**< Its cells whose deficit is above BOX_TERRAIN_DEFICIT */
 } box_render_terrain_budget_t;
@@ -588,11 +588,8 @@ bool box_render_texture_graph_reads(
 
 /** Settings of the GPU backend, fixed when it is created */
 typedef struct box_render_gpu_backend_desc_t {
-    bool no_shader_cache;       /**< Every entry point of a shader module is renamed with a
-                                 *   suffix unique to the backend, and so are the entry points
-                                 *   the pipelines name. The name is part of the code the driver
-                                 *   compiles on every platform, so no shader cache of the OS,
-                                 *   driver or browser holds a compile of it */
+    bool no_shader_cache;       /**< Add a unique suffix to shader and pipeline entry points to
+                                 *   force a fresh compile across OS, browser and driver caches */
     bool clear_shader_cache;    /**< The shader cache of the OS is removed when the backend is
                                  *   created, before its device compiles a shader: the Metal
                                  *   shader cache of the process on macOS, a warning elsewhere */
@@ -674,10 +671,10 @@ bool box_render_gpu_device(
  * a tiled GPU overlap, so the times of the labels add up to busy_ms, the time the GPU worked.
  */
 typedef struct box_render_gpu_timing_t {
-    box_terrain_work_t terrain;
-    bool incomplete;
+    box_terrain_work_t terrain; /**< Terrain work associated with this sample */
+    bool incomplete;            /**< Whether timing data is incomplete */
     int64_t frame;          /**< Frame the packet was extracted in, box_render_packet_t.frame */
-    double begin_ms;
+    double begin_ms;            /**< Time spent starting the frame in milliseconds */
     double busy_ms;         /**< Milliseconds the GPU worked on the passes of the packet */
     double span_ms;         /**< Milliseconds from the start of the first pass to the end of the
                              *   last, busy_ms plus the time the GPU idled between them */
@@ -751,10 +748,8 @@ typedef struct box_render_gpu_options_t {
     box_render_texture_codec_t palette_codec; /**< Codec requested for the palette arrays,
                                  *   BOX_RENDER_CODEC_AUTO by default; one the device lacks falls
                                  *   back to none */
-    float terrain_bake_ms;      /**< Milliseconds of the GPU the material caches of the terrains
-                                 *   bake pages for in a packet that does not wait for its loads,
-                                 *   above 0, 1 by default. They bake one page at least, and the
-                                 *   pages their pinned levels lack whatever it is */
+    float terrain_bake_ms;      /**< GPU budget in ms for page bakes without load waits, default
+                                 *   1. Bake at least one page and all missing pinned pages */
 } box_render_gpu_options_t;
 
 /** Read the options of the GPU backend of a world.

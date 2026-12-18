@@ -128,7 +128,7 @@ ECS_ENUM(ScatterMode, {
                           *   jittered within it but spacing from the edges of the cell */
     ScatterPoisson,      /**< Poisson disk: candidates on a grid of spacing / sqrt(2), each
                           *   kept when no candidate within spacing has a higher priority */
-    ScatterRandom
+    ScatterRandom        /**< Place points independently at random */
 });
 
 /** A prefab of a Scatter and how often it is picked. In script {tree, 3}. */
@@ -144,10 +144,9 @@ ECS_STRUCT(ScatterItem, {
  * along X and Z from the entity. Placement is a function of absolute positions and the seed, so
  * adjacent cells join without seams or duplicates and a revisited cell is the same.
  *
- * Candidates are thinned by density, then filtered by a mask channel of the ground (its soft
- * edge thins them gradually), the kind of the tile of a TileTerrain they stand on (likewise),
- * the materials of its biome, height and slope, and kept clear of the instances the avoid
- * entities would place. Instances get Position, Rotation and Scale and are created in bulk.
+ * Thin by density and filter by ground mask, tile kind, biome materials, height and slope. Mask
+ * and tile edges can fade density. Avoid placements of the listed avoid entities. Create instances
+ * in bulk with Position, Rotation and Scale.
  *
  * @par Ground
  * On a ground Terrain the GPU places them on its heights through an implicit pcg.Area below the
@@ -166,9 +165,8 @@ ECS_STRUCT(ScatterItem, {
  * kinds names some. A named entity that no kind of the TileTerrain has matches no tile. A kind
  * in both lists is excluded. The kinds are read from the TileTerrain itself. Without tiles the
  * filter is ignored.
- *
- * exclude_kinds cuts hard: kind_edge fades the density only over tiles of other kinds around the
- * tiles that pass, never onto a tile of an excluded kind.
+ * kind_edge fades density over neighboring kinds but never places a candidate on a tile listed in
+ * exclude_kinds.
  *
  * @par Materials
  * When the ground Terrain has a biome, a candidate stays where the weights of the listed
@@ -290,19 +288,17 @@ ECS_STRUCT(PathPlacePoint, {
 /** Places instances of prefabs along the Path3D or Path2D of an entity, the line counterpart of
  * Scatter, as children of the PathPlace entity.
  *
- * An instance runs along its +X with the path, its +Z faces the side, its origin is on the path
- * and its Y 0 on the ground. The points of the path are in the space of the PathPlace entity; a
- * Path2D lies in its XZ plane, its y on Z. Items go between the points by the mode; a joint goes
- * at every point between two segments and every point of a closed path, turned to the bisector
- * of the segments; the at list puts a prefab of its own at chosen points instead.
+ * In PathPlace space, Path2D maps y to Z. Items follow the path along +X with +Z to the side and Y
+ * 0 at ground level. Joints bisect segments at interior points and every closed-path point. The at
+ * list replaces selected joints.
  *
- * Instances are named after their slot: item_<segment>_<k> (fit), item_<k> (spacing),
- * point_<i>, and skirt_<segment>_<k> or skirt_<k>. They are evaluated again when the path, the
- * PathPlace or the place of the entity changes. The engine owns their IsA, Position, Rotation
- * and Scale; anything else set on an instance is an override that stays with its slot, so a
- * script that declares a slot child with an override (wall { item_2_0 { Rgb: ... } }) keeps it
- * across save and load. A slot the path no longer has is deleted unless a script declares it,
- * and an override waits until the path has the slot again.
+ * Slots are item_<segment>_<k> for fit, item_<k> for spacing, point_<i>, skirt_<segment>_<k> or
+ * skirt_<k>. Changes to the path, PathPlace or entity placement reevaluate these slots.
+ *
+ * @par Overrides
+ * The engine owns IsA, Position, Rotation and Scale. Other components stay with their slot across
+ * saves when declared in the script. Missing slots are deleted unless declared, in which case
+ * their overrides wait for the slot to return.
  *
  * @par Ground
  * With a ground_mode, a ground Terrain places instances on its heights on the GPU, through an

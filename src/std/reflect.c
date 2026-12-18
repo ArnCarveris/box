@@ -1727,17 +1727,29 @@ static void box_std_reflect_element_types(
 {
     ecs_world_t *world = ctx->world;
     ecs_vec_t *out = result->ptr;
-    ecs_entity_t kinds[] = { ecs_id(EcsVector), ecs_id(EcsArray) };
-    int32_t k;
+    const ecs_entity_t kinds[] = { ecs_id(EcsVector), ecs_id(EcsArray), ecs_id(EcsMember) };
+    size_t k;
     (void)argc;
     (void)argv;
-    for (k = 0; k < 2; k ++) {
+    for (k = 0; k < sizeof(kinds) / sizeof(kinds[0]); k ++) {
         ecs_iter_t it = ecs_each_id(world, kinds[k]);
         while (ecs_each_next(&it)) {
             int32_t i;
             for (i = 0; i < it.count; i ++) {
-                ecs_entity_t elem = k == 0 ? ecs_field(&it, EcsVector, 0)[i].type :
-                    ecs_field(&it, EcsArray, 0)[i].type;
+                ecs_entity_t elem;
+                if (kinds[k] == ecs_id(EcsVector)) {
+                    elem = ecs_field(&it, EcsVector, 0)[i].type;
+                } else if (kinds[k] == ecs_id(EcsArray)) {
+                    elem = ecs_field(&it, EcsArray, 0)[i].type;
+                } else {
+                    const EcsMember *member = &ecs_field(&it, EcsMember, 0)[i];
+                    if (member->count <= 1) {
+                        continue;
+                    }
+
+                    elem = member->type;
+                }
+
                 const ecs_entity_t *list = ecs_vec_first_t(out, ecs_entity_t);
                 int32_t j, count = ecs_vec_count(out);
                 for (j = 0; j < count && list[j] != elem; j ++) { }

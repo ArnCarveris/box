@@ -9,8 +9,6 @@
  */
 
 #include "place_area.h"
-#include "instances.inl"
-#include "record_storage.inl"
 #include "../terrain/tileset.h"
 #include "../tile_terrain/tile_terrain.h"
 #include <math.h>
@@ -236,8 +234,6 @@ static bool box_pcg_tile_split(
 
     return !same;
 }
-
-#include "promote.inl"
 
 /** Make the records of a tile that are entities its instances, releasing those it no longer
  * has, and mark which records draw without an entity.

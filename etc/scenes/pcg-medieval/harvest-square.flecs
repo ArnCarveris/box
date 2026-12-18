@@ -11,16 +11,20 @@ using box.atmosphere
 using box.grass
 
 sun {
-  LightPalette: {sunlight: 4.69, sky: {159, 151, 182}, earth: {173, 114, 90}, brightness: 0.82, backdrop: {139, 179, 223}}
+  LightPalette: {sunlight: 4.69, sky: {159, 151, 182}, earth: {173, 114, 90}, brightness: 0.82,
+    backdrop: {139, 179, 223}}
   TimeOfDay: {hour: 16.8333, day_of_year: 172, latitude: 48, north: 210.31, sun: sun}
   Rgb: {255, 206, 127}
 }
+
 ground { Rgb: {187, 138, 78} }
 field {
   Grass: {
-    terrain: ground, materials: [{grassSurface, 1}], density: 166, min_height: 0.1, max_height: 0.38,
+    terrain: ground, materials: [{grassSurface, 1}], density: 166, min_height: 0.1,
+    max_height: 0.38,
     min_width: 0.021, max_width: 0.04, base_color: {131, 79, 42}, tip_color: {232, 176, 84},
-    clump_size: 0.8, clump_follow: 0.72, variation: 0.72, lod: [76, 92, 108], field_pixels: 15, seed: 23
+    clump_size: 0.8, clump_follow: 0.72, variation: 0.72, lod: [76, 92, 108], field_pixels: 15,
+    seed: 23
   }
 }
 
@@ -44,27 +48,34 @@ ground {
       ]}
       PathPoints: {points: [{0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}]}
     }
+
     Road road_2(width: 1, seed: 2) {
       Path3D: {start: {0.58, 0, 1}, segments: [
         {kind: PathCentripetal, end: {0.7, 0, 7}}
       ]}
       PathPoints: {points: [{0, 0}, {0, 0}]}
     }
-    Gable house_3(footprint: pcg.rect(3.3, 3.61), width: 3.3, depth: 3.61, height: 3.18, rise: 2.9, sag: 0.12, masonry: true, rendered: true, finish: moss, seed: 3) {
+
+    Gable house_3(footprint: pcg.rect(3.3, 3.61), width: 3.3, depth: 3.61, height: 3.18, rise: 2.9,
+      sag: 0.12, masonry: true, rendered: true, finish: moss, seed: 3) {
       Position: {-7, 0, -4}
       Rotation: {0, 0.0, 0}
       EntryDoor door_4(side: 0, u: 0.5, auto: false, style: ArchRound, inset: 0.29, id: 4)
       Dormer dormer_5(x: 0.26, z: 0.61, id: 5)
       Dormer dormer_6(x: -0.43, z: 0.61, id: 6)
     }
-    Gable house_7(footprint: pcg.rect(3.7, 3.61), width: 3.7, depth: 3.61, height: 4.18, rise: 2.13, sag: 0.12, bays: true, finish: umber, seed: 7) {
+
+    Gable house_7(footprint: pcg.rect(3.7, 3.61), width: 3.7, depth: 3.61, height: 4.18, rise: 2.13,
+      sag: 0.12, bays: true, finish: umber, seed: 7) {
       Position: {-4, 0, -6}
       Rotation: {0, 0.0, 0}
       EntryDoor door_8(side: 0, u: 0.5, auto: false, style: ArchFlat, inset: 0.18, id: 8)
       Dormer dormer_9(x: 0.26, z: 0.61, id: 9)
       Chimney chimney_10(u: 0.22, across: 0.2, id: 10)
     }
-    Gable house_11(footprint: pcg.rect(4.8, 3.61), width: 4.8, depth: 3.61, height: 4.45, rise: 2.13, sag: 0.12, bays: true, finish: moss, seed: 11) {
+
+    Gable house_11(footprint: pcg.rect(4.8, 3.61), width: 4.8, depth: 3.61, height: 4.45,
+      rise: 2.13, sag: 0.12, bays: true, finish: moss, seed: 11) {
       Position: {1, 0, -5.6}
       Rotation: {0, 0.0, 0}
       EntryDoor door_12(side: 0, u: 0.5, auto: false, style: ArchPointed, inset: 0.24, id: 12)
@@ -72,20 +83,27 @@ ground {
       Chimney chimney_131(u: 0.8, across: -0.05, id: 131)
       EntryDoor door_133(side: 0, u: 0.52, story: 1, id: 133)
     }
-    Gable house_14(footprint: pcg.rect(4.3, 3.61), width: 4.3, depth: 3.61, height: 3.8, rise: 2.13, sag: 0.12, bays: true, finish: moss, seed: 14) {
+
+    Gable house_14(footprint: pcg.rect(4.3, 3.61), width: 4.3, depth: 3.61, height: 3.8, rise: 2.13,
+      sag: 0.12, bays: true, finish: moss, seed: 14) {
       Position: {6, 0, -4.71}
       Rotation: {0, 0.0, 0}
       EntryDoor door_15(side: 0, u: 0.5, auto: false, style: ArchFlat, inset: 0.11, id: 15)
       Dormer dormer_16(x: 0.26, z: 0.61, id: 16)
     }
-    Gable tower_17(tower: true, footprint: pcg.rect(3.21, 3.21), masonry: true, form: RoofHip, width: 3.21, depth: 3.21, height: 5.35, rise: 2.07, bays: true, open: true, finish: pine, seed: 17) { Position: {-1.7, 0, -2.42} }
-    Gable house_19(footprint: pcg.rect(3, 3.16), width: 3, depth: 3.16, height: 2.81, rise: 2, sag: 0.12, bays: true, finish: moss, seed: 19) {
+
+    Gable tower_17(tower: true, footprint: pcg.rect(3.21, 3.21), masonry: true, form: RoofHip,
+      width: 3.21, depth: 3.21, height: 5.35, rise: 2.07, bays: true, open: true, finish: pine,
+      seed: 17) { Position: {-1.7, 0, -2.42} }
+    Gable house_19(footprint: pcg.rect(3, 3.16), width: 3, depth: 3.16, height: 2.81, rise: 2,
+      sag: 0.12, bays: true, finish: moss, seed: 19) {
       Position: {6.12, 0, -0.86}
       Rotation: {0, -1.5707963, 0}
       Dormer dormer_20(x: 0.32, z: 0.65, id: 20)
       Chimney chimney_130(u: 0.4, across: -1, id: 130)
       Dormer dormer_132(x: -0.34, z: 0.63, id: 132)
     }
+
     Rampart wall_21(width: 0.5, height: 2.11, seed: 21, finish: moss) {
       Path3D: {start: {-6, 0, -1.83}, segments: [
         {kind: PathCentripetal, end: {-5, 0, -0.07}},
@@ -93,6 +111,7 @@ ground {
       ]}
       PathPoints: {points: [{0, 2.6}, {0, 2.54}, {0, 0.38}]}
     }
+
     Fence fence_22(width: 0.21, height: 0.98, seed: 22) {
       Path3D: {start: {-9, 0, 3.21}, segments: [
         {kind: PathCentripetal, end: {-7, 0, 2.84}},
@@ -100,11 +119,16 @@ ground {
       ]}
       PathPoints: {points: [{0, 0}, {0, 0}, {0, 0}]}
     }
-    Gable tower_128(tower: true, footprint: pcg.rect(3.61, 3.61), form: RoofHip, width: 3.61, depth: 3.61, height: 2.56, rise: 2.36, bays: true, timber: true, finish: pine, seed: 128) {
+
+    Gable tower_128(tower: true, footprint: pcg.rect(3.61, 3.61), form: RoofHip, width: 3.61,
+      depth: 3.61, height: 2.56, rise: 2.36, bays: true, timber: true, finish: pine, seed: 128) {
       Position: {-1.7, 5.35, -2.42}
       Dormer dormer_18(x: 0, z: 0.53, id: 18)
     }
-    Gable tower_129(tower: true, footprint: pcg.rect(2.83, 2.83), form: RoofHip, width: 2.83, depth: 2.83, height: 5.83, rise: 2.7, bays: true, timber: true, finish: umber, seed: 129) { Position: {8, 0, -2.5} }
+
+    Gable tower_129(tower: true, footprint: pcg.rect(2.83, 2.83), form: RoofHip, width: 2.83,
+      depth: 2.83, height: 5.83, rise: 2.7, bays: true, timber: true, finish: umber,
+      seed: 129) { Position: {8, 0, -2.5} }
     Fence fence_134(width: 0.2, height: 0.8, seed: 134) {
       Path3D: {start: {-4, 0, 3}, segments: [
         {kind: PathCentripetal, end: {-2, 0, 3.9}},
@@ -113,12 +137,20 @@ ground {
       ]}
       PathPoints: {points: [{0, 0}, {0, 0}, {0, 0}, {0, 0}]}
     }
-    PlantingPlot north_wood(kind: Forest, width: 34, depth: 7.5, seed: 501) { Position: {0, 0, -11.2} }
-    PlantingPlot west_copse(kind: Forest, width: 5.4, depth: 9.5, seed: 502) { Position: {-12, 0, -3.1} }
-    PlantingPlot east_copse(kind: Forest, width: 4.6, depth: 9.5, seed: 503) { Position: {10.5, 0, -3.4} }
-    PlantingPlot low_border(kind: Vegetation, width: 15, depth: 1.7, seed: 504) { Position: {0, 0, -1.3} }
-    PlantingPlot flower_border_1(kind: Flowers, width: 2.76, depth: 1.64, seed: 510) { Position: {-1.85, 0, -0.39} }
-    PlantingPlot flower_border_2(kind: Flowers, width: 1.46, depth: 1.46, seed: 511) { Position: {2.9, 0, -2.95} }
-    PlantingPlot flower_border_3(kind: Flowers, width: 3.46, depth: 1.57, seed: 512) { Position: {6, 0, 0.975} }
+
+    PlantingPlot north_wood(kind: Forest, width: 34, depth: 7.5,
+      seed: 501) { Position: {0, 0, -11.2} }
+    PlantingPlot west_copse(kind: Forest, width: 5.4, depth: 9.5,
+      seed: 502) { Position: {-12, 0, -3.1} }
+    PlantingPlot east_copse(kind: Forest, width: 4.6, depth: 9.5,
+      seed: 503) { Position: {10.5, 0, -3.4} }
+    PlantingPlot low_border(kind: Vegetation, width: 15, depth: 1.7,
+      seed: 504) { Position: {0, 0, -1.3} }
+    PlantingPlot flower_border_1(kind: Flowers, width: 2.76, depth: 1.64,
+      seed: 510) { Position: {-1.85, 0, -0.39} }
+    PlantingPlot flower_border_2(kind: Flowers, width: 1.46, depth: 1.46,
+      seed: 511) { Position: {2.9, 0, -2.95} }
+    PlantingPlot flower_border_3(kind: Flowers, width: 3.46, depth: 1.57,
+      seed: 512) { Position: {6, 0, 0.975} }
   }
 }

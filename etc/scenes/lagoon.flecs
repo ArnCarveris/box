@@ -31,6 +31,7 @@ shaders {
       surfaces: true
     }
   }
+
   opaque_double_sided {
     box.material.MeshShader: {
       triplanar: true,
@@ -40,6 +41,7 @@ shaders {
       surfaces: true
     }
   }
+
   water { box.material.MeshShader: {water: true, planar_reflection: true} }
   blended { box.material.MeshShader: {blend: AlphaBlend} }
 }

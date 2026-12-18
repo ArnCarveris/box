@@ -7,7 +7,6 @@
 
 #include "tileset.h"
 #include "../texture/texture.h"
-#include "path_edits.inl"
 #include "../geometry/paths.h"
 #include <float.h>
 #include <math.h>

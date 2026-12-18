@@ -17,29 +17,36 @@ ground {
     box.terrain.Rectangle: {size: {44, 32}}
     pcg.Area: {rule: town, seed: 31}
 
-    Gable house_1(footprint: pcg.rect(4.7, 3.9), width: 4.7, depth: 3.9, height: 4.85, rise: 1.75, bays: true, finish: ochre, seed: 1) {
+    Gable house_1(footprint: pcg.rect(4.7, 3.9), width: 4.7, depth: 3.9, height: 4.85, rise: 1.75,
+      bays: true, finish: ochre, seed: 1) {
       Position: {-2.45, 0, -5.8}
       Rotation: {0, 0.0, 0}
       EntryDoor door_2(side: 0, u: 0.4, id: 2)
       Chimney chimney_3(u: 0.27, across: 0.1, id: 3)
     }
+
     Ivy ivy_4(seed: 4) { Position: {-4.5, 0, -3.78} }
-    Gable house_5(footprint: pcg.rect(2.75, 3.65), width: 2.75, depth: 3.65, height: 3, rise: 1.58, finish: brick, seed: 5) {
+    Gable house_5(footprint: pcg.rect(2.75, 3.65), width: 2.75, depth: 3.65, height: 3, rise: 1.58,
+      finish: brick, seed: 5) {
       Position: {0.7, 0, -4}
       Rotation: {0, -1.5707963, 0}
       Window window_6(side: 3, u: 0.33, y: 1.32, id: 6)
       Window window_7(side: 3, u: 0.65, y: 1.32, id: 7)
     }
-    Gable house_8(footprint: pcg.rect(4.8, 3.92), width: 4.8, depth: 3.92, height: 3.13, rise: 1.83, masonry: true, finish: slate, seed: 8) {
+
+    Gable house_8(footprint: pcg.rect(4.8, 3.92), width: 4.8, depth: 3.92, height: 3.13, rise: 1.83,
+      masonry: true, finish: slate, seed: 8) {
       Position: {3.18, 0, -6.52}
       Rotation: {0, 0.0, 0}
     }
+
     Rampart wall_9(width: 0.5, height: 2.2, seed: 9) {
       Path3D: {start: {3.6, 0, -5}, segments: [
         {kind: PathCentripetal, end: {3.6, 0, -1.1}}
       ]}
       PathPoints: {points: [{0, 0}, {0, 0}]}
     }
+
     Ivy ivy_10(seed: 10) { Position: {3.26, 0, -2.25} }
     Lantern lantern_11(seed: 11) { Position: {3.45, 0, -3.2} }
     Road road_12(width: 0.96, seed: 12) {
@@ -50,12 +57,20 @@ ground {
       ]}
       PathPoints: {points: [{0, 0}, {0, 0}, {0, 0}, {0, 0}]}
     }
-    PlantingPlot north_wood(kind: Forest, width: 40, depth: 7.4, seed: 501) { Position: {0, 0, -11.4} }
-    PlantingPlot west_copse(kind: Forest, width: 4.7, depth: 18, seed: 502) { Position: {-19, 0, 2} }
-    PlantingPlot east_copse(kind: Forest, width: 5.1, depth: 17, seed: 503) { Position: {18.7, 0, -1} }
-    PlantingPlot south_grove(kind: Forest, width: 8, depth: 4.6, seed: 504) { Position: {7.4, 0, 12.9} }
-    PlantingPlot brook_brush(kind: Vegetation, width: 7.8, depth: 4.1, seed: 505) { Position: {-12.1, 0, 9.7} }
-    PlantingPlot flower_border_1(kind: Flowers, width: 4.16, depth: 1.56, seed: 510) { Position: {-2.65, 0, -3.25} }
-    PlantingPlot flower_border_2(kind: Flowers, width: 4.56, depth: 1.81, seed: 511) { Position: {1.15, 0, -1.825} }
+
+    PlantingPlot north_wood(kind: Forest, width: 40, depth: 7.4,
+      seed: 501) { Position: {0, 0, -11.4} }
+    PlantingPlot west_copse(kind: Forest, width: 4.7, depth: 18,
+      seed: 502) { Position: {-19, 0, 2} }
+    PlantingPlot east_copse(kind: Forest, width: 5.1, depth: 17,
+      seed: 503) { Position: {18.7, 0, -1} }
+    PlantingPlot south_grove(kind: Forest, width: 8, depth: 4.6,
+      seed: 504) { Position: {7.4, 0, 12.9} }
+    PlantingPlot brook_brush(kind: Vegetation, width: 7.8, depth: 4.1,
+      seed: 505) { Position: {-12.1, 0, 9.7} }
+    PlantingPlot flower_border_1(kind: Flowers, width: 4.16, depth: 1.56,
+      seed: 510) { Position: {-2.65, 0, -3.25} }
+    PlantingPlot flower_border_2(kind: Flowers, width: 4.56, depth: 1.81,
+      seed: 511) { Position: {1.15, 0, -1.825} }
   }
 }

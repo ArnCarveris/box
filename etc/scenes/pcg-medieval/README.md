@@ -152,7 +152,7 @@ The editor keeps selection, tools and history in `editor[Workbench]`. Its functi
 ```sh
 BOX_HEADLESS_ONLY=1 bake3 run test/cpu/scene --local-env -- Pcg -j 12
 bake3 run apps/boxrun --local-env -- --headless --fail-on-error --frames 8 etc/scenes/pcg-medieval/full-scene.flecs
-python3 tools/integration.py visual --cfg release --dir test/integration/visual/pcg-medieval --frames 14 --size 640x400 --jobs 1
+python3 tools/integration.py visual --cfg release --dir test/integration/visual/pcg-medieval --frames 60 --size 640x400 --jobs 1
 ```
 
 The headless tests build a separate assembly kit in [pcg_templates.flecs](../../../test/assets/world/pcg_templates.flecs). They cover interface values, contact updates, claims, attachments, clearance, supports, spans, socket links and cutouts.

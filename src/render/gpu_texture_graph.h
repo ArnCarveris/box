@@ -270,7 +270,7 @@ typedef struct box_gpu_texgraphs_t {
     ecs_map_t kinds;            /**< Kind id to box_gpu_tg_kind_t* */
     ecs_map_t graphs;           /**< Texture handle to box_gpu_tg_graph_t* */
     ecs_map_t programs;         /**< Key to box_gpu_tg_program_t*, also of the idle programs */
-    ecs_vec_t prepare;
+    ecs_vec_t prepare;          /**< Graph programs awaiting preparation */
     ecs_vec_t idle;             /**< box_gpu_tg_program_t* no graph uses, kept for a graph of
                                  *   their key, the least recently released first */
     ecs_map_t stages;           /**< Shader handle of a stage to its box_gpu_tg_program_t* */
@@ -578,6 +578,12 @@ box_gpu_tg_graph_t* box_gpu_tg_source_graph(
     box_gpu_texgraphs_t *tg,
     uint32_t handle);
 
+/** Check whether a graph image reflects its current inputs.
+ *
+ * @param gpu GPU backend
+ * @param handle Resource handle
+ * @return Whether the image is current
+ */
 bool box_gpu_texture_graph_current(
     box_gpu_t *gpu,
     uint32_t handle);
@@ -682,6 +688,11 @@ bool box_gpu_tg_sources_changed(
     box_gpu_texgraphs_t *tg,
     const box_gpu_tg_graph_t *graph);
 
+/** Estimate the work of the fused graph dispatches.
+ *
+ * @param graph Compiled texture graph
+ * @return Number of texels dispatched
+ */
 int64_t box_gpu_tg_dispatch_texels(
     const box_gpu_tg_graph_t *graph);
 
@@ -925,10 +936,9 @@ void box_gpu_tg_stamps_resolve(
     box_gpu_texgraphs_t *tg,
     WGPUCommandEncoder encoder);
 
-/** Block on the device until the timestamps of the evaluations submitted so far are read and
- * added to the counters, the part of the flush of the backend for the texture graphs. The
- * resolve of the timestamps of the last packet is recorded after a wait for its passes. The
- * browser maps from its event loop, so there it returns at once.
+/** Wait for submitted graph evaluations and add their GPU timestamps to the counters. Resolve the
+ * last packet after its passes finish. Return immediately in the browser, where mapping runs on the
+ * event loop.
  *
  * @param gpu The backend
  * @param tg The graph state

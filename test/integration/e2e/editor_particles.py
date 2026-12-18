@@ -150,7 +150,9 @@ def test_create_particles_plays_while_paused(app):
     for c in ["box.particle.Forces", CURVES, "box.particle.Appearance"]:
         app.check(app.exec("get %s %s" % (path, c)) not in ("", "null"),
                   "the new emitter has no %s" % c)
-    app.check("box.particle.Emitter: {" in code(app), "the scene has no Emitter: %s" % code(app))
+    source = value(app.exec("script_source %s" % path))
+    app.check(any(line.lstrip().startswith("Emitter: {") for line in source.splitlines()),
+              "the new particle entity has no Emitter: %s" % source)
     app.wait_for(PAUSED, "true", what="the paused game clock")
     app.wait_for(PREVIEW, "true", what="the particle preview")
     app.wait_for(LIVE, lambda out: int(out) > 0, what="live particles while the game is paused")

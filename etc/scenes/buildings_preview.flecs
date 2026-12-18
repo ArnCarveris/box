@@ -1,5 +1,6 @@
 include town_textures
 include medieval_town/materials
+include medieval_town/prop_textures
 include medieval_town/buildings
 
 using box.transform
@@ -38,15 +39,19 @@ player {
     gtao {
       box.effects.Gtao: {radius: 0.5, final_value_power: 2.2}
     }
+
     bloom {
       box.effects.Bloom: {intensity: 0.2, threshold: 1}
     }
+
     tonemap {
       box.effects.Tonemap: {}
     }
+
     smaa {
       box.effects.Smaa: {}
     }
+
     box.view.View: {
       camera: player,
       clear: {enabled: true, color: {120, 150, 190, 255}},

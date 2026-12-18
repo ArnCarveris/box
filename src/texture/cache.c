@@ -847,6 +847,13 @@ bool box_texture_cache_load(
     tex->cache->key = key;
     box_texture_cache_request(dir, tex->cache->path);
 
+    const App *app = ecs_singleton_get(real, App);
+    struct stat st;
+    if (app && app->headless && !app->async_loads && stat(tex->cache->path, &st)) {
+        tex->cache->write = true;
+        goto done;
+    }
+
     box_texture_cache_job_t *job = ecs_os_calloc_t(box_texture_cache_job_t);
     job->entity = tex->entity;
     job->serial = tex->graph_serial;

@@ -131,10 +131,11 @@ void box_gpu_texture_page_give(
     box_gpu_texture_page_t *page,
     uint32_t layer);
 
+/** Subresource of a texture to use as output */
 typedef enum box_gpu_texture_layout_t {
-    BOX_GPU_TEXTURE_STANDALONE,
-    BOX_GPU_TEXTURE_LAYER,
-    BOX_GPU_TEXTURE_BASE_LAYER
+    BOX_GPU_TEXTURE_STANDALONE, /**< Independent texture */
+    BOX_GPU_TEXTURE_LAYER,      /**< One layer of an array */
+    BOX_GPU_TEXTURE_BASE_LAYER  /**< Base mip of an array layer */
 } box_gpu_texture_layout_t;
 
 /** Get the texture of a handle that a texture graph writes, creating it with storage binding
@@ -152,6 +153,7 @@ typedef enum box_gpu_texture_layout_t {
  * @param height Height of the first level
  * @param format RGBA8Unorm, RGBA16Float, R8Unorm, R32Float or RGBA32Float
  * @param color The texture holds display encoded color, whose levels average linear light
+ * @param layout Subresource layout of the output texture
  * @return The texture
  */
 box_gpu_texture_t* box_gpu_texture_output(

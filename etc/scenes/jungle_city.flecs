@@ -107,9 +107,13 @@ $ {
 }
 
 shaders {
-  opaque { MeshShader: {alpha_cutout: true, surfaces: true} }
-  opaque_double_sided { MeshShader: {alpha_cutout: true, double_sided: true, surfaces: true} }
-  glass { MeshShader: {transmission: true} }
+  opaque { MeshShader: {alpha_cutout: true, clear_coat: true, surfaces: true} }
+  mapped { MeshShader: {triplanar: true} }
+  ground { MeshShader: {texture_blend: true} }
+  foliage { MeshShader: {alpha_cutout: true, double_sided: true, diffuse_transmission: true,
+    surfaces: true} }
+  glass { MeshShader: {transmission: true, clear_coat: true} }
+  transparent { MeshShader: {blend: AlphaBlend} }
 }
 
 jungle_city {

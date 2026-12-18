@@ -105,10 +105,9 @@ uint64_t box_render_redraw_hash(
     const void *data,
     ecs_size_t size);
 
-/** Get the clip area of a ClipChildren element: its LayoutBounds, else its Rect, shrunk by its
- * Border.width on each side and with the corners rounded by its Border.radius less the width,
- * the inner edge of the border as the 2D shader draws it. A Polygon2D without LayoutBounds clips
- * by its outline instead, which this area does not describe.
+/** Get the inner edge of the ClipChildren border. Inset LayoutBounds or Rect by Border.width and
+ * reduce Border.radius by that width. A Polygon2D without LayoutBounds uses its own outline,
+ * outside this area.
  *
  * Reads the target Border on the game thread: while a Border transition runs, the clipped
  * children keep the target width and corner radius, not the ones the border renders with.
@@ -370,7 +369,7 @@ bool box_render_frustum_sees(
     const box_render_frustum_t *f,
     const float *center,
     float radius,
-    const float (*axes)[4],
+    const float axes[][4],
     const float *extent);
 
 /** Check whether a sphere may reach into the frustum of a view (box_render_view_frustum).

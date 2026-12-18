@@ -45,6 +45,7 @@ shaders {
       surfaces: true
     }
   }
+
   opaque_double_sided {
     MeshShader: {
       sheen: true,
@@ -55,6 +56,7 @@ shaders {
       surfaces: true
     }
   }
+
   glass { MeshShader: {transmission: true} }
 }
 

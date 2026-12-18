@@ -42,7 +42,8 @@ typedef struct box_texture_t {
                              *   before the first build that succeeded */
     ecs_vec_t reached;      /**< ecs_entity_t, the entities the last build of its TextureGraph
                              *   reached, whose changes build it again */
-    bool (*defer_refresh)(const ecs_world_t*, ecs_entity_t);
+    bool (*defer_refresh)(const ecs_world_t*, ecs_entity_t); /**< Check whether the owner will
+                                 *   refresh this graph */
     bool graph_dirty;       /**< Its TextureGraph builds at the next graph build */
     bool graph_waiting;     /**< The last build waited for a node without a node component,
                              *   the next build fails it unless the node got one */
@@ -59,7 +60,7 @@ typedef struct box_texture_t {
                              *   not arrive, counted in the registry */
     uint32_t graph_outcome; /**< Serial of the last graph whose outcome the current backend
                              *   reported, 0 for none: it reports a serial once */
-    bool base_only;
+    bool base_only;             /**< Whether to generate only the base mip */
     bool graph_cached;      /**< The image of its graph was read from the file of the graph and
                              *   sent as pixels in the format of the graph: the backend does
                              *   not have the graph */
@@ -67,6 +68,11 @@ typedef struct box_texture_t {
                              *   the image of the graph is not kept in a file */
 } box_texture_t;
 
+/** Prepare a texture graph program without evaluating its output.
+ *
+ * @param world The world
+ * @param desc Texture graph description
+ */
 void box_texture_graph_prepare(
     ecs_world_t *world,
     const TextureGraph *desc);
@@ -74,7 +80,7 @@ void box_texture_graph_prepare(
 /** A node of a graph as the CPU function of its kind sees it: whole images of double values,
  * row by row, a Scalar with one value per texel and a Vector with four */
 typedef struct box_texture_cpu_node_t {
-    int32_t offset;
+    int32_t offset;             /**< Offset of the node data in the program */
     int32_t width;              /**< Width of the image */
     int32_t height;             /**< Height of the image */
     const uint8_t *params;      /**< Parameter bytes of the node */
@@ -115,7 +121,7 @@ typedef struct box_texture_node_kind_t {
                                  *   multiple of 16 */
     int32_t types_offset;       /**< Offset of the types word of the inputs in the parameter
                                  *   bytes of a node, -1 without a TexAny input */
-    int32_t node_size;
+    int32_t node_size;          /**< Size of the node data in bytes */
     char *function;             /**< Name of the WGSL function */
     char *source;               /**< WGSL source of the function, NULL until file is read */
     char *file;                 /**< WGSL file of the function, NULL when source was given */
@@ -153,7 +159,7 @@ typedef struct box_texture_graph_node_t {
                                  *   a window function; 0 for none */
     int32_t reach;              /**< Texels it reads its inputs away from a texel on DomainWorld,
                                  *   0 for a pointwise node */
-    uint64_t param_hash;
+    uint64_t param_hash;        /**< Hash of the node parameters */
 } box_texture_graph_node_t;
 
 /** A texture a compiled graph samples, one per node of a sampling kind */
@@ -230,9 +236,9 @@ extern ECS_COMPONENT_DECLARE(TextureReadbackEntry);
 
 /** Main thread state of the textures of a world */
 typedef struct box_textures_t {
-    ecs_entity_t changed_node;
-    const double *changed_rects;
-    int32_t changed_count;
+    ecs_entity_t changed_node;  /**< Node whose change is being propagated */
+    const double *changed_rects; /**< Affected rectangles in the graph domain */
+    int32_t changed_count;      /**< Number of affected rectangles */
     ecs_world_t *world;         /**< The world of the registry */
     ecs_query_t *entries;       /**< Entities with a TextureEntry */
     ecs_vec_t queued;           /**< ecs_entity_t, textures with pixels to send */
@@ -253,7 +259,7 @@ typedef struct box_textures_t {
                                  *   and their derived textures */
     ecs_query_t *gen_query;     /**< Entities with a TextureGen */
     box_graph_kinds_t node_kinds; /**< box_texture_node_kind_t, the node kinds */
-    ecs_vec_t graph_programs;
+    ecs_vec_t graph_programs;   /**< Compiled texture graph programs */
     ecs_vec_t graph_queued;     /**< ecs_entity_t, textures with a compiled graph to send */
     ecs_vec_t graph_released;   /**< uint32_t, handles of sent graphs to destroy */
     ecs_vec_t reload;           /**< ecs_entity_t, textures to load at the next graph build,
@@ -481,10 +487,9 @@ char* box_texture_gen_check(
     const TextureGen *gen,
     const TextureGen *field);
 
-/** Lower the TextureGens of one field to a compiled graph the CPU evaluates: per layer the
- * pattern node with its value, id and tone weighted, combined by the op of the layer from 0, and
- * a TexRescale of the sum, the height field they share. Per TextureGen its output: the height,
- * a TexRamp of it tinted by a TexPalette for GenAlbedo, or a TexNormal of it for GenNormal.
+/** Compile a field for CPU evaluation. Combine weighted pattern values, ids and tones by each layer
+ * operation from zero and rescale the sum with TexRescale. Outputs share the height field, using a
+ * tinted TexRamp for GenAlbedo and TexNormal for GenNormal.
  *
  * The graph gives the bytes the layers, ramp, palette and normal map of TextureGen describe.
  *
@@ -874,6 +879,13 @@ char* box_texture_area_pack(
     uint32_t *out,
     int32_t *count);
 
+/** Test a segment against a rectangle expanded by the sampling radius.
+ *
+ * @param rect Horizontal rectangle
+ * @param segment Endpoints of the segment
+ * @param reach Maximum distance to consider
+ * @return Whether the segment is near
+ */
 bool box_texture_segment_near(
     const double rect[4],
     const double segment[4],

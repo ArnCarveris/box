@@ -14,10 +14,10 @@
 
 /** A tile of a class of an area */
 typedef struct box_pcg_tile_t {
-    int32_t stats[3];
-    double record_center[3];
-    double record_radius;
-    float max_scale;
+    int32_t stats[3];           /**< Candidate, thinned and filtered counts */
+    double record_center[3];    /**< Center of record bounds in the local frame */
+    double record_radius;       /**< Radius of the record bounds */
+    float max_scale;            /**< Largest scale of a placement */
     uint64_t key;              /**< Key in the tiles of the area */
     int32_t c;                 /**< Class */
     int32_t tx;                /**< Column */
@@ -48,7 +48,7 @@ typedef struct box_pcg_tile_t {
 
 /** The placement on the GPU of an area */
 typedef struct box_pcg_gpu_area_t {
-    bool from_chunks;
+    bool from_chunks;           /**< Whether records come from evaluated chunks */
     box_pcg_gpu_t program;     /**< Its program */
     uint64_t compiled;         /**< Hash of what the program was compiled from */
     uint64_t items;            /**< Hash of the program and the prefabs of its items */
@@ -77,7 +77,7 @@ typedef struct box_pcg_gpu_area_t {
     bool laid;                 /**< Its layout is evaluated and what it emitted resolved */
     ecs_vec_t looks;           /**< box_pcg_look_t of each item */
     ecs_vec_t parts;           /**< box_pcg_part_t of the looks */
-    float look_reach;
+    float look_reach;           /**< Maximum distance a visual reaches from its origin */
     uint64_t looks_hash;       /**< Hash of the looks and parts */
     uint64_t looked;           /**< box_pcg_world_t.looks_epoch the looks were found at, 0 for
                                 *   never */
@@ -263,5 +263,88 @@ bool box_pcg_cross_imports(
     ecs_vec_t *out,
     ecs_vec_t *anchors,
     uint64_t *h);
+
+/** Select the prefab variants of generated placements.
+ *
+ * @param world The world
+ * @param placements Generated placements
+ */
+void box_pcg_select_variants(
+    const ecs_world_t *world,
+    ecs_vec_t *placements);
+
+/** Reconcile placements with the named children held by a tile.
+ *
+ * @param world The world
+ * @param a Placement area
+ * @param key Cache key
+ * @param held Instances retained from the previous evaluation
+ * @param placements Generated placements
+ * @param status Counters to update
+ */
+void box_pcg_instances_apply(
+    ecs_world_t *world,
+    box_pcg_area_t *a,
+    uint64_t key,
+    ecs_vec_t *held,
+    ecs_vec_t *placements,
+    PcgStatus *status);
+
+/** Allocate placement storage for an area.
+ *
+ * @param a Placement area
+ * @return New placement state
+ */
+box_pcg_gpu_area_t* box_pcg_records_new(
+    box_pcg_area_t *a);
+
+/** Allocate and index a placement tile.
+ *
+ * @param p Placement data of the area
+ * @param key Cache key
+ * @return New tile
+ */
+box_pcg_tile_t* box_pcg_records_tile(
+    box_pcg_gpu_area_t *p,
+    uint64_t key);
+
+/** Free the records and visibility flags of a tile.
+ *
+ * @param t Placement tile
+ */
+void box_pcg_records_free(
+    box_pcg_tile_t *t);
+
+/** Compute the bounds and maximum scale of a set of placement records.
+ *
+ * @param t Placement tile
+ */
+void box_pcg_record_bounds(
+    box_pcg_tile_t *t);
+
+/** Decode a placement record including its fixed transform overrides.
+ *
+ * @param p Placement data of the area
+ * @param r Packed placement record
+ * @param pl Receives the decoded placement
+ * @return Whether the record resolved
+ */
+bool box_pcg_record_read(
+    const box_pcg_gpu_area_t *p,
+    const uint32_t *r,
+    box_pcg_placement_t *pl);
+
+/** Replace a visible record with an entity at the same transform.
+ *
+ * @param world The world
+ * @param a Placement area
+ * @param t Placement tile
+ * @param index Index of the element
+ */
+void box_pcg_chunk_promote(
+    ecs_world_t *world,
+    box_pcg_area_t *a,
+    box_pcg_tile_t *t,
+    int32_t index);
 
 #endif

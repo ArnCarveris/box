@@ -65,47 +65,51 @@ ECS_STRUCT(PcgCount, {
     int32_t max;         /**< Greatest count, below min for min */
 });
 
+/** Footprint and ground information passed to a region template */
 ECS_STRUCT(PcgRegion, {
-    ecs_vec(PlanPoint) footprint;
-    bool round;
-    float width;
-    float depth;
-    float grade;
-    int32_t seed;
+    ecs_vec(PlanPoint) footprint; /**< Boundary points in the local XZ plane */
+    bool round;                   /**< Whether the footprint is round */
+    float width;                  /**< Width along X */
+    float depth;                  /**< Depth along Z */
+    float grade;                  /**< Ground height relative to the region origin */
+    int32_t seed;                 /**< Seed of this region */
 });
 
+/** Dimensions and seed of a generated span */
 ECS_STRUCT(PcgSpan, {
-    float length;
-    float width;
-    float max_width;
-    int32_t seed;
+    float length;       /**< Distance along the path */
+    float width;        /**< Width at the midpoint */
+    float max_width;    /**< Largest width along the path */
+    int32_t seed;       /**< Seed of this span */
 });
 
+/** Contact between a host shape and another procedural shape */
 ECS_STRUCT(PcgCrossing, {
-    ecs_entity_t host;
-    ecs_entity_t other;
-    float angle;
-    float width;
-    float height;
-    float span;
-    float station;
-    int32_t side;
-    float ground;
-    float rise;
-    float water;
-    bool end;
-    int32_t seed;
-    int32_t index;
-    float other_station;
-    float gap;
-    bool through;
+    ecs_entity_t host;   /**< Entity receiving the contact */
+    ecs_entity_t other;  /**< Entity meeting the host */
+    float angle;         /**< Angle of the other shape relative to the host in radians */
+    float width;         /**< Width of the other section */
+    float height;        /**< Height of the other section */
+    float span;          /**< Width of the host section */
+    float station;       /**< Distance along the host to the contact */
+    int32_t side;        /**< Index of the host edge */
+    float ground;        /**< Ground height relative to the contact */
+    float rise;          /**< Height of the other section's top relative to the contact */
+    float water;         /**< Water depth at the contact */
+    bool end;            /**< Whether the contact is at an endpoint */
+    int32_t seed;        /**< Deterministic seed for this contact */
+    int32_t index;       /**< Index of this contact for the pair */
+    float other_station; /**< Distance along the other shape to the contact */
+    float gap;           /**< Separation between the shapes */
+    bool through;        /**< Whether the path continues through the host */
 });
 
+/** Dimensions and identity passed to a socket template */
 ECS_STRUCT(PcgSocket, {
-    float width;
-    float height;
-    int32_t index;
-    int32_t seed;
+    float width;        /**< Available width */
+    float height;       /**< Available height */
+    int32_t index;      /**< Index of the socket */
+    int32_t seed;       /**< Seed of this socket */
 });
 
 ECS_BITMASK(PcgMeet, {
@@ -117,56 +121,63 @@ ECS_BITMASK(PcgMeet, {
     MeetNear = 32
 });
 
+/** Emit a template where two types of shapes meet */
 ECS_STRUCT(PcgContact, {
-    ecs_entity_t from;
-    ecs_entity_t to;
-    ecs_value_t emit;
-    PcgMeet meet;
-    float reach;
-    float reach_width;
-    float spacing;
+    ecs_entity_t from;  /**< Type of the host shape */
+    ecs_entity_t to;    /**< Type of the other shape */
+    ecs_value_t emit;   /**< Value to emit at the contact */
+    PcgMeet meet;       /**< Kinds of contact to accept */
+    float reach;        /**< Maximum gap before accounting for the other shape's width */
+    float reach_width;  /**< Multiple of the other width added to the reach */
+    float spacing;      /**< Minimum distance between consecutive contacts */
 });
 
+/** Define a socket in the local frame of an entity */
 ECS_STRUCT(PcgSocketFrame, {
-    ecs_entity_t kind;
-    float width;
-    float height;
+    ecs_entity_t kind;  /**< Socket category */
+    float width;        /**< Width available at the socket */
+    float height;       /**< Height available at the socket */
 });
 
+/** Place a value at matching sockets */
 ECS_STRUCT(PcgAt, {
-    ecs_entity_t kind;
-    ecs_value_t emit;
-    bool orient;
-    bool stretch;
+    ecs_entity_t kind;  /**< Socket category to match */
+    ecs_value_t emit;   /**< Value to place */
+    bool orient;        /**< Follow the orientation of the socket */
+    bool stretch;       /**< Fit the placement to the socket dimensions */
 });
 
+/** Split a span into runs by the height of its cross section */
 ECS_STRUCT(PcgRuns, {
-    float breaks[4];
-    ecs_value_t emit[5];
+    float breaks[4];     /**< Height thresholds separating successive choices */
+    ecs_value_t emit[5]; /**< Values for the intervals between thresholds */
 });
 
+/** Connect compatible sockets with a span */
 ECS_STRUCT(PcgLink, {
-    ecs_entity_t kind;
-    PcgRange length;
-    float facing;
-    float rise;
-    float sag;
-    float sag_max;
-    float clearance;
-    ecs_entity_t avoid[4];
-    float split;
-    ecs_value_t emit;
-    ecs_value_t emit_low;
+    ecs_entity_t kind;     /**< Socket category to connect */
+    PcgRange length;       /**< Allowed distance between endpoints */
+    float facing;          /**< Minimum projection of the link direction onto each socket's
+                            *   forward axis */
+    float rise;            /**< Maximum height difference between endpoints */
+    float sag;             /**< Midpoint drop as a fraction of the span length */
+    float sag_max;         /**< Upper limit on the midpoint drop */
+    float clearance;       /**< Required space below the link */
+    ecs_entity_t avoid[4]; /**< Types of obstacles to avoid */
+    float split;           /**< Midpoint height at or below which to use emit_low */
+    ecs_value_t emit;      /**< Value for the connecting span */
+    ecs_value_t emit_low;  /**< Alternative value for a low span */
 });
 
+/** Transform adjustments for generated instances */
 ECS_STRUCT(PcgPlacement, {
-    float align;
-    PcgRange yaw;
-    PcgRange scale;
-    float sink;
-    bool water;
-    float edge_distance;
-    float edge_scale;
+    float align;         /**< Fraction of the ground tilt to follow */
+    PcgRange yaw;        /**< Random rotation about the up axis in degrees */
+    PcgRange scale;      /**< Range of uniform scale factors */
+    float sink;          /**< Distance to lower an instance into the ground */
+    bool water;          /**< Place on the water surface */
+    float edge_distance; /**< Distance over which to vary the scale near an edge */
+    float edge_scale;    /**< Scale multiplier at the edge */
 });
 
 ECS_BITMASK(PcgAvoid, {
@@ -175,105 +186,118 @@ ECS_BITMASK(PcgAvoid, {
     AvoidSlope = 4
 });
 
+/** Reserve space for a procedural detail before emitting it */
 ECS_STRUCT(PcgClaim, {
-    ecs_entity_t group;
-    vec3 size;
-    vec2 pad;
-    int32_t priority;
-    float slide;
-    float merge;
-    bool wrap;
-    float grow;
-    int32_t grow_min;
-    float snap;
-    bool force;
-    PcgAvoid avoid;
-    ecs_value_t emit;
+    ecs_entity_t group; /**< Group of competing claims */
+    vec3 size;          /**< Dimensions of the volume to reserve */
+    vec2 pad;           /**< Clearance around the claim */
+    int32_t priority;   /**< Higher priorities are considered first */
+    float slide;        /**< Maximum sideways movement to find room */
+    float merge;        /**< Distance within which adjacent claims may combine */
+    bool wrap;          /**< Allow the claim to continue around a corner */
+    float grow;         /**< Width added at each growth step */
+    int32_t grow_min;   /**< Minimum resulting width in multiples of grow */
+    float snap;         /**< Maximum distance to snap to a nearby feature */
+    bool force;         /**< Accept the claim without the usual clearance checks */
+    PcgAvoid avoid;     /**< Kinds of obstacles to avoid */
+    ecs_value_t emit;   /**< Value to emit when the claim succeeds */
 });
 
+/** Dimensions awarded to a successful claim */
 ECS_STRUCT(PcgClaimed, {
-    float width;
-    float height;
-    float wrap_width;
+    float width;        /**< Available width */
+    float height;       /**< Available height */
+    float wrap_width;   /**< Width around the adjacent corner */
 });
 
+/** Find a nearby surface to receive a detail */
 ECS_STRUCT(PcgAttach, {
-    ecs_entity_t types[4];
-    float reach;
-    float snap;
-    float slide;
-    PcgRange free;
-    float pad;
-    ecs_value_t emit;
-    ecs_value_t emit_free;
+    ecs_entity_t types[4]; /**< Surface types eligible for attachment */
+    float reach;           /**< Maximum distance to a surface */
+    float snap;            /**< Distance within which to snap to the bottom of the surface */
+    float slide;           /**< Maximum sideways adjustment */
+    PcgRange free;         /**< Vertical interval to keep clear */
+    float pad;             /**< Horizontal clearance around the attachment */
+    ecs_value_t emit;      /**< Value to emit on a surface */
+    ecs_value_t emit_free; /**< Fallback value when no surface is available */
 });
 
+/** Information about the surface receiving an attachment */
 ECS_STRUCT(PcgAttached, {
-    ecs_entity_t type;
-    float top;
+    ecs_entity_t type;  /**< Type of the matched surface */
+    float top;          /**< Height of the top of the surface */
 });
 
+/** Require space around a candidate placement */
 ECS_STRUCT(PcgClear, {
-    float radius;
-    ecs_entity_t types[8];
+    float radius;          /**< Radius of the area to check */
+    ecs_entity_t types[8]; /**< Types to keep outside the area */
 });
 
+/** Geometry of a footprint edge in the local frame */
 ECS_STRUCT(PcgEdge, {
-    vec3 start;
-    vec3 end;
-    float length;
-    float yaw;
-    vec3 normal;
+    vec3 start;         /**< First endpoint */
+    vec3 end;           /**< Second endpoint */
+    float length;       /**< Distance between endpoints */
+    float yaw;          /**< Heading of the edge in radians */
+    vec3 normal;        /**< Outward normal */
 });
 
+/** Local frame of a point on a facade */
 ECS_STRUCT(PcgFrame, {
-    vec3 position;
-    float yaw;
-    vec3 normal;
-    float length;
+    vec3 position;      /**< Origin of the frame */
+    float yaw;          /**< Heading of the facade in radians */
+    vec3 normal;        /**< Outward normal */
+    float length;       /**< Length of the facade */
 });
 
+/** Cross section at a given distance along a path */
 ECS_STRUCT(PcgSection, {
-    vec3 position;
-    float yaw;
-    float width;
-    float height;
+    vec3 position;      /**< Point on the path */
+    float yaw;          /**< Heading along the path in radians */
+    float width;        /**< Width at this point */
+    float height;       /**< Height at this point */
 });
 
+/** Result of a ray cast against procedural shapes */
 ECS_STRUCT(PcgHit, {
-    bool hit;
-    vec3 position;
-    vec3 normal;
-    float distance;
-    ecs_entity_t entity;
+    bool hit;            /**< Whether the ray met a shape */
+    vec3 position;       /**< Point of intersection */
+    vec3 normal;         /**< Surface normal at the intersection */
+    float distance;      /**< Distance along the ray */
+    ecs_entity_t entity; /**< Entity hit by the ray */
 });
 
+/** Nearest point on a procedural shape */
 ECS_STRUCT(PcgNear, {
-    ecs_entity_t entity;
-    float distance;
-    vec3 position;
-    vec3 normal;
-    float top;
-    float bottom;
+    ecs_entity_t entity; /**< Entity of the nearest shape */
+    float distance;      /**< Distance to the shape */
+    vec3 position;       /**< Closest point on the boundary */
+    vec3 normal;         /**< Normal at the closest point */
+    float top;           /**< Upper height of the shape */
+    float bottom;        /**< Lower height of the shape */
 });
 
+/** Shared boundary of two procedural shapes */
 ECS_STRUCT(PcgSeam, {
-    bool found;
-    vec3 position;
-    float length;
-    float low;
-    float high;
+    bool found;         /**< Whether the shapes share a boundary */
+    vec3 position;      /**< Position of the seam */
+    float length;       /**< Length of the shared boundary */
+    float low;          /**< Lower height of the seam */
+    float high;         /**< Upper height of the seam */
 });
 
+/** A weighted choice for a placement */
 ECS_STRUCT(PcgItem, {
-    ecs_value_t emit;
-    float weight;
+    ecs_value_t emit;   /**< Value to place */
+    float weight;       /**< Relative probability of selection */
 });
 
+/** An item available for placement along a path */
 ECS_STRUCT(PathPlaceItem, {
-    ecs_value_t emit;
-    float length;
-    float weight;
+    ecs_value_t emit;   /**< Value to place */
+    float length;       /**< Length occupied along the path */
+    float weight;       /**< Relative probability among items of the same length */
 });
 
 /** An option of a pcg.Choice: a rule or a prefab and how often it is picked. */
@@ -299,10 +323,10 @@ ECS_ENUM(PcgAxis, {
 
 /** How a pcg.Along puts its items along an edge */
 ECS_ENUM(PcgAlongMode, {
-    AlongSpacing,
-    AlongFit,
-    AlongPoints,
-    AlongDivide
+    AlongSpacing,       /**< Place items at regular distances */
+    AlongFit,           /**< Fit items end to end */
+    AlongPoints,        /**< Place items at path points */
+    AlongDivide         /**< Divide the available length into equal intervals */
 });
 
 /** Marks an entity a rule of the grammar: its children are its productions, in order, each with
@@ -367,23 +391,23 @@ ECS_STRUCT(PcgRelation, {
  * @endcode
  */
 ECS_STRUCT(PcgScatter, {
-    float density;
-    float spacing;
-    ScatterMode mode;
-    int32_t seed;
-    ecs_value_t emit;
-    PcgPlacement placement;
-    float range;
+    float density;          /**< Expected points per 100 square meters */
+    float spacing;          /**< Spacing between candidates in meters */
+    ScatterMode mode;       /**< Distribution of the candidates */
+    int32_t seed;           /**< Seed for the scatter pattern */
+    ecs_value_t emit;       /**< Rule or value for each point */
+    PcgPlacement placement; /**< How to transform instances */
+    float range;            /**< Distance limit for ranged placement */
 });
 
 /** A count of points around a point within a radius, each handed to emit. Children that land
  * outside the region are dropped; a chunk keeps the children that land in it, whichever chunk
  * their parent is in. */
 ECS_STRUCT(PcgCluster, {
-    PcgCount count;
-    float radius;
-    ecs_value_t emit;
-    PcgPlacement placement;
+    PcgCount count;         /**< Range of child counts */
+    float radius;           /**< Maximum distance from the parent point */
+    ecs_value_t emit;       /**< Rule or value for each child */
+    PcgPlacement placement; /**< How to transform the children */
 });
 
 /** An instance of a weighted prefab at a point: the end of a derivation. Instances are named
@@ -394,9 +418,9 @@ ECS_STRUCT(PcgCluster, {
  * @endcode
  */
 ECS_STRUCT(PcgPlace, {
-    PcgItem items[16];
-    PcgPlacement placement;
-    PcgFit fit;
+    PcgItem items[16];      /**< Weighted choices of values to place */
+    PcgPlacement placement; /**< How to transform the selected instance */
+    PcgFit fit;             /**< How the instance fits its rectangle */
 });
 
 /** One of several rules or prefabs by weight, for the element it is given. */
@@ -425,19 +449,19 @@ ECS_STRUCT(PcgBand, {
  * @endcode
  */
 ECS_STRUCT(PcgAlong, {
-    PcgAlongMode mode;
-    PathPlaceItem items[8];
-    ecs_value_t joint;
-    ecs_value_t segment;
-    float spacing;
-    float inset;
-    bool inside;
-    bool open_front;
-    PcgPlacement placement;
-    PcgRange offset;
-    PcgRange jitter;
-    float chance;
-    bool caps;
+    PcgAlongMode mode;      /**< How to distribute items along the path */
+    PathPlaceItem items[8]; /**< Available items with lengths and weights */
+    ecs_value_t joint;      /**< Value to place at joints */
+    ecs_value_t segment;    /**< Value to emit for a segment */
+    float spacing;          /**< Distance between regularly spaced items */
+    float inset;            /**< Distance to inset the placement from the edge */
+    bool inside;            /**< Place on the inside of the boundary */
+    bool open_front;        /**< Leave the front edge empty */
+    PcgPlacement placement; /**< How to transform each instance */
+    PcgRange offset;        /**< Range of offsets from the path */
+    PcgRange jitter;        /**< Range of shifts along the path */
+    float chance;           /**< Probability of a placement */
+    bool caps;              /**< Include the end caps */
 });
 
 /** Oriented rectangles along the frontage of roads, each handed to emit, whose front edge faces
@@ -551,41 +575,42 @@ ECS_STRUCT(PcgGrade, {
  * @endcode
  */
 ECS_STRUCT(PcgWhen, {
-    PcgRange slope;
-    PcgRange height;
-    ecs_vec(ecs_entity_t) materials;
-    float material_min;
-    PcgRange edge;
-    int32_t field;
-    PcgRange field_range;
-    float chance;
-    ecs_vec(PcgRelation) relations;
-    ecs_entity_t tiles;
-    ecs_entity_t kinds[8];
-    ecs_entity_t exclude_kinds[8];
-    float kind_edge;
-    PcgRange water;
-    ecs_entity_t within;
-    bool claims;
+    PcgRange slope;                  /**< Allowed ground slope in degrees */
+    PcgRange height;                 /**< Allowed ground height in meters */
+    ecs_vec(ecs_entity_t) materials; /**< Materials whose weights to sum */
+    float material_min;              /**< Minimum combined material weight */
+    PcgRange edge;                   /**< Distance inside the region boundary */
+    int32_t field;                   /**< Channel of the terrain mask */
+    PcgRange field_range;            /**< Allowed values of the selected channel */
+    float chance;                    /**< Probability of accepting a candidate */
+    ecs_vec(PcgRelation) relations;  /**< Distance tests against other features */
+    ecs_entity_t tiles;              /**< Tile terrain to sample */
+    ecs_entity_t kinds[8];           /**< Tile kinds to accept */
+    ecs_entity_t exclude_kinds[8];   /**< Tile kinds to reject */
+    float kind_edge;                 /**< Distance over which to fade at tile boundaries */
+    PcgRange water;                  /**< Allowed water depth in meters */
+    ecs_entity_t within;             /**< Shape that must contain the point */
+    bool claims;                     /**< Check reserved space when testing the point */
 });
 
+/** Model alternatives selected by a stable placement identity */
 ECS_STRUCT(PcgVariants, {
-    ecs_vec(ecs_entity_t) models;
+    ecs_vec(ecs_entity_t) models; /**< Models to choose from */
 });
 
+/** Remove placements covered by an exclusion shape */
 ECS_STRUCT(PcgExclude, {
-    ecs_entity_t type;
-    ecs_vec(char*) skip;
-    ecs_vec(ecs_entity_t) keep;
+    ecs_entity_t type;          /**< Component type identifying affected placement areas */
+    ecs_vec(char*) skip;        /**< Area names to skip */
+    ecs_vec(ecs_entity_t) keep; /**< Prefabs allowed to remain inside the shape */
 });
 
 /** Starts a rule on a region and makes the instances of its derivations, named children of the
  * entity named after their id.
  *
- * The region is a shape: shape, else that of the TerrainArea of the entity, else the Path2D,
- * Path3D, Ellipse or Rectangle of the entity itself. With a ChunkGrid on the entity the chunks
- * are its loaded cells, which may be unbounded without a shape; else chunk meters square tiles
- * cover the shape. A chunk evaluates what lands in it, so neighbors join without doubles.
+ * Use shape, then TerrainArea's shape, then the entity's Path2D, Path3D, Ellipse or Rectangle. Use
+ * loaded ChunkGrid cells (possibly unbounded) or squares of side chunk over the shape. Each chunk
+ * evaluates only its own placements.
  *
  * @par Materials
  * With materials, the productions on TerrainMaterial entities of the ground run over the region
@@ -618,18 +643,18 @@ ECS_STRUCT(PcgExclude, {
  * @endcode
  */
 ECS_STRUCT(PcgArea, {
-    ecs_entity_t rule;
-    int32_t seed;
-    ecs_entity_t ground;
-    ecs_entity_t shape;
-    bool materials;
-    float chunk;
-    float budget_ms;
-    int32_t cap;
-    bool gpu;
-    float entity_radius;
-    int32_t order;
-    bool exclusive;
+    ecs_entity_t rule;   /**< Root rule for the region */
+    int32_t seed;        /**< Seed for the derivations */
+    ecs_entity_t ground; /**< Terrain supplying heights and materials */
+    ecs_entity_t shape;  /**< Shape bounding the placement area */
+    bool materials;      /**< Also evaluate rules on the ground materials */
+    float chunk;         /**< Side length of a placement chunk in meters */
+    float budget_ms;     /**< Time budget for evaluation per frame in milliseconds */
+    int32_t cap;         /**< Maximum number of placements */
+    bool gpu;            /**< Evaluate supported placements on the GPU */
+    float entity_radius; /**< Radius around a focus in which to create entities */
+    int32_t order;       /**< Order for resolving overlapping areas */
+    bool exclusive;      /**< Exclude space claimed by earlier exclusive areas */
 });
 
 /** How the instances of a prefab that a pcg.Area places on the GPU exist */
@@ -716,6 +741,18 @@ bool box_pcg_pick_instance(
     uint64_t *id,
     double *distance);
 
+/** Find the nearest GPU placement along a ray outside an ignored subtree.
+ *
+ * @param world The world
+ * @param origin Origin of the ray in world space
+ * @param dir Normalized direction of the ray
+ * @param max_distance Farthest distance along the ray
+ * @param ignore Skip areas on or below this entity, or zero to test every area
+ * @param area Receives the area of the nearest hit, or zero if none
+ * @param id Receives the instance identifier
+ * @param distance Receives the distance along the ray, may be NULL
+ * @return Whether the ray hit an instance
+ */
 bool box_pcg_pick_instance_except(
     const ecs_world_t *world,
     const double origin[3],

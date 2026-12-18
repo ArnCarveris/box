@@ -153,11 +153,11 @@ typedef enum box_gpu_terrain_pass_t {
 typedef struct box_gpu_terrain_bake_params_t {
     float cell[4];          /**< Pixel of the first texel of the cell in the scratch, texels along
                              *   its edge, morph: 0 for the tile, 1 for the next coarser level */
-    float tile[4];
+    float tile[4];              /**< Horizontal origin, scale and page border */
     float sun[4];           /**< Direction toward the sun, w 1 when there is one */
     float grid[4];          /**< Slot of the tile, floats per row of the heights of a slot,
                              *   texels per row and vertices along an edge */
-    uint32_t info[4];
+    uint32_t info[4];           /**< Base offset, instance index and layer mask */
 } box_gpu_terrain_bake_params_t;
 
 /** Bytes between the parameters of two bakes, the alignment of a dynamic offset */
@@ -191,7 +191,7 @@ typedef struct box_gpu_terrain_page_t {
 /** A read back of the pages the fragments of a view wanted of a material cache, with the
  * windows the bits of its pages were relative to */
 typedef struct box_gpu_terrain_feedback_t {
-    float bias;
+    float bias;                 /**< Detail bias used when requesting pages */
     box_gpu_readback_t copy;        /**< The copy of the wanted pages */
     int32_t origins[BOX_GPU_TERRAIN_CACHE_LEVELS][2]; /**< Window of each level */
     int32_t levels;                 /**< Levels */
@@ -208,7 +208,7 @@ typedef struct box_gpu_terrain_cache_tile_t {
     uint64_t key;           /**< Level, column and row of the tile */
     uint64_t hash;          /**< Hash of its slot, of the heights and control in it and of its
                              *   morph where it changes the control */
-    bool direct;
+    bool direct;                /**< Whether to shade this tile directly */
 } box_gpu_terrain_cache_tile_t;
 
 /** The material cache of a terrain with a biome (gpu_terrain_cache.c): the layers of its palette
@@ -245,8 +245,8 @@ typedef struct box_gpu_terrain_cache_t {
     box_gpu_terrain_feedback_t feedbacks[BOX_GPU_TERRAIN_FEEDBACKS]; /**< Read backs of it */
     int32_t *requested;     /**< Level, column and row of each page the last read back wanted */
     int32_t requested_count; /**< Pages in requested */
-    int64_t requested_frame;
-    float requested_bias;
+    int64_t requested_frame;    /**< Frame of the latest page requests */
+    float requested_bias;       /**< Bias used to produce those requests */
     int32_t requested_size; /**< Pages requested holds */
     uint32_t epoch;         /**< Starts of the cache, a read back of another start is dropped */
     WGPUBuffer slots;       /**< Instance slots of the tiles the feedback pass draws */
@@ -270,7 +270,7 @@ typedef struct box_gpu_terrain_cache_t {
     double start;           /**< Time of the packet the cache started at */
     float now;              /**< Seconds since the cache started of the last update */
     bool fades;             /**< Pages baked by the updates fade in, not the first ones */
-    bool direct;
+    bool direct;                /**< Bypass the page cache for direct shading */
     bool ready;             /**< Every page of the pinned levels under the tiles is resident, so
                              *   the tiles draw (box_gpu_terrain_unshaded) */
 } box_gpu_terrain_cache_t;
@@ -291,16 +291,17 @@ typedef struct box_gpu_terrain_atlas_t {
 typedef struct box_gpu_terrain_bake_key_t {
     uint32_t serials[4];            /**< Serials of the heights, the rough heights, the masks
                                      *   and the coarse masks copied into the slot */
-    uint64_t shares;
+    uint64_t shares;            /**< Hash of material shares */
     uint32_t sun;                   /**< Quantized direction of the sun, 0 for none */
-    uint32_t baked;
+    uint32_t baked;             /**< Mask of layers already baked */
 } box_gpu_terrain_bake_key_t;
 
+/** Terrain layers to bake in one draw */
 typedef struct box_gpu_terrain_bake_draw_t {
-    const box_render_terrain_bake_t *bake;
-    box_gpu_mesh_t *mesh;
-    box_gpu_terrain_bake_key_t key;
-    uint32_t layers;
+    const box_render_terrain_bake_t *bake; /**< Tile and material parameters */
+    box_gpu_mesh_t *mesh;       /**< Grid mesh used by the bake */
+    box_gpu_terrain_bake_key_t key; /**< Cache key for the destination */
+    uint32_t layers;            /**< Mask of layers to update */
 } box_gpu_terrain_bake_draw_t;
 
 /** The slots and atlases of a grid mesh of terrain tiles */
@@ -351,9 +352,9 @@ typedef struct box_gpu_terrain_sample_params_t {
     uint32_t layout[4];             /**< Floats of a row of the heights of a slot, floats of a
                                      *   slot, texels along an edge of the masks of a tile (0
                                      *   without masks), cells across the mask atlas */
-    int32_t origin_whole[2];
-    float extent_z;
-    uint32_t controls;
+    int32_t origin_whole[2];    /**< Integral part of the horizontal origin */
+    float extent_z;             /**< Half extent along Z */
+    uint32_t controls;          /**< Packed control grid settings */
     float origin[4];                /**< The rest of x and z, the extent of a bounded terrain and
                                      *   the y of the frame of the terrain relative to the render
                                      *   origin */
@@ -377,8 +378,8 @@ typedef struct box_gpu_terrain_sample_t {
 /** Backend state of the terrains: their sampling, the walk of the tiles of the last packet
  * and the bakes of a packet */
 typedef struct box_gpu_terrain_t {
-    box_terrain_plan_t plan;
-    box_terrain_work_t history[BOX_GPU_PROFILE_SLOTS];
+    box_terrain_plan_t plan;    /**< Frame budget and estimates for terrain work */
+    box_terrain_work_t history[BOX_GPU_PROFILE_SLOTS]; /**< Work counters for profiled frames */
     WGPUBindGroupLayout sample_layout; /**< Bind group layout of a sampled terrain
                                      *   (terrain_sample.wgsl), compute, vertex and fragment */
     ecs_map_t samples;              /**< Terrain entity to its box_gpu_terrain_sample_t, the
@@ -389,8 +390,8 @@ typedef struct box_gpu_terrain_t {
     box_render_terrain_height_t *tiles; /**< The terrain tiles of the last packet whose
                                      *   heights and masks were walked (box_gpu_terrain_heights) */
     int32_t tile_count;             /**< Tiles in tiles, -1 before the first walk */
-    ecs_map_t tile_inputs;
-    bool tiles_dirty;
+    ecs_map_t tile_inputs;      /**< Inputs that invalidate tile stacks */
+    bool tiles_dirty;           /**< Whether tile inputs need another update */
     uint64_t tile_stacks;           /**< Hash of the stacks of the packet of that walk */
     WGPUBindGroupLayout bake_layout; /**< Group 3 of the terrain bake pipelines: the
                                      *   terrain indices and the parameters of a bake, made on
@@ -409,9 +410,8 @@ typedef struct box_gpu_terrain_t {
     uint32_t scratch_texels;        /**< Texels of the bakes of a cell of the scratch */
     uint32_t scratch_columns;       /**< Cells across the scratch */
     WGPUTexture page_scratch[BOX_GPU_TERRAIN_SCRATCH_ROWS][BOX_GPU_TERRAIN_PAGE_LAYERS]; /**<
-                                     *   Images the pages of a bake pass bake into, a map each,
-                                     *   before they are copied or encoded into their pools, as
-                                     *   many rows of pages as the pass bakes, made on use */
+                                 *   Temporary map images for each row of pages before copying or
+                                 *   encoding into the pools */
     WGPUTextureView page_targets[BOX_GPU_TERRAIN_SCRATCH_ROWS][BOX_GPU_TERRAIN_PAGE_LAYERS]; /**<
                                      *   Targets of the page bakes */
     WGPUBindGroup page_source[BOX_GPU_TERRAIN_SCRATCH_ROWS]; /**< Group of the encode dispatch
@@ -460,7 +460,14 @@ typedef struct box_gpu_terrain_t {
                                      *   on first use */
 } box_gpu_terrain_t;
 
-static inline void box_gpu_terrain_input_changed(box_gpu_t *gpu, uint64_t key)
+/** Invalidate terrain work that uses a changed input.
+ *
+ * @param gpu GPU backend
+ * @param key Cache key
+ */
+static inline void box_gpu_terrain_input_changed(
+    box_gpu_t *gpu,
+    uint64_t key)
 {
     box_gpu_terrain_t *t = gpu->terrain;
     if (t && !t->tiles_dirty && ecs_map_get(&t->tile_inputs, key)) {
@@ -788,10 +795,9 @@ void box_gpu_terrain_timing_end(
     int32_t pages,
     bool encoded);
 
-/** Resolve the timestamps of the page bakes written BOX_GPU_TERRAIN_TIMING_DELAY packets ago or
- * earlier into their read backs, and fit the time of a page bake and the time the bakes of a
- * packet take besides their pages to those that mapped: each the time from the start to the end
- * of its bake and encode passes and the pages they baked.
+/** Read bake timestamps at least BOX_GPU_TERRAIN_TIMING_DELAY packets old. Use completed
+ * measurements of the bake and encode passes and the number of pages to estimate the fixed and
+ * per-page times.
  *
  * @param gpu The backend
  * @param encoder The encoder of the frame

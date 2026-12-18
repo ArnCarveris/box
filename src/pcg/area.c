@@ -5,15 +5,11 @@
  * entity or tiles over its shape; each keeps what lands in it, so neighbors join without doubles.
  */
 
-#include "place_area.h"
-#include "instances.inl"
-#include "record_storage.inl"
+#include "model.h"
 #include "../terrain/terrain.h"
 #include "../terrain/tileset.h"
 #include <math.h>
 #include <stdlib.h>
-#include "interfaces.inl"
-
 
 ECS_TAG_DECLARE(PcgRule);
 ECS_TAG_DECLARE(PcgPlaced);
@@ -57,9 +53,384 @@ static void box_pcg_chunk_dirty(
     }
 }
 
-#include "chunk_records.inl"
-#include "chunk_spacing.inl"
-#include "producers.inl"
+/** Look up the placement tile of a chunk.
+ *
+ * @param a Placement area
+ * @param c Chunk of the area
+ * @return Tile or NULL
+ */
+static box_pcg_tile_t* box_pcg_chunk_tile(
+    box_pcg_area_t *a,
+    const box_pcg_chunk_t *c)
+{
+    box_pcg_gpu_area_t *p = a->place;
+
+    return p && p->from_chunks ?
+        ecs_map_get_deref(&p->tiles, box_pcg_tile_t, (uint64_t)c->key) : NULL;
+}
+
+/** Release the visual records held by a chunk.
+ *
+ * @param a Placement area
+ * @param c Chunk of the area
+ */
+static void box_pcg_chunk_records_drop(
+    box_pcg_area_t *a,
+    const box_pcg_chunk_t *c)
+{
+    box_pcg_tile_t *t = box_pcg_chunk_tile(a, c);
+    if (t) {
+        a->visible -= t->visible;
+        ecs_map_remove(&a->place->tiles, t->key);
+        box_pcg_records_free(t);
+    }
+}
+
+/** Discard unused items after the placement program changes.
+ *
+ * @param p Placement data of the area
+ * @param program Identity of the current program
+ */
+static void box_pcg_chunk_items_prune(
+    box_pcg_gpu_area_t *p,
+    uint64_t program)
+{
+    int32_t i, n = ecs_vec_count(&p->program.items);
+    if (p->compiled == program) {
+        goto done;
+    }
+
+    p->compiled = program;
+    if (!n) {
+        goto done;
+    }
+
+    bool *used = ecs_os_calloc_n(bool, n);
+    ecs_map_iter_t it = ecs_map_iter(&p->tiles);
+    while (ecs_map_next(&it)) {
+        const box_pcg_tile_t *t = ecs_map_ptr(&it);
+        const uint32_t *w = ecs_vec_first(&t->records);
+        for (i = BOX_PCG_REC_ITEM; i < ecs_vec_count(&t->records); i += BOX_PCG_RECORD_WORDS) {
+            used[w[i]] = true;
+        }
+    }
+
+    box_pcg_item_t *items = ecs_vec_first(&p->program.items);
+    for (i = 0; i < n; i ++) {
+        if (!used[i] && items[i].prefab) {
+            items[i].prefab = 0;
+            p->items = box_pcg_hash(p->items, 0, (uint64_t)i);
+        }
+    }
+
+    ecs_os_free(used);
+done:
+    return;
+}
+
+/** Refresh the visual representation of a chunk before evaluation.
+ *
+ * @param world The world
+ * @param pw Shared procedural world state
+ * @param a Placement area
+ * @param entities Whether the area produces entities
+ * @param render Whether rendering is active
+ */
+static void box_pcg_chunk_records_prepare(
+    ecs_world_t *world,
+    box_pcg_world_t *pw,
+    box_pcg_area_t *a,
+    bool entities,
+    bool render)
+{
+    box_pcg_gpu_area_t *p = a->place;
+    bool records = entities && render;
+    if (!entities && (!p || !p->from_chunks)) {
+        goto done;
+    }
+
+    if (p && (!records || !p->from_chunks)) {
+        box_pcg_place_free(world, a);
+        pw->epoch ++;
+        p = NULL;
+    }
+
+    if (!records) {
+        goto done;
+    }
+
+    if (!p) {
+        p = box_pcg_records_new(a);
+        p->from_chunks = true;
+    }
+
+    box_pcg_chunk_items_prune(p, a->program.hash);
+    bool moved = ecs_os_memcmp(p->frame, a->anchor, ECS_SIZEOF(double) * 3) != 0;
+    ecs_os_memcpy_n(p->frame, a->anchor, double, 3);
+    if (box_pcg_looks_update(world, pw, a->entity, p) || p->declared != a->declared || moved) {
+        ecs_map_iter_t it = ecs_map_iter(&a->chunks);
+        while (ecs_map_next(&it)) {
+            box_pcg_chunk_t *c = ecs_map_ptr(&it);
+            box_pcg_chunk_dirty(a, c);
+            box_pcg_tile_t *t = moved ? box_pcg_chunk_tile(a, c) : NULL;
+            if (t) {
+                t->generation = ++ a->generation;
+            }
+        }
+
+        p->declared = a->declared;
+    }
+done:
+    return;
+}
+
+/** Resolve the drawable item for a placement.
+ *
+ * @param world The world
+ * @param pw Shared procedural world state
+ * @param a Placement area
+ * @param pl Placement record
+ * @return Item index or -1 for entity placement
+ */
+static int32_t box_pcg_chunk_item(
+    ecs_world_t *world,
+    box_pcg_world_t *pw,
+    box_pcg_area_t *a,
+    const box_pcg_placement_t *pl)
+{
+    int32_t result = -1;
+    if (!pl->prefab || pl->name[0] || pl->tags || pl->s.x != pl->s.y || pl->s.x != pl->s.z) {
+        goto done;
+    }
+
+    box_pcg_gpu_area_t *p = a->place;
+    ecs_vec_t *items = &p->program.items;
+    const box_pcg_item_t *list = ecs_vec_first(items);
+    int32_t i, count = ecs_vec_count(items), vacant = count;
+    for (i = 0; i < count; i ++) {
+        if (list[i].prefab == pl->prefab && list[i].variant_set == pl->variant_set) {
+            break;
+        }
+
+        if (!list[i].prefab) {
+            vacant = i;
+        }
+    }
+
+    if (i == count) {
+        if (!ecs_is_alive(world, pl->prefab) || !ecs_has_id(world, pl->prefab, EcsPrefab) ||
+            ecs_has(world, pl->prefab, EcsScript))
+        {
+            goto done;
+        }
+
+        i = vacant;
+        box_pcg_item_t *entry = i == count ? ecs_vec_append_t(NULL, items, box_pcg_item_t) :
+            ecs_vec_get_t(items, box_pcg_item_t, i);
+        *entry = (box_pcg_item_t){ .prefab = pl->prefab, .variant_set = pl->variant_set };
+        p->items = box_pcg_hash(p->items, pl->prefab, (uint64_t)i);
+        box_pcg_looks_update(world, pw, a->entity, p);
+    }
+
+    const box_pcg_look_t *l = ecs_vec_get_t(&p->looks, box_pcg_look_t, i);
+    result = l->mode == BOX_PCG_VISUAL && l->parts ? i : -1;
+done:
+    return result;
+}
+
+/** Store visual placements as records and retain the remaining placements as entities.
+ *
+ * @param world The world
+ * @param pw Shared procedural world state
+ * @param a Placement area
+ * @param c Chunk of the area
+ * @param placements Generated placements
+ */
+static void box_pcg_chunk_records(
+    ecs_world_t *world,
+    box_pcg_world_t *pw,
+    box_pcg_area_t *a,
+    box_pcg_chunk_t *c,
+    ecs_vec_t *placements)
+{
+    box_pcg_gpu_area_t *p = a->place;
+    if (!p || !p->from_chunks) {
+        goto done;
+    }
+
+    box_pcg_tile_t *t = box_pcg_chunk_tile(a, c);
+    int32_t i, count = ecs_vec_count(placements), entities = 0, records = 0, visible = 0;
+    int32_t last = t ? ecs_vec_count(&t->shown) : 0;
+    box_pcg_placement_t *pls = ecs_vec_first(placements);
+    bool changed = false, shown_changed = false;
+    for (i = 0; i < count; i ++) {
+        const box_pcg_placement_t *pl = &pls[i];
+        int32_t item = box_pcg_chunk_item(world, pw, a, pl);
+        if (item >= 0) {
+            if (!t) {
+                t = box_pcg_records_tile(p, (uint64_t)c->key);
+                t->wanted = true;
+            }
+
+            float f[7] = { (float)(pl->p.x - p->frame[0]), (float)(pl->p.y - p->frame[1]),
+                (float)(pl->p.z - p->frame[2]), pl->r.x, pl->r.y, pl->r.z, pl->s.x };
+            uint32_t r[BOX_PCG_RECORD_WORDS];
+            ecs_os_memcpy_n(r, f, float, 7);
+            r[BOX_PCG_REC_ITEM] = (uint32_t)item;
+            r[BOX_PCG_REC_ID] = (uint32_t)pl->id;
+            r[BOX_PCG_REC_ID + 1] = (uint32_t)(pl->id >> 32);
+            uint8_t draw = !box_pcg_record_entity(world, a, p, r, false);
+            uint32_t *w;
+            uint8_t *shown;
+            if (records < last) {
+                w = ecs_vec_get_t(&t->records, uint32_t, records * BOX_PCG_RECORD_WORDS);
+                shown = ecs_vec_get_t(&t->shown, uint8_t, records);
+                changed |= memcmp(w, r, sizeof(r)) != 0;
+                shown_changed |= *shown != draw;
+            } else {
+                w = ecs_vec_grow_t(NULL, &t->records, uint32_t, BOX_PCG_RECORD_WORDS);
+                shown = ecs_vec_append_t(NULL, &t->shown, uint8_t);
+            }
+
+            ecs_os_memcpy_n(w, r, uint32_t, BOX_PCG_RECORD_WORDS);
+            *shown = draw;
+            records ++;
+            if (draw) {
+                visible ++;
+                continue;
+            }
+        }
+
+        if (entities != i) {
+            pls[entities] = *pl;
+        }
+
+        entities ++;
+    }
+
+    if (records) {
+        ecs_vec_set_count_t(NULL, &t->records, uint32_t, records * BOX_PCG_RECORD_WORDS);
+        ecs_vec_set_count_t(NULL, &t->shown, uint8_t, records);
+        ecs_vec_set_count_t(NULL, placements, box_pcg_placement_t, entities);
+        if (changed || last != records) {
+            box_pcg_record_bounds(t);
+            t->generation = ++ a->generation;
+        }
+
+        t->shown_revision += shown_changed || last != records;
+        a->visible += visible - t->visible;
+        t->visible = visible;
+    } else if (t) {
+        box_pcg_chunk_records_drop(a, c);
+    }
+done:
+    return;
+}
+#define BOX_PCG_CHUNK_CANDIDATES (1024.0)
+#define BOX_PCG_AUTO_CHUNKS (4096)
+
+/** Choose a chunk size from the area bounds and candidate density.
+ *
+ * @param config Area settings
+ * @param a Placement area
+ * @return Chunk edge length
+ */
+static double box_pcg_chunk_spacing(
+    const PcgArea *config,
+    const box_pcg_area_t *a)
+{
+    double result;
+    if (config->chunk > 0 && isfinite(config->chunk)) {
+        result = (double)config->chunk;
+        goto done;
+    }
+
+    double size = 64.0;
+    if (!a->shape.valid || config->cap > 0 || a->program.layout) {
+        result = size;
+        goto done;
+    }
+
+    const box_pcg_prod_t *prods = ecs_vec_first(&a->program.prods);
+    double density = 0.0;
+    for (int32_t i = 0; i < ecs_vec_count(&a->program.prods); i ++) {
+        const box_pcg_prod_t *p = &prods[i];
+        box_pcg_lattice_t lat;
+        if (p->op == BoxPcgScatter &&
+            box_pcg_lattice_init(&lat, p->density, p->spacing, p->mode, 0))
+        {
+            density += 1.0 / (lat.lattice * lat.lattice);
+        }
+    }
+
+    const double *b = a->shape.bounds;
+    while (density * size * size > BOX_PCG_CHUNK_CANDIDATES && size >= 2.0) {
+        double next = size * 0.5;
+        double width = floor(b[2] / next) - floor(b[0] / next) + 1.0;
+        double depth = floor(b[3] / next) - floor(b[1] / next) + 1.0;
+        if (width * depth > BOX_PCG_AUTO_CHUNKS || next < a->program.margin * 2.0) {
+            break;
+        }
+
+        size = next;
+    }
+
+    result = size;
+done:
+    return result;
+}
+
+/** Refresh the producers used by dependent areas.
+ *
+ * @param pw Shared procedural world state
+ */
+static void box_pcg_producers_update(
+    box_pcg_world_t *pw)
+{
+    box_pcg_producer_t *prev = ecs_vec_first(&pw->producers);
+    int32_t count = ecs_vec_count(&pw->producers);
+    box_pcg_area_t **areas = ecs_vec_first(&pw->areas);
+    ecs_vec_clear(&pw->next_producers);
+    for (int32_t i = 0; pw->active && i < ecs_vec_count(&pw->areas); i ++) {
+        box_pcg_area_t *a = areas[i];
+        if (!a->places) {
+            continue;
+        }
+
+        box_pcg_producer_t *old = a->producer < count ? &prev[a->producer] : NULL;
+        if (old && old->entity != a->entity) {
+            old = NULL;
+        }
+
+        a->producer = ecs_vec_count(&pw->next_producers);
+        box_pcg_producer_t *p = ecs_vec_append_t(NULL, &pw->next_producers, box_pcg_producer_t);
+        p->entity = a->entity;
+        p->inputs = a->inputs;
+        p->kinds = a->places;
+        ecs_os_memcpy_n(p->bounds, a->bounds, double, 4);
+        if (old && old->inputs == p->inputs && old->kinds == p->kinds) {
+            old->kinds = 0;
+            continue;
+        }
+
+        if (old && !ecs_os_memcmp(old->bounds, p->bounds, ECS_SIZEOF(p->bounds))) {
+            box_pcg_changed(pw, old->kinds | p->kinds, p->bounds);
+            old->kinds = 0;
+        } else if (pw->frame > 1) {
+            box_pcg_changed(pw, p->kinds, p->bounds);
+        }
+    }
+
+    for (int32_t i = 0; pw->active && i < count; i ++) {
+        if (prev[i].kinds) {
+            box_pcg_changed(pw, prev[i].kinds, prev[i].bounds);
+        }
+    }
+
+    ecs_vec_t tmp = pw->producers;
+    pw->producers = pw->next_producers;
+    pw->next_producers = tmp;
+}
 
 /** Get a chunk of an area, made when missing.
  *
@@ -170,7 +541,56 @@ static void box_pcg_chunks_clear(
     ecs_vec_clear(&a->queue);
 }
 
-#include "chunk_resize.inl"
+/** Resize the chunk grid to match the selected spacing.
+ *
+ * @param world The world
+ * @param a Placement area
+ */
+static void box_pcg_chunks_resize(
+    ecs_world_t *world,
+    box_pcg_area_t *a)
+{
+    ecs_map_iter_t it = ecs_map_iter(&a->chunks);
+    while (ecs_map_next(&it)) {
+        box_pcg_chunk_t *c = ecs_map_ptr(&it);
+        const ecs_entity_t *e = ecs_vec_first(&c->entities);
+        for (int32_t i = 0; i < ecs_vec_count(&c->entities); i ++) {
+            const ecs_map_val_t *owner = ecs_map_get(&a->owners, e[i]);
+            if (owner && (int64_t)*owner == c->key) {
+                ecs_map_ensure(&a->displaced, e[i]);
+            }
+        }
+    }
+
+    box_pcg_chunks_clear(world, a, true);
+}
+
+/** Reconcile retained chunks with the current area.
+ *
+ * @param world The world
+ * @param a Placement area
+ * @return Number of affected chunks
+ */
+static int32_t box_pcg_chunks_reconcile(
+    ecs_world_t *world,
+    box_pcg_area_t *a)
+{
+    int32_t released = 0;
+    if (ecs_map_count(&a->displaced)) {
+        ecs_map_iter_t it = ecs_map_iter(&a->displaced);
+        while (ecs_map_next(&it)) {
+            ecs_entity_t e = ecs_map_key(&it);
+            if (!ecs_map_get(&a->owners, e)) {
+                box_pcg_release(world, e, PcgPlaced);
+                released ++;
+            }
+        }
+
+        ecs_map_clear(&a->displaced);
+    }
+
+    return released;
+}
 
 /** Free the runtime of an area, releasing its instances unless they go with the entity.
  *
@@ -1158,10 +1578,12 @@ static void BoxPcgUpdate(
     box_pcg_world_update(world, pw);
     box_pcg_area_t **areas = ecs_vec_first_t(&pw->areas, box_pcg_area_t*);
     for (i = 0; i < count && pw->settled; i ++) {
-        box_pcg_gpu_area_t *p = areas[i]->place;
-        pw->settled = (!p || p->declared == areas[i]->declared) &&
-            areas[i]->inputs && !areas[i]->stations_revision &&
-            !ecs_vec_count(&areas[i]->queue);
+        box_pcg_area_t *a = areas[i];
+        box_pcg_gpu_area_t *p = a->place;
+        pw->settled = (!p || p->declared == a->declared) && a->inputs &&
+            !a->stations_revision && !ecs_vec_count(&a->queue) &&
+            (!a->ground || (ecs_is_alive(world, a->ground) &&
+                a->height_hash == box_terrain_height_hash(world, a->ground)));
     }
 
     if (pw->settled && !pw->refresh) {
@@ -1190,6 +1612,12 @@ static void BoxPcgUpdate(
 
         bool changed = false;
         box_pcg_layout_update(world, pw, ents[i], a, !cpu, &changed);
+        if (cpu && a->ground) {
+            uint64_t heights = box_terrain_height_hash(world, a->ground);
+            changed |= a->height_hash != heights;
+            a->height_hash = heights;
+        }
+
         if (changed) {
             ecs_map_iter_t cit = ecs_map_iter(&a->chunks);
             while (ecs_map_next(&cit)) {

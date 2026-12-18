@@ -4,10 +4,9 @@
  * instance per damaged building or astronaut, its fraction in step with the health, and the view
  * of the bars shown while playing.
  *
- * box.projection anchors a bar to the model box (OreModelBox) of its owner and sizes it every
- * frame, so the astronaut's bar follows it as it moves; the game only creates, updates and deletes
- * bars when the health changes, writes only the fraction of a bar that exists, and
- * (OreBarOf, owner) deletes a bar with its owner.
+ * box.projection sizes each bar and anchors it to its owner's OreModelBox each frame. Health
+ * changes create or remove the bar or update its fraction. The (OreBarOf, owner) pair removes the
+ * bar when the owner is deleted.
  */
 
 #include "game.h"
@@ -137,10 +136,9 @@ done:
     return;
 }
 
-/** Keep the bar of a building or the astronaut in step with its health: create it when it is
- * damaged, write its fraction when the shown one differs, delete it at full health or at 0 (the
- * death of the astronaut), and while the astronaut is aboard the rocket, hidden. Change
- * detection skips the tables whose health did not change.
+/** Show a bar for a damaged building or astronaut and update its fraction when it changes. Remove
+ * it at full or zero health or when the astronaut boards the rocket. Skip tables with unchanged
+ * health.
  *
  * @param it Iterator over the buildings and astronauts
  */

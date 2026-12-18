@@ -7,11 +7,12 @@ using state
 using assets
 
 // What falls from the sky around the camera, from the Precipitation slider at the temperature
-// (weather.flecs): rain in streaks, sleet as rain with hard white pellets, snow in drifting
-// flakes, all carried by the gusts of the Wind (wind.flecs) through ParticleForces.global_wind.
-// The rain splashes off the floor around the camera, and the trees drip for a while after it
-// stops, as long as they are wet.
-//
+// (weather.flecs): rain in streaks, sleet as rain with hard white pellets, snow in drifting flakes,
+// all carried by the gusts of the Wind (wind.flecs) through ParticleForces.global_wind.
+
+// The rain splashes off the floor around the camera, and the trees drip for a while after it stops,
+// as long as they are wet.
+
 // The emitters follow the Position of the camera (view.flecs) without its rotation, so they
 // fall straight down whichever way the camera looks; their particles stay in the world.
 forest {

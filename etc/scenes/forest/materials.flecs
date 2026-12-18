@@ -7,11 +7,13 @@ using box.texture
 using state
 using assets
 
-// Procedural textures and materials of the forest. Every ground material is a set of texture
-// graphs made by one template with a map prop: its albedo, normal, height (for the height based
-// transitions of a blend) and ORM. The forest floor blends four of them (moss, leaf litter with
-// needles and soil, the worn path and the pebbles of the brook) by a mask of the scene, such as
-// forest_layout_mask (floor.flecs), over a world mapping of GROUND_MAP_SIZE.
+// Procedural textures and materials of the forest. Every ground material is a set of texture graphs
+// made by one template with a map prop: its albedo, normal, height (for the height based
+// transitions of a blend) and ORM.
+
+// The forest floor blends four of them (moss, leaf litter with needles and soil, the worn path and
+// the pebbles of the brook) by a mask of the scene, such as forest_layout_mask (floor.flecs), over
+// a world mapping of GROUND_MAP_SIZE.
 state {
   // The maps of a ground material template, and their resolutions
   export const MAP_ALBEDO: i32 = 0
@@ -33,16 +35,20 @@ assets {
 
     warp_n { nodes.Noise: {channels: 3, frequency: 6, octaves: 3, seed: 10} }
     warp { nodes.Warp: {offset: warp_n, amount_value: 0.03} }
-    cushion { nodes.Noise: {coords: warp, frequency: 96, octaves: 4, fractal: NoiseBillow, seed: 11} }
+    cushion { nodes.Noise: {coords: warp, frequency: 96, octaves: 4, fractal: NoiseBillow,
+      seed: 11} }
     fine { nodes.Noise: {frequency: 640, octaves: 2, seed: 12} }
     patch { nodes.Noise: {coords: warp, frequency: 7, octaves: 4, seed: 13} }
     kind { nodes.Noise: {coords: warp, frequency: 12, octaves: 3, seed: 14} }
     lumps { nodes.Mix: {a: cushion, b: fine, factor_value: {0.35, 0, 0, 0}} }
-    swell { nodes.Remap: {input: patch, from_min: 0.25, from_max: 0.75, to_min: 0, to_max: 0.35, clamp: true} }
+    swell { nodes.Remap: {input: patch, from_min: 0.25, from_max: 0.75, to_min: 0, to_max: 0.35,
+      clamp: true} }
     height_raw { nodes.Add: {a: lumps, b: swell} }
     height { nodes.Multiply: {a: height_raw, b_value: {0.75, 0, 0, 0}} }
-    hollow { nodes.Smoothstep: {input: height, edge0_value: {0.3, 0, 0, 0}, edge1_value: {0.18, 0, 0, 0}} }
-    dark_kind { nodes.Smoothstep: {input: kind, edge0_value: {0.55, 0, 0, 0}, edge1_value: {0.62, 0, 0, 0}} }
+    hollow { nodes.Smoothstep: {input: height, edge0_value: {0.3, 0, 0, 0},
+      edge1_value: {0.18, 0, 0, 0}} }
+    dark_kind { nodes.Smoothstep: {input: kind, edge0_value: {0.55, 0, 0, 0},
+      edge1_value: {0.62, 0, 0, 0}} }
 
     if map == MAP_ALBEDO {
       tone {
@@ -66,6 +72,7 @@ assets {
       dark_tone {
         nodes.Ramp: {input: fine, keys: [{0.3, {22, 34, 14}}, {0.7, {40, 58, 22}}]}
       }
+
       with_dark { nodes.Mix: {a: sered, b: dark_tone, factor: dark_kind} }
       // Linear brown of the litter in the hollows
       color { nodes.Mix: {a: with_dark, b_value: {0.05, 0.032, 0.018, 1}, factor: hollow} }
@@ -76,7 +83,8 @@ assets {
     } else if map == MAP_HEIGHT {
       Graph: {output: height, width: res, format: GraphSingle}
     } else {
-      occlusion { nodes.Remap: {input: height, from_min: 0.1, from_max: 0.6, to_min: 0.45, to_max: 1, clamp: true} }
+      occlusion { nodes.Remap: {input: height, from_min: 0.1, from_max: 0.6, to_min: 0.45,
+        to_max: 1, clamp: true} }
       orm { nodes.Combine: {r: occlusion, g_value: 0.92, b_value: 0, a_value: 1} }
       Graph: {output: orm, width: res, format: GraphLinear}
     }
@@ -107,13 +115,16 @@ assets {
     tone_c { nodes.Split: {input: cells_c, channel: ChannelA} }
     // A leaf where its cell is present (rand above a threshold) and within a radius of its center
     // that grows with the rand
-    size_a { nodes.Remap: {input: on_a, from_min: 0.3, from_max: 1, to_min: 0.32, to_max: 0.56, clamp: true} }
-    size_b { nodes.Remap: {input: on_b, from_min: 0.45, from_max: 1, to_min: 0.32, to_max: 0.56, clamp: true} }
+    size_a { nodes.Remap: {input: on_a, from_min: 0.3, from_max: 1, to_min: 0.32, to_max: 0.56,
+      clamp: true} }
+    size_b { nodes.Remap: {input: on_b, from_min: 0.45, from_max: 1, to_min: 0.32, to_max: 0.56,
+      clamp: true} }
     inner_a { nodes.Subtract: {a: size_a, b_value: {0.1, 0, 0, 0}} }
     inner_b { nodes.Subtract: {a: size_b, b_value: {0.1, 0, 0, 0}} }
     shape_a { nodes.Smoothstep: {input: d_a, edge0: size_a, edge1: inner_a} }
     shape_b { nodes.Smoothstep: {input: d_b, edge0: size_b, edge1: inner_b} }
-    shape_c { nodes.Smoothstep: {input: d_c, edge0_value: {0.5, 0, 0, 0}, edge1_value: {0.36, 0, 0, 0}} }
+    shape_c { nodes.Smoothstep: {input: d_c, edge0_value: {0.5, 0, 0, 0},
+      edge1_value: {0.36, 0, 0, 0}} }
     here_a { nodes.Step: {input: on_a, edge_value: {0.3, 0, 0, 0}} }
     here_b { nodes.Step: {input: on_b, edge_value: {0.45, 0, 0, 0}} }
     here_c { nodes.Step: {input: on_c, edge_value: {0.15, 0, 0, 0}} }
@@ -121,19 +132,25 @@ assets {
     leaf_b { nodes.Multiply: {a: shape_b, b: here_b} }
     leaf_c { nodes.Multiply: {a: shape_c, b: here_c} }
     // Domes of the leaves, curled up toward their edges
-    curl_a { nodes.Remap: {input: d_a, from_min: 0, from_max: 0.5, to_min: 0, to_max: 0.12, clamp: true} }
-    curl_b { nodes.Remap: {input: d_b, from_min: 0, from_max: 0.5, to_min: 0, to_max: 0.12, clamp: true} }
+    curl_a { nodes.Remap: {input: d_a, from_min: 0, from_max: 0.5, to_min: 0, to_max: 0.12,
+      clamp: true} }
+    curl_b { nodes.Remap: {input: d_b, from_min: 0, from_max: 0.5, to_min: 0, to_max: 0.12,
+      clamp: true} }
     // Pine needles: thin ridges stretched across and along, in patches, and a few twigs
     needle_warp_n { nodes.Noise: {channels: 3, frequency: 40, octaves: 2, seed: 28} }
     needle_warp { nodes.Warp: {offset: needle_warp_n, amount_value: 0.012} }
     needle_grid_a { nodes.Transform: {coords: needle_warp, scale: {160, 6, 1}} }
     needle_grid_b { nodes.Transform: {coords: needle_warp, scale: {6, 160, 1}} }
-    needles_a { nodes.Noise: {coords: needle_grid_a, frequency: 2, octaves: 2, fractal: NoiseRidged, seed: 24} }
-    needles_b { nodes.Noise: {coords: needle_grid_b, frequency: 2, octaves: 2, fractal: NoiseRidged, seed: 25} }
+    needles_a { nodes.Noise: {coords: needle_grid_a, frequency: 2, octaves: 2, fractal: NoiseRidged,
+      seed: 24} }
+    needles_b { nodes.Noise: {coords: needle_grid_b, frequency: 2, octaves: 2, fractal: NoiseRidged,
+      seed: 25} }
     needles_max { nodes.Max: {a: needles_a, b: needles_b} }
     needle_place { nodes.Noise: {frequency: 9, octaves: 3, seed: 26} }
-    needle_lines { nodes.Smoothstep: {input: needles_max, edge0_value: {0.9, 0, 0, 0}, edge1_value: {0.97, 0, 0, 0}} }
-    needle_zone { nodes.Smoothstep: {input: needle_place, edge0_value: {0.55, 0, 0, 0}, edge1_value: {0.68, 0, 0, 0}} }
+    needle_lines { nodes.Smoothstep: {input: needles_max, edge0_value: {0.9, 0, 0, 0},
+      edge1_value: {0.97, 0, 0, 0}} }
+    needle_zone { nodes.Smoothstep: {input: needle_place, edge0_value: {0.55, 0, 0, 0},
+      edge1_value: {0.68, 0, 0, 0}} }
     needles { nodes.Multiply: {a: needle_lines, b: needle_zone} }
     soil_n { nodes.Noise: {frequency: 160, octaves: 3, seed: 27} }
 
@@ -179,8 +196,10 @@ assets {
       }
 
       // Darker toward the curled edges of the big leaves
-      edge_a { nodes.Remap: {input: d_a, from_min: 0.1, from_max: 0.5, to_min: 1, to_max: 0.7, clamp: true} }
-      edge_b { nodes.Remap: {input: d_b, from_min: 0.1, from_max: 0.5, to_min: 1, to_max: 0.7, clamp: true} }
+      edge_a { nodes.Remap: {input: d_a, from_min: 0.1, from_max: 0.5, to_min: 1, to_max: 0.7,
+        clamp: true} }
+      edge_b { nodes.Remap: {input: d_b, from_min: 0.1, from_max: 0.5, to_min: 1, to_max: 0.7,
+        clamp: true} }
       shaded_a { nodes.Multiply: {a: color_a, b: edge_a} }
       shaded_b { nodes.Multiply: {a: color_b, b: edge_b} }
       on_soil_c { nodes.Mix: {a: soil, b: color_c, factor: leaf_c} }
@@ -195,8 +214,10 @@ assets {
     } else if map == MAP_HEIGHT {
       Graph: {output: height, width: res, format: GraphSingle}
     } else {
-      occlusion { nodes.Remap: {input: height, from_min: 0, from_max: 0.45, to_min: 0.4, to_max: 1, clamp: true} }
-      rough { nodes.Remap: {input: leaf_b, from_min: 0, from_max: 1, to_min: 0.95, to_max: 0.78, clamp: true} }
+      occlusion { nodes.Remap: {input: height, from_min: 0, from_max: 0.45, to_min: 0.4, to_max: 1,
+        clamp: true} }
+      rough { nodes.Remap: {input: leaf_b, from_min: 0, from_max: 1, to_min: 0.95, to_max: 0.78,
+        clamp: true} }
       orm { nodes.Combine: {r: occlusion, g: rough, b_value: 0, a_value: 1} }
       Graph: {output: orm, width: res, format: GraphLinear}
     }
@@ -218,7 +239,8 @@ assets {
     stone_t { nodes.Split: {input: stones_c, channel: ChannelA} }
     // Few of the cells hold a stone, of a size from their second random value
     stone_on { nodes.Step: {input: stone_r, edge_value: {0.8, 0, 0, 0}} }
-    stone_size { nodes.Remap: {input: stone_t, from_min: 0, from_max: 1, to_min: 0.12, to_max: 0.32} }
+    stone_size { nodes.Remap: {input: stone_t, from_min: 0, from_max: 1, to_min: 0.12,
+      to_max: 0.32} }
     stone_edge { nodes.Add: {a: stone_size, b_value: {0.06, 0, 0, 0}} }
     stone_out { nodes.Smoothstep: {input: stone_d, edge0: stone_size, edge1: stone_edge} }
     stone_in { nodes.Subtract: {a_value: {1, 0, 0, 0}, b: stone_out} }
@@ -227,7 +249,8 @@ assets {
     bits_d { nodes.Split: {input: bits_c, channel: ChannelR} }
     bits_r { nodes.Split: {input: bits_c, channel: ChannelB} }
     bits_on { nodes.Step: {input: bits_r, edge_value: {0.82, 0, 0, 0}} }
-    bits_shape { nodes.Smoothstep: {input: bits_d, edge0_value: {0.4, 0, 0, 0}, edge1_value: {0.3, 0, 0, 0}} }
+    bits_shape { nodes.Smoothstep: {input: bits_d, edge0_value: {0.4, 0, 0, 0},
+      edge1_value: {0.3, 0, 0, 0}} }
     bits { nodes.Multiply: {a: bits_shape, b: bits_on} }
     ground { nodes.Mix: {a: soil, b: grit, factor_value: {0.3, 0, 0, 0}} }
     ground_low { nodes.Multiply: {a: ground, b_value: {0.5, 0, 0, 0}} }
@@ -238,14 +261,16 @@ assets {
       dirt {
         nodes.Ramp: {
           input: ground,
-          keys: [{0.25, {52, 40, 30}}, {0.45, {74, 58, 42}}, {0.6, {92, 74, 54}}, {0.8, {108, 90, 68}}]
+          keys: [{0.25, {52, 40, 30}}, {0.45, {74, 58, 42}}, {0.6, {92, 74, 54}},
+            {0.8, {108, 90, 68}}]
         }
       }
 
       stone_color {
         nodes.Ramp: {
           input: stone_t,
-          keys: [{0, {84, 80, 74}}, {0.4, {112, 106, 96}}, {0.7, {96, 88, 76}}, {1, {126, 118, 104}}]
+          keys: [{0, {84, 80, 74}}, {0.4, {112, 106, 96}}, {0.7, {96, 88, 76}},
+            {1, {126, 118, 104}}]
         }
       }
 
@@ -258,8 +283,10 @@ assets {
     } else if map == MAP_HEIGHT {
       Graph: {output: height, width: res, format: GraphSingle}
     } else {
-      rough { nodes.Remap: {input: stones, from_min: 0, from_max: 1, to_min: 0.9, to_max: 0.62, clamp: true} }
-      occlusion { nodes.Remap: {input: height, from_min: 0, from_max: 0.5, to_min: 0.7, to_max: 1, clamp: true} }
+      rough { nodes.Remap: {input: stones, from_min: 0, from_max: 1, to_min: 0.9, to_max: 0.62,
+        clamp: true} }
+      occlusion { nodes.Remap: {input: height, from_min: 0, from_max: 0.5, to_min: 0.7, to_max: 1,
+        clamp: true} }
       orm { nodes.Combine: {r: occlusion, g: rough, b_value: 0, a_value: 1} }
       Graph: {output: orm, width: res, format: GraphLinear}
     }
@@ -285,9 +312,12 @@ assets {
     small_d { nodes.Split: {input: small, channel: ChannelR} }
     small_t { nodes.Split: {input: small, channel: ChannelA} }
     // Rounded domes, the big and middle ones only in some of their cells
-    big_shape { nodes.Smoothstep: {input: big_d, edge0_value: {0.46, 0, 0, 0}, edge1_value: {0.1, 0, 0, 0}} }
-    mid_shape { nodes.Smoothstep: {input: mid_d, edge0_value: {0.44, 0, 0, 0}, edge1_value: {0.1, 0, 0, 0}} }
-    small_shape { nodes.Smoothstep: {input: small_d, edge0_value: {0.42, 0, 0, 0}, edge1_value: {0.12, 0, 0, 0}} }
+    big_shape { nodes.Smoothstep: {input: big_d, edge0_value: {0.46, 0, 0, 0},
+      edge1_value: {0.1, 0, 0, 0}} }
+    mid_shape { nodes.Smoothstep: {input: mid_d, edge0_value: {0.44, 0, 0, 0},
+      edge1_value: {0.1, 0, 0, 0}} }
+    small_shape { nodes.Smoothstep: {input: small_d, edge0_value: {0.42, 0, 0, 0},
+      edge1_value: {0.12, 0, 0, 0}} }
     big_on { nodes.Step: {input: big_r, edge_value: {0.55, 0, 0, 0}} }
     mid_on { nodes.Step: {input: mid_r, edge_value: {0.4, 0, 0, 0}} }
     big_dome { nodes.Multiply: {a: big_shape, b: big_on} }
@@ -302,7 +332,8 @@ assets {
         nodes.Ramp: {
           input: big_t,
           keys: [
-            {0, {92, 88, 82}}, {0.2, {130, 122, 110}}, {0.35, {110, 96, 78}}, {0.5, {150, 142, 128}},
+            {0, {92, 88, 82}}, {0.2, {130, 122, 110}}, {0.35, {110, 96, 78}},
+            {0.5, {150, 142, 128}},
             {0.65, {80, 84, 90}}, {0.8, {136, 116, 90}}, {1, {104, 100, 96}}
           ]
         }
@@ -319,7 +350,8 @@ assets {
       }
 
       small_color {
-        nodes.Ramp: {input: small_t, keys: [{0, {70, 64, 56}}, {0.5, {104, 96, 84}}, {1, {86, 78, 66}}]}
+        nodes.Ramp: {input: small_t,
+          keys: [{0, {70, 64, 56}}, {0.5, {104, 96, 84}}, {1, {86, 78, 66}}]}
       }
 
       // Each layer of stones over the ones below where it is the highest
@@ -328,10 +360,12 @@ assets {
       lower { nodes.Mix: {a: small_color, b: mid_color, factor: mid_top} }
       stone { nodes.Mix: {a: lower, b: big_color, factor: big_top} }
       algae_n { nodes.Noise: {coords: warp, frequency: 10, octaves: 3, seed: 44} }
-      algae { nodes.Smoothstep: {input: algae_n, edge0_value: {0.58, 0, 0, 0}, edge1_value: {0.7, 0, 0, 0}} }
+      algae { nodes.Smoothstep: {input: algae_n, edge0_value: {0.58, 0, 0, 0},
+        edge1_value: {0.7, 0, 0, 0}} }
       algae_tint { nodes.Mix: {a: stone, b_value: {0.07, 0.08, 0.035, 1}, factor: algae} }
       // Dark wet sand between the stones
-      dry { nodes.Smoothstep: {input: height, edge0_value: {0.04, 0, 0, 0}, edge1_value: {0.2, 0, 0, 0}} }
+      dry { nodes.Smoothstep: {input: height, edge0_value: {0.04, 0, 0, 0},
+        edge1_value: {0.2, 0, 0, 0}} }
       color { nodes.Mix: {a_value: {0.035, 0.028, 0.02, 1}, b: algae_tint, factor: dry} }
       Graph: {output: color, width: res}
     } else if map == MAP_NORMAL {
@@ -340,8 +374,10 @@ assets {
     } else if map == MAP_HEIGHT {
       Graph: {output: height, width: res, format: GraphSingle}
     } else {
-      rough { nodes.Remap: {input: height, from_min: 0, from_max: 0.6, to_min: 0.95, to_max: 0.5, clamp: true} }
-      occlusion { nodes.Remap: {input: height, from_min: 0, from_max: 0.3, to_min: 0.4, to_max: 1, clamp: true} }
+      rough { nodes.Remap: {input: height, from_min: 0, from_max: 0.6, to_min: 0.95, to_max: 0.5,
+        clamp: true} }
+      occlusion { nodes.Remap: {input: height, from_min: 0, from_max: 0.3, to_min: 0.4, to_max: 1,
+        clamp: true} }
       orm { nodes.Combine: {r: occlusion, g: rough, b_value: 0, a_value: 1} }
       Graph: {output: orm, width: res, format: GraphLinear}
     }
@@ -355,7 +391,8 @@ assets {
     grain { nodes.Noise: {frequency: 128, octaves: 2, seed: 72} }
     cracks_c { nodes.Cells: {distance: CellsEdge, count: 24, edge: 0.05, seed: 73} }
     cracks { nodes.Split: {input: cracks_c, channel: ChannelR} }
-    crack_shade { nodes.Remap: {input: cracks, from_min: 0, from_max: 1, to_min: 0.55, to_max: 1, clamp: true} }
+    crack_shade { nodes.Remap: {input: cracks, from_min: 0, from_max: 1, to_min: 0.55, to_max: 1,
+      clamp: true} }
     relief { nodes.Mix: {a: ridges, b: grain, factor_value: {0.2, 0, 0, 0}} }
     height { nodes.Multiply: {a: relief, b: crack_shade} }
 
@@ -363,12 +400,14 @@ assets {
       stone {
         nodes.Ramp: {
           input: relief,
-          keys: [{0.2, {70, 68, 64}}, {0.45, {112, 108, 100}}, {0.7, {148, 142, 130}}, {0.9, {170, 164, 152}}]
+          keys: [{0.2, {70, 68, 64}}, {0.45, {112, 108, 100}}, {0.7, {148, 142, 130}},
+            {0.9, {170, 164, 152}}]
         }
       }
 
       spots { nodes.Noise: {frequency: 36, octaves: 3, seed: 74} }
-      lichen { nodes.Smoothstep: {input: spots, edge0_value: {0.6, 0, 0, 0}, edge1_value: {0.66, 0, 0, 0}} }
+      lichen { nodes.Smoothstep: {input: spots, edge0_value: {0.6, 0, 0, 0},
+        edge1_value: {0.66, 0, 0, 0}} }
       shaded { nodes.Multiply: {a: stone, b: crack_shade} }
       color { nodes.Mix: {a: shaded, b_value: {0.36, 0.38, 0.2, 1}, factor: lichen} }
       Graph: {output: color, width: GROUND_RES}
@@ -378,16 +417,18 @@ assets {
     } else if map == MAP_HEIGHT {
       Graph: {output: height, width: GROUND_RES, format: GraphSingle}
     } else {
-      occlusion { nodes.Remap: {input: crack_shade, from_min: 0.55, from_max: 1, to_min: 0.5, to_max: 1, clamp: true} }
+      occlusion { nodes.Remap: {input: crack_shade, from_min: 0.55, from_max: 1, to_min: 0.5,
+        to_max: 1, clamp: true} }
       orm { nodes.Combine: {r: occlusion, g_value: 0.82, b_value: 0, a_value: 1} }
       Graph: {output: orm, width: GROUND_RES, format: GraphLinear}
     }
   }
 
   // Canopy seen from afar, for the backdrop tree line and the hills: clumps of dark foliage.
+
   // The leaf variant is light gray, so the Rgb of a broadleaf prefab gives it the color of its
-  // season, with the clumps as alpha (0.3 in the gaps to 1 on the tops), so an AlphaCutoff thins
-  // it clump by clump
+  // season, with the clumps as alpha (0.3 in the gaps to 1 on the tops), so an AlphaCutoff thins it
+  // clump by clump
   template ForestCanopyMap {
     prop map: i32 = 0
     prop leaf: bool = false
@@ -404,19 +445,22 @@ assets {
 
       if leaf {
         leaves {
-          nodes.Ramp: {input: height, keys: [{0.2, {50, 50, 50}}, {0.5, {120, 120, 120}}, {0.8, {204, 204, 204}}]}
+          nodes.Ramp: {input: height,
+            keys: [{0.2, {50, 50, 50}}, {0.5, {120, 120, 120}}, {0.8, {204, 204, 204}}]}
         }
 
         warmed { nodes.Multiply: {a: leaves, b: warm} }
         r { nodes.Split: {input: warmed, channel: ChannelR} }
         g { nodes.Split: {input: warmed, channel: ChannelG} }
         b { nodes.Split: {input: warmed, channel: ChannelB} }
-        a { nodes.Remap: {input: height, from_min: 0.25, from_max: 0.8, to_min: 0.3, to_max: 1, clamp: true} }
+        a { nodes.Remap: {input: height, from_min: 0.25, from_max: 0.8, to_min: 0.3, to_max: 1,
+          clamp: true} }
         color { nodes.Combine: {r: r, g: g, b: b, a: a} }
         Graph: {output: color, width: 512}
       } else {
         leaves {
-          nodes.Ramp: {input: height, keys: [{0.2, {12, 20, 10}}, {0.5, {30, 48, 20}}, {0.8, {62, 82, 34}}]}
+          nodes.Ramp: {input: height,
+            keys: [{0.2, {12, 20, 10}}, {0.5, {30, 48, 20}}, {0.8, {62, 82, 34}}]}
         }
 
         color { nodes.Multiply: {a: leaves, b: warm} }
@@ -455,7 +499,8 @@ assets {
   // Where the boulders are mossy, in patches
   forest_boulder_mask {
     patches { nodes.Noise: {frequency: 3, octaves: 4, seed: 91} }
-    moss { nodes.Smoothstep: {input: patches, edge0_value: {0.47, 0, 0, 0}, edge1_value: {0.58, 0, 0, 0}} }
+    moss { nodes.Smoothstep: {input: patches, edge0_value: {0.47, 0, 0, 0},
+      edge1_value: {0.58, 0, 0, 0}} }
     Graph: {output: moss, width: 512, format: GraphSingle}
   }
 
@@ -496,7 +541,8 @@ assets {
       contrast: 8,
       normal: 0.8
     }
-    Rgb: {forest_seasonal(season, 196, 190, 255, 170), forest_seasonal(season, 186, 180, 222, 160), forest_seasonal(season, 176, 170, 186, 150)}
+    Rgb: {forest_seasonal(season, 196, 190, 255, 170), forest_seasonal(season, 186, 180, 222, 160),
+      forest_seasonal(season, 176, 170, 186, 150)}
     PbrMaterial: {roughness: 0.9}
     PbrTextures: {albedo: litter_albedo, normal: litter_normal}
     texture.Mapping: {mode: MappingWorld, size: GROUND_MAP_SIZE}
@@ -537,14 +583,15 @@ assets {
     texture.Layers: {layers: [layer_wet, layer_snow]}
   }
 
-  // The backdrop tree line and the hills beyond the world: broadleaf crowns, the darker
-  // understory below them, and spruces
-  // The broadleaf canopy follows the season: fresh, deep, copper and the gray brown of bare
-  // twigs in winter
+  // The backdrop tree line and the hills beyond the world: broadleaf crowns, the darker understory
+  // below them, and spruces The broadleaf canopy follows the season: fresh, deep, copper and the
+  // gray brown of bare twigs in winter
   prefab ForestCanopyFar {
-    Rgb: {forest_seasonal(season, 86, 70, 124, 80), forest_seasonal(season, 116, 96, 80, 70), forest_seasonal(season, 40, 37, 32, 66)}
+    Rgb: {forest_seasonal(season, 86, 70, 124, 80), forest_seasonal(season, 116, 96, 80, 70),
+      forest_seasonal(season, 40, 37, 32, 66)}
     PbrMaterial: {roughness: 0.92}
-    WindSway: {bend: SWAY_FAR_BEND, height: SWAY_BROADLEAF_HEIGHT, base: 0, flutter: SWAY_FAR_FLUTTER, flutter_frequency: SWAY_FAR_FREQUENCY, flutter_reach: 1}
+    WindSway: {bend: SWAY_FAR_BEND, height: SWAY_BROADLEAF_HEIGHT, base: 0,
+      flutter: SWAY_FAR_FLUTTER, flutter_frequency: SWAY_FAR_FREQUENCY, flutter_reach: 1}
     PbrTextures: {albedo: canopy_leaf_albedo, normal: canopy_normal}
     texture.Mapping: {mode: MappingWorld, size: 14, blend: 0.5}
     texture.Layers: {layers: [layer_wet_foliage, layer_snow_foliage]}
@@ -552,9 +599,11 @@ assets {
   }
 
   prefab ForestUnderstoryFar {
-    Rgb: {forest_seasonal(season, 42, 36, 54, 42), forest_seasonal(season, 58, 51, 40, 38), forest_seasonal(season, 20, 18, 18, 36)}
+    Rgb: {forest_seasonal(season, 42, 36, 54, 42), forest_seasonal(season, 58, 51, 40, 38),
+      forest_seasonal(season, 20, 18, 18, 36)}
     PbrMaterial: {roughness: 0.95}
-    WindSway: {bend: SWAY_FAR_BEND * 0.5, height: 7, base: 0, flutter: SWAY_FAR_FLUTTER * 0.5, flutter_frequency: SWAY_FAR_FREQUENCY, flutter_reach: 1}
+    WindSway: {bend: SWAY_FAR_BEND * 0.5, height: 7, base: 0, flutter: SWAY_FAR_FLUTTER * 0.5,
+      flutter_frequency: SWAY_FAR_FREQUENCY, flutter_reach: 1}
     PbrTextures: {albedo: canopy_leaf_albedo, normal: canopy_normal}
     texture.Mapping: {mode: MappingWorld, size: 8, blend: 0.5}
     texture.Layers: {layers: [layer_wet_foliage, layer_snow_foliage]}
@@ -564,7 +613,8 @@ assets {
   prefab ForestConiferFar {
     Rgb: {150, 172, 160}
     PbrMaterial: {roughness: 0.9}
-    WindSway: {bend: SWAY_FAR_BEND * 0.6, height: SWAY_CONIFER_HEIGHT, base: 0, flutter: SWAY_FAR_FLUTTER * 0.4, flutter_frequency: SWAY_FAR_FREQUENCY, flutter_reach: 1}
+    WindSway: {bend: SWAY_FAR_BEND * 0.6, height: SWAY_CONIFER_HEIGHT, base: 0,
+      flutter: SWAY_FAR_FLUTTER * 0.4, flutter_frequency: SWAY_FAR_FREQUENCY, flutter_reach: 1}
     PbrTextures: {albedo: canopy_albedo, normal: canopy_normal}
     texture.Mapping: {mode: MappingWorld, size: 10, blend: 0.5}
     texture.Layers: {layers: [layer_wet_foliage, layer_snow_foliage]}
@@ -572,7 +622,8 @@ assets {
   }
 
   prefab ForestHill {
-    Rgb: {forest_seasonal(season, 66, 60, 86, 62), forest_seasonal(season, 90, 83, 74, 62), forest_seasonal(season, 34, 33, 34, 54)}
+    Rgb: {forest_seasonal(season, 66, 60, 86, 62), forest_seasonal(season, 90, 83, 74, 62),
+      forest_seasonal(season, 34, 33, 34, 54)}
     PbrMaterial: {roughness: 0.95}
     PbrTextures: {albedo: canopy_leaf_albedo, normal: canopy_normal}
     texture.Mapping: {mode: MappingWorld, size: 60, blend: 0.4}

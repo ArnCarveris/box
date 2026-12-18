@@ -175,7 +175,7 @@ typedef struct box_gpu_cascade_plan_t {
     box_gpu_cascade_piece_t piece[BOX_GPU_CASCADE_PIECES]; /**< The pieces */
     float lod;                      /**< Distance the static casters pick their levels at */
     float pixels;                   /**< Texels per world unit of the cascade */
-    float ortho_height;
+    float ortho_height;         /**< Vertical span of the cascade projection */
     float calm;                     /**< Largest wind reach of a static caster, a caster its cache
                                      *   keeps at rest (box_gpu_shadow_dynamic) */
     bool compose;                   /**< Its layer of the shadow map is drawn again: the cache,
@@ -217,8 +217,9 @@ typedef struct box_gpu_cascade_cache_t {
  * casters of each cascade, which its layer of the shadow map is drawn from with the dynamic
  * casters over it */
 typedef struct box_gpu_cascade_store_t {
-    int32_t groups;
-    int32_t first[BOX_RENDER_SHADOW_CASCADES + 1];
+    int32_t groups;             /**< Number of projection groups */
+    int32_t first[BOX_RENDER_SHADOW_CASCADES + 1]; /**< First cascade of each group and final end
+                                 *   index */
     ecs_entity_t view;              /**< The view entity */
     ecs_entity_t scene;             /**< Scene of the view, whose regions it takes */
     box_gpu_shadow_map_t map;       /**< The shadow map, sampled by the forward pass */
@@ -261,11 +262,10 @@ typedef struct box_gpu_shadows_t {
     WGPUBindGroupLayout layout;     /**< Bind group layout of the shadow pass */
     const box_gpu_layout_t *pipeline_layout; /**< Layouts of the shadow pass: the cascade,
                                      *   the instance and the material group */
-    box_gpu_pipeline_t *pipelines[BOX_GPU_SHADOW_KEYS]; /**< Held entry of the shadow pipeline
-                                     *   of each key: the plain and alpha tested ones of the
-                                     *   cascades and of the point light octants once they exist,
-                                     *   the others made on first use by box_gpu_shadow_variant */
-    box_gpu_pipeline_t *next[BOX_GPU_SHADOW_BASE_COUNT];
+    box_gpu_pipeline_t *pipelines[BOX_GPU_SHADOW_KEYS]; /**< Retained cascade and point shadow
+                                 *   pipelines by key, created on demand by
+                                 *   box_gpu_shadow_variant */
+    box_gpu_pipeline_t *next[BOX_GPU_SHADOW_BASE_COUNT]; /**< Next available slot per shadow base */
     box_gpu_pipeline_t *point_next[2]; /**< Held entries of the plain and alpha tested point
                                      *   light pipelines of the requested variant while they are
                                      *   created, else NULL */
@@ -531,6 +531,7 @@ void box_gpu_shadow_invalidate(
  *
  * @param b The batch of the caster
  * @param calm Calm reach of the cascade
+ * @param height Orthographic height of the cascade
  * @return Whether it is a dynamic caster of the cascade
  */
 bool box_gpu_shadow_dynamic(

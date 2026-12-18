@@ -148,8 +148,7 @@ EM_JS(void, box_web_cursor_css, (int shape), {
  */
 EM_JS(bool, box_web_mac, (void), {
     var nav = typeof navigator !== 'undefined' ? navigator : null;
-    var platform = nav ? (nav.userAgentData && nav.userAgentData.platform) || nav.platform || '' :
-        '';
+    var platform = nav && ((nav.userAgentData && nav.userAgentData.platform) || nav.platform) || "";
     return /mac|iphone|ipad|ipod/i.test(platform);
 });
 

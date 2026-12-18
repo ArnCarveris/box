@@ -12,23 +12,31 @@ using box.geometry
 using box.material
 using state
 
-// The course of the long walk and the long flight (infinite_forest_walk.flecs, infinite_forest_flight.flecs):
-// a script moves the player COURSE_LENGTH meters from the start on the trail, in legs that each
-// turn from the one before. Walking it keeps to the trails it comes upon, weighing the dirt
-// ahead against the heading of its leg, and stays off rock walls; it stands at eye height on the
-// terrain at WALK_SPEED. Flying it holds the headings of the legs at COURSE_FLY_SPEED,
-// COURSE_FLY_CLEARANCE meters over the highest ground ahead. Every frame moves the player by
-// COURSE_FRAME seconds of the world, as a frame at 60 FPS would, however long the frame took:
-// the streaming has as much to do per frame as on a real walk, while the frames may run faster
-// than real time. The path is kept in world meters and written to the player.
-//
+// The course of the long walk and the long flight (infinite_forest_walk.flecs,
+// infinite_forest_flight.flecs): a script moves the player COURSE_LENGTH meters from the start on
+// the trail, in legs that each turn from the one before.
+
+// Walking it keeps to the trails it comes upon, weighing the dirt ahead against the heading of its
+// leg, and stays off rock walls; it stands at eye height on the terrain at WALK_SPEED.
+
+// Flying it holds the headings of the legs at COURSE_FLY_SPEED, COURSE_FLY_CLEARANCE meters over
+// the highest ground ahead.
+
+// Every frame moves the player by COURSE_FRAME seconds of the world, as a frame at 60 FPS would,
+// however long the frame took: the streaming has as much to do per frame as on a real walk, while
+// the frames may run faster than real time.
+
+// The path is kept in world meters and written to the player.
+
 // The course panel (top right, H hides it with the forest panel) shows where the player is and,
 // every COURSE_MARK meters, a row of the streaming and the frames since the mark before: terrain
-// tiles and their GPU memory, loaded cells of the stands, undergrowth and
-// landmarks and the cells loaded per second, instances of the view, texture graphs and their
-// pool, the worst frame and the frames over 16.7 and 33.3 ms. Every frame over 16.7 ms is
-// counted under what the frame before it did: cells of the grids loaded or unloaded, terrain
-// tiles made or dropped, texture graphs made or dropped, or none of those;
+// tiles and their GPU memory, loaded cells of the stands,
+
+// undergrowth and landmarks and the cells loaded per second, instances of the view, texture graphs
+// and their pool, the worst frame and the frames over 16.7 and 33.3 ms.
+
+// Every frame over 16.7 ms is counted under what the frame before it did: cells of the grids loaded
+// or unloaded, terrain tiles made or dropped, texture graphs made or dropped, or none of those;
 // course_hitches lists the worst frame over 33.3 ms of every COURSE_MARK meters with what it did.
 state {
   // Length of the course in meters, the distance between two rows of the panel, and the
@@ -129,25 +137,26 @@ state {
 
   // Cells of the stands, the undergrowth and the landmarks loaded now, or created this frame
   fn course_cells() -> f64 {
-    infinite_forest.stands[ChunkGridStatus].cells + infinite_forest.undergrowth[ChunkGridStatus].cells +
+    infinite_forest.stands[ChunkGridStatus].cells +
       infinite_forest.landmarks[ChunkGridStatus].cells
   }
 
   fn course_created() -> f64 {
-    infinite_forest.stands[ChunkGridStatus].created + infinite_forest.undergrowth[ChunkGridStatus].created +
+    infinite_forest.stands[ChunkGridStatus].created +
       infinite_forest.landmarks[ChunkGridStatus].created
   }
 
   // Cells of the grids that changed level or were deleted this frame, and the milliseconds the
   // grids took
   fn course_changed() -> f64 {
-    infinite_forest.stands[ChunkGridStatus].changed + infinite_forest.undergrowth[ChunkGridStatus].changed +
-      infinite_forest.landmarks[ChunkGridStatus].changed + infinite_forest.stands[ChunkGridStatus].deleted +
-      infinite_forest.undergrowth[ChunkGridStatus].deleted + infinite_forest.landmarks[ChunkGridStatus].deleted
+    infinite_forest.stands[ChunkGridStatus].changed +
+      infinite_forest.landmarks[ChunkGridStatus].changed +
+      infinite_forest.stands[ChunkGridStatus].deleted +
+      infinite_forest.landmarks[ChunkGridStatus].deleted
   }
 
   fn course_grid_ms() -> f64 {
-    infinite_forest.stands[ChunkGridStatus].time_ms + infinite_forest.undergrowth[ChunkGridStatus].time_ms +
+    infinite_forest.stands[ChunkGridStatus].time_ms +
       infinite_forest.landmarks[ChunkGridStatus].time_ms
   }
 
@@ -198,8 +207,10 @@ async {
 
   state.course_yaw = state.course_leg_yaw
   state.scripted = true
+
   if state.course_seek > 0 {
     state.course_now = "Waiting for the ground at {state.course_seek:.0} m"
+
     while !box.terrain.resident(infinite_forest.land, state.course_x, state.course_z) {
       state.start_x = state.course_x
       state.start_y = GROUND_MAX
@@ -247,11 +258,13 @@ async {
       const rate = mark_seconds > 0 ? loads / mark_seconds : 0
       const graphs = course_graphs()
       mut pool_mb: f64 = 0
+
       if box.texture.graph.Stats.has(box.texture.graph.Stats) {
         pool_mb = course_mb(box.texture.graph.Stats[box.texture.graph.Stats].pool_bytes)
       }
 
       mut shown: i32 = 0
+
       if view.has(CullStatus) {
         shown = view[CullStatus].instances
       }
@@ -293,6 +306,7 @@ async {
 
     const section_worst = frame_ms > worst
     worst = max(worst, frame_ms)
+
     if frame_ms > all_worst {
       all_worst = frame_ms
       all_worst_km = state.course_distance / 1000
@@ -301,6 +315,7 @@ async {
     if frame_ms > COURSE_SLOW_MS {
       slow = slow + 1
       all_slow = all_slow + 1
+
       if made + changed > 0 {
         slow_cells = slow_cells + 1
       } else if tiles_made + tiles_dropped > 0 {
@@ -318,6 +333,7 @@ async {
     if frame_ms > COURSE_HITCH_MS {
       hitches = hitches + 1
       all_hitches = all_hitches + 1
+
       if section_worst {
         const km = state.course_distance / 1000
         const grid_ms = course_grid_ms()
@@ -346,8 +362,10 @@ async {
 
     // The heading: walking, the best of a fan of directions; flying, the heading of the leg
     mut goal: f64 = state.course_leg_yaw
+
     if !state.course_flight {
       mut best: f64 = -1000000
+
       for k in 0..9 {
         const a = yaw + (k - 4) * COURSE_FAN
         const off = course_wrap(a - state.course_leg_yaw)
@@ -357,6 +375,7 @@ async {
           course_ground(x + dx * COURSE_LOOK, z + dz * COURSE_LOOK) +
           0.6 * course_ground(x + dx * 2 * COURSE_LOOK, z + dz * 2 * COURSE_LOOK) -
           COURSE_HOLD * off * off - 0.04 * abs(k - 4)
+
         if score > best {
           best = score
           goal = a
@@ -378,8 +397,10 @@ async {
     // flying, over the highest ground ahead, climbing sooner than it sinks
     const ground = box.terrain.height(infinite_forest.land, nx, nz)
     mut pitch: f64 = COURSE_WALK_PITCH
+
     if state.course_flight {
       mut top: f64 = ground
+
       for k in 1..7 {
         const d = k * COURSE_FLY_AHEAD / 6
         top = max(top, box.terrain.height(infinite_forest.land, nx - sin(new_yaw) * d,
