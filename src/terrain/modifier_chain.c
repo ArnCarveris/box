@@ -174,7 +174,8 @@ static bool box_terrain_step_pack(
     ecs_vec_t *out)
 {
     const TerrainModifier *v = &m->value;
-    const TexAreaDistance *d = &m->distance;
+    TexAreaDistance window = m->distance;
+    const TexAreaDistance *d = &window;
     const AreaNoise *n = &v->edge_noise;
     float amp = isfinite(n->amplitude) ? fabsf(n->amplitude) : 0.0f;
     float scale = isfinite(n->scale) && n->scale > 0.0f ? n->scale : 8.0f;
@@ -232,6 +233,8 @@ static bool box_terrain_step_pack(
 
     flags |= m->anchor ? BOX_TERRAIN_STEP_GATE : 0u;
     if (op != BOX_TERRAIN_STEP_SCULPT) {
+        float extent = falloff + amp + (bank > 0.0f ? BOX_TERRAIN_BANK_REACH : 0.0f);
+        window.range = fminf(window.range, extent + 1e-3f);
         char *problem = box_texture_area_pack(d, l->anchor, l->area,
             max - BOX_TERRAIN_STEP_HEAD, w[BOX_TERRAIN_STEP_HEAD].v, &shape);
         if (problem) {
