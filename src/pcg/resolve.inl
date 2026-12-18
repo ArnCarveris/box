@@ -55,7 +55,8 @@ static ecs_entity_t pcg_output(ecs_world_t *w, ecs_entity_t parent, uint64_t key
     snprintf(name, sizeof(name), "out_%016llx", (unsigned long long)key);
     ecs_entity_t e = ecs_lookup_child(w, parent, name);
     PcgOutput *o = e ? ecs_get_mut(w, e, PcgOutput) : NULL;
-    if (o && o->type != type) {
+    if (o && (o->type != type || o->owner != parent || o->producer != producer ||
+        o->other != other)) {
         ecs_delete(w, e);
         e = 0;
     }
@@ -92,32 +93,46 @@ static ecs_entity_t pcg_emit_at(ecs_world_t *w,
     return e;
 }
 
-static void pcg_prune(ecs_world_t *w, const pcg_changes_t *s)
+typedef struct pcg_output_owner_t {
+    ecs_entity_t e, owner, producer;
+} pcg_output_owner_t;
+
+static void pcg_prune(ecs_world_t *w, pcg_changes_t *s)
 {
     int64_t frame = ecs_get_world_info(w)->frame_count_total;
     ecs_vec_t remove;
     ecs_vec_init_t(NULL, &remove, ecs_entity_t, 0);
     ecs_iter_t it = ecs_each(w, PcgOutput);
     while (ecs_each_next(&it)) {
+        int previous = ecs_vec_count(&s->output_owners);
+        ecs_vec_set_count_t(NULL, &s->output_owners, pcg_output_owner_t, it.count);
+        pcg_output_owner_t *owners = ecs_vec_first(&s->output_owners);
         for (int i = 0; i < it.count; i++) {
-            const PcgOutput *o = ecs_field_at(&it, PcgOutput, 0, i);
-            if (o->frame == frame || (o->producer == ecs_id(PcgLink) &&
-                ecs_map_get(&s->kept_links, it.entities[i]))) {
-                continue;
+            ecs_entity_t e = it.entities[i];
+            if (i >= previous || owners[i].e != e) {
+                const PcgOutput *o = ecs_field_at(&it, PcgOutput, 0, i);
+                owners[i] = (pcg_output_owner_t){ e, o->owner, o->producer };
             }
-            if (o->producer == ecs_id(PcgClaimed) && !s->full &&
-                !pcg_renewed(s, o->owner, PcgRenewClaim)) {
-                continue;
-            }
-            if (o->producer == ecs_id(PcgAttached) && !pcg_dirty(s, o->owner) &&
-                !pcg_renewed(s, o->owner, PcgRenewAttachment)) {
-                continue;
-            }
-            if (o->producer == ecs_id(PcgSocket) || o->producer == ecs_id(PcgRuns) ||
-                o->producer == ecs_id(PcgCrossing)) {
-                if (!pcg_dirty(s, o->owner) && !(o->other && pcg_dirty(s, o->other))) {
+            ecs_entity_t producer = owners[i].producer, owner = owners[i].owner;
+            if (producer == ecs_id(PcgClaimed)) {
+                if (!s->full && !pcg_renewed(s, owner, PcgRenewClaim)) {
                     continue;
                 }
+            } else if (producer == ecs_id(PcgAttached)) {
+                if (!pcg_dirty(s, owner) && !pcg_renewed(s, owner, PcgRenewAttachment)) {
+                    continue;
+                }
+            } else if (producer == ecs_id(PcgSocket) || producer == ecs_id(PcgRuns)) {
+                if (!pcg_dirty(s, owner)) {
+                    continue;
+                }
+            } else if (producer == ecs_id(PcgLink) && ecs_map_get(&s->kept_links, e)) {
+                continue;
+            }
+            const PcgOutput *o = ecs_field_at(&it, PcgOutput, 0, i);
+            if (o->frame == frame || (producer == ecs_id(PcgCrossing) &&
+                !pcg_dirty(s, owner) && !pcg_dirty(s, o->other))) {
+                continue;
             }
             *ecs_vec_append_t(NULL, &remove, ecs_entity_t) = it.entities[i];
         }
