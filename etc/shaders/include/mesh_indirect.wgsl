@@ -362,6 +362,10 @@ fn gtao_texel(p: vec2i) -> vec2f {
 // texel of the closest depth.
 fn view_occlusion(pos: vec4f, world: vec3f) -> f32 {
     let size = vec2i(textureDimensions(gtao_image));
+    if (all(size == vec2i(1))) {
+        return gtao_texel(vec2i(0)).x;
+    }
+
     let pixel = vec2i(pos.xy);
     if (all(size == vec2i(view.viewport.xy))) {
         return gtao_texel(pixel).x;
