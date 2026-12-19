@@ -1933,6 +1933,13 @@
                 ]
             },
             {
+                "id": "Layer",
+                "testcases": [
+                    "near_draws_over_far",
+                    "proxy_takes_over_by_distance"
+                ]
+            },
+            {
                 "id": "RenderOriginLayers",
                 "testcases": [
                     "coplanar_steady",

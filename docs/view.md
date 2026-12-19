@@ -118,6 +118,45 @@ Gotcha: a 3D feature that "does nothing" (alpha cutout, transparency, reflection
 missing `MeshShader` or `Scene` flag, or the view flag (`lighting.baked`, `lighting.reflections`) is
 off.
 
+## Layers
+
+A layered world (near 1:1, a scaled layer of planets and orbits, a sky) is a `Scene` per layer, each
+drawn by its own view. `LayerFollow {source, scale}` places an entity at its source divided by the
+scale every frame, after the world transforms, so in the same frame as the source:
+
+- The camera of a far layer follows the near camera: same rotation, fov and aspect ratio, its own
+  near and far planes.
+- A proxy in a far layer (a ship seen from far away) follows the entity of the near layer and also
+  shrinks by the scale, so it can be the same shapes. Its descendants follow in the same frame.
+- A follower gets `ManualTransform`, `DynamicTransform` and a `WorldTransform` (zero until its
+  source is found). A source of 0 or not alive, or a scale of 0 or less, leaves it where it is.
+
+Views draw by ascending order and clear their own depth. So: far layers get lower orders, nearer
+views have `clear.enabled: false` and no sky (`lighting.atmosphere` and the environment background
+off), and draw over. A `DrawRange` hands a shape over between layers: `far_: D` on the shape of
+the near layer, `near_: D / scale` on its proxy. Both scenes need a `MeshShader` with `draw_range`
+(the implicit shader of a scene has none, so without it the near shape never stops drawing).
+Lights do not cross layers: give each scene its own sun.
+
+```flecs
+using box.camera
+using box.view
+using box.render
+using box.material
+
+near_shader { MeshShader: {surfaces: true, draw_range: true} }
+scaled {
+  Scene: {}
+  shader { MeshShader: {surfaces: true, draw_range: true} }
+  camera { Camera: {near_: 0.001, far_: 10000}, LayerFollow: {source: player.camera, scale: 6000} }
+  freighter_proxy {
+    LayerFollow: {source: freighter, scale: 6000}
+    DrawRange: {near_: 0.5}         // the freighter itself has DrawRange: {far_: 3000}
+  }
+}
+scaled_view { View: {camera: scaled.camera, order: -1, clear: {enabled: true}} }
+```
+
 ## C API
 
 - `box_view_compare(order_a, a, order_b, b)`: render order comparison (order, then id).

@@ -116,6 +116,16 @@
                 ]
             },
             {
+                "id": "Layer",
+                "testcases": [
+                    "camera_divides_position",
+                    "camera_keeps_rotation_and_lens",
+                    "proxy_shrinks",
+                    "children_follow_same_frame",
+                    "no_source_stays"
+                ]
+            },
+            {
                 "id": "ChunkGrid",
                 "testcases": [
                     "rings",

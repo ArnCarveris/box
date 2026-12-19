@@ -160,6 +160,94 @@ int box_view_compare(
     return result;
 }
 
+/** Get the world transform of a follower of a layer from its source.
+ *
+ * @param source World transform of the source
+ * @param scale Units of the source's world per unit of the follower's, above 0
+ * @param camera Whether the follower is a camera, which keeps the basis of the source
+ * @param out Receives the world transform of the follower
+ */
+static void box_view_layer_place(
+    const WorldTransform *source,
+    double scale,
+    bool camera,
+    WorldTransform *out)
+{
+    int32_t i;
+    float shrink = camera ? 1.0f : (float)(1.0 / scale);
+
+    for (i = 0; i < 3; i ++) {
+        out->position[i] = source->position[i] / scale;
+        glm_vec3_scale(ECS_CONST_CAST(float*, source->basis[i]), shrink, out->basis[i]);
+    }
+}
+
+/** Place the followers of layers from their sources (LayerFollow), after the world transforms
+ * of the frame. A follower with a Camera also takes the fov and aspect ratio of the camera of its
+ * source. Values are written only when they change.
+ *
+ * @param it The system iterator
+ */
+static void BoxViewLayers(
+    ecs_iter_t *it)
+{
+    const LayerFollow *follow = ecs_field(it, LayerFollow, 0);
+    int32_t i;
+
+    for (i = 0; i < it->count; i ++) {
+        ecs_world_t *world = it->world;
+        ecs_entity_t e = it->entities[i];
+        ecs_entity_t source = follow[i].source;
+        WorldTransform buf, placed = {0};
+
+        if (!source || !ecs_is_alive(world, source) || follow[i].scale <= 0) {
+            continue;
+        }
+
+        const WorldTransform *from = box_transform_world(world, source, &buf);
+        if (!from) {
+            continue;
+        }
+
+        const Camera *camera = ecs_get(world, e, Camera);
+        box_view_layer_place(from, follow[i].scale, camera != NULL, &placed);
+
+        const WorldTransform *was = ecs_get(world, e, WorldTransform);
+        if (!was || memcmp(was, &placed, sizeof(WorldTransform))) {
+            ecs_set_ptr(world, e, WorldTransform, &placed);
+        }
+
+        const Camera *lens = camera ? ecs_get(world, source, Camera) : NULL;
+        if (lens && (lens->fov != camera->fov || lens->aspect_ratio != camera->aspect_ratio)) {
+            Camera settings = *camera;
+            settings.fov = lens->fov;
+            settings.aspect_ratio = lens->aspect_ratio;
+            ecs_set_ptr(world, e, Camera, &settings);
+        }
+    }
+}
+
+/** Register LayerFollow and the system that places the followers. BoxTransform is imported
+ * first, so this PreStore system runs after the world transforms of the frame.
+ *
+ * @param world The world
+ */
+static void box_view_layers_init(
+    ecs_world_t *world)
+{
+    ECS_META_COMPONENT(world, LayerFollow);
+    ecs_add_pair(world, ecs_id(LayerFollow), EcsWith, ManualTransform);
+    ecs_add_pair(world, ecs_id(LayerFollow), EcsWith, DynamicTransform);
+    ecs_add_pair(world, ecs_id(LayerFollow), EcsWith, ecs_id(WorldTransform));
+
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "Layers" }),
+        .phase = EcsPreStore,
+        .query.terms = {{ .id = ecs_id(LayerFollow), .inout = EcsIn }},
+        .callback = BoxViewLayers
+    });
+}
+
 void BoxViewImport(
     ecs_world_t *world)
 {
@@ -205,4 +293,5 @@ void BoxViewImport(
         .hidden = 0.35f
     });
     box_view_scenes_init(world);
+    box_view_layers_init(world);
 }

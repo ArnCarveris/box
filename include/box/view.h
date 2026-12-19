@@ -388,6 +388,20 @@ ECS_STRUCT(Scene, {
     TerrainShaderFeatures terrain; /**< Material features of the terrain shader */
 });
 
+/** Places an entity at another one divided by a scale, each frame after the world transforms:
+ * a layer of a layered world, each layer a Scene with a view of its own (docs/view.md, Layers).
+ * Brings ManualTransform, DynamicTransform and a WorldTransform, zero until the source is found.
+ *
+ * A follower with a Camera takes the rotation, fov and aspect ratio of the source; any other (a
+ * proxy) also shrinks by the scale. A source of 0 or not alive, or a scale of 0 or less, leaves
+ * the follower where it is.
+ */
+ECS_STRUCT(LayerFollow, {
+    ecs_entity_t source; /**< Entity followed, such as the camera of the near layer */
+    double scale;        /**< Units of the source's world per unit of the follower's: 6000 for
+                          *   a layer at 1:6000 */
+});
+
 /** Compare the render order of two views: by order, then by entity id.
  *
  * @param order_a Order of the first view
