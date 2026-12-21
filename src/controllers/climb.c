@@ -105,7 +105,7 @@ bool box_controller_ladder(
     bool result = false;
     ControllerScratch *scratch = ecs_singleton_get_mut(world, ControllerScratch);
     ecs_vec_init_t(NULL, &shapes, ecs_entity_t, 0);
-    count = box_controller_near(world, body->scene, min, max, &shapes);
+    count = box_controller_near(world, body, feet, min, max, &shapes);
     for (i = 0; i < count; i ++) {
         ecs_entity_t e = *ecs_vec_get_t(&shapes, ecs_entity_t, i);
         box_spatial_shape_t shape;

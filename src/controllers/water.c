@@ -4,6 +4,7 @@
  */
 
 #include "controllers.h"
+#include "move_space.h"
 #include "../render/render.h"
 #include "../spatial/spatial.h"
 
@@ -12,6 +13,7 @@ typedef struct box_water_ray_t {
     const ecs_world_t *world;          /**< The world */
     const box_controller_body_t *body; /**< The body */
     vec3 origin;                       /**< Origin of the ray */
+    box_move_space_t space;            /**< The space of the body */
 } box_water_ray_t;
 
 /** Test whether a shape is an entity or lies below it.
@@ -69,7 +71,7 @@ static bool box_water_shut_out(
     return result;
 }
 
-/** Accept a solid shape the ray up to the sky hits.
+/** Accept a solid shape the ray up to the sky hits, of those the body's space admits.
  *
  * @param ctx The ray
  * @param e The shape
@@ -85,6 +87,7 @@ static bool box_water_filter(
     vec3 up = { 0, 1, 0 };
 
     return !box_water_under(r->world, e, r->body->entity) && box_collider_solid(r->world, e) &&
+        (!r->space.index || box_move_space_admits(r->world, &r->space, e)) &&
         box_collider_cast(r->world, e, (double[3]){ 0, 0, 0 }, r->origin, up, FLT_MAX,
             distance, NULL);
 }
@@ -116,7 +119,7 @@ static bool box_water_surface(
     int32_t i, count;
     bool result = false;
     ecs_vec_init_t(NULL, &shapes, ecs_entity_t, 0);
-    count = box_controller_near(world, body->scene, min, max, &shapes);
+    count = box_controller_near(world, body, feet, min, max, &shapes);
     for (i = 0; i < count; i ++) {
         ecs_entity_t e = *ecs_vec_get_t(&shapes, ecs_entity_t, i);
         float t = 0;
@@ -163,6 +166,7 @@ bool box_controller_water(
         .shapes = true
     };
     box_spatial_hit_t hit;
+    box_move_space_find(world, body, &feet->x, &ctx.space);
     bool result = box_water_surface(world, body, feet, reach, below, &surface) &&
         surface > feet->y - below;
     if (result) {

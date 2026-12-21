@@ -41,6 +41,8 @@ typedef struct box_space_t {
     int32_t mover;          /**< Slot of the mover that carries it in the movers of the index, -1
                              *   when it does not move */
     bool closed;            /**< It is not Loaded (SpaceStatus): its portals are shut */
+    bool apart;             /**< VisSpace.apart: the point lookup skips it, and an actor in it
+                             *   stays in it wherever it stands */
 } box_space_t;
 
 /** Scene of a hole in the spaces of the index, which no view or scene has */
@@ -210,7 +212,8 @@ bool box_space_index_has(
  * @param index The index
  * @param scene The scene, 0 for the default scene
  * @param p The point, in world space
- * @return Index of the space that holds it, the lowest when several do, 0 for the outdoors
+ * @return Index of the space that holds it, the lowest when several do, 0 for the outdoors;
+ *   never an apart space (VisSpace.apart)
  */
 int32_t box_space_index_at(
     const box_space_index_t *index,
@@ -221,13 +224,14 @@ int32_t box_space_index_at(
  *
  * Spaces may share a position: then only the space it was in tells them apart. A space that is
  * not Loaded is never entered this way, as its portals are shut.
+ * An apart space is never left this way.
  *
  * @param index The index
  * @param scene The scene, 0 for the default scene
  * @param p The point, in world space
  * @param current Space it was in, -1 for none
- * @return current when it holds the point or the space that holds it is not Loaded, else as
- * box_space_index_at
+ * @return current when it holds the point, is apart or the space that holds it is not Loaded,
+ *   else as box_space_index_at
  */
 int32_t box_space_index_kept(
     const box_space_index_t *index,

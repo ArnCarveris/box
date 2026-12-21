@@ -291,23 +291,37 @@ static void box_render_portal_lights_fill(
 }
 
 /** Get the key of the spaces whose casters the sun cascades of a view render: 0 for every space,
- * when the view may see the outdoors, else a hash of its sunlit flags.
+ * when the view may see the outdoors and the index has no apart space, else a hash of its sunlit
+ * flags.
+ *
+ * An apart space (VisSpace.apart) shares its position with others, so what it owns casts in no
+ * cascade: its flag is cleared, and a view that may see the outdoors flags every other.
  *
  * @param v The view
+ * @param index The space index
  * @param sunlit Per space of the portal index whether the sun lights it
  * @param count Spaces
  * @return The key
  */
 static uint32_t box_render_portal_sunlit_key(
     const box_render_view_t *v,
-    const bool *sunlit,
+    const box_space_index_t *index,
+    bool *sunlit,
     int32_t count)
 {
+    const box_space_t *spaces = ecs_vec_first_t(&index->spaces, box_space_t);
+    bool outdoors = box_render_portal_outdoors(v), apart = false;
     uint32_t result = 0;
     int32_t i;
-    if (!box_render_portal_outdoors(v)) {
+
+    for (i = 0; i < count; i ++) {
+        apart |= spaces[i].apart;
+    }
+
+    if (!outdoors || apart) {
         result = 2166136261u;
         for (i = 0; i < count; i ++) {
+            sunlit[i] = !spaces[i].apart && (outdoors || sunlit[i]);
             result = (result ^ (sunlit[i] ? 1u : 0u)) * 16777619u;
         }
 
@@ -361,7 +375,7 @@ void box_render_portal_lights_view(
         if (box_portal_shade_pack(world, &desc, &p->spaces, BOX_PORTAL_SHADE_MAX)) {
             v->space_count = ecs_vec_count(&p->spaces) - v->space_first;
             v->sunlit_count = spaces;
-            v->sunlit_key = box_render_portal_sunlit_key(v, sunlit, spaces);
+            v->sunlit_key = box_render_portal_sunlit_key(v, s->index->space, sunlit, spaces);
         } else {
             ecs_vec_set_count_t(NULL, &p->sunlit, bool, v->sunlit_first);
         }

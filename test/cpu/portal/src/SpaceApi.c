@@ -254,3 +254,89 @@ void SpaceApi_enter_leave_events(void) {
 
     ecs_fini(world);
 }
+
+/** A room and, where it stands, a world apart that streams its content */
+static const char *space_api_test_apart =
+    "using box.transform\n"
+    "using box.space\n"
+    "using box.portal\n"
+    "prefab ApartContent { tree { Position: {0, 0, 20} } }\n"
+    "apart_test {\n"
+    "  room { VisSpace: {shape: [{-5, 0}, {5, 0}, {5, 10}, {-5, 10}], height: 3} }\n"
+    "  world {\n"
+    "    VisSpace: {shape: [{-50, -50}, {50, -50}, {50, 50}, {-50, 50}], height: 20,\n"
+    "      apart: true}\n"
+    "    SpaceSource: {prefab: ApartContent}\n"
+    "    end {\n"
+    "      Position: {0, 1.2, 30}\n"
+    "      VisPortal: {size: {2, 2}, normal: {0, 0, 1}, front: world, back: world}\n"
+    "      screen { Position: {0, 0, 0.2} }\n"
+    "    }\n"
+    "  }\n"
+    "}\n";
+
+/** Get the state of a space.
+ *
+ * @param world The world
+ * @param space The space
+ * @return Its SpaceState
+ */
+static SpaceState space_api_test_state(
+    ecs_world_t *world,
+    ecs_entity_t space)
+{
+    const SpaceStatus *status = ecs_get(world, space, SpaceStatus);
+    test_assert(status != NULL);
+
+    return status->state;
+}
+
+void SpaceApi_apart(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, "space_api_apart", space_api_test_apart, NULL), 0);
+    ecs_progress(world, 0.1f);
+
+    ecs_entity_t room = ecs_lookup(world, "apart_test.room");
+    ecs_entity_t apart = ecs_lookup(world, "apart_test.world");
+    test_assert(room != 0);
+    test_assert(apart != 0);
+
+    // What stands in its dormant warp end is its own, not the outdoors' nor every space's
+    ecs_entity_t screen = ecs_lookup(world, "apart_test.world.end.screen");
+    test_assert(box_space_of(world, screen) == apart);
+    test_assert(!box_space_admits(world, 0, screen));
+    test_assert(!box_space_admits(world, room, screen));
+
+    // The lookup never finds the world apart: the room where both stand, else the outdoors
+    test_assert(box_space_at(world, 0, (vec3){0, 1.5f, 5}) == room);
+    test_assert(box_space_at(world, 0, (vec3){0, 1.5f, 20}) == 0);
+
+    // An actor outdoors in its outline is not in it, and does not make it load
+    ecs_entity_t walker = ecs_new(world);
+    ecs_add(world, walker, PortalActor);
+    space_api_test_walk(world, walker, 0, 20);
+    test_assert(box_space_of(world, walker) == 0);
+    space_api_test_walk(world, walker, 0, 20);
+    test_int(space_api_test_state(world, apart), SpaceStateUnloaded);
+
+    // An actor in it makes it load, and stays in it in the room's outline and past its own
+    ecs_entity_t actor = ecs_new(world);
+    ecs_add(world, actor, PortalActor);
+    ecs_add_pair(world, actor, InSpace, apart);
+    space_api_test_walk(world, actor, 0, 20);
+    space_api_test_walk(world, actor, 0, 20);
+    space_api_test_walk(world, actor, 0, 20);
+    test_int(space_api_test_state(world, apart), SpaceStateLoaded);
+    test_assert(box_space_of(world, actor) == apart);
+
+    space_api_test_walk(world, actor, 0, 5);
+    test_assert(box_space_of(world, actor) == apart);
+    space_api_test_walk(world, actor, 80, 5);
+    test_assert(box_space_of(world, actor) == apart);
+
+    // The walker outdoors still is
+    test_assert(box_space_of(world, walker) == 0);
+
+    ecs_fini(world);
+}

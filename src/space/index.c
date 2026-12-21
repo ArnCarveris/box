@@ -282,6 +282,7 @@ static void box_space_index_spaces(
             ecs_os_memset_t(a, 0, box_space_t);
             const SpaceStatus *status = ecs_get(world, it.entities[i], SpaceStatus);
             a->closed = status && status->state != SpaceStateLoaded;
+            a->apart = src->apart;
             a->entity = it.entities[i];
             a->scene = box_space_scene_of(world, it.entities[i]);
             a->mover = box_space_mover_slot(world, index, it.entities[i]);
@@ -415,7 +416,8 @@ typedef struct box_space_find_t {
     int32_t result;                  /**< Lowest space found that holds it, 0 for none */
 } box_space_find_t;
 
-/** Keep the space of a box when it holds the point and is lower than the one found.
+/** Keep the space of a box when it holds the point and is lower than the one found; an apart
+ * space never.
  *
  * @param space Index of the space
  * @param find The lookup
@@ -424,7 +426,9 @@ static void box_space_index_test(
     int32_t space,
     box_space_find_t *find)
 {
-    if ((!find->result || space < find->result) &&
+    const box_space_t *a = ecs_vec_get_t(&find->index->spaces, box_space_t, space);
+
+    if (!a->apart && (!find->result || space < find->result) &&
         box_space_index_holds(find->index, space, find->scene, find->p))
     {
         find->result = space;
@@ -474,7 +478,9 @@ int32_t box_space_index_kept(
     int32_t current)
 {
     bool known = current >= 0 && current < ecs_vec_count(&index->spaces);
-    bool keep = known && current > 0 && box_space_index_holds(index, current, scene, p);
+    const box_space_t *at = known ? ecs_vec_get_t(&index->spaces, box_space_t, current) : NULL;
+    bool keep = known && current > 0 &&
+        (at->apart || box_space_index_holds(index, current, scene, p));
     int32_t result = keep ? current : box_space_index_at(index, scene, p);
 
     if (known && ecs_vec_get_t(&index->spaces, box_space_t, result)->closed) {

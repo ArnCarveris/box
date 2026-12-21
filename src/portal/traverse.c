@@ -494,7 +494,7 @@ void box_portal_traverse(
 
         ecs_vec_remove_last(&vis->pending);
         *ecs_vec_append_t(NULL, &vis->entries, box_portal_entry_t) = e;
-        vis->sky |= e.space == 0;
+        vis->sky |= e.space == 0 || spaces[e.space].apart;
         if (e.sky_only) {
             continue;
         }

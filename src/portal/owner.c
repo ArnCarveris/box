@@ -80,4 +80,10 @@ void box_portal_owners_index(
 
         box_space_owner_set(index->space, p->entity, code);
     }
+
+    portals = ecs_vec_first_t(&index->dormant, box_portal_portal_t);
+    count = ecs_vec_count(&index->dormant);
+    for (i = 0; i < count; i ++) {
+        box_space_owner_set(index->space, portals[i].entity, (uint32_t)(portals[i].front + 1));
+    }
 }

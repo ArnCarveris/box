@@ -19,6 +19,8 @@
 #include "gpu_terrain.h"
 #include "gpu_texture.h"
 #include "particles.h"
+#include "../portal/portal.h"
+#include <float.h>
 
 #ifdef BOX_RENDER_WGPU
 
@@ -67,6 +69,7 @@ _Static_assert(sizeof(box_render_particle_block_t) <= BOX_GPU_PARTICLE_STRIDE,
 /** The draw of a pool in the views of its scene, valid for the packet that simulated it */
 typedef struct box_gpu_particle_draw_t {
     ecs_entity_t scene;             /**< Scene root of the pool */
+    uint32_t space;                 /**< Owner code of the pool's emitter */
     uint32_t block;                 /**< Index of its block */
     uint32_t used;                  /**< Slots that may hold a particle */
     uint32_t blend;                 /**< ParticleBlend of the pipeline */
@@ -764,6 +767,7 @@ static void box_gpu_particle_upload(
         box_gpu_particle_draw_t *d = ecs_vec_append_t(
             NULL, &s->draws_of_packet, box_gpu_particle_draw_t);
         d->scene = pool->scene;
+        d->space = pool->space;
         d->block = (uint32_t)i;
         d->used = b->used;
         d->blend = b->blend;
@@ -951,23 +955,33 @@ static int box_gpu_particle_order_cmp(
     return result;
 }
 
-/** Collect the draws of the scene of a view in the order they are recorded.
+/** Collect the draws of the scene of a view in the order they are recorded: those of the spaces
+ * it sees, for a view that culls by portals.
  *
  * @param s The particle state
+ * @param packet The packet
  * @param v The view
  * @return Draws collected in s->order
  */
 static int32_t box_gpu_particle_order(
     box_gpu_particles_t *s,
+    const box_render_packet_t *packet,
     const box_render_view_t *v)
 {
     const float *eye = v->camera_transform[3], *back = v->camera_transform[2];
+    const vec4 *block = v->portal_count > 0 &&
+        v->portal_first + v->portal_count <= ecs_vec_count(&packet->portals)
+        ? ecs_vec_get_t(&packet->portals, vec4, v->portal_first)
+        : NULL;
+    const vec3 min = { -FLT_MAX, -FLT_MAX, -FLT_MAX }, max = { FLT_MAX, FLT_MAX, FLT_MAX };
     int32_t i;
     ecs_vec_clear(&s->order);
     for (i = 0; i < ecs_vec_count(&s->draws_of_packet); i ++) {
         const box_gpu_particle_draw_t *d = ecs_vec_get_t(
             &s->draws_of_packet, box_gpu_particle_draw_t, i);
-        if (d->scene != v->scene || !d->used) {
+        if (d->scene != v->scene || !d->used ||
+            (block && !box_portal_block_sees(block, d->space, min, max)))
+        {
             continue;
         }
 
@@ -1086,13 +1100,14 @@ void box_gpu_particles_cull_begin(
 
 void box_gpu_particles_cull_add(
     box_gpu_t *gpu,
+    const box_render_packet_t *packet,
     const box_render_view_t *v,
     int32_t slot,
     mat4 view_proj,
     float pixels)
 {
     box_gpu_particles_t *s = gpu->particles;
-    int32_t j, count = s ? box_gpu_particle_order(s, v) : 0;
+    int32_t j, count = s ? box_gpu_particle_order(s, packet, v) : 0;
     if (!count) {
         goto done;
     }

@@ -139,14 +139,44 @@ A `PortalDoor` on the gate stays shut until the dialed space is `Loaded`, and it
 space's state. A `PortalSensor` on a warp end also notices actors within its radius of the
 other end, so the door stays open for a walker that went through and comes back.
 `etc/scenes/portal/gate_screen.flecs` is a dial screen; portal_bunker's corridor gate leads into
-coincident bays of the freighter's container (`portal_bunker/freighter/container`) and into the
-cargo ship's wheelhouse (`portal_bunker/cargo_ship/deckhouse`), a room that is not streamed.
+coincident bays of the freighter's container (`portal_bunker/freighter/container`), into the
+cargo ship's wheelhouse (`portal_bunker/cargo_ship/deckhouse`), a room that is not streamed, and
+into a town, a world apart (below).
 
 Coincident destinations can share one door out of them: a plain portal whose `back` is the room
 outside and whose `front` follows the dial. The dial screen takes a door per destination
 (`doors`, 0 for none) and sets that portal's `VisPortal.front` to the dialed space, which rebuilds
 the index like a new `link`. The bays leave by one `PortalDoor` into the freighter's hold, so there
 is one panel, not one per bay; the wheelhouse has none, and dialing it leaves the door as it was.
+
+### A world apart
+
+A destination may be a world of its own where another already stands: a space with
+`VisSpace.apart`. The point lookup (`box_space_at`, and the space found where an actor, a view, a
+light or a picking ray stands) never finds it, so nothing walks, falls or flies into it, and an
+actor in it stays in it wherever it goes, past its outline too: it is entered and left only through
+its portals and warps, and for streaming an actor in it occupies only it.
+
+The sky shows over it as over the outdoors and the scene's ambient lights it; its `sun` is
+unshadowed, and what it owns casts no sun shadow in any view, so it never shades the place it
+shares. Particles, like shapes, draw only in the views that see the space of their emitter, and
+the water and ladders a walker finds are, like what it collides with, those its space admits.
+
+```
+town_world {
+  VisSpace: {shape: [{-60, -60}, {60, -60}, {60, 60}, {-60, 60}], height: 60, sun: 1, apart: true}
+  SpaceSource: {file: "etc/scenes/portal_bunker/worlds/town_content.flecs", unload_after: 10}
+  meadow { Position: {0, 0.74, 0}; Box: {120, 0.4, 120} }
+  warp {
+    Position: {0, 2.09, 24}
+    VisPortal: {size: {2.2, 2.2}, normal: {0, 0, 1}, front: town_world, back: town_world}
+  }
+}
+```
+
+portal_bunker's gate dials one where the bunker stands, `portal_bunker/worlds/town`: the town
+scene's streets (`assets.Town`) streamed from a file onto a meadow. Give such a world a floor out to
+its outline: an actor that walks off it falls, but stays in it.
 
 ### Crossing
 
@@ -183,7 +213,8 @@ its texture, but not the quad or its placing, so the scene gives the screen its 
 A round warp is a square opening with a disc screen (an `NGon`) a little behind it, as the
 portal_bunker gate and bays have. Crossing still tests the square, so the corners outside the disc
 pass too: put a ring or frame there. When such an end goes dormant its screen stays, without the
-feed's texture, in its own color. Tag the screen and a ring near the floor `box.spatial.Ignore`, or
+feed's texture, in its own color, and it belongs to the end's front alone, like what stands in a
+linked end. Tag the screen and a ring near the floor `box.spatial.Ignore`, or
 the walker bumps into them. A screen under a mover (a ship) needs `DynamicTransform`: spread, it
 was drawn black on some frames, and the auto exposure turned those into whole black frames.
 
@@ -215,5 +246,6 @@ at every crossing, and the near plane already cuts what stands in between.
   whose parent turns.
 - Thrown bodies cross only as `PortalActor`s with a `Velocity`.
 - No light or sun passes a warp.
+- An apart space has no sun shadows: its sun is unshadowed.
 - A shut warp pauses its feed: the screen keeps the last picture, for a far space that unloaded
   the room as it was.

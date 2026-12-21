@@ -629,18 +629,21 @@ bool box_collider_cast(
     float *t,
     vec3 normal);
 
-/** Find the shapes of a scene whose bounds overlap a box, the shapes under movers included.
+/** Find the shapes of a body's scene whose bounds overlap a box, the shapes under movers
+ * included, that the body's space admits as it collides (box_move_space_admits).
  *
  * @param world The world
- * @param scene The scene, 0 for the default scene
+ * @param body The body
+ * @param feet Its feet
  * @param min Minimum corner of the box
  * @param max Maximum corner of the box
  * @param out Vector of ecs_entity_t the shapes are appended to
  * @return Number of shapes appended
  */
 int32_t box_controller_near(
-    const ecs_world_t *world,
-    ecs_entity_t scene,
+    ecs_world_t *world,
+    const box_controller_body_t *body,
+    const Position *feet,
     const vec3 min,
     const vec3 max,
     ecs_vec_t *out);

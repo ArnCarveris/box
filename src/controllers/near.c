@@ -4,24 +4,37 @@
  */
 
 #include "controllers.h"
+#include "move_space.h"
 #include "../spatial/spatial.h"
 
 int32_t box_controller_near(
-    const ecs_world_t *world,
-    ecs_entity_t scene,
+    ecs_world_t *world,
+    const box_controller_body_t *body,
+    const Position *feet,
     const vec3 min,
     const vec3 max,
     ecs_vec_t *out)
 {
     ecs_vec_t hits;
-    int32_t i, count, before = ecs_vec_count(out);
+    box_move_space_t space;
+    int32_t i, count, before = ecs_vec_count(out), kept = before;
     ecs_vec_init_t(NULL, &hits, ecs_entity_t, 0);
-    count = box_spatial_overlap_box(world, scene, min, max, &hits);
+    box_move_space_find(world, body, &feet->x, &space);
+    count = box_spatial_overlap_box(world, body->scene, min, max, &hits);
     for (i = 0; i < count; i ++) {
         ecs_entity_t e = *ecs_vec_get_t(&hits, ecs_entity_t, i);
         box_spatial_expand_box(world, e, min, max, out);
     }
 
+    for (i = before; i < ecs_vec_count(out); i ++) {
+        ecs_entity_t e = *ecs_vec_get_t(out, ecs_entity_t, i);
+
+        if (!space.index || box_move_space_admits(world, &space, e)) {
+            *ecs_vec_get_t(out, ecs_entity_t, kept ++) = e;
+        }
+    }
+
+    ecs_vec_set_count_t(NULL, out, ecs_entity_t, kept);
     ecs_vec_fini_t(NULL, &hits, ecs_entity_t);
 
     return ecs_vec_count(out) - before;

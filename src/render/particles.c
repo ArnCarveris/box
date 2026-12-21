@@ -10,6 +10,7 @@
 
 #include "render.h"
 #include "particle_pools.h"
+#include "../portal/portal.h"
 #include "../particle/curves.h"
 #include "../particle/timeline.h"
 #include "../texture/texture.h"
@@ -912,6 +913,11 @@ static void box_particles_emitter(
     ecs_os_memset_t(entry, 0, box_render_particle_pool_t);
     entry->entity = e;
     entry->scene = scene;
+    const box_portal_index_t *index = box_portal_index(world);
+    if (index) {
+        entry->space = box_space_owner_code(index->space, box_space_owner(world, e));
+    }
+
     entry->buffer = BOX_RENDER_BUFFER_PARTICLE_FIRST;
     entry->offset = pool->base * BOX_RENDER_PARTICLE_SIZE;
     entry->capacity = box_particles_range_slots(pool);

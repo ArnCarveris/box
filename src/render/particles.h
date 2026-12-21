@@ -149,6 +149,8 @@ typedef enum box_render_particle_space_t {
 typedef struct box_render_particle_pool_t {
     ecs_entity_t entity;    /**< Entity with the ParticleEmitter */
     ecs_entity_t scene;     /**< Scene root of the emitter, 0 for the default scene */
+    uint32_t space;         /**< Owner code of the emitter (box_space_owner_code): a view that
+                             *   culls by portals draws the pool only where it sees its space */
     uint32_t buffer;        /**< Handle of the particle arena */
     uint32_t offset;        /**< Byte offset of the pool in the arena */
     uint32_t capacity;      /**< Slots of the pool, with the card words of a ParticleCard

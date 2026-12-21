@@ -300,8 +300,9 @@ static void box_gpu_planar_cull(
     box_gpu_cull_reflect_add(gpu, packet, index, pass->slot, view_proj, camera,
         oblique[1][1] * (float)pass->height * 0.5f, rec->exclude_page, rec->exclude_slot);
     if (pass->clips) {
-        box_gpu_particles_cull_add(gpu, ecs_vec_get_t(&packet->views, box_render_view_t, index),
-            pass->slot, view_proj, oblique[1][1] * (float)pass->height * 0.5f);
+        box_gpu_particles_cull_add(gpu, packet,
+            ecs_vec_get_t(&packet->views, box_render_view_t, index), pass->slot, view_proj,
+            oblique[1][1] * (float)pass->height * 0.5f);
     }
 }
 

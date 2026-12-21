@@ -153,6 +153,10 @@ static bool box_portal_shade_spaces(
             glm_vec4_copy((vec4){ BOX_PORTAL_SHADE_SCENE_AMBIENT, 0, 0, 0 }, ambient);
             if (space) {
                 glm_vec3_copy(ECS_CONST_CAST(float*, space->ambient), ambient);
+                if (space->apart) {
+                    ambient[0] = BOX_PORTAL_SHADE_SCENE_AMBIENT;
+                }
+
                 ambient[3] = space->sun;
                 glm_vec4_copy(ECS_CONST_CAST(float*, space->fog), fog);
                 if (desc->sunlit && space->sun > 0) {

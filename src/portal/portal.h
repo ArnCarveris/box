@@ -109,6 +109,8 @@ typedef struct box_portal_links_t {
 typedef struct box_portal_index_t {
     box_space_index_t *space; /**< The space index, set by box_portal_index */
     ecs_vec_t portals;      /**< box_portal_portal_t */
+    ecs_vec_t dormant;      /**< box_portal_portal_t, the dormant warp ends: no openings, only
+                             *   the owners of what stands in them, for their front */
     ecs_vec_t links;        /**< int32_t, the portals of each space */
     ecs_vec_t space_links;  /**< box_portal_links_t, by space index: its portals in links */
     ecs_vec_t occluders;    /**< box_portal_occluder_t */
@@ -186,7 +188,7 @@ typedef struct box_portal_vis_t {
     int32_t passed;         /**< Portals it looked through */
     int32_t closed;         /**< Portals that were closed */
     int32_t occluded;       /**< Portals an occluder hid */
-    bool sky;               /**< The outdoors is seen */
+    bool sky;               /**< The outdoors or an apart space is seen: the sky shows */
     bool truncated;         /**< It ran out of entries: spaces it did not reach may be seen */
     ecs_vec_t wanted;       /**< int32_t, spaces that are not Loaded behind portals that face
                              *   the eye within the frustum, open or not */
@@ -535,7 +537,8 @@ int32_t box_portal_space_owned(
     const float *p);
 
 /** Write the owner codes of the spaces and portals of a freshly built index: those of the
- * spaces again (box_space_owners_index), then the pair code of each portal.
+ * spaces again (box_space_owners_index), then the pair code of each portal, the front's code for
+ * a warp end, linked or dormant.
  *
  * @param index The index
  */

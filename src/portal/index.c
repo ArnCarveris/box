@@ -41,6 +41,7 @@ static void box_portal_index_release(
     if (!ref->refs) {
         box_portal_index_t *index = ref->index;
         ecs_vec_fini_t(NULL, &index->portals, box_portal_portal_t);
+        ecs_vec_fini_t(NULL, &index->dormant, box_portal_portal_t);
         ecs_vec_fini_t(NULL, &index->links, int32_t);
         ecs_vec_fini_t(NULL, &index->occluders, box_portal_occluder_t);
         ecs_vec_fini_t(NULL, &index->rest_portals, box_portal_portal_t);
@@ -294,6 +295,8 @@ static void box_portal_index_portals(
                     char *path = ecs_get_path(world, p.entity);
                     ecs_warn("portal '%s' has the same space on both sides, skipped", path);
                     ecs_os_free(path);
+                } else {
+                    *ecs_vec_append_t(NULL, &index->dormant, box_portal_portal_t) = p;
                 }
 
                 continue;
@@ -418,6 +421,7 @@ static void box_portal_index_build(
     box_portal_index_t *index)
 {
     ecs_vec_clear(&index->portals);
+    ecs_vec_clear(&index->dormant);
     ecs_vec_clear(&index->links);
     ecs_vec_clear(&index->occluders);
     ecs_map_clear(&index->frames);
@@ -732,6 +736,7 @@ void box_portal_index_import(
     int32_t i;
 
     ecs_vec_init_t(NULL, &index->portals, box_portal_portal_t, 0);
+    ecs_vec_init_t(NULL, &index->dormant, box_portal_portal_t, 0);
     ecs_vec_init_t(NULL, &index->links, int32_t, 0);
     ecs_vec_init_t(NULL, &index->occluders, box_portal_occluder_t, 0);
     ecs_vec_init_t(NULL, &index->rest_portals, box_portal_portal_t, 0);

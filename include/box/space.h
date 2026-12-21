@@ -59,6 +59,12 @@ ECS_STRUCT(VisSpace, {
                                  *   not read it: a Terrain belongs to the outdoors, or to the
                                  *   space its InSpace names, for collision and picking alike */
     bool no_nav;                /**< Routes do not pass through the space */
+    bool apart;                 /**< A world apart, open to the sky: entered and left only
+                                 *   through its portals and warps, never found where it stands
+                                 *   (box_space_at), so it may share its position with the
+                                 *   outdoors; the sky shows over it and gives it the scene's
+                                 *   ambient, its sun (sun) is unshadowed and what it owns casts
+                                 *   no sun shadow */
 });
 
 /** An entity sensors notice when it comes near, a camera or a character. The space it is in

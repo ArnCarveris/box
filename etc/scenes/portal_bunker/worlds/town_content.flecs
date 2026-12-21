@@ -1,0 +1,7 @@
+// The town of portal_bunker's town world (worlds/town.flecs), streamed as its SpaceSource: the
+// town scene's streets (town/town.flecs, included by portal_bunker.flecs), on the meadow
+using box.transform
+
+assets.Town sakura_machi(rows: 4, columns: 4, seed: 42) {
+  Position: {0, 1, 0}
+}

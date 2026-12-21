@@ -442,7 +442,10 @@ void box_render_portal_marks(
         v->region_count = m.space_count;
 
         for (i = 0; i < count; i ++) {
-            if (m.entries[i].space == 0 && m.seen[i]) {
+            const box_space_t *a = ecs_vec_get_t(&index->space->spaces, box_space_t,
+                m.entries[i].space);
+
+            if ((m.entries[i].space == 0 || a->apart) && m.seen[i]) {
                 v->outdoor_regions |= 1ull << m.region[i];
             }
         }

@@ -151,6 +151,8 @@ static void box_portal_stream_portals(
  * They differ while it stands past a shut portal into a space that is not Loaded, which it
  * enters only once that space loaded (box_space_index_kept).
  *
+ * An actor in an apart space (VisSpace.apart) occupies only that space: it is not where it stands.
+ *
  * shortcut: where spaces share a position the lowest slot is noted, which may load a space the
  * actor is not in; look up by its walk instead if streamed spaces ever overlap others
  *
@@ -167,9 +169,14 @@ static void box_portal_stream_actor(
 {
     WorldTransform buf;
     const WorldTransform *t = box_transform_world(world, e, &buf);
+    ecs_entity_t space = ecs_get_target(world, e, InSpace, 0);
+    int32_t in = box_space_index_of(index->space, space);
 
-    *ecs_vec_append_t(NULL, &streams->occupied, ecs_entity_t) =
-        ecs_get_target(world, e, InSpace, 0);
+    *ecs_vec_append_t(NULL, &streams->occupied, ecs_entity_t) = space;
+
+    if (in > 0 && ecs_vec_get_t(&index->space->spaces, box_space_t, in)->apart) {
+        t = NULL;
+    }
 
     if (t) {
         vec3 p = { (float)t->position[0], (float)t->position[1], (float)t->position[2] };
