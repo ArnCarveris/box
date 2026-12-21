@@ -214,7 +214,9 @@ static void box_portal_index_pair(
     }
 }
 
-/** Add the portals of the world with the spaces on their two sides.
+/** Add the portals of the world with the spaces on their two sides. A portal with the same
+ * space on both sides is skipped, with a warning unless it names that space as its back: that
+ * is a dormant warp end, which becomes a warp once a portal links to it.
  *
  * @param world The world
  * @param index The index
@@ -288,9 +290,12 @@ static void box_portal_index_portals(
             if (p.front == p.back && !src->link &&
                 !box_portal_index_link_target(world, index, p.entity))
             {
-                char *path = ecs_get_path(world, p.entity);
-                ecs_warn("portal '%s' has the same space on both sides, skipped", path);
-                ecs_os_free(path);
+                if (!src->back) {
+                    char *path = ecs_get_path(world, p.entity);
+                    ecs_warn("portal '%s' has the same space on both sides, skipped", path);
+                    ecs_os_free(path);
+                }
+
                 continue;
             }
 

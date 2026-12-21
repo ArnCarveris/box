@@ -10,6 +10,11 @@
 ECS_TAG_DECLARE(PortalFeedEye);
 ECS_COMPONENT_DECLARE(PortalFeedClip);
 
+/** Distance a screen stands behind its opening while the eye is that near it, in near distances
+ * of the window camera, so an eye about to cross does not clip the screen away and see what stands
+ * behind it */
+#define BOX_PORTAL_FEED_BEHIND (2.0f)
+
 /** The entities of the feed of a warp end */
 typedef struct box_portal_feed_t {
     ecs_entity_t surface;   /**< Surface that renders the feed into the texture (warp_feed) */
@@ -79,9 +84,12 @@ static ecs_entity_t box_portal_feed_child(
 
 /** Get the entities of the feed of a warp end, made the first time.
  *
- * The screen is a quad that shows the texture by the position on the window, without shadows or
- * collision. The Surface has its texture, its camera and its view, which takes the settings of
- * the window view without its effects.
+ * The screen shows the texture by the position on the window, without shadows or collision. It
+ * is a quad placed by box_portal_feed_screen, unless the end already has a warp_screen of its
+ * own, such as a disc for a round opening: that one keeps its shape and place.
+ *
+ * The Surface has its texture, its camera and its view, which takes the settings of the window
+ * view without its effects.
  *
  * @param world The world
  * @param p The warp end
@@ -97,6 +105,7 @@ static void box_portal_feed_get(
     ecs_entity_t view = 0;
     View settings = *viewer->view;
     bool exists = ecs_lookup_child(world, p->entity, "warp_feed") != 0;
+    bool own = ecs_lookup_child(world, p->entity, "warp_screen") != 0;
 
     out->surface = box_portal_feed_child(world, p->entity, "warp_feed");
     out->texture = box_portal_feed_child(world, out->surface, "texture");
@@ -116,11 +125,14 @@ static void box_portal_feed_get(
         ecs_set_ptr(world, out->camera, Camera, &viewer->camera);
         ecs_set_ptr(world, out->camera, WorldTransform, &viewer->transform);
 
-        ecs_add(world, out->screen, ManualTransform);
+        if (!own) {
+            ecs_add(world, out->screen, ManualTransform);
+            ecs_set(world, out->screen, WorldTransform, {0});
+            ecs_set(world, out->screen, Quad, {p->width, p->height});
+        }
+
         ecs_add(world, out->screen, SpatialIgnore);
         ecs_add(world, out->screen, NoShadow);
-        ecs_set(world, out->screen, WorldTransform, {0});
-        ecs_set(world, out->screen, Quad, {p->width, p->height});
         ecs_set(world, out->screen, Rgb, {0, 0, 0});
         ecs_set(world, out->screen, Emissive, {.strength = 1, .color = {255, 255, 255}});
         ecs_set(world, out->screen, PbrTextures, {.emissive = out->texture});
@@ -128,23 +140,46 @@ static void box_portal_feed_get(
     }
 }
 
-/** Place the screen of a warp end on its portal, facing out of its front.
+/** Place the screen of a warp end on its portal, facing out of its front. While the eye of the
+ * window view is within BOX_PORTAL_FEED_BEHIND near distances of the opening, the screen stands
+ * that far behind it; further off it stays on the opening, flush with its frame.
+ *
+ * The screen shows the feed by the position on the window, so standing back changes nothing an
+ * eye sees through the opening.
+ *
+ * A screen of the scene's own (no ManualTransform) stays where the scene put it.
  *
  * @param world The world
  * @param p The warp end
+ * @param viewer The window view
  * @param screen The screen
  */
 static void box_portal_feed_screen(
     ecs_world_t *world,
     const box_portal_portal_t *p,
+    const box_portal_viewer_t *viewer,
     ecs_entity_t screen)
 {
     WorldTransform t = {0};
     const WorldTransform *was = ecs_get(world, screen, WorldTransform);
+    double behind = (double)(BOX_PORTAL_FEED_BEHIND * viewer->camera.near_);
+    double side = (double)p->d;
     int32_t i;
 
+    if (!ecs_has(world, screen, ManualTransform)) {
+        goto done;
+    }
+
     for (i = 0; i < 3; i ++) {
-        t.position[i] = p->origin[i];
+        side += (double)p->normal[i] * viewer->transform.position[i];
+    }
+
+    if (fabs(side) >= behind) {
+        behind = 0;
+    }
+
+    for (i = 0; i < 3; i ++) {
+        t.position[i] = p->origin[i] + (double)p->normal[i] * behind;
     }
 
     glm_vec3_copy(ECS_CONST_CAST(float*, p->up), t.basis[1]);
@@ -154,6 +189,8 @@ static void box_portal_feed_screen(
     if (!was || memcmp(was, &t, sizeof(WorldTransform))) {
         ecs_set_ptr(world, screen, WorldTransform, &t);
     }
+done:
+    return;
 }
 
 /** Size the Surface of a feed to the window view, so the screen shows one texel per pixel, and
@@ -203,6 +240,10 @@ static void box_portal_feed_surface(
  * It clips at the far end (PortalFeedClip), so nothing that stands between it and that end
  * shows; the render makes the plane its oblique near plane.
  *
+ * Nearer the far end than its near distance, as when the eye is about to cross, it does not clip:
+ * an oblique plane inside the near plane leaves the feed empty (only the sky), and the near plane
+ * already cuts what stands in between.
+ *
  * @param world The world
  * @param index The index
  * @param p The warp end
@@ -224,6 +265,8 @@ static void box_portal_feed_camera(
     Camera lens = viewer->camera;
     WorldTransform t = {0};
     PortalFeedClip clip = {0};
+    double behind = 0;
+    bool clips = false;
     int32_t i;
 
     box_portal_warp_point(&p->warp, viewer->transform.position, t.position);
@@ -240,7 +283,13 @@ static void box_portal_feed_camera(
         ecs_set_ptr(world, camera, Camera, &lens);
     }
 
-    if (!box_portal_warp_clip(far, t.position, clip.plane)) {
+    clips = box_portal_warp_clip(far, t.position, clip.plane);
+    behind = -clip.plane[3];
+    for (i = 0; i < 3; i ++) {
+        behind -= clip.plane[i] * t.position[i];
+    }
+
+    if (!clips || behind < (double)lens.near_) {
         if (clipped) {
             ecs_remove(world, camera, PortalFeedClip);
         }
@@ -252,6 +301,58 @@ static void box_portal_feed_camera(
         ecs_add_pair(world, camera, InSpace, space);
     } else if (!space && ecs_has_pair(world, camera, InSpace, EcsWildcard)) {
         ecs_remove_pair(world, camera, InSpace, EcsWildcard);
+    }
+}
+
+/** Delete the feeds of the ends that are no longer warps (their link was taken back), so their
+ * screens do not show a stale picture on the opening and their Surfaces stop rendering. A feed
+ * camera carries PortalFeedEye; its end is the parent of its warp_feed.
+ *
+ * A screen of the scene's own stays, without the feed's texture: it shows its own color.
+ *
+ * shortcut: at most 16 ends a frame, the rest go in the frames after; raise it for more.
+ *
+ * @param world The world
+ * @param portals The portals of the index
+ * @param count Their count
+ */
+static void box_portal_feed_prune(
+    ecs_world_t *world,
+    const box_portal_portal_t *portals,
+    int32_t count)
+{
+    ecs_entity_t stale[16];
+    int32_t i, j, found = 0;
+    ecs_iter_t it = ecs_each(world, PortalFeedEye);
+
+    while (ecs_each_next(&it)) {
+        for (i = 0; i < it.count && found < 16; i ++) {
+            ecs_entity_t feed = ecs_get_parent(world, it.entities[i]);
+            ecs_entity_t end = feed ? ecs_get_parent(world, feed) : 0;
+            bool linked = false;
+
+            for (j = 0; j < count && !linked; j ++) {
+                linked = portals[j].entity == end && portals[j].link >= 0;
+            }
+
+            if (end && !linked) {
+                stale[found ++] = end;
+            }
+        }
+    }
+
+    for (i = 0; i < found; i ++) {
+        ecs_entity_t screen = ecs_lookup_child(world, stale[i], "warp_screen");
+
+        ecs_delete(world, ecs_lookup_child(world, stale[i], "warp_feed"));
+
+        if (screen && ecs_has(world, screen, ManualTransform)) {
+            ecs_delete(world, screen);
+        } else if (screen) {
+            ecs_remove(world, screen, PbrTextures);
+            ecs_remove(world, screen, Emissive);
+            ecs_remove(world, screen, TextureMapping);
+        }
     }
 }
 
@@ -290,12 +391,14 @@ static void BoxPortalFeeds(
         }
 
         box_portal_feed_get(world, p, &viewer, &feed);
-        box_portal_feed_screen(world, p, feed.screen);
+        box_portal_feed_screen(world, p, &viewer, feed.screen);
         box_portal_feed_surface(world, p, &viewer, &feed);
         box_portal_feed_camera(world, index, p, &viewer, feed.camera);
     }
 done:
-    return;
+    if (index) {
+        box_portal_feed_prune(world, portals, count);
+    }
 }
 
 void box_portal_feeds_import(

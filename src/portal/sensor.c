@@ -80,6 +80,35 @@ static bool box_portal_actors_near(
     return result;
 }
 
+/** Whether an actor is near the far end of a warp. A warp is one doorway, so the sensor of one
+ * end notices actors at the other: the door of the end an actor went through stays open for it
+ * to come back.
+ *
+ * @param index The portal index, NULL for none
+ * @param actors The actors of the frame
+ * @param scene The scene of the sensor
+ * @param e The entity of the sensor
+ * @param radius The radius of the sensor
+ * @return Whether an actor is within radius of the end its portal links to
+ */
+static bool box_portal_sensor_far(
+    const box_portal_index_t *index,
+    const box_portal_actors_t *actors,
+    ecs_entity_t scene,
+    ecs_entity_t e,
+    float radius)
+{
+    int32_t at = index ? box_portal_index_portal(index, e) : -1;
+    const box_portal_portal_t *p = at >= 0
+        ? ecs_vec_get_t(&index->portals, box_portal_portal_t, at)
+        : NULL;
+    const box_portal_portal_t *far = p && p->link >= 0
+        ? ecs_vec_get_t(&index->portals, box_portal_portal_t, p->link)
+        : NULL;
+
+    return far && box_portal_actors_near(actors, scene, far->center, radius);
+}
+
 /** Sense the actors near every sensor of the world.
  *
  * @param it The system iterator
@@ -88,6 +117,7 @@ static void BoxPortalSensors(
     ecs_iter_t *it)
 {
     box_portal_actors_t *actors = it->ctx;
+    const box_portal_index_t *index = NULL;
     bool found = false;
     int32_t k, changed;
 
@@ -99,6 +129,7 @@ static void BoxPortalSensors(
 
         if (!found) {
             box_portal_actors_find(it->world, actors);
+            index = box_portal_index(it->world);
             found = true;
         }
 
@@ -114,7 +145,8 @@ static void BoxPortalSensors(
                     (float)transform->position[0], (float)transform->position[1],
                     (float)transform->position[2]
                 };
-                near = box_portal_actors_near(actors, scene, at, sensors[i].radius);
+                near = box_portal_actors_near(actors, scene, at, sensors[i].radius) ||
+                    box_portal_sensor_far(index, actors, scene, e, sensors[i].radius);
             }
 
             if (near != sensors[i].near) {

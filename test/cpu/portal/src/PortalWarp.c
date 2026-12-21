@@ -335,6 +335,18 @@ void PortalWarp_sensor_loads(void) {
     test_assert(ecs_get(world, ecs_lookup(world, "warping.gate"), PortalSensor)->near);
     test_int(warp_test_state(world, "warping.far"), SpaceStateLoaded);
 
+    // Through the warp, beside the exit: the gate's sensor still notices it, so its door stays
+    // open for the way back; away from both ends it does not. The sensor reads the world
+    // transform of the frame before
+    ecs_set(world, actor, Position, {1008.5, 1.5, 5});
+    ecs_progress(world, 0.1f);
+    ecs_progress(world, 0.1f);
+    test_assert(ecs_get(world, ecs_lookup(world, "warping.gate"), PortalSensor)->near);
+    ecs_set(world, actor, Position, {1002, 1.5, 1});
+    ecs_progress(world, 0.1f);
+    ecs_progress(world, 0.1f);
+    test_assert(!ecs_get(world, ecs_lookup(world, "warping.gate"), PortalSensor)->near);
+
     ecs_fini(world);
 }
 
@@ -357,6 +369,53 @@ void PortalWarp_moving_end(void) {
     ecs_entity_t actor = warp_test_actor(world, 9.7f);
     ecs_progress(world, 0.1f);
     test_assert(fabs(ecs_get(world, actor, Position)->z - 7.5) < 1e-4);
+
+    ecs_fini(world);
+}
+
+void PortalWarp_dormant_end(void) {
+    ecs_world_t *world = warp_test_world();
+    const box_portal_index_t *index = box_portal_index(world);
+    ecs_entity_t gate = ecs_lookup(world, "warping.gate");
+    ecs_entity_t exit = ecs_lookup(world, "warping.ship.exit");
+    ecs_entity_t spare;
+
+    // An end in far that names far as its back too: dormant, skipped, no warning
+    test_int(ecs_script_run(world, "spare",
+        "using box.transform\n"
+        "using box.portal\n"
+        "warping {\n"
+        "  spare {\n"
+        "    Position: {1000, 1.2, 5}\n"
+        "    VisPortal: {kind: Door, size: {2, 2.4}, normal: {-1, 0, 0}, front: warping.far,\n"
+        "      back: warping.far}\n"
+        "  }\n"
+        "}\n", NULL), 0);
+    spare = ecs_lookup(world, "warping.spare");
+    ecs_progress(world, 0.1f);
+    index = box_portal_index(world);
+    test_assert(box_portal_index_portal(index, spare) < 0);
+
+    // Dialed: the gate links to it, it links back and the exit is no warp
+    ecs_ensure(world, gate, VisPortal)->link = spare;
+    ecs_modified(world, gate, VisPortal);
+    ecs_progress(world, 0.1f);
+    index = box_portal_index(world);
+    test_int(warp_test_portal(world, "warping.spare")->link,
+        box_portal_index_portal(index, gate));
+    test_int(warp_test_portal(world, "warping.gate")->back,
+        portal_test_space(world, "warping.far"));
+    test_assert(box_portal_index_portal(index, exit) < 0 ||
+        warp_test_portal(world, "warping.ship.exit")->link < 0);
+
+    // Dialed back to the exit: the spare end is dormant again
+    ecs_ensure(world, gate, VisPortal)->link = exit;
+    ecs_modified(world, gate, VisPortal);
+    ecs_progress(world, 0.1f);
+    index = box_portal_index(world);
+    test_assert(box_portal_index_portal(index, spare) < 0);
+    test_int(warp_test_portal(world, "warping.gate")->link,
+        box_portal_index_portal(index, exit));
 
     ecs_fini(world);
 }

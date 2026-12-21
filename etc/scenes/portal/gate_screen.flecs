@@ -1,0 +1,172 @@
+// PortalGateScreen: the dial of a gate, a PortalScreen (portal/screen.flecs) that lists the
+// destinations of a warp and links the gate to one. Dialing sets VisPortal.link of the gate's
+// portal to the destination's warp end; the end that was dialed before goes dormant (its back is
+// its own front, see docs/portal.md "Warps"), and the gate's PortalDoor stays shut until the new
+// destination is Loaded. A destination with a door (doors, 0 for none) also sets that door
+// portal's front to its space when dialed, so coincident destinations share one door out of them.
+//
+// Each destination is a PortalGateRow: its name, the SpaceStatus of the space it leads into
+// (UNLOADED, LOADING, LOADED, UNLOADING or FAILED, with a bar of the progress) and a DIAL button,
+// DIALED on the destination the gate links to now. Red unloaded or failed, amber loading or
+// unloading, green loaded, as the lamp over the door.
+//
+// Needs the widgets (ui/widgets.flecs) and portal/screen.flecs.
+//
+//   PortalGateScreen dial(
+//     gate: warp_gate,
+//     doors: [container_door, container_door, 0],
+//     ends: [bay_a.interior.warp, bay_b.interior.warp, deck.warp],
+//     spaces: [bay_a.interior, bay_b.interior, deck],
+//     names: ["BAY A", "BAY B", "DECK"])
+
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.layout
+using box.geometry
+using box.material
+using box.text
+using box.space
+using box.portal
+using box.widgets
+
+// One destination of a PortalGateScreen: a stripe and the background in the color of its state,
+// the name, the state, a bar of its progress, and the button that dials it.
+template PortalGateRow {
+  prop gate: entity = 0               // Entity with the VisPortal of the gate
+  prop end: entity = 0                // The destination's warp end
+  prop door: entity = 0               // A door portal whose front follows the dial, 0 for none
+  prop space: entity = 0              // The space the end leads into
+  prop name: string = ""              // Name shown for the destination
+
+  Layout: {direction: Row, spacing: 10, padding: {0, 0, 0, 8}, v: Middle}
+  Item: {width: {mode: Grow}, height: {mode: Fixed, value: 52}}
+  Rect: {1, 1}
+
+  if gate != 0 && space != 0 {
+    const dialed = gate[VisPortal].link == end
+    const status = space[SpaceStatus]
+
+    // Match the state into words and numbers, as enums cannot be compared in script
+    const state = match status.state {
+      Unloaded: "UNLOADED"
+      Loading: "LOADING"
+      Loaded: "LOADED"
+      Unloading: "UNLOADING"
+      _: "FAILED"
+    }
+    const ready: f32 = match status.state {
+      Loaded: 1
+      _: 0
+    }
+    const waiting: f32 = match status.state {
+      Loading, Unloading: 1
+      _: 0
+    }
+
+    const red: u8 = ready > 0 ? 60 : (waiting > 0 ? 255 : 230)
+    const green: u8 = ready > 0 ? 220 : (waiting > 0 ? 170 : 40)
+    const blue: u8 = ready > 0 ? 90 : 40
+    const progress: f32 = ready > 0 ? 1 : status.progress
+
+    // The state color at 6% over the background of the screen, 12% on the dialed destination
+    const tint: f32 = dialed ? 0.12 : 0.06
+    Rgb: {3 + red * tint, 12 + green * tint, 18 + blue * tint}
+
+    stripe {
+      Item: {width: {mode: Fixed, value: 3}, height: {mode: Grow}}
+      Rect: {1, 1}
+      Rgb: {red, green, blue}
+    }
+
+    about {
+      Layout: {direction: Column, spacing: 4}
+      Item: {width: {mode: Grow}}
+
+      title {
+        Text: {value: name, size: 13}
+        Rgb: {235, 245, 255}
+      }
+
+      status {
+        Layout: {direction: Row, spacing: 8, v: Middle}
+
+        word {
+          Text: {value: state, size: 10}
+          Rgb: {red, green, blue}
+        }
+
+        travel {
+          Layout: {}
+          Item: {width: {mode: Fixed, value: 80}, height: {mode: Fixed, value: 6}}
+          Rect: {1, 1}
+          Rgb: {16, 30, 38}
+
+          fill {
+            Item: {
+              width: {mode: Fixed, value: clamp(progress, 0, 1) * 80 + 0.01},
+              height: {mode: Fixed, value: 6}
+            }
+            Rect: {1, 1}
+            Rgb: {red, green, blue}
+          }
+        }
+      }
+    }
+
+    Button dial(
+      label: dialed ? "DIALED" : "DIAL",
+      variant: dialed ? "secondary" : "primary",
+      width: 96)
+  }
+
+  // The button reports a change: lead the door into this destination's space, then link the gate
+  // to it. The door goes first: the new link remakes the rows, this one with its async
+  async {
+    while true {
+      await on.change(this)
+      if door != 0 && space != 0 {
+        door[VisPortal].front = space
+      }
+      if gate != 0 && end != 0 {
+        gate[VisPortal].link = end
+      }
+    }
+  }
+}
+
+// The dial of a gate. gate is the entity with the gate's VisPortal; ends are the warp ends of
+// the destinations, spaces the spaces they lead into and names the names shown for them, in the
+// same order. doors, in the same order too, are portals whose front the dial sets to the dialed
+// space, 0 (or missing) for a destination without one.
+template PortalGateScreen : PortalScreen {
+  prop title: string = "GATE DIAL"
+  prop gate: entity = 0
+  prop doors: entity[] = []
+  prop ends: entity[] = []
+  prop spaces: entity[] = []
+  prop names: string[] = []
+
+  const count: i32 = ends.count()
+
+  Border: {width: 2, color: {110, 220, 255, 115}}
+
+  PortalScreenHeader header(title: title, status: "{count} DESTINATIONS", alert: false)
+
+  list {
+    Layout: {direction: Column, spacing: 4, padding: {10, 10, 12, 12}}
+    Item: {width: {mode: Grow}, height: {mode: Grow}}
+
+    for i in 0..count {
+      "bay_{i}" {
+        PortalGateRow: {
+          gate: gate,
+          door: i < doors.count() ? doors[i] : 0,
+          end: ends[i],
+          space: i < spaces.count() ? spaces[i] : 0,
+          name: i < names.count() ? names[i] : ""
+        }
+      }
+    }
+  }
+}

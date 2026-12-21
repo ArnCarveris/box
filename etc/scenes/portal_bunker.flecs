@@ -11,11 +11,15 @@
 //
 // The doors open for the camera. The access control screen on the control room console
 // (portal_bunker/bunker/control) locks and unlocks them: aim the cursor at it within 3 m and click.
+// The round gate on the corridor's north wall warps to a bay of the freighter's yellow container
+// or to the cargo ship's wheelhouse, dialed on the screen beside it; only the dialed bay streams
+// in. The container's door opens from the dialed bay into the freighter's hold.
 include ui/widgets
 include portal/door
 include portal/power
 include portal/screen
 include portal/doors_screen
+include portal/gate_screen
 include portal/facility_screen
 include portal/power_screen
 include portal/generator_screen
@@ -70,9 +74,48 @@ CargoShip cargo_ship {
   Position: {60, 0, 29}
 }
 
+// The bays of the freighter's yellow container (portal_bunker/freighter/container), the
+// destinations of the bunker's gate, and the container's door that the gate's dial switches to
+// the dialed bay. Their spaces, warp ends and the door are made by the container's templates, so
+// they are declared here for the compound to name them
+freighter {
+  ship_container {
+    door {}
+    bay_crates { interior { warp {} } }
+    bay_barrels { interior { warp {} } }
+    bay_archive { interior { warp {} } }
+  }
+}
+
+// The cargo ship's wheelhouse (portal_bunker/cargo_ship/deckhouse), the gate's last destination:
+// its warp end on the after wall. The room is made by the bridge's storey, so it is declared here
+cargo_ship { bridge { wheelhouse { warp {} } } }
+
 // The bunker compound (portal_bunker/bunker), with the cargo ship and the marks of its route
-// (cargo_ship_route, portal_bunker/cargo_ship/voyage) that its harbour screen shows
-Bunker bunker(ship: cargo_ship, route: cargo_ship_route, viewer: camera) {
+// (cargo_ship_route, portal_bunker/cargo_ship/voyage) that its harbour screen shows, the
+// destinations its gate dials (the bays and the cargo ship's wheelhouse) and the container's door
+// out of the bays
+Bunker bunker(
+  ship: cargo_ship,
+  route: cargo_ship_route,
+  viewer: camera,
+  gates: [
+    freighter.ship_container.bay_crates.interior.warp,
+    freighter.ship_container.bay_barrels.interior.warp,
+    freighter.ship_container.bay_archive.interior.warp,
+    cargo_ship.bridge.wheelhouse.warp
+  ],
+  gate_spaces: [
+    freighter.ship_container.bay_crates.interior,
+    freighter.ship_container.bay_barrels.interior,
+    freighter.ship_container.bay_archive.interior,
+    cargo_ship.bridge.wheelhouse
+  ],
+  gate_names: ["FREIGHTER · BAY 1 · CRATES", "FREIGHTER · BAY 2 · BARRELS",
+    "FREIGHTER · BAY 3 · ARCHIVE", "CARGO SHIP · WHEELHOUSE"],
+  gate_doors: [freighter.ship_container.door, freighter.ship_container.door,
+    freighter.ship_container.door, 0])
+{
   Position: {0, 0, 0}
 }
 

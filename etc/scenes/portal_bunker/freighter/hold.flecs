@@ -33,7 +33,7 @@ template ShipHoldInterior : ConstructionPart {
   // Props
   prop_91 : BunkerModel_containerRed { Position: {52.5, 0, 12} }
   prop_92 : BunkerModel_containerBlue { Position: {52.5, 2.6, 12} }
-  prop_93 : BunkerModel_containerYellow { Position: {57.5, 0, 12} }
+  prop_93 : ShipContainerShell { Position: {57.5, 0, 12} }   // with its door (container.flecs)
   prop_94 : BunkerModel_containerGreen { Position: {52.5, 0, 40} }
   prop_95 : BunkerModel_containerRed { Position: {57.5, 0, 40} }
   prop_96 : BunkerModel_containerBlue { Position: {57.5, 2.6, 40} }

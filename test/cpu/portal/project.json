@@ -295,7 +295,8 @@
                     "beside_opening",
                     "unloaded_shut",
                     "sensor_loads",
-                    "moving_end"
+                    "moving_end",
+                    "dormant_end"
                 ]
             }
         ]

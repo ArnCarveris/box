@@ -19,6 +19,8 @@ using flecs.script
 using box.transform
 using box.space
 using box.portal
+using box.geometry
+using box.material
 
 // The bunker compound: the bunker's rooms and the brick shed (<room>.flecs), the barracks
 // (barracks/) and the yard (yard.flecs), with the openings, the occluders and the power.
@@ -34,6 +36,10 @@ template Bunker {
   prop ship: entity = 0               // The ship the harbour screen shows
   prop route: PortalWaypoint[] = []   // The marks of its route round the island
   prop viewer: entity = 0             // The camera, the viewer of the facility screen
+  prop gates: entity[] = []           // The warp ends the gate dials, dormant until dialed
+  prop gate_spaces: entity[] = []     // The spaces they lead into, in the same order
+  prop gate_names: string[] = []      // Their names on the dial
+  prop gate_doors: entity[] = []      // Per space a door whose front follows the dial, or 0
 
   // Rooms, each its interior and its exterior
   BunkerHall hall
@@ -214,6 +220,78 @@ template Bunker {
 
   BunkerDoor p_base_vault(size: {2, 2.4}, normal: {0, 0, -1}, material: BunkerMat_door) {
     Position: {-19, -2.8, -6}
+  }
+
+  // The gate: a warp end on the corridor's north wall in a stargate's ring, with the dial beside
+  // it. Its link is the destination dialed on the dial, one of gates (handed in), the first to
+  // begin with; its back is its own front, so undialed it is a dormant end (docs/portal.md
+  // "Warps"). Its door shuts until the dialed space is Loaded, its lamp shows that space's state.
+  // The opening is a square that the gate's own disc screen fills (warp_screen, kept by
+  // portal/feed.c), so the warp is round in the ring; the screen stands 0.2 behind the opening,
+  // out of an eye's near distance as it crosses, in front of the plate.
+  // The corridor's space is made by its template, so it is declared here for the gate to name it
+  corridor { interior {} }
+
+  warp_gate {
+    Position: {4, 1.15, 21.4}
+    VisPortal: {
+      kind: Door, size: {2.2, 2.2}, normal: {0, 0, 1},
+      front: corridor.interior, back: corridor.interior
+    }
+
+    if gates.count() > 0 {
+      VisPortal = {link: gates[0]}
+    }
+
+    PortalDoor: {
+      auto_open: true, radius: 3, status_lamp: true, slide: Up, material: BunkerMat_autodoor
+    }
+
+    warp_screen {
+      Position: {0, 0, 0.2}; Rotation: {0, 3.14159, 0}   // Faces the corridor
+      NGon: {sides: 48, radius: 1.1}
+      Rgb: {0, 0, 0}
+      box.spatial.Ignore                // A picture: no walker bumps into it
+    }
+
+    // The ring, a plate behind the opening that fills it, and six chevrons, none at the top
+    // where the lamp is
+    ring : BunkerMat_steel { Rotation: {1.5708, 0, 0}; Torus: {radius: 1.3, tube: 0.12} }
+    plate : BunkerMat_bezel {
+      Position: {0, 0, 0.45}; Rotation: {1.5708, 0, 0}
+      Cylinder: {radius: 1.3, length: 0.04, segments: 32}
+    }
+
+    for i in 0..6 {
+      const a: f32 = (i < 3 ? i - 3 : i - 2) * 0.6981
+      "chevron_{i}" {
+        Position: {1.32 * math.sin(a), 1.32 * math.cos(a), 0}
+        Rotation: {0, 0, -a}
+        Box: {0.16, 0.3, 0.3}
+        Rgb: {255, 120, 30}
+        Emissive: {strength: 1, color: {255, 120, 30}}
+      }
+    }
+  }
+
+  // The dial (portal/gate_screen.flecs) on a bezel beside the gate, owned by the corridor
+  corridor {
+    interior {
+      gate_dial_bezel : BunkerMat_bezel { Position: {6.6, 1.5, 21.87}; Box: {1.32, 0.84, 0.04} }
+
+      PortalGateScreen gate_dial(
+        width: 1.2,
+        height: 0.72,
+        gate: warp_gate,
+        doors: gate_doors,
+        ends: gates,
+        spaces: gate_spaces,
+        names: gate_names)
+      {
+        Position: {6.6, 1.5, 21.845}
+        Rotation: {0, 3.14159265, 0}
+      }
+    }
   }
 
   // The yard and the quay

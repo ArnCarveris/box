@@ -166,6 +166,31 @@ template CargoShipBridge {
       Position: {-1.8, 1.55, 1.3}
     }
 
+    // A warp end of the bunker's gate (bunker/bunker.flecs) on the after wall, between the hatch
+    // panel and the lift's door, as the container's bays have (freighter/container.flecs):
+    // dormant until the gate dials it, a square opening that its disc screen fills 0.2 behind
+    // it, in a ring, 1.15 over the floor as the gate. A walker comes out facing the helm
+    warp {
+      Position: {-0.05, 1.15, 1.7}
+      VisPortal: {
+        kind: Door, size: {2.2, 2.2}, normal: {0, 0, -1}, front: wheelhouse, back: wheelhouse
+      }
+
+      warp_screen {
+        Position: {0, 0, -0.2}                   // Faces the wheelhouse
+        DynamicTransform                // Kept under the ship: spread, it drew black at times
+        NGon: {sides: 48, radius: 1.1}
+        Rgb: {0, 0, 0}
+        box.spatial.Ignore              // A picture: no walker bumps into it
+      }
+    }
+
+    // Its lower arc stands just over the floor: out of the spatial index, it blocks no walker
+    warp_ring : BunkerMat_frame {
+      Position: {-0.05, 1.15, 1.7}; Rotation: {1.5708, 0, 0}; Torus: {radius: 1.17, tube: 0.07}
+      box.spatial.Ignore
+    }
+
     // Screens on the sloping face of the consoles: navigation (portal/navigation_screen.flecs)
     // and helm (portal/helm_screen.flecs)
     console_port : BunkerModel_bridgeConsole {

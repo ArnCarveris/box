@@ -1929,7 +1929,9 @@
                 "testcases": [
                     "shows_far_space",
                     "nested_shows_fill",
-                    "cut_at_far_end"
+                    "cut_at_far_end",
+                    "eye_at_opening",
+                    "own_screen"
                 ]
             },
             {

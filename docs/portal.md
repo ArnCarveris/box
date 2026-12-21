@@ -117,6 +117,37 @@ sets it to the front of the other end, so a warp into a space that is not `Loade
 like any portal into one, and no space lists a warp among its links (the traversal, light and
 bakes do not look through it). `test/assets/portal/warp.flecs` is a demo.
 
+### Dormant ends and dialing
+
+A portal with the same space on both sides is no opening: the index skips it, and warns unless
+its `back` is set. An end that names its own front as its back is a dormant warp end, skipped
+without a warning, and it becomes a warp once a portal links to it. Several dormant ends and
+one gate that names one of them in `link` make a dial: setting the gate's `VisPortal.link` at run
+time rebuilds the index, the end it named before goes dormant again and its feed is deleted.
+Give the gate the same `back` as its front, so it is dormant too while its `link` is 0.
+
+```
+bay_a { VisPortal: {size: {1.1, 2.1}, normal: {0, 0, -1}, front: bay_a_space, back: bay_a_space} }
+bay_b { VisPortal: {size: {1.1, 2.1}, normal: {0, 0, -1}, front: bay_b_space, back: bay_b_space} }
+gate {
+  VisPortal: {size: {1.1, 2.1}, normal: {0, 0, 1}, front: hall, back: hall, link: bay_a}
+  PortalDoor: {auto_open: true, status_lamp: true}
+}
+```
+
+A `PortalDoor` on the gate stays shut until the dialed space is `Loaded`, and its lamp shows that
+space's state. A `PortalSensor` on a warp end also notices actors within its radius of the
+other end, so the door stays open for a walker that went through and comes back.
+`etc/scenes/portal/gate_screen.flecs` is a dial screen; portal_bunker's corridor gate leads into
+coincident bays of the freighter's container (`portal_bunker/freighter/container`) and into the
+cargo ship's wheelhouse (`portal_bunker/cargo_ship/deckhouse`), a room that is not streamed.
+
+Coincident destinations can share one door out of them: a plain portal whose `back` is the room
+outside and whose `front` follows the dial. The dial screen takes a door per destination
+(`doors`, 0 for none) and sets that portal's `VisPortal.front` to the dialed space, which rebuilds
+the index like a new `link`. The bays leave by one `PortalDoor` into the freighter's hold, so there
+is one panel, not one per bay; the wheelhouse has none, and dialing it leaves the door as it was.
+
 ### Crossing
 
 The transform of the pair, `T = end_b * flip * end_a^-1` (the flip turns half way about the up
@@ -126,18 +157,35 @@ through it: its `Position`, the yaw of its `Rotation`, its `Velocity` and the ve
 first person or camera controller go through `T`, and its `InSpace` becomes the space the warp
 leads to, in the same frame and without bouncing back.
 
+In a space a mover carries (a ship under way) the path of an actor, for warps and for the doors
+it follows its space through, is taken on the mover: its place on the mover a frame ago and now,
+both put where the index has the mover. In world space the ship's travel between frames put the
+start of the path past a bay's warp end (the walker never warped) or beside a hatch (a frame in
+the outdoors).
+
 ### Feed
 
 Each end gets a feed once a window view exists (the first view that clears of a surface without a
 texture): a child `warp_screen`, a quad on the opening facing out of its front, and a child
-`warp_feed`, a `Surface` with a `texture`, a `view` and a `camera`. Every frame (`WarpFeeds`,
-PreStore) the camera stands at `T` times the camera of the window view, in the space the warp leads
-to, with its field of view. The camera carries `PortalFeedEye`: the traversal and the light walk
-start in its space although its eye stands outside it. The feed is the size of the window view, so
-the screen shows one texel per pixel, renders while its screen is seen and pauses while the warp is
-shut. The screen shows the texture in its emissive slot with `MappingScreen`: its
-texture coordinates are the position of the fragment on the window, so it lines up with the window
-from any angle.
+`warp_feed`, a `Surface` with a `texture`, a `view` and a `camera`. While the eye of the window view
+is within two near distances of the opening, the quad stands that far behind it, so the near plane
+does not clip it away as the eye crosses; further off it is flush with the opening. Every frame
+(`WarpFeeds`, PreStore) the camera stands at `T` times the camera of the window view, in the space
+the warp leads to, with its field of view. The camera carries `PortalFeedEye`: the traversal and the
+light walk start in its space although its eye stands outside it. The feed is the size of the window
+view, so the screen shows one texel per pixel, renders while its screen is seen and pauses while the
+warp is shut. An end that is no longer linked loses both children. The screen shows the texture in
+its emissive slot with `MappingScreen`: its texture coordinates are the position of the fragment on
+the window, so it lines up with the window from any angle.
+
+An end that has a `warp_screen` child of its own before its feed is made keeps it: the feed adds
+its texture, but not the quad or its placing, so the scene gives the screen its shape and place.
+A round warp is a square opening with a disc screen (an `NGon`) a little behind it, as the
+portal_bunker gate and bays have. Crossing still tests the square, so the corners outside the disc
+pass too: put a ring or frame there. When such an end goes dormant its screen stays, without the
+feed's texture, in its own color. Tag the screen and a ring near the floor `box.spatial.Ignore`, or
+the walker bumps into them. A screen under a mover (a ship) needs `DynamicTransform`: spread, it
+was drawn black on some frames, and the auto exposure turned those into whole black frames.
 
 ### Seamless
 
@@ -147,7 +195,10 @@ and the render makes the plane the oblique near plane of its view (`box_render_v
 the projection planar reflections use). Nothing between the camera and the far end shows, at any
 angle; the cull of the view uses the same projection, so its depth pyramid and its frustum agree
 with what it draws. When the eye stands on the far end's own side (the window camera behind the
-near end), the plane is dropped and the feed keeps its plain near plane.
+near end), the plane is dropped and the feed keeps its plain near plane. It is dropped too while
+the feed camera stands nearer the far end than its near distance, as the eye is about to cross:
+an oblique plane inside the near plane leaves the feed empty, which showed as a black or sky frame
+at every crossing, and the near plane already cuts what stands in between.
 
 ### Limits
 

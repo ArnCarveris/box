@@ -138,18 +138,34 @@ static const char *warp_pane =
     "  }\n"
     "}\n";
 
-/** Create a headless world with a scene, a camera in a at z 8 that looks along -z, turned by a
+/** A screen of the scene's own on ga: a disc of radius 0.8 a little behind the opening, which the
+ * feed keeps instead of its quad. */
+static const char *warp_disc =
+    "using box.transform\n"
+    "using box.geometry\n"
+    "rooms {\n"
+    "  ga {\n"
+    "    warp_screen {\n"
+    "      Position: {0, 0, -0.1}; Rotation: {1.5708, 0, 0}\n"
+    "      Cylinder: {radius: 0.8, length: 0.01, segments: 32}\n"
+    "    }\n"
+    "  }\n"
+    "}\n";
+
+/** Create a headless world with a scene, a camera in a at z that looks along -z, turned by a
  * yaw, and a view of it that renders into an image file of the temporary folder.
  *
  * @param scene Script of the scene
  * @param file Image file
  * @param yaw Turn of the camera about the vertical axis, in radians
+ * @param z Where the camera stands along z
  * @return The world
  */
-static ecs_world_t* warp_world_turned(
+static ecs_world_t* warp_world_at(
     const char *scene,
     const char *file,
-    float yaw)
+    float yaw,
+    float z)
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
@@ -161,7 +177,7 @@ static ecs_world_t* warp_world_turned(
     test_int(ecs_script_run(world, "warp", scene, NULL), 0);
 
     ecs_entity_t c = ecs_new(world);
-    ecs_set(world, c, Position, {0, 1.2f, 8});
+    ecs_set(world, c, Position, {0, 1.2f, z});
     ecs_set(world, c, Rotation, {0, yaw, 0});
     ecs_add_pair(world, c, InSpace, ecs_lookup(world, "rooms.a"));
     ecs_set(world, c, Camera, {.fov = 40, .near_ = 0.05f, .far_ = 300});
@@ -184,7 +200,7 @@ static ecs_world_t* warp_world_turned(
 }
 
 /** Create a headless world with a scene and a camera in a at z 8 that looks along -z, as
- * warp_world_turned does without a turn.
+ * warp_world_at does without a turn.
  *
  * @param scene Script of the scene
  * @param file Image file
@@ -194,7 +210,7 @@ static ecs_world_t* warp_world(
     const char *scene,
     const char *file)
 {
-    return warp_world_turned(scene, file, 0);
+    return warp_world_at(scene, file, 0, 8);
 }
 
 /** Render WARP_SETTLE frames, the last into the image file, and load it.
@@ -264,7 +280,7 @@ void WarpFeed_cut_at_far_end(void) {
     /* The camera is turned, so gb is not face on in the feed and its corners lie at different
      * depths: a near plane at the nearest corner let half of the pane show. The feed clips at
      * gb itself, so no pixel of the middle row is magenta, and the green of b shows. */
-    ecs_world_t *world = warp_world_turned(warp_scene, "warp_cut.png", glm_rad(20));
+    ecs_world_t *world = warp_world_at(warp_scene, "warp_cut.png", glm_rad(20), 8);
     test_int(ecs_script_run(world, "warp_pane", warp_pane, NULL), 0);
     unsigned char *image = warp_frame(world, "warp_cut.png");
     int32_t x, magenta = 0, green = 0;
@@ -276,6 +292,43 @@ void WarpFeed_cut_at_far_end(void) {
 
     test_int(magenta, 0);
     test_assert(green > 0);
+    stbi_image_free(image);
+    ecs_fini(world);
+}
+
+void WarpFeed_eye_at_opening(void) {
+    // portals/warp_feed
+    /* The eye stands 0.03 in front of ga, inside its near distance of 0.05. The screen stands
+     * behind the opening, so the near plane does not clip it: the middle is the green of b, not
+     * the red backdrop of a behind ga. */
+    ecs_world_t *world = warp_world_at(warp_scene, "warp_eye.png", 0, 2.03f);
+    unsigned char *image = warp_frame(world, "warp_eye.png");
+    const unsigned char *middle = &image[((WARP_HEIGHT / 2) * WARP_WIDTH + WARP_WIDTH / 2) * 4];
+
+    test_assert(middle[1] >= 64 && middle[1] > 2 * middle[0]);
+
+    stbi_image_free(image);
+    ecs_fini(world);
+}
+
+void WarpFeed_own_screen(void) {
+    // portals/warp_feed
+    /* ga has a disc of its own as its screen: the feed keeps its shape, so the middle is the
+     * green of b and the opening beside the disc, 0.95 from the middle, shows the red of a. */
+    ecs_world_t *world = warp_world(warp_scene, "warp_disc.png");
+    test_int(ecs_script_run(world, "warp_disc", warp_disc, NULL), 0);
+    unsigned char *image = warp_frame(world, "warp_disc.png");
+    ecs_entity_t screen = ecs_lookup(world, "rooms.ga.warp_screen");
+    const unsigned char *middle = &image[((WARP_HEIGHT / 2) * WARP_WIDTH + WARP_WIDTH / 2) * 4];
+    const unsigned char *beside = &image[((WARP_HEIGHT / 2) * WARP_WIDTH + WARP_WIDTH / 2 + 14)
+        * 4];
+
+    test_assert(screen != 0);
+    test_assert(!ecs_has(world, screen, Quad));
+    test_assert(ecs_has(world, screen, Cylinder));
+    test_assert(middle[1] >= 64 && middle[1] > 2 * middle[0]);
+    test_assert(beside[0] >= 64 && beside[0] > 2 * beside[1]);
+
     stbi_image_free(image);
     ecs_fini(world);
 }

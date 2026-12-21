@@ -95,7 +95,8 @@ bool box_render_window_views_see(
     float radius,
     float range)
 {
-    const WorldTransform *transform = ecs_get(world, e, WorldTransform);
+    WorldTransform buf;
+    const WorldTransform *transform = box_transform_world(world, e, &buf);
     const box_portal_index_t *index = box_portal_index(ECS_CONST_CAST(ecs_world_t*, world));
     int32_t i, count = ecs_vec_count(&p->views);
     uint32_t owner = 0;
