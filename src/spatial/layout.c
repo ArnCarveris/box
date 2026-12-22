@@ -16,6 +16,7 @@
 
 ECS_COMPONENT_DECLARE(LayoutOutput);
 ECS_TAG_DECLARE(ArrayPrototype);
+ECS_TAG_DECLARE(LayoutRule);
 ECS_COMPONENT_DECLARE(PrototypeSource);
 
 static ECS_COMPONENT_DECLARE(LayoutContext);
@@ -1798,6 +1799,13 @@ void box_spatial_layout_init(
     box_state_hooks_whole(world, LayoutContext, layout_free);
     ECS_COMPONENT_DEFINE(world, PrototypeSource);
     ECS_TAG_DEFINE(world, ArrayPrototype);
+    ECS_TAG_DEFINE(world, LayoutRule);
+    ecs_add_id(world, ecs_id(Fit), LayoutRule);
+    ecs_add_id(world, ecs_id(SpatialAlign), LayoutRule);
+    ecs_add_id(world, ecs_id(Array), LayoutRule);
+    ecs_add_id(world, ecs_id(Distribute), LayoutRule);
+    ecs_add_id(world, ecs_id(ArrayInstance), LayoutRule);
+    ecs_add_id(world, ArrayPrototype, LayoutRule);
     ecs_add_pair(world, ecs_id(PrototypeSource), EcsOnInstantiate, EcsDontInherit);
     ecs_add_pair(world, ecs_id(LayoutOutput), EcsOnInstantiate, EcsDontInherit);
     ecs_add_pair(world, ecs_id(ArrayInstance), EcsOnInstantiate, EcsDontInherit);

@@ -33,6 +33,9 @@ void RuntimeState_engine_written_components(void) {
     test_assert(ecs_has_id(world, ecs_id(LayoutBounds), RuntimeState));
     test_assert(ecs_has_id(world, ecs_id(TextBounds), RuntimeState));
     test_assert(ecs_has_id(world, ecs_id(MeshGraphStatus), RuntimeState));
+    test_assert(ecs_has_id(world, ecs_id(IntrinsicBounds), RuntimeState));
+    test_assert(ecs_has_id(world, ecs_id(ResolvedBounds), RuntimeState));
+    test_assert(ecs_has_id(world, ecs_id(ResolvedBox), RuntimeState));
 
     ecs_entity_t texture_status = ecs_lookup(world, "box.texture.Status");
     test_uint(texture_status, ecs_id(TextureStatus));

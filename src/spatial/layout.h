@@ -100,6 +100,10 @@ extern ECS_COMPONENT_DECLARE(LayoutOutput);
 extern ECS_COMPONENT_DECLARE(PrototypeSource);
 extern ECS_TAG_DECLARE(ArrayPrototype);
 
+/** Tag of a component entity: marks a layout rule, or what ties an entity to the rule that made
+ * it. A copy of what the layout resolved leaves it out, or it would be laid out again. */
+extern ECS_TAG_DECLARE(LayoutRule);
+
 /** Register the components of the spatial layout.
  *
  * @param world The world

@@ -606,6 +606,30 @@ static ecs_entity_t streaming_yard(
     return crate;
 }
 
+/** Get where the row of the yard ends.
+ *
+ * @param world The world
+ * @return Largest x of its cells in world space
+ */
+static double streaming_row_end(
+    ecs_world_t *world)
+{
+    ecs_iter_t it = ecs_children(world, ecs_lookup(world, "crate.content.row"));
+    double result = 0;
+    int32_t i;
+
+    while (ecs_children_next(&it)) {
+        for (i = 0; i < it.count; i ++) {
+            WorldTransform buf;
+            const WorldTransform *t = box_transform_world(world, it.entities[i], &buf);
+
+            result = t && t->position[0] > result ? t->position[0] : result;
+        }
+    }
+
+    return result;
+}
+
 /** Run frames until the crate is unloaded: it is Unloading while any of its content is left, and
  * none of it comes back.
  *
@@ -643,8 +667,11 @@ void Streaming_unload_spreads_frames(void)
     ecs_world_t *world = streaming_context_world();
     ecs_entity_t crate = streaming_yard(world, false, StreamingRequestLoad);
     int32_t cells, pegs, frames = 0;
+    double end;
 
     test_assert(streaming_until_read(world, crate, StreamingStateLoaded));
+    end = streaming_row_end(world);
+    test_assert(end > 100);
     cells = ecs_count(world, ArrayInstance);
     pegs = streaming_parts(world, ecs_lookup(world, "crate.content.rack"));
     test_int(cells, 400);
@@ -667,9 +694,12 @@ void Streaming_unload_spreads_frames(void)
     test_assert(frames > 2);
     test_int(streaming_state(world, crate), StreamingStateUnloaded);
 
-    // Copies of a worker world have neither
+    // Copies of a worker world have neither: the cells are where the Array put them, without it
     streaming_yard(world, true, StreamingRequestLoad);
     test_assert(streaming_until_read(world, crate, StreamingStateLoaded));
+    test_int(ecs_count(world, Array), 0);
+    test_int(ecs_count(world, ArrayInstance), 0);
+    test_assert(fabs(streaming_row_end(world) - end) < 1e-3);
     streaming_yard(world, true, StreamingRequestUnload);
     test_assert(streaming_unload_frames(world, crate) > 1);
 

@@ -77,16 +77,23 @@ struct box_streaming_worker_t {
     int32_t frames;         /**< Frames the copy took so far */
 };
 
-/** Prefixes of the components of box that are left out: what the engine derives, and the rules
- * of the layout, whose result is copied */
-static const char *const box_streaming_skip[] = {
-    "box.render.", "box.jobs.", "box.geometry.ShapeMesh", "box.geometry.ShapeSurface",
-    "box.geometry.PathArcCache", "box.spatial.Proxy", "box.spatial.IntrinsicBounds",
-    "box.spatial.Resolved", "box.spatial.LayoutOutput", "box.spatial.Array", "box.spatial.Align",
-    "box.spatial.Distribute", "box.spatial.Fit", "box.spatial.PrototypeSource",
-    "box.transform.WorldTransformVersion", "box.material.Id", "box.particle.Render",
-    "box.animation.AnimatorState", NULL
-};
+/** Check whether a component is copied. Left out are what the engine writes, which it derives
+ * again, components without reflection, which no script sets, and the rules of the layout, whose
+ * result is copied. The WorldTransform is that result where it is manual.
+ *
+ * @param world The world
+ * @param id The component or tag
+ * @return Whether it is
+ */
+static bool box_streaming_component_copied(
+    const ecs_world_t *world,
+    ecs_entity_t id)
+{
+    bool derived = id != ecs_id(WorldTransform) && ecs_has_id(world, id, RuntimeState);
+    bool opaque = ecs_get_type_info(world, id) && !ecs_has(world, id, EcsType);
+
+    return !derived && !opaque && !ecs_has_id(world, id, LayoutRule);
+}
 
 /** Load a context into the worker world.
  *
@@ -277,12 +284,8 @@ static const box_streaming_kind_t* box_streaming_worker_kind(
     if (!*at) {
         box_streaming_kind_t *kind = ecs_vec_append_t(NULL, &worker->kind, box_streaming_kind_t);
         char *path = ECS_IS_PAIR(id) ? NULL : ecs_get_path(worker->world, id);
-        bool keep = path && !strncmp(path, "box.", 4);
-        int32_t i;
-
-        for (i = 0; keep && box_streaming_skip[i]; i ++) {
-            keep = strncmp(path, box_streaming_skip[i], strlen(box_streaming_skip[i])) != 0;
-        }
+        bool keep = path && !strncmp(path, "box.", 4) &&
+            box_streaming_component_copied(worker->world, id);
 
         *kind = (box_streaming_kind_t){ .id = keep ? ecs_lookup(world, path) : 0 };
 

@@ -35,6 +35,9 @@ void box_spatial_layout_types(
     ECS_META_COMPONENT(world, IntrinsicBounds);
     ECS_META_COMPONENT(world, ResolvedBounds);
     ECS_META_COMPONENT(world, ResolvedBox);
+    ecs_add_id(world, ecs_id(IntrinsicBounds), RuntimeState);
+    ecs_add_id(world, ecs_id(ResolvedBounds), RuntimeState);
+    ecs_add_id(world, ecs_id(ResolvedBox), RuntimeState);
     ECS_META_COMPONENT(world, SpatialDiagnostic);
     ECS_META_COMPONENT(world, ArrayInstance);
 }
