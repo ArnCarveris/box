@@ -222,18 +222,19 @@ template Bunker {
     Position: {-19, -2.8, -6}
   }
 
-  // The gate: a warp end on the corridor's north wall in a stargate's ring, with the dial beside
-  // it. Its link is the destination dialed on the dial, one of gates (handed in), the first to
-  // begin with; its back is its own front, so undialed it is a dormant end (docs/portal.md
+  // The gate: a warp end on the corridor's north wall, an iris in a round housing, with the dial
+  // beside it. Its link is the destination dialed on the dial, one of gates (handed in), the first
+  // to begin with; its back is its own front, so undialed it is a dormant end (docs/portal.md
   // "Warps"). Its door shuts until the dialed sector is Loaded, its lamp shows that sector's state.
   // The opening is a square that the gate's own disc screen fills (warp_screen, kept by
-  // portal/feed.c), so the warp is round in the ring; the screen stands 0.2 behind the opening,
-  // out of an eye's near distance as it crosses, in front of the plate.
+  // portal/feed.c), so the warp is round in the housing; the screen stands 0.2 behind the opening,
+  // out of an eye's near distance as it crosses, and closes the bore. The opening is 0.35 before
+  // the wall: a walker's radius and a little more, so its eye reaches the opening.
   // The corridor's sector is made by its template, so it is declared here for the gate to name it
   corridor { interior {} }
 
   warp_gate {
-    Position: {4, 1.15, 21.4}
+    Position: {4, 1.15, 21.55}
     VisPortal: {
       kind: Door, size: {2.2, 2.2}, normal: {0, 0, 1},
       front: corridor.interior, back: corridor.interior
@@ -244,7 +245,8 @@ template Bunker {
     }
 
     PortalDoor: {
-      auto_open: true, radius: 3, status_lamp: true, slide: Up, material: BunkerMat_autodoor
+      auto_open: true, radius: 3, status_lamp: true, style: "Iris",
+      material: BunkerMat_metal, gear_material: BunkerMat_pipe
     }
 
     warp_screen {
@@ -254,23 +256,9 @@ template Bunker {
       box.spatial.Ignore                // A picture: no walker bumps into it
     }
 
-    // The ring, a plate behind the opening that fills it, and six chevrons, none at the top
-    // where the lamp is
-    ring : BunkerMat_steel { Rotation: {1.5708, 0, 0}; Torus: {radius: 1.3, tube: 0.12} }
-    plate : BunkerMat_bezel {
-      Position: {0, 0, 0.45}; Rotation: {1.5708, 0, 0}
-      Cylinder: {radius: 1.3, length: 0.04, segments: 32}
-    }
-
-    for i in 0..6 {
-      const a: f32 = (i < 3 ? i - 3 : i - 2) * 0.6981
-      "chevron_{i}" {
-        Position: {1.32 * math.sin(a), 1.32 * math.cos(a), 0}
-        Rotation: {0, 0, -a}
-        Box: {0.16, 0.3, 0.3}
-        Rgb: {255, 120, 30}
-        Emissive: {strength: 1, color: {255, 120, 30}}
-      }
+    // The housing, closed from its face to the wall; the gears of the iris stand on its face
+    GateFrame housing(depth: 0.35, iris: true) {
+      Position: {0, 0, 0}
     }
   }
 

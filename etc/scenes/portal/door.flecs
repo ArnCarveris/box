@@ -14,6 +14,11 @@
 // status_lamp a lamp over the door shows the state: red unloaded or failed, amber loading or
 // unloading, green loaded.
 //
+// With style "Iris" the door is a round one (PortalIris below): blades that swing out of the
+// opening on their pivots, geared to a drive ring that turns round it. It fills the circle within
+// the opening, on the side the normal points away from, and needs a housing round the opening that
+// its open blades go into. slide, lift and thickness mean nothing to it.
+//
 //   p_entry {
 //     Position: {0, 1.4, 0}
 //     VisPortal: {kind: Door, size: {2.2, 2.8}, normal: {0, 0, 1}}
@@ -29,6 +34,183 @@ using box.view
 using box.portal
 using box.material
 using box.streaming
+
+// The iris of a round door, in radii of its opening: IRIS_BLADES blades, each cut by a circle
+// (IRIS_CUT) that passes through the center while shut and is concentric with the opening while
+// open. A blade turns by IRIS_SWING on its pivot, IRIS_PIVOT from the center, and lies between
+// IRIS_CUT and 1.55 radii when it is open. The blades lie in two layers, even and odd, so a blade
+// passes its neighbours; they are of an even number for that.
+export const IRIS_BLADES: i32 = 10
+export const IRIS_STEP: f32 = 2 * math.PI / IRIS_BLADES
+export const IRIS_CUT: f32 = 1.018
+export const IRIS_PIVOT: f32 = 1.273
+export const IRIS_SWING: f32 = 2 * math.asin(IRIS_CUT / 2 / IRIS_PIVOT)
+export const IRIS_LAP: f32 = 0.027       // Overlap of a blade over its neighbour
+export const IRIS_RIM: f32 = 1.055       // Reach of a shut blade, behind the edge of the opening
+
+// The teeth of a pinion and of the drive ring, whose share of the pivot's distance is their radius.
+// Those of the ring are a multiple of the blades, so every pinion meets it alike
+export const IRIS_PINION_TEETH: i32 = 12
+export const IRIS_RING_TEETH: i32 = 70
+export const IRIS_TEETH: i32 = IRIS_PINION_TEETH + IRIS_RING_TEETH
+export const IRIS_PINION: f32 = IRIS_PIVOT * IRIS_PINION_TEETH / IRIS_TEETH
+export const IRIS_RING: f32 = IRIS_PIVOT - IRIS_PINION
+export const IRIS_DRIVE: f32 = IRIS_SWING * IRIS_PINION_TEETH / IRIS_RING_TEETH
+
+// The pivot of blade 0, which stands at the angle of the cut's center while shut
+export const IRIS_PIVOT_ANGLE: f32 = math.acos(IRIS_CUT / 2 / IRIS_PIVOT)
+
+fn iris_point(center: box.types.vec2, radius: f32, angle: f32) -> box.types.vec2 {
+  const p: box.types.vec2 = {
+    center.x + radius * math.cos(angle), center.y + radius * math.sin(angle)
+  }
+  p
+}
+
+// Points along an arc, without its end, where the next one starts
+fn iris_arc(center: box.types.vec2, radius: f32, from: f32, to: f32) -> box.types.vec2[] {
+  [0..16].map((i) -> { iris_point(center, radius, from + (to - from) * i / 16) })
+}
+
+fn iris_line(p: box.types.vec2) -> PathSegment2D {
+  const segment: PathSegment2D = {kind: Line, end: p}
+  segment
+}
+
+// A closed outline through points
+fn iris_outline(points: box.types.vec2[]) -> Path2D {
+  const path: Path2D = {
+    start: points[0],
+    closed: true,
+    segments: (points[1..points.count()] + [points[0]]).map((p) -> { iris_line(p) })
+  }
+  path
+}
+
+fn iris_circle(radius: f32) -> Path2D {
+  iris_outline([0..64].map((i) -> { iris_point({0, 0}, radius, i * math.PI / 32) }))
+}
+
+// The outline of blade 0 about its pivot while shut: out along its own cut, round the rim and back
+// along the cut of the next blade, IRIS_LAP over it
+fn iris_blade(radius: f32) -> Path2D {
+  const a: f32 = IRIS_CUT * radius
+  const b: f32 = a + IRIS_LAP * radius
+  const rim: f32 = IRIS_RIM * radius
+  const px: f32 = IRIS_PIVOT * radius * math.cos(IRIS_PIVOT_ANGLE)
+  const py: f32 = IRIS_PIVOT * radius * math.sin(IRIS_PIVOT_ANGLE)
+  const next_x: f32 = a * math.cos(IRIS_STEP)
+  const next_y: f32 = a * math.sin(IRIS_STEP)
+
+  // Where the two cuts meet, just past the center of the opening
+  const apart: f32 = 2 * a * math.sin(IRIS_STEP / 2)
+  const past: f32 = math.acos((a * a + apart * apart - b * b) / (2 * a * apart))
+  const tip: f32 = (math.PI + IRIS_STEP) / 2 + past
+  const tip_x: f32 = a + a * math.cos(tip)
+  const tip_y: f32 = a * math.sin(tip)
+
+  // Angles from the center of the opening at which the two cuts reach the rim
+  const own: f32 = math.acos(rim / (2 * a))
+  const next: f32 = IRIS_STEP + math.acos((a * a + rim * rim - b * b) / (2 * a * rim))
+
+  const cut = iris_arc({a - px, -py}, a, tip,
+    math.atan2(rim * math.sin(own), rim * math.cos(own) - a))
+  const edge = iris_arc({-px, -py}, rim, own, next)
+  const back = iris_arc({next_x - px, next_y - py}, b,
+    math.atan2(rim * math.sin(next) - next_y, rim * math.cos(next) - next_x),
+    2 * math.PI + math.atan2(tip_y - next_y, tip_x - next_x))
+  iris_outline(cut + edge + back)
+}
+
+// A corner of a gear, four to a tooth: up its near flank, over its top and down the far one
+fn iris_tooth(teeth: i32, radius: f32, i: i32) -> box.types.vec2 {
+  const corner: i32 = i % 4
+  const top = corner == 1 || corner == 2
+  const pitch: f32 = 2 * math.PI / teeth
+  const side: f32 = (corner < 2 ? -1 : 1) * (top ? 0.14 : 0.36)
+  const height: f32 = (top ? 0.4 : -0.4) * radius * pitch
+  iris_point({0, 0}, radius + height, ((i - corner) / 4 + side) * pitch)
+}
+
+// The outline of a gear about its center, a tooth on +x
+fn iris_gear(teeth: i32, radius: f32) -> Path2D {
+  iris_outline([0..teeth * 4].map((i) -> { iris_tooth(teeth, radius, i) }))
+}
+
+// The blades, their pinions and the drive ring of a round door, its plane the plane of the frame.
+// The blades lie just before the plane (z < 0), the pinions and the ring at gears, on the face of
+// the housing. PortalDoor turns blade_<i> and drive.
+template PortalIris {
+  prop radius: f32 = 1                // Radius of the opening
+  prop gears: f32 = -0.12             // z of the pinions and the drive ring
+  prop material: entity = 0           // Material prefab of the blades, 0 for the default
+  prop gear_material: entity = 0      // Material prefab of the pinions and the ring
+
+  outlines {
+    blade { Path2D: iris_blade(radius) }
+    pinion { Path2D: iris_gear(IRIS_PINION_TEETH, IRIS_PINION * radius) }
+    ring { Path2D: iris_gear(IRIS_RING_TEETH, IRIS_RING * radius) }
+    bore { Path2D: iris_circle(1.005 * radius) }
+    blade_profile { Profile2D: {outer: blade} }
+    pinion_profile { Profile2D: {outer: pinion} }
+    ring_profile { Profile2D: {outer: ring, holes: [bore]} }
+  }
+
+  for i in 0..IRIS_BLADES {
+    const at: f32 = IRIS_PIVOT_ANGLE + i * IRIS_STEP
+    const layer: f32 = i % 2 == 0 ? -0.065 : -0.04
+
+    "blade_{i}" {
+      Position: {IRIS_PIVOT * radius * math.cos(at), IRIS_PIVOT * radius * math.sin(at), 0}
+      Rotation: {0, 0, i * IRIS_STEP}
+
+      leaf {
+        Position: {0, 0, layer}; Rotation: {-math.PI / 2, 0, 0}
+        ProfileExtrusion: {
+          profile: outlines.blade_profile, depth: 0.02, cap_start: true, cap_end: true
+        }
+        Bevel: {radius: 0.008}
+
+        if material != 0 {
+          (IsA, material)
+        }
+      }
+
+      // A gap between two of its teeth faces the center, where the ring has a tooth
+      pinion {
+        Position: {0, 0, gears}
+        Rotation: {0, 0, IRIS_PIVOT_ANGLE + math.PI + math.PI / IRIS_PINION_TEETH}
+
+        wheel {
+          Position: {0, 0, 0}; Rotation: {-math.PI / 2, 0, 0}
+          ProfileExtrusion: {
+            profile: outlines.pinion_profile, depth: 0.03, cap_start: true, cap_end: true
+          }
+
+          if gear_material != 0 {
+            (IsA, gear_material)
+          }
+        }
+      }
+    }
+  }
+
+  drive {
+    Position: {0, 0, gears}
+    Rotation: {0, 0, IRIS_PIVOT_ANGLE}
+
+    wheel {
+      Position: {0, 0, 0}; Rotation: {-math.PI / 2, 0, 0}
+      ProfileExtrusion: {
+        profile: outlines.ring_profile, depth: 0.03, cap_start: true, cap_end: true
+      }
+
+      if gear_material != 0 {
+        (IsA, gear_material)
+      }
+    }
+  }
+}
 
 // The raised frame, the wheel and the dogs of one face of a ship door, in the space of its panel
 template PortalDoorShipFace {
@@ -62,8 +244,9 @@ template PortalDoorShipFace {
 }
 
 template PortalDoor {
-  prop style: string = "Plain"         // "Plain", a bare panel, or "Ship", a watertight panel
-                                      // with a raised frame, a wheel and dogs on both faces
+  prop style: string = "Plain"         // "Plain", a bare panel, "Ship", a watertight panel with
+                                      // a raised frame, a wheel and dogs on both faces, or
+                                      // "Iris", the turning blades of a round door
   prop slide: PortalSlide = Side      // Where the panel slides to, along the plane
   prop open: bool = false             // The door is asked to be open
   prop auto_open: bool = false        // It opens for actors (PortalActor) that come near
@@ -72,6 +255,7 @@ template PortalDoor {
   prop speed: f32 = 1.2               // Openings per second
   prop thickness: f32 = 0.06          // Thickness of the panel
   prop material: entity = 0           // Material prefab of the panel, 0 for the default
+  prop gear_material: entity = 0      // Material prefab of the gears of an iris
   prop status_lamp: bool = false      // A lamp over the door shows the portal's StreamingStatus
 
   const portal = this[VisPortal]
@@ -96,6 +280,7 @@ template PortalDoor {
     Down: -1
   }
   const ship: f32 = style == "Ship" ? 1 : 0
+  const iris = style == "Iris"
   const travel: f32 = (sideways * width + (1 - sideways) * height) * 0.97
   const axis = sideways > 0 ? "x" : "y"
 
@@ -111,38 +296,67 @@ template PortalDoor {
       }}
     }
 
-    sliding {
-      Track: {component: Position, member: axis, target: "frame.panel", curve: {
-        kind: CurveBezier, keys: [{0, 0, 0, 0}, {duration, toward * travel, 0, 0}]
-      }}
-    }
+    if iris {
+      for i in 0..IRIS_BLADES {
+        "blade_{i}" {
+          Track: {component: Rotation, member: "z", target: "frame.iris.blade_{i}", curve: {
+            kind: CurveBezier, keys: [
+              {0, i * IRIS_STEP, 0, 0}, {duration, i * IRIS_STEP - IRIS_SWING, 0, 0}
+            ]
+          }}
+        }
+      }
 
-    lifting {
-      Track: {component: Position, member: "z", target: "frame.panel", curve: {
-        keys: [{0, 0}, {duration / 4, lift}]
-      }}
+      drive {
+        Track: {component: Rotation, member: "z", target: "frame.iris.drive", curve: {
+          kind: CurveBezier, keys: [
+            {0, IRIS_PIVOT_ANGLE, 0, 0}, {duration, IRIS_PIVOT_ANGLE + IRIS_DRIVE, 0, 0}
+          ]
+        }}
+      }
+    } else {
+      sliding {
+        Track: {component: Position, member: axis, target: "frame.panel", curve: {
+          kind: CurveBezier, keys: [{0, 0, 0, 0}, {duration, toward * travel, 0, 0}]
+        }}
+      }
+
+      lifting {
+        Track: {component: Position, member: "z", target: "frame.panel", curve: {
+          keys: [{0, 0}, {duration / 4, lift}]
+        }}
+      }
     }
   }
 
   frame {
     Rotation: {pitch, yaw, 0}
 
-    panel {
-      Position: {0, 0, 0}
-      texture.Frame
-      Box: {width, height, thickness}
-
-      if material != 0 {
-        (IsA, material)
+    if iris {
+      PortalIris iris(
+        radius: math.min(width, height) / 2, material: material, gear_material: gear_material
+      ) {
+        // Turned so that the top is midway between two pinions
+        Position: {0, 0, 0}; Rotation: {0, 0, (math.PI - IRIS_STEP) / 2 - IRIS_PIVOT_ANGLE}
       }
+    } else {
+      panel {
+        Position: {0, 0, 0}
+        texture.Frame
+        Box: {width, height, thickness}
 
-      if ship > 0 {
-        PortalDoorShipFace front(width: width, height: height, material: material, face: 1) {
-          Position: {0, 0, 0}
+        if material != 0 {
+          (IsA, material)
         }
 
-        PortalDoorShipFace back(width: width, height: height, material: material, face: -1) {
-          Position: {0, 0, 0}
+        if ship > 0 {
+          PortalDoorShipFace front(width: width, height: height, material: material, face: 1) {
+            Position: {0, 0, 0}
+          }
+
+          PortalDoorShipFace back(width: width, height: height, material: material, face: -1) {
+            Position: {0, 0, 0}
+          }
         }
       }
     }
@@ -171,8 +385,9 @@ template PortalDoor {
 
   if status_lamp {
     frame {
+      // Over an iris it stands on the face of the housing, clear of the pinions
       lamp {
-        Position: {0, height / 2 + 0.12, 0}
+        Position: {0, iris ? 0.75 * height : height / 2 + 0.12, iris ? -0.12 : 0}
         Box: {0.4, 0.1, 0.1}
         Rgb: {lamp_r, lamp_g, lamp_b}
         Emissive: {strength: 1, color: {lamp_r, lamp_g, lamp_b}}

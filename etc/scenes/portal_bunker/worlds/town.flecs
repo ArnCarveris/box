@@ -14,7 +14,7 @@ using box.streaming
 //
 // Positions are in the sector's own frame: its floor 1 m under the island's sea level, the
 // meadow's top at y 0.94 and the town's streets at y 1.04. The warp end stands south of the town
-// on the meadow, before a stone that hides its back, 1.15 over the meadow as the gate over the
+// on the meadow, in a frame closed at its back, 1.15 over the meadow as the gate over the
 // corridor's floor. It is dormant (docs/portal.md "Warps") until the gate links to it; a walker
 // comes out facing the town, to the north.
 template TownWorld {
@@ -43,16 +43,7 @@ template TownWorld {
     }
   }
 
-  // Its lower arc stands just over the meadow: out of the spatial index, it blocks no walker
-  warp_ring {
-    Position: {0, 2.09, 24}; Rotation: {1.5708, 0, 0}; Torus: {radius: 1.17, tube: 0.07}
-    Rgb: {96, 98, 104}
-    box.spatial.Ignore
-  }
-
-  warp_stone {
-    Position: {0, 2.04, 24.75}
-    Box: {3.2, 2.6, 0.5}
-    Rgb: {128, 122, 112}
+  GateFrame warp_frame(cap: true) {
+    Position: {0, 2.09, 24}
   }
 }

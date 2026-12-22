@@ -1,0 +1,66 @@
+using flecs.script
+using box.transform
+using box.geometry
+using box.material
+
+// The frame of an end of the bunker's gate, closed from its face to what stands behind the end: a
+// body with a round bore, a face before it and six chevrons on the face, none at the top. The
+// gate's screen disc stands in the bore. The plane of the frame is that of the warp's opening, and
+// its -z the side a walker comes from: turn it by pi about y for an end whose normal is -z.
+//
+// With iris the face stands off the body and a rim closes the gap between them, which the open
+// blades of an iris door go into (style "Iris" of PortalDoor, portal/door.flecs). They need an
+// outer radius of 1.74. With cap a disc closes the back, for an end that stands free.
+//
+//   GateFrame frame(depth: 0.35, iris: true) { Position: {4, 1.15, 21.55} }
+template GateFrame {
+  prop radius: f32 = 1.1                    // Radius of the bore, that of the screen disc
+  prop outer: f32 = 1.74
+  prop depth: f32 = 0.5                     // From the opening back to the wall
+  prop iris: bool = false
+  prop cap: bool = false
+  prop material: entity = BunkerMat_bezel   // Of the body, the rim and the cap
+  prop face_material: entity = BunkerMat_steel
+
+  const front: f32 = -0.025                 // Front of the body
+  const gap: f32 = iris ? 0.055 : 0
+  const width: f32 = outer - radius
+  const plate: f32 = 0.03                   // Thickness of the face and the rim
+
+  body : material {
+    Position: {0, 0, (depth + front) / 2}; Rotation: {1.5708, 0, 0}
+    Tube: {segments: 64, smooth: true, length: depth - front, radius: outer, thickness: width}
+  }
+
+  if iris {
+    rim : material {
+      Position: {0, 0, front - gap / 2}; Rotation: {1.5708, 0, 0}
+      Tube: {segments: 64, smooth: true, length: gap, radius: outer, thickness: plate}
+    }
+  }
+
+  face : face_material {
+    Position: {0, 0, front - gap - plate / 2}; Rotation: {1.5708, 0, 0}
+    Tube: {segments: 64, smooth: true, length: plate, radius: outer, thickness: width}
+  }
+
+  if cap {
+    back : material {
+      Position: {0, 0, depth + 0.05}; Rotation: {1.5708, 0, 0}
+      Cylinder: {segments: 64, smooth: true, length: 0.1, radius: outer}
+    }
+  }
+
+  for i in 0..6 {
+    const a: f32 = (i < 3 ? i - 3 : i - 2) * 0.6283
+    const r: f32 = radius + 0.65 * width
+
+    "chevron_{i}" {
+      Position: {r * math.sin(a), r * math.cos(a), front - gap - plate - 0.02}
+      Rotation: {0, 0, -a}
+      Box: {0.25 * width, 0.47 * width, 0.08}
+      Rgb: {255, 120, 30}
+      Emissive: {strength: 1, color: {255, 120, 30}}
+    }
+  }
+}

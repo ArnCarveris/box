@@ -80,17 +80,11 @@ template CosmosWorld {
     CosmosRail rail_port(length: 9.8) { Position: {-7.9, 0, 0}; Rotation: {0, 1.5707963, 0} }
     CosmosRail rail_starboard(length: 9.8) { Position: {7.9, 0, 0}; Rotation: {0, 1.5707963, 0} }
 
-    // Hides the back of the warp's screen
-    back : assets.DarkArmor {
-      Position: {0, 1.5, 3.9}; Rotation: {1.5707963, 0, 0}
-      Cylinder: {radius: 1.45, length: 0.3, segments: 32}
-    }
-
-    // Its lower arc stands just over the deck: out of the spatial index, it blocks no walker
-    ring : assets.Titanium {
-      Position: {0, 1.15, 3}; Rotation: {1.5707963, 0, 0}
-      Torus: {radius: 1.25, tube: 0.12}
-      box.spatial.Ignore
+    // The frame of the warp below
+    GateFrame warp_frame(
+      cap: true, material: assets.DarkArmor, face_material: assets.Titanium
+    ) {
+      Position: {0, 1.15, 3}
     }
   }
 

@@ -1,3 +1,4 @@
+using flecs.script
 using box.transform
 using box.view
 using box.portal
@@ -15,7 +16,7 @@ using box.streaming
 //
 // The warp end of a bay names its own interior as its back: it is dormant (docs/portal.md
 // "Warps") until the gate links to it, and leads back to the gate once it does. Its opening is a
-// square that a disc screen of its own fills (warp_screen, kept by portal/feed.c), in a ring.
+// square that a disc screen of its own fills (warp_screen, kept by portal/feed.c), in a bulkhead.
 //
 // The container's door (ShipContainer door) is one PortalDoor from the dialed bay into the hold:
 // the gate's dial sets its front to the bay it dials (portal/gate_screen.flecs), so the bays
@@ -94,7 +95,7 @@ template ShipBayInterior : ConstructionPart {
 
   // The warp end, dormant until the gate dials it: a square opening, as wide as the bay, that its
   // disc screen fills 0.2 behind the opening (out of an eye's near distance as it crosses), in a
-  // ring. The same size and height over the floor as the gate's
+  // bulkhead. The same size and height over the floor as the gate's
   warp {
     Position: {0, 1.25, -2.4}
     VisPortal: {kind: Door, size: {2.2, 2.2}, normal: {0, 0, -1}, front: this, back: this}
@@ -108,10 +109,34 @@ template ShipBayInterior : ConstructionPart {
     }
   }
 
-  // Its lower arc stands just over the floor: out of the spatial index, it blocks no walker
-  warp_ring : BunkerMat_frame {
-    Position: {0, 1.25, -2.4}; Rotation: {1.5708, 0, 0}; Torus: {radius: 1.17, tube: 0.07}
+  // The bay is too narrow for the round frame of the other ends (kit/gate_frame): a bulkhead with
+  // a round bore fills it from the opening to the wall behind, a chevron in each corner. Out of the
+  // spatial index, its lower corners catch no walker; the walls keep an eye within the bore
+  bulkhead_outline {
+    Path2D: iris_outline([{-1.12, -1.16}, {1.12, -1.16}, {1.12, 1.26}, {-1.12, 1.26}])
+  }
+  bulkhead_bore { Path2D: iris_circle(1.1) }
+  bulkhead_profile { Profile2D: {outer: bulkhead_outline, holes: [bulkhead_bore]} }
+
+  bulkhead : BunkerMat_steel {
+    Position: {0, 1.25, -2.6225}; Rotation: {-1.5708, 0, 0}
+    ProfileExtrusion: {
+      profile: bulkhead_profile, depth: 0.555, cap_start: true, cap_end: true, smooth: true
+    }
     box.spatial.Ignore
+  }
+
+  for i in 0..4 {
+    const a: f32 = 0.7854 + i * 1.5708
+
+    "chevron_{i}" {
+      Position: {1.3 * math.sin(a), 1.25 + 1.3 * math.cos(a), -2.325}
+      Rotation: {0, 0, -a}
+      Box: {0.12, 0.22, 0.08}
+      Rgb: {255, 120, 30}
+      Emissive: {strength: 1, color: {255, 120, 30}}
+      box.spatial.Ignore
+    }
   }
 }
 

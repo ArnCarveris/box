@@ -162,17 +162,17 @@ template CargoShipBridge {
   wheelhouse {
     helm : BunkerModel_helm { Position: {0, 0, 5.45} }
 
-    // The hatch control screen on the after wall, starboard of the door to the chart room
+    // The hatch control screen on the port wall, between the window and the door to the wing
     CargoShipHatchPanel hatches {
-      Position: {-1.8, 1.55, 1.3}
+      Position: {-4.2, 1.55, 3.78}; Rotation: {0, 1.5707963, 0}
     }
 
-    // A warp end of the bunker's gate (bunker/bunker.flecs) on the after wall, between the hatch
-    // panel and the lift's door, as the container's bays have (freighter/container.flecs):
+    // A warp end of the bunker's gate (bunker/bunker.flecs) on the after wall, between the doors
+    // to the chart room and to the lift, as the container's bays have (freighter/container.flecs):
     // dormant until the gate dials it, a square opening that its disc screen fills 0.2 behind
-    // it, in a ring, 1.15 over the floor as the gate. A walker comes out facing the helm
+    // it, in a frame, 1.15 over the floor as the gate. A walker comes out facing the helm
     warp {
-      Position: {-0.05, 1.15, 1.7}
+      Position: {-0.57, 1.15, 1.7}
       VisPortal: {
         kind: Door, size: {2.2, 2.2}, normal: {0, 0, -1}, front: wheelhouse, back: wheelhouse
       }
@@ -186,10 +186,9 @@ template CargoShipBridge {
       }
     }
 
-    // Its lower arc stands just over the floor: out of the spatial index, it blocks no walker
-    warp_ring : BunkerMat_frame {
-      Position: {-0.05, 1.15, 1.7}; Rotation: {1.5708, 0, 0}; Torus: {radius: 1.17, tube: 0.07}
-      box.spatial.Ignore
+    // It just fits between the frames of the two doors
+    GateFrame warp_frame(depth: 0.4) {
+      Position: {-0.57, 1.15, 1.7}; Rotation: {0, 3.14159265, 0}
     }
 
     // Screens on the sloping face of the consoles: navigation (portal/navigation_screen.flecs)
