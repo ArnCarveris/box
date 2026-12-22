@@ -301,6 +301,20 @@ void box_mesh_cache_unhold(
 uint64_t box_mesh_cache_releases(
     const box_mesh_cache_t *cache);
 
+/** Move the baked meshes of a cache of another world that this cache does not have into it, so
+ * that shapes of the same key find them instead of baking them again. The other cache keeps its
+ * entries, without their meshes: nothing may draw or measure them any more.
+ *
+ * @param cache The cache
+ * @param from The cache of the other world, whose shapes are registered in this one too
+ * @param handles Vector of uint32_t the moved handles are appended to; the caller releases each
+ * @return Number of meshes moved
+ */
+int32_t box_mesh_cache_adopt(
+    box_mesh_cache_t *cache,
+    box_mesh_cache_t *from,
+    ecs_vec_t *handles);
+
 /** Get the number of references to a mesh that are not holds: the shapes that use it.
  *
  * @param cache The cache

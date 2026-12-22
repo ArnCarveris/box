@@ -13,6 +13,7 @@
 #include <box.h>
 #include "../jobs/jobs.h"
 #include "../app/watch.h"
+#include "worker.h"
 
 /** Seconds content is unwanted before it unloads, when unload_after is 0 */
 #define BOX_STREAMING_UNLOAD_AFTER (10.0f)
@@ -55,6 +56,8 @@ typedef struct box_streaming_t {
     ecs_vec_t sources;      /**< ecs_entity_t, entities with a StreamingSource this frame */
     ecs_vec_t users;        /**< box_streaming_user_t */
     ecs_map_t wanted;       /**< Entities wanted this frame */
+    box_streaming_worker_t *worker; /**< Prototype: builds files in a world of its own, or NULL */
+    bool worker_asked;      /**< The worker was created if it is on */
 } box_streaming_t;
 
 /** Singleton that points at the state of the streaming system */
@@ -218,44 +221,46 @@ static size_t box_streaming_script_head(
     return result;
 }
 
-/** Evaluate a script into a prefab named source under an entity.
+/** Evaluate a script under a new entity.
  *
  * flecs evaluates a script at the root, and a scope statement takes a name, not a path: the
- * statements after the head go into a prefab at the root, which then moves under the entity.
+ * statements after the head go into an entity at the root, which then moves under the parent.
  * Line numbers stay those of the file.
  *
  * @param world The world
- * @param e The entity
+ * @param parent Parent the entity moves under, 0 to leave it at the root
  * @param name Name of the script, for errors
  * @param text The script
- * @return The prefab, 0 when the script has errors
+ * @param prefab Whether the entity is a prefab
+ * @return The entity, 0 when the script has errors
  */
-static ecs_entity_t box_streaming_script_run(
+ecs_entity_t box_streaming_script_run(
     ecs_world_t *world,
-    ecs_entity_t e,
+    ecs_entity_t parent,
     const char *name,
-    const char *text)
+    const char *text,
+    bool prefab)
 {
     size_t head = box_streaming_script_head(text);
-    ecs_entity_t prefab = ecs_new_w_id(world, EcsPrefab);
-    char *scope = flecs_asprintf("box_streaming_source_%u", (uint32_t)prefab);
+    ecs_entity_t result = prefab ? ecs_new_w_id(world, EcsPrefab) : ecs_new(world);
+    char *scope = flecs_asprintf("box_streaming_source_%u", (uint32_t)result);
     char *scoped = flecs_asprintf("%.*s%s { %s\n}\n", (int)head, text, scope, text + head);
 
-    ecs_set_name(world, prefab, scope);
+    ecs_set_name(world, result, scope);
 
     if (ecs_script_run(world, name, scoped, NULL)) {
-        ecs_delete(world, prefab);
-        prefab = 0;
-    } else {
-        ecs_set_name(world, prefab, NULL);
-        ecs_add_pair(world, prefab, EcsChildOf, e);
-        ecs_set_name(world, prefab, "source");
+        ecs_delete(world, result);
+        result = 0;
+    } else if (parent) {
+        ecs_set_name(world, result, NULL);
+        ecs_add_pair(world, result, EcsChildOf, parent);
+        ecs_set_name(world, result, "source");
     }
 
     ecs_os_free(scoped);
     ecs_os_free(scope);
 
-    return prefab;
+    return result;
 }
 
 /** Evaluate a file that was read into a prefab named source under the entity, when the entity
@@ -279,7 +284,8 @@ static void box_streaming_read_complete(
         ecs_err("cannot read the streamed file '%s'", read->path);
         box_streaming_fail(world, e, &s);
     } else if (waits) {
-        ecs_entity_t prefab = box_streaming_script_run(world, e, read->path, read->text);
+        ecs_entity_t prefab = box_streaming_script_run(world, e, read->path,
+            read->text, true);
 
         if (!prefab) {
             box_streaming_fail(world, e, &s);
@@ -346,12 +352,14 @@ static bool box_streaming_read(
  * source names no prefab that is alive and no file.
  *
  * @param world The world
+ * @param streaming The streaming system
  * @param e The entity
  * @param source Its source
  * @param s Its stream
  */
 static void box_streaming_load(
     ecs_world_t *world,
+    const box_streaming_t *streaming,
     ecs_entity_t e,
     const StreamingSource *source,
     StreamingStream *s)
@@ -373,7 +381,9 @@ static void box_streaming_load(
         box_streaming_status(world, e, StreamingStateLoading, 0);
     }
 
-    if (file && !box_streaming_read(world, e, source->file)) {
+    if (file && !box_streaming_worker_load(world, streaming->worker, source->file, s->content) &&
+        !box_streaming_read(world, e, source->file))
+    {
         box_streaming_fail(world, e, s);
     }
 }
@@ -439,6 +449,36 @@ static void box_streaming_instantiate(
     }
 }
 
+/** Follow loading content the worker world builds, and make it Loaded once all of it is copied and
+ * its assets loaded.
+ *
+ * @param world The world
+ * @param worker The worker
+ * @param e The entity
+ * @param s Its stream
+ */
+static void box_streaming_worker_follow(
+    ecs_world_t *world,
+    box_streaming_worker_t *worker,
+    ecs_entity_t e,
+    StreamingStream *s)
+{
+    bool failed;
+    float progress = box_streaming_worker_progress(worker, &failed);
+
+    s->settle += progress >= 1.0f;
+
+    if (failed) {
+        box_streaming_worker_done(worker);
+        box_streaming_fail(world, e, s);
+    } else if (s->settle > BOX_STREAMING_SETTLE && !box_jobs_under(world, s->content)) {
+        box_streaming_worker_done(worker);
+        box_streaming_status(world, e, StreamingStateLoaded, 1.0f);
+    } else {
+        box_streaming_status(world, e, StreamingStateLoading, glm_min(progress, 0.99f));
+    }
+}
+
 /** Move the stream of an entity a frame on: load, unload or create more of its content. It works
  * on copies of StreamingSource and StreamingStream, as creating the content moves what ecs_get
  * points at.
@@ -493,7 +533,11 @@ static void box_streaming_step(
     {
         box_streaming_status(world, e, StreamingStateUnloading, progress);
     } else if (state == StreamingStateUnloaded && wanted) {
-        box_streaming_load(world, e, source, s);
+        box_streaming_load(world, streaming, e, source, s);
+    } else if (state == StreamingStateLoading &&
+        box_streaming_worker_has(streaming->worker, s->content))
+    {
+        box_streaming_worker_follow(world, streaming->worker, e, s);
     } else if (state == StreamingStateLoading) {
         box_streaming_instantiate(world, e, source, s);
     }
@@ -551,7 +595,13 @@ static void BoxStreamingStreams(
         }
     }
 
+    if (!streaming->worker_asked) {
+        streaming->worker_asked = true;
+        streaming->worker = box_streaming_worker_new(world);
+    }
+
     box_streaming_users(world, streaming, false);
+    box_streaming_worker_step(world, streaming->worker);
     count = ecs_vec_count(&streaming->sources);
 
     for (i = 0; i < count; i ++) {
@@ -613,6 +663,7 @@ static void box_streaming_free(
     ecs_vec_fini_t(NULL, &streaming->sources, ecs_entity_t);
     ecs_vec_fini_t(NULL, &streaming->users, box_streaming_user_t);
     ecs_map_fini(&streaming->wanted);
+    box_streaming_worker_free(streaming->worker);
     ecs_os_free(streaming);
 }
 

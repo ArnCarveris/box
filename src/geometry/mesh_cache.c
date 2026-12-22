@@ -500,6 +500,65 @@ uint64_t box_mesh_cache_releases(
     return cache ? cache->releases : 0;
 }
 
+int32_t box_mesh_cache_adopt(
+    box_mesh_cache_t *cache,
+    box_mesh_cache_t *from,
+    ecs_vec_t *handles)
+{
+    int32_t i, result = 0;
+    for (i = 0; i < ecs_vec_count(&from->entries); i ++) {
+        box_mesh_entry_t *src = ecs_vec_get_t(&from->entries, box_mesh_entry_t, i);
+        const box_shape_t *shape = src->shape && src->baked
+            ? box_mesh_cache_shape(cache, src->shape->desc.component) : NULL;
+        uint64_t hash = shape ? box_mesh_cache_hash(shape, src->key, src->key_size) : 0;
+        uint32_t handle;
+        ecs_map_val_t *head;
+        box_mesh_entry_t *entry;
+        if (!shape || box_mesh_cache_find(cache, shape, src->key, src->key_size, hash)) {
+            continue;
+        }
+
+        if (ecs_vec_count(&cache->free_list)) {
+            handle = *ecs_vec_last_t(&cache->free_list, uint32_t);
+            ecs_vec_remove_last(&cache->free_list);
+        } else {
+            *ecs_vec_append_t(NULL, &cache->entries, box_mesh_entry_t) = (box_mesh_entry_t){0};
+            handle = (uint32_t)ecs_vec_count(&cache->entries);
+        }
+
+        head = ecs_map_get(&cache->lookup, hash);
+        entry = box_mesh_cache_entry(cache, handle);
+        *entry = (box_mesh_entry_t){
+            .mesh = src->mesh,
+            .shape = shape,
+            .key = ecs_os_memdup(src->key, src->key_size),
+            .key_size = src->key_size,
+            .hash = hash,
+            .generation = entry->generation + 1,
+            .refs = 1,
+            .next = head ? (uint32_t)*head : 0,
+            .params = src->params,
+            .param_count = src->param_count,
+            .baked = true,
+            .check = src->check
+        };
+        src->mesh = (box_mesh_t){0};
+        src->params = NULL;
+        src->param_count = 0;
+        if (head) {
+            *head = handle;
+        } else {
+            ecs_map_insert(&cache->lookup, hash, handle);
+        }
+
+        *ecs_vec_append_t(NULL, handles, uint32_t) = handle;
+        cache->alive ++;
+        result ++;
+    }
+
+    return result;
+}
+
 int32_t box_mesh_cache_users(
     const box_mesh_cache_t *cache,
     uint32_t handle)
