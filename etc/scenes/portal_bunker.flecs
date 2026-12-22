@@ -15,8 +15,9 @@
 // The round gate on the corridor's north wall warps to a bay of the freighter's yellow container
 // or to the cargo ship's wheelhouse, dialed on the screen beside it; only the dialed bay streams
 // in. The container's door opens from the dialed bay into the freighter's hold. The gate also
-// dials a town (portal_bunker/worlds/town): a world apart where the bunker stands, under its own
-// sky, that only the gate leads into.
+// dials two worlds apart where the bunker stands, which only the gate leads into: a town under the
+// island's sky (portal_bunker/worlds/town) and an orbital dock among the stars, with a sky and
+// lights of its own (portal_bunker/worlds/cosmos). CLOSE on the dialed row shuts the gate.
 include ui/widgets
 include portal/door
 include portal/power
@@ -54,6 +55,10 @@ include portal_bunker/bunker/bunker
 include portal_bunker/cargo_ship/cargo_ship
 include town/town
 include portal_bunker/worlds/town
+include spaceship/frigate
+include spaceship/dock
+include spaceship/dock_services
+include portal_bunker/worlds/cosmos
 include portal_bunker/sky
 include portal_bunker/views
 
@@ -96,7 +101,7 @@ freighter {
 // its warp end on the after wall. The room is made by the bridge's storey, so it is declared here
 cargo_ship { bridge { wheelhouse { warp {} } } }
 
-// The town world (portal_bunker/worlds/town), the gate's last destination: a world apart that
+// The town world (portal_bunker/worlds/town), a destination of the gate: a world apart that
 // shares its position with the bunker, 1 m under the sea level, which only the gate leads into
 TownWorld town_world {
   Position: {0, -1, 0}
@@ -104,9 +109,17 @@ TownWorld town_world {
 
 town_world { warp {} }
 
+// The cosmos world (portal_bunker/worlds/cosmos), the gate's last destination: a world apart too,
+// the spaceship scene's orbital dock
+CosmosWorld cosmos_world {
+  Position: {0, 0, 0}
+}
+
+cosmos_world { warp {} }
+
 // The bunker compound (portal_bunker/bunker), with the cargo ship and the marks of its route
 // (cargo_ship_route, portal_bunker/cargo_ship/voyage) that its harbour screen shows, the
-// destinations its gate dials (the bays, the cargo ship's wheelhouse and the town world) and the
+// destinations its gate dials (the bays, the cargo ship's wheelhouse and the worlds apart) and the
 // container's door out of the bays
 Bunker bunker(
   ship: cargo_ship,
@@ -117,19 +130,21 @@ Bunker bunker(
     freighter.ship_container.bay_barrels.interior.warp,
     freighter.ship_container.bay_archive.interior.warp,
     cargo_ship.bridge.wheelhouse.warp,
-    town_world.warp
+    town_world.warp,
+    cosmos_world.warp
   ],
   gate_sectors: [
     freighter.ship_container.bay_crates.interior,
     freighter.ship_container.bay_barrels.interior,
     freighter.ship_container.bay_archive.interior,
     cargo_ship.bridge.wheelhouse,
-    town_world
+    town_world,
+    cosmos_world
   ],
   gate_names: ["FREIGHTER · BAY 1 · CRATES", "FREIGHTER · BAY 2 · BARRELS",
-    "FREIGHTER · BAY 3 · ARCHIVE", "CARGO SHIP · WHEELHOUSE", "TOWN · SAKURA MACHI"],
+    "FREIGHTER · BAY 3 · ARCHIVE", "CARGO SHIP · WHEELHOUSE", "TOWN · SAKURA MACHI", "COSMOS · ORBITAL DOCK"],
   gate_doors: [freighter.ship_container.door, freighter.ship_container.door,
-    freighter.ship_container.door, 0, 0])
+    freighter.ship_container.door, 0, 0, 0])
 {
   Position: {0, 0, 0}
 }
@@ -146,6 +161,15 @@ shaders {
   opaque { box.material.MeshShader: {surfaces: true} }
   blended { box.material.MeshShader: {blend: AlphaBlend, fresnel: true} }
   water { box.material.MeshShader: {water: true, texture_scroll: true} }
+  // The cosmos world's hull and glass (spaceship/materials); a shape draws with the smallest shader
+  // that has what it needs, so nothing else uses these
+  hull {
+    box.material.MeshShader: {
+      alpha_cutout: true, triplanar: true, sheen: true, clear_coat: true, anisotropy: true,
+      surfaces: true
+    }
+  }
+  glass { box.material.MeshShader: {transmission: true} }
 }
 
 window {

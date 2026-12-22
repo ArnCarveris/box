@@ -529,6 +529,18 @@ void box_render_view_init(
     const View *view,
     ecs_entity_t scene);
 
+/** Light a view with a LightSettings: write its light settings, with their scene resolved, and
+ * the features they leave on.
+ *
+ * @param world The world
+ * @param v The view, whose scene is set
+ * @param lighting The settings
+ */
+void box_render_view_light(
+    const ecs_world_t *world,
+    box_render_view_t *v,
+    const LightSettings *lighting);
+
 /** Append a batch to a packet.
  *
  * @param p The packet

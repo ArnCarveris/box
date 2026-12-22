@@ -247,6 +247,10 @@ static void sync_prototype(
 
 /** Turn an entity and its children into prefabs, so that they can be instanced.
  *
+ * Their children are not instanced by flecs but by sync_prototype. Otherwise a part made by a
+ * script would be there twice, and the tables that flecs keeps for deep hierarchies would abort
+ * when the array is deleted together with its prototypes, as the content of a stream is.
+ *
  * @param ctx The layout context
  * @param e The prototype entity
  */
@@ -262,6 +266,7 @@ static void prepare_prototype(
 
         ecs_add_id(world, e, EcsPrefab);
         ecs_add_id(world, e, ArrayPrototype);
+        ecs_add_pair(world, e, EcsOnInstantiateChildren, EcsDontInherit);
     }
 
     int32_t base = ecs_vec_count(&ctx->children);
@@ -565,6 +570,7 @@ static void prototypes_release(
         if (!parent) {
             ecs_remove_id(world, e, EcsPrefab);
             ecs_remove_id(world, e, ArrayPrototype);
+            ecs_remove_pair(world, e, EcsOnInstantiateChildren, EcsDontInherit);
         }
     }
 

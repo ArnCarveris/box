@@ -22,7 +22,7 @@ else under it stays while the content is unloaded.
 | `file` | Or, when `prefab` is 0, a `.flecs` file whose top-level entities are the content |
 | `budget` | Entities created per frame, 0 for 64 |
 | `unload_after` | Seconds unwanted before it unloads, 0 for 10, negative for never |
-| `request` | `Auto` (default), `Load` (load and keep loaded), `Unload` (unload and keep unloaded) |
+| `request` | `Auto` (default), `Load` (load and keep loaded), `Unload` (unload and keep unloaded), `Release` (as `Auto`, but unload as soon as nothing wants it) |
 
 ## Status
 
@@ -46,6 +46,10 @@ The `box.streaming.Streams` system (PreUpdate) moves each entity with a source o
   `box.jobs` as anywhere else; entity creation is main thread only.
 - **Unload** with `Auto` after `unload_after` seconds unwanted, or on `request: Unload`:
   `Unloading` for a frame, then the content is deleted and the entity is `Unloaded`.
+- **Release** is for a user that is done with the content, such as a gate that closes: it unloads in
+  the first frame nothing wants it, loading or loaded, and never under something that does (an
+  actor in a sector, another opening that shows it). Once unloaded the request is `Auto` again, so a
+  later want loads it as before. Set it back to `Auto` to take it back.
 
 ## A file as the source
 

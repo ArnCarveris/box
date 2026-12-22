@@ -145,6 +145,7 @@ static int box_render_capture_camera(
         v->debug_pose_first = source->debug_pose_first;
         v->debug_pose_count = source->debug_pose_count;
         v->features = source->features;
+        v->light_settings = source->light_settings;
         v->scene_features = source->scene_features;
         v->portal_first = source->portal_first;
         v->portal_count = source->portal_count;

@@ -297,6 +297,33 @@ done:
     return;
 }
 
+/** Light a view as the sector its eye is in asks: the LightSettings of the sector, when it has
+ * them, replace View.lighting. Runs before the extracts of the lights, the environment and the
+ * atmosphere, which read the settings from the packet.
+ *
+ * @param world The world
+ * @param index The portal index
+ * @param sector Index of the sector of the eye, 0 for the outdoors
+ * @param v The view
+ */
+static void box_render_portals_light(
+    const ecs_world_t *world,
+    const box_portal_index_t *index,
+    int32_t sector,
+    box_render_view_t *v)
+{
+    ecs_entity_t e = sector > 0
+        ? ecs_vec_get_t(&index->sector->sectors, box_sector_t, sector)->entity
+        : 0;
+    const LightSettings *lighting = e && ecs_is_alive(world, e)
+        ? ecs_get(world, e, LightSettings)
+        : NULL;
+
+    if (lighting) {
+        box_render_view_light(world, v, lighting);
+    }
+}
+
 void box_render_portals(
     ecs_world_t *world,
     ecs_world_t *stage,
@@ -373,6 +400,8 @@ void box_render_portals(
                 box_portal_freeze(index, v->view, &camera, &vis);
             }
         }
+
+        box_render_portals_light(world, index, current, v);
 
         if (view->culling.enabled && view->culling.portals) {
             if (box_portal_block_pack(index, seen, p->origin, &p->portals,

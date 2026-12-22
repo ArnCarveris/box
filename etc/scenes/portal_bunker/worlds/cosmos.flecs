@@ -1,0 +1,111 @@
+using box.transform
+using box.view
+using box.portal
+using box.geometry
+using box.material
+using box.streaming
+using box.light
+
+// An orbital dock among the stars behind the bunker's gate (bunker/bunker.flecs): a world apart
+// (Sector.apart) as the town (worlds/town.flecs) is, at the same position as the island. Its frigate
+// and dock are the spaceship scene's (etc/scenes/spaceship), streamed from
+// worlds/cosmos_content.flecs, so they load only once dialed.
+//
+// It is in space, not under the island's sky: the LightSettings on its sector stand in for those of
+// the view while its eye is here, in the walker's view and in the feed of the gate alike. They leave
+// out the atmosphere (sky, clouds, sun disc, haze), draw the starfield instead, and take the lights
+// of cosmos_light, a Scene of its own, not the island's sun and moon. The PointLights of the dock's
+// lamps are in the island's scene, so they light nothing here; the lamps themselves glow.
+//
+// Positions are in the spaceship scene's frame, the frigate at the origin with its bow to +z. The
+// walker comes out on a deck off the bow, facing the ship. The deck is part of the shell, so it is
+// there before the dock is. Rails close it on all sides, higher than a walker jumps and steps
+// (1.3); one that flies over them and drops lands on the ground of its FirstPersonController (y -12)
+// and flies back.
+
+// A rail along x, its origin on the deck at its middle
+template CosmosRail {
+  prop length: f32 = 8
+  const posts: i32 = length / 2       // Spans between the posts
+
+  sill : assets.DockYellow { Position: {0, 0.15, 0}; Box: {length, 0.3, 0.16} }
+  middle : assets.Titanium { Position: {0, 0.8, 0}; Box: {length, 0.07, 0.07} }
+  top : assets.Titanium { Position: {0, 1.5, 0}; Box: {length, 0.09, 0.09} }
+
+  for i in 0..posts + 1 {
+    "post_{i}" : assets.Titanium {
+      Position: {(i / posts - 0.5) * length, 0.75, 0}
+      Box: {0.09, 1.5, 0.09}
+    }
+  }
+}
+
+// The lights of the cosmos, the spaceship scene's: a cold sun, a warm rim and a blue fill. The
+// ambient is the starfield's (environment)
+cosmos_light {
+  Scene: {}
+
+  sun { Rotation: {0.85, -2.5, 0}; DirectionalLight: {intensity: 4.2}; Rgb: {213, 231, 255} }
+  rim { Rotation: {0.35, 0.65, 0}; DirectionalLight: {intensity: 1.6}; Rgb: {255, 180, 113} }
+  fill { Rotation: {-0.5, 2.5, 0}; DirectionalLight: {intensity: 0.65}; Rgb: {86, 151, 215} }
+}
+
+cosmos_stars {
+  EnvironmentImage: {path: "etc/scenes/spaceship/assets/starfield.hdr"}
+  Environment: {resolution: 512}
+}
+
+template CosmosWorld {
+  Sector: {
+    shape: [{-150, -140}, {150, -140}, {150, 150}, {-150, 150}], height: 90, sun: 1, apart: true
+  }
+  LightSettings: {
+    enabled: true, depth_prepass: true, scene: cosmos_light,
+    environment: {source: cosmos_stars, intensity: 0.035, background: true}
+  }
+  StreamingSource: {file: "etc/scenes/portal_bunker/worlds/cosmos_content.flecs", unload_after: 10}
+
+  // The arrival deck, 16 x 10 m, its top at y 0 of its frame
+  deck {
+    Position: {0, 12, 118}
+
+    plate : assets.DarkArmor { Position: {0, -0.2, 0}; Box: {16, 0.4, 10} }
+    trim_fore : assets.RustRed { Position: {0, -0.5, -4.6}; Box: {16, 0.3, 0.6} }
+    trim_aft : assets.RustRed { Position: {0, -0.5, 4.6}; Box: {16, 0.3, 0.6} }
+    strip_port : assets.IceLight { Position: {-7.6, 0.02, 0}; Box: {0.12, 0.04, 9} }
+    strip_starboard : assets.IceLight { Position: {7.6, 0.02, 0}; Box: {0.12, 0.04, 9} }
+
+    CosmosRail rail_fore(length: 16) { Position: {0, 0, -4.9} }
+    CosmosRail rail_aft(length: 16) { Position: {0, 0, 4.9} }
+    CosmosRail rail_port(length: 9.8) { Position: {-7.9, 0, 0}; Rotation: {0, 1.5707963, 0} }
+    CosmosRail rail_starboard(length: 9.8) { Position: {7.9, 0, 0}; Rotation: {0, 1.5707963, 0} }
+
+    // Hides the back of the warp's screen
+    back : assets.DarkArmor {
+      Position: {0, 1.5, 3.9}; Rotation: {1.5707963, 0, 0}
+      Cylinder: {radius: 1.45, length: 0.3, segments: 32}
+    }
+
+    // Its lower arc stands just over the deck: out of the spatial index, it blocks no walker
+    ring : assets.Titanium {
+      Position: {0, 1.15, 3}; Rotation: {1.5707963, 0, 0}
+      Torus: {radius: 1.25, tube: 0.12}
+      box.spatial.Ignore
+    }
+  }
+
+  // Dormant (docs/portal.md "Warps") until the gate links to it, 1.15 over the deck as the gate is
+  // over the corridor's floor
+  warp {
+    Position: {0, 13.15, 121}
+    VisPortal: {kind: Door, size: {2.2, 2.2}, normal: {0, 0, 1}, front: this, back: this}
+
+    warp_screen {
+      Position: {0, 0, 0.2}                    // Faces the ship
+      Rotation: {0, 3.14159265, 0}
+      NGon: {sides: 48, radius: 1.1}
+      Rgb: {0, 0, 0}
+      box.spatial.Ignore                       // A picture: no walker bumps into it
+    }
+  }
+}

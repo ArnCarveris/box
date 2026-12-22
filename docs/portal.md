@@ -135,7 +135,13 @@ other end, so the door stays open for a walker that went through and comes back.
 `etc/scenes/portal/gate_screen.flecs` is a dial screen; portal_bunker's corridor gate leads into
 coincident bays of the freighter's container (`portal_bunker/freighter/container`), into the
 cargo ship's wheelhouse (`portal_bunker/cargo_ship/deckhouse`), a room that is not streamed, and
-into a town, a world apart (below).
+into a town and an orbital dock, worlds apart (below).
+
+To close the gate set its `link` to 0 (in a script, from an `entity` prop that holds 0, as a number
+does not convert): it is dormant again, so a `PortalDoor` on it shuts, its lamp red, and its screen
+goes dark. The far sector then unloads after its `unload_after`; `request: Release`
+([streaming.md](streaming.md)) unloads it as soon as nothing wants it, never under an actor in it or
+while another opening shows it. The dial screen's CLOSE does both, and its DIAL takes a release back.
 
 Coincident destinations can share one door out of them: a plain portal whose `back` is the room
 outside and whose `front` follows the dial. The dial screen takes a door per destination
@@ -153,8 +159,9 @@ and warps, and for streaming an actor in it occupies only it.
 
 The sky shows over it as over the outdoors and the scene's ambient lights it; its `sun` is
 unshadowed, and what it owns casts no sun shadow in any view, so it never shades the place it
-shares. Particles, like shapes, draw only in the views that see the sector of their emitter, and
-the water and ladders a walker finds are, like what it collides with, those its sector admits.
+shares. To give it a sky of its own, see below. Particles, like shapes, draw only in the views that
+see the sector of their emitter, and the water and ladders a walker finds are, like what it collides
+with, those its sector admits.
 
 ```
 town_world {
@@ -171,6 +178,29 @@ town_world {
 portal_bunker's gate dials one where the bunker stands, `portal_bunker/worlds/town`: the town
 scene's streets (`assets.Town`) streamed from a file onto a meadow. Give such a world a floor out to
 its outline: an actor that walks off it falls, but stays in it.
+
+A `LightSettings` on a sector stands in for `View.lighting` in every view whose eye is in the sector:
+the window view of a walker in it, and the feed of a warp into it, which is a view of its own, so each
+side of the gate has its own sky. Nothing is chosen per pixel, so it costs nothing where it is not
+used, and a view that has no atmosphere to draw is cheaper. It replaces the settings as a whole, and
+its fields start at 0: set `enabled` and `depth_prepass`.
+
+```
+cosmos_light { Scene: {}; sun { Rotation: {0.85, -2.5, 0}; DirectionalLight: {intensity: 4} } }
+cosmos_stars { EnvironmentImage: {path: "etc/scenes/spaceship/assets/starfield.hdr"} }
+cosmos {
+  Sector: {shape: [{-150, -140}, {150, -140}, {150, 150}, {-150, 150}], height: 90, sun: 1, apart: true}
+  LightSettings: {
+    enabled: true, depth_prepass: true, scene: cosmos_light,
+    environment: {source: cosmos_stars, intensity: 0.035, background: true}
+  }
+}
+```
+
+Without `atmosphere` there is no sky, cloud, sun disc or haze; `environment.background` draws the
+stars instead; `scene` names a `Scene` whose directional lights and ambient light the sector in place
+of the scene's sun and moon. portal_bunker's second world, `portal_bunker/worlds/cosmos`, is the
+spaceship scene's orbital dock lit this way.
 
 ### Crossing
 
@@ -241,5 +271,10 @@ at every crossing, and the near plane already cuts what stands in between.
 - Thrown bodies cross only as `PortalActor`s with a `Velocity`.
 - No light or sun passes a warp.
 - An apart sector has no sun shadows: its sun is unshadowed.
+- `LightSettings.scene` on a sector lights the whole view from that scene, so point and spot lights in
+  the sector, which are in the scene around it, light nothing there. The settings go with the sector
+  of the eye: a sector seen from it through a plain portal is lit by them too.
+- A `StarField` or a `PlanetAtmosphere` of the scene shows over an apart sector, whatever its
+  `LightSettings`.
 - A shut warp pauses its feed: the screen keeps the last picture, for a far sector that unloaded
   the room as it was.

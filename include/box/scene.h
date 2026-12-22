@@ -86,6 +86,12 @@ ECS_STRUCT(SectorMaterials, {
  *     ambient: {0.018, 0.018, 0.022}, hub: {0, 1.8, 5}}
  * }
  * @endcode
+ *
+ * A sector may have a LightSettings of its own (view.h): it replaces View.lighting in every view
+ * whose eye is in the sector and that culls by portals, a warp's feed included. It is meant for a
+ * world apart (apart) with another sky than the scene's: an environment for a background, no
+ * atmosphere, and the lights of a Scene of its own (LightSettings.scene). It chooses for a whole
+ * view, so a sector seen from another through a plain portal is lit as the eye's sector asks.
  */
 ECS_STRUCT(Sector, {
     ecs_vec(vec2) shape;        /**< Outline corners in x and z, in either winding; left empty,

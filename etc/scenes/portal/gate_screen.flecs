@@ -7,8 +7,17 @@
 //
 // Each destination is a PortalGateRow: its name, the StreamingStatus of the sector it leads into
 // (UNLOADED, LOADING, LOADED, UNLOADING or FAILED, with a bar of the progress) and a DIAL button,
-// DIALED on the destination the gate links to now. Red unloaded or failed, amber loading or
-// unloading, green loaded, as the lamp over the door.
+// CLOSE on the destination the gate links to now, which the header names too. Red unloaded or
+// failed, amber loading or unloading, green loaded, as the lamp over the door.
+//
+// CLOSE sets the link to 0, so the gate goes dormant and its PortalDoor shuts, and releases the
+// sector (StreamingRequest Release): it unloads as soon as nothing else wants it, not under an actor
+// in it or while another opening shows it. DIAL takes the release back. A sector without a
+// StreamingSource stays loaded. The door of a destination (doors) keeps its sector: it is shut
+// while that is unloaded, and an actor that comes near makes it load.
+//
+// The rows are in a ScrollView (ui/scroll.flecs), for the wheel and a bar; it takes no focus and no
+// keys, which are the walker's.
 //
 // Needs the widgets (ui/widgets.flecs) and portal/screen.flecs.
 //
@@ -32,13 +41,14 @@ using box.widgets
 using box.streaming
 
 // One destination of a PortalGateScreen: a stripe and the background in the color of its state,
-// the name, the state, a bar of its progress, and the button that dials it.
+// the name, the state, a bar of its progress, and the button that dials it or closes the gate.
 template PortalGateRow {
   prop gate: entity = 0               // Entity with the VisPortal of the gate
   prop end: entity = 0                // The destination's warp end
   prop door: entity = 0               // A door portal whose front follows the dial, 0 for none
   prop sector: entity = 0             // The sector the end leads into
   prop name: string = ""              // Name shown for the destination
+  prop none: entity = 0               // The link of a closed gate: script takes no number for one
 
   Layout: {direction: Row, spacing: 10, padding: {0, 0, 0, 8}, v: Middle}
   Item: {width: {mode: Grow}, height: {mode: Fixed, value: 52}}
@@ -116,21 +126,59 @@ template PortalGateRow {
     }
 
     Button dial(
-      label: dialed ? "DIALED" : "DIAL",
+      label: dialed ? "CLOSE" : "DIAL",
       variant: dialed ? "secondary" : "primary",
       width: 96)
   }
 
-  // The button reports a change: lead the door into this destination's sector, then link the gate
-  // to it. The door goes first: the new link remakes the rows, this one with its async
+  // The button reports a change: release the sector and unlink the gate when it is dialed, else
+  // take back a release, lead the door into the sector and link the gate to it. The link goes last:
+  // a new one remakes the rows, this one with its async
   async {
     while true {
       await on.change(this)
-      if door != 0 && sector != 0 {
-        door[VisPortal].front = sector
+      if gate != 0 && end != 0 && sector != 0 {
+        if gate[VisPortal].link == end {
+          if sector.has(StreamingSource) {
+            sector[StreamingSource].request = Release
+          }
+          gate[VisPortal].link = none
+        } else {
+          if sector.has(StreamingSource) {
+            sector[StreamingSource].request = Auto
+          }
+          if door != 0 {
+            door[VisPortal].front = sector
+          }
+          gate[VisPortal].link = end
+        }
       }
-      if gate != 0 && end != 0 {
-        gate[VisPortal].link = end
+    }
+  }
+}
+
+// The header of a gate's dial: the destination it links to, CLOSED while it links to none. Apart from
+// the screen, so a change of the gate leaves the rows and their scroll offset alone.
+template PortalGateHeader {
+  prop title: string = "GATE DIAL"
+  prop gate: entity = 0
+  prop ends: entity[] = []
+  prop names: string[] = []
+
+  Layout: {direction: Column}
+  Item: {width: {mode: Grow}}
+
+  if gate != 0 {
+    const link = gate[VisPortal].link
+
+    if link == 0 {
+      PortalScreenHeader header(title: title, status: "CLOSED", alert: true)
+    } else {
+      for i in 0..ends.count() {
+        if ends[i] == link {
+          PortalScreenHeader header(
+            title: title, status: i < names.count() ? names[i] : "OPEN", alert: false)
+        }
       }
     }
   }
@@ -152,20 +200,22 @@ template PortalGateScreen : PortalScreen {
 
   Border: {width: 2, color: {110, 220, 255, 115}}
 
-  PortalScreenHeader header(title: title, status: "{count} DESTINATIONS", alert: false)
+  PortalGateHeader header(title: title, gate: gate, ends: ends, names: names)
 
   list {
-    Layout: {direction: Column, spacing: 4, padding: {10, 10, 12, 12}}
+    Layout: {direction: Column, padding: {8, 8, 12, 12}}
     Item: {width: {mode: Grow}, height: {mode: Grow}}
 
-    for i in 0..count {
-      "bay_{i}" {
-        PortalGateRow: {
-          gate: gate,
-          door: i < doors.count() ? doors[i] : 0,
-          end: ends[i],
-          sector: i < sectors.count() ? sectors[i] : 0,
-          name: i < names.count() ? names[i] : ""
+    ScrollView rows(keys: false, focusable: false, frame: false, transparent: true, bar: 14) {
+      for i in 0..count {
+        "bay_{i}" {
+          PortalGateRow: {
+            gate: gate,
+            door: i < doors.count() ? doors[i] : 0,
+            end: ends[i],
+            sector: i < sectors.count() ? sectors[i] : 0,
+            name: i < names.count() ? names[i] : ""
+          }
         }
       }
     }

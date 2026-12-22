@@ -443,6 +443,9 @@ static void box_streaming_instantiate(
  * on copies of StreamingSource and StreamingStream, as creating the content moves what ecs_get
  * points at.
  *
+ * A Release is done once: when the content is gone the request is Auto again, so content that
+ * something wants later stays loaded as long as before.
+ *
  * @param world The world
  * @param streaming The streaming system
  * @param e The entity
@@ -462,8 +465,10 @@ static void box_streaming_step(
     const StreamingStatus *status = ecs_get(world, e, StreamingStatus);
     StreamingState state = status ? status->state : StreamingStateUnloaded;
     float progress = status ? status->progress : 0;
+    bool release = source->request == StreamingRequestRelease;
     bool wanted = source->request == StreamingRequestLoad ||
-        (source->request == StreamingRequestAuto && ecs_map_get(&streaming->wanted, e));
+        ((source->request == StreamingRequestAuto || release) &&
+            ecs_map_get(&streaming->wanted, e));
     float after = source->unload_after != 0
         ? source->unload_after
         : BOX_STREAMING_UNLOAD_AFTER;
@@ -483,6 +488,7 @@ static void box_streaming_step(
         s->source = 0;
         box_streaming_status(world, e, StreamingStateUnloaded, 0);
     } else if (s->content && (source->request == StreamingRequestUnload ||
+        (release && !wanted) ||
         (source->request == StreamingRequestAuto && after >= 0 && s->unseen >= after)))
     {
         box_streaming_status(world, e, StreamingStateUnloading, progress);
@@ -490,6 +496,11 @@ static void box_streaming_step(
         box_streaming_load(world, e, source, s);
     } else if (state == StreamingStateLoading) {
         box_streaming_instantiate(world, e, source, s);
+    }
+
+    if (release && !s->content) {
+        ecs_get_mut(world, e, StreamingSource)->request = StreamingRequestAuto;
+        ecs_modified(world, e, StreamingSource);
     }
 
     ecs_set_ptr(world, e, StreamingStream, s);

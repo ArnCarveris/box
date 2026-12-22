@@ -52,7 +52,9 @@ ECS_ENUM(StreamingRequest, {
     StreamingRequestAuto,   /**< Load while something wants it (box_streaming_want), unload
                              *   when nothing wanted it for unload_after */
     StreamingRequestLoad,   /**< Load it and keep it loaded */
-    StreamingRequestUnload  /**< Unload it and keep it unloaded */
+    StreamingRequestUnload, /**< Unload it and keep it unloaded */
+    StreamingRequestRelease /**< As Auto, but unload it as soon as nothing wants it, whatever
+                             *   unload_after is; back to Auto once it is unloaded */
 });
 
 /** Content an entity streams: instances of the children of a prefab, or of the entities a

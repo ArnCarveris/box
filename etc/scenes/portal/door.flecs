@@ -8,9 +8,11 @@
 // auto_open while a PortalActor is within radius (PortalSensor), and never while the portal is
 // locked (VisPortal.locked) or a sector on one of its sides is not Loaded (StreamingStatus of the
 // portal, the state of its least loaded side): a door into a sector that streams stays shut until
-// the sector is ready. The door does not write VisPortal.locked, which stays the lock of scripts
-// such as the doors screen. With status_lamp a lamp over the door shows the state: red unloaded
-// or failed, amber loading or unloading, green loaded.
+// the sector is ready. It stays shut too, its lamp red, in a dormant warp end (link 0 and its back
+// its front, docs/portal.md "Warps"), which leads nowhere: a gate that is closed. The door does
+// not write VisPortal.locked, which stays the lock of scripts such as the doors screen. With
+// status_lamp a lamp over the door shows the state: red unloaded or failed, amber loading or
+// unloading, green loaded.
 //
 //   p_entry {
 //     Position: {0, 1.4, 0}
@@ -152,10 +154,12 @@ template PortalDoor {
 
   // Match the state into numbers, as enums cannot be compared in script
   const sector = this[StreamingStatus]
-  const ready: f32 = match sector.state {
+  const loaded: f32 = match sector.state {
     Loaded: 1
     _: 0
   }
+  const dormant = portal.link == 0 && portal.back != 0 && portal.back == portal.front
+  const ready: f32 = dormant ? 0 : loaded
   const waiting: f32 = match sector.state {
     Loading, Unloading: 1
     _: 0

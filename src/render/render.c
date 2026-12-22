@@ -248,6 +248,16 @@ static uint32_t box_render_view_features(
     return result;
 }
 
+void box_render_view_light(
+    const ecs_world_t *world,
+    box_render_view_t *v,
+    const LightSettings *lighting)
+{
+    v->features = box_render_view_features(world, v->scene, lighting);
+    v->light_settings = *lighting;
+    v->light_settings.scene = lighting->scene ? lighting->scene : v->scene;
+}
+
 void box_render_handles_init(
     box_render_handles_t *h,
     uint32_t first)
@@ -306,7 +316,7 @@ void box_render_view_init(
     }
 
     v->shader_count = i;
-    v->features = box_render_view_features(world, scene, view ? &view->lighting : NULL);
+    v->features = box_render_view_features(world, scene, NULL);
     v->light_settings.scene = scene;
     if (!view) {
         v->cull.enabled = true;
@@ -317,8 +327,7 @@ void box_render_view_init(
     v->order = view->order;
     v->clear = view->clear;
     v->debug = view->debug;
-    v->light_settings = view->lighting;
-    v->light_settings.scene = view->lighting.scene ? view->lighting.scene : scene;
+    box_render_view_light(world, v, &view->lighting);
     v->shadow_settings = view->shadows;
     box_render_lod_settings(&view->lod, &v->lod);
     v->cull.enabled = view->culling.enabled;

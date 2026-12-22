@@ -24,6 +24,7 @@
 #include <math.h>
 #include "render.h"
 #include "bake.h"
+#include "captures.h"
 #include "lights.h"
 #include "packet_light.h"
 #include "../portal/portal.h"
@@ -440,6 +441,87 @@ void SectorIsolation_camera_sees_own_sector(void) {
     test_bool(isolation_sees(world, p, view_a, prop_b), false);
     test_bool(isolation_sees(world, p, view_b, prop_b), true);
     test_bool(isolation_sees(world, p, view_b, prop_a), false);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+/** Get the view of the packet of a view entity.
+ *
+ * @param p The packet
+ * @param view The view entity
+ * @return The view
+ */
+static const box_render_view_t* isolation_packet_view(
+    const box_render_packet_t *p,
+    ecs_entity_t view)
+{
+    const box_render_view_t *result = NULL;
+    int32_t i;
+
+    for (i = 0; i < ecs_vec_count(&p->views); i ++) {
+        const box_render_view_t *v = ecs_vec_get_t(&p->views, box_render_view_t, i);
+        result = v->view == view ? v : result;
+    }
+
+    test_assert(result != NULL);
+    return result;
+}
+
+void SectorIsolation_sector_light_settings(void) {
+    // portal/isolation
+    box_render_null_t *null;
+    ecs_world_t *world = isolation_world(&null);
+    ecs_entity_t a = isolation_get(world, "a");
+    ecs_entity_t b = isolation_get(world, "b");
+    ecs_entity_t view_a = isolation_view(world, a);
+    ecs_entity_t view_b = isolation_view(world, b);
+    ecs_entity_t stars = ecs_new(world);
+    ecs_entity_t lamp = ecs_new(world);
+
+    // The scene has a white sun and hazes with its atmosphere; b is lit by a scene of its own
+    ecs_singleton_set(world, Scene, {.aerial_perspective = true});
+    ecs_entity_t sun = ecs_new(world);
+    ecs_set(world, sun, DirectionalLight, {.intensity = 1});
+    ecs_set(world, stars, Scene, {0});
+    ecs_add_pair(world, lamp, EcsChildOf, stars);
+    ecs_set(world, lamp, DirectionalLight, {.intensity = 1});
+    ecs_set(world, lamp, Rgb, {0, 0, 255});
+    ecs_set(world, b, LightSettings, {.enabled = true, .scene = stars});
+    const box_render_packet_t *p = isolation_frame(world, null);
+    const box_render_view_t *va = isolation_packet_view(p, view_a);
+    const box_render_view_t *vb = isolation_packet_view(p, view_b);
+
+    // The view in a keeps its own settings
+    test_bool(va->light_settings.atmosphere, true);
+    test_assert(va->light_settings.scene == 0);
+    test_assert((va->features & BOX_RENDER_FEATURE_AERIAL) != 0);
+    test_assert(va->lights.sun_color[0] > 0.0f);
+
+    // The view in b has those of its sector: no atmosphere, and the blue sun only
+    test_bool(vb->light_settings.atmosphere, false);
+    test_assert(vb->light_settings.scene == stars);
+    test_assert((vb->features & BOX_RENDER_FEATURE_AERIAL) == 0);
+    test_assert(vb->lights.sun_color[0] == 0.0f);
+    test_assert(vb->lights.sun_color[2] > 0.0f);
+
+    // So does a capture of its camera
+    ecs_entity_t camera = ecs_get(world, view_b, View)->camera;
+    test_int(box_render_capture(world, &(box_render_capture_desc_t){
+        .path = "sector_light.png", .camera = camera, .width = 32, .height = 32}), 0);
+    p = isolation_frame(world, null);
+    const box_render_view_t *shot = ecs_vec_last_t(&p->views, box_render_view_t);
+    test_assert(shot->target != 0);
+    test_bool(shot->light_settings.atmosphere, false);
+    test_assert(shot->light_settings.scene == stars);
+
+    // The camera passes the gate into a: the settings of b go with the sector
+    ecs_remove_pair(world, camera, InSector, EcsWildcard);
+    ecs_add_pair(world, camera, InSector, a);
+    p = isolation_frame(world, null);
+    vb = isolation_packet_view(p, view_b);
+    test_bool(vb->light_settings.atmosphere, true);
+    test_assert(vb->lights.sun_color[0] > 0.0f);
 
     ecs_fini(world);
     box_render_null_free(null);

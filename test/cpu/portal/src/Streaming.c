@@ -209,6 +209,35 @@ void Streaming_auto_waits_for_want(void)
 }
 
 
+void Streaming_release_unloads_when_unwanted(void)
+{
+    ecs_world_t *world = streaming_world();
+    ecs_entity_t crate = streaming_source(world, "Cargo", 0, StreamingRequestAuto);
+    bool want = true;
+
+    box_streaming_hook(world, streaming_want_crate, NULL, &want);
+    test_assert(streaming_until(world, crate, StreamingStateLoaded) > 0);
+
+    // Something still wants it: it stays
+    streaming_source(world, "Cargo", 0, StreamingRequestRelease);
+    test_int(streaming_until(world, crate, StreamingStateUnloading), -1);
+    test_int(streaming_state(world, crate), StreamingStateLoaded);
+
+    // Nothing does: it goes at once, not after unload_after
+    want = false;
+    test_assert(streaming_until(world, crate, StreamingStateUnloaded) <= 2);
+    test_int(streaming_instances(world, crate), -1);
+    test_int(ecs_get(world, crate, StreamingSource)->request, StreamingRequestAuto);
+
+    // It holds back no later want, and stays loaded for unload_after again
+    want = true;
+    test_assert(streaming_until(world, crate, StreamingStateLoaded) > 0);
+    want = false;
+    test_int(streaming_until(world, crate, StreamingStateUnloading), -1);
+
+    ecs_fini(world);
+}
+
 /** Give the crate a file source.
  *
  * @param world The world
@@ -285,6 +314,117 @@ void Streaming_file_unload_and_reload(void)
     streaming_file(world, "test/assets/streaming/cargo.flecs");
     test_assert(streaming_until_read(world, crate, StreamingStateLoaded));
     test_int(streaming_instances(world, crate), 3);
+
+    ecs_fini(world);
+}
+
+void Streaming_release_while_reading(void)
+{
+    const char *file = "test/assets/streaming/cargo.flecs";
+    ecs_world_t *world = streaming_world();
+    ecs_entity_t crate = streaming_file(world, file);
+
+    // Released before the file is read: the late read makes no content
+    ecs_progress(world, 1.0f / 60.0f);
+    test_int(streaming_state(world, crate), StreamingStateLoading);
+    ecs_set(world, crate, StreamingSource, {
+        .file = ECS_CONST_CAST(char*, file),
+        .request = StreamingRequestRelease
+    });
+    test_assert(streaming_until(world, crate, StreamingStateUnloaded) > 0);
+    test_assert(!streaming_until_read(world, crate, StreamingStateLoading));
+    test_assert(ecs_lookup(world, "crate.source") == 0);
+    test_int(ecs_get(world, crate, StreamingSource)->request, StreamingRequestAuto);
+    test_assert(ecs_get(world, crate, StreamingSource)->file != NULL);
+
+    // Released and loaded again at once, with the first read still on its way
+    streaming_file(world, file);
+    ecs_progress(world, 1.0f / 60.0f);
+    ecs_set(world, crate, StreamingSource, {
+        .file = ECS_CONST_CAST(char*, file),
+        .request = StreamingRequestRelease
+    });
+    ecs_progress(world, 1.0f / 60.0f);
+    ecs_progress(world, 1.0f / 60.0f);
+    streaming_file(world, file);
+    test_assert(streaming_until_read(world, crate, StreamingStateLoaded));
+    test_int(streaming_instances(world, crate), 3);
+
+    ecs_fini(world);
+}
+
+/** Content with an Array whose prototype has a part of its own, as deep in the content as the racks
+ * of a ship are */
+static const char *streaming_array_scene =
+    "using box.transform\n"
+    "using box.geometry\n"
+    "using box.material\n"
+    "using box.spatial\n"
+    "prefab Dark { Rgb: {39, 54, 65} }\n"
+    "prefab Light { Rgb: {120, 142, 154} }\n"
+    "template Shelf {\n"
+    "  prop count: i32 = 4\n"
+    "  row {\n"
+    "    Array: {axis: X, count: count, spacing: 1}\n"
+    "    cell : Dark {\n"
+    "      Position: {0, 0, 0}; Box: {0.5, 0.5, 0.5}\n"
+    "      cap : Light { Position: {0, 0.4, 0}; Box: {0.2, 0.2, 0.2} }\n"
+    "    }\n"
+    "  }\n"
+    "}\n"
+    "prefab Rack { hold { bay { wall { rack { shelf { Shelf: {} } } } } } }\n";
+
+/** Count the children of the instances of all arrays.
+ *
+ * @param world The world
+ * @return Number of children
+ */
+static int32_t streaming_array_parts(
+    ecs_world_t *world)
+{
+    int32_t i, count = 0;
+    ecs_entity_t instances[16];
+    test_assert(ecs_count(world, ArrayInstance) <= 16);
+
+    ecs_iter_t it = ecs_each(world, ArrayInstance);
+    while (ecs_each_next(&it)) {
+        for (i = 0; i < it.count; i ++) {
+            instances[count ++] = it.entities[i];
+        }
+    }
+
+    int32_t result = 0;
+    for (i = 0; i < count; i ++) {
+        ecs_iter_t children = ecs_children(world, instances[i]);
+        while (ecs_children_next(&children)) {
+            result += children.count;
+        }
+    }
+
+    return result;
+}
+
+void Streaming_array_content_unloads(void)
+{
+    ecs_world_t *world = streaming_world();
+    int32_t i;
+
+    test_int(ecs_script_run(world, "streaming_array", streaming_array_scene, NULL), 0);
+
+    // Twice: the second load instantiates the prefab again after its content is gone
+    for (i = 0; i < 2; i ++) {
+        ecs_entity_t crate = streaming_source(world, "Rack", 0, StreamingRequestLoad);
+        test_assert(streaming_until(world, crate, StreamingStateLoaded) > 0);
+        test_int(ecs_count(world, ArrayInstance), 4);
+
+        // One cap per cell, not one more made by the prefab
+        test_int(streaming_array_parts(world), 4);
+
+        streaming_source(world, "Rack", 0, StreamingRequestUnload);
+        test_assert(streaming_until(world, crate, StreamingStateUnloaded) > 0);
+        test_assert(ecs_lookup(world, "crate.content") == 0);
+        test_int(ecs_count(world, ArrayInstance), 0);
+    }
 
     ecs_fini(world);
 }
