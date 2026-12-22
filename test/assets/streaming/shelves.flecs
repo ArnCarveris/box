@@ -1,0 +1,5 @@
+// Streamed by test/cpu/portal Streaming with parts.flecs as its context
+using box.transform
+
+left { Shelf: {}; Position: {-5, 0, 0} }
+right { Shelf: {height: 3}; Position: {5, 0, 0} }

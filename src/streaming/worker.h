@@ -1,11 +1,8 @@
 /**
  * @file streaming/worker.h
- * @brief Prototype: streamed files evaluated in a world of their own on a thread, whose entities
- * are then copied into the main world a time budget a frame.
- *
- * It is off unless BOX_STREAM_WORKER is set to file=context;context: a source whose file ends
- * with file goes through the worker world, which loads the context files, those the scene
- * includes for it, when the app starts. BOX_STREAM_WORKER_MS is the budget of a frame.
+ * @brief Streamed files with a context, evaluated in a world of their own on a thread, whose
+ * entities are then copied into the main world a time budget a frame (StreamingSource.context,
+ * docs/streaming.md).
  */
 
 #ifndef BOX_STREAMING_WORKER_H
@@ -32,13 +29,22 @@ ecs_entity_t box_streaming_script_run(
     const char *text,
     bool prefab);
 
-/** Create the worker world when BOX_STREAM_WORKER asks for it, and start loading its context.
+/** Create the worker and its world.
  *
  * @param world The main world
- * @return The worker, NULL when it is off
+ * @return The worker, NULL on the web, which has no threads
  */
 box_streaming_worker_t* box_streaming_worker_new(
     ecs_world_t *world);
+
+/** Load a context into the worker world before the next build, unless it is there already.
+ *
+ * @param worker The worker
+ * @param context A .flecs file
+ */
+void box_streaming_worker_prepare(
+    box_streaming_worker_t *worker,
+    const char *context);
 
 /** Wait for the thread and free the worker and its world.
  *
@@ -47,14 +53,14 @@ box_streaming_worker_t* box_streaming_worker_new(
 void box_streaming_worker_free(
     box_streaming_worker_t *worker);
 
-/** Ask for the content of a file, when it is one the worker builds and nothing else is asked.
+/** Ask for the content of a file, unless the worker is at other content: ask again next frame then.
  * It takes over the build of the same file whose content was deleted meanwhile.
  *
  * @param world The main world
- * @param worker The worker, NULL for none
+ * @param worker The worker
  * @param file The file
  * @param content Entity of the main world its entities are copied under
- * @return Whether the worker builds it
+ * @return Whether the worker has it now
  */
 bool box_streaming_worker_load(
     const ecs_world_t *world,
@@ -64,7 +70,7 @@ bool box_streaming_worker_load(
 
 /** Check whether content is what the worker builds or copies.
  *
- * @param worker The worker, NULL for none
+ * @param worker The worker
  * @param content The content entity
  * @return Whether it is
  */

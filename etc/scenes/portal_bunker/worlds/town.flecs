@@ -10,7 +10,8 @@ using box.streaming
 // finds it, so a walker on the island where it stands stays on the island, and one in it stays in
 // it wherever it walks. The sky shows over it, its sun lights it unshadowed and what it owns casts
 // no shadow on the island. Its streets are the town scene's (town/town.flecs, assets.Town),
-// streamed from worlds/town_content.flecs, so it loads only once dialed.
+// streamed from worlds/town_content.flecs, so it loads only once dialed, built on a
+// thread (docs/streaming.md).
 //
 // Positions are in the sector's own frame: its floor 1 m under the island's sea level, the
 // meadow's top at y 0.94 and the town's streets at y 1.04. The warp end stands south of the town
@@ -21,7 +22,10 @@ template TownWorld {
   Sector: {
     shape: [{-60, -60}, {60, -60}, {60, 60}, {-60, 60}], height: 60, sun: 1, apart: true
   }
-  StreamingSource: {file: "etc/scenes/portal_bunker/worlds/town_content.flecs", unload_after: 10}
+  StreamingSource: {
+    file: "etc/scenes/portal_bunker/worlds/town_content.flecs",
+    context: "etc/scenes/town/town.flecs", unload_after: 10
+  }
 
   // The meadow around the town, out to the sector's outline
   meadow {

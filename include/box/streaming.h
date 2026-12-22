@@ -77,6 +77,11 @@ ECS_ENUM(StreamingRequest, {
  * crate { StreamingSource: {file: "etc/cargo.flecs"} }
  * @endcode
  *
+ * @par A large file, built on a thread and copied in over many frames:
+ * @code
+ * dock { StreamingSource: {file: "etc/dock.flecs", context: "etc/dock_parts.flecs"} }
+ * @endcode
+ *
  * On a sector (Sector) Auto loads it when a view sees a portal into it, a PortalSensor of one of
  * its portals is near or a PortalActor stands in it. The sector and what else is under it, such as
  * its portals, floor and walls, is its shell. A streamed sector gives its shape and height, as its
@@ -99,6 +104,8 @@ ECS_STRUCT(StreamingSource, {
                              *   never */
     int32_t budget;         /**< Entities created per frame, 0 for 64 */
     StreamingRequest request; /**< What is asked of it, Auto by default */
+    char *context;          /**< A .flecs file that includes what file uses. With it the content
+                             *   is built on a thread, see docs/streaming.md */
 });
 
 /** Called by the streaming system each frame, before it moves the content of every entity on

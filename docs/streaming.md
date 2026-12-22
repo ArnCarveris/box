@@ -20,7 +20,8 @@ else under it stays while the content is unloaded.
 | --- | --- |
 | `prefab` | Prefab whose top-level children are the content; none or not alive is `Failed` |
 | `file` | Or, when `prefab` is 0, a `.flecs` file whose top-level entities are the content |
-| `budget` | Entities created per frame, 0 for 64 |
+| `context` | A `.flecs` file that includes what `file` uses; the content is then [built on a thread](#a-large-file-built-on-a-thread) |
+| `budget` | Entities created per frame, 0 for 64; content with a `context` takes 8 ms a frame instead |
 | `unload_after` | Seconds unwanted before it unloads, 0 for 10, negative for never |
 | `request` | `Auto` (default), `Load` (load and keep loaded), `Unload` (unload and keep unloaded), `Release` (as `Auto`, but unload as soon as nothing wants it) |
 
@@ -66,6 +67,29 @@ again; there is no hot reload.
 
 The file's leading `using` lines and line comments stay at its root; everything after them is
 the content. A prefab or template the file declares after that is content too.
+
+## A large file, built on a thread
+
+A template is made whole in one frame, whatever the budget is. A file of large templates loads
+without a long frame when the source names a `context`, a file that includes what it uses:
+
+```
+// etc/dock_parts.flecs: include dock/crane, include dock/ship
+dock { StreamingSource: {file: "etc/dock.flecs", context: "etc/dock_parts.flecs"} }
+```
+
+`streaming/worker.c` keeps a second world for these sources, made with the first of them. A thread
+loads the context as soon as there is a source with it; on load it evaluates the file and lays it
+out, and the main thread then copies the entities, 8 ms a frame. It takes longer than on the main
+thread, builds one content at a time (others wait as `Loading`), and suits scenery:
+
+- What is copied is the result: shapes, materials, lights and poses. Templates with their props,
+  scripts and layout rules are left out, so an edit of them does not reflow the copy, and there is
+  no `source` prefab. An edit of a context's files shows after a restart.
+- The main world has to include the same files, as the copies use its material prefabs.
+- The entity has to be at the origin, as poses that the content sets in world space stay as they are.
+
+The web has no threads: there the file is evaluated on the main thread, as without a context.
 
 ## Wanting content from C
 

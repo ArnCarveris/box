@@ -1,7 +1,6 @@
 // The orbital dock of portal_bunker's cosmos world (worlds/cosmos.flecs), streamed as its
 // StreamingSource: the frigate, the dock and its services of the spaceship scene
-// (spaceship/*.flecs, included by portal_bunker.flecs). Each is a child of its own, so the
-// streaming can make them in different frames; one frame is still long, as a child is made whole.
+// (spaceship/parts.flecs, included by portal_bunker.flecs too).
 //
 // The clamps stand where the spaceship scene's Align puts them, at the ports of the frigate: an
 // Align names another entity of the file, which in streamed content is the prefab, not its instance.

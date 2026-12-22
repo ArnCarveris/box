@@ -1,0 +1,5 @@
+// The frigate, the dock and its services: what the spaceship scene is made of, and the context of the
+// content that streams it (portal_bunker/worlds/cosmos.flecs)
+include frigate
+include dock
+include dock_services

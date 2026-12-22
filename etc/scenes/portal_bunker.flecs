@@ -56,9 +56,7 @@ include portal_bunker/bunker/bunker
 include portal_bunker/cargo_ship/cargo_ship
 include town/town
 include portal_bunker/worlds/town
-include spaceship/frigate
-include spaceship/dock
-include spaceship/dock_services
+include spaceship/parts
 include portal_bunker/worlds/cosmos
 include portal_bunker/sky
 include portal_bunker/views

@@ -9,7 +9,8 @@ using box.light
 // An orbital dock among the stars behind the bunker's gate (bunker/bunker.flecs): a world apart
 // (Sector.apart) as the town (worlds/town.flecs) is, at the same position as the island. Its frigate
 // and dock are the spaceship scene's (etc/scenes/spaceship), streamed from
-// worlds/cosmos_content.flecs, so they load only once dialed.
+// worlds/cosmos_content.flecs, so they load only once dialed,
+// built on a thread (docs/streaming.md).
 //
 // It is in space, not under the island's sky: the LightSettings on its sector stand in for those of
 // the view while its eye is here, in the walker's view and in the feed of the gate alike. They leave
@@ -63,7 +64,10 @@ template CosmosWorld {
     enabled: true, depth_prepass: true, scene: cosmos_light,
     environment: {source: cosmos_stars, intensity: 0.035, background: true}
   }
-  StreamingSource: {file: "etc/scenes/portal_bunker/worlds/cosmos_content.flecs", unload_after: 10}
+  StreamingSource: {
+    file: "etc/scenes/portal_bunker/worlds/cosmos_content.flecs",
+    context: "etc/scenes/spaceship/parts.flecs", unload_after: 10
+  }
 
   // The arrival deck, 16 x 10 m, its top at y 0 of its frame
   deck {

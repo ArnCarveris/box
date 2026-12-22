@@ -1,7 +1,7 @@
 /**
  * @file streaming/worker.c
- * @brief Prototype: a world of its own that evaluates streamed files on a thread, and the copy of
- * its entities into the main world (streaming/worker.h).
+ * @brief A world of its own that evaluates streamed files on a thread, and the copy of its
+ * entities into the main world (streaming/worker.h).
  *
  * The world is created on the main thread, as importing the modules writes the ids of their
  * components, which are global. After that the thread and the main thread take turns: the main
@@ -17,11 +17,10 @@
 #include "../jobs/jobs.h"
 #include "../spatial/layout.h"
 #include "../app/watch.h"
-#include <stdlib.h>
 #include <string.h>
 
-/** Milliseconds of a frame the copy takes when BOX_STREAM_WORKER_MS is not set */
-#define BOX_STREAMING_WORKER_MS (4.0)
+/** Milliseconds of a frame the copy takes */
+#define BOX_STREAMING_WORKER_MS (8.0)
 
 /** Deepest type nesting whose entity members are mapped */
 #define BOX_STREAMING_TYPE_DEPTH (16)
@@ -37,8 +36,8 @@
 
 /** What the worker does */
 typedef enum box_streaming_stage_t {
-    BoxStreamingContext,    /**< The thread loads the files of the context */
     BoxStreamingIdle,       /**< Nothing, the thread is not running */
+    BoxStreamingContext,    /**< The thread loads a context */
     BoxStreamingBuild,      /**< The thread evaluates the file */
     BoxStreamingCopy,       /**< The main thread copies the entities */
     BoxStreamingCopied,     /**< Every entity is copied, or the file failed */
@@ -59,9 +58,9 @@ struct box_streaming_worker_t {
     ecs_os_mutex_t lock;    /**< Guards finished */
     bool finished;          /**< The thread is done with its stage */
     box_streaming_stage_t stage; /**< What the worker does */
-    double budget;          /**< Milliseconds of a frame the copy takes */
-    char *match;            /**< End of the files the worker builds */
-    char *context;          /**< Files of the context, separated by ; */
+    ecs_vec_t contexts;     /**< char*, the contexts asked for */
+    int32_t prepared;       /**< Contexts of them the thread loaded or loads */
+    const char *context;    /**< The context the thread loads */
     char *file;             /**< File asked for, NULL for none */
     ecs_entity_t content;   /**< Entity of the main world the copies go under */
     ecs_entity_t root;      /**< What the file made in the worker world */
@@ -89,38 +88,28 @@ static const char *const box_streaming_skip[] = {
     "box.animation.AnimatorState", NULL
 };
 
-/** Load the files of the context into the worker world.
+/** Load a context into the worker world.
+ *
+ * shortcut: a context is loaded once, so an edit of its files shows in what the worker builds
+ * after a restart; follow box.app.watch when streamed content is edited live
  *
  * @param worker The worker
  */
 static void box_streaming_worker_context(
     box_streaming_worker_t *worker)
 {
-    char *files = ecs_os_strdup(worker->context);
-    char *file = files;
+    char *located = box_file_locate(worker->context);
 
-    while (file && *file) {
-        char *end = strchr(file, ';');
-        char *located;
-
-        if (end) {
-            *end = '\0';
-        }
-
-        located = box_file_locate(file);
-
-        if (located && !ecs_lookup_path_w_sep(worker->world, 0, file, "/", "/", false)) {
-            ecs_script_init(worker->world, &(ecs_script_desc_t){
-                .entity = ecs_new_from_path_w_sep(worker->world, 0, file, "/", "/"),
-                .filename = located
-            });
-        }
-
-        ecs_os_free(located);
-        file = end ? end + 1 : NULL;
+    if (!located) {
+        ecs_err("cannot find the context '%s' of streamed content", worker->context);
+    } else if (!ecs_lookup_path_w_sep(worker->world, 0, worker->context, "/", "/", false)) {
+        ecs_script_init(worker->world, &(ecs_script_desc_t){
+            .entity = ecs_new_from_path_w_sep(worker->world, 0, worker->context, "/", "/"),
+            .filename = located
+        });
     }
 
-    ecs_os_free(files);
+    ecs_os_free(located);
 }
 
 /** Add an entity and what is under it to the plan. Prefabs, the prototypes of arrays, are left
@@ -566,7 +555,7 @@ static void box_streaming_worker_copy_frame(
         worker->adopt_ms = ecs_time_measure(&adopt) * 1000.0;
     }
 
-    while (worker->next < count && spent < worker->budget) {
+    while (worker->next < count && spent < BOX_STREAMING_WORKER_MS) {
         ecs_time_t now = start;
         box_streaming_worker_copy(world, stage, worker,
             *ecs_vec_get_t(&worker->plan, ecs_entity_t, worker->next));
@@ -628,26 +617,17 @@ static int32_t box_streaming_worker_check(
 box_streaming_worker_t* box_streaming_worker_new(
     ecs_world_t *world)
 {
-    const char *setting = getenv("BOX_STREAM_WORKER");
-    const char *budget = getenv("BOX_STREAM_WORKER_MS");
-    const char *context = setting ? strchr(setting, '=') : NULL;
     box_streaming_worker_t *result = NULL;
+#ifndef __EMSCRIPTEN__
     ecs_entity_t surface;
     ecs_time_t start;
 
-    if (!context) {
-        goto done;
-    }
-
     ecs_os_get_time(&start);
     result = ecs_os_calloc_t(box_streaming_worker_t);
-    result->match = ecs_os_strdup(setting);
-    result->match[context - setting] = '\0';
-    result->context = ecs_os_strdup(context + 1);
-    result->budget = budget ? atof(budget) : BOX_STREAMING_WORKER_MS;
     result->lock = ecs_os_mutex_new();
     ecs_map_init(&result->map, NULL);
     ecs_map_init(&result->kinds, NULL);
+    ecs_vec_init_t(NULL, &result->contexts, char*, 0);
     ecs_vec_init_t(NULL, &result->plan, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &result->kind, box_streaming_kind_t, 0);
     ecs_vec_init_t(NULL, &result->meshes, uint32_t, 0);
@@ -663,14 +643,35 @@ box_streaming_worker_t* box_streaming_worker_new(
 
     ecs_trace("worker world created in %.0f ms, %d ids differ", ecs_time_measure(&start) * 1000.0,
         box_streaming_worker_check(world, result->world, ecs_lookup(result->world, "box")));
-    box_streaming_worker_start(result, BoxStreamingContext);
-done:
+#else
+    (void)world;
+    (void)box_streaming_worker_check;
+#endif
+
     return result;
+}
+
+void box_streaming_worker_prepare(
+    box_streaming_worker_t *worker,
+    const char *context)
+{
+    int32_t i, count = ecs_vec_count(&worker->contexts);
+    bool known = false;
+
+    for (i = 0; i < count && !known; i ++) {
+        known = !strcmp(*ecs_vec_get_t(&worker->contexts, char*, i), context);
+    }
+
+    if (!known) {
+        *ecs_vec_append_t(NULL, &worker->contexts, char*) = ecs_os_strdup(context);
+    }
 }
 
 void box_streaming_worker_free(
     box_streaming_worker_t *worker)
 {
+    int32_t i;
+
     if (worker) {
         if (worker->thread) {
             ecs_os_thread_join(worker->thread);
@@ -683,8 +684,12 @@ void box_streaming_worker_free(
         ecs_vec_fini_t(NULL, &worker->plan, ecs_entity_t);
         ecs_vec_fini_t(NULL, &worker->kind, box_streaming_kind_t);
         ecs_vec_fini_t(NULL, &worker->meshes, uint32_t);
-        ecs_os_free(worker->match);
-        ecs_os_free(worker->context);
+
+        for (i = 0; i < ecs_vec_count(&worker->contexts); i ++) {
+            ecs_os_free(*ecs_vec_get_t(&worker->contexts, char*, i));
+        }
+
+        ecs_vec_fini_t(NULL, &worker->contexts, char*);
         ecs_os_free(worker->file);
         ecs_os_free(worker);
     }
@@ -696,13 +701,9 @@ bool box_streaming_worker_load(
     const char *file,
     ecs_entity_t content)
 {
-    size_t length = strlen(file);
-    size_t match = worker ? strlen(worker->match) : 0;
-    bool building = worker && worker->stage == BoxStreamingBuild;
-    bool copying = worker &&
-        (worker->stage == BoxStreamingCopy || worker->stage == BoxStreamingCopied);
-    bool result = worker && !copying && length >= match &&
-        !strcmp(file + length - match, worker->match) &&
+    bool building = worker->stage == BoxStreamingBuild;
+    bool copying = worker->stage == BoxStreamingCopy || worker->stage == BoxStreamingCopied;
+    bool result = !copying &&
         (!worker->content || !ecs_is_alive(world, worker->content)) &&
         (!building || !strcmp(file, worker->file));
 
@@ -722,7 +723,7 @@ bool box_streaming_worker_has(
     const box_streaming_worker_t *worker,
     ecs_entity_t content)
 {
-    return worker && content && worker->content == content;
+    return content && worker->content == content;
 }
 
 float box_streaming_worker_progress(
@@ -759,7 +760,7 @@ void box_streaming_worker_step(
     }
 
     if (worker->stage == BoxStreamingContext) {
-        ecs_trace("worker world loaded its context in %.0f ms", worker->thread_ms);
+        ecs_trace("worker world loaded '%s' in %.0f ms", worker->context, worker->thread_ms);
         worker->stage = BoxStreamingIdle;
     } else if (worker->stage == BoxStreamingClean) {
         worker->root = 0;
@@ -768,7 +769,11 @@ void box_streaming_worker_step(
         worker->stage = worker->root ? BoxStreamingCopy : BoxStreamingCopied;
     }
 
-    if (worker->stage == BoxStreamingIdle && worker->content) {
+    if (worker->stage == BoxStreamingIdle && worker->prepared < ecs_vec_count(&worker->contexts)) {
+        worker->context = *ecs_vec_get_t(&worker->contexts, char*, worker->prepared);
+        worker->prepared ++;
+        box_streaming_worker_start(worker, BoxStreamingContext);
+    } else if (worker->stage == BoxStreamingIdle && worker->content) {
         ecs_vec_clear(&worker->plan);
         ecs_map_clear(&worker->map);
         worker->next = 0;

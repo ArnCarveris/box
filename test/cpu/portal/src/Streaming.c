@@ -457,3 +457,103 @@ void Streaming_broken_file_fails(void)
     ecs_log_set_level(level);
     ecs_fini(world);
 }
+
+/** Give an entity a file source with a context, which a worker world builds.
+ *
+ * @param world The world
+ * @param e The entity
+ * @param file The file
+ */
+static void streaming_context(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    const char *file)
+{
+    ecs_set(world, e, StreamingSource, {
+        .file = ECS_CONST_CAST(char*, file),
+        .context = ECS_CONST_CAST(char*, "test/assets/streaming/parts.flecs"),
+        .request = StreamingRequestLoad
+    });
+}
+
+/** Create a world with the crate and the context of the worker's content.
+ *
+ * @return The world
+ */
+static ecs_world_t* streaming_context_world(void)
+{
+    ecs_world_t *world = streaming_world();
+
+    test_int(ecs_script_run_file(world, "test/assets/streaming/parts.flecs"), 0);
+
+    return world;
+}
+
+void Streaming_context_copies_content(void)
+{
+    ecs_world_t *world = streaming_context_world();
+    ecs_entity_t crate = ecs_lookup(world, "crate");
+    ecs_entity_t post;
+    WorldTransform buf;
+    const WorldTransform *t;
+
+    streaming_context(world, crate, "test/assets/streaming/shelves.flecs");
+    test_assert(streaming_until_read(world, crate, StreamingStateLoaded));
+    test_int(streaming_instances(world, crate), 2);
+
+    // The parts of a template, with their pose, size and the material of the main world
+    post = ecs_lookup(world, "crate.content.right.post");
+    test_assert(post != 0);
+    test_flt(ecs_get(world, post, Box)->y, 3);
+    test_assert(ecs_has_pair(world, post, EcsIsA, ecs_lookup(world, "ShelfPaint")));
+    t = box_transform_world(world, post, &buf);
+    test_assert(t != NULL);
+    test_assert(fabs(t->position[0] - 5) < 1e-3);
+    test_assert(fabs(t->position[1] - 1.5) < 1e-3);
+    test_assert(ecs_lookup(world, "crate.source") == 0);
+
+    streaming_source(world, NULL, 0, StreamingRequestUnload);
+    test_assert(streaming_until(world, crate, StreamingStateUnloaded) > 0);
+    test_int(streaming_instances(world, crate), -1);
+
+    streaming_context(world, crate, "test/assets/streaming/shelves.flecs");
+    test_assert(streaming_until_read(world, crate, StreamingStateLoaded));
+    test_int(streaming_instances(world, crate), 2);
+
+    ecs_fini(world);
+}
+
+void Streaming_context_builds_in_turn(void)
+{
+    ecs_world_t *world = streaming_context_world();
+    ecs_entity_t crate = ecs_lookup(world, "crate");
+    ecs_entity_t other = ecs_entity(world, { .name = "other" });
+
+    streaming_context(world, crate, "test/assets/streaming/shelves.flecs");
+    streaming_context(world, other, "test/assets/streaming/cargo.flecs");
+    test_assert(streaming_until_read(world, other, StreamingStateLoaded));
+    test_int(streaming_state(world, crate), StreamingStateLoaded);
+    test_int(streaming_instances(world, crate), 2);
+    test_int(streaming_instances(world, other), 3);
+
+    ecs_fini(world);
+}
+
+void Streaming_context_broken_file_fails(void)
+{
+    ecs_world_t *world = streaming_context_world();
+    ecs_entity_t crate = ecs_lookup(world, "crate");
+    int32_t level = ecs_log_set_level(-1);
+
+    streaming_context(world, crate, "test/assets/streaming/broken.flecs");
+    test_assert(streaming_until_read(world, crate, StreamingStateFailed));
+
+    // The worker goes on with the next content
+    streaming_source(world, NULL, 0, StreamingRequestUnload);
+    streaming_context(world, ecs_entity(world, { .name = "other" }),
+        "test/assets/streaming/shelves.flecs");
+    test_assert(streaming_until_read(world, ecs_lookup(world, "other"), StreamingStateLoaded));
+
+    ecs_log_set_level(level);
+    ecs_fini(world);
+}

@@ -253,7 +253,10 @@
                     "file_loads_content",
                     "file_unload_and_reload",
                     "missing_file_fails",
-                    "broken_file_fails"
+                    "broken_file_fails",
+                    "context_copies_content",
+                    "context_builds_in_turn",
+                    "context_broken_file_fails"
                 ]
             },
             {

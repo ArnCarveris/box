@@ -56,8 +56,7 @@ typedef struct box_streaming_t {
     ecs_vec_t sources;      /**< ecs_entity_t, entities with a StreamingSource this frame */
     ecs_vec_t users;        /**< box_streaming_user_t */
     ecs_map_t wanted;       /**< Entities wanted this frame */
-    box_streaming_worker_t *worker; /**< Prototype: builds files in a world of its own, or NULL */
-    bool worker_asked;      /**< The worker was created if it is on */
+    box_streaming_worker_t *worker; /**< Builds the files with a context, NULL until there is one */
 } box_streaming_t;
 
 /** Singleton that points at the state of the streaming system */
@@ -352,17 +351,17 @@ static bool box_streaming_read(
  * source names no prefab that is alive and no file.
  *
  * @param world The world
- * @param streaming The streaming system
  * @param e The entity
  * @param source Its source
  * @param s Its stream
+ * @param worker The worker that builds the file, NULL to read it here
  */
 static void box_streaming_load(
     ecs_world_t *world,
-    const box_streaming_t *streaming,
     ecs_entity_t e,
     const StreamingSource *source,
-    StreamingStream *s)
+    StreamingStream *s,
+    const box_streaming_worker_t *worker)
 {
     ecs_entity_t prefab = source->prefab;
     bool file = !prefab && source->file && source->file[0];
@@ -381,9 +380,7 @@ static void box_streaming_load(
         box_streaming_status(world, e, StreamingStateLoading, 0);
     }
 
-    if (file && !box_streaming_worker_load(world, streaming->worker, source->file, s->content) &&
-        !box_streaming_read(world, e, source->file))
-    {
+    if (file && !worker && !box_streaming_read(world, e, source->file)) {
         box_streaming_fail(world, e, s);
     }
 }
@@ -449,22 +446,62 @@ static void box_streaming_instantiate(
     }
 }
 
+/** Get the worker for a source whose file has a context, made for the first one. It loads the
+ * context right away, so that it is there when the content is wanted.
+ *
+ * @param world The world
+ * @param streaming The streaming system
+ * @param source The source
+ * @return The worker, NULL when the source is built on the main thread
+ */
+static box_streaming_worker_t* box_streaming_worker_of(
+    ecs_world_t *world,
+    box_streaming_t *streaming,
+    const StreamingSource *source)
+{
+    box_streaming_worker_t *result = NULL;
+
+    if (!source->prefab && source->file && source->file[0] &&
+        source->context && source->context[0])
+    {
+        if (!streaming->worker) {
+            streaming->worker = box_streaming_worker_new(world);
+        }
+
+        result = streaming->worker;
+    }
+
+    if (result) {
+        box_streaming_worker_prepare(result, source->context);
+    }
+
+    return result;
+}
+
 /** Follow loading content the worker world builds, and make it Loaded once all of it is copied and
- * its assets loaded.
+ * its assets loaded. It waits while the worker is at other content.
  *
  * @param world The world
  * @param worker The worker
  * @param e The entity
+ * @param source Its source
  * @param s Its stream
  */
 static void box_streaming_worker_follow(
     ecs_world_t *world,
     box_streaming_worker_t *worker,
     ecs_entity_t e,
+    const StreamingSource *source,
     StreamingStream *s)
 {
-    bool failed;
-    float progress = box_streaming_worker_progress(worker, &failed);
+    bool failed = false;
+    float progress = 0;
+
+    if (box_streaming_worker_has(worker, s->content)) {
+        progress = box_streaming_worker_progress(worker, &failed);
+    } else {
+        box_streaming_worker_load(world, worker, source->file, s->content);
+    }
 
     s->settle += progress >= 1.0f;
 
@@ -493,7 +530,7 @@ static void box_streaming_worker_follow(
  */
 static void box_streaming_step(
     ecs_world_t *world,
-    const box_streaming_t *streaming,
+    box_streaming_t *streaming,
     ecs_entity_t e,
     float dt)
 {
@@ -512,6 +549,7 @@ static void box_streaming_step(
     float after = source->unload_after != 0
         ? source->unload_after
         : BOX_STREAMING_UNLOAD_AFTER;
+    box_streaming_worker_t *worker = box_streaming_worker_of(world, streaming, source);
 
     s->unseen = wanted ? 0 : s->unseen + dt;
 
@@ -533,11 +571,9 @@ static void box_streaming_step(
     {
         box_streaming_status(world, e, StreamingStateUnloading, progress);
     } else if (state == StreamingStateUnloaded && wanted) {
-        box_streaming_load(world, streaming, e, source, s);
-    } else if (state == StreamingStateLoading &&
-        box_streaming_worker_has(streaming->worker, s->content))
-    {
-        box_streaming_worker_follow(world, streaming->worker, e, s);
+        box_streaming_load(world, e, source, s, worker);
+    } else if (state == StreamingStateLoading && worker) {
+        box_streaming_worker_follow(world, worker, e, source, s);
     } else if (state == StreamingStateLoading) {
         box_streaming_instantiate(world, e, source, s);
     }
@@ -593,11 +629,6 @@ static void BoxStreamingStreams(
         for (i = 0; i < it->count; i ++) {
             *ecs_vec_append_t(NULL, &streaming->sources, ecs_entity_t) = it->entities[i];
         }
-    }
-
-    if (!streaming->worker_asked) {
-        streaming->worker_asked = true;
-        streaming->worker = box_streaming_worker_new(world);
     }
 
     box_streaming_users(world, streaming, false);
@@ -705,7 +736,8 @@ void BoxStreamingImport(
     ECS_META_COMPONENT(world, StreamingRequest);
     ECS_META_COMPONENT(world, StreamingSource);
     ecs_add_pair(world, ecs_id(StreamingSource), EcsWith, ecs_id(StreamingStatus));
-    box_owned_hooks(world, StreamingSource, BOX_OWNED_STR(StreamingSource, file));
+    box_owned_hooks(world, StreamingSource, BOX_OWNED_STR(StreamingSource, file),
+        BOX_OWNED_STR(StreamingSource, context));
 
     ECS_COMPONENT_DEFINE(world, StreamingStream);
     ecs_set_hooks(world, StreamingStream, { .ctor = flecs_default_ctor });

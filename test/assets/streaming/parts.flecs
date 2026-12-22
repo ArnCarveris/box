@@ -1,0 +1,13 @@
+// The context of shelves.flecs: what the worker world and the main world both load
+using box.transform
+using box.geometry
+using box.material
+
+prefab ShelfPaint { Rgb: {200, 40, 40} }
+
+template Shelf {
+  prop height: f32 = 2
+
+  post : ShelfPaint { Position: {0, height / 2, 0}; Box: {0.1, height, 0.1} }
+  board { Position: {0, height, 0}; Box: {1, 0.1, 0.4} }
+}
