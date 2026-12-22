@@ -142,6 +142,8 @@ does not convert): it is dormant again, so a `PortalDoor` on it shuts, its lamp 
 goes dark. The far sector then unloads after its `unload_after`; `request: Release`
 ([streaming.md](streaming.md)) unloads it as soon as nothing wants it, never under an actor in it or
 while another opening shows it. The dial screen's CLOSE does both, and its DIAL takes a release back.
+Both first hold the door shut with `VisPortal.locked` and wait until `open` is 0, so the gate never
+switches or unloads its far sector in sight.
 
 Coincident destinations can share one door out of them: a plain portal whose `back` is the room
 outside and whose `front` follows the dial. The dial screen takes a door per destination

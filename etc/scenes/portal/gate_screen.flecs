@@ -1,25 +1,26 @@
 // PortalGateScreen: the dial of a gate, a PortalScreen (portal/screen.flecs) that lists the
-// destinations of a warp and links the gate to one. Dialing sets VisPortal.link of the gate's
-// portal to the destination's warp end; the end that was dialed before goes dormant (its back is
-// its own front, see docs/portal.md "Warps"), and the gate's PortalDoor stays shut until the new
-// destination is Loaded. A destination with a door (doors, 0 for none) also sets that door
-// portal's front to its sector when dialed, so coincident destinations share one door out of them.
+// destinations of a warp and links the gate to one. Dialing shuts the gate's PortalDoor, then sets
+// VisPortal.link of the gate's portal to the destination's warp end; the end that was dialed before
+// goes dormant (its back is its own front, see docs/portal.md "Warps"), and the door opens again
+// once the new destination is Loaded. A destination with a door (doors, 0 for none) also sets that
+// door portal's front to its sector when dialed, so coincident destinations share one door out of
+// them.
 //
 // Each destination is a PortalGateRow: its name, the StreamingStatus of the sector it leads into
 // (UNLOADED, LOADING, LOADED, UNLOADING or FAILED, with a bar of the progress) and a DIAL button,
 // CLOSE on the destination the gate links to now, which the header names too. Red unloaded or
 // failed, amber loading or unloading, green loaded, as the lamp over the door.
 //
-// CLOSE sets the link to 0, so the gate goes dormant and its PortalDoor shuts, and releases the
-// sector (StreamingRequest Release): it unloads as soon as nothing else wants it, not under an actor
-// in it or while another opening shows it. DIAL takes the release back. A sector without a
-// StreamingSource stays loaded. The door of a destination (doors) keeps its sector: it is shut
-// while that is unloaded, and an actor that comes near makes it load.
+// CLOSE shuts the door too, and once it is shut sets the link to 0, so the gate goes dormant, and
+// releases the sector (StreamingRequest Release): it unloads as soon as nothing else wants it, not
+// under an actor in it or while another opening shows it. DIAL takes the release back. A sector
+// without a StreamingSource stays loaded. The door of a destination (doors) keeps its sector: it is
+// shut while that is unloaded, and an actor that comes near makes it load.
 //
 // The rows are in a ScrollView (ui/scroll.flecs), for the wheel and a bar; it takes no focus and no
 // keys, which are the walker's.
 //
-// Needs the widgets (ui/widgets.flecs) and portal/screen.flecs.
+// Needs the widgets (ui/widgets.flecs), portal/screen.flecs and portal/door.flecs.
 //
 //   PortalGateScreen dial(
 //     gate: warp_gate,
@@ -40,6 +41,9 @@ using box.portal
 using box.widgets
 using box.streaming
 
+// The button of a destination was clicked. The screen of the gate handles it, one at a time
+event PortalGateDial(gate: entity, end: entity, sector: entity, door: entity)
+
 // One destination of a PortalGateScreen: a stripe and the background in the color of its state,
 // the name, the state, a bar of its progress, and the button that dials it or closes the gate.
 template PortalGateRow {
@@ -48,7 +52,6 @@ template PortalGateRow {
   prop door: entity = 0               // A door portal whose front follows the dial, 0 for none
   prop sector: entity = 0             // The sector the end leads into
   prop name: string = ""              // Name shown for the destination
-  prop none: entity = 0               // The link of a closed gate: script takes no number for one
 
   Layout: {direction: Row, spacing: 10, padding: {0, 0, 0, 8}, v: Middle}
   Item: {width: {mode: Grow}, height: {mode: Fixed, value: 52}}
@@ -131,27 +134,12 @@ template PortalGateRow {
       width: 96)
   }
 
-  // The button reports a change: release the sector and unlink the gate when it is dialed, else
-  // take back a release, lead the door into the sector and link the gate to it. The link goes last:
-  // a new one remakes the rows, this one with its async
+  // The button reports a change
   async {
     while true {
       await on.change(this)
       if gate != 0 && end != 0 && sector != 0 {
-        if gate[VisPortal].link == end {
-          if sector.has(StreamingSource) {
-            sector[StreamingSource].request = Release
-          }
-          gate[VisPortal].link = none
-        } else {
-          if sector.has(StreamingSource) {
-            sector[StreamingSource].request = Auto
-          }
-          if door != 0 {
-            door[VisPortal].front = sector
-          }
-          gate[VisPortal].link = end
-        }
+        emit PortalGateDial(gate: gate, end: end, sector: sector, door: door)
       }
     }
   }
@@ -195,6 +183,7 @@ template PortalGateScreen : PortalScreen {
   prop ends: entity[] = []
   prop sectors: entity[] = []
   prop names: string[] = []
+  prop none: entity = 0               // The link of a closed gate: script takes no number for one
 
   const count: i32 = ends.count()
 
@@ -217,6 +206,38 @@ template PortalGateScreen : PortalScreen {
             name: i < names.count() ? names[i] : ""
           }
         }
+      }
+    }
+  }
+
+  // Shut the gate's door, then close the gate on the destination it links to and release the sector,
+  // or link it to another one: take back a release and lead the destination's door into the sector.
+  // The lock holds the door shut, and for a frame more, until the portal has the status of its new
+  // link. Clicks meanwhile wait for their turn
+  async {
+    while true {
+      const dial = await PortalGateDial
+      if dial.gate == gate {
+        const sector = dial.sector
+        const door = dial.door
+        const locked = gate[VisPortal].locked
+
+        gate[VisPortal].locked = true
+        while gate.has(PortalDoor) && gate[VisPortal].open > 0 {
+          await next_frame()
+        }
+
+        const closes = gate[VisPortal].link == dial.end
+        if sector.has(StreamingSource) {
+          sector[StreamingSource].request = closes ? Release : Auto
+        }
+        if !closes && door != 0 {
+          door[VisPortal].front = sector
+        }
+        gate[VisPortal].link = closes ? none : dial.end
+
+        await next_frame()
+        gate[VisPortal].locked = locked
       }
     }
   }
