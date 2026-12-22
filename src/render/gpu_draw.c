@@ -1094,7 +1094,8 @@ static int32_t box_gpu_draw_meshes(
  * @param slot Slot of the view in the view buffer
  * @param phase 0 for every draw of a view without occlusion, 1 for the opaque meshes of the
  * early phase, 2 for what the late phase kept, the 2D shapes and the blended draws, 3 for every
- * draw of a view after its depth prepasses. A view with portal regions draws only the batches
+ * draw of a view after its depth prepasses. A view with portal regions draws without a capture, as
+ * no bundle sets the stencil reference, and only the batches
  * of the sectors it sees, those of one sector tested against its region, the Equal draws of phase 3
  * too, as a sector at the place of another has the same depths; phase 0 and 1 draw the opaque
  * meshes level by level first (box_gpu_draw_levels)
@@ -1146,7 +1147,6 @@ static void box_gpu_draw_batches(
         box_gpu_draw_levels(gpu, vp->pass, format, packet, v, cv, tests, phase);
     }
 
-    // The draws of a view with portal regions set the stencil reference, which no bundle holds
     int32_t meshes = tests ? 0 : box_gpu_draw_meshes(gpu, packet, vp, cv);
     if (meshes) {
         box_gpu_capture_begin(gpu, vp->pass, &(box_gpu_capture_desc_t){

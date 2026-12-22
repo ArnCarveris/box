@@ -1257,9 +1257,7 @@ done:
 
 /** Collect the bakes of a packet in the scene of a view whose tile changed since it was baked,
  * up to BOX_GPU_TERRAIN_BAKE_TILES: first the new tiles, then those whose material changed, each
- * in packet order, then at most BOX_GPU_TERRAIN_BAKE_REFRESH of those only the sun outdated. A
- * new tile beyond them clears its cell. A view that does not see the outdoors bakes no tile the
- * outdoors owns.
+ * in packet order, then at most BOX_GPU_TERRAIN_BAKE_REFRESH of those only the sun outdated.
  *
  * One walk fills the new tiles from the front and the others from the back, where a new tile
  * takes the place of the last other one when they meet. The mesh and the material of a bake are
