@@ -24,6 +24,16 @@ struct BlockOpening(kind: value(Opening), at: box.types.vec3)
 // What a storey holds: rooms and the openings between them (windows come from the outline)
 struct BlockPlan(rooms: vector(BlockPlanRoom), openings: vector(BlockOpening))
 
+// The surfaces of a room or a block, each a material prefab: exterior is the outer side of the
+// walls, roof lies above the ceiling
+struct BlockMaterials(
+  floor: entity,
+  wall: entity,
+  ceiling: entity,
+  exterior: entity,
+  roof: entity
+)
+
 // A hole in a wall: centre, size (width, height) and normal
 struct BlockHole(at: box.types.vec3, size: box.types.vec2, normal: box.types.vec3)
 

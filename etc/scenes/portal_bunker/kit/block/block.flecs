@@ -34,7 +34,7 @@ template Block {
   prop shaft: BlockPlanRoom = {}              // The stairwell
   prop demand: f32 = 0                        // kW, 0 for a block off the grid
 
-  prop materials: SectorMaterials = {
+  prop materials: BlockMaterials = {
     floor: BunkerMat_tiles, wall: BunkerMat_plaster, ceiling: BunkerMat_panel,
     exterior: BunkerMat_concrete, roof: BunkerMat_roof
   }
@@ -49,7 +49,7 @@ template Block {
   const upper_rooms: BlockPlanRoom[] = core.rooms + upper.rooms
   const power: entity = demand > 0 ? this : 0
 
-  const stair_materials: SectorMaterials = {
+  const stair_materials: BlockMaterials = {
     floor: stair_floor, wall: materials.wall, ceiling: materials.ceiling,
     exterior: materials.exterior, roof: materials.roof
   }

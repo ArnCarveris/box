@@ -99,7 +99,7 @@ template BlockRoom {
   prop reveals: bool = false
   prop power: entity = 0
   prop lamp: bool = true
-  prop materials: SectorMaterials = {}
+  prop materials: BlockMaterials = {}
   prop no_terrain: bool = false
   prop own_ceiling: bool = false         // The room builds its own ceiling, round openings in it
   prop shape: box.types.vec2[] = []      // Outline of its sector when not the floor's (Sector)

@@ -87,7 +87,6 @@ void box_view_scenes_init(
 void box_view_sectors_init(
     ecs_world_t *world)
 {
-    ECS_META_COMPONENT(world, SectorMaterials);
     ECS_META_COMPONENT(world, Sector);
     box_owned_hooks(world, Sector, BOX_OWNED_VEC(Sector, shape, vec2));
 

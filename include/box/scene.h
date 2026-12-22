@@ -66,15 +66,6 @@ ECS_STRUCT(Scene, {
     TerrainShaderFeatures terrain; /**< Material features of the terrain shader */
 });
 
-/** Surfaces of a sector, each the entity of a material prefab, 0 for the default */
-ECS_STRUCT(SectorMaterials, {
-    ecs_entity_t floor;    /**< Floor */
-    ecs_entity_t wall;     /**< Inner side of the walls */
-    ecs_entity_t ceiling;  /**< Ceiling */
-    ecs_entity_t exterior; /**< Outer side of the walls, where the sector has an outside */
-    ecs_entity_t roof;     /**< Roof above the ceiling */
-});
-
 /** A room: the outline in the sector's own frame, extruded from its origin up by height.
  *
  * Portals connect sectors; every portal with a sector on one side only opens to the outdoors.
